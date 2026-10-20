@@ -1,0 +1,9 @@
+I drafter  /opt/radiance/models/swift-abliterated/draft (DFlash2DraftModel)
+I source   /opt/radiance/models/swift-abliterated/source (1280 tensors)
+I arch     qwen35, quant fp8_e4m3
+I device: built with HIP but no device is visible -- using the host backend
+I device: host backend, 1 device(s) [0:host]
+I recipe   18 rule(s)
+I declaring at max_spec 7, the only depth this drafter serves
+I plan     1101 weight(s): 369 quantised by the recipe, 732 kept as the checkpoint holds them
+I --plan-only: about 18.04 GiB would be written; nothing was written to /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad.

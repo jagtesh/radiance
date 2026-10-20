@@ -1,0 +1,24 @@
+Completed direct BF16 -> RTN OCP MXFP4 + DFlash2 -> Radiance RAD2 conversion.
+
+Output: swift-1.5-abliterated-mxfp4-df2.rad
+Size: 19,377,119,232 bytes (18.05 GiB).
+Radiance build: 1.3.0.
+No GPTQ or activation calibration.
+
+Validation: all 1,101 tensor names, shapes and encodings match swift-heretic.
+319 MXFP4 tensors, E4M3 output head, BF16 embeddings, u2 DFlash2 draft head.
+SHA256 recorded in rad.sha256 and build-manifest.json.
+GPU inference verified after restart: healthy endpoint and successful short chat generation.
+Temporary source/drafter weights removed after conversion to free disk and memory.
+Pinned metadata, download script, recipes, licenses and conversion logs retained.
+
+The FP8 metadata keys select Radiance's mixed quantization architecture;
+actual tensor encodings are listed in rad-info.txt. BF16 vision tensors are
+retained like the reference; DFlash2 replaces MTP.
+
+Radiance integration: served model name swift-abliterated.
+Launch: /opt/radiance/start.sh swift-abliterated
+Active service: radiance-swift.service, serving swift-abliterated on 0.0.0.0:8000.
+/v1/models lists swift-abliterated; /health returns ok; chat generation succeeded.
+Default model for /opt/radiance/start.sh is swift-abliterated.
+Alternate service radiance-swift-abliterated.service remains disabled/inactive on port 8001.

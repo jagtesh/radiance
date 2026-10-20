@@ -1,0 +1,24 @@
+[
+  {
+    "id": "native-aql-code8k-timeline",
+    "requests": 1,
+    "prompt_tokens": 8192,
+    "output_tokens": 1024,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "max_context": 114656,
+    "batch_tokens": 2048,
+    "kinds": ["code"],
+    "temperature": 0.6,
+    "env": {"RADIANCE_EXP_SAMPLE_AUDIT": "1"},
+    "flags": [],
+    "prefix_command": [
+      "/opt/rocm/core-10.0/bin/rocprofv3",
+      "--kernel-trace", "--hsa-core-trace", "--hsa-amd-trace",
+      "--memory-copy-trace", "--output-format", "csv", "pftrace",
+      "--output-directory", "{case_out}/rocprof",
+      "--output-file", "timeline", "--"
+    ]
+  }
+]

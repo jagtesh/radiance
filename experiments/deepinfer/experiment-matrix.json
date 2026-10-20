@@ -1,0 +1,501 @@
+[
+  {
+    "requests": 9,
+    "prompt_tokens": 8192,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "long-baseline"
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 8192,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "long-context-trim",
+    "env": {
+      "RADIANCE_EXP_DFLASH_CONTEXT_TRIM": "1"
+    }
+  },
+  {
+    "requests": 3,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "long-stage-profile",
+    "env": {
+      "RADIANCE_EXP_DFLASH_PROFILE": "1",
+      "RADIANCE_LOG": "debug"
+    }
+  },
+  {
+    "requests": 3,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "long-trim-stage-profile",
+    "env": {
+      "RADIANCE_EXP_DFLASH_PROFILE": "1",
+      "RADIANCE_EXP_DFLASH_CONTEXT_TRIM": "1",
+      "RADIANCE_LOG": "debug"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 8192,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "prefix-cold-baseline",
+    "reuse_prefix": false
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 8192,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "prefix-cold-no-refill",
+    "reuse_prefix": false,
+    "env": {
+      "RADIANCE_EXP_PREFIX_NO_REFILL": "1"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 8192,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "prefix-reuse-baseline",
+    "reuse_prefix": true
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 8192,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "prefix-reuse-no-refill",
+    "reuse_prefix": true,
+    "env": {
+      "RADIANCE_EXP_PREFIX_NO_REFILL": "1"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c1-d0",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "0"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c1-d1",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "1"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c1-d3",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "3"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c1-d7",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "7"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 4,
+    "concurrency": 4,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c4-d0",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "0"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 4,
+    "concurrency": 4,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c4-d1",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "1"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 4,
+    "concurrency": 4,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c4-d3",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "3"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 4,
+    "concurrency": 4,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c4-d7",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "7"
+    }
+  },
+  {
+    "requests": 16,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 8,
+    "concurrency": 8,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c8-d0",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "0"
+    }
+  },
+  {
+    "requests": 16,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 8,
+    "concurrency": 8,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c8-d1",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "1"
+    }
+  },
+  {
+    "requests": 16,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 8,
+    "concurrency": 8,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c8-d3",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "3"
+    }
+  },
+  {
+    "requests": 16,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 8,
+    "concurrency": 8,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "verify-c8-d7",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "7"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "sample-baseline",
+    "temperature": 1,
+    "env": {}
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "sample-identity",
+    "temperature": 1,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_SKIP_IDENTITY_TEMP": "1"
+    }
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 256,
+    "output_tokens": 64,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "json"
+    ],
+    "id": "grammar-baseline",
+    "temperature": 0.6,
+    "request_options": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "sensor": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "humidity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sensor",
+          "temperature",
+          "humidity"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "env": {}
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 256,
+    "output_tokens": 64,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "json"
+    ],
+    "id": "grammar-fused",
+    "temperature": 0.6,
+    "request_options": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "sensor": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "humidity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sensor",
+          "temperature",
+          "humidity"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "env": {
+      "RADIANCE_EXP_SAMPLE_TEMP_MASK": "1"
+    }
+  },
+  {
+    "requests": 12,
+    "prompt_tokens": 8192,
+    "output_tokens": 128,
+    "max_seqs": 4,
+    "concurrency": 4,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "mixed-prefill-baseline",
+    "prompt_tokens_by_kind": {
+      "code": 8192,
+      "prose": 256,
+      "json": 256
+    }
+  },
+  {
+    "requests": 3,
+    "prompt_tokens": 32768,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "long32k-baseline",
+    "env": {}
+  },
+  {
+    "requests": 3,
+    "prompt_tokens": 32768,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code"
+    ],
+    "id": "long32k-context-trim",
+    "env": {
+      "RADIANCE_EXP_DFLASH_CONTEXT_TRIM": "1"
+    }
+  },
+  {
+    "requests": 12,
+    "prompt_tokens": 8192,
+    "output_tokens": 128,
+    "max_seqs": 4,
+    "concurrency": 4,
+    "headroom_mib": 1024,
+    "kinds": [
+      "code",
+      "prose",
+      "json"
+    ],
+    "id": "mixed-context-trim",
+    "prompt_tokens_by_kind": {
+      "code": 8192,
+      "prose": 256,
+      "json": 256
+    },
+    "env": {
+      "RADIANCE_EXP_DFLASH_CONTEXT_TRIM": "1"
+    }
+  }
+]

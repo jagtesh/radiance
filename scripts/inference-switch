@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# != 1 ]]; then
+    echo 'Usage: sudo inference-switch {comfy|radiance|lucebox}' >&2
+    exit 2
+fi
+case "$1" in
+    comfy|comfy-mcp) target=comfyui.service; url=http://127.0.0.1:8188/system_stats ;;
+    radiance) target=radiance-swift.service; url=http://127.0.0.1:8000/health ;;
+    lucebox) target=lucebox.service; url=http://127.0.0.1:8216/livez ;;
+    *) echo "Unknown engine: $1 (choose comfy, radiance, or lucebox)" >&2; exit 2 ;;
+esac
+[[ $EUID == 0 ]] || { echo 'Run this command with sudo.' >&2; exit 1; }
+exec 9>/run/lock/qwen-image.lock
+flock 9
+services=(comfyui.service radiance-swift.service lucebox.service)
+previous=()
+for service in "${services[@]}"; do
+    if systemctl is-active --quiet "$service"; then previous+=("$service"); fi
+done
+
+# An older manually started ComfyUI also owns port 8188. Stop only a process
+# confirmed to be ComfyUI in its expected working directory.
+if [[ $target == comfyui.service ]] && ! systemctl is-active --quiet "$target"; then
+    mapfile -t listeners < <(ss -ltnp 'sport = :8188' | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | sort -u)
+    for pid in "${listeners[@]}"; do
+        cwd=$(readlink "/proc/$pid/cwd" || true)
+        cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline")
+        if [[ $cwd != /code/ComfyUI || $cmd != *main.py* ]]; then
+            echo "Port 8188 belongs to an unrecognized process ($pid); leaving it untouched." >&2
+            exit 1
+        fi
+        echo "Stopping manually launched ComfyUI (PID $pid)."
+        kill -TERM "$pid"
+        for ((attempt=0; attempt<30; attempt++)); do
+            [[ -e /proc/$pid ]] || break
+            sleep 1
+        done
+        [[ ! -e /proc/$pid ]] || { echo 'ComfyUI did not stop; switch cancelled.' >&2; exit 1; }
+    done
+fi
+for service in "${services[@]}"; do
+    if [[ $service != "$target" ]]; then systemctl stop "$service"; fi
+done
+# ROCm can release a stopped process's allocations asynchronously.
+sleep 5
+if systemctl start "$target"; then
+    for ((attempt=0; attempt<180; attempt++)); do
+        if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
+            echo "Ready: $1 ($url)"
+            exit 0
+        fi
+        systemctl is-active --quiet "$target" || break
+        sleep 1
+    done
+fi
+echo "Failed to start $target; restoring the previous engine." >&2
+systemctl stop "$target" || true
+sleep 5
+for service in "${previous[@]}"; do systemctl start "$service" || true; done
+journalctl -u "$target" -n 20 --no-pager >&2
+exit 1

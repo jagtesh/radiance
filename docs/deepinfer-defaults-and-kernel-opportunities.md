@@ -4,7 +4,7 @@
 
 Latest draft snapshots live in GPU memory; compatible requests use device-resident proposals; sampler temperature/mask fusion is automatic; MXFP4 gate/up–SiLU–FP8 fusion is now the default for compatible target and DFlash MLPs. Existing tensor, TP, batch and sampler compatibility requirements remain necessary for correctness. MXFP4 folding covers up to eight token rows on the tested C1/TP1 route; this does not mean eight simultaneous conversations. Other shapes retain their existing kernels.
 
-The dual-accumulator MXFP4 alternative remains available for research, but the measured faster implementation is the default. Enabling mutually exclusive implementations simultaneously is not meaningful. Legacy experiment switches provide diagnostic ablations; no enable flag is required. Native tracing is compiled out by default and unconditionally out in Release; diagnostic builds can explicitly enable it. Whole-loop GPU replay and the kernel opportunities below are not implemented.
+The dual-accumulator MXFP4 alternative remains available for research, but the measured faster implementation is the default. Enabling mutually exclusive implementations simultaneously is not meaningful. Legacy experiment switches provide diagnostic ablations; no enable flag is required. Native tracing is compiled out by default and unconditionally out in Release; diagnostic builds can explicitly enable it. Whole-loop GPU replay remains unimplemented. The five kernel investigations below now have experimental implementations and completed serial serving comparisons; none earned promotion to production defaults.
 
 ## Measured cumulative outcome
 
@@ -24,9 +24,27 @@ Native validation passed 9,936 exact code/scale/down-output comparisons over 64 
 
 [Deployment evidence](../experiments/deepinfer/results/final-defaults-production/deployment.json) records the final binaries, native regression checks, cold/warm token parity and grammar smoke results. Earlier deployment evidence is preserved separately. The final promotion changes the architecture default; the measured fusion kernel is unchanged.
 
-## Next optimized kernels, in priority order
+## Verdict from the ordered kernel investigations
 
-The [four-step native trace attribution](../experiments/deepinfer/results/device-proposals/kernel-attribution.md) provides the ranking below. Family times overlap and are diagnostic; they are not additive percentages of recoverable wall time. Every candidate should first pass a real-weight, exact-shape test, then one uninstrumented serving comparison. Test serial and realistic 2–4-conversation workloads separately, without assuming eight streams fit the card.
+The requested order **05 → 01 → 03 → 04 → 02** is complete in commit `0d26ab5`. **None of the tested candidates demonstrates a meaningful serving-throughput gain.** Existing production defaults remain enabled; all new candidates remain experimental opt-ins. See the [full results and raw evidence](rdna4-ordered-kernel-results.md).
+
+| Investigation | Measured verdict |
+|---|---|
+| 05 selected-row norm/gather | An initial guard bypassed the candidate. After fixing and tracing the route, serving throughput was neutral. |
+| 01 remaining MXFP4 projections | Isolated lookup/tile gains did not translate to serving; hot single-weight results were misleading when cycling realistic weights. |
+| 03 BF16 side projections | Native latency improved 9–17%, but about 94% of baseline side-projection intervals already overlap larger projections. Serving was neutral; overlap is not proof of recoverable wall time. |
+| 04 recurrent-state stores | Cached stores reduced generation throughput about 0.8%; forcing non-temporal stores was neutral. Retain the existing policy. |
+| 02 FP8 output head | Apparent large native gains disappeared after matching production activation/output strides. Serving was neutral. |
+
+The 26 measured serving requests preserve exact paired tokens and speculative acceptance counts. Comparisons were serial, with ComfyUI stopped, and used one forward baseline/candidate pass without reverse repeats. Small differences establish no statistical significance; these results do not establish behavior under 2–4 concurrent conversations or ComfyUI co-residency. They also do not exhaust other implementations within each kernel family.
+
+Production already uses a custom conversion recipe with MXFP4 matrices, an FP8 target head and a U2 draft head. Its 18 rules are now mirrored in [data/recipes/swift15-27b-mxfp4-df2.recipe](../data/recipes/swift15-27b-mxfp4-df2.recipe). Other Swift MoE recipes are not direct replacements for this dense model. The [recipe audit](swift-recipes-audit.md) identifies possible draft-head refitting and precision/calibration experiments, including quality checks and source-weight prerequisites. No weight conversion was performed.
+
+Further kernel work needs a new mechanism or a distinct measured workload, rather than promotion based on isolated latency. Wider device execution/replay remains an open investigation; no gain is claimed for it here.
+
+## Original kernel priorities and scope
+
+The original proposals below are retained for scope and numbering; their tested candidates are assessed above. The [four-step native trace attribution](../experiments/deepinfer/results/device-proposals/kernel-attribution.md) provides the ranking below. Family times overlap and are diagnostic; they are not additive percentages of recoverable wall time. Every candidate should first pass a real-weight, exact-shape test, then one uninstrumented serving comparison. Test serial and realistic 2–4-conversation workloads separately, without assuming eight streams fit the card.
 
 1. **MXFP4 down and remaining projection GEMMs.** MXFP4 kernels account for about 99.7 ms of independent interval union in the selected trace; the current fusion changes only gate/up activation handling. Specialize decode tiles, split-K reduction, packed-weight/scale loading and prefetch for the actual M=1–8 shapes. Start with down projections and the dominant existing decode variant. Preserve reference corrections and accumulation/quantization boundaries. Measure the complete down/reduction/residual chain: faster partial GEMMs can lose through extra reduction traffic or launch costs. This is the largest measured kernel family and the strongest first investigation.
 

@@ -7,3 +7,7 @@ compile_commands.json
 __pycache__/
 .cache/
 /paper/
+
+# Local model download cache and generated rollback executable.
+/models/swift-abliterated/.hf-cache/
+/experiments/deepinfer/results/sampler-promotion-final/rollback-radiance
