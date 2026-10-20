@@ -1,0 +1,758 @@
+diff --git a/arch/qwen35_fp8/qwen35_fp8.cpp b/arch/qwen35_fp8/qwen35_fp8.cpp
+index c88d16e..318c42e 100644
+--- a/arch/qwen35_fp8/qwen35_fp8.cpp
++++ b/arch/qwen35_fp8/qwen35_fp8.cpp
+@@ -176,7 +176,7 @@ struct Model {
+     rad_op   op_tap = 0;
+ 
+     rad_weight w_tok = 0, w_out_norm = 0, w_lm_head = 0;
+-    rad_op op_embed = 0, op_embed_ar = 0, op_final_norm = 0, op_gather = 0, op_logits = 0;
++    rad_op op_embed = 0, op_embed_ar = 0, op_final_norm = 0, op_norm_gather = 0, op_gather = 0, op_logits = 0;
+     rad_op op_rope_cs = 0;   /* rope_table, if the fused prologue is reachable */
+ 
+     /* ---- media (arch/common/rad_block_vit.h): the vision tower and the scatter of its rows,
+@@ -1125,6 +1125,17 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
+                              RAD_WEIGHTS(m.w_out_norm)),
+                          {m.b_x}, {m.a_h.x});
+ 
++    const char* norm_gather = std::getenv("RADIANCE_EXP_NORM_GATHER");
++    // Only an actually declared MTP head consumes all normalized target rows.
++    // Dense Swift retains MTP metadata while DFlash suppresses MTP declaration.
++    const bool mtp_reads_final_rows = nextn > 0 && g.max_spec > 0 && m.n_taps == 0;
++    if (norm_gather && norm_gather[0]=='1' && norm_gather[1]=='\0' && !mtp_reads_final_rows) {
++        m.op_norm_gather = rw(b, RAD_OP(b, "rmsnorm_gather",
++            RAD_PARAMS(RAD_RANGE("M",1,g.max_logit_rows),RAD_INT("n",g.n_embd),
++                       RAD_F64("eps",g.eps),RAD_F64("wadd",final_wadd),RAD_STR("dtype",g.dtype)),
++            RAD_WEIGHTS(m.w_out_norm)), {m.b_x}, {m.b_hout});
++    }
++
+     m.op_gather = rw(b, RAD_OP(b, "gather_rows",
+                          RAD_PARAMS(RAD_RANGE("M", 1, g.max_logit_rows),
+                                     RAD_INT("n", g.n_embd), RAD_STR("dtype", g.dtype)),
+@@ -1409,14 +1420,20 @@ static void step(RadCtx* c, const RadBatch* batch) {
+         }
+     }
+ 
+-    RAD_ISSUE(c, m.op_final_norm,
+-              brows(m.b_x, batch->n_tok), RAD_W(m.w_out_norm), brows(m.a_h.x, batch->n_tok));
++    if (!m.op_norm_gather)
++        RAD_ISSUE(c, m.op_final_norm,
++                  brows(m.b_x, batch->n_tok), RAD_W(m.w_out_norm), brows(m.a_h.x, batch->n_tok));
+ 
+     if (batch->n_out > 0) {
+-        RAD_ISSUE_N(c, m.op_gather, batch->n_out,
+-                    brows(m.a_h.x, batch->n_tok),
+-                    praw(batch->out_ids, RAD_I32, batch->n_out),
+-                    brows(m.b_hout, batch->n_out));
++        if (m.op_norm_gather)
++            RAD_ISSUE_N(c, m.op_norm_gather, batch->n_out,
++                        brows(m.b_x, batch->n_tok), RAD_W(m.w_out_norm),
++                        praw(batch->out_ids, RAD_I32, batch->n_out), brows(m.b_hout, batch->n_out));
++        else
++            RAD_ISSUE_N(c, m.op_gather, batch->n_out,
++                        brows(m.a_h.x, batch->n_tok),
++                        praw(batch->out_ids, RAD_I32, batch->n_out),
++                        brows(m.b_hout, batch->n_out));
+         RAD_ISSUE_N(c, m.op_logits, batch->n_out,
+                     brows(m.b_hout, batch->n_out), RAD_W(m.w_lm_head),
+                     brows(m.b_logits, batch->n_out));
+diff --git a/docs/OPS.md b/docs/OPS.md
+index f38b793..77a6967 100644
+--- a/docs/OPS.md
++++ b/docs/OPS.md
+@@ -158,6 +158,7 @@ adding a kernel plugin; "refused at load" names one op and leaves you to find th
+ 
+ | op | params | operands |
+ |---|---|---|
++| `rmsnorm_gather` | `M`(range) `n` `eps`:f64 `dtype` `wadd`:f64/opt `mult`:f64/opt | `x`, `w`w, `idx` → `y` |
+ | `rmsnorm` | `M`(range) `n` `eps`:f64 `dtype` `wadd`:f64/opt `mult`:f64/opt | `x`, `w`w? → `y` (no gain operand: a gain of one) |
+ | `rmsnorm_add` | `M`(range) `n` `eps`:f64 `dtype` `wadd`:f64/opt | `x`, `residual`, `w`w → `y`, `residual_out` |
+ | `hc_enter` | `M`(range) `n` `hc` `dtype` | `x` → `h` |
+@@ -1623,3 +1624,5 @@ Add the schema row to `libref/`, write the naive host implementation beside it,
+ No core file changes. If you add an op **without** a ref implementation, say so in your commit: you
+ have just created something with no fallback and no oracle, and that is a decision, not an
+ oversight.
++
++`rmsnorm_gather` normalizes only the I32-selected source rows, writing BF16 rows in selection order. Its reduction geometry is chosen from the source row count so the result equals `rmsnorm` followed by `gather_rows`, including BF16 rounding. Negative/out-of-range indices write zeros. The gain is required and may be F32 or BF16. Source and destination row pitches may differ.
+diff --git a/libr4d/r4d_args.h b/libr4d/r4d_args.h
+index 6dd38ed..e27377f 100644
+--- a/libr4d/r4d_args.h
++++ b/libr4d/r4d_args.h
+@@ -342,7 +342,7 @@ struct R4dMxTileCfg { int tn; };
+ /* The MXFP4 decode GEMM's split-K width, K slab and weight-load hint. 0 on each is the rule in
+  * r4d_gemm_mxfp4a8_decode.hip (it needs M and the shape, which exist only at issue); `nt` 1 streams
+  * the weight past L2/MALL, 2 loads it plainly. */
+-struct R4dMxDecCfg { int ks; int bk; int nt; };
++struct R4dMxDecCfg { int ks; int bk; int nt; int lut_lds; };
+ 
+ /* Split-KV segment count for the paged decode kernels. 0 is libr4d's own split law, which is
+  * measured (r4d_attn_paged_h256_gqa6.hip carries the table) and reads num_seqs and max_ctx that
+diff --git a/libr4d/r4d_fp8_layout.cpp b/libr4d/r4d_fp8_layout.cpp
+index 68534e7..2f2627d 100644
+--- a/libr4d/r4d_fp8_layout.cpp
++++ b/libr4d/r4d_fp8_layout.cpp
+@@ -41,6 +41,7 @@
+ #include "r4d_plugin.h"
+ #include "r4d_fp8_frag.h"
+ #include "r4d_fp8_lm.h"
++#include "r4d_fp8_lm_experiment.h"
+ #include "r4d_hc_fp8.h"
+ #include "r4d_enc.h"
+ 
+@@ -331,8 +332,8 @@ int lm_enc_layout(const RadParam* p, int n_p, int operand, const RadEncoding* en
+     if (!r4d_enc::selects(enc, sel, n, "codes", "scale")) return RAD_E_SHAPE;
+     if (!r4d_enc::dims(pl[0], g.N, g.K) || !r4d_enc::dims(pl[1], i8 ? g.N : g.sn, g.sk))
+         return RAD_E_SHAPE;
+-    const long long stride = r4d_fp8::lm_row_bytes(g.K);
+-    ffill(out, i8 ? "r4d.i8lm.r128" : "r4d.fp8lm.b128", i8 ? RAD_I8 : RAD_F8E4M3, g.N, stride,
++    const long long stride = i8 ? r4d_fp8::lm_row_bytes(g.K) : r4d_fp8::lm_fp8_row_bytes(g.K);
++    ffill(out, i8 ? "r4d.i8lm.r128" : r4d_fp8::lm_fp8_layout_tag(), i8 ? RAD_I8 : RAD_F8E4M3, g.N, stride,
+           g.N * stride);
+     if (gout) *gout = g;
+     return RAD_OK;
+@@ -354,7 +355,7 @@ extern "C" int r4d_rad_relayout_fp8_logits(const RadParam* p, int n_p, int opera
+     const int rc = lm_enc_layout(p, n_p, operand, enc, sel, pl, n, &L, &g);
+     if (rc != RAD_OK) return rc;
+     if (dst_bytes != L.bytes || !pl[0].data || !pl[1].data) return RAD_E_SHAPE;
+-    const long long stride = r4d_fp8::lm_row_bytes(g.K);
++    const long long stride = r4d_fp8::lm_fp8_row_bytes(g.K);
+     const uint8_t* codes = (const uint8_t*)pl[0].data;
+     const uint16_t* sc = (const uint16_t*)pl[1].data;
+     uint8_t* d = (uint8_t*)dst;
+@@ -376,7 +377,7 @@ extern "C" int r4d_rad_unrelayout_fp8_logits(const RadParam* p, int n_p, int ope
+     const int rc = lm_enc_layout(p, n_p, operand, enc, sel, pl, n, &L, &g);
+     if (rc != RAD_OK) return rc;
+     if (src_bytes != L.bytes || !pl[0].data || !pl[1].data) return RAD_E_SHAPE;
+-    const long long stride = r4d_fp8::lm_row_bytes(g.K);
++    const long long stride = r4d_fp8::lm_fp8_row_bytes(g.K);
+     const uint8_t* s = (const uint8_t*)src;
+     uint8_t* codes = (uint8_t*)pl[0].data;
+     uint16_t* sc = (uint16_t*)pl[1].data;
+diff --git a/libr4d/r4d_fp8_lm_experiment.h b/libr4d/r4d_fp8_lm_experiment.h
+new file mode 100644
+index 0000000..ccfc462
+--- /dev/null
++++ b/libr4d/r4d_fp8_lm_experiment.h
+@@ -0,0 +1,17 @@
++#pragma once
++#include "r4d_fp8_lm.h"
++#include <cstdlib>
++namespace r4d_fp8 {
++// Layout identity is a process-lifetime decision: no live weights may change
++// interpretation when an environment variable is changed after declaration.
++inline bool lm_fp8_align_enabled() {
++    static const bool enabled = [] { const char* v=std::getenv("RADIANCE_EXP_FP8_HEAD_ALIGN"); return v && v[0]=='1' && v[1]=='\0'; }();
++    return enabled;
++}
++inline int64_t lm_fp8_row_bytes(int64_t K) {
++    return lm_fp8_align_enabled() ? (lm_row_used(K)+127)&~int64_t(127) : lm_row_bytes(K);
++}
++inline const char* lm_fp8_layout_tag() {
++    return lm_fp8_align_enabled() ? "r4d.fp8lm.b128.a128" : "r4d.fp8lm.b128";
++}
++}
+diff --git a/libr4d/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip b/libr4d/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip
+index bd865f4..442b897 100644
+--- a/libr4d/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip
++++ b/libr4d/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip
+@@ -276,7 +276,7 @@ __device__ __forceinline__ void ru_conv_rewrite(unsigned short* sp, const unsign
+ }
+ 
+ template <int ABF16, int NORM, int VS, int NT, int ANC, int STG = 0, int SDT = 0,
+-          int CV = 0>
++          int CV = 0, int StoreNT = -1>
+ __global__ __launch_bounds__(RU_V / VS * 2)
+ void r4d_gdn_recurrent_update_kernel(const unsigned short* __restrict__ q,
+                                      const unsigned short* __restrict__ k,
+@@ -528,12 +528,12 @@ void r4d_gdn_recurrent_update_kernel(const unsigned short* __restrict__ q,
+     ST* p0 = state + (size_t)sa0 * st_slot + rowoff;
+     ST* p2 = state + (size_t)sa2 * st_slot + rowoff;
+ #pragma unroll
+-    for (int j = 0; j < RU_HK; j += 8) ru_store8<NT, SDT>(p + j, &h[j]);
++    for (int j = 0; j < RU_HK; j += 8) ru_store8<(StoreNT < 0 ? NT : StoreNT), SDT>(p + j, &h[j]);
+     if (dup_a && !RU_ANC_MARK) {
+ #pragma unroll
+-      for (int j = 0; j < RU_HK; j += 8) ru_store8<NT, SDT>(p0 + j, &h[j]);
++      for (int j = 0; j < RU_HK; j += 8) ru_store8<(StoreNT < 0 ? NT : StoreNT), SDT>(p0 + j, &h[j]);
+ #pragma unroll
+-      for (int j = 0; j < RU_HK; j += 8) ru_store8<NT, SDT>(p2 + j, &h[j]);
++      for (int j = 0; j < RU_HK; j += 8) ru_store8<(StoreNT < 0 ? NT : StoreNT), SDT>(p2 + j, &h[j]);
+     }
+     __syncthreads();
+     // THE STAMP COMES AFTER THE BARRIER. Every thread read `fb`'s marker at the top to pick its
+@@ -790,7 +790,7 @@ void r4d_gdn_recurrent_update_kernel(const unsigned short* __restrict__ q,
+         ST* p = state + (size_t)so * st_slot + (size_t)hv * st_head
+               + (size_t)row * RU_K + k0;
+ #pragma unroll
+-        for (int j = 0; j < RU_HK; j += 8) ru_store8<NT, SDT>(p + j, &h[j]);
++        for (int j = 0; j < RU_HK; j += 8) ru_store8<(StoreNT < 0 ? NT : StoreNT), SDT>(p + j, &h[j]);
+       }
+     }
+   }
+@@ -1039,7 +1039,7 @@ static int ru_conv_recurrent_launch(const RuConv& cv, const void* a, const void*
+                                     long sidx_stride, const void* nacc, const void* z,
+                                     long z_pitch, const void* nw, float neps, int nact, int N,
+                                     int H, int Hg, float scale, float thr, int state_fp16,
+-                                    RadStream stream, int oq_i8) {
++                                    RadStream stream, int oq_i8, int store_nt = 0) {
+   const bool anc = ru_anchor();
+   if (anc && sidx_stride < 6) return RAD_E_SHAPE;
+   if (anc && sidx_stride * RU_FSTR > st_head) return RAD_E_SHAPE;
+@@ -1064,6 +1064,23 @@ static int ru_conv_recurrent_launch(const RuConv& cv, const void* a, const void*
+   do { if (nt) RC_LAUNCH(1, ANCC, SDTC); else RC_LAUNCH(0, ANCC, SDTC); } while (0)
+ #define RC_PICKANC(SDTC) \
+   do { if (anc) RC_PICKNT(1, SDTC); else RC_PICKNT(0, SDTC); } while (0)
++  // The measured experiment changes only full-state store policy. Factor writes keep
++  // their original cached policy; load policy and every arithmetic instruction are unchanged.
++  if (store_nt) {
++    if (store_nt < 1 || store_nt > 2) return RAD_E_INVAL;
++    if (!anc || N != 1 || sdt || oq_i8 || !oq || !os) return RAD_E_UNSUPPORTED;
++#define RC_STORE(LD, ST) \
++    hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, LD, 1, 0, 0, 1, ST>), \
++      grid, blk, 0, (hipStream_t)stream, nullptr, nullptr, nullptr, a, b, ab_stride, \
++      (const float*)A_log, (const float*)dt_bias, (float*)state, st_slot, st_head, \
++      (unsigned short*)o, (unsigned char*)oq, (float*)os, oq_pitch, os_ld, \
++      (const int*)cu, (const int*)sidx, sidx_stride, (const int*)nacc, \
++      (const unsigned short*)z, z_pitch, (const float*)nw, neps, nact, H, Hg, scale, thr, cv)
++    if (nt) { if (store_nt == 1) { RC_STORE(1, 0); } else { RC_STORE(1, 1); } }
++    else { if (store_nt == 1) { RC_STORE(0, 0); } else { RC_STORE(0, 1); } }
++#undef RC_STORE
++    return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
++  }
+   if (sdt) RC_PICKANC(1); else RC_PICKANC(0);
+ #undef RC_PICKANC
+ #undef RC_PICKNT
+@@ -1210,6 +1227,8 @@ enum { OPD_CR_X = 0, OPD_CR_CW, OPD_CR_CB, OPD_CR_CSTATE, OPD_CR_CIDX, OPD_CR_A,
+        OPD_CR_NORMW, OPD_CR_O, OPD_CR_OQ, OPD_CR_OS };
+ 
+ extern "C" int r4d_rad_gdn_conv_recurrent_update(const RadArgs* a, RadStream s) {
++    static const int env_store = [] { const char* v=std::getenv("RADIANCE_EXP_GDN_STORE_NT"); return v ? std::atoi(v) : 0; }();
++
+     if (gdn_dims_ok() != RAD_OK) return R4D_NO(RAD_E_SHAPE);
+     const RadTensor* x     = r4d_opt(a, OPD_CR_X);
+     const RadTensor* cw    = r4d_opt(a, OPD_CR_CW);
+@@ -1316,5 +1335,5 @@ extern "C" int r4d_rad_gdn_conv_recurrent_update(const RadArgs* a, RadStream s)
+         os ? (long)r4d_row_pitch(os) : 0, cu->data, sidx->data, (long)sidx->stride[0],
+         nacc ? nacc->data : nullptr, z->data, (long)z_row, nw->data, neps, nact, N, (int)H,
+         (int)Hg, scale, thr, state->dtype == RAD_F16 ? 1 : 0, s,
+-        oq && oq->dtype == RAD_I8 ? 1 : 0);
++        oq && oq->dtype == RAD_I8 ? 1 : 0, (int)r4d_geti_or(a, "store_nt", env_store));
+ }
+diff --git a/libr4d/r4d_gemm_bf16_nt_m64.hip b/libr4d/r4d_gemm_bf16_nt_m64.hip
+index eb08f8c..c888a5b 100644
+--- a/libr4d/r4d_gemm_bf16_nt_m64.hip
++++ b/libr4d/r4d_gemm_bf16_nt_m64.hip
+@@ -67,10 +67,12 @@ __device__ __forceinline__ v8bf fragU(r4d_gu2 p, int u) {
+ #ifndef KU
+ #define KU 8
+ #endif
+-template <int MT>
++template <int MT, int FixedWV = 0, int FixedSK = 0>
+ __global__ __launch_bounds__(1024) void r4d_gemm_bf16_nt_m64_kernel(
+     const unsigned short* __restrict__ A, const unsigned short* __restrict__ W,
+-    __hip_bfloat16* __restrict__ C, int M, int K, int N, int WV, int SK) {
++    __hip_bfloat16* __restrict__ C, int M, int K, int N, int runtimeWV, int runtimeSK) {
++  const int WV = FixedWV ? FixedWV : runtimeWV;
++  const int SK = FixedSK ? FixedSK : runtimeSK;
+   extern __shared__ float red[];              // WV*SK*256 floats: one 16x16 tile per (column, split)
+   const int tid = threadIdx.x, wave = tid / WAVE32, lane = tid % WAVE32;
+   const int col_local = wave / SK, ksplit = wave % SK;
+@@ -192,6 +194,21 @@ extern "C" int r4d_rad_gemm_bf16_m64(const RadArgs* a, RadStream s) {
+     Cfg c;
+     rc = cfg_for(a, g.K, g.M, 16, BR_FLAT, &c, (g.N + 15) / 16);  /* "K divisible by SK*16" */
+     if (rc != RAD_OK) return rc;
++    static const int env_side = [] { const char* v=std::getenv("RADIANCE_EXP_BF16_SIDE_SPECIALIZED"); return v ? std::atoi(v) : 0; }();
++    const int specialized = (int)r4d_geti_or(a, "side_specialized", env_side);
++    if (specialized != 0 && specialized != 1) return R4D_NO(RAD_E_INVAL);
++    // Preserve cfg_for's exact split and the original kernel's reduction order.
++    // Unmeasured specializations remain opt-in; unsupported shapes/configurations fall back.
++    if (specialized && g.M <= 8 && g.N == 96 && g.K == 5120 &&
++        c.wv == 1 && c.sk == 20 && c.mb == 1) {
++        const dim3 grid(6), block(640);
++        const size_t smem = 20 * 256 * sizeof(float);
++        hipLaunchKernelGGL((r4d_gemm_bf16_nt_m64_kernel<1, 1, 20>), grid, block, smem,
++                          (hipStream_t)s, (const unsigned short*)g.a->data,
++                          (const unsigned short*)g.b->data, (__hip_bfloat16*)g.y->data,
++                          (int)g.M, 5120, 96, 1, 20);
++        return hipGetLastError() == hipSuccess ? RAD_OK : R4D_NO(RAD_E_DEVICE);
++    }
+     R4D_TRY("gemm_bf16_nt_m64",
+         r4d_gemm_bf16_nt_m64(r4d_addr(g.a), r4d_addr(g.b), r4d_addr(g.y),
+                              (int)g.M, (int)g.K, (int)g.N, c.wv, c.sk, c.mb,
+diff --git a/libr4d/r4d_gemm_fp8a16_nt_m1.hip b/libr4d/r4d_gemm_fp8a16_nt_m1.hip
+index 6cdc26c..3994c5e 100644
+--- a/libr4d/r4d_gemm_fp8a16_nt_m1.hip
++++ b/libr4d/r4d_gemm_fp8a16_nt_m1.hip
+@@ -57,6 +57,7 @@
+ #include "r4d_fp8_args.h"
+ #include "r4d_args.h"
+ #include "r4d_fp8_lm.h"
++#include "r4d_fp8_lm_experiment.h"
+ #include "r4d_fp8_wmma.h"
+ 
+ #include <cstdlib>
+@@ -620,7 +621,7 @@ __device__ __forceinline__ lm_s8v e4m3x8_to_bf16(uint32_t lo, uint32_t hi) {
+ // The band is five things it is not: not the register file, not staging latency, not the straddle,
+ // not the activation loads, not the activation re-read. It needs a new hypothesis, not another
+ // pass over these.
+-template <uint32_t MT, uint32_t FKB, bool I8 = false>
++template <uint32_t MT, uint32_t FKB, bool I8 = false, bool SCALE_LDS = false>
+ __global__ __launch_bounds__(kDenseThreads) void lm_wmma_kernel(
+     const uint8_t* __restrict__ W, const uint16_t* __restrict__ A, uint32_t a_ld,
+     float* __restrict__ C, uint32_t c_ld,
+@@ -631,6 +632,7 @@ __global__ __launch_bounds__(kDenseThreads) void lm_wmma_kernel(
+     constexpr uint32_t kWUnits = kRows * (kFK / 16u);      /* 16-byte staging units, weight */
+ 
+     __shared__ uint8_t s_w[kRows * kPitch];
++    __shared__ uint16_t s_scale[SCALE_LDS ? FKB : 1];
+ 
+     const uint32_t tid  = (uint32_t)threadIdx.x;
+     const uint32_t lane = tid & (kWave - 1u);
+@@ -664,6 +666,15 @@ __global__ __launch_bounds__(kDenseThreads) void lm_wmma_kernel(
+                 const uint8_t* src = W + (size_t)((g < rows) ? g : (rows - 1u)) * w_ld + kt + off;
+                 *(uint4*)(s_w + (size_t)r * kPitch + off) = *(const uint4*)src;
+             }
++            if constexpr (SCALE_LDS) {
++                // FP8 block128x128 scales are duplicated in every stored row.
++                // A CTA covers one128-row block; TP1 retains block alignment.
++                if (tid < FKB) {
++                    const uint32_t row = base < rows ? base : rows-1u;
++                    const uint16_t* scales=(const uint16_t*)(W+(size_t)row*w_ld+cols);
++                    s_scale[tid]=scales[kt/kBlock+tid];
++                }
++            }
+             __syncthreads();
+ 
+             /* One scale block at a time INSIDE the staged tile, so the partial that the block
+@@ -692,7 +703,7 @@ __global__ __launch_bounds__(kDenseThreads) void lm_wmma_kernel(
+                             __builtin_amdgcn_wmma_f32_16x16x16_bf16_w32_gfx12(af, bf, part[t]);
+                     }
+                 }
+-                const float sc = bscale(scl[(kt + sb * kBlock) / kBlock]);
++                const float sc = bscale(SCALE_LDS ? s_scale[sb] : scl[(kt + sb * kBlock) / kBlock]);
+ #pragma unroll
+                 for (uint32_t t = 0; t < MT; ++t)
+ #pragma unroll
+@@ -810,29 +821,29 @@ extern "C" int r4d_gemm_fp8a16_nt_mt(long a, long wq, long ws, long c,
+ // thirty-two sequences' worth of tokens.
+ template <bool I8>
+ static int logits_gemm_8(long a, long wq, long c, int M, int K, int N, int a_ld, int c_ld,
+-                         int w_ld, long stream);
++                         int w_ld, long stream, bool scale_lds);
+ 
+ extern "C" int r4d_logits_gemm_fp8(long a, long wq, long c, int M, int K, int N,
+                                    int a_ld, int c_ld, int w_ld, long stream) {
+-    return logits_gemm_8<false>(a, wq, c, M, K, N, a_ld, c_ld, w_ld, stream);
++    return logits_gemm_8<false>(a, wq, c, M, K, N, a_ld, c_ld, w_ld, stream, env_u32_lm("RADIANCE_EXP_FP8_HEAD_SCALE_LDS")==1u);
+ }
+ 
+ // The int8 head: the same stored row -- codes, the row's bf16 scales in its tail, the pad -- with
+ // i8 codes and each row's OWN scale per 128 columns where the E4M3 head repeats its block's.
+ extern "C" int r4d_logits_gemm_i8(long a, long wq, long c, int M, int K, int N,
+                                   int a_ld, int c_ld, int w_ld, long stream) {
+-    return logits_gemm_8<true>(a, wq, c, M, K, N, a_ld, c_ld, w_ld, stream);
++    return logits_gemm_8<true>(a, wq, c, M, K, N, a_ld, c_ld, w_ld, stream, false);
+ }
+ 
+ template <bool I8>
+ static int logits_gemm_8(long a, long wq, long c, int M, int K, int N, int a_ld, int c_ld,
+-                         int w_ld, long stream) {
++                         int w_ld, long stream, bool scale_lds) {
+     if (!a || !wq || !c) return -1;
+     if (M <= 0 || K <= 0 || N <= 0) return -2;
+     if (K % (int)kBlock) return -4;
+     if (!a_ld) a_ld = K;
+     if (!c_ld) c_ld = N;
+-    if (!w_ld) w_ld = (int)r4d_fp8::lm_row_bytes(K);
++    if (!w_ld) w_ld = (int)(I8 ? r4d_fp8::lm_row_bytes(K) : r4d_fp8::lm_fp8_row_bytes(K));
+     /* BOTH PATHS BELOW LOAD THE WEIGHT THROUGH A uint4, at `row * w_ld + 16k`, so an odd w_ld is
+      * not a slow row -- it is a misaligned load on every second row. It is the layout's job to pad
+      * (r4d_fp8_lm.h) and this is the floor that says so out loud, because the only thing that ever
+@@ -873,10 +884,12 @@ static int logits_gemm_8(long a, long wq, long c, int M, int K, int N, int a_ld,
+             const uint32_t blocks = std::min<uint32_t>(4096u, (rows + per - 1u) / per);
+             const uint16_t* ac = (const uint16_t*)a + (size_t)m0 * a_ld;
+             float* cc = (float*)c + (size_t)m0 * c_ld;
+-#define R4D_LMW2(MTV, FKV)                                                                  \
+-    hipLaunchKernelGGL((lm_wmma_kernel<MTV, FKV, I8>), dim3(blocks), dim3(kDenseThreads), 0, \
++#define R4D_LMW2_(MTV, FKV, SL)                                                                  \
++    hipLaunchKernelGGL((lm_wmma_kernel<MTV, FKV, I8, SL>), dim3(blocks), dim3(kDenseThreads), 0, \
+                        (hipStream_t)stream, (const uint8_t*)wq, ac, (uint32_t)a_ld, cc,      \
+                        (uint32_t)c_ld, rows, cols, (uint32_t)w_ld, (uint32_t)Mc)
++
++#define R4D_LMW2(MTV, FKV) do { if constexpr (!I8) { if(scale_lds) { R4D_LMW2_(MTV,FKV,true); } else { R4D_LMW2_(MTV,FKV,false); } } else { R4D_LMW2_(MTV,FKV,false); } } while(0)
+ #define R4D_LMW(MTV) do { if (fkb == 2u) R4D_LMW2(MTV, 2); else R4D_LMW2(MTV, 1); } while (0)
+             switch (mt) {
+                 case 1:  R4D_LMW(1); break;
+@@ -887,6 +900,7 @@ static int logits_gemm_8(long a, long wq, long c, int M, int K, int N, int a_ld,
+ #undef R4D_LMW
+ 
+ #undef R4D_LMW2
++#undef R4D_LMW2_
+             if (hipGetLastError() != hipSuccess) return -6;
+         }
+         return 0;
+@@ -1020,7 +1034,7 @@ static int rad_logits_gemm_8(const RadArgs* a, RadStream s, bool i8) {
+     const long long n_embd  = r4d_geti_or(a, "n_embd", 0);
+     if (n_vocab <= 0 || n_embd <= 0) return R4D_NO(RAD_E_SHAPE);
+     if (n_embd % 128) return R4D_NO(RAD_E_SHAPE);
+-    const long long stride = r4d_fp8::lm_row_bytes(n_embd);
++    const long long stride = i8 ? r4d_fp8::lm_row_bytes(n_embd) : r4d_fp8::lm_fp8_row_bytes(n_embd);
+     /* THE DECLARED SHAPE, not the stored one, because the declared shape is what arrives.
+      * core/runtime/ctx.cpp builds a weight's RadTensor from `decl.shape` with the layout hook's
+      * `stored_dtype` -- so this operand comes through as [n_vocab][n_embd] E4M3 even though the
+@@ -1038,9 +1052,10 @@ static int rad_logits_gemm_8(const RadArgs* a, RadStream s, bool i8) {
+     if (M <= 0 || My < M) return R4D_NO(RAD_E_SHAPE);
+     if (!r4d_aligned(x->data, 16) || !r4d_aligned(w->data, 16)) return R4D_NO(RAD_E_ALIGN);
+ 
+-    return (i8 ? r4d_logits_gemm_i8 : r4d_logits_gemm_fp8)(
+-               r4d_addr(x), r4d_addr(w), r4d_addr(y), (int)M, (int)n_embd, (int)n_vocab,
+-               (int)x_ld, (int)y_ld, (int)stride, (long)(uintptr_t)s) == 0 ? RAD_OK : RAD_E_DEVICE;
++    const int result = i8 ? r4d_logits_gemm_i8(r4d_addr(x),r4d_addr(w),r4d_addr(y),(int)M,(int)n_embd,(int)n_vocab,(int)x_ld,(int)y_ld,(int)stride,(long)(uintptr_t)s)
++        : logits_gemm_8<false>(r4d_addr(x),r4d_addr(w),r4d_addr(y),(int)M,(int)n_embd,(int)n_vocab,(int)x_ld,(int)y_ld,(int)stride,(long)(uintptr_t)s,
++            a->world_size == 1 && env_u32_lm("RADIANCE_EXP_FP8_HEAD_SCALE_LDS")==1u);
++    return result == 0 ? RAD_OK : RAD_E_DEVICE;
+ }
+ 
+ extern "C" int r4d_rad_logits_gemm_fp8(const RadArgs* a, RadStream s) {
+diff --git a/libr4d/r4d_gemm_mxfp4a8_decode.hip b/libr4d/r4d_gemm_mxfp4a8_decode.hip
+index e45b6ed..5d7513a 100644
+--- a/libr4d/r4d_gemm_mxfp4a8_decode.hip
++++ b/libr4d/r4d_gemm_mxfp4a8_decode.hip
+@@ -313,7 +313,7 @@ __global__ __launch_bounds__(R4D_MXD_DWN * 32) void r4d_gemm_mxfp4a8_decode_kern
+ // barrier; and a thread takes four adjacent slots, one 16 B load instead of two 8 B ones. Each
+ // row's reference exponent is read once, not once a slab. Bit-identical to the kernel above at
+ // every split: the K order, the fold and the reduction are unchanged.
+-template <int DBK, int DKS, bool NT, bool ABLK>
++template <int DBK, int DKS, bool NT, bool ABLK, bool LUT_LDS = false>
+ __global__ __launch_bounds__(R4D_MXD_DWN * 32) void r4d_gemm_mxfp4a8_decode1_kernel(
+     const unsigned char* __restrict__ A, const float* __restrict__ As,
+     const unsigned char* __restrict__ W, const unsigned char* __restrict__ Ws,
+@@ -330,6 +330,11 @@ __global__ __launch_bounds__(R4D_MXD_DWN * 32) void r4d_gemm_mxfp4a8_decode1_ker
+   __shared__ unsigned char sW[BND * STR];
+   __shared__ float sR[ROWS];     // ABLK: a boundary's ratio a row; then every row's final scale
+   __shared__ unsigned s_last;
++  __shared__ unsigned sMag[LUT_LDS ? 32 : 1];
++  if constexpr (LUT_LDS) {
++    if (threadIdx.x < 32) sMag[threadIdx.x] = (&kMxfp4Mag[0][0])[threadIdx.x];
++    __syncthreads();
++  }
+ 
+   const int tid = threadIdx.x, lane = tid & 31, wave = tid >> 5;
+   const int col = lane & 15, kb8 = (lane >> 4) * 8;
+@@ -409,7 +414,9 @@ __global__ __launch_bounds__(R4D_MXD_DWN * 32) void r4d_gemm_mxfp4a8_decode1_ker
+ #pragma unroll
+       for (int q = 0; q < VEC; ++q) {
+         unsigned int lo, hi;
+-        r4d_mxfp4_unpack8(rw[it][q], r4d_mxfp4_fold_d(s_ref[it][q], rd[it][q]), &lo, &hi);
++        const int d = r4d_mxfp4_fold_d(s_ref[it][q], rd[it][q]);
++        if constexpr (LUT_LDS) r4d_mxfp4_unpack8_t(rw[it][q], sMag[d*2], sMag[d*2+1], &lo, &hi);
++        else r4d_mxfp4_unpack8(rw[it][q], d, &lo, &hi);
+         *(mxd_u2*)(&sW[(s_r[it] + q) * STR + s_kloc[it]]) = mxd_u2{lo, hi};
+       }
+     }
+@@ -507,7 +514,7 @@ long mxd_partial_bytes(int M, int N, int ks) {
+ }
+ 
+ void mxd_launch(long a, long ascale, long wq, long ws, long wref, long c, int M, int K, int N,
+-                int KS, int BK, int NT, int as_group, int as_rs, long stream, long scratch,
++                int KS, int BK, int NT, int LUT_LDS, int as_group, int as_rs, long stream, long scratch,
+                 long scratch_bytes) {
+   if (M < 1 || M > R4D_MXD_MTILE * R4D_MXD_MAX_TM)
+     throw std::runtime_error("r4d gemm_mxfp4a8_decode: M must be 1..128");
+@@ -544,9 +551,10 @@ void mxd_launch(long a, long ascale, long wq, long ws, long wref, long c, int M,
+ #define MXD_L(BK_, KS_, TM_, NT_, AB_)                                                         \
+   hipLaunchKernelGGL((r4d_gemm_mxfp4a8_decode_kernel<BK_, KS_, TM_, NT_, AB_>), grid, block, 0, \
+                      st, Ap, Sp, Wp, Zp, Rp, P, cnt, Cp, M, K, N, as_rs)
+-#define MXD_L1(BK_, KS_, NT_, AB_)                                                              \
+-  hipLaunchKernelGGL((r4d_gemm_mxfp4a8_decode1_kernel<BK_, KS_, NT_, AB_>), grid, block, 0, st, \
++#define MXD_L1_(BK_, KS_, NT_, AB_, LUT_) \
++  hipLaunchKernelGGL((r4d_gemm_mxfp4a8_decode1_kernel<BK_, KS_, NT_, AB_, LUT_>), grid, block, 0, st, \
+                      Ap, Sp, Wp, Zp, Rp, P, cnt, Cp, M, K, N, as_rs)
++#define MXD_L1(BK_, KS_, NT_, AB_) do { if (LUT_LDS) MXD_L1_(BK_, KS_, NT_, AB_, true); else MXD_L1_(BK_, KS_, NT_, AB_, false); } while (0)
+ #define MXD_AB(BK_, KS_, TM_, NT_) \
+   { if (ablk) MXD_L(BK_, KS_, TM_, NT_, true); else MXD_L(BK_, KS_, TM_, NT_, false); }
+ #define MXD_NT(BK_, KS_, TM_) \
+@@ -571,6 +579,7 @@ void mxd_launch(long a, long ascale, long wq, long ws, long wref, long c, int M,
+ #undef MXD_NT
+ #undef MXD_AB
+ #undef MXD_L1
++#undef MXD_L1_
+ #undef MXD_L
+ }
+ }  // namespace
+@@ -591,10 +600,11 @@ extern "C" int r4d_rad_gemm_mxfp4a8_decode(const RadArgs* a, RadStream s) {
+     if (rc != RAD_OK) return rc;
+     R4dMxDecCfg t;
+     r4d_cfg_mxfp4_decode(a, &t);
++    if (t.lut_lds != 0 && t.lut_lds != 1) return RAD_E_INVAL;
+     R4D_TRY("gemm_mxfp4a8_decode",
+         mxd_launch(r4d_addr(g.a), r4d_addr(g.ascale), r4d_addr(g.b),
+                    r4d_addr(g.bscale), r4d_addr(g.bref), r4d_addr(g.y),
+-                   (int)g.M, (int)g.K, (int)g.N, t.ks, t.bk, t.nt, as_group, as_rs,
++                   (int)g.M, (int)g.K, (int)g.N, t.ks, t.bk, t.nt, t.lut_lds, as_group, as_rs,
+                    (long)(uintptr_t)s, (long)(uintptr_t)a->scratch, (long)a->scratch_bytes));
+     return RAD_OK;
+ }
+diff --git a/libr4d/r4d_model_bf16.hip b/libr4d/r4d_model_bf16.hip
+index 1539c9d..d5790ae 100644
+--- a/libr4d/r4d_model_bf16.hip
++++ b/libr4d/r4d_model_bf16.hip
+@@ -34,7 +34,7 @@
+ // comparison away from libref, which uses the libm forms.  None of them is on a hot path
+ // that would notice.
+ //
+-// WHAT IS NOT HERE.  No fusion.  `rmsnorm` and `add` next to each other are the unfused sequence
++// WHAT IS NOT HERE.  No implicit fusion.  `rmsnorm` and `add` next to each other are the unfused sequence
+ // the architecture plugin asked for, and fusing them is a SELECTION the plugin makes by declaring
+ // `rmsnorm_add` (spec §2.3), not something a kernel library does behind its back.  When the fused
+ // forms are wanted they are new entry points and new rows, not a rewrite of these.
+@@ -273,6 +273,30 @@ __global__ __launch_bounds__(THR) void rmsnorm_kernel(
+     }
+ }
+ 
++template <bool WF32, uint32_t THR>
++__global__ __launch_bounds__(THR) void rmsnorm_gather_kernel(
++    const uint16_t* __restrict__ x, const void* __restrict__ w, uint16_t* __restrict__ y,
++    const int32_t* __restrict__ idx, uint32_t src_rows, uint32_t n, float eps, float wadd, float mult, uint32_t x_ld, uint32_t y_ld) {
++    __shared__ float lds[THR / kWave];
++    const uint32_t m = blockIdx.x;
++    uint16_t* __restrict__ yr = y + (size_t)m * y_ld;
++    const int32_t row = idx[m];
++    if (row < 0 || (uint32_t)row >= src_rows) {
++        for (uint32_t i = threadIdx.x; i < n; i += THR) yr[i] = 0;
++        return;
++    }
++    const uint16_t* __restrict__ xr = x + (size_t)row * x_ld;
++
++    float ss = 0.0f;
++    for (uint32_t i = threadIdx.x; i < n; i += THR) { const float v = bf2f(xr[i]); ss += v * v; }
++    ss = block_sum<THR / kWave>(ss, lds);
++    const float s = rsqrtf(ss / (float)n + eps);
++    for (uint32_t i = threadIdx.x; i < n; i += THR) {
++        const float g = !w ? 1.0f : WF32 ? ((const float*)w)[i] : bf2f(((const uint16_t*)w)[i]);
++        yr[i] = f32_to_bf16(bf2f(xr[i]) * s * (g + wadd) * mult);
++    }
++}
++
+ // ---------------------------------------------------------------------------- add / mul
+ // ref_add / ref_mul, including THE ONE BROADCAST RULE: an operand carrying exactly n elements
+ // against an output of rows*n broadcasts along rows, and nothing else broadcasts at all.  That is
+@@ -1211,6 +1235,33 @@ extern "C" int r4d_rad_cast(const RadArgs* a, RadStream s) {
+                           (long)(uintptr_t)s) == 0 ? RAD_OK : RAD_E_DEVICE;
+ }
+ 
++/* Normalize only selected rows, preserving the original source-row reduction tree.
++ * r4d_act_threads depends on source M: using output M changes BF16 rounding. */
++static int rad_rmsnorm_gather_body(const RadArgs* a, const R4dSink& sk) {
++    const RadTensor *x=r4d_opt(a,0), *w=r4d_opt(a,1), *idx=r4d_opt(a,2), *y=r4d_opt(a,3);
++    if (!x || !w || !idx || !y) return RAD_E_INVAL;
++    R4D_NEED(dt_bf16(x)); R4D_NEED(dt_bf16(y)); R4D_NEED(dt_i32(idx));
++    if (w->dtype != RAD_F32 && w->dtype != RAD_BF16) return RAD_E_DTYPE;
++    if (!r4d_contig(w) || !r4d_contig(idx)) return RAD_E_STRIDE;
++    const long long n=r4d_geti_or(a,"n",0);
++    if (n<=0 || r4d_numel(w)<n) return RAD_E_SHAPE;
++    long long src=0, M=0;
++    const long long xl=r4d_rows_pitch(x,n,&src), yl=r4d_rows_pitch(y,n,&M);
++    if (xl<0 || yl<0) return RAD_E_STRIDE;
++    if (M<=0 || src<=0 || r4d_numel(idx)<M) return RAD_E_SHAPE;
++    const int thr=r4d_act_threads(src,n);
++#define RG(T,W) return R4D_EMIT(sk,(rmsnorm_gather_kernel<W,T>),dim3((uint32_t)M),dim3(T),0, \
++        (const uint16_t*)r4d_addr(x),(const void*)r4d_addr(w),(uint16_t*)r4d_addr(y), \
++        (const int32_t*)r4d_addr(idx),(uint32_t)src,(uint32_t)n, \
++        (float)r4d_getf(a,"eps",1e-6),(float)r4d_getf(a,"wadd",0.0), \
++        (float)r4d_getf(a,"mult",1.0),(uint32_t)xl,(uint32_t)yl)
++#define RGW(W) if(thr==1024){RG(1024,W);} if(thr==512){RG(512,W);} RG(256,W)
++    if(w->dtype==RAD_F32){RGW(true);} else {RGW(false);}
++#undef RGW
++#undef RG
++}
++R4D_ENTRY(r4d_rad_rmsnorm_gather, rad_rmsnorm_gather_body)
++
+ /* ------------------------------------------------------------------ rmsnorm */
+ 
+ enum { RN_X = 0, RN_W, RN_Y };
+diff --git a/libr4d/r4d_plugin.h b/libr4d/r4d_plugin.h
+index a282070..3290543 100644
+--- a/libr4d/r4d_plugin.h
++++ b/libr4d/r4d_plugin.h
+@@ -418,6 +418,8 @@ int r4d_rad_scatter_rows_u8_describe(const RadArgs*, RadStream, RadLaunchDesc*,
+ int r4d_rad_scatter_rows_bf16(const RadArgs*, RadStream);
+ int r4d_rad_scatter_rows_bf16_describe(const RadArgs*, RadStream, RadLaunchDesc*, int, int*);
+ int r4d_rad_gather_rows_describe(const RadArgs*, RadStream, RadLaunchDesc*, int, int*);
++int r4d_rad_rmsnorm_gather(const RadArgs*, RadStream);
++int r4d_rad_rmsnorm_gather_describe(const RadArgs*, RadStream, RadLaunchDesc*, int, int*);
+ int r4d_rad_rmsnorm         (const RadArgs*, RadStream);
+ int r4d_rad_add             (const RadArgs*, RadStream);
+ int r4d_rad_mul             (const RadArgs*, RadStream);
+@@ -488,6 +490,7 @@ int r4d_shape_gather_rows    (const RadParam*, int, int operand, RadOpdDesc*);
+ int r4d_shape_gather_rows_u8 (const RadParam*, int, int operand, RadOpdDesc*);
+ int r4d_shape_scatter_rows_u8(const RadParam*, int, int operand, RadOpdDesc*);
+ int r4d_shape_cast           (const RadParam*, int, int operand, RadOpdDesc*);
++int r4d_shape_rmsnorm_gather(const RadParam*, int, int, RadOpdDesc*);
+ int r4d_shape_rmsnorm        (const RadParam*, int, int operand, RadOpdDesc*);
+ int r4d_shape_hc_enter       (const RadParam*, int, int operand, RadOpdDesc*);
+ int r4d_shape_mtp_enter      (const RadParam*, int, int operand, RadOpdDesc*);
+diff --git a/libr4d/r4d_rows.cpp b/libr4d/r4d_rows.cpp
+index baa3898..268a6c6 100644
+--- a/libr4d/r4d_rows.cpp
++++ b/libr4d/r4d_rows.cpp
+@@ -1544,6 +1544,9 @@ static const RadOperandSpec oRmsNorm[] = {
+     { "y", RAD_OPD_OUT,    0 },
+ };
+ 
++static const RadOperandSpec oRmsNormGather[] = {
++    {"x",RAD_OPD_IN,0}, {"w",RAD_OPD_WEIGHT,0}, {"idx",RAD_OPD_IN,0}, {"y",RAD_OPD_OUT,0},
++};
+ static const RadParamSpec pMnDtype[] = {
+     { "M",     RAD_P_INT, RAD_REQUIRED },
+     { "n",     RAD_P_INT, RAD_REQUIRED },
+@@ -1962,6 +1965,8 @@ static const RadOperandSpec oMergeTopk[] = {
+ #define SCHEMA(op, p, o, doc) { (op), ROW(p), ROW(o), (doc) }
+ 
+ static const RadOpSchema kSchemas[] = {
++    SCHEMA("rmsnorm_gather", pRmsNorm, oRmsNormGather,
++           "Gather selected input rows and RMS-normalize, retaining source-M reduction order."),
+     SCHEMA("rmsnorm", pRmsNorm, oRmsNorm,
+            "y = x * rsqrt(mean(x^2) + eps) * (w + wadd). `wadd` is GemmaRMSNorm's `1 +`, added in "
+            "f32 after the load because forming it in bf16 first costs 0.3% per channel."),
+@@ -3326,7 +3331,9 @@ static const RadTunable tGemmMxfp4Tiled[] = {
+ static const int64_t kMxDecKs[] = { 0, 1, 2, 4, 8, 16 };
+ static const int64_t kMxDecBk[] = { 0, 64, 128 };
+ static const int64_t kMxDecNt[] = { 0, 1, 2 };
++static const int64_t kMxDecLut[] = {0,1};
+ static const RadTunable tGemmMxfp4Decode[] = {
++  {"lut_lds",kMxDecLut,NELEM(kMxDecLut),0,"stage magnitude table in LDS for small-M decode"},
+   { "ks", kMxDecKs, NELEM(kMxDecKs), 0, "split-K workgroups a column block. 0 = the fill rule" },
+   { "bk", kMxDecBk, NELEM(kMxDecBk), 0, "K slab in bytes. 0 = 128, or 64 for a wide unsplit DTM 4" },
+   { "nt", kMxDecNt, NELEM(kMxDecNt), 0, "weight loads: 1 non-temporal, 2 plain. 0 = by weight size" },
+@@ -3691,6 +3698,12 @@ static const RadKernelInfo kKernels[] = {
+   ROW(cBf16Row), NOTUNE,
+   nullptr, nullptr, r4d_rad_pool_rows, nullptr, nullptr, nullptr },
+ 
++{ "rmsnorm_gather_bf16", "rmsnorm_gather", "norm",
++  "selected-row RMS norm", "BF16 with F32 or BF16 gain; I32 row IDs", "same rounding as source-wide RMS norm then gather",
++  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY, ROW(cBf16Row), NOTUNE,
++  nullptr, nullptr, r4d_rad_rmsnorm_gather, nullptr, nullptr, nullptr,
++  r4d_shape_rmsnorm_gather, nullptr, nullptr, r4d_rad_rmsnorm_gather_describe },
++
+ { "rmsnorm_bf16", "rmsnorm", "norm",
+   "root-mean-square norm with a gain, two passes over the row",
+   "any n; the sum of squares accumulates in f32 and only the store narrows",
+@@ -5826,6 +5839,9 @@ extern "C" void r4d_cfg_mxfp4_decode(const RadArgs* a, R4dMxDecCfg* out) {
+     out->ks = TUNE(a, tGemmMxfp4Decode, "ks");
+     out->bk = TUNE(a, tGemmMxfp4Decode, "bk");
+     out->nt = TUNE(a, tGemmMxfp4Decode, "nt");
++    static const int lut_env = [] { const char* v=std::getenv("RADIANCE_EXP_MXFP4_LDS_TABLE");
++        return v ? std::atoi(v) : -1; }();
++    out->lut_lds = lut_env>=0 ? lut_env : TUNE(a,tGemmMxfp4Decode,"lut_lds");
+ }
+ extern "C" void r4d_cfg_mxfp4_tiled(const RadArgs* a, R4dMxTileCfg* out) {
+     out->tn = TUNE(a, tGemmMxfp4Tiled, "tn");
+diff --git a/libr4d/r4d_rowtopk_bf16.hip b/libr4d/r4d_rowtopk_bf16.hip
+index 5fbaea0..24ff87b 100644
+--- a/libr4d/r4d_rowtopk_bf16.hip
++++ b/libr4d/r4d_rowtopk_bf16.hip
+@@ -62,6 +62,7 @@
+ #include "r4d_common.h"
+ #include "r4d_fp8_wmma.h"
+ #include "r4d_fp8_lm.h"
++#include "r4d_fp8_lm_experiment.h"
+ #include <hip/hip_bf16.h>
+ #include <cstdint>
+ #include <stdexcept>
+@@ -461,8 +462,8 @@ __global__ __launch_bounds__(R4D_TOPK_WAVE * R4D_RERANK_WPB) void r4d_logit_rera
+ 
+ static int logit_rerank_emit(long x, long idx_in, long head, long outi, long outv, long outp,
+                              int M, int R, long K, long voff, long nv, const R4dSink& sk,
+-                             bool i8 = false) {
+-  const long w_ld = r4d_fp8::lm_row_bytes(K);
++                             bool i8 = false, long explicit_stride = 0) {
++  const long w_ld = explicit_stride ? explicit_stride : (i8 ? r4d_fp8::lm_row_bytes(K) : r4d_fp8::lm_fp8_row_bytes(K));
+   if (M < 1 || R < 1 || K < 1 || nv < 1) return -1;
+   // R <= PT2 is what makes the re-sort exact whatever the scores look like -- one lane holds the
+   // whole answer -- so it is checked rather than clamped, the same as the merge's.
+@@ -483,6 +484,15 @@ void r4d_logit_rerank(long x, long idx_in, long head, long outi, long outv, long
+     throw std::runtime_error("r4d logit_rerank: refused or failed to launch");
+ }
+ 
++// Native fixture adapter: compare two physical strides with the SAME arithmetic.
++// Production callers use the layout-derived stride above, never an explicit pin.
++extern "C" int r4d_logit_rerank_explicit_stride(long x,long in,long head,long idx,long val,long pairs,
++ int M,int R,long K,long voff,long nv,long stride,long stream) {
++ if(stride<r4d_fp8::lm_row_used(K)||stride%16)return RAD_E_SHAPE;
++ return logit_rerank_emit(x,in,head,idx,val,pairs,M,R,K,voff,nv,
++   r4d_stream_sink((RadStream)(uintptr_t)stream),false,stride);
++}
++
+ // ============================================================== the plugin ABI entry points
+ //
+ // The operand reader and the split law are r4d_gemm_args.h. See libr4d/r4d_args.h for why there is
+diff --git a/libr4d/r4d_shapes.cpp b/libr4d/r4d_shapes.cpp
+index b31b400..b2c3c61 100644
+--- a/libr4d/r4d_shapes.cpp
++++ b/libr4d/r4d_shapes.cpp
+@@ -392,6 +392,15 @@ extern "C" int r4d_shape_cast(const RadParam* p, int n_p, int operand,
+     R4D_PICK(l);
+ }
+ 
++extern "C" int r4d_shape_rmsnorm_gather(const RadParam* p, int n_p, int operand,
++                                        RadOpdDesc* out) {
++    const int64_t M=pi(p,n_p,"M"), n=pi(p,n_p,"n");
++    const uint32_t D=dt_act(p,n_p,"dtype");
++    const RadOpdDesc l[]={opd(D,4*M,n),opd((uint32_t)RAD_F32,n),
++                          opd_idx(M,0,4*M),opd(D,M,n)};
++    R4D_PICK(l);
++}
++
+ extern "C" int r4d_shape_rmsnorm(const RadParam* p, int n_p, int operand,
+                                  RadOpdDesc* out) {
+ 
+diff --git a/tools/CMakeLists.txt b/tools/CMakeLists.txt
+index 44b9d9b..98b83b1 100644
+--- a/tools/CMakeLists.txt
++++ b/tools/CMakeLists.txt
+@@ -117,3 +117,32 @@ target_include_directories(rad-native-mxfp4 PRIVATE ${CMAKE_SOURCE_DIR}/libr4d)
+ target_link_libraries(rad-native-mxfp4 PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
+ set_target_properties(rad-native-mxfp4 PROPERTIES
+   ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++
++add_executable(rad-native-norm-gather ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_norm_gather.cpp)
++target_link_libraries(rad-native-norm-gather PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
++set_target_properties(rad-native-norm-gather PROPERTIES ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++
++# Native AQL remaining-projection magnitude-table experiment, not installed.
++add_executable(rad-native-mxfp4-projection ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_mxfp4_projection.cpp)
++target_include_directories(rad-native-mxfp4-projection PRIVATE ${CMAKE_SOURCE_DIR}/libr4d)
++target_link_libraries(rad-native-mxfp4-projection PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
++set_target_properties(rad-native-mxfp4-projection PROPERTIES
++  ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++
++add_executable(rad-native-bf16-side ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_bf16_side.cpp)
++target_link_libraries(rad-native-bf16-side PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
++set_target_properties(rad-native-bf16-side PROPERTIES ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++
++add_executable(rad-native-gdn-state ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_gdn_state.cpp)
++target_link_libraries(rad-native-gdn-state PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
++set_target_properties(rad-native-gdn-state PROPERTIES ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++
++add_executable(rad-native-fp8-head ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_fp8_head.cpp)
++target_include_directories(rad-native-fp8-head PRIVATE ${CMAKE_SOURCE_DIR}/libr4d)
++target_link_libraries(rad-native-fp8-head PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
++set_target_properties(rad-native-fp8-head PROPERTIES ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++
++add_executable(rad-native-fp8-layout ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_fp8_layout.cpp)
++target_include_directories(rad-native-fp8-layout PRIVATE ${CMAKE_SOURCE_DIR}/libr4d)
++target_link_libraries(rad-native-fp8-layout PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
++set_target_properties(rad-native-fp8-layout PROPERTIES ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+diff --git a/tools/opshapes.h b/tools/opshapes.h
+index b4a8688..6f4941d 100644
+--- a/tools/opshapes.h
++++ b/tools/opshapes.h
+@@ -192,6 +192,7 @@ inline int rad_operand_shapes(const std::string& op, const Geometry& g, int n_op
+     const int64_t n_head_kv = gi("n_head_kv", n_head);
+ 
+     if (op == "rmsnorm")           { add(D, {M, n}); add(D, {n}); add(D, {M, n}); }
++    else if (op == "rmsnorm_gather") { add(D,{4*M,n}); add(RAD_F32,{n}); idx({M},4*M); add(D,{M,n}); }
+     else if (op == "l2_norm" || op == "softplus") { add(D, {M, n}); add(D, {M, n}); }
+     else if (op == "rope" || op == "rope_multi") {
+         /* One inout operand plus positions. qkv is the fused row: n_head queries and n_head_kv

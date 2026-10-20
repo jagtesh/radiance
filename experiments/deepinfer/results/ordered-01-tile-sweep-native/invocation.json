@@ -1,0 +1,25 @@
+{
+  "command": [
+    "build-deepinfer/bin/rad-native-mxfp4-projection",
+    "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so",
+    "models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+    "8",
+    "20",
+    "0",
+    "--sweep"
+  ],
+  "services_before": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "sha256": {
+    "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so": "0700c0430ada427649e5aefd52cdea73c17cdf7958679b5cd95cab3dc77d3a99"
+  },
+  "ok": true,
+  "returncode": 0,
+  "elapsed_s": 3.824946620967239,
+  "services_after": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  }
+}

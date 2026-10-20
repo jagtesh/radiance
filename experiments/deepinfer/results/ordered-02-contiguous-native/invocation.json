@@ -1,0 +1,23 @@
+{
+  "command": [
+    "build-deepinfer/bin/rad-native-fp8-head",
+    "experiments/deepinfer/artifacts/ordered-head-aligned/radiance_home/kernels/libr4d.so",
+    "models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+    "10",
+    "--aligned"
+  ],
+  "services_before": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "sha256": {
+    "experiments/deepinfer/artifacts/ordered-head-aligned/radiance_home/kernels/libr4d.so": "7da80dfba50bbc304b3fbc0d75d6e8756c31fa3cfadaaab935f0f22c27e678f3"
+  },
+  "ok": true,
+  "returncode": 0,
+  "elapsed_s": 10.588602516800165,
+  "services_after": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  }
+}

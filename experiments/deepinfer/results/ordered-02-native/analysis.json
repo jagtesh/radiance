@@ -1,0 +1,668 @@
+{
+  "version": 1,
+  "scope_audit": {
+    "production_timing_proxy": false,
+    "correctness_comparisons_valid": 216,
+    "reason": "Original timings used padded activation/output strides rather than production contiguous A[K]/C[N]. The apparent 12\u201314% M8 alignment gain is not a production timing proxy and is withdrawn; padded-layout parity/guard correctness remains valid.",
+    "replacement": "../ordered-02-contiguous-native"
+  },
+  "scope_audit_sha256": "355f928304fc0f53ac7ad260c5f70d6490533608b74a7861a728e3ca399ac701",
+  "fixture": "02",
+  "status": "valid",
+  "valid": true,
+  "pending": [],
+  "errors": [],
+  "expected_correctness_records": 8,
+  "observed_correctness_records": 8,
+  "expected_comparisons": 216,
+  "validated_comparisons": 216,
+  "scope": {
+    "description": "Actual stored FP8 target output-head weights and BF16 scales, synthetic activations; F32 output/row-tail/guard parity.",
+    "weight": "output.weight",
+    "N": 248320,
+    "K": 5120,
+    "weight_bytes": 1291264000,
+    "stride": 5200,
+    "padded_stride": 5248,
+    "modes": [
+      "baseline",
+      "scale_lds",
+      "aligned",
+      "aligned_scale_lds"
+    ],
+    "correctness_layout": "padded activation/output rows with guards",
+    "timing_layout": "padded activation/output rows; not production contiguous",
+    "coverage_note": "Correctness padded rows and timing layout are distinct. Compare serving only against production-contiguous timings; M is speculative tokens, not hosted sessions."
+  },
+  "metadata": [
+    {
+      "kind": "metadata",
+      "backend": "aql",
+      "weight": "output.weight",
+      "N": 248320,
+      "K": 5120,
+      "stride": 5200,
+      "padded_stride": 5248,
+      "aligned_variant": true,
+      "weight_bytes": 1291264000,
+      "scale_encoding": "FP8_block128x128_BF16",
+      "replays": 10,
+      "timing_order": "baseline_then_scale_lds_then_aligned_then_combined"
+    }
+  ],
+  "correctness_records": [
+    {
+      "kind": "correctness",
+      "M": 1,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 2,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 3,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 4,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 5,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 6,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 7,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 8,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    }
+  ],
+  "weight_records": [],
+  "timing_records": [
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "baseline",
+      "us_per_head": 2041.490601,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2041.490601
+    },
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "scale_lds",
+      "us_per_head": 2042.662476,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2042.662476
+    },
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "aligned",
+      "us_per_head": 2056.19873,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2056.19873
+    },
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2057.048828,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2057.048828
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "baseline",
+      "us_per_head": 2082.160645,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2082.160645
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "scale_lds",
+      "us_per_head": 2084.824707,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2084.824707
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "aligned",
+      "us_per_head": 2084.480957,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2084.480957
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2082.322754,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2082.322754
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "baseline",
+      "us_per_head": 2184.55127,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2184.55127
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "scale_lds",
+      "us_per_head": 2621.962646,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2621.962646
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "aligned",
+      "us_per_head": 2277.784668,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2277.784668
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2671.990723,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2671.990723
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "baseline",
+      "us_per_head": 2436.977051,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2436.977051
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "scale_lds",
+      "us_per_head": 2901.108398,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2901.108398
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "aligned",
+      "us_per_head": 2484.450684,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2484.450684
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2849.455811,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2849.455811
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "baseline",
+      "us_per_head": 2485.333496,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2485.333496
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "scale_lds",
+      "us_per_head": 2963.496826,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 2963.496826
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "aligned",
+      "us_per_head": 2478.35083,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2478.35083
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2863.163818,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 2863.163818
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "baseline",
+      "us_per_head": 3419.876221,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 3419.876221
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "scale_lds",
+      "us_per_head": 3201.874512,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 3201.874512
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "aligned",
+      "us_per_head": 3077.678467,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 3077.678467
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 3057.161621,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 3057.161621
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "baseline",
+      "us_per_head": 3470.172363,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 3470.172363
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "scale_lds",
+      "us_per_head": 3232.922607,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 3232.922607
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "aligned",
+      "us_per_head": 3101.209717,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 3101.209717
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 3074.249512,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 3074.249512
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "baseline",
+      "us_per_head": 3705.553955,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 3705.553955
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "scale_lds",
+      "us_per_head": 3400.731689,
+      "tape_records": 1,
+      "stride": 5200,
+      "latency_us": 3400.731689
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "aligned",
+      "us_per_head": 3255.219238,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 3255.219238
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 3195.286377,
+      "tape_records": 1,
+      "stride": 5248,
+      "latency_us": 3195.286377
+    }
+  ],
+  "comparisons": [
+    {
+      "M": 1,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2041.490601,
+      "candidate_us": 2056.19873,
+      "latency_change_percent": 0.7204602848916108,
+      "speedup_percent": -0.7153067836006333
+    },
+    {
+      "M": 1,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2041.490601,
+      "candidate_us": 2057.048828,
+      "latency_change_percent": 0.7621013289200951,
+      "speedup_percent": -0.7563372725151507
+    },
+    {
+      "M": 1,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2041.490601,
+      "candidate_us": 2042.662476,
+      "latency_change_percent": 0.05740290939502124,
+      "speedup_percent": -0.057369977358900925
+    },
+    {
+      "M": 2,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2082.160645,
+      "candidate_us": 2084.480957,
+      "latency_change_percent": 0.11143770321335733,
+      "speedup_percent": -0.1113136578297036
+    },
+    {
+      "M": 2,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2082.160645,
+      "candidate_us": 2082.322754,
+      "latency_change_percent": 0.0077856144476307065,
+      "speedup_percent": -0.00778500833689133
+    },
+    {
+      "M": 2,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2082.160645,
+      "candidate_us": 2084.824707,
+      "latency_change_percent": 0.1279469961358526,
+      "speedup_percent": -0.12778350098477942
+    },
+    {
+      "M": 3,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2184.55127,
+      "candidate_us": 2277.784668,
+      "latency_change_percent": 4.267851218708163,
+      "speedup_percent": -4.093161189018934
+    },
+    {
+      "M": 3,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2184.55127,
+      "candidate_us": 2671.990723,
+      "latency_change_percent": 22.313024175440855,
+      "speedup_percent": -18.24255783540757
+    },
+    {
+      "M": 3,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2184.55127,
+      "candidate_us": 2621.962646,
+      "latency_change_percent": 20.02293935632831,
+      "speedup_percent": -16.682593730589712
+    },
+    {
+      "M": 4,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2436.977051,
+      "candidate_us": 2484.450684,
+      "latency_change_percent": 1.9480541673759122,
+      "speedup_percent": -1.910830160797028
+    },
+    {
+      "M": 4,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2436.977051,
+      "candidate_us": 2849.455811,
+      "latency_change_percent": 16.925836861317258,
+      "speedup_percent": -14.475702988889061
+    },
+    {
+      "M": 4,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2436.977051,
+      "candidate_us": 2901.108398,
+      "latency_change_percent": 19.045372085450964,
+      "speedup_percent": -15.99841451356896
+    },
+    {
+      "M": 5,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2485.333496,
+      "candidate_us": 2478.35083,
+      "latency_change_percent": -0.28095489040962374,
+      "speedup_percent": 0.28174647089815874
+    },
+    {
+      "M": 5,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2485.333496,
+      "candidate_us": 2863.163818,
+      "latency_change_percent": 15.202399300057557,
+      "speedup_percent": -13.196252328444302
+    },
+    {
+      "M": 5,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2485.333496,
+      "candidate_us": 2963.496826,
+      "latency_change_percent": 19.239403113086272,
+      "speedup_percent": -16.135105184013444
+    },
+    {
+      "M": 6,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 3419.876221,
+      "candidate_us": 3077.678467,
+      "latency_change_percent": -10.006144429985786,
+      "speedup_percent": 11.118697345066098
+    },
+    {
+      "M": 6,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 3419.876221,
+      "candidate_us": 3057.161621,
+      "latency_change_percent": -10.606073920825676,
+      "speedup_percent": 11.864423441288508
+    },
+    {
+      "M": 6,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 3419.876221,
+      "candidate_us": 3201.874512,
+      "latency_change_percent": -6.374549688709341,
+      "speedup_percent": 6.808565050971627
+    },
+    {
+      "M": 7,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 3470.172363,
+      "candidate_us": 3101.209717,
+      "latency_change_percent": -10.632401143354963,
+      "speedup_percent": 11.897378109498558
+    },
+    {
+      "M": 7,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 3470.172363,
+      "candidate_us": 3074.249512,
+      "latency_change_percent": -11.409313705032243,
+      "speedup_percent": 12.878683055964002
+    },
+    {
+      "M": 7,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 3470.172363,
+      "candidate_us": 3232.922607,
+      "latency_change_percent": -6.8368291595434005,
+      "speedup_percent": 7.338553526963532
+    },
+    {
+      "M": 8,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 3705.553955,
+      "candidate_us": 3255.219238,
+      "latency_change_percent": -12.152966127840381,
+      "speedup_percent": 13.83423616274413
+    },
+    {
+      "M": 8,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 3705.553955,
+      "candidate_us": 3195.286377,
+      "latency_change_percent": -13.770345384162674,
+      "speedup_percent": 15.969384831136214
+    },
+    {
+      "M": 8,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 3705.553955,
+      "candidate_us": 3400.731689,
+      "latency_change_percent": -8.226091691059988,
+      "speedup_percent": 8.963431810453537
+    }
+  ],
+  "invocation": {
+    "command": [
+      "build-deepinfer/bin/rad-native-fp8-head",
+      "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so",
+      "models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+      "10",
+      "--aligned"
+    ],
+    "services_before": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    },
+    "sha256": {
+      "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so": "0700c0430ada427649e5aefd52cdea73c17cdf7958679b5cd95cab3dc77d3a99"
+    },
+    "ok": true,
+    "returncode": 0,
+    "elapsed_s": 10.996655602939427,
+    "services_after": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    }
+  },
+  "proof": {
+    "jsonl_path": "/opt/radiance/experiments/deepinfer/results/ordered-02-native/measurements.jsonl",
+    "jsonl_sha256": "47c5b5612094766ee4b4c907c5dd64f5427c3608436618498be061eec046a7a2",
+    "invocation_sha256": "fc8c18c81b7f0c4ef86192ac94d1b998617ce54d461ad3aacfd1cafdfc056030",
+    "stderr_sha256": "88229422ad1765fbcb8f064bf0a5a57a5c493d4d1c004d3d74435eaae99fbba7",
+    "fixture_source": "/opt/radiance/experiments/deepinfer/native_fp8_head.cpp",
+    "fixture_source_sha256": "fe80e1f6bcfca8ff6daf5659d77177672bd73a3c823827d49e7a5343c3946535",
+    "report_script_sha256": "9413cbcae8efcca4c675d51b4a94fb7ec6bf777f5b03d8c2d47d8efe0edab38c"
+  },
+  "generated_utc": "2026-10-20T21:05:42Z",
+  "limitations": [
+    "Five ordered changes are independent component experiments, not cumulative gains. Never add their percentages.",
+    "Negative latency change means faster. Positive speedup is baseline/candidate-1. No repeat/significance estimate is inferred from a single invocation.",
+    "Native event/tape intervals are component measurements and may include submission gaps; they do not establish full-model throughput or physical GPU idle.",
+    "Correctness counts are fixture comparison groups, not byte counts or full-model quality measurements.",
+    "The report requires completed invocation evidence and full expected correctness coverage; provisional timings from pending/invalid runs are not validated improvements."
+  ]
+}

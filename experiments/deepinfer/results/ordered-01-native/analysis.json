@@ -1,0 +1,831 @@
+{
+  "version": 1,
+  "fixture": "01",
+  "status": "valid",
+  "valid": true,
+  "pending": [],
+  "errors": [],
+  "expected_correctness_records": 56,
+  "observed_correctness_records": 56,
+  "expected_comparisons": 224,
+  "validated_comparisons": 224,
+  "scope": {
+    "description": "remaining_projections_without_gate_up",
+    "selected_weights": 7,
+    "selected_shapes": [
+      {
+        "name": "blk.0.ffn_down.weight",
+        "N": 5120,
+        "K": 17408,
+        "weight_bytes": 47354880
+      },
+      {
+        "name": "blk.0.ssm_inz.weight",
+        "N": 16384,
+        "K": 5120,
+        "weight_bytes": 44580864
+      },
+      {
+        "name": "blk.0.ssm_out.weight",
+        "N": 5120,
+        "K": 6144,
+        "weight_bytes": 16716800
+      },
+      {
+        "name": "blk.3.attn_k.weight",
+        "N": 1024,
+        "K": 5120,
+        "weight_bytes": 2786304
+      },
+      {
+        "name": "blk.3.attn_qg.weight",
+        "N": 12288,
+        "K": 5120,
+        "weight_bytes": 33435648
+      },
+      {
+        "name": "dflash.blk.0.attn_output.weight",
+        "N": 5120,
+        "K": 4096,
+        "weight_bytes": 11146240
+      },
+      {
+        "name": "dflash.blk.0.attn_q.weight",
+        "N": 4096,
+        "K": 5120,
+        "weight_bytes": 11145216
+      }
+    ],
+    "all_weights": false,
+    "weight_bytes": 167165952,
+    "coverage_note": "all_weights=false means a bounded distinct-shape sample (requested limit can be8; actual selected count is metadata.weights), not all model projections. Gate/up is excluded."
+  },
+  "metadata": [
+    {
+      "kind": "metadata",
+      "backend": "aql",
+      "fixture_order": 0,
+      "weights": 7,
+      "weight_bytes": 167165952,
+      "all_weights": false,
+      "weight_metadata": "declared_logical_shape_stored_dtype",
+      "activation_source": "synthetic_bf16_actual_quant",
+      "scope": "remaining_projections_without_gate_up",
+      "replays": 20
+    }
+  ],
+  "correctness_records": [
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ffn_down.weight",
+      "M": 1,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_inz.weight",
+      "M": 1,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_out.weight",
+      "M": 1,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_k.weight",
+      "M": 1,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_qg.weight",
+      "M": 1,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_output.weight",
+      "M": 1,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_q.weight",
+      "M": 1,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ffn_down.weight",
+      "M": 2,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_inz.weight",
+      "M": 2,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_out.weight",
+      "M": 2,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_k.weight",
+      "M": 2,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_qg.weight",
+      "M": 2,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_output.weight",
+      "M": 2,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_q.weight",
+      "M": 2,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ffn_down.weight",
+      "M": 3,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_inz.weight",
+      "M": 3,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_out.weight",
+      "M": 3,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_k.weight",
+      "M": 3,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_qg.weight",
+      "M": 3,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_output.weight",
+      "M": 3,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_q.weight",
+      "M": 3,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ffn_down.weight",
+      "M": 4,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_inz.weight",
+      "M": 4,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_out.weight",
+      "M": 4,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_k.weight",
+      "M": 4,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_qg.weight",
+      "M": 4,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_output.weight",
+      "M": 4,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_q.weight",
+      "M": 4,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ffn_down.weight",
+      "M": 5,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_inz.weight",
+      "M": 5,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_out.weight",
+      "M": 5,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_k.weight",
+      "M": 5,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_qg.weight",
+      "M": 5,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_output.weight",
+      "M": 5,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_q.weight",
+      "M": 5,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ffn_down.weight",
+      "M": 6,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_inz.weight",
+      "M": 6,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_out.weight",
+      "M": 6,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_k.weight",
+      "M": 6,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_qg.weight",
+      "M": 6,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_output.weight",
+      "M": 6,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_q.weight",
+      "M": 6,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ffn_down.weight",
+      "M": 7,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_inz.weight",
+      "M": 7,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_out.weight",
+      "M": 7,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_k.weight",
+      "M": 7,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_qg.weight",
+      "M": 7,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_output.weight",
+      "M": 7,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_q.weight",
+      "M": 7,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ffn_down.weight",
+      "M": 8,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_inz.weight",
+      "M": 8,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.0.ssm_out.weight",
+      "M": 8,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_k.weight",
+      "M": 8,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "blk.3.attn_qg.weight",
+      "M": 8,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_output.weight",
+      "M": 8,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    },
+    {
+      "kind": "correctness",
+      "weight": "dflash.blk.0.attn_q.weight",
+      "M": 8,
+      "patterns": 4,
+      "bf16_byte_parity": true
+    }
+  ],
+  "weight_records": [
+    {
+      "kind": "weight",
+      "name": "blk.0.ffn_down.weight",
+      "N": 5120,
+      "K": 17408,
+      "weight_bytes": 47354880
+    },
+    {
+      "kind": "weight",
+      "name": "blk.0.ssm_inz.weight",
+      "N": 16384,
+      "K": 5120,
+      "weight_bytes": 44580864
+    },
+    {
+      "kind": "weight",
+      "name": "blk.0.ssm_out.weight",
+      "N": 5120,
+      "K": 6144,
+      "weight_bytes": 16716800
+    },
+    {
+      "kind": "weight",
+      "name": "blk.3.attn_k.weight",
+      "N": 1024,
+      "K": 5120,
+      "weight_bytes": 2786304
+    },
+    {
+      "kind": "weight",
+      "name": "blk.3.attn_qg.weight",
+      "N": 12288,
+      "K": 5120,
+      "weight_bytes": 33435648
+    },
+    {
+      "kind": "weight",
+      "name": "dflash.blk.0.attn_output.weight",
+      "N": 5120,
+      "K": 4096,
+      "weight_bytes": 11146240
+    },
+    {
+      "kind": "weight",
+      "name": "dflash.blk.0.attn_q.weight",
+      "N": 4096,
+      "K": 5120,
+      "weight_bytes": 11145216
+    }
+  ],
+  "timing_records": [
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "baseline",
+      "lut_lds": 0,
+      "order_position": 0,
+      "us_per_round": 317.790466,
+      "us_per_projection": 45.39864,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 45.39864
+    },
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "lds",
+      "lut_lds": 1,
+      "order_position": 1,
+      "us_per_round": 309.712494,
+      "us_per_projection": 44.24464,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 44.24464
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "baseline",
+      "lut_lds": 0,
+      "order_position": 0,
+      "us_per_round": 317.97049,
+      "us_per_projection": 45.424355,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 45.424355
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "lds",
+      "lut_lds": 1,
+      "order_position": 1,
+      "us_per_round": 315.070435,
+      "us_per_projection": 45.010063,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 45.010063
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "baseline",
+      "lut_lds": 0,
+      "order_position": 0,
+      "us_per_round": 320.078491,
+      "us_per_projection": 45.725498,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 45.725498
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "lds",
+      "lut_lds": 1,
+      "order_position": 1,
+      "us_per_round": 317.326355,
+      "us_per_projection": 45.332336,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 45.332336
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "baseline",
+      "lut_lds": 0,
+      "order_position": 0,
+      "us_per_round": 322.660492,
+      "us_per_projection": 46.094357,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 46.094357
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "lds",
+      "lut_lds": 1,
+      "order_position": 1,
+      "us_per_round": 320.188446,
+      "us_per_projection": 45.741207,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 45.741207
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "baseline",
+      "lut_lds": 0,
+      "order_position": 0,
+      "us_per_round": 325.130524,
+      "us_per_projection": 46.447216,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 46.447216
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "lds",
+      "lut_lds": 1,
+      "order_position": 1,
+      "us_per_round": 322.22052,
+      "us_per_projection": 46.031502,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 46.031502
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "baseline",
+      "lut_lds": 0,
+      "order_position": 0,
+      "us_per_round": 327.152496,
+      "us_per_projection": 46.736073,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 46.736073
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "lds",
+      "lut_lds": 1,
+      "order_position": 1,
+      "us_per_round": 326.290466,
+      "us_per_projection": 46.612923,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 46.612923
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "baseline",
+      "lut_lds": 0,
+      "order_position": 0,
+      "us_per_round": 329.974701,
+      "us_per_projection": 47.139244,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 47.139244
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "lds",
+      "lut_lds": 1,
+      "order_position": 1,
+      "us_per_round": 328.406494,
+      "us_per_projection": 46.915215,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 46.915215
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "baseline",
+      "lut_lds": 0,
+      "order_position": 0,
+      "us_per_round": 332.068481,
+      "us_per_projection": 47.438354,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 47.438354
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "lds",
+      "lut_lds": 1,
+      "order_position": 1,
+      "us_per_round": 330.180481,
+      "us_per_projection": 47.16864,
+      "tape_records": 7,
+      "weight_bytes": 167165952,
+      "latency_us": 47.16864
+    }
+  ],
+  "comparisons": [
+    {
+      "M": 1,
+      "mode": "lds",
+      "unit": "us_per_projection",
+      "baseline_us": 45.39864,
+      "candidate_us": 44.24464,
+      "latency_change_percent": -2.541926366076175,
+      "speedup_percent": 2.608225538731923
+    },
+    {
+      "M": 2,
+      "mode": "lds",
+      "unit": "us_per_projection",
+      "baseline_us": 45.424355,
+      "candidate_us": 45.010063,
+      "latency_change_percent": -0.9120481732762031,
+      "speedup_percent": 0.9204430573669597
+    },
+    {
+      "M": 3,
+      "mode": "lds",
+      "unit": "us_per_projection",
+      "baseline_us": 45.725498,
+      "candidate_us": 45.332336,
+      "latency_change_percent": -0.8598309853290242,
+      "speedup_percent": 0.8672881979874258
+    },
+    {
+      "M": 4,
+      "mode": "lds",
+      "unit": "us_per_projection",
+      "baseline_us": 46.094357,
+      "candidate_us": 45.741207,
+      "latency_change_percent": -0.7661458429716217,
+      "speedup_percent": 0.7720609558903746
+    },
+    {
+      "M": 5,
+      "mode": "lds",
+      "unit": "us_per_projection",
+      "baseline_us": 46.447216,
+      "candidate_us": 46.031502,
+      "latency_change_percent": -0.8950245801599643,
+      "speedup_percent": 0.9031076153022122
+    },
+    {
+      "M": 6,
+      "mode": "lds",
+      "unit": "us_per_projection",
+      "baseline_us": 46.736073,
+      "candidate_us": 46.612923,
+      "latency_change_percent": -0.26350095781474403,
+      "speedup_percent": 0.2641971197558046
+    },
+    {
+      "M": 7,
+      "mode": "lds",
+      "unit": "us_per_projection",
+      "baseline_us": 47.139244,
+      "candidate_us": 46.915215,
+      "latency_change_percent": -0.47524945457333434,
+      "speedup_percent": 0.4775188603526548
+    },
+    {
+      "M": 8,
+      "mode": "lds",
+      "unit": "us_per_projection",
+      "baseline_us": 47.438354,
+      "candidate_us": 47.16864,
+      "latency_change_percent": -0.568556826402522,
+      "speedup_percent": 0.5718078791332459
+    }
+  ],
+  "invocation": {
+    "command": [
+      "experiments/deepinfer/artifacts/ordered-candidates/rad-native-mxfp4-projection",
+      "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so",
+      "models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+      "8",
+      "20",
+      "0"
+    ],
+    "services_before": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    },
+    "sha256": {
+      "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so": "0700c0430ada427649e5aefd52cdea73c17cdf7958679b5cd95cab3dc77d3a99"
+    },
+    "ok": true,
+    "returncode": 0,
+    "elapsed_s": 2.4714567861519754,
+    "services_after": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    }
+  },
+  "proof": {
+    "jsonl_path": "/opt/radiance/experiments/deepinfer/results/ordered-01-native/measurements.jsonl",
+    "jsonl_sha256": "55ca1e68fe07d58b8dba4573d3f7e4808698f1299d1cdfbfa4468df39b3de848",
+    "invocation_sha256": "0ce100fd509774bd33bb9cbdb7667445dbd7156e1e9c16039d29037ca066c054",
+    "stderr_sha256": "88229422ad1765fbcb8f064bf0a5a57a5c493d4d1c004d3d74435eaae99fbba7",
+    "fixture_source": "/opt/radiance/experiments/deepinfer/native_mxfp4_projection.cpp",
+    "fixture_source_sha256": "7b572e55badecfd9e5097cb4f21cf0fe17db1ac2de2677cdf7ccd1339bca1966",
+    "report_script_sha256": "7d2c729fa348bb2b3816fd9eebdb8d6756f1f23b1abdc01da9659c8398dafd43"
+  },
+  "generated_utc": "2026-10-20T20:47:44Z",
+  "limitations": [
+    "Five ordered changes are independent component experiments, not cumulative gains. Never add their percentages.",
+    "Negative latency change means faster. Positive speedup is baseline/candidate-1. No repeat/significance estimate is inferred from a single invocation.",
+    "Native event/tape intervals are component measurements and may include submission gaps; they do not establish full-model throughput or physical GPU idle.",
+    "Correctness counts are fixture comparison groups, not byte counts or full-model quality measurements.",
+    "The report requires completed invocation evidence and full expected correctness coverage; provisional timings from pending/invalid runs are not validated improvements."
+  ]
+}

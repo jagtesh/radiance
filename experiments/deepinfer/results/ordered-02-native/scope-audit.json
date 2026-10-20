@@ -1,0 +1,6 @@
+{
+  "production_timing_proxy": false,
+  "correctness_comparisons_valid": 216,
+  "reason": "Original timings used padded activation/output strides rather than production contiguous A[K]/C[N]. The apparent 12–14% M8 alignment gain is not a production timing proxy and is withdrawn; padded-layout parity/guard correctness remains valid.",
+  "replacement": "../ordered-02-contiguous-native"
+}

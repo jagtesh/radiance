@@ -1,0 +1,34 @@
+{
+  "services": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "health": {
+    "status": "ok",
+    "model": "swift-abliterated",
+    "in_flight": 0,
+    "queue_cap": 8
+  },
+  "comfy_queue": {
+    "queue_running": [],
+    "queue_pending": []
+  },
+  "production_files": [
+    {
+      "path": "/opt/radiance/build/bin/radiance",
+      "sha256": "0713739316d067456df6c3c5d54e946fb9208a111b1829dc04d237ec7b9c266e",
+      "unchanged": true
+    },
+    {
+      "path": "/opt/radiance/build/radiance_home/kernels/libr4d.so",
+      "sha256": "cf151a61072b5cc504452a66fa529adc726e464b5a3abfc33d297e20850715bb",
+      "unchanged": true
+    },
+    {
+      "path": "/opt/radiance/build/radiance_home/architectures/qwen35_fp8.so",
+      "sha256": "231dbf99d5af5d5343d4db0f14c141685d7e8d8513fb073f8c9046e9e656d996",
+      "unchanged": true
+    }
+  ],
+  "new_candidates_promoted": false
+}

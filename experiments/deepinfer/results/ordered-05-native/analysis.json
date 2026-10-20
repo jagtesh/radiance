@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "fixture": "05",
+  "status": "valid",
+  "valid": true,
+  "pending": [],
+  "errors": [],
+  "expected_correctness_records": 1,
+  "observed_correctness_records": 1,
+  "expected_comparisons": 80,
+  "validated_comparisons": 80,
+  "scope": {
+    "description": "Synthetic RMSNorm+gather versus selected-row fused RMSNorm, output_M=1; source_M is not session concurrency.",
+    "widths": [
+      256,
+      5120
+    ],
+    "source_rows": [
+      1,
+      8,
+      64,
+      256,
+      2048
+    ],
+    "output_rows_correctness": [
+      1,
+      8
+    ],
+    "gain_dtypes": [
+      "BF16",
+      "F32"
+    ],
+    "padded_layouts": true,
+    "timing_width": 5120,
+    "timing_output_rows": 1
+  },
+  "metadata": [],
+  "correctness_records": [
+    {
+      "kind": "correctness",
+      "cases": 80,
+      "bitwise_and_padding_parity": true
+    }
+  ],
+  "weight_records": [],
+  "timing_records": [
+    {
+      "kind": "timing",
+      "source_rows": 1,
+      "out_rows": 1,
+      "mode": "baseline",
+      "us": 17.893978,
+      "M": 1,
+      "latency_us": 17.893978
+    },
+    {
+      "kind": "timing",
+      "source_rows": 1,
+      "out_rows": 1,
+      "mode": "fused",
+      "us": 8.791119,
+      "M": 1,
+      "latency_us": 8.791119
+    },
+    {
+      "kind": "timing",
+      "source_rows": 8,
+      "out_rows": 1,
+      "mode": "baseline",
+      "us": 18.084473,
+      "M": 8,
+      "latency_us": 18.084473
+    },
+    {
+      "kind": "timing",
+      "source_rows": 8,
+      "out_rows": 1,
+      "mode": "fused",
+      "us": 8.783743,
+      "M": 8,
+      "latency_us": 8.783743
+    },
+    {
+      "kind": "timing",
+      "source_rows": 64,
+      "out_rows": 1,
+      "mode": "baseline",
+      "us": 20.388941,
+      "M": 64,
+      "latency_us": 20.388941
+    },
+    {
+      "kind": "timing",
+      "source_rows": 64,
+      "out_rows": 1,
+      "mode": "fused",
+      "us": 10.48665,
+      "M": 64,
+      "latency_us": 10.48665
+    },
+    {
+      "kind": "timing",
+      "source_rows": 256,
+      "out_rows": 1,
+      "mode": "baseline",
+      "us": 22.419872,
+      "M": 256,
+      "latency_us": 22.419872
+    },
+    {
+      "kind": "timing",
+      "source_rows": 256,
+      "out_rows": 1,
+      "mode": "fused",
+      "us": 12.87991,
+      "M": 256,
+      "latency_us": 12.87991
+    },
+    {
+      "kind": "timing",
+      "source_rows": 2048,
+      "out_rows": 1,
+      "mode": "baseline",
+      "us": 114.802406,
+      "M": 2048,
+      "latency_us": 114.802406
+    },
+    {
+      "kind": "timing",
+      "source_rows": 2048,
+      "out_rows": 1,
+      "mode": "fused",
+      "us": 12.818669,
+      "M": 2048,
+      "latency_us": 12.818669
+    }
+  ],
+  "comparisons": [
+    {
+      "M": 1,
+      "mode": "fused",
+      "unit": "us",
+      "baseline_us": 17.893978,
+      "candidate_us": 8.791119,
+      "latency_change_percent": -50.87107517400546,
+      "speedup_percent": 103.54607871876152
+    },
+    {
+      "M": 2048,
+      "mode": "fused",
+      "unit": "us",
+      "baseline_us": 114.802406,
+      "candidate_us": 12.818669,
+      "latency_change_percent": -88.83414603697418,
+      "speedup_percent": 795.5875684129139
+    },
+    {
+      "M": 256,
+      "mode": "fused",
+      "unit": "us",
+      "baseline_us": 22.419872,
+      "candidate_us": 12.87991,
+      "latency_change_percent": -42.55136693019479,
+      "speedup_percent": 74.06854551002297
+    },
+    {
+      "M": 64,
+      "mode": "fused",
+      "unit": "us",
+      "baseline_us": 20.388941,
+      "candidate_us": 10.48665,
+      "latency_change_percent": -48.56697069259261,
+      "speedup_percent": 94.42759127080622
+    },
+    {
+      "M": 8,
+      "mode": "fused",
+      "unit": "us",
+      "baseline_us": 18.084473,
+      "candidate_us": 8.783743,
+      "latency_change_percent": -51.429367059797656,
+      "speedup_percent": 105.8857254817223
+    }
+  ],
+  "invocation": {
+    "command": [
+      "build-deepinfer/bin/rad-native-norm-gather",
+      "experiments/deepinfer/artifacts/ordered-05/radiance_home/kernels/libr4d.so"
+    ],
+    "services_before": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    },
+    "sha256": {
+      "experiments/deepinfer/artifacts/ordered-05/radiance_home/kernels/libr4d.so": "89a455aeb40cb1621755c91a8e0f5517cd145b0a1260c7958392b739348ca972"
+    },
+    "ok": true,
+    "returncode": 0,
+    "elapsed_s": 2.1209890050813556,
+    "services_after": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    }
+  },
+  "proof": {
+    "jsonl_path": "/opt/radiance/experiments/deepinfer/results/ordered-05-native/measurements.jsonl",
+    "jsonl_sha256": "bd0b17f670a458684c751a0b6165b98360cb6529d22605fe21caaef6aac7dc3e",
+    "invocation_sha256": "5df1963947c31c1d8cebba47298ae87a68ee23fc2d78476f18d3ec8cc38d82d1",
+    "stderr_sha256": "88229422ad1765fbcb8f064bf0a5a57a5c493d4d1c004d3d74435eaae99fbba7",
+    "fixture_source": "/opt/radiance/experiments/deepinfer/native_norm_gather.cpp",
+    "fixture_source_sha256": "994bedf50b5fd3b638ebc74457a4db7fd95279b1c7df24d74ef84224a37da750",
+    "report_script_sha256": "7d2c729fa348bb2b3816fd9eebdb8d6756f1f23b1abdc01da9659c8398dafd43"
+  },
+  "generated_utc": "2026-10-20T20:47:44Z",
+  "limitations": [
+    "Five ordered changes are independent component experiments, not cumulative gains. Never add their percentages.",
+    "Negative latency change means faster. Positive speedup is baseline/candidate-1. No repeat/significance estimate is inferred from a single invocation.",
+    "Native event/tape intervals are component measurements and may include submission gaps; they do not establish full-model throughput or physical GPU idle.",
+    "Correctness counts are fixture comparison groups, not byte counts or full-model quality measurements.",
+    "The report requires completed invocation evidence and full expected correctness coverage; provisional timings from pending/invalid runs are not validated improvements."
+  ]
+}

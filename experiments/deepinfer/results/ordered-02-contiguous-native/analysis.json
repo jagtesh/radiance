@@ -1,0 +1,761 @@
+{
+  "version": 1,
+  "scope_audit": null,
+  "scope_audit_sha256": null,
+  "fixture": "02",
+  "status": "valid",
+  "valid": true,
+  "pending": [],
+  "errors": [],
+  "expected_correctness_records": 8,
+  "observed_correctness_records": 8,
+  "expected_comparisons": 216,
+  "validated_comparisons": 216,
+  "scope": {
+    "description": "Actual stored FP8 target output-head weights and BF16 scales, synthetic activations; F32 output/row-tail/guard parity.",
+    "weight": "output.weight",
+    "N": 248320,
+    "K": 5120,
+    "weight_bytes": 1291264000,
+    "stride": 5200,
+    "padded_stride": 5248,
+    "modes": [
+      "baseline",
+      "scale_lds",
+      "aligned",
+      "aligned_scale_lds"
+    ],
+    "correctness_layout": "padded_A_Kplus8_C_Nplus16_with_guards",
+    "timing_layout": "production_contiguous_A_K_C_N",
+    "coverage_note": "Correctness padded rows and timing layout are distinct. Compare serving only against production-contiguous timings; M is speculative tokens, not hosted sessions."
+  },
+  "metadata": [
+    {
+      "kind": "metadata",
+      "backend": "aql",
+      "weight": "output.weight",
+      "N": 248320,
+      "K": 5120,
+      "stride": 5200,
+      "padded_stride": 5248,
+      "aligned_variant": true,
+      "weight_bytes": 1291264000,
+      "scale_encoding": "FP8_block128x128_BF16",
+      "replays": 10,
+      "correctness_layout": "padded_A_Kplus8_C_Nplus16_with_guards",
+      "timing_layout": "production_contiguous_A_K_C_N",
+      "timing_order": "baseline_then_scale_lds_then_aligned_then_combined"
+    }
+  ],
+  "correctness_records": [
+    {
+      "kind": "correctness",
+      "M": 1,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 2,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 3,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 4,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 5,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 6,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 7,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    },
+    {
+      "kind": "correctness",
+      "M": 8,
+      "patterns": 3,
+      "N_cases": 3,
+      "candidate_modes": 3,
+      "full_F32_byte_parity_and_guards": true
+    }
+  ],
+  "weight_records": [],
+  "timing_records": [
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "baseline",
+      "us_per_head": 2040.730835,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2040.730835
+    },
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "scale_lds",
+      "us_per_head": 2041.971069,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2041.971069
+    },
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "aligned",
+      "us_per_head": 2057.834961,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2057.834961
+    },
+    {
+      "kind": "timing",
+      "M": 1,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2057.833984,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2057.833984
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "baseline",
+      "us_per_head": 2079.867188,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2079.867188
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "scale_lds",
+      "us_per_head": 2080.42334,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2080.42334
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "aligned",
+      "us_per_head": 2084.015137,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2084.015137
+    },
+    {
+      "kind": "timing",
+      "M": 2,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2084.687012,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2084.687012
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "baseline",
+      "us_per_head": 2121.379395,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2121.379395
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "scale_lds",
+      "us_per_head": 2138.143555,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2138.143555
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "aligned",
+      "us_per_head": 2128.007324,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2128.007324
+    },
+    {
+      "kind": "timing",
+      "M": 3,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2130.307617,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2130.307617
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "baseline",
+      "us_per_head": 2133.567383,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2133.567383
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "scale_lds",
+      "us_per_head": 2151.563721,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2151.563721
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "aligned",
+      "us_per_head": 2132.279541,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2132.279541
+    },
+    {
+      "kind": "timing",
+      "M": 4,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2133.64502,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2133.64502
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "baseline",
+      "us_per_head": 2142.759521,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2142.759521
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "scale_lds",
+      "us_per_head": 2158.967529,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2158.967529
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "aligned",
+      "us_per_head": 2143.955566,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2143.955566
+    },
+    {
+      "kind": "timing",
+      "M": 5,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2144.035645,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2144.035645
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "baseline",
+      "us_per_head": 2150.44751,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2150.44751
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "scale_lds",
+      "us_per_head": 2164.747559,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2164.747559
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "aligned",
+      "us_per_head": 2148.235596,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2148.235596
+    },
+    {
+      "kind": "timing",
+      "M": 6,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2149.299561,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2149.299561
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "baseline",
+      "us_per_head": 2152.57959,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2152.57959
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "scale_lds",
+      "us_per_head": 2166.527588,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2166.527588
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "aligned",
+      "us_per_head": 2160.239746,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2160.239746
+    },
+    {
+      "kind": "timing",
+      "M": 7,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2153.227295,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2153.227295
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "baseline",
+      "us_per_head": 2159.523682,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2159.523682
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "scale_lds",
+      "us_per_head": 2174.291504,
+      "tape_records": 1,
+      "stride": 5200,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2174.291504
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "aligned",
+      "us_per_head": 2170.523682,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2170.523682
+    },
+    {
+      "kind": "timing",
+      "M": 8,
+      "mode": "aligned_scale_lds",
+      "us_per_head": 2156.203613,
+      "tape_records": 1,
+      "stride": 5248,
+      "a_stride_elements": 5120,
+      "c_stride_elements": 248320,
+      "timing_layout": "production_contiguous",
+      "latency_us": 2156.203613
+    }
+  ],
+  "comparisons": [
+    {
+      "M": 1,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2040.730835,
+      "candidate_us": 2057.834961,
+      "latency_change_percent": 0.838137284283258,
+      "speedup_percent": -0.8311709308159609
+    },
+    {
+      "M": 1,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2040.730835,
+      "candidate_us": 2057.833984,
+      "latency_change_percent": 0.8380894092777202,
+      "speedup_percent": -0.831123848326909
+    },
+    {
+      "M": 1,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2040.730835,
+      "candidate_us": 2041.971069,
+      "latency_change_percent": 0.06077401187500886,
+      "speedup_percent": -0.06073709950294992
+    },
+    {
+      "M": 2,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2079.867188,
+      "candidate_us": 2084.015137,
+      "latency_change_percent": 0.1994333592034936,
+      "speedup_percent": -0.19903641419662943
+    },
+    {
+      "M": 2,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2079.867188,
+      "candidate_us": 2084.687012,
+      "latency_change_percent": 0.23173710455206553,
+      "speedup_percent": -0.23120132529513837
+    },
+    {
+      "M": 2,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2079.867188,
+      "candidate_us": 2080.42334,
+      "latency_change_percent": 0.02673978430971502,
+      "speedup_percent": -0.026732636060489146
+    },
+    {
+      "M": 3,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2121.379395,
+      "candidate_us": 2128.007324,
+      "latency_change_percent": 0.3124348721224468,
+      "speedup_percent": -0.31146175698031353
+    },
+    {
+      "M": 3,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2121.379395,
+      "candidate_us": 2130.307617,
+      "latency_change_percent": 0.4208687055716309,
+      "speedup_percent": -0.41910482452168774
+    },
+    {
+      "M": 3,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2121.379395,
+      "candidate_us": 2138.143555,
+      "latency_change_percent": 0.7902480828989145,
+      "speedup_percent": -0.7840521260042421
+    },
+    {
+      "M": 4,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2133.567383,
+      "candidate_us": 2132.279541,
+      "latency_change_percent": -0.060360971500672544,
+      "speedup_percent": 0.060397427974945295
+    },
+    {
+      "M": 4,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2133.567383,
+      "candidate_us": 2133.64502,
+      "latency_change_percent": 0.003638835155550524,
+      "speedup_percent": -0.003638702749153566
+    },
+    {
+      "M": 4,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2133.567383,
+      "candidate_us": 2151.563721,
+      "latency_change_percent": 0.843485804263433,
+      "speedup_percent": -0.8364306306315461
+    },
+    {
+      "M": 5,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2142.759521,
+      "candidate_us": 2143.955566,
+      "latency_change_percent": 0.055817976225447374,
+      "speedup_percent": -0.055786837141946766
+    },
+    {
+      "M": 5,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2142.759521,
+      "candidate_us": 2144.035645,
+      "latency_change_percent": 0.0595551664801075,
+      "speedup_percent": -0.05951971941212664
+    },
+    {
+      "M": 5,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2142.759521,
+      "candidate_us": 2158.967529,
+      "latency_change_percent": 0.7564081662526423,
+      "speedup_percent": -0.7507295863549812
+    },
+    {
+      "M": 6,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2150.44751,
+      "candidate_us": 2148.235596,
+      "latency_change_percent": -0.10285831157068603,
+      "speedup_percent": 0.10296421882769469
+    },
+    {
+      "M": 6,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2150.44751,
+      "candidate_us": 2149.299561,
+      "latency_change_percent": -0.05338186561922864,
+      "speedup_percent": 0.05341037707493612
+    },
+    {
+      "M": 6,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2150.44751,
+      "candidate_us": 2164.747559,
+      "latency_change_percent": 0.6649801463882277,
+      "speedup_percent": -0.6605873715180843
+    },
+    {
+      "M": 7,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2152.57959,
+      "candidate_us": 2160.239746,
+      "latency_change_percent": 0.3558593622083217,
+      "speedup_percent": -0.354597493828368
+    },
+    {
+      "M": 7,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2152.57959,
+      "candidate_us": 2153.227295,
+      "latency_change_percent": 0.030089712037106864,
+      "speedup_percent": -0.03008066085287142
+    },
+    {
+      "M": 7,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2152.57959,
+      "candidate_us": 2166.527588,
+      "latency_change_percent": 0.6479666566010733,
+      "speedup_percent": -0.6437950791513325
+    },
+    {
+      "M": 8,
+      "mode": "aligned",
+      "unit": "us_per_head",
+      "baseline_us": 2159.523682,
+      "candidate_us": 2170.523682,
+      "latency_change_percent": 0.5093715846548497,
+      "speedup_percent": -0.5067901396894281
+    },
+    {
+      "M": 8,
+      "mode": "aligned_scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2159.523682,
+      "candidate_us": 2156.203613,
+      "latency_change_percent": -0.15374080069939788,
+      "speedup_percent": 0.15397752698227407
+    },
+    {
+      "M": 8,
+      "mode": "scale_lds",
+      "unit": "us_per_head",
+      "baseline_us": 2159.523682,
+      "candidate_us": 2174.291504,
+      "latency_change_percent": 0.6838462630945896,
+      "speedup_percent": -0.6792015685491926
+    }
+  ],
+  "invocation": {
+    "command": [
+      "build-deepinfer/bin/rad-native-fp8-head",
+      "experiments/deepinfer/artifacts/ordered-head-aligned/radiance_home/kernels/libr4d.so",
+      "models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+      "10",
+      "--aligned"
+    ],
+    "services_before": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    },
+    "sha256": {
+      "experiments/deepinfer/artifacts/ordered-head-aligned/radiance_home/kernels/libr4d.so": "7da80dfba50bbc304b3fbc0d75d6e8756c31fa3cfadaaab935f0f22c27e678f3"
+    },
+    "ok": true,
+    "returncode": 0,
+    "elapsed_s": 10.588602516800165,
+    "services_after": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    }
+  },
+  "proof": {
+    "jsonl_path": "/opt/radiance/experiments/deepinfer/results/ordered-02-contiguous-native/measurements.jsonl",
+    "jsonl_sha256": "00b2ee48876387fa8ca5a80fbc9d4e4171e7d872626755abb58b5c31bd0e9994",
+    "invocation_sha256": "70374745079b632bc5e042b6f3295524ba17ff666a552e5218b453bca7f6b7b8",
+    "stderr_sha256": "88229422ad1765fbcb8f064bf0a5a57a5c493d4d1c004d3d74435eaae99fbba7",
+    "fixture_source": "/opt/radiance/experiments/deepinfer/native_fp8_head.cpp",
+    "fixture_source_sha256": "fe80e1f6bcfca8ff6daf5659d77177672bd73a3c823827d49e7a5343c3946535",
+    "report_script_sha256": "9413cbcae8efcca4c675d51b4a94fb7ec6bf777f5b03d8c2d47d8efe0edab38c"
+  },
+  "generated_utc": "2026-10-20T21:05:42Z",
+  "limitations": [
+    "Five ordered changes are independent component experiments, not cumulative gains. Never add their percentages.",
+    "Negative latency change means faster. Positive speedup is baseline/candidate-1. No repeat/significance estimate is inferred from a single invocation.",
+    "Native event/tape intervals are component measurements and may include submission gaps; they do not establish full-model throughput or physical GPU idle.",
+    "Correctness counts are fixture comparison groups, not byte counts or full-model quality measurements.",
+    "The report requires completed invocation evidence and full expected correctness coverage; provisional timings from pending/invalid runs are not validated improvements."
+  ]
+}

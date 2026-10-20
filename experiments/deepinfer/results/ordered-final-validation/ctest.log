@@ -1,0 +1,15 @@
+Test project /opt/radiance/build-deepinfer
+    Start  2: build_test
+1/5 Test  #2: build_test .......................   Passed    1.09 sec
+    Start  7: device_test
+2/5 Test  #7: device_test ......................   Passed    1.58 sec
+    Start 18: plugin_test
+3/5 Test #18: plugin_test ......................   Passed    1.14 sec
+    Start 22: recipe_test
+4/5 Test #22: recipe_test ......................   Passed    0.05 sec
+    Start 41: ops_doc
+5/5 Test #41: ops_doc ..........................   Passed    0.05 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   3.91 sec

@@ -1,0 +1,654 @@
+{
+  "version": 1,
+  "generated_utc": "2026-10-20T20:47:15Z",
+  "root": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving",
+  "matrix": {
+    "path": "/opt/radiance/experiments/deepinfer/ordered-01-matrix.json",
+    "sha256": "9cabfc4409ea334d638ff5f99745450e0a14f34240d0666b331a010c35c934d8"
+  },
+  "report_script": {
+    "path": "/opt/radiance/experiments/deepinfer/ordered_report.py",
+    "sha256": "5603236bfe4c80fd9a8c37baef05e71a32523cd74202a9eefa3c295e61825325"
+  },
+  "expected_cases": 2,
+  "complete_cases": 2,
+  "pending_cases": [],
+  "missing_cases": [],
+  "failed_cases": [],
+  "groups": {
+    "ordered-01": {
+      "expected_cases": [
+        "ordered-01-baseline",
+        "ordered-01-lds"
+      ],
+      "complete": true,
+      "variants": {
+        "baseline": {
+          "included_cases": [
+            "ordered-01-baseline"
+          ],
+          "excluded_cases": [],
+          "metrics": {
+            "requests": 2,
+            "output_token_ids": 2048,
+            "elapsed_s": 14.612902729772031,
+            "generation_s": 13.396715087,
+            "generation_tokens_excluding_first": 2046,
+            "weighted_generation_tps": 152.72400634879605,
+            "weighted_request_total_tps": 140.15011513266603,
+            "median_ttft_ms": 607.7122343704104,
+            "ttft_observations": 2,
+            "missing_ttft_observations": 0,
+            "draft_tokens": 2849,
+            "accepted_draft_tokens": 1651,
+            "draft_acceptance": 0.5795015795015795,
+            "cached_tokens": 0,
+            "prompt_tokens": 4104,
+            "stop_types": {
+              "limit": 2
+            }
+          },
+          "by_kind": {
+            "code": {
+              "requests": 1,
+              "output_token_ids": 1024,
+              "elapsed_s": 9.712865196168423,
+              "generation_s": 9.111280421,
+              "generation_tokens_excluding_first": 1023,
+              "weighted_generation_tps": 112.27840135862283,
+              "weighted_request_total_tps": 105.42718130217152,
+              "median_ttft_ms": 601.391043048352,
+              "ttft_observations": 1,
+              "missing_ttft_observations": 0,
+              "draft_tokens": 1939,
+              "accepted_draft_tokens": 752,
+              "draft_acceptance": 0.38782877772047447,
+              "cached_tokens": 0,
+              "prompt_tokens": 2046,
+              "stop_types": {
+                "limit": 1
+              }
+            },
+            "prose": {
+              "requests": 1,
+              "output_token_ids": 1024,
+              "elapsed_s": 4.900037533603609,
+              "generation_s": 4.2854346660000004,
+              "generation_tokens_excluding_first": 1023,
+              "weighted_generation_tps": 238.71557490219823,
+              "weighted_request_total_tps": 208.97799108222853,
+              "median_ttft_ms": 614.0334256924689,
+              "ttft_observations": 1,
+              "missing_ttft_observations": 0,
+              "draft_tokens": 910,
+              "accepted_draft_tokens": 899,
+              "draft_acceptance": 0.987912087912088,
+              "cached_tokens": 0,
+              "prompt_tokens": 2058,
+              "stop_types": {
+                "limit": 1
+              }
+            }
+          },
+          "changes_vs_baseline_percent": {
+            "weighted_generation_tps": 0.0,
+            "weighted_request_total_tps": 0.0,
+            "median_ttft_ms": 0.0
+          }
+        },
+        "lds": {
+          "included_cases": [
+            "ordered-01-lds"
+          ],
+          "excluded_cases": [],
+          "metrics": {
+            "requests": 2,
+            "output_token_ids": 2048,
+            "elapsed_s": 14.634864871390164,
+            "generation_s": 13.413484179000001,
+            "generation_tokens_excluding_first": 2046,
+            "weighted_generation_tps": 152.5330758732466,
+            "weighted_request_total_tps": 139.93979568637184,
+            "median_ttft_ms": 610.4610974434763,
+            "ttft_observations": 2,
+            "missing_ttft_observations": 0,
+            "draft_tokens": 2849,
+            "accepted_draft_tokens": 1651,
+            "draft_acceptance": 0.5795015795015795,
+            "cached_tokens": 0,
+            "prompt_tokens": 4104,
+            "stop_types": {
+              "limit": 2
+            }
+          },
+          "by_kind": {
+            "code": {
+              "requests": 1,
+              "output_token_ids": 1024,
+              "elapsed_s": 9.71945300232619,
+              "generation_s": 9.113978594,
+              "generation_tokens_excluding_first": 1023,
+              "weighted_generation_tps": 112.24516158875673,
+              "weighted_request_total_tps": 105.35572318266496,
+              "median_ttft_ms": 605.2024802193046,
+              "ttft_observations": 1,
+              "missing_ttft_observations": 0,
+              "draft_tokens": 1939,
+              "accepted_draft_tokens": 752,
+              "draft_acceptance": 0.38782877772047447,
+              "cached_tokens": 0,
+              "prompt_tokens": 2046,
+              "stop_types": {
+                "limit": 1
+              }
+            },
+            "prose": {
+              "requests": 1,
+              "output_token_ids": 1024,
+              "elapsed_s": 4.915411869063973,
+              "generation_s": 4.2995055849999995,
+              "generation_tokens_excluding_first": 1023,
+              "weighted_generation_tps": 237.93433448929923,
+              "weighted_request_total_tps": 208.32435353886166,
+              "median_ttft_ms": 615.7197146676481,
+              "ttft_observations": 1,
+              "missing_ttft_observations": 0,
+              "draft_tokens": 910,
+              "accepted_draft_tokens": 899,
+              "draft_acceptance": 0.987912087912088,
+              "cached_tokens": 0,
+              "prompt_tokens": 2058,
+              "stop_types": {
+                "limit": 1
+              }
+            }
+          },
+          "changes_vs_baseline_percent": {
+            "weighted_generation_tps": -0.12501667557974772,
+            "weighted_request_total_tps": -0.15006726615608423,
+            "median_ttft_ms": 0.4523297241026736
+          }
+        }
+      },
+      "pairs": [
+        {
+          "reference": "ordered-01-baseline",
+          "variant_case": "ordered-01-lds",
+          "checks": [
+            {
+              "index": 0,
+              "kind": "code",
+              "both_present": true,
+              "valid_request_pair": true,
+              "prompt_match": true,
+              "exact_tokens": true,
+              "reference_token_count": 1024,
+              "variant_token_count": 1024,
+              "first_token_mismatch": null,
+              "reference_stop": "limit",
+              "variant_stop": "limit",
+              "draft_counts_reference": {
+                "draft_n": 1939,
+                "draft_n_accepted": 752
+              },
+              "draft_counts_variant": {
+                "draft_n": 1939,
+                "draft_n_accepted": 752
+              },
+              "draft_counts_match": true
+            },
+            {
+              "index": 1,
+              "kind": "prose",
+              "both_present": true,
+              "valid_request_pair": true,
+              "prompt_match": true,
+              "exact_tokens": true,
+              "reference_token_count": 1024,
+              "variant_token_count": 1024,
+              "first_token_mismatch": null,
+              "reference_stop": "limit",
+              "variant_stop": "limit",
+              "draft_counts_reference": {
+                "draft_n": 910,
+                "draft_n_accepted": 899
+              },
+              "draft_counts_variant": {
+                "draft_n": 910,
+                "draft_n_accepted": 899
+              },
+              "draft_counts_match": true
+            }
+          ],
+          "paired_requests": 2,
+          "exact_prompt_token_pairs": 2,
+          "matching_draft_count_pairs": 2
+        }
+      ],
+      "unpaired_cases": []
+    }
+  },
+  "cases": [
+    {
+      "id": "ordered-01-baseline",
+      "expected": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "requests": 2,
+        "prompt_tokens": 2048,
+        "output_tokens": 1024,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "temperature": 0.6,
+        "request_options": {
+          "seed": 42,
+          "top_k": 40,
+          "top_p": 0.9
+        },
+        "id": "ordered-01-baseline",
+        "comparison_group": "ordered-01",
+        "variant": "baseline",
+        "repeat": 0,
+        "global_phase": 0,
+        "env": {},
+        "measurement_scope": "Trace-free dedicated-GPU serving, one forward baseline/candidate pass; no reverse-repeat requirement."
+      },
+      "artifacts": {
+        "case.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-baseline/case.json",
+          "sha256": "01711be26cb63b58fe72700210116164e33dbfdbb5558f7af380a3618cb930c0",
+          "present": true
+        },
+        "summary.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-baseline/summary.json",
+          "sha256": "49cecd7dc847e86b8e45e758372d72deba1acfc9d5417f57a5626610152d4607",
+          "present": true
+        },
+        "requests.jsonl": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-baseline/requests.jsonl",
+          "sha256": "f7e4393b3a1aef5ba254122405260cb956ba354b168a4b927e44302fa9be19f1",
+          "present": true
+        },
+        "invocation.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-baseline/invocation.json",
+          "sha256": "2825feb389460325b101e70b154167bc492eeaf1fe3bad18455358428853dc5d",
+          "present": true
+        },
+        "server.log": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-baseline/server.log",
+          "sha256": "9b025808583735e7a9a28e8f17e583ba241f7b0be43da92919d095c9df86caa0",
+          "present": true
+        },
+        "failure.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-baseline/failure.json",
+          "sha256": null,
+          "present": false
+        }
+      },
+      "status": "complete",
+      "failure": null,
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "requests": 2,
+        "prompt_tokens": 2048,
+        "output_tokens": 1024,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "temperature": 0.6,
+        "request_options": {
+          "seed": 42,
+          "top_k": 40,
+          "top_p": 0.9
+        },
+        "id": "ordered-01-baseline",
+        "comparison_group": "ordered-01",
+        "variant": "baseline",
+        "repeat": 0,
+        "global_phase": 0,
+        "env": {},
+        "measurement_scope": "Trace-free dedicated-GPU serving, one forward baseline/candidate pass; no reverse-repeat requirement."
+      },
+      "summary": {
+        "id": "ordered-01-baseline",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 14.620658729225397,
+        "output_tokens": 2048,
+        "aggregate_output_tps": 140.07576798890943,
+        "concurrency": 1,
+        "ttft_median_ms": 607.7122343704104,
+        "ttft_p95_ms": 614.0334256924689,
+        "request_median_s": 7.306451364886016,
+        "request_p95_s": 9.712865196168423,
+        "decode_tps_median": 175.49698813041056,
+        "prompt_tokens": 4104,
+        "cached_tokens": 0,
+        "draft_tokens": 2849,
+        "accepted_draft_tokens": 1651,
+        "sampled_peak_card_vram_bytes": 22186115072,
+        "stats_delta": {
+          "steps": 410,
+          "steps_prefill": 3,
+          "steps_decode": 407,
+          "step_ns": 14608007512,
+          "step_ns_decode": 13394598605,
+          "checkpoints_written": 1.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "validation_errors": [],
+      "request_checks": [
+        {
+          "index": 0,
+          "kind": "code",
+          "reported_ok": true,
+          "validation_errors": [],
+          "prompt_sha256": "7827dc332543e0330e357786d67fcfa0b720298cd6a6c340bad70e8388fbcd1d",
+          "token_count": 1024,
+          "token_array_sha256": "122edce910f2e0ba9dce2de0624ade418840c3f10a4a33af5ba3e5bf8a883869",
+          "elapsed_s": 9.712865196168423,
+          "ttft_ms": 601.391043048352,
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 2046,
+            "prompt_ms": 600.015411,
+            "prompt_per_token_ms": 0.2932626642228739,
+            "prompt_per_second": 3409.912416399585,
+            "predicted_n": 1024,
+            "predicted_ms": 9111.280421,
+            "predicted_per_token_ms": 8.906432474095796,
+            "predicted_per_second": 112.27840135862284,
+            "draft_n": 1939,
+            "draft_n_accepted": 752
+          },
+          "stop_type": "limit",
+          "error": null,
+          "sse_error": null
+        },
+        {
+          "index": 1,
+          "kind": "prose",
+          "reported_ok": true,
+          "validation_errors": [],
+          "prompt_sha256": "06d8a9713ddbebc9f7136c99e2420a6d9ce654f0564bdc61e491c9cbfe63b890",
+          "token_count": 1024,
+          "token_array_sha256": "1f63bc2722f4577948f83fea46d016f2c712a6ff3ae0d85e26f78a4e91f67ba6",
+          "elapsed_s": 4.900037533603609,
+          "ttft_ms": 614.0334256924689,
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 2058,
+            "prompt_ms": 612.585963,
+            "prompt_per_token_ms": 0.29766081778425657,
+            "prompt_per_second": 3359.528497717144,
+            "predicted_n": 1024,
+            "predicted_ms": 4285.434666,
+            "predicted_per_token_ms": 4.189085695014663,
+            "predicted_per_second": 238.71557490219826,
+            "draft_n": 910,
+            "draft_n_accepted": 899
+          },
+          "stop_type": "limit",
+          "error": null,
+          "sse_error": null
+        }
+      ],
+      "binary_sha256": "0713739316d067456df6c3c5d54e946fb9208a111b1829dc04d237ec7b9c266e",
+      "radiance_home": "/opt/radiance/experiments/deepinfer/artifacts/ordered-candidates/radiance_home",
+      "experiment_env": {},
+      "group_id": "1792529148901697262-00",
+      "metrics": {
+        "requests": 2,
+        "output_token_ids": 2048,
+        "elapsed_s": 14.612902729772031,
+        "generation_s": 13.396715087,
+        "generation_tokens_excluding_first": 2046,
+        "weighted_generation_tps": 152.72400634879605,
+        "weighted_request_total_tps": 140.15011513266603,
+        "median_ttft_ms": 607.7122343704104,
+        "ttft_observations": 2,
+        "missing_ttft_observations": 0,
+        "draft_tokens": 2849,
+        "accepted_draft_tokens": 1651,
+        "draft_acceptance": 0.5795015795015795,
+        "cached_tokens": 0,
+        "prompt_tokens": 4104,
+        "stop_types": {
+          "limit": 2
+        }
+      }
+    },
+    {
+      "id": "ordered-01-lds",
+      "expected": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "requests": 2,
+        "prompt_tokens": 2048,
+        "output_tokens": 1024,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "temperature": 0.6,
+        "request_options": {
+          "seed": 42,
+          "top_k": 40,
+          "top_p": 0.9
+        },
+        "id": "ordered-01-lds",
+        "comparison_group": "ordered-01",
+        "variant": "lds",
+        "repeat": 0,
+        "global_phase": 0,
+        "env": {
+          "RADIANCE_EXP_MXFP4_LDS_TABLE": "1"
+        },
+        "measurement_scope": "Trace-free dedicated-GPU serving, one forward baseline/candidate pass; no reverse-repeat requirement."
+      },
+      "artifacts": {
+        "case.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-lds/case.json",
+          "sha256": "8cf602fd5d2930a6da7716daf1e8144ad8ef9c608b1e92a4f348689a26762274",
+          "present": true
+        },
+        "summary.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-lds/summary.json",
+          "sha256": "13b4459c08bf0baea51abee2f54917ae4e67db9f4275b27a53c7ce73976fca92",
+          "present": true
+        },
+        "requests.jsonl": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-lds/requests.jsonl",
+          "sha256": "706edb06dd086535f1965d5c201c27f02b6ed95f46fd3cc135a518a51ca3b057",
+          "present": true
+        },
+        "invocation.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-lds/invocation.json",
+          "sha256": "2a68272398a6e509f7bba6461bb918d56c13fe203251df11c207fb8cc5949d3d",
+          "present": true
+        },
+        "server.log": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-lds/server.log",
+          "sha256": "0cf33510ab73e1b27655b64f8b8c2a289abb0906271d33be8dc96dd235478bbe",
+          "present": true
+        },
+        "failure.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-01-serving/ordered-01-lds/failure.json",
+          "sha256": null,
+          "present": false
+        }
+      },
+      "status": "complete",
+      "failure": null,
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "requests": 2,
+        "prompt_tokens": 2048,
+        "output_tokens": 1024,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "temperature": 0.6,
+        "request_options": {
+          "seed": 42,
+          "top_k": 40,
+          "top_p": 0.9
+        },
+        "id": "ordered-01-lds",
+        "comparison_group": "ordered-01",
+        "variant": "lds",
+        "repeat": 0,
+        "global_phase": 0,
+        "env": {
+          "RADIANCE_EXP_MXFP4_LDS_TABLE": "1"
+        },
+        "measurement_scope": "Trace-free dedicated-GPU serving, one forward baseline/candidate pass; no reverse-repeat requirement."
+      },
+      "summary": {
+        "id": "ordered-01-lds",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 14.636943228077143,
+        "output_tokens": 2048,
+        "aggregate_output_tps": 139.91992508869257,
+        "concurrency": 1,
+        "ttft_median_ms": 610.4610974434763,
+        "ttft_p95_ms": 615.7197146676481,
+        "request_median_s": 7.317432435695082,
+        "request_p95_s": 9.71945300232619,
+        "decode_tps_median": 175.08974803902797,
+        "prompt_tokens": 4104,
+        "cached_tokens": 0,
+        "draft_tokens": 2849,
+        "accepted_draft_tokens": 1651,
+        "sampled_peak_card_vram_bytes": 22186102784,
+        "stats_delta": {
+          "steps": 410,
+          "steps_prefill": 3,
+          "steps_decode": 407,
+          "step_ns": 14629811495,
+          "step_ns_decode": 13411407385,
+          "checkpoints_written": 1.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "validation_errors": [],
+      "request_checks": [
+        {
+          "index": 0,
+          "kind": "code",
+          "reported_ok": true,
+          "validation_errors": [],
+          "prompt_sha256": "7827dc332543e0330e357786d67fcfa0b720298cd6a6c340bad70e8388fbcd1d",
+          "token_count": 1024,
+          "token_array_sha256": "122edce910f2e0ba9dce2de0624ade418840c3f10a4a33af5ba3e5bf8a883869",
+          "elapsed_s": 9.71945300232619,
+          "ttft_ms": 605.2024802193046,
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 2046,
+            "prompt_ms": 603.618162,
+            "prompt_per_token_ms": 0.29502353958944283,
+            "prompt_per_second": 3389.560037790911,
+            "predicted_n": 1024,
+            "predicted_ms": 9113.978594,
+            "predicted_per_token_ms": 8.909069984359727,
+            "predicted_per_second": 112.24516158875674,
+            "draft_n": 1939,
+            "draft_n_accepted": 752
+          },
+          "stop_type": "limit",
+          "error": null,
+          "sse_error": null
+        },
+        {
+          "index": 1,
+          "kind": "prose",
+          "reported_ok": true,
+          "validation_errors": [],
+          "prompt_sha256": "06d8a9713ddbebc9f7136c99e2420a6d9ce654f0564bdc61e491c9cbfe63b890",
+          "token_count": 1024,
+          "token_array_sha256": "1f63bc2722f4577948f83fea46d016f2c712a6ff3ae0d85e26f78a4e91f67ba6",
+          "elapsed_s": 4.915411869063973,
+          "ttft_ms": 615.7197146676481,
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 2058,
+            "prompt_ms": 614.285769,
+            "prompt_per_token_ms": 0.29848676822157433,
+            "prompt_per_second": 3350.2322597351267,
+            "predicted_n": 1024,
+            "predicted_ms": 4299.505585,
+            "predicted_per_token_ms": 4.202840259042033,
+            "predicted_per_second": 237.9343344892992,
+            "draft_n": 910,
+            "draft_n_accepted": 899
+          },
+          "stop_type": "limit",
+          "error": null,
+          "sse_error": null
+        }
+      ],
+      "binary_sha256": "0713739316d067456df6c3c5d54e946fb9208a111b1829dc04d237ec7b9c266e",
+      "radiance_home": "/opt/radiance/experiments/deepinfer/artifacts/ordered-candidates/radiance_home",
+      "experiment_env": {
+        "RADIANCE_EXP_MXFP4_LDS_TABLE": "1"
+      },
+      "group_id": "1792529148901697262-01",
+      "metrics": {
+        "requests": 2,
+        "output_token_ids": 2048,
+        "elapsed_s": 14.634864871390164,
+        "generation_s": 13.413484179000001,
+        "generation_tokens_excluding_first": 2046,
+        "weighted_generation_tps": 152.5330758732466,
+        "weighted_request_total_tps": 139.93979568637184,
+        "median_ttft_ms": 610.4610974434763,
+        "ttft_observations": 2,
+        "missing_ttft_observations": 0,
+        "draft_tokens": 2849,
+        "accepted_draft_tokens": 1651,
+        "draft_acceptance": 0.5795015795015795,
+        "cached_tokens": 0,
+        "prompt_tokens": 4104,
+        "stop_types": {
+          "limit": 2
+        }
+      }
+    }
+  ],
+  "notes": [
+    "Only cases listed in the supplied matrix are considered. A summary plus validated request evidence is required for inclusion in metrics.",
+    "Failed cases are excluded whole, with explicit errors; no partial-success pooling.",
+    "Pairing uses exact comparison_group and repeat keys and request index/kind. No reverse-order or repeat-count assumption.",
+    "Full token arrays are read and compared in memory; analysis stores raw request-file SHA256, token-array hashes/counts and parity results, not duplicated full arrays.",
+    "Generation TPS=sum(predicted_n-1)/sum(predicted_ms/1000); total request TPS=sum(token-array lengths)/sum(client elapsed seconds); TTFT is a median.",
+    "Raw request files and matrix plus script hashes make the calculation reproducible; binary hashes come from saved invocation evidence.",
+    "Native component measurements are outside this serving-only report. No result percentages are added across groups."
+  ]
+}

@@ -1,0 +1,58 @@
+[
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "temperature": 0.6,
+    "request_options": {
+      "seed": 42,
+      "top_k": 40,
+      "top_p": 0.9
+    },
+    "id": "ordered-03-baseline",
+    "comparison_group": "ordered-03",
+    "variant": "baseline",
+    "repeat": 0,
+    "global_phase": 0,
+    "env": {},
+    "measurement_scope": "Trace-free dedicated-GPU serving, one forward baseline/candidate pass; no reverse-repeat requirement."
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "temperature": 0.6,
+    "request_options": {
+      "seed": 42,
+      "top_k": 40,
+      "top_p": 0.9
+    },
+    "id": "ordered-03-specialized",
+    "comparison_group": "ordered-03",
+    "variant": "specialized",
+    "repeat": 0,
+    "global_phase": 0,
+    "env": {
+      "RADIANCE_EXP_BF16_SIDE_SPECIALIZED": "1"
+    },
+    "measurement_scope": "Trace-free dedicated-GPU serving, one forward baseline/candidate pass; no reverse-repeat requirement."
+  }
+]

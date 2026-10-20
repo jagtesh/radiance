@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "fixture": "03",
+  "status": "valid",
+  "valid": true,
+  "pending": [],
+  "errors": [],
+  "expected_correctness_records": 10,
+  "observed_correctness_records": 10,
+  "expected_comparisons": 1440,
+  "validated_comparisons": 1440,
+  "scope": {
+    "description": "actual_side_weights_synthetic_bf16_activations",
+    "selected_layers": 48,
+    "N": 96,
+    "K": 5120,
+    "coverage_note": "M9 and16 check unchanged fallback correctness only; specialization timings cover M1..8. Reported selected layers do not prove all-layer coverage."
+  },
+  "metadata": [
+    {
+      "kind": "metadata",
+      "scope": "actual_side_weights_synthetic_bf16_activations",
+      "layers": 48,
+      "N": 96,
+      "K": 5120,
+      "WV": 1,
+      "SK": 20,
+      "MB": 1,
+      "replays": 20,
+      "repeat": 0,
+      "warning": "component timing is not model gain; events may include host submission gaps"
+    }
+  ],
+  "correctness_records": [
+    {
+      "kind": "correctness",
+      "M": 1,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 2,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 3,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 4,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 5,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 6,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 7,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 8,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 9,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    },
+    {
+      "kind": "correctness",
+      "M": 16,
+      "layers": 48,
+      "patterns": 3,
+      "bf16_byte_mismatches": 0,
+      "input_output_canaries": true
+    }
+  ],
+  "weight_records": [],
+  "timing_records": [
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 1,
+      "mode": "baseline",
+      "layers": 48,
+      "us_per_layer": 6.537425,
+      "tape_records": 48,
+      "latency_us": 6.537425
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 1,
+      "mode": "specialized",
+      "layers": 48,
+      "us_per_layer": 5.42479,
+      "tape_records": 48,
+      "latency_us": 5.42479
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 2,
+      "mode": "baseline",
+      "layers": 48,
+      "us_per_layer": 5.711544,
+      "tape_records": 48,
+      "latency_us": 5.711544
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 2,
+      "mode": "specialized",
+      "layers": 48,
+      "us_per_layer": 5.152514,
+      "tape_records": 48,
+      "latency_us": 5.152514
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 3,
+      "mode": "baseline",
+      "layers": 48,
+      "us_per_layer": 5.702615,
+      "tape_records": 48,
+      "latency_us": 5.702615
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 3,
+      "mode": "specialized",
+      "layers": 48,
+      "us_per_layer": 5.115028,
+      "tape_records": 48,
+      "latency_us": 5.115028
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 4,
+      "mode": "baseline",
+      "layers": 48,
+      "us_per_layer": 5.701201,
+      "tape_records": 48,
+      "latency_us": 5.701201
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 4,
+      "mode": "specialized",
+      "layers": 48,
+      "us_per_layer": 5.149615,
+      "tape_records": 48,
+      "latency_us": 5.149615
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 5,
+      "mode": "baseline",
+      "layers": 48,
+      "us_per_layer": 5.763159,
+      "tape_records": 48,
+      "latency_us": 5.763159
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 5,
+      "mode": "specialized",
+      "layers": 48,
+      "us_per_layer": 5.22754,
+      "tape_records": 48,
+      "latency_us": 5.22754
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 6,
+      "mode": "baseline",
+      "layers": 48,
+      "us_per_layer": 5.805162,
+      "tape_records": 48,
+      "latency_us": 5.805162
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 6,
+      "mode": "specialized",
+      "layers": 48,
+      "us_per_layer": 5.265283,
+      "tape_records": 48,
+      "latency_us": 5.265283
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 7,
+      "mode": "baseline",
+      "layers": 48,
+      "us_per_layer": 5.859365,
+      "tape_records": 48,
+      "latency_us": 5.859365
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 7,
+      "mode": "specialized",
+      "layers": 48,
+      "us_per_layer": 5.310405,
+      "tape_records": 48,
+      "latency_us": 5.310405
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 8,
+      "mode": "baseline",
+      "layers": 48,
+      "us_per_layer": 5.933033,
+      "tape_records": 48,
+      "latency_us": 5.933033
+    },
+    {
+      "kind": "native_bf16_side_timing",
+      "M": 8,
+      "mode": "specialized",
+      "layers": 48,
+      "us_per_layer": 5.384805,
+      "tape_records": 48,
+      "latency_us": 5.384805
+    }
+  ],
+  "comparisons": [
+    {
+      "M": 1,
+      "mode": "specialized",
+      "unit": "us_per_layer",
+      "baseline_us": 6.537425,
+      "candidate_us": 5.42479,
+      "latency_change_percent": -17.01946867459283,
+      "speedup_percent": 20.510194864686014
+    },
+    {
+      "M": 2,
+      "mode": "specialized",
+      "unit": "us_per_layer",
+      "baseline_us": 5.711544,
+      "candidate_us": 5.152514,
+      "latency_change_percent": -9.787721148607098,
+      "speedup_percent": 10.849655139219404
+    },
+    {
+      "M": 3,
+      "mode": "specialized",
+      "unit": "us_per_layer",
+      "baseline_us": 5.702615,
+      "candidate_us": 5.115028,
+      "latency_change_percent": -10.303816757750617,
+      "speedup_percent": 11.487463998242053
+    },
+    {
+      "M": 4,
+      "mode": "specialized",
+      "unit": "us_per_layer",
+      "baseline_us": 5.701201,
+      "candidate_us": 5.149615,
+      "latency_change_percent": -9.67490884815323,
+      "speedup_percent": 10.711208507820501
+    },
+    {
+      "M": 5,
+      "mode": "specialized",
+      "unit": "us_per_layer",
+      "baseline_us": 5.763159,
+      "candidate_us": 5.22754,
+      "latency_change_percent": -9.293843879719432,
+      "speedup_percent": 10.246100460254715
+    },
+    {
+      "M": 6,
+      "mode": "specialized",
+      "unit": "us_per_layer",
+      "baseline_us": 5.805162,
+      "candidate_us": 5.265283,
+      "latency_change_percent": -9.299981637032694,
+      "speedup_percent": 10.25356091970744
+    },
+    {
+      "M": 7,
+      "mode": "specialized",
+      "unit": "us_per_layer",
+      "baseline_us": 5.859365,
+      "candidate_us": 5.310405,
+      "latency_change_percent": -9.368933322979544,
+      "speedup_percent": 10.337441306265728
+    },
+    {
+      "M": 8,
+      "mode": "specialized",
+      "unit": "us_per_layer",
+      "baseline_us": 5.933033,
+      "candidate_us": 5.384805,
+      "latency_change_percent": -9.240265476359221,
+      "speedup_percent": 10.181018625558401
+    }
+  ],
+  "invocation": {
+    "command": [
+      "experiments/deepinfer/artifacts/ordered-candidates/rad-native-bf16-side",
+      "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so",
+      "models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+      "48",
+      "20",
+      "0"
+    ],
+    "services_before": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    },
+    "sha256": {
+      "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so": "0700c0430ada427649e5aefd52cdea73c17cdf7958679b5cd95cab3dc77d3a99"
+    },
+    "ok": true,
+    "returncode": 0,
+    "elapsed_s": 1.968857269268483,
+    "services_after": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    }
+  },
+  "proof": {
+    "jsonl_path": "/opt/radiance/experiments/deepinfer/results/ordered-03-native/measurements.jsonl",
+    "jsonl_sha256": "6a845b890b3aa764867b53070343116cfa27cfbdde905c5056f3d59e013570a1",
+    "invocation_sha256": "e677e66896dbf7e61add9d662d43ae0d351d9bb8a52195293de47fc6476c6a79",
+    "stderr_sha256": "88229422ad1765fbcb8f064bf0a5a57a5c493d4d1c004d3d74435eaae99fbba7",
+    "fixture_source": "/opt/radiance/experiments/deepinfer/native_bf16_side.cpp",
+    "fixture_source_sha256": "94518e123972b22f2979eb44ffd350bb7a31a7b5546d3df64f9c5f625c9a3b7e",
+    "report_script_sha256": "3788e99678de757ad413ab93dbb0fb3a39785461697506d6902b6a51506c3d86"
+  },
+  "generated_utc": "2026-10-20T20:50:24Z",
+  "limitations": [
+    "Five ordered changes are independent component experiments, not cumulative gains. Never add their percentages.",
+    "Negative latency change means faster. Positive speedup is baseline/candidate-1. No repeat/significance estimate is inferred from a single invocation.",
+    "Native event/tape intervals are component measurements and may include submission gaps; they do not establish full-model throughput or physical GPU idle.",
+    "Correctness counts are fixture comparison groups, not byte counts or full-model quality measurements.",
+    "The report requires completed invocation evidence and full expected correctness coverage; provisional timings from pending/invalid runs are not validated improvements."
+  ]
+}

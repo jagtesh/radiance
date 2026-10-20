@@ -1,0 +1,23 @@
+{
+  "command": [
+    "experiments/deepinfer/artifacts/ordered-candidates/rad-native-gdn-state",
+    "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so",
+    "48",
+    "20",
+    "0"
+  ],
+  "services_before": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "sha256": {
+    "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so": "0700c0430ada427649e5aefd52cdea73c17cdf7958679b5cd95cab3dc77d3a99"
+  },
+  "ok": true,
+  "returncode": 0,
+  "elapsed_s": 9.242043682839721,
+  "services_after": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  }
+}

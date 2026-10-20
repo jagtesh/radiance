@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "fixture": "04",
+  "status": "valid",
+  "valid": true,
+  "pending": [],
+  "errors": [],
+  "expected_correctness_records": 1,
+  "observed_correctness_records": 1,
+  "expected_comparisons": 768,
+  "validated_comparisons": 768,
+  "scope": {
+    "description": "synthetic_actual_shape_C1_anchor_conv_norm_quant",
+    "selected_layers": 48,
+    "tokens": 8,
+    "state_fp32": true,
+    "caveat": "component only; following GEMM cache effects not measured, no page-moving caller tested",
+    "coverage_note": "Synthetic state at actual C1 shape; M=8 is query tokens, not eight hosted sessions. Following GEMM/cache and page-moving callers are outside fixture."
+  },
+  "metadata": [
+    {
+      "kind": "metadata",
+      "scope": "synthetic_actual_shape_C1_anchor_conv_norm_quant",
+      "layers": 48,
+      "heads": 48,
+      "key_heads": 16,
+      "tokens": 8,
+      "state_fp32": true,
+      "state_slots_per_layer": 2,
+      "replays": 20,
+      "repeat": 0,
+      "caveat": "component only; following GEMM cache effects not measured, no page-moving caller tested"
+    }
+  ],
+  "correctness_records": [
+    {
+      "kind": "correctness",
+      "layers": 48,
+      "accepted_offsets": 8,
+      "modes": 3,
+      "full_state_factors_convstate_bf16_fp8_scales_byte_mismatches": 0,
+      "canaries": true
+    }
+  ],
+  "weight_records": [],
+  "timing_records": [
+    {
+      "kind": "native_gdn_state_timing",
+      "store_nt": 0,
+      "layers": 48,
+      "us_per_layer": 54.829094,
+      "tape_records": 48,
+      "M": 8,
+      "mode": "baseline",
+      "latency_us": 54.829094
+    },
+    {
+      "kind": "native_gdn_state_timing",
+      "store_nt": 1,
+      "layers": 48,
+      "us_per_layer": 55.809185,
+      "tape_records": 48,
+      "M": 8,
+      "mode": "store_nt_1",
+      "latency_us": 55.809185
+    },
+    {
+      "kind": "native_gdn_state_timing",
+      "store_nt": 2,
+      "layers": 48,
+      "us_per_layer": 54.54834,
+      "tape_records": 48,
+      "M": 8,
+      "mode": "store_nt_2",
+      "latency_us": 54.54834
+    }
+  ],
+  "comparisons": [
+    {
+      "M": 8,
+      "mode": "store_nt_1",
+      "unit": "us_per_layer",
+      "baseline_us": 54.829094,
+      "candidate_us": 55.809185,
+      "latency_change_percent": 1.7875382000658302,
+      "speedup_percent": -1.7561464121004455
+    },
+    {
+      "M": 8,
+      "mode": "store_nt_2",
+      "unit": "us_per_layer",
+      "baseline_us": 54.829094,
+      "candidate_us": 54.54834,
+      "latency_change_percent": -0.5120529622466452,
+      "speedup_percent": 0.5146884396481921
+    }
+  ],
+  "invocation": {
+    "command": [
+      "experiments/deepinfer/artifacts/ordered-candidates/rad-native-gdn-state",
+      "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so",
+      "48",
+      "20",
+      "0"
+    ],
+    "services_before": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    },
+    "sha256": {
+      "experiments/deepinfer/artifacts/ordered-candidates/radiance_home/kernels/libr4d.so": "0700c0430ada427649e5aefd52cdea73c17cdf7958679b5cd95cab3dc77d3a99"
+    },
+    "ok": true,
+    "returncode": 0,
+    "elapsed_s": 9.242043682839721,
+    "services_after": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    }
+  },
+  "proof": {
+    "jsonl_path": "/opt/radiance/experiments/deepinfer/results/ordered-04-native/measurements.jsonl",
+    "jsonl_sha256": "5f80e82763b555556d5ab6c316396542a6cbc61a8b98aa9237d67be42b6834aa",
+    "invocation_sha256": "e32b0990cad046f514c5b77d46abf8d78886d816d2e16db28e7a43d58fa53fd2",
+    "stderr_sha256": "88229422ad1765fbcb8f064bf0a5a57a5c493d4d1c004d3d74435eaae99fbba7",
+    "fixture_source": "/opt/radiance/experiments/deepinfer/native_gdn_state.cpp",
+    "fixture_source_sha256": "1ed33bba78c9be3a39319d56adb67dd2f540171c99355077eb5223faa214f52d",
+    "report_script_sha256": "3788e99678de757ad413ab93dbb0fb3a39785461697506d6902b6a51506c3d86"
+  },
+  "generated_utc": "2026-10-20T20:51:47Z",
+  "limitations": [
+    "Five ordered changes are independent component experiments, not cumulative gains. Never add their percentages.",
+    "Negative latency change means faster. Positive speedup is baseline/candidate-1. No repeat/significance estimate is inferred from a single invocation.",
+    "Native event/tape intervals are component measurements and may include submission gaps; they do not establish full-model throughput or physical GPU idle.",
+    "Correctness counts are fixture comparison groups, not byte counts or full-model quality measurements.",
+    "The report requires completed invocation evidence and full expected correctness coverage; provisional timings from pending/invalid runs are not validated improvements."
+  ]
+}

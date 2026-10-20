@@ -1,0 +1,5 @@
+{"kind":"metadata","scope":"synthetic_actual_shape_C1_anchor_conv_norm_quant","layers":48,"heads":48,"key_heads":16,"tokens":8,"state_fp32":true,"state_slots_per_layer":2,"replays":20,"repeat":0,"caveat":"component only; following GEMM cache effects not measured, no page-moving caller tested"}
+{"kind":"correctness","layers":48,"accepted_offsets":8,"modes":3,"full_state_factors_convstate_bf16_fp8_scales_byte_mismatches":0,"canaries":true}
+{"kind":"native_gdn_state_timing","store_nt":0,"layers":48,"us_per_layer":54.829094,"tape_records":48}
+{"kind":"native_gdn_state_timing","store_nt":1,"layers":48,"us_per_layer":55.809185,"tape_records":48}
+{"kind":"native_gdn_state_timing","store_nt":2,"layers":48,"us_per_layer":54.548340,"tape_records":48}

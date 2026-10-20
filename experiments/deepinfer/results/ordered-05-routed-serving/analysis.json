@@ -1,0 +1,658 @@
+{
+  "version": 1,
+  "generated_utc": "2026-10-20T21:04:13Z",
+  "route_audit": null,
+  "route_audit_sha256": null,
+  "eligible_as_optimized_serving_evidence": true,
+  "root": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving",
+  "matrix": {
+    "path": "/opt/radiance/experiments/deepinfer/ordered-05-routed-matrix.json",
+    "sha256": "75ae1fc4d412456ecb53ff95f6219cf3a7f9796c3f929bde72282a6ba66d9c72"
+  },
+  "report_script": {
+    "path": "/opt/radiance/experiments/deepinfer/ordered_report.py",
+    "sha256": "341e5863b3240f85510337ba5eefa2c0d164b85f63a0bded6b64fa28eb2de81a"
+  },
+  "expected_cases": 2,
+  "complete_cases": 2,
+  "pending_cases": [],
+  "missing_cases": [],
+  "failed_cases": [],
+  "groups": {
+    "ordered-05-routed": {
+      "expected_cases": [
+        "ordered-05-routed-baseline",
+        "ordered-05-routed-fused"
+      ],
+      "complete": true,
+      "variants": {
+        "baseline": {
+          "included_cases": [
+            "ordered-05-routed-baseline"
+          ],
+          "excluded_cases": [],
+          "metrics": {
+            "requests": 2,
+            "output_token_ids": 1024,
+            "elapsed_s": 14.239162453450263,
+            "generation_s": 9.317544188,
+            "generation_tokens_excluding_first": 1022,
+            "weighted_generation_tps": 109.68555440995137,
+            "weighted_request_total_tps": 71.91434210738123,
+            "median_ttft_ms": 2460.176401771605,
+            "ttft_observations": 2,
+            "missing_ttft_observations": 0,
+            "draft_tokens": 1960,
+            "accepted_draft_tokens": 744,
+            "draft_acceptance": 0.3795918367346939,
+            "cached_tokens": 0,
+            "prompt_tokens": 16423,
+            "stop_types": {
+              "limit": 2
+            }
+          },
+          "by_kind": {
+            "code": {
+              "requests": 1,
+              "output_token_ids": 512,
+              "elapsed_s": 6.656292238738388,
+              "generation_s": 4.1963757390000005,
+              "generation_tokens_excluding_first": 511,
+              "weighted_generation_tps": 121.77174585461971,
+              "weighted_request_total_tps": 76.91969968209251,
+              "median_ttft_ms": 2459.4393158331513,
+              "ttft_observations": 1,
+              "missing_ttft_observations": 0,
+              "draft_tokens": 882,
+              "accepted_draft_tokens": 386,
+              "draft_acceptance": 0.4376417233560091,
+              "cached_tokens": 0,
+              "prompt_tokens": 8215,
+              "stop_types": {
+                "limit": 1
+              }
+            },
+            "prose": {
+              "requests": 1,
+              "output_token_ids": 512,
+              "elapsed_s": 7.582870214711875,
+              "generation_s": 5.121168449,
+              "generation_tokens_excluding_first": 511,
+              "weighted_generation_tps": 99.78191600000619,
+              "weighted_request_total_tps": 67.52060703962007,
+              "median_ttft_ms": 2460.9134877100587,
+              "ttft_observations": 1,
+              "missing_ttft_observations": 0,
+              "draft_tokens": 1078,
+              "accepted_draft_tokens": 358,
+              "draft_acceptance": 0.3320964749536178,
+              "cached_tokens": 0,
+              "prompt_tokens": 8208,
+              "stop_types": {
+                "limit": 1
+              }
+            }
+          },
+          "changes_vs_baseline_percent": {
+            "weighted_generation_tps": 0.0,
+            "weighted_request_total_tps": 0.0,
+            "median_ttft_ms": 0.0
+          }
+        },
+        "fused": {
+          "included_cases": [
+            "ordered-05-routed-fused"
+          ],
+          "excluded_cases": [],
+          "metrics": {
+            "requests": 2,
+            "output_token_ids": 1024,
+            "elapsed_s": 14.27852068701759,
+            "generation_s": 9.329763909,
+            "generation_tokens_excluding_first": 1022,
+            "weighted_generation_tps": 109.54189301769179,
+            "weighted_request_total_tps": 71.71611278548261,
+            "median_ttft_ms": 2473.8633709494025,
+            "ttft_observations": 2,
+            "missing_ttft_observations": 0,
+            "draft_tokens": 1960,
+            "accepted_draft_tokens": 744,
+            "draft_acceptance": 0.3795918367346939,
+            "cached_tokens": 0,
+            "prompt_tokens": 16423,
+            "stop_types": {
+              "limit": 2
+            }
+          },
+          "by_kind": {
+            "code": {
+              "requests": 1,
+              "output_token_ids": 512,
+              "elapsed_s": 6.673109724652022,
+              "generation_s": 4.199378396999999,
+              "generation_tokens_excluding_first": 511,
+              "weighted_generation_tps": 121.68467608564498,
+              "weighted_request_total_tps": 76.7258476372047,
+              "median_ttft_ms": 2473.3842997811735,
+              "ttft_observations": 1,
+              "missing_ttft_observations": 0,
+              "draft_tokens": 882,
+              "accepted_draft_tokens": 386,
+              "draft_acceptance": 0.4376417233560091,
+              "cached_tokens": 0,
+              "prompt_tokens": 8215,
+              "stop_types": {
+                "limit": 1
+              }
+            },
+            "prose": {
+              "requests": 1,
+              "output_token_ids": 512,
+              "elapsed_s": 7.605410962365568,
+              "generation_s": 5.130385512,
+              "generation_tokens_excluding_first": 511,
+              "weighted_generation_tps": 99.60265145860251,
+              "weighted_request_total_tps": 67.32049096801849,
+              "median_ttft_ms": 2474.3424421176314,
+              "ttft_observations": 1,
+              "missing_ttft_observations": 0,
+              "draft_tokens": 1078,
+              "accepted_draft_tokens": 358,
+              "draft_acceptance": 0.3320964749536178,
+              "cached_tokens": 0,
+              "prompt_tokens": 8208,
+              "stop_types": {
+                "limit": 1
+              }
+            }
+          },
+          "changes_vs_baseline_percent": {
+            "weighted_generation_tps": -0.13097567225911488,
+            "weighted_request_total_tps": -0.2756464372609124,
+            "median_ttft_ms": 0.5563409667673103
+          }
+        }
+      },
+      "pairs": [
+        {
+          "reference": "ordered-05-routed-baseline",
+          "variant_case": "ordered-05-routed-fused",
+          "checks": [
+            {
+              "index": 0,
+              "kind": "code",
+              "both_present": true,
+              "valid_request_pair": true,
+              "prompt_match": true,
+              "exact_tokens": true,
+              "reference_token_count": 512,
+              "variant_token_count": 512,
+              "first_token_mismatch": null,
+              "reference_stop": "limit",
+              "variant_stop": "limit",
+              "draft_counts_reference": {
+                "draft_n": 882,
+                "draft_n_accepted": 386
+              },
+              "draft_counts_variant": {
+                "draft_n": 882,
+                "draft_n_accepted": 386
+              },
+              "draft_counts_match": true
+            },
+            {
+              "index": 1,
+              "kind": "prose",
+              "both_present": true,
+              "valid_request_pair": true,
+              "prompt_match": true,
+              "exact_tokens": true,
+              "reference_token_count": 512,
+              "variant_token_count": 512,
+              "first_token_mismatch": null,
+              "reference_stop": "limit",
+              "variant_stop": "limit",
+              "draft_counts_reference": {
+                "draft_n": 1078,
+                "draft_n_accepted": 358
+              },
+              "draft_counts_variant": {
+                "draft_n": 1078,
+                "draft_n_accepted": 358
+              },
+              "draft_counts_match": true
+            }
+          ],
+          "paired_requests": 2,
+          "exact_prompt_token_pairs": 2,
+          "matching_draft_count_pairs": 2
+        }
+      ],
+      "unpaired_cases": [],
+      "eligible_as_optimized_serving_evidence": true
+    }
+  },
+  "cases": [
+    {
+      "id": "ordered-05-routed-baseline",
+      "expected": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "requests": 2,
+        "prompt_tokens": 8192,
+        "output_tokens": 512,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "temperature": 0.6,
+        "request_options": {
+          "seed": 42,
+          "top_k": 40,
+          "top_p": 0.9
+        },
+        "id": "ordered-05-routed-baseline",
+        "comparison_group": "ordered-05-routed",
+        "variant": "baseline",
+        "repeat": 0,
+        "global_phase": 0,
+        "env": {
+          "RADIANCE_EXP_NORM_GATHER": "0"
+        },
+        "measurement_scope": "Unprofiled release binary; device proposals default, no enable environment variable. Global forward/reverse variant order."
+      },
+      "artifacts": {
+        "case.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-baseline/case.json",
+          "sha256": "47e06a55c080d05fc2b6f824c4d9f0a2772b72169dc71423706c73620b40a684",
+          "present": true
+        },
+        "summary.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-baseline/summary.json",
+          "sha256": "8ec4399df520096e6a516282c8c6e22fca656c931ca8a8ba85917d37b5ac9d50",
+          "present": true
+        },
+        "requests.jsonl": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-baseline/requests.jsonl",
+          "sha256": "f5b142d53d28adf88578f6d276ff7922ee27d6765bc884604692c3385930de7e",
+          "present": true
+        },
+        "invocation.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-baseline/invocation.json",
+          "sha256": "04b91ac430a746f3aaf4edaed9460532e44669ad523a3290b8be003933fd62f0",
+          "present": true
+        },
+        "server.log": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-baseline/server.log",
+          "sha256": "f469758e7f44b767c722f2929651e3bcea206a9d4ed5f3b59e7a575e3995ff90",
+          "present": true
+        },
+        "failure.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-baseline/failure.json",
+          "sha256": null,
+          "present": false
+        }
+      },
+      "status": "complete",
+      "failure": null,
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "requests": 2,
+        "prompt_tokens": 8192,
+        "output_tokens": 512,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "temperature": 0.6,
+        "request_options": {
+          "seed": 42,
+          "top_k": 40,
+          "top_p": 0.9
+        },
+        "id": "ordered-05-routed-baseline",
+        "comparison_group": "ordered-05-routed",
+        "variant": "baseline",
+        "repeat": 0,
+        "global_phase": 0,
+        "env": {
+          "RADIANCE_EXP_NORM_GATHER": "0"
+        },
+        "measurement_scope": "Unprofiled release binary; device proposals default, no enable environment variable. Global forward/reverse variant order."
+      },
+      "summary": {
+        "id": "ordered-05-routed-baseline",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 14.242212447337806,
+        "output_tokens": 1024,
+        "aggregate_output_tps": 71.89894152936954,
+        "concurrency": 1,
+        "ttft_median_ms": 2460.176401771605,
+        "ttft_p95_ms": 2460.9134877100587,
+        "request_median_s": 7.119581226725131,
+        "request_p95_s": 7.582870214711875,
+        "decode_tps_median": 110.77683092731294,
+        "prompt_tokens": 16423,
+        "cached_tokens": 0,
+        "draft_tokens": 1960,
+        "accepted_draft_tokens": 744,
+        "sampled_peak_card_vram_bytes": 22198681600,
+        "stats_delta": {
+          "steps": 290,
+          "steps_prefill": 10,
+          "steps_decode": 280,
+          "step_ns": 14232815755,
+          "step_ns_decode": 9316657203,
+          "checkpoints_written": 8.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "validation_errors": [],
+      "request_checks": [
+        {
+          "index": 0,
+          "kind": "code",
+          "reported_ok": true,
+          "validation_errors": [],
+          "prompt_sha256": "f8f18fc965b93f5d818b81cb4b7c342de2f6bb65638fc87aedb7817e03080fd6",
+          "token_count": 512,
+          "token_array_sha256": "c1b8528ff67023487fc02a138fca25e5efcb9fcf13837d340b4f3051b57adf99",
+          "elapsed_s": 6.656292238738388,
+          "ttft_ms": 2459.4393158331513,
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 8215,
+            "prompt_ms": 2457.1847049999997,
+            "prompt_per_token_ms": 0.29910951978088857,
+            "prompt_per_second": 3343.257014128289,
+            "predicted_n": 512,
+            "predicted_ms": 4196.375739,
+            "predicted_per_token_ms": 8.212085594911937,
+            "predicted_per_second": 121.77174585461971,
+            "draft_n": 882,
+            "draft_n_accepted": 386
+          },
+          "stop_type": "limit",
+          "error": null,
+          "sse_error": null
+        },
+        {
+          "index": 1,
+          "kind": "prose",
+          "reported_ok": true,
+          "validation_errors": [],
+          "prompt_sha256": "60c3d705a086abcda257a32f874a833a6750f27edf16b69e1998eec5d219417b",
+          "token_count": 512,
+          "token_array_sha256": "ccc57d822cb6df5c93037240de6c5f68c283bb35699ca351d5c449d698d88f1b",
+          "elapsed_s": 7.582870214711875,
+          "ttft_ms": 2460.9134877100587,
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 8208,
+            "prompt_ms": 2458.957172,
+            "prompt_per_token_ms": 0.2995805521442495,
+            "prompt_per_second": 3338.0003903540946,
+            "predicted_n": 512,
+            "predicted_ms": 5121.168449,
+            "predicted_per_token_ms": 10.021856064579255,
+            "predicted_per_second": 99.78191600000619,
+            "draft_n": 1078,
+            "draft_n_accepted": 358
+          },
+          "stop_type": "limit",
+          "error": null,
+          "sse_error": null
+        }
+      ],
+      "binary_sha256": "0713739316d067456df6c3c5d54e946fb9208a111b1829dc04d237ec7b9c266e",
+      "radiance_home": "/opt/radiance/experiments/deepinfer/artifacts/ordered-head-aligned/radiance_home",
+      "experiment_env": {
+        "RADIANCE_EXP_NORM_GATHER": "0"
+      },
+      "group_id": "1792530146994347149-00",
+      "metrics": {
+        "requests": 2,
+        "output_token_ids": 1024,
+        "elapsed_s": 14.239162453450263,
+        "generation_s": 9.317544188,
+        "generation_tokens_excluding_first": 1022,
+        "weighted_generation_tps": 109.68555440995137,
+        "weighted_request_total_tps": 71.91434210738123,
+        "median_ttft_ms": 2460.176401771605,
+        "ttft_observations": 2,
+        "missing_ttft_observations": 0,
+        "draft_tokens": 1960,
+        "accepted_draft_tokens": 744,
+        "draft_acceptance": 0.3795918367346939,
+        "cached_tokens": 0,
+        "prompt_tokens": 16423,
+        "stop_types": {
+          "limit": 2
+        }
+      }
+    },
+    {
+      "id": "ordered-05-routed-fused",
+      "expected": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "requests": 2,
+        "prompt_tokens": 8192,
+        "output_tokens": 512,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "temperature": 0.6,
+        "request_options": {
+          "seed": 42,
+          "top_k": 40,
+          "top_p": 0.9
+        },
+        "id": "ordered-05-routed-fused",
+        "comparison_group": "ordered-05-routed",
+        "variant": "fused",
+        "repeat": 0,
+        "global_phase": 0,
+        "env": {},
+        "measurement_scope": "Unprofiled release binary; device proposals default, no enable environment variable. Global forward/reverse variant order."
+      },
+      "artifacts": {
+        "case.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-fused/case.json",
+          "sha256": "b2a281b04ce9a0df9f798be4872b36107c9f88a0dc51165e144573efb4b4eaf2",
+          "present": true
+        },
+        "summary.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-fused/summary.json",
+          "sha256": "aa838b8ef37f68b69fcc200a33b1930734a575d5832866cc32ecba15ce856e47",
+          "present": true
+        },
+        "requests.jsonl": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-fused/requests.jsonl",
+          "sha256": "846bdad21c52278e1c528952eec212878bbf0ef3079354574156b3024e211e9a",
+          "present": true
+        },
+        "invocation.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-fused/invocation.json",
+          "sha256": "d0d8d209c5e69eb462aa8af0f6a37527ae6b3607b5354cba72d4b0f81f11773a",
+          "present": true
+        },
+        "server.log": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-fused/server.log",
+          "sha256": "c275f7667de1132055575bcf0f48eec6fd7128beec908fd42940d0d9ebe60e9a",
+          "present": true
+        },
+        "failure.json": {
+          "path": "/opt/radiance/experiments/deepinfer/results/ordered-05-routed-serving/ordered-05-routed-fused/failure.json",
+          "sha256": null,
+          "present": false
+        }
+      },
+      "status": "complete",
+      "failure": null,
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "requests": 2,
+        "prompt_tokens": 8192,
+        "output_tokens": 512,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "temperature": 0.6,
+        "request_options": {
+          "seed": 42,
+          "top_k": 40,
+          "top_p": 0.9
+        },
+        "id": "ordered-05-routed-fused",
+        "comparison_group": "ordered-05-routed",
+        "variant": "fused",
+        "repeat": 0,
+        "global_phase": 0,
+        "env": {},
+        "measurement_scope": "Unprofiled release binary; device proposals default, no enable environment variable. Global forward/reverse variant order."
+      },
+      "summary": {
+        "id": "ordered-05-routed-fused",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 14.280282717663795,
+        "output_tokens": 1024,
+        "aggregate_output_tps": 71.70726380181378,
+        "concurrency": 1,
+        "ttft_median_ms": 2473.8633709494025,
+        "ttft_p95_ms": 2474.3424421176314,
+        "request_median_s": 7.139260343508795,
+        "request_p95_s": 7.605410962365568,
+        "decode_tps_median": 110.64366377212374,
+        "prompt_tokens": 16423,
+        "cached_tokens": 0,
+        "draft_tokens": 1960,
+        "accepted_draft_tokens": 744,
+        "sampled_peak_card_vram_bytes": 22198689792,
+        "stats_delta": {
+          "steps": 290,
+          "steps_prefill": 10,
+          "steps_decode": 280,
+          "step_ns": 14272118881,
+          "step_ns_decode": 9328212437,
+          "checkpoints_written": 8.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "validation_errors": [],
+      "request_checks": [
+        {
+          "index": 0,
+          "kind": "code",
+          "reported_ok": true,
+          "validation_errors": [],
+          "prompt_sha256": "f8f18fc965b93f5d818b81cb4b7c342de2f6bb65638fc87aedb7817e03080fd6",
+          "token_count": 512,
+          "token_array_sha256": "c1b8528ff67023487fc02a138fca25e5efcb9fcf13837d340b4f3051b57adf99",
+          "elapsed_s": 6.673109724652022,
+          "ttft_ms": 2473.3842997811735,
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 8215,
+            "prompt_ms": 2471.100919,
+            "prompt_per_token_ms": 0.30080352026780277,
+            "prompt_per_second": 3324.4291792519866,
+            "predicted_n": 512,
+            "predicted_ms": 4199.3783969999995,
+            "predicted_per_token_ms": 8.217961637964773,
+            "predicted_per_second": 121.68467608564498,
+            "draft_n": 882,
+            "draft_n_accepted": 386
+          },
+          "stop_type": "limit",
+          "error": null,
+          "sse_error": null
+        },
+        {
+          "index": 1,
+          "kind": "prose",
+          "reported_ok": true,
+          "validation_errors": [],
+          "prompt_sha256": "60c3d705a086abcda257a32f874a833a6750f27edf16b69e1998eec5d219417b",
+          "token_count": 512,
+          "token_array_sha256": "ccc57d822cb6df5c93037240de6c5f68c283bb35699ca351d5c449d698d88f1b",
+          "elapsed_s": 7.605410962365568,
+          "ttft_ms": 2474.3424421176314,
+          "timings": {
+            "cache_n": 0,
+            "prompt_n": 8208,
+            "prompt_ms": 2472.44619,
+            "prompt_per_token_ms": 0.30122395102339183,
+            "prompt_per_second": 3319.7891356333216,
+            "predicted_n": 512,
+            "predicted_ms": 5130.385512,
+            "predicted_per_token_ms": 10.039893369863014,
+            "predicted_per_second": 99.60265145860252,
+            "draft_n": 1078,
+            "draft_n_accepted": 358
+          },
+          "stop_type": "limit",
+          "error": null,
+          "sse_error": null
+        }
+      ],
+      "binary_sha256": "0713739316d067456df6c3c5d54e946fb9208a111b1829dc04d237ec7b9c266e",
+      "radiance_home": "/opt/radiance/experiments/deepinfer/artifacts/ordered-head-aligned/radiance_home",
+      "experiment_env": {},
+      "group_id": "1792530146994347149-01",
+      "metrics": {
+        "requests": 2,
+        "output_token_ids": 1024,
+        "elapsed_s": 14.27852068701759,
+        "generation_s": 9.329763909,
+        "generation_tokens_excluding_first": 1022,
+        "weighted_generation_tps": 109.54189301769179,
+        "weighted_request_total_tps": 71.71611278548261,
+        "median_ttft_ms": 2473.8633709494025,
+        "ttft_observations": 2,
+        "missing_ttft_observations": 0,
+        "draft_tokens": 1960,
+        "accepted_draft_tokens": 744,
+        "draft_acceptance": 0.3795918367346939,
+        "cached_tokens": 0,
+        "prompt_tokens": 16423,
+        "stop_types": {
+          "limit": 2
+        }
+      }
+    }
+  ],
+  "notes": [
+    "Only cases listed in the supplied matrix are considered. A summary plus validated request evidence is required for inclusion in metrics.",
+    "Failed cases are excluded whole, with explicit errors; no partial-success pooling.",
+    "Pairing uses exact comparison_group and repeat keys and request index/kind. No reverse-order or repeat-count assumption.",
+    "Full token arrays are read and compared in memory; analysis stores raw request-file SHA256, token-array hashes/counts and parity results, not duplicated full arrays.",
+    "Generation TPS=sum(predicted_n-1)/sum(predicted_ms/1000); total request TPS=sum(token-array lengths)/sum(client elapsed seconds); TTFT is a median.",
+    "Raw request files and matrix plus script hashes make the calculation reproducible; binary hashes come from saved invocation evidence.",
+    "Native component measurements are outside this serving-only report. No result percentages are added across groups."
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "optimized_route_executed": false,
+  "exclude_as_optimized_serving_evidence": true,
+  "reason": "mtp_num_hidden_layers=1 metadata incorrectly disabled the route while DFlash suppressed actual MTP declaration. Native component parity remains valid.",
+  "replacement": "../ordered-05-routed-serving"
+}

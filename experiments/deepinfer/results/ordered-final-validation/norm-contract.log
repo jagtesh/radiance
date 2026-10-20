@@ -1,0 +1,2 @@
+{"kind":"correctness","cases":80,"bitwise_and_padding_parity":true,"operand_shape_contract":true}
+I device: AQL backend, 1 device(s) [0:gfx1201]

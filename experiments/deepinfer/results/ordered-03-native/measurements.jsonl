@@ -1,0 +1,27 @@
+{"kind":"metadata","scope":"actual_side_weights_synthetic_bf16_activations","layers":48,"N":96,"K":5120,"WV":1,"SK":20,"MB":1,"replays":20,"repeat":0,"warning":"component timing is not model gain; events may include host submission gaps"}
+{"kind":"correctness","M":1,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"native_bf16_side_timing","M":1,"mode":"baseline","layers":48,"us_per_layer":6.537425,"tape_records":48}
+{"kind":"native_bf16_side_timing","M":1,"mode":"specialized","layers":48,"us_per_layer":5.424790,"tape_records":48}
+{"kind":"correctness","M":2,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"native_bf16_side_timing","M":2,"mode":"baseline","layers":48,"us_per_layer":5.711544,"tape_records":48}
+{"kind":"native_bf16_side_timing","M":2,"mode":"specialized","layers":48,"us_per_layer":5.152514,"tape_records":48}
+{"kind":"correctness","M":3,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"native_bf16_side_timing","M":3,"mode":"baseline","layers":48,"us_per_layer":5.702615,"tape_records":48}
+{"kind":"native_bf16_side_timing","M":3,"mode":"specialized","layers":48,"us_per_layer":5.115028,"tape_records":48}
+{"kind":"correctness","M":4,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"native_bf16_side_timing","M":4,"mode":"baseline","layers":48,"us_per_layer":5.701201,"tape_records":48}
+{"kind":"native_bf16_side_timing","M":4,"mode":"specialized","layers":48,"us_per_layer":5.149615,"tape_records":48}
+{"kind":"correctness","M":5,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"native_bf16_side_timing","M":5,"mode":"baseline","layers":48,"us_per_layer":5.763159,"tape_records":48}
+{"kind":"native_bf16_side_timing","M":5,"mode":"specialized","layers":48,"us_per_layer":5.227540,"tape_records":48}
+{"kind":"correctness","M":6,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"native_bf16_side_timing","M":6,"mode":"baseline","layers":48,"us_per_layer":5.805162,"tape_records":48}
+{"kind":"native_bf16_side_timing","M":6,"mode":"specialized","layers":48,"us_per_layer":5.265283,"tape_records":48}
+{"kind":"correctness","M":7,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"native_bf16_side_timing","M":7,"mode":"baseline","layers":48,"us_per_layer":5.859365,"tape_records":48}
+{"kind":"native_bf16_side_timing","M":7,"mode":"specialized","layers":48,"us_per_layer":5.310405,"tape_records":48}
+{"kind":"correctness","M":8,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"native_bf16_side_timing","M":8,"mode":"baseline","layers":48,"us_per_layer":5.933033,"tape_records":48}
+{"kind":"native_bf16_side_timing","M":8,"mode":"specialized","layers":48,"us_per_layer":5.384805,"tape_records":48}
+{"kind":"correctness","M":9,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}
+{"kind":"correctness","M":16,"layers":48,"patterns":3,"bf16_byte_mismatches":0,"input_output_canaries":true}

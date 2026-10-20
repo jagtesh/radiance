@@ -1,0 +1,19 @@
+{
+  "route_proven": true,
+  "diagnostic_only": true,
+  "recorded": 3100,
+  "selected_steps": [
+    20,
+    21,
+    22,
+    23
+  ],
+  "fused_target_norm_gather_dispatches": 4,
+  "target_head_dispatches": 4,
+  "trace_sha256": "ef540782b91ee514807af3cb0124de5cf2806d68f8059e0de0d6630c7b41dccb",
+  "trace_path": "experiments/deepinfer/results/ordered-route-proof/ordered-route-proof-norm-gather/completion-trace.json",
+  "kernel_names": [
+    "_ZN12_GLOBAL__N_121rmsnorm_gather_kernelILb1ELj1024EEEvPKtPKvPtPKijjfffjj"
+  ],
+  "note": "Actual DFlash suppresses MTP despite mtp_num_hidden_layers=1; guard now uses actual MTP declaration. No throughput inference from this instrumented capture."
+}

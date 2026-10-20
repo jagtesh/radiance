@@ -1,0 +1,20 @@
+{
+  "command": [
+    "build-deepinfer/bin/rad-native-norm-gather",
+    "experiments/deepinfer/artifacts/ordered-05/radiance_home/kernels/libr4d.so"
+  ],
+  "services_before": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "sha256": {
+    "experiments/deepinfer/artifacts/ordered-05/radiance_home/kernels/libr4d.so": "89a455aeb40cb1621755c91a8e0f5517cd145b0a1260c7958392b739348ca972"
+  },
+  "ok": true,
+  "returncode": 0,
+  "elapsed_s": 2.1209890050813556,
+  "services_after": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  }
+}

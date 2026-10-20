@@ -1,0 +1,81 @@
+{
+  "valid": true,
+  "scope": "Diagnostic routing only; no throughput or physical idle claim.",
+  "template_source": "libr4d/r4d_gemm_fp8a16_nt_m1.hip:624",
+  "cases": [
+    {
+      "case": "ordered-02-baseline-trace",
+      "valid_route_proof": true,
+      "expected_scale_lds": false,
+      "expected_calls": 4,
+      "observed_calls": 4,
+      "trace_valid": true,
+      "dropped": 0,
+      "trace_path": "experiments/deepinfer/results/ordered-02-route-trace/ordered-02-baseline-trace/completion-trace.json",
+      "sha256": "dd6f449835a1577871a94660e7f6207c10be0a9d91387fe237958d7080d90043",
+      "calls": [
+        {
+          "step": 20,
+          "kernel": "_ZN12_GLOBAL__N_114lm_wmma_kernelILj1ELj2ELb0ELb0EEEvPKhPKtjPfjjjjj",
+          "demangled": "void (anonymous namespace)::lm_wmma_kernel<1u, 2u, false, false>(unsigned char const*, unsigned short const*, unsigned int, float*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)",
+          "scale_lds": false
+        },
+        {
+          "step": 21,
+          "kernel": "_ZN12_GLOBAL__N_114lm_wmma_kernelILj1ELj2ELb0ELb0EEEvPKhPKtjPfjjjjj",
+          "demangled": "void (anonymous namespace)::lm_wmma_kernel<1u, 2u, false, false>(unsigned char const*, unsigned short const*, unsigned int, float*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)",
+          "scale_lds": false
+        },
+        {
+          "step": 22,
+          "kernel": "_ZN12_GLOBAL__N_114lm_wmma_kernelILj1ELj2ELb0ELb0EEEvPKhPKtjPfjjjjj",
+          "demangled": "void (anonymous namespace)::lm_wmma_kernel<1u, 2u, false, false>(unsigned char const*, unsigned short const*, unsigned int, float*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)",
+          "scale_lds": false
+        },
+        {
+          "step": 23,
+          "kernel": "_ZN12_GLOBAL__N_114lm_wmma_kernelILj1ELj2ELb0ELb0EEEvPKhPKtjPfjjjjj",
+          "demangled": "void (anonymous namespace)::lm_wmma_kernel<1u, 2u, false, false>(unsigned char const*, unsigned short const*, unsigned int, float*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)",
+          "scale_lds": false
+        }
+      ]
+    },
+    {
+      "case": "ordered-02-scale-lds-trace",
+      "valid_route_proof": true,
+      "expected_scale_lds": true,
+      "expected_calls": 4,
+      "observed_calls": 4,
+      "trace_valid": true,
+      "dropped": 0,
+      "trace_path": "experiments/deepinfer/results/ordered-02-route-trace/ordered-02-scale-lds-trace/completion-trace.json",
+      "sha256": "fffa14d7950ef7d57ccb703b8ad26c5e1816e07441386c67277a69a97ad09c7a",
+      "calls": [
+        {
+          "step": 20,
+          "kernel": "_ZN12_GLOBAL__N_114lm_wmma_kernelILj1ELj2ELb0ELb1EEEvPKhPKtjPfjjjjj",
+          "demangled": "void (anonymous namespace)::lm_wmma_kernel<1u, 2u, false, true>(unsigned char const*, unsigned short const*, unsigned int, float*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)",
+          "scale_lds": true
+        },
+        {
+          "step": 21,
+          "kernel": "_ZN12_GLOBAL__N_114lm_wmma_kernelILj1ELj2ELb0ELb1EEEvPKhPKtjPfjjjjj",
+          "demangled": "void (anonymous namespace)::lm_wmma_kernel<1u, 2u, false, true>(unsigned char const*, unsigned short const*, unsigned int, float*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)",
+          "scale_lds": true
+        },
+        {
+          "step": 22,
+          "kernel": "_ZN12_GLOBAL__N_114lm_wmma_kernelILj1ELj2ELb0ELb1EEEvPKhPKtjPfjjjjj",
+          "demangled": "void (anonymous namespace)::lm_wmma_kernel<1u, 2u, false, true>(unsigned char const*, unsigned short const*, unsigned int, float*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)",
+          "scale_lds": true
+        },
+        {
+          "step": 23,
+          "kernel": "_ZN12_GLOBAL__N_114lm_wmma_kernelILj1ELj2ELb0ELb1EEEvPKhPKtjPfjjjjj",
+          "demangled": "void (anonymous namespace)::lm_wmma_kernel<1u, 2u, false, true>(unsigned char const*, unsigned short const*, unsigned int, float*, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int)",
+          "scale_lds": true
+        }
+      ]
+    }
+  ]
+}

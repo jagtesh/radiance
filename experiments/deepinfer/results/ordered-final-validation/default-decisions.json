@@ -1,0 +1,21 @@
+{
+  "production_changed": false,
+  "existing_defaults_retained": [
+    "GPU-resident latest draft snapshot",
+    "device-resident proposals",
+    "sampler temperature/mask fusion",
+    "target/drafter MXFP4 gated fusion"
+  ],
+  "new_candidates_default_enabled": false,
+  "reason": "No meaningful serving throughput gain in single forward comparisons; cached GDN stores slower. Preserve current production binaries and services.",
+  "candidate_switches": {
+    "05": "RADIANCE_EXP_NORM_GATHER=1",
+    "01": "RADIANCE_EXP_MXFP4_LDS_TABLE=1",
+    "03": "RADIANCE_EXP_BF16_SIDE_SPECIALIZED=1",
+    "04": "RADIANCE_EXP_GDN_STORE_NT=1|2",
+    "02": "RADIANCE_EXP_FP8_HEAD_SCALE_LDS=1 and/or RADIANCE_EXP_FP8_HEAD_ALIGN=1"
+  },
+  "matrix_provenance": "Archived experimental architecture enabled #5 by default after its MTP/DFlash guard correction. Saved rerun matrices now explicitly enable that route because final source retains the candidate opt-in. Raw invocation and case records remain unchanged.",
+  "release_tracing_default": "compiled out; unchanged",
+  "additional_reverse_repeats": false
+}

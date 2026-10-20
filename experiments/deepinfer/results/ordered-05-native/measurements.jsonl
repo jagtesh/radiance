@@ -1,0 +1,11 @@
+{"kind":"timing","source_rows":1,"out_rows":1,"mode":"baseline","us":17.893978}
+{"kind":"timing","source_rows":1,"out_rows":1,"mode":"fused","us":8.791119}
+{"kind":"timing","source_rows":8,"out_rows":1,"mode":"baseline","us":18.084473}
+{"kind":"timing","source_rows":8,"out_rows":1,"mode":"fused","us":8.783743}
+{"kind":"timing","source_rows":64,"out_rows":1,"mode":"baseline","us":20.388941}
+{"kind":"timing","source_rows":64,"out_rows":1,"mode":"fused","us":10.486650}
+{"kind":"timing","source_rows":256,"out_rows":1,"mode":"baseline","us":22.419872}
+{"kind":"timing","source_rows":256,"out_rows":1,"mode":"fused","us":12.879910}
+{"kind":"timing","source_rows":2048,"out_rows":1,"mode":"baseline","us":114.802406}
+{"kind":"timing","source_rows":2048,"out_rows":1,"mode":"fused","us":12.818669}
+{"kind":"correctness","cases":80,"bitwise_and_padding_parity":true}

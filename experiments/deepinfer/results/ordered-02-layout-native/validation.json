@@ -1,0 +1,27 @@
+{
+  "valid": true,
+  "old_layout": {
+    "kind": "old_layout_proof",
+    "tag": "r4d.fp8lm.b128",
+    "stride": 5200,
+    "N": 248320,
+    "K": 5120,
+    "bytes": 1291264000
+  },
+  "new_layout": {
+    "kind": "layout",
+    "old_tag": "r4d.fp8lm.b128",
+    "new_tag": "r4d.fp8lm.b128.a128",
+    "N": 248320,
+    "K": 5120,
+    "old_stride": 5200,
+    "new_stride": 5248,
+    "canonical_codes_and_scales_byte_roundtrip": true,
+    "head_rerank_layout_identity_matches": true
+  },
+  "full_logit_comparisons": 24,
+  "sparse_rerank_comparisons": 72,
+  "comparison_total": 96,
+  "sha256": "708d2231dbd4266e4ff1f567edd14eb7c9a81a6ce564bc3ede2f420c0eca7a00",
+  "scope": "Actual current FP8 head; canonical roundtrip plus exact F32 logits and sparse rerank pairs; no performance claim."
+}
