@@ -1,0 +1,252 @@
+[
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 4,
+    "prompt_tokens": 2048,
+    "output_tokens": 256,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m1-baseline-r0",
+    "flags": [
+      "--num-speculative-tokens",
+      "0"
+    ],
+    "env": {},
+    "comparison_group": "mxfp4-m1",
+    "variant": "baseline",
+    "repeat": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 4,
+    "prompt_tokens": 2048,
+    "output_tokens": 256,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m1-fused-r1",
+    "flags": [
+      "--num-speculative-tokens",
+      "0"
+    ],
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1"
+    },
+    "comparison_group": "mxfp4-m1",
+    "variant": "fused",
+    "repeat": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 4,
+    "prompt_tokens": 2048,
+    "output_tokens": 256,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m1-fused-r2",
+    "flags": [
+      "--num-speculative-tokens",
+      "0"
+    ],
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1"
+    },
+    "comparison_group": "mxfp4-m1",
+    "variant": "fused",
+    "repeat": 2
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 4,
+    "prompt_tokens": 2048,
+    "output_tokens": 256,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m1-baseline-r3",
+    "flags": [
+      "--num-speculative-tokens",
+      "0"
+    ],
+    "env": {},
+    "comparison_group": "mxfp4-m1",
+    "variant": "baseline",
+    "repeat": 3
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 4,
+    "prompt_tokens": 2048,
+    "output_tokens": 256,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m8-baseline-r0",
+    "flags": [
+      "--num-speculative-tokens",
+      "7"
+    ],
+    "env": {},
+    "comparison_group": "mxfp4-m8",
+    "variant": "baseline",
+    "repeat": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 4,
+    "prompt_tokens": 2048,
+    "output_tokens": 256,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m8-fused-r1",
+    "flags": [
+      "--num-speculative-tokens",
+      "7"
+    ],
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1"
+    },
+    "comparison_group": "mxfp4-m8",
+    "variant": "fused",
+    "repeat": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 4,
+    "prompt_tokens": 2048,
+    "output_tokens": 256,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m8-fused-r2",
+    "flags": [
+      "--num-speculative-tokens",
+      "7"
+    ],
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1"
+    },
+    "comparison_group": "mxfp4-m8",
+    "variant": "fused",
+    "repeat": 2
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 4,
+    "prompt_tokens": 2048,
+    "output_tokens": 256,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m8-baseline-r3",
+    "flags": [
+      "--num-speculative-tokens",
+      "7"
+    ],
+    "env": {},
+    "comparison_group": "mxfp4-m8",
+    "variant": "baseline",
+    "repeat": 3
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m1-fused-profile",
+    "flags": [
+      "--num-speculative-tokens",
+      "0",
+      "--profile-ops"
+    ],
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1"
+    },
+    "diagnostic": true
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "kinds": [
+      "code"
+    ],
+    "temperature": 0,
+    "reuse_prefix": false,
+    "id": "mxfp4-m8-fused-profile",
+    "flags": [
+      "--num-speculative-tokens",
+      "7",
+      "--profile-ops"
+    ],
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1"
+    },
+    "diagnostic": true
+  }
+]

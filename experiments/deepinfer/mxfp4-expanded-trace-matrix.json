@@ -1,0 +1,175 @@
+[
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "temperature": 0.6,
+    "request_options": {
+      "seed": 42,
+      "top_k": 40,
+      "top_p": 0.9
+    },
+    "id": "mxfp4-expanded-trace-baseline",
+    "comparison_group": "mxfp4-expanded-trace",
+    "variant": "baseline",
+    "repeat": 0,
+    "result_group": "diagnostics",
+    "force_fresh_server": true,
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "0",
+      "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/diagnostics/mxfp4-expanded-trace-baseline/completion-trace.json",
+      "RADIANCE_AQL_TRACE_CAP": "16384",
+      "RADIANCE_AQL_TRACE_START_STEP": "20",
+      "RADIANCE_AQL_TRACE_END_STEP": "23"
+    },
+    "measurement_scope": "Separate trace-enabled diagnostic binary; fresh server per variant, not release performance evidence."
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "temperature": 0.6,
+    "request_options": {
+      "seed": 42,
+      "top_k": 40,
+      "top_p": 0.9
+    },
+    "id": "mxfp4-expanded-trace-target-only",
+    "comparison_group": "mxfp4-expanded-trace",
+    "variant": "target-only",
+    "repeat": 0,
+    "result_group": "diagnostics",
+    "force_fresh_server": true,
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1",
+      "RADIANCE_EXP_MXFP4_DRAFT_GATED": "0",
+      "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/diagnostics/mxfp4-expanded-trace-target-only/completion-trace.json",
+      "RADIANCE_AQL_TRACE_CAP": "16384",
+      "RADIANCE_AQL_TRACE_START_STEP": "20",
+      "RADIANCE_AQL_TRACE_END_STEP": "23"
+    },
+    "measurement_scope": "Separate trace-enabled diagnostic binary; fresh server per variant, not release performance evidence."
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "temperature": 0.6,
+    "request_options": {
+      "seed": 42,
+      "top_k": 40,
+      "top_p": 0.9
+    },
+    "id": "mxfp4-expanded-trace-draft-only",
+    "comparison_group": "mxfp4-expanded-trace",
+    "variant": "draft-only",
+    "repeat": 0,
+    "result_group": "diagnostics",
+    "force_fresh_server": true,
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1",
+      "RADIANCE_EXP_MXFP4_TARGET_GATED": "0",
+      "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/diagnostics/mxfp4-expanded-trace-draft-only/completion-trace.json",
+      "RADIANCE_AQL_TRACE_CAP": "16384",
+      "RADIANCE_AQL_TRACE_START_STEP": "20",
+      "RADIANCE_AQL_TRACE_END_STEP": "23"
+    },
+    "measurement_scope": "Separate trace-enabled diagnostic binary; fresh server per variant, not release performance evidence."
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "temperature": 0.6,
+    "request_options": {
+      "seed": 42,
+      "top_k": 40,
+      "top_p": 0.9
+    },
+    "id": "mxfp4-expanded-trace-wide",
+    "comparison_group": "mxfp4-expanded-trace",
+    "variant": "wide",
+    "repeat": 0,
+    "result_group": "diagnostics",
+    "force_fresh_server": true,
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1",
+      "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/diagnostics/mxfp4-expanded-trace-wide/completion-trace.json",
+      "RADIANCE_AQL_TRACE_CAP": "16384",
+      "RADIANCE_AQL_TRACE_START_STEP": "20",
+      "RADIANCE_AQL_TRACE_END_STEP": "23"
+    },
+    "measurement_scope": "Separate trace-enabled diagnostic binary; fresh server per variant, not release performance evidence."
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 2048,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "temperature": 0.6,
+    "request_options": {
+      "seed": 42,
+      "top_k": 40,
+      "top_p": 0.9
+    },
+    "id": "mxfp4-expanded-trace-dual-wide",
+    "comparison_group": "mxfp4-expanded-trace",
+    "variant": "dual-wide",
+    "repeat": 0,
+    "result_group": "diagnostics",
+    "force_fresh_server": true,
+    "env": {
+      "RADIANCE_EXP_MXFP4_GATED": "1",
+      "RADIANCE_EXP_MXFP4_DUAL": "1",
+      "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/diagnostics/mxfp4-expanded-trace-dual-wide/completion-trace.json",
+      "RADIANCE_AQL_TRACE_CAP": "16384",
+      "RADIANCE_AQL_TRACE_START_STEP": "20",
+      "RADIANCE_AQL_TRACE_END_STEP": "23"
+    },
+    "measurement_scope": "Separate trace-enabled diagnostic binary; fresh server per variant, not release performance evidence."
+  }
+]
