@@ -1,0 +1,111 @@
+{
+  "model": "radiance-experiment",
+  "version": "1.3.0",
+  "uptime_s": 19,
+  "in_flight": 0,
+  "queue_cap": 64,
+  "now_ms": 1792507936000,
+  "running": 0,
+  "waiting": 0,
+  "preempted": 0,
+  "kv_util": 0.09177415817975998,
+  "kv_tokens_used": 34720,
+  "kv_tokens_total": 378320,
+  "kv_tokens_cached": 34720,
+  "kv_bytes_used": 1137704960.0,
+  "kv_bytes_total": 15060434944.0,
+  "kv_bytes_carved": 15060434944.0,
+  "kv_tokens_max": 378320,
+  "prefix_hit_rate": 0.0,
+  "prefix_evictions": 386.0,
+  "linear_hit_rate": 0.0,
+  "linear_cached_tokens": 0.0,
+  "checkpoints_written": 12.0,
+  "prefill_tps": 235.8717498779297,
+  "decode_tps": 284.5488586425781,
+  "draft_accept": 0.9271217584609985,
+  "preemptions": 0,
+  "total_requests": 19,
+  "steps": 176,
+  "steps_prefill": 7,
+  "steps_mixed": 19,
+  "prefill_chunks_capped": 11,
+  "steps_decode": 150,
+  "step_ns": 18384066208,
+  "step_ns_decode": 5899924197,
+  "rows_unspec": 0,
+  "draft_positions": [
+    {
+      "reached": 1084,
+      "accepted": 1005,
+      "rate": 0.9271217712177122
+    }
+  ],
+  "requests": [
+    {
+      "id": 16,
+      "state": "done",
+      "prompt": 2046,
+      "computed": 2173,
+      "cached": 0,
+      "output": 128,
+      "max": 128,
+      "ctx": 2174,
+      "kv_tokens": 0,
+      "kv_blocks": 0,
+      "draft": 0,
+      "slot": 10,
+      "age_s": 6.778587,
+      "ttft_s": 2.501227,
+      "tps": 29.925000467578133
+    },
+    {
+      "id": 19,
+      "state": "done",
+      "prompt": 2046,
+      "computed": 2174,
+      "cached": 0,
+      "output": 128,
+      "max": 128,
+      "ctx": 2174,
+      "kv_tokens": 0,
+      "kv_blocks": 0,
+      "draft": 0,
+      "slot": 3,
+      "age_s": 3.460067,
+      "ttft_s": 0.706688,
+      "tps": 46.48833306275671
+    }
+  ],
+  "cards": [
+    {
+      "index": 0,
+      "name": "AMD Radeon AI PRO R9700",
+      "vram_used": 33145262080,
+      "vram_total": 34208743424
+    }
+  ],
+  "link": {
+    "world": 1,
+    "ar_calls": 0,
+    "ar_bytes": 0,
+    "h2d_bytes": 0,
+    "d2h_bytes": 0,
+    "ssd_reads": 0,
+    "ssd_bytes": 0,
+    "prefetched": 0,
+    "prefetch_bytes": 0,
+    "staged_bytes": 0,
+    "stream_bytes": 0
+  },
+  "passes": {
+    "played": 422,
+    "recorded": 53,
+    "audited": 22,
+    "issued_unkeyed": 0,
+    "issued_refused": 0,
+    "issued_first": 24,
+    "dispatched": 115946,
+    "unordered": 15812
+  }
+}

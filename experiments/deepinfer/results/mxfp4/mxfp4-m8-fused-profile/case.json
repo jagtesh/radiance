@@ -1,0 +1,25 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 2,
+  "prompt_tokens": 2048,
+  "output_tokens": 128,
+  "kinds": [
+    "code"
+  ],
+  "temperature": 0,
+  "reuse_prefix": false,
+  "id": "mxfp4-m8-fused-profile",
+  "flags": [
+    "--num-speculative-tokens",
+    "7",
+    "--profile-ops"
+  ],
+  "env": {
+    "RADIANCE_EXP_MXFP4_GATED": "1"
+  },
+  "diagnostic": true
+}

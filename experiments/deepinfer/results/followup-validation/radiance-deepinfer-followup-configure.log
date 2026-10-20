@@ -1,0 +1,6 @@
+-- radiance: HIP backend ON, targets gfx1201
+-- radiance: HIP RelWithDebInfo flags '-O3 -DNDEBUG'
+-- radiance: media decoding via libavformat 62.3.100
+-- Configuring done (0.2s)
+-- Generating done (0.1s)
+-- Build files have been written to: /opt/radiance/build-deepinfer

@@ -1,0 +1,24 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 4,
+  "prompt_tokens": 2048,
+  "output_tokens": 256,
+  "kinds": [
+    "code"
+  ],
+  "temperature": 0,
+  "reuse_prefix": false,
+  "id": "mxfp4-m8-baseline-r3",
+  "flags": [
+    "--num-speculative-tokens",
+    "7"
+  ],
+  "env": {},
+  "comparison_group": "mxfp4-m8",
+  "variant": "baseline",
+  "repeat": 3
+}

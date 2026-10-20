@@ -1,0 +1,5 @@
+I req cmpl-013c10f6bd4b3904604040b9 completion stream from 127.0.0.1:50068 model=radiance-experiment prompts=1 prompt=270 tok n=1 max_tokens=16
+I req cmpl-013c10f6bd4b3904604040b9 done from 127.0.0.1:50068 finish=stop prompt=270 (cache 0) gen=16 ttft=0.17s 51.8 tok/s 0.46s
+I prefix cache: reset, 35 entries dropped
+I req cmpl-5e74886c3fc623fa4e3ae66c completion stream from 127.0.0.1:50112 model=radiance-experiment prompts=1 prompt=279 tok n=1 max_tokens=16
+I req cmpl-5e74886c3fc623fa4e3ae66c done from 127.0.0.1:50112 finish=stop prompt=279 (cache 0) gen=16 ttft=0.17s 71.8 tok/s 0.38s

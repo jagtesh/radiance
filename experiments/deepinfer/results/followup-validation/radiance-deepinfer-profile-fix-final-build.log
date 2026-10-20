@@ -1,0 +1,6 @@
+[0/2] Re-checking globbed directories...
+[1/6] Building CXX object core/CMakeFiles/rad_core.dir/runtime/ctx.cpp.o
+[2/6] Linking HIP static library core/librad_core.a
+[3/6] Linking HIP executable tests/runtime_test
+[4/6] Linking HIP executable bin/rad-native-sampler
+[5/6] Linking HIP executable bin/radiance

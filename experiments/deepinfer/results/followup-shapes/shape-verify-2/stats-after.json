@@ -1,0 +1,99 @@
+{
+  "model": "radiance-experiment",
+  "version": "1.3.0",
+  "uptime_s": 25,
+  "in_flight": 0,
+  "queue_cap": 8,
+  "now_ms": 1792514436000,
+  "running": 0,
+  "waiting": 0,
+  "preempted": 0,
+  "kv_util": 0.022473478689789772,
+  "kv_tokens_used": 2576,
+  "kv_tokens_total": 114624,
+  "kv_tokens_cached": 2576,
+  "kv_bytes_used": 84410368.0,
+  "kv_bytes_total": 4088954880.0,
+  "kv_bytes_carved": 4088954880.0,
+  "kv_tokens_max": 114624,
+  "prefix_hit_rate": 0.0,
+  "prefix_evictions": 33.0,
+  "linear_hit_rate": 0.0,
+  "linear_cached_tokens": 0.0,
+  "checkpoints_written": 0.0,
+  "prefill_tps": 0.0,
+  "decode_tps": 94.94087982177734,
+  "draft_accept": 0.9272976517677307,
+  "preemptions": 0,
+  "total_requests": 4,
+  "steps": 733,
+  "steps_prefill": 4,
+  "steps_mixed": 0,
+  "prefill_chunks_capped": 0,
+  "steps_decode": 729,
+  "step_ns": 23766530703,
+  "step_ns_decode": 23175089434,
+  "rows_unspec": 0,
+  "draft_positions": [
+    {
+      "reached": 729,
+      "accepted": 691,
+      "rate": 0.9478737997256516
+    },
+    {
+      "reached": 691,
+      "accepted": 661,
+      "rate": 0.9565846599131693
+    }
+  ],
+  "requests": [
+    {
+      "id": 4,
+      "state": "done",
+      "prompt": 258,
+      "computed": 1283,
+      "cached": 0,
+      "output": 1024,
+      "max": 1024,
+      "ctx": 1282,
+      "kv_tokens": 0,
+      "kv_blocks": 0,
+      "draft": 0,
+      "slot": 0,
+      "age_s": 11.024204,
+      "ttft_s": 0.139096,
+      "tps": 94.07348094295435
+    }
+  ],
+  "cards": [
+    {
+      "index": 0,
+      "name": "AMD Radeon AI PRO R9700",
+      "vram_used": 22156144640,
+      "vram_total": 34208743424
+    }
+  ],
+  "link": {
+    "world": 1,
+    "ar_calls": 0,
+    "ar_bytes": 0,
+    "h2d_bytes": 0,
+    "d2h_bytes": 0,
+    "ssd_reads": 0,
+    "ssd_bytes": 0,
+    "prefetched": 0,
+    "prefetch_bytes": 0,
+    "staged_bytes": 0,
+    "stream_bytes": 0
+  },
+  "passes": {
+    "played": 2175,
+    "recorded": 10,
+    "audited": 6,
+    "issued_unkeyed": 0,
+    "issued_refused": 0,
+    "issued_first": 4,
+    "dispatched": 606825,
+    "unordered": 82650
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "gpu-two-conversations",
+  "ok": true,
+  "requests": 6,
+  "successful_requests": 6,
+  "wall_s": 13.527679199818522,
+  "output_tokens": 768,
+  "aggregate_output_tps": 56.772487627464066,
+  "concurrency": 1,
+  "ttft_median_ms": 50.874085165560246,
+  "ttft_p95_ms": 2480.989052914083,
+  "request_median_s": 1.7733384117018431,
+  "request_p95_s": 4.199062301777303,
+  "decode_tps_median": 95.633926318168,
+  "prompt_tokens": 16447,
+  "cached_tokens": 32768,
+  "draft_tokens": 1743,
+  "accepted_draft_tokens": 525,
+  "sampled_peak_card_vram_bytes": 22200172544,
+  "stats_delta": {
+    "steps": 263,
+    "steps_prefill": 14,
+    "steps_decode": 249,
+    "step_ns": 13505188130,
+    "step_ns_decode": 8373981323,
+    "checkpoints_written": 8.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

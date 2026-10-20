@@ -1,0 +1,31 @@
+{
+  "id": "block-transport-budget-2-baseline-r0",
+  "ok": true,
+  "requests": 1,
+  "successful_requests": 1,
+  "wall_s": 0.2062813569791615,
+  "output_tokens": 2,
+  "aggregate_output_tps": 9.695495653550697,
+  "concurrency": 1,
+  "ttft_median_ms": 169.0959306433797,
+  "ttft_p95_ms": 169.0959306433797,
+  "request_median_s": 0.2056567627005279,
+  "request_p95_s": 0.2056567627005279,
+  "decode_tps_median": 27.431093709800592,
+  "prompt_tokens": 279,
+  "cached_tokens": 0,
+  "draft_tokens": 7,
+  "accepted_draft_tokens": 1,
+  "sampled_peak_card_vram_bytes": 22158254080,
+  "stats_delta": {
+    "steps": 2,
+    "steps_prefill": 1,
+    "steps_decode": 1,
+    "step_ns": 204652075,
+    "step_ns_decode": 31209227,
+    "checkpoints_written": 0.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

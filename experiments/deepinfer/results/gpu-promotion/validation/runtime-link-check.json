@@ -1,0 +1,5 @@
+{
+  "automatic_runtime_path_in_generated_link_command": true,
+  "runtime_path": "/opt/rocm/core-10.0/lib",
+  "explicit_CMAKE_BUILD_RPATH_cache_override_removed": true
+}

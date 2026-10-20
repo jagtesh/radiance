@@ -1,0 +1,730 @@
+[
+  {
+    "at": 2122632.336135022,
+    "running": 0,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.0716080367565155,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "19",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 1089Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "33000",
+        "temp2_input": "37000",
+        "power1_average": "55000000"
+      }
+    ]
+  },
+  {
+    "at": 2122632.842955956,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "100",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2404Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "41000",
+        "temp2_input": "66000",
+        "power1_average": "304000000"
+      }
+    ]
+  },
+  {
+    "at": 2122633.346341692,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "100",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2406Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "41000",
+        "temp2_input": "67000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122633.848467898,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "100",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2413Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "41000",
+        "temp2_input": "68000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122634.351084011,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "100",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2422Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "42000",
+        "temp2_input": "68000",
+        "power1_average": "300000000"
+      }
+    ]
+  },
+  {
+    "at": 2122634.855362647,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "100",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2594Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "42000",
+        "temp2_input": "68000",
+        "power1_average": "292000000"
+      }
+    ]
+  },
+  {
+    "at": 2122635.357844384,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3236Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "42000",
+        "temp2_input": "67000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122635.860548956,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3228Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "43000",
+        "temp2_input": "67000",
+        "power1_average": "300000000"
+      }
+    ]
+  },
+  {
+    "at": 2122636.36267603,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3230Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "43000",
+        "temp2_input": "68000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122636.864914605,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "99",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2671Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "43000",
+        "temp2_input": "69000",
+        "power1_average": "301000000"
+      }
+    ]
+  },
+  {
+    "at": 2122637.367697763,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "99",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2782Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "43000",
+        "temp2_input": "68000",
+        "power1_average": "291000000"
+      }
+    ]
+  },
+  {
+    "at": 2122637.869516593,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "99",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3224Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "43000",
+        "temp2_input": "67000",
+        "power1_average": "301000000"
+      }
+    ]
+  },
+  {
+    "at": 2122638.371443031,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3230Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "43000",
+        "temp2_input": "67000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122638.873612218,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3223Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "44000",
+        "temp2_input": "67000",
+        "power1_average": "300000000"
+      }
+    ]
+  },
+  {
+    "at": 2122639.375869417,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "100",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2459Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "44000",
+        "temp2_input": "70000",
+        "power1_average": "301000000"
+      }
+    ]
+  },
+  {
+    "at": 2122639.877808314,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "99",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2987Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "44000",
+        "temp2_input": "69000",
+        "power1_average": "295000000"
+      }
+    ]
+  },
+  {
+    "at": 2122640.380154412,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "99",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3223Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "45000",
+        "temp2_input": "69000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122640.883849899,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3232Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "45000",
+        "temp2_input": "69000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122641.386804934,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3067Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "45000",
+        "temp2_input": "69000",
+        "power1_average": "302000000"
+      }
+    ]
+  },
+  {
+    "at": 2122641.888998192,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "100",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2404Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "45000",
+        "temp2_input": "72000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122642.392089563,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3194Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "46000",
+        "temp2_input": "69000",
+        "power1_average": "293000000"
+      }
+    ]
+  },
+  {
+    "at": 2122642.895692124,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3221Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "46000",
+        "temp2_input": "70000",
+        "power1_average": "300000000"
+      }
+    ]
+  },
+  {
+    "at": 2122643.397879404,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "99",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3215Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "46000",
+        "temp2_input": "70000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122643.90075613,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "99",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2859Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "47000",
+        "temp2_input": "71000",
+        "power1_average": "301000000"
+      }
+    ]
+  },
+  {
+    "at": 2122644.402800709,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "100",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 2566Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "47000",
+        "temp2_input": "72000",
+        "power1_average": "293000000"
+      }
+    ]
+  },
+  {
+    "at": 2122644.904926829,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3221Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "47000",
+        "temp2_input": "71000",
+        "power1_average": "301000000"
+      }
+    ]
+  },
+  {
+    "at": 2122645.407117505,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3220Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "47000",
+        "temp2_input": "71000",
+        "power1_average": "299000000"
+      }
+    ]
+  },
+  {
+    "at": 2122645.90925458,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22156144640,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0,
+    "gpu_telemetry": [
+      {
+        "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+        "gpu_busy_percent": "98",
+        "mem_info_vram_used": "22156144640",
+        "pp_dpm_sclk": "0: 500Mhz \n1: 3219Mhz *\n2: 2350Mhz",
+        "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz *",
+        "temp1_input": "48000",
+        "temp2_input": "71000",
+        "power1_average": "299000000"
+      }
+    ]
+  }
+]

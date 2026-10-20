@@ -1,0 +1,16 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "output_tokens": 128,
+  "reuse_prefix": true,
+  "id": "original-prefix",
+  "binary": "original",
+  "requests": 5,
+  "prompt_tokens": 8192,
+  "kinds": [
+    "code"
+  ]
+}

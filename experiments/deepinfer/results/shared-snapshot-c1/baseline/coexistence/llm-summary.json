@@ -1,0 +1,337 @@
+{
+  "requests": 26,
+  "successful_requests": 26,
+  "wall_s": 125.88406818732619,
+  "output_tokens": 3328,
+  "aggregate_output_tps": 26.437022952321918,
+  "ttft_median_ms": 808.6748796049505,
+  "cold_first_request": {
+    "case": "comfy-shared",
+    "index": 0,
+    "ok": true,
+    "elapsed_s": 3.8773890691809356,
+    "client_started_monotonic_ns": 2117838814158109,
+    "client_first_token_monotonic_ns": 2117841374055515,
+    "client_finished_monotonic_ns": 2117842691560276,
+    "ttft_ms": 2559.897406026721,
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 8211,
+      "prompt_ms": 2558.3409079999997,
+      "prompt_per_token_ms": 0.3115748274266228,
+      "prompt_per_second": 3209.501898016791,
+      "predicted_n": 128,
+      "predicted_ms": 1316.920608,
+      "predicted_per_token_ms": 10.369453606299212,
+      "predicted_per_second": 96.43709668487473,
+      "draft_n": 273,
+      "draft_n_accepted": 95
+    },
+    "tokens": [
+      12237,
+      198,
+      73892,
+      19484,
+      12760,
+      4536,
+      13,
+      271,
+      47380,
+      10727,
+      11,
+      4779,
+      1402,
+      12705,
+      19484,
+      12760,
+      364,
+      16350,
+      795,
+      13,
+      198,
+      12237,
+      271,
+      1445,
+      1259,
+      20409,
+      548,
+      1120,
+      31144,
+      271,
+      464,
+      6673,
+      198,
+      1445,
+      14856,
+      1120,
+      40565,
+      198,
+      1445,
+      18904,
+      1120,
+      22306,
+      11,
+      11906,
+      11,
+      27929,
+      1358,
+      1005,
+      43451,
+      37319,
+      25,
+      198,
+      262,
+      4071,
+      198,
+      262,
+      41468,
+      1674,
+      19484,
+      12760,
+      888,
+      264,
+      32713,
+      3136,
+      314,
+      2663,
+      13,
+      271,
+      262,
+      64203,
+      25,
+      198,
+      406,
+      471,
+      43451,
+      2977,
+      198,
+      406,
+      471,
+      43451,
+      31209,
+      318,
+      42964,
+      8,
+      198,
+      406,
+      471,
+      43451,
+      5129,
+      36320,
+      198,
+      406,
+      471,
+      43451,
+      1262,
+      593,
+      1866,
+      198,
+      406,
+      471,
+      43451,
+      2542,
+      271,
+      262,
+      13453,
+      10121,
+      369,
+      496,
+      15438,
+      2291,
+      553,
+      198,
+      262,
+      4071,
+      271,
+      262,
+      687,
+      1259,
+      2251,
+      3676,
+      701,
+      11,
+      3136,
+      2291,
+      25,
+      514,
+      8,
+      1411
+    ],
+    "events": [
+      {
+        "at_ms": 2559.897406026721,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2597.5141590461135,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2631.425825878978,
+        "token_count": 4
+      },
+      {
+        "at_ms": 2664.833893068135,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2698.210173752159,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2731.5125199966133,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2765.0618320330977,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2798.6905961297452,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2832.487870939076,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2866.2211131304502,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2900.1438850536942,
+        "token_count": 5
+      },
+      {
+        "at_ms": 2934.1182159259915,
+        "token_count": 8
+      },
+      {
+        "at_ms": 2968.250805977732,
+        "token_count": 8
+      },
+      {
+        "at_ms": 3002.00526509434,
+        "token_count": 4
+      },
+      {
+        "at_ms": 3035.486918874085,
+        "token_count": 2
+      },
+      {
+        "at_ms": 3068.9570121467113,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3102.2676872089505,
+        "token_count": 2
+      },
+      {
+        "at_ms": 3135.7720689848065,
+        "token_count": 3
+      },
+      {
+        "at_ms": 3169.385451823473,
+        "token_count": 7
+      },
+      {
+        "at_ms": 3203.1671730801463,
+        "token_count": 2
+      },
+      {
+        "at_ms": 3236.788178794086,
+        "token_count": 2
+      },
+      {
+        "at_ms": 3270.7204218022525,
+        "token_count": 4
+      },
+      {
+        "at_ms": 3304.8259471543133,
+        "token_count": 5
+      },
+      {
+        "at_ms": 3338.601197116077,
+        "token_count": 3
+      },
+      {
+        "at_ms": 3372.1983088180423,
+        "token_count": 2
+      },
+      {
+        "at_ms": 3405.837025027722,
+        "token_count": 6
+      },
+      {
+        "at_ms": 3439.5624920725822,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3473.161216825247,
+        "token_count": 7
+      },
+      {
+        "at_ms": 3506.8704318255186,
+        "token_count": 6
+      },
+      {
+        "at_ms": 3540.4307399876416,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3573.932068888098,
+        "token_count": 6
+      },
+      {
+        "at_ms": 3607.4495050124824,
+        "token_count": 2
+      },
+      {
+        "at_ms": 3640.968863852322,
+        "token_count": 2
+      },
+      {
+        "at_ms": 3674.4228708557785,
+        "token_count": 3
+      },
+      {
+        "at_ms": 3707.954545971006,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3741.4319631643593,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3775.0791497528553,
+        "token_count": 8
+      },
+      {
+        "at_ms": 3808.5849420167506,
+        "token_count": 2
+      },
+      {
+        "at_ms": 3842.181327752769,
+        "token_count": 6
+      },
+      {
+        "at_ms": 3876.7312630079687,
+        "token_count": 1
+      }
+    ],
+    "output_sha256": "1fefe8687918de409605a9cfa6d3555af8a3eeb99413a888853c69130c6c2f2d",
+    "output_text": "\"\"\"\nStreaming rolling statistics module.\n\nProvides efficient, memory-bounded rolling statistics for streaming data.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport math\nfrom collections import deque\nfrom typing import Iterator, Optional, Sequence\n\n\nclass RollingStatistics:\n    \"\"\"\n    Maintains rolling statistics over a sliding window of values.\n\n    Supports:\n      - Rolling mean\n      - Rolling variance (population)\n      - Rolling standard deviation\n      - Rolling min / max\n      - Rolling sum\n\n    Memory usage is O(window_size).\n    \"\"\"\n\n    def __init__(self, window_size: int) ->",
+    "prompt_sha256": "63d9503e87129ed3f99adf7a0d976c04ab9a57039c4d79efe0dd142e80c2eeae",
+    "temperature": 0,
+    "requested_output_tokens": 128,
+    "stop_type": "limit",
+    "completion_probabilities": [],
+    "prefix_reuse_workload": true,
+    "cold_first_llm_request": true,
+    "client_started_monotonic_s": 2117838.814038328,
+    "client_finished_monotonic_s": 2117842.691625128
+  },
+  "warm_ttft_median_ms": 806.8548799492419,
+  "request_median_s": 3.650443234248087,
+  "note": "Repeated sequential LLM requests until diffusion finishes; final request may finish afterward."
+}

@@ -1,0 +1,7 @@
+Test project /opt/radiance/build-deepinfer
+    Start 25: runtime_test
+1/1 Test #25: runtime_test .....................   Passed    1.17 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   1.17 sec

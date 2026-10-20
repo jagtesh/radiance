@@ -1,0 +1,17 @@
+{
+  "commit": "0a225f7",
+  "runtime_path": "/opt/rocm/core-10.0/lib",
+  "candidate_sha256": "2509170d3f4ab6cd436b4cceaec31c5a668e47755d9bd82c804c2a5dd2a701cd",
+  "deployed": true,
+  "radiance_health": {
+    "status": "ok",
+    "model": "swift-abliterated",
+    "in_flight": 0,
+    "queue_cap": 8
+  },
+  "comfyui_health": {
+    "queue_running": [],
+    "queue_pending": []
+  },
+  "deployed_binary_sha256": "2509170d3f4ab6cd436b4cceaec31c5a668e47755d9bd82c804c2a5dd2a701cd"
+}

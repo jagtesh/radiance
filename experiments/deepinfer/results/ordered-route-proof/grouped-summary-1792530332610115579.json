@@ -1,0 +1,33 @@
+[
+  {
+    "id": "ordered-route-proof-norm-gather",
+    "ok": true,
+    "requests": 1,
+    "successful_requests": 1,
+    "wall_s": 3.310459307394922,
+    "output_tokens": 256,
+    "aggregate_output_tps": 77.3306590502852,
+    "concurrency": 1,
+    "ttft_median_ms": 600.718769710511,
+    "ttft_p95_ms": 600.718769710511,
+    "request_median_s": 3.308511406648904,
+    "request_p95_s": 3.308511406648904,
+    "decode_tps_median": 94.17705325751436,
+    "prompt_tokens": 2046,
+    "cached_tokens": 0,
+    "draft_tokens": 574,
+    "accepted_draft_tokens": 180,
+    "sampled_peak_card_vram_bytes": 22156742656,
+    "stats_delta": {
+      "steps": 83,
+      "steps_prefill": 1,
+      "steps_decode": 82,
+      "step_ns": 3306959365,
+      "step_ns_decode": 2706892102,
+      "checkpoints_written": 0.0,
+      "prefill_chunks_capped": 0,
+      "preemptions": 0
+    },
+    "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+  }
+]

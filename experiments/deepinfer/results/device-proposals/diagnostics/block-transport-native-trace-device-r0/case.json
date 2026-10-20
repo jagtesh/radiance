@@ -1,0 +1,28 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "temperature": 0,
+  "comparison_group": "block-transport-native-trace",
+  "variant": "device",
+  "repeat": 0,
+  "requests": 1,
+  "prompt_tokens": 8192,
+  "output_tokens": 512,
+  "kinds": [
+    "code"
+  ],
+  "result_group": "diagnostics",
+  "id": "block-transport-native-trace-device-r0",
+  "env": {
+    "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1",
+    "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/device-proposals/diagnostics/block-transport-native-trace-device-r0/completion-trace.json",
+    "RADIANCE_AQL_TRACE_CAP": "16384",
+    "RADIANCE_AQL_TRACE_START_STEP": "20",
+    "RADIANCE_AQL_TRACE_END_STEP": "23"
+  },
+  "global_phase": 4,
+  "force_fresh_server": true
+}

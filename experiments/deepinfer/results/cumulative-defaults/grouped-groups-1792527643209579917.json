@@ -1,0 +1,73 @@
+[
+  {
+    "id": "1792527643209579917-00",
+    "launch_identity_sha256": "6ca9fd9f6578f41290b5c4b9ad0fdcf7d609ed2f7319e268ae22ba5ffe7496a2",
+    "case_ids": [
+      "cumulative-original-r0"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/cumulative-defaults/groups/1792527643209579917-00/server.log",
+    "started_monotonic_ns": 2130621614563499,
+    "fresh_trace": false,
+    "pid": 1533122,
+    "startup_s": 16.009327535051852,
+    "stopped_monotonic_ns": 2130658052241449,
+    "returncode": 0
+  },
+  {
+    "id": "1792527643209579917-01",
+    "launch_identity_sha256": "297a228b14fee7342fe107ce29a4336961199c01259545f8cf267ae7ac3ebc4f",
+    "case_ids": [
+      "cumulative-current-r0"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/cumulative-defaults/groups/1792527643209579917-01/server.log",
+    "started_monotonic_ns": 2130658052435864,
+    "fresh_trace": false,
+    "pid": 1533286,
+    "startup_s": 17.010630301199853,
+    "stopped_monotonic_ns": 2130692915187886,
+    "returncode": 0
+  },
+  {
+    "id": "1792527643209579917-02",
+    "launch_identity_sha256": "50100b602f2307a6cc9cf34b2cf8e23576063bf9f83065761a3d9f013a04dc88",
+    "case_ids": [
+      "cumulative-wide-r0",
+      "cumulative-wide-r1"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/cumulative-defaults/groups/1792527643209579917-02/server.log",
+    "started_monotonic_ns": 2130692915401793,
+    "fresh_trace": false,
+    "pid": 1533353,
+    "startup_s": 17.011924403253943,
+    "stopped_monotonic_ns": 2130740410950450,
+    "returncode": 0
+  },
+  {
+    "id": "1792527643209579917-03",
+    "launch_identity_sha256": "297a228b14fee7342fe107ce29a4336961199c01259545f8cf267ae7ac3ebc4f",
+    "case_ids": [
+      "cumulative-current-r1"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/cumulative-defaults/groups/1792527643209579917-03/server.log",
+    "started_monotonic_ns": 2130740411210175,
+    "fresh_trace": false,
+    "pid": 1533454,
+    "startup_s": 17.0109062041156,
+    "stopped_monotonic_ns": 2130775453454687,
+    "returncode": 0
+  },
+  {
+    "id": "1792527643209579917-04",
+    "launch_identity_sha256": "6ca9fd9f6578f41290b5c4b9ad0fdcf7d609ed2f7319e268ae22ba5ffe7496a2",
+    "case_ids": [
+      "cumulative-original-r1"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/cumulative-defaults/groups/1792527643209579917-04/server.log",
+    "started_monotonic_ns": 2130775453687138,
+    "fresh_trace": false,
+    "pid": 1533552,
+    "startup_s": 16.010126996785402,
+    "stopped_monotonic_ns": 2130812059741119,
+    "returncode": 0
+  }
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "1792523827403024275-00",
+    "launch_identity_sha256": "46522913b9d93ac9533befcf2024c71980f354fd2114a58a52ba7f8bfff93454",
+    "case_ids": [
+      "mxfp4-m1-baseline-r0-abi-pilot"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/mxfp4-abi-pilot/groups/1792523827403024275-00/server.log",
+    "started_monotonic_ns": 2126805758094709,
+    "fresh_trace": false,
+    "pid": 1516161,
+    "startup_s": 14.009455342311412,
+    "stopped_monotonic_ns": 2126823031774673,
+    "returncode": 0
+  },
+  {
+    "id": "1792523827403024275-01",
+    "launch_identity_sha256": "217abf7a2e887e8147a178548baff0216b3a32911b40f9db1db158f485ec9273",
+    "case_ids": [
+      "mxfp4-m1-fused-r1-abi-pilot"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/mxfp4-abi-pilot/groups/1792523827403024275-01/server.log",
+    "started_monotonic_ns": 2126823032037755,
+    "fresh_trace": false,
+    "pid": 1516223,
+    "startup_s": 15.009563788305968,
+    "stopped_monotonic_ns": 2126841293078567,
+    "returncode": 0
+  }
+]

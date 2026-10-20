@@ -1,0 +1,98 @@
+{
+  "argv": [
+    "/opt/radiance/build-deepinfer/bin/rad-native-sampler",
+    "/opt/radiance/build-deepinfer/radiance_home/kernels/libr4d.so",
+    "20"
+  ],
+  "returncode": 0,
+  "rows": [
+    {
+      "kind": "metadata",
+      "backend": "aql",
+      "scope": "native_full_sampler_chain_synthetic_logits",
+      "reset_copy_included": true,
+      "chains_per_tape": 32,
+      "replays": 20
+    },
+    {
+      "kind": "native_sampler_tape",
+      "M": 1,
+      "vocab": 248320,
+      "candidate_width": 1024,
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "mode": "split",
+      "us_per_chain": 332.300354,
+      "tape_records": 224,
+      "candidate_and_token_parity": true
+    },
+    {
+      "kind": "native_sampler_tape",
+      "M": 1,
+      "vocab": 248320,
+      "candidate_width": 1024,
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "mode": "temp_mask_fused",
+      "us_per_chain": 316.93396,
+      "tape_records": 192,
+      "candidate_and_token_parity": true
+    },
+    {
+      "kind": "native_sampler_tape",
+      "M": 1,
+      "vocab": 248320,
+      "candidate_width": 1024,
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "mode": "reset_copy_only",
+      "us_per_chain": 3.474003,
+      "tape_records": 32,
+      "candidate_and_token_parity": true
+    },
+    {
+      "kind": "native_sampler_tape",
+      "M": 8,
+      "vocab": 248320,
+      "candidate_width": 1024,
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "mode": "split",
+      "us_per_chain": 335.867645,
+      "tape_records": 224,
+      "candidate_and_token_parity": true
+    },
+    {
+      "kind": "native_sampler_tape",
+      "M": 8,
+      "vocab": 248320,
+      "candidate_width": 1024,
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "mode": "temp_mask_fused",
+      "us_per_chain": 271.650177,
+      "tape_records": 192,
+      "candidate_and_token_parity": true
+    },
+    {
+      "kind": "native_sampler_tape",
+      "M": 8,
+      "vocab": 248320,
+      "candidate_width": 1024,
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "mode": "reset_copy_only",
+      "us_per_chain": 12.666257,
+      "tape_records": 32,
+      "candidate_and_token_parity": true
+    }
+  ],
+  "stderr": "I device: AQL backend, 1 device(s) [0:gfx1201]\n",
+  "scope": "Native AQL tape replay of complete sampling chains. M counts logits rows, not simultaneous hosted sessions."
+}

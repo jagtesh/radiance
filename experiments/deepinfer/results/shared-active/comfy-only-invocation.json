@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "/usr/bin/python3",
+    "/opt/radiance/experiments/deepinfer/bench-comfy.py",
+    "--run",
+    "--allow-template-local-vae",
+    "--out",
+    "experiments/deepinfer/results/shared-active/comfy-only",
+    "--repeats",
+    "3"
+  ],
+  "services": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "inactive"
+  }
+}

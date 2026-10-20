@@ -1,0 +1,86 @@
+{
+  "time_utc": "2026-10-20T18:48:09Z",
+  "gpu_telemetry": [
+    {
+      "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+      "gpu_busy_percent": "5",
+      "mem_info_vram_used": "22361157632",
+      "pp_dpm_sclk": "S: 87Mhz *\n1: 500Mhz \n2: 2350Mhz",
+      "pp_dpm_mclk": "0: 96Mhz *\n1: 456Mhz \n2: 772Mhz \n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz",
+      "temp1_input": "43000",
+      "temp2_input": "44000",
+      "power1_average": "23000000"
+    }
+  ],
+  "services": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "devices": [
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.0",
+      "vendor": "0x8086",
+      "device": "0xa780",
+      "current_link_speed": "Unknown",
+      "current_link_width": "0"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.0/drm/card1"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.0/drm/card1"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.0/drm/card1"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.3",
+      "vendor": "0x8086",
+      "device": "0xa780",
+      "current_link_speed": "Unknown",
+      "current_link_width": "0"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.4",
+      "vendor": "0x8086",
+      "device": "0xa780",
+      "current_link_speed": "Unknown",
+      "current_link_width": "0"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+      "vendor": "0x1002",
+      "device": "0x7551",
+      "mem_info_vram_total": "34208743424",
+      "mem_info_vram_used": "22361157632",
+      "gpu_busy_percent": "5",
+      "current_link_speed": "32.0 GT/s PCIe",
+      "current_link_width": "16"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    }
+  ],
+  "git_revision": "5f4c32b96a193911184b7c44ace82e82d0d6f49b",
+  "git_diff_sha256": "31ac50f8bfa5a5a540914b49669a1d0e4d74bd5116c021ef0833844a877e03e7",
+  "uname": [
+    "Linux",
+    "LinuxMacan",
+    "7.0.14-15-pve",
+    "#1 SMP PREEMPT_DYNAMIC PMX 7.0.14-15 (2026-08-26T14:21Z)",
+    "x86_64"
+  ],
+  "cpu_count": 20
+}

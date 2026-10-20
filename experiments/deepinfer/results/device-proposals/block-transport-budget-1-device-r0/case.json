@@ -1,0 +1,22 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "temperature": 0,
+  "comparison_group": "block-transport-budget-1",
+  "variant": "device",
+  "repeat": 0,
+  "requests": 1,
+  "prompt_tokens": 256,
+  "output_tokens": 1,
+  "kinds": [
+    "code"
+  ],
+  "id": "block-transport-budget-1-device-r0",
+  "env": {
+    "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+  },
+  "global_phase": 1
+}

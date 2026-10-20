@@ -1,0 +1,138 @@
+[
+  {
+    "id": "original-dedicated-reference",
+    "binary": "original",
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "id": "dedicated-baseline"
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 2,
+    "concurrency": 2,
+    "headroom_mib": 1024,
+    "id": "concurrency-2"
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 4,
+    "concurrency": 4,
+    "headroom_mib": 1024,
+    "id": "concurrency-4"
+  },
+  {
+    "requests": 16,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 8,
+    "concurrency": 8,
+    "headroom_mib": 1024,
+    "id": "concurrency-8"
+  },
+  {
+    "requests": 32,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 16,
+    "concurrency": 16,
+    "headroom_mib": 1024,
+    "id": "concurrency-16"
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "id": "proposal-depth-0",
+    "flags": [
+      "--num-speculative-tokens",
+      "0"
+    ]
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "id": "proposal-depth-1",
+    "flags": [
+      "--num-speculative-tokens",
+      "1"
+    ]
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "id": "proposal-depth-3",
+    "flags": [
+      "--num-speculative-tokens",
+      "3"
+    ]
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "id": "prefill-tokens-512",
+    "batch_tokens": 512
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "id": "prefill-tokens-1024",
+    "batch_tokens": 1024
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "id": "reserve11g"
+  },
+  {
+    "requests": 9,
+    "prompt_tokens": 2048,
+    "output_tokens": 128,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 1024,
+    "id": "embedding-vram",
+    "flags": [
+      "--embedding-placement",
+      "vram"
+    ]
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 1,
+  "prompt_tokens": 2048,
+  "output_tokens": 256,
+  "kinds": [
+    "code"
+  ],
+  "temperature": 0.6,
+  "request_options": {
+    "seed": 42,
+    "top_k": 40,
+    "top_p": 0.9
+  },
+  "id": "ordered-02-baseline-trace",
+  "comparison_group": "ordered-02-route-proof",
+  "variant": "baseline",
+  "repeat": 0,
+  "global_phase": 0,
+  "env": {
+    "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/ordered-02-route-trace/ordered-02-baseline-trace/completion-trace.json",
+    "RADIANCE_AQL_TRACE_CAP": "16384",
+    "RADIANCE_AQL_TRACE_START_STEP": "20",
+    "RADIANCE_AQL_TRACE_END_STEP": "23"
+  },
+  "measurement_scope": "Bounded diagnostic route proof, not throughput evidence.",
+  "force_fresh_server": true,
+  "binary_path": "/opt/radiance/experiments/deepinfer/artifacts/expanded-trace/radiance"
+}

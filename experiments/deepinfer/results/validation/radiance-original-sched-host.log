@@ -1,0 +1,17 @@
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I device: built with HIP but no device is visible -- using the host backend
+I device: host backend, 1 device(s) [0:host]
+I step batch: 225.21 KiB pinned staging ring + 72.50 KiB device slab a rank, 3 KV group(s), 3 derived buffer(s); of the slab, 32.75 KiB is block tables carved for the worst step and only the filled rows cross
+  ok   chunk_geometry_is_computed_not_configured
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 225.21 KiB pinned staging ring + 72.50 KiB device slab a rank, 3 KV group(s), 3 derived buffer(s); of the slab, 32.75 KiB is block tables carved for the worst step and only the filled rows cross
+  ok   chunk_geometry_rounds_the_checkpoint_interval_up_to_a_legal_chunk
+E --max-num-batched-tokens is 32 but this model's chunk geometry needs at least 64: attn_block=16 from attn; chunk=64 from gdn_chunk_scan; chunk=64 from gdn_fake
+E a smaller budget cannot end a chunk on a linear-state boundary, so every checkpoint would land in request-unique tokens and the linear prefix hit rate would be zero. Refusing rather than serving that.
+  ok   chunk_geometry_refuses_a_budget_it_cannot_serve
+  ok   prefill_chunks_split_at_the_checkpoint_interval
+E step batch: rank 0's upload -> invalid argument
+  FAIL a_chunk_ending_on_a_checkpoint_carries_it_into_the_batch
+    /opt/radiance/tests/sched_test.cpp:708: CHECK(b != nullptr)

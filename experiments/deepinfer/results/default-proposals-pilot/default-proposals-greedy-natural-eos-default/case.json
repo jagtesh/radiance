@@ -1,0 +1,32 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 1,
+  "prompt_tokens": 2048,
+  "output_tokens": 256,
+  "kinds": [
+    "chat_json"
+  ],
+  "temperature": 0,
+  "request_options": {
+    "seed": 42,
+    "top_k": 40,
+    "top_p": 0.9,
+    "ignore_eos": false
+  },
+  "id": "default-proposals-greedy-natural-eos-default",
+  "comparison_group": "default-proposals-greedy-natural-eos",
+  "variant": "default",
+  "repeat": 0,
+  "flags": [
+    "-v"
+  ],
+  "env": {},
+  "measurement_scope": "Debug-log correctness/route pilot. Baseline explicitly opts out; default has no proposal environment key. Not performance evidence.",
+  "chat_tasks": {
+    "chat_json": "Return only a JSON object with fields status, retries and explanation. Scenario: a server returned503 twice then200. Use status \"recovered\", retries2, and an explanation of at most15 words. No Markdown."
+  }
+}

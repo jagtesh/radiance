@@ -1,0 +1,17 @@
+{
+  "requests": 3,
+  "prompt_tokens": 8192,
+  "output_tokens": 512,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 1024,
+  "kinds": [
+    "code"
+  ],
+  "id": "long-trim-stage-profile",
+  "env": {
+    "RADIANCE_EXP_DFLASH_PROFILE": "1",
+    "RADIANCE_EXP_DFLASH_CONTEXT_TRIM": "1",
+    "RADIANCE_LOG": "debug"
+  }
+}

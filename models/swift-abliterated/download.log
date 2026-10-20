@@ -1,0 +1,15 @@
+Exists: /opt/radiance/models/swift-abliterated/source/config.json
+Exists: /opt/radiance/models/swift-abliterated/source/model.safetensors.index.json
+Downloaded tokenizer.json: 12,809,320 bytes
+Downloaded tokenizer_config.json: 17,928 bytes
+Downloaded chat_template.jinja: 8,952 bytes
+Downloaded generation_config.json: 202 bytes
+Downloaded LICENSE: 13,306 bytes
+Downloaded LICENSE-APACHE-2.0: 11,544 bytes
+Downloaded NOTICE: 1,133 bytes
+Downloaded config.json: 1,239 bytes
+Downloaded model-00002-of-00018.safetensors: 3,043,080,328 bytes
+Downloaded model-00001-of-00018.safetensors: 3,966,730,552 bytes
+Downloaded model-00003-of-00018.safetensors: 2,542,796,952 bytes
+Downloaded model-00005-of-00018.safetensors: 2,099,339,864 bytes
+Downloaded model-00004-of-00018.safetensors: 3,988,973,152 bytes

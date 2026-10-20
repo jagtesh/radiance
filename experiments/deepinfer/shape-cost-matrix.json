@@ -1,0 +1,193 @@
+[
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-true-no-drafter",
+    "flags": [
+      "--num-speculative-tokens",
+      "0"
+    ],
+    "env": {
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "True drafter-disabled control"
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-verify-0",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "0",
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+    "verify_prefix": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-verify-1",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "1",
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+    "verify_prefix": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-verify-2",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "2",
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+    "verify_prefix": 2
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-verify-3",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "3",
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+    "verify_prefix": 3
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-verify-4",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "4",
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+    "verify_prefix": 4
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-verify-5",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "5",
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+    "verify_prefix": 5
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-verify-6",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "6",
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+    "verify_prefix": 6
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "requests": 2,
+    "prompt_tokens": 256,
+    "output_tokens": 1024,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "shape-verify-7",
+    "env": {
+      "RADIANCE_EXP_VERIFY_PREFIX": "7",
+      "RADIANCE_LOG": "debug"
+    },
+    "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+    "verify_prefix": 7
+  }
+]

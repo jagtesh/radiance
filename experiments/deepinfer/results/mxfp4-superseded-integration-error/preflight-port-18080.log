@@ -1,0 +1,14 @@
+Traceback (most recent call last):
+  File "/opt/radiance/experiments/deepinfer/grouped_bench.py", line 215, in <module>
+    if __name__=='__main__': main()
+                             ~~~~^^
+  File "/opt/radiance/experiments/deepinfer/grouped_bench.py", line 212, in main
+    suite(args)
+    ~~~~~^^^^^^
+  File "/opt/radiance/experiments/deepinfer/grouped_bench.py", line 113, in suite
+    port_unused(args.port) # refuse a still-running previous coordinator/candidate before stopping services
+    ~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/radiance/experiments/deepinfer/grouped_bench.py", line 57, in port_unused
+    s.bind(('127.0.0.1',port))
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^
+OSError: [Errno 98] Address already in use

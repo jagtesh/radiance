@@ -1,0 +1,29 @@
+{
+  "id": "cumulative-wide-r0",
+  "variant": "wide",
+  "repeat": 0,
+  "comparison_group": "cumulative-two-cached-conversations",
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "prompt_tokens": 8192,
+  "output_tokens": 128,
+  "requests": 6,
+  "kinds": [
+    "code",
+    "prose"
+  ],
+  "reuse_prefix": true,
+  "temperature": 0.6,
+  "request_options": {
+    "seed": 42,
+    "top_k": 40,
+    "top_p": 0.9
+  },
+  "env": {
+    "RADIANCE_EXP_MXFP4_GATED": "1"
+  },
+  "measurement_scope": "Two fixed repeated input conversations, serialized C1. First request per kind cold, subsequent matching requests warm. Assistant outputs are not appended. Report cold and warm separately; no eight-stream claim."
+}

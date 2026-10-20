@@ -1,0 +1,577 @@
+{
+  "complete": true,
+  "protocol": {
+    "concurrency": 1,
+    "max_context": 114656,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "images_per_variant": 3,
+    "llm_kind": "code",
+    "prompt_tokens_target": 8192,
+    "output_tokens": 128,
+    "identical_repeated_prefix": true,
+    "generation_warmup": false,
+    "workflow": "existing remote text encoder/local VAE, explicitly allowed",
+    "note": "First image and first LLM request remain cold; later LLM rows measure reuse. No prefix-cache reset during a variant."
+  },
+  "variants": {
+    "baseline": {
+      "complete": true,
+      "image_summary": {
+        "ok": true,
+        "requested_runs": 3,
+        "successful_runs": 3,
+        "with_llm": true,
+        "vae_mode": "local",
+        "cold_first_run_saved_separately": true,
+        "end_to_end_median_s": 40.94374869018793,
+        "execution_median_s": 40.77500009536743,
+        "llm_load_error": null,
+        "llm_diffusion_overlap": [
+          {
+            "index": 0,
+            "overlapping_llm_requests": 9,
+            "llm_request_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "llm_streamed_tokens_during_image_interval": 1151,
+            "draft_proposed_in_intersecting_complete_requests": 2457,
+            "draft_accepted_in_intersecting_complete_requests": 855,
+            "overlap_s": 43.69841224513948,
+            "client_interval_s": 43.70012744376436,
+            "overlap_fraction": 0.9999607507180137,
+            "acceptance_note": "Whole intersecting request totals, not acceptance localized to the image interval."
+          },
+          {
+            "index": 1,
+            "overlapping_llm_requests": 10,
+            "llm_request_indices": [
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17
+            ],
+            "llm_streamed_tokens_during_image_interval": 1035,
+            "draft_proposed_in_intersecting_complete_requests": 2730,
+            "draft_accepted_in_intersecting_complete_requests": 950,
+            "overlap_s": 40.90064230794087,
+            "client_interval_s": 40.90263996599242,
+            "overlap_fraction": 0.9999511606572776,
+            "acceptance_note": "Whole intersecting request totals, not acceptance localized to the image interval."
+          },
+          {
+            "index": 2,
+            "overlapping_llm_requests": 9,
+            "llm_request_indices": [
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25
+            ],
+            "llm_streamed_tokens_during_image_interval": 1110,
+            "draft_proposed_in_intersecting_complete_requests": 2457,
+            "draft_accepted_in_intersecting_complete_requests": 855,
+            "overlap_s": 40.9418043163605,
+            "client_interval_s": 40.94374715909362,
+            "overlap_fraction": 0.9999525484874268,
+            "acceptance_note": "Whole intersecting request totals, not acceptance localized to the image interval."
+          }
+        ],
+        "note": "Use individual runs for cold/warm comparisons; small samples do not establish p95."
+      },
+      "images": [
+        {
+          "index": 0,
+          "first_image": true,
+          "wall_s": 43.70012817904353,
+          "execution_s": 43.52500009536743,
+          "queue_s": 0.0013511180877685547,
+          "output_images": 1,
+          "llm_tokens_delivered_during_interval": 1151,
+          "llm_delivery_tps_during_interval": 26.33859595675477
+        },
+        {
+          "index": 1,
+          "first_image": false,
+          "wall_s": 40.9026406519115,
+          "execution_s": 40.70900011062622,
+          "queue_s": 0.0013189315795898438,
+          "output_images": 1,
+          "llm_tokens_delivered_during_interval": 1035,
+          "llm_delivery_tps_during_interval": 25.303990179130917
+        },
+        {
+          "index": 2,
+          "first_image": false,
+          "wall_s": 40.94374869018793,
+          "execution_s": 40.77500009536743,
+          "queue_s": 0.0015778541564941406,
+          "output_images": 1,
+          "llm_tokens_delivered_during_interval": 1110,
+          "llm_delivery_tps_during_interval": 27.110366710865854
+        }
+      ],
+      "first_image": {
+        "index": 0,
+        "first_image": true,
+        "wall_s": 43.70012817904353,
+        "execution_s": 43.52500009536743,
+        "queue_s": 0.0013511180877685547,
+        "output_images": 1,
+        "llm_tokens_delivered_during_interval": 1151,
+        "llm_delivery_tps_during_interval": 26.33859595675477
+      },
+      "later_image_wall_median_s": 40.923194671049714,
+      "later_images_llm_delivery_tps": 26.207631359697302,
+      "later_images_delivered_tokens": 2145,
+      "later_images_wall_s": 81.84638934209943,
+      "later_image_execution_median_s": 40.742000102996826,
+      "first_llm_request": {
+        "requests": 1,
+        "successful_requests": 1,
+        "output_tokens": 128,
+        "ttft_median_ms": 2559.897406026721,
+        "request_median_s": 3.8773890691809356,
+        "generation_tps_median": 96.43709668487473,
+        "draft_proposed": 273,
+        "draft_accepted": 95,
+        "draft_acceptance": 0.34798534798534797,
+        "cache_tokens_total": 0
+      },
+      "all_llm_requests_including_drain": {
+        "requests": 26,
+        "successful_requests": 26,
+        "output_tokens": 3328,
+        "ttft_median_ms": 808.6748796049505,
+        "request_median_s": 3.650443234248087,
+        "generation_tps_median": 72.53417195806921,
+        "draft_proposed": 7098,
+        "draft_accepted": 2470,
+        "draft_acceptance": 0.34798534798534797,
+        "cache_tokens_total": 153600
+      },
+      "llm_requests_completed_by_last_image": {
+        "requests": 25,
+        "successful_requests": 25,
+        "output_tokens": 3200,
+        "ttft_median_ms": 810.4948792606592,
+        "request_median_s": 3.8773890691809356,
+        "generation_tps_median": 72.15878685820265,
+        "draft_proposed": 6825,
+        "draft_accepted": 2375,
+        "draft_acceptance": 0.34798534798534797,
+        "cache_tokens_total": 147456
+      },
+      "post_image_cutoff_drain_requests": {
+        "requests": 1,
+        "successful_requests": 1,
+        "output_tokens": 128,
+        "ttft_median_ms": 792.5341641530395,
+        "request_median_s": 2.2124907560646534,
+        "generation_tps_median": 89.46652447115571,
+        "draft_proposed": 273,
+        "draft_accepted": 95,
+        "draft_acceptance": 0.34798534798534797,
+        "cache_tokens_total": 6144
+      },
+      "image_exposure_start_monotonic_s": 2117838.814458806,
+      "image_exposure_end_monotonic_s": 2117964.36297913,
+      "image_exposure_s": 125.54852032382041,
+      "llm_streamed_tokens_during_image_exposure": 3296,
+      "llm_streamed_tps_during_image_exposure": 26.252798451935618,
+      "snapshot_log_captures": 0,
+      "snapshot_log_successful_restores": 0,
+      "snapshot_captured_host_bytes": [],
+      "snapshot_restore_positions": [],
+      "diagnostic_stats_delta": {
+        "checkpoints_written": 29.0,
+        "draft_accept": 0.3479853570461273
+      },
+      "workload": {
+        "kind": "code",
+        "prompt_tokens_target": 8192,
+        "output_tokens": 128,
+        "reuse_prefix": true,
+        "text_sha256": "4fb18685a032b1b2decfd237a84f68c253bcd77072714c6681ec8ad78875f8a1",
+        "initial_generation_warmup": false
+      },
+      "raw_paths": {
+        "requests": "experiments/deepinfer/results/shared-snapshot-c1/baseline/coexistence/llm-requests.jsonl",
+        "server_log": "experiments/deepinfer/results/shared-snapshot-c1/baseline/server.log"
+      }
+    },
+    "snapshot": {
+      "complete": true,
+      "image_summary": {
+        "ok": true,
+        "requested_runs": 3,
+        "successful_runs": 3,
+        "with_llm": true,
+        "vae_mode": "local",
+        "cold_first_run_saved_separately": true,
+        "end_to_end_median_s": 38.30497150309384,
+        "execution_median_s": 38.13700008392334,
+        "llm_load_error": null,
+        "llm_diffusion_overlap": [
+          {
+            "index": 0,
+            "overlapping_llm_requests": 11,
+            "llm_request_indices": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10
+            ],
+            "llm_streamed_tokens_during_image_interval": 1318,
+            "draft_proposed_in_intersecting_complete_requests": 3003,
+            "draft_accepted_in_intersecting_complete_requests": 1045,
+            "overlap_s": 43.784638677723706,
+            "client_interval_s": 43.78680119197816,
+            "overlap_fraction": 0.9999506126459211,
+            "acceptance_note": "Whole intersecting request totals, not acceptance localized to the image interval."
+          },
+          {
+            "index": 1,
+            "overlapping_llm_requests": 11,
+            "llm_request_indices": [
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16,
+              17,
+              18,
+              19,
+              20
+            ],
+            "llm_streamed_tokens_during_image_interval": 1331,
+            "draft_proposed_in_intersecting_complete_requests": 3003,
+            "draft_accepted_in_intersecting_complete_requests": 1045,
+            "overlap_s": 38.29751349193975,
+            "client_interval_s": 38.299697462935,
+            "overlap_fraction": 0.9999429768081756,
+            "acceptance_note": "Whole intersecting request totals, not acceptance localized to the image interval."
+          },
+          {
+            "index": 2,
+            "overlapping_llm_requests": 12,
+            "llm_request_indices": [
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              28,
+              29,
+              30,
+              31
+            ],
+            "llm_streamed_tokens_during_image_interval": 1320,
+            "draft_proposed_in_intersecting_complete_requests": 3276,
+            "draft_accepted_in_intersecting_complete_requests": 1140,
+            "overlap_s": 38.30273241410032,
+            "client_interval_s": 38.30497105838731,
+            "overlap_fraction": 0.999941557342947,
+            "acceptance_note": "Whole intersecting request totals, not acceptance localized to the image interval."
+          }
+        ],
+        "note": "Use individual runs for cold/warm comparisons; small samples do not establish p95."
+      },
+      "images": [
+        {
+          "index": 0,
+          "first_image": true,
+          "wall_s": 43.786801922135055,
+          "execution_s": 43.60800004005432,
+          "queue_s": 0.0007998943328857422,
+          "output_images": 1,
+          "llm_tokens_delivered_during_interval": 1318,
+          "llm_delivery_tps_during_interval": 30.100394733595216
+        },
+        {
+          "index": 1,
+          "first_image": false,
+          "wall_s": 38.299697891809046,
+          "execution_s": 38.12899994850159,
+          "queue_s": 0.0009846687316894531,
+          "output_images": 1,
+          "llm_tokens_delivered_during_interval": 1331,
+          "llm_delivery_tps_during_interval": 34.752232737297504
+        },
+        {
+          "index": 2,
+          "first_image": false,
+          "wall_s": 38.30497150309384,
+          "execution_s": 38.13700008392334,
+          "queue_s": 0.0003814697265625,
+          "output_images": 1,
+          "llm_tokens_delivered_during_interval": 1320,
+          "llm_delivery_tps_during_interval": 34.46027926735559
+        }
+      ],
+      "first_image": {
+        "index": 0,
+        "first_image": true,
+        "wall_s": 43.786801922135055,
+        "execution_s": 43.60800004005432,
+        "queue_s": 0.0007998943328857422,
+        "output_images": 1,
+        "llm_tokens_delivered_during_interval": 1318,
+        "llm_delivery_tps_during_interval": 30.100394733595216
+      },
+      "later_image_wall_median_s": 38.30233469745144,
+      "later_images_llm_delivery_tps": 34.60624555839924,
+      "later_images_delivered_tokens": 2651,
+      "later_images_wall_s": 76.60466939490288,
+      "later_image_execution_median_s": 38.13300001621246,
+      "first_llm_request": {
+        "requests": 1,
+        "successful_requests": 1,
+        "output_tokens": 128,
+        "ttft_median_ms": 2599.390961229801,
+        "request_median_s": 7.3329368880949914,
+        "generation_tps_median": 26.83394833992625,
+        "draft_proposed": 273,
+        "draft_accepted": 95,
+        "draft_acceptance": 0.34798534798534797,
+        "cache_tokens_total": 0
+      },
+      "all_llm_requests_including_drain": {
+        "requests": 32,
+        "successful_requests": 32,
+        "output_tokens": 4096,
+        "ttft_median_ms": 109.04692462645471,
+        "request_median_s": 2.298054128419608,
+        "generation_tps_median": 58.04446522366222,
+        "draft_proposed": 8736,
+        "draft_accepted": 3040,
+        "draft_acceptance": 0.34798534798534797,
+        "cache_tokens_total": 253952
+      },
+      "llm_requests_completed_by_last_image": {
+        "requests": 31,
+        "successful_requests": 31,
+        "output_tokens": 3968,
+        "ttft_median_ms": 109.16203213855624,
+        "request_median_s": 2.305346450768411,
+        "generation_tps_median": 57.839163719981784,
+        "draft_proposed": 8463,
+        "draft_accepted": 2945,
+        "draft_acceptance": 0.34798534798534797,
+        "cache_tokens_total": 245760
+      },
+      "post_image_cutoff_drain_requests": {
+        "requests": 1,
+        "successful_requests": 1,
+        "output_tokens": 128,
+        "ttft_median_ms": 53.129909094423056,
+        "request_median_s": 1.365637055132538,
+        "generation_tps_median": 96.78405278767458,
+        "draft_proposed": 273,
+        "draft_accepted": 95,
+        "draft_acceptance": 0.34798534798534797,
+        "cache_tokens_total": 8192
+      },
+      "image_exposure_start_monotonic_s": 2117983.138009601,
+      "image_exposure_end_monotonic_s": 2118103.53139958,
+      "image_exposure_s": 120.39338997937739,
+      "llm_streamed_tokens_during_image_exposure": 3969,
+      "llm_streamed_tps_during_image_exposure": 32.96692617991622,
+      "snapshot_log_captures": 4,
+      "snapshot_log_successful_restores": 31,
+      "snapshot_captured_host_bytes": [
+        20971520
+      ],
+      "snapshot_restore_positions": [
+        8192
+      ],
+      "diagnostic_stats_delta": {
+        "checkpoints_written": 4.0,
+        "draft_accept": 0.3479853570461273
+      },
+      "workload": {
+        "kind": "code",
+        "prompt_tokens_target": 8192,
+        "output_tokens": 128,
+        "reuse_prefix": true,
+        "text_sha256": "4fb18685a032b1b2decfd237a84f68c253bcd77072714c6681ec8ad78875f8a1",
+        "initial_generation_warmup": false
+      },
+      "raw_paths": {
+        "requests": "experiments/deepinfer/results/shared-snapshot-c1/snapshot/coexistence/llm-requests.jsonl",
+        "server_log": "experiments/deepinfer/results/shared-snapshot-c1/snapshot/server.log"
+      }
+    }
+  },
+  "matched_warm_before_image_cutoff": {
+    "matched_requests": 24,
+    "request_indices": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24
+    ],
+    "baseline": {
+      "requests": 24,
+      "successful_requests": 24,
+      "output_tokens": 3072,
+      "ttft_median_ms": 808.6748796049505,
+      "request_median_s": 4.276425010059029,
+      "generation_tps_median": 50.386607604912996,
+      "draft_proposed": 6552,
+      "draft_accepted": 2280,
+      "draft_acceptance": 0.34798534798534797,
+      "cache_tokens_total": 147456
+    },
+    "snapshot": {
+      "requests": 24,
+      "successful_requests": 24,
+      "output_tokens": 3072,
+      "ttft_median_ms": 109.71123562194407,
+      "request_median_s": 2.8844842398539186,
+      "generation_tps_median": 48.32369515119909,
+      "draft_proposed": 6552,
+      "draft_accepted": 2280,
+      "draft_acceptance": 0.34798534798534797,
+      "cache_tokens_total": 196608
+    },
+    "prompt_sha256_equal": true,
+    "output_token_ids_equal": true,
+    "different_output_indices": [],
+    "ttft_change_percent": -86.43320840193039,
+    "generation_tps_change_percent": -4.094168176372248,
+    "selection": "Same successful warm request indices (>0), completed before both variants last image. Request workloads match; diffusion execution phase is not matched."
+  },
+  "matched_warm_including_drain": {
+    "matched_requests": 25,
+    "request_indices": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25
+    ],
+    "baseline": {
+      "requests": 25,
+      "successful_requests": 25,
+      "output_tokens": 3200,
+      "ttft_median_ms": 806.8548799492419,
+      "request_median_s": 3.423497399315238,
+      "generation_tps_median": 72.15878685820265,
+      "draft_proposed": 6825,
+      "draft_accepted": 2375,
+      "draft_acceptance": 0.34798534798534797,
+      "cache_tokens_total": 153600
+    },
+    "snapshot": {
+      "requests": 25,
+      "successful_requests": 25,
+      "output_tokens": 3200,
+      "ttft_median_ms": 110.2604391053319,
+      "request_median_s": 3.463622028939426,
+      "generation_tps_median": 38.80822658241639,
+      "draft_proposed": 6825,
+      "draft_accepted": 2375,
+      "draft_acceptance": 0.34798534798534797,
+      "cache_tokens_total": 204800
+    },
+    "prompt_sha256_equal": true,
+    "output_token_ids_equal": true,
+    "different_output_indices": [],
+    "ttft_change_percent": -86.3345389802602,
+    "generation_tps_change_percent": -46.21829402609355,
+    "selection": "Same successful warm request indices (>0), including post-image drain requests; diffusion phases and exposure lengths are not matched."
+  },
+  "restoration": {
+    "ok": true,
+    "errors": [],
+    "original": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    },
+    "final": {
+      "comfyui.service": "active",
+      "radiance-swift.service": "active"
+    }
+  },
+  "limitations": [
+    "Sequential baseline then candidate; no randomized shared ABBA and no p95 claim from three images.",
+    "First LLM request and first image are reported separately; later images may reuse weights but prompts/seeds differ and encoder work is remote.",
+    "Generation rate comes from server predicted_per_second; streamed delivery rate includes gaps and speculative bursts.",
+    "All-request totals include the final in-flight LLM request after image completion; image-window delivery and before-cutoff comparisons exclude that drain.",
+    "Matched request index/count does not match the diffusion phase each request overlapped.",
+    "Snapshot restore count comes from successful restore log lines, not startup enablement; counters include final drain requests.",
+    "This compares a C1/11 GiB configuration with unchanged deployment settings; workflow is remote text encoder and local VAE."
+  ]
+}

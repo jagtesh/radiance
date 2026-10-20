@@ -1,0 +1,292 @@
+[0/2] Re-checking globbed directories...
+[1/217] Building CXX object core/CMakeFiles/rad_core.dir/device/directio.cpp.o
+[2/217] Building CXX object core/CMakeFiles/rad_core.dir/device/hip.cpp.o
+[3/217] Building CXX object core/CMakeFiles/rad_core.dir/device/dispatch.cpp.o
+[4/217] Building CXX object core/CMakeFiles/rad_core.dir/device/host.cpp.o
+[5/217] Building CXX object core/CMakeFiles/rad_core.dir/plugin/bands.cpp.o
+[6/217] Building CXX object core/CMakeFiles/rad_core.dir/plugin/schema.cpp.o
+[7/217] Building CXX object core/CMakeFiles/rad_core.dir/util/rad_util.cpp.o
+[8/217] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_bufplan.cpp.o
+[9/217] Building CXX object core/CMakeFiles/rad_core.dir/runtime/arena.cpp.o
+[10/217] Building CXX object core/CMakeFiles/rad_core.dir/plugin/loader.cpp.o
+[11/217] Building CXX object core/CMakeFiles/rad_core.dir/plugin/select.cpp.o
+[12/217] Building CXX object core/CMakeFiles/rad_core.dir/runtime/rank_barrier.cpp.o
+[13/217] Building CXX object core/CMakeFiles/rad_core.dir/build/startup.cpp.o
+[14/217] Building CXX object core/CMakeFiles/rad_core.dir/runtime/wtab.cpp.o
+[15/217] Building CXX object core/CMakeFiles/rad_core.dir/runtime/ctx.cpp.o
+[16/217] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_builder.cpp.o
+[17/217] Building CXX object core/CMakeFiles/rad_core.dir/mem/hostarena.cpp.o
+[18/217] Building CXX object core/CMakeFiles/rad_core.dir/runtime/issue.cpp.o
+[19/217] Building CXX object core/CMakeFiles/rad_core.dir/runtime/oracle.cpp.o
+[20/217] Building CXX object core/CMakeFiles/rad_core.dir/mem/pools.cpp.o
+[21/217] Building CXX object core/CMakeFiles/rad_core.dir/runtime/tierexec.cpp.o
+[22/217] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_graph.cpp.o
+[23/217] Building CXX object core/CMakeFiles/rad_core.dir/device/aql.cpp.o
+[24/217] Building CXX object core/CMakeFiles/rad_core.dir/sched/advance.cpp.o
+[25/217] Building CXX object core/CMakeFiles/rad_core.dir/mem/kv.cpp.o
+[26/217] Building CXX object core/CMakeFiles/rad_core.dir/mem/vram_budget.cpp.o
+[27/217] Building CXX object core/CMakeFiles/rad_core.dir/mem/sstier.cpp.o
+[28/217] Building CXX object core/CMakeFiles/rad_core.dir/sched/draft.cpp.o
+[29/217] Building CXX object core/CMakeFiles/rad_core.dir/sched/geometry.cpp.o
+[30/217] Building CXX object core/CMakeFiles/rad_core.dir/mem/prefix.cpp.o
+[31/217] Building CXX object core/CMakeFiles/rad_core.dir/sched/derive.cpp.o
+[32/217] Building CXX object core/CMakeFiles/rad_core.dir/mem/kvtier.cpp.o
+[33/217] Building CXX object core/CMakeFiles/rad_core.dir/sample/accept.cpp.o
+[34/217] Building CXX object core/CMakeFiles/rad_core.dir/place/heat.cpp.o
+[35/217] Building CXX object core/CMakeFiles/rad_core.dir/place/stager.cpp.o
+[36/217] Building CXX object core/CMakeFiles/rad_core.dir/sched/batch.cpp.o
+[37/217] Building CXX object core/CMakeFiles/rad_core.dir/sched/scheduler.cpp.o
+[38/217] Building CXX object core/CMakeFiles/rad_core.dir/place/planner.cpp.o
+[39/217] Building CXX object core/CMakeFiles/rad_core.dir/place/mover.cpp.o
+[40/217] Building CXX object core/CMakeFiles/rad_core.dir/sample/host_ref.cpp.o
+[41/217] Building CXX object core/CMakeFiles/rad_core.dir/sample/word_scan.cpp.o
+[42/217] Building CXX object core/CMakeFiles/rad_core.dir/sample/gbnf.cpp.o
+[43/217] Building CXX object core/CMakeFiles/rad_core.dir/sample/grammar.cpp.o
+[44/217] Building CXX object core/CMakeFiles/rad_core.dir/text/gguf.cpp.o
+[45/217] Building CXX object core/CMakeFiles/rad_core.dir/sample/sampler.cpp.o
+[46/217] Building CXX object core/CMakeFiles/rad_core.dir/sample/gbnf_mask.cpp.o
+[47/217] Building CXX object core/CMakeFiles/rad_core.dir/text/chat.cpp.o
+[48/217] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer.cpp.o
+[49/217] Building CXX object core/CMakeFiles/rad_core.dir/text/chatparse.cpp.o
+[50/217] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_regex.cpp.o
+[51/217] Building CXX object core/CMakeFiles/rad_core.dir/text/chatfmt.cpp.o
+[52/217] Building CXX object core/CMakeFiles/rad_core.dir/server/dashboard.cpp.o
+[53/217] Building CXX object core/CMakeFiles/rad_core.dir/server/metrics.cpp.o
+[54/217] Building CXX object core/CMakeFiles/rad_core.dir/server/sink.cpp.o
+[55/217] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_json.cpp.o
+[56/217] Building CXX object core/CMakeFiles/rad_core.dir/server/liveview.cpp.o
+[57/217] Building CXX object core/CMakeFiles/rad_core.dir/server/http.cpp.o
+[58/217] Building CXX object core/CMakeFiles/rad_core.dir/server/admin.cpp.o
+[59/217] Building CXX object core/CMakeFiles/rad_core.dir/format/machine_key.cpp.o
+[60/217] Building CXX object core/CMakeFiles/rad_core.dir/format/imatrix.cpp.o
+[61/217] Building CXX object core/CMakeFiles/rad_core.dir/format/encoding.cpp.o
+[62/217] Building CXX object core/CMakeFiles/rad_core.dir/format/safetensors.cpp.o
+[63/217] Building CXX object core/CMakeFiles/rad_core.dir/format/share.cpp.o
+[64/217] Building CXX object core/CMakeFiles/rad_core.dir/format/radfile.cpp.o
+[65/217] Building CXX object core/CMakeFiles/rad_core.dir/format/table_copy.cpp.o
+[66/217] Building CXX object core/CMakeFiles/rad_core.dir/format/recipe.cpp.o
+[67/217] Building CXX object core/CMakeFiles/rad_core.dir/mm/media.cpp.o
+[68/217] Building CXX object core/CMakeFiles/rad_core.dir/format/tunecache.cpp.o
+[69/217] Building CXX object core/CMakeFiles/rad_core.dir/format/checkpoint.cpp.o
+[70/217] Building CXX object core/CMakeFiles/rad_core.dir/engine_draft.cpp.o
+[71/217] Building CXX object core/CMakeFiles/rad_core.dir/mm/processor.cpp.o
+[72/217] Building CXX object core/CMakeFiles/rad_core.dir/engine_kld.cpp.o
+[73/217] Building CXX object core/CMakeFiles/rad_core.dir/config.cpp.o
+[74/217] Building CXX object core/CMakeFiles/rad_core.dir/engine_probe.cpp.o
+[75/217] Building CXX object core/CMakeFiles/rad_core.dir/engine_mm.cpp.o
+[76/217] Building CXX object core/CMakeFiles/rad_core.dir/hf_model.cpp.o
+[77/217] Building CXX object core/CMakeFiles/rad_core.dir/gen_config.cpp.o
+[78/217] Building CXX object core/CMakeFiles/rad_core.dir/server/server.cpp.o
+[79/217] Building CXX object core/CMakeFiles/rad_core.dir/engine_bringup.cpp.o
+[80/217] Building CXX object core/CMakeFiles/rad_core.dir/engine.cpp.o
+[81/217] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_arch.dir/testplugin.cc.o
+[82/217] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_arch2.dir/testplugin.cc.o
+[83/217] Building CXX object tools/CMakeFiles/rad_tokref.dir/tokref.cpp.o
+[84/217] Building CXX object core/CMakeFiles/rad_core.dir/kld.cpp.o
+[85/217] Building CXX object core/CMakeFiles/radiance.dir/main.cpp.o
+[86/217] Building CXX object tests/CMakeFiles/rad_legacy_toolparse.dir/legacy/toolparse_legacy.cpp.o
+[87/217] Building HIP object core/CMakeFiles/rad_core.dir/sched/advance.hip.o
+[88/217] Building CXX object core/CMakeFiles/rad_core.dir/server/oai.cpp.o
+[89/217] Building CXX object arch/llama_dense_fp8/CMakeFiles/llama_dense_fp8.dir/llama_dense_fp8.cpp.o
+[90/217] Building CXX object arch/embgemma2/CMakeFiles/embgemma2.dir/embgemma2.cpp.o
+[91/217] Linking HIP static library core/librad_core.a
+[92/217] Building CXX object arch/qwen35_bf16/CMakeFiles/qwen35_bf16.dir/qwen35_bf16.cpp.o
+[93/217] Building CXX object arch/llama_fp8/CMakeFiles/llama_fp8.dir/llama_fp8.cpp.o
+[94/217] Building CXX object tools/CMakeFiles/rad-info.dir/iface.cpp.o
+[95/217] Linking HIP static library tools/librad_tokref.a
+[96/217] Building CXX object tools/CMakeFiles/rad-info.dir/opshapes.cpp.o
+[97/217] Building CXX object tools/CMakeFiles/rad-info.dir/rad_info.cpp.o
+[98/217] Building CXX object tools/CMakeFiles/rad-convert.dir/iface.cpp.o
+[99/217] Building CXX object arch/qwen35_fp8/CMakeFiles/qwen35_fp8.dir/qwen35_fp8.cpp.o
+[100/217] Building CXX object tools/CMakeFiles/rad-tokcheck.dir/rad_tokcheck.cpp.o
+[101/217] Building CXX object tools/CMakeFiles/rad-info.dir/kfixture.cpp.o
+[102/217] Building CXX object tools/CMakeFiles/rad-convert.dir/opshapes.cpp.o
+[103/217] Building CXX object tools/CMakeFiles/rad-kbench.dir/iface.cpp.o
+[104/217] Building CXX object tests/CMakeFiles/rad_legacy_toolparse.dir/legacy/chatdiff.cpp.o
+[105/217] Building CXX object tools/CMakeFiles/rad-kbench.dir/opshapes.cpp.o
+[106/217] Building CXX object tools/CMakeFiles/rad-convert.dir/kfixture.cpp.o
+[107/217] Building CXX object tools/CMakeFiles/rad-tune.dir/iface.cpp.o
+[108/217] Building CXX object tools/CMakeFiles/rad-tune.dir/opshapes.cpp.o
+[109/217] Building CXX object arch/qwen4exp_fp8/CMakeFiles/qwen4exp_fp8.dir/qwen4exp_fp8.cpp.o
+[110/217] Building CXX object tools/CMakeFiles/rad-kbench.dir/kfixture.cpp.o
+[111/217] Building CXX object tools/CMakeFiles/rad-convert.dir/rad_convert.cpp.o
+[112/217] Building CXX object arch/qwen35moe_fp8/CMakeFiles/qwen35moe_fp8.dir/qwen35moe_fp8.cpp.o
+[113/217] Linking HIP static library tests/librad_legacy_toolparse.a
+[114/217] Building CXX object tools/CMakeFiles/rad-gbnf-check.dir/__/tests/gbnf_oracle.cpp.o
+[115/217] Building CXX object tools/CMakeFiles/rad-native-sampler.dir/__/experiments/deepinfer/native_sampler.cpp.o
+/opt/radiance/experiments/deepinfer/native_sampler.cpp: In function ‘int main(int, char**)’:
+/opt/radiance/experiments/deepinfer/native_sampler.cpp:53:4: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+   53 |    for(int i=0;i<5;++i)body();ck(rad_stream_sync(stream));
+      |    ^~~
+/opt/radiance/experiments/deepinfer/native_sampler.cpp:53:31: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+   53 |    for(int i=0;i<5;++i)body();ck(rad_stream_sync(stream));
+      |                               ^~
+In file included from /usr/include/c++/15/bits/char_traits.h:59,
+                 from /usr/include/c++/15/string:44,
+                 from /opt/radiance/core/device/device.h:20,
+                 from /opt/radiance/experiments/deepinfer/native_sampler.cpp:6:
+In function ‘constexpr _Tp* std::construct_at(_Tp*, _Args&& ...) [with _Tp = RadTensor; _Args = {RadTensor}]’,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_CharT> >::construct(allocator_type&, _Up*, _Args&& ...) [with _Up = RadTensor; _Args = {RadTensor}; _Tp = RadTensor]’ at /usr/include/c++/15/bits/alloc_traits.h:676:21,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::reference std::vector<_Tp, _Alloc>::emplace_back(_Args&& ...) [with _Args = {RadTensor}; _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/vector.tcc:117:30,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::push_back(value_type&&) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:1434:21,
+    inlined from ‘int main(int, char**)’ at /opt/radiance/experiments/deepinfer/native_sampler.cpp:41:26:
+/usr/include/c++/15/bits/stl_construct.h:110:16: warning: array subscript 2 is outside array bounds of ‘RadTensor [2]’ [-Warray-bounds=]
+  110 |         return ::new(__loc) _Tp(std::forward<_Args>(__args)...);
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from /usr/include/x86_64-linux-gnu/c++/15/bits/c++allocator.h:33,
+                 from /usr/include/c++/15/bits/allocator.h:46,
+                 from /usr/include/c++/15/string:45:
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = RadTensor]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = RadTensor]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = RadTensor]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_create_storage(std::size_t) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:405:44,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::_Vector_base(std::size_t, const allocator_type&) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:341:26,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(const std::vector<_Tp, _Alloc>&) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:633:61,
+    inlined from ‘int main(int, char**)’ at /opt/radiance/experiments/deepinfer/native_sampler.cpp:41:11:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 224 into object of size 224 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+In function ‘constexpr _Tp* std::construct_at(_Tp*, _Args&& ...) [with _Tp = RadTensor; _Args = {RadTensor}]’,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_CharT> >::construct(allocator_type&, _Up*, _Args&& ...) [with _Up = RadTensor; _Args = {RadTensor}; _Tp = RadTensor]’ at /usr/include/c++/15/bits/alloc_traits.h:676:21,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::reference std::vector<_Tp, _Alloc>::emplace_back(_Args&& ...) [with _Args = {RadTensor}; _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/vector.tcc:117:30,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::push_back(value_type&&) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:1434:21,
+    inlined from ‘int main(int, char**)’ at /opt/radiance/experiments/deepinfer/native_sampler.cpp:43:110:
+/usr/include/c++/15/bits/stl_construct.h:110:16: warning: array subscript 3 is outside array bounds of ‘RadTensor [3]’ [-Warray-bounds=]
+  110 |         return ::new(__loc) _Tp(std::forward<_Args>(__args)...);
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = RadTensor]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = RadTensor]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = RadTensor]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_create_storage(std::size_t) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:405:44,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::_Vector_base(std::size_t, const allocator_type&) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:341:26,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(const std::vector<_Tp, _Alloc>&) [with _Tp = RadTensor; _Alloc = std::allocator<RadTensor>]’ at /usr/include/c++/15/bits/stl_vector.h:633:61,
+    inlined from ‘int main(int, char**)’ at /opt/radiance/experiments/deepinfer/native_sampler.cpp:43:93:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 336 into object of size 336 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+[116/217] Building CXX object tools/CMakeFiles/rad-tune.dir/kfixture.cpp.o
+[117/217] Building CXX object tools/CMakeFiles/rad-tune.dir/rad_tune.cpp.o
+[118/217] Building CXX object tests/CMakeFiles/arch_test.dir/__/core/util/rad_util.cpp.o
+[119/217] Building CXX object tools/CMakeFiles/rad-gbnf-check.dir/rad_gbnf_check.cpp.o
+[120/217] Building CXX object tools/CMakeFiles/rad-kbench.dir/rad_kbench.cpp.o
+[121/217] Building CXX object tools/CMakeFiles/rad-chatparse.dir/rad_chatparse.cpp.o
+[122/217] Building CXX object tests/CMakeFiles/checkpoint_test.dir/checkpoint_test.cpp.o
+[123/217] Building CXX object tests/CMakeFiles/device_test.dir/device_test.cpp.o
+[124/217] Building CXX object tests/CMakeFiles/build_test.dir/build_test.cpp.o
+[125/217] Building CXX object tests/CMakeFiles/encoding_test.dir/encoding_test.cpp.o
+[126/217] Building CXX object tests/CMakeFiles/fixture_test.dir/__/tools/opshapes.cpp.o
+[127/217] Building CXX object tests/CMakeFiles/config_test.dir/config_test.cpp.o
+[128/217] Building CXX object tests/CMakeFiles/chat_test.dir/chat_test.cpp.o
+[129/217] Building CXX object tests/CMakeFiles/fixture_test.dir/__/tools/kfixture.cpp.o
+[130/217] Building CXX object tests/CMakeFiles/gbnf_test.dir/gbnf_oracle.cpp.o
+[131/217] Building CXX object tests/CMakeFiles/gen_config_test.dir/gen_config_test.cpp.o
+[132/217] Building CXX object tests/CMakeFiles/hf_model_test.dir/hf_model_test.cpp.o
+[133/217] Building CXX object tests/CMakeFiles/fixture_test.dir/fixture_test.cpp.o
+[134/217] Building CXX object tests/CMakeFiles/kld_test.dir/kld_test.cpp.o
+[135/217] Building CXX object tests/CMakeFiles/chatparse_test.dir/chatparse_test.cpp.o
+[136/217] Building CXX object tests/CMakeFiles/quant_ggml_test.dir/quant_ggml_test.cpp.o
+[137/217] Building CXX object tests/CMakeFiles/quant_algo_test.dir/quant_algo_test.cpp.o
+[138/217] Building CXX object tests/CMakeFiles/arch_test.dir/arch_test.cpp.o
+[139/217] Building CXX object tests/CMakeFiles/format_test.dir/format_test.cpp.o
+[140/217] Building CXX object tests/CMakeFiles/gbnf_test.dir/gbnf_test.cpp.o
+[141/217] Building CXX object tests/CMakeFiles/recipe_test.dir/recipe_test.cpp.o
+[142/217] Building CXX object tests/CMakeFiles/quant_test.dir/quant_test.cpp.o
+In file included from /opt/radiance/tests/quant_fixture.h:10,
+                 from /opt/radiance/tests/quant_test.cpp:10:
+In function ‘void rad_store_f32(void*, uint32_t, int64_t, float)’,
+    inlined from ‘void radtest_cast_converts_to_nearest_even_with_no_scale()’ at /opt/radiance/tests/quant_test.cpp:512:26:
+/opt/radiance/abi/rad_plugin.h:510:47: warning: array subscript ‘int64_t {aka long int}[0]’ is partly outside array bounds of ‘unsigned char [4]’ [-Warray-bounds=]
+  510 |         case RAD_I64:    ((int64_t*)base)[i]  = (int64_t)v; break;
+      |                          ~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~
+In file included from /usr/include/x86_64-linux-gnu/c++/15/bits/c++allocator.h:33,
+                 from /usr/include/c++/15/bits/allocator.h:46,
+                 from /usr/include/c++/15/string:45,
+                 from /opt/radiance/tests/rad_test.h:19,
+                 from /opt/radiance/tests/quant_fixture.h:9:
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = unsigned char]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = unsigned char]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = unsigned char]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = unsigned char; _Alloc = std::allocator<unsigned char>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_create_storage(std::size_t) [with _Tp = unsigned char; _Alloc = std::allocator<unsigned char>]’ at /usr/include/c++/15/bits/stl_vector.h:405:44,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::_Vector_base(std::size_t, const allocator_type&) [with _Tp = unsigned char; _Alloc = std::allocator<unsigned char>]’ at /usr/include/c++/15/bits/stl_vector.h:341:26,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(size_type, const allocator_type&) [with _Tp = unsigned char; _Alloc = std::allocator<unsigned char>]’ at /usr/include/c++/15/bits/stl_vector.h:587:47,
+    inlined from ‘void radtest_cast_converts_to_nearest_even_with_no_scale()’ at /opt/radiance/tests/quant_test.cpp:511:39:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: object of size 4 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+[143/217] Building CXX object tests/CMakeFiles/plugin_test.dir/plugin_test.cpp.o
+[144/217] Building CXX object tests/CMakeFiles/sample_test.dir/gbnf_oracle.cpp.o
+[145/217] Building CXX object tests/CMakeFiles/place_test.dir/place_test.cpp.o
+[146/217] Building CXX object tests/CMakeFiles/relayout_parity_test.dir/relayout_parity_test.cpp.o
+[147/217] Building CXX object tests/CMakeFiles/share_test.dir/share_test.cpp.o
+[148/217] Building CXX object tests/CMakeFiles/runtime_test.dir/runtime_test.cpp.o
+[149/217] Building CXX object tests/CMakeFiles/tokenizer_regex_test.dir/tokenizer_regex_test.cpp.o
+[150/217] Building CXX object tests/CMakeFiles/tokenizer_perf_test.dir/tokenizer_perf_test.cpp.o
+[151/217] Building CXX object tests/CMakeFiles/sample_test.dir/sample_test.cpp.o
+[152/217] Building CXX object tests/CMakeFiles/tokenizer_test.dir/tokenizer_test.cpp.o
+[153/217] Building CXX object tests/CMakeFiles/util_test.dir/util_test.cpp.o
+[154/217] Linking HIP executable bin/radiance
+[155/217] Linking CXX shared module radiance_home/testarch/radtest_arch.so
+[156/217] Linking CXX shared module radiance_home/testarch/radtest_arch2.so
+[157/217] Linking HIP shared module radiance_home/kernels/libr4d.so
+[158/217] Linking CXX shared module radiance_home/architectures/embgemma2.so
+[159/217] Building CXX object tests/CMakeFiles/text_test.dir/text_test.cpp.o
+[160/217] Linking CXX shared module radiance_home/architectures/llama_dense_fp8.so
+[161/217] Linking CXX shared module radiance_home/architectures/llama_fp8.so
+[162/217] Linking CXX shared module radiance_home/architectures/qwen35_bf16.so
+[163/217] Building CXX object tests/CMakeFiles/trigger_test.dir/trigger_test.cpp.o
+[164/217] Linking CXX shared module radiance_home/architectures/qwen35moe_fp8.so
+[165/217] Linking CXX shared module radiance_home/architectures/qwen35_fp8.so
+[166/217] Linking CXX shared module radiance_home/architectures/qwen4exp_fp8.so
+[167/217] Linking HIP executable bin/rad-tokcheck
+[168/217] Linking HIP executable bin/rad-info
+[169/217] Linking HIP executable bin/rad-convert
+[170/217] Linking HIP executable bin/rad-kbench
+[171/217] Linking HIP executable bin/rad-gbnf-check
+[172/217] Linking HIP executable bin/rad-tune
+[173/217] Linking HIP executable bin/rad-chatparse
+[174/217] Linking HIP executable bin/rad-native-sampler
+[175/217] Linking HIP executable tests/build_test
+[176/217] Linking CXX executable tests/arch_test
+[177/217] Linking HIP executable tests/checkpoint_test
+[178/217] Linking HIP executable tests/chat_test
+[179/217] Linking HIP executable tests/chatparse_test
+[180/217] Linking HIP executable tests/config_test
+[181/217] Linking HIP executable tests/device_test
+[182/217] Linking HIP executable tests/encoding_test
+[183/217] Linking HIP executable tests/fixture_test
+[184/217] Linking HIP executable tests/format_test
+[185/217] Linking HIP executable tests/gen_config_test
+[186/217] Linking HIP executable tests/gbnf_test
+[187/217] Linking HIP executable tests/hf_model_test
+[188/217] Linking HIP executable tests/kld_test
+[189/217] Linking HIP executable tests/mm_test
+[190/217] Linking HIP executable tests/place_test
+[191/217] Linking HIP executable tests/plugin_test
+[192/217] Linking HIP executable tests/quant_algo_test
+[193/217] Linking HIP executable tests/quant_ggml_test
+[194/217] Linking HIP executable tests/quant_test
+[195/217] Linking HIP executable tests/recipe_test
+[196/217] Linking HIP executable tests/ref_test
+[197/217] Linking HIP executable tests/relayout_parity_test
+[198/217] Linking HIP executable tests/runtime_test
+[199/217] Linking HIP executable tests/sample_test
+[200/217] Linking HIP executable tests/share_test
+[201/217] Linking HIP executable tests/text_test
+[202/217] Linking HIP executable tests/tokenizer_perf_test
+[203/217] Linking HIP executable tests/tokenizer_regex_test
+[204/217] Linking HIP executable tests/tokenizer_test
+[205/217] Linking HIP executable tests/trigger_test
+[206/217] Linking HIP executable tests/util_test
+[207/217] Building CXX object tests/CMakeFiles/yarn_test.dir/yarn_test.cpp.o
+[208/217] Linking HIP executable tests/yarn_test
+[209/217] Building CXX object tests/CMakeFiles/mem_test.dir/mem_test.cpp.o
+[210/217] Linking HIP executable tests/mem_test
+[211/217] Building CXX object tests/CMakeFiles/wire_test.dir/wire_test.cpp.o
+[212/217] Linking HIP executable tests/wire_test
+[213/217] Building CXX object tests/CMakeFiles/sched_test.dir/sched_test.cpp.o
+[214/217] Linking HIP executable tests/sched_test
+[215/217] Building CXX object tests/CMakeFiles/server_test.dir/server_test.cpp.o
+[216/217] Linking HIP executable tests/server_test

@@ -1,0 +1,625 @@
+{
+  "index": 4,
+  "disconnect": {
+    "started_ns": 2126447007541179,
+    "first_token_ns": 2126449518630040,
+    "disconnected_ns": 2126449618451293,
+    "tokens_received": 14,
+    "socket_shutdown": true,
+    "final_response_received": false
+  },
+  "recovery_submitted_ns": 2126449618496553,
+  "disconnect_to_recovery_submit_ms": 0.04526,
+  "recovery": {
+    "case": "cancel-recovery",
+    "index": 4,
+    "ok": true,
+    "elapsed_s": 1.3272180082276464,
+    "client_started_monotonic_ns": 2126449618635622,
+    "client_first_token_monotonic_ns": 2126449709634757,
+    "client_finished_monotonic_ns": 2126450945855952,
+    "ttft_ms": 90.99913435056806,
+    "timings": {
+      "cache_n": 8128,
+      "prompt_n": 49,
+      "prompt_ms": 55.592527999999994,
+      "prompt_per_token_ms": 1.1345413877551018,
+      "prompt_per_second": 881.4134158461009,
+      "predicted_n": 128,
+      "predicted_ms": 1235.8714989999999,
+      "predicted_per_token_ms": 9.73127164566929,
+      "predicted_per_second": 102.76149268169183,
+      "draft_n": 259,
+      "draft_n_accepted": 96
+    },
+    "tokens": [
+      12237,
+      198,
+      73892,
+      19484,
+      12760,
+      4536,
+      13,
+      271,
+      1919,
+      4536,
+      5529,
+      10727,
+      33303,
+      314,
+      19484,
+      12760,
+      364,
+      16350,
+      795,
+      13,
+      198,
+      2064,
+      5469,
+      5568,
+      364,
+      23470,
+      19484,
+      3254,
+      11,
+      737,
+      21141,
+      11,
+      321,
+      975,
+      12760,
+      198,
+      4058,
+      496,
+      7,
+      16,
+      8,
+      2560,
+      22373,
+      791,
+      491,
+      795,
+      1406,
+      13,
+      198,
+      12237,
+      271,
+      1445,
+      18904,
+      1120,
+      1697,
+      11,
+      11906,
+      11,
+      23846,
+      198,
+      464,
+      6673,
+      1358,
+      1005,
+      43451,
+      37319,
+      25,
+      198,
+      262,
+      4071,
+      198,
+      262,
+      357,
+      523,
+      364,
+      23470,
+      19484,
+      12760,
+      383,
+      264,
+      4129,
+      314,
+      795,
+      13,
+      198,
+      1031,
+      262,
+      1061,
+      523,
+      30941,
+      264,
+      8097,
+      6948,
+      3136,
+      314,
+      795,
+      321,
+      55288,
+      198,
+      262,
+      12760,
+      318,
+      13878,
+      11,
+      31209,
+      11,
+      4831,
+      5946,
+      28750,
+      430,
+      491,
+      795,
+      28712,
+      13,
+      198,
+      1031,
+      262,
+      32998,
+      25,
+      198,
+      285,
+      3136,
+      2291,
+      25,
+      561,
+      1331,
+      314,
+      279
+    ],
+    "events": [
+      {
+        "at_ms": 90.99913435056806,
+        "token_count": 1
+      },
+      {
+        "at_ms": 124.3504392914474,
+        "token_count": 2
+      },
+      {
+        "at_ms": 157.48568531125784,
+        "token_count": 4
+      },
+      {
+        "at_ms": 190.7524410635233,
+        "token_count": 5
+      },
+      {
+        "at_ms": 224.26095744594932,
+        "token_count": 1
+      },
+      {
+        "at_ms": 257.6097622513771,
+        "token_count": 3
+      },
+      {
+        "at_ms": 290.8774991519749,
+        "token_count": 1
+      },
+      {
+        "at_ms": 324.32852033525705,
+        "token_count": 3
+      },
+      {
+        "at_ms": 357.5457101687789,
+        "token_count": 4
+      },
+      {
+        "at_ms": 390.8836133778095,
+        "token_count": 2
+      },
+      {
+        "at_ms": 424.41085912287235,
+        "token_count": 4
+      },
+      {
+        "at_ms": 457.74383237585425,
+        "token_count": 5
+      },
+      {
+        "at_ms": 491.16417206823826,
+        "token_count": 3
+      },
+      {
+        "at_ms": 524.8073330149055,
+        "token_count": 4
+      },
+      {
+        "at_ms": 558.1833543255925,
+        "token_count": 1
+      },
+      {
+        "at_ms": 591.5114274248481,
+        "token_count": 1
+      },
+      {
+        "at_ms": 624.9610721133649,
+        "token_count": 1
+      },
+      {
+        "at_ms": 658.3230993710458,
+        "token_count": 8
+      },
+      {
+        "at_ms": 691.8071210384369,
+        "token_count": 5
+      },
+      {
+        "at_ms": 725.1210873946548,
+        "token_count": 5
+      },
+      {
+        "at_ms": 758.5837091319263,
+        "token_count": 3
+      },
+      {
+        "at_ms": 791.8376973830163,
+        "token_count": 8
+      },
+      {
+        "at_ms": 825.5912242457271,
+        "token_count": 1
+      },
+      {
+        "at_ms": 858.9551732875407,
+        "token_count": 1
+      },
+      {
+        "at_ms": 892.2871402464807,
+        "token_count": 4
+      },
+      {
+        "at_ms": 925.9052621200681,
+        "token_count": 1
+      },
+      {
+        "at_ms": 959.1278173029423,
+        "token_count": 7
+      },
+      {
+        "at_ms": 992.5654912367463,
+        "token_count": 3
+      },
+      {
+        "at_ms": 1026.0129612870514,
+        "token_count": 1
+      },
+      {
+        "at_ms": 1059.3263572081923,
+        "token_count": 4
+      },
+      {
+        "at_ms": 1092.836168128997,
+        "token_count": 1
+      },
+      {
+        "at_ms": 1126.2465110048652,
+        "token_count": 4
+      },
+      {
+        "at_ms": 1159.7641473636031,
+        "token_count": 1
+      },
+      {
+        "at_ms": 1193.1937062181532,
+        "token_count": 7
+      },
+      {
+        "at_ms": 1226.547856349498,
+        "token_count": 1
+      },
+      {
+        "at_ms": 1259.976473171264,
+        "token_count": 8
+      },
+      {
+        "at_ms": 1293.3935630135238,
+        "token_count": 8
+      },
+      {
+        "at_ms": 1326.9600123167038,
+        "token_count": 2
+      }
+    ],
+    "output_sha256": "1ffdba60cc3d15e8179b0ed4b8dd6cdfc5a2519f6de7d32d329b5a4fc8293cf9",
+    "output_text": "\"\"\"\nStreaming rolling statistics module.\n\nThis module provides efficient computation of rolling statistics for streaming data.\nIt includes functions for computing rolling means, variances, and other statistics\nwith O(1) update complexity per new data point.\n\"\"\"\n\nfrom typing import List, Optional, Tuple\nimport math\n\n\nclass RollingStatistics:\n    \"\"\"\n    A class for computing rolling statistics on a stream of data.\n    \n    This class maintains a fixed-size window of data and computes\n    statistics (mean, variance, etc.) efficiently as new data arrives.\n    \n    Attributes:\n        window_size: The size of the",
+    "prompt_sha256": "4f211611ed0ca39fb1c373bebd4d3164a81ce6661a37255fa8b85353168c61cf",
+    "temperature": 0,
+    "requested_output_tokens": 128,
+    "stop_type": "limit",
+    "completion_probabilities": []
+  },
+  "prompt_match": true,
+  "exact_reference_tokens": true,
+  "disconnect_count_before": 4.0,
+  "disconnect_count_after": 5.0,
+  "server_observed_disconnect": true,
+  "stats_before": {
+    "model": "radiance-experiment",
+    "version": "1.3.0",
+    "uptime_s": 19,
+    "in_flight": 0,
+    "queue_cap": 8,
+    "now_ms": 1792523473000,
+    "running": 0,
+    "waiting": 0,
+    "preempted": 0,
+    "kv_util": 0.35831937193870544,
+    "kv_tokens_used": 41072,
+    "kv_tokens_total": 114624,
+    "kv_tokens_cached": 41072,
+    "kv_bytes_used": 1345847296.0,
+    "kv_bytes_total": 4088954880.0,
+    "kv_bytes_carved": 4088954880.0,
+    "kv_tokens_max": 114624,
+    "prefix_hit_rate": 0.3747479021549225,
+    "prefix_evictions": 0.0,
+    "linear_hit_rate": 0.37254783511161804,
+    "linear_cached_tokens": 24384.0,
+    "checkpoints_written": 20.0,
+    "prefill_tps": 866.5304565429688,
+    "decode_tps": 80.88146209716797,
+    "draft_accept": 0.3732142746448517,
+    "preemptions": 0,
+    "total_requests": 8,
+    "steps": 192,
+    "steps_prefill": 28,
+    "steps_mixed": 0,
+    "prefill_chunks_capped": 0,
+    "steps_decode": 164,
+    "step_ns": 18273175268,
+    "step_ns_decode": 5467879666,
+    "rows_unspec": 0,
+    "draft_positions": [
+      {
+        "reached": 160,
+        "accepted": 112,
+        "rate": 0.7
+      },
+      {
+        "reached": 112,
+        "accepted": 99,
+        "rate": 0.8839285714285714
+      },
+      {
+        "reached": 99,
+        "accepted": 79,
+        "rate": 0.797979797979798
+      },
+      {
+        "reached": 79,
+        "accepted": 47,
+        "rate": 0.5949367088607594
+      },
+      {
+        "reached": 47,
+        "accepted": 31,
+        "rate": 0.6595744680851063
+      },
+      {
+        "reached": 31,
+        "accepted": 30,
+        "rate": 0.967741935483871
+      },
+      {
+        "reached": 30,
+        "accepted": 20,
+        "rate": 0.6666666666666666
+      }
+    ],
+    "requests": [
+      {
+        "id": 8,
+        "state": "done",
+        "prompt": 8177,
+        "computed": 8310,
+        "cached": 8128,
+        "output": 128,
+        "max": 128,
+        "ctx": 8305,
+        "kv_tokens": 0,
+        "kv_blocks": 0,
+        "draft": 0,
+        "slot": 0,
+        "age_s": 1.326734,
+        "ttft_s": 0.090179,
+        "tps": 103.51339002308833
+      }
+    ],
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22263132160,
+        "vram_total": 34208743424
+      }
+    ],
+    "link": {
+      "world": 1,
+      "ar_calls": 0,
+      "ar_bytes": 0,
+      "h2d_bytes": 0,
+      "d2h_bytes": 0,
+      "ssd_reads": 0,
+      "ssd_bytes": 0,
+      "prefetched": 0,
+      "prefetch_bytes": 0,
+      "staged_bytes": 0,
+      "stream_bytes": 0
+    },
+    "passes": {
+      "played": 503,
+      "recorded": 18,
+      "audited": 18,
+      "issued_unkeyed": 0,
+      "issued_refused": 0,
+      "issued_first": 9,
+      "dispatched": 142089,
+      "unordered": 19221
+    }
+  },
+  "stats_after": {
+    "model": "radiance-experiment",
+    "version": "1.3.0",
+    "uptime_s": 23,
+    "in_flight": 0,
+    "queue_cap": 8,
+    "now_ms": 1792523477000,
+    "running": 0,
+    "waiting": 0,
+    "preempted": 0,
+    "kv_util": 0.429787814617157,
+    "kv_tokens_used": 49264,
+    "kv_tokens_total": 114624,
+    "kv_tokens_cached": 49264,
+    "kv_bytes_used": 1614282752.0,
+    "kv_bytes_total": 4088954880.0,
+    "kv_bytes_carved": 4088954880.0,
+    "kv_tokens_max": 114624,
+    "prefix_hit_rate": 0.3997310996055603,
+    "prefix_evictions": 0.0,
+    "linear_hit_rate": 0.3973843455314636,
+    "linear_cached_tokens": 32512.0,
+    "checkpoints_written": 24.0,
+    "prefill_tps": 865.737548828125,
+    "decode_tps": 81.08705139160156,
+    "draft_accept": 0.3742857277393341,
+    "preemptions": 0,
+    "total_requests": 10,
+    "steps": 239,
+    "steps_prefill": 34,
+    "steps_mixed": 0,
+    "prefill_chunks_capped": 0,
+    "steps_decode": 205,
+    "step_ns": 22207325024,
+    "step_ns_decode": 6836733750,
+    "rows_unspec": 0,
+    "draft_positions": [
+      {
+        "reached": 200,
+        "accepted": 140,
+        "rate": 0.7
+      },
+      {
+        "reached": 140,
+        "accepted": 124,
+        "rate": 0.8857142857142857
+      },
+      {
+        "reached": 124,
+        "accepted": 99,
+        "rate": 0.7983870967741935
+      },
+      {
+        "reached": 99,
+        "accepted": 59,
+        "rate": 0.5959595959595959
+      },
+      {
+        "reached": 59,
+        "accepted": 39,
+        "rate": 0.6610169491525424
+      },
+      {
+        "reached": 39,
+        "accepted": 38,
+        "rate": 0.9743589743589743
+      },
+      {
+        "reached": 38,
+        "accepted": 25,
+        "rate": 0.6578947368421053
+      }
+    ],
+    "requests": [
+      {
+        "id": 10,
+        "state": "done",
+        "prompt": 8177,
+        "computed": 8310,
+        "cached": 8128,
+        "output": 128,
+        "max": 128,
+        "ctx": 8305,
+        "kv_tokens": 0,
+        "kv_blocks": 0,
+        "draft": 0,
+        "slot": 1,
+        "age_s": 1.326505,
+        "ttft_s": 0.090312,
+        "tps": 103.5437023183273
+      }
+    ],
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 22284103680,
+        "vram_total": 34208743424
+      }
+    ],
+    "link": {
+      "world": 1,
+      "ar_calls": 0,
+      "ar_bytes": 0,
+      "h2d_bytes": 0,
+      "d2h_bytes": 0,
+      "ssd_reads": 0,
+      "ssd_bytes": 0,
+      "prefetched": 0,
+      "prefetch_bytes": 0,
+      "staged_bytes": 0,
+      "stream_bytes": 0
+    },
+    "passes": {
+      "played": 638,
+      "recorded": 18,
+      "audited": 18,
+      "issued_unkeyed": 0,
+      "issued_refused": 0,
+      "issued_first": 9,
+      "dispatched": 183014,
+      "unordered": 24651
+    }
+  },
+  "proposal_log_lines": [
+    "I EXPERIMENT block_device collect seq=9 query_step=196 depth=7 acc=1 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=9 query_step=197 depth=7 acc=3 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=9 query_step=198 depth=7 acc=6 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=9 query_step=199 depth=7 acc=1 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=201 depth=7 acc=1 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=202 depth=7 acc=3 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=203 depth=7 acc=4 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=204 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=205 depth=7 acc=2 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=206 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=207 depth=7 acc=2 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=208 depth=7 acc=3 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=209 depth=7 acc=1 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=210 depth=7 acc=3 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=211 depth=7 acc=4 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=212 depth=7 acc=2 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=213 depth=7 acc=3 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=214 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=215 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=216 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=217 depth=7 acc=7 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=218 depth=7 acc=4 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=219 depth=7 acc=4 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=220 depth=7 acc=2 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=221 depth=7 acc=7 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=222 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=223 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=224 depth=7 acc=3 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=225 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=226 depth=7 acc=6 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=227 depth=7 acc=2 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=228 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=229 depth=7 acc=3 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=230 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=231 depth=7 acc=3 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=232 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=233 depth=7 acc=6 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=234 depth=7 acc=0 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=235 depth=7 acc=7 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=236 depth=7 acc=7 proposal_waits=0",
+    "I EXPERIMENT block_device collect seq=10 query_step=237 depth=7 acc=7 proposal_waits=0"
+  ],
+  "held_proposal_drain_observed": false,
+  "gpu_query_running_at_disconnect_proven": false
+}

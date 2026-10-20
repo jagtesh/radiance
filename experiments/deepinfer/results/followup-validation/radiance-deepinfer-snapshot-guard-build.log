@@ -1,0 +1,6 @@
+[0/2] Re-checking globbed directories...
+[1/6] Building CXX object core/CMakeFiles/rad_core.dir/sched/scheduler.cpp.o
+[2/6] Linking HIP static library core/librad_core.a
+[3/6] Linking HIP executable bin/radiance
+[4/6] Building CXX object tests/CMakeFiles/sched_test.dir/sched_test.cpp.o
+[5/6] Linking HIP executable tests/sched_test

@@ -1,0 +1,13 @@
+{
+  "ok": true,
+  "requested_runs": 3,
+  "successful_runs": 3,
+  "with_llm": false,
+  "vae_mode": "local",
+  "cold_first_run_saved_separately": true,
+  "end_to_end_median_s": 32.72201925003901,
+  "execution_median_s": 32.5550000667572,
+  "llm_load_error": null,
+  "llm_diffusion_overlap": [],
+  "note": "Use individual runs for cold/warm comparisons; small samples do not establish p95."
+}

@@ -1,0 +1,5 @@
+{
+  "build-deepinfer/bin/radiance": "c24e32bc70060faaee319d823a28ae784a334f7a63d062db6b1aeeba9dcd2207",
+  "build-deepinfer/radiance_home/kernels/libr4d.so": "ef9b7108d5a85c9868334856108923bd80e75a0aebdf4ae661d4b56323630074",
+  "build-deepinfer/bin/rad-native-sampler": "073dfe08be34e3e6df4954b39572db07344b7abf182f3a8863c52417b10008d3"
+}

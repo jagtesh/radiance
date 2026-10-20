@@ -1,0 +1,14 @@
+[0/2] Re-checking globbed directories...
+[1/14] Building CXX object core/CMakeFiles/rad_core.dir/engine_probe.cpp.o
+[2/14] Building CXX object core/CMakeFiles/rad_core.dir/engine_kld.cpp.o
+[3/14] Building CXX object core/CMakeFiles/radiance.dir/main.cpp.o
+[4/14] Building CXX object core/CMakeFiles/rad_core.dir/engine_mm.cpp.o
+[5/14] Building CXX object core/CMakeFiles/rad_core.dir/engine_draft.cpp.o
+[6/14] Building CXX object core/CMakeFiles/rad_core.dir/sched/scheduler.cpp.o
+[7/14] Building CXX object core/CMakeFiles/rad_core.dir/engine_bringup.cpp.o
+[8/14] Building CXX object core/CMakeFiles/rad_core.dir/engine.cpp.o
+[9/14] Linking HIP static library core/librad_core.a
+[10/14] Linking HIP executable tests/sample_test
+[11/14] Linking HIP executable bin/radiance
+[12/14] Building CXX object tests/CMakeFiles/sched_test.dir/sched_test.cpp.o
+[13/14] Linking HIP executable tests/sched_test

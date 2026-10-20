@@ -1,0 +1,57 @@
+{
+  "method": "Two context lengths, median observed prompt_ms/prompt_n; nonnegative context slope. Includes framework and draft work; coarse per-chunk model, not a hard deadline.",
+  "short_samples": [
+    {
+      "tokens": 2046,
+      "ns_per_token": 295670.8988269794
+    },
+    {
+      "tokens": 2046,
+      "ns_per_token": 296453.8250244379
+    },
+    {
+      "tokens": 2046,
+      "ns_per_token": 296541.38025415444
+    }
+  ],
+  "long_samples": [
+    {
+      "tokens": 8215,
+      "ns_per_token": 301120.87048082775
+    },
+    {
+      "tokens": 8215,
+      "ns_per_token": 301480.74984783924
+    },
+    {
+      "tokens": 8215,
+      "ns_per_token": 301076.0687766281
+    },
+    {
+      "tokens": 8215,
+      "ns_per_token": 300970.34424832615
+    },
+    {
+      "tokens": 8215,
+      "ns_per_token": 301495.6573341448
+    },
+    {
+      "tokens": 8215,
+      "ns_per_token": 301907.2853317103
+    },
+    {
+      "tokens": 8215,
+      "ns_per_token": 302563.37541083386
+    },
+    {
+      "tokens": 8215,
+      "ns_per_token": 302692.3889227023
+    },
+    {
+      "tokens": 8215,
+      "ns_per_token": 303166.95362142415
+    }
+  ],
+  "ns_per_token": 294781.65953478636,
+  "ns_per_token_context": 0.8172851855579337
+}

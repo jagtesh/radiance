@@ -1,0 +1,7 @@
+{
+  "duration_s": 30.0,
+  "prompt_tokens_target": 2048,
+  "output_tokens": 128,
+  "workload": "Exact llm_load helper used in radiance-active",
+  "note": "Sequential post-coexistence reference; ComfyUI process present but idle. Not randomized or a thermal-control experiment."
+}

@@ -1,0 +1,6 @@
+{
+  "workflow": "existing Qwen Image 2.1 saved template",
+  "text_encoder": "remote",
+  "vae": "local",
+  "note": "Actual discovered configuration. The intended remote-VAE profile is not available in the saved graph or installed node catalog."
+}

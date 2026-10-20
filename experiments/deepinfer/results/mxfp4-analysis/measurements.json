@@ -1,0 +1,254 @@
+{
+  "native": {
+    "complete": true,
+    "repeats": [
+      {
+        "repeat": 0,
+        "path": "experiments/deepinfer/results/native-next/mxfp4-0.jsonl",
+        "present": true,
+        "complete": true,
+        "metadata": {
+          "kind": "metadata",
+          "backend": "aql",
+          "model": "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+          "layers": 4,
+          "weight_bytes": 568356864,
+          "gate_N": 34816,
+          "gate_K": 5120,
+          "down_N": 5120,
+          "down_K": 17408,
+          "activation_source": "synthetic_bf16_via_actual_quant_act_fp8",
+          "scope": "real_weights_native_round_robin",
+          "replays": 20
+        },
+        "parity_combinations": 48,
+        "all_48_parity_combinations_passed": true,
+        "timing_rows": 16
+      },
+      {
+        "repeat": 1,
+        "path": "experiments/deepinfer/results/native-next/mxfp4-1.jsonl",
+        "present": true,
+        "complete": true,
+        "metadata": {
+          "kind": "metadata",
+          "backend": "aql",
+          "model": "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+          "layers": 4,
+          "weight_bytes": 568356864,
+          "gate_N": 34816,
+          "gate_K": 5120,
+          "down_N": 5120,
+          "down_K": 17408,
+          "activation_source": "synthetic_bf16_via_actual_quant_act_fp8",
+          "scope": "real_weights_native_round_robin",
+          "replays": 20
+        },
+        "parity_combinations": 48,
+        "all_48_parity_combinations_passed": true,
+        "timing_rows": 16
+      },
+      {
+        "repeat": 2,
+        "path": "experiments/deepinfer/results/native-next/mxfp4-2.jsonl",
+        "present": true,
+        "complete": true,
+        "metadata": {
+          "kind": "metadata",
+          "backend": "aql",
+          "model": "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+          "layers": 4,
+          "weight_bytes": 568356864,
+          "gate_N": 34816,
+          "gate_K": 5120,
+          "down_N": 5120,
+          "down_K": 17408,
+          "activation_source": "synthetic_bf16_via_actual_quant_act_fp8",
+          "scope": "real_weights_native_round_robin",
+          "replays": 20
+        },
+        "parity_combinations": 48,
+        "all_48_parity_combinations_passed": true,
+        "timing_rows": 16
+      }
+    ],
+    "all_144_combinations_passed": true,
+    "comparisons": [
+      {
+        "M": 1,
+        "scope": "gate_up_through_quant",
+        "baseline_repeats": 3,
+        "fused_repeats": 3,
+        "baseline_raw_us": [
+          166.148636,
+          165.625641,
+          166.290131
+        ],
+        "fused_raw_us": [
+          166.745132,
+          166.937653,
+          166.464142
+        ],
+        "baseline_us_median": 166.148636,
+        "fused_us_median": 166.745132,
+        "latency_change_percent": 0.3590134799541733,
+        "component_speedup_percent": -0.35772918396203
+      },
+      {
+        "M": 1,
+        "scope": "gate_up_through_down",
+        "baseline_repeats": 3,
+        "fused_repeats": 3,
+        "baseline_raw_us": [
+          248.976959,
+          247.998947,
+          248.101959
+        ],
+        "fused_raw_us": [
+          248.259491,
+          248.552948,
+          248.290253
+        ],
+        "baseline_us_median": 248.101959,
+        "fused_us_median": 248.290253,
+        "latency_change_percent": 0.07589379816224096,
+        "component_speedup_percent": -0.07583624315692372
+      },
+      {
+        "M": 2,
+        "scope": "gate_up_through_quant",
+        "baseline_repeats": 3,
+        "fused_repeats": 3,
+        "baseline_raw_us": [
+          166.677124,
+          166.802643,
+          166.148132
+        ],
+        "fused_raw_us": [
+          167.111115,
+          166.921158,
+          167.137131
+        ],
+        "baseline_us_median": 166.677124,
+        "fused_us_median": 167.111115,
+        "latency_change_percent": 0.2603782628262996,
+        "component_speedup_percent": -0.2597020551266316
+      },
+      {
+        "M": 2,
+        "scope": "gate_up_through_down",
+        "baseline_repeats": 3,
+        "fused_repeats": 3,
+        "baseline_raw_us": [
+          249.996002,
+          250.470749,
+          249.628082
+        ],
+        "fused_raw_us": [
+          249.06546,
+          249.139923,
+          249.428909
+        ],
+        "baseline_us_median": 249.996002,
+        "fused_us_median": 249.139923,
+        "latency_change_percent": -0.342437076253721,
+        "component_speedup_percent": 0.34361373708862164
+      },
+      {
+        "M": 4,
+        "scope": "gate_up_through_quant",
+        "baseline_repeats": 3,
+        "fused_repeats": 3,
+        "baseline_raw_us": [
+          167.738632,
+          167.452133,
+          167.396133
+        ],
+        "fused_raw_us": [
+          167.287201,
+          167.274429,
+          167.191162
+        ],
+        "baseline_us_median": 167.452133,
+        "fused_us_median": 167.274429,
+        "latency_change_percent": -0.10612226719143303,
+        "component_speedup_percent": 0.10623500618853754
+      },
+      {
+        "M": 4,
+        "scope": "gate_up_through_down",
+        "baseline_repeats": 3,
+        "fused_repeats": 3,
+        "baseline_raw_us": [
+          252.80246,
+          253.335968,
+          253.317459
+        ],
+        "fused_raw_us": [
+          251.422974,
+          251.482452,
+          251.687958
+        ],
+        "baseline_us_median": 253.317459,
+        "fused_us_median": 251.482452,
+        "latency_change_percent": -0.724390260049157,
+        "component_speedup_percent": 0.7296759616452375
+      },
+      {
+        "M": 8,
+        "scope": "gate_up_through_quant",
+        "baseline_repeats": 3,
+        "fused_repeats": 3,
+        "baseline_raw_us": [
+          169.422653,
+          169.424652,
+          169.132126
+        ],
+        "fused_raw_us": [
+          168.258652,
+          168.160141,
+          168.166626
+        ],
+        "baseline_us_median": 169.422653,
+        "fused_us_median": 168.166626,
+        "latency_change_percent": -0.7413571784878115,
+        "component_speedup_percent": 0.74689433324302
+      },
+      {
+        "M": 8,
+        "scope": "gate_up_through_down",
+        "baseline_repeats": 3,
+        "fused_repeats": 3,
+        "baseline_raw_us": [
+          258.479492,
+          258.482971,
+          258.574951
+        ],
+        "fused_raw_us": [
+          256.42511,
+          257.191528,
+          256.933228
+        ],
+        "baseline_us_median": 258.482971,
+        "fused_us_median": 256.933228,
+        "latency_change_percent": -0.5995532293692318,
+        "component_speedup_percent": 0.6031695518961877
+      }
+    ],
+    "scope": "Real Qwen gate/up and down weights, actual quantization/GEMM path, synthetic BF16 activations, round-robin native AQL tapes. Shared input quantization is outside timing. Component gain/loss does not establish model throughput."
+  },
+  "serving": {
+    "groups": [],
+    "diagnostics": [],
+    "failed_cases": [],
+    "complete": false,
+    "scope": "Unprofiled C1 ABBA, full configured context and 11 GiB reserve. Weighted model output TPS sums output tokens and wall times across successful cases; failures and incomplete groups remain explicitly visible."
+  },
+  "limitations": [
+    "Prototype remains opt-in; parity/performance are reported independently.",
+    "A faster or slower stage can be diluted or reversed in the full MLP and model.",
+    "Three component repeats and four-request ABBA cases are exploratory, not p95 or significance evidence.",
+    "Native tests use real weights with synthetic activations; full-model exact token comparison is separate.",
+    "Profiled serving diagnostics are excluded from weighted model TPS."
+  ]
+}

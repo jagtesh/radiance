@@ -1,0 +1,13 @@
+{
+  "requests": 3,
+  "prompt_tokens": 32768,
+  "output_tokens": 128,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 1024,
+  "kinds": [
+    "code"
+  ],
+  "id": "long32k-baseline",
+  "env": {}
+}

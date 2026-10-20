@@ -1,0 +1,31 @@
+{
+  "id": "moving-checkpoint-snapshot",
+  "ok": true,
+  "requests": 4,
+  "successful_requests": 4,
+  "wall_s": 10.218880034051836,
+  "output_tokens": 512,
+  "aggregate_output_tps": 50.10333796794652,
+  "concurrency": 1,
+  "ttft_median_ms": 935.1756446994841,
+  "ttft_p95_ms": 2488.7608056887984,
+  "request_median_s": 2.3434529565274715,
+  "request_p95_s": 4.197609448805451,
+  "decode_tps_median": 90.17014368166792,
+  "prompt_tokens": 15568,
+  "cached_tokens": 30720,
+  "draft_tokens": 1057,
+  "accepted_draft_tokens": 367,
+  "sampled_peak_card_vram_bytes": 22158233600,
+  "stats_delta": {
+    "steps": 163,
+    "steps_prefill": 12,
+    "steps_decode": 151,
+    "step_ns": 10205047548,
+    "step_ns_decode": 5088173049,
+    "checkpoints_written": 8.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

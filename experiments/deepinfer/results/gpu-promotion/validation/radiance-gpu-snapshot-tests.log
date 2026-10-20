@@ -1,0 +1,952 @@
+Test project /opt/radiance/build-deepinfer
+      Start  1: arch_test
+ 1/44 Test  #1: arch_test ........................   Passed    1.05 sec
+      Start  2: build_test
+ 2/44 Test  #2: build_test .......................   Passed    0.07 sec
+      Start  3: chat_test
+ 3/44 Test  #3: chat_test ........................   Passed   10.52 sec
+      Start  4: chatparse_test
+ 4/44 Test  #4: chatparse_test ...................   Passed   18.86 sec
+      Start  5: checkpoint_test
+ 5/44 Test  #5: checkpoint_test ..................   Passed    0.05 sec
+      Start  6: config_test
+ 6/44 Test  #6: config_test ......................   Passed    0.04 sec
+      Start  7: device_test
+ 7/44 Test  #7: device_test ......................   Passed    0.22 sec
+      Start  8: encoding_test
+ 8/44 Test  #8: encoding_test ....................   Passed    0.04 sec
+      Start  9: fixture_test
+ 9/44 Test  #9: fixture_test .....................   Passed    0.10 sec
+      Start 10: format_test
+10/44 Test #10: format_test ......................   Passed    0.13 sec
+      Start 11: gbnf_test
+11/44 Test #11: gbnf_test ........................   Passed   44.66 sec
+      Start 12: gen_config_test
+12/44 Test #12: gen_config_test ..................   Passed    0.05 sec
+      Start 13: hf_model_test
+13/44 Test #13: hf_model_test ....................   Passed    0.04 sec
+      Start 14: kld_test
+14/44 Test #14: kld_test .........................   Passed    0.07 sec
+      Start 15: mem_test
+15/44 Test #15: mem_test .........................***Failed    0.11 sec
+E VRAM pool budgets are empty: the budget resolver (core/mem/vram_budget.cpp) did not run before the pools were configured:
+  vram_weights resolved to 0 MiB
+  vram_kv resolved to 0 MiB
+
+  ok   pools_refuse_a_split_the_resolver_never_made
+E VRAM budgets do not fit:
+  vram_weights    24.00 GiB
+  vram_kv         12.00 GiB
+  ------------------------
+  total           36.00 GiB
+  card total      32.00 GiB
+  OVER BY          4.00 GiB
+The resolved split is larger than the card, which the resolver does not produce: a wiring bug (spec §6).
+
+  ok   pool_oversubscription_is_refused_by_name
+I device: built with HIP but no device is visible -- using the host backend
+I device: host backend, 1 device(s) [0:host]
+  ok   pool_reservation_never_falls_through
+E pool allocation refused:
+vram_weights          0 B budget,        0 B used,        0 B free
+    REFUSED vram_weights: backing allocation of 1.00 MiB refused: the allocator returned nothing
+vram_kv          1.00 MiB budget,        0 B used,   1.00 MiB free
+host_pool             0 B budget,        0 B used,        0 B free
+
+  ok   a_refused_backing_allocation_says_it_was_refused_and_why
+  ok   a_device_with_no_capacity_sizes_its_pools_from_the_program
+  ok   a_program_that_copies_no_weight_still_gets_a_weights_pool
+I kv: the pool backs 1% of the worst case (8 sequences all at 2048 tokens), 0.1 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+  ok   derived_budget_takes_the_statics_off_the_top_then_divides_the_rest
+  ok   a_lending_cache_takes_everything_the_experts_can_do_without
+  ok   without_a_lender_the_experts_come_first_and_the_cache_keeps_one_sequence
+W one --max-model-len sequence's cache (2.00 GiB) leaves the experts 25.25 GiB, short of the 40.00 GiB the pinned host pool cannot hold: raise --host-pool-mib or lower --max-model-len
+  ok   the_cache_keeps_one_full_length_sequence_even_against_the_expert_floor
+  ok   neither_side_is_given_more_than_it_could_use
+I kv: the pool backs 100% of the worst case (8 sequences all at 131072 tokens), 8.0 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+  ok   a_dense_model_has_no_expert_share_to_lose
+  ok   the_engine_s_queues_come_off_the_card_before_the_split
+E VRAM does not cover the fixed costs before a single pool is sized:
+  card total         256.00 MiB
+  already held       192.00 MiB   (driver context, code objects, anything else on the card)
+  driver drift        16.00 MiB   (what that moves by after it is read)
+  --gpu-headroom-mib  96.00 MiB
+  activation arena   144.00 MiB   (buffer plan + kernel scratch)
+  step staging              0 B   (block tables, media and KV tier staging)
+  draft snapshots           0 B   (latest per conversation, GPU resident)
+  hardware queues           0 B   (0 at 0 B each, measured)
+  ------------------------------
+  SHORT BY           192.00 MiB
+Lower --gpu-headroom-mib, lower --max-num-batched-tokens (the arena scales with it), or free the card.
+
+  ok   the_smallest_card_binds_and_a_short_one_refuses_by_name
+  ok   group_sizing_wastes_nothing
+  ok   kv_configure_reports_and_sizes
+  ok   kv_ranks_with_unequal_pools_carve_the_least_ranks_blocks_under_a_cap
+I KV group 'full': this rank keeps no cache for it (rad_kv_group_zero) -- 446 blocks of the shared table, nothing carved
+E KV group 'full' is zero on this rank and nothing set its block count: a zero group holds what the ranks keeping the cache carve, and no cap from them was given (cap_paged_tokens)
+  ok   kv_a_rank_whose_only_paged_group_is_zero_takes_the_others_block_count
+  ok   kv_pool_mib_for_tokens_is_the_inverse_of_paged_tokens
+  ok   kv_pool_mib_for_tokens_crosses_a_windowed_groups_cap
+  ok   kv_pool_mib_for_tokens_holds_across_block_sizes
+I KV group 'full': this rank keeps no cache for it (rad_kv_group_zero) -- 1611 blocks of the shared table, nothing carved
+  ok   kv_pool_mib_for_tokens_with_a_zero_group_beside_a_paged_one
+  ok   an_uneven_worlds_cheaper_rank_gives_its_saved_kv_to_its_weights_up_to_all_resident
+E KV group 'full': block size is 0. It comes off the resolved attention kernel's constraints at declare, never from a core constant (spec §7.2) -- so a 0 here means the attention op for this group did not resolve.
+  ok   kv_refuses_a_group_with_no_block_size
+E vram_kv does not fit its fixed costs:
+  linear/conv state    2.00 MiB  (128 sequences)
+  vram_kv              1.00 MiB
+  SHORT BY             1.00 MiB
+Lower --max-num-seqs, or give the cache more of the card: a smaller --gpu-headroom-mib or a larger --host-pool-mib. The engine will not shrink one of them for you (spec §6).
+  ok   kv_refuses_when_fixed_costs_do_not_fit
+E vram_kv does not fit its fixed costs:
+  linear/conv state    2.00 MiB  (128 sequences)
+  vram_kv              1.00 MiB
+  SHORT BY             1.00 MiB
+Lower --max-num-seqs, or give the cache more of the card: a smaller --gpu-headroom-mib or a larger --host-pool-mib. The engine will not shrink one of them for you (spec §6).
+  ok   a_manager_whose_carve_was_refused_refuses_rather_than_reads_past_a_vector
+  ok   kv_alloc_extend_free_and_the_free_list
+  ok   kv_copy_on_write_on_fork
+W request 1 wants 7264 tokens, which exceeds the whole KV pool. Failing it rather than preempting the server for a request that still would not fit.
+  ok   kv_preemption_by_recompute_and_the_undeadlockable_request
+  ok   kv_window_group_recycles_below_the_window
+  ok   kv_conv_slot_is_a_rolling_window
+E KV group 'state': 448 bytes a sequence are allocated, and the state the kernels index is 384 bytes over its 2 layers -- the slot this manager clears, checkpoints and restores would not be the slot the kernels read
+E KV group 'state': 320 bytes a sequence are allocated, and the state the kernels index is 256 bytes over its 2 layers -- the slot this manager clears, checkpoints and restores would not be the slot the kernels read
+  ok   kv_refuses_a_state_slot_the_kernels_would_not_index
+  ok   kv_adopts_the_blocks_a_cache_hit_found
+  ok   chained_hash_identity
+  ok   prefix_cache_hits_the_shared_prefix_only
+  ok   prefix_cache_lru_eviction_order
+  ok   prefix_cache_holds_a_reference_on_every_indexed_block
+  ok   the_cache_reports_the_context_it_is_holding
+  ok   split_lookup_reuses_attention_between_checkpoints
+  ok   a_capped_lookup_lands_on_a_checkpoint_at_or_below_the_cap
+E checkpoint at 300 is not on a 16-token block boundary; the scheduler splits chunks on its quantum precisely so this cannot happen (spec §7.3)
+  ok   a_checkpoint_at_the_tail_of_a_prompt_is_found_and_the_deepest_wins
+  ok   a_turn_that_extends_a_conversation_takes_over_its_snapshots
+E the checkpoint interval resolves to 100 (from --checkpoint-interval 100, rounded up to the chunk quantum) and that is not a multiple of the attention block size 16. The linear checkpoint is found by the chained block hash at its position, and that hash exists only on a block boundary, so this interval would never produce a single hit (spec §7.3).
+  ok   checkpoint_interval_must_be_a_block_multiple
+  ok   geometric_backoff_keeps_the_tip_and_its_ancestors
+  ok   checkpoint_retention_is_budgeted_and_keeps_the_tip
+  ok   a_snapshot_handed_out_this_step_survives_retention
+  ok   a_snapshot_handed_out_this_step_is_not_evicted
+  ok   a_dead_sessions_tip_is_evictable_so_the_slot_pool_cannot_wedge
+  ok   a_sessions_index_entry_does_not_outlive_its_last_snapshot
+W SSD prefix tier active at /tmp/rad_sstier_ucUHLr.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   ssd_tier_round_trip_and_verify
+W SSD prefix tier active at /tmp/rad_sstier_Qrgnk9.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+I SSD tier: recovered 0 block and 0 checkpoint slots from /tmp/rad_sstier_Qrgnk9
+W SSD prefix tier active at /tmp/rad_sstier_Qrgnk9.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+I SSD tier: recovered 150 block and 1 checkpoint slots from /tmp/rad_sstier_Qrgnk9
+W SSD prefix tier active at /tmp/rad_sstier_Qrgnk9.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+I SSD tier: recovered 0 block and 0 checkpoint slots from /tmp/rad_sstier_Qrgnk9
+  ok   ssd_tier_persistent_store_recovers_on_reopen
+  ok   ssd_token_bucket_is_a_shared_budget
+  ok   a_new_cache_lends_nothing_and_hands_out_its_whole_carve
+  ok   an_idle_cache_lends_all_but_its_buffer
+E KV group 'full': asked to lend down to block 131069 with a block held at or above 131038
+  ok   a_block_something_holds_is_never_lent
+  ok   the_lowest_free_block_is_the_one_handed_out
+  ok   a_request_past_the_mark_takes_the_loan_back
+E KV group 'full': a request needs 65471 more blocks and the expert slab could not give back the loan past 0 tokens: device error
+  ok   a_recall_the_slab_cannot_make_refuses_the_request
+  ok   the_derived_buffer_is_one_chunk_of_the_group
+  ok   a_named_block_above_the_mark_is_refused
+  ok   a_follower_takes_the_leaders_mark
+  ok   a_checkpoint_slot_is_host_memory_and_costs_the_pool_nothing
+  ok   without_a_store_no_checkpoint_slot_is_handed_out
+  ok   each_rank_addresses_its_own_window_of_a_shared_snapshot_slot
+I draft snapshot: captured position=128 bytes=8192 slot=0
+I draft snapshot: captured position=128 bytes=8192 slot=1
+I draft snapshot: captured position=192 bytes=8192 slot=2
+  FAIL draft_snapshots_keep_latest_per_conversation_on_device_and_reuse_storage
+    /opt/radiance/tests/mem_test.cpp:2155: CHECK_EQ(after, before): 16384 vs 0
+  ok   draft_snapshot_budget_preserves_headroom_and_reduces_claimable_bytes
+I draft snapshot: captured position=128 bytes=8192 slot=0
+I draft snapshot: restored position=128 blocks=4 slot=0
+  ok   draft_snapshot_restores_bytes_and_rejects_stale_identity
+  ok   a_published_entry_is_copied_at_once_and_keeps_its_vram
+  ok   giving_up_a_clean_entry_s_vram_moves_no_bytes
+  ok   a_failed_copy_leaves_the_entry_in_vram_and_tries_again
+  ok   a_batch_of_copies_takes_consecutive_arena_slots
+  ok   host_arena_runs_stop_at_a_used_slot_and_wrap
+  ok   a_full_arena_holds_the_copy_back_and_makes_room_from_the_oldest_host_entry
+  ok   forgetting_an_entry_mid_copy_does_not_erase_it_under_the_engine
+  ok   a_restore_keeps_the_host_copy_so_the_entry_lands_clean
+  ok   only_what_a_turn_added_is_copied_after_a_restore
+  ok   a_failed_restore_that_started_drops_the_entry
+  ok   a_restore_that_never_started_leaves_the_entry_where_it_was
+  ok   a_recomputed_entry_gives_up_its_tier_copy_and_is_copied_afresh
+  ok   the_session_view_reports_where_a_conversation_actually_is
+  ok   the_session_view_says_what_a_return_reuses_and_what_is_off_the_card
+  ok   tiers_stay_off_until_a_size_is_given
+W SSD prefix tier active at /tmp/rad_kvdisk_OYGVjJ.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_resume_point_is_written_to_disk_ahead_of_everything
+W SSD prefix tier active at /tmp/rad_kvdisk_8LAZya.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_snapshot_the_disk_holds_gives_its_slot_up_and_is_read_back
+W SSD prefix tier active at /tmp/rad_kvdisk_FGl595.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_fetch_that_reads_no_snapshot_hands_the_slot_back
+W SSD prefix tier active at /tmp/rad_kvdisk_ZpDAtu.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_slot_a_disk_write_reads_is_freed_only_after_the_write_reports
+W SSD prefix tier active at /tmp/rad_kvdisk_gtYlfC.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_new_commit_at_a_key_replaces_its_disk_copy
+W SSD prefix tier active at /tmp/rad_kvdisk_5pjtl4.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_record_that_only_ever_held_a_snapshot_is_forgotten_with_it
+W SSD prefix tier active at /tmp/rad_kvdisk_O5Y6Bk.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_snapshot_read_that_fails_tells_the_cache_and_gives_the_slot_back
+  ok   without_a_disk_a_snapshot_never_leaves_its_slot
+W SSD prefix tier active at /tmp/rad_kvdisk_4YhHXt.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   only_two_snapshots_go_to_disk_a_plan_and_the_blocks_do_not_wait
+  ok   a_detached_snapshot_is_not_offered_and_a_reattached_one_is
+  ok   a_detached_snapshot_is_not_a_victim_and_not_a_slot_to_hand_back
+  ok   the_tiers_losing_a_snapshot_erases_the_index_entry
+W SSD prefix tier active at /tmp/rad_kvdisk_6epeJc.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_full_store_detaches_a_snapshot_the_disk_holds_rather_than_losing_it
+W SSD prefix tier active at /tmp/rad_kvdisk_dgjQKR.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_read_takes_a_store_slot_only_from_a_backed_snapshot_nobody_was_handed
+W SSD prefix tier active at /tmp/rad_kvdisk_qyPTgi.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   the_cache_retiring_a_snapshot_under_a_disk_write_does_not_free_its_slot
+  ok   the_tiers_are_told_the_cache_s_block_ids_and_not_the_requests
+  ok   kv_pool_bytes_are_the_plan_and_used_is_what_is_held
+  ok   kv_bytes_in_use_counts_a_block_only_the_cache_still_holds
+  ok   dropping_a_clean_entry_gives_its_vram_back_and_keeps_it_restorable
+  ok   an_entry_a_running_sequence_reads_is_dropped_once_the_sequence_lets_go
+  ok   a_failed_copy_leaves_the_vram_exactly_where_it_was
+  ok   pressure_on_the_pool_moves_a_clean_entry_and_drops_one_with_no_copy
+  ok   the_trim_keeps_what_a_sequence_holds_and_what_has_no_copy_yet
+  ok   without_tiers_the_trim_frees_only_what_no_sequence_holds
+  ok   pressure_lands_a_waiting_copy_instead_of_erasing_the_entry
+W SSD prefix tier active at /tmp/rad_kvdisk_193OSK.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   the_retention_policy_detaches_a_snapshot_the_disk_holds_instead_of_retiring_it
+W SSD prefix tier active at /tmp/rad_kvdisk_K0yepQ.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_lookup_takes_the_deepest_snapshot_still_in_its_slot
+W SSD prefix tier active at /tmp/rad_kvdisk_WmRte5.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_snapshot_in_its_slot_refuses_a_second_one
+  ok   a_held_chain_is_not_dropped_until_its_request_lets_go
+  ok   with_the_tiers_attached_and_off_the_trim_still_frees
+  ok   a_prefix_computed_again_takes_the_new_blocks_as_its_device_copy
+  ok   evicting_or_clearing_an_entry_on_its_way_back_releases_nothing
+  ok   the_cache_only_count_follows_every_reference_change
+  ok   the_cache_only_count_follows_a_drop_and_a_restore
+  ok   every_tier_and_consumer_has_its_own_stable_name
+  ok   the_ssd_bucket_is_one_shared_object
+W SSD prefix tier active at /tmp/rad_kvdisk_OVI7es.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_restored_disk_entry_keeps_its_disk_copy_so_its_slot_can_go_again
+W SSD prefix tier active at /tmp/rad_kvdisk_0W9JWg.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_full_disk_store_gives_up_its_least_recently_used_entry
+W SSD prefix tier active at /tmp/rad_kvdisk_C8WI0F.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   the_disk_store_reads_a_chain_at_once_and_each_block_answers_for_itself
+W SSD prefix tier active at /tmp/rad_kvdisk_O8U3I1.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_disk_read_that_fails_drops_the_entry_and_gives_its_slot_back
+W SSD prefix tier active at /tmp/rad_kvdisk_QdpeYP.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_host_copy_goes_on_to_disk_at_once_and_keeps_its_slot
+W SSD prefix tier active at /tmp/rad_kvdisk_5hvPxB.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_full_arena_gives_up_what_the_disk_holds_for_nothing
+W SSD prefix tier active at /tmp/rad_kvdisk_9p061t.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_clean_vram_entry_gives_up_its_host_copy_once_the_disk_holds_it
+W SSD prefix tier active at /tmp/rad_kvdisk_eKB1AL.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_write_back_with_no_room_waits_for_a_disk_copy_to_land
+W SSD prefix tier active at /tmp/rad_kvdisk_OHzXDP.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_slot_given_up_while_its_disk_write_is_out_is_freed_when_the_write_reports
+  ok   a_restore_reserves_its_whole_chain_against_one_recall
+W SSD prefix tier active at /tmp/rad_kvdisk_cwL9wP.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+W SSD prefix tier active at /tmp/rad_kvdisk_mKbQI4.
+  It stores CONVERSATION CONTENT ON DISK, UNENCRYPTED: the cached KV blocks are a
+  lossless function of the prompt, and the prompt's token ids are written beside
+  them so a hit can be verified. Anything that persists across restarts says so
+  (spec §7.3). Put this directory on storage you are willing to treat as holding
+  the text itself.
+
+  ok   a_chain_read_off_disk_is_restored_as_far_as_the_pool_reaches_on_every_rank
+  ok   a_conversation_restored_from_host_is_byte_identical_in_new_blocks
+  ok   each_rank_restores_its_own_window_of_a_shared_slot
+I KV group 'attn': this rank keeps no cache for it (rad_kv_group_zero) -- 1354 blocks of the shared table, nothing carved
+I KV group 'attn': this rank keeps no cache for it (rad_kv_group_zero) -- 1354 blocks of the shared table, nothing carved
+  ok   a_rank_with_a_zero_group_moves_only_its_own_groups
+  ok   kv_bytes_in_use_count_a_speculating_state_once_per_sequence
+1 failure(s)
+
+      Start 16: mm_test
+16/44 Test #16: mm_test ..........................   Passed    0.09 sec
+      Start 17: place_test
+17/44 Test #17: place_test .......................   Passed    0.73 sec
+      Start 18: plugin_test
+18/44 Test #18: plugin_test ......................   Passed    0.08 sec
+      Start 19: quant_algo_test
+19/44 Test #19: quant_algo_test ..................   Passed    0.73 sec
+      Start 20: quant_ggml_test
+20/44 Test #20: quant_ggml_test ..................   Passed    3.59 sec
+      Start 21: quant_test
+21/44 Test #21: quant_test .......................   Passed    0.26 sec
+      Start 22: recipe_test
+22/44 Test #22: recipe_test ......................   Passed    0.04 sec
+      Start 23: ref_test
+23/44 Test #23: ref_test .........................   Passed    0.55 sec
+      Start 24: relayout_parity_test
+24/44 Test #24: relayout_parity_test .............   Passed    0.46 sec
+      Start 25: runtime_test
+25/44 Test #25: runtime_test .....................   Passed    0.09 sec
+      Start 26: sample_test
+26/44 Test #26: sample_test ......................   Passed    0.85 sec
+      Start 27: sched_test
+27/44 Test #27: sched_test .......................   Passed    0.05 sec
+      Start 28: server_test
+28/44 Test #28: server_test ......................***Failed   11.29 sec
+  ok   oai_parses_a_full_chat_request_into_sampling_params
+  ok   oai_parses_a_minimal_chat_request_with_defaults
+  ok   oai_seeds_sampling_from_the_deployment_default
+  ok   oai_parses_a_completion_prompt_in_every_shape
+  ok   a_max_tokens_past_the_context_is_clamped_to_what_is_left
+I req refused -> 400 invalid_request_error: max_tokens: must fit in a 32-bit signed integer, got 4294967296
+  ok   a_max_tokens_past_32_bits_is_refused_rather_than_wrapped
+  ok   a_token_id_outside_int32_is_refused_rather_than_aliased
+  ok   a_wrongly_typed_field_is_a_400_not_an_exception
+  ok   a_stop_list_past_its_bounds_is_refused
+I req refused -> 400 invalid_request_error: body: the request body holds more than 1048576 JSON values
+  ok   a_body_holding_more_values_than_the_budget_is_refused
+I req refused -> 400 invalid_request_error: body: the request body nests more than 1024 levels deep
+  ok   a_body_or_template_json_nested_past_the_bound_is_refused
+I req refused -> 400 invalid_request_error: logit_bias: the device sampler (spec 13) has no per-token bias stage; it is accepted only at an empty object, where it does nothing
+I req chatcmpl-b631e801a316764a0599e43f chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-b631e801a316764a0599e43f done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 583515.7 tok/s 0.00s
+I req chatcmpl-6cbda820d791b8c0c0e3699c chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-6cbda820d791b8c0c0e3699c done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 1247660.6 tok/s 0.00s
+I req refused -> 400 invalid_request_error: mirostat: mirostat is not one of the device samplers (spec 13); it is accepted only at 0, where it does nothing
+I req refused -> 400 invalid_request_error: temperature: must be in [0, 2], got 9
+I req refused -> 400 invalid_request_error: logprobs: the kernel libraries loaded have no sample_logprobs
+I req refused -> 400 invalid_request_error: request body is not a JSON object
+  ok   unsupported_parameters_are_400_and_name_themselves
+  ok   unknown_routes_and_methods_say_which
+I req chatcmpl-338326f95aadab492c76c5a2 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-338326f95aadab492c76c5a2 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 1749781.3 tok/s 0.00s
+  ok   non_streaming_chat_response_has_the_openai_shape
+I req cmpl-fead40f1129e88fa97766d39 completion model=test-model prompts=1 prompt=2 tok n=1 max_tokens=8
+I req cmpl-fead40f1129e88fa97766d39 done finish=stop prompt=2 (cache 4) gen=3 ttft=0.00s 993542.0 tok/s 0.00s
+  ok   non_streaming_completion_response_has_the_openai_shape
+I req chatcmpl-a24b7b183e93d5ee9df53b9f chat model=test-model msgs=1 tools=0 prompt=19 tok n=3 max_tokens=32
+I req chatcmpl-a24b7b183e93d5ee9df53b9f done finish=stop prompt=19 (cache 12) gen=6 ttft=0.00s 686153.4 tok/s 0.00s
+  ok   n_greater_than_one_fans_out_into_one_choice_each
+I req chatcmpl-222078388d1c6dea403a0619 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-222078388d1c6dea403a0619 done finish=stop prompt=19 (cache 4) gen=7 ttft=0.00s 2501042.1 tok/s 0.00s
+  ok   a_stop_string_is_cut_out_of_the_answer
+I req chatcmpl-7723b5fa6d1a2a2e3758248d chat model=test-model msgs=1 tools=1 prompt=28 tok n=1 max_tokens=128
+I req chatcmpl-7723b5fa6d1a2a2e3758248d done finish=tool_calls prompt=28 (cache 4) gen=34 ttft=0.00s 8237643.5 tok/s 0.00s
+  ok   a_complete_tool_call_is_reported_as_tool_calls
+I req chatcmpl-d74f0b3fb13f9dcf9d241632 chat model=test-model msgs=1 tools=0 prompt=51 tok n=1 max_tokens=32
+I req chatcmpl-d74f0b3fb13f9dcf9d241632 done finish=stop prompt=51 (cache 4) gen=5 ttft=0.00s 1528467.7 tok/s 0.00s
+I req chatcmpl-a1125be17f43dc3269f94136 chat model=test-model msgs=1 tools=0 prompt=28 tok n=1 max_tokens=32
+I req chatcmpl-a1125be17f43dc3269f94136 done finish=stop prompt=28 (cache 4) gen=5 ttft=0.00s 2352941.2 tok/s 0.00s
+I req chatcmpl-b007d20d871f1ff014b961a5 chat model=test-model msgs=1 tools=0 prompt=28 tok n=1 max_tokens=32
+I req chatcmpl-b007d20d871f1ff014b961a5 done finish=stop prompt=28 (cache 4) gen=5 ttft=0.00s 1140901.3 tok/s 0.00s
+I req chatcmpl-4e323084dd13fbb3b90093ed chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-4e323084dd13fbb3b90093ed done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 1578532.0 tok/s 0.00s
+  ok   the_ways_of_turning_thinking_off_all_reach_the_template
+  ok   the_rest_of_the_sampler_is_seeded_from_the_deployment_too
+  ok   the_shared_sampler_ranges_refuse_in_the_words_a_request_always_got
+  ok   the_max_tokens_default_and_cap_bound_a_request_like_the_context
+  ok   the_stop_bounds_are_the_deployments
+  ok   the_deployments_template_variables_reach_the_template_under_the_requests
+  ok   a_request_that_says_anything_about_thinking_replaces_the_deployments_default
+  ok   a_template_default_the_template_refuses_is_found_before_a_caller_sends_one
+  ok   an_effort_the_template_refuses_is_answered_with_the_set_it_takes
+  ok   a_template_that_takes_any_effort_publishes_no_set
+  ok   a_mapped_effort_reaches_the_template_as_the_deployments_word
+  ok   server_info_reports_what_a_request_that_leaves_a_field_out_gets
+  ok   preserve_thinking_at_the_top_level_reaches_the_template
+I req chatcmpl-d2dc00a90f938208bd0e811c chat model=test-model msgs=1 tools=1 prompt=28 tok n=1 max_tokens=128
+I req chatcmpl-d2dc00a90f938208bd0e811c done finish=tool_calls prompt=28 (cache 4) gen=9 ttft=0.00s 967585.9 tok/s 0.00s
+  ok   parallel_tool_calls_false_reaches_the_template
+I req chatcmpl-8a0654557f66e64046c8e3b1 chat model=test-model msgs=1 tools=1 prompt=28 tok n=1 max_tokens=128
+I req chatcmpl-8a0654557f66e64046c8e3b1 done finish=tool_calls prompt=28 (cache 4) gen=9 ttft=0.00s 7532956.7 tok/s 0.00s
+I req chatcmpl-d40728b1b3220f829683afe9 chat model=test-model msgs=1 tools=2 prompt=28 tok n=1 max_tokens=128
+I req chatcmpl-d40728b1b3220f829683afe9 done finish=tool_calls prompt=28 (cache 4) gen=9 ttft=0.00s 2837885.8 tok/s 0.00s
+  ok   a_forced_tool_choice_reaches_the_template
+I req refused -> 400 invalid_request_error: tool_choice: a tool call is required, but `tools` is empty
+I req refused -> 400 invalid_request_error: tool_choice: names "zz", which is not in `tools`
+I req refused -> 400 invalid_request_error: tool_choice: a forced tool call is the whole reply, so it cannot be combined with `response_format` or `grammar`
+  ok   a_forced_tool_choice_that_cannot_be_kept_is_refused
+I req refused -> 400 invalid_request_error: grammar: the grammar this request implies cannot be run: left recursion
+  ok   a_grammar_that_cannot_be_run_is_refused_at_the_door
+I req refused -> 400 invalid_request_error: grammar: the grammar this request implies cannot be run: left recursion
+  ok   a_completion_grammar_that_cannot_be_run_is_refused_at_the_door
+I req refused -> 400 invalid_request_error: tools: this model's tool calls cannot be read back: the template writes each call as a JSON object
+I req chatcmpl-5c2e7bdb9d336c3b1aa9e642 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-5c2e7bdb9d336c3b1aa9e642 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 1135073.8 tok/s 0.00s
+  ok   tools_for_a_model_whose_calls_cannot_be_read_are_refused_with_the_reason
+I req chatcmpl-f730feda3539640a6f69c6f3 chat model=test-model msgs=1 tools=1 prompt=28 tok n=1 max_tokens=32
+I req chatcmpl-f730feda3539640a6f69c6f3 done finish=stop prompt=28 (cache 4) gen=29 ttft=0.00s 7333682.6 tok/s 0.00s
+  ok   an_incomplete_tool_call_is_content_not_a_tool_call
+I req chatcmpl-9b054e74cc760f4e836e28d1 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-9b054e74cc760f4e836e28d1 done finish=stop prompt=19 (cache 4) gen=3 ttft=0.00s 13793103.4 tok/s 0.00s
+  ok   streaming_chat_is_valid_sse_and_ends_with_done
+I req cmpl-66278035778da7ba54ea31f7 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-66278035778da7ba54ea31f7 done finish=stop prompt=2 (cache 4) gen=2 ttft=0.00s 1328021.2 tok/s 0.00s
+  ok   streaming_completions_use_the_text_completion_chunk_shape
+I req chatcmpl-17ff057f72e1d907177a6394 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-17ff057f72e1d907177a6394 done finish=error prompt=19 (cache 4) gen=2 ttft=0.00s 1278772.4 tok/s 0.00s
+W req refused -> 500 internal_server_error: the engine failed this request: the engine stopped on an error and is not serving (unsupported)
+I req cmpl-bed263f92158669496f7a1dc completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-bed263f92158669496f7a1dc done finish=error prompt=2 (cache 4) gen=2 ttft=0.00s 1410437.2 tok/s 0.00s
+I req chatcmpl-f45dd24cf88253d91d792f68 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-f45dd24cf88253d91d792f68 done finish=error prompt=19 (cache 4) gen=2 ttft=0.00s 1213592.2 tok/s 0.00s
+W req refused -> 500 internal_server_error: the engine failed this request: unsupported
+  ok   a_request_the_engine_failed_says_what_failed
+I req chatcmpl-78128a8dcd5385004e83d869 chat model=test-model msgs=1 tools=1 prompt=28 tok n=1 max_tokens=1000
+I req chatcmpl-78128a8dcd5385004e83d869 done finish=stop prompt=28 (cache 4) gen=175 ttft=0.00s 13482101.3 tok/s 0.00s
+I req chatcmpl-3f6041ce19bda434eb848d72 chat stream model=test-model msgs=1 tools=1 prompt=28 tok n=1 max_tokens=1000
+I req chatcmpl-3f6041ce19bda434eb848d72 done finish=stop prompt=28 (cache 4) gen=175 ttft=0.00s 26964202.7 tok/s 0.00s
+  ok   a_reply_ending_inside_a_call_keeps_its_reasoning_and_earlier_calls
+I req chatcmpl-3a5410cc695f1f255d9ebcbc chat stream model=test-model msgs=1 tools=1 prompt=28 tok n=1 max_tokens=32
+I req chatcmpl-3a5410cc695f1f255d9ebcbc done finish=tool_calls prompt=28 (cache 4) gen=21 ttft=0.00s 6180469.7 tok/s 0.00s
+  ok   a_streamed_tool_call_is_named_before_its_arguments_flow
+I req cmpl-6332c541dfef0bdf9594e3c7 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-6332c541dfef0bdf9594e3c7 done finish=stop prompt=2 (cache 4) gen=3 ttft=0.00s 803535.6 tok/s 0.00s
+I req cmpl-d57d0567c151ca83b1603db8 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-d57d0567c151ca83b1603db8 done finish=stop prompt=2 (cache 4) gen=3 ttft=0.00s 600420.3 tok/s 0.00s
+I req cmpl-7c1401a11ec0499211fba0d4 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-7c1401a11ec0499211fba0d4 done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 4381161.0 tok/s 0.00s
+I req cmpl-187def597918d6d0ab544afe completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-187def597918d6d0ab544afe done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 4773269.7 tok/s 0.00s
+I req cmpl-b0e27f81d1b01e9d6ac241a3 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-b0e27f81d1b01e9d6ac241a3 done finish=stop prompt=2 (cache 4) gen=3 ttft=0.00s 2695417.8 tok/s 0.00s
+I req cmpl-993324bbf858f417c3ed1217 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-993324bbf858f417c3ed1217 done finish=stop prompt=2 (cache 4) gen=3 ttft=0.00s 2713704.2 tok/s 0.00s
+I req cmpl-e61a4678699ae033f56811f5 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-e61a4678699ae033f56811f5 done finish=stop prompt=2 (cache 4) gen=6 ttft=0.00s 5102040.8 tok/s 0.00s
+I req cmpl-2e0f36ffa5c863463d54229b completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-2e0f36ffa5c863463d54229b done finish=stop prompt=2 (cache 4) gen=6 ttft=0.00s 5488474.2 tok/s 0.00s
+  ok   a_streamed_completion_ends_with_its_whole_text
+I req chatcmpl-5ade2fb3f076ed519682fe1f chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-5ade2fb3f076ed519682fe1f done finish=stop prompt=19 (cache 4) gen=21 ttft=0.00s 27247956.4 tok/s 0.00s
+I req chatcmpl-4c84f06c78d64f4f5c853377 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-4c84f06c78d64f4f5c853377 done finish=stop prompt=19 (cache 4) gen=21 ttft=0.00s 10309278.4 tok/s 0.00s
+  ok   a_chat_stream_that_sent_no_tools_never_reports_a_tool_call
+I req chatcmpl-5a1248fed2be5ea78a7a05d1 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=3 max_tokens=32
+I req chatcmpl-5a1248fed2be5ea78a7a05d1 done finish=stop prompt=19 (cache 12) gen=6 ttft=0.00s 735618.7 tok/s 0.00s
+I req cmpl-f2c8a7d0ad1be1c7370f6109 completion stream model=test-model prompts=1 prompt=2 tok n=3 max_tokens=32
+I req cmpl-f2c8a7d0ad1be1c7370f6109 done finish=stop prompt=2 (cache 12) gen=6 ttft=0.00s 1696065.1 tok/s 0.00s
+  ok   n_streamed_choices_share_one_usage_chunk_after_every_final_chunk
+I req chatcmpl-f4416fac1e16ffd746fcde64 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-f4416fac1e16ffd746fcde64 done finish=stop prompt=19 (cache 4) gen=7 reason=4 ttft=0.00s 5882352.9 tok/s 0.00s
+I req chatcmpl-680c7051d8d633414db2deef chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-680c7051d8d633414db2deef done finish=stop prompt=19 (cache 4) gen=7 reason=4 ttft=0.00s 21660649.8 tok/s 0.00s
+I req chatcmpl-d5f237df0edfa228bff0e469 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-d5f237df0edfa228bff0e469 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 4932182.5 tok/s 0.00s
+  ok   usage_reports_the_reasoning_tokens_inside_completion_tokens
+I req chatcmpl-3b2e232a3096f20becdce7de chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-3b2e232a3096f20becdce7de done finish=stop prompt=19 (cache 4) gen=11 reason=6 ttft=0.00s 8658008.7 tok/s 0.00s
+I req chatcmpl-b56bab0e351ff09692e323eb chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-b56bab0e351ff09692e323eb done finish=stop prompt=19 (cache 4) gen=14 ttft=0.00s 10708402.0 tok/s 0.00s
+I req chatcmpl-70f6fe165cc4023b4ad545e5 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-70f6fe165cc4023b4ad545e5 done finish=stop prompt=19 (cache 4) gen=8 reason=6 ttft=0.00s 6910167.8 tok/s 0.00s
+  ok   stop_strings_wait_for_the_reasoning_closer
+I req chatcmpl-ec061d6d613d50ca7c3a262c chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-ec061d6d613d50ca7c3a262c done finish=stop prompt=19 (cache 4) gen=5 reason=5 ttft=0.00s 4587156.0 tok/s 0.00s
+I req chatcmpl-56b84ac4ab4b0be5b9cfb8ea chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-56b84ac4ab4b0be5b9cfb8ea done finish=stop prompt=19 (cache 4) gen=5 reason=5 ttft=0.00s 4848484.8 tok/s 0.00s
+I req chatcmpl-e6a86a4ff9cf338f3eebb9ba chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-e6a86a4ff9cf338f3eebb9ba done finish=stop prompt=19 (cache 4) gen=5 reason=5 ttft=0.00s 4301075.3 tok/s 0.00s
+I req chatcmpl-1907e90d2d96d7f691dd16b6 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-1907e90d2d96d7f691dd16b6 done finish=stop prompt=19 (cache 4) gen=5 reason=5 ttft=0.00s 1170960.2 tok/s 0.00s
+I req refused -> 400 invalid_request_error: thinking_budget: disagrees with thinking_token_budget, which is the same field
+I req refused -> 400 invalid_request_error: thinking_budget: expected an integer
+I req chatcmpl-dd8a582e2192f7aa69b03fb8 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-dd8a582e2192f7aa69b03fb8 done finish=stop prompt=19 (cache 4) gen=5 reason=5 ttft=0.00s 1547388.8 tok/s 0.00s
+I req refused -> 400 invalid_request_error: thinking_token_budget: this model's reasoning block ends in `</t>`, which is 4 tokens, and a budget is held by forcing that end as one token
+I req refused -> 400 invalid_request_error: thinking_token_budget: this model's chat template has no reasoning block to hold a budget on
+  ok   a_thinking_budget_reaches_the_engine_or_is_refused_by_name
+  ok   the_deployment_s_thinking_budget_is_a_default_a_request_can_override
+I req chatcmpl-41512d620f032e73727c2c40 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-41512d620f032e73727c2c40 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 4149377.6 tok/s 0.00s
+I req cmpl-0ec15762bcdef25ae1e6cfa5 completion model=test-model prompts=1 prompt=2 tok n=1 max_tokens=8
+I req cmpl-0ec15762bcdef25ae1e6cfa5 done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 4773269.7 tok/s 0.00s
+I req chatcmpl-259438d8a79d9960a4422cbc chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-259438d8a79d9960a4422cbc done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 17391304.3 tok/s 0.00s
+I req chatcmpl-dbc0b67bbcaff7b2c8c11f8e chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-dbc0b67bbcaff7b2c8c11f8e done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 18518518.5 tok/s 0.00s
+I req cmpl-6129d4b683ab7567cf6bbe9f completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-6129d4b683ab7567cf6bbe9f done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 4689331.8 tok/s 0.00s
+I req cmpl-d0995a7a0103fabe0770f56f completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-d0995a7a0103fabe0770f56f done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 4504504.5 tok/s 0.00s
+  ok   a_response_carries_its_requests_timings_and_draft_counts
+  ok   timings_rates_divide_the_tokens_by_the_time_that_produced_them
+  ok   a_sink_keeps_its_first_admission_and_sums_its_drafts
+I req chatcmpl-ba3b3d344639f3852608bdb6 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-ba3b3d344639f3852608bdb6 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 602409.6 tok/s 0.03s
+  ok   a_dropped_stream_cancels_at_the_scheduler
+I req chatcmpl-fced00ece859e41b21b39671 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+  ok   a_dropped_non_streaming_request_cancels_too
+I req chatcmpl-7114f3b9ff468aa1ff321553 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-ae4673176ea0449518cca698 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-cef297bcf6b6e077465c0f5c chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-1695a28b40df22dd3c9458ba chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-6946ba098921cb2a47ce831e chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-411f1d318c162bb3ddfd8dad chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-78f9937eebb5aff7ae4e8c07 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-f5c1fdaeb7984ac274280fdb chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-e7942f5f80a4d77666d1f9ec chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-87e9b0cd56baa663a5634b20 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-22b54b0c1f2b1865fdb4cc1a chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-9bdda587c7fdb9600681d2a8 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-84b25765bd699bd156d7b749 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-493f6acdba5129514cfb8ab6 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-f24e461a68cea1133c97fe00 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-1c6d080f949fe69c01e2d7a3 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-a68b0078ff563cdbf15fa49e chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-f2701fd510da0c5a1955d974 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-7017d35f234eb6bf57e3f94f chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-62e13f8632a1a9f9d079b378 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-e1fc35f8973075c9fdc084af chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-ee52ff635a866a5e8a5e73a2 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-2ede5c6f21965c8b11b88d61 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-c416eb69f9bf9f049a281de0 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-4928fa19efc281921301abcf chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-9139feae3809df1ce6c5c6df chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-830702dd93488bd166dd55b8 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-8e4027f242222552c8aac39f chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-5cb50e4eceade75b789a4647 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-472d1993d2a5ceb4fc92ff98 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-b764f8d2f79100febb544e52 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-a10862f7305e615e2691feda chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 1s. The server refuses rather than queueing without bound
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 1s. The server refuses rather than queueing without bound
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 1s. The server refuses rather than queueing without bound
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 1s. The server refuses rather than queueing without bound
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 1s. The server refuses rather than queueing without bound
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 1s. The server refuses rather than queueing without bound
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 1s. The server refuses rather than queueing without bound
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 1s. The server refuses rather than queueing without bound
+I req chatcmpl-7114f3b9ff468aa1ff321553 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 2036659.9 tok/s 0.00s
+I req chatcmpl-ae4673176ea0449518cca698 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 7142857.1 tok/s 0.00s
+I req chatcmpl-cef297bcf6b6e077465c0f5c done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 10989011.0 tok/s 0.00s
+I req chatcmpl-1695a28b40df22dd3c9458ba done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 4640371.2 tok/s 0.00s
+I req chatcmpl-6946ba098921cb2a47ce831e done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 6644518.3 tok/s 0.00s
+I req chatcmpl-411f1d318c162bb3ddfd8dad done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 6622516.6 tok/s 0.00s
+I req chatcmpl-78f9937eebb5aff7ae4e8c07 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 7067137.8 tok/s 0.00s
+I req chatcmpl-f5c1fdaeb7984ac274280fdb done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 7575757.6 tok/s 0.00s
+I req chatcmpl-e7942f5f80a4d77666d1f9ec done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 9389671.4 tok/s 0.00s
+I req chatcmpl-87e9b0cd56baa663a5634b20 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 12903225.8 tok/s 0.00s
+I req chatcmpl-22b54b0c1f2b1865fdb4cc1a done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 22222222.2 tok/s 0.00s
+I req chatcmpl-9bdda587c7fdb9600681d2a8 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 17857142.9 tok/s 0.00s
+I req chatcmpl-84b25765bd699bd156d7b749 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 5194805.2 tok/s 0.00s
+I req chatcmpl-493f6acdba5129514cfb8ab6 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 6535947.7 tok/s 0.00s
+I req chatcmpl-f24e461a68cea1133c97fe00 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 9302325.6 tok/s 0.00s
+I req chatcmpl-1c6d080f949fe69c01e2d7a3 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 21978022.0 tok/s 0.00s
+I req chatcmpl-a68b0078ff563cdbf15fa49e done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 15267175.6 tok/s 0.00s
+I req chatcmpl-f2701fd510da0c5a1955d974 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 10050251.3 tok/s 0.00s
+I req chatcmpl-7017d35f234eb6bf57e3f94f done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 7299270.1 tok/s 0.00s
+I req chatcmpl-62e13f8632a1a9f9d079b378 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 12422360.2 tok/s 0.00s
+I req chatcmpl-e1fc35f8973075c9fdc084af done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 22727272.7 tok/s 0.00s
+I req chatcmpl-ee52ff635a866a5e8a5e73a2 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 5089058.5 tok/s 0.00s
+I req chatcmpl-2ede5c6f21965c8b11b88d61 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 24390243.9 tok/s 0.00s
+I req chatcmpl-c416eb69f9bf9f049a281de0 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 7142857.1 tok/s 0.00s
+I req chatcmpl-4928fa19efc281921301abcf done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 7874015.7 tok/s 0.00s
+I req chatcmpl-9139feae3809df1ce6c5c6df done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 15384615.4 tok/s 0.00s
+I req chatcmpl-830702dd93488bd166dd55b8 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 27027027.0 tok/s 0.00s
+I req chatcmpl-8e4027f242222552c8aac39f done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 19230769.2 tok/s 0.00s
+I req chatcmpl-5cb50e4eceade75b789a4647 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 18518518.5 tok/s 0.00s
+I req chatcmpl-472d1993d2a5ceb4fc92ff98 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 23255814.0 tok/s 0.00s
+I req chatcmpl-b764f8d2f79100febb544e52 done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 9661835.7 tok/s 0.00s
+I req chatcmpl-a10862f7305e615e2691feda done finish=abort prompt=19 (cache 4) gen=3 ttft=0.00s 5970149.3 tok/s 0.00s
+  ok   a_full_admission_queue_is_429_with_retry_after
+I req chatcmpl-dfaf17f8f5fff0c9b06c39b3 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-dfaf17f8f5fff0c9b06c39b3 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 2093145.0 tok/s 0.00s
+  ok   metrics_is_valid_prometheus_text_with_vllm_names
+  ok   concurrent_scrapes_count_each_total_once
+  ok   each_draft_position_counts_its_acceptances
+  ok   the_adaptive_draft_window_is_exposed_only_while_it_is_on
+I req refused -> 404 not_found_error: no such model: other
+  ok   models_and_health_answer
+  ok   the_model_entry_carries_the_context_length_the_server_was_started_with
+  ok   the_model_entry_and_server_info_report_the_same_capabilities
+W req refused -> 501 not_implemented_error: /v1/embeddings requires an embedding model; this one generates text
+  ok   embeddings_without_an_embedder_is_501_not_an_empty_200
+  ok   partial_json_knows_complete_from_truncated
+  ok   a_stable_prefix_never_cuts_a_code_point_or_an_escape
+  ok   a_quoted_string_is_what_nlohmann_writes
+  ok   the_live_view_prints_ordinary_lines_when_it_is_not_a_terminal
+  ok   the_sink_is_a_single_producer_ring_that_fails_loudly_on_overflow
+  ok   version_load_and_ping_answer_the_shapes_clients_read
+  ok   server_info_lists_the_router_rather_than_a_copy_of_it
+  ok   props_answers_what_a_llama_server_client_reads
+  ok   props_reports_the_context_one_request_may_use
+W server: engine_info is not a JSON object; /server_info omits it
+  ok   server_info_drops_an_engine_blob_that_is_not_an_object
+I req refused -> 400 invalid_request_error: prompt: send one of `prompt`, `messages` or `content`
+I req refused -> 400 invalid_request_error: prompt: must be a string, or send `messages`
+I req refused -> 400 invalid_request_error: body: the request body must be a JSON object
+  ok   tokenize_takes_a_prompt_or_messages_and_never_both
+I req cmpl-cf2ab7aa3b40331f66812f9f completion model=test-model prompts=1 prompt=16 tok n=1 max_tokens=4
+I req cmpl-cf2ab7aa3b40331f66812f9f done finish=stop prompt=16 (cache 4) gen=4 ttft=0.00s 853485.1 tok/s 0.00s
+I req cmpl-7480dd3afd255db85bd8802d completion model=test-model prompts=2 prompt=2 tok n=1 max_tokens=4
+I req cmpl-7480dd3afd255db85bd8802d done finish=stop prompt=2 (cache 8) gen=8 ttft=0.00s 849102.4 tok/s 0.00s
+  ok   a_raw_prompt_parses_control_tokens_on_every_endpoint_that_takes_one
+  ok   embeddings_take_the_models_named_prompts_and_its_fields
+I req refused -> 400 invalid_request_error: tokens: must be an array of integers
+I req refused -> 400 invalid_request_error: tokens: must be an array of integers
+I req refused -> 400 invalid_request_error: tokens: must be an array of integers
+  ok   detokenize_answers_under_the_key_vllm_uses
+I req refused -> 400 invalid_request_error: tokens: a token id must be in [0, 2147483647], got 1099511627776
+I req refused -> 400 invalid_request_error: tokens: a token id must be in [0, 2147483647], got 2147483648
+I req refused -> 400 invalid_request_error: tokens: a token id must be in [0, 2147483647], got -1
+I req refused -> 400 invalid_request_error: tokens: a token id must be in [0, 2147483647], got 18446744073709551615
+  ok   detokenize_refuses_an_id_that_is_not_an_int32
+  ok   tokenizer_info_reports_the_vocabulary_and_what_the_template_can_do
+W req refused -> 501 not_implemented_error: this engine has no prefix cache (started with --no-prefix-cache, or the model declares no cacheable KV group)
+  ok   reset_prefix_cache_is_501_when_there_is_no_cache_to_reset
+E server: cannot bind 127.0.0.1:0
+  FAIL a_probe_and_a_429_are_answered_while_every_admitted_request_holds_a_worker
+    /opt/radiance/tests/server_test.cpp:3140: REQUIRE(s.srv->port() > 0)
+E server: cannot bind 127.0.0.1:0
+  FAIL the_transport_settings_reach_the_listener
+    /opt/radiance/tests/server_test.cpp:3180: REQUIRE(s.srv->port() > 0)
+I req cmpl-6a44a2c4447304c4d960753e completion stream model=radiance prompts=1 prompt=2 tok n=1 max_tokens=32
+I req refused -> 429 rate_limit_error: the admission queue is full; retry after 7s. The server refuses rather than queueing without bound
+I req cmpl-6a44a2c4447304c4d960753e done finish=abort prompt=2 (cache 0) gen=0 ttft=- 0.00s
+  ok   a_429_carries_the_deployments_retry_after
+I req chatcmpl-df1dabcb02ce6e82409e3ffd chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=5
+I req chatcmpl-df1dabcb02ce6e82409e3ffd done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 961307.4 tok/s 0.00s
+I req refused -> 400 invalid_request_error: repeat_penalty: disagrees with repetition_penalty, which is the same field
+I req refused -> 400 invalid_request_error: n_predict: disagrees with max_tokens, which is the same field
+I req chatcmpl-789e1a96adb5d28fd3e98020 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-789e1a96adb5d28fd3e98020 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 598175.6 tok/s 0.00s
+I req chatcmpl-50248e6fe813d91c79496cad chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=0
+I req chatcmpl-50248e6fe813d91c79496cad done finish=stop prompt=19 (cache 0) gen=0 ttft=- 0.00s
+I req refused -> 400 invalid_request_error: max_tokens: must be >= 1, or -1 for no limit
+  ok   llama_server_spellings_reach_the_engine
+I req chatcmpl-58b0a71fd9fe5e15ace76128 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-58b0a71fd9fe5e15ace76128 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 2919708.0 tok/s 0.00s
+I req chatcmpl-d337bac9469477f5aeac972a chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-d337bac9469477f5aeac972a done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 2148227.7 tok/s 0.00s
+I req chatcmpl-1927991aef9265d100d5882f chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-1927991aef9265d100d5882f done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 4296455.4 tok/s 0.00s
+I req chatcmpl-15b54fbc98b03a8384e09fde chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-15b54fbc98b03a8384e09fde done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 1551590.4 tok/s 0.00s
+I req refused -> 400 invalid_request_error: samplers: "temperature" after "top_p" is an order this server's sampler chain cannot run (penalties, dry, top_k, top_p, min_p, typ_p, xtc, with temperature first or last)
+I req refused -> 400 invalid_request_error: samplers: "infill" names no sampler this server runs (infill and adaptive_p are not served)
+  ok   the_sampler_order_is_honoured_or_refused
+I req chatcmpl-09f0875413bf9fba532f607a chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-09f0875413bf9fba532f607a done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 1880583.0 tok/s 0.00s
+  ok   the_session_id_labels_the_request
+I req chatcmpl-9a7e7062ef63aef3bedc4352 chat model=test-model msgs=2 tools=0 prompt=22 tok n=1 max_tokens=32
+I req chatcmpl-9a7e7062ef63aef3bedc4352 done finish=stop prompt=22 (cache 4) gen=5 ttft=0.00s 696864.1 tok/s 0.00s
+I req chatcmpl-49b7101e177fb096c6079fd3 chat model=test-model msgs=2 tools=0 prompt=22 tok n=1 max_tokens=32
+I req chatcmpl-49b7101e177fb096c6079fd3 done finish=stop prompt=22 (cache 4) gen=5 ttft=0.00s 976801.0 tok/s 0.00s
+I req chatcmpl-40c09f3fcbbdd511f090274d chat model=test-model msgs=2 tools=0 prompt=33 tok n=1 max_tokens=32
+I req chatcmpl-40c09f3fcbbdd511f090274d done finish=stop prompt=33 (cache 4) gen=5 ttft=0.00s 4241781.5 tok/s 0.00s
+I req refused -> 400 invalid_request_error: continue_final_message: cannot be combined with add_generation_prompt true
+I req refused -> 400 invalid_request_error: continue_final_message: the last message is not an assistant message to continue
+  ok   a_trailing_assistant_message_is_continued
+I req chatcmpl-00b75999515b8eb12622c3c2 chat model=test-model msgs=1 tools=1 prompt=28 tok n=1 max_tokens=32
+I req chatcmpl-00b75999515b8eb12622c3c2 done finish=stop prompt=28 (cache 4) gen=5 ttft=0.00s 4566210.0 tok/s 0.00s
+I req refused -> 400 invalid_request_error: functions: send `tools` or the deprecated `functions`, not both
+I req chatcmpl-d71264c7883679a2699178b0 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-d71264c7883679a2699178b0 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 4390779.4 tok/s 0.00s
+I req refused -> 400 invalid_request_error: reasoning_format: "deepseek-legacy" keeps the reasoning in `content` and `reasoning_content` both, which is not served; send "none" or "deepseek"
+I req refused -> 400 invalid_request_error: response_format: this model's chat template produced no grammar for it, so the constraint could not be enforced
+  ok   older_and_llama_server_chat_spellings_reach_the_template
+I req chatcmpl-2713601ce8ca0e3290bb139a chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-2713601ce8ca0e3290bb139a done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 4264392.3 tok/s 0.00s
+I req cmpl-a2ffce33e3acd1a87880d88d completion model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-a2ffce33e3acd1a87880d88d done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 4634994.2 tok/s 0.00s
+  ok   llama_server_routes_answer
+I req refused -> 400 invalid_request_error: This model's maximum context length is 8 tokens: the request (30 tokens) exceeds the available context size (8 tokens) and leaves nothing to generate into; shorten the prompt by at least 23 tokens
+  ok   an_overflow_reads_as_one_to_the_clients_that_compact
+  ok   an_anthropic_request_becomes_the_chat_request_it_means
+I req msg_717be4528a13101e54ac8f05 chat model=x msgs=1 tools=0 prompt=19 tok n=1 max_tokens=16
+I req msg_717be4528a13101e54ac8f05 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 475963.8 tok/s 0.00s
+I req refused -> 400 invalid_request_error: messages: is required, as an array
+I req msg_30c52c63797e3d2f490cd858 chat stream model=x msgs=1 tools=0 prompt=19 tok n=1 max_tokens=16
+I req msg_30c52c63797e3d2f490cd858 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 1182033.1 tok/s 0.00s
+  ok   the_messages_api_answers_in_anthropics_shapes
+  ok   a_responses_request_becomes_the_chat_request_it_means
+I req resp_94542c234c76d0e90370c51d chat model=m msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req resp_94542c234c76d0e90370c51d done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 4504504.5 tok/s 0.00s
+I req resp_26a5d03732b5e5e6420d59bc chat stream model=m msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req resp_26a5d03732b5e5e6420d59bc done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 15625000.0 tok/s 0.00s
+  ok   the_responses_api_answers_with_a_response_object_and_its_events
+I req cmpl-4019e8f5a833d990da9d4d9c completion model=test-model prompts=1 prompt=2 tok n=1 max_tokens=10
+I req cmpl-4019e8f5a833d990da9d4d9c done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 4571428.6 tok/s 0.00s
+I req cmpl-57ac1592935713ddd0a4be20 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-57ac1592935713ddd0a4be20 done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 1529052.0 tok/s 0.00s
+I req refused -> 400 invalid_request_error: return_tokens: token ids are not returned beside the text; it is accepted only at false, where it does nothing
+  ok   the_native_completion_answers_in_llama_servers_shape
+  ok   the_sink_carries_a_tokens_alternatives
+I req chatcmpl-250c821a0fac1bef22fdc456 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-250c821a0fac1bef22fdc456 done finish=stop prompt=19 (cache 4) gen=3 ttft=0.00s 2301496.0 tok/s 0.00s
+I req chatcmpl-0814264d00d1c70781e90725 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-0814264d00d1c70781e90725 done finish=stop prompt=19 (cache 4) gen=3 ttft=0.00s 2254791.4 tok/s 0.00s
+I req chatcmpl-7385db21ba58a277be21b1b1 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-7385db21ba58a277be21b1b1 done finish=stop prompt=19 (cache 4) gen=3 ttft=0.00s 10928961.7 tok/s 0.00s
+  ok   chat_logprobs_come_back_per_token_with_their_alternatives
+I req refused -> 400 invalid_request_error: top_logprobs: must be in [0, 20]
+I req refused -> 400 invalid_request_error: top_logprobs: requires logprobs to be true
+I req refused -> 400 invalid_request_error: echo: logprobs for the prompt are not returned; send echo without logprobs, or logprobs without echo
+I req refused -> 400 invalid_request_error: post_sampling_probs: logprobs are the raw distribution's; the distribution after the sampler's stages is not returned; it is accepted only at false, where it does nothing
+  ok   logprobs_are_refused_out_of_range_and_with_echo
+I req cmpl-733a7a393c2e8ac2cfb65ed6 completion model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-733a7a393c2e8ac2cfb65ed6 done finish=stop prompt=2 (cache 4) gen=3 ttft=0.00s 2525252.5 tok/s 0.00s
+  ok   completion_logprobs_have_the_legacy_shape
+I req cmpl-dbc2dc408b6505ae3978c8f5 completion model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-dbc2dc408b6505ae3978c8f5 done finish=stop prompt=2 (cache 4) gen=5 ttft=0.00s 3960396.0 tok/s 0.00s
+  ok   logprobs_end_where_the_stop_string_cut_the_reply
+I req cmpl-cc96941a9281efe0d5813024 completion model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-cc96941a9281efe0d5813024 done finish=stop prompt=2 (cache 4) gen=2 ttft=0.00s 1282051.3 tok/s 0.00s
+I req cmpl-4131dc28a4e3c5267b72030c completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-4131dc28a4e3c5267b72030c done finish=stop prompt=2 (cache 4) gen=2 ttft=0.00s 1455604.1 tok/s 0.00s
+  ok   native_n_probs_return_completion_probabilities
+W req refused -> 501 not_implemented_error: this model has no fill-in-the-middle tokens, so /infill cannot be served
+  ok   infill_without_fim_tokens_is_refused_by_name
+I req cmpl-ebf4dab1d813843f7d8fe779 completion model=test-model prompts=1 prompt=25 tok n=1 max_tokens=32
+I req cmpl-ebf4dab1d813843f7d8fe779 done finish=stop prompt=25 (cache 4) gen=5 ttft=0.00s 4439511.7 tok/s 0.00s
+I req refused -> 400 invalid_request_error: n_predict: expected an integer
+I req refused -> 400 invalid_request_error: max_tokens: expected an integer
+I req refused -> 400 invalid_request_error: input_extra[]: filename and text must be strings
+I req refused -> 400 invalid_request_error: input_extra[]: filename and text must be strings
+I req refused -> 400 invalid_request_error: the request body nests more than 1024 levels deep
+  ok   infill_serves_a_fill_and_refuses_a_malformed_body
+I req refused -> 400 invalid_request_error: messages[].role: expected a string
+I req refused -> 400 invalid_request_error: messages[].content[].text: expected a string
+I req refused -> 400 invalid_request_error: messages[].content[].source: expected an object
+I req refused -> 400 invalid_request_error: system[].text: expected a string
+I req refused -> 400 invalid_request_error: disable_parallel_tool_use: expected a boolean
+I req refused -> 400 invalid_request_error: messages[]: expected an object
+I req refused -> 400 invalid_request_error: messages[].content[].text: expected a string
+I req refused -> 400 invalid_request_error: input[].type: expected a string
+I req refused -> 400 invalid_request_error: input[].content[].text: expected a string
+I req refused -> 400 invalid_request_error: input[].arguments: expected a string
+I req refused -> 400 invalid_request_error: tool_choice.name: expected a string
+  ok   a_field_of_the_wrong_type_is_a_400_on_every_api
+I req msg_d27ce6a4eae7b77a5810f3d0 chat stream model=x msgs=1 tools=0 prompt=19 tok n=1 max_tokens=16
+I req msg_d27ce6a4eae7b77a5810f3d0 done finish=error prompt=19 (cache 4) gen=2 ttft=0.00s 8130081.3 tok/s 0.00s
+I req resp_2ca99ffaebaf9dacfbb44a88 chat stream model=m msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req resp_2ca99ffaebaf9dacfbb44a88 done finish=error prompt=19 (cache 4) gen=2 ttft=0.00s 12820512.8 tok/s 0.00s
+I req chatcmpl-14d358d4f4aa46f28de35ab8 chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-14d358d4f4aa46f28de35ab8 done finish=error prompt=19 (cache 4) gen=2 ttft=0.00s 28571428.6 tok/s 0.00s
+  ok   a_failed_stream_ends_in_its_apis_own_failure
+I req chatcmpl-8137f4347bab291f0ae0d3c1 chat model=test-model msgs=1 tools=1 prompt=34 tok n=1 max_tokens=32
+I req chatcmpl-8137f4347bab291f0ae0d3c1 done finish=tool_calls prompt=34 (cache 4) gen=18 ttft=0.00s 11228533.7 tok/s 0.00s
+I req chatcmpl-3cf85e6e82d00dd2f13196de chat stream model=test-model msgs=1 tools=1 prompt=27 tok n=1 max_tokens=32
+I req chatcmpl-3cf85e6e82d00dd2f13196de done finish=tool_calls prompt=27 (cache 4) gen=18 ttft=0.00s 24745269.3 tok/s 0.00s
+I req chatcmpl-6c979fe138b59ea5ad9aa473 chat model=test-model msgs=3 tools=1 prompt=54 tok n=1 max_tokens=32
+I req chatcmpl-6c979fe138b59ea5ad9aa473 done finish=stop prompt=54 (cache 4) gen=5 ttft=0.00s 4700352.5 tok/s 0.00s
+  ok   the_functions_api_answers_and_continues_in_its_own_shape
+I req refused -> 400 invalid_request_error: n: a response is one reply; send one request a reply
+I req refused -> 400 invalid_request_error: logprobs: logprobs are not served on /v1/responses; /v1/chat/completions serves them
+I req refused -> 400 invalid_request_error: top_logprobs: logprobs are not served on /v1/responses; /v1/chat/completions serves them
+I req refused -> 400 invalid_request_error: n_probs: logprobs are not served on /v1/responses; /v1/chat/completions serves them
+I req refused -> 400 invalid_request_error: include: logprobs are not served on /v1/responses; /v1/chat/completions serves them
+I req resp_3c4ed5cc813a1158870acebc chat stream model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req resp_3c4ed5cc813a1158870acebc done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 21276595.7 tok/s 0.00s
+  ok   the_responses_api_refuses_what_a_response_cannot_carry
+I req cmpl-749c2ef9f1087ca939d939be completion model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-749c2ef9f1087ca939d939be done finish=stop prompt=2 (cache 4) gen=4 ttft=0.00s 1344086.0 tok/s 0.00s
+I req cmpl-53338372548ebad0031f5220 completion stream model=test-model prompts=1 prompt=2 tok n=1 max_tokens=32
+I req cmpl-53338372548ebad0031f5220 done finish=stop prompt=2 (cache 4) gen=4 ttft=0.00s 858614.8 tok/s 0.00s
+  ok   text_offset_is_the_same_streamed_and_not_past_a_split_character
+  ok   tokenize_pieces_carry_bytes_unsigned
+I req chatcmpl-c0734dfcc743c49b8cbdf8a7 chat model=test-model msgs=1 tools=0 prompt=19 tok n=1 max_tokens=32
+I req chatcmpl-c0734dfcc743c49b8cbdf8a7 done finish=stop prompt=19 (cache 4) gen=5 ttft=0.00s 4581901.5 tok/s 0.00s
+  ok   a_long_session_label_is_cut_on_a_character
+I req msg_d3551d0e6eebdd231526ba06 chat model=claude-x msgs=1 tools=0 prompt=19 tok n=1 max_tokens=4
+I req msg_d3551d0e6eebdd231526ba06 done finish=stop prompt=19 (cache 4) gen=4 ttft=0.00s 3024193.5 tok/s 0.00s
+  ok   the_messages_api_names_the_requested_model
+2 failure(s)
+
+      Start 29: share_test
+29/44 Test #29: share_test .......................   Passed    0.04 sec
+      Start 30: text_test
+30/44 Test #30: text_test ........................   Passed    0.05 sec
+      Start 31: tokenizer_perf_test
+31/44 Test #31: tokenizer_perf_test ..............   Passed    2.30 sec
+      Start 32: tokenizer_regex_test
+32/44 Test #32: tokenizer_regex_test .............   Passed    0.09 sec
+      Start 33: tokenizer_test
+33/44 Test #33: tokenizer_test ...................   Passed    6.87 sec
+      Start 34: trigger_test
+34/44 Test #34: trigger_test .....................   Passed    0.71 sec
+      Start 35: util_test
+35/44 Test #35: util_test ........................   Passed    0.16 sec
+      Start 36: wire_test
+36/44 Test #36: wire_test ........................   Passed    0.05 sec
+      Start 37: yarn_test
+37/44 Test #37: yarn_test ........................   Passed    0.05 sec
+      Start 38: r4d_selftest
+38/44 Test #38: r4d_selftest .....................   Passed    5.22 sec
+      Start 39: device_test_nosvm
+39/44 Test #39: device_test_nosvm ................   Passed    0.21 sec
+      Start 40: avx_check
+40/44 Test #40: avx_check ........................   Passed    0.88 sec
+      Start 41: ops_doc
+41/44 Test #41: ops_doc ..........................   Passed    0.04 sec
+      Start 42: oot_plugins

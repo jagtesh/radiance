@@ -1,0 +1,23 @@
+I req cmpl-e8f8be2a22566b0bc7caaa9d completion stream from 127.0.0.1:34424 model=radiance-experiment prompts=1 prompt=2037 tok n=1 max_tokens=16
+E kernel gemm_mxfp4a8_gated (libr4d, no tunables, device domain) refused op 'gemm_mxfp4a8_gated' at M=1 [band M<=8] geometry {N=34816 K=5120 group=32 dtype=mxfp4a8 act=silu M=8}: shape this kernel does not serve
+E a kernel returning negative at issue is a bug in SELECTION, not a runtime condition. The step is aborted and the requests in it fail. There is no fallback here, silent or otherwise -- a silent fallback is how you ship a slow path nobody knows about (spec §17).
+E rank 0 step 1: kernel gemm_mxfp4a8_gated (libr4d, no tunables, device domain) refused op 'gemm_mxfp4a8_gated' at M=1 [band M<=8] geometry {N=34816 K=5120 group=32 dtype=mxfp4a8 act=silu M=8}: shape this kernel does not serve
+E step 1, issued ahead, failed: shape this kernel does not serve -- the engine cannot continue
+I req cmpl-e8f8be2a22566b0bc7caaa9d done from 127.0.0.1:34424 finish=error prompt=2037 (cache 0) gen=0 ttft=- 0.03s
+I prefix cache: reset, 0 entries dropped
+I req cmpl-5b92fc5eca876e3efac5d380 completion stream from 127.0.0.1:34458 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=256
+W request 2 refused: the engine stopped on an error and is not serving
+W server: scheduler refused request 2: called in the wrong phase
+I req cmpl-5b92fc5eca876e3efac5d380 done from 127.0.0.1:34458 finish=error prompt=2046 (cache 0) gen=0 ttft=- 0.00s
+I req cmpl-a0474032b00acdea1e4d2608 completion stream from 127.0.0.1:34476 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=256
+W request 3 refused: the engine stopped on an error and is not serving
+W server: scheduler refused request 3: called in the wrong phase
+I req cmpl-a0474032b00acdea1e4d2608 done from 127.0.0.1:34476 finish=error prompt=2046 (cache 0) gen=0 ttft=- 0.00s
+I req cmpl-da68fea6d5bff6f5b742e670 completion stream from 127.0.0.1:34488 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=256
+W request 4 refused: the engine stopped on an error and is not serving
+W server: scheduler refused request 4: called in the wrong phase
+I req cmpl-da68fea6d5bff6f5b742e670 done from 127.0.0.1:34488 finish=error prompt=2046 (cache 0) gen=0 ttft=- 0.00s
+I req cmpl-1d287993ff30d221041b534b completion stream from 127.0.0.1:34504 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=256
+W request 5 refused: the engine stopped on an error and is not serving
+W server: scheduler refused request 5: called in the wrong phase
+I req cmpl-1d287993ff30d221041b534b done from 127.0.0.1:34504 finish=error prompt=2046 (cache 0) gen=0 ttft=- 0.00s

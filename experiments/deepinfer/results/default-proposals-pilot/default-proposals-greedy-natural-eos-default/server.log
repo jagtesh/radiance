@@ -1,0 +1,179 @@
+common_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: generated parser:
+Sequence(Literal(<|im_start|>assistant
+), Space, Repetition(Sequence(Epsilon, Literal(<think>), Repetition(Literal(
+), 0, 1), Tag(reasoning, Until(</think>)), Epsilon, Repetition(Literal(
+), 0, 1), Literal(</think>), Repetition(Literal(
+), 0, 1), Repetition(Literal(
+), 0, 1)), 0, 1), Tag(content, Until()), End)
+
+parser generation prompt: <|im_start|>assistant
+<think>
+
+</think>
+
+
+D chat.cpp:226  chat: rendered 398 bytes, format peg-native, grammar 0 bytes, 0 extra stop(s)
+common_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: generated parser:
+Sequence(Literal(<|im_start|>assistant
+), Space, Repetition(Sequence(Epsilon, Literal(<think>), Repetition(Literal(
+), 0, 1), Tag(reasoning, Until(</think>)), Epsilon, Repetition(Literal(
+), 0, 1), Literal(</think>), Repetition(Literal(
+), 0, 1), Repetition(Literal(
+), 0, 1)), 0, 1), Tag(content, Until()), End)
+
+parser generation prompt: <|im_start|>assistant
+<think>
+
+</think>
+
+
+D chat.cpp:226  chat: rendered 388 bytes, format peg-native, grammar 0 bytes, 0 extra stop(s)
+I req cmpl-435db968881ed49a870e60b5 completion stream from 127.0.0.1:34044 model=radiance-experiment prompts=1 prompt=84 tok n=1 max_tokens=16
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=3 query_step=20 depth=7 acc=7 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=3 query_step=21 depth=7 acc=7 proposal_waits=0
+I req cmpl-435db968881ed49a870e60b5 done from 127.0.0.1:34044 finish=stop prompt=84 (cache 0) gen=16 ttft=0.08s 207.8 tok/s 0.15s
+I prefix cache: reset, 25 entries dropped
+I req cmpl-ff26ec2e50961ecfe144557f completion stream from 127.0.0.1:34064 model=radiance-experiment prompts=1 prompt=86 tok n=1 max_tokens=256
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=23 depth=7 acc=7 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=24 depth=7 acc=7 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=25 depth=7 acc=7 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=26 depth=7 acc=2 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=27 depth=7 acc=5 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=28 depth=7 acc=2 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=29 depth=7 acc=1 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=30 depth=7 acc=4 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=31 depth=7 acc=0 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=4 query_step=32 depth=7 acc=3 proposal_waits=0
+I req cmpl-ff26ec2e50961ecfe144557f done from 127.0.0.1:34064 finish=stop prompt=86 (cache 0) gen=49 ttft=0.07s 133.2 tok/s 0.43s

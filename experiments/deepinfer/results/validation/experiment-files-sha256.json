@@ -1,0 +1,21 @@
+{
+  "experiments/deepinfer/README.md": "406d2c73ec788e5e020e6d148c1a25b15c58572097d5900c9c1397cdced31b1a",
+  "experiments/deepinfer/.gitignore": "553d888952a23e007d8de3f17e3a76af89c1cd62525beb7d8527ecb5b2bdc867",
+  "experiments/deepinfer/calibrated-matrix.json": "32d31ba6e91fd9ddabeb7574666d878eb3d702f40dd7031b5150372d662d5035",
+  "experiments/deepinfer/summarize-dflash-stages.py": "c723a94cba62a441d65180e7d66f1fac08683e2472f8776f163a81baca8e196d",
+  "experiments/deepinfer/bench.py": "4da4a602524cb3755b370f52f3558ee0b9f3e005ca8bae2ea6ac06335667c0eb",
+  "experiments/deepinfer/profile-matrix.json": "cf760cf490275c8bdb51fe3d529dd46bca3d2cf5091ce41d8f434d35f99140b0",
+  "experiments/deepinfer/kernel_components.cpp": "c797a8766edbcc71949a084f2cb721dd647d1ff82f5599906e6aa5bfaf1da240",
+  "experiments/deepinfer/shared_suite.py": "bd4b011a8ec5ddd9d4f2e0016e8a4ad95ebfb5f8431bde866612c58149a3422a",
+  "experiments/deepinfer/kernel-experiments.md": "aad6d79b4eee03f05015c59217aeff3be6f8f5abbd8432c0c223477538765925",
+  "experiments/deepinfer/bench-llm-reference.py": "0f540b1bfac7bd57e8d54ee51a37af3f553bbc0873a7318324d839e9c74dfa3b",
+  "experiments/deepinfer/draft-experiments.md": "7a5752a63b297bcea68cd1e6fc005982b0a81882969ad5f25eeb85e6be8a8916",
+  "experiments/deepinfer/bench-comfy.py": "320da3b4d1f2f8987aed8019b4a31e01740a3153b4ec2310e2c83a228914d1ae",
+  "experiments/deepinfer/experiment-matrix.json": "411fe05e48d5d289a257a2bc95821a02215f576368bc2f99554e666c0fd103e6",
+  "experiments/deepinfer/scheduler-experiments.md": "098ba5ee3772afe9a9766edcd405aaa3110baca32967a51d71116b6444ee36b0",
+  "experiments/deepinfer/config-matrix.json": "6cf34bb2026c8f6757dc286c94e00fb8ea8642d7575c8c73b92ca8ffcfef09f0",
+  "experiments/deepinfer/report.py": "a2a89693eb6fca59dd0959ea926d8a4b50e7b6b77f676b8df54d8a9d01d0c93b",
+  "experiments/deepinfer/comfy-experiments.md": "fb1538abdf111db939e85aaac0564bd8fd09b6420d340374ea2ba69a892bee78",
+  "docs/deepinfer-experiment-results.md": "c80fac756344b60c9f774bc72945c8d31ad59279d6c29a20be81a0a054c2d3b6",
+  "docs/deepinfer-radiance-optimization-plan.md": "317d23aca08ccf0f132f69af68f3919a2381ea794c1742aa4e05436eca11b995"
+}

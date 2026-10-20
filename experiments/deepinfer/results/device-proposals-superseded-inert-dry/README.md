@@ -1,0 +1,3 @@
+# Superseded no-op proposal transport run
+
+Do not use this run to judge device proposal handling. The request parser populates default DRY separator strings even when DRY's multiplier is zero. The initial eligibility helper incorrectly required those inert strings to be absent, so no `EXPERIMENT block_device collect` messages appeared and the experimental transport did not run. The coordinator was stopped through its cleanup handler and both services restored. Corrected runs are saved under `../device-proposals` and must show actual collect/proposal_waits=0 diagnostics and exact output parity.

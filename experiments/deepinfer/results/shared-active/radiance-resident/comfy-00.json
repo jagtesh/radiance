@@ -1,0 +1,24 @@
+{
+  "index": 0,
+  "ok": true,
+  "prompt_id": "b8d5095e-5a34-45a7-b4ff-ee4a37e59aa7",
+  "client_started_monotonic_s": 2112178.392190668,
+  "client_finished_monotonic_s": 2112214.165028891,
+  "seed": 42,
+  "end_to_end_s": 35.77283893106505,
+  "queue_s": 0.001619100570678711,
+  "execution_s": 35.604000091552734,
+  "node_classes": [
+    "EmptyLatentImage",
+    "KSampler",
+    "SaveImage",
+    "TextEncodeQwenImage21Remote",
+    "UnetLoaderGGUF",
+    "VAEDecodeTiled",
+    "VAELoader"
+  ],
+  "graph_sha256": "243895335d682effea9c41010a4ce15bb85e3120ecf3fc25eb6b4abc650408b2",
+  "execution_includes": "Model loading, remote encoder work, sampling, VAE decode and saving; no separate denoising timer.",
+  "time_note": "Queue uses host/server epoch clocks; end-to-end includes polling granularity.",
+  "output_images": 1
+}

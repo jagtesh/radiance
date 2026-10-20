@@ -1,0 +1,48 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "prompt_tokens": 256,
+  "temperature": 0.6,
+  "env": {
+    "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+  },
+  "id": "sampler-grammar-baseline-r1",
+  "requests": 2,
+  "output_tokens": 128,
+  "kinds": [
+    "json"
+  ],
+  "comparison_group": "sampler-grammar",
+  "variant": "baseline",
+  "repeat": 1,
+  "request_options": {
+    "top_k": 40,
+    "top_p": 0.9,
+    "min_p": 0.02,
+    "json_schema": {
+      "type": "object",
+      "properties": {
+        "sensor": {
+          "type": "string"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "humidity": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "sensor",
+        "temperature",
+        "humidity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+  "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+}

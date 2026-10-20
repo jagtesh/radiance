@@ -1,0 +1,31 @@
+{
+  "id": "default-proposals-sampled-natural-eos-baseline",
+  "ok": true,
+  "requests": 1,
+  "successful_requests": 1,
+  "wall_s": 0.44398533878847957,
+  "output_tokens": 49,
+  "aggregate_output_tps": 110.36400466219953,
+  "concurrency": 1,
+  "ttft_median_ms": 80.73067711666226,
+  "ttft_p95_ms": 80.73067711666226,
+  "request_median_s": 0.44259826885536313,
+  "request_p95_s": 0.44259826885536313,
+  "decode_tps_median": 130.4212460883306,
+  "prompt_tokens": 86,
+  "cached_tokens": 0,
+  "draft_tokens": 70,
+  "accepted_draft_tokens": 38,
+  "sampled_peak_card_vram_bytes": 22156156928,
+  "stats_delta": {
+    "steps": 11,
+    "steps_prefill": 1,
+    "steps_decode": 10,
+    "step_ns": 440940163,
+    "step_ns_decode": 363273558,
+    "checkpoints_written": 0.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

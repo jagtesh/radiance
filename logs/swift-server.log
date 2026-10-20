@@ -1,0 +1,622 @@
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=fp8_e4m3  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I vocab: 248077 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 86 ms, 26.11 MiB
+I speculation: depth 7, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I sampler: 248320-token vocabulary (248320 this rank), 64 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 4 of 1412 declared ops have no host kernel (qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_quant_fp8, dflash_conv). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1412 ops, 1740 weights, 81 buffers, 5 KV groups
+I speculation: 'dflash2' proposes 7 token(s) in ONE block pass over 8 row(s) (mask id 248070, window 2048); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_fp8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I kv: the pool backs 20% of the worst case (8 sequences all at 262144 tokens), 1.6 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       226.59 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   811.17 MiB   computed from the buffer plan
+  step staging        76.89 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     66.73 MiB   2 a card at 33.36 MiB each, measured: the engine's streams
+  --gpu-headroom-mib  96.00 MiB   left unclaimed on purpose
+  ------------------------------
+  claimable           30.60 GiB
+  static weights      15.70 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             14.89 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache          14.89 GiB   100% of it -- 20% backing of the 8 x 262144 worst case: 1.6 full-length
+                                  sessions. With prefix caching a finished sequence's blocks stay held
+                                  for reuse, so the demand is LIVE SESSIONS and not running requests
+  ==============================
+  vram_weights        15.70 GiB   static + experts
+  vram_kv             14.89 GiB   the cache's share
+  unclaimed           96.63 MiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights    15.70 GiB budget,        0 B used,  15.70 GiB free
+vram_kv         14.89 GiB budget,        0 B used,  14.89 GiB free
+host_pool        2.37 GiB budget,        0 B used,   2.37 GiB free
+
+I placement: 'token_embd.weight' (2.37 GiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+I mover: 0 slab slots (0 shadow), 1 pinned pool slots, 15.70 GiB static vram
+I load: rank 0, mover took 15.70 GiB, weights pool 226.00 KiB free of 15.70 GiB
+I load: 8.00 GiB of 18.04 GiB read, 1.9 GB/s, at container offset 8598323200
+I load: 16.00 GiB of 18.04 GiB read, 1.4 GB/s, at container offset 17188257792
+I load: one pass over the container, 18.04 GiB read in 13.8 s (1.4 GB/s) for 1 rank(s); 4.1 s of that was the disk (4.7 GB/s)
+I load: 1287 weight(s), 15.16 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 4.00 GiB held at most; done 17.3 s after the read began
+I load: 1740 weights, 18.80 GiB placed from 18.04 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 2048 -> prefill chunks of at most 2048
+I checkpoint slots: 8 linear-state snapshot(s) of 153.38 MiB in pinned host memory (1.20 GiB), none of it on the card
+I kv tiers: off (no --prefix-cache-host-mib), so a finished conversation's KV stays in VRAM until the cache evicts it under pressure -- it is never copied to host memory, and what the pool is holding is mostly cache rather than live requests
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+    vLLM stock    size  5 -> 25 groups, 125 slots (8 padding)
+    least-waste   size  8 -> 15 groups, 120 slots (3 padding)
+    radiance      per state kind, own pool ->  4 groups, 117 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full    16 layers  block   16 tok  page 512.00 KiB    25419 blocks = 12.41 GiB  (406704 tokens)
+    kv_gdn_state   linear  48 layers  state 144.00 MiB       16 slots =  2.25 GiB
+    kv_gdn_conv    conv    48 layers  state 9.38 MiB        8 slots = 75.00 MiB
+    kv_draft       window   5 layers  block   16 tok  page 160.00 KiB     1032 blocks = 161.25 MiB  (16512 tokens)
+    pool at 0x7bd4fda00000, 14.89 GiB; groups at +0..+15990521856
+
+I prefix cache: 1 paged group(s) at 16-token blocks; linear checkpoints every 2048 tokens (153.38 MiB a rank x 8 slots, pinned host memory), retention 'geometric-backoff'
+  group 'kv_draft' is windowed (129 blocks) -- NOT cached, a hit's blocks do not describe a cache whose floor moves
+
+I arena: 761.17 MiB device + 1 x 50.00 MiB scratch = 811.17 MiB, charged to the VRAM budget before it was split
+I kv: the cache can grow to 14.89 GiB a card -- 406704 tokens of context, 1.6 sessions at 262144 -- with every block it lends the experts taken back; 2.32 GiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 16.50 GiB, of which 30.60 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I card 0 settled at 186.11 MiB free, against 172.89 MiB (the 96.00 MiB --gpu-headroom-mib and 76.89 MiB kept for the step staging and for what is built on first use)
+I draft floor: 2 paged group(s), 1 prefix-cached -> a hit LEAVES a hole in a drafter's own KV
+I draft refill: a prefix hit ends 2048 tokens before the prompt's end, so the drafter's window is recomputed
+I media staging: 20.00 MiB a rank for a step's encoder rows and 48.27 MiB for an encoder pass of up to 16384 patches
+I step batch: 25.90 MiB pinned staging ring + 8.62 MiB device slab a rank, 5 KV group(s), 0 derived buffer(s); of the slab, 8.51 MiB is block tables carved for the worst step and only the filled rows cross
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+I chat: template loaded (8952 bytes); tools=1 tool_calls=1 system=1 thinking=1
+I chat: reply format template: reasoning "<think>\n".."\n</think>\n\n"; calls "<tool_call>\n""<function="NAME">\n" "<parameter="ARG">\n"""VALUE"</parameter>\n" "</function>\n""</tool_call>"; grammar on "<tool_call>\n"
+I sampling defaults for requests that send none: temperature 1.00, top_k 20, top_p 0.95, min_p 0.00 (from the container)
+W media: the 'vision' encoder is loaded but this build has no media decoder (RAD_WITH_FFMPEG), so every media part will be refused
+I chat: the template takes reasoning_effort low, medium, xhigh, and none or minimal turn thinking off
+I serving on http://127.0.0.1:8000  (/v1/completions; /v1/chat/completions with tools and reasoning)
+I server: listening on http://127.0.0.1:8000 (20 threads, up to 128)
+I req chatcmpl-9ad9c32038fed4bea19e7f98 chat from 127.0.0.1:40608 model=swift-heretic msgs=1 tools=0 prompt=28 tok n=1 max_tokens=40
+I recorded pass: draft pass -1 at 28 token(s) -- 30 records, 6 of the 30 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req chatcmpl-9ad9c32038fed4bea19e7f98 done from 127.0.0.1:40608 finish=stop prompt=28 (cache 0) gen=13 reason=0 ttft=0.05s 155.5 tok/s 0.13s
+I stopping: draining in-flight requests
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=fp8_e4m3  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I vocab: 248077 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 89 ms, 26.11 MiB
+I speculation: depth 7, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I sampler: 248320-token vocabulary (248320 this rank), 64 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 4 of 1412 declared ops have no host kernel (qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_quant_fp8, dflash_conv). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1412 ops, 1740 weights, 81 buffers, 5 KV groups
+I speculation: 'dflash2' proposes 7 token(s) in ONE block pass over 8 row(s) (mask id 248070, window 2048); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_fp8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I kv: the pool backs 20% of the worst case (8 sequences all at 262144 tokens), 1.6 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       226.59 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   811.17 MiB   computed from the buffer plan
+  step staging        76.89 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     66.73 MiB   2 a card at 33.36 MiB each, measured: the engine's streams
+  --gpu-headroom-mib  96.00 MiB   left unclaimed on purpose
+  ------------------------------
+  claimable           30.60 GiB
+  static weights      15.70 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             14.89 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache          14.89 GiB   100% of it -- 20% backing of the 8 x 262144 worst case: 1.6 full-length
+                                  sessions. With prefix caching a finished sequence's blocks stay held
+                                  for reuse, so the demand is LIVE SESSIONS and not running requests
+  ==============================
+  vram_weights        15.70 GiB   static + experts
+  vram_kv             14.89 GiB   the cache's share
+  unclaimed           96.63 MiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights    15.70 GiB budget,        0 B used,  15.70 GiB free
+vram_kv         14.89 GiB budget,        0 B used,  14.89 GiB free
+host_pool        2.37 GiB budget,        0 B used,   2.37 GiB free
+
+I placement: 'token_embd.weight' (2.37 GiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+I mover: 0 slab slots (0 shadow), 1 pinned pool slots, 15.70 GiB static vram
+I load: rank 0, mover took 15.70 GiB, weights pool 226.00 KiB free of 15.70 GiB
+I load: 8.00 GiB of 18.04 GiB read, 3.2 GB/s, at container offset 8598323200
+I load: 16.00 GiB of 18.04 GiB read, 1.5 GB/s, at container offset 17188257792
+I load: one pass over the container, 18.04 GiB read in 12.5 s (1.6 GB/s) for 1 rank(s); 3.7 s of that was the disk (5.3 GB/s)
+I load: 1287 weight(s), 15.16 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 4.00 GiB held at most; done 15.9 s after the read began
+I load: 1740 weights, 18.80 GiB placed from 18.04 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 2048 -> prefill chunks of at most 2048
+I checkpoint slots: 8 linear-state snapshot(s) of 153.38 MiB in pinned host memory (1.20 GiB), none of it on the card
+I kv tiers: off (no --prefix-cache-host-mib), so a finished conversation's KV stays in VRAM until the cache evicts it under pressure -- it is never copied to host memory, and what the pool is holding is mostly cache rather than live requests
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+    vLLM stock    size  5 -> 25 groups, 125 slots (8 padding)
+    least-waste   size  8 -> 15 groups, 120 slots (3 padding)
+    radiance      per state kind, own pool ->  4 groups, 117 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full    16 layers  block   16 tok  page 512.00 KiB    25419 blocks = 12.41 GiB  (406704 tokens)
+    kv_gdn_state   linear  48 layers  state 144.00 MiB       16 slots =  2.25 GiB
+    kv_gdn_conv    conv    48 layers  state 9.38 MiB        8 slots = 75.00 MiB
+    kv_draft       window   5 layers  block   16 tok  page 160.00 KiB     1032 blocks = 161.25 MiB  (16512 tokens)
+    pool at 0x717ad3c00000, 14.89 GiB; groups at +0..+15990521856
+
+I prefix cache: 1 paged group(s) at 16-token blocks; linear checkpoints every 2048 tokens (153.38 MiB a rank x 8 slots, pinned host memory), retention 'geometric-backoff'
+  group 'kv_draft' is windowed (129 blocks) -- NOT cached, a hit's blocks do not describe a cache whose floor moves
+
+I arena: 761.17 MiB device + 1 x 50.00 MiB scratch = 811.17 MiB, charged to the VRAM budget before it was split
+I kv: the cache can grow to 14.89 GiB a card -- 406704 tokens of context, 1.6 sessions at 262144 -- with every block it lends the experts taken back; 2.32 GiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 16.50 GiB, of which 30.60 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I card 0 settled at 186.38 MiB free, against 172.89 MiB (the 96.00 MiB --gpu-headroom-mib and 76.89 MiB kept for the step staging and for what is built on first use)
+I draft floor: 2 paged group(s), 1 prefix-cached -> a hit LEAVES a hole in a drafter's own KV
+I draft refill: a prefix hit ends 2048 tokens before the prompt's end, so the drafter's window is recomputed
+I media staging: 20.00 MiB a rank for a step's encoder rows and 48.27 MiB for an encoder pass of up to 16384 patches
+I step batch: 25.90 MiB pinned staging ring + 8.62 MiB device slab a rank, 5 KV group(s), 0 derived buffer(s); of the slab, 8.51 MiB is block tables carved for the worst step and only the filled rows cross
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+I chat: template loaded (8952 bytes); tools=1 tool_calls=1 system=1 thinking=1
+I chat: reply format template: reasoning "<think>\n".."\n</think>\n\n"; calls "<tool_call>\n""<function="NAME">\n" "<parameter="ARG">\n"""VALUE"</parameter>\n" "</function>\n""</tool_call>"; grammar on "<tool_call>\n"
+I sampling defaults for requests that send none: temperature 1.00, top_k 20, top_p 0.95, min_p 0.00 (from the container)
+W media: the 'vision' encoder is loaded but this build has no media decoder (RAD_WITH_FFMPEG), so every media part will be refused
+I chat: the template takes reasoning_effort low, medium, xhigh, and none or minimal turn thinking off
+I serving on http://0.0.0.0:8000  (/v1/completions; /v1/chat/completions with tools and reasoning)
+I server: listening on http://0.0.0.0:8000 (20 threads, up to 128)
+I req chatcmpl-d25988448098cc73238ac4ac chat from 127.0.0.1:50350 model=swift-heretic msgs=1 tools=0 prompt=20 tok n=1 max_tokens=20
+I recorded pass: draft pass -1 at 20 token(s) -- 30 records, 6 of the 30 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req chatcmpl-d25988448098cc73238ac4ac done from 127.0.0.1:50350 finish=stop prompt=20 (cache 0) gen=5 reason=0 ttft=0.04s 96.8 tok/s 0.09s
+I stopping: draining in-flight requests
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=fp8_e4m3  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I vocab: 248077 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 85 ms, 26.11 MiB
+I speculation: depth 7, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I sampler: 248320-token vocabulary (248320 this rank), 64 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 4 of 1412 declared ops have no host kernel (qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_quant_fp8, dflash_conv). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1412 ops, 1740 weights, 81 buffers, 5 KV groups
+I speculation: 'dflash2' proposes 7 token(s) in ONE block pass over 8 row(s) (mask id 248070, window 2048); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_fp8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I kv: the pool backs 20% of the worst case (8 sequences all at 262144 tokens), 1.6 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       226.59 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   811.17 MiB   computed from the buffer plan
+  step staging        76.89 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     66.73 MiB   2 a card at 33.37 MiB each, measured: the engine's streams
+  --gpu-headroom-mib  96.00 MiB   left unclaimed on purpose
+  ------------------------------
+  claimable           30.60 GiB
+  static weights      15.70 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             14.89 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache          14.89 GiB   100% of it -- 20% backing of the 8 x 262144 worst case: 1.6 full-length
+                                  sessions. With prefix caching a finished sequence's blocks stay held
+                                  for reuse, so the demand is LIVE SESSIONS and not running requests
+  ==============================
+  vram_weights        15.70 GiB   static + experts
+  vram_kv             14.89 GiB   the cache's share
+  unclaimed           96.62 MiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights    15.70 GiB budget,        0 B used,  15.70 GiB free
+vram_kv         14.89 GiB budget,        0 B used,  14.89 GiB free
+host_pool        2.37 GiB budget,        0 B used,   2.37 GiB free
+
+I placement: 'token_embd.weight' (2.37 GiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+I mover: 0 slab slots (0 shadow), 1 pinned pool slots, 15.70 GiB static vram
+I load: rank 0, mover took 15.70 GiB, weights pool 226.00 KiB free of 15.70 GiB
+I load: 8.00 GiB of 18.04 GiB read, 3.8 GB/s, at container offset 8598323200
+I load: 16.00 GiB of 18.04 GiB read, 1.7 GB/s, at container offset 17188257792
+I load: one pass over the container, 18.04 GiB read in 11.5 s (1.7 GB/s) for 1 rank(s); 3.4 s of that was the disk (5.7 GB/s)
+I load: 1287 weight(s), 15.16 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 4.00 GiB held at most; done 14.7 s after the read began
+I load: 1740 weights, 18.80 GiB placed from 18.04 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 2048 -> prefill chunks of at most 2048
+I checkpoint slots: 8 linear-state snapshot(s) of 153.38 MiB in pinned host memory (1.20 GiB), none of it on the card
+I kv tiers: off (no --prefix-cache-host-mib), so a finished conversation's KV stays in VRAM until the cache evicts it under pressure -- it is never copied to host memory, and what the pool is holding is mostly cache rather than live requests
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+    vLLM stock    size  5 -> 25 groups, 125 slots (8 padding)
+    least-waste   size  8 -> 15 groups, 120 slots (3 padding)
+    radiance      per state kind, own pool ->  4 groups, 117 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full    16 layers  block   16 tok  page 512.00 KiB    25419 blocks = 12.41 GiB  (406704 tokens)
+    kv_gdn_state   linear  48 layers  state 144.00 MiB       16 slots =  2.25 GiB
+    kv_gdn_conv    conv    48 layers  state 9.38 MiB        8 slots = 75.00 MiB
+    kv_draft       window   5 layers  block   16 tok  page 160.00 KiB     1032 blocks = 161.25 MiB  (16512 tokens)
+    pool at 0x708f4fc00000, 14.89 GiB; groups at +0..+15990521856
+
+I prefix cache: 1 paged group(s) at 16-token blocks; linear checkpoints every 2048 tokens (153.38 MiB a rank x 8 slots, pinned host memory), retention 'geometric-backoff'
+  group 'kv_draft' is windowed (129 blocks) -- NOT cached, a hit's blocks do not describe a cache whose floor moves
+
+I arena: 761.17 MiB device + 1 x 50.00 MiB scratch = 811.17 MiB, charged to the VRAM budget before it was split
+I kv: the cache can grow to 14.89 GiB a card -- 406704 tokens of context, 1.6 sessions at 262144 -- with every block it lends the experts taken back; 2.32 GiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 16.50 GiB, of which 30.60 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I card 0 settled at 186.38 MiB free, against 172.89 MiB (the 96.00 MiB --gpu-headroom-mib and 76.89 MiB kept for the step staging and for what is built on first use)
+I draft floor: 2 paged group(s), 1 prefix-cached -> a hit LEAVES a hole in a drafter's own KV
+I draft refill: a prefix hit ends 2048 tokens before the prompt's end, so the drafter's window is recomputed
+I media staging: 20.00 MiB a rank for a step's encoder rows and 48.27 MiB for an encoder pass of up to 16384 patches
+I step batch: 25.90 MiB pinned staging ring + 8.62 MiB device slab a rank, 5 KV group(s), 0 derived buffer(s); of the slab, 8.51 MiB is block tables carved for the worst step and only the filled rows cross
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+I chat: template loaded (8952 bytes); tools=1 tool_calls=1 system=1 thinking=1
+I chat: reply format template: reasoning "<think>\n".."\n</think>\n\n"; calls "<tool_call>\n""<function="NAME">\n" "<parameter="ARG">\n"""VALUE"</parameter>\n" "</function>\n""</tool_call>"; grammar on "<tool_call>\n"
+I sampling defaults for requests that send none: temperature 1.00, top_k 20, top_p 0.95, min_p 0.00 (from the container)
+W media: the 'vision' encoder is loaded but this build has no media decoder (RAD_WITH_FFMPEG), so every media part will be refused
+I chat: the template takes reasoning_effort low, medium, xhigh, and none or minimal turn thinking off
+I serving on http://0.0.0.0:8000  (/v1/completions; /v1/chat/completions with tools and reasoning)
+I server: listening on http://0.0.0.0:8000 (20 threads, up to 128)
+I req chatcmpl-b8f22b931e4af0db8f46d664 chat from 127.0.0.1:41806 model=swift-heretic msgs=1 tools=0 prompt=16 tok n=1 max_tokens=8
+I recorded pass: draft pass -1 at 16 token(s) -- 30 records, 6 of the 30 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req chatcmpl-b8f22b931e4af0db8f46d664 done from 127.0.0.1:41806 finish=stop prompt=16 (cache 0) gen=2 reason=0 ttft=0.04s 24.2 tok/s 0.08s
+I stopping: draining in-flight requests
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=fp8_e4m3  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I vocab: 248077 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 82 ms, 26.11 MiB
+I speculation: depth 7, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I sampler: 248320-token vocabulary (248320 this rank), 64 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 4 of 1412 declared ops have no host kernel (qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_quant_fp8, dflash_conv). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1412 ops, 1740 weights, 81 buffers, 5 KV groups
+I speculation: 'dflash2' proposes 7 token(s) in ONE block pass over 8 row(s) (mask id 248070, window 2048); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_fp8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+W the static (non-expert) weights alone want 3.86 GiB of the 3.86 GiB this card has to give. Every expert will stream from host memory and the KV cache has nothing left -- this model wants more VRAM, fewer ranks of it, or a smaller --max-num-batched-tokens.
+W one --max-model-len sequence's cache (8.31 GiB) leaves the experts -8922898432 B, short of the 0 B the pinned host pool cannot hold: raise --host-pool-mib or lower --max-model-len
+I kv: the pool backs 0% of the worst case (8 sequences all at 262144 tokens), 0.0 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held        26.96 GiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   811.17 MiB   computed from the buffer plan
+  step staging        76.89 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     66.73 MiB   2 a card at 33.36 MiB each, measured: the engine's streams
+  --gpu-headroom-mib  96.00 MiB   left unclaimed on purpose
+  ------------------------------
+  claimable            3.86 GiB
+  static weights       3.86 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic                   0 B   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache                0 B   0% of it -- 0% backing of the 8 x 262144 worst case: 0.0 full-length
+                                  sessions. With prefix caching a finished sequence's blocks stay held
+                                  for reuse, so the demand is LIVE SESSIONS and not running requests
+  ==============================
+  vram_weights         3.86 GiB   static + experts
+  vram_kv                   0 B   the cache's share
+  unclaimed           95.63 MiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+E VRAM pool budgets are empty: the budget resolver (core/mem/vram_budget.cpp) did not run before the pools were configured:
+  vram_kv resolved to 0 MiB
+
+I pools:
+VRAM pool budgets are empty: the budget resolver (core/mem/vram_budget.cpp) did not run before the pools were configured:
+  vram_kv resolved to 0 MiB
+
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=fp8_e4m3  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I vocab: 248077 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 82 ms, 26.11 MiB
+I speculation: depth 7, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I sampler: 248320-token vocabulary (248320 this rank), 64 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 4 of 1412 declared ops have no host kernel (qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_quant_fp8, dflash_conv). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1412 ops, 1740 weights, 81 buffers, 5 KV groups
+I speculation: 'dflash2' proposes 7 token(s) in ONE block pass over 8 row(s) (mask id 248070, window 2048); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_fp8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I kv: the pool backs 20% of the worst case (8 sequences all at 262144 tokens), 1.6 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       226.59 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   811.17 MiB   computed from the buffer plan
+  step staging        76.89 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     66.73 MiB   2 a card at 33.36 MiB each, measured: the engine's streams
+  --gpu-headroom-mib  96.00 MiB   left unclaimed on purpose
+  ------------------------------
+  claimable           30.60 GiB
+  static weights      15.70 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             14.89 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache          14.89 GiB   100% of it -- 20% backing of the 8 x 262144 worst case: 1.6 full-length
+                                  sessions. With prefix caching a finished sequence's blocks stay held
+                                  for reuse, so the demand is LIVE SESSIONS and not running requests
+  ==============================
+  vram_weights        15.70 GiB   static + experts
+  vram_kv             14.89 GiB   the cache's share
+  unclaimed           96.62 MiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights    15.70 GiB budget,        0 B used,  15.70 GiB free
+vram_kv         14.89 GiB budget,        0 B used,  14.89 GiB free
+host_pool        2.37 GiB budget,        0 B used,   2.37 GiB free
+
+I placement: 'token_embd.weight' (2.37 GiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+I mover: 0 slab slots (0 shadow), 1 pinned pool slots, 15.70 GiB static vram
+I load: rank 0, mover took 15.70 GiB, weights pool 226.00 KiB free of 15.70 GiB
+I load: 8.00 GiB of 18.04 GiB read, 3.2 GB/s, at container offset 8598323200
+I load: 16.00 GiB of 18.04 GiB read, 1.6 GB/s, at container offset 17188257792
+I load: one pass over the container, 18.04 GiB read in 11.8 s (1.6 GB/s) for 1 rank(s); 3.5 s of that was the disk (5.5 GB/s)
+I load: 1287 weight(s), 15.16 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 4.00 GiB held at most; done 15.1 s after the read began
+I load: 1740 weights, 18.80 GiB placed from 18.04 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 2048 -> prefill chunks of at most 2048
+I checkpoint slots: 8 linear-state snapshot(s) of 153.38 MiB in pinned host memory (1.20 GiB), none of it on the card
+I kv tiers: off (no --prefix-cache-host-mib), so a finished conversation's KV stays in VRAM until the cache evicts it under pressure -- it is never copied to host memory, and what the pool is holding is mostly cache rather than live requests
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+    vLLM stock    size  5 -> 25 groups, 125 slots (8 padding)
+    least-waste   size  8 -> 15 groups, 120 slots (3 padding)
+    radiance      per state kind, own pool ->  4 groups, 117 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full    16 layers  block   16 tok  page 512.00 KiB    25419 blocks = 12.41 GiB  (406704 tokens)
+    kv_gdn_state   linear  48 layers  state 144.00 MiB       16 slots =  2.25 GiB
+    kv_gdn_conv    conv    48 layers  state 9.38 MiB        8 slots = 75.00 MiB
+    kv_draft       window   5 layers  block   16 tok  page 160.00 KiB     1032 blocks = 161.25 MiB  (16512 tokens)
+    pool at 0x7acec5a00000, 14.89 GiB; groups at +0..+15990521856
+
+I prefix cache: 1 paged group(s) at 16-token blocks; linear checkpoints every 2048 tokens (153.38 MiB a rank x 8 slots, pinned host memory), retention 'geometric-backoff'
+  group 'kv_draft' is windowed (129 blocks) -- NOT cached, a hit's blocks do not describe a cache whose floor moves
+
+I arena: 761.17 MiB device + 1 x 50.00 MiB scratch = 811.17 MiB, charged to the VRAM budget before it was split
+I kv: the cache can grow to 14.89 GiB a card -- 406704 tokens of context, 1.6 sessions at 262144 -- with every block it lends the experts taken back; 2.32 GiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 16.50 GiB, of which 30.60 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I card 0 settled at 186.38 MiB free, against 172.89 MiB (the 96.00 MiB --gpu-headroom-mib and 76.89 MiB kept for the step staging and for what is built on first use)
+I draft floor: 2 paged group(s), 1 prefix-cached -> a hit LEAVES a hole in a drafter's own KV
+I draft refill: a prefix hit ends 2048 tokens before the prompt's end, so the drafter's window is recomputed
+I media staging: 20.00 MiB a rank for a step's encoder rows and 48.27 MiB for an encoder pass of up to 16384 patches
+I step batch: 25.90 MiB pinned staging ring + 8.62 MiB device slab a rank, 5 KV group(s), 0 derived buffer(s); of the slab, 8.51 MiB is block tables carved for the worst step and only the filled rows cross
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+I chat: template loaded (8952 bytes); tools=1 tool_calls=1 system=1 thinking=1
+I chat: reply format template: reasoning "<think>\n".."\n</think>\n\n"; calls "<tool_call>\n""<function="NAME">\n" "<parameter="ARG">\n"""VALUE"</parameter>\n" "</function>\n""</tool_call>"; grammar on "<tool_call>\n"
+I sampling defaults for requests that send none: temperature 1.00, top_k 20, top_p 0.95, min_p 0.00 (from the container)
+W media: the 'vision' encoder is loaded but this build has no media decoder (RAD_WITH_FFMPEG), so every media part will be refused
+I chat: the template takes reasoning_effort low, medium, xhigh, and none or minimal turn thinking off
+I serving on http://0.0.0.0:8000  (/v1/completions; /v1/chat/completions with tools and reasoning)  -- a bearer key is required
+I server: listening on http://0.0.0.0:8000 (20 threads, up to 128)
+I req refused from 127.0.0.1:41592 -> 401 authentication_error: invalid api key
+I req chatcmpl-b65a34ba50e37bd5bf523f2b chat from 127.0.0.1:41596 model=swift-heretic msgs=1 tools=0 prompt=16 tok n=1 max_tokens=8
+I recorded pass: draft pass -1 at 16 token(s) -- 30 records, 6 of the 30 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req chatcmpl-b65a34ba50e37bd5bf523f2b done from 127.0.0.1:41596 finish=stop prompt=16 (cache 0) gen=2 reason=0 ttft=0.05s 25.4 tok/s 0.09s
+I req chatcmpl-997f68da57acbfaece5825ab chat from 192.0.2.217:50409 model=swift-heretic msgs=2 tools=0 prompt=17 tok n=1 max_tokens=262127
+I req chatcmpl-997f68da57acbfaece5825ab done from 192.0.2.217:50409 finish=stop prompt=17 (cache 0) gen=47 reason=30 ttft=0.04s 180.4 tok/s 0.30s
+I gbnf: compiled a grammar of 900 rules in 115.9 ms: 1436 mask keys (12 dense, 3 deep at most), 27566 remainder nodes, 1.8 MiB
+I req chatcmpl-d42198e37882ca0d70dbf2f0 chat stream from 192.0.2.217:50434 model=swift-heretic msgs=2 tools=9 prompt=2833 tok n=1 max_tokens=259311
+I req chatcmpl-d42198e37882ca0d70dbf2f0 done from 192.0.2.217:50434 finish=stop prompt=2833 (cache 0) gen=459 reason=97 ttft=0.96s 99.5 tok/s 5.56s
+I req chatcmpl-c2720c8a551c1fb2efb5cad6 chat stream from 192.0.2.217:50491 model=swift-heretic msgs=4 tools=9 prompt=3317 tok n=1 max_tokens=258827
+I req chatcmpl-c2720c8a551c1fb2efb5cad6 done from 192.0.2.217:50491 finish=stop prompt=3317 (cache 0) gen=602 reason=117 ttft=1.12s 74.4 tok/s 9.20s
+I req chatcmpl-bbe210c75c70a25b9074c20a chat stream from 192.0.2.217:50540 model=swift-heretic msgs=6 tools=9 prompt=3933 tok n=1 max_tokens=258211
+I req chatcmpl-bbe210c75c70a25b9074c20a done from 192.0.2.217:50540 finish=stop prompt=3933 (cache 0) gen=191 reason=115 ttft=1.33s 84.5 tok/s 3.58s
+I req chatcmpl-9a327bfe2603ff7f15592ab8 chat stream from 192.0.2.217:50560 model=swift-heretic msgs=8 tools=9 prompt=4159 tok n=1 max_tokens=257985
+I req chatcmpl-9a327bfe2603ff7f15592ab8 done from 192.0.2.217:50560 finish=stop prompt=4159 (cache 2048) gen=5029 reason=1613 ttft=0.75s 82.9 tok/s 61.37s
+I gbnf: compiled a grammar of 43 rules in 99.6 ms: 414 mask keys (12 dense, 3 deep at most), 25827 remainder nodes, 1.3 MiB
+I req chatcmpl-0fe5edb4979e3f97ce1e50ce chat stream from 192.0.2.191:50830 model=qwen3.8-27b-swift msgs=111 tools=1 prompt=61860 tok n=1 max_tokens=32000
+I req chatcmpl-0fe5edb4979e3f97ce1e50ce done from 192.0.2.191:50830 finish=tool_calls prompt=61860 (cache 0) gen=893 reason=708 ttft=24.28s 95.6 tok/s 33.62s
+I req chatcmpl-990cd67e971e72ef836c02d6 chat stream from 192.0.2.191:32786 model=qwen3.8-27b-swift msgs=113 tools=1 prompt=63112 tok n=1 max_tokens=32000
+I req chatcmpl-990cd67e971e72ef836c02d6 done from 192.0.2.191:32786 finish=tool_calls prompt=63112 (cache 59392) gen=218 reason=73 ttft=2.10s 93.4 tok/s 4.42s
+I req chatcmpl-1fa4747ba26dfb4bf95526af chat stream from 192.0.2.191:32794 model=qwen3.8-27b-swift msgs=115 tools=1 prompt=63368 tok n=1 max_tokens=32000
+I req chatcmpl-1fa4747ba26dfb4bf95526af done from 192.0.2.191:32794 finish=tool_calls prompt=63368 (cache 59392) gen=187 reason=50 ttft=2.17s 132.7 tok/s 3.58s
+I req chatcmpl-44272010c6a5f1927d523dd9 chat stream from 192.0.2.191:32796 model=qwen3.8-27b-swift msgs=118 tools=1 prompt=63593 tok n=1 max_tokens=32000
+I req chatcmpl-44272010c6a5f1927d523dd9 done from 192.0.2.191:32796 finish=tool_calls prompt=63593 (cache 61440) gen=147 reason=35 ttft=1.25s 146.0 tok/s 2.25s
+I req chatcmpl-4e9b709bab7afae804a9c40a chat stream from 192.0.2.191:34960 model=qwen3.8-27b-swift msgs=121 tools=1 prompt=63843 tok n=1 max_tokens=32000
+I req chatcmpl-4e9b709bab7afae804a9c40a done from 192.0.2.191:34960 finish=tool_calls prompt=63843 (cache 61440) gen=320 reason=165 ttft=1.38s 96.9 tok/s 4.67s
+I req chatcmpl-36f52716b2fb342e0836eb81 chat stream from 192.0.2.191:34962 model=qwen3.8-27b-swift msgs=123 tools=1 prompt=64215 tok n=1 max_tokens=32000
+I req chatcmpl-36f52716b2fb342e0836eb81 done from 192.0.2.191:34962 finish=tool_calls prompt=64215 (cache 61440) gen=407 reason=185 ttft=1.66s 104.9 tok/s 5.53s
+I req chatcmpl-e00a3b8809e6631a1f8f90d8 chat stream from 192.0.2.191:40772 model=qwen3.8-27b-swift msgs=125 tools=1 prompt=64657 tok n=1 max_tokens=32000
+I req chatcmpl-e00a3b8809e6631a1f8f90d8 done from 192.0.2.191:40772 finish=tool_calls prompt=64657 (cache 64192) gen=200 reason=35 ttft=0.44s 61.5 tok/s 3.68s
+I req chatcmpl-50862766648ca1a7ade861f8 chat stream from 192.0.2.191:40784 model=qwen3.8-27b-swift msgs=127 tools=1 prompt=65113 tok n=1 max_tokens=32000
+I req chatcmpl-50862766648ca1a7ade861f8 done from 192.0.2.191:40784 finish=stop prompt=65113 (cache 64640) gen=501 reason=191 ttft=0.54s 52.9 tok/s 10.00s
+I req chatcmpl-ef9493c7cfbb7714e33010a5 chat stream from 192.0.2.191:52340 model=qwen3.8-27b-swift msgs=129 tools=1 prompt=65674 tok n=1 max_tokens=32000
+I req chatcmpl-ef9493c7cfbb7714e33010a5 done from 192.0.2.191:52340 finish=tool_calls prompt=65674 (cache 63488) gen=1071 reason=980 ttft=1.36s 94.9 tok/s 12.63s
+I req chatcmpl-6e684f34e23905c0ee52f2e5 chat stream from 192.0.2.191:40004 model=qwen3.8-27b-swift msgs=131 tools=1 prompt=66777 tok n=1 max_tokens=32000
+I req chatcmpl-6e684f34e23905c0ee52f2e5 done from 192.0.2.191:40004 finish=tool_calls prompt=66777 (cache 64640) gen=211 reason=71 ttft=1.47s 105.5 tok/s 3.46s
+I req chatcmpl-5b03f69349ab555f5f86b379 chat stream from 192.0.2.191:40012 model=qwen3.8-27b-swift msgs=133 tools=1 prompt=67015 tok n=1 max_tokens=32000
+I req chatcmpl-5b03f69349ab555f5f86b379 done from 192.0.2.191:40012 finish=tool_calls prompt=67015 (cache 64640) gen=249 reason=170 ttft=1.53s 80.9 tok/s 4.59s
+I req chatcmpl-6a07254c3eed878503bb7c6e chat stream from 192.0.2.191:47048 model=qwen3.8-27b-swift msgs=135 tools=1 prompt=67603 tok n=1 max_tokens=32000
+I req chatcmpl-6a07254c3eed878503bb7c6e done from 192.0.2.191:47048 finish=tool_calls prompt=67603 (cache 65536) gen=339 reason=100 ttft=1.34s 113.9 tok/s 4.31s
+I req chatcmpl-b61cfc42dbefab56c24138d4 chat stream from 192.0.2.191:47064 model=qwen3.8-27b-swift msgs=137 tools=1 prompt=68321 tok n=1 max_tokens=32000
+I req chatcmpl-b61cfc42dbefab56c24138d4 done from 192.0.2.191:47064 finish=tool_calls prompt=68321 (cache 65536) gen=277 reason=41 ttft=1.76s 132.8 tok/s 3.84s
+I req chatcmpl-d0dab1b2fad985ed59f69dcc chat stream from 192.0.2.191:33146 model=qwen3.8-27b-swift msgs=139 tools=1 prompt=68693 tok n=1 max_tokens=32000
+I req chatcmpl-d0dab1b2fad985ed59f69dcc done from 192.0.2.191:33146 finish=tool_calls prompt=68693 (cache 65536) gen=773 reason=474 ttft=2.08s 86.9 tok/s 10.96s
+I req chatcmpl-f4d1dad4bf77c9611f21837a chat stream from 192.0.2.191:54804 model=qwen3.8-27b-swift msgs=141 tools=1 prompt=69568 tok n=1 max_tokens=32000
+I req chatcmpl-f4d1dad4bf77c9611f21837a done from 192.0.2.191:54804 finish=tool_calls prompt=69568 (cache 67008) gen=285 reason=207 ttft=1.73s 79.7 tok/s 5.29s
+I req chatcmpl-71e0e47252455966910ee08f chat stream from 192.0.2.191:54818 model=qwen3.8-27b-swift msgs=143 tools=1 prompt=70615 tok n=1 max_tokens=32000
+I req chatcmpl-71e0e47252455966910ee08f done from 192.0.2.191:54818 finish=tool_calls prompt=70615 (cache 68288) gen=1231 reason=1014 ttft=1.59s 88.6 tok/s 15.48s
+I req chatcmpl-b576731f39eb6d6fa1edf65a chat stream from 192.0.2.191:42250 model=qwen3.8-27b-swift msgs=145 tools=1 prompt=72161 tok n=1 max_tokens=32000
+I req chatcmpl-b576731f39eb6d6fa1edf65a done from 192.0.2.191:42250 finish=tool_calls prompt=72161 (cache 69632) gen=695 reason=509 ttft=1.49s 87.7 tok/s 9.40s
+I req chatcmpl-4b812ced8775af6a8bebbf9a chat stream from 192.0.2.191:40772 model=qwen3.8-27b-swift msgs=147 tools=1 prompt=72936 tok n=1 max_tokens=32000
+I req chatcmpl-4b812ced8775af6a8bebbf9a done from 192.0.2.191:40772 finish=tool_calls prompt=72936 (cache 70592) gen=209 reason=28 ttft=1.79s 104.7 tok/s 3.78s
+I req chatcmpl-45e24fb07d43988efb26302d chat stream from 192.0.2.191:40778 model=qwen3.8-27b-swift msgs=149 tools=1 prompt=73173 tok n=1 max_tokens=32000
+I req chatcmpl-45e24fb07d43988efb26302d done from 192.0.2.191:40778 finish=tool_calls prompt=73173 (cache 70592) gen=1776 reason=1519 ttft=1.90s 87.9 tok/s 22.09s
+I req chatcmpl-5df33a7900537b7f8fb25ecd chat stream from 192.0.2.191:44696 model=qwen3.8-27b-swift msgs=151 tools=1 prompt=75482 tok n=1 max_tokens=32000
+I req chatcmpl-5df33a7900537b7f8fb25ecd done from 192.0.2.191:44696 finish=tool_calls prompt=75482 (cache 73152) gen=627 reason=495 ttft=1.79s 88.3 tok/s 8.88s
+I req chatcmpl-b0dfe6ae7ffae8e693de247a chat stream from 192.0.2.191:46204 model=qwen3.8-27b-swift msgs=153 tools=1 prompt=76123 tok n=1 max_tokens=32000
+I req chatcmpl-b0dfe6ae7ffae8e693de247a done from 192.0.2.191:46204 finish=tool_calls prompt=76123 (cache 73728) gen=198 reason=43 ttft=1.49s 121.2 tok/s 3.11s
+I req chatcmpl-3a475619adffd1707ae166b0 chat stream from 192.0.2.191:46206 model=qwen3.8-27b-swift msgs=155 tools=1 prompt=76552 tok n=1 max_tokens=32000
+I req chatcmpl-3a475619adffd1707ae166b0 done from 192.0.2.191:46206 finish=tool_calls prompt=76552 (cache 73728) gen=116 reason=51 ttft=1.77s 132.7 tok/s 2.64s
+I req chatcmpl-731181a8e62f4487c972d109 chat stream from 192.0.2.191:50348 model=qwen3.8-27b-swift msgs=157 tools=1 prompt=78258 tok n=1 max_tokens=32000
+I req chatcmpl-731181a8e62f4487c972d109 done from 192.0.2.191:50348 finish=tool_calls prompt=78258 (cache 75776) gen=143 reason=61 ttft=1.52s 129.1 tok/s 2.63s
+I req chatcmpl-ad0acd4de24631f909e8b503 chat stream from 192.0.2.191:50350 model=qwen3.8-27b-swift msgs=159 tools=1 prompt=78770 tok n=1 max_tokens=32000
+I req chatcmpl-ad0acd4de24631f909e8b503 done from 192.0.2.191:50350 finish=tool_calls prompt=78770 (cache 76544) gen=823 reason=674 ttft=1.65s 83.7 tok/s 11.47s
+I req chatcmpl-6686777f465ebb4c7f60721a chat stream from 192.0.2.191:44282 model=qwen3.8-27b-swift msgs=162 tools=1 prompt=79804 tok n=1 max_tokens=32000
+I req chatcmpl-6686777f465ebb4c7f60721a done from 192.0.2.191:44282 finish=tool_calls prompt=79804 (cache 76544) gen=703 reason=332 ttft=2.31s 94.2 tok/s 9.76s
+I req chatcmpl-208de8c3915d4ea9f8fff73c chat stream from 192.0.2.191:57128 model=qwen3.8-27b-swift msgs=164 tools=1 prompt=80531 tok n=1 max_tokens=32000
+I req chatcmpl-208de8c3915d4ea9f8fff73c done from 192.0.2.191:57128 finish=tool_calls prompt=80531 (cache 77824) gen=2296 reason=1894 ttft=1.98s 77.2 tok/s 31.69s
+I req chatcmpl-57f864507e933442cb9a8a5a chat stream from 192.0.2.191:49952 model=qwen3.8-27b-swift msgs=167 tools=1 prompt=83120 tok n=1 max_tokens=32000
+I req chatcmpl-57f864507e933442cb9a8a5a done from 192.0.2.191:49952 finish=tool_calls prompt=83120 (cache 80512) gen=3233 reason=2666 ttft=2.03s 76.2 tok/s 44.43s
+I req chatcmpl-403bbd759524d16d3f35ce12 chat stream from 192.0.2.191:56066 model=qwen3.8-27b-swift msgs=169 tools=1 prompt=86444 tok n=1 max_tokens=32000
+I req chatcmpl-403bbd759524d16d3f35ce12 done from 192.0.2.191:56066 finish=tool_calls prompt=86444 (cache 83072) gen=199 reason=50 ttft=2.29s 117.3 tok/s 3.98s
+I req chatcmpl-800bb8517e8f8cfe0acee2fc chat stream from 192.0.2.191:56080 model=qwen3.8-27b-swift msgs=171 tools=1 prompt=86670 tok n=1 max_tokens=32000
+I req chatcmpl-800bb8517e8f8cfe0acee2fc done from 192.0.2.191:56080 finish=stop prompt=86670 (cache 83968) gen=563 reason=306 ttft=2.00s 86.7 tok/s 8.48s
+I req chatcmpl-4f3edaf3b7ca87d1f1fcde0c chat stream from 192.0.2.191:55426 model=qwen3.8-27b-swift msgs=173 tools=1 prompt=87344 tok n=1 max_tokens=32000
+I req chatcmpl-4f3edaf3b7ca87d1f1fcde0c done from 192.0.2.191:55426 finish=tool_calls prompt=87344 (cache 83968) gen=134 reason=23 ttft=2.38s 109.5 tok/s 3.59s
+I req chatcmpl-5c11de114352242c12aef7dd chat stream from 192.0.2.191:55438 model=qwen3.8-27b-swift msgs=175 tools=1 prompt=87518 tok n=1 max_tokens=32000
+I req chatcmpl-5c11de114352242c12aef7dd done from 192.0.2.191:55438 finish=tool_calls prompt=87518 (cache 83968) gen=174 reason=69 ttft=2.38s 122.7 tok/s 3.79s
+I req chatcmpl-d88d91c4a0dbb5f625d2d1b8 chat stream from 192.0.2.191:55452 model=qwen3.8-27b-swift msgs=177 tools=1 prompt=87721 tok n=1 max_tokens=32000
+I req chatcmpl-d88d91c4a0dbb5f625d2d1b8 done from 192.0.2.191:55452 finish=tool_calls prompt=87721 (cache 87488) gen=230 reason=131 ttft=0.53s 35.9 tok/s 6.90s
+I req chatcmpl-9627eb86ebd023ed1d388597 chat stream from 192.0.2.191:43404 model=qwen3.8-27b-swift msgs=179 tools=1 prompt=88547 tok n=1 max_tokens=32000
+I req chatcmpl-9627eb86ebd023ed1d388597 done from 192.0.2.191:43404 finish=tool_calls prompt=88547 (cache 86016) gen=396 reason=92 ttft=1.68s 124.5 tok/s 4.86s
+I req chatcmpl-1548b03a3a4b1c51699f745e chat stream from 192.0.2.191:43420 model=qwen3.8-27b-swift msgs=181 tools=1 prompt=89083 tok n=1 max_tokens=32000
+I req chatcmpl-1548b03a3a4b1c51699f745e done from 192.0.2.191:43420 finish=tool_calls prompt=89083 (cache 86016) gen=103 reason=20 ttft=2.12s 132.9 tok/s 2.88s
+I req chatcmpl-38f29337083d5a510715280a chat stream from 192.0.2.191:43424 model=qwen3.8-27b-swift msgs=183 tools=1 prompt=89380 tok n=1 max_tokens=32000
+I req chatcmpl-38f29337083d5a510715280a done from 192.0.2.191:43424 finish=tool_calls prompt=89380 (cache 87296) gen=346 reason=29 ttft=1.68s 170.1 tok/s 3.71s
+I req chatcmpl-9d4546d56e8f5c1a6e1caecd chat stream from 192.0.2.191:33210 model=qwen3.8-27b-swift msgs=185 tools=1 prompt=89863 tok n=1 max_tokens=32000
+I req chatcmpl-9d4546d56e8f5c1a6e1caecd done from 192.0.2.191:33210 finish=tool_calls prompt=89863 (cache 87680) gen=348 reason=255 ttft=1.62s 81.0 tok/s 5.91s
+I req chatcmpl-62374b691d5aced7df51bdc9 chat stream from 192.0.2.191:33224 model=qwen3.8-27b-swift msgs=187 tools=1 prompt=90492 tok n=1 max_tokens=32000
+I req chatcmpl-62374b691d5aced7df51bdc9 done from 192.0.2.191:33224 finish=stop prompt=90492 (cache 88064) gen=587 reason=184 ttft=1.69s 98.2 tok/s 7.66s
+I req chatcmpl-0f785096e3e8f6636a95edd1 chat stream from 192.0.2.191:43268 model=qwen3.8-27b-swift msgs=189 tools=1 prompt=91117 tok n=1 max_tokens=32000
+I req chatcmpl-0f785096e3e8f6636a95edd1 done from 192.0.2.191:43268 finish=tool_calls prompt=91117 (cache 89024) gen=286 reason=212 ttft=1.83s 116.2 tok/s 4.28s
+I req chatcmpl-87720bbadae2a3798ae66e7c chat stream from 192.0.2.191:37028 model=qwen3.8-27b-swift msgs=191 tools=1 prompt=94431 tok n=1 max_tokens=32000
+I req chatcmpl-87720bbadae2a3798ae66e7c done from 192.0.2.191:37028 finish=tool_calls prompt=94431 (cache 91072) gen=232 reason=43 ttft=2.53s 116.8 tok/s 4.51s
+I req chatcmpl-5d181f955f46e0f8c6cded3a chat stream from 192.0.2.191:52468 model=qwen3.8-27b-swift msgs=193 tools=1 prompt=94785 tok n=1 max_tokens=32000
+I req chatcmpl-5d181f955f46e0f8c6cded3a done from 192.0.2.191:52468 finish=tool_calls prompt=94785 (cache 92160) gen=248 reason=59 ttft=1.99s 142.2 tok/s 3.73s
+I req chatcmpl-1adebaa4f37c5638eddc7542 chat stream from 192.0.2.191:55200 model=qwen3.8-27b-swift msgs=195 tools=1 prompt=95134 tok n=1 max_tokens=32000
+I req chatcmpl-1adebaa4f37c5638eddc7542 done from 192.0.2.191:55200 finish=stop prompt=95134 (cache 92160) gen=298 reason=113 ttft=2.24s 98.7 tok/s 5.25s
+I req chatcmpl-a7006124e260275f198b6f14 chat stream from 192.0.2.191:47518 model=qwen3.8-27b-swift msgs=197 tools=1 prompt=95462 tok n=1 max_tokens=32000
+I req chatcmpl-a7006124e260275f198b6f14 done from 192.0.2.191:47518 finish=tool_calls prompt=95462 (cache 92160) gen=361 reason=226 ttft=2.49s 72.5 tok/s 7.46s
+I req chatcmpl-01168550aea86e6a65334f83 chat stream from 192.0.2.191:47532 model=qwen3.8-27b-swift msgs=199 tools=1 prompt=95953 tok n=1 max_tokens=32000
+I req chatcmpl-01168550aea86e6a65334f83 done from 192.0.2.191:47532 finish=tool_calls prompt=95953 (cache 95424) gen=180 reason=49 ttft=0.64s 62.2 tok/s 3.52s
+I req chatcmpl-20fe3fdb6d3aecc4a12501ff chat stream from 192.0.2.191:33954 model=qwen3.8-27b-swift msgs=201 tools=1 prompt=96332 tok n=1 max_tokens=32000
+I req chatcmpl-20fe3fdb6d3aecc4a12501ff done from 192.0.2.191:33954 finish=tool_calls prompt=96332 (cache 94208) gen=215 reason=63 ttft=1.63s 134.6 tok/s 3.22s
+I req chatcmpl-75f7f03d1e7ee21225c2b8ca chat stream from 192.0.2.191:33968 model=qwen3.8-27b-swift msgs=203 tools=1 prompt=96627 tok n=1 max_tokens=32000
+I req chatcmpl-75f7f03d1e7ee21225c2b8ca done from 192.0.2.191:33968 finish=tool_calls prompt=96627 (cache 94208) gen=177 reason=61 ttft=1.70s 129.4 tok/s 3.06s
+I req chatcmpl-9f7ef506ce790ab83f6e5844 chat stream from 192.0.2.191:33970 model=qwen3.8-27b-swift msgs=205 tools=1 prompt=97865 tok n=1 max_tokens=32000
+I req chatcmpl-9f7ef506ce790ab83f6e5844 done from 192.0.2.191:33970 finish=tool_calls prompt=97865 (cache 95424) gen=310 reason=162 ttft=2.00s 92.3 tok/s 5.35s
+I req chatcmpl-116a7703bb8dc3436b61eb0c chat stream from 192.0.2.191:53198 model=qwen3.8-27b-swift msgs=208 tools=1 prompt=100439 tok n=1 max_tokens=32000
+I req chatcmpl-116a7703bb8dc3436b61eb0c done from 192.0.2.191:53198 finish=tool_calls prompt=100439 (cache 97856) gen=274 reason=177 ttft=2.00s 100.6 tok/s 4.71s
+I req chatcmpl-0ecc1cf99c434f806f364513 chat stream from 192.0.2.191:51182 model=qwen3.8-27b-swift msgs=210 tools=1 prompt=100747 tok n=1 max_tokens=32000
+I req chatcmpl-0ecc1cf99c434f806f364513 done from 192.0.2.191:51182 finish=tool_calls prompt=100747 (cache 98304) gen=208 reason=112 ttft=1.79s 95.3 tok/s 3.96s
+I req chatcmpl-8a396913de45a3d5ff8cfaaf chat stream from 192.0.2.191:51186 model=qwen3.8-27b-swift msgs=212 tools=1 prompt=101401 tok n=1 max_tokens=32000
+I req chatcmpl-8a396913de45a3d5ff8cfaaf done from 192.0.2.191:51186 finish=tool_calls prompt=101401 (cache 98304) gen=673 reason=484 ttft=2.34s 89.7 tok/s 9.84s
+I req chatcmpl-b78a05f967d1f98607f905bb chat stream from 192.0.2.191:46270 model=qwen3.8-27b-swift msgs=214 tools=1 prompt=102159 tok n=1 max_tokens=32000
+I req chatcmpl-b78a05f967d1f98607f905bb done from 192.0.2.191:46270 finish=tool_calls prompt=102159 (cache 98304) gen=85 reason=14 ttft=2.91s 154.2 tok/s 3.45s
+I req chatcmpl-0501f49bcd38fc133ce5026b chat stream from 192.0.2.191:41630 model=qwen3.8-27b-swift msgs=216 tools=1 prompt=103758 tok n=1 max_tokens=32000
+I req chatcmpl-0501f49bcd38fc133ce5026b done from 192.0.2.191:41630 finish=tool_calls prompt=103758 (cache 101376) gen=413 reason=263 ttft=2.02s 92.8 tok/s 6.46s
+I req chatcmpl-3f0f3d5a7af0ecec659548e0 chat stream from 192.0.2.191:41640 model=qwen3.8-27b-swift msgs=218 tools=1 prompt=104555 tok n=1 max_tokens=32000
+I req chatcmpl-3f0f3d5a7af0ecec659548e0 done from 192.0.2.191:41640 finish=tool_calls prompt=104555 (cache 102400) gen=235 reason=143 ttft=1.68s 90.9 tok/s 4.26s
+I req chatcmpl-d8ce4dfad4f52444491ac5b3 chat stream from 192.0.2.191:52772 model=qwen3.8-27b-swift msgs=220 tools=1 prompt=104828 tok n=1 max_tokens=32000
+I req chatcmpl-d8ce4dfad4f52444491ac5b3 done from 192.0.2.191:52772 finish=tool_calls prompt=104828 (cache 102400) gen=379 reason=202 ttft=1.79s 82.6 tok/s 6.37s
+I req chatcmpl-4ba7733397cfc0886c3957f6 chat stream from 192.0.2.191:52782 model=qwen3.8-27b-swift msgs=222 tools=1 prompt=105434 tok n=1 max_tokens=32000
+I req chatcmpl-4ba7733397cfc0886c3957f6 done from 192.0.2.191:52782 finish=tool_calls prompt=105434 (cache 102400) gen=197 reason=66 ttft=2.39s 118.4 tok/s 4.05s
+I req chatcmpl-cd64f8b956bdc66e3be1ca74 chat stream from 192.0.2.191:40442 model=qwen3.8-27b-swift msgs=224 tools=1 prompt=105761 tok n=1 max_tokens=32000
+I req chatcmpl-cd64f8b956bdc66e3be1ca74 done from 192.0.2.191:40442 finish=tool_calls prompt=105761 (cache 102400) gen=213 reason=45 ttft=2.67s 102.3 tok/s 4.74s
+I req chatcmpl-860d591868d13630a87f3195 chat stream from 192.0.2.191:40448 model=qwen3.8-27b-swift msgs=226 tools=1 prompt=106420 tok n=1 max_tokens=32000
+I req chatcmpl-860d591868d13630a87f3195 done from 192.0.2.191:40448 finish=tool_calls prompt=106420 (cache 103744) gen=368 reason=247 ttft=2.36s 89.8 tok/s 6.45s
+I req chatcmpl-72463c5c489f69e25f5a825a chat stream from 192.0.2.191:47280 model=qwen3.8-27b-swift msgs=228 tools=1 prompt=108318 tok n=1 max_tokens=32000
+I req chatcmpl-72463c5c489f69e25f5a825a done from 192.0.2.191:47280 finish=tool_calls prompt=108318 (cache 105728) gen=860 reason=661 ttft=2.29s 92.2 tok/s 11.62s
+I req chatcmpl-24a776405e3e1fde21e8b3fa chat stream from 192.0.2.191:48092 model=qwen3.8-27b-swift msgs=230 tools=1 prompt=109721 tok n=1 max_tokens=32000
+I req chatcmpl-24a776405e3e1fde21e8b3fa done from 192.0.2.191:48092 finish=tool_calls prompt=109721 (cache 106496) gen=1303 reason=986 ttft=2.68s 93.7 tok/s 16.57s
+I req chatcmpl-89034bb5b31e9c1a670fa98a chat stream from 192.0.2.191:53772 model=qwen3.8-27b-swift msgs=232 tools=1 prompt=111367 tok n=1 max_tokens=32000
+I req chatcmpl-89034bb5b31e9c1a670fa98a done from 192.0.2.191:53772 finish=tool_calls prompt=111367 (cache 108544) gen=467 reason=241 ttft=2.20s 115.5 tok/s 6.24s
+I req chatcmpl-69946930be65e7b76cdc74a2 chat stream from 192.0.2.191:37884 model=qwen3.8-27b-swift msgs=234 tools=1 prompt=111923 tok n=1 max_tokens=32000
+I req chatcmpl-69946930be65e7b76cdc74a2 done from 192.0.2.191:37884 finish=tool_calls prompt=111923 (cache 109696) gen=247 reason=89 ttft=2.04s 94.1 tok/s 4.66s
+I req chatcmpl-3b04b001377c2dfca4af20c2 chat stream from 192.0.2.191:37892 model=qwen3.8-27b-swift msgs=236 tools=1 prompt=112264 tok n=1 max_tokens=32000
+I req chatcmpl-3b04b001377c2dfca4af20c2 done from 192.0.2.191:37892 finish=tool_calls prompt=112264 (cache 109696) gen=1117 reason=716 ttft=2.23s 86.7 tok/s 15.10s
+I req chatcmpl-72f088292e557c5c41e052db chat stream from 192.0.2.191:36962 model=qwen3.8-27b-swift msgs=238 tools=1 prompt=113794 tok n=1 max_tokens=32000
+I req chatcmpl-72f088292e557c5c41e052db done from 192.0.2.191:36962 finish=tool_calls prompt=113794 (cache 111360) gen=467 reason=60 ttft=2.18s 131.7 tok/s 5.72s
+I req chatcmpl-3ff316927d3f0634cb2d0e83 chat stream from 192.0.2.191:36966 model=qwen3.8-27b-swift msgs=240 tools=1 prompt=114642 tok n=1 max_tokens=32000
+I req chatcmpl-3ff316927d3f0634cb2d0e83 done from 192.0.2.191:36966 finish=tool_calls prompt=114642 (cache 112256) gen=289 reason=172 ttft=2.19s 87.5 tok/s 5.48s
+I req chatcmpl-7a37371a3a954a3e996fab34 chat stream from 192.0.2.191:55816 model=qwen3.8-27b-swift msgs=242 tools=1 prompt=115556 tok n=1 max_tokens=32000
+I req chatcmpl-7a37371a3a954a3e996fab34 done from 192.0.2.191:55816 finish=tool_calls prompt=115556 (cache 112640) gen=435 reason=262 ttft=2.52s 89.5 tok/s 7.37s
+I req chatcmpl-343f7dda548d34f9985670cc chat stream from 192.0.2.191:37272 model=qwen3.8-27b-swift msgs=244 tools=1 prompt=116283 tok n=1 max_tokens=32000
+I req chatcmpl-343f7dda548d34f9985670cc done from 192.0.2.191:37272 finish=tool_calls prompt=116283 (cache 113792) gen=266 reason=145 ttft=2.21s 91.5 tok/s 5.11s
+I req chatcmpl-c5fe73180c5a472962e8c28a chat stream from 192.0.2.191:43672 model=qwen3.8-27b-swift msgs=246 tools=1 prompt=116901 tok n=1 max_tokens=32000
+I req chatcmpl-c5fe73180c5a472962e8c28a done from 192.0.2.191:43672 finish=tool_calls prompt=116901 (cache 114688) gen=512 reason=155 ttft=1.85s 95.7 tok/s 7.20s
+I req chatcmpl-5955bbe671081c9c5df47eed chat stream from 192.0.2.191:35568 model=qwen3.8-27b-swift msgs=248 tools=1 prompt=117439 tok n=1 max_tokens=32000
+I req chatcmpl-5955bbe671081c9c5df47eed done from 192.0.2.191:35568 finish=stop prompt=117439 (cache 114688) gen=633 reason=327 ttft=2.45s 101.8 tok/s 8.67s
+I req chatcmpl-1a1208fff96becdcf51fa330 chat stream from 192.0.2.191:42702 model=qwen3.8-27b-swift msgs=250 tools=1 prompt=118091 tok n=1 max_tokens=32000
+I req chatcmpl-1a1208fff96becdcf51fa330 done from 192.0.2.191:42702 finish=tool_calls prompt=118091 (cache 115520) gen=811 reason=697 ttft=2.44s 87.8 tok/s 11.67s
+I req chatcmpl-4e2cfdf62883ef2350037b2d chat stream from 192.0.2.191:33484 model=qwen3.8-27b-swift msgs=252 tools=1 prompt=119076 tok n=1 max_tokens=32000
+I req chatcmpl-4e2cfdf62883ef2350037b2d done from 192.0.2.191:33484 finish=tool_calls prompt=119076 (cache 116736) gen=634 reason=582 ttft=1.94s 75.3 tok/s 10.35s
+I req chatcmpl-f74d545d3d23b0bdfa28f4da chat stream from 192.0.2.191:50598 model=qwen3.8-27b-swift msgs=254 tools=1 prompt=119778 tok n=1 max_tokens=32000
+I req chatcmpl-f74d545d3d23b0bdfa28f4da done from 192.0.2.191:50598 finish=stop prompt=119778 (cache 117376) gen=504 reason=195 ttft=2.21s 78.6 tok/s 8.62s
+I req chatcmpl-a36e6f5ed43137003ade5a83 chat stream from 192.0.2.191:43794 model=qwen3.8-27b-swift msgs=2 tools=0 prompt=12241 tok n=1 max_tokens=32768
+I req chatcmpl-a36e6f5ed43137003ade5a83 done from 192.0.2.191:43794 finish=stop prompt=12241 (cache 0) gen=900 reason=517 ttft=3.81s 107.6 tok/s 12.16s
+I req chatcmpl-f3acc3cdfe3bae0271e50000 chat stream from 192.0.2.191:57862 model=qwen3.8-27b-swift msgs=2 tools=0 prompt=13284 tok n=1 max_tokens=32768
+I req chatcmpl-f3acc3cdfe3bae0271e50000 done from 192.0.2.191:57862 finish=stop prompt=13284 (cache 0) gen=1414 reason=284 ttft=4.15s 105.3 tok/s 17.56s
+I req chatcmpl-69f0e5e246cacb239b567bfc chat stream from 192.0.2.191:39392 model=qwen3.8-27b-swift msgs=257 tools=1 prompt=121032 tok n=1 max_tokens=32000
+I req chatcmpl-69f0e5e246cacb239b567bfc done from 192.0.2.191:39392 finish=tool_calls prompt=121032 (cache 119744) gen=63 reason=20 ttft=1.45s 48.4 tok/s 2.73s
+I req chatcmpl-2ca4093fbd394510f867a410 chat stream from 192.0.2.191:41772 model=qwen3.8-27b-swift msgs=259 tools=1 prompt=121115 tok n=1 max_tokens=32000
+I req chatcmpl-2ca4093fbd394510f867a410 done from 192.0.2.191:41772 finish=tool_calls prompt=121115 (cache 120832) gen=426 reason=143 ttft=0.49s 46.0 tok/s 9.73s
+I req chatcmpl-16e50e85cbf4c56c694b0fd3 chat stream from 192.0.2.191:42198 model=qwen3.8-27b-swift msgs=261 tools=1 prompt=121602 tok n=1 max_tokens=32000
+I req chatcmpl-16e50e85cbf4c56c694b0fd3 done from 192.0.2.191:42198 finish=tool_calls prompt=121602 (cache 120832) gen=154 reason=82 ttft=0.87s 47.2 tok/s 4.12s
+I req chatcmpl-af0ef912fd2dd99fcd285a82 chat stream from 192.0.2.191:42206 model=qwen3.8-27b-swift msgs=263 tools=1 prompt=122650 tok n=1 max_tokens=32000
+I req chatcmpl-af0ef912fd2dd99fcd285a82 done from 192.0.2.191:42206 finish=tool_calls prompt=122650 (cache 119744) gen=903 reason=654 ttft=2.81s 80.8 tok/s 13.98s
+I req chatcmpl-7d031b64a85616165679088f chat stream from 192.0.2.191:36354 model=qwen3.8-27b-swift msgs=265 tools=1 prompt=125030 tok n=1 max_tokens=32000
+I req chatcmpl-7d031b64a85616165679088f done from 192.0.2.191:36354 finish=tool_calls prompt=125030 (cache 122624) gen=1179 reason=876 ttft=2.24s 68.3 tok/s 19.48s
+I req chatcmpl-53bb71448cd08323c0cd2649 chat stream from 192.0.2.191:33064 model=qwen3.8-27b-swift msgs=267 tools=1 prompt=126624 tok n=1 max_tokens=32000
+I req chatcmpl-53bb71448cd08323c0cd2649 done from 192.0.2.191:33064 finish=tool_calls prompt=126624 (cache 122880) gen=175 reason=34 ttft=3.32s 133.8 tok/s 4.63s
+I req chatcmpl-16dd01a4a84f9194f58ed495 chat stream from 192.0.2.191:57672 model=qwen3.8-27b-swift msgs=269 tools=1 prompt=126837 tok n=1 max_tokens=32000
+I req chatcmpl-16dd01a4a84f9194f58ed495 done from 192.0.2.191:57672 finish=tool_calls prompt=126837 (cache 122880) gen=717 reason=296 ttft=3.40s 93.8 tok/s 11.04s
+I req chatcmpl-dbbb09ff6925b2c5a4dfbfe4 chat stream from 192.0.2.191:60084 model=qwen3.8-27b-swift msgs=271 tools=1 prompt=127581 tok n=1 max_tokens=32000
+I req chatcmpl-dbbb09ff6925b2c5a4dfbfe4 done from 192.0.2.191:60084 finish=stop prompt=127581 (cache 124928) gen=243 reason=36 ttft=2.55s 75.6 tok/s 5.76s
+I gbnf: compiled a grammar of 758 rules in 626.2 ms: 2445 mask keys (14 dense, 3 deep at most), 58640 remainder nodes, 3.1 MiB
+I req chatcmpl-70629f2beecb8baf723b5b9b chat stream from 192.0.2.217:60274 model=swift-heretic msgs=2 tools=13 prompt=3673 tok n=1 max_tokens=258471
+I req chatcmpl-70629f2beecb8baf723b5b9b done from 192.0.2.217:60274 finish=tool_calls prompt=3673 (cache 0) gen=470 reason=259 ttft=1.25s 88.1 tok/s 6.58s
+I req chatcmpl-337faa7cf5152a1055686515 chat stream from 192.0.2.217:60309 model=swift-heretic msgs=5 tools=13 prompt=4172 tok n=1 max_tokens=257972
+I req chatcmpl-337faa7cf5152a1055686515 done from 192.0.2.217:60309 finish=stop prompt=4172 (cache 2048) gen=270 reason=165 ttft=0.77s 73.7 tok/s 4.42s
+I req chatcmpl-9a65cb661d6c9d7b5ec30caa chat stream from 192.0.2.217:60325 model=swift-heretic msgs=7 tools=13 prompt=4462 tok n=1 max_tokens=257682
+I req chatcmpl-9a65cb661d6c9d7b5ec30caa done from 192.0.2.217:60325 finish=stop prompt=4462 (cache 2048) gen=138 reason=37 ttft=0.85s 71.5 tok/s 2.77s
+I req chatcmpl-6bc7035c9c7eaca098fe159f chat stream from 192.0.2.217:60397 model=swift-heretic msgs=2 tools=13 prompt=3636 tok n=1 max_tokens=258508
+I req chatcmpl-6bc7035c9c7eaca098fe159f done from 192.0.2.217:60397 finish=stop prompt=3636 (cache 0) gen=493 reason=351 ttft=1.20s 67.0 tok/s 8.54s
+I req chatcmpl-a75639f684c5331844c940af chat stream from 192.0.2.217:60414 model=swift-heretic msgs=4 tools=13 prompt=4147 tok n=1 max_tokens=257997
+I req chatcmpl-a75639f684c5331844c940af done from 192.0.2.217:60414 finish=tool_calls prompt=4147 (cache 2048) gen=458 reason=294 ttft=0.75s 95.1 tok/s 5.56s
+I req chatcmpl-9b2b097d6aa8dec7ab673303 chat stream from 192.0.2.217:60475 model=swift-heretic msgs=6 tools=13 prompt=4633 tok n=1 max_tokens=257511
+I req chatcmpl-9b2b097d6aa8dec7ab673303 done from 192.0.2.217:60475 finish=tool_calls prompt=4633 (cache 2048) gen=344 reason=155 ttft=0.91s 122.4 tok/s 3.71s
+I req chatcmpl-44bd8ad5525155ca4a1d85ba chat stream from 192.0.2.217:60542 model=swift-heretic msgs=8 tools=13 prompt=5005 tok n=1 max_tokens=257139
+I req chatcmpl-44bd8ad5525155ca4a1d85ba done from 192.0.2.217:60542 finish=tool_calls prompt=5005 (cache 2048) gen=92 reason=75 ttft=1.05s 97.5 tok/s 1.99s
+I req chatcmpl-7791254a6271ae735528a974 chat stream from 192.0.2.217:60544 model=swift-heretic msgs=10 tools=13 prompt=5116 tok n=1 max_tokens=257028
+I req chatcmpl-7791254a6271ae735528a974 done from 192.0.2.217:60544 finish=tool_calls prompt=5116 (cache 2048) gen=287 reason=125 ttft=1.01s 114.2 tok/s 3.51s
+I req chatcmpl-337fef1637593447a153b20f chat stream from 192.0.2.217:60582 model=swift-heretic msgs=12 tools=13 prompt=5431 tok n=1 max_tokens=256713
+I req chatcmpl-337fef1637593447a153b20f done from 192.0.2.217:60582 finish=tool_calls prompt=5431 (cache 5056) gen=164 reason=120 ttft=0.27s 48.6 tok/s 3.62s
+I req chatcmpl-1c2952fff7226da9efb322a5 chat stream from 192.0.2.217:60583 model=swift-heretic msgs=14 tools=13 prompt=7610 tok n=1 max_tokens=254534
+I req chatcmpl-1c2952fff7226da9efb322a5 done from 192.0.2.217:60583 finish=tool_calls prompt=7610 (cache 5376) gen=323 reason=116 ttft=0.84s 99.3 tok/s 4.09s
+I req chatcmpl-a1f9c2446b7181fbe5829384 chat stream from 192.0.2.191:48990 model=qwen3.8-27b-swift msgs=273 tools=1 prompt=128147 tok n=1 max_tokens=32000
+I req chatcmpl-8fe637351495c1b8932d790f chat stream from 192.0.2.217:60678 model=swift-heretic msgs=16 tools=13 prompt=8175 tok n=1 max_tokens=253969
+I req chatcmpl-a1f9c2446b7181fbe5829384 done from 192.0.2.191:48990 finish=tool_calls prompt=128147 (cache 127552) gen=45 reason=12 ttft=1.09s 36.4 tok/s 2.31s
+I req chatcmpl-0ce476a6e7aee2a0fa96a045 chat stream from 192.0.2.191:49004 model=qwen3.8-27b-swift msgs=275 tools=1 prompt=128212 tok n=1 max_tokens=32000
+I req chatcmpl-8fe637351495c1b8932d790f done from 192.0.2.217:60678 finish=tool_calls prompt=8175 (cache 7552) gen=215 reason=66 ttft=0.71s 51.3 tok/s 4.88s
+I req chatcmpl-0ce476a6e7aee2a0fa96a045 done from 192.0.2.191:49004 finish=tool_calls prompt=128212 (cache 128128) gen=486 reason=181 ttft=0.52s 41.5 tok/s 12.22s
+I req chatcmpl-0b0e271eb1828ff22aed849b chat stream from 192.0.2.191:34856 model=qwen3.8-27b-swift msgs=277 tools=1 prompt=128813 tok n=1 max_tokens=32000
+I req chatcmpl-7c1cb42ea23afb735a6b762e chat stream from 192.0.2.217:60764 model=swift-heretic msgs=18 tools=13 prompt=8632 tok n=1 max_tokens=253512
+I req chatcmpl-7c1cb42ea23afb735a6b762e done from 192.0.2.217:60764 finish=tool_calls prompt=8632 (cache 8128) gen=135 reason=21 ttft=0.86s 68.2 tok/s 2.83s
+I req chatcmpl-2d7b2e7e0807f28fbb86b45a chat stream from 192.0.2.217:60785 model=swift-heretic msgs=20 tools=13 prompt=9873 tok n=1 max_tokens=252271
+I req chatcmpl-2d7b2e7e0807f28fbb86b45a done from 192.0.2.217:60785 finish=stop prompt=9873 (cache 8192) gen=230 reason=13 ttft=1.00s 34.6 tok/s 7.62s
+I req chatcmpl-0b0e271eb1828ff22aed849b done from 192.0.2.191:34856 finish=tool_calls prompt=128813 (cache 128192) gen=2073 reason=1742 ttft=1.10s 39.4 tok/s 53.67s
+I req chatcmpl-a8e67f7c3efac6eccc438bdb chat stream from 192.0.2.191:47540 model=qwen3.8-27b-swift msgs=279 tools=1 prompt=130948 tok n=1 max_tokens=32000
+I req chatcmpl-a8e67f7c3efac6eccc438bdb done from 192.0.2.191:47540 finish=tool_calls prompt=130948 (cache 128768) gen=213 reason=71 ttft=2.08s 96.8 tok/s 4.28s
+I req chatcmpl-fe496486dfbab8c7c1627e0c chat stream from 192.0.2.191:45762 model=qwen3.8-27b-swift msgs=281 tools=1 prompt=131183 tok n=1 max_tokens=32000
+I req chatcmpl-fe496486dfbab8c7c1627e0c done from 192.0.2.191:45762 finish=stop prompt=131183 (cache 129024) gen=740 reason=353 ttft=1.96s 85.3 tok/s 10.62s
+I stopping: draining in-flight requests

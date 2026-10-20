@@ -1,0 +1,97 @@
+[
+  {
+    "id": "1792522788539141794-00",
+    "launch_identity_sha256": "b0c9392c1dce80adba2072989dff525a8c5ea382e363a24fc7ac1acfbbba9f23",
+    "case_ids": [
+      "block-transport-8k-baseline-r0",
+      "block-transport-32k-baseline-r0",
+      "block-transport-natural-eos-baseline-r0",
+      "block-transport-budget-1-baseline-r0",
+      "block-transport-budget-2-baseline-r0",
+      "block-transport-budget-7-baseline-r0",
+      "block-transport-budget-8-baseline-r0",
+      "block-transport-budget-9-baseline-r0",
+      "block-transport-budget-16-baseline-r0",
+      "block-transport-stochastic-8k-baseline-r0"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/device-proposals/groups/1792522788539141794-00/server.log",
+    "started_monotonic_ns": 2125766936580465,
+    "fresh_trace": false,
+    "pid": 1513480,
+    "startup_s": 16.01125741796568,
+    "stopped_monotonic_ns": 2125883924891805,
+    "returncode": 0
+  },
+  {
+    "id": "1792522788539141794-01",
+    "launch_identity_sha256": "c420af4b89361c2a6d9c92a984005c5c2ac1d2d09ea69ce4cb1594e95e8cb499",
+    "case_ids": [
+      "block-transport-8k-device-r0",
+      "block-transport-32k-device-r0",
+      "block-transport-natural-eos-device-r0",
+      "block-transport-budget-1-device-r0",
+      "block-transport-budget-2-device-r0",
+      "block-transport-budget-7-device-r0",
+      "block-transport-budget-8-device-r0",
+      "block-transport-budget-9-device-r0",
+      "block-transport-budget-16-device-r0",
+      "block-transport-stochastic-8k-device-r0",
+      "block-transport-8k-device-r1",
+      "block-transport-32k-device-r1",
+      "block-transport-natural-eos-device-r1",
+      "block-transport-stochastic-8k-device-r1"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/device-proposals/groups/1792522788539141794-01/server.log",
+    "started_monotonic_ns": 2125883925144568,
+    "fresh_trace": false,
+    "pid": 1513697,
+    "startup_s": 17.011175943072885,
+    "stopped_monotonic_ns": 2126097193073897,
+    "returncode": 0
+  },
+  {
+    "id": "1792522788539141794-02",
+    "launch_identity_sha256": "b0c9392c1dce80adba2072989dff525a8c5ea382e363a24fc7ac1acfbbba9f23",
+    "case_ids": [
+      "block-transport-8k-baseline-r1",
+      "block-transport-32k-baseline-r1",
+      "block-transport-natural-eos-baseline-r1",
+      "block-transport-stochastic-8k-baseline-r1"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/device-proposals/groups/1792522788539141794-02/server.log",
+    "started_monotonic_ns": 2126097193274791,
+    "fresh_trace": false,
+    "pid": 1514007,
+    "startup_s": 17.011505749542266,
+    "stopped_monotonic_ns": 2126209831119560,
+    "returncode": 0
+  },
+  {
+    "id": "1792522788539141794-03",
+    "launch_identity_sha256": "9a56d9f4da2f8706b084ec686ecf04b4db1b677d217876d23dc37c1c57383a8b:block-transport-native-trace-baseline-r0",
+    "case_ids": [
+      "block-transport-native-trace-baseline-r0"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/device-proposals/groups/1792522788539141794-03/server.log",
+    "started_monotonic_ns": 2126209831297787,
+    "fresh_trace": true,
+    "pid": 1514115,
+    "startup_s": 17.010556432418525,
+    "stopped_monotonic_ns": 2126237060172371,
+    "returncode": 0
+  },
+  {
+    "id": "1792522788539141794-04",
+    "launch_identity_sha256": "15de36fa864f959fb9048fb5456b5fe1f61110f628280392681b2d566dd1dfb8:block-transport-native-trace-device-r0",
+    "case_ids": [
+      "block-transport-native-trace-device-r0"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/device-proposals/groups/1792522788539141794-04/server.log",
+    "started_monotonic_ns": 2126237060357116,
+    "fresh_trace": true,
+    "pid": 1514187,
+    "startup_s": 17.01073225028813,
+    "stopped_monotonic_ns": 2126264252179355,
+    "returncode": 0
+  }
+]

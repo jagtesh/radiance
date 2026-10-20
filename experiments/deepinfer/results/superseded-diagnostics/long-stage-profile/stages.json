@@ -1,0 +1,92 @@
+{
+  "steps": 370,
+  "diagnostic_fences": true,
+  "warning": "Stage fences perturb execution; use separate unprofiled runs for throughput.",
+  "all": {
+    "steps": 370,
+    "context_ms": {
+      "sum": 10055.499272000001,
+      "mean": 27.17702505945946,
+      "median": 0.554377,
+      "p95": 0.709588
+    },
+    "query_ms": {
+      "sum": 1200.086789,
+      "mean": 3.243477808108108,
+      "median": 3.430422,
+      "p95": 3.567834
+    },
+    "readback_ms": {
+      "sum": 55.138215,
+      "mean": 0.1490222027027027,
+      "median": 0.1582035,
+      "p95": 0.247683
+    },
+    "total_ms": {
+      "sum": 11319.394891,
+      "mean": 30.592959164864865,
+      "median": 4.1931885,
+      "p95": 4.546216
+    },
+    "context_rows": 35651,
+    "query_rows": 2800
+  },
+  "query_steps": {
+    "steps": 350,
+    "context_ms": {
+      "sum": 188.260666,
+      "mean": 0.5378876171428572,
+      "median": 0.5502,
+      "p95": 0.68592
+    },
+    "query_ms": {
+      "sum": 1200.086789,
+      "mean": 3.428819397142857,
+      "median": 3.4346095,
+      "p95": 3.56834
+    },
+    "readback_ms": {
+      "sum": 55.138215,
+      "mean": 0.15753775714285714,
+      "median": 0.16616150000000002,
+      "p95": 0.248409
+    },
+    "total_ms": {
+      "sum": 1451.331671,
+      "mean": 4.146661917142857,
+      "median": 4.1800595000000005,
+      "p95": 4.490672
+    },
+    "context_rows": 2851,
+    "query_rows": 2800
+  },
+  "context_only_steps": {
+    "steps": 20,
+    "context_ms": {
+      "sum": 9867.238606,
+      "mean": 493.36193030000004,
+      "median": 604.719924,
+      "p95": 640.291241
+    },
+    "query_ms": {
+      "sum": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "p95": 0.0
+    },
+    "readback_ms": {
+      "sum": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "p95": 0.0
+    },
+    "total_ms": {
+      "sum": 9868.06322,
+      "mean": 493.403161,
+      "median": 604.768095,
+      "p95": 640.34152
+    },
+    "context_rows": 32800,
+    "query_rows": 0
+  }
+}

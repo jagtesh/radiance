@@ -1,0 +1,18 @@
+{
+  "requests": 9,
+  "prompt_tokens": 8192,
+  "output_tokens": 128,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 1024,
+  "kinds": [
+    "code"
+  ],
+  "id": "budget-long-150ms",
+  "comparison_baseline": "experiments/long-baseline",
+  "env": {
+    "RADIANCE_EXP_PREFILL_BUDGET_MS": "150",
+    "RADIANCE_EXP_PREFILL_NS_PER_TOKEN": "294781.65953478636",
+    "RADIANCE_EXP_PREFILL_NS_PER_TOKEN_CONTEXT": "0.8172851855579337"
+  }
+}

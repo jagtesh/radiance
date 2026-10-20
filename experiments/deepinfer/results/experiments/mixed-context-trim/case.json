@@ -1,0 +1,22 @@
+{
+  "requests": 12,
+  "prompt_tokens": 8192,
+  "output_tokens": 128,
+  "max_seqs": 4,
+  "concurrency": 4,
+  "headroom_mib": 1024,
+  "kinds": [
+    "code",
+    "prose",
+    "json"
+  ],
+  "id": "mixed-context-trim",
+  "prompt_tokens_by_kind": {
+    "code": 8192,
+    "prose": 256,
+    "json": 256
+  },
+  "env": {
+    "RADIANCE_EXP_DFLASH_CONTEXT_TRIM": "1"
+  }
+}

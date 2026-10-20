@@ -1,0 +1,1128 @@
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=fp8_e4m3  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+D tokenizer.cpp:633  vocab: 248077 tokens, 247587 merges, 33 special, 2 eog, 4 chain steps, kind 1
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I vocab: 248077 tokens, bos=-1 eos=248046
+D gbnf_mask.cpp:354  gbnf: vocabulary index over 248077 tokens: trie of 429317 nodes, depth 129; 78/85/0 pieces resume a split character; 26.1 MiB, built in 81 ms
+I gbnf: vocabulary index built in 81 ms, 26.11 MiB
+D loader.cpp:492  plugin 0: libavx 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/kernels/libavx.so) -- 90 kernels, 90 schemas, 0 fat binaries, host
+D loader.cpp:492  plugin 1: libr4d 0.5.0 (/opt/radiance/build-deepinfer/radiance_home/kernels/libr4d.so) -- 202 kernels, 107 schemas, 64 fat binaries, gfx1201
+D loader.cpp:492  plugin 2: libref 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/kernels/libref.so) -- 90 kernels, 90 schemas, 0 fat binaries, host
+D loader.cpp:492  plugin 3: embgemma2 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/architectures/embgemma2.so) -- 0 kernels, 0 schemas, 0 fat binaries, portable
+D loader.cpp:492  plugin 4: llama_dense_fp8 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/architectures/llama_dense_fp8.so) -- 0 kernels, 0 schemas, 0 fat binaries, portable
+D loader.cpp:492  plugin 5: llama_fp8 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/architectures/llama_fp8.so) -- 0 kernels, 0 schemas, 0 fat binaries, portable
+D loader.cpp:492  plugin 6: qwen35_bf16 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/architectures/qwen35_bf16.so) -- 0 kernels, 0 schemas, 0 fat binaries, portable
+D loader.cpp:492  plugin 7: qwen35_fp8 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/architectures/qwen35_fp8.so) -- 0 kernels, 0 schemas, 0 fat binaries, portable
+D loader.cpp:492  plugin 8: qwen35moe_fp8 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/architectures/qwen35moe_fp8.so) -- 0 kernels, 0 schemas, 0 fat binaries, portable
+D loader.cpp:492  plugin 9: qwen4exp_fp8 0.1.0 (/opt/radiance/build-deepinfer/radiance_home/architectures/qwen4exp_fp8.so) -- 0 kernels, 0 schemas, 0 fat binaries, portable
+D loader.cpp:492  plugin 10: libquant 0.2.0 (/opt/radiance/build-deepinfer/radiance_home/quantizers/libquant.so) -- 0 kernels, 0 schemas, 0 fat binaries, host
+I speculation: depth 7, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I sampler: 248320-token vocabulary (248320 this rank), 8 rows, 7760 mask words (30.31 KiB per row)
+D rad_builder.cpp:1653  declare: 0 device band(s) and 58 host band(s) resolved to nothing; run with --debug-graph for the full list
+I host-site execution: 4 of 1412 declared ops have no host kernel (qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_quant_fp8, dflash_conv). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1412 ops, 1740 weights, 81 buffers, 5 KV groups
+I speculation: 'dflash2' proposes 7 token(s) in ONE block pass over 8 row(s) (mask id 248070, window 2048); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_fp8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I kv: the pool backs 100% of the worst case (1 sequences all at 114656 tokens), 1.0 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       226.59 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   770.62 MiB   computed from the buffer plan
+  step staging        68.85 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     66.73 MiB   2 a card at 33.36 MiB each, measured: the engine's streams
+  --gpu-headroom-mib   1.00 GiB   left unclaimed on purpose
+  ------------------------------
+  claimable           29.74 GiB
+  static weights      15.70 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             14.03 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache           3.81 GiB   27% of it -- backs 1 sequences all at 114656 tokens at once, which is the worst case and
+                                  more would be unusable
+    unusable          10.23 GiB   neither side could take it: both are at their ceiling
+  ==============================
+  vram_weights        15.70 GiB   static + experts
+  vram_kv              3.81 GiB   the cache's share
+  unclaimed           11.23 GiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights    15.70 GiB budget,        0 B used,  15.70 GiB free
+vram_kv          3.81 GiB budget,        0 B used,   3.81 GiB free
+host_pool        2.37 GiB budget,        0 B used,   2.37 GiB free
+
+I placement: 'token_embd.weight' (2.37 GiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+D planner.cpp:1246  placement: auto chose all_vram (15.70 GiB of weights against a 15.70 GiB budget)
+I mover: 0 slab slots (0 shadow), 1 pinned pool slots, 15.70 GiB static vram
+I load: rank 0, mover took 15.70 GiB, weights pool 226.00 KiB free of 15.70 GiB
+D heat.cpp:138  heat engine: nothing movable in this plan; every weight is statically placed
+I load: 8.00 GiB of 18.04 GiB read, 4.8 GB/s, at container offset 8598323200
+I load: 16.00 GiB of 18.04 GiB read, 1.7 GB/s, at container offset 17188257792
+I load: one pass over the container, 18.04 GiB read in 11.0 s (1.8 GB/s) for 1 rank(s); 3.6 s of that was the disk (5.4 GB/s)
+I load: 1287 weight(s), 15.16 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 4.00 GiB held at most; done 14.2 s after the read began
+I load: 1740 weights, 18.80 GiB placed from 18.04 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 2048 -> prefill chunks of at most 2048
+I checkpoint slots: 8 linear-state snapshot(s) of 153.38 MiB in pinned host memory (1.20 GiB), none of it on the card
+I kv tiers: off (no --prefix-cache-host-mib), so a finished conversation's KV stays in VRAM until the cache evicts it under pressure -- it is never copied to host memory, and what the pool is holding is mostly cache rather than live requests
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+    vLLM stock    size  5 -> 25 groups, 125 slots (8 padding)
+    least-waste   size  8 -> 15 groups, 120 slots (3 padding)
+    radiance      per state kind, own pool ->  4 groups, 117 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full    16 layers  block   16 tok  page 512.00 KiB     7164 blocks =  3.50 GiB  (114624 tokens)
+    kv_gdn_state   linear  48 layers  state 144.00 MiB        2 slots = 288.00 MiB
+    kv_gdn_conv    conv    48 layers  state 9.38 MiB        1 slots =  9.38 MiB
+    kv_draft       window   5 layers  block   16 tok  page 160.00 KiB      129 blocks = 20.16 MiB  (2064 tokens)
+    pool at 0x77956f000000, 3.81 GiB; groups at +0..+4088954880
+
+I prefix cache: 1 paged group(s) at 16-token blocks; linear checkpoints every 2048 tokens (153.38 MiB a rank x 8 slots, pinned host memory), retention 'geometric-backoff'
+  group 'kv_draft' is windowed (129 blocks) -- NOT cached, a hit's blocks do not describe a cache whose floor moves
+
+W kv group 'kv_attn' holds 114624 tokens but the context limit is 114656: ONE request longer than 114624 tokens is accepted by the API and then refused as too large to ever fit -- this is a hard limit, not a backing ratio. Give the cache more (about 1 MiB for the whole context: a larger --host-pool-mib takes experts off the card), halve the cost a token with --kv-cache-dtype fp8, or lower --max-model-len to 114624.
+I arena: 720.62 MiB device + 1 x 50.00 MiB scratch = 770.62 MiB, charged to the VRAM budget before it was split
+I kv: the cache can grow to 3.81 GiB a card -- 114624 tokens of context, 1.0 sessions at 114656 -- with every block it lends the experts taken back; 297.38 MiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 16.46 GiB, of which 19.51 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I card 0 settled at 11.31 GiB free against 1.07 GiB (the 1.00 GiB --gpu-headroom-mib and 68.85 MiB kept for the step staging and for what is built on first use). The split accounted for it: neither pool could address another byte, which is the `unusable` line of the VRAM budget above.
+I draft floor: 2 paged group(s), 1 prefix-cached -> a hit LEAVES a hole in a drafter's own KV
+I draft refill: a prefix hit ends 2048 tokens before the prompt's end, so the drafter's window is recomputed
+I media staging: 20.00 MiB a rank for a step's encoder rows and 48.27 MiB for an encoder pass of up to 16384 patches
+I step batch: 1.75 MiB pinned staging ring + 594.75 KiB device slab a rank, 5 KV group(s), 0 derived buffer(s); of the slab, 477.25 KiB is block tables carved for the worst step and only the filled rows cross
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+common_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: generated parser:
+Sequence(Literal(<|im_start|>assistant
+), Space, Repetition(Sequence(Epsilon, Literal(<think>), Repetition(Literal(
+), 0, 1), Tag(reasoning, Until(</think>)), Epsilon, Repetition(Literal(
+), 0, 1), Literal(</think>), Repetition(Literal(
+), 0, 1), Repetition(Literal(
+), 0, 1)), 0, 1), Tag(content, Until()), End)
+
+parser generation prompt: <|im_start|>assistant
+<think>
+
+I chat: template loaded (8952 bytes); tools=1 tool_calls=1 system=1 thinking=1
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mI chat: reply format template: reasoning "<think>\n".."\n</think>\n\n"; calls "<tool_call>\n""<function="NAME">\n" "<parameter="ARG">\n"""VALUE"</parameter>\n" "</function>\n""</tool_call>"; grammar on "<tool_call>\n"
+I sampling defaults for requests that send none: temperature 1.00, top_k 20, top_p 0.95, min_p 0.00 (from the container)
+I media: images and video through 'vision'; an image resizes to at most 4194304 pixels (16384 patches a pass), a video to 25165824 pixels over all its frames
+common_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: generated parser:
+Sequence(Literal(<|im_start|>assistant
+), Space, Repetition(Sequence(Epsilon, Literal(<think>), Repetition(Literal(
+), 0, 1), Tag(reasoning, Until(</think>)), Epsilon, Repetition(Literal(
+), 0, 1), Literal(</think>), Repetition(Literal(
+), 0, 1), Repetition(Literal(
+), 0, 1)), 0, 1), Tag(content, Until()), End)
+
+parser generation prompt: <|im_start|>assistant
+<think>
+
+D chat.cpp:226  chat: rendered 300 bytes, format peg-native, grammar 0 bytes, 0 extra stop(s)
+common_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: generated parser:
+Sequence(Literal(<|im_start|>assistant
+), Space, Repetition(Sequence(Epsilon, Literal(<think>), Repetition(Literal(
+), 0, 1), Tag(reasoning, Until(</think>)), Epsilon, Repetition(Literal(
+), 0, 1), Literal(</think>), Repetition(Literal(
+), 0, 1), Repetition(Literal(
+), 0, 1)), 0, 1), Tag(content, Until()), End)
+
+parser generation prompt: <|im_start|>assistant
+<think>
+
+D chat.cpp:226  chat: rendered 229 bytes, format peg-native, grammar 0 bytes, 0 extra stop(s)
+common_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: generated parser:
+Sequence(Literal(<|im_start|>assistant
+), Space, Repetition(Sequence(Epsilon, Literal(<think>), Repetition(Literal(
+), 0, 1), Tag(reasoning, Until(</think>)), Epsilon, Repetition(Literal(
+), 0, 1), Literal(</think>), Repetition(Literal(
+), 0, 1), Repetition(Literal(
+), 0, 1)), 0, 1), Tag(content, Until()), End)
+
+parser generation prompt: <|im_start|>assistant
+<think>
+
+D chat.cpp:226  chat: rendered 63 bytes, format peg-native, grammar 0 bytes, 0 extra stop(s)
+common_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mcommon_chat_templates_apply_jinja: generated parser:
+Sequence(Literal(<|im_start|>assistant
+), Space, Repetition(Sequence(Epsilon, Literal(<think>), Repetition(Literal(
+), 0, 1), Tag(reasoning, Until(</think>)), Epsilon, Repetition(Literal(
+), 0, 1), Literal(</think>), Repetition(Literal(
+), 0, 1), Repetition(Literal(
+), 0, 1)), 0, 1), Tag(content, Until()), End)
+
+parser generation prompt: <|im_start|>assistant
+<think>
+
+D chat.cpp:226  chat: rendered 300 bytes, format peg-native, grammar 0 bytes, 0 extra stop(s)
+common_chat_templates_apply_jinja: using differential autoparser
+[1m[38;5;126m=== Starting differential analysis ===
+[0m[1m[38;5;214mPhase 1: Reasoning analysis
+[0m[1m[38;5;214mPhase 2: Content analysis
+[0m[1m[38;5;214mPhase 3: Tool call analysis
+[0m[1m[38;5;214mPhase 3a: Function call analysis
+[0m[1m[38;5;214mPhase 3b: Argument analysis
+[0m[1m[38;5;214mPhase 3c: Call id analysis
+[0mTemplate application failed: 
+------------
+While executing CallExpression at line 43, column 24 in source:
+... not messages %}↵    {{- raise_exception('No messages provided.') }}↵{%- endif %...
+                                           ^
+Error: Jinja Exception: No messages provided.
+[1m[38;5;214mdetect_user_start_marker: Template application failed, unsupported empty messages? trying complex variant
+[0m
+--- Reasoning & Content Structure ---
+user_msg_start: <|im_start|>user
+assistant_msg_start: <|im_start|>assistant
+reasoning_mode: TAG_BASED
+reasoning_start: '<think>
+'
+reasoning_end: '
+</think>
+
+'
+content_mode: PLAIN
+content_start: ''
+content_end: ''
+
+--- Tool Call Structure ---
+tool_mode: TAG_WITH_TAGGED
+supports_tools: true
+supports_parallel_calls: true
+tool_section_start: ''
+tool_section_end: ''
+per_call_start: '<tool_call>
+'
+per_call_end: '</tool_call>'
+func_name_prefix: '<function='
+func_name_suffix: '>
+'
+func_close: '</function>
+'
+call_id_prefix: ''
+call_id_suffix: ''
+call_id_pos: 'NONE'
+args_start: ''
+args_end: ''
+arg_name_prefix: '<parameter='
+arg_name_suffix: '>
+'
+arg_value_prefix: ''
+arg_value_suffix: '</parameter>
+'
+arg_separator: ''
+name_field: 'name'
+args_field: 'arguments'
+id_field: ''
+gen_id_field: ''
+parameter_order: ''
+[1m[38;5;126m=== Differential analysis complete ===
+[0mI chat: the template takes reasoning_effort low, medium, xhigh, and none or minimal turn thinking off
+I serving on http://127.0.0.1:18080  (/v1/completions; /v1/chat/completions with tools and reasoning)  -- a bearer key is required
+I server: listening on http://127.0.0.1:18080 (20 threads, up to 72)
+I req cmpl-bf1ea93c6334498258132d82 completion stream from 127.0.0.1:52246 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=16
+I recorded pass: draft pass -1 at 2048 token(s) -- 40 records, 10 of the 40 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I EXPERIMENT dflash_stage step=0 sequences=0 context_rows=2048 query_rows=0 context_ms=676.622707 query_ms=0.000000 readback_ms=0.000000 total_ms=676.679674 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=1 sequences=0 context_rows=2048 query_rows=0 context_ms=596.729069 query_ms=0.000000 readback_ms=0.000000 total_ms=596.778411 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=2 sequences=0 context_rows=2048 query_rows=0 context_ms=616.673929 query_ms=0.000000 readback_ms=0.000000 total_ms=616.724185 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=3 sequences=0 context_rows=2048 query_rows=0 context_ms=633.735674 query_ms=0.000000 readback_ms=0.000000 total_ms=633.786391 diagnostic_fences=1
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I EXPERIMENT dflash_stage step=4 sequences=1 context_rows=14 query_rows=8 context_ms=0.573749 query_ms=4.352480 readback_ms=0.045325 total_ms=5.222644 diagnostic_fences=1
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I EXPERIMENT dflash_stage step=5 sequences=1 context_rows=8 query_rows=8 context_ms=0.460136 query_ms=3.550318 readback_ms=0.221536 total_ms=4.268605 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=6 sequences=1 context_rows=8 query_rows=8 context_ms=0.687078 query_ms=3.405039 readback_ms=0.156390 total_ms=4.265693 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=7 sequences=1 context_rows=8 query_rows=8 context_ms=0.632984 query_ms=3.508812 readback_ms=0.161957 total_ms=4.329746 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=8 sequences=1 context_rows=8 query_rows=8 context_ms=0.506327 query_ms=3.540959 readback_ms=0.205189 total_ms=4.270866 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=9 sequences=1 context_rows=8 query_rows=8 context_ms=0.513279 query_ms=3.412255 readback_ms=0.135334 total_ms=4.084463 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=10 sequences=1 context_rows=8 query_rows=8 context_ms=0.640129 query_ms=3.547037 readback_ms=0.209335 total_ms=4.419500 diagnostic_fences=1
+I req cmpl-bf1ea93c6334498258132d82 done from 127.0.0.1:52246 finish=stop prompt=8206 (cache 0) gen=16 ttft=2.58s 61.8 tok/s 2.83s
+I EXPERIMENT dflash_stage step=11 sequences=0 context_rows=8 query_rows=0 context_ms=0.411496 query_ms=0.000000 readback_ms=0.000000 total_ms=0.430500 diagnostic_fences=1
+I prefix cache: reset, 513 entries dropped
+I req cmpl-a9a6d238ccb50969c46a2315 completion stream from 127.0.0.1:52278 model=radiance-experiment prompts=1 prompt=8215 tok n=1 max_tokens=512
+I EXPERIMENT dflash_stage step=12 sequences=0 context_rows=2048 query_rows=0 context_ms=585.514037 query_ms=0.000000 readback_ms=0.000000 total_ms=585.561480 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=13 sequences=0 context_rows=2048 query_rows=0 context_ms=600.749138 query_ms=0.000000 readback_ms=0.000000 total_ms=600.796926 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=14 sequences=0 context_rows=2048 query_rows=0 context_ms=618.675523 query_ms=0.000000 readback_ms=0.000000 total_ms=618.720672 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=15 sequences=0 context_rows=2048 query_rows=0 context_ms=633.793208 query_ms=0.000000 readback_ms=0.000000 total_ms=633.843428 diagnostic_fences=1
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I EXPERIMENT dflash_stage step=16 sequences=1 context_rows=23 query_rows=8 context_ms=0.554867 query_ms=3.269418 readback_ms=0.033135 total_ms=3.880151 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=17 sequences=1 context_rows=8 query_rows=8 context_ms=0.509752 query_ms=3.251350 readback_ms=0.033056 total_ms=3.822964 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=18 sequences=1 context_rows=8 query_rows=8 context_ms=0.484312 query_ms=3.287960 readback_ms=0.108995 total_ms=3.887837 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=19 sequences=1 context_rows=8 query_rows=8 context_ms=0.486307 query_ms=3.310667 readback_ms=0.102987 total_ms=3.905827 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=20 sequences=1 context_rows=8 query_rows=8 context_ms=0.521207 query_ms=3.399501 readback_ms=0.117406 total_ms=4.054828 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=21 sequences=1 context_rows=8 query_rows=8 context_ms=0.659655 query_ms=3.486443 readback_ms=0.212919 total_ms=4.378332 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=22 sequences=1 context_rows=8 query_rows=8 context_ms=0.493897 query_ms=3.525882 readback_ms=0.101792 total_ms=4.145070 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=23 sequences=1 context_rows=8 query_rows=8 context_ms=0.690281 query_ms=3.582193 readback_ms=0.243020 total_ms=4.540293 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=24 sequences=1 context_rows=8 query_rows=8 context_ms=0.684995 query_ms=3.535727 readback_ms=0.212940 total_ms=4.457855 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=25 sequences=1 context_rows=8 query_rows=8 context_ms=0.554155 query_ms=3.467397 readback_ms=0.237477 total_ms=4.279301 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=26 sequences=1 context_rows=8 query_rows=8 context_ms=0.662085 query_ms=3.567117 readback_ms=0.230239 total_ms=4.479459 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=27 sequences=1 context_rows=8 query_rows=8 context_ms=0.598461 query_ms=3.576452 readback_ms=0.199841 total_ms=4.394094 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=28 sequences=1 context_rows=8 query_rows=8 context_ms=0.660207 query_ms=3.541445 readback_ms=0.229953 total_ms=4.455747 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=29 sequences=1 context_rows=8 query_rows=8 context_ms=0.557097 query_ms=3.568340 readback_ms=0.131992 total_ms=4.275884 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=30 sequences=1 context_rows=8 query_rows=8 context_ms=0.671627 query_ms=3.542008 readback_ms=0.243203 total_ms=4.476072 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=31 sequences=1 context_rows=8 query_rows=8 context_ms=0.483567 query_ms=3.290613 readback_ms=0.073987 total_ms=3.875778 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=32 sequences=1 context_rows=8 query_rows=8 context_ms=0.536288 query_ms=3.388458 readback_ms=0.114247 total_ms=4.059368 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=33 sequences=1 context_rows=8 query_rows=8 context_ms=0.624402 query_ms=3.391459 readback_ms=0.152847 total_ms=4.185793 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=34 sequences=1 context_rows=8 query_rows=8 context_ms=0.638162 query_ms=3.505935 readback_ms=0.122707 total_ms=4.284778 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=35 sequences=1 context_rows=8 query_rows=8 context_ms=0.578662 query_ms=3.539429 readback_ms=0.176779 total_ms=4.325871 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=36 sequences=1 context_rows=8 query_rows=8 context_ms=0.587854 query_ms=3.468051 readback_ms=0.068758 total_ms=4.153949 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=37 sequences=1 context_rows=8 query_rows=8 context_ms=0.563507 query_ms=3.430371 readback_ms=0.201484 total_ms=4.214131 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=38 sequences=1 context_rows=8 query_rows=8 context_ms=0.565772 query_ms=3.356078 readback_ms=0.087170 total_ms=4.035763 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=39 sequences=1 context_rows=8 query_rows=8 context_ms=0.595005 query_ms=3.531848 readback_ms=0.225442 total_ms=4.372239 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=40 sequences=1 context_rows=8 query_rows=8 context_ms=0.506160 query_ms=3.523818 readback_ms=0.106803 total_ms=4.156418 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=41 sequences=1 context_rows=8 query_rows=8 context_ms=0.374262 query_ms=3.274401 readback_ms=0.072693 total_ms=3.733378 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=42 sequences=1 context_rows=8 query_rows=8 context_ms=0.477057 query_ms=3.315132 readback_ms=0.075298 total_ms=3.884366 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=43 sequences=1 context_rows=8 query_rows=8 context_ms=0.505521 query_ms=3.430135 readback_ms=0.170032 total_ms=4.124843 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=44 sequences=1 context_rows=8 query_rows=8 context_ms=0.446621 query_ms=3.401959 readback_ms=0.143785 total_ms=4.010247 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=45 sequences=1 context_rows=8 query_rows=8 context_ms=0.437006 query_ms=3.283090 readback_ms=0.088524 total_ms=3.824380 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=46 sequences=1 context_rows=8 query_rows=8 context_ms=0.400521 query_ms=3.256196 readback_ms=0.078152 total_ms=3.749907 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=47 sequences=1 context_rows=8 query_rows=8 context_ms=0.424514 query_ms=3.312793 readback_ms=0.084894 total_ms=3.837772 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=48 sequences=1 context_rows=8 query_rows=8 context_ms=0.470338 query_ms=3.268067 readback_ms=0.078624 total_ms=3.838400 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=49 sequences=1 context_rows=8 query_rows=8 context_ms=0.474506 query_ms=3.351324 readback_ms=0.120720 total_ms=3.955324 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=50 sequences=1 context_rows=8 query_rows=8 context_ms=0.438898 query_ms=3.431533 readback_ms=0.119705 total_ms=4.017816 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=51 sequences=1 context_rows=8 query_rows=8 context_ms=0.313639 query_ms=3.246106 readback_ms=0.042298 total_ms=3.633537 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=52 sequences=1 context_rows=8 query_rows=8 context_ms=0.554418 query_ms=3.381810 readback_ms=0.237617 total_ms=4.193736 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=53 sequences=1 context_rows=8 query_rows=8 context_ms=0.572810 query_ms=3.372425 readback_ms=0.166376 total_ms=4.130674 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=54 sequences=1 context_rows=8 query_rows=8 context_ms=0.558962 query_ms=3.419156 readback_ms=0.197454 total_ms=4.194513 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=55 sequences=1 context_rows=8 query_rows=8 context_ms=0.641630 query_ms=3.503806 readback_ms=0.217908 total_ms=4.389100 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=56 sequences=1 context_rows=8 query_rows=8 context_ms=0.578254 query_ms=3.447212 readback_ms=0.195862 total_ms=4.240196 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=57 sequences=1 context_rows=8 query_rows=8 context_ms=0.559413 query_ms=3.421033 readback_ms=0.230901 total_ms=4.232307 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=58 sequences=1 context_rows=8 query_rows=8 context_ms=0.649740 query_ms=3.521809 readback_ms=0.222399 total_ms=4.419450 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=59 sequences=1 context_rows=8 query_rows=8 context_ms=0.636230 query_ms=3.449350 readback_ms=0.215138 total_ms=4.324358 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=60 sequences=1 context_rows=8 query_rows=8 context_ms=0.556338 query_ms=3.526854 readback_ms=0.145460 total_ms=4.251694 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=61 sequences=1 context_rows=8 query_rows=8 context_ms=0.591145 query_ms=3.535225 readback_ms=0.237146 total_ms=4.383241 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=62 sequences=1 context_rows=8 query_rows=8 context_ms=0.492974 query_ms=3.401941 readback_ms=0.174610 total_ms=4.086572 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=63 sequences=1 context_rows=8 query_rows=8 context_ms=0.405927 query_ms=3.333034 readback_ms=0.148496 total_ms=3.905811 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=64 sequences=1 context_rows=8 query_rows=8 context_ms=0.595779 query_ms=3.397724 readback_ms=0.266741 total_ms=4.278326 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=65 sequences=1 context_rows=8 query_rows=8 context_ms=0.507998 query_ms=3.430473 readback_ms=0.067032 total_ms=4.023319 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=66 sequences=1 context_rows=8 query_rows=8 context_ms=0.466496 query_ms=3.299903 readback_ms=0.089321 total_ms=3.877966 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=67 sequences=1 context_rows=8 query_rows=8 context_ms=0.463672 query_ms=3.288967 readback_ms=0.105628 total_ms=3.871919 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=68 sequences=1 context_rows=8 query_rows=8 context_ms=0.484418 query_ms=3.365777 readback_ms=0.105708 total_ms=3.969098 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=69 sequences=1 context_rows=8 query_rows=8 context_ms=0.489025 query_ms=3.297430 readback_ms=0.127468 total_ms=3.922122 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=70 sequences=1 context_rows=8 query_rows=8 context_ms=0.560573 query_ms=3.330221 readback_ms=0.062261 total_ms=3.960024 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=71 sequences=1 context_rows=8 query_rows=8 context_ms=0.459419 query_ms=3.292847 readback_ms=0.113995 total_ms=3.873992 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=72 sequences=1 context_rows=8 query_rows=8 context_ms=0.505393 query_ms=3.338306 readback_ms=0.132755 total_ms=3.995073 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=73 sequences=1 context_rows=8 query_rows=8 context_ms=0.459344 query_ms=3.324736 readback_ms=0.135485 total_ms=3.926964 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=74 sequences=1 context_rows=8 query_rows=8 context_ms=0.454850 query_ms=3.364229 readback_ms=0.114549 total_ms=3.939690 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=75 sequences=1 context_rows=8 query_rows=8 context_ms=0.509669 query_ms=3.368488 readback_ms=0.128035 total_ms=4.011709 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=76 sequences=1 context_rows=8 query_rows=8 context_ms=0.512328 query_ms=3.248283 readback_ms=0.068209 total_ms=3.849596 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=77 sequences=1 context_rows=8 query_rows=8 context_ms=0.447711 query_ms=3.381643 readback_ms=0.132324 total_ms=3.975101 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=78 sequences=1 context_rows=8 query_rows=8 context_ms=0.495284 query_ms=3.493257 readback_ms=0.217041 total_ms=4.224607 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=79 sequences=1 context_rows=8 query_rows=8 context_ms=0.575957 query_ms=3.447531 readback_ms=0.194135 total_ms=4.236020 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=80 sequences=1 context_rows=8 query_rows=8 context_ms=0.676164 query_ms=3.530762 readback_ms=0.094749 total_ms=4.319676 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=81 sequences=1 context_rows=8 query_rows=8 context_ms=0.689051 query_ms=3.585007 readback_ms=0.269156 total_ms=4.581260 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=82 sequences=1 context_rows=8 query_rows=8 context_ms=0.679615 query_ms=3.534724 readback_ms=0.228197 total_ms=4.461873 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=83 sequences=1 context_rows=8 query_rows=8 context_ms=0.709588 query_ms=3.567199 readback_ms=0.215099 total_ms=4.514593 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=84 sequences=1 context_rows=8 query_rows=8 context_ms=0.567351 query_ms=3.411498 readback_ms=0.126045 total_ms=4.124000 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=85 sequences=1 context_rows=8 query_rows=8 context_ms=0.516601 query_ms=3.478209 readback_ms=0.251093 total_ms=4.267313 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=86 sequences=1 context_rows=8 query_rows=8 context_ms=0.685920 query_ms=3.556331 readback_ms=0.246729 total_ms=4.507846 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=87 sequences=1 context_rows=8 query_rows=8 context_ms=0.681983 query_ms=3.550459 readback_ms=0.140051 total_ms=4.391558 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=88 sequences=1 context_rows=8 query_rows=8 context_ms=0.678776 query_ms=3.566982 readback_ms=0.253145 total_ms=4.518995 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=89 sequences=1 context_rows=8 query_rows=8 context_ms=0.627773 query_ms=3.488840 readback_ms=0.149977 total_ms=4.285121 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=90 sequences=1 context_rows=8 query_rows=8 context_ms=0.623728 query_ms=3.381588 readback_ms=0.127534 total_ms=4.160119 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=91 sequences=1 context_rows=8 query_rows=8 context_ms=0.660965 query_ms=3.581896 readback_ms=0.215430 total_ms=4.493110 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=92 sequences=1 context_rows=8 query_rows=8 context_ms=0.455897 query_ms=3.336916 readback_ms=0.144724 total_ms=3.954428 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=93 sequences=1 context_rows=8 query_rows=8 context_ms=0.506212 query_ms=3.411924 readback_ms=0.214003 total_ms=4.155034 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=94 sequences=1 context_rows=8 query_rows=8 context_ms=0.621638 query_ms=3.398351 readback_ms=0.185151 total_ms=4.224287 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=95 sequences=1 context_rows=8 query_rows=8 context_ms=0.509943 query_ms=3.455453 readback_ms=0.229370 total_ms=4.214350 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=96 sequences=1 context_rows=8 query_rows=8 context_ms=0.461334 query_ms=3.468391 readback_ms=0.183423 total_ms=4.132063 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=97 sequences=1 context_rows=8 query_rows=8 context_ms=0.582228 query_ms=3.435823 readback_ms=0.169384 total_ms=4.206159 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=98 sequences=1 context_rows=8 query_rows=8 context_ms=0.420500 query_ms=3.435794 readback_ms=0.163805 total_ms=4.037439 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=99 sequences=1 context_rows=8 query_rows=8 context_ms=0.373932 query_ms=3.182933 readback_ms=0.040948 total_ms=3.621060 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=100 sequences=1 context_rows=8 query_rows=8 context_ms=0.411428 query_ms=3.312251 readback_ms=0.132575 total_ms=3.875200 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=101 sequences=1 context_rows=8 query_rows=8 context_ms=0.499657 query_ms=3.432816 readback_ms=0.208174 total_ms=4.159294 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=102 sequences=1 context_rows=8 query_rows=8 context_ms=0.583864 query_ms=3.439887 readback_ms=0.178952 total_ms=4.221406 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=103 sequences=1 context_rows=8 query_rows=8 context_ms=0.523835 query_ms=3.530206 readback_ms=0.297048 total_ms=4.371144 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=104 sequences=1 context_rows=8 query_rows=8 context_ms=0.601905 query_ms=3.339932 readback_ms=0.200841 total_ms=4.160479 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=105 sequences=1 context_rows=8 query_rows=8 context_ms=0.496096 query_ms=3.294772 readback_ms=0.073952 total_ms=3.882379 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=106 sequences=1 context_rows=8 query_rows=8 context_ms=0.577782 query_ms=3.434937 readback_ms=0.145607 total_ms=4.175781 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=107 sequences=1 context_rows=8 query_rows=8 context_ms=0.526235 query_ms=3.438273 readback_ms=0.178488 total_ms=4.161215 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=108 sequences=1 context_rows=8 query_rows=8 context_ms=0.578664 query_ms=3.368041 readback_ms=0.131241 total_ms=4.098280 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=109 sequences=1 context_rows=8 query_rows=8 context_ms=0.576570 query_ms=3.419328 readback_ms=0.177513 total_ms=4.192641 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=110 sequences=1 context_rows=8 query_rows=8 context_ms=0.583333 query_ms=3.404087 readback_ms=0.066386 total_ms=4.071350 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=111 sequences=1 context_rows=8 query_rows=8 context_ms=0.573789 query_ms=3.431660 readback_ms=0.193625 total_ms=4.217927 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=112 sequences=1 context_rows=8 query_rows=8 context_ms=0.532465 query_ms=3.443620 readback_ms=0.165947 total_ms=4.159402 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=113 sequences=1 context_rows=8 query_rows=8 context_ms=0.568644 query_ms=3.439226 readback_ms=0.203292 total_ms=4.229518 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=114 sequences=1 context_rows=8 query_rows=8 context_ms=0.383216 query_ms=3.289552 readback_ms=0.091128 total_ms=3.777308 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=115 sequences=1 context_rows=8 query_rows=8 context_ms=0.426218 query_ms=3.297841 readback_ms=0.094995 total_ms=3.844702 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=116 sequences=1 context_rows=8 query_rows=8 context_ms=0.420911 query_ms=3.352087 readback_ms=0.074457 total_ms=3.865833 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=117 sequences=1 context_rows=8 query_rows=8 context_ms=0.421775 query_ms=3.361364 readback_ms=0.128660 total_ms=3.939359 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=118 sequences=1 context_rows=8 query_rows=8 context_ms=0.341427 query_ms=3.295082 readback_ms=0.112515 total_ms=3.770788 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=119 sequences=1 context_rows=8 query_rows=8 context_ms=0.388858 query_ms=3.276686 readback_ms=0.105716 total_ms=3.786336 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=120 sequences=1 context_rows=8 query_rows=8 context_ms=0.367315 query_ms=3.227850 readback_ms=0.099402 total_ms=3.709662 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=121 sequences=1 context_rows=8 query_rows=8 context_ms=0.312330 query_ms=3.212361 readback_ms=0.071184 total_ms=3.608898 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=122 sequences=1 context_rows=8 query_rows=8 context_ms=0.423088 query_ms=3.349940 readback_ms=0.119809 total_ms=3.917068 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=123 sequences=1 context_rows=8 query_rows=8 context_ms=0.586996 query_ms=3.466353 readback_ms=0.208863 total_ms=4.283426 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=124 sequences=1 context_rows=8 query_rows=8 context_ms=0.573044 query_ms=3.400015 readback_ms=0.163544 total_ms=4.154794 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=125 sequences=1 context_rows=8 query_rows=8 context_ms=0.524429 query_ms=3.381642 readback_ms=0.176376 total_ms=4.101184 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=126 sequences=1 context_rows=8 query_rows=8 context_ms=0.580001 query_ms=3.446181 readback_ms=0.137994 total_ms=4.181731 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=127 sequences=1 context_rows=8 query_rows=8 context_ms=0.558180 query_ms=3.480806 readback_ms=0.203630 total_ms=4.262260 diagnostic_fences=1
+D engine.cpp:907  step decode: 71.09 ms = plan 0.01 begin 0.00 build 0.00 pre 0.00 ranks 0.32 save 0.00 collect 28.09 commit 0.01 draft 42.65 (mean/128)
+I EXPERIMENT dflash_stage step=128 sequences=1 context_rows=8 query_rows=8 context_ms=0.536009 query_ms=3.437645 readback_ms=0.204579 total_ms=4.196946 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=129 sequences=1 context_rows=8 query_rows=8 context_ms=0.595760 query_ms=3.417240 readback_ms=0.170907 total_ms=4.201576 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=130 sequences=1 context_rows=8 query_rows=8 context_ms=0.565389 query_ms=3.454734 readback_ms=0.192914 total_ms=4.233107 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=131 sequences=1 context_rows=8 query_rows=8 context_ms=0.424894 query_ms=3.430606 readback_ms=0.211992 total_ms=4.086282 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=132 sequences=1 context_rows=8 query_rows=8 context_ms=0.501833 query_ms=3.458216 readback_ms=0.204795 total_ms=4.184122 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=133 sequences=1 context_rows=8 query_rows=8 context_ms=0.559670 query_ms=3.436620 readback_ms=0.197393 total_ms=4.211675 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=134 sequences=1 context_rows=8 query_rows=8 context_ms=0.547638 query_ms=3.426906 readback_ms=0.216796 total_ms=4.211209 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=135 sequences=1 context_rows=8 query_rows=8 context_ms=0.464941 query_ms=3.336597 readback_ms=0.116588 total_ms=3.942928 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=136 sequences=1 context_rows=8 query_rows=8 context_ms=0.474620 query_ms=3.338226 readback_ms=0.099028 total_ms=3.931302 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=137 sequences=1 context_rows=8 query_rows=8 context_ms=0.458204 query_ms=3.413015 readback_ms=0.107596 total_ms=3.997133 diagnostic_fences=1
+I req cmpl-a9a6d238ccb50969c46a2315 done from 127.0.0.1:52278 finish=stop prompt=8215 (cache 0) gen=512 ttft=2.49s 123.0 tok/s 6.65s
+I EXPERIMENT dflash_stage step=138 sequences=0 context_rows=8 query_rows=0 context_ms=0.534940 query_ms=0.000000 readback_ms=0.000000 total_ms=0.544586 diagnostic_fences=1
+I req cmpl-546629aba8957ca91ebff694 completion stream from 127.0.0.1:48534 model=radiance-experiment prompts=1 prompt=8215 tok n=1 max_tokens=512
+I EXPERIMENT dflash_stage step=139 sequences=0 context_rows=2048 query_rows=0 context_ms=587.828591 query_ms=0.000000 readback_ms=0.000000 total_ms=587.876174 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=140 sequences=0 context_rows=2048 query_rows=0 context_ms=604.086079 query_ms=0.000000 readback_ms=0.000000 total_ms=604.134039 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=141 sequences=0 context_rows=2048 query_rows=0 context_ms=620.663345 query_ms=0.000000 readback_ms=0.000000 total_ms=620.710563 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=142 sequences=0 context_rows=2048 query_rows=0 context_ms=635.169718 query_ms=0.000000 readback_ms=0.000000 total_ms=635.218577 diagnostic_fences=1
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I EXPERIMENT dflash_stage step=143 sequences=1 context_rows=23 query_rows=8 context_ms=0.592495 query_ms=3.330536 readback_ms=0.167133 total_ms=4.123442 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=144 sequences=1 context_rows=8 query_rows=8 context_ms=0.526608 query_ms=3.262555 readback_ms=0.077963 total_ms=3.889641 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=145 sequences=1 context_rows=8 query_rows=8 context_ms=0.334405 query_ms=3.192655 readback_ms=0.034762 total_ms=3.582908 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=146 sequences=1 context_rows=8 query_rows=8 context_ms=0.429308 query_ms=3.261078 readback_ms=0.081822 total_ms=3.814753 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=147 sequences=1 context_rows=8 query_rows=8 context_ms=0.386756 query_ms=3.328655 readback_ms=0.136810 total_ms=3.878454 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=148 sequences=1 context_rows=8 query_rows=8 context_ms=0.528229 query_ms=3.374810 readback_ms=0.151003 total_ms=4.083475 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=149 sequences=1 context_rows=8 query_rows=8 context_ms=0.480004 query_ms=3.415260 readback_ms=0.163494 total_ms=4.078906 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=150 sequences=1 context_rows=8 query_rows=8 context_ms=0.544182 query_ms=3.442847 readback_ms=0.188829 total_ms=4.212126 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=151 sequences=1 context_rows=8 query_rows=8 context_ms=0.533893 query_ms=3.562008 readback_ms=0.219257 total_ms=4.351993 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=152 sequences=1 context_rows=8 query_rows=8 context_ms=0.588201 query_ms=3.512309 readback_ms=0.176330 total_ms=4.316600 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=153 sequences=1 context_rows=8 query_rows=8 context_ms=0.611421 query_ms=3.551423 readback_ms=0.197284 total_ms=4.381883 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=154 sequences=1 context_rows=8 query_rows=8 context_ms=0.585229 query_ms=3.434517 readback_ms=0.076160 total_ms=4.118253 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=155 sequences=1 context_rows=8 query_rows=8 context_ms=0.572547 query_ms=3.371560 readback_ms=0.081599 total_ms=4.044340 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=156 sequences=1 context_rows=8 query_rows=8 context_ms=0.458003 query_ms=3.344251 readback_ms=0.037253 total_ms=3.860360 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=157 sequences=1 context_rows=8 query_rows=8 context_ms=0.481209 query_ms=3.348583 readback_ms=0.111808 total_ms=3.961396 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=158 sequences=1 context_rows=8 query_rows=8 context_ms=0.621859 query_ms=3.558584 readback_ms=0.200588 total_ms=4.405021 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=159 sequences=1 context_rows=8 query_rows=8 context_ms=0.588738 query_ms=3.526573 readback_ms=0.209458 total_ms=4.344688 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=160 sequences=1 context_rows=8 query_rows=8 context_ms=0.647864 query_ms=3.440985 readback_ms=0.196925 total_ms=4.305159 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=161 sequences=1 context_rows=8 query_rows=8 context_ms=0.636510 query_ms=3.555865 readback_ms=0.107509 total_ms=4.320916 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=162 sequences=1 context_rows=8 query_rows=8 context_ms=0.563941 query_ms=3.453096 readback_ms=0.174002 total_ms=4.209931 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=163 sequences=1 context_rows=8 query_rows=8 context_ms=0.626944 query_ms=3.529364 readback_ms=0.153311 total_ms=4.335893 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=164 sequences=1 context_rows=8 query_rows=8 context_ms=0.503026 query_ms=3.455085 readback_ms=0.067621 total_ms=4.050514 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=165 sequences=1 context_rows=8 query_rows=8 context_ms=0.470240 query_ms=3.530298 readback_ms=0.195616 total_ms=4.217076 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=166 sequences=1 context_rows=8 query_rows=8 context_ms=0.588362 query_ms=3.500153 readback_ms=0.069946 total_ms=4.175811 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=167 sequences=1 context_rows=8 query_rows=8 context_ms=0.646854 query_ms=3.523135 readback_ms=0.207347 total_ms=4.400430 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=168 sequences=1 context_rows=8 query_rows=8 context_ms=0.566107 query_ms=3.439168 readback_ms=0.207583 total_ms=4.232349 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=169 sequences=1 context_rows=8 query_rows=8 context_ms=0.556770 query_ms=3.517913 readback_ms=0.167078 total_ms=4.260777 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=170 sequences=1 context_rows=8 query_rows=8 context_ms=0.508281 query_ms=3.411646 readback_ms=0.101867 total_ms=4.039547 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=171 sequences=1 context_rows=8 query_rows=8 context_ms=0.510926 query_ms=3.408916 readback_ms=0.201595 total_ms=4.140002 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=172 sequences=1 context_rows=8 query_rows=8 context_ms=0.513684 query_ms=3.417534 readback_ms=0.173487 total_ms=4.122495 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=173 sequences=1 context_rows=8 query_rows=8 context_ms=0.502705 query_ms=3.421414 readback_ms=0.167270 total_ms=4.109908 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=174 sequences=1 context_rows=8 query_rows=8 context_ms=0.524455 query_ms=3.398029 readback_ms=0.163690 total_ms=4.103921 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=175 sequences=1 context_rows=8 query_rows=8 context_ms=0.554963 query_ms=3.426775 readback_ms=0.181395 total_ms=4.181518 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=176 sequences=1 context_rows=8 query_rows=8 context_ms=0.467597 query_ms=3.329608 readback_ms=0.088894 total_ms=3.912112 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=177 sequences=1 context_rows=8 query_rows=8 context_ms=0.552445 query_ms=3.422865 readback_ms=0.186828 total_ms=4.180072 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=178 sequences=1 context_rows=8 query_rows=8 context_ms=0.508138 query_ms=3.378932 readback_ms=0.077666 total_ms=3.982552 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=179 sequences=1 context_rows=8 query_rows=8 context_ms=0.521182 query_ms=3.376156 readback_ms=0.068806 total_ms=3.987867 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=180 sequences=1 context_rows=8 query_rows=8 context_ms=0.510805 query_ms=3.470018 readback_ms=0.123446 total_ms=4.122908 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=181 sequences=1 context_rows=8 query_rows=8 context_ms=0.313460 query_ms=3.195966 readback_ms=0.040087 total_ms=3.568580 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=182 sequences=1 context_rows=8 query_rows=8 context_ms=0.397129 query_ms=3.313613 readback_ms=0.073729 total_ms=3.802925 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=183 sequences=1 context_rows=8 query_rows=8 context_ms=0.506785 query_ms=3.394619 readback_ms=0.187341 total_ms=4.108068 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=184 sequences=1 context_rows=8 query_rows=8 context_ms=0.467309 query_ms=3.382190 readback_ms=0.085739 total_ms=3.952545 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=185 sequences=1 context_rows=8 query_rows=8 context_ms=0.456639 query_ms=3.265045 readback_ms=0.069026 total_ms=3.799425 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=186 sequences=1 context_rows=8 query_rows=8 context_ms=0.409470 query_ms=3.229849 readback_ms=0.049850 total_ms=3.698264 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=187 sequences=1 context_rows=8 query_rows=8 context_ms=0.405722 query_ms=3.247282 readback_ms=0.031851 total_ms=3.710030 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=188 sequences=1 context_rows=8 query_rows=8 context_ms=0.405843 query_ms=3.235985 readback_ms=0.038241 total_ms=3.699116 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=189 sequences=1 context_rows=8 query_rows=8 context_ms=0.553937 query_ms=3.446359 readback_ms=0.195870 total_ms=4.214175 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=190 sequences=1 context_rows=8 query_rows=8 context_ms=0.529966 query_ms=3.522350 readback_ms=0.204115 total_ms=4.290124 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=191 sequences=1 context_rows=8 query_rows=8 context_ms=0.537917 query_ms=3.455188 readback_ms=0.160490 total_ms=4.170851 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=192 sequences=1 context_rows=8 query_rows=8 context_ms=0.563037 query_ms=3.518801 readback_ms=0.183192 total_ms=4.284134 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=193 sequences=1 context_rows=8 query_rows=8 context_ms=0.588512 query_ms=3.421751 readback_ms=0.178948 total_ms=4.214923 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=194 sequences=1 context_rows=8 query_rows=8 context_ms=0.624834 query_ms=3.441425 readback_ms=0.203299 total_ms=4.287903 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=195 sequences=1 context_rows=8 query_rows=8 context_ms=0.559372 query_ms=3.356136 readback_ms=0.159296 total_ms=4.094306 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=196 sequences=1 context_rows=8 query_rows=8 context_ms=0.579787 query_ms=3.490771 readback_ms=0.174303 total_ms=4.263582 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=197 sequences=1 context_rows=8 query_rows=8 context_ms=0.506137 query_ms=3.318444 readback_ms=0.035263 total_ms=3.884839 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=198 sequences=1 context_rows=8 query_rows=8 context_ms=0.474316 query_ms=3.285264 readback_ms=0.033702 total_ms=3.824414 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=199 sequences=1 context_rows=8 query_rows=8 context_ms=0.524522 query_ms=3.358746 readback_ms=0.092548 total_ms=3.992337 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=200 sequences=1 context_rows=8 query_rows=8 context_ms=0.516457 query_ms=3.331941 readback_ms=0.145920 total_ms=4.014672 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=201 sequences=1 context_rows=8 query_rows=8 context_ms=0.497221 query_ms=3.537872 readback_ms=0.196935 total_ms=4.258472 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=202 sequences=1 context_rows=8 query_rows=8 context_ms=0.444417 query_ms=3.283001 readback_ms=0.069357 total_ms=3.818382 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=203 sequences=1 context_rows=8 query_rows=8 context_ms=0.371906 query_ms=3.345148 readback_ms=0.090137 total_ms=3.820180 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=204 sequences=1 context_rows=8 query_rows=8 context_ms=0.582390 query_ms=3.460990 readback_ms=0.157111 total_ms=4.218218 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=205 sequences=1 context_rows=8 query_rows=8 context_ms=0.553843 query_ms=3.538873 readback_ms=0.211980 total_ms=4.328142 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=206 sequences=1 context_rows=8 query_rows=8 context_ms=0.571292 query_ms=3.335468 readback_ms=0.075692 total_ms=4.012360 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=207 sequences=1 context_rows=8 query_rows=8 context_ms=0.477779 query_ms=3.291071 readback_ms=0.032940 total_ms=3.814153 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=208 sequences=1 context_rows=8 query_rows=8 context_ms=0.414824 query_ms=3.233895 readback_ms=0.040006 total_ms=3.702766 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=209 sequences=1 context_rows=8 query_rows=8 context_ms=0.463258 query_ms=3.432543 readback_ms=0.172094 total_ms=4.088382 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=210 sequences=1 context_rows=8 query_rows=8 context_ms=0.469127 query_ms=3.330284 readback_ms=0.079419 total_ms=3.896174 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=211 sequences=1 context_rows=8 query_rows=8 context_ms=0.434219 query_ms=3.327063 readback_ms=0.076700 total_ms=3.851998 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=212 sequences=1 context_rows=8 query_rows=8 context_ms=0.313063 query_ms=3.206471 readback_ms=0.032968 total_ms=3.568315 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=213 sequences=1 context_rows=8 query_rows=8 context_ms=0.311164 query_ms=3.195282 readback_ms=0.041099 total_ms=3.561335 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=214 sequences=1 context_rows=8 query_rows=8 context_ms=0.500078 query_ms=3.335697 readback_ms=0.124740 total_ms=3.982835 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=215 sequences=1 context_rows=8 query_rows=8 context_ms=0.373883 query_ms=3.222209 readback_ms=0.046064 total_ms=3.678151 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=216 sequences=1 context_rows=8 query_rows=8 context_ms=0.418628 query_ms=3.269637 readback_ms=0.105700 total_ms=3.802760 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=217 sequences=1 context_rows=8 query_rows=8 context_ms=0.520028 query_ms=3.373039 readback_ms=0.123366 total_ms=4.035231 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=218 sequences=1 context_rows=8 query_rows=8 context_ms=0.526761 query_ms=3.334965 readback_ms=0.088052 total_ms=3.982921 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=219 sequences=1 context_rows=8 query_rows=8 context_ms=0.540686 query_ms=3.465793 readback_ms=0.250143 total_ms=4.278033 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=220 sequences=1 context_rows=8 query_rows=8 context_ms=0.492279 query_ms=3.541114 readback_ms=0.198518 total_ms=4.252803 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=221 sequences=1 context_rows=8 query_rows=8 context_ms=0.626928 query_ms=3.452972 readback_ms=0.239443 total_ms=4.342714 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=222 sequences=1 context_rows=8 query_rows=8 context_ms=0.673233 query_ms=3.565459 readback_ms=0.233578 total_ms=4.490672 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=223 sequences=1 context_rows=8 query_rows=8 context_ms=0.569995 query_ms=3.512102 readback_ms=0.260954 total_ms=4.366032 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=224 sequences=1 context_rows=8 query_rows=8 context_ms=0.701255 query_ms=3.553392 readback_ms=0.196868 total_ms=4.477515 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=225 sequences=1 context_rows=8 query_rows=8 context_ms=0.693520 query_ms=3.553376 readback_ms=0.245799 total_ms=4.513043 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=226 sequences=1 context_rows=8 query_rows=8 context_ms=0.689362 query_ms=3.556185 readback_ms=0.245916 total_ms=4.516219 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=227 sequences=1 context_rows=8 query_rows=8 context_ms=0.565261 query_ms=3.563812 readback_ms=0.233410 total_ms=4.393798 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=228 sequences=1 context_rows=8 query_rows=8 context_ms=0.594063 query_ms=3.539283 readback_ms=0.227061 total_ms=4.393884 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=229 sequences=1 context_rows=8 query_rows=8 context_ms=0.485519 query_ms=3.432200 readback_ms=0.101023 total_ms=4.039513 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=230 sequences=1 context_rows=8 query_rows=8 context_ms=0.617575 query_ms=3.483286 readback_ms=0.250197 total_ms=4.369981 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=231 sequences=1 context_rows=8 query_rows=8 context_ms=0.666828 query_ms=3.529255 readback_ms=0.197034 total_ms=4.411486 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=232 sequences=1 context_rows=8 query_rows=8 context_ms=0.665017 query_ms=3.556272 readback_ms=0.248542 total_ms=4.508868 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=233 sequences=1 context_rows=8 query_rows=8 context_ms=0.618628 query_ms=3.464488 readback_ms=0.227259 total_ms=4.330347 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=234 sequences=1 context_rows=8 query_rows=8 context_ms=0.538799 query_ms=3.459520 readback_ms=0.185509 total_ms=4.209661 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=235 sequences=1 context_rows=8 query_rows=8 context_ms=0.672973 query_ms=3.451333 readback_ms=0.211450 total_ms=4.358151 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=236 sequences=1 context_rows=8 query_rows=8 context_ms=0.595946 query_ms=3.565894 readback_ms=0.271620 total_ms=4.451808 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=237 sequences=1 context_rows=8 query_rows=8 context_ms=0.554336 query_ms=3.551380 readback_ms=0.239948 total_ms=4.368583 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=238 sequences=1 context_rows=8 query_rows=8 context_ms=0.580221 query_ms=3.486017 readback_ms=0.218527 total_ms=4.316638 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=239 sequences=1 context_rows=8 query_rows=8 context_ms=0.670434 query_ms=3.332887 readback_ms=0.115052 total_ms=4.137673 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=240 sequences=1 context_rows=8 query_rows=8 context_ms=0.652781 query_ms=3.559036 readback_ms=0.243661 total_ms=4.474782 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=241 sequences=1 context_rows=8 query_rows=8 context_ms=0.557623 query_ms=3.421022 readback_ms=0.114117 total_ms=4.116858 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=242 sequences=1 context_rows=8 query_rows=8 context_ms=0.562324 query_ms=3.520222 readback_ms=0.214981 total_ms=4.317265 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=243 sequences=1 context_rows=8 query_rows=8 context_ms=0.485597 query_ms=3.417352 readback_ms=0.124004 total_ms=4.061386 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=244 sequences=1 context_rows=8 query_rows=8 context_ms=0.557773 query_ms=3.403373 readback_ms=0.140099 total_ms=4.121166 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=245 sequences=1 context_rows=8 query_rows=8 context_ms=0.708800 query_ms=3.396049 readback_ms=0.110079 total_ms=4.258093 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=246 sequences=1 context_rows=8 query_rows=8 context_ms=0.683450 query_ms=3.498723 readback_ms=0.183921 total_ms=4.383725 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=247 sequences=1 context_rows=8 query_rows=8 context_ms=0.564436 query_ms=3.539919 readback_ms=0.230329 total_ms=4.353737 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=248 sequences=1 context_rows=8 query_rows=8 context_ms=0.694277 query_ms=3.447200 readback_ms=0.232851 total_ms=4.400516 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=249 sequences=1 context_rows=8 query_rows=8 context_ms=0.621972 query_ms=3.570754 readback_ms=0.178530 total_ms=4.400452 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=250 sequences=1 context_rows=8 query_rows=8 context_ms=0.502813 query_ms=3.403756 readback_ms=0.109394 total_ms=4.042075 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=251 sequences=1 context_rows=8 query_rows=8 context_ms=0.667557 query_ms=3.565979 readback_ms=0.253678 total_ms=4.525639 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=252 sequences=1 context_rows=8 query_rows=8 context_ms=0.602422 query_ms=3.567778 readback_ms=0.250118 total_ms=4.444341 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=253 sequences=1 context_rows=8 query_rows=8 context_ms=0.494522 query_ms=3.431161 readback_ms=0.188425 total_ms=4.131540 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=254 sequences=1 context_rows=8 query_rows=8 context_ms=0.466161 query_ms=3.432782 readback_ms=0.212556 total_ms=4.132436 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=255 sequences=1 context_rows=8 query_rows=8 context_ms=0.688289 query_ms=3.548896 readback_ms=0.229813 total_ms=4.484981 diagnostic_fences=1
+D engine.cpp:907  step decode: 52.31 ms = plan 0.01 begin 0.00 build 0.00 pre 0.00 ranks 0.18 save 0.00 collect 28.97 commit 0.01 draft 23.14 (mean/128)
+I EXPERIMENT dflash_stage step=256 sequences=1 context_rows=8 query_rows=8 context_ms=0.696334 query_ms=3.572902 readback_ms=0.243885 total_ms=4.534037 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=257 sequences=1 context_rows=8 query_rows=8 context_ms=0.593490 query_ms=3.484671 readback_ms=0.117808 total_ms=4.217299 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=258 sequences=1 context_rows=8 query_rows=8 context_ms=0.505624 query_ms=3.415524 readback_ms=0.065965 total_ms=4.022557 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=259 sequences=1 context_rows=8 query_rows=8 context_ms=0.534230 query_ms=3.404621 readback_ms=0.108187 total_ms=4.062770 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=260 sequences=1 context_rows=8 query_rows=8 context_ms=0.506431 query_ms=3.385135 readback_ms=0.124991 total_ms=4.029497 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=261 sequences=1 context_rows=8 query_rows=8 context_ms=0.687231 query_ms=3.501572 readback_ms=0.200741 total_ms=4.413082 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=262 sequences=1 context_rows=8 query_rows=8 context_ms=0.517263 query_ms=3.509935 readback_ms=0.196147 total_ms=4.264637 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=263 sequences=1 context_rows=8 query_rows=8 context_ms=0.596004 query_ms=3.514670 readback_ms=0.133180 total_ms=4.278349 diagnostic_fences=1
+I req cmpl-546629aba8957ca91ebff694 done from 127.0.0.1:48534 finish=stop prompt=8215 (cache 0) gen=512 ttft=2.50s 123.8 tok/s 6.63s
+I EXPERIMENT dflash_stage step=264 sequences=0 context_rows=8 query_rows=0 context_ms=0.554981 query_ms=0.000000 readback_ms=0.000000 total_ms=0.563531 diagnostic_fences=1
+I req cmpl-393a7325efcec28150228e2c completion stream from 127.0.0.1:42998 model=radiance-experiment prompts=1 prompt=8215 tok n=1 max_tokens=512
+I EXPERIMENT dflash_stage step=265 sequences=0 context_rows=2048 query_rows=0 context_ms=588.745557 query_ms=0.000000 readback_ms=0.000000 total_ms=588.792628 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=266 sequences=0 context_rows=2048 query_rows=0 context_ms=605.353769 query_ms=0.000000 readback_ms=0.000000 total_ms=605.402151 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=267 sequences=0 context_rows=2048 query_rows=0 context_ms=620.791098 query_ms=0.000000 readback_ms=0.000000 total_ms=620.839104 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=268 sequences=0 context_rows=2048 query_rows=0 context_ms=640.291241 query_ms=0.000000 readback_ms=0.000000 total_ms=640.341520 diagnostic_fences=1
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I EXPERIMENT dflash_stage step=269 sequences=1 context_rows=23 query_rows=8 context_ms=0.594669 query_ms=3.460263 readback_ms=0.206151 total_ms=4.288819 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=270 sequences=1 context_rows=8 query_rows=8 context_ms=0.557446 query_ms=3.472410 readback_ms=0.241780 total_ms=4.290440 diagnostic_fences=1
+D sampler.cpp:911  sampler: build_step 0.001 ms mean over 256 (8 rows)
+I EXPERIMENT dflash_stage step=271 sequences=1 context_rows=8 query_rows=8 context_ms=0.466601 query_ms=3.467325 readback_ms=0.213594 total_ms=4.168235 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=272 sequences=1 context_rows=8 query_rows=8 context_ms=0.550509 query_ms=3.466673 readback_ms=0.140510 total_ms=4.176777 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=273 sequences=1 context_rows=8 query_rows=8 context_ms=0.539801 query_ms=3.439501 readback_ms=0.121644 total_ms=4.119953 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=274 sequences=1 context_rows=8 query_rows=8 context_ms=0.583234 query_ms=3.449132 readback_ms=0.189002 total_ms=4.245118 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=275 sequences=1 context_rows=8 query_rows=8 context_ms=0.543753 query_ms=3.476736 readback_ms=0.136730 total_ms=4.180047 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=276 sequences=1 context_rows=8 query_rows=8 context_ms=0.622449 query_ms=3.505422 readback_ms=0.185866 total_ms=4.337823 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=277 sequences=1 context_rows=8 query_rows=8 context_ms=0.565758 query_ms=3.440587 readback_ms=0.200393 total_ms=4.224761 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=278 sequences=1 context_rows=8 query_rows=8 context_ms=0.403639 query_ms=3.313208 readback_ms=0.069683 total_ms=3.798616 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=279 sequences=1 context_rows=8 query_rows=8 context_ms=0.455874 query_ms=3.329787 readback_ms=0.105377 total_ms=3.915218 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=280 sequences=1 context_rows=8 query_rows=8 context_ms=0.494445 query_ms=3.375638 readback_ms=0.200231 total_ms=4.092189 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=281 sequences=1 context_rows=8 query_rows=8 context_ms=0.344739 query_ms=3.392293 readback_ms=0.171914 total_ms=3.927490 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=282 sequences=1 context_rows=8 query_rows=8 context_ms=0.409934 query_ms=3.366240 readback_ms=0.129617 total_ms=3.922712 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=283 sequences=1 context_rows=8 query_rows=8 context_ms=0.418547 query_ms=3.331666 readback_ms=0.141435 total_ms=3.920313 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=284 sequences=1 context_rows=8 query_rows=8 context_ms=0.408264 query_ms=3.327184 readback_ms=0.122920 total_ms=3.884305 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=285 sequences=1 context_rows=8 query_rows=8 context_ms=0.409353 query_ms=3.315067 readback_ms=0.103400 total_ms=3.859603 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=286 sequences=1 context_rows=8 query_rows=8 context_ms=0.522481 query_ms=3.374872 readback_ms=0.113941 total_ms=4.029590 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=287 sequences=1 context_rows=8 query_rows=8 context_ms=0.547601 query_ms=3.466533 readback_ms=0.202275 total_ms=4.235865 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=288 sequences=1 context_rows=8 query_rows=8 context_ms=0.497153 query_ms=3.461076 readback_ms=0.189374 total_ms=4.166334 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=289 sequences=1 context_rows=8 query_rows=8 context_ms=0.608762 query_ms=3.473021 readback_ms=0.197444 total_ms=4.297650 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=290 sequences=1 context_rows=8 query_rows=8 context_ms=0.667503 query_ms=3.505737 readback_ms=0.175539 total_ms=4.366157 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=291 sequences=1 context_rows=8 query_rows=8 context_ms=0.623978 query_ms=3.544611 readback_ms=0.096105 total_ms=4.281729 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=292 sequences=1 context_rows=8 query_rows=8 context_ms=0.579408 query_ms=3.343667 readback_ms=0.064022 total_ms=4.005240 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=293 sequences=1 context_rows=8 query_rows=8 context_ms=0.677921 query_ms=3.468320 readback_ms=0.206678 total_ms=4.376154 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=294 sequences=1 context_rows=8 query_rows=8 context_ms=0.683750 query_ms=3.561393 readback_ms=0.244440 total_ms=4.509545 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=295 sequences=1 context_rows=8 query_rows=8 context_ms=0.709596 query_ms=3.588485 readback_ms=0.227528 total_ms=4.546216 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=296 sequences=1 context_rows=8 query_rows=8 context_ms=0.649695 query_ms=3.434702 readback_ms=0.162279 total_ms=4.264950 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=297 sequences=1 context_rows=8 query_rows=8 context_ms=0.681762 query_ms=3.580850 readback_ms=0.144722 total_ms=4.424600 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=298 sequences=1 context_rows=8 query_rows=8 context_ms=0.667791 query_ms=3.567834 readback_ms=0.252444 total_ms=4.505770 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=299 sequences=1 context_rows=8 query_rows=8 context_ms=0.567624 query_ms=3.473626 readback_ms=0.224533 total_ms=4.283948 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=300 sequences=1 context_rows=8 query_rows=8 context_ms=0.694324 query_ms=3.534112 readback_ms=0.238465 total_ms=4.489764 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=301 sequences=1 context_rows=8 query_rows=8 context_ms=0.594517 query_ms=3.575575 readback_ms=0.143634 total_ms=4.337734 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=302 sequences=1 context_rows=8 query_rows=8 context_ms=0.612243 query_ms=3.547215 readback_ms=0.235942 total_ms=4.415344 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=303 sequences=1 context_rows=8 query_rows=8 context_ms=0.608285 query_ms=3.519244 readback_ms=0.203316 total_ms=4.351152 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=304 sequences=1 context_rows=8 query_rows=8 context_ms=0.580921 query_ms=3.504879 readback_ms=0.278321 total_ms=4.382365 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=305 sequences=1 context_rows=8 query_rows=8 context_ms=0.600002 query_ms=3.488822 readback_ms=0.227608 total_ms=4.342673 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=306 sequences=1 context_rows=8 query_rows=8 context_ms=0.610915 query_ms=3.475534 readback_ms=0.247683 total_ms=4.352915 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=307 sequences=1 context_rows=8 query_rows=8 context_ms=0.572575 query_ms=3.425390 readback_ms=0.188830 total_ms=4.205416 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=308 sequences=1 context_rows=8 query_rows=8 context_ms=0.625208 query_ms=3.530621 readback_ms=0.099821 total_ms=4.273802 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=309 sequences=1 context_rows=8 query_rows=8 context_ms=0.675021 query_ms=3.574483 readback_ms=0.227209 total_ms=4.501506 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=310 sequences=1 context_rows=8 query_rows=8 context_ms=0.570548 query_ms=3.533128 readback_ms=0.143013 total_ms=4.278130 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=311 sequences=1 context_rows=8 query_rows=8 context_ms=0.631939 query_ms=3.547112 readback_ms=0.242840 total_ms=4.448629 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=312 sequences=1 context_rows=8 query_rows=8 context_ms=0.702950 query_ms=3.579527 readback_ms=0.133300 total_ms=4.435077 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=313 sequences=1 context_rows=8 query_rows=8 context_ms=0.651137 query_ms=3.551441 readback_ms=0.205054 total_ms=4.428792 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=314 sequences=1 context_rows=8 query_rows=8 context_ms=0.524537 query_ms=3.576992 readback_ms=0.219491 total_ms=4.339274 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=315 sequences=1 context_rows=8 query_rows=8 context_ms=0.626922 query_ms=3.566025 readback_ms=0.230478 total_ms=4.450625 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=316 sequences=1 context_rows=8 query_rows=8 context_ms=0.718913 query_ms=3.557310 readback_ms=0.138630 total_ms=4.443302 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=317 sequences=1 context_rows=8 query_rows=8 context_ms=0.618862 query_ms=3.496306 readback_ms=0.222901 total_ms=4.370800 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=318 sequences=1 context_rows=8 query_rows=8 context_ms=0.514340 query_ms=3.586785 readback_ms=0.090715 total_ms=4.215302 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=319 sequences=1 context_rows=8 query_rows=8 context_ms=0.686370 query_ms=3.557039 readback_ms=0.227699 total_ms=4.497950 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=320 sequences=1 context_rows=8 query_rows=8 context_ms=0.612458 query_ms=3.475151 readback_ms=0.146980 total_ms=4.265841 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=321 sequences=1 context_rows=8 query_rows=8 context_ms=0.632629 query_ms=3.565158 readback_ms=0.228329 total_ms=4.454665 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=322 sequences=1 context_rows=8 query_rows=8 context_ms=0.486592 query_ms=3.342702 readback_ms=0.185261 total_ms=4.041982 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=323 sequences=1 context_rows=8 query_rows=8 context_ms=0.548365 query_ms=3.438341 readback_ms=0.191347 total_ms=4.206141 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=324 sequences=1 context_rows=8 query_rows=8 context_ms=0.642078 query_ms=3.493196 readback_ms=0.152032 total_ms=4.305065 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=325 sequences=1 context_rows=8 query_rows=8 context_ms=0.625837 query_ms=3.532101 readback_ms=0.229178 total_ms=4.419350 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=326 sequences=1 context_rows=8 query_rows=8 context_ms=0.549891 query_ms=3.573554 readback_ms=0.255801 total_ms=4.410047 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=327 sequences=1 context_rows=8 query_rows=8 context_ms=0.550822 query_ms=3.538431 readback_ms=0.247212 total_ms=4.355711 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=328 sequences=1 context_rows=8 query_rows=8 context_ms=0.624176 query_ms=3.511671 readback_ms=0.236539 total_ms=4.405450 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=329 sequences=1 context_rows=8 query_rows=8 context_ms=0.657291 query_ms=3.523518 readback_ms=0.224087 total_ms=4.424094 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=330 sequences=1 context_rows=8 query_rows=8 context_ms=0.506699 query_ms=3.588617 readback_ms=0.252895 total_ms=4.386172 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=331 sequences=1 context_rows=8 query_rows=8 context_ms=0.591120 query_ms=3.523459 readback_ms=0.201257 total_ms=4.341834 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=332 sequences=1 context_rows=8 query_rows=8 context_ms=0.588823 query_ms=3.472208 readback_ms=0.200768 total_ms=4.290601 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=333 sequences=1 context_rows=8 query_rows=8 context_ms=0.514365 query_ms=3.420118 readback_ms=0.202196 total_ms=4.155753 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=334 sequences=1 context_rows=8 query_rows=8 context_ms=0.652262 query_ms=3.484313 readback_ms=0.187121 total_ms=4.341848 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=335 sequences=1 context_rows=8 query_rows=8 context_ms=0.595523 query_ms=3.595712 readback_ms=0.226131 total_ms=4.445030 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=336 sequences=1 context_rows=8 query_rows=8 context_ms=0.630440 query_ms=3.476083 readback_ms=0.249854 total_ms=4.375911 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=337 sequences=1 context_rows=8 query_rows=8 context_ms=0.664593 query_ms=3.542553 readback_ms=0.242220 total_ms=4.469246 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=338 sequences=1 context_rows=8 query_rows=8 context_ms=0.568213 query_ms=3.554791 readback_ms=0.241905 total_ms=4.396828 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=339 sequences=1 context_rows=8 query_rows=8 context_ms=0.625685 query_ms=3.554677 readback_ms=0.229038 total_ms=4.446320 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=340 sequences=1 context_rows=8 query_rows=8 context_ms=0.625416 query_ms=3.490150 readback_ms=0.248409 total_ms=4.399092 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=341 sequences=1 context_rows=8 query_rows=8 context_ms=0.624250 query_ms=3.476945 readback_ms=0.237345 total_ms=4.366456 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=342 sequences=1 context_rows=8 query_rows=8 context_ms=0.676048 query_ms=3.471120 readback_ms=0.206995 total_ms=4.377844 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=343 sequences=1 context_rows=8 query_rows=8 context_ms=0.457265 query_ms=3.427866 readback_ms=0.115289 total_ms=4.014879 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=344 sequences=1 context_rows=8 query_rows=8 context_ms=0.469384 query_ms=3.390129 readback_ms=0.109461 total_ms=4.002542 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=345 sequences=1 context_rows=8 query_rows=8 context_ms=0.428147 query_ms=3.397487 readback_ms=0.174401 total_ms=4.022760 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=346 sequences=1 context_rows=8 query_rows=8 context_ms=0.433917 query_ms=3.292135 readback_ms=0.115151 total_ms=3.854598 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=347 sequences=1 context_rows=8 query_rows=8 context_ms=0.359427 query_ms=3.224055 readback_ms=0.086388 total_ms=3.690422 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=348 sequences=1 context_rows=8 query_rows=8 context_ms=0.352641 query_ms=3.225159 readback_ms=0.034120 total_ms=3.633003 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=349 sequences=1 context_rows=8 query_rows=8 context_ms=0.312837 query_ms=3.236489 readback_ms=0.083224 total_ms=3.657968 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=350 sequences=1 context_rows=8 query_rows=8 context_ms=0.348995 query_ms=3.230816 readback_ms=0.075290 total_ms=3.677697 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=351 sequences=1 context_rows=8 query_rows=8 context_ms=0.404238 query_ms=3.235374 readback_ms=0.079100 total_ms=3.752184 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=352 sequences=1 context_rows=8 query_rows=8 context_ms=0.432075 query_ms=3.244754 readback_ms=0.116029 total_ms=3.822203 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=353 sequences=1 context_rows=8 query_rows=8 context_ms=0.419852 query_ms=3.369035 readback_ms=0.130972 total_ms=3.940533 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=354 sequences=1 context_rows=8 query_rows=8 context_ms=0.419680 query_ms=3.341638 readback_ms=0.100765 total_ms=3.875683 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=355 sequences=1 context_rows=8 query_rows=8 context_ms=0.387712 query_ms=3.304624 readback_ms=0.153425 total_ms=3.870528 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=356 sequences=1 context_rows=8 query_rows=8 context_ms=0.314632 query_ms=3.409808 readback_ms=0.170707 total_ms=3.911771 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=357 sequences=1 context_rows=8 query_rows=8 context_ms=0.452351 query_ms=3.377096 readback_ms=0.159829 total_ms=4.011779 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=358 sequences=1 context_rows=8 query_rows=8 context_ms=0.426552 query_ms=3.306512 readback_ms=0.074116 total_ms=3.827063 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=359 sequences=1 context_rows=8 query_rows=8 context_ms=0.433558 query_ms=3.397557 readback_ms=0.194552 total_ms=4.054895 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=360 sequences=1 context_rows=8 query_rows=8 context_ms=0.424144 query_ms=3.300947 readback_ms=0.103877 total_ms=3.853272 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=361 sequences=1 context_rows=8 query_rows=8 context_ms=0.393984 query_ms=3.230928 readback_ms=0.034437 total_ms=3.681670 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=362 sequences=1 context_rows=8 query_rows=8 context_ms=0.556328 query_ms=3.345904 readback_ms=0.124564 total_ms=4.049594 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=363 sequences=1 context_rows=8 query_rows=8 context_ms=0.545902 query_ms=3.353528 readback_ms=0.039654 total_ms=3.963476 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=364 sequences=1 context_rows=8 query_rows=8 context_ms=0.313109 query_ms=3.204172 readback_ms=0.035882 total_ms=3.585665 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=365 sequences=1 context_rows=8 query_rows=8 context_ms=0.379455 query_ms=3.235967 readback_ms=0.087380 total_ms=3.744354 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=366 sequences=1 context_rows=8 query_rows=8 context_ms=0.434208 query_ms=3.363836 readback_ms=0.170775 total_ms=3.991439 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=367 sequences=1 context_rows=8 query_rows=8 context_ms=0.381567 query_ms=3.292628 readback_ms=0.081892 total_ms=3.791746 diagnostic_fences=1
+I EXPERIMENT dflash_stage step=368 sequences=1 context_rows=8 query_rows=8 context_ms=0.409563 query_ms=3.298186 readback_ms=0.090059 total_ms=3.824924 diagnostic_fences=1
+I req cmpl-393a7325efcec28150228e2c done from 127.0.0.1:42998 finish=stop prompt=8215 (cache 0) gen=512 ttft=2.51s 149.5 tok/s 5.92s
+I EXPERIMENT dflash_stage step=369 sequences=0 context_rows=8 query_rows=0 context_ms=0.314506 query_ms=0.000000 readback_ms=0.000000 total_ms=0.318680 diagnostic_fences=1
+I stopping: draining in-flight requests

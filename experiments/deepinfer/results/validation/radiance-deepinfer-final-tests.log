@@ -1,0 +1,83 @@
+Test project /opt/radiance/build-deepinfer
+      Start 11: gbnf_test
+      Start  4: chatparse_test
+      Start 40: avx_check
+      Start  3: chat_test
+ 1/39 Test  #3: chat_test ........................   Passed   19.64 sec
+      Start 33: tokenizer_test
+ 2/39 Test #40: avx_check ........................   Passed   23.51 sec
+      Start 20: quant_ggml_test
+ 3/39 Test #20: quant_ggml_test ..................   Passed    4.55 sec
+      Start 31: tokenizer_perf_test
+ 4/39 Test #31: tokenizer_perf_test ..............   Passed    4.61 sec
+      Start 28: server_test
+ 5/39 Test #28: server_test ......................   Passed    2.57 sec
+      Start 39: device_test_nosvm
+ 6/39 Test #33: tokenizer_test ...................   Passed   16.09 sec
+      Start  1: arch_test
+ 7/39 Test  #1: arch_test ........................   Passed    1.50 sec
+      Start 19: quant_algo_test
+ 8/39 Test #39: device_test_nosvm ................   Passed    2.11 sec
+      Start 25: runtime_test
+ 9/39 Test #19: quant_algo_test ..................   Passed    1.56 sec
+      Start 17: place_test
+10/39 Test #25: runtime_test .....................   Passed    1.47 sec
+      Start 26: sample_test
+11/39 Test #17: place_test .......................   Passed    1.59 sec
+      Start 34: trigger_test
+12/39 Test #26: sample_test ......................   Passed    2.11 sec
+      Start 24: relayout_parity_test
+13/39 Test #34: trigger_test .....................   Passed    1.13 sec
+      Start  7: device_test
+14/39 Test #24: relayout_parity_test .............   Passed    0.73 sec
+      Start 23: ref_test
+15/39 Test  #4: chatparse_test ...................   Passed   41.90 sec
+      Start 21: quant_test
+16/39 Test  #7: device_test ......................   Passed    0.77 sec
+      Start 10: format_test
+17/39 Test #21: quant_test .......................   Passed    0.42 sec
+      Start 18: plugin_test
+18/39 Test #23: ref_test .........................   Passed    0.71 sec
+      Start 35: util_test
+19/39 Test #10: format_test ......................   Passed    0.29 sec
+      Start  2: build_test
+20/39 Test #35: util_test ........................   Passed    0.24 sec
+      Start 16: mm_test
+21/39 Test #18: plugin_test ......................   Passed    0.33 sec
+      Start  9: fixture_test
+22/39 Test  #2: build_test .......................   Passed    0.14 sec
+      Start  5: checkpoint_test
+23/39 Test #16: mm_test ..........................   Passed    0.12 sec
+      Start 32: tokenizer_regex_test
+24/39 Test  #5: checkpoint_test ..................   Passed    0.06 sec
+      Start 14: kld_test
+25/39 Test  #9: fixture_test .....................   Passed    0.13 sec
+      Start 30: text_test
+26/39 Test #32: tokenizer_regex_test .............   Passed    0.13 sec
+      Start 37: yarn_test
+27/39 Test #30: text_test ........................   Passed    0.06 sec
+      Start 22: recipe_test
+28/39 Test #14: kld_test .........................   Passed    0.09 sec
+      Start  6: config_test
+29/39 Test #37: yarn_test ........................   Passed    0.05 sec
+      Start 12: gen_config_test
+30/39 Test #22: recipe_test ......................   Passed    0.05 sec
+      Start 13: hf_model_test
+31/39 Test  #6: config_test ......................   Passed    0.05 sec
+      Start 29: share_test
+32/39 Test #12: gen_config_test ..................   Passed    0.06 sec
+      Start 27: sched_test
+33/39 Test #13: hf_model_test ....................   Passed    0.06 sec
+      Start  8: encoding_test
+34/39 Test #29: share_test .......................   Passed    0.05 sec
+      Start 36: wire_test
+35/39 Test  #8: encoding_test ....................   Passed    0.06 sec
+      Start 41: ops_doc
+36/39 Test #27: sched_test .......................   Passed    0.07 sec
+37/39 Test #36: wire_test ........................   Passed    0.05 sec
+38/39 Test #41: ops_doc ..........................   Passed    0.03 sec
+39/39 Test #11: gbnf_test ........................   Passed   71.17 sec
+
+100% tests passed, 0 tests failed out of 39
+
+Total Test time (real) =  71.18 sec

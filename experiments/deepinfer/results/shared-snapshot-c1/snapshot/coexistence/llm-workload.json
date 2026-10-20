@@ -1,0 +1,8 @@
+{
+  "kind": "code",
+  "prompt_tokens_target": 8192,
+  "output_tokens": 128,
+  "reuse_prefix": true,
+  "text_sha256": "4fb18685a032b1b2decfd237a84f68c253bcd77072714c6681ec8ad78875f8a1",
+  "initial_generation_warmup": false
+}

@@ -1,0 +1,31 @@
+{
+  "id": "chat-baseline-r1",
+  "ok": true,
+  "requests": 3,
+  "successful_requests": 3,
+  "wall_s": 6.173714112956077,
+  "output_tokens": 896,
+  "aggregate_output_tps": 145.13143686385897,
+  "concurrency": 1,
+  "ttft_median_ms": 75.38047106936574,
+  "ttft_p95_ms": 82.60126784443855,
+  "request_median_s": 2.036518221255392,
+  "request_p95_s": 3.816418992821127,
+  "decode_tps_median": 153.74531826287725,
+  "prompt_tokens": 321,
+  "cached_tokens": 0,
+  "draft_tokens": 1260,
+  "accepted_draft_tokens": 715,
+  "sampled_peak_card_vram_bytes": 22156140544,
+  "stats_delta": {
+    "steps": 183,
+    "steps_prefill": 3,
+    "steps_decode": 180,
+    "step_ns": 6168070491,
+    "step_ns_decode": 5952052630,
+    "checkpoints_written": 0.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

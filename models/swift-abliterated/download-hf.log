@@ -1,0 +1,61 @@
+Exists: /opt/radiance/models/swift-abliterated/source/config.json
+Exists: /opt/radiance/models/swift-abliterated/source/model.safetensors.index.json
+Exists: /opt/radiance/models/swift-abliterated/source/tokenizer.json
+Exists: /opt/radiance/models/swift-abliterated/source/tokenizer_config.json
+Exists: /opt/radiance/models/swift-abliterated/source/chat_template.jinja
+Exists: /opt/radiance/models/swift-abliterated/source/generation_config.json
+Exists: /opt/radiance/models/swift-abliterated/source/LICENSE
+Exists: /opt/radiance/models/swift-abliterated/source/LICENSE-APACHE-2.0
+Exists: /opt/radiance/models/swift-abliterated/source/NOTICE
+Exists: /opt/radiance/models/swift-abliterated/draft/config.json
+Exists: /tmp/radiance-swift-abliterated-source/model-00001-of-00018.safetensors
+Exists: /tmp/radiance-swift-abliterated-source/model-00002-of-00018.safetensors
+Exists: /tmp/radiance-swift-abliterated-source/model-00004-of-00018.safetensors
+Exists: /tmp/radiance-swift-abliterated-source/model-00005-of-00018.safetensors
+Exists: /tmp/radiance-swift-abliterated-source/model-00003-of-00018.safetensors
+Hint: A new version of huggingface_hub (2.2.0) is available! You are using version 1.30.0.
+To update, run: hf update
+Hint: The `hf-cli` skill is not installed. Run `hf skills add -g --claude` to teach your AI agents how to use the `hf` CLI.
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/tmp/radiance-swift-abliterated-source/model-00007-of-00018.safetensors
+Downloaded model-00007-of-00018.safetensors: 2,108,759,344 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/tmp/radiance-swift-abliterated-source/model-00006-of-00018.safetensors
+Downloaded model-00006-of-00018.safetensors: 3,979,553,696 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00008-of-00018.safetensors
+Downloaded model-00008-of-00018.safetensors: 3,979,553,696 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00009-of-00018.safetensors
+Downloaded model-00009-of-00018.safetensors: 2,108,759,344 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00011-of-00018.safetensors
+Downloaded model-00011-of-00018.safetensors: 2,108,759,344 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00010-of-00018.safetensors
+Downloaded model-00010-of-00018.safetensors: 3,979,553,696 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00013-of-00018.safetensors
+Downloaded model-00013-of-00018.safetensors: 2,108,759,344 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00012-of-00018.safetensors
+Downloaded model-00012-of-00018.safetensors: 3,979,553,696 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00015-of-00018.safetensors
+Downloaded model-00015-of-00018.safetensors: 2,108,759,344 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00014-of-00018.safetensors
+Downloaded model-00014-of-00018.safetensors: 3,979,553,696 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00017-of-00018.safetensors
+Downloaded model-00017-of-00018.safetensors: 2,108,759,344 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00016-of-00018.safetensors
+Downloaded model-00016-of-00018.safetensors: 3,979,564,040 bytes
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+path=/opt/radiance/models/swift-abliterated/source/model-00018-of-00018.safetensors
+Downloaded model-00018-of-00018.safetensors: 3,392,197,344 bytes
+path=/opt/radiance/models/swift-abliterated/draft/model.safetensors
+Downloaded model.safetensors: 3,848,817,896 bytes
+All checkpoint downloads complete.

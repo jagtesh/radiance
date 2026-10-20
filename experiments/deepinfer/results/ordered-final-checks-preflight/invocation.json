@@ -1,0 +1,18 @@
+{
+  "command": [
+    "python3",
+    "experiments/deepinfer/validate-ordered-kernels.py"
+  ],
+  "services_before": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "sha256": {
+    "experiments/deepinfer/validate-ordered-kernels.py": "f2dcbf3269ffc1e6752afc3deb82968e2f87aa56e3d1f62c95bec9efeedff824"
+  },
+  "ok": false,
+  "services_after": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  }
+}

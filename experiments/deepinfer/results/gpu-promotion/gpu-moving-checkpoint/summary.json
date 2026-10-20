@@ -1,0 +1,31 @@
+{
+  "id": "gpu-moving-checkpoint",
+  "ok": true,
+  "requests": 4,
+  "successful_requests": 4,
+  "wall_s": 10.22106336709112,
+  "output_tokens": 512,
+  "aggregate_output_tps": 50.092635336602314,
+  "concurrency": 1,
+  "ttft_median_ms": 931.2900244258344,
+  "ttft_p95_ms": 2483.923361171037,
+  "request_median_s": 2.343771927524358,
+  "request_p95_s": 4.194729202892631,
+  "decode_tps_median": 90.07318331818223,
+  "prompt_tokens": 15568,
+  "cached_tokens": 30720,
+  "draft_tokens": 1057,
+  "accepted_draft_tokens": 367,
+  "sampled_peak_card_vram_bytes": 22179213312,
+  "stats_delta": {
+    "steps": 163,
+    "steps_prefill": 12,
+    "steps_decode": 151,
+    "step_ns": 10207212906,
+    "step_ns_decode": 5095341865,
+    "checkpoints_written": 8.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

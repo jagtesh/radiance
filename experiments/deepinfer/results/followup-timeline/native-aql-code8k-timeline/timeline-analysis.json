@@ -1,0 +1,59 @@
+{
+  "valid_native_dispatch_trace": false,
+  "files": [
+    "experiments/deepinfer/results/followup-timeline/native-aql-code8k-timeline/rocprof/timeline_kernel_trace.csv"
+  ],
+  "kernel_dispatch_count": 1,
+  "memory_copy_count": 0,
+  "queues": [
+    "4"
+  ],
+  "sampler_dispatch_counts": {
+    "topk": 0,
+    "pick": 0,
+    "argmax": 0,
+    "temperature": 0,
+    "temp_mask": 0
+  },
+  "sampler_audit_comparisons": {
+    "topk": {
+      "issues": 0,
+      "dispatches": 0,
+      "equal": true
+    },
+    "pick": {
+      "issues": 0,
+      "dispatches": 0,
+      "equal": true
+    },
+    "argmax": {
+      "issues": 0,
+      "dispatches": 0,
+      "equal": true
+    },
+    "temperature": {
+      "issues": 0,
+      "dispatches": 0,
+      "equal": true
+    },
+    "temp_mask": {
+      "issues": 0,
+      "dispatches": 0,
+      "equal": true
+    }
+  },
+  "sampler_markers": 0,
+  "window_start_ns": 2117762016942556,
+  "window_end_ns": 2117762016942556,
+  "window_ns": 0,
+  "observed_kernel_or_copy_union_ns": 0,
+  "no_observed_kernel_or_copy_ns": 0,
+  "no_observed_kernel_or_copy_fraction": null,
+  "gap_count": 0,
+  "gap_median_ns": 0,
+  "longest_100_gaps": [],
+  "kernel_counts": {
+    "(anonymous namespace)::aql_copy_link(unsigned int __vector(4) const*, unsigned int __vector(4)*, unsigned long)": 1
+  },
+  "interpretation": "Diagnostic trace only. Unobserved dispatch intervals are NOT proven CPU stalls or physical GPU idle; barriers, residency, page faults, omitted activity and request boundaries can contribute. Window spans first-to-last sampler completion and includes warmup/request gaps. API trace is not a CPU scheduler trace. Tool overhead changes execution; no unprofiled-throughput claim."
+}

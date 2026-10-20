@@ -1,0 +1,73 @@
+{
+  "scope": "Parse-only validation; generated code was not executed and task correctness is not established.",
+  "requests": [
+    {
+      "case": "chat-baseline-r0",
+      "kind": "chat_code",
+      "stop_type": "eos",
+      "python_ast_parses": true
+    },
+    {
+      "case": "chat-baseline-r0",
+      "kind": "chat_review",
+      "stop_type": "limit"
+    },
+    {
+      "case": "chat-baseline-r0",
+      "kind": "chat_json",
+      "stop_type": "eos",
+      "json_parses": true
+    },
+    {
+      "case": "chat-baseline-r1",
+      "kind": "chat_code",
+      "stop_type": "eos",
+      "python_ast_parses": true
+    },
+    {
+      "case": "chat-baseline-r1",
+      "kind": "chat_review",
+      "stop_type": "limit"
+    },
+    {
+      "case": "chat-baseline-r1",
+      "kind": "chat_json",
+      "stop_type": "eos",
+      "json_parses": true
+    },
+    {
+      "case": "chat-inline-r0",
+      "kind": "chat_code",
+      "stop_type": "eos",
+      "python_ast_parses": true
+    },
+    {
+      "case": "chat-inline-r0",
+      "kind": "chat_review",
+      "stop_type": "limit"
+    },
+    {
+      "case": "chat-inline-r0",
+      "kind": "chat_json",
+      "stop_type": "eos",
+      "json_parses": true
+    },
+    {
+      "case": "chat-inline-r1",
+      "kind": "chat_code",
+      "stop_type": "eos",
+      "python_ast_parses": true
+    },
+    {
+      "case": "chat-inline-r1",
+      "kind": "chat_review",
+      "stop_type": "limit"
+    },
+    {
+      "case": "chat-inline-r1",
+      "kind": "chat_json",
+      "stop_type": "eos",
+      "json_parses": true
+    }
+  ]
+}

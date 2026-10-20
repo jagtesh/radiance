@@ -1,0 +1,16 @@
+I req cmpl-082f36bfefa738e83a8e9af3 completion stream from 127.0.0.1:50842 model=radiance-experiment prompts=1 prompt=270 tok n=1 max_tokens=16
+I EXPERIMENT block_device collect seq=19 query_step=638 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=19 query_step=639 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=19 query_step=640 depth=7 acc=4 proposal_waits=0
+I EXPERIMENT block_device collect seq=19 query_step=641 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=19 query_step=642 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=19 query_step=643 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=19 query_step=644 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=19 query_step=645 depth=7 acc=1 proposal_waits=0
+I req cmpl-082f36bfefa738e83a8e9af3 done from 127.0.0.1:50842 finish=stop prompt=270 (cache 0) gen=16 ttft=0.17s 52.3 tok/s 0.46s
+I prefix cache: reset, 34 entries dropped
+I req cmpl-685d48208ec2bb723e766815 completion stream from 127.0.0.1:50884 model=radiance-experiment prompts=1 prompt=279 tok n=1 max_tokens=8
+I EXPERIMENT block_device collect seq=20 query_step=647 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=20 query_step=648 depth=7 acc=3 proposal_waits=0
+I EXPERIMENT block_device collect seq=20 query_step=649 depth=7 acc=2 proposal_waits=0
+I req cmpl-685d48208ec2bb723e766815 done from 127.0.0.1:50884 finish=stop prompt=279 (cache 0) gen=8 ttft=0.17s 67.0 tok/s 0.27s

@@ -1,0 +1,36 @@
+{
+  "profile_version": 2,
+  "baseline": "long-stage-profile",
+  "trim": "long-trim-stage-profile",
+  "scope": "All server.log diagnostic lines, including benchmark warmup; not restricted to measured request interval.",
+  "baseline_context_rows": 35651,
+  "trim_context_rows": 11043,
+  "context_rows_avoided": 24608,
+  "context_row_reduction_percent": 69.02471178929062,
+  "context_only_baseline_rows": 32800,
+  "context_only_trim_rows": 8192,
+  "baseline_context_ms_sum": 263.738284,
+  "trim_context_ms_sum": 201.253273,
+  "context_ms_sum_reduction": 62.485011000000014,
+  "baseline_query_step_median_ms": {
+    "context_ms": 0.5061065,
+    "query_ms": 3.3844675000000004,
+    "readback_ms": 0.136777,
+    "upstream_wait_ms": 0.323957,
+    "driver_excluding_upstream_ms": 4.072473499999999
+  },
+  "trim_query_step_median_ms": {
+    "context_ms": 0.5183085000000001,
+    "query_ms": 3.4037635,
+    "readback_ms": 0.1394995,
+    "upstream_wait_ms": 0.3113035,
+    "driver_excluding_upstream_ms": 4.079928
+  },
+  "attribution_correction": "Baseline context-only median context projection4.862ms, upstream queued target/staging592.528ms. V1~604ms context attribution was invalid.",
+  "caveats": [
+    "Explicit pre/post fences perturb execution. These are stage diagnostics, not an end-to-end speedup estimate.",
+    "Trim skips complete obsolete context passes; skipped steps need not drain target work, which is charged to a later upstream wait. Do not compare upstream per-step distributions as target cost changes.",
+    "Query/readback costs are real auxiliary stages but not necessarily fully removable by pipelining. No block pipeline implementation was enabled.",
+    "Use separately collected unprofiled A/B benchmarks for performance conclusions."
+  ]
+}

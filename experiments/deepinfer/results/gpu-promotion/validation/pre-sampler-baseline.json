@@ -1,0 +1,5 @@
+{
+  "binary": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+  "sha256": "2509170d3f4ab6cd436b4cceaec31c5a668e47755d9bd82c804c2a5dd2a701cd",
+  "runtime_home": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+}

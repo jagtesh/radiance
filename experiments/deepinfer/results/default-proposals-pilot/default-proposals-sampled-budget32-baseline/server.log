@@ -1,0 +1,13 @@
+I req cmpl-f22f5b32d1ae1347ecc68d44 completion stream from 127.0.0.1:56232 model=radiance-experiment prompts=1 prompt=270 tok n=1 max_tokens=16
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I req cmpl-f22f5b32d1ae1347ecc68d44 done from 127.0.0.1:56232 finish=stop prompt=270 (cache 0) gen=16 ttft=0.18s 45.6 tok/s 0.50s
+I prefix cache: reset, 25 entries dropped
+I req cmpl-429a54bb59cb53b34e3eddb6 completion stream from 127.0.0.1:56266 model=radiance-experiment prompts=1 prompt=279 tok n=1 max_tokens=32
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I req cmpl-429a54bb59cb53b34e3eddb6 done from 127.0.0.1:56266 finish=stop prompt=279 (cache 0) gen=32 ttft=0.17s 65.0 tok/s 0.64s

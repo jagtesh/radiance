@@ -1,0 +1,14 @@
+I req cmpl-fe7c6117f7746318c5f29f66 completion stream from 127.0.0.1:35638 model=radiance-experiment prompts=1 prompt=2037 tok n=1 max_tokens=16
+I recorded pass: draft pass -1 at 2037 token(s) -- 40 records, 10 of the 40 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 1 at 8 token(s) -- 141 records, 22 of the 141 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 592 records, 86 of the 592 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req cmpl-fe7c6117f7746318c5f29f66 done from 127.0.0.1:35638 finish=stop prompt=2037 (cache 0) gen=16 ttft=0.69s 70.5 tok/s 0.91s
+I req cmpl-9222ef2d3f91c8837760d4b4 completion stream from 127.0.0.1:35650 model=radiance-experiment prompts=1 prompt=2049 tok n=1 max_tokens=16
+I draft snapshot: captured position=2048 bytes=20971520 slot=0
+I req cmpl-9222ef2d3f91c8837760d4b4 done from 127.0.0.1:35650 finish=stop prompt=2049 (cache 0) gen=16 ttft=0.61s 225.9 tok/s 0.67s
+I prefix cache: reset, 257 entries dropped
+I req cmpl-aa360330006ad40e378819df completion stream from 127.0.0.1:35672 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=1024
+I req cmpl-aa360330006ad40e378819df done from 127.0.0.1:35672 finish=stop prompt=2046 (cache 0) gen=1024 ttft=0.61s 111.3 tok/s 9.79s
+I req cmpl-2c673a7a7db1c841f75ea3f0 completion stream from 127.0.0.1:40324 model=radiance-experiment prompts=1 prompt=2058 tok n=1 max_tokens=1024
+I draft snapshot: captured position=2048 bytes=20971520 slot=1
+I req cmpl-2c673a7a7db1c841f75ea3f0 done from 127.0.0.1:40324 finish=stop prompt=2058 (cache 0) gen=1024 ttft=0.62s 236.4 tok/s 4.94s

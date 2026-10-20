@@ -1,0 +1,21 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "id": "prefix-baseline-r1",
+  "requests": 5,
+  "prompt_tokens": 8192,
+  "output_tokens": 128,
+  "kinds": [
+    "code"
+  ],
+  "reuse_prefix": true,
+  "env": {
+    "RADIANCE_LOG": "debug"
+  },
+  "comparison_group": "prefix-snapshot",
+  "variant": "baseline",
+  "repeat": 1
+}

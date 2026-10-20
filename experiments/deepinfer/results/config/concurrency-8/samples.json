@@ -1,0 +1,408 @@
+[
+  {
+    "at": 2109710.449071326,
+    "running": 0,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.016324805095791817
+  },
+  {
+    "at": 2109710.949970248,
+    "running": 0,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.016324805095791817
+  },
+  {
+    "at": 2109711.450836771,
+    "running": 1,
+    "waiting": 7,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.125
+  },
+  {
+    "at": 2109711.951967239,
+    "running": 6,
+    "waiting": 2,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.25
+  },
+  {
+    "at": 2109712.453089516,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.3720930218696594
+  },
+  {
+    "at": 2109712.953984595,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.4922480583190918
+  },
+  {
+    "at": 2109713.455060977,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.4922480583190918
+  },
+  {
+    "at": 2109713.956349403,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.6124030947685242
+  },
+  {
+    "at": 2109714.457494407,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.7325581312179565
+  },
+  {
+    "at": 2109714.958467863,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.8527131676673889
+  },
+  {
+    "at": 2109715.459764045,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.9728682041168213
+  },
+  {
+    "at": 2109715.960926996,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0
+  },
+  {
+    "at": 2109716.461920061,
+    "running": 7,
+    "waiting": 1,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.875
+  },
+  {
+    "at": 2109716.962600342,
+    "running": 7,
+    "waiting": 1,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.875
+  },
+  {
+    "at": 2109717.463664295,
+    "running": 7,
+    "waiting": 1,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.8711240291595459
+  },
+  {
+    "at": 2109717.965275651,
+    "running": 6,
+    "waiting": 2,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.7422480583190918
+  },
+  {
+    "at": 2109718.466320008,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.8643410801887512
+  },
+  {
+    "at": 2109718.967444905,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.8643410801887512
+  },
+  {
+    "at": 2109719.468243867,
+    "running": 7,
+    "waiting": 1,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.875
+  },
+  {
+    "at": 2109719.969022485,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0
+  },
+  {
+    "at": 2109720.469933203,
+    "running": 7,
+    "waiting": 1,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.875
+  },
+  {
+    "at": 2109720.970568553,
+    "running": 8,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 1.0
+  },
+  {
+    "at": 2109721.471739138,
+    "running": 7,
+    "waiting": 1,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.875
+  },
+  {
+    "at": 2109721.972828722,
+    "running": 7,
+    "waiting": 1,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.875
+  },
+  {
+    "at": 2109722.474104282,
+    "running": 7,
+    "waiting": 1,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.875
+  },
+  {
+    "at": 2109722.974912338,
+    "running": 5,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.625
+  },
+  {
+    "at": 2109723.475822129,
+    "running": 2,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.25
+  },
+  {
+    "at": 2109723.976835216,
+    "running": 2,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.25
+  },
+  {
+    "at": 2109724.477732033,
+    "running": 1,
+    "waiting": 0,
+    "cards": [
+      {
+        "index": 0,
+        "name": "AMD Radeon AI PRO R9700",
+        "vram_used": 33145270272,
+        "vram_total": 34208743424
+      }
+    ],
+    "kv_util": 0.125
+  }
+]

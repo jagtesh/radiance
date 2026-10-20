@@ -1,0 +1,22 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 2,
+  "prompt_tokens": 256,
+  "output_tokens": 1024,
+  "kinds": [
+    "code",
+    "prose"
+  ],
+  "id": "shape-verify-5",
+  "env": {
+    "RADIANCE_EXP_VERIFY_PREFIX": "5",
+    "RADIANCE_LOG": "debug"
+  },
+  "measurement_scope": "Fixed8rowproposal, C1shape-cost sweep; not an adaptive controller",
+  "verify_prefix": 5,
+  "result_group": "followup-shapes"
+}

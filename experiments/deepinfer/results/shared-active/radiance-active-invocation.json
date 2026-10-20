@@ -1,0 +1,23 @@
+{
+  "argv": [
+    "/usr/bin/python3",
+    "/opt/radiance/experiments/deepinfer/bench-comfy.py",
+    "--run",
+    "--allow-template-local-vae",
+    "--out",
+    "experiments/deepinfer/results/shared-active/radiance-active",
+    "--repeats",
+    "3",
+    "--with-llm",
+    "--llm-base",
+    "http://127.0.0.1:8000",
+    "--llm-prompt-tokens",
+    "2048",
+    "--llm-output-tokens",
+    "128"
+  ],
+  "services": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  }
+}

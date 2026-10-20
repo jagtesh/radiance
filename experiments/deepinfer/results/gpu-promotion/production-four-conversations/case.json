@@ -1,0 +1,14 @@
+{
+  "id": "production-four-conversations",
+  "requests": 8,
+  "prompt_tokens": 8192,
+  "output_tokens": 32,
+  "kinds": [
+    "code",
+    "prose",
+    "json",
+    "prose_alt"
+  ],
+  "reuse_prefix": true,
+  "concurrency": 1
+}

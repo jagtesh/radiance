@@ -1,0 +1,74 @@
+{
+  "time_utc": "2026-10-20T14:39:02Z",
+  "services": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "devices": [
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.0",
+      "vendor": "0x8086",
+      "device": "0xa780",
+      "current_link_speed": "Unknown",
+      "current_link_width": "0"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.0/drm/card1"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.0/drm/card1"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.0/drm/card1"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.3",
+      "vendor": "0x8086",
+      "device": "0xa780",
+      "current_link_speed": "Unknown",
+      "current_link_width": "0"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:02.4",
+      "vendor": "0x8086",
+      "device": "0xa780",
+      "current_link_speed": "Unknown",
+      "current_link_width": "0"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+      "vendor": "0x1002",
+      "device": "0x7551",
+      "mem_info_vram_total": "34208743424",
+      "mem_info_vram_used": "22361161728",
+      "gpu_busy_percent": "3",
+      "current_link_speed": "32.0 GT/s PCIe",
+      "current_link_width": "16"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    },
+    {
+      "path": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/drm/card5"
+    }
+  ],
+  "git_revision": "68b0215437439f8b12f7b77657ffbe50eee66139",
+  "git_diff_sha256": "491d8f5e4d17a54ba3833f66036255bc939c6f9b7dc53d7aee2fd1380c8959f4",
+  "uname": [
+    "Linux",
+    "LinuxMacan",
+    "7.0.14-15-pve",
+    "#1 SMP PREEMPT_DYNAMIC PMX 7.0.14-15 (2026-08-26T14:21Z)",
+    "x86_64"
+  ],
+  "cpu_count": 20
+}

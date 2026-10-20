@@ -1,0 +1,116 @@
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=fp8_e4m3  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I vocab: 248077 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 82 ms, 26.11 MiB
+I speculation: depth 7, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I sampler: 248320-token vocabulary (248320 this rank), 8 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 4 of 1412 declared ops have no host kernel (qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_quant_fp8, dflash_conv). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1412 ops, 1740 weights, 81 buffers, 5 KV groups
+I speculation: 'dflash2' proposes 7 token(s) in ONE block pass over 8 row(s) (mask id 248070, window 2048); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_fp8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I kv: the pool backs 100% of the worst case (1 sequences all at 114656 tokens), 1.0 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       226.59 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   770.62 MiB   computed from the buffer plan
+  step staging        68.85 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     66.73 MiB   2 a card at 33.36 MiB each, measured: the engine's streams
+  --gpu-headroom-mib   1.00 GiB   left unclaimed on purpose
+  ------------------------------
+  claimable           29.74 GiB
+  static weights      15.70 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             14.03 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache           3.81 GiB   27% of it -- backs 1 sequences all at 114656 tokens at once, which is the worst case and
+                                  more would be unusable
+    unusable          10.23 GiB   neither side could take it: both are at their ceiling
+  ==============================
+  vram_weights        15.70 GiB   static + experts
+  vram_kv              3.81 GiB   the cache's share
+  unclaimed           11.23 GiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights    15.70 GiB budget,        0 B used,  15.70 GiB free
+vram_kv          3.81 GiB budget,        0 B used,   3.81 GiB free
+host_pool        2.37 GiB budget,        0 B used,   2.37 GiB free
+
+I placement: 'token_embd.weight' (2.37 GiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+I mover: 0 slab slots (0 shadow), 1 pinned pool slots, 15.70 GiB static vram
+I load: rank 0, mover took 15.70 GiB, weights pool 226.00 KiB free of 15.70 GiB
+I load: 8.00 GiB of 18.04 GiB read, 5.1 GB/s, at container offset 8598323200
+I load: 16.00 GiB of 18.04 GiB read, 1.7 GB/s, at container offset 17188257792
+I load: one pass over the container, 18.04 GiB read in 11.4 s (1.7 GB/s) for 1 rank(s); 3.5 s of that was the disk (5.5 GB/s)
+I load: 1287 weight(s), 15.16 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 4.00 GiB held at most; done 14.9 s after the read began
+I load: 1740 weights, 18.80 GiB placed from 18.04 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 2048 -> prefill chunks of at most 2048
+I checkpoint slots: 8 linear-state snapshot(s) of 153.38 MiB in pinned host memory (1.20 GiB), none of it on the card
+I kv tiers: off (no --prefix-cache-host-mib), so a finished conversation's KV stays in VRAM until the cache evicts it under pressure -- it is never copied to host memory, and what the pool is holding is mostly cache rather than live requests
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+    vLLM stock    size  5 -> 25 groups, 125 slots (8 padding)
+    least-waste   size  8 -> 15 groups, 120 slots (3 padding)
+    radiance      per state kind, own pool ->  4 groups, 117 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full    16 layers  block   16 tok  page 512.00 KiB     7164 blocks =  3.50 GiB  (114624 tokens)
+    kv_gdn_state   linear  48 layers  state 144.00 MiB        2 slots = 288.00 MiB
+    kv_gdn_conv    conv    48 layers  state 9.38 MiB        1 slots =  9.38 MiB
+    kv_draft       window   5 layers  block   16 tok  page 160.00 KiB      129 blocks = 20.16 MiB  (2064 tokens)
+    pool at 0x7bc872e00000, 3.81 GiB; groups at +0..+4088954880
+
+I prefix cache: 1 paged group(s) at 16-token blocks; linear checkpoints every 2048 tokens (153.38 MiB a rank x 8 slots, pinned host memory), retention 'geometric-backoff'
+  group 'kv_draft' is windowed (129 blocks) -- NOT cached, a hit's blocks do not describe a cache whose floor moves
+
+W kv group 'kv_attn' holds 114624 tokens but the context limit is 114656: ONE request longer than 114624 tokens is accepted by the API and then refused as too large to ever fit -- this is a hard limit, not a backing ratio. Give the cache more (about 1 MiB for the whole context: a larger --host-pool-mib takes experts off the card), halve the cost a token with --kv-cache-dtype fp8, or lower --max-model-len to 114624.
+I arena: 720.62 MiB device + 1 x 50.00 MiB scratch = 770.62 MiB, charged to the VRAM budget before it was split
+I kv: the cache can grow to 3.81 GiB a card -- 114624 tokens of context, 1.0 sessions at 114656 -- with every block it lends the experts taken back; 297.38 MiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 16.46 GiB, of which 19.51 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I card 0 settled at 11.31 GiB free against 1.07 GiB (the 1.00 GiB --gpu-headroom-mib and 68.85 MiB kept for the step staging and for what is built on first use). The split accounted for it: neither pool could address another byte, which is the `unusable` line of the VRAM budget above.
+I draft floor: 2 paged group(s), 1 prefix-cached -> a hit LEAVES a hole in a drafter's own KV
+I experiment verify-prefix: 7 (proposal shape unchanged)
+I draft refill: a prefix hit ends 2048 tokens before the prompt's end, so the drafter's window is recomputed
+I media staging: 20.00 MiB a rank for a step's encoder rows and 48.27 MiB for an encoder pass of up to 16384 patches
+I step batch: 1.75 MiB pinned staging ring + 594.75 KiB device slab a rank, 5 KV group(s), 0 derived buffer(s); of the slab, 477.25 KiB is block tables carved for the worst step and only the filled rows cross
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+I chat: template loaded (8952 bytes); tools=1 tool_calls=1 system=1 thinking=1
+I chat: reply format template: reasoning "<think>\n".."\n</think>\n\n"; calls "<tool_call>\n""<function="NAME">\n" "<parameter="ARG">\n"""VALUE"</parameter>\n" "</function>\n""</tool_call>"; grammar on "<tool_call>\n"
+I sampling defaults for requests that send none: temperature 1.00, top_k 20, top_p 0.95, min_p 0.00 (from the container)
+I media: images and video through 'vision'; an image resizes to at most 4194304 pixels (16384 patches a pass), a video to 25165824 pixels over all its frames
+I chat: the template takes reasoning_effort low, medium, xhigh, and none or minimal turn thinking off
+I serving on http://127.0.0.1:18080  (/v1/completions; /v1/chat/completions with tools and reasoning)  -- a bearer key is required
+I server: listening on http://127.0.0.1:18080 (20 threads, up to 72)
+I req cmpl-847a2e966e7fedf525926d26 completion stream from 127.0.0.1:54698 model=radiance-experiment prompts=1 prompt=2037 tok n=1 max_tokens=16
+I recorded pass: draft pass -1 at 2037 token(s) -- 40 records, 10 of the 40 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req cmpl-847a2e966e7fedf525926d26 done from 127.0.0.1:54698 finish=stop prompt=2037 (cache 0) gen=16 ttft=0.69s 70.0 tok/s 0.90s
+I req cmpl-ba9d169c9ebf6d178d589d9a completion stream from 127.0.0.1:54702 model=radiance-experiment prompts=1 prompt=2049 tok n=1 max_tokens=16
+I req cmpl-ba9d169c9ebf6d178d589d9a done from 127.0.0.1:54702 finish=stop prompt=2049 (cache 0) gen=16 ttft=0.62s 223.9 tok/s 0.68s
+I req cmpl-394955f617f22865d21c1f03 completion stream from 127.0.0.1:54270 model=radiance-experiment prompts=1 prompt=2048 tok n=1 max_tokens=16
+I req cmpl-394955f617f22865d21c1f03 done from 127.0.0.1:54270 finish=stop prompt=2048 (cache 0) gen=16 ttft=0.59s 143.3 tok/s 0.69s
+I prefix cache: reset, 386 entries dropped
+I req cmpl-8dfde0d9a1dbc76974861fb2 completion stream from 127.0.0.1:54294 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=128
+I req cmpl-8dfde0d9a1dbc76974861fb2 done from 127.0.0.1:54294 finish=stop prompt=2046 (cache 0) gen=128 ttft=0.61s 103.3 tok/s 1.84s
+I req cmpl-ceba0adc0c71367ce9380d1c completion stream from 127.0.0.1:54330 model=radiance-experiment prompts=1 prompt=2058 tok n=1 max_tokens=128
+I req cmpl-ceba0adc0c71367ce9380d1c done from 127.0.0.1:54330 finish=stop prompt=2058 (cache 0) gen=128 ttft=0.62s 237.0 tok/s 1.16s
+I req cmpl-f5dbf0269de146bfc04794e6 completion stream from 127.0.0.1:54352 model=radiance-experiment prompts=1 prompt=2057 tok n=1 max_tokens=128
+I req cmpl-f5dbf0269de146bfc04794e6 done from 127.0.0.1:54352 finish=stop prompt=2057 (cache 0) gen=128 ttft=0.62s 173.5 tok/s 1.35s
+I req cmpl-979fa9e1d74a0a8e2985821b completion stream from 127.0.0.1:54380 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=128
+I req cmpl-979fa9e1d74a0a8e2985821b done from 127.0.0.1:54380 finish=stop prompt=2046 (cache 0) gen=128 ttft=0.62s 112.9 tok/s 1.74s
+I req cmpl-afb1f3211de95a57b65896f5 completion stream from 127.0.0.1:54414 model=radiance-experiment prompts=1 prompt=2058 tok n=1 max_tokens=128
+I req cmpl-afb1f3211de95a57b65896f5 done from 127.0.0.1:54414 finish=stop prompt=2058 (cache 0) gen=128 ttft=0.62s 236.8 tok/s 1.16s
+I req cmpl-5dcd73d9ff18d470fca4130c completion stream from 127.0.0.1:54450 model=radiance-experiment prompts=1 prompt=2057 tok n=1 max_tokens=128
+I req cmpl-5dcd73d9ff18d470fca4130c done from 127.0.0.1:54450 finish=stop prompt=2057 (cache 0) gen=128 ttft=0.62s 173.9 tok/s 1.35s
+I req cmpl-b50111da2e72042dc5a9395c completion stream from 127.0.0.1:54482 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=128
+I req cmpl-b50111da2e72042dc5a9395c done from 127.0.0.1:54482 finish=stop prompt=2046 (cache 0) gen=128 ttft=0.62s 92.3 tok/s 1.99s
+I req cmpl-6250e504a10d47fcbdf8cda2 completion stream from 127.0.0.1:59468 model=radiance-experiment prompts=1 prompt=2058 tok n=1 max_tokens=128
+I req cmpl-6250e504a10d47fcbdf8cda2 done from 127.0.0.1:59468 finish=stop prompt=2058 (cache 0) gen=128 ttft=0.62s 237.6 tok/s 1.16s
+I req cmpl-b37ddd76f56546808f7c46d7 completion stream from 127.0.0.1:59502 model=radiance-experiment prompts=1 prompt=2057 tok n=1 max_tokens=128
+I req cmpl-b37ddd76f56546808f7c46d7 done from 127.0.0.1:59502 finish=stop prompt=2057 (cache 0) gen=128 ttft=0.62s 172.5 tok/s 1.36s
+I stopping: draining in-flight requests

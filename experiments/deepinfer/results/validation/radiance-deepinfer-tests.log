@@ -1,0 +1,197 @@
+Test project /opt/radiance/build-deepinfer
+      Start  1: arch_test
+      Start  2: build_test
+      Start  3: chat_test
+      Start  4: chatparse_test
+ 1/39 Test  #2: build_test .......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/build_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+ 2/39 Test  #3: chat_test ........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/chat_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start  5: checkpoint_test
+      Start  6: config_test
+ 3/39 Test  #4: chatparse_test ...................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/chatparse_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+ 4/39 Test  #5: checkpoint_test ..................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/checkpoint_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start  7: device_test
+      Start  8: encoding_test
+ 5/39 Test  #6: config_test ......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/config_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+ 6/39 Test  #7: device_test ......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/device_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start  9: fixture_test
+      Start 10: format_test
+ 7/39 Test  #8: encoding_test ....................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/encoding_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+ 8/39 Test  #9: fixture_test .....................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/fixture_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 11: gbnf_test
+      Start 12: gen_config_test
+ 9/39 Test #10: format_test ......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/format_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+10/39 Test #11: gbnf_test ........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/gbnf_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 13: hf_model_test
+      Start 14: kld_test
+11/39 Test #12: gen_config_test ..................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/gen_config_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+12/39 Test #13: hf_model_test ....................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/hf_model_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 16: mm_test
+      Start 17: place_test
+13/39 Test #14: kld_test .........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/kld_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+14/39 Test #16: mm_test ..........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/mm_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 18: plugin_test
+      Start 19: quant_algo_test
+15/39 Test #17: place_test .......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/place_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+16/39 Test #18: plugin_test ......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/plugin_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 20: quant_ggml_test
+      Start 21: quant_test
+17/39 Test #19: quant_algo_test ..................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/quant_algo_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+18/39 Test #20: quant_ggml_test ..................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/quant_ggml_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 22: recipe_test
+      Start 23: ref_test
+19/39 Test #21: quant_test .......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/quant_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+20/39 Test #22: recipe_test ......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/recipe_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 24: relayout_parity_test
+      Start 25: runtime_test
+21/39 Test #23: ref_test .........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/ref_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+22/39 Test #24: relayout_parity_test .............***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/relayout_parity_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 26: sample_test
+      Start 27: sched_test
+23/39 Test #25: runtime_test .....................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/runtime_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+24/39 Test #26: sample_test ......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/sample_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 28: server_test
+      Start 29: share_test
+25/39 Test #27: sched_test .......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/sched_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+26/39 Test #28: server_test ......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/server_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 30: text_test
+      Start 31: tokenizer_perf_test
+27/39 Test #29: share_test .......................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/share_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+28/39 Test #30: text_test ........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/text_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 32: tokenizer_regex_test
+      Start 33: tokenizer_test
+29/39 Test #31: tokenizer_perf_test ..............***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/tokenizer_perf_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+30/39 Test #32: tokenizer_regex_test .............***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/tokenizer_regex_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 34: trigger_test
+      Start 35: util_test
+31/39 Test #33: tokenizer_test ...................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/tokenizer_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+32/39 Test #34: trigger_test .....................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/trigger_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 36: wire_test
+      Start 37: yarn_test
+33/39 Test #35: util_test ........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/util_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+34/39 Test #36: wire_test ........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/wire_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 39: device_test_nosvm
+      Start 40: avx_check
+35/39 Test #37: yarn_test ........................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/yarn_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+36/39 Test #39: device_test_nosvm ................***Failed    0.00 sec
+/opt/radiance/build-deepinfer/tests/device_test: error while loading shared libraries: libamdhip64.so.7: cannot open shared object file: No such file or directory
+
+      Start 41: ops_doc
+37/39 Test #41: ops_doc ..........................***Skipped   0.01 sec
+38/39 Test  #1: arch_test ........................   Passed    1.03 sec
+39/39 Test #40: avx_check ........................   Passed   24.69 sec
+
+8% tests passed, 36 tests failed out of 39
+
+Total Test time (real) =  24.73 sec
+
+The following tests did not run:
+	 41 - ops_doc (Skipped)
+
+The following tests FAILED:
+	  2 - build_test (Failed)
+	  3 - chat_test (Failed)
+	  4 - chatparse_test (Failed)
+	  5 - checkpoint_test (Failed)
+	  6 - config_test (Failed)
+	  7 - device_test (Failed)
+	  8 - encoding_test (Failed)
+	  9 - fixture_test (Failed)
+	 10 - format_test (Failed)
+	 11 - gbnf_test (Failed)
+	 12 - gen_config_test (Failed)
+	 13 - hf_model_test (Failed)
+	 14 - kld_test (Failed)
+	 16 - mm_test (Failed)
+	 17 - place_test (Failed)
+	 18 - plugin_test (Failed)
+	 19 - quant_algo_test (Failed)
+	 20 - quant_ggml_test (Failed)
+	 21 - quant_test (Failed)
+	 22 - recipe_test (Failed)
+	 23 - ref_test (Failed)
+	 24 - relayout_parity_test (Failed)
+	 25 - runtime_test (Failed)
+	 26 - sample_test (Failed)
+	 27 - sched_test (Failed)
+	 28 - server_test (Failed)
+	 29 - share_test (Failed)
+	 30 - text_test (Failed)
+	 31 - tokenizer_perf_test (Failed)
+	 32 - tokenizer_regex_test (Failed)
+	 33 - tokenizer_test (Failed)
+	 34 - trigger_test (Failed)
+	 35 - util_test (Failed)
+	 36 - wire_test (Failed)
+	 37 - yarn_test (Failed)
+	 39 - device_test_nosvm (Failed)
+Errors while running CTest

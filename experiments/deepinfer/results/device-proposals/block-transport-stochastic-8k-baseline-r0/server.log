@@ -1,0 +1,25 @@
+I req cmpl-e6deb90c3d22f80182691a2f completion stream from 127.0.0.1:50212 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=16
+I draft snapshot: captured position=2048 bytes=20971520 slot=2
+I draft snapshot: captured position=4096 bytes=20971520 slot=3
+I draft snapshot: captured position=6144 bytes=20971520 slot=2
+I draft snapshot: captured position=8192 bytes=20971520 slot=3
+I req cmpl-e6deb90c3d22f80182691a2f done from 127.0.0.1:50212 finish=stop prompt=8206 (cache 0) gen=16 ttft=2.59s 49.1 tok/s 2.90s
+I req cmpl-d40b1ec672b03a27e09129dd completion stream from 127.0.0.1:50220 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=16
+I draft snapshot: captured position=2048 bytes=20971520 slot=2
+I draft snapshot: captured position=4096 bytes=20971520 slot=7
+I draft snapshot: captured position=6144 bytes=20971520 slot=2
+I draft snapshot: captured position=8192 bytes=20971520 slot=7
+I req cmpl-d40b1ec672b03a27e09129dd done from 127.0.0.1:50220 finish=stop prompt=8199 (cache 0) gen=16 ttft=2.50s 223.6 tok/s 2.56s
+I prefix cache: reset, 1044 entries dropped
+I req cmpl-beb75217b0a9f1b74f60509b completion stream from 127.0.0.1:50264 model=radiance-experiment prompts=1 prompt=8215 tok n=1 max_tokens=512
+I draft snapshot: captured position=2048 bytes=20971520 slot=2
+I draft snapshot: captured position=4096 bytes=20971520 slot=4
+I draft snapshot: captured position=6144 bytes=20971520 slot=2
+I draft snapshot: captured position=8192 bytes=20971520 slot=4
+I req cmpl-beb75217b0a9f1b74f60509b done from 127.0.0.1:50264 finish=stop prompt=8215 (cache 0) gen=512 ttft=2.52s 120.7 tok/s 6.75s
+I req cmpl-474863924372a509a545e976 completion stream from 127.0.0.1:40050 model=radiance-experiment prompts=1 prompt=8208 tok n=1 max_tokens=512
+I draft snapshot: captured position=2048 bytes=20971520 slot=2
+I draft snapshot: captured position=4096 bytes=20971520 slot=6
+I draft snapshot: captured position=6144 bytes=20971520 slot=2
+I draft snapshot: captured position=8192 bytes=20971520 slot=6
+I req cmpl-474863924372a509a545e976 done from 127.0.0.1:40050 finish=stop prompt=8208 (cache 0) gen=512 ttft=2.51s 101.6 tok/s 7.54s

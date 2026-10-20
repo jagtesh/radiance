@@ -1,0 +1,27 @@
+{
+  "argv": [
+    "/opt/radiance/experiments/deepinfer/artifacts/expanded-trace/rad-native-mxfp4",
+    "/opt/radiance/experiments/deepinfer/artifacts/expanded-trace/radiance_home/kernels/libr4d.so",
+    "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+    "4",
+    "2",
+    "--dual",
+    "--include-draft"
+  ],
+  "returncode": 0,
+  "fixture_order": 0,
+  "binary_sha256": "29823fcb4e13eedfee081ba81632673dbc15ed2ba85a0501f41d40d201b227bc",
+  "plugin_sha256": "cf151a61072b5cc504452a66fa529adc726e464b5a3abfc33d297e20850715bb",
+  "gpu_before_after": [
+    {
+      "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+      "gpu_busy_percent": "12",
+      "mem_info_vram_used": "90763264",
+      "pp_dpm_sclk": "0: 500Mhz \n1: 635Mhz *\n2: 2350Mhz",
+      "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz *\n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz",
+      "temp1_input": "32000",
+      "temp2_input": "34000",
+      "power1_average": "30000000"
+    }
+  ]
+}

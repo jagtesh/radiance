@@ -1,0 +1,21 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "id": "steady-8192-baseline-r1",
+  "requests": 2,
+  "prompt_tokens": 8192,
+  "output_tokens": 512,
+  "kinds": [
+    "code",
+    "prose"
+  ],
+  "env": {
+    "RADIANCE_LOG": "debug"
+  },
+  "comparison_group": "steady-8192",
+  "variant": "baseline",
+  "repeat": 1
+}

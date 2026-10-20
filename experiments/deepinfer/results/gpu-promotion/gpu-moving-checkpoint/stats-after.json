@@ -1,0 +1,124 @@
+{
+  "model": "radiance-experiment",
+  "version": "1.3.0",
+  "uptime_s": 14,
+  "in_flight": 0,
+  "queue_cap": 8,
+  "now_ms": 1792519774000,
+  "running": 0,
+  "waiting": 0,
+  "preempted": 0,
+  "kv_util": 0.13470128178596497,
+  "kv_tokens_used": 15440,
+  "kv_tokens_total": 114624,
+  "kv_tokens_cached": 15440,
+  "kv_bytes_used": 505937920.0,
+  "kv_bytes_total": 4088954880.0,
+  "kv_bytes_carved": 4088954880.0,
+  "kv_tokens_max": 114624,
+  "prefix_hit_rate": 0.5748890042304993,
+  "prefix_evictions": 513.0,
+  "linear_hit_rate": 0.5637317895889282,
+  "linear_cached_tokens": 30720.0,
+  "checkpoints_written": 12.0,
+  "prefill_tps": 547.2789916992188,
+  "decode_tps": 78.64054870605469,
+  "draft_accept": 0.3408679962158203,
+  "preemptions": 0,
+  "total_requests": 5,
+  "steps": 175,
+  "steps_prefill": 17,
+  "steps_mixed": 0,
+  "prefill_chunks_capped": 0,
+  "steps_decode": 158,
+  "step_ns": 13035362408,
+  "step_ns_decode": 5329478358,
+  "rows_unspec": 0,
+  "draft_positions": [
+    {
+      "reached": 158,
+      "accepted": 117,
+      "rate": 0.740506329113924
+    },
+    {
+      "reached": 117,
+      "accepted": 84,
+      "rate": 0.717948717948718
+    },
+    {
+      "reached": 84,
+      "accepted": 62,
+      "rate": 0.7380952380952381
+    },
+    {
+      "reached": 62,
+      "accepted": 40,
+      "rate": 0.6451612903225806
+    },
+    {
+      "reached": 40,
+      "accepted": 29,
+      "rate": 0.725
+    },
+    {
+      "reached": 29,
+      "accepted": 24,
+      "rate": 0.8275862068965517
+    },
+    {
+      "reached": 24,
+      "accepted": 21,
+      "rate": 0.875
+    }
+  ],
+  "requests": [
+    {
+      "id": 5,
+      "state": "done",
+      "prompt": 14938,
+      "computed": 15066,
+      "cached": 12288,
+      "output": 128,
+      "max": 128,
+      "ctx": 15066,
+      "kv_tokens": 0,
+      "kv_blocks": 0,
+      "draft": 0,
+      "slot": 0,
+      "age_s": 2.377566,
+      "ttft_s": 1.017074,
+      "tps": 94.08361092898745
+    }
+  ],
+  "cards": [
+    {
+      "index": 0,
+      "name": "AMD Radeon AI PRO R9700",
+      "vram_used": 22179213312,
+      "vram_total": 34208743424
+    }
+  ],
+  "link": {
+    "world": 1,
+    "ar_calls": 0,
+    "ar_bytes": 0,
+    "h2d_bytes": 0,
+    "d2h_bytes": 0,
+    "ssd_reads": 0,
+    "ssd_bytes": 0,
+    "prefetched": 0,
+    "prefetch_bytes": 0,
+    "staged_bytes": 0,
+    "stream_bytes": 0
+  },
+  "passes": {
+    "played": 450,
+    "recorded": 28,
+    "audited": 17,
+    "issued_unkeyed": 0,
+    "issued_refused": 0,
+    "issued_first": 13,
+    "dispatched": 125550,
+    "unordered": 17100
+  }
+}

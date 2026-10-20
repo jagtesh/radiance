@@ -1,0 +1,16 @@
+I req cmpl-89aae03c0b34e204b7d3156b completion stream from 127.0.0.1:55968 model=radiance-experiment prompts=1 prompt=270 tok n=1 max_tokens=16
+D tokenizer.cpp:1317  tokenizer: step NFC
+I recorded pass: draft pass -1 at 270 token(s) -- 40 records, 10 of the 40 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req cmpl-89aae03c0b34e204b7d3156b done from 127.0.0.1:55968 finish=stop prompt=270 (cache 0) gen=16 ttft=0.18s 48.4 tok/s 0.49s
+I prefix cache: reset, 17 entries dropped
+I req cmpl-40a357678db269fbdb66cc0c completion stream from 127.0.0.1:56014 model=radiance-experiment prompts=1 prompt=279 tok n=1 max_tokens=32
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I req cmpl-40a357678db269fbdb66cc0c done from 127.0.0.1:56014 finish=stop prompt=279 (cache 0) gen=32 ttft=0.17s 88.0 tok/s 0.52s

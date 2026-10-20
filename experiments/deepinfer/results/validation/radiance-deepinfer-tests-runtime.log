@@ -1,0 +1,305 @@
+Test project /opt/radiance/build-deepinfer
+      Start  2: build_test
+      Start  3: chat_test
+      Start  4: chatparse_test
+      Start  5: checkpoint_test
+ 1/39 Test  #5: checkpoint_test ..................   Passed    0.11 sec
+      Start  6: config_test
+ 2/39 Test  #6: config_test ......................   Passed    0.06 sec
+      Start  7: device_test
+ 3/39 Test  #2: build_test .......................   Passed    0.18 sec
+      Start  8: encoding_test
+ 4/39 Test  #8: encoding_test ....................   Passed    0.05 sec
+      Start  9: fixture_test
+ 5/39 Test  #9: fixture_test .....................   Passed    0.14 sec
+      Start 10: format_test
+ 6/39 Test #10: format_test ......................   Passed    0.32 sec
+      Start 11: gbnf_test
+ 7/39 Test  #7: device_test ......................   Passed    0.76 sec
+      Start 12: gen_config_test
+ 8/39 Test #12: gen_config_test ..................   Passed    0.06 sec
+      Start 13: hf_model_test
+ 9/39 Test #13: hf_model_test ....................   Passed    0.06 sec
+      Start 14: kld_test
+10/39 Test #14: kld_test .........................   Passed    0.08 sec
+      Start 16: mm_test
+11/39 Test #16: mm_test ..........................   Passed    0.15 sec
+      Start 17: place_test
+12/39 Test #17: place_test .......................   Passed    1.22 sec
+      Start 18: plugin_test
+13/39 Test #18: plugin_test ......................   Passed    0.28 sec
+      Start 19: quant_algo_test
+14/39 Test #19: quant_algo_test ..................   Passed    1.37 sec
+      Start 20: quant_ggml_test
+15/39 Test #20: quant_ggml_test ..................   Passed    4.43 sec
+      Start 21: quant_test
+16/39 Test #21: quant_test .......................   Passed    0.54 sec
+      Start 22: recipe_test
+17/39 Test #22: recipe_test ......................   Passed    0.06 sec
+      Start 23: ref_test
+18/39 Test #23: ref_test .........................   Passed    0.70 sec
+      Start 24: relayout_parity_test
+19/39 Test #24: relayout_parity_test .............   Passed    0.78 sec
+      Start 25: runtime_test
+20/39 Test #25: runtime_test .....................   Passed    1.31 sec
+      Start 26: sample_test
+21/39 Test #26: sample_test ......................***Failed    1.76 sec
+  ok   temp_divides_logits
+  ok   temp_zero_collapses_to_argmax
+  ok   softmax_normalises
+  ok   top_k_keeps_k_highest
+  ok   top_k_zero_is_off
+  ok   top_k_ties_break_on_lowest_id
+  ok   top_p_cuts_at_the_nucleus
+  ok   top_p_boundary_is_the_float_sum
+  ok   top_p_single_dominant_token
+  ok   top_p_flat_distribution_and_ties
+  ok   top_p_min_keep_holds_the_floor
+  ok   min_p_is_a_floor_relative_to_the_mode
+  ok   min_p_single_dominant_token
+  ok   min_p_flat_distribution_keeps_everything
+  ok   typical_on_a_uniform_distribution
+  ok   typical_prefers_the_expected_surprisal
+  ok   penalties_over_a_history_window
+  ok   penalties_respect_the_window_length
+  ok   penalties_identity_is_a_no_op
+  ok   dry_penalises_the_token_that_extends_a_repeat
+  ok   dry_off_when_multiplier_is_zero
+  ok   xtc_drops_the_obvious_continuations
+  ok   xtc_zero_probability_never_fires
+  ok   mask_takes_forbidden_logits_to_negative_infinity
+  ok   rng_is_a_pure_function_of_its_coordinates
+  ok   pick_is_reproducible_from_seed_and_position
+  ok   pick_returns_the_only_token_when_one_dominates
+  ok   pick_visits_both_halves_of_a_fair_coin
+  ok   pick_refuses_a_fully_masked_distribution
+  ok   greedy_chain_masks_before_it_picks
+  ok   chain_with_top_k_one_is_greedy
+  ok   chain_order_temperature_before_the_cuts_is_observable
+  ok   temp_last_draws_only_from_the_untempered_nucleus
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_admits_exactly_the_right_tokens_at_each_position
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_multi_character_token_is_admitted_whole
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_char_class_and_repetition
+I gbnf: compiled a grammar of 71 rules in 1.1 ms: 105 mask keys (5 dense, 1 deep at most), 1292 remainder nodes, 0.1 MiB
+  ok   gbnf_mask_agrees_with_the_oracle_on_a_json_tool_call
+  ok   gbnf_rejects_a_malformed_grammar
+  ok   gbnf_rejects_left_recursion_by_name
+  ok   gbnf_missing_root_is_named
+I gbnf: compiled a grammar of 3 rules in 0.0 ms: 5 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_refuses_a_repetition_whose_minimum_is_above_its_maximum
+I gbnf: compiled a grammar of 1 rules in 6.4 ms: 3 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 1.1 MiB
+  ok   gbnf_refuses_a_repetition_that_expands_past_its_budget
+I gbnf: compiled a grammar of 201 rules in 0.5 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_refuses_parentheses_nested_past_the_limit
+I gbnf: compiled a grammar of 100002 rules in 221.4 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 2.7 MiB
+I gbnf: compiled a grammar of 62 rules in 0.3 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_left_recursion_check_does_not_recurse_per_rule
+  ok   gbnf_refuses_left_recursion_through_an_indirectly_nullable_rule
+I gbnf: compiled a grammar of 4 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 2 remainder nodes, 0.0 MiB
+  ok   gbnf_a_cycle_in_tail_position_is_not_left_recursion
+  ok   gbnf_a_closure_whose_paths_multiply_is_refused
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 5 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+W gbnf: token 0 cannot be accepted: the grammar's parse forks into more than 16384 stacks or 262144 stack elements at one position; the request cannot be continued
+E gbnf: the grammar has no live parse left; the request cannot be continued
+  ok   gbnf_a_parse_that_doubles_per_token_fails_its_request
+I gbnf: compiled a grammar of 3 rules in 7.9 ms: 1 mask keys (0 dense, 1 deep at most), 2 remainder nodes, 0.4 MiB
+  ok   gbnf_stacks_that_converge_are_expanded_once
+  ok   json_schema_refuses_a_schema_nested_past_its_limit
+I gbnf: compiled a grammar of 4 rules in 0.1 ms: 2 mask keys (0 dense, 1 deep at most), 5 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 3 rules in 0.1 ms: 5 mask keys (2 dense, 1 deep at most), 14 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.1 ms: 5 mask keys (2 dense, 1 deep at most), 3 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 4 mask keys (1 dense, 1 deep at most), 9 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 7 rules in 0.1 ms: 6 mask keys (4 dense, 1 deep at most), 5 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 7 rules in 0.1 ms: 5 mask keys (2 dense, 1 deep at most), 9 remainder nodes, 0.0 MiB
+  ok   gbnf_bounded_shapes_agree_with_the_oracle
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   grammar_backend_registry_ships_gbnf_and_refuses_unknown_names
+  ok   json_schema_compiles_to_a_usable_grammar
+  ok   json_schema_rejects_malformed_input
+  ok   json_schema_refuses_what_it_cannot_actually_enforce
+  ok   greedy_acceptance_stops_at_the_first_disagreement
+  ok   greedy_acceptance_takes_the_bonus_when_everything_agrees
+  ok   greedy_acceptance_with_no_draft_is_an_ordinary_step
+  ok   stochastic_acceptance_always_takes_a_token_the_target_is_certain_of
+  ok   stochastic_acceptance_matches_the_hand_worked_rule
+  ok   stochastic_acceptance_with_an_explicit_draft_distribution
+E speculative accept: greedy acceptance was asked for without the target's argmax; a silent switch to rejection sampling would change the output distribution and nothing would say so
+E speculative accept: rejection sampling was asked for without target probabilities
+  ok   accept_sequence_refuses_the_wrong_inputs_for_the_mode
+  ok   admission_refuses_a_sampling_parameter_outside_its_range
+  ok   admission_refuses_a_top_k_wider_than_the_candidate_buffers
+  ok   admission_names_the_sampler_that_has_no_kernel
+  ok   a_grammar_before_the_vocabulary_is_a_named_refusal
+  ok   dry_sequence_breakers_need_a_vocabulary_to_resolve_against
+  ok   request_state_begins_and_ends_with_the_request
+  ok   accepting_a_token_against_no_grammar_is_not_an_error
+  ok   speculation_is_allowed_for_a_request_with_no_grammar
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 2 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   a_grammar_request_carries_state_that_advances_and_can_rewind
+  ok   the_failed_list_is_taken_once_and_is_empty_on_a_quiet_step
+  ok   host_rng_is_the_specified_draw
+W dry: 17 sequence breakers, more than the 16 the breaker scan accepts
+  ok   dry_breakers_are_bounded_the_way_upstream_bounds_them
+  ok   admission_refuses_more_dry_breakers_than_the_scan_takes
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I sampler: 4-token vocabulary (4 this rank), 2 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 3.00 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+E declare: no loaded kernel plugin declares op 'sample_temp_mask'
+I sampler: 4-token vocabulary (4 this rank), 2 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+  FAIL optional_temperature_mask_fusion_falls_back_with_reference_library
+    /opt/radiance/tests/sample_test.cpp:1649: REQUIRE(experimental.ok)
+I sampler: 4-token vocabulary (4 this rank), 2 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 3.00 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   every_sampled_row_is_penalised_against_its_own_history
+I sampler: 4-token vocabulary (4 this rank), 2 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 3.00 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_draft_position_is_penalised_against_the_drafts_before_it
+I sampler: 4-token vocabulary (4 this rank), 2 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 3.00 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_greedy_row_keeps_its_argmax_beside_a_sampled_row
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_top_k_of_zero_samples_this_steps_candidates
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   logprobs_are_the_raw_distributions
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_chosen_token_outside_the_summary_has_its_raw_logprob
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_negative_penalised_logit_has_its_raw_logprob
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_logprob_counts_only_the_penalty_window_back
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_temperature_last_row_has_its_raw_logprob
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+W sampler: row 0 has no finite logit; its logprobs cannot be computed
+  ok   a_row_with_no_finite_logit_has_no_logprobs
+  ok   split_vocabulary_logprob_summaries_merge_across_ranks
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_dry_penalised_token_has_its_raw_logprob
+  ok   admission_refuses_more_than_twenty_logprobs
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_penalty_window_of_zero_leaves_the_logits_alone
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   dry_runs_without_sequence_breakers
+I sampler: 5-token vocabulary (5 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   dry_sequence_breakers_cap_the_repeat_and_exempt_themselves
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   the_host_reference_and_the_chain_draw_the_same_token
+I sampler: 64-token vocabulary (32 this rank), 2 rows, 1 mask words (4 B per row)
+  ok   a_greedy_row_over_a_split_vocabulary_is_staged_as_a_chain_row
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   admission_resolves_grammar_triggers_and_refuses_a_regular_expression
+I sampler: 8-token vocabulary (8 this rank), 3 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 4.00 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_thinking_budget_forces_the_close_from_the_position_that_spends_it
+I sampler: 8-token vocabulary (8 this rank), 2 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 3.00 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_thinking_budget_counts_the_reply_across_steps_and_only_inside_the_block
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+W declare: 13 device band(s) and 0 host band(s) resolved to nothing; run with --debug-graph for the full list
+I arena: 2.50 KiB device + 1 x 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+I gbnf: compiled a grammar of 3 rules in 0.1 ms: 5 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   a_thinking_budget_forces_the_close_only_where_the_grammar_admits_it
+  ok   reasoning_count_follows_the_parser_s_reading_of_the_block
+1 failure(s)
+
+      Start 27: sched_test
+22/39 Test #27: sched_test .......................***Exception: SegFault  0.12 sec
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I step batch: 225.21 KiB pinned staging ring + 72.50 KiB device slab a rank, 3 KV group(s), 3 derived buffer(s); of the slab, 32.75 KiB is block tables carved for the worst step and only the filled rows cross
+  ok   chunk_geometry_is_computed_not_configured
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 225.21 KiB pinned staging ring + 72.50 KiB device slab a rank, 3 KV group(s), 3 derived buffer(s); of the slab, 32.75 KiB is block tables carved for the worst step and only the filled rows cross
+  ok   chunk_geometry_rounds_the_checkpoint_interval_up_to_a_legal_chunk
+E --max-num-batched-tokens is 32 but this model's chunk geometry needs at least 64: attn_block=16 from attn; chunk=64 from gdn_chunk_scan; chunk=64 from gdn_fake
+E a smaller budget cannot end a chunk on a linear-state boundary, so every checkpoint would land in request-unique tokens and the linear prefix hit rate would be zero. Refusing rather than serving that.
+  ok   chunk_geometry_refuses_a_budget_it_cannot_serve
+  ok   prefill_chunks_split_at_the_checkpoint_interval
+E step batch: rank 0's upload -> invalid argument
+  FAIL a_chunk_ending_on_a_checkpoint_carries_it_into_the_batch
+    /opt/radiance/tests/sched_test.cpp:708: CHECK(b != nullptr)
+
+      Start 28: server_test
+23/39 Test #28: server_test ......................   Passed    1.80 sec
+      Start 29: share_test
+24/39 Test #29: share_test .......................   Passed    0.06 sec
+      Start 30: text_test
+25/39 Test #30: text_test ........................   Passed    0.07 sec
+      Start 31: tokenizer_perf_test
+26/39 Test  #3: chat_test ........................   Passed   16.17 sec
+      Start 32: tokenizer_regex_test
+27/39 Test #32: tokenizer_regex_test .............   Passed    0.11 sec
+      Start 33: tokenizer_test
+28/39 Test #31: tokenizer_perf_test ..............   Passed    3.67 sec
+      Start 34: trigger_test
+29/39 Test #34: trigger_test .....................   Passed    0.89 sec
+      Start 35: util_test
+30/39 Test #35: util_test ........................   Passed    0.22 sec
+      Start 36: wire_test
+31/39 Test #36: wire_test ........................   Passed    0.05 sec
+      Start 37: yarn_test
+32/39 Test #37: yarn_test ........................   Passed    0.06 sec
+      Start 39: device_test_nosvm
+33/39 Test #39: device_test_nosvm ................   Passed    1.72 sec
+      Start 40: avx_check
+34/39 Test #33: tokenizer_test ...................   Passed   11.93 sec
+      Start  1: arch_test
+35/39 Test  #1: arch_test ........................   Passed    1.82 sec
+      Start 41: ops_doc
+36/39 Test #41: ops_doc ..........................***Failed    0.05 sec
+awk: line 68: function gensub never defined
+awk: line 68: function gensub never defined
+
+37/39 Test  #4: chatparse_test ...................   Passed   34.29 sec
+38/39 Test #40: avx_check ........................   Passed   22.28 sec
+39/39 Test #11: gbnf_test ........................   Passed   64.00 sec
+
+92% tests passed, 3 tests failed out of 39
+
+Total Test time (real) =  64.70 sec
+
+The following tests FAILED:
+	 26 - sample_test (Failed)
+	 27 - sched_test (SEGFAULT)
+	 41 - ops_doc (Failed)
+Errors while running CTest

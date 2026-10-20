@@ -1,0 +1,94 @@
+{
+  "model": "radiance-experiment",
+  "version": "1.3.0",
+  "uptime_s": 27,
+  "in_flight": 0,
+  "queue_cap": 8,
+  "now_ms": 1792507652000,
+  "running": 0,
+  "waiting": 0,
+  "preempted": 0,
+  "kv_util": 0.17043551802635193,
+  "kv_tokens_used": 19536,
+  "kv_tokens_total": 114624,
+  "kv_tokens_cached": 19536,
+  "kv_bytes_used": 640155648.0,
+  "kv_bytes_total": 4088954880.0,
+  "kv_bytes_carved": 4088954880.0,
+  "kv_tokens_max": 114624,
+  "prefix_hit_rate": 0.0,
+  "prefix_evictions": 386.0,
+  "linear_hit_rate": 0.0,
+  "linear_cached_tokens": 0.0,
+  "checkpoints_written": 8.0,
+  "prefill_tps": 149.5497283935547,
+  "decode_tps": 57.53582000732422,
+  "draft_accept": 0.936790943145752,
+  "preemptions": 0,
+  "total_requests": 12,
+  "steps": 636,
+  "steps_prefill": 19,
+  "steps_mixed": 0,
+  "prefill_chunks_capped": 0,
+  "steps_decode": 617,
+  "step_ns": 27020349014,
+  "step_ns_decode": 19473091246,
+  "rows_unspec": 0,
+  "draft_positions": [
+    {
+      "reached": 617,
+      "accepted": 578,
+      "rate": 0.9367909238249594
+    }
+  ],
+  "requests": [
+    {
+      "id": 12,
+      "state": "done",
+      "prompt": 2057,
+      "computed": 2184,
+      "cached": 0,
+      "output": 128,
+      "max": 128,
+      "ctx": 2185,
+      "kv_tokens": 0,
+      "kv_blocks": 0,
+      "draft": 0,
+      "slot": 0,
+      "age_s": 2.665363,
+      "ttft_s": 0.62774,
+      "tps": 62.81829366865215
+    }
+  ],
+  "cards": [
+    {
+      "index": 0,
+      "name": "AMD Radeon AI PRO R9700",
+      "vram_used": 22164533248,
+      "vram_total": 34208743424
+    }
+  ],
+  "link": {
+    "world": 1,
+    "ar_calls": 0,
+    "ar_bytes": 0,
+    "h2d_bytes": 0,
+    "d2h_bytes": 0,
+    "ssd_reads": 0,
+    "ssd_bytes": 0,
+    "prefetched": 0,
+    "prefetch_bytes": 0,
+    "staged_bytes": 0,
+    "stream_bytes": 0
+  },
+  "passes": {
+    "played": 1848,
+    "recorded": 17,
+    "audited": 15,
+    "issued_unkeyed": 0,
+    "issued_refused": 0,
+    "issued_first": 9,
+    "dispatched": 513421,
+    "unordered": 69964
+  }
+}

@@ -1,0 +1,10 @@
+{"kind":"metadata","scope":"component_only","kv_format":"synthetic_int4_not_production"}
+{"kind":"sampler","M":1,"vocab":248320,"byte_mismatches":0,"split_us":32.9790,"fused_us":16.4769,"identity_temp_launch_us":16.3997}
+{"kind":"mxfp4_gate_activation_upper_bound","M":1,"ffn":17408,"activation_us":9.2556,"avoidable_intermediate_write_read_bytes":139264,"fused_gemm_implemented":false}
+{"kind":"sampler","M":8,"vocab":248320,"byte_mismatches":0,"split_us":39.4429,"fused_us":20.0621,"identity_temp_launch_us":5.6326}
+{"kind":"mxfp4_gate_activation_upper_bound","M":8,"ffn":17408,"activation_us":9.3194,"avoidable_intermediate_write_read_bytes":1114112,"fused_gemm_implemented":false}
+{"kind":"sampler","M":32,"vocab":248320,"byte_mismatches":0,"split_us":77.0216,"fused_us":59.3891,"identity_temp_launch_us":11.8851}
+{"kind":"mxfp4_gate_activation_upper_bound","M":32,"ffn":17408,"activation_us":9.4536,"avoidable_intermediate_write_read_bytes":4456448,"fused_gemm_implemented":false}
+{"kind":"sampler","M":128,"vocab":248320,"byte_mismatches":0,"split_us":630.3008,"fused_us":487.1132,"identity_temp_launch_us":38.4770}
+{"kind":"mxfp4_gate_activation_upper_bound","M":128,"ffn":17408,"activation_us":25.8445,"avoidable_intermediate_write_read_bytes":17825792,"fused_gemm_implemented":false}
+{"kind":"synthetic_kv_int4","elements":1048576,"pack_us":20.9047,"unpack_us":30.2232,"relative_l2":0.05698031,"max_abs_error":0.07137442,"stored_bytes_per_element":0.625,"attention_integrated":false}

@@ -1,0 +1,28 @@
+I req cmpl-a5707f34edb528c97a02ba8f completion stream from 127.0.0.1:50666 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=16
+I recorded pass: draft pass -1 at 2048 token(s) -- 40 records, 10 of the 40 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I draft snapshot: captured position=2048 bytes=20971520 slot=0
+I draft snapshot: captured position=4096 bytes=20971520 slot=1
+I draft snapshot: captured position=6144 bytes=20971520 slot=2
+I draft snapshot: captured position=8192 bytes=20971520 slot=3
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req cmpl-a5707f34edb528c97a02ba8f done from 127.0.0.1:50666 finish=stop prompt=8206 (cache 0) gen=16 ttft=2.59s 62.7 tok/s 2.83s
+I req cmpl-9d6eee7dcceda9163157dbc9 completion stream from 127.0.0.1:50668 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=16
+I draft snapshot: captured position=2048 bytes=20971520 slot=4
+I draft snapshot: captured position=4096 bytes=20971520 slot=5
+I draft snapshot: captured position=6144 bytes=20971520 slot=6
+I draft snapshot: captured position=8192 bytes=20971520 slot=7
+I req cmpl-9d6eee7dcceda9163157dbc9 done from 127.0.0.1:50668 finish=stop prompt=8199 (cache 0) gen=16 ttft=2.48s 223.1 tok/s 2.55s
+I prefix cache: reset, 1026 entries dropped
+I req cmpl-6e11104334b93cf91e18f92b completion stream from 127.0.0.1:50704 model=radiance-experiment prompts=1 prompt=8215 tok n=1 max_tokens=512
+I draft snapshot: captured position=2048 bytes=20971520 slot=0
+I draft snapshot: captured position=4096 bytes=20971520 slot=4
+I draft snapshot: captured position=6144 bytes=20971520 slot=1
+I draft snapshot: captured position=8192 bytes=20971520 slot=2
+I req cmpl-6e11104334b93cf91e18f92b done from 127.0.0.1:50704 finish=stop prompt=8215 (cache 0) gen=512 ttft=2.51s 123.7 tok/s 6.64s
+I req cmpl-ddbd3fce43a7e5a2886b0e16 completion stream from 127.0.0.1:40912 model=radiance-experiment prompts=1 prompt=8208 tok n=1 max_tokens=512
+I draft snapshot: captured position=2048 bytes=20971520 slot=0
+I draft snapshot: captured position=4096 bytes=20971520 slot=5
+I draft snapshot: captured position=6144 bytes=20971520 slot=6
+I draft snapshot: captured position=8192 bytes=20971520 slot=4
+I req cmpl-ddbd3fce43a7e5a2886b0e16 done from 127.0.0.1:40912 finish=stop prompt=8208 (cache 0) gen=512 ttft=2.51s 134.9 tok/s 6.30s

@@ -1,0 +1,621 @@
+{
+  "complete_and_valid": true,
+  "expected_parity_combinations": 432,
+  "validated_parity_combinations": 432,
+  "repeats": [
+    {
+      "repeat": 0,
+      "source": "experiments/deepinfer/results/mxfp4-expanded-native-pilot/native-0.jsonl",
+      "valid": true,
+      "errors": [],
+      "expected_parity_combinations": 432,
+      "validated_parity_combinations": 432,
+      "metadata": {
+        "kind": "metadata",
+        "backend": "aql",
+        "model": "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+        "layers": 9,
+        "weight_bytes": 1278802944,
+        "gate_N": 34816,
+        "gate_K": 5120,
+        "down_N": 5120,
+        "down_K": 17408,
+        "activation_source": "synthetic_bf16_via_actual_quant_act_fp8",
+        "scope": "real_weights_native_round_robin",
+        "weight_metadata": "declared_logical_shape_stored_dtype",
+        "fused_band_M": 8,
+        "replays": 2,
+        "fixture_order": 0,
+        "variant_count": 2
+      },
+      "invocation": {
+        "argv": [
+          "/opt/radiance/experiments/deepinfer/artifacts/expanded-trace/rad-native-mxfp4",
+          "/opt/radiance/experiments/deepinfer/artifacts/expanded-trace/radiance_home/kernels/libr4d.so",
+          "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+          "4",
+          "2",
+          "--dual",
+          "--include-draft"
+        ],
+        "returncode": 0,
+        "fixture_order": 0,
+        "binary_sha256": "29823fcb4e13eedfee081ba81632673dbc15ed2ba85a0501f41d40d201b227bc",
+        "plugin_sha256": "cf151a61072b5cc504452a66fa529adc726e464b5a3abfc33d297e20850715bb",
+        "gpu_before_after": [
+          {
+            "device": "/sys/devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0",
+            "gpu_busy_percent": "12",
+            "mem_info_vram_used": "90763264",
+            "pp_dpm_sclk": "0: 500Mhz \n1: 635Mhz *\n2: 2350Mhz",
+            "pp_dpm_mclk": "0: 96Mhz \n1: 456Mhz \n2: 772Mhz *\n3: 875Mhz \n4: 1124Mhz \n5: 1258Mhz",
+            "temp1_input": "32000",
+            "temp2_input": "34000",
+            "power1_average": "30000000"
+          }
+        ]
+      },
+      "layer_ids": {
+        "kind": "layer_ids",
+        "target_layers": 4,
+        "draft_layers": 5,
+        "gate_weights": [
+          "blk.0.ffn_gate_up.weight",
+          "blk.1.ffn_gate_up.weight",
+          "blk.2.ffn_gate_up.weight",
+          "blk.3.ffn_gate_up.weight",
+          "dflash.blk.0.ffn_gate_up.weight",
+          "dflash.blk.1.ffn_gate_up.weight",
+          "dflash.blk.2.ffn_gate_up.weight",
+          "dflash.blk.3.ffn_gate_up.weight",
+          "dflash.blk.4.ffn_gate_up.weight"
+        ]
+      },
+      "timing_order": {
+        "kind": "timing_order",
+        "fixture_order": 0,
+        "modes": [
+          "baseline",
+          "fused",
+          "fused_dual"
+        ]
+      }
+    }
+  ],
+  "timings": [
+    {
+      "M": 1,
+      "scope": "gate_up_through_quant",
+      "median_us": {
+        "baseline": 166.324493,
+        "fused": 166.669006,
+        "fused_dual": 164.180115
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 166.324493,
+              "candidate_us": 166.669006,
+              "latency_change_percent": 0.20713305285711137
+            }
+          ],
+          "paired_latency_change_percent_median": 0.20713305285711137
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 166.324493,
+              "candidate_us": 164.180115,
+              "latency_change_percent": -1.289273733123597
+            }
+          ],
+          "paired_latency_change_percent_median": -1.289273733123597
+        }
+      }
+    },
+    {
+      "M": 1,
+      "scope": "gate_up_through_down",
+      "median_us": {
+        "baseline": 255.677902,
+        "fused": 257.093445,
+        "fused_dual": 252.826767
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 255.677902,
+              "candidate_us": 257.093445,
+              "latency_change_percent": 0.5536430754973898
+            }
+          ],
+          "paired_latency_change_percent_median": 0.5536430754973898
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 255.677902,
+              "candidate_us": 252.826767,
+              "latency_change_percent": -1.1151276577668456
+            }
+          ],
+          "paired_latency_change_percent_median": -1.1151276577668456
+        }
+      }
+    },
+    {
+      "M": 2,
+      "scope": "gate_up_through_quant",
+      "median_us": {
+        "baseline": 166.397842,
+        "fused": 166.624573,
+        "fused_dual": 163.837875
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 166.397842,
+              "candidate_us": 166.624573,
+              "latency_change_percent": 0.13625837767776705
+            }
+          ],
+          "paired_latency_change_percent_median": 0.13625837767776705
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 166.397842,
+              "candidate_us": 163.837875,
+              "latency_change_percent": -1.53846165865541
+            }
+          ],
+          "paired_latency_change_percent_median": -1.53846165865541
+        }
+      }
+    },
+    {
+      "M": 2,
+      "scope": "gate_up_through_down",
+      "median_us": {
+        "baseline": 256.655701,
+        "fused": 258.602386,
+        "fused_dual": 253.917892
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 256.655701,
+              "candidate_us": 258.602386,
+              "latency_change_percent": 0.7584811061726704
+            }
+          ],
+          "paired_latency_change_percent_median": 0.7584811061726704
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 256.655701,
+              "candidate_us": 253.917892,
+              "latency_change_percent": -1.0667244052373626
+            }
+          ],
+          "paired_latency_change_percent_median": -1.0667244052373626
+        }
+      }
+    },
+    {
+      "M": 3,
+      "scope": "gate_up_through_quant",
+      "median_us": {
+        "baseline": 167.393387,
+        "fused": 166.931213,
+        "fused_dual": 163.789001
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 167.393387,
+              "candidate_us": 166.931213,
+              "latency_change_percent": -0.27610051285955617
+            }
+          ],
+          "paired_latency_change_percent_median": -0.27610051285955617
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 167.393387,
+              "candidate_us": 163.789001,
+              "latency_change_percent": -2.153242768186525
+            }
+          ],
+          "paired_latency_change_percent_median": -2.153242768186525
+        }
+      }
+    },
+    {
+      "M": 3,
+      "scope": "gate_up_through_down",
+      "median_us": {
+        "baseline": 259.055725,
+        "fused": 259.16684,
+        "fused_dual": 255.166824
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 259.055725,
+              "candidate_us": 259.16684,
+              "latency_change_percent": 0.04289231592931042
+            }
+          ],
+          "paired_latency_change_percent_median": 0.04289231592931042
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 259.055725,
+              "candidate_us": 255.166824,
+              "latency_change_percent": -1.5011831913770646
+            }
+          ],
+          "paired_latency_change_percent_median": -1.5011831913770646
+        }
+      }
+    },
+    {
+      "M": 4,
+      "scope": "gate_up_through_quant",
+      "median_us": {
+        "baseline": 167.702286,
+        "fused": 167.440109,
+        "fused_dual": 164.291214
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 167.702286,
+              "candidate_us": 167.440109,
+              "latency_change_percent": -0.15633478007567314
+            }
+          ],
+          "paired_latency_change_percent_median": -0.15633478007567314
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 167.702286,
+              "candidate_us": 164.291214,
+              "latency_change_percent": -2.034004473856721
+            }
+          ],
+          "paired_latency_change_percent_median": -2.034004473856721
+        }
+      }
+    },
+    {
+      "M": 4,
+      "scope": "gate_up_through_down",
+      "median_us": {
+        "baseline": 259.91571,
+        "fused": 260.642395,
+        "fused_dual": 257.275726
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 259.91571,
+              "candidate_us": 260.642395,
+              "latency_change_percent": 0.2795848700334558
+            }
+          ],
+          "paired_latency_change_percent_median": 0.2795848700334558
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 259.91571,
+              "candidate_us": 257.275726,
+              "latency_change_percent": -1.0157077461766195
+            }
+          ],
+          "paired_latency_change_percent_median": -1.0157077461766195
+        }
+      }
+    },
+    {
+      "M": 5,
+      "scope": "gate_up_through_quant",
+      "median_us": {
+        "baseline": 167.306717,
+        "fused": 167.620117,
+        "fused_dual": 164.364563
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 167.306717,
+              "candidate_us": 167.620117,
+              "latency_change_percent": 0.1873206322015264
+            }
+          ],
+          "paired_latency_change_percent_median": 0.1873206322015264
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 167.306717,
+              "candidate_us": 164.364563,
+              "latency_change_percent": -1.7585390788583788
+            }
+          ],
+          "paired_latency_change_percent_median": -1.7585390788583788
+        }
+      }
+    },
+    {
+      "M": 5,
+      "scope": "gate_up_through_down",
+      "median_us": {
+        "baseline": 261.211304,
+        "fused": 263.264587,
+        "fused_dual": 258.5401
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 261.211304,
+              "candidate_us": 263.264587,
+              "latency_change_percent": 0.7860620763946891
+            }
+          ],
+          "paired_latency_change_percent_median": 0.7860620763946891
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 261.211304,
+              "candidate_us": 258.5401,
+              "latency_change_percent": -1.022621900007814
+            }
+          ],
+          "paired_latency_change_percent_median": -1.022621900007814
+        }
+      }
+    },
+    {
+      "M": 6,
+      "scope": "gate_up_through_quant",
+      "median_us": {
+        "baseline": 168.806717,
+        "fused": 168.049011,
+        "fused_dual": 165.226776
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 168.806717,
+              "candidate_us": 168.049011,
+              "latency_change_percent": -0.44886010075060323
+            }
+          ],
+          "paired_latency_change_percent_median": -0.44886010075060323
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 168.806717,
+              "candidate_us": 165.226776,
+              "latency_change_percent": -2.120733738338143
+            }
+          ],
+          "paired_latency_change_percent_median": -2.120733738338143
+        }
+      }
+    },
+    {
+      "M": 6,
+      "scope": "gate_up_through_down",
+      "median_us": {
+        "baseline": 264.451263,
+        "fused": 264.669067,
+        "fused_dual": 259.746857
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 264.451263,
+              "candidate_us": 264.669067,
+              "latency_change_percent": 0.082360733516329
+            }
+          ],
+          "paired_latency_change_percent_median": 0.082360733516329
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 264.451263,
+              "candidate_us": 259.746857,
+              "latency_change_percent": -1.778931190054478
+            }
+          ],
+          "paired_latency_change_percent_median": -1.778931190054478
+        }
+      }
+    },
+    {
+      "M": 7,
+      "scope": "gate_up_through_quant",
+      "median_us": {
+        "baseline": 169.7845,
+        "fused": 168.45343,
+        "fused_dual": 164.693451
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 169.7845,
+              "candidate_us": 168.45343,
+              "latency_change_percent": -0.7839761580120785
+            }
+          ],
+          "paired_latency_change_percent_median": -0.7839761580120785
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 169.7845,
+              "candidate_us": 164.693451,
+              "latency_change_percent": -2.998535790958534
+            }
+          ],
+          "paired_latency_change_percent_median": -2.998535790958534
+        }
+      }
+    },
+    {
+      "M": 7,
+      "scope": "gate_up_through_down",
+      "median_us": {
+        "baseline": 266.709076,
+        "fused": 265.102386,
+        "fused_dual": 261.222382
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 266.709076,
+              "candidate_us": 265.102386,
+              "latency_change_percent": -0.6024129452572358
+            }
+          ],
+          "paired_latency_change_percent_median": -0.6024129452572358
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 266.709076,
+              "candidate_us": 261.222382,
+              "latency_change_percent": -2.057183085887937
+            }
+          ],
+          "paired_latency_change_percent_median": -2.057183085887937
+        }
+      }
+    },
+    {
+      "M": 8,
+      "scope": "gate_up_through_quant",
+      "median_us": {
+        "baseline": 169.322281,
+        "fused": 167.846771,
+        "fused_dual": 164.266785
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 169.322281,
+              "candidate_us": 167.846771,
+              "latency_change_percent": -0.8714210506058695
+            }
+          ],
+          "paired_latency_change_percent_median": -0.8714210506058695
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 169.322281,
+              "candidate_us": 164.266785,
+              "latency_change_percent": -2.9857240111240912
+            }
+          ],
+          "paired_latency_change_percent_median": -2.9857240111240912
+        }
+      }
+    },
+    {
+      "M": 8,
+      "scope": "gate_up_through_down",
+      "median_us": {
+        "baseline": 266.851257,
+        "fused": 267.657928,
+        "fused_dual": 262.693512
+      },
+      "paired_comparisons": {
+        "fused": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 266.851257,
+              "candidate_us": 267.657928,
+              "latency_change_percent": 0.302292374062163
+            }
+          ],
+          "paired_latency_change_percent_median": 0.302292374062163
+        },
+        "fused_dual": {
+          "repeats": [
+            {
+              "repeat": 0,
+              "baseline_us": 266.851257,
+              "candidate_us": 262.693512,
+              "latency_change_percent": -1.5580758534706751
+            }
+          ],
+          "paired_latency_change_percent_median": -1.5580758534706751
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Parity count denotes layer/row-count/pattern/variant comparisons, each checking FP8 codes, F32 scales and final BF16 down outputs; it is not a count of individual bytes.",
+    "Timings use real weights and synthetic activations; input normalization/quantization, residual folding and full model scheduling are outside timed regions.",
+    "The expanded69-layer footprint includes64 target and5 draft weights; prior4-layer results have a different cache/weight-order/workload context. Differences do not isolate the cause of a speedup.",
+    "Results are component timing, not hosting TPS or significance evidence. Missing or failed data is invalid, never a successful optimization."
+  ]
+}

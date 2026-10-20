@@ -1,0 +1,26 @@
+{
+  "original_services": {
+    "radiance-swift.service": "active",
+    "comfyui.service": "active"
+  },
+  "old_binary_sha256": "2910c495cc6ee03dabb92a5e31c56843e11f99311e558c7a6f38e61039abede0",
+  "candidate_sha256": "a78ce1e1639371a415dfa2c82a23c0548ee119b28d65ed7d6df7a2a8f31ac6ae",
+  "backup": "/opt/radiance/experiments/deepinfer/artifacts/pre-gpu-snapshot/radiance",
+  "error": "service did not become healthy",
+  "deployed": false,
+  "rollback_health": {
+    "status": "ok",
+    "model": "swift-abliterated",
+    "in_flight": 0,
+    "queue_cap": 8
+  },
+  "comfyui_health": {
+    "queue_running": [],
+    "queue_pending": []
+  },
+  "final_services": {
+    "radiance-swift.service": "active",
+    "comfyui.service": "active"
+  },
+  "deployed_binary_sha256": "2910c495cc6ee03dabb92a5e31c56843e11f99311e558c7a6f38e61039abede0"
+}

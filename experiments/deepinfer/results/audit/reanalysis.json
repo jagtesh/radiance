@@ -1,0 +1,426 @@
+{
+  "scope": "Reanalysis of retained measurements only; no new benchmark results.",
+  "prefix": {
+    "experiments/prefix-reuse-baseline": {
+      "warm_requests": 8,
+      "ttft_median_ms": 688.1407825276256,
+      "generation_median_ms": 1717.6949379999999,
+      "request_median_ms": 2406.9749135524035,
+      "cache_tokens": [
+        6144
+      ],
+      "computed_prompt_tokens": [
+        2062
+      ],
+      "generation_tokens": [
+        128
+      ]
+    },
+    "experiments/prefix-reuse-no-refill": {
+      "warm_requests": 8,
+      "ttft_median_ms": 49.23850460909307,
+      "generation_median_ms": 3404.3872629999996,
+      "request_median_ms": 3453.8340480066836,
+      "cache_tokens": [
+        8192
+      ],
+      "computed_prompt_tokens": [
+        14
+      ],
+      "generation_tokens": [
+        128
+      ]
+    },
+    "interpretation": {
+      "warm_ttft_saved_ms": 638.9022779185325,
+      "warm_ttft_reduction_percent": 92.8447047669179,
+      "linearized_output_token_crossover": 48.48512699171271,
+      "crossover_warning": "Arithmetic extrapolation from128-token runs; not a measured short-output result.",
+      "snapshot_optimistic_request_ms": 1766.933442609093,
+      "snapshot_warning": "Unmeasured counterfactual; assumes baseline DFlash speed plus variant TTFT, excludes restore overhead and unresolved output differences."
+    }
+  },
+  "phase_mix": {
+    "config/dedicated-baseline": {
+      "steps": 241,
+      "steps_prefill": 15,
+      "steps_decode": 226,
+      "steps_mixed": 0,
+      "step_ns": 13021855309,
+      "step_ns_decode": 7479304203,
+      "rows_unspec": 0,
+      "pure_decode_step_time_share": 0.5743654821468267,
+      "pure_decode_step_mean_ms": 33.09426638495575,
+      "scope": "Scheduler wall-time counters, not device kernel durations. Mixed steps include both prefill and decode; non-pure-decode time is not all prefill."
+    },
+    "experiments/long-baseline": {
+      "steps": 384,
+      "steps_prefill": 45,
+      "steps_decode": 339,
+      "steps_mixed": 0,
+      "step_ns": 33730067504,
+      "step_ns_decode": 11381587678,
+      "rows_unspec": 0,
+      "pure_decode_step_time_share": 0.3374315120078035,
+      "pure_decode_step_mean_ms": 33.5740049498525,
+      "scope": "Scheduler wall-time counters, not device kernel durations. Mixed steps include both prefill and decode; non-pure-decode time is not all prefill."
+    },
+    "experiments/long32k-baseline": {
+      "steps": 156,
+      "steps_prefill": 51,
+      "steps_decode": 105,
+      "steps_mixed": 0,
+      "step_ns": 38195450859,
+      "step_ns_decode": 3685789705,
+      "rows_unspec": 0,
+      "pure_decode_step_time_share": 0.09649813320979603,
+      "pure_decode_step_mean_ms": 35.1027590952381,
+      "scope": "Scheduler wall-time counters, not device kernel durations. Mixed steps include both prefill and decode; non-pure-decode time is not all prefill."
+    },
+    "experiments/mixed-prefill-baseline": {
+      "steps": 93,
+      "steps_prefill": 1,
+      "steps_decode": 58,
+      "steps_mixed": 34,
+      "step_ns": 15151282868,
+      "step_ns_decode": 2370407381,
+      "rows_unspec": 0,
+      "pure_decode_step_time_share": 0.1564492856249405,
+      "pure_decode_step_mean_ms": 40.869092775862065,
+      "scope": "Scheduler wall-time counters, not device kernel durations. Mixed steps include both prefill and decode; non-pure-decode time is not all prefill."
+    },
+    "experiments/verify-c8-d7": {
+      "steps": 84,
+      "steps_prefill": 2,
+      "steps_decode": 55,
+      "steps_mixed": 27,
+      "step_ns": 13882829600,
+      "step_ns_decode": 2555328619,
+      "rows_unspec": 0,
+      "pure_decode_step_time_share": 0.18406396193179522,
+      "pure_decode_step_mean_ms": 46.46052034545454,
+      "scope": "Scheduler wall-time counters, not device kernel durations. Mixed steps include both prefill and decode; non-pure-decode time is not all prefill."
+    },
+    "experiments/verify-c8-d3": {
+      "steps": 108,
+      "steps_prefill": 2,
+      "steps_decode": 84,
+      "steps_mixed": 22,
+      "step_ns": 14245346313,
+      "step_ns_decode": 3447038362,
+      "rows_unspec": 0,
+      "pure_decode_step_time_share": 0.2419764522575563,
+      "pure_decode_step_mean_ms": 41.036170976190476,
+      "scope": "Scheduler wall-time counters, not device kernel durations. Mixed steps include both prefill and decode; non-pure-decode time is not all prefill."
+    }
+  },
+  "verification_by_kind": {
+    "experiments/verify-c1-d0": {
+      "code": {
+        "requests": 3,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 3968.314331
+      },
+      "json": {
+        "requests": 3,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 3963.4081969999997
+      },
+      "prose": {
+        "requests": 3,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 3965.364847
+      }
+    },
+    "experiments/verify-c1-d1": {
+      "code": {
+        "requests": 3,
+        "draft_tokens": 209,
+        "accepted_draft_tokens": 174,
+        "accepted_fraction": 0.8325358851674641,
+        "generation_median_ms": 2215.921708
+      },
+      "json": {
+        "requests": 3,
+        "draft_tokens": 192,
+        "accepted_draft_tokens": 189,
+        "accepted_fraction": 0.984375,
+        "generation_median_ms": 2022.254949
+      },
+      "prose": {
+        "requests": 3,
+        "draft_tokens": 192,
+        "accepted_draft_tokens": 192,
+        "accepted_fraction": 1.0,
+        "generation_median_ms": 2029.8388559999999
+      }
+    },
+    "experiments/verify-c1-d3": {
+      "code": {
+        "requests": 3,
+        "draft_tokens": 414,
+        "accepted_draft_tokens": 246,
+        "accepted_fraction": 0.5942028985507246,
+        "generation_median_ms": 1440.1705319999999
+      },
+      "json": {
+        "requests": 3,
+        "draft_tokens": 318,
+        "accepted_draft_tokens": 280,
+        "accepted_fraction": 0.8805031446540881,
+        "generation_median_ms": 1124.6392429999999
+      },
+      "prose": {
+        "requests": 3,
+        "draft_tokens": 288,
+        "accepted_draft_tokens": 288,
+        "accepted_fraction": 1.0,
+        "generation_median_ms": 1026.815852
+      }
+    },
+    "experiments/verify-c1-d7": {
+      "code": {
+        "requests": 3,
+        "draft_tokens": 784,
+        "accepted_draft_tokens": 277,
+        "accepted_fraction": 0.35331632653061223,
+        "generation_median_ms": 1229.313894
+      },
+      "json": {
+        "requests": 3,
+        "draft_tokens": 462,
+        "accepted_draft_tokens": 327,
+        "accepted_fraction": 0.7077922077922078,
+        "generation_median_ms": 732.113022
+      },
+      "prose": {
+        "requests": 3,
+        "draft_tokens": 336,
+        "accepted_draft_tokens": 336,
+        "accepted_fraction": 1.0,
+        "generation_median_ms": 535.7865459999999
+      }
+    },
+    "experiments/verify-c4-d0": {
+      "code": {
+        "requests": 3,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 5073.805703999999
+      },
+      "json": {
+        "requests": 3,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 5073.64183
+      },
+      "prose": {
+        "requests": 3,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 5063.201809
+      }
+    },
+    "experiments/verify-c4-d1": {
+      "code": {
+        "requests": 3,
+        "draft_tokens": 212,
+        "accepted_draft_tokens": 170,
+        "accepted_fraction": 0.8018867924528302,
+        "generation_median_ms": 3770.945073
+      },
+      "json": {
+        "requests": 3,
+        "draft_tokens": 194,
+        "accepted_draft_tokens": 189,
+        "accepted_fraction": 0.9742268041237113,
+        "generation_median_ms": 3536.0193649999997
+      },
+      "prose": {
+        "requests": 3,
+        "draft_tokens": 192,
+        "accepted_draft_tokens": 192,
+        "accepted_fraction": 1.0,
+        "generation_median_ms": 2916.717432
+      }
+    },
+    "experiments/verify-c4-d3": {
+      "code": {
+        "requests": 3,
+        "draft_tokens": 402,
+        "accepted_draft_tokens": 253,
+        "accepted_fraction": 0.6293532338308457,
+        "generation_median_ms": 2856.3836229999997
+      },
+      "json": {
+        "requests": 3,
+        "draft_tokens": 318,
+        "accepted_draft_tokens": 280,
+        "accepted_fraction": 0.8805031446540881,
+        "generation_median_ms": 2562.571637
+      },
+      "prose": {
+        "requests": 3,
+        "draft_tokens": 288,
+        "accepted_draft_tokens": 288,
+        "accepted_fraction": 1.0,
+        "generation_median_ms": 1789.896929
+      }
+    },
+    "experiments/verify-c4-d7": {
+      "code": {
+        "requests": 3,
+        "draft_tokens": 826,
+        "accepted_draft_tokens": 276,
+        "accepted_fraction": 0.3341404358353511,
+        "generation_median_ms": 3402.5317809999997
+      },
+      "json": {
+        "requests": 3,
+        "draft_tokens": 483,
+        "accepted_draft_tokens": 325,
+        "accepted_fraction": 0.6728778467908902,
+        "generation_median_ms": 1597.2632509999999
+      },
+      "prose": {
+        "requests": 3,
+        "draft_tokens": 336,
+        "accepted_draft_tokens": 336,
+        "accepted_fraction": 1.0,
+        "generation_median_ms": 658.134688
+      }
+    },
+    "experiments/verify-c8-d0": {
+      "code": {
+        "requests": 6,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 7993.254397
+      },
+      "json": {
+        "requests": 5,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 8162.254446
+      },
+      "prose": {
+        "requests": 5,
+        "draft_tokens": 0,
+        "accepted_draft_tokens": 0,
+        "accepted_fraction": null,
+        "generation_median_ms": 7705.647207
+      }
+    },
+    "experiments/verify-c8-d1": {
+      "code": {
+        "requests": 6,
+        "draft_tokens": 419,
+        "accepted_draft_tokens": 347,
+        "accepted_fraction": 0.8281622911694511,
+        "generation_median_ms": 6878.316525
+      },
+      "json": {
+        "requests": 5,
+        "draft_tokens": 321,
+        "accepted_draft_tokens": 315,
+        "accepted_fraction": 0.9813084112149533,
+        "generation_median_ms": 4677.606188
+      },
+      "prose": {
+        "requests": 5,
+        "draft_tokens": 320,
+        "accepted_draft_tokens": 320,
+        "accepted_fraction": 1.0,
+        "generation_median_ms": 4589.0770569999995
+      }
+    },
+    "experiments/verify-c8-d3": {
+      "code": {
+        "requests": 6,
+        "draft_tokens": 825,
+        "accepted_draft_tokens": 501,
+        "accepted_fraction": 0.6072727272727273,
+        "generation_median_ms": 5043.969075999999
+      },
+      "json": {
+        "requests": 5,
+        "draft_tokens": 528,
+        "accepted_draft_tokens": 468,
+        "accepted_fraction": 0.8863636363636364,
+        "generation_median_ms": 4182.7396069999995
+      },
+      "prose": {
+        "requests": 5,
+        "draft_tokens": 480,
+        "accepted_draft_tokens": 479,
+        "accepted_fraction": 0.9979166666666667,
+        "generation_median_ms": 3241.714441
+      }
+    },
+    "experiments/verify-c8-d7": {
+      "code": {
+        "requests": 6,
+        "draft_tokens": 1694,
+        "accepted_draft_tokens": 531,
+        "accepted_fraction": 0.31345926800472257,
+        "generation_median_ms": 6620.23626
+      },
+      "json": {
+        "requests": 5,
+        "draft_tokens": 812,
+        "accepted_draft_tokens": 541,
+        "accepted_fraction": 0.666256157635468,
+        "generation_median_ms": 3903.449467
+      },
+      "prose": {
+        "requests": 5,
+        "draft_tokens": 560,
+        "accepted_draft_tokens": 560,
+        "accepted_fraction": 1.0,
+        "generation_median_ms": 2249.626003
+      }
+    }
+  },
+  "sampling": {
+    "experiments/grammar-baseline": {
+      "requests": 9,
+      "generated_tokens": 576,
+      "accepted_draft_fraction": 0.08831908831908832,
+      "json_valid": 9,
+      "warning": "Valid JSON does not verify schema conformance. No retained dispatch trace proves optional kernel invocation."
+    },
+    "experiments/grammar-fused": {
+      "requests": 9,
+      "generated_tokens": 576,
+      "accepted_draft_fraction": 0.08831908831908832,
+      "json_valid": 9,
+      "warning": "Valid JSON does not verify schema conformance. No retained dispatch trace proves optional kernel invocation."
+    }
+  },
+  "shared_matched_subset": {
+    "matched_requests": 19,
+    "note": "Same indices/prompts; sequential elapsed sums exclude HTTP gaps and are not full-phase throughput.",
+    "active": {
+      "sum_request_elapsed_s": 80.4391481988132,
+      "output_tokens_per_request_second": 30.23403472633841,
+      "ttft_median_ms": 748.5637119971216
+    },
+    "idle": {
+      "sum_request_elapsed_s": 30.23009595554322,
+      "output_tokens_per_request_second": 80.44962885915187,
+      "ttft_median_ms": 619.1780427470803
+    },
+    "equal_token_arrays": 19
+  }
+}

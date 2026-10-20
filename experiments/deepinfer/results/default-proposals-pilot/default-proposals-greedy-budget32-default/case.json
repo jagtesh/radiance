@@ -1,0 +1,28 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 1,
+  "prompt_tokens": 256,
+  "output_tokens": 32,
+  "kinds": [
+    "code"
+  ],
+  "temperature": 0,
+  "request_options": {
+    "seed": 42,
+    "top_k": 40,
+    "top_p": 0.9
+  },
+  "id": "default-proposals-greedy-budget32-default",
+  "comparison_group": "default-proposals-greedy-budget32",
+  "variant": "default",
+  "repeat": 0,
+  "flags": [
+    "-v"
+  ],
+  "env": {},
+  "measurement_scope": "Debug-log correctness/route pilot. Baseline explicitly opts out; default has no proposal environment key. Not performance evidence."
+}

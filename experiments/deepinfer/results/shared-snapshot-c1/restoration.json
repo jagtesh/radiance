@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "errors": [],
+  "original": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "final": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  }
+}

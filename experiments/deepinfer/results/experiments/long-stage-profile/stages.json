@@ -1,0 +1,130 @@
+{
+  "profile_version": 2,
+  "steps": 370,
+  "diagnostic_fences": true,
+  "superseded_v1_steps": 0,
+  "warning": "Stage fences perturb execution; use separate unprofiled runs for throughput. V1 lines without profile_version=2 are excluded: context_ms could include queued target prefill, making stage attribution invalid.",
+  "all": {
+    "steps": 370,
+    "context_ms": {
+      "sum": 263.738284,
+      "mean": 0.712806172972973,
+      "median": 0.516178,
+      "p95": 0.704361
+    },
+    "query_ms": {
+      "sum": 1191.192752,
+      "mean": 3.2194398702702705,
+      "median": 3.375928,
+      "p95": 3.613972
+    },
+    "readback_ms": {
+      "sum": 50.406409000000004,
+      "mean": 0.13623353783783784,
+      "median": 0.1247575,
+      "p95": 0.246567
+    },
+    "upstream_wait_ms": {
+      "sum": 9800.532435000001,
+      "mean": 26.4879255,
+      "median": 0.327817,
+      "p95": 0.548734
+    },
+    "total_ms": {
+      "sum": 11314.294383,
+      "mean": 30.579174008108108,
+      "median": 4.4207685,
+      "p95": 5.128232
+    },
+    "driver_excluding_upstream_ms": {
+      "sum": 1513.761948,
+      "mean": 4.091248508108108,
+      "median": 4.0865595,
+      "p95": 4.631998
+    },
+    "context_rows": 35651,
+    "query_rows": 2800
+  },
+  "query_steps": {
+    "steps": 350,
+    "context_ms": {
+      "sum": 181.912519,
+      "mean": 0.5197500542857143,
+      "median": 0.5061065,
+      "p95": 0.667434
+    },
+    "query_ms": {
+      "sum": 1191.192752,
+      "mean": 3.4034078628571427,
+      "median": 3.3844675000000004,
+      "p95": 3.618142
+    },
+    "readback_ms": {
+      "sum": 50.406409000000004,
+      "mean": 0.14401831142857144,
+      "median": 0.136777,
+      "p95": 0.247229
+    },
+    "upstream_wait_ms": {
+      "sum": 112.52429,
+      "mean": 0.32149797142857145,
+      "median": 0.323957,
+      "p95": 0.504962
+    },
+    "total_ms": {
+      "sum": 1543.60548,
+      "mean": 4.410301371428571,
+      "median": 4.399652,
+      "p95": 5.012997
+    },
+    "driver_excluding_upstream_ms": {
+      "sum": 1431.08119,
+      "mean": 4.0888034,
+      "median": 4.072473499999999,
+      "p95": 4.518044
+    },
+    "context_rows": 2851,
+    "query_rows": 2800
+  },
+  "context_only_steps": {
+    "steps": 20,
+    "context_ms": {
+      "sum": 81.825765,
+      "mean": 4.09128825,
+      "median": 4.8618395,
+      "p95": 5.174265
+    },
+    "query_ms": {
+      "sum": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "p95": 0.0
+    },
+    "readback_ms": {
+      "sum": 0.0,
+      "mean": 0.0,
+      "median": 0.0,
+      "p95": 0.0
+    },
+    "upstream_wait_ms": {
+      "sum": 9688.008145,
+      "mean": 484.40040725,
+      "median": 592.5281515,
+      "p95": 626.844564
+    },
+    "total_ms": {
+      "sum": 9770.688903,
+      "mean": 488.53444515,
+      "median": 597.3866055000001,
+      "p95": 631.846136
+    },
+    "driver_excluding_upstream_ms": {
+      "sum": 82.680758,
+      "mean": 4.1340379,
+      "median": 4.917465,
+      "p95": 5.227567
+    },
+    "context_rows": 32800,
+    "query_rows": 0
+  }
+}

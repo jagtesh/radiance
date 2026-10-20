@@ -1,0 +1,7 @@
+{
+  "argv": [
+    "/opt/radiance/build-deepinfer/tests/device_test"
+  ],
+  "returncode": 0,
+  "binary_sha256": "0529f3e231b3e0289c920fb460e99494acbb5ac6ae2e72865bf3d164aadac482"
+}

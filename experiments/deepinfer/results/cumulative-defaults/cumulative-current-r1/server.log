@@ -1,0 +1,40 @@
+I req cmpl-6ac91c3d20afb0561da5d6c5 completion stream from 127.0.0.1:33244 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=16
+I recorded pass: draft pass -1 at 2048 token(s) -- 40 records, 10 of the 40 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I draft snapshot: captured position=2048 bytes=20971520 slot=0
+I draft snapshot: captured position=4096 bytes=20971520 slot=1
+I draft snapshot: captured position=6144 bytes=20971520 slot=2
+I draft snapshot: captured position=8192 bytes=20971520 slot=3
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req cmpl-6ac91c3d20afb0561da5d6c5 done from 127.0.0.1:33244 finish=stop prompt=8206 (cache 0) gen=16 ttft=2.59s 49.5 tok/s 2.89s
+I req cmpl-9699d1556084cc0fa7586c55 completion stream from 127.0.0.1:33250 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=16
+I draft snapshot: captured position=2048 bytes=20971520 slot=4
+I draft snapshot: captured position=4096 bytes=20971520 slot=5
+I draft snapshot: captured position=6144 bytes=20971520 slot=6
+I draft snapshot: captured position=8192 bytes=20971520 slot=7
+I req cmpl-9699d1556084cc0fa7586c55 done from 127.0.0.1:33250 finish=stop prompt=8199 (cache 0) gen=16 ttft=2.48s 223.2 tok/s 2.55s
+I prefix cache: reset, 1026 entries dropped
+I req cmpl-f0cd951e7dfb9ef10c63e99d completion stream from 127.0.0.1:36252 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=128
+I draft snapshot: captured position=2048 bytes=20971520 slot=0
+I draft snapshot: captured position=4096 bytes=20971520 slot=1
+I draft snapshot: captured position=6144 bytes=20971520 slot=2
+I draft snapshot: captured position=8192 bytes=20971520 slot=3
+I req cmpl-f0cd951e7dfb9ef10c63e99d done from 127.0.0.1:36252 finish=stop prompt=8206 (cache 0) gen=128 ttft=2.50s 102.1 tok/s 3.74s
+I req cmpl-7f1319d00a9350bd6e589652 completion stream from 127.0.0.1:36316 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=128
+I draft snapshot: captured position=2048 bytes=20971520 slot=4
+I draft snapshot: captured position=4096 bytes=20971520 slot=5
+I draft snapshot: captured position=6144 bytes=20971520 slot=6
+I draft snapshot: captured position=8192 bytes=20971520 slot=7
+I req cmpl-7f1319d00a9350bd6e589652 done from 127.0.0.1:36316 finish=stop prompt=8199 (cache 0) gen=128 ttft=2.48s 129.9 tok/s 3.46s
+I req cmpl-54b16501ff0cb485c7211b09 completion stream from 127.0.0.1:36364 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=128
+I draft snapshot: restored position=8192 blocks=128 slot=3
+I req cmpl-54b16501ff0cb485c7211b09 done from 127.0.0.1:36364 finish=stop prompt=8206 (cache 8192) gen=128 ttft=0.05s 102.0 tok/s 1.30s
+I req cmpl-2ce0b15f6d91c7300ddbc6b0 completion stream from 127.0.0.1:36406 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=128
+I draft snapshot: restored position=8192 blocks=128 slot=7
+I req cmpl-2ce0b15f6d91c7300ddbc6b0 done from 127.0.0.1:36406 finish=stop prompt=8199 (cache 8192) gen=128 ttft=0.04s 129.8 tok/s 1.02s
+I req cmpl-2daeef050e0939ba3a8adea5 completion stream from 127.0.0.1:60458 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=128
+I draft snapshot: restored position=8192 blocks=128 slot=3
+I req cmpl-2daeef050e0939ba3a8adea5 done from 127.0.0.1:60458 finish=stop prompt=8206 (cache 8192) gen=128 ttft=0.05s 101.9 tok/s 1.30s
+I req cmpl-bb180fbc4910ef651bb98b3d completion stream from 127.0.0.1:60514 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=128
+I draft snapshot: restored position=8192 blocks=128 slot=7
+I req cmpl-bb180fbc4910ef651bb98b3d done from 127.0.0.1:60514 finish=stop prompt=8199 (cache 8192) gen=128 ttft=0.04s 130.2 tok/s 1.01s

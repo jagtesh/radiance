@@ -1,0 +1,14 @@
+I req cmpl-3df2809c40cff620ca5b9159 completion stream from 127.0.0.1:37336 model=radiance-experiment prompts=1 prompt=2037 tok n=1 max_tokens=16
+I recorded pass: draft pass -1 at 2037 token(s) -- 40 records, 10 of the 40 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I req cmpl-3df2809c40cff620ca5b9159 done from 127.0.0.1:37336 finish=stop prompt=2037 (cache 0) gen=16 ttft=0.69s 70.2 tok/s 0.90s
+I prefix cache: reset, 128 entries dropped
+I req cmpl-ff121eca25647ed5943f5a7e completion stream from 127.0.0.1:37376 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=256
+I req cmpl-ff121eca25647ed5943f5a7e done from 127.0.0.1:37376 finish=stop prompt=2046 (cache 0) gen=256 ttft=0.61s 119.9 tok/s 2.74s
+I req cmpl-57b6ec1121c63c9a3dc46281 completion stream from 127.0.0.1:59748 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=256
+I req cmpl-57b6ec1121c63c9a3dc46281 done from 127.0.0.1:59748 finish=stop prompt=2046 (cache 0) gen=256 ttft=0.61s 109.0 tok/s 2.95s
+I req cmpl-c71257639710d0cc790b019c completion stream from 127.0.0.1:59824 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=256
+I req cmpl-c71257639710d0cc790b019c done from 127.0.0.1:59824 finish=stop prompt=2046 (cache 0) gen=256 ttft=0.61s 100.6 tok/s 3.15s
+I req cmpl-542fa347bf0a77d4bc1e3a43 completion stream from 127.0.0.1:59886 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=256
+I req cmpl-542fa347bf0a77d4bc1e3a43 done from 127.0.0.1:59886 finish=stop prompt=2046 (cache 0) gen=256 ttft=0.61s 129.1 tok/s 2.59s

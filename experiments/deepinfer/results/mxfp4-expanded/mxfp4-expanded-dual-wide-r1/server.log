@@ -1,0 +1,11 @@
+I req cmpl-e9f35f674ca88e2020ac4b08 completion stream from 127.0.0.1:58848 model=radiance-experiment prompts=1 prompt=2037 tok n=1 max_tokens=16
+I req cmpl-e9f35f674ca88e2020ac4b08 done from 127.0.0.1:58848 finish=stop prompt=2037 (cache 0) gen=16 ttft=0.69s 72.9 tok/s 0.89s
+I req cmpl-134a6da11652c9e1f7a8dc3c completion stream from 127.0.0.1:58856 model=radiance-experiment prompts=1 prompt=2049 tok n=1 max_tokens=16
+I draft snapshot: captured position=2048 bytes=20971520 slot=0
+I req cmpl-134a6da11652c9e1f7a8dc3c done from 127.0.0.1:58856 finish=stop prompt=2049 (cache 0) gen=16 ttft=0.62s 226.1 tok/s 0.69s
+I prefix cache: reset, 640 entries dropped
+I req cmpl-81bed28f6232741e9bb0e6ea completion stream from 127.0.0.1:58894 model=radiance-experiment prompts=1 prompt=2046 tok n=1 max_tokens=1024
+I req cmpl-81bed28f6232741e9bb0e6ea done from 127.0.0.1:58894 finish=stop prompt=2046 (cache 0) gen=1024 ttft=0.62s 111.3 tok/s 9.81s
+I req cmpl-3b944b3f80ae0e0f34d5444f completion stream from 127.0.0.1:36350 model=radiance-experiment prompts=1 prompt=2058 tok n=1 max_tokens=1024
+I draft snapshot: captured position=2048 bytes=20971520 slot=1
+I req cmpl-3b944b3f80ae0e0f34d5444f done from 127.0.0.1:36350 finish=stop prompt=2058 (cache 0) gen=1024 ttft=0.63s 236.5 tok/s 4.95s

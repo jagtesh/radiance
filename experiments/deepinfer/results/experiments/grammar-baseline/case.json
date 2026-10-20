@@ -1,0 +1,36 @@
+{
+  "requests": 9,
+  "prompt_tokens": 256,
+  "output_tokens": 64,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 1024,
+  "kinds": [
+    "json"
+  ],
+  "id": "grammar-baseline",
+  "temperature": 0.6,
+  "request_options": {
+    "json_schema": {
+      "type": "object",
+      "properties": {
+        "sensor": {
+          "type": "string"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "humidity": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "sensor",
+        "temperature",
+        "humidity"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "env": {}
+}

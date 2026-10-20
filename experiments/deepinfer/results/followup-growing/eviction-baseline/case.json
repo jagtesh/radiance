@@ -1,0 +1,28 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 4,
+  "prompt_tokens": 8192,
+  "output_tokens": 128,
+  "kinds": [
+    "code",
+    "prose"
+  ],
+  "reuse_prefix": true,
+  "flags": [
+    "--checkpoint-slots",
+    "1"
+  ],
+  "comparison_group": "prefix-eviction",
+  "repeat": 0,
+  "measurement_scope": "Alternating two distinct prefixes under one recurrent-checkpoint slot; validate snapshot invalidation and ordinary fallback, not a hot-hit speed benchmark.",
+  "id": "eviction-baseline",
+  "variant": "baseline",
+  "env": {
+    "RADIANCE_LOG": "debug"
+  },
+  "result_group": "followup-growing"
+}

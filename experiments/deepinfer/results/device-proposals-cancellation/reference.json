@@ -1,0 +1,328 @@
+{
+  "body": {
+    "prompt": "Benchmark document cancel-recovery-fixed.\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\ndef rolling_mean(values, window):\n    return [sum(values[i:i+window])/window for i in range(len(values)-window+1)]\n\n\nWrite a robust Python module with tests for streaming rolling statistics.\n```python\n",
+    "n_predict": 128,
+    "temperature": 0,
+    "seed": 42,
+    "ignore_eos": true,
+    "stream": true,
+    "top_k": 20,
+    "top_p": 0.95,
+    "cache_prompt": true
+  },
+  "result": {
+    "case": "cancel-recovery-reference",
+    "index": 0,
+    "ok": true,
+    "elapsed_s": 3.843487633857876,
+    "client_started_monotonic_ns": 2126407648385092,
+    "client_first_token_monotonic_ns": 2126410248062235,
+    "client_finished_monotonic_ns": 2126411491882037,
+    "ttft_ms": 2599.6771436184645,
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 8177,
+      "prompt_ms": 2597.27805,
+      "prompt_per_token_ms": 0.31763214504096854,
+      "prompt_per_second": 3148.295963152655,
+      "predicted_n": 128,
+      "predicted_ms": 1243.346859,
+      "predicted_per_token_ms": 9.790132748031496,
+      "predicted_per_second": 102.14366094280695,
+      "draft_n": 259,
+      "draft_n_accepted": 96
+    },
+    "tokens": [
+      12237,
+      198,
+      73892,
+      19484,
+      12760,
+      4536,
+      13,
+      271,
+      1919,
+      4536,
+      5529,
+      10727,
+      33303,
+      314,
+      19484,
+      12760,
+      364,
+      16350,
+      795,
+      13,
+      198,
+      2064,
+      5469,
+      5568,
+      364,
+      23470,
+      19484,
+      3254,
+      11,
+      737,
+      21141,
+      11,
+      321,
+      975,
+      12760,
+      198,
+      4058,
+      496,
+      7,
+      16,
+      8,
+      2560,
+      22373,
+      791,
+      491,
+      795,
+      1406,
+      13,
+      198,
+      12237,
+      271,
+      1445,
+      18904,
+      1120,
+      1697,
+      11,
+      11906,
+      11,
+      23846,
+      198,
+      464,
+      6673,
+      1358,
+      1005,
+      43451,
+      37319,
+      25,
+      198,
+      262,
+      4071,
+      198,
+      262,
+      357,
+      523,
+      364,
+      23470,
+      19484,
+      12760,
+      383,
+      264,
+      4129,
+      314,
+      795,
+      13,
+      198,
+      1031,
+      262,
+      1061,
+      523,
+      30941,
+      264,
+      8097,
+      6948,
+      3136,
+      314,
+      795,
+      321,
+      55288,
+      198,
+      262,
+      12760,
+      318,
+      13878,
+      11,
+      31209,
+      11,
+      4831,
+      5946,
+      28750,
+      430,
+      491,
+      795,
+      28712,
+      13,
+      198,
+      1031,
+      262,
+      32998,
+      25,
+      198,
+      285,
+      3136,
+      2291,
+      25,
+      561,
+      1331,
+      314,
+      279
+    ],
+    "events": [
+      {
+        "at_ms": 2599.6771436184645,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2637.026113923639,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2671.1557037197053,
+        "token_count": 4
+      },
+      {
+        "at_ms": 2705.1075929775834,
+        "token_count": 5
+      },
+      {
+        "at_ms": 2739.107793662697,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2772.9459647089243,
+        "token_count": 3
+      },
+      {
+        "at_ms": 2806.830851826817,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2840.9958640113473,
+        "token_count": 3
+      },
+      {
+        "at_ms": 2875.398955773562,
+        "token_count": 4
+      },
+      {
+        "at_ms": 2909.1205070726573,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2942.756781820208,
+        "token_count": 4
+      },
+      {
+        "at_ms": 2976.36257391423,
+        "token_count": 5
+      },
+      {
+        "at_ms": 3009.7276009619236,
+        "token_count": 3
+      },
+      {
+        "at_ms": 3042.7236296236515,
+        "token_count": 4
+      },
+      {
+        "at_ms": 3075.794538948685,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3108.774194959551,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3141.94569690153,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3175.1611758954823,
+        "token_count": 8
+      },
+      {
+        "at_ms": 3208.4545800462365,
+        "token_count": 5
+      },
+      {
+        "at_ms": 3241.6245536878705,
+        "token_count": 5
+      },
+      {
+        "at_ms": 3275.0889528542757,
+        "token_count": 3
+      },
+      {
+        "at_ms": 3308.403337839991,
+        "token_count": 8
+      },
+      {
+        "at_ms": 3341.8897758238018,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3375.258641783148,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3408.784346655011,
+        "token_count": 4
+      },
+      {
+        "at_ms": 3442.5828917883337,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3476.394094992429,
+        "token_count": 7
+      },
+      {
+        "at_ms": 3509.726162068546,
+        "token_count": 3
+      },
+      {
+        "at_ms": 3542.9922160692513,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3576.17638586089,
+        "token_count": 4
+      },
+      {
+        "at_ms": 3609.245532657951,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3642.556848935783,
+        "token_count": 4
+      },
+      {
+        "at_ms": 3675.968843046576,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3709.137729834765,
+        "token_count": 7
+      },
+      {
+        "at_ms": 3742.6813077181578,
+        "token_count": 1
+      },
+      {
+        "at_ms": 3776.0511990636587,
+        "token_count": 8
+      },
+      {
+        "at_ms": 3809.49818296358,
+        "token_count": 8
+      },
+      {
+        "at_ms": 3842.9688550531864,
+        "token_count": 2
+      }
+    ],
+    "output_sha256": "1ffdba60cc3d15e8179b0ed4b8dd6cdfc5a2519f6de7d32d329b5a4fc8293cf9",
+    "output_text": "\"\"\"\nStreaming rolling statistics module.\n\nThis module provides efficient computation of rolling statistics for streaming data.\nIt includes functions for computing rolling means, variances, and other statistics\nwith O(1) update complexity per new data point.\n\"\"\"\n\nfrom typing import List, Optional, Tuple\nimport math\n\n\nclass RollingStatistics:\n    \"\"\"\n    A class for computing rolling statistics on a stream of data.\n    \n    This class maintains a fixed-size window of data and computes\n    statistics (mean, variance, etc.) efficiently as new data arrives.\n    \n    Attributes:\n        window_size: The size of the",
+    "prompt_sha256": "4f211611ed0ca39fb1c373bebd4d3164a81ce6661a37255fa8b85353168c61cf",
+    "temperature": 0,
+    "requested_output_tokens": 128,
+    "stop_type": "limit",
+    "completion_probabilities": []
+  },
+  "note": "Fixed neutral synthetic prompt; recorded with coordinator-selected baseline binary/flag."
+}

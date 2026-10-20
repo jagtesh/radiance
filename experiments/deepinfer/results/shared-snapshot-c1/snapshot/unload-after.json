@@ -1,0 +1,64 @@
+{
+  "system": {
+    "os": "linux",
+    "ram_total": 42949672960,
+    "ram_free": 39836308480,
+    "comfyui_version": "0.38.0",
+    "required_frontend_version": "1.53.10",
+    "installed_templates_version": "0.11.73",
+    "required_templates_version": "0.11.73",
+    "comfy_package_versions": [
+      {
+        "name": "comfyui-frontend-package",
+        "installed": "1.53.10",
+        "required": "1.53.10"
+      },
+      {
+        "name": "comfyui-workflow-templates",
+        "installed": "0.11.73",
+        "required": "0.11.73"
+      },
+      {
+        "name": "comfyui-embedded-docs",
+        "installed": "0.5.13",
+        "required": "0.5.13"
+      },
+      {
+        "name": "comfy-kitchen",
+        "installed": "0.2.36",
+        "required": "0.2.36"
+      },
+      {
+        "name": "comfy-aimdo",
+        "installed": "0.5.5",
+        "required": "0.5.5"
+      }
+    ],
+    "python_version": "3.12.12 (main, Oct 31 2025, 23:02:31) [Clang 21.1.4 ]",
+    "pytorch_version": "2.14.1+rocm7.14",
+    "embedded_python": false,
+    "deploy_environment": "local-git",
+    "argv": [
+      "main.py",
+      "--listen",
+      "0.0.0.0",
+      "--port",
+      "8188",
+      "--use-ck-attention",
+      "--fast-disk",
+      "--disable-pinned-memory",
+      "--workflow-models"
+    ]
+  },
+  "devices": [
+    {
+      "name": "cuda:0 AMD Radeon AI PRO R9700 : native",
+      "type": "cuda",
+      "index": 0,
+      "vram_total": 34208743424,
+      "vram_free": 33539751936,
+      "torch_vram_total": 79691776,
+      "torch_vram_free": 0
+    }
+  ]
+}

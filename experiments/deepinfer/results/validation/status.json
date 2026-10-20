@@ -1,0 +1,17 @@
+{
+  "initial_host_suite": {
+    "passed": 36,
+    "total": 39,
+    "failures": [
+      "sample fallback unknown schema (fixed)",
+      "scheduler null-stream fixture (predates changes; fixed test linkage)",
+      "ops_doc GNU awk extension absent (made portable)"
+    ]
+  },
+  "targeted_reruns": {
+    "sample_test": "passed",
+    "sched_test": "passed",
+    "ops_doc": "passed"
+  },
+  "rocm_runtime_library_path": "/opt/rocm/core-10.0/lib"
+}

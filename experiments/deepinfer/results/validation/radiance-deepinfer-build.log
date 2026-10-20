@@ -1,0 +1,453 @@
+[0/2] Re-checking globbed directories...
+[1/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/unicode.cpp.o
+[2/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/src/unicode-data.cpp.o
+[3/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/string.cpp.o
+[4/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/lexer.cpp.o
+[5/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/parser.cpp.o
+[6/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/runtime.cpp.o
+[7/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/caps.cpp.o
+[8/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/value.cpp.o
+[9/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-auto-parser-helpers.cpp.o
+[10/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-peg-parser.cpp.o
+[11/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/src/unicode.cpp.o
+[12/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/shim/llama_shim.cpp.o
+[13/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-auto-parser-generator.cpp.o
+[14/426] Building CXX object core/CMakeFiles/rad_core.dir/util/rad_util.cpp.o
+[15/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/regex-partial.cpp.o
+[16/426] Building CXX object core/CMakeFiles/rad_core.dir/device/aql_code.cpp.o
+[17/426] Building CXX object core/CMakeFiles/rad_core.dir/device/directio.cpp.o
+[18/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat.cpp.o
+[19/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/json-partial.cpp.o
+[20/426] Building CXX object core/CMakeFiles/rad_core.dir/device/hip.cpp.o
+[21/426] Building CXX object core/CMakeFiles/rad_core.dir/device/dispatch.cpp.o
+[22/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-diff-analyzer.cpp.o
+[23/426] Building CXX object core/CMakeFiles/rad_core.dir/device/host.cpp.o
+[24/426] Building CXX object core/CMakeFiles/rad_core.dir/device/aql.cpp.o
+[25/426] Building CXX object core/CMakeFiles/rad_core.dir/plugin/bands.cpp.o
+[26/426] Building CXX object core/CMakeFiles/rad_core.dir/plugin/schema.cpp.o
+[27/426] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_bufplan.cpp.o
+[28/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/json-schema-to-grammar.cpp.o
+[29/426] Building CXX object core/CMakeFiles/rad_core.dir/runtime/arena.cpp.o
+[30/426] Building CXX object core/CMakeFiles/rad_core.dir/plugin/loader.cpp.o
+[31/426] Building CXX object core/CMakeFiles/rad_core.dir/plugin/select.cpp.o
+[32/426] Building CXX object core/CMakeFiles/rad_core.dir/build/startup.cpp.o
+[33/426] Building CXX object core/CMakeFiles/rad_core.dir/runtime/oracle.cpp.o
+[34/426] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_builder.cpp.o
+[35/426] Building CXX object core/CMakeFiles/rad_core.dir/runtime/rank_barrier.cpp.o
+[36/426] Building CXX object core/CMakeFiles/rad_core.dir/runtime/wtab.cpp.o
+[37/426] Building CXX object core/CMakeFiles/rad_core.dir/mem/hostarena.cpp.o
+[38/426] Building CXX object core/CMakeFiles/rad_core.dir/runtime/ctx.cpp.o
+[39/426] Building CXX object core/CMakeFiles/rad_core.dir/runtime/issue.cpp.o
+[40/426] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/peg-parser.cpp.o
+[41/426] Building CXX object core/CMakeFiles/rad_core.dir/mem/pools.cpp.o
+[42/426] Linking CXX static library vendor/librad_vendor_llama.a
+[43/426] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_graph.cpp.o
+[44/426] Building CXX object core/CMakeFiles/rad_core.dir/runtime/tierexec.cpp.o
+[45/426] Building CXX object core/CMakeFiles/rad_core.dir/mem/kv.cpp.o
+[46/426] Building CXX object core/CMakeFiles/rad_core.dir/sched/advance.cpp.o
+[47/426] Building CXX object core/CMakeFiles/rad_core.dir/mem/vram_budget.cpp.o
+[48/426] Building CXX object core/CMakeFiles/rad_core.dir/sched/draft.cpp.o
+[49/426] Building CXX object core/CMakeFiles/rad_core.dir/mem/prefix.cpp.o
+[50/426] Building CXX object core/CMakeFiles/rad_core.dir/sched/derive.cpp.o
+[51/426] Building CXX object core/CMakeFiles/rad_core.dir/mem/sstier.cpp.o
+[52/426] Building CXX object core/CMakeFiles/rad_core.dir/mem/kvtier.cpp.o
+[53/426] Building CXX object core/CMakeFiles/rad_core.dir/sched/geometry.cpp.o
+[54/426] Building CXX object core/CMakeFiles/rad_core.dir/sample/accept.cpp.o
+[55/426] Building CXX object core/CMakeFiles/rad_core.dir/place/heat.cpp.o
+[56/426] Building CXX object core/CMakeFiles/rad_core.dir/place/stager.cpp.o
+[57/426] Building CXX object core/CMakeFiles/rad_core.dir/sched/batch.cpp.o
+[58/426] Building CXX object vendor/CMakeFiles/rad_vendor_httplib.dir/cpp-httplib/httplib.cpp.o
+[59/426] Linking CXX static library vendor/librad_vendor_httplib.a
+[60/426] Building CXX object core/CMakeFiles/rad_core.dir/sched/scheduler.cpp.o
+[61/426] Building CXX object core/CMakeFiles/rad_core.dir/place/planner.cpp.o
+[62/426] Building CXX object core/CMakeFiles/rad_core.dir/sample/word_scan.cpp.o
+[63/426] Building CXX object core/CMakeFiles/rad_core.dir/sample/host_ref.cpp.o
+[64/426] Building CXX object core/CMakeFiles/rad_core.dir/sample/grammar.cpp.o
+[65/426] Building CXX object core/CMakeFiles/rad_core.dir/sample/gbnf.cpp.o
+[66/426] Building CXX object core/CMakeFiles/rad_core.dir/place/mover.cpp.o
+[67/426] Building CXX object core/CMakeFiles/rad_core.dir/text/gguf.cpp.o
+[68/426] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_bpe.cpp.o
+[69/426] Building CXX object core/CMakeFiles/rad_core.dir/sample/sampler.cpp.o
+[70/426] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_nfc.cpp.o
+[71/426] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_ucd.cpp.o
+[72/426] Building CXX object core/CMakeFiles/rad_core.dir/sample/gbnf_mask.cpp.o
+[73/426] Building CXX object core/CMakeFiles/rad_core.dir/text/unicode_norm.cpp.o
+[74/426] Building CXX object core/CMakeFiles/rad_core.dir/text/unicode_norm_data.cpp.o
+[75/426] Building CXX object core/CMakeFiles/rad_core.dir/text/chat.cpp.o
+[76/426] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer.cpp.o
+[77/426] Building CXX object core/CMakeFiles/rad_core.dir/text/chatparse.cpp.o
+[78/426] Building CXX object core/CMakeFiles/rad_core.dir/server/json_partial.cpp.o
+[79/426] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_regex.cpp.o
+[80/426] Building CXX object core/CMakeFiles/rad_core.dir/text/chatfmt.cpp.o
+[81/426] Building CXX object core/CMakeFiles/rad_core.dir/server/metrics.cpp.o
+[82/426] Building CXX object core/CMakeFiles/rad_core.dir/server/http.cpp.o
+[83/426] Building CXX object core/CMakeFiles/rad_core.dir/server/liveview.cpp.o
+[84/426] Building CXX object core/CMakeFiles/rad_core.dir/server/dashboard.cpp.o
+[85/426] Building CXX object core/CMakeFiles/rad_core.dir/server/sink.cpp.o
+[86/426] Building CXX object core/CMakeFiles/rad_core.dir/format/machine_key.cpp.o
+[87/426] Building CXX object core/CMakeFiles/rad_core.dir/format/imatrix.cpp.o
+[88/426] Building CXX object core/CMakeFiles/rad_core.dir/server/admin.cpp.o
+[89/426] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_json.cpp.o
+[90/426] Building CXX object core/CMakeFiles/rad_core.dir/format/encoding.cpp.o
+[91/426] Building CXX object core/CMakeFiles/rad_core.dir/format/share.cpp.o
+[92/426] Building CXX object core/CMakeFiles/rad_core.dir/format/table_copy.cpp.o
+[93/426] Building CXX object core/CMakeFiles/rad_core.dir/mm/item.cpp.o
+[94/426] Building CXX object core/CMakeFiles/rad_core.dir/format/safetensors.cpp.o
+[95/426] Building CXX object core/CMakeFiles/rad_core.dir/format/radfile.cpp.o
+[96/426] Building CXX object core/CMakeFiles/rad_core.dir/format/recipe.cpp.o
+[97/426] Building CXX object core/CMakeFiles/rad_core.dir/format/tunecache.cpp.o
+[98/426] Building CXX object core/CMakeFiles/rad_core.dir/mm/media.cpp.o
+[99/426] Building CXX object core/CMakeFiles/rad_core.dir/format/checkpoint.cpp.o
+[100/426] Building CXX object core/CMakeFiles/rad_core.dir/mm/processor.cpp.o
+[101/426] Building CXX object core/CMakeFiles/rad_core.dir/engine_draft.cpp.o
+[102/426] Building CXX object core/CMakeFiles/rad_core.dir/engine_kld.cpp.o
+[103/426] Building CXX object core/CMakeFiles/rad_core.dir/engine_mm.cpp.o
+[104/426] Building CXX object core/CMakeFiles/rad_core.dir/config.cpp.o
+[105/426] Building CXX object core/CMakeFiles/rad_core.dir/engine_probe.cpp.o
+[106/426] Building CXX object core/CMakeFiles/rad_core.dir/hf_model.cpp.o
+[107/426] Building CXX object core/CMakeFiles/rad_core.dir/server/server.cpp.o
+[108/426] Building CXX object core/CMakeFiles/rad_core.dir/gen_config.cpp.o
+[109/426] Building HIP object core/CMakeFiles/rad_core.dir/runtime/wtab.hip.o
+[110/426] Building CXX object core/CMakeFiles/rad_core.dir/server/oai.cpp.o
+[111/426] Building CXX object core/CMakeFiles/rad_core.dir/engine_bringup.cpp.o
+[112/426] Building HIP object core/CMakeFiles/rad_core.dir/device/aql_blit.hip.o
+[113/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_base.dir/testplugin.cc.o
+[114/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_over.dir/testplugin.cc.o
+[115/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_conflict.dir/testplugin.cc.o
+[116/426] Building HIP object core/CMakeFiles/rad_core.dir/sched/advance.hip.o
+[117/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_badabi.dir/testplugin.cc.o
+[118/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_arch.dir/testplugin.cc.o
+[119/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_arch2.dir/testplugin.cc.o
+[120/426] Building CXX object core/CMakeFiles/rad_core.dir/engine.cpp.o
+[121/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_ord_b.dir/testplugin.cc.o
+[122/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_ord_a.dir/testplugin.cc.o
+[123/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_rows.dir/tierrows.cc.o
+[124/426] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_quant.dir/testquant.cc.o
+[125/426] Building CXX object core/CMakeFiles/rad_core.dir/kld.cpp.o
+[126/426] Building CXX object core/CMakeFiles/radiance.dir/main.cpp.o
+[127/426] Linking HIP static library core/librad_core.a
+[128/426] Building CXX object libref/CMakeFiles/libref.dir/ref_collective.cpp.o
+[129/426] Building CXX object libref/CMakeFiles/libref.dir/ref_attn.cpp.o
+[130/426] Building CXX object libref/CMakeFiles/libref.dir/ref_elementwise.cpp.o
+[131/426] Building CXX object tools/CMakeFiles/rad_tokref.dir/tokref.cpp.o
+[132/426] Building CXX object libref/CMakeFiles/libref.dir/ref_hc.cpp.o
+[133/426] Building CXX object libref/CMakeFiles/libref.dir/ref_ngram.cpp.o
+[134/426] Building CXX object libref/CMakeFiles/libref.dir/ref_gdn.cpp.o
+[135/426] Building CXX object libref/CMakeFiles/libref.dir/ref_registry.cpp.o
+[136/426] Building CXX object libref/CMakeFiles/libref.dir/ref_ple.cpp.o
+[137/426] Building CXX object libref/CMakeFiles/libref.dir/ref_moe.cpp.o
+[138/426] Building CXX object tests/CMakeFiles/rad_legacy_toolparse.dir/legacy/toolparse_legacy.cpp.o
+[139/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_autoround.cpp.o
+[140/426] Building CXX object libref/CMakeFiles/libref.dir/ref_gemm.cpp.o
+[141/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_ggml_tables.cpp.o
+[142/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_ggml.cpp.o
+[143/426] Building CXX object libref/CMakeFiles/libref.dir/ref_quant.cpp.o
+[144/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_awq.cpp.o
+[145/426] Building CXX object libref/CMakeFiles/libref.dir/ref_shapes.cpp.o
+[146/426] Building CXX object libref/CMakeFiles/libref.dir/ref_sample.cpp.o
+[147/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_registry.cpp.o
+[148/426] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_rows.cpp.o
+[149/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_hess.cpp.o
+[150/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_paro.cpp.o
+[151/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_gptq.cpp.o
+[152/426] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_fp8_layout.cpp.o
+[153/426] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_layout.cpp.o
+[154/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_grid.cpp.o
+[155/426] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_fuse.cpp.o
+[156/426] Building CXX object libquant/CMakeFiles/libquant.dir/lq_ggml_port.cpp.o
+[157/426] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_shapes.cpp.o
+[158/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa4.hip.o
+[159/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_vit_h72_bf16.hip.o
+[160/426] Building CXX object tests/CMakeFiles/rad_legacy_toolparse.dir/legacy/chatdiff.cpp.o
+[161/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa6.hip.o
+[162/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_dense_bf16.hip.o
+[163/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa4.hip.o
+[164/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa12.hip.o
+[165/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa6_bs4.hip.o
+[166/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_gqa8.hip.o
+[167/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_chunk_scan_k128_v128_c64_bf16.hip.o
+[168/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_kkt_solve_k128_c64_bf16.hip.o
+[169/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_conv_w4_h128_bf16.hip.o
+[170/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_gated_rmsnorm_h128_bf16.hip.o
+[171/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ple_conv_bf16.hip.o
+[172/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_vit_bf16.hip.o
+[173/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ple_gate_bf16.hip.o
+[174/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_entry.hip.o
+[175/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_gather_2rank.hip.o
+[176/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_encoder_bf16.hip.o
+[177/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ngram_ids.hip.o
+[178/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_2rank_exact.hip.o
+[179/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_gather_Nrank.hip.o
+[180/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_2rank_wht6.hip.o
+[181/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_Nrank_exact.hip.o
+[182/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_twoshot_Nrank_exact.hip.o
+[183/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_twoshot_Nrank_ti8.hip.o
+[184/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_m16.hip.o
+[185/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_m64.hip.o
+[186/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_tiled.hip.o
+[187/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a16_nt_m64.hip.o
+[188/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a16_nt_m64.hip.o
+[189/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w2a8_nt.hip.o
+[190/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a8_nt_m64.hip.o
+[191/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_tiled.hip.o
+[192/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_prefill.hip.o
+[193/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_nt_m64.hip.o
+[194/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_hc_bf16.hip.o
+[195/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_quant_act_fp8.hip.o
+[196/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_fused_quant_fp8.hip.o
+[197/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_nt_m64.hip.o
+[198/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip.o
+[199/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gram_accum_fp8.hip.o
+[200/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_block_key_bf16.hip.o
+[201/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_tail_store_bf16.hip.o
+[202/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_select_bf16.hip.o
+[203/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_work_bf16.hip.o
+[204/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sample_chain_f32.hip.o
+[205/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_model_bf16.hip.o
+[206/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_quant_act_i8.hip.o
+[207/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sample_stages_f32.hip.o
+[208/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_had_quant_act_i8.hip.o
+[209/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_score_bf16.hip.o
+[210/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_rmsnorm_had_quant_i8.hip.o
+[211/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a8_tiled.hip.o
+[212/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gated_had_quant_i8.hip.o
+[213/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qk_norm_rope_gate.hip.o
+[214/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_gated_norm_had_quant_i8.hip.o
+[215/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_conv_t2_g16_bf16.hip.o
+[216/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_fp8a16_nt_m1.hip.o
+[217/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dequant_w4_bf16.hip.o
+[218/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_select_bf16.hip.o
+[219/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_support.cpp.o
+[220/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_table.cpp.o
+[221/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_ln_had_quant_i8.hip.o
+[222/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_rowtopk_bf16.hip.o
+[223/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_norm.cpp.o
+[224/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_decode.hip.o
+[225/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_elementwise.cpp.o
+[226/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_hc.cpp.o
+[227/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_quant.cpp.o
+[228/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_gemm.cpp.o
+[229/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_tiled.hip.o
+/opt/radiance/libr4d/r4d_gemm_w4a8_tiled.hip:122:54: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_Z26r4d_gemm_w4a8_tiled_kernelILi1ELi4ELi5ELi2ELi2ELi0ELi147ELi8ELi0ELi2ELi0EEvPKaPKfPKjS5_S3_P14__hip_bfloat16iiiPfPjiii': desired occupancy was 8, final occupancy is 5 [-Wpass-failed]
+  122 | __global__ __launch_bounds__(WM * WN * 32, WPE) void r4d_gemm_w4a8_tiled_kernel(
+      |                                                      ^
+1 warning generated when compiling for gfx1201.
+[230/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_sample.cpp.o
+[231/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_misc.cpp.o
+[232/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_attn.cpp.o
+[233/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_moe.cpp.o
+[234/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_table.cpp.o
+[235/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_support.cpp.o
+[236/426] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_gdn.cpp.o
+[237/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_norm.cpp.o
+[238/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_hc.cpp.o
+[239/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_quant.cpp.o
+[240/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_elementwise.cpp.o
+[241/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_gemm.cpp.o
+[242/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_moe.hip.o
+[243/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_moe.cpp.o
+[244/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_sample.cpp.o
+[245/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_table.cpp.o
+[246/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_attn.cpp.o
+[247/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_support.cpp.o
+[248/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_misc.cpp.o
+[249/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_norm.cpp.o
+[250/426] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_gdn.cpp.o
+[251/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_hc.cpp.o
+[252/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_elementwise.cpp.o
+[253/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_quant.cpp.o
+[254/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_gemm.cpp.o
+[255/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_moe.cpp.o
+[256/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_support.cpp.o
+[257/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_table.cpp.o
+[258/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_sample.cpp.o
+[259/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_attn.cpp.o
+[260/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_misc.cpp.o
+[261/426] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_gdn.cpp.o
+[262/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_norm.cpp.o
+[263/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_elementwise.cpp.o
+[264/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_quant.cpp.o
+[265/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_hc.cpp.o
+[266/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_moe.cpp.o
+[267/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_gemm.cpp.o
+[268/426] Building CXX object libavx/CMakeFiles/libavx.dir/avx_registry.cpp.o
+[269/426] Building CXX object libavx/CMakeFiles/libavx.dir/avx_dispatch.cpp.o
+[270/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_sample.cpp.o
+[271/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_misc.cpp.o
+[272/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_attn.cpp.o
+[273/426] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_gdn.cpp.o
+[274/426] Building CXX object libavx/CMakeFiles/rad-avx-check.dir/avx_check_rows.cpp.o
+[275/426] Building CXX object libavx/CMakeFiles/libavx.dir/avx_ngram.cpp.o
+[276/426] Building CXX object libavx/CMakeFiles/rad-avx-check.dir/avx_cases.cpp.o
+[277/426] Building CXX object libavx/CMakeFiles/rad-avx-bench.dir/avx_bench.cpp.o
+[278/426] Building CXX object libavx/CMakeFiles/rad-avx-check.dir/avx_check.cpp.o
+[279/426] Building CXX object libavx/CMakeFiles/rad-avx-bench.dir/avx_cases.cpp.o
+[280/426] Building CXX object arch/embgemma2/CMakeFiles/embgemma2.dir/embgemma2.cpp.o
+[281/426] Building CXX object arch/llama_dense_fp8/CMakeFiles/llama_dense_fp8.dir/llama_dense_fp8.cpp.o
+[282/426] Building CXX object arch/llama_fp8/CMakeFiles/llama_fp8.dir/llama_fp8.cpp.o
+[283/426] Building CXX object arch/qwen35_bf16/CMakeFiles/qwen35_bf16.dir/qwen35_bf16.cpp.o
+[284/426] Building CXX object tools/CMakeFiles/rad-info.dir/iface.cpp.o
+[285/426] Building CXX object tools/CMakeFiles/rad-info.dir/opshapes.cpp.o
+[286/426] Building CXX object tools/CMakeFiles/rad-info.dir/rad_info.cpp.o
+[287/426] Linking HIP static library tools/librad_tokref.a
+[288/426] Building CXX object tools/CMakeFiles/rad-schemas.dir/rad_schemas.cpp.o
+[289/426] Building CXX object tools/CMakeFiles/rad-tokcheck.dir/rad_tokcheck.cpp.o
+[290/426] Building CXX object tools/CMakeFiles/rad-info.dir/kfixture.cpp.o
+[291/426] Building CXX object tools/CMakeFiles/rad-convert.dir/iface.cpp.o
+[292/426] Building CXX object libr4d/CMakeFiles/r4d_selftest.dir/r4d_selftest.cpp.o
+[293/426] Building CXX object arch/qwen35_fp8/CMakeFiles/qwen35_fp8.dir/qwen35_fp8.cpp.o
+[294/426] Building CXX object arch/qwen35moe_fp8/CMakeFiles/qwen35moe_fp8.dir/qwen35moe_fp8.cpp.o
+[295/426] Building CXX object tools/CMakeFiles/rad-convert.dir/opshapes.cpp.o
+[296/426] Building CXX object tools/CMakeFiles/rad-kbench.dir/iface.cpp.o
+[297/426] Building CXX object arch/qwen4exp_fp8/CMakeFiles/qwen4exp_fp8.dir/qwen4exp_fp8.cpp.o
+[298/426] Building CXX object tools/CMakeFiles/rad-kbench.dir/opshapes.cpp.o
+[299/426] Building CXX object tools/CMakeFiles/rad-tune.dir/iface.cpp.o
+[300/426] Building CXX object tools/CMakeFiles/rad-convert.dir/kfixture.cpp.o
+[301/426] Building CXX object tools/CMakeFiles/rad-tune.dir/opshapes.cpp.o
+[302/426] Building CXX object tools/CMakeFiles/rad-gbnf-check.dir/__/tests/gbnf_oracle.cpp.o
+[303/426] Building CXX object tools/CMakeFiles/rad-convert.dir/rad_convert.cpp.o
+[304/426] Linking HIP static library tests/librad_legacy_toolparse.a
+[305/426] Building CXX object tools/CMakeFiles/rad-kbench.dir/kfixture.cpp.o
+[306/426] Building CXX object tools/CMakeFiles/rad-tune.dir/kfixture.cpp.o
+[307/426] Building CXX object tests/CMakeFiles/arch_test.dir/__/core/util/rad_util.cpp.o
+[308/426] Building CXX object tools/CMakeFiles/rad-tune.dir/rad_tune.cpp.o
+[309/426] Building CXX object tools/CMakeFiles/rad-gbnf-check.dir/rad_gbnf_check.cpp.o
+[310/426] Building CXX object tools/CMakeFiles/rad-kbench.dir/rad_kbench.cpp.o
+[311/426] Building CXX object tools/CMakeFiles/rad-chatparse.dir/rad_chatparse.cpp.o
+[312/426] Building CXX object tests/CMakeFiles/build_test.dir/build_test.cpp.o
+[313/426] Building CXX object tests/CMakeFiles/checkpoint_test.dir/checkpoint_test.cpp.o
+[314/426] Building CXX object tests/CMakeFiles/config_test.dir/config_test.cpp.o
+[315/426] Building CXX object tests/CMakeFiles/encoding_test.dir/encoding_test.cpp.o
+[316/426] Building CXX object tests/CMakeFiles/device_test.dir/device_test.cpp.o
+[317/426] Building CXX object tests/CMakeFiles/chat_test.dir/chat_test.cpp.o
+[318/426] Building CXX object tests/CMakeFiles/fixture_test.dir/__/tools/opshapes.cpp.o
+[319/426] Building CXX object tests/CMakeFiles/gbnf_test.dir/gbnf_oracle.cpp.o
+[320/426] Building CXX object tests/CMakeFiles/fixture_test.dir/__/tools/kfixture.cpp.o
+[321/426] Building CXX object tests/CMakeFiles/fixture_test.dir/fixture_test.cpp.o
+[322/426] Building CXX object tests/CMakeFiles/gen_config_test.dir/gen_config_test.cpp.o
+[323/426] Building CXX object tests/CMakeFiles/hf_model_test.dir/hf_model_test.cpp.o
+[324/426] Building CXX object tests/CMakeFiles/kld_test.dir/kld_test.cpp.o
+[325/426] Building CXX object tests/CMakeFiles/format_test.dir/format_test.cpp.o
+[326/426] Building CXX object tests/CMakeFiles/arch_test.dir/arch_test.cpp.o
+[327/426] Building CXX object tests/CMakeFiles/mm_test.dir/mm_test.cpp.o
+[328/426] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_fp8a8.hip.o
+[329/426] Building CXX object tests/CMakeFiles/quant_ggml_test.dir/quant_ggml_test.cpp.o
+[330/426] Building CXX object tests/CMakeFiles/quant_algo_test.dir/quant_algo_test.cpp.o
+[331/426] Building CXX object tests/CMakeFiles/gbnf_test.dir/gbnf_test.cpp.o
+[332/426] Building CXX object tests/CMakeFiles/recipe_test.dir/recipe_test.cpp.o
+[333/426] Building CXX object tests/CMakeFiles/relayout_parity_test.dir/__/libr4d/r4d_layout.cpp.o
+[334/426] Building CXX object tests/CMakeFiles/relayout_parity_test.dir/__/libr4d/r4d_fp8_layout.cpp.o
+[335/426] Building CXX object tests/CMakeFiles/quant_test.dir/quant_test.cpp.o
+In file included from /opt/radiance/tests/quant_fixture.h:10,
+                 from /opt/radiance/tests/quant_test.cpp:10:
+In function ‘void rad_store_f32(void*, uint32_t, int64_t, float)’,
+    inlined from ‘void radtest_cast_converts_to_nearest_even_with_no_scale()’ at /opt/radiance/tests/quant_test.cpp:512:26:
+/opt/radiance/abi/rad_plugin.h:510:47: warning: array subscript ‘int64_t {aka long int}[0]’ is partly outside array bounds of ‘unsigned char [4]’ [-Warray-bounds=]
+  510 |         case RAD_I64:    ((int64_t*)base)[i]  = (int64_t)v; break;
+      |                          ~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~
+In file included from /usr/include/x86_64-linux-gnu/c++/15/bits/c++allocator.h:33,
+                 from /usr/include/c++/15/bits/allocator.h:46,
+                 from /usr/include/c++/15/string:45,
+                 from /opt/radiance/tests/rad_test.h:19,
+                 from /opt/radiance/tests/quant_fixture.h:9:
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = unsigned char]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = unsigned char]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = unsigned char]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = unsigned char; _Alloc = std::allocator<unsigned char>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_create_storage(std::size_t) [with _Tp = unsigned char; _Alloc = std::allocator<unsigned char>]’ at /usr/include/c++/15/bits/stl_vector.h:405:44,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::_Vector_base(std::size_t, const allocator_type&) [with _Tp = unsigned char; _Alloc = std::allocator<unsigned char>]’ at /usr/include/c++/15/bits/stl_vector.h:341:26,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(size_type, const allocator_type&) [with _Tp = unsigned char; _Alloc = std::allocator<unsigned char>]’ at /usr/include/c++/15/bits/stl_vector.h:587:47,
+    inlined from ‘void radtest_cast_converts_to_nearest_even_with_no_scale()’ at /opt/radiance/tests/quant_test.cpp:511:39:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: object of size 4 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+[336/426] Building CXX object tests/CMakeFiles/chatparse_test.dir/chatparse_test.cpp.o
+[337/426] Building CXX object tests/CMakeFiles/relayout_parity_test.dir/relayout_parity_test.cpp.o
+[338/426] Building CXX object tests/CMakeFiles/place_test.dir/place_test.cpp.o
+[339/426] Building CXX object tests/CMakeFiles/sample_test.dir/gbnf_oracle.cpp.o
+[340/426] Building CXX object tests/CMakeFiles/plugin_test.dir/plugin_test.cpp.o
+[341/426] Building CXX object tests/CMakeFiles/share_test.dir/share_test.cpp.o
+[342/426] Building CXX object tests/CMakeFiles/runtime_test.dir/runtime_test.cpp.o
+[343/426] Building CXX object tests/CMakeFiles/text_test.dir/text_test.cpp.o
+[344/426] Building CXX object tests/CMakeFiles/tokenizer_regex_test.dir/tokenizer_regex_test.cpp.o
+[345/426] Building CXX object tests/CMakeFiles/tokenizer_perf_test.dir/tokenizer_perf_test.cpp.o
+[346/426] Building CXX object tests/CMakeFiles/sample_test.dir/sample_test.cpp.o
+[347/426] Building CXX object tests/CMakeFiles/util_test.dir/util_test.cpp.o
+[348/426] Building CXX object tests/CMakeFiles/trigger_test.dir/trigger_test.cpp.o
+[349/426] Linking HIP executable bin/radiance
+[350/426] Linking CXX shared module radiance_home/testkernels/radtest_base.so
+[351/426] Linking CXX shared module radiance_home/testkernels/radtest_over.so
+[352/426] Linking CXX shared module radiance_home/testkernels/bad/radtest_conflict.so
+[353/426] Linking CXX shared module radiance_home/testkernels/bad/radtest_badabi.so
+[354/426] Linking CXX shared module radiance_home/testarch/radtest_arch.so
+[355/426] Linking CXX shared module radiance_home/testarch/radtest_arch2.so
+[356/426] Linking CXX shared module radiance_home/testkernels/order/radtest_ord_a.so
+[357/426] Linking CXX shared module radiance_home/testkernels/order/radtest_ord_b.so
+[358/426] Linking CXX shared module radiance_home/testrows/radtest_rows.so
+[359/426] Linking CXX shared module radiance_home/testquant/radtest_quant.so
+[360/426] Linking CXX shared module radiance_home/kernels/libref.so
+[361/426] Linking CXX shared module radiance_home/quantizers/libquant.so
+[362/426] Linking HIP shared module radiance_home/kernels/libr4d.so
+[363/426] Building CXX object tests/CMakeFiles/tokenizer_test.dir/tokenizer_test.cpp.o
+[364/426] Linking CXX shared module radiance_home/kernels/libavx.so
+[365/426] Linking CXX executable radiance_home/kernels/rad-avx-check
+[366/426] Linking CXX executable bin/r4d_selftest
+[367/426] Linking CXX executable radiance_home/kernels/rad-avx-bench
+[368/426] Linking CXX shared module radiance_home/architectures/llama_dense_fp8.so
+[369/426] Linking CXX shared module radiance_home/architectures/embgemma2.so
+[370/426] Linking CXX shared module radiance_home/architectures/qwen35_bf16.so
+[371/426] Linking CXX shared module radiance_home/architectures/llama_fp8.so
+[372/426] Linking CXX shared module radiance_home/architectures/qwen35_fp8.so
+[373/426] Linking CXX shared module radiance_home/architectures/qwen35moe_fp8.so
+[374/426] Building CXX object tests/CMakeFiles/mem_test.dir/mem_test.cpp.o
+[375/426] Linking CXX shared module radiance_home/architectures/qwen4exp_fp8.so
+[376/426] Linking HIP executable bin/rad-tokcheck
+[377/426] Linking CXX executable bin/rad-schemas
+[378/426] Linking HIP executable bin/rad-info
+[379/426] Linking HIP executable bin/rad-convert
+[380/426] Linking HIP executable bin/rad-tune
+[381/426] Linking HIP executable bin/rad-kbench
+[382/426] Linking HIP executable bin/rad-gbnf-check
+[383/426] Linking HIP executable bin/rad-chatparse
+[384/426] Linking HIP executable tests/build_test
+[385/426] Linking CXX executable tests/arch_test
+[386/426] Linking HIP executable tests/chat_test
+[387/426] Linking HIP executable tests/chatparse_test
+[388/426] Linking HIP executable tests/checkpoint_test
+[389/426] Linking HIP executable tests/config_test
+[390/426] Linking HIP executable tests/device_test
+[391/426] Building CXX object tests/CMakeFiles/ref_test.dir/ref_test.cpp.o
+[392/426] Linking HIP executable tests/encoding_test
+[393/426] Linking HIP executable tests/fixture_test
+[394/426] Linking HIP executable tests/format_test
+[395/426] Linking HIP executable tests/gen_config_test
+[396/426] Linking HIP executable tests/gbnf_test
+[397/426] Linking HIP executable tests/kld_test
+[398/426] Linking HIP executable tests/hf_model_test
+[399/426] Linking HIP executable tests/mm_test
+[400/426] Linking HIP executable tests/mem_test
+[401/426] Linking HIP executable tests/place_test
+[402/426] Linking HIP executable tests/plugin_test
+[403/426] Linking HIP executable tests/quant_algo_test
+[404/426] Linking HIP executable tests/quant_ggml_test
+[405/426] Linking HIP executable tests/quant_test
+[406/426] Linking HIP executable tests/recipe_test
+[407/426] Linking HIP executable tests/ref_test
+[408/426] Linking HIP executable tests/relayout_parity_test
+[409/426] Linking HIP executable tests/sample_test
+[410/426] Linking HIP executable tests/runtime_test
+[411/426] Linking HIP executable tests/share_test
+[412/426] Linking HIP executable tests/text_test
+[413/426] Linking HIP executable tests/tokenizer_regex_test
+[414/426] Linking HIP executable tests/tokenizer_perf_test
+[415/426] Linking HIP executable tests/tokenizer_test
+[416/426] Linking HIP executable tests/trigger_test
+[417/426] Linking HIP executable tests/util_test
+[418/426] Building CXX object tests/CMakeFiles/yarn_test.dir/yarn_test.cpp.o
+[419/426] Linking HIP executable tests/yarn_test
+[420/426] Building CXX object tests/CMakeFiles/wire_test.dir/wire_test.cpp.o
+[421/426] Linking HIP executable tests/wire_test
+[422/426] Building CXX object tests/CMakeFiles/sched_test.dir/sched_test.cpp.o
+[423/426] Linking HIP executable tests/sched_test
+[424/426] Building CXX object tests/CMakeFiles/server_test.dir/server_test.cpp.o
+[425/426] Linking HIP executable tests/server_test

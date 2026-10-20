@@ -1,0 +1,24 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 2,
+  "prompt_tokens": 256,
+  "output_tokens": 1024,
+  "kinds": [
+    "code",
+    "prose"
+  ],
+  "id": "shape-true-no-drafter",
+  "flags": [
+    "--num-speculative-tokens",
+    "0"
+  ],
+  "env": {
+    "RADIANCE_LOG": "debug"
+  },
+  "measurement_scope": "True drafter-disabled control",
+  "result_group": "followup-shapes"
+}

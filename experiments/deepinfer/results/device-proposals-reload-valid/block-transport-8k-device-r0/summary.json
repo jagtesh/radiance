@@ -1,0 +1,31 @@
+{
+  "id": "block-transport-8k-device-r0",
+  "ok": true,
+  "requests": 2,
+  "successful_requests": 2,
+  "wall_s": 12.790752333123237,
+  "output_tokens": 1024,
+  "aggregate_output_tps": 80.05783970566182,
+  "concurrency": 1,
+  "ttft_median_ms": 2486.7292353883386,
+  "ttft_p95_ms": 2487.7251079306006,
+  "request_median_s": 6.394645481137559,
+  "request_p95_s": 6.558675803244114,
+  "decode_tps_median": 131.01870242936292,
+  "prompt_tokens": 16423,
+  "cached_tokens": 0,
+  "draft_tokens": 1638,
+  "accepted_draft_tokens": 789,
+  "sampled_peak_card_vram_bytes": 22198116352,
+  "stats_delta": {
+    "steps": 244,
+    "steps_prefill": 10,
+    "steps_decode": 234,
+    "step_ns": 12783818552,
+    "step_ns_decode": 7813368013,
+    "checkpoints_written": 8.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

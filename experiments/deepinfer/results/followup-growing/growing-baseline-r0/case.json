@@ -1,0 +1,24 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 5,
+  "prompt_tokens": 8192,
+  "output_tokens": 128,
+  "kinds": [
+    "code"
+  ],
+  "reuse_prefix": true,
+  "append_text_per_request": "\nAdditional requirement: handle missing values, document the invariants and include a bounded-memory implementation.\n",
+  "measurement_scope": "Growing shared input prefix and moving tail checkpoints; generated assistant history is not appended.",
+  "id": "growing-baseline-r0",
+  "env": {
+    "RADIANCE_LOG": "debug"
+  },
+  "comparison_group": "prefix-growing",
+  "variant": "baseline",
+  "repeat": 0,
+  "result_group": "followup-growing"
+}

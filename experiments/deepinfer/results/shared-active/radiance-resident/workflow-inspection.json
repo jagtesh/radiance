@@ -1,0 +1,18 @@
+{
+  "node_classes": [
+    "EmptyLatentImage",
+    "KSampler",
+    "SaveImage",
+    "TextEncodeQwenImage21Remote",
+    "UnetLoaderGGUF",
+    "VAEDecodeTiled",
+    "VAELoader"
+  ],
+  "remote_vae_candidates": [],
+  "local_vae_nodes": [
+    "VAEDecodeTiled",
+    "VAELoader"
+  ],
+  "remote_text_encoder": true,
+  "note": "Names indicate wiring only; remote VAE correctness must be independently verified."
+}

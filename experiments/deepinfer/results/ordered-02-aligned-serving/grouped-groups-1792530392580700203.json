@@ -1,0 +1,30 @@
+[
+  {
+    "id": "1792530392580700203-00",
+    "launch_identity_sha256": "004b8d9b4a514fcee116a0a1d1bf025d1e6593942b82eb96533d034efb28b1ad",
+    "case_ids": [
+      "ordered-02-aligned-baseline"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/ordered-02-aligned-serving/groups/1792530392580700203-00/server.log",
+    "started_monotonic_ns": 2133370953566858,
+    "fresh_trace": false,
+    "pid": 1547171,
+    "startup_s": 16.014400938991457,
+    "stopped_monotonic_ns": 2133403941394212,
+    "returncode": 0
+  },
+  {
+    "id": "1792530392580700203-01",
+    "launch_identity_sha256": "e023a5cb05c740e5bc13e3e4c3f7a092c01686e68182b5d17f25f8843bf93422",
+    "case_ids": [
+      "ordered-02-aligned-aligned-scale"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/ordered-02-aligned-serving/groups/1792530392580700203-01/server.log",
+    "started_monotonic_ns": 2133403941651419,
+    "fresh_trace": false,
+    "pid": 1547244,
+    "startup_s": 16.01035857060924,
+    "stopped_monotonic_ns": 2133436931924048,
+    "returncode": 0
+  }
+]

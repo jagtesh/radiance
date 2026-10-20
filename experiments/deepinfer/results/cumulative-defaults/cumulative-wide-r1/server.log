@@ -1,0 +1,31 @@
+I req cmpl-355321790baef64fccd6689d completion stream from 127.0.0.1:37752 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=16
+I draft snapshot: restored position=8192 blocks=128 slot=3
+I req cmpl-355321790baef64fccd6689d done from 127.0.0.1:37752 finish=stop prompt=8206 (cache 8192) gen=16 ttft=0.06s 45.6 tok/s 0.39s
+I req cmpl-7187ee549a721cdcf1d40d43 completion stream from 127.0.0.1:37758 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=16
+I draft snapshot: restored position=8192 blocks=128 slot=7
+I req cmpl-7187ee549a721cdcf1d40d43 done from 127.0.0.1:37758 finish=stop prompt=8199 (cache 8192) gen=16 ttft=0.04s 205.3 tok/s 0.11s
+I prefix cache: reset, 1040 entries dropped
+I req cmpl-a522d9caca02b1d3a95c5736 completion stream from 127.0.0.1:37768 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=128
+I draft snapshot: captured position=2048 bytes=20971520 slot=0
+I draft snapshot: captured position=4096 bytes=20971520 slot=1
+I draft snapshot: captured position=6144 bytes=20971520 slot=2
+I draft snapshot: captured position=8192 bytes=20971520 slot=3
+I req cmpl-a522d9caca02b1d3a95c5736 done from 127.0.0.1:37768 finish=stop prompt=8206 (cache 0) gen=128 ttft=2.50s 102.8 tok/s 3.74s
+I req cmpl-09668bfa6670c6874a3f14cb completion stream from 127.0.0.1:37882 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=128
+I draft snapshot: captured position=2048 bytes=20971520 slot=4
+I draft snapshot: captured position=4096 bytes=20971520 slot=5
+I draft snapshot: captured position=6144 bytes=20971520 slot=6
+I draft snapshot: captured position=8192 bytes=20971520 slot=7
+I req cmpl-09668bfa6670c6874a3f14cb done from 127.0.0.1:37882 finish=stop prompt=8199 (cache 0) gen=128 ttft=2.48s 130.6 tok/s 3.45s
+I req cmpl-ea890d7eb1d57c79e839ea33 completion stream from 127.0.0.1:35062 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=128
+I draft snapshot: restored position=8192 blocks=128 slot=3
+I req cmpl-ea890d7eb1d57c79e839ea33 done from 127.0.0.1:35062 finish=stop prompt=8206 (cache 8192) gen=128 ttft=0.05s 102.9 tok/s 1.29s
+I req cmpl-f87b4d45474d539230b710d0 completion stream from 127.0.0.1:35092 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=128
+I draft snapshot: restored position=8192 blocks=128 slot=7
+I req cmpl-f87b4d45474d539230b710d0 done from 127.0.0.1:35092 finish=stop prompt=8199 (cache 8192) gen=128 ttft=0.04s 130.6 tok/s 1.01s
+I req cmpl-5d68b9e34580cec3a20c1ac8 completion stream from 127.0.0.1:35124 model=radiance-experiment prompts=1 prompt=8206 tok n=1 max_tokens=128
+I draft snapshot: restored position=8192 blocks=128 slot=3
+I req cmpl-5d68b9e34580cec3a20c1ac8 done from 127.0.0.1:35124 finish=stop prompt=8206 (cache 8192) gen=128 ttft=0.05s 103.0 tok/s 1.28s
+I req cmpl-5bcc4461e392633d75d539be completion stream from 127.0.0.1:35172 model=radiance-experiment prompts=1 prompt=8199 tok n=1 max_tokens=128
+I draft snapshot: restored position=8192 blocks=128 slot=7
+I req cmpl-5bcc4461e392633d75d539be done from 127.0.0.1:35172 finish=stop prompt=8199 (cache 8192) gen=128 ttft=0.04s 131.2 tok/s 1.01s

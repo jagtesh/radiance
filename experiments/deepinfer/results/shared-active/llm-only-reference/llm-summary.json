@@ -1,0 +1,10 @@
+{
+  "requests": 19,
+  "successful_requests": 19,
+  "wall_s": 30.236127526964992,
+  "output_tokens": 2432,
+  "aggregate_output_tps": 80.43358058438896,
+  "ttft_median_ms": 619.1780427470803,
+  "request_median_s": 1.6550624100491405,
+  "note": "Sequential matched reference for 30 seconds with diffusion idle; final request completes after the timer."
+}

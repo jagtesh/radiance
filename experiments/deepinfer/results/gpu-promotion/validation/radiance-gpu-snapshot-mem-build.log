@@ -1,0 +1,3 @@
+[0/2] Re-checking globbed directories...
+[1/3] Building CXX object tests/CMakeFiles/mem_test.dir/mem_test.cpp.o
+[2/3] Linking HIP executable tests/mem_test

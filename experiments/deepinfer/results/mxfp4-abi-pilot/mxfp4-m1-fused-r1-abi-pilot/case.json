@@ -1,0 +1,26 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 1,
+  "prompt_tokens": 2048,
+  "output_tokens": 32,
+  "kinds": [
+    "code"
+  ],
+  "temperature": 0,
+  "reuse_prefix": false,
+  "id": "mxfp4-m1-fused-r1-abi-pilot",
+  "flags": [
+    "--num-speculative-tokens",
+    "0"
+  ],
+  "env": {
+    "RADIANCE_EXP_MXFP4_GATED": "1"
+  },
+  "comparison_group": "mxfp4-m1",
+  "variant": "fused",
+  "repeat": 1
+}

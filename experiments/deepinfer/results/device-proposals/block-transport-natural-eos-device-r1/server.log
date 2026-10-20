@@ -1,0 +1,81 @@
+I req cmpl-77f7287a9c44bb9c37250223 completion stream from 127.0.0.1:59010 model=radiance-experiment prompts=1 prompt=89 tok n=1 max_tokens=16
+I EXPERIMENT block_device collect seq=37 query_step=1513 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=37 query_step=1514 depth=7 acc=7 proposal_waits=0
+I req cmpl-77f7287a9c44bb9c37250223 done from 127.0.0.1:59010 finish=stop prompt=89 (cache 0) gen=16 ttft=0.07s 204.9 tok/s 0.15s
+I req cmpl-b7c899f4ff61ba37e690ec55 completion stream from 127.0.0.1:59014 model=radiance-experiment prompts=1 prompt=84 tok n=1 max_tokens=16
+I EXPERIMENT block_device collect seq=38 query_step=1516 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=38 query_step=1517 depth=7 acc=7 proposal_waits=0
+I req cmpl-b7c899f4ff61ba37e690ec55 done from 127.0.0.1:59014 finish=stop prompt=84 (cache 0) gen=16 ttft=0.07s 208.9 tok/s 0.14s
+I prefix cache: reset, 4171 entries dropped
+I req cmpl-2d1cfc35418803f3b3710371 completion stream from 127.0.0.1:59056 model=radiance-experiment prompts=1 prompt=91 tok n=1 max_tokens=512
+I EXPERIMENT block_device collect seq=39 query_step=1519 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1520 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1521 depth=7 acc=4 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1522 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1523 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1524 depth=7 acc=5 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1525 depth=7 acc=5 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1526 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1527 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1528 depth=7 acc=6 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1529 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1530 depth=7 acc=4 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1531 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1532 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1533 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1534 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1535 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1536 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1537 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1538 depth=7 acc=3 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1539 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1540 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1541 depth=7 acc=2 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1542 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1543 depth=7 acc=2 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1544 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1545 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1546 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1547 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1548 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1549 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1550 depth=7 acc=3 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1551 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1552 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1553 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1554 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1555 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1556 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1557 depth=7 acc=4 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1558 depth=7 acc=2 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1559 depth=7 acc=2 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1560 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1561 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1562 depth=7 acc=3 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1563 depth=7 acc=5 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1564 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1565 depth=7 acc=6 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1566 depth=7 acc=2 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1567 depth=7 acc=3 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1568 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1569 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1570 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1571 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1572 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1573 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1574 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1575 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1576 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=39 query_step=1577 depth=7 acc=5 proposal_waits=0
+I req cmpl-2d1cfc35418803f3b3710371 done from 127.0.0.1:59056 finish=stop prompt=91 (cache 0) gen=342 ttft=0.07s 172.5 tok/s 2.05s
+I req cmpl-3fecb33ed3fa3318b3195f06 completion stream from 127.0.0.1:59098 model=radiance-experiment prompts=1 prompt=86 tok n=1 max_tokens=512
+I EXPERIMENT block_device collect seq=40 query_step=1579 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=40 query_step=1580 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=40 query_step=1581 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=40 query_step=1582 depth=7 acc=2 proposal_waits=0
+I EXPERIMENT block_device collect seq=40 query_step=1583 depth=7 acc=5 proposal_waits=0
+I EXPERIMENT block_device collect seq=40 query_step=1584 depth=7 acc=1 proposal_waits=0
+I EXPERIMENT block_device collect seq=40 query_step=1585 depth=7 acc=0 proposal_waits=0
+I EXPERIMENT block_device collect seq=40 query_step=1586 depth=7 acc=7 proposal_waits=0
+I EXPERIMENT block_device collect seq=40 query_step=1587 depth=7 acc=0 proposal_waits=0
+I req cmpl-3fecb33ed3fa3318b3195f06 done from 127.0.0.1:59098 finish=stop prompt=86 (cache 0) gen=46 ttft=0.05s 150.8 tok/s 0.35s

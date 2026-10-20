@@ -1,0 +1,14 @@
+{"kind":"native_sampler_correctness","cases":48,"candidate_pair_value_token_mismatches":0,"coverage":"odd-vocab,strides,offsets,top1,topk0,ties,near-ties,NaN,Inf,signed-zero,temps0-.6-1-2,temp-last,valid-invalid-mask-rows"}
+{"kind":"metadata","backend":"aql","scope":"native_full_sampler_chain_synthetic_logits","reset_copy_included":true,"replays":20,"warning":"component latency is not model throughput; event intervals can include CPU launch gaps"}
+{"kind":"native_sampler_tape","M":1,"vocab":248320,"masked":false,"candidate_width":1024,"mode":"split","us_per_chain":305.656067,"tape_records":192,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":1,"vocab":248320,"masked":false,"candidate_width":1024,"mode":"topk_prepared","us_per_chain":318.943787,"tape_records":160,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":1,"vocab":248320,"masked":false,"candidate_width":1024,"mode":"reset_copy_only","us_per_chain":3.702814,"tape_records":32,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":1,"vocab":248320,"masked":true,"candidate_width":1024,"mode":"split","us_per_chain":325.166199,"tape_records":224,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":1,"vocab":248320,"masked":true,"candidate_width":1024,"mode":"topk_prepared","us_per_chain":355.363434,"tape_records":160,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":1,"vocab":248320,"masked":true,"candidate_width":1024,"mode":"reset_copy_only","us_per_chain":2.593251,"tape_records":32,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":8,"vocab":248320,"masked":false,"candidate_width":1024,"mode":"split","us_per_chain":213.425735,"tape_records":192,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":8,"vocab":248320,"masked":false,"candidate_width":1024,"mode":"topk_prepared","us_per_chain":204.646515,"tape_records":160,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":8,"vocab":248320,"masked":false,"candidate_width":1024,"mode":"reset_copy_only","us_per_chain":11.116880,"tape_records":32,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":8,"vocab":248320,"masked":true,"candidate_width":1024,"mode":"split","us_per_chain":209.762054,"tape_records":224,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":8,"vocab":248320,"masked":true,"candidate_width":1024,"mode":"topk_prepared","us_per_chain":299.488251,"tape_records":160,"candidate_and_token_parity":true}
+{"kind":"native_sampler_tape","M":8,"vocab":248320,"masked":true,"candidate_width":1024,"mode":"reset_copy_only","us_per_chain":11.220256,"tape_records":32,"candidate_and_token_parity":true}

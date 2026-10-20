@@ -1,0 +1,7 @@
+{
+  "core_checks": "Tests 1\u201341 completed; initial new-test counter assertion corrected and mem/sched rerun passed. Optional out-of-tree plugin rebuild interrupted; no kernel changes in this promotion.",
+  "focused_tests_passed": true,
+  "serving_cases": 4,
+  "measured_requests": 20,
+  "candidate_sha256": "a78ce1e1639371a415dfa2c82a23c0548ee119b28d65ed7d6df7a2a8f31ac6ae"
+}

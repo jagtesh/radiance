@@ -1,0 +1,194 @@
+{
+  "scope": "C1/TP1, context114656, reserve11264MiB, old production plugins, no experiment enablement flags; one run per case, exploratory timings",
+  "prefix_parity": {
+    "requests": 5,
+    "all_successful": true,
+    "prompt_hashes_equal": true,
+    "token_arrays_equal": true
+  },
+  "baseline_warm": {
+    "requests": 4,
+    "ttft_median_ms": 674.5189784560353,
+    "generation_ms_median": 1712.48309
+  },
+  "gpu_warm": {
+    "requests": 4,
+    "ttft_median_ms": 50.91720074415207,
+    "generation_ms_median": 1714.5710605
+  },
+  "baseline_total_tps": 46.62080901422323,
+  "gpu_total_tps": 56.895359212347074,
+  "switching": {
+    "summary": {
+      "id": "gpu-two-conversations",
+      "ok": true,
+      "requests": 6,
+      "successful_requests": 6,
+      "wall_s": 13.527679199818522,
+      "output_tokens": 768,
+      "aggregate_output_tps": 56.772487627464066,
+      "concurrency": 1,
+      "ttft_median_ms": 50.874085165560246,
+      "ttft_p95_ms": 2480.989052914083,
+      "request_median_s": 1.7733384117018431,
+      "request_p95_s": 4.199062301777303,
+      "decode_tps_median": 95.633926318168,
+      "prompt_tokens": 16447,
+      "cached_tokens": 32768,
+      "draft_tokens": 1743,
+      "accepted_draft_tokens": 525,
+      "sampled_peak_card_vram_bytes": 22200172544,
+      "stats_delta": {
+        "steps": 263,
+        "steps_prefill": 14,
+        "steps_decode": 249,
+        "step_ns": 13505188130,
+        "step_ns_decode": 8373981323,
+        "checkpoints_written": 8.0,
+        "prefill_chunks_capped": 0,
+        "preemptions": 0
+      },
+      "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+    },
+    "all_same_kind_tokens_equal": true
+  },
+  "moving_parity": {
+    "requests": 4,
+    "all_successful": true,
+    "prompt_hashes_equal": true,
+    "token_arrays_equal": true
+  },
+  "moving_summary": {
+    "id": "gpu-moving-checkpoint",
+    "ok": true,
+    "requests": 4,
+    "successful_requests": 4,
+    "wall_s": 10.22106336709112,
+    "output_tokens": 512,
+    "aggregate_output_tps": 50.092635336602314,
+    "concurrency": 1,
+    "ttft_median_ms": 931.2900244258344,
+    "ttft_p95_ms": 2483.923361171037,
+    "request_median_s": 2.343771927524358,
+    "request_p95_s": 4.194729202892631,
+    "decode_tps_median": 90.07318331818223,
+    "prompt_tokens": 15568,
+    "cached_tokens": 30720,
+    "draft_tokens": 1057,
+    "accepted_draft_tokens": 367,
+    "sampled_peak_card_vram_bytes": 22179213312,
+    "stats_delta": {
+      "steps": 163,
+      "steps_prefill": 12,
+      "steps_decode": 151,
+      "step_ns": 10207212906,
+      "step_ns_decode": 5095341865,
+      "checkpoints_written": 8.0,
+      "prefill_chunks_capped": 0,
+      "preemptions": 0
+    },
+    "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+  },
+  "execution_proof": {
+    "gpu-prefix": {
+      "restores": [
+        {
+          "position": 8192,
+          "blocks": 128,
+          "slot": 3
+        },
+        {
+          "position": 8192,
+          "blocks": 128,
+          "slot": 3
+        },
+        {
+          "position": 8192,
+          "blocks": 128,
+          "slot": 3
+        },
+        {
+          "position": 8192,
+          "blocks": 128,
+          "slot": 3
+        }
+      ],
+      "captured_bytes": [
+        20971520
+      ],
+      "budget_lines": [
+        "I kv: the pool backs 100% of the worst case (1 sequences all at 114656 tokens), 1.0 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.",
+        "  draft snapshots    160.00 MiB   latest per conversation, GPU resident",
+        "  --gpu-headroom-mib  11.00 GiB   left unclaimed on purpose",
+        "    kv cache           3.81 GiB   98% of it -- backs 1 sequences all at 114656 tokens at once, which is the worst case and",
+        "  unclaimed           11.07 GiB   the headroom, the unusable above, and what MiB rounding",
+        "I draft snapshots: latest per conversation on GPU, group=4 window=2048"
+      ]
+    },
+    "gpu-two-conversations": {
+      "restores": [
+        {
+          "position": 8192,
+          "blocks": 128,
+          "slot": 3
+        },
+        {
+          "position": 8192,
+          "blocks": 128,
+          "slot": 7
+        },
+        {
+          "position": 8192,
+          "blocks": 128,
+          "slot": 3
+        },
+        {
+          "position": 8192,
+          "blocks": 128,
+          "slot": 7
+        }
+      ],
+      "captured_bytes": [
+        20971520
+      ],
+      "budget_lines": [
+        "I kv: the pool backs 100% of the worst case (1 sequences all at 114656 tokens), 1.0 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.",
+        "  draft snapshots    160.00 MiB   latest per conversation, GPU resident",
+        "  --gpu-headroom-mib  11.00 GiB   left unclaimed on purpose",
+        "    kv cache           3.81 GiB   98% of it -- backs 1 sequences all at 114656 tokens at once, which is the worst case and",
+        "  unclaimed           11.07 GiB   the headroom, the unusable above, and what MiB rounding",
+        "I draft snapshots: latest per conversation on GPU, group=4 window=2048"
+      ]
+    },
+    "gpu-moving-checkpoint": {
+      "restores": [
+        {
+          "position": 8192,
+          "blocks": 1,
+          "slot": 3
+        },
+        {
+          "position": 10240,
+          "blocks": 1,
+          "slot": 4
+        },
+        {
+          "position": 12288,
+          "blocks": 1,
+          "slot": 5
+        }
+      ],
+      "captured_bytes": [
+        20971520
+      ],
+      "budget_lines": [
+        "I kv: the pool backs 100% of the worst case (1 sequences all at 114656 tokens), 1.0 full-length sessions. That is concurrency at length before the scheduler preempts, not a bound on any one request. WITH PREFIX CACHING a finished sequence's blocks stay held so the next turn can reuse them, so the demand is live SESSIONS and not running requests -- when they do not all fit, the cache evicts prefixes the next turn wanted and that turn re-prefills its whole context. --host-pool-mib moves it: the experts the host pool cannot hold are the part of the card the cache cannot have.",
+        "  draft snapshots    160.00 MiB   latest per conversation, GPU resident",
+        "  --gpu-headroom-mib  11.00 GiB   left unclaimed on purpose",
+        "    kv cache           3.81 GiB   98% of it -- backs 1 sequences all at 114656 tokens at once, which is the worst case and",
+        "  unclaimed           11.07 GiB   the headroom, the unusable above, and what MiB rounding",
+        "I draft snapshots: latest per conversation on GPU, group=4 window=2048"
+      ]
+    }
+  }
+}

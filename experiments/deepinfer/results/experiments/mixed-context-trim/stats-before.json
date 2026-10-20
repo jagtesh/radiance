@@ -1,0 +1,124 @@
+{
+  "model": "radiance-experiment",
+  "version": "1.3.0",
+  "uptime_s": 4,
+  "in_flight": 0,
+  "queue_cap": 32,
+  "now_ms": 1792508337000,
+  "running": 0,
+  "waiting": 0,
+  "preempted": 0,
+  "kv_util": 0.020805496722459793,
+  "kv_tokens_used": 8720,
+  "kv_tokens_total": 419120,
+  "kv_tokens_cached": 8720,
+  "kv_bytes_used": 285736960.0,
+  "kv_bytes_total": 15065546752.0,
+  "kv_bytes_carved": 15065546752.0,
+  "kv_tokens_max": 419120,
+  "prefix_hit_rate": 0.0,
+  "prefix_evictions": 0.0,
+  "linear_hit_rate": 0.0,
+  "linear_cached_tokens": 0.0,
+  "checkpoints_written": 4.0,
+  "prefill_tps": 479.4957275390625,
+  "decode_tps": 24.872507095336914,
+  "draft_accept": 0.4285714328289032,
+  "preemptions": 0,
+  "total_requests": 3,
+  "steps": 20,
+  "steps_prefill": 7,
+  "steps_mixed": 0,
+  "prefill_chunks_capped": 0,
+  "steps_decode": 13,
+  "step_ns": 3177741590,
+  "step_ns_decode": 424999707,
+  "rows_unspec": 0,
+  "draft_positions": [
+    {
+      "reached": 13,
+      "accepted": 11,
+      "rate": 0.8461538461538461
+    },
+    {
+      "reached": 11,
+      "accepted": 8,
+      "rate": 0.7272727272727273
+    },
+    {
+      "reached": 8,
+      "accepted": 7,
+      "rate": 0.875
+    },
+    {
+      "reached": 7,
+      "accepted": 6,
+      "rate": 0.8571428571428571
+    },
+    {
+      "reached": 6,
+      "accepted": 3,
+      "rate": 0.5
+    },
+    {
+      "reached": 3,
+      "accepted": 2,
+      "rate": 0.6666666666666666
+    },
+    {
+      "reached": 2,
+      "accepted": 2,
+      "rate": 1.0
+    }
+  ],
+  "requests": [
+    {
+      "id": 3,
+      "state": "done",
+      "prompt": 248,
+      "computed": 267,
+      "cached": 0,
+      "output": 16,
+      "max": 16,
+      "ctx": 264,
+      "kv_tokens": 0,
+      "kv_blocks": 0,
+      "draft": 0,
+      "slot": 0,
+      "age_s": 0.218745,
+      "ttft_s": 0.087092,
+      "tps": 121.53160201438631
+    }
+  ],
+  "cards": [
+    {
+      "index": 0,
+      "name": "AMD Radeon AI PRO R9700",
+      "vram_used": 33134764032,
+      "vram_total": 34208743424
+    }
+  ],
+  "link": {
+    "world": 1,
+    "ar_calls": 0,
+    "ar_bytes": 0,
+    "h2d_bytes": 0,
+    "d2h_bytes": 0,
+    "ssd_reads": 0,
+    "ssd_bytes": 0,
+    "prefetched": 0,
+    "prefetch_bytes": 0,
+    "staged_bytes": 0,
+    "stream_bytes": 0
+  },
+  "passes": {
+    "played": 24,
+    "recorded": 10,
+    "audited": 6,
+    "issued_unkeyed": 0,
+    "issued_refused": 0,
+    "issued_first": 7,
+    "dispatched": 7443,
+    "unordered": 1008
+  }
+}

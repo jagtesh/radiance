@@ -1,0 +1,14 @@
+{
+  "argv": [
+    "/opt/radiance/experiments/deepinfer/artifacts/fusion-sweep/rad-native-mxfp4",
+    "/opt/radiance/experiments/deepinfer/artifacts/fusion-sweep/radiance_home/kernels/libr4d.so",
+    "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+    "4",
+    "20",
+    "--sweep"
+  ],
+  "fixture_order": 0,
+  "returncode": 0,
+  "binary_sha256": "28170ab3f19338fe17557a2daf48df639d2461633ceb8cd0e970368bfd9fa1a7",
+  "plugin_sha256": "8e80a3aea7cf3f0d20ac00a531377094a6be91adeee81a8309ab6dd1636d0291"
+}

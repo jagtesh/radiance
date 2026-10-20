@@ -1,0 +1,29 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "requests": 2,
+  "prompt_tokens": 2048,
+  "output_tokens": 1024,
+  "kinds": [
+    "code",
+    "prose"
+  ],
+  "temperature": 0.6,
+  "request_options": {
+    "seed": 42,
+    "top_k": 40,
+    "top_p": 0.9
+  },
+  "id": "mxfp4-expanded-baseline-r1",
+  "comparison_group": "mxfp4-expanded",
+  "variant": "baseline",
+  "repeat": 1,
+  "global_phase": 1,
+  "env": {
+    "RADIANCE_EXP_MXFP4_GATED": "0"
+  },
+  "measurement_scope": "Unprofiled release binary; device proposals default, no enable environment variable. Global forward/reverse variant order."
+}

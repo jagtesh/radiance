@@ -1,0 +1,35 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "prompt_tokens": 256,
+  "temperature": 0.6,
+  "env": {
+    "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+  },
+  "id": "sampler-temp-last-baseline",
+  "requests": 2,
+  "output_tokens": 128,
+  "kinds": [
+    "code"
+  ],
+  "request_options": {
+    "samplers": [
+      "penalties",
+      "dry",
+      "top_k",
+      "top_p",
+      "min_p",
+      "typ_p",
+      "xtc",
+      "temperature"
+    ],
+    "n_probs": 5
+  },
+  "comparison_group": "sampler-temp-last",
+  "variant": "baseline",
+  "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+  "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+}

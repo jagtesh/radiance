@@ -1,0 +1,72 @@
+[
+  {
+    "id": "1792526520404000559-00",
+    "launch_identity_sha256": "8011a0cd99c95146f53905cad53a39c5bc8b5ff2503249f8b104a2f45324bac9:mxfp4-expanded-trace-baseline",
+    "case_ids": [
+      "mxfp4-expanded-trace-baseline"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/groups/1792526520404000559-00/server.log",
+    "started_monotonic_ns": 2129498824105103,
+    "fresh_trace": true,
+    "pid": 1528979,
+    "startup_s": 16.011114188935608,
+    "stopped_monotonic_ns": 2129531825534526,
+    "returncode": 0
+  },
+  {
+    "id": "1792526520404000559-01",
+    "launch_identity_sha256": "7500d87248e99faaebafb1deeaaf847f8922d25b180b559aa748679e4c6b948b:mxfp4-expanded-trace-target-only",
+    "case_ids": [
+      "mxfp4-expanded-trace-target-only"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/groups/1792526520404000559-01/server.log",
+    "started_monotonic_ns": 2129531825708796,
+    "fresh_trace": true,
+    "pid": 1529089,
+    "startup_s": 16.010566846001893,
+    "stopped_monotonic_ns": 2129564785924335,
+    "returncode": 0
+  },
+  {
+    "id": "1792526520404000559-02",
+    "launch_identity_sha256": "d84a7d10e984fbef39be8f707e0af9a0d1bd1c3d52a3d0379ea03b9a6e998fa2:mxfp4-expanded-trace-draft-only",
+    "case_ids": [
+      "mxfp4-expanded-trace-draft-only"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/groups/1792526520404000559-02/server.log",
+    "started_monotonic_ns": 2129564786105415,
+    "fresh_trace": true,
+    "pid": 1529163,
+    "startup_s": 16.01018094085157,
+    "stopped_monotonic_ns": 2129597808467126,
+    "returncode": 0
+  },
+  {
+    "id": "1792526520404000559-03",
+    "launch_identity_sha256": "6b53fddd25dbc69741a97cde8725d23972cb980525d6b73dcc319a05244fc095:mxfp4-expanded-trace-wide",
+    "case_ids": [
+      "mxfp4-expanded-trace-wide"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/groups/1792526520404000559-03/server.log",
+    "started_monotonic_ns": 2129597808730538,
+    "fresh_trace": true,
+    "pid": 1529272,
+    "startup_s": 16.010444370098412,
+    "stopped_monotonic_ns": 2129630829223456,
+    "returncode": 0
+  },
+  {
+    "id": "1792526520404000559-04",
+    "launch_identity_sha256": "629ab66ec249f25fd59af1dcd865f0e3dd3cfb9a87c2a19f308f6534e6c34962:mxfp4-expanded-trace-dual-wide",
+    "case_ids": [
+      "mxfp4-expanded-trace-dual-wide"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/mxfp4-expanded-trace/groups/1792526520404000559-04/server.log",
+    "started_monotonic_ns": 2129630829482338,
+    "fresh_trace": true,
+    "pid": 1529353,
+    "startup_s": 17.01079360023141,
+    "stopped_monotonic_ns": 2129664887236343,
+    "returncode": 0
+  }
+]

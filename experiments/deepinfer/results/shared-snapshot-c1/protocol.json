@@ -1,0 +1,14 @@
+{
+  "concurrency": 1,
+  "max_context": 114656,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "images_per_variant": 3,
+  "llm_kind": "code",
+  "prompt_tokens_target": 8192,
+  "output_tokens": 128,
+  "identical_repeated_prefix": true,
+  "generation_warmup": false,
+  "workflow": "existing remote text encoder/local VAE, explicitly allowed",
+  "note": "First image and first LLM request remain cold; later LLM rows measure reuse. No prefix-cache reset during a variant."
+}

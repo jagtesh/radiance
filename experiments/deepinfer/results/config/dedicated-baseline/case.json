@@ -1,0 +1,9 @@
+{
+  "requests": 9,
+  "prompt_tokens": 2048,
+  "output_tokens": 128,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 1024,
+  "id": "dedicated-baseline"
+}

@@ -1,0 +1,10 @@
+{
+  "requests": 38,
+  "successful_requests": 38,
+  "wall_s": 147.75295395962894,
+  "output_tokens": 4864,
+  "aggregate_output_tps": 32.919815608756004,
+  "ttft_median_ms": 731.1984135303646,
+  "request_median_s": 2.4968516824301332,
+  "note": "Repeated sequential LLM requests until diffusion finishes; final request may finish afterward."
+}

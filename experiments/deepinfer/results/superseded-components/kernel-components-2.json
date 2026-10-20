@@ -1,0 +1,96 @@
+{
+  "argv": [
+    "/tmp/radiance-kernel-components",
+    "/opt/radiance/build-deepinfer/radiance_home/kernels/libr4d.so",
+    "248320",
+    "17408",
+    "200"
+  ],
+  "returncode": 0,
+  "rows": [
+    {
+      "kind": "metadata",
+      "scope": "component_only",
+      "kv_format": "synthetic_int4_not_production"
+    },
+    {
+      "kind": "sampler",
+      "M": 1,
+      "vocab": 248320,
+      "byte_mismatches": 0,
+      "split_us": 32.9263,
+      "fused_us": 16.5428,
+      "identity_temp_launch_us": 16.4532
+    },
+    {
+      "kind": "mxfp4_gate_activation_upper_bound",
+      "M": 1,
+      "ffn": 17408,
+      "activation_us": 9.284,
+      "avoidable_intermediate_write_read_bytes": 139264,
+      "fused_gemm_implemented": false
+    },
+    {
+      "kind": "sampler",
+      "M": 8,
+      "vocab": 248320,
+      "byte_mismatches": 0,
+      "split_us": 36.1922,
+      "fused_us": 19.505,
+      "identity_temp_launch_us": 5.6886
+    },
+    {
+      "kind": "mxfp4_gate_activation_upper_bound",
+      "M": 8,
+      "ffn": 17408,
+      "activation_us": 9.3362,
+      "avoidable_intermediate_write_read_bytes": 1114112,
+      "fused_gemm_implemented": false
+    },
+    {
+      "kind": "sampler",
+      "M": 32,
+      "vocab": 248320,
+      "byte_mismatches": 0,
+      "split_us": 76.028,
+      "fused_us": 59.1936,
+      "identity_temp_launch_us": 11.8204
+    },
+    {
+      "kind": "mxfp4_gate_activation_upper_bound",
+      "M": 32,
+      "ffn": 17408,
+      "activation_us": 9.461,
+      "avoidable_intermediate_write_read_bytes": 4456448,
+      "fused_gemm_implemented": false
+    },
+    {
+      "kind": "sampler",
+      "M": 128,
+      "vocab": 248320,
+      "byte_mismatches": 0,
+      "split_us": 627.9562,
+      "fused_us": 485.2808,
+      "identity_temp_launch_us": 38.4888
+    },
+    {
+      "kind": "mxfp4_gate_activation_upper_bound",
+      "M": 128,
+      "ffn": 17408,
+      "activation_us": 25.845,
+      "avoidable_intermediate_write_read_bytes": 17825792,
+      "fused_gemm_implemented": false
+    },
+    {
+      "kind": "synthetic_kv_int4",
+      "elements": 1048576,
+      "pack_us": 20.8886,
+      "unpack_us": 30.2442,
+      "relative_l2": 0.05698031,
+      "max_abs_error": 0.07137442,
+      "stored_bytes_per_element": 0.625,
+      "attention_integrated": false
+    }
+  ],
+  "stderr": ""
+}

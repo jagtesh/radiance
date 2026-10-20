@@ -1,0 +1,25 @@
+{
+  "requests": 12,
+  "prompt_tokens": 8192,
+  "output_tokens": 128,
+  "max_seqs": 4,
+  "concurrency": 4,
+  "headroom_mib": 1024,
+  "kinds": [
+    "code",
+    "prose",
+    "json"
+  ],
+  "id": "budget-mixed-300ms",
+  "prompt_tokens_by_kind": {
+    "code": 8192,
+    "prose": 256,
+    "json": 256
+  },
+  "comparison_baseline": "experiments/mixed-prefill-baseline",
+  "env": {
+    "RADIANCE_EXP_PREFILL_BUDGET_MS": "300",
+    "RADIANCE_EXP_PREFILL_NS_PER_TOKEN": "294781.65953478636",
+    "RADIANCE_EXP_PREFILL_NS_PER_TOKEN_CONTEXT": "0.8172851855579337"
+  }
+}

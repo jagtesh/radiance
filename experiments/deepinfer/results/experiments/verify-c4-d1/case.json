@@ -1,0 +1,17 @@
+{
+  "requests": 9,
+  "prompt_tokens": 2048,
+  "output_tokens": 128,
+  "max_seqs": 4,
+  "concurrency": 4,
+  "headroom_mib": 1024,
+  "kinds": [
+    "code",
+    "prose",
+    "json"
+  ],
+  "id": "verify-c4-d1",
+  "env": {
+    "RADIANCE_EXP_VERIFY_PREFIX": "1"
+  }
+}

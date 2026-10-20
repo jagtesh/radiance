@@ -1,0 +1,7 @@
+{
+  "test": "overflow",
+  "returncode": 0,
+  "binary": "/opt/radiance/experiments/deepinfer/artifacts/native-trace-diagnostic/device_test",
+  "binary_sha256": "abbe51b7157babd82b7bca558923524c04afc451dd93063892374d4b2cc7ea55",
+  "trace_created": true
+}

@@ -1,0 +1,31 @@
+{
+  "id": "eviction-snapshot",
+  "ok": true,
+  "requests": 4,
+  "successful_requests": 4,
+  "wall_s": 15.548651258926839,
+  "output_tokens": 512,
+  "aggregate_output_tps": 32.92890112935352,
+  "concurrency": 1,
+  "ttft_median_ms": 2493.081237655133,
+  "ttft_p95_ms": 2498.759737703949,
+  "request_median_s": 3.8882789057679474,
+  "request_p95_s": 4.214139205869287,
+  "decode_tps_median": 96.02646408900692,
+  "prompt_tokens": 32810,
+  "cached_tokens": 0,
+  "draft_tokens": 1162,
+  "accepted_draft_tokens": 350,
+  "sampled_peak_card_vram_bytes": 22158241792,
+  "stats_delta": {
+    "steps": 186,
+    "steps_prefill": 20,
+    "steps_decode": 166,
+    "step_ns": 15533881384,
+    "step_ns_decode": 5571190241,
+    "checkpoints_written": 16.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

@@ -1,0 +1,36 @@
+[
+  {
+    "id": "1792526733609333286-00",
+    "launch_identity_sha256": "587cce02551d49e47332968f9e9d874d92b59bc544280acf3b5224dc127531f5",
+    "case_ids": [
+      "default-proposals-greedy-budget32-baseline",
+      "default-proposals-greedy-natural-eos-baseline",
+      "default-proposals-sampled-budget32-baseline",
+      "default-proposals-sampled-natural-eos-baseline"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/default-proposals-pilot/groups/1792526733609333286-00/server.log",
+    "started_monotonic_ns": 2129712148786957,
+    "fresh_trace": false,
+    "pid": 1529813,
+    "startup_s": 24.03935725102201,
+    "stopped_monotonic_ns": 2129743098844092,
+    "returncode": 0
+  },
+  {
+    "id": "1792526733609333286-01",
+    "launch_identity_sha256": "3cb9f95992404c1e958ccab43bd1d6788e1ad00cf6dd626329d04521c830cb78",
+    "case_ids": [
+      "default-proposals-greedy-budget32-default",
+      "default-proposals-greedy-natural-eos-default",
+      "default-proposals-sampled-budget32-default",
+      "default-proposals-sampled-natural-eos-default"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/default-proposals-pilot/groups/1792526733609333286-01/server.log",
+    "started_monotonic_ns": 2129743099246199,
+    "fresh_trace": false,
+    "pid": 1530023,
+    "startup_s": 24.02532240888104,
+    "stopped_monotonic_ns": 2129774074346175,
+    "returncode": 0
+  }
+]

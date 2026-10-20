@@ -1,0 +1,11 @@
+START comfy-only
+{"node_classes": ["EmptyLatentImage", "KSampler", "SaveImage", "TextEncodeQwenImage21Remote", "UnetLoaderGGUF", "VAEDecodeTiled", "VAELoader"], "remote_vae_candidates": [], "local_vae_nodes": ["VAEDecodeTiled", "VAELoader"], "remote_text_encoder": true, "note": "Names indicate wiring only; remote VAE correctness must be independently verified."}
+{"ok": true, "requested_runs": 3, "successful_runs": 3, "with_llm": false, "vae_mode": "local", "cold_first_run_saved_separately": true, "end_to_end_median_s": 32.72201925003901, "execution_median_s": 32.5550000667572, "llm_load_error": null, "llm_diffusion_overlap": [], "note": "Use individual runs for cold/warm comparisons; small samples do not establish p95."}
+Traceback (most recent call last):
+  File "/opt/radiance/experiments/deepinfer/shared_suite.py", line 120, in <module>
+  File "/opt/radiance/experiments/deepinfer/shared_suite.py", line 81, in main
+    raise RuntimeError('Existing unsuccessful results; choose a new --out directory')
+    ^^^^^^^^^^^^^
+  File "/opt/radiance/experiments/deepinfer/shared_suite.py", line 48, in free_models
+    return
+RuntimeError: ComfyUI model/cache memory did not unload before the next profile

@@ -1,0 +1,124 @@
+{
+  "model": "radiance-experiment",
+  "version": "1.3.0",
+  "uptime_s": 4,
+  "in_flight": 0,
+  "queue_cap": 8,
+  "now_ms": 1792526797000,
+  "running": 0,
+  "waiting": 0,
+  "preempted": 0,
+  "kv_util": 0.0011166945332661271,
+  "kv_tokens_used": 128,
+  "kv_tokens_total": 114624,
+  "kv_tokens_cached": 128,
+  "kv_bytes_used": 4194304.0,
+  "kv_bytes_total": 4088954880.0,
+  "kv_bytes_carved": 4088954880.0,
+  "kv_tokens_max": 114624,
+  "prefix_hit_rate": 0.0,
+  "prefix_evictions": 42.0,
+  "linear_hit_rate": 0.0,
+  "linear_cached_tokens": 0.0,
+  "checkpoints_written": 0.0,
+  "prefill_tps": 309.7818908691406,
+  "decode_tps": 93.48362731933594,
+  "draft_accept": 0.39047619700431824,
+  "preemptions": 0,
+  "total_requests": 4,
+  "steps": 34,
+  "steps_prefill": 4,
+  "steps_mixed": 0,
+  "prefill_chunks_capped": 0,
+  "steps_decode": 30,
+  "step_ns": 1592100388,
+  "step_ns_decode": 1071113947,
+  "rows_unspec": 0,
+  "draft_positions": [
+    {
+      "reached": 30,
+      "accepted": 23,
+      "rate": 0.7666666666666667
+    },
+    {
+      "reached": 23,
+      "accepted": 17,
+      "rate": 0.7391304347826086
+    },
+    {
+      "reached": 17,
+      "accepted": 13,
+      "rate": 0.7647058823529411
+    },
+    {
+      "reached": 13,
+      "accepted": 10,
+      "rate": 0.7692307692307693
+    },
+    {
+      "reached": 10,
+      "accepted": 7,
+      "rate": 0.7
+    },
+    {
+      "reached": 7,
+      "accepted": 6,
+      "rate": 0.8571428571428571
+    },
+    {
+      "reached": 6,
+      "accepted": 6,
+      "rate": 1.0
+    }
+  ],
+  "requests": [
+    {
+      "id": 4,
+      "state": "done",
+      "prompt": 86,
+      "computed": 134,
+      "cached": 0,
+      "output": 49,
+      "max": 256,
+      "ctx": 135,
+      "kv_tokens": 0,
+      "kv_blocks": 0,
+      "draft": 0,
+      "slot": 0,
+      "age_s": 0.43343,
+      "ttft_s": 0.072887,
+      "tps": 135.9061193810447
+    }
+  ],
+  "cards": [
+    {
+      "index": 0,
+      "name": "AMD Radeon AI PRO R9700",
+      "vram_used": 22156185600,
+      "vram_total": 34208743424
+    }
+  ],
+  "link": {
+    "world": 1,
+    "ar_calls": 0,
+    "ar_bytes": 0,
+    "h2d_bytes": 0,
+    "d2h_bytes": 0,
+    "ssd_reads": 0,
+    "ssd_bytes": 0,
+    "prefetched": 0,
+    "prefetch_bytes": 0,
+    "staged_bytes": 0,
+    "stream_bytes": 0
+  },
+  "passes": {
+    "played": 84,
+    "recorded": 7,
+    "audited": 3,
+    "issued_unkeyed": 0,
+    "issued_refused": 0,
+    "issued_first": 4,
+    "dispatched": 23436,
+    "unordered": 3192
+  }
+}

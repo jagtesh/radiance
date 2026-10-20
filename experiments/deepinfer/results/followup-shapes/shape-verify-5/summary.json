@@ -1,0 +1,31 @@
+{
+  "id": "shape-verify-5",
+  "ok": true,
+  "requests": 2,
+  "successful_requests": 2,
+  "wall_s": 13.417828835081309,
+  "output_tokens": 2048,
+  "aggregate_output_tps": 152.63274149432013,
+  "concurrency": 1,
+  "ttft_median_ms": 147.7781105786562,
+  "ttft_p95_ms": 154.37584929168224,
+  "request_median_s": 6.707979281665757,
+  "request_p95_s": 7.6572775463573635,
+  "decode_tps_median": 159.18716853306793,
+  "prompt_tokens": 537,
+  "cached_tokens": 0,
+  "draft_tokens": 2010,
+  "accepted_draft_tokens": 1651,
+  "sampled_peak_card_vram_bytes": 22156136448,
+  "stats_delta": {
+    "steps": 404,
+    "steps_prefill": 2,
+    "steps_decode": 402,
+    "step_ns": 13410564527,
+    "step_ns_decode": 13111120029,
+    "checkpoints_written": 0.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

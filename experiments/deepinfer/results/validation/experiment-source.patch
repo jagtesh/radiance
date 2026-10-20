@@ -1,0 +1,783 @@
+diff --git a/core/build/rad_build.h b/core/build/rad_build.h
+index 6504fc5..eb77b77 100644
+--- a/core/build/rad_build.h
++++ b/core/build/rad_build.h
+@@ -177,6 +177,10 @@ public:
+      * has to be able to convert the model. */
+     void set_instances(bool on) { instances_ = on; }
+ 
++    /* Optional core-side ops must distinguish an absent schema (a structural
++     * error if declared) from a schema with no matching kernel (a fallback). */
++    bool has_op_schema(std::string_view op) const { return reg_.schema(op) != nullptr; }
++
+     Program&       program()       { return prog_; }
+     const Program& program() const { return prog_; }
+ 
+diff --git a/core/engine_draft.cpp b/core/engine_draft.cpp
+index 09bb306..0d5dd9f 100644
+--- a/core/engine_draft.cpp
++++ b/core/engine_draft.cpp
+@@ -330,6 +330,22 @@ int Engine::run_block_drafter(int step) {
+     static const bool no_draft = std::getenv("RADIANCE_NO_DRAFT") != nullptr;
+     if (no_draft) return RAD_OK;
+ 
++    /* Diagnostic only: these fences deliberately separate GPU execution from enqueue time.
++     * Never use a profiled run to claim an end-to-end speedup. The ordinary path adds neither
++     * synchronization nor event allocation. Profiling is kept on the engine thread, where the
++     * pass barriers guarantee each rank has finished enqueueing before we synchronize it. */
++    static const bool profile = [] {
++        const char* value = std::getenv("RADIANCE_EXP_DFLASH_PROFILE");
++        return value && *value && *value != '0';
++    }();
++    using ProfileClock = std::chrono::steady_clock;
++    const auto profile_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
++    double context_ms = 0, query_ms = 0, readback_ms = 0;
++    int64_t context_rows = 0, query_rows = 0;
++    auto elapsed_ms = [](ProfileClock::time_point start) {
++        return std::chrono::duration<double, std::milli>(ProfileClock::now() - start).count();
++    };
++
+     const int steps = drafter_.depth;
+     /* THE ROW COUNT IS THE DRAFTER'S, not `depth + 1`. Both are legal and the plugin knows which
+      * one its checkpoint was trained in; rad_builder.h has the two conventions side by side, and
+@@ -383,6 +399,7 @@ int Engine::run_block_drafter(int step) {
+      * the drafter's own selector. A zero-row sampler chain is what the serial driver's history
+      * pass builds for the same reason. */
+     auto run_pass = [&](const RadBatch* db, const char* what) -> int {
++        const auto pass_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
+         for (auto& rk : ranks_) {
+             int s = rk->sampler.build_greedy(0);
+             if (s < 0) {
+@@ -398,6 +415,21 @@ int Engine::run_block_drafter(int step) {
+         if (s < 0)
+             RAD_ERR("drafter '%s': %s pass of step %d failed: %s -- the engine cannot continue",
+                     drafter_.name, what, step, rad_strerror(s));
++        if (profile && s >= 0) {
++            /* Other ranks have their own device contexts; restore rank zero for readback. */
++            for (auto& rk : ranks_) {
++                RAD_TRY(rad_dev_set(rk->device));
++                RAD_TRY(rad_stream_sync(rk->ctx.stream()));
++            }
++            RAD_TRY(rad_dev_set(r0.device));
++            if (db->draft_pass < 0) {
++                context_ms += elapsed_ms(pass_start);
++                context_rows += db->n_tok;
++            } else {
++                query_ms += elapsed_ms(pass_start);
++                query_rows += db->n_tok;
++            }
++        }
+         /* THE PROBE HAS TO SEE INSIDE THESE TOO. A drafter that runs as extra passes leaves every
+          * one of its buffers holding the PREVIOUS step's values at the moment the step loop dumps,
+          * so reading them there answers a question one iteration out of date -- which is how a
+@@ -441,12 +473,20 @@ int Engine::run_block_drafter(int step) {
+             const int64_t n_raw = (int64_t)n * steps * k;
+             int32_t* const raw = readback_.reserve(n_raw);
+             if (!raw) return RAD_E_NOMEM;
++            const auto copy_start = profile ? ProfileClock::now() : ProfileClock::time_point{};
+             RAD_TRY(rad_memcpy_async(raw, src, n_raw * 4, r0.ctx.stream()));
+             RAD_TRY(rad_stream_sync(r0.ctx.stream()));
+             for (size_t i = 0; i < draft_out_.size(); ++i) draft_out_[i] = raw[i * (size_t)k];
++            if (profile) readback_ms = elapsed_ms(copy_start);
+         }
+     }
+     sched_.block_end();
++    if (profile)
++        RAD_INFO("EXPERIMENT dflash_stage step=%d sequences=%d context_rows=%lld "
++                 "query_rows=%lld context_ms=%.6f query_ms=%.6f readback_ms=%.6f "
++                 "total_ms=%.6f diagnostic_fences=1",
++                 step, n, (long long)context_rows, (long long)query_rows,
++                 context_ms, query_ms, readback_ms, elapsed_ms(profile_start));
+     if (n <= 0 || draft_out_.empty()) return RAD_OK;
+ 
+     for (int i = 0; i < n; ++i) {
+diff --git a/core/sample/sampler.cpp b/core/sample/sampler.cpp
+index 1432bc2..70139f5 100644
+--- a/core/sample/sampler.cpp
++++ b/core/sample/sampler.cpp
+@@ -2,7 +2,9 @@
+  * array once per step, issue the chain. No sampler is implemented here; see sampler.h for why.
+  */
+ #include "sampler.h"
++#include <cstdlib>
+ #include "gbnf.h"
++#include "build/rad_build.h"
+ 
+ #include <algorithm>
+ #include <chrono>
+@@ -256,6 +258,10 @@ int Sampler::declare(RadBuilder* b, const SamplerConfig& cfg) {
+     op_dry_       = op_vocab_off("sample_dry");
+     op_temp_      = op_vocab("sample_temp");
+     op_mask_      = op_vocab("sample_mask");
++    const char* fused = std::getenv("RADIANCE_EXP_SAMPLE_TEMP_MASK");
++    if (fused && fused[0] == '1' && fused[1] == '\0' &&
++        static_cast<Builder*>(b)->has_op_schema("sample_temp_mask"))
++        op_temp_mask_ = op_vocab("sample_temp_mask");
+     op_topk_      = op_vocab_off("sample_topk");
+     op_argmax_    = op_vocab("sample_argmax");
+ 
+@@ -972,9 +978,11 @@ int Sampler::run(RadCtx* c, rad_buf logits, rad_buf out_tokens) {
+     bool any_mask = false, any_greedy = false, any_chain = false;
+     bool any_penalty = false, any_dry = false, any_xtc = false;
+     bool any_topp = false, any_minp = false, any_typ = false;
++    bool any_temp = false;
+     for (int64_t i = 0; i < n_seq_; ++i) {
+         const DeviceSampleParams& p = cur_stage_[i];
+         any_mask    |= (p.flags & RAD_SP_MASK)    != 0;
++        any_temp |= p.temp > 0.0f && p.temp != 1.0f;
+         any_penalty |= (p.flags & RAD_SP_PENALTY) != 0;
+         any_dry     |= (p.flags & RAD_SP_DRY)     != 0;
+         any_xtc     |= (p.flags & RAD_SP_XTC)     != 0;
+@@ -1069,9 +1077,20 @@ int Sampler::run(RadCtx* c, rad_buf logits, rad_buf out_tokens) {
+ 
+     if (!any_chain) return RAD_OK;
+ 
+-    RAD_TRY(issue(op_temp_, { o_logits, o_params }));
+-    if (any_mask && !any_greedy)
+-        RAD_TRY(issue(op_mask_, { o_logits, o_params, o_mask }));
++    /* Exact fusion only when mask has not already run for greedy rows. Other
++     * sampling stages, candidate order, and RNG remain the ordinary chain. */
++    if (op_temp_mask_ && any_mask && !any_greedy) {
++        RAD_TRY(issue(op_temp_mask_, { o_logits, o_params, o_mask }));
++    } else {
++        static const bool skip_identity = [] {
++            const char* e = std::getenv("RADIANCE_EXP_SAMPLE_SKIP_IDENTITY_TEMP");
++            return e && e[0] == '1' && e[1] == '\0';
++        }();
++        if (!skip_identity || any_temp)
++            RAD_TRY(issue(op_temp_, { o_logits, o_params }));
++        if (any_mask && !any_greedy)
++            RAD_TRY(issue(op_mask_, { o_logits, o_params, o_mask }));
++    }
+ 
+     /* top-k reduces the vocabulary to a candidate set, and everything after it works on that set.
+      * Under tensor parallel this is the LOCAL top-k over this rank's shard; the candidate sets
+diff --git a/core/sample/sampler.h b/core/sample/sampler.h
+index 07d0292..6332ee3 100644
+--- a/core/sample/sampler.h
++++ b/core/sample/sampler.h
+@@ -268,6 +268,7 @@ private:
+     rad_op op_temp_      = RAD_NULL_HANDLE;
+     rad_op op_temp_late_ = RAD_NULL_HANDLE;   /* sample_temp over the candidates (temp_last) */
+     rad_op op_mask_      = RAD_NULL_HANDLE;
++    rad_op op_temp_mask_ = RAD_NULL_HANDLE;  /* experimental exact temperature + mask */
+     rad_op op_topk_      = RAD_NULL_HANDLE;
+     rad_op op_topp_      = RAD_NULL_HANDLE;
+     rad_op op_minp_      = RAD_NULL_HANDLE;
+diff --git a/core/sched/scheduler.cpp b/core/sched/scheduler.cpp
+index c28fdab..efee141 100644
+--- a/core/sched/scheduler.cpp
++++ b/core/sched/scheduler.cpp
+@@ -87,6 +87,36 @@ int Scheduler::init(Program& prog, const Config& cfg, IKVManager* kv, IPrefixCac
+                  n_paged, pc->cached_groups().size(),
+                  hit_holes_draft_ ? "LEAVES a hole in a drafter's own KV" : "leaves no hole");
+     }
++    /* Experimental controls are per scheduler, so host tests can exercise independent instances. */
++    exp_verify_prefix_ = -1;
++    if (prog.drafter.kind == RAD_DRAFT_BLOCK) {
++        if (const char* v = std::getenv("RADIANCE_EXP_VERIFY_PREFIX")) {
++            char* end = nullptr;
++            const long n = std::strtol(v, &end, 10);
++            if (*v && end && !*end && n >= 0 && n <= cfg.n_spec) {
++                exp_verify_prefix_ = (int)n;
++                RAD_INFO("experiment verify-prefix: %d (proposal shape unchanged)", (int)n);
++            } else RAD_WARN("experiment verify-prefix ignored: expected 0..%d", cfg.n_spec);
++        }
++    }
++    auto env_positive = [](const char* name) {
++        const char* v = std::getenv(name);
++        if (!v) return 0.0;
++        char* end = nullptr;
++        const double n = std::strtod(v, &end);
++        return *v && end && !*end && std::isfinite(n) && n > 0 ? n : 0.0;
++    };
++    exp_prefill_ms_ = env_positive("RADIANCE_EXP_PREFILL_BUDGET_MS");
++    exp_prefill_ns_tok_ = env_positive("RADIANCE_EXP_PREFILL_NS_PER_TOKEN");
++    exp_prefill_ns_ctx_ = env_positive("RADIANCE_EXP_PREFILL_NS_PER_TOKEN_CONTEXT");
++    if (exp_prefill_ms_ > 0 && exp_prefill_ns_tok_ <= 0) {
++        RAD_WARN("experiment prefill budget ignored: calibrated NS_PER_TOKEN required");
++        exp_prefill_ms_ = 0;
++    }
++    exp_context_trim_ = env_positive("RADIANCE_EXP_DFLASH_CONTEXT_TRIM") > 0;
++    if (exp_prefill_ms_ > 0)
++        RAD_INFO("experiment prefill budget: %.3f ms/chunk, %.3f ns/token, %.6f ns/token/context",
++                 exp_prefill_ms_, exp_prefill_ns_tok_, exp_prefill_ns_ctx_);
+     draft_refill_ = 0;
+     if (cfg.n_spec > 0 && prog.drafter.kind == RAD_DRAFT_BLOCK && prog.drafter.window > 0 &&
+         hit_holes_draft_) {
+@@ -95,6 +125,11 @@ int Scheduler::init(Program& prog, const Config& cfg, IKVManager* kv, IPrefixCac
+                  "drafter's window is recomputed", (long long)draft_refill_);
+     }
+ 
++    if (draft_refill_ > 0 && env_positive("RADIANCE_EXP_PREFIX_NO_REFILL") > 0) {
++        draft_refill_ = 0;
++        RAD_INFO("experiment prefix-no-refill: reuse target prefix; drafting waits for valid window");
++    }
++
+     DraftController::Params dp;
+     dp.max_depth = cfg.n_spec;
+     /* THE ADAPTIVE WINDOW IS THE SERIAL DRAFTER'S POLICY (draft.h): it prices a draft as one more
+@@ -257,7 +292,7 @@ int Scheduler::set_draft(uint64_t id, const int32_t* tokens, int n) {
+      * count here, against the number the step was planned with: the window itself may have moved
+      * at the commit in between, and the planned step is what these tokens are for. */
+     if (next_open_ && s.entry_next >= 0) {
+-        if (draft_.adaptive() && n > s.draft_next) n = s.draft_next;
++        if ((draft_.adaptive() || exp_verify_prefix_ >= 0) && n > s.draft_next) n = s.draft_next;
+         if (n != s.draft_next) {
+             RAD_ERR("request %llu: %d draft(s) published for a step planned to verify %d",
+                     (unsigned long long)id, n, s.draft_next);
+@@ -713,6 +748,15 @@ int64_t Scheduler::plan_chunk(int64_t n_computed, int64_t n_target, int64_t budg
+     int64_t remaining = n_target - n_computed;
+     if (remaining <= 0 || budget <= 0) return 0;
+ 
++    if (exp_prefill_ms_ > 0) {
++        /* Calibrated per-token cost includes the attended context. This is a per-chunk
++         * upper estimate, not a cross-process compute reservation or a whole-step deadline. */
++        const double ns = exp_prefill_ns_tok_ + exp_prefill_ns_ctx_ * (double)n_target;
++        const double predicted = exp_prefill_ms_ * 1e6 / ns;
++        const int64_t cap = predicted >= (double)budget ? budget
++                            : std::max<int64_t>(geo_.quantum, (int64_t)predicted);
++        budget = std::min(budget, cap);
++    }
+     int64_t want = remaining < budget ? remaining : budget;
+ 
+     if (geo_.checkpoints()) {
+@@ -1171,11 +1215,11 @@ const RadBatch* Scheduler::step() {
+              * for. The n-gram fallback is not the head and that estimate says nothing about it, so
+              * it is held to the step's window instead: as deep as the head drafts this step and no
+              * deeper, which adds no pass shape the head's own windows do not. */
+-            const int cap = draft_.adaptive() ? draft_cap(s) : depth;
++            const int cap = draft_.adaptive() || exp_verify_prefix_ >= 0 ? draft_cap(s) : depth;
+             bool ngram = false;
+             if (!r.may_speculate) s.n_draft = 0;
+             else if (s.n_draft == 0) {
+-                s.n_draft = (int32_t)draft_ngram(s, draft_.step_window());
++                s.n_draft = (int32_t)draft_ngram(s, exp_verify_prefix_ >= 0 ? cap : draft_.step_window());
+                 ngram = s.n_draft > 0;
+             }
+             if (!ngram && s.n_draft > cap) s.n_draft = cap;
+@@ -1610,7 +1654,7 @@ void Scheduler::expect_draft(uint64_t id, int n) {
+     /* UNDER THE ADAPTIVE WINDOW THE ROUNDS RAN FOR THE DEEPEST SEQUENCE, and this one verifies the
+      * first of them up to its own window -- the cap serial_begin sized the rounds from, unchanged
+      * since: nothing commits between the two, and D is the cycle's (draft_cycle). */
+-    if (draft_.adaptive() && n > 0) {
++    if ((draft_.adaptive() || exp_verify_prefix_ >= 0) && n > 0) {
+         const int cap = draft_cap(s);
+         if (n > cap) n = cap;
+     }
+@@ -2311,6 +2355,7 @@ void Scheduler::serial_end(int rounds_done) {
+ int Scheduler::block_begin(int block, int depth, int window, int32_t mask, BlockRow* out, int max) {
+     std::lock_guard<std::mutex> lk(mu_);
+     block_.clear();
++    exp_context_skipped_ = false;
+     block_len_ = 0;
+     block_depth_ = 0;
+     if (block < 2 || depth <= 0 || depth > block || !out || max <= 0) return 0;
+@@ -2418,6 +2463,23 @@ const RadBatch* Scheduler::block_context(int step) {
+     std::lock_guard<std::mutex> lk(mu_);
+     if (block_.empty()) return nullptr;
+ 
++    if (exp_context_trim_ && prog_->drafter.window > 0) {
++        bool obsolete = true;
++        for (const BlockSeq& d : block_) {
++            if (d.mirror) continue;
++            const Request* rq = block_req(d);
++            if (!rq || (int64_t)rq->prompt.size() - ((int64_t)d.ctx_len + d.n_tokens)
++                           < prog_->drafter.window) {
++                obsolete = false;
++                break;
++            }
++        }
++        if (obsolete) {
++            exp_context_skipped_ = true;
++            return nullptr;  /* all rows stay aligned; never compact a mixed batch */
++        }
++    }
++
+     block_plan_.reset();
+     block_plan_.phase      = RAD_PHASE_DECODE;
+     block_plan_.draft_pass = -1;           /* the sign is what the plugin reads (rad_runtime.h) */
+@@ -2519,6 +2581,11 @@ const RadBatch* Scheduler::block_query(int step) {
+  * hidden states, which is one pass over a handful of rows and removes the whole question. */
+ void Scheduler::block_end() {
+     std::lock_guard<std::mutex> lk(mu_);
++    if (exp_context_skipped_) {
++        block_.clear();
++        exp_context_skipped_ = false;
++        return; /* no KV was written, so do not advance cache watermarks */
++    }
+     for (const BlockSeq& d : block_) {
+         if (d.mirror) continue;                /* finished; it has no draft cache to track */
+         if (d.slot < 0 || (size_t)d.slot >= reqs_.size() || !reqs_[(size_t)d.slot]) continue;
+diff --git a/core/sched/scheduler.h b/core/sched/scheduler.h
+index 5976639..3ca7c64 100644
+--- a/core/sched/scheduler.h
++++ b/core/sched/scheduler.h
+@@ -510,6 +510,12 @@ private:
+      * that point would give back more than two windows is kept whole. The drafter's window, or 0
+      * where no hit can leave such a hole. */
+     int64_t       draft_refill_ = 0;
++    int           exp_verify_prefix_ = -1;
++    double        exp_prefill_ms_ = 0;
++    double        exp_prefill_ns_tok_ = 0;
++    double        exp_prefill_ns_ctx_ = 0;
++    bool          exp_context_trim_ = false;
++    bool          exp_context_skipped_ = false;
+     BatchBuilder  builder_;
+     DraftController draft_;
+ 
+@@ -526,7 +532,8 @@ private:
+      * expect_draft() and the rounds in serial_begin() -- and with the policy off it is
+      * next_depth(), exactly as before. */
+     int draft_cap(SchedReq& s) const {
+-        return draft_.adaptive() ? draft_.window_for(s.adapt) : draft_.next_depth();
++        const int cap = draft_.adaptive() ? draft_.window_for(s.adapt) : draft_.next_depth();
++        return exp_verify_prefix_ >= 0 && cap > exp_verify_prefix_ ? exp_verify_prefix_ : cap;
+     }
+ 
+     /* THE STEP'S HEAD DEPTH D IS CHOSEN ONCE A CYCLE AND HELD, by draft_cycle(), which is the
+diff --git a/docs/OPS.md b/docs/OPS.md
+index 28d7444..f91726c 100644
+--- a/docs/OPS.md
++++ b/docs/OPS.md
+@@ -1189,6 +1189,7 @@ resolutions of one op — which is not something a batch can contain.
+ |---|---|---|
+ | `sample_penalties` | `M`(range) `n_vocab` `vocab_off`/opt | `logits`:inout, `params`, `history` |
+ | `sample_temp` | `M`(range) `n_vocab` | `logits`:inout, `params` |
++| `sample_temp_mask` | `M`(range) `n_vocab` | `logits`:inout, `params`, `bitmask` |
+ | `sample_topk` | `M`(range) `n_vocab` `vocab_off`/opt | `logits`, `params` → `cand_idx`, `cand_val`, `pairs`? |
+ | `sample_topp` | `M`(range) `n_cand` | `cand_idx`:inout, `cand_val`:inout, `params` |
+ | `sample_minp` | `M`(range) `n_cand` | `cand_idx`:inout, `cand_val`:inout, `params` |
+@@ -1201,6 +1202,11 @@ resolutions of one op — which is not something a batch can contain.
+ `sample_mask` is where a GBNF grammar lands: the state machine stays on host and what crosses is a
+ token bitmask per sequence, 19 KiB at a 151K vocab, cheap enough to upload every step.
+ 
++`sample_temp_mask` experimentally composes `sample_temp` followed by `sample_mask` in one pass.
++Rows without a valid grammar mask still receive temperature. The server selects it only under
++`RADIANCE_EXP_SAMPLE_TEMP_MASK=1`, with a resolved kernel and no direct-greedy rows in the batch;
++otherwise the ordinary stages run. Candidate ordering, later filters and RNG are unchanged.
++
+ `sample_logprobs` is what an OpenAI `logprobs` field or llama-server's `n_probs` reads. It runs on
+ the RAW logits, before any stage has touched them, and only for a row whose flags carry
+ `RAD_SP_LOGPROBS`; other rows are not written. `stats` is `[M, 2 + 2k]` f32: the row's maximum, the
+diff --git a/libr4d/r4d_plugin.h b/libr4d/r4d_plugin.h
+index 2d227f5..eb37ec6 100644
+--- a/libr4d/r4d_plugin.h
++++ b/libr4d/r4d_plugin.h
+@@ -457,6 +457,7 @@ int r4d_rad_sample_penalties (const RadArgs*, RadStream);
+ int r4d_rad_sample_dry       (const RadArgs*, RadStream);
+ int r4d_rad_sample_temp      (const RadArgs*, RadStream);
+ int r4d_rad_sample_mask      (const RadArgs*, RadStream);
++int r4d_rad_sample_temp_mask (const RadArgs*, RadStream);
+ int r4d_rad_sample_topk      (const RadArgs*, RadStream);
+ int r4d_rad_sample_argmax    (const RadArgs*, RadStream);
+ int r4d_rad_sample_logprobs  (const RadArgs*, RadStream);
+diff --git a/libr4d/r4d_rows.cpp b/libr4d/r4d_rows.cpp
+index 4d13d05..22b622a 100644
+--- a/libr4d/r4d_rows.cpp
++++ b/libr4d/r4d_rows.cpp
+@@ -2074,6 +2074,8 @@ static const RadOpSchema kSchemas[] = {
+            "rather than on a token. Tokens the breaker plane marks are exempt."),
+     SCHEMA("sample_temp", pMVocab, oTemp,
+            "per-request temperature. temp <= 0 leaves the row untouched; greedy is sample_argmax."),
++    SCHEMA("sample_temp_mask", pMVocab, oMask,
++           "Experimental exact composition of sample_temp then sample_mask; same per-row ABI."),
+     SCHEMA("sample_mask", pMVocab, oMask,
+            "A SET BIT MEANS ALLOWED. Word w bit b covers token 32w + b; a cleared bit sets "
+            "-infinity. The row's mask_row selects the plane row, or -1 when unconstrained."),
+@@ -3855,6 +3857,15 @@ static const RadKernelInfo kKernels[] = {
+   nullptr, nullptr, r4d_rad_sample_temp, nullptr, nullptr, nullptr,
+   r4d_shape_sample_temp },
+ 
++{ "sample_temp_mask_f32", "sample_temp_mask", "sample",
++  "exact per-row temperature followed by grammar mask in one pass",
++  "same arithmetic as sample_temp then sample_mask, including unmasked rows",
++  "f32 logits in place, u32 bitmask, per-row params",
++  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
++  ROW(cSampleVoc), NOTUNE,
++  nullptr, nullptr, r4d_rad_sample_temp_mask, nullptr, nullptr, nullptr,
++  r4d_shape_sample_mask },
++
+ { "sample_mask_f32", "sample_mask", "sample",
+   "the grammar bitmask -- a cleared bit sets -infinity",
+   "any vocabulary; the plane is [rows, ceil(n_vocab/32)] and is shorter than M, addressed by the "
+diff --git a/libr4d/r4d_sample_stages_f32.hip b/libr4d/r4d_sample_stages_f32.hip
+index eda985a..46f52cb 100644
+--- a/libr4d/r4d_sample_stages_f32.hip
++++ b/libr4d/r4d_sample_stages_f32.hip
+@@ -189,6 +189,27 @@ __global__ __launch_bounds__(kThreads) void mask_kernel(
+         if (!((mrow[i >> 5] >> (i & 31)) & 1u)) row[i] = -INFINITY;
+ }
+ 
++// Experimental exact temp + mask composition. A row without a valid mask still
++// receives temperature, exactly as the separate kernels do.
++__global__ __launch_bounds__(kThreads) void temp_mask_kernel(
++    float* __restrict__ lg, const SP* __restrict__ sp, const uint32_t* __restrict__ bm,
++    uint32_t n_vocab, uint32_t lg_ld, uint32_t words, int32_t mask_rows) {
++    const uint32_t m = blockIdx.x;
++    const SP p = sp[m];
++    const bool scale = p.temp > 0.0f && p.temp != 1.0f;
++    const bool mask = (p.flags & SP_MASK) && p.mask_row >= 0 && p.mask_row < mask_rows;
++    if (!scale && !mask) return;
++    const float inv = scale ? 1.0f / p.temp : 1.0f;
++    float* __restrict__ row = lg + (size_t)m * lg_ld;
++    const uint32_t* mrow = mask ? bm + (size_t)p.mask_row * words : nullptr;
++    for (uint32_t i = threadIdx.x + blockIdx.y * kThreads; i < n_vocab; i += kThreads * gridDim.y) {
++        float v = row[i];
++        if (scale) v *= inv;
++        if (mask && !((mrow[i >> 5] >> (i & 31)) & 1u)) v = -INFINITY;
++        row[i] = v;
++    }
++}
++
+ // ---------------------------------------------------------------------------- sample_penalties
+ // ref_sample_penalties, in llama.cpp's order:
+ //
+@@ -1346,6 +1367,29 @@ extern "C" int r4d_rad_sample_mask(const RadArgs* a, RadStream s) {
+                                    (int)rows, (int)ld, (long)(uintptr_t)s));
+ }
+ 
++extern "C" int r4d_rad_sample_temp_mask(const RadArgs* a, RadStream s) {
++    const RadTensor* lg;
++    long long M = 0, nv = 0, ld = 0;
++    R4D_NEED(logits_of(a, &lg, &M, &nv, &ld));
++    const RadTensor* pr = r4d_opt(a, V_PARAMS);
++    const RadTensor* bm = r4d_opt(a, V_AUX);
++    R4D_NEED(params_ok(pr, M));
++    if (!bm) return R4D_NO(RAD_E_INVAL);
++    R4D_NEED(dt_i32(bm));
++    if (!r4d_contig(bm)) return R4D_NO(RAD_E_STRIDE);
++    /* The plane is [rows, ceil(n_vocab/32)] and is SHORTER than M: a constrained sequence and an
++     * unconstrained one share it, and `mask_row` is -1 for the second. */
++    const long long words = (nv + 31) / 32;
++    const long long rows = r4d_numel(bm) / (words > 0 ? words : 1);
++    if (rows <= 0) return R4D_NO(RAD_E_SHAPE);
++    const uint32_t gy = ((uint32_t)nv + kThreads - 1) / kThreads;
++    hipLaunchKernelGGL(temp_mask_kernel, dim3((uint32_t)M, gy > 256u ? 256u : gy),
++                       dim3(kThreads), 0, (hipStream_t)s, (float*)r4d_addr(lg),
++                       (const SP*)r4d_addr(pr), (const uint32_t*)r4d_addr(bm),
++                       (uint32_t)nv, (uint32_t)ld, (uint32_t)words, (int32_t)rows);
++    return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_INVAL;
++}
++
+ /* `history` is [M, max_hist] int32 of GLOBAL token ids, row m's window addressed by row m's
+  * hist_off / hist_len within row m. `vocab_off` is this rank's first vocabulary row, 0 when the
+  * vocabulary is whole. DRY's optional fourth operand, `breakers`, is a u8 plane of the same shape:
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 308cd96..ee13fcb 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -100,6 +100,15 @@ foreach(t ${RAD_TESTS})
+   if(n STREQUAL "mem_test")
+     set_target_properties(${n} PROPERTIES ENABLE_EXPORTS ON)
+   endif()
++  if(n STREQUAL "sched_test")
++    # This fixture deliberately uses synchronous host staging and null streams. Keep its
++    # device fakes authoritative even if other core dependencies pull device/dispatch in.
++    foreach(sym rad_dev_alloc rad_dev_free rad_dev_set rad_memcpy_async rad_memset_async
++                rad_memcpy_ranges_async rad_event_create rad_event_create_local
++                rad_event_create_as rad_event_destroy rad_event_record rad_event_sync)
++      target_link_options(${n} PRIVATE "LINKER:--wrap=${sym}")
++    endforeach()
++  endif()
+   add_test(NAME ${n} COMMAND ${n})
+   # AND mem_test NEEDS THE CARD TO ITSELF, which nothing about its name says. The KV pool is
+   # elastic on every run, so Pools::configure reserves and commits through the driver whatever
+diff --git a/tests/sample_test.cpp b/tests/sample_test.cpp
+index aaf6c7d..a5f6c49 100644
+--- a/tests/sample_test.cpp
++++ b/tests/sample_test.cpp
+@@ -1625,6 +1625,53 @@ SamplingParams greedy_params() {
+ 
+ }  /* namespace */
+ 
++/* Optional fusion must remain deployable with a library that implements only
++ * the ordinary chain. Exercise real grammar staging and sampling against the
++ * baseline; libref deliberately has no sample_temp_mask implementation. */
++TEST(optional_temperature_mask_fusion_falls_back_with_reference_library) {
++    struct RestoreEnv {
++        std::string old;
++        bool present;
++        RestoreEnv() : present(std::getenv("RADIANCE_EXP_SAMPLE_TEMP_MASK") != nullptr) {
++            if (present) old = std::getenv("RADIANCE_EXP_SAMPLE_TEMP_MASK");
++            unsetenv("RADIANCE_EXP_SAMPLE_TEMP_MASK");
++        }
++        ~RestoreEnv() {
++            if (present) setenv("RADIANCE_EXP_SAMPLE_TEMP_MASK", old.c_str(), 1);
++            else unsetenv("RADIANCE_EXP_SAMPLE_TEMP_MASK");
++        }
++    } restore;
++    SimpleVocab v({ "a", "b", "c", "d" });
++    HostChain baseline(4, 2, 0, &v);
++    NEED_CHAIN(baseline)
++    setenv("RADIANCE_EXP_SAMPLE_TEMP_MASK", "1", 1);
++    HostChain experimental(4, 2, 0, &v);
++    REQUIRE(experimental.ok);
++    const std::vector<float> logits = { 1.0f, 1.2f, 100.0f, -9.0f,
++                                        0.1f, 0.3f, 0.6f, 1.0f };
++    for (uint64_t seed = 0; seed < 24; ++seed) {
++        SamplingParams sp;
++        sp.temp = 0.6f;
++        sp.seed = seed;
++        sp.top_k = 4;
++        sp.top_p = 0.9f;
++        sp.grammar = "root ::= (\"a\" | \"b\")+";
++        SamplingParams other = sp;
++        other.grammar.clear();
++        if (seed % 2) other.temp = 0.0f;
++        Request a = make_req(seed * 2 + 1, {}, sp);
++        Request b = make_req(seed * 2 + 2, {}, other);
++        std::vector<int32_t> expected, got;
++        CHECK_OK(baseline.step({ &a, &b }, logits, &expected));
++        CHECK_OK(experimental.step({ &a, &b }, logits, &got));
++        REQUIRE_EQ(got.size(), (size_t)2);
++        CHECK(got == expected);
++        CHECK(got[0] == 0 || got[0] == 1);
++        baseline.s.end_request(a.id); baseline.s.end_request(b.id);
++        experimental.s.end_request(a.id); experimental.s.end_request(b.id);
++    }
++}
++
+ /* A SECOND SAMPLED ROW IS PENALISED TOO. Two greedy sequences whose histories both hold token 0,
+  * with a repetition penalty that takes token 0 below token 1: each row must pick 1. The history
+  * offset each row is staged with is an offset within its own row, so row 1 reads row 1. */
+diff --git a/tests/sched_test.cpp b/tests/sched_test.cpp
+index 0737c42..33385ea 100644
+--- a/tests/sched_test.cpp
++++ b/tests/sched_test.cpp
+@@ -1,9 +1,9 @@
+ /* sched_test.cpp -- the scheduler, the chunker, the step batch, the derivations and the draft
+  * controller, against fakes for core/mem and for the device layer.
+  *
+- * The device fakes are WEAK, so wherever core/device/ is linked in its host backend wins at link
+- * time and this file needs no edit; without it they are what lets a scheduler test run at all. The
+- * KV manager and prefix cache are ordinary implementations of the interfaces in
++ * The device calls are link-wrapped host fakes, so unrelated static dependencies cannot put
++ * this fixture's null streams on a production device backend. The KV manager and prefix cache
++ * are ordinary implementations of the interfaces in
+  * core/sched/mem_iface.h -- see that header for what has to be reconciled with core/mem.
+  */
+ #include "rad_test.h"
+@@ -49,33 +49,31 @@ void  operator delete(void* p, size_t) noexcept { std::free(p); }
+ void  operator delete[](void* p, size_t) noexcept { std::free(p); }
+ 
+ /* ================================================================== the device fakes */
+-/* Weak, so a linked-in real host backend replaces them. Device memory is host memory here,
+- * which is what makes the batch's device arrays readable below -- the assertions on cu_seqlens and
+- * the slot mapping are reading exactly the bytes a kernel would. */
++/* sched_test always tests synchronous host staging against FakeKV. GNU link wrappers bind
++ * these calls even when an unrelated static-library dependency also pulls dispatch.cpp in.
++ * Weak symbols alone let the production backend override the fixture, whose deliberately
++ * null streams are invalid on both the real host and AQL backends. The target wraps only
++ * this executable; production libraries and device tests retain their normal bindings. */
+ extern "C" {
+ 
+-__attribute__((weak)) void* rad_dev_alloc(int64_t bytes, int) {
++void* __wrap_rad_dev_alloc(int64_t bytes, int) {
+     return std::calloc(1, (size_t)(bytes > 0 ? bytes : 1));
+ }
+-__attribute__((weak)) void rad_dev_free(void* p, int) { std::free(p); }
++void __wrap_rad_dev_free(void* p, int) { std::free(p); }
+ 
+-/* The builder binds a card before it allocates that rank's staging slab, because rad_dev_alloc has
+- * no device argument. Stubbed here for the same reason the rest is -- and stubbed at all because a
+- * MISSING one is worse than a wrong one: the linker would pull dispatch.cpp.o in to resolve it,
+- * and that object's STRONG rad_dev_alloc/rad_memcpy_async would replace every weak fake above,
+- * putting this test on the real HIP backend with the null stream it hands the scheduler. */
+-__attribute__((weak)) int rad_dev_set(int) { return RAD_OK; }
++/* The builder binds a card before allocation; this host fixture has one fake address space. */
++int __wrap_rad_dev_set(int) { return RAD_OK; }
+ 
+-__attribute__((weak)) int rad_memcpy_async(void* d, const void* s, int64_t n, RadStream) {
++int __wrap_rad_memcpy_async(void* d, const void* s, int64_t n, RadStream) {
+     if (n > 0) std::memcpy(d, s, (size_t)n);
+     return RAD_OK;
+ }
+ /* The builder zeroes the encoder rows of every rank but the first. */
+-__attribute__((weak)) int rad_memset_async(void* d, int v, int64_t n, RadStream) {
++int __wrap_rad_memset_async(void* d, int v, int64_t n, RadStream) {
+     if (n > 0) std::memset(d, v, (size_t)n);
+     return RAD_OK;
+ }
+-__attribute__((weak)) int rad_memcpy_ranges_async(void* d, const void* s, int64_t prefix,
++int __wrap_rad_memcpy_ranges_async(void* d, const void* s, int64_t prefix,
+                                                   const RadCopyRange* r, int n, RadStream) {
+     if (prefix > 0) std::memcpy(d, s, (size_t)prefix);
+     for (int i = 0; i < n; ++i)
+@@ -84,12 +82,12 @@ __attribute__((weak)) int rad_memcpy_ranges_async(void* d, const void* s, int64_
+ }
+ 
+ static int g_fake_event;
+-__attribute__((weak)) int  rad_event_create(RadEvent* e) { *e = &g_fake_event; return RAD_OK; }
+-__attribute__((weak)) int  rad_event_create_local(RadEvent* e) { *e = &g_fake_event; return RAD_OK; }
+-__attribute__((weak)) int  rad_event_create_as(RadEvent* e, unsigned) { *e = &g_fake_event; return RAD_OK; }
+-__attribute__((weak)) void rad_event_destroy(RadEvent) {}
+-__attribute__((weak)) int  rad_event_record(RadEvent, RadStream) { return RAD_OK; }
+-__attribute__((weak)) int  rad_event_sync(RadEvent) { return RAD_OK; }
++int  __wrap_rad_event_create(RadEvent* e) { *e = &g_fake_event; return RAD_OK; }
++int  __wrap_rad_event_create_local(RadEvent* e) { *e = &g_fake_event; return RAD_OK; }
++int  __wrap_rad_event_create_as(RadEvent* e, unsigned) { *e = &g_fake_event; return RAD_OK; }
++void __wrap_rad_event_destroy(RadEvent) {}
++int  __wrap_rad_event_record(RadEvent, RadStream) { return RAD_OK; }
++int  __wrap_rad_event_sync(RadEvent) { return RAD_OK; }
+ 
+ }  /* extern "C" */
+ 
+@@ -3174,4 +3172,133 @@ TEST(a_sink_carries_its_requests_admission_and_draft_counts) {
+     CHECK_EQ(sink.n_draft_accepted(), accepted);
+ }
+ 
++TEST(experiment_verify_prefix_preserves_block_shape_and_clamps_verification) {
++    for (int cap : {0, 1, 3, 7}) {
++        const std::string value = std::to_string(cap);
++        setenv("RADIANCE_EXP_VERIFY_PREFIX", value.c_str(), 1);
++        Fixture f;
++        f.build();
++        f.cfg.n_spec = 7;
++        f.prog.drafter.kind = RAD_DRAFT_BLOCK;
++        f.prog.drafter.block = 8;
++        CHECK_OK(f.start());
++        unsetenv("RADIANCE_EXP_VERIFY_PREFIX");
++        const uint64_t id = f.submit(40, 100);
++        CHECK(f.sch.step() != nullptr);
++        f.commit_plain();
++        int32_t tokens[7] = {31,32,33,34,35,36,37};
++        CHECK_OK(f.sch.set_draft(id, tokens, 7));
++        CHECK_EQ(f.prog.drafter.block, 8);
++        CHECK(f.sch.step() != nullptr);
++        CHECK_EQ(f.sch.plan().e[0].n_spec, cap);
++        CHECK_EQ(f.sch.plan().e[0].n_tokens, cap + 1);
++        f.commit_plain();
++    }
++}
++
++TEST(experiment_prefill_budget_retains_legal_geometry_and_progress) {
++    setenv("RADIANCE_EXP_PREFILL_BUDGET_MS", "0.128", 1);
++    setenv("RADIANCE_EXP_PREFILL_NS_PER_TOKEN", "1000", 1);
++    Fixture f;
++    f.build();
++    CHECK_OK(f.start());
++    unsetenv("RADIANCE_EXP_PREFILL_BUDGET_MS");
++    unsetenv("RADIANCE_EXP_PREFILL_NS_PER_TOKEN");
++    const uint64_t id = f.submit(500, 10);
++    for (int i = 0; i < 12 && f.sch.find(id)->output.empty(); ++i) {
++        CHECK(f.sch.step() != nullptr);
++        const auto& e = f.sch.plan().e[0];
++        CHECK(e.n_tokens > 0 && e.n_tokens <= 128);
++        if (e.ctx_len + e.n_tokens < 500)
++            CHECK_EQ((e.ctx_len + e.n_tokens) % f.sch.geometry().quantum, 0);
++        f.commit_plain();
++    }
++    CHECK(!f.sch.find(id)->output.empty());
++}
++
++TEST(experiment_no_refill_reuses_prefix_but_defers_drafting) {
++    setenv("RADIANCE_EXP_PREFIX_NO_REFILL", "1", 1);
++    const RefillRun r = refill_run(1100, 1024);
++    unsetenv("RADIANCE_EXP_PREFIX_NO_REFILL");
++    CHECK_EQ(r.n_after_first, 1024);
++    CHECK_EQ(r.rows, 0);
++    CHECK_EQ(r.m.draft_refills, (int64_t)0);
++    CHECK_EQ(r.m.linear_cached_tokens, (int64_t)1024);
++}
++
++TEST(experiment_context_trim_skips_only_obsolete_whole_batches) {
++    setenv("RADIANCE_EXP_DFLASH_CONTEXT_TRIM", "1", 1);
++    Fixture f;
++    f.build();
++    f.cfg.n_spec = 7;
++    f.cfg.checkpoint_interval = 512;
++    f.prog.drafter.kind = RAD_DRAFT_BLOCK;
++    f.prog.drafter.window = 512;
++    CHECK_OK(f.start());
++    unsetenv("RADIANCE_EXP_DFLASH_CONTEXT_TRIM");
++    const uint64_t id = f.submit(1500, 100);
++    Scheduler::BlockRow rows[4];
++    CHECK(f.sch.step() != nullptr);
++    f.commit_plain();
++    CHECK_EQ(f.sch.block_begin(8, 7, 512, 99, rows, 4), 0);
++    CHECK(f.sch.block_context(0) == nullptr);
++    f.sch.block_end();
++    CHECK(f.sch.step() != nullptr);
++    f.commit_plain();
++    CHECK_EQ(f.sch.block_begin(8, 7, 512, 99, rows, 4), 0);
++    CHECK(f.sch.block_context(0) != nullptr);
++    f.sch.block_end();
++    CHECK(f.sch.find(id) != nullptr);
++}
++
++TEST(experiment_context_trim_boundary_and_default_disabled) {
++    for (int enabled : {0, 1}) {
++        if (enabled) setenv("RADIANCE_EXP_DFLASH_CONTEXT_TRIM", "1", 1);
++        else unsetenv("RADIANCE_EXP_DFLASH_CONTEXT_TRIM");
++        Fixture f;
++        f.build();
++        f.cfg.n_spec = 7;
++    f.cfg.checkpoint_interval = 512;
++        f.prog.drafter.kind = RAD_DRAFT_BLOCK;
++        f.prog.drafter.window = 512;
++        CHECK_OK(f.start());
++        unsetenv("RADIANCE_EXP_DFLASH_CONTEXT_TRIM");
++        CHECK(f.submit(1536, 100) != 0);
++        Scheduler::BlockRow rows[4];
++        for (int chunk = 0; chunk < 3; ++chunk) {
++            CHECK(f.sch.step() != nullptr);
++            f.commit_plain();
++            (void)f.sch.block_begin(8, 7, 512, 99, rows, 4);
++            const bool skipped = f.sch.block_context(0) == nullptr;
++            CHECK_EQ(skipped, enabled && chunk < 2);
++            f.sch.block_end();
++        }
++    }
++}
++
++TEST(experiment_context_trim_keeps_mixed_batch_rows_when_one_entry_needs_context) {
++    setenv("RADIANCE_EXP_DFLASH_CONTEXT_TRIM", "1", 1);
++    Fixture f;
++    f.build(4096, 64, 1024);
++    f.cfg.n_spec = 7;
++    f.cfg.checkpoint_interval = 512;
++    f.prog.drafter.kind = RAD_DRAFT_BLOCK;
++    f.prog.drafter.window = 512;
++    CHECK_OK(f.start());
++    unsetenv("RADIANCE_EXP_DFLASH_CONTEXT_TRIM");
++    CHECK(f.submit(2048, 100) != 0);
++    CHECK(f.submit(40, 100) != 0);
++    CHECK(f.sch.step() != nullptr);
++    CHECK_EQ(f.sch.plan().e.size(), (size_t)2);
++    const int64_t source_rows = f.sch.plan().n_tok;
++    f.commit_plain();
++    Scheduler::BlockRow rows[4];
++    (void)f.sch.block_begin(8, 7, 512, 99, rows, 4);
++    const RadBatch* context = f.sch.block_context(0);
++    CHECK(context != nullptr);
++    CHECK_EQ(context->n_seq, 2);
++    CHECK_EQ(context->n_tok, source_rows);
++    f.sch.block_end();
++}
++
+ RAD_TEST_MAIN()
+diff --git a/tools/ops_doc_check.sh b/tools/ops_doc_check.sh
+index a81adc2..62c23dd 100755
+--- a/tools/ops_doc_check.sh
++++ b/tools/ops_doc_check.sh
+@@ -52,6 +52,7 @@ function d_param(t,   n,r,f,o) {
+     f = (r ~ /:f64/) ? ":f64" : ""
+     if (r ~ /\/opt/) o = "/opt"; else if (r ~ /\/der/) o = "/der"
+     return n f o }
++function trim(t) { sub(/^ +/, "", t); sub(/ +$/, "", t); return t }
+ function d_opd(t,   n,r,w,io,q) {
+     if (substr(t, 1, 1) != "`") return ""
+     n = d_name(t); r = d_rest(t)
+@@ -70,9 +71,9 @@ FILENAME != doc {
+ # ---- the doc rows --------------------------------------------------------------------------
+ /^\| `/ {
+     n = split($0, c, "|")
+-    op = d_name(gensub(/^ +| +$/, "", "g", c[2])); documented[op] = 1
++    op = d_name(trim(c[2])); documented[op] = 1
+     if (n > 5) { exempt++; printf "exempt  %-24s line %d -- %s\n", op, FNR,
+-                        gensub(/^ +| +$/, "", "g", c[5]); next }
++                        trim(c[5]); next }
+     pc = c[3]; oc = c[4]; gsub(/[,;]/, " ", pc); gsub(/[,;]|→/, " ", oc)
+     ps = ""; np = split(pc, pa, /[ \t]+/)
+     for (i = 1; i <= np; i++) { v = d_param(pa[i]); if (v != "") ps = ps (ps == "" ? "" : " ") v }

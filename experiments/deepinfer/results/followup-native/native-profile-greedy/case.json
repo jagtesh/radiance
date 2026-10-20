@@ -1,0 +1,25 @@
+{
+  "max_context": 114656,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 11264,
+  "batch_tokens": 2048,
+  "id": "native-profile-greedy",
+  "requests": 2,
+  "prompt_tokens": 256,
+  "output_tokens": 64,
+  "kinds": [
+    "code"
+  ],
+  "temperature": 0,
+  "request_options": {},
+  "env": {
+    "RADIANCE_EXP_SAMPLE_AUDIT": "1",
+    "RADIANCE_LOG": "debug"
+  },
+  "flags": [
+    "--profile-ops"
+  ],
+  "measurement_scope": "Diagnostic native per-op costs and execution proof; profiling changes scheduling, not a serving speed benchmark.",
+  "result_group": "followup-native"
+}

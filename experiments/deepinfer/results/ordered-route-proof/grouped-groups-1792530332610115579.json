@@ -1,0 +1,16 @@
+[
+  {
+    "id": "1792530332610115579-00",
+    "launch_identity_sha256": "4746f2cd344969d2d6a0ccb54e668d1676570070a72c6e274649d34744f66a10:ordered-route-proof-norm-gather",
+    "case_ids": [
+      "ordered-route-proof-norm-gather"
+    ],
+    "server_log": "/opt/radiance/experiments/deepinfer/results/ordered-route-proof/groups/1792530332610115579-00/server.log",
+    "started_monotonic_ns": 2133311000062681,
+    "fresh_trace": true,
+    "pid": 1546916,
+    "startup_s": 16.010409337934107,
+    "stopped_monotonic_ns": 2133331981797865,
+    "returncode": 0
+  }
+]

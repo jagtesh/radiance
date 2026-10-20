@@ -1,0 +1,34 @@
+I req cmpl-e9a1019472b783bd13d4c9e7 completion stream from 127.0.0.1:33912 model=radiance-experiment prompts=1 prompt=270 tok n=1 max_tokens=16
+D tokenizer.cpp:1317  tokenizer: step NFC
+I recorded pass: draft pass -1 at 270 token(s) -- 40 records, 10 of the 40 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+I recorded pass: draft pass 1 at 8 token(s) -- 151 records, 22 of the 151 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+I recorded pass: draft pass 0 at 8 token(s) -- 656 records, 86 of the 656 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=1 query_step=0 depth=7 acc=1 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=1 query_step=1 depth=7 acc=1 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=1 query_step=2 depth=7 acc=4 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=1 query_step=3 depth=7 acc=0 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=1 query_step=4 depth=7 acc=0 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=1 query_step=5 depth=7 acc=0 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=1 query_step=6 depth=7 acc=1 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=1 query_step=7 depth=7 acc=1 proposal_waits=0
+I req cmpl-e9a1019472b783bd13d4c9e7 done from 127.0.0.1:33912 finish=stop prompt=270 (cache 0) gen=16 ttft=0.18s 48.4 tok/s 0.49s
+I prefix cache: reset, 17 entries dropped
+I req cmpl-6d3f47bf2cc89708990ce7dd completion stream from 127.0.0.1:33950 model=radiance-experiment prompts=1 prompt=279 tok n=1 max_tokens=32
+D tokenizer.cpp:1317  tokenizer: step NFC
+D tokenizer.cpp:1317  tokenizer: step Split((?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+|\p{N}| ?[^\s\p{L}\p{M}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+ behavior=1 invert=0) [dfa: 20 states, 16 classes]
+D tokenizer.cpp:1317  tokenizer: step ByteLevel(add_prefix_space=0 use_regex=0)
+D tokenizer.cpp:1317  tokenizer: step decode ByteLevel
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=9 depth=7 acc=1 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=10 depth=7 acc=3 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=11 depth=7 acc=2 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=12 depth=7 acc=3 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=13 depth=7 acc=0 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=14 depth=7 acc=0 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=15 depth=7 acc=4 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=16 depth=7 acc=0 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=17 depth=7 acc=2 proposal_waits=0
+D engine_draft.cpp:165  EXPERIMENT block_device collect seq=2 query_step=18 depth=7 acc=7 proposal_waits=0
+I req cmpl-6d3f47bf2cc89708990ce7dd done from 127.0.0.1:33950 finish=stop prompt=279 (cache 0) gen=32 ttft=0.17s 89.2 tok/s 0.52s

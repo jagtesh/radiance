@@ -1,0 +1,17 @@
+{
+  "requests": 16,
+  "prompt_tokens": 2048,
+  "output_tokens": 128,
+  "max_seqs": 8,
+  "concurrency": 8,
+  "headroom_mib": 1024,
+  "kinds": [
+    "code",
+    "prose",
+    "json"
+  ],
+  "id": "verify-c8-d3",
+  "env": {
+    "RADIANCE_EXP_VERIFY_PREFIX": "3"
+  }
+}

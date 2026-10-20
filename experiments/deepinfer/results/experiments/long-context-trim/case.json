@@ -1,0 +1,15 @@
+{
+  "requests": 9,
+  "prompt_tokens": 8192,
+  "output_tokens": 128,
+  "max_seqs": 1,
+  "concurrency": 1,
+  "headroom_mib": 1024,
+  "kinds": [
+    "code"
+  ],
+  "id": "long-context-trim",
+  "env": {
+    "RADIANCE_EXP_DFLASH_CONTEXT_TRIM": "1"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "argv": [
+    "/opt/radiance/build-deepinfer/bin/radiance",
+    "--model",
+    "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+    "--tp",
+    "1",
+    "--max-model-len",
+    "114656",
+    "--kv-cache-dtype",
+    "fp8",
+    "--max-num-seqs",
+    "4",
+    "--max-num-batched-tokens",
+    "2048",
+    "--gpu-headroom-mib",
+    "1024",
+    "--served-model-name",
+    "radiance-experiment",
+    "--api-key",
+    "local",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "18080"
+  ],
+  "experiment_env": {
+    "RADIANCE_EXP_PREFILL_BUDGET_MS": "150",
+    "RADIANCE_EXP_PREFILL_NS_PER_TOKEN": "294781.65953478636",
+    "RADIANCE_EXP_PREFILL_NS_PER_TOKEN_CONTEXT": "0.8172851855579337"
+  },
+  "radiance_home": "/opt/radiance/build-deepinfer/radiance_home",
+  "binary_sha256": "6712bc4f806c75d3bcf0bd59d2ac4ba918d8c67143fcce70f02087ab864b702a",
+  "comfy_state": "inactive"
+}

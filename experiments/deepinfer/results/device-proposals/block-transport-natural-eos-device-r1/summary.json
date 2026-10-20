@@ -1,0 +1,31 @@
+{
+  "id": "block-transport-natural-eos-device-r1",
+  "ok": true,
+  "requests": 2,
+  "successful_requests": 2,
+  "wall_s": 2.403604071121663,
+  "output_tokens": 388,
+  "aggregate_output_tps": 161.42425645790175,
+  "concurrency": 1,
+  "ttft_median_ms": 63.575151609256864,
+  "ttft_p95_ms": 73.16965004429221,
+  "request_median_s": 1.2012125412002206,
+  "request_p95_s": 2.0498574152588844,
+  "decode_tps_median": 161.66143190291297,
+  "prompt_tokens": 177,
+  "cached_tokens": 0,
+  "draft_tokens": 476,
+  "accepted_draft_tokens": 318,
+  "sampled_peak_card_vram_bytes": 22158282752,
+  "stats_delta": {
+    "steps": 70,
+    "steps_prefill": 2,
+    "steps_decode": 68,
+    "step_ns": 2400324539,
+    "step_ns_decode": 2274088249,
+    "checkpoints_written": 0.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}

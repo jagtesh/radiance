@@ -1,0 +1,31 @@
+{
+  "id": "embedding-vram",
+  "ok": true,
+  "requests": 9,
+  "successful_requests": 9,
+  "wall_s": 13.113162848632783,
+  "output_tokens": 1152,
+  "aggregate_output_tps": 87.85065916573369,
+  "concurrency": 1,
+  "ttft_median_ms": 620.8200976252556,
+  "ttft_p95_ms": 624.5453245937824,
+  "request_median_s": 1.3508289502933621,
+  "request_p95_s": 1.9880285658873618,
+  "decode_tps_median": 173.99547837813336,
+  "prompt_tokens": 18483,
+  "cached_tokens": 0,
+  "draft_tokens": 1582,
+  "accepted_draft_tokens": 940,
+  "sampled_peak_card_vram_bytes": 24708374528,
+  "stats_delta": {
+    "steps": 241,
+    "steps_prefill": 15,
+    "steps_decode": 226,
+    "step_ns": 13098494346,
+    "step_ns_decode": 7478691727,
+    "checkpoints_written": 6.0,
+    "prefill_chunks_capped": 0,
+    "preemptions": 0
+  },
+  "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+}
