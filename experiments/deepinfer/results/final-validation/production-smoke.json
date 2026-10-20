@@ -1,0 +1,294 @@
+[
+  {
+    "case": "plain",
+    "index": 0,
+    "ok": true,
+    "elapsed_s": 0.8499031509272754,
+    "client_started_monotonic_ns": 2127397276354977,
+    "client_first_token_monotonic_ns": 2127397334966771,
+    "client_finished_monotonic_ns": 2127398126265159,
+    "ttft_ms": 58.61179484054446,
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 8,
+      "prompt_ms": 49.156302,
+      "prompt_per_token_ms": 6.14453775,
+      "prompt_per_second": 162.74617240328615,
+      "predicted_n": 47,
+      "predicted_ms": 791.1256569999999,
+      "predicted_per_token_ms": 17.198383847826086,
+      "predicted_per_second": 58.14499832357226,
+      "draft_n": 154,
+      "draft_n_accepted": 24
+    },
+    "tokens": [
+      271,
+      48213,
+      8978,
+      45850,
+      369,
+      264,
+      14334,
+      421,
+      10220,
+      279,
+      23424,
+      5141,
+      12,
+      1094,
+      318,
+      79852,
+      8,
+      5134,
+      314,
+      4047,
+      9640,
+      60467,
+      303,
+      4779,
+      310,
+      5471,
+      46142,
+      35970,
+      12935,
+      11,
+      26600,
+      11602,
+      17191,
+      37972,
+      321,
+      52652,
+      2695,
+      364,
+      16905,
+      7154,
+      421,
+      4191,
+      279,
+      1788,
+      6941,
+      13,
+      248044
+    ],
+    "events": [
+      {
+        "at_ms": 58.61179484054446,
+        "token_count": 1
+      },
+      {
+        "at_ms": 101.39146586880088,
+        "token_count": 1
+      },
+      {
+        "at_ms": 138.29616829752922,
+        "token_count": 7
+      },
+      {
+        "at_ms": 174.66777516528964,
+        "token_count": 1
+      },
+      {
+        "at_ms": 210.91780019924045,
+        "token_count": 1
+      },
+      {
+        "at_ms": 247.09584098309278,
+        "token_count": 1
+      },
+      {
+        "at_ms": 282.94972889125347,
+        "token_count": 1
+      },
+      {
+        "at_ms": 318.850033916533,
+        "token_count": 3
+      },
+      {
+        "at_ms": 354.6877419576049,
+        "token_count": 4
+      },
+      {
+        "at_ms": 390.7356639392674,
+        "token_count": 2
+      },
+      {
+        "at_ms": 426.69252306222916,
+        "token_count": 2
+      },
+      {
+        "at_ms": 462.62300899252295,
+        "token_count": 2
+      },
+      {
+        "at_ms": 498.32942988723516,
+        "token_count": 1
+      },
+      {
+        "at_ms": 534.2070851475,
+        "token_count": 1
+      },
+      {
+        "at_ms": 569.966051261872,
+        "token_count": 3
+      },
+      {
+        "at_ms": 605.7561901398003,
+        "token_count": 2
+      },
+      {
+        "at_ms": 641.4021700620651,
+        "token_count": 3
+      },
+      {
+        "at_ms": 676.6144032590091,
+        "token_count": 3
+      },
+      {
+        "at_ms": 711.6774241439998,
+        "token_count": 1
+      },
+      {
+        "at_ms": 746.4081919752061,
+        "token_count": 1
+      },
+      {
+        "at_ms": 781.0074430890381,
+        "token_count": 2
+      },
+      {
+        "at_ms": 815.4016518965364,
+        "token_count": 2
+      },
+      {
+        "at_ms": 849.7888222336769,
+        "token_count": 2
+      }
+    ],
+    "output_sha256": "cee393871fd7e4206648e58b50fd2b56c4e95023b362f8ca7f0abfee3b768d5e",
+    "output_text": "\n\nGPU prefix caching is a technique that stores the computed Key-Value (KV) states of common prompt prefixes in memory to avoid redundant recomputation, thereby significantly reducing latency and computational cost for subsequent requests that share the same beginning.",
+    "prompt_sha256": "556c53110f21757f47bbe5adb9f05cb28c2d001d9b4527bd43d351bc1702ebf8",
+    "temperature": 0.6,
+    "requested_output_tokens": 48,
+    "stop_type": "eos",
+    "completion_probabilities": []
+  },
+  {
+    "case": "grammar",
+    "index": 0,
+    "ok": true,
+    "elapsed_s": 0.4244534159079194,
+    "client_started_monotonic_ns": 2127398126376794,
+    "client_first_token_monotonic_ns": 2127398177386717,
+    "client_finished_monotonic_ns": 2127398550832445,
+    "ttft_ms": 51.00992368534207,
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 12,
+      "prompt_ms": 34.595717,
+      "prompt_per_token_ms": 2.8829764166666667,
+      "prompt_per_second": 346.8637461683479,
+      "predicted_n": 37,
+      "predicted_ms": 373.37458799999996,
+      "predicted_per_token_ms": 10.371516333333332,
+      "predicted_per_second": 96.4179169044038,
+      "draft_n": 77,
+      "draft_n_accepted": 25
+    },
+    "tokens": [
+      4754,
+      8944,
+      763,
+      328,
+      48213,
+      45850,
+      369,
+      264,
+      14334,
+      421,
+      10220,
+      13418,
+      1429,
+      795,
+      303,
+      279,
+      21966,
+      579,
+      4779,
+      310,
+      7698,
+      279,
+      854,
+      4221,
+      310,
+      2528,
+      424,
+      11,
+      17845,
+      4906,
+      321,
+      17191,
+      37972,
+      1149,
+      92,
+      271,
+      248046
+    ],
+    "events": [
+      {
+        "at_ms": 51.00992368534207,
+        "token_count": 1
+      },
+      {
+        "at_ms": 86.46840089932084,
+        "token_count": 1
+      },
+      {
+        "at_ms": 121.75084883347154,
+        "token_count": 4
+      },
+      {
+        "at_ms": 155.83060961216688,
+        "token_count": 3
+      },
+      {
+        "at_ms": 189.7168536670506,
+        "token_count": 4
+      },
+      {
+        "at_ms": 223.42533199116588,
+        "token_count": 3
+      },
+      {
+        "at_ms": 257.0346356369555,
+        "token_count": 4
+      },
+      {
+        "at_ms": 290.6728517264128,
+        "token_count": 3
+      },
+      {
+        "at_ms": 323.9738787524402,
+        "token_count": 4
+      },
+      {
+        "at_ms": 357.2195786982775,
+        "token_count": 6
+      },
+      {
+        "at_ms": 391.24222891405225,
+        "token_count": 3
+      },
+      {
+        "at_ms": 424.33280497789383,
+        "token_count": 1
+      }
+    ],
+    "output_sha256": "862842d279a12154e353c05ebcad56069a32e2c259f9413ff47906aa2952a950",
+    "output_text": "{\"answer\": \"GPU caching is a technique that stores frequently used data in the GPU's memory to reduce the time needed to access it, improving performance and reducing latency.\"}\n\n",
+    "prompt_sha256": "3e0ec1f6b1dad45e90642b5e83fc32921d0b9136e62e483d79468a8cc9c4b46c",
+    "temperature": 0.6,
+    "requested_output_tokens": 48,
+    "stop_type": "eos",
+    "completion_probabilities": []
+  }
+]

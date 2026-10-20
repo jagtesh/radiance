@@ -1,0 +1,25 @@
+{
+  "states_before": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "files": [
+    {
+      "path": "/opt/radiance/build/bin/radiance",
+      "sha256": "1ae989397cef568349f7fa86085ace54f17e11d3421b8d51a88dcc8deed7dd05",
+      "rollback": "/opt/radiance/experiments/deepinfer/results/sampler-promotion-final/rollback-radiance"
+    },
+    {
+      "path": "/opt/radiance/build/radiance_home/kernels/libr4d.so",
+      "sha256": "a06d0078f7b13b69bd2de1189217902ae25fa170e2b58a2749c172720813a4e8",
+      "rollback": "/opt/radiance/experiments/deepinfer/results/sampler-promotion-final/rollback-libr4d.so"
+    }
+  ],
+  "deployed": true,
+  "health": {
+    "status": "ok",
+    "model": "swift-abliterated",
+    "in_flight": 0,
+    "queue_cap": 8
+  }
+}

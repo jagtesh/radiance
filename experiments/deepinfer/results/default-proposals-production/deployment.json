@@ -1,0 +1,51 @@
+{
+  "deployed": true,
+  "states_before": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "files": [
+    {
+      "path": "/opt/radiance/build/bin/radiance",
+      "sha256": "0713739316d067456df6c3c5d54e946fb9208a111b1829dc04d237ec7b9c266e",
+      "rollback": "/opt/radiance/experiments/deepinfer/artifacts/pre-default-proposals/radiance"
+    },
+    {
+      "path": "/opt/radiance/build/radiance_home/kernels/libr4d.so",
+      "sha256": "cf151a61072b5cc504452a66fa529adc726e464b5a3abfc33d297e20850715bb",
+      "rollback": "/opt/radiance/experiments/deepinfer/artifacts/pre-default-proposals/libr4d.so"
+    },
+    {
+      "path": "/opt/radiance/build/radiance_home/architectures/qwen35_fp8.so",
+      "sha256": "364a745975216859c7e56394637c04e8e6f53652350e0d1cc74c387c1ecbc48e",
+      "rollback": "/opt/radiance/experiments/deepinfer/artifacts/pre-default-proposals/qwen35_fp8.so"
+    }
+  ],
+  "native_device_tests_returncode": 0,
+  "radiance_health": {
+    "status": "ok",
+    "model": "swift-abliterated",
+    "in_flight": 0,
+    "queue_cap": 8
+  },
+  "default_proposals": true,
+  "trace_compiled_out": true,
+  "mxfp4_experimental_enabled": false,
+  "warm_tokens_exact": true,
+  "warm_cached_tokens": 8128,
+  "grammar_valid": true,
+  "radiance_health_after": {
+    "status": "ok",
+    "model": "swift-abliterated",
+    "in_flight": 0,
+    "queue_cap": 8
+  },
+  "comfy_queue_after": {
+    "queue_running": [],
+    "queue_pending": []
+  },
+  "services_after": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  }
+}

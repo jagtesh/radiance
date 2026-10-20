@@ -1,0 +1,35 @@
+I device: AQL backend, 1 device(s) [0:gfx1201]
+  ok   backend_reports_itself
+  SKIP host_vram_budget_comes_from_the_environment: host backend only
+  ok   host_vram_budget_comes_from_the_environment
+  ok   alloc_free_roundtrip
+  ok   a_pinned_range_larger_than_one_pin_is_one_range_on_the_card
+  ok   an_allocation_the_card_cannot_take_is_refused_after_a_queue_was_destroyed
+  SKIP device_allocation_moves_vram_free: host backend only
+  ok   device_allocation_moves_vram_free
+  ok   memcpy_async_then_stream_sync
+  ok   memset_async
+  ok   memset_of_pageable_host_memory_is_refused_on_a_card
+  ok   memcpy_2d_respects_the_pitch
+  ok   twelve_thousand_copies_each_land_where_their_own_arguments_say
+  ok   event_on_one_stream_orders_work_on_another
+  ok   two_streams_joining_each_other_hundreds_of_times_neither_deadlock_nor_reorder
+  ok   an_event_destroyed_while_queued_work_names_it_still_orders_that_work
+  ok   waiting_on_an_unrecorded_event_is_a_no_op
+  ok   an_advance_reads_the_token_a_copy_issued_before_it_delivers
+  ok   the_null_stream_is_refused
+  ok   directfile_write_then_read_roundtrip
+E directio: cannot open /nonexistent/rad/dio/path.bin: No such file or directory
+  ok   directfile_refuses_a_missing_file
+  ok   elastic_memory_takes_address_space_and_no_pages
+  SKIP a_committed_range_is_backed_and_keeps_its_address: needs host-visible elastic memory
+  ok   a_committed_range_is_backed_and_keeps_its_address
+  ok   commit_rounds_outward_and_decommit_rounds_inward
+  ok   the_commit_quantum_is_the_pool_alignment_on_every_backend
+  ok   committing_over_a_commit_maps_only_the_gap
+  ok   decommitting_the_middle_leaves_the_ends
+  SKIP a_recommitted_range_comes_back_zeroed: needs host-visible elastic memory
+  ok   a_recommitted_range_comes_back_zeroed
+  ok   elastic_memory_is_accounted_and_released_whole
+  ok   block_proposals_patch_host_rows_and_accept_at_the_natural_completion_event
+15088 check(s) over 28 case(s)

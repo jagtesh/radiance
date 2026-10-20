@@ -1,0 +1,211 @@
+{
+  "source_valid": true,
+  "coverage_proof": {
+    "record_count_matches": true,
+    "unique_packets": true,
+    "all_timestamps_complete": true,
+    "no_data_loss": true,
+    "fresh_covered": true,
+    "replay_covered": true,
+    "existing_completions_preserved": false
+  },
+  "fixture_coverage_valid": false,
+  "groups": {
+    "20:metadata": {
+      "dispatches": 1,
+      "summed_kernel_ms": 0.00556,
+      "interval_union_ms": 0.00556
+    },
+    "20:target": {
+      "dispatches": 656,
+      "summed_kernel_ms": 34.50989200000002,
+      "interval_union_ms": 28.594703
+    },
+    "20:sampler": {
+      "dispatches": 2,
+      "summed_kernel_ms": 0.022400000000000003,
+      "interval_union_ms": 0.0224
+    },
+    "20:collect": {
+      "dispatches": 1,
+      "summed_kernel_ms": 0.0016,
+      "interval_union_ms": 0.0016
+    },
+    "20:context": {
+      "dispatches": 31,
+      "summed_kernel_ms": 0.29480300000000015,
+      "interval_union_ms": 0.245963
+    },
+    "20:query": {
+      "dispatches": 153,
+      "summed_kernel_ms": 3.366155,
+      "interval_union_ms": 3.015594
+    },
+    "21:metadata": {
+      "dispatches": 1,
+      "summed_kernel_ms": 0.00568,
+      "interval_union_ms": 0.00568
+    },
+    "21:target": {
+      "dispatches": 656,
+      "summed_kernel_ms": 34.51418400000003,
+      "interval_union_ms": 28.589506
+    },
+    "21:sampler": {
+      "dispatches": 2,
+      "summed_kernel_ms": 0.02252,
+      "interval_union_ms": 0.02252
+    },
+    "21:collect": {
+      "dispatches": 1,
+      "summed_kernel_ms": 0.00156,
+      "interval_union_ms": 0.00156
+    },
+    "21:context": {
+      "dispatches": 31,
+      "summed_kernel_ms": 0.280685,
+      "interval_union_ms": 0.235924
+    },
+    "21:query": {
+      "dispatches": 153,
+      "summed_kernel_ms": 3.3021160000000007,
+      "interval_union_ms": 2.954075
+    },
+    "22:metadata": {
+      "dispatches": 1,
+      "summed_kernel_ms": 0.0056,
+      "interval_union_ms": 0.0056
+    },
+    "22:target": {
+      "dispatches": 656,
+      "summed_kernel_ms": 34.36593299999999,
+      "interval_union_ms": 28.467301
+    },
+    "22:sampler": {
+      "dispatches": 2,
+      "summed_kernel_ms": 0.022560999999999998,
+      "interval_union_ms": 0.022561
+    },
+    "22:collect": {
+      "dispatches": 1,
+      "summed_kernel_ms": 0.0016,
+      "interval_union_ms": 0.0016
+    },
+    "22:context": {
+      "dispatches": 31,
+      "summed_kernel_ms": 0.2873649999999999,
+      "interval_union_ms": 0.238764
+    },
+    "22:query": {
+      "dispatches": 153,
+      "summed_kernel_ms": 3.284960000000001,
+      "interval_union_ms": 2.940155
+    },
+    "23:metadata": {
+      "dispatches": 1,
+      "summed_kernel_ms": 0.00548,
+      "interval_union_ms": 0.00548
+    },
+    "23:target": {
+      "dispatches": 656,
+      "summed_kernel_ms": 34.417895999999956,
+      "interval_union_ms": 28.514343
+    },
+    "23:sampler": {
+      "dispatches": 2,
+      "summed_kernel_ms": 0.022799999999999997,
+      "interval_union_ms": 0.0228
+    },
+    "23:collect": {
+      "dispatches": 1,
+      "summed_kernel_ms": 0.00156,
+      "interval_union_ms": 0.00156
+    },
+    "23:context": {
+      "dispatches": 31,
+      "summed_kernel_ms": 0.286404,
+      "interval_union_ms": 0.238683
+    },
+    "23:query": {
+      "dispatches": 153,
+      "summed_kernel_ms": 3.2959640000000006,
+      "interval_union_ms": 2.947279
+    }
+  },
+  "phase_totals": {
+    "metadata": {
+      "dispatches": 4,
+      "summed_kernel_ms": 0.02232,
+      "interval_union_ms": 0.02232
+    },
+    "target": {
+      "dispatches": 2624,
+      "summed_kernel_ms": 137.807905,
+      "interval_union_ms": 114.165853
+    },
+    "sampler": {
+      "dispatches": 8,
+      "summed_kernel_ms": 0.090281,
+      "interval_union_ms": 0.090281
+    },
+    "collect": {
+      "dispatches": 4,
+      "summed_kernel_ms": 0.00632,
+      "interval_union_ms": 0.00632
+    },
+    "context": {
+      "dispatches": 124,
+      "summed_kernel_ms": 1.149257,
+      "interval_union_ms": 0.959334
+    },
+    "query": {
+      "dispatches": 612,
+      "summed_kernel_ms": 13.249195,
+      "interval_union_ms": 11.857103
+    }
+  },
+  "query_to_next_target_boundaries": [
+    {
+      "query_step": 20,
+      "query_end_tick": 2126232850133242,
+      "next_target_present": true,
+      "target_step": 21,
+      "target_start_tick": 2126232850633128,
+      "query_end_to_target_start_ms": 0.499886,
+      "intervening_observed_dispatches": 1
+    },
+    {
+      "query_step": 21,
+      "query_end_tick": 2126232886521739,
+      "next_target_present": true,
+      "target_step": 22,
+      "target_start_tick": 2126232886892413,
+      "query_end_to_target_start_ms": 0.370674,
+      "intervening_observed_dispatches": 1
+    },
+    {
+      "query_step": 22,
+      "query_end_tick": 2126232921853753,
+      "next_target_present": true,
+      "target_step": 23,
+      "target_start_tick": 2126232922228918,
+      "query_end_to_target_start_ms": 0.375165,
+      "intervening_observed_dispatches": 1
+    },
+    {
+      "query_step": 23,
+      "query_end_tick": 2126232957308729,
+      "next_target_present": false
+    }
+  ],
+  "observed_dispatch_union_ms": 127.101211,
+  "observed_dispatch_span_ms": 143.143127,
+  "unobserved_within_span_ms": 16.041916,
+  "limitations": [
+    "Completion signals and timestamp harvesting perturb submission and execution.",
+    "Selected native kernel dispatches only; barriers and out-of-scope work are excluded.",
+    "Unobserved intervals can contain barriers, scheduling, copies on other queues, or work outside the selected scope; they are not proof of physical GPU idle.",
+    "Summed kernel times can overlap across queues. Host monotonic ns and GPU ticks have different origins.",
+    "Trace OFF runs determine end-to-end speedups."
+  ]
+}

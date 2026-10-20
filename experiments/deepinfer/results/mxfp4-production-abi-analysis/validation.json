@@ -1,0 +1,10 @@
+{
+  "all_10_serving_cases": true,
+  "successful_serving_requests": 36,
+  "production_abi_parity_864": true,
+  "order_controlled": true,
+  "both_abba_complete": true,
+  "all_serving_tokens_exact": true,
+  "both_profiles_prove_fused_dispatch": true,
+  "production_enabled": false
+}

@@ -1,0 +1,38 @@
+{
+  "source_valid": true,
+  "coverage_proof": {
+    "record_count_matches": true,
+    "unique_packets": true,
+    "all_timestamps_complete": true,
+    "no_data_loss": true,
+    "fresh_covered": true,
+    "replay_covered": true,
+    "existing_completions_preserved": true
+  },
+  "fixture_coverage_valid": true,
+  "groups": {
+    "0:trace_fixture": {
+      "dispatches": 5,
+      "summed_kernel_ms": 0.00952,
+      "interval_union_ms": 0.00952
+    }
+  },
+  "phase_totals": {
+    "trace_fixture": {
+      "dispatches": 5,
+      "summed_kernel_ms": 0.00952,
+      "interval_union_ms": 0.00952
+    }
+  },
+  "query_to_next_target_boundaries": [],
+  "observed_dispatch_union_ms": 0.00952,
+  "observed_dispatch_span_ms": 0.03584,
+  "unobserved_within_span_ms": 0.02632,
+  "limitations": [
+    "Completion signals and timestamp harvesting perturb submission and execution.",
+    "Selected native kernel dispatches only; barriers and out-of-scope work are excluded.",
+    "Unobserved intervals can contain barriers, scheduling, copies on other queues, or work outside the selected scope; they are not proof of physical GPU idle.",
+    "Summed kernel times can overlap across queues. Host monotonic ns and GPU ticks have different origins.",
+    "Trace OFF runs determine end-to-end speedups."
+  ]
+}

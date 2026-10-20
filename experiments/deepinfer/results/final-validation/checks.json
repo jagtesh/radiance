@@ -1,0 +1,19 @@
+{
+  "core_checks_passed": 40,
+  "server_check_passed": true,
+  "core_server_total": 41,
+  "optional_oot_rebuild": "interrupted intentionally after 40 selected checks; not a required validation result",
+  "benchmark_stream_regressions_passed": 8,
+  "native_mxfp4_production_abi_comparisons_passed": 864,
+  "sampler_serving_requests_passed": 28,
+  "proposal_serving_requests_passed": 46,
+  "mxfp4_serving_requests_passed": 36,
+  "http_disconnect_recovery_trials_passed": 5,
+  "production_smoke_requests_passed": 2,
+  "commits": {
+    "cache": "0a225f7",
+    "runtime_paths": "a463f1f",
+    "sampler": "5f4c32b",
+    "experimental": "4ca32ac"
+  }
+}

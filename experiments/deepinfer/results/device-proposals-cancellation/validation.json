@@ -1,0 +1,20 @@
+{
+  "trials": 5,
+  "all_socket_disconnects": true,
+  "all_server_observed_disconnects": true,
+  "all_recovery_tokens_exact": true,
+  "disconnect_to_submit_ms": [
+    0.049518,
+    0.062969,
+    0.050061,
+    0.061367,
+    0.04526
+  ],
+  "held_drains": 0,
+  "gpu_query_running_at_disconnect_proven": false,
+  "limitations": [
+    "Request IDs are not mapped to transport log IDs. A drain proves a held proposal was drained during the isolated trial, not that its GPU query was still executing at disconnect.",
+    "Real HTTP socket disconnect and immediate new request are exercised; GPU timing of cancellation is nondeterministic.",
+    "Reference must come from the matching baseline binary/parameters; no service or binary management is done by this script."
+  ]
+}

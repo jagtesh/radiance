@@ -1,0 +1,707 @@
+{
+  "method": "Per-family union is independent and may overlap other families; family sums and unions are not additive wall-time attribution.",
+  "cases": {
+    "block-transport-native-trace-baseline-r0": {
+      "source": "diagnostics/block-transport-native-trace-baseline-r0/completion-trace.json",
+      "valid": true,
+      "steps": [
+        20,
+        21,
+        22,
+        23
+      ],
+      "trace_metadata": {
+        "seen": 3376,
+        "recorded": 3376,
+        "dropped": 0,
+        "pending": 0,
+        "fresh": 28,
+        "replay": 3348,
+        "added_barriers": 0,
+        "added_per_kernel_waits": 0,
+        "diagnostic_signal_overhead": true
+      },
+      "span_ms": 143.143127,
+      "observed_union_ms": 127.101211,
+      "unobserved_ms": 16.041916,
+      "gap_count": 2919,
+      "gap_median_us": 4.84,
+      "largest_gaps_us": [
+        351.39500000000004,
+        333.66400000000004,
+        322.264,
+        287.193,
+        279.402,
+        255.743,
+        247.50300000000001,
+        142.811,
+        122.182,
+        121.002,
+        119.492,
+        112.981
+      ],
+      "families": [
+        {
+          "family": "r4d_gemm_mxfp4a8_decode1_kernel",
+          "dispatches": 1316,
+          "summed_ms": 109.382706,
+          "union_ms": 99.564269,
+          "median_us": 81.281
+        },
+        {
+          "family": "r4d_gemm_bf16_nt_m64_kernel",
+          "dispatches": 236,
+          "summed_ms": 17.334528,
+          "union_ms": 17.334528,
+          "median_us": 82.241
+        },
+        {
+          "family": "lm_wmma_kernel",
+          "dispatches": 4,
+          "summed_ms": 8.41518,
+          "union_ms": 8.41518,
+          "median_us": 2104.3250000000003
+        },
+        {
+          "family": "r4d_gdn_recurrent_update_kernel",
+          "dispatches": 192,
+          "summed_ms": 6.554843,
+          "union_ms": 6.554843,
+          "median_us": 34.141
+        },
+        {
+          "family": "r4d_attn_decode_kernel",
+          "dispatches": 84,
+          "summed_ms": 2.57783,
+          "union_ms": 2.57783,
+          "median_us": 36.680499999999995
+        },
+        {
+          "family": "r4d_gemm_w2a8_nt_kernel",
+          "dispatches": 4,
+          "summed_ms": 2.3564689999999997,
+          "union_ms": 2.356469,
+          "median_us": 589.0269999999999
+        },
+        {
+          "family": "rmsnorm_quant_fp8_kernel",
+          "dispatches": 512,
+          "summed_ms": 1.326097,
+          "union_ms": 1.326097,
+          "median_us": 2.52
+        },
+        {
+          "family": "gated_quant_fp8_kernel",
+          "dispatches": 256,
+          "summed_ms": 1.061575,
+          "union_ms": 1.061575,
+          "median_us": 4.12
+        },
+        {
+          "family": "rmsnorm_kernel",
+          "dispatches": 112,
+          "summed_ms": 0.578847,
+          "union_ms": 0.568967,
+          "median_us": 3.0
+        },
+        {
+          "family": "quant_act_fp8_kernel",
+          "dispatches": 88,
+          "summed_ms": 0.342086,
+          "union_ms": 0.342086,
+          "median_us": 2.48
+        },
+        {
+          "family": "r4d_attn_splitkv_combine_kernel",
+          "dispatches": 64,
+          "summed_ms": 0.287404,
+          "union_ms": 0.287404,
+          "median_us": 4.4799999999999995
+        },
+        {
+          "family": "binary_kernel",
+          "dispatches": 64,
+          "summed_ms": 0.282762,
+          "union_ms": 0.282762,
+          "median_us": 4.4
+        },
+        {
+          "family": "r4d_logit_rerank_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.259364,
+          "union_ms": 0.259364,
+          "median_us": 64.561
+        },
+        {
+          "family": "r4d_qk_norm_rope_gate_kernel",
+          "dispatches": 64,
+          "summed_ms": 0.171041,
+          "union_ms": 0.171041,
+          "median_us": 2.68
+        },
+        {
+          "family": "silu_mul_kernel",
+          "dispatches": 20,
+          "summed_ms": 0.150884,
+          "union_ms": 0.150884,
+          "median_us": 7.56
+        },
+        {
+          "family": "rope_kernel",
+          "dispatches": 60,
+          "summed_ms": 0.134641,
+          "union_ms": 0.128641,
+          "median_us": 2.04
+        },
+        {
+          "family": "embed_lookup_kernel",
+          "dispatches": 8,
+          "summed_ms": 0.133646,
+          "union_ms": 0.133646,
+          "median_us": 14.580499999999999
+        },
+        {
+          "family": "r4d_dflash_conv_kernel",
+          "dispatches": 80,
+          "summed_ms": 0.12372,
+          "union_ms": 0.12372,
+          "median_us": 1.52
+        },
+        {
+          "family": "r4d_rowtopk_stage2_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.117921,
+          "union_ms": 0.117921,
+          "median_us": 29.519999999999996
+        },
+        {
+          "family": "gate_quant_fp8_kernel",
+          "dispatches": 64,
+          "summed_ms": 0.098645,
+          "union_ms": 0.098645,
+          "median_us": 1.56
+        },
+        {
+          "family": "r4d_rowtopk_stage1_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.095482,
+          "union_ms": 0.095482,
+          "median_us": 23.919999999999998
+        },
+        {
+          "family": "argmax_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.081961,
+          "union_ms": 0.081961,
+          "median_us": 20.4605
+        },
+        {
+          "family": "r4d_dflash_select_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.081681,
+          "union_ms": 0.081681,
+          "median_us": 20.639999999999997
+        },
+        {
+          "family": "r4d_qk_rope_table_kernel",
+          "dispatches": 12,
+          "summed_ms": 0.077682,
+          "union_ms": 0.077682,
+          "median_us": 2.3800000000000003
+        },
+        {
+          "family": "aql_copy_ranges",
+          "dispatches": 12,
+          "summed_ms": 0.06808,
+          "union_ms": 0.06808,
+          "median_us": 5.64
+        },
+        {
+          "family": "r4d_attn_splitkv_combine_vec_kernel",
+          "dispatches": 20,
+          "summed_ms": 0.06732,
+          "union_ms": 0.06732,
+          "median_us": 3.3600000000000003
+        },
+        {
+          "family": "kv_store_fp8_kernel",
+          "dispatches": 40,
+          "summed_ms": 0.052162,
+          "union_ms": 0.052162,
+          "median_us": 1.2
+        },
+        {
+          "family": "aql_copy2d16",
+          "dispatches": 20,
+          "summed_ms": 0.044600999999999995,
+          "union_ms": 0.044601,
+          "median_us": 2.2399999999999998
+        },
+        {
+          "family": "gather_rows_kernel",
+          "dispatches": 8,
+          "summed_ms": 0.024120000000000003,
+          "union_ms": 0.02412,
+          "median_us": 3.02
+        },
+        {
+          "family": "r4d_quant_act_i8_asum_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.02088,
+          "union_ms": 0.02088,
+          "median_us": 5.26
+        },
+        {
+          "family": "aql_copy_link",
+          "dispatches": 8,
+          "summed_ms": 0.01464,
+          "union_ms": 0.01464,
+          "median_us": 1.8
+        },
+        {
+          "family": "aql_copy1",
+          "dispatches": 4,
+          "summed_ms": 0.00648,
+          "union_ms": 0.00648,
+          "median_us": 1.64
+        }
+      ],
+      "phases": {
+        "metadata": {
+          "dispatches": 4,
+          "summed_ms": 0.02232,
+          "union_ms": 0.02232,
+          "median_us": 5.58
+        },
+        "target": {
+          "dispatches": 2624,
+          "summed_ms": 137.807905,
+          "union_ms": 114.165853,
+          "median_us": 33.52
+        },
+        "sampler": {
+          "dispatches": 8,
+          "summed_ms": 0.090281,
+          "union_ms": 0.090281,
+          "median_us": 11.28
+        },
+        "collect": {
+          "dispatches": 4,
+          "summed_ms": 0.00632,
+          "union_ms": 0.00632,
+          "median_us": 1.58
+        },
+        "context": {
+          "dispatches": 124,
+          "summed_ms": 1.149257,
+          "union_ms": 0.959334,
+          "median_us": 2.3800000000000003
+        },
+        "query": {
+          "dispatches": 612,
+          "summed_ms": 13.249195,
+          "union_ms": 11.857103,
+          "median_us": 4.28
+        }
+      },
+      "mxfp4_variants": [
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 1, true, true>",
+          "dispatches": 532,
+          "summed_ms": 66.179748,
+          "union_ms": 66.179748,
+          "median_us": 153.66200000000003
+        },
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 8, true, true>",
+          "dispatches": 276,
+          "summed_ms": 22.611914,
+          "union_ms": 22.611914,
+          "median_us": 81.92099999999999
+        },
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 8, false, true>",
+          "dispatches": 208,
+          "summed_ms": 10.678729,
+          "union_ms": 5.642267,
+          "median_us": 68.4405
+        },
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 2, true, true>",
+          "dispatches": 296,
+          "summed_ms": 9.435551,
+          "union_ms": 9.435551,
+          "median_us": 32.4
+        },
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 16, true, true>",
+          "dispatches": 4,
+          "summed_ms": 0.47676399999999997,
+          "union_ms": 0.476764,
+          "median_us": 119.061
+        }
+      ]
+    },
+    "block-transport-native-trace-device-r0": {
+      "source": "diagnostics/block-transport-native-trace-device-r0/completion-trace.json",
+      "valid": true,
+      "steps": [
+        20,
+        21,
+        22,
+        23
+      ],
+      "trace_metadata": {
+        "seen": 3388,
+        "recorded": 3388,
+        "dropped": 0,
+        "pending": 0,
+        "fresh": 40,
+        "replay": 3348,
+        "added_barriers": 0,
+        "added_per_kernel_waits": 0,
+        "diagnostic_signal_overhead": true
+      },
+      "span_ms": 140.896626,
+      "observed_union_ms": 127.104489,
+      "unobserved_ms": 13.792137,
+      "gap_count": 2931,
+      "gap_median_us": 3.52,
+      "largest_gaps_us": [
+        437.585,
+        381.574,
+        338.303,
+        240.94299999999998,
+        120.392,
+        56.451,
+        13.719999999999999,
+        13.719999999999999,
+        13.68,
+        13.639999999999999,
+        8.200000000000001,
+        8.08
+      ],
+      "families": [
+        {
+          "family": "r4d_gemm_mxfp4a8_decode1_kernel",
+          "dispatches": 1316,
+          "summed_ms": 109.484544,
+          "union_ms": 99.688905,
+          "median_us": 81.361
+        },
+        {
+          "family": "r4d_gemm_bf16_nt_m64_kernel",
+          "dispatches": 236,
+          "summed_ms": 17.286995,
+          "union_ms": 17.286995,
+          "median_us": 82.161
+        },
+        {
+          "family": "lm_wmma_kernel",
+          "dispatches": 4,
+          "summed_ms": 8.426338,
+          "union_ms": 8.426338,
+          "median_us": 2106.3644999999997
+        },
+        {
+          "family": "r4d_gdn_recurrent_update_kernel",
+          "dispatches": 192,
+          "summed_ms": 6.562758,
+          "union_ms": 6.562758,
+          "median_us": 34.1805
+        },
+        {
+          "family": "r4d_attn_decode_kernel",
+          "dispatches": 84,
+          "summed_ms": 2.567146,
+          "union_ms": 2.567146,
+          "median_us": 36.4605
+        },
+        {
+          "family": "r4d_gemm_w2a8_nt_kernel",
+          "dispatches": 4,
+          "summed_ms": 2.3563080000000003,
+          "union_ms": 2.356308,
+          "median_us": 589.0269999999999
+        },
+        {
+          "family": "rmsnorm_quant_fp8_kernel",
+          "dispatches": 512,
+          "summed_ms": 1.308856,
+          "union_ms": 1.308856,
+          "median_us": 2.56
+        },
+        {
+          "family": "gated_quant_fp8_kernel",
+          "dispatches": 256,
+          "summed_ms": 1.066808,
+          "union_ms": 1.066808,
+          "median_us": 4.12
+        },
+        {
+          "family": "rmsnorm_kernel",
+          "dispatches": 112,
+          "summed_ms": 0.534841,
+          "union_ms": 0.526401,
+          "median_us": 3.0
+        },
+        {
+          "family": "quant_act_fp8_kernel",
+          "dispatches": 88,
+          "summed_ms": 0.336729,
+          "union_ms": 0.336729,
+          "median_us": 2.48
+        },
+        {
+          "family": "r4d_attn_splitkv_combine_kernel",
+          "dispatches": 64,
+          "summed_ms": 0.28948,
+          "union_ms": 0.28948,
+          "median_us": 4.52
+        },
+        {
+          "family": "binary_kernel",
+          "dispatches": 64,
+          "summed_ms": 0.285121,
+          "union_ms": 0.285121,
+          "median_us": 4.4
+        },
+        {
+          "family": "r4d_logit_rerank_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.260123,
+          "union_ms": 0.260123,
+          "median_us": 64.84100000000001
+        },
+        {
+          "family": "r4d_qk_norm_rope_gate_kernel",
+          "dispatches": 64,
+          "summed_ms": 0.172843,
+          "union_ms": 0.172843,
+          "median_us": 2.72
+        },
+        {
+          "family": "silu_mul_kernel",
+          "dispatches": 20,
+          "summed_ms": 0.151404,
+          "union_ms": 0.151404,
+          "median_us": 7.56
+        },
+        {
+          "family": "rope_kernel",
+          "dispatches": 60,
+          "summed_ms": 0.12932,
+          "union_ms": 0.12312,
+          "median_us": 2.02
+        },
+        {
+          "family": "r4d_rowtopk_stage2_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.118522,
+          "union_ms": 0.118522,
+          "median_us": 29.5405
+        },
+        {
+          "family": "r4d_dflash_conv_kernel",
+          "dispatches": 80,
+          "summed_ms": 0.117241,
+          "union_ms": 0.117241,
+          "median_us": 1.4400000000000002
+        },
+        {
+          "family": "embed_lookup_kernel",
+          "dispatches": 8,
+          "summed_ms": 0.114761,
+          "union_ms": 0.114761,
+          "median_us": 14.339999999999998
+        },
+        {
+          "family": "gate_quant_fp8_kernel",
+          "dispatches": 64,
+          "summed_ms": 0.097002,
+          "union_ms": 0.097002,
+          "median_us": 1.48
+        },
+        {
+          "family": "r4d_rowtopk_stage1_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.095681,
+          "union_ms": 0.095681,
+          "median_us": 23.88
+        },
+        {
+          "family": "r4d_dflash_select_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.083201,
+          "union_ms": 0.083201,
+          "median_us": 21.0405
+        },
+        {
+          "family": "argmax_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.081722,
+          "union_ms": 0.081722,
+          "median_us": 20.44
+        },
+        {
+          "family": "r4d_qk_rope_table_kernel",
+          "dispatches": 12,
+          "summed_ms": 0.080761,
+          "union_ms": 0.080761,
+          "median_us": 2.3800000000000003
+        },
+        {
+          "family": "r4d_attn_splitkv_combine_vec_kernel",
+          "dispatches": 20,
+          "summed_ms": 0.066922,
+          "union_ms": 0.066922,
+          "median_us": 3.3600000000000003
+        },
+        {
+          "family": "aql_copy_ranges",
+          "dispatches": 12,
+          "summed_ms": 0.06528,
+          "union_ms": 0.06528,
+          "median_us": 5.32
+        },
+        {
+          "family": "kv_store_fp8_kernel",
+          "dispatches": 40,
+          "summed_ms": 0.04816,
+          "union_ms": 0.04816,
+          "median_us": 1.16
+        },
+        {
+          "family": "aql_copy2d16",
+          "dispatches": 20,
+          "summed_ms": 0.046042,
+          "union_ms": 0.046042,
+          "median_us": 2.2399999999999998
+        },
+        {
+          "family": "gather_rows_kernel",
+          "dispatches": 8,
+          "summed_ms": 0.02412,
+          "union_ms": 0.02412,
+          "median_us": 3.02
+        },
+        {
+          "family": "rad_step_advance",
+          "dispatches": 8,
+          "summed_ms": 0.02184,
+          "union_ms": 0.02184,
+          "median_us": 2.44
+        },
+        {
+          "family": "r4d_quant_act_i8_asum_kernel",
+          "dispatches": 4,
+          "summed_ms": 0.02108,
+          "union_ms": 0.02108,
+          "median_us": 5.26
+        },
+        {
+          "family": "aql_copy_link",
+          "dispatches": 12,
+          "summed_ms": 0.02084,
+          "union_ms": 0.02084,
+          "median_us": 1.64
+        },
+        {
+          "family": "aql_copy1",
+          "dispatches": 4,
+          "summed_ms": 0.00432,
+          "union_ms": 0.00432,
+          "median_us": 1.08
+        }
+      ],
+      "phases": {
+        "metadata": {
+          "dispatches": 4,
+          "summed_ms": 0.02168,
+          "union_ms": 0.02168,
+          "median_us": 5.32
+        },
+        "advance": {
+          "dispatches": 4,
+          "summed_ms": 0.00808,
+          "union_ms": 0.00808,
+          "median_us": 2.02
+        },
+        "target": {
+          "dispatches": 2624,
+          "summed_ms": 137.883778,
+          "union_ms": 114.241668,
+          "median_us": 33.721000000000004
+        },
+        "sampler": {
+          "dispatches": 8,
+          "summed_ms": 0.09016199999999999,
+          "union_ms": 0.090162,
+          "median_us": 11.280499999999998
+        },
+        "collect": {
+          "dispatches": 12,
+          "summed_ms": 0.02616,
+          "union_ms": 0.02616,
+          "median_us": 1.64
+        },
+        "context": {
+          "dispatches": 124,
+          "summed_ms": 1.148369,
+          "union_ms": 0.955488,
+          "median_us": 2.3800000000000003
+        },
+        "query": {
+          "dispatches": 612,
+          "summed_ms": 13.14888,
+          "union_ms": 11.761251,
+          "median_us": 4.36
+        }
+      },
+      "mxfp4_variants": [
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 1, true, true>",
+          "dispatches": 532,
+          "summed_ms": 66.316161,
+          "union_ms": 66.316161,
+          "median_us": 153.8215
+        },
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 8, true, true>",
+          "dispatches": 276,
+          "summed_ms": 22.597859,
+          "union_ms": 22.597859,
+          "median_us": 81.841
+        },
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 8, false, true>",
+          "dispatches": 208,
+          "summed_ms": 10.593242,
+          "union_ms": 5.582663,
+          "median_us": 68.3005
+        },
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 2, true, true>",
+          "dispatches": 296,
+          "summed_ms": 9.502438,
+          "union_ms": 9.502438,
+          "median_us": 32.681000000000004
+        },
+        {
+          "kernel": "void r4d_gemm_mxfp4a8_decode1_kernel<128, 16, true, true>",
+          "dispatches": 4,
+          "summed_ms": 0.474844,
+          "union_ms": 0.474844,
+          "median_us": 118.76100000000001
+        }
+      ]
+    }
+  },
+  "limitations": [
+    "Only four selected decode steps per case; no prefill or general workload attribution.",
+    "Completion signals and timestamp harvesting perturb submission/execution. No added barriers or per-kernel waits were reported, but this is not an uninstrumented throughput measurement.",
+    "Unobserved intervals can include barriers, queue scheduling, copies or work outside capture; they do not establish physical GPU idle or CPU launch starvation.",
+    "Kernel names identify family and template variants, not individual model weights. No memory transaction counters or achieved bandwidth can be inferred from duration alone.",
+    "Independent family interval unions overlap; do not sum them or interpret summed kernel duration as wall time."
+  ]
+}

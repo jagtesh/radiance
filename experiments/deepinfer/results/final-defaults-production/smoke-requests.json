@@ -1,0 +1,445 @@
+[
+  {
+    "case": "production-cold",
+    "index": 0,
+    "ok": true,
+    "elapsed_s": 3.1099051381461322,
+    "client_started_monotonic_ns": 2130975557831502,
+    "client_first_token_monotonic_ns": 2130978162448010,
+    "client_finished_monotonic_ns": 2130978667743830,
+    "ttft_ms": 2604.616508819163,
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 8177,
+      "prompt_ms": 2602.320636,
+      "prompt_per_token_ms": 0.3182488242631772,
+      "prompt_per_second": 3142.195426221106,
+      "predicted_n": 64,
+      "predicted_ms": 504.925186,
+      "predicted_per_token_ms": 8.014685492063492,
+      "predicted_per_second": 124.77095963281974,
+      "draft_n": 105,
+      "draft_n_accepted": 50
+    },
+    "tokens": [
+      12237,
+      198,
+      73892,
+      19484,
+      12760,
+      4536,
+      13,
+      271,
+      47380,
+      10727,
+      33303,
+      314,
+      19484,
+      2977,
+      321,
+      975,
+      12760,
+      198,
+      1891,
+      16350,
+      795,
+      440,
+      264,
+      8097,
+      3136,
+      1331,
+      13,
+      198,
+      12237,
+      271,
+      1445,
+      1259,
+      20409,
+      548,
+      1120,
+      31144,
+      271,
+      464,
+      6673,
+      198,
+      1445,
+      14856,
+      1120,
+      40565,
+      198,
+      1445,
+      18904,
+      1120,
+      22306,
+      11,
+      1697,
+      11,
+      11906,
+      11,
+      27929,
+      1358,
+      1005,
+      43451,
+      37319,
+      25,
+      198,
+      262,
+      4071,
+      198
+    ],
+    "events": [
+      {
+        "at_ms": 2604.616508819163,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2640.4159497469664,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2673.8788611255586,
+        "token_count": 4
+      },
+      {
+        "at_ms": 2707.3099999688566,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2740.7515118829906,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2774.1784690879285,
+        "token_count": 4
+      },
+      {
+        "at_ms": 2807.487969752401,
+        "token_count": 2
+      },
+      {
+        "at_ms": 2841.3977357558906,
+        "token_count": 5
+      },
+      {
+        "at_ms": 2875.230115838349,
+        "token_count": 1
+      },
+      {
+        "at_ms": 2908.7223457172513,
+        "token_count": 8
+      },
+      {
+        "at_ms": 2942.1332660131156,
+        "token_count": 6
+      },
+      {
+        "at_ms": 2975.389152765274,
+        "token_count": 5
+      },
+      {
+        "at_ms": 3008.914397098124,
+        "token_count": 7
+      },
+      {
+        "at_ms": 3042.362208943814,
+        "token_count": 5
+      },
+      {
+        "at_ms": 3075.9547911584377,
+        "token_count": 5
+      },
+      {
+        "at_ms": 3109.3864189460874,
+        "token_count": 5
+      }
+    ],
+    "output_sha256": "b962795d44cdae811d502bba31502433cc0293070dba2a21e5233ea0c3f8b203",
+    "output_text": "\"\"\"\nStreaming rolling statistics module.\n\nProvides efficient computation of rolling mean and other statistics\nfor streaming data with a fixed window size.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport math\nfrom collections import deque\nfrom typing import Iterator, List, Optional, Sequence\n\n\nclass RollingStatistics:\n    \"\"\"\n",
+    "prompt_sha256": "75f19e990c8745135b00243fadc9e24738229f94d87eeda00fc20fe34f11a9b4",
+    "temperature": 0.6,
+    "requested_output_tokens": 64,
+    "stop_type": "limit",
+    "completion_probabilities": []
+  },
+  {
+    "case": "production-warm",
+    "index": 1,
+    "ok": true,
+    "elapsed_s": 0.5622078692540526,
+    "client_started_monotonic_ns": 2130978667915531,
+    "client_first_token_monotonic_ns": 2130978727807467,
+    "client_finished_monotonic_ns": 2130979230126897,
+    "ttft_ms": 59.89193683490157,
+    "timings": {
+      "cache_n": 8128,
+      "prompt_n": 49,
+      "prompt_ms": 56.385186,
+      "prompt_per_token_ms": 1.150718081632653,
+      "prompt_per_second": 869.0225833430788,
+      "predicted_n": 64,
+      "predicted_ms": 501.67033,
+      "predicted_per_token_ms": 7.963021111111111,
+      "predicted_per_second": 125.58047831929785,
+      "draft_n": 105,
+      "draft_n_accepted": 50
+    },
+    "tokens": [
+      12237,
+      198,
+      73892,
+      19484,
+      12760,
+      4536,
+      13,
+      271,
+      47380,
+      10727,
+      33303,
+      314,
+      19484,
+      2977,
+      321,
+      975,
+      12760,
+      198,
+      1891,
+      16350,
+      795,
+      440,
+      264,
+      8097,
+      3136,
+      1331,
+      13,
+      198,
+      12237,
+      271,
+      1445,
+      1259,
+      20409,
+      548,
+      1120,
+      31144,
+      271,
+      464,
+      6673,
+      198,
+      1445,
+      14856,
+      1120,
+      40565,
+      198,
+      1445,
+      18904,
+      1120,
+      22306,
+      11,
+      1697,
+      11,
+      11906,
+      11,
+      27929,
+      1358,
+      1005,
+      43451,
+      37319,
+      25,
+      198,
+      262,
+      4071,
+      198
+    ],
+    "events": [
+      {
+        "at_ms": 59.89193683490157,
+        "token_count": 1
+      },
+      {
+        "at_ms": 93.51363312453032,
+        "token_count": 2
+      },
+      {
+        "at_ms": 126.93356117233634,
+        "token_count": 4
+      },
+      {
+        "at_ms": 160.37666983902454,
+        "token_count": 2
+      },
+      {
+        "at_ms": 193.7870210967958,
+        "token_count": 2
+      },
+      {
+        "at_ms": 227.11509792134166,
+        "token_count": 4
+      },
+      {
+        "at_ms": 260.5769168585539,
+        "token_count": 2
+      },
+      {
+        "at_ms": 293.9838208258152,
+        "token_count": 5
+      },
+      {
+        "at_ms": 327.60149985551834,
+        "token_count": 1
+      },
+      {
+        "at_ms": 360.9772389754653,
+        "token_count": 8
+      },
+      {
+        "at_ms": 394.5607799105346,
+        "token_count": 6
+      },
+      {
+        "at_ms": 428.0531979165971,
+        "token_count": 5
+      },
+      {
+        "at_ms": 461.592944804579,
+        "token_count": 7
+      },
+      {
+        "at_ms": 495.1574020087719,
+        "token_count": 5
+      },
+      {
+        "at_ms": 528.2786479219794,
+        "token_count": 5
+      },
+      {
+        "at_ms": 561.502262018621,
+        "token_count": 5
+      }
+    ],
+    "output_sha256": "b962795d44cdae811d502bba31502433cc0293070dba2a21e5233ea0c3f8b203",
+    "output_text": "\"\"\"\nStreaming rolling statistics module.\n\nProvides efficient computation of rolling mean and other statistics\nfor streaming data with a fixed window size.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport math\nfrom collections import deque\nfrom typing import Iterator, List, Optional, Sequence\n\n\nclass RollingStatistics:\n    \"\"\"\n",
+    "prompt_sha256": "75f19e990c8745135b00243fadc9e24738229f94d87eeda00fc20fe34f11a9b4",
+    "temperature": 0.6,
+    "requested_output_tokens": 64,
+    "stop_type": "limit",
+    "completion_probabilities": []
+  },
+  {
+    "case": "production-grammar",
+    "index": 2,
+    "ok": true,
+    "elapsed_s": 0.4115297179669142,
+    "client_started_monotonic_ns": 2130979230284469,
+    "client_first_token_monotonic_ns": 2130979278603168,
+    "client_finished_monotonic_ns": 2130979641815912,
+    "ttft_ms": 48.31869900226593,
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 12,
+      "prompt_ms": 33.380458,
+      "prompt_per_token_ms": 2.781704833333333,
+      "prompt_per_second": 359.49177210210837,
+      "predicted_n": 37,
+      "predicted_ms": 362.95601,
+      "predicted_per_token_ms": 10.082111388888888,
+      "predicted_per_second": 99.18557348037852,
+      "draft_n": 77,
+      "draft_n_accepted": 25
+    },
+    "tokens": [
+      4754,
+      8944,
+      763,
+      328,
+      48213,
+      45850,
+      369,
+      264,
+      14334,
+      421,
+      10220,
+      13418,
+      1429,
+      795,
+      303,
+      279,
+      21966,
+      579,
+      4779,
+      310,
+      7698,
+      279,
+      854,
+      4221,
+      310,
+      2528,
+      424,
+      11,
+      17845,
+      4906,
+      321,
+      17191,
+      37972,
+      1149,
+      92,
+      271,
+      248046
+    ],
+    "events": [
+      {
+        "at_ms": 48.31869900226593,
+        "token_count": 1
+      },
+      {
+        "at_ms": 82.28021766990423,
+        "token_count": 1
+      },
+      {
+        "at_ms": 116.26225290820003,
+        "token_count": 4
+      },
+      {
+        "at_ms": 149.16204288601875,
+        "token_count": 3
+      },
+      {
+        "at_ms": 181.6646666266024,
+        "token_count": 4
+      },
+      {
+        "at_ms": 214.04837258160114,
+        "token_count": 3
+      },
+      {
+        "at_ms": 246.74629466608167,
+        "token_count": 4
+      },
+      {
+        "at_ms": 279.422489926219,
+        "token_count": 3
+      },
+      {
+        "at_ms": 312.3103706166148,
+        "token_count": 4
+      },
+      {
+        "at_ms": 345.0944176875055,
+        "token_count": 6
+      },
+      {
+        "at_ms": 378.72442277148366,
+        "token_count": 3
+      },
+      {
+        "at_ms": 411.4175559952855,
+        "token_count": 1
+      }
+    ],
+    "output_sha256": "862842d279a12154e353c05ebcad56069a32e2c259f9413ff47906aa2952a950",
+    "output_text": "{\"answer\": \"GPU caching is a technique that stores frequently used data in the GPU's memory to reduce the time needed to access it, improving performance and reducing latency.\"}\n\n",
+    "prompt_sha256": "3e0ec1f6b1dad45e90642b5e83fc32921d0b9136e62e483d79468a8cc9c4b46c",
+    "temperature": 0.6,
+    "requested_output_tokens": 64,
+    "stop_type": "eos",
+    "completion_probabilities": []
+  }
+]

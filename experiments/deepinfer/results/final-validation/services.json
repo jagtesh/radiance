@@ -1,0 +1,18 @@
+{
+  "services": {
+    "comfyui.service": "active",
+    "radiance-swift.service": "active"
+  },
+  "radiance_health": {
+    "status": "ok",
+    "model": "swift-abliterated",
+    "in_flight": 0,
+    "queue_cap": 8
+  },
+  "comfy_queue": {
+    "queue_running": [],
+    "queue_pending": []
+  },
+  "production_binary_sha256": "1ae989397cef568349f7fa86085ace54f17e11d3421b8d51a88dcc8deed7dd05",
+  "production_kernel_sha256": "a06d0078f7b13b69bd2de1189217902ae25fa170e2b58a2749c172720813a4e8"
+}

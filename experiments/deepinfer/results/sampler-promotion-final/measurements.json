@@ -1,0 +1,1467 @@
+{
+  "cases": {
+    "sampler-grammar-baseline-r0": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-grammar-baseline-r0",
+        "requests": 2,
+        "output_tokens": 128,
+        "kinds": [
+          "json"
+        ],
+        "comparison_group": "sampler-grammar",
+        "variant": "baseline",
+        "repeat": 0,
+        "request_options": {
+          "top_k": 40,
+          "top_p": 0.9,
+          "min_p": 0.02,
+          "json_schema": {
+            "type": "object",
+            "properties": {
+              "sensor": {
+                "type": "string"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "humidity": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "sensor",
+              "temperature",
+              "humidity"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+        "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+      },
+      "summary": {
+        "id": "sampler-grammar-baseline-r0",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 6.526178651023656,
+        "output_tokens": 256,
+        "aggregate_output_tps": 39.22663072667271,
+        "concurrency": 1,
+        "ttft_median_ms": 156.5023318398744,
+        "ttft_p95_ms": 174.22717483714223,
+        "request_median_s": 3.262432665331289,
+        "request_p95_s": 3.3475929899141192,
+        "decode_tps_median": 40.937968112358725,
+        "prompt_tokens": 514,
+        "cached_tokens": 0,
+        "draft_tokens": 1281,
+        "accepted_draft_tokens": 71,
+        "sampled_peak_card_vram_bytes": 22156140544,
+        "stats_delta": {
+          "steps": 185,
+          "steps_prefill": 2,
+          "steps_decode": 183,
+          "step_ns": 6521279726,
+          "step_ns_decode": 6199729474,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-grammar-baseline-r0/summary.json",
+      "grammar_checked": 2,
+      "grammar_valid": 2,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 191,
+        "sampled_rows": 1507,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 191,
+          "mask": 191,
+          "temp_mask": 0,
+          "argmax": 0,
+          "topk": 191,
+          "topp": 191,
+          "minp": 191,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 0,
+          "pick": 191,
+          "logprobs": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 24.453978133858264,
+      "model_logprob_values_retained": false
+    },
+    "sampler-grammar-baseline-r1": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-grammar-baseline-r1",
+        "requests": 2,
+        "output_tokens": 128,
+        "kinds": [
+          "json"
+        ],
+        "comparison_group": "sampler-grammar",
+        "variant": "baseline",
+        "repeat": 1,
+        "request_options": {
+          "top_k": 40,
+          "top_p": 0.9,
+          "min_p": 0.02,
+          "json_schema": {
+            "type": "object",
+            "properties": {
+              "sensor": {
+                "type": "string"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "humidity": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "sensor",
+              "temperature",
+              "humidity"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+        "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+      },
+      "summary": {
+        "id": "sampler-grammar-baseline-r1",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 6.510708420071751,
+        "output_tokens": 256,
+        "aggregate_output_tps": 39.319837947400934,
+        "concurrency": 1,
+        "ttft_median_ms": 156.5227243117988,
+        "ttft_p95_ms": 174.45752769708633,
+        "request_median_s": 3.2548697721213102,
+        "request_p95_s": 3.346422768663615,
+        "decode_tps_median": 41.04337914749577,
+        "prompt_tokens": 514,
+        "cached_tokens": 0,
+        "draft_tokens": 1281,
+        "accepted_draft_tokens": 71,
+        "sampled_peak_card_vram_bytes": 22156132352,
+        "stats_delta": {
+          "steps": 185,
+          "steps_prefill": 2,
+          "steps_decode": 183,
+          "step_ns": 6506077305,
+          "step_ns_decode": 6184852834,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-grammar-baseline-r1/summary.json",
+      "grammar_checked": 2,
+      "grammar_valid": 2,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 191,
+        "sampled_rows": 1507,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 191,
+          "mask": 191,
+          "temp_mask": 0,
+          "argmax": 0,
+          "topk": 191,
+          "topp": 191,
+          "minp": 191,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 0,
+          "pick": 191,
+          "logprobs": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 24.394889901574803,
+      "model_logprob_values_retained": false
+    },
+    "sampler-grammar-fused-r0": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-grammar-fused-r0",
+        "requests": 2,
+        "output_tokens": 128,
+        "kinds": [
+          "json"
+        ],
+        "comparison_group": "sampler-grammar",
+        "variant": "fused",
+        "repeat": 0,
+        "request_options": {
+          "top_k": 40,
+          "top_p": 0.9,
+          "min_p": 0.02,
+          "json_schema": {
+            "type": "object",
+            "properties": {
+              "sensor": {
+                "type": "string"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "humidity": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "sensor",
+              "temperature",
+              "humidity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "summary": {
+        "id": "sampler-grammar-fused-r0",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 6.521731806918979,
+        "output_tokens": 256,
+        "aggregate_output_tps": 39.25337741248524,
+        "concurrency": 1,
+        "ttft_median_ms": 156.8100075237453,
+        "ttft_p95_ms": 174.54836703836918,
+        "request_median_s": 3.2602102651726454,
+        "request_p95_s": 3.3400845397263765,
+        "decode_tps_median": 40.969546404012334,
+        "prompt_tokens": 514,
+        "cached_tokens": 0,
+        "draft_tokens": 1281,
+        "accepted_draft_tokens": 71,
+        "sampled_peak_card_vram_bytes": 22156165120,
+        "stats_delta": {
+          "steps": 185,
+          "steps_prefill": 2,
+          "steps_decode": 183,
+          "step_ns": 6515684097,
+          "step_ns_decode": 6194148057,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-grammar-fused-r0/summary.json",
+      "grammar_checked": 2,
+      "grammar_valid": 2,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 191,
+        "sampled_rows": 1507,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 0,
+          "mask": 0,
+          "temp_mask": 191,
+          "argmax": 0,
+          "topk": 191,
+          "topp": 191,
+          "minp": 191,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 0,
+          "pick": 191,
+          "logprobs": 0,
+          "topk_prepared": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 24.432557948818896,
+      "model_logprob_values_retained": false
+    },
+    "sampler-grammar-fused-r1": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-grammar-fused-r1",
+        "requests": 2,
+        "output_tokens": 128,
+        "kinds": [
+          "json"
+        ],
+        "comparison_group": "sampler-grammar",
+        "variant": "fused",
+        "repeat": 1,
+        "request_options": {
+          "top_k": 40,
+          "top_p": 0.9,
+          "min_p": 0.02,
+          "json_schema": {
+            "type": "object",
+            "properties": {
+              "sensor": {
+                "type": "string"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "humidity": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "sensor",
+              "temperature",
+              "humidity"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "summary": {
+        "id": "sampler-grammar-fused-r1",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 6.5036932597868145,
+        "output_tokens": 256,
+        "aggregate_output_tps": 39.362249997686924,
+        "concurrency": 1,
+        "ttft_median_ms": 156.8825007416308,
+        "ttft_p95_ms": 174.60976680740714,
+        "request_median_s": 3.251255886396393,
+        "request_p95_s": 3.33670069091022,
+        "decode_tps_median": 41.090707324479695,
+        "prompt_tokens": 514,
+        "cached_tokens": 0,
+        "draft_tokens": 1281,
+        "accepted_draft_tokens": 71,
+        "sampled_peak_card_vram_bytes": 22156152832,
+        "stats_delta": {
+          "steps": 185,
+          "steps_prefill": 2,
+          "steps_decode": 183,
+          "step_ns": 6498598082,
+          "step_ns_decode": 6176708005,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-grammar-fused-r1/summary.json",
+      "grammar_checked": 2,
+      "grammar_valid": 2,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 191,
+        "sampled_rows": 1507,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 0,
+          "mask": 0,
+          "temp_mask": 191,
+          "argmax": 0,
+          "topk": 191,
+          "topp": 191,
+          "minp": 191,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 0,
+          "pick": 191,
+          "logprobs": 0,
+          "topk_prepared": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 24.363482704724408,
+      "model_logprob_values_retained": false
+    },
+    "sampler-plain-baseline-r0": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-plain-baseline-r0",
+        "requests": 4,
+        "output_tokens": 256,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "comparison_group": "sampler-plain",
+        "variant": "baseline",
+        "repeat": 0,
+        "request_options": {
+          "top_k": 40,
+          "top_p": 0.9,
+          "min_p": 0.02
+        },
+        "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+        "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+      },
+      "summary": {
+        "id": "sampler-plain-baseline-r0",
+        "ok": true,
+        "requests": 4,
+        "successful_requests": 4,
+        "wall_s": 7.2540969690307975,
+        "output_tokens": 1024,
+        "aggregate_output_tps": 141.16160900132195,
+        "concurrency": 1,
+        "ttft_median_ms": 138.57784355059266,
+        "ttft_p95_ms": 146.53905341401696,
+        "request_median_s": 1.7579398956149817,
+        "request_p95_s": 2.535325442906469,
+        "decode_tps_median": 166.88364151182134,
+        "prompt_tokens": 1074,
+        "cached_tokens": 0,
+        "draft_tokens": 1407,
+        "accepted_draft_tokens": 830,
+        "sampled_peak_card_vram_bytes": 22156128256,
+        "stats_delta": {
+          "steps": 205,
+          "steps_prefill": 4,
+          "steps_decode": 201,
+          "step_ns": 7244387857,
+          "step_ns_decode": 6667921345,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-plain-baseline-r0/summary.json",
+      "grammar_checked": 0,
+      "grammar_valid": 0,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 218,
+        "sampled_rows": 1702,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 218,
+          "mask": 0,
+          "temp_mask": 0,
+          "argmax": 0,
+          "topk": 218,
+          "topp": 218,
+          "minp": 218,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 0,
+          "pick": 218,
+          "logprobs": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 6.33718811372549,
+      "model_logprob_values_retained": false
+    },
+    "sampler-plain-baseline-r1": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-plain-baseline-r1",
+        "requests": 4,
+        "output_tokens": 256,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "comparison_group": "sampler-plain",
+        "variant": "baseline",
+        "repeat": 1,
+        "request_options": {
+          "top_k": 40,
+          "top_p": 0.9,
+          "min_p": 0.02
+        },
+        "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+        "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+      },
+      "summary": {
+        "id": "sampler-plain-baseline-r1",
+        "ok": true,
+        "requests": 4,
+        "successful_requests": 4,
+        "wall_s": 7.2633026340045035,
+        "output_tokens": 1024,
+        "aggregate_output_tps": 140.98269776147745,
+        "concurrency": 1,
+        "ttft_median_ms": 139.4647795241326,
+        "ttft_p95_ms": 147.54248270764947,
+        "request_median_s": 1.758221127325669,
+        "request_p95_s": 2.542028204072267,
+        "decode_tps_median": 167.09406610145004,
+        "prompt_tokens": 1074,
+        "cached_tokens": 0,
+        "draft_tokens": 1407,
+        "accepted_draft_tokens": 830,
+        "sampled_peak_card_vram_bytes": 22156144640,
+        "stats_delta": {
+          "steps": 205,
+          "steps_prefill": 4,
+          "steps_decode": 201,
+          "step_ns": 7255688644,
+          "step_ns_decode": 6675633943,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-plain-baseline-r1/summary.json",
+      "grammar_checked": 0,
+      "grammar_valid": 0,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 218,
+        "sampled_rows": 1702,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 218,
+          "mask": 0,
+          "temp_mask": 0,
+          "argmax": 0,
+          "topk": 218,
+          "topp": 218,
+          "minp": 218,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 0,
+          "pick": 218,
+          "logprobs": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 6.334274780392157,
+      "model_logprob_values_retained": false
+    },
+    "sampler-plain-fused-r0": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-plain-fused-r0",
+        "requests": 4,
+        "output_tokens": 256,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "comparison_group": "sampler-plain",
+        "variant": "fused",
+        "repeat": 0,
+        "request_options": {
+          "top_k": 40,
+          "top_p": 0.9,
+          "min_p": 0.02
+        }
+      },
+      "summary": {
+        "id": "sampler-plain-fused-r0",
+        "ok": true,
+        "requests": 4,
+        "successful_requests": 4,
+        "wall_s": 7.2416914170607924,
+        "output_tokens": 1024,
+        "aggregate_output_tps": 141.40342925791418,
+        "concurrency": 1,
+        "ttft_median_ms": 138.98532604798675,
+        "ttft_p95_ms": 145.21779119968414,
+        "request_median_s": 1.7546626434195787,
+        "request_p95_s": 2.527609691955149,
+        "decode_tps_median": 167.45981564358434,
+        "prompt_tokens": 1074,
+        "cached_tokens": 0,
+        "draft_tokens": 1407,
+        "accepted_draft_tokens": 830,
+        "sampled_peak_card_vram_bytes": 22156148736,
+        "stats_delta": {
+          "steps": 205,
+          "steps_prefill": 4,
+          "steps_decode": 201,
+          "step_ns": 7234916745,
+          "step_ns_decode": 6657924692,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-plain-fused-r0/summary.json",
+      "grammar_checked": 0,
+      "grammar_valid": 0,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 218,
+        "sampled_rows": 1702,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 218,
+          "mask": 0,
+          "temp_mask": 0,
+          "argmax": 0,
+          "topk": 218,
+          "topp": 218,
+          "minp": 218,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 0,
+          "pick": 218,
+          "logprobs": 0,
+          "topk_prepared": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 6.3259925647058814,
+      "model_logprob_values_retained": false
+    },
+    "sampler-plain-fused-r1": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-plain-fused-r1",
+        "requests": 4,
+        "output_tokens": 256,
+        "kinds": [
+          "code",
+          "prose"
+        ],
+        "comparison_group": "sampler-plain",
+        "variant": "fused",
+        "repeat": 1,
+        "request_options": {
+          "top_k": 40,
+          "top_p": 0.9,
+          "min_p": 0.02
+        }
+      },
+      "summary": {
+        "id": "sampler-plain-fused-r1",
+        "ok": true,
+        "requests": 4,
+        "successful_requests": 4,
+        "wall_s": 7.283422661945224,
+        "output_tokens": 1024,
+        "aggregate_output_tps": 140.5932413273562,
+        "concurrency": 1,
+        "ttft_median_ms": 139.42147069610655,
+        "ttft_p95_ms": 150.00083576887846,
+        "request_median_s": 1.7674482960719615,
+        "request_p95_s": 2.5404696972109377,
+        "decode_tps_median": 166.3486426949135,
+        "prompt_tokens": 1074,
+        "cached_tokens": 0,
+        "draft_tokens": 1407,
+        "accepted_draft_tokens": 830,
+        "sampled_peak_card_vram_bytes": 22156156928,
+        "stats_delta": {
+          "steps": 205,
+          "steps_prefill": 4,
+          "steps_decode": 201,
+          "step_ns": 7275842789,
+          "step_ns_decode": 6692789991,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-plain-fused-r1/summary.json",
+      "grammar_checked": 0,
+      "grammar_valid": 0,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 218,
+        "sampled_rows": 1702,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 218,
+          "mask": 0,
+          "temp_mask": 0,
+          "argmax": 0,
+          "topk": 218,
+          "topp": 218,
+          "minp": 218,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 0,
+          "pick": 218,
+          "logprobs": 0,
+          "topk_prepared": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 6.36592794117647,
+      "model_logprob_values_retained": false
+    },
+    "sampler-temp-last-baseline": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-temp-last-baseline",
+        "requests": 2,
+        "output_tokens": 128,
+        "kinds": [
+          "code"
+        ],
+        "request_options": {
+          "samplers": [
+            "penalties",
+            "dry",
+            "top_k",
+            "top_p",
+            "min_p",
+            "typ_p",
+            "xtc",
+            "temperature"
+          ],
+          "n_probs": 5
+        },
+        "comparison_group": "sampler-temp-last",
+        "variant": "baseline",
+        "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+        "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+      },
+      "summary": {
+        "id": "sampler-temp-last-baseline",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 3.0783882616087794,
+        "output_tokens": 256,
+        "aggregate_output_tps": 83.16040026290032,
+        "concurrency": 1,
+        "ttft_median_ms": 154.44251825101674,
+        "ttft_p95_ms": 167.39949584007263,
+        "request_median_s": 1.53777362476103,
+        "request_p95_s": 1.6557152466848493,
+        "decode_tps_median": 92.34625535095296,
+        "prompt_tokens": 558,
+        "cached_tokens": 0,
+        "draft_tokens": 574,
+        "accepted_draft_tokens": 173,
+        "sampled_peak_card_vram_bytes": 22156140544,
+        "stats_delta": {
+          "steps": 84,
+          "steps_prefill": 2,
+          "steps_decode": 82,
+          "step_ns": 3071733321,
+          "step_ns_decode": 2755787441,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-temp-last-baseline/summary.json",
+      "grammar_checked": 0,
+      "grammar_valid": 0,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 95,
+        "sampled_rows": 739,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 95,
+          "mask": 0,
+          "temp_mask": 0,
+          "argmax": 0,
+          "topk": 95,
+          "topp": 95,
+          "minp": 0,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 95,
+          "pick": 95,
+          "logprobs": 95,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 10.891583220472441,
+      "model_logprob_values_retained": true
+    },
+    "sampler-temp-last-fused": {
+      "case": {
+        "max_context": 114656,
+        "max_seqs": 1,
+        "concurrency": 1,
+        "headroom_mib": 11264,
+        "batch_tokens": 2048,
+        "prompt_tokens": 256,
+        "temperature": 0.6,
+        "env": {
+          "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+        },
+        "id": "sampler-temp-last-fused",
+        "requests": 2,
+        "output_tokens": 128,
+        "kinds": [
+          "code"
+        ],
+        "request_options": {
+          "samplers": [
+            "penalties",
+            "dry",
+            "top_k",
+            "top_p",
+            "min_p",
+            "typ_p",
+            "xtc",
+            "temperature"
+          ],
+          "n_probs": 5
+        },
+        "comparison_group": "sampler-temp-last",
+        "variant": "fused"
+      },
+      "summary": {
+        "id": "sampler-temp-last-fused",
+        "ok": true,
+        "requests": 2,
+        "successful_requests": 2,
+        "wall_s": 3.063876388594508,
+        "output_tokens": 256,
+        "aggregate_output_tps": 83.55428468099356,
+        "concurrency": 1,
+        "ttft_median_ms": 153.97658036090434,
+        "ttft_p95_ms": 166.27767775207758,
+        "request_median_s": 1.5304330638609827,
+        "request_p95_s": 1.6463707848452032,
+        "decode_tps_median": 92.79660927633853,
+        "prompt_tokens": 558,
+        "cached_tokens": 0,
+        "draft_tokens": 574,
+        "accepted_draft_tokens": 173,
+        "sampled_peak_card_vram_bytes": 22156156928,
+        "stats_delta": {
+          "steps": 84,
+          "steps_prefill": 2,
+          "steps_decode": 82,
+          "step_ns": 3057543890,
+          "step_ns_decode": 2741924344,
+          "checkpoints_written": 0.0,
+          "prefill_chunks_capped": 0,
+          "preemptions": 0
+        },
+        "measurement_notes": "p95 is empirical nearest rank; small request counts are exploratory. Stream events may contain multiple speculative tokens; events are burst timings, not individual token latency."
+      },
+      "source": "sampler-temp-last-fused/summary.json",
+      "grammar_checked": 0,
+      "grammar_valid": 0,
+      "last_sampler_audit": {
+        "rank": 0,
+        "sampled_steps": 95,
+        "sampled_rows": 739,
+        "successful_issues": {
+          "penalties": 0,
+          "dry": 0,
+          "temperature": 0,
+          "mask": 0,
+          "temp_mask": 0,
+          "argmax": 0,
+          "topk": 95,
+          "topp": 95,
+          "minp": 0,
+          "typical": 0,
+          "xtc": 0,
+          "late_temperature": 95,
+          "pick": 95,
+          "logprobs": 95,
+          "topk_prepared": 0,
+          "other": 0
+        }
+      },
+      "server_token_ms_median": 10.837494551181102,
+      "model_logprob_values_retained": true
+    }
+  },
+  "pairs": [
+    {
+      "baseline": "sampler-grammar-baseline-r0",
+      "variant": "sampler-grammar-fused-r0",
+      "comparison_group": "sampler-grammar",
+      "repeat": 0,
+      "change_percent": {
+        "aggregate_output_tps": 0.0681850195060063,
+        "ttft_median_ms": 0.1965949518156096,
+        "request_median_s": -0.06812095103939653,
+        "decode_tps_median": 0.0771369296271418
+      },
+      "matched_requests": 2,
+      "equal_token_arrays": 2,
+      "equal_text_hashes": 2,
+      "different_token_indices": [],
+      "probability_requests_compared": 0,
+      "equal_completion_probability_arrays": 0,
+      "returned_token_probability_entries_compared": 0,
+      "returned_top_alternative_entries_compared": 0
+    },
+    {
+      "baseline": "sampler-grammar-baseline-r1",
+      "variant": "sampler-grammar-fused-r1",
+      "comparison_group": "sampler-grammar",
+      "repeat": 1,
+      "change_percent": {
+        "aggregate_output_tps": 0.10786425504276664,
+        "ttft_median_ms": 0.22985571674263294,
+        "request_median_s": -0.11103011726830703,
+        "decode_tps_median": 0.11531257407886297
+      },
+      "matched_requests": 2,
+      "equal_token_arrays": 2,
+      "equal_text_hashes": 2,
+      "different_token_indices": [],
+      "probability_requests_compared": 0,
+      "equal_completion_probability_arrays": 0,
+      "returned_token_probability_entries_compared": 0,
+      "returned_top_alternative_entries_compared": 0
+    },
+    {
+      "baseline": "sampler-plain-baseline-r0",
+      "variant": "sampler-plain-fused-r0",
+      "comparison_group": "sampler-plain",
+      "repeat": 0,
+      "change_percent": {
+        "aggregate_output_tps": 0.17130738187460803,
+        "ttft_median_ms": 0.29404592173878363,
+        "request_median_s": -0.18642572499649734,
+        "decode_tps_median": 0.3452550091449069
+      },
+      "matched_requests": 4,
+      "equal_token_arrays": 4,
+      "equal_text_hashes": 4,
+      "different_token_indices": [],
+      "probability_requests_compared": 0,
+      "equal_completion_probability_arrays": 0,
+      "returned_token_probability_entries_compared": 0,
+      "returned_top_alternative_entries_compared": 0
+    },
+    {
+      "baseline": "sampler-plain-baseline-r1",
+      "variant": "sampler-plain-fused-r1",
+      "comparison_group": "sampler-plain",
+      "repeat": 1,
+      "change_percent": {
+        "aggregate_output_tps": -0.27624413513505086,
+        "ttft_median_ms": -0.031053595161323333,
+        "request_median_s": 0.5248013803774265,
+        "decode_tps_median": -0.44611004084607053
+      },
+      "matched_requests": 4,
+      "equal_token_arrays": 4,
+      "equal_text_hashes": 4,
+      "different_token_indices": [],
+      "probability_requests_compared": 0,
+      "equal_completion_probability_arrays": 0,
+      "returned_token_probability_entries_compared": 0,
+      "returned_top_alternative_entries_compared": 0
+    },
+    {
+      "baseline": "sampler-temp-last-baseline",
+      "variant": "sampler-temp-last-fused",
+      "comparison_group": "sampler-temp-last",
+      "repeat": 0,
+      "change_percent": {
+        "aggregate_output_tps": 0.4736442066753277,
+        "ttft_median_ms": -0.3016901662760474,
+        "request_median_s": -0.4773499026027417,
+        "decode_tps_median": 0.48767968302996234
+      },
+      "matched_requests": 2,
+      "equal_token_arrays": 2,
+      "equal_text_hashes": 2,
+      "different_token_indices": [],
+      "probability_requests_compared": 2,
+      "equal_completion_probability_arrays": 2,
+      "returned_token_probability_entries_compared": 256,
+      "returned_top_alternative_entries_compared": 1280
+    }
+  ],
+  "native_order_controlled": [
+    {
+      "M": 1,
+      "masked": false,
+      "temperature": 0.6,
+      "median_us": {
+        "split": 305.312195,
+        "topk_prepared": 318.884857,
+        "temp_mask_fused": 293.44751,
+        "reset_copy_only": 3.452508
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 4.445502741873786,
+        "temp_mask_fused": -3.8860828995055163
+      }
+    },
+    {
+      "M": 1,
+      "masked": false,
+      "temperature": 1.0,
+      "median_us": {
+        "split": 240.973175,
+        "topk_prepared": 241.305206,
+        "temp_mask_fused": 215.783615,
+        "reset_copy_only": 2.739631
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 0.13778753589481774,
+        "temp_mask_fused": -10.453263106982757
+      }
+    },
+    {
+      "M": 1,
+      "masked": true,
+      "temperature": 0.6,
+      "median_us": {
+        "split": 208.912888,
+        "topk_prepared": 284.319305,
+        "temp_mask_fused": 197.166718,
+        "reset_copy_only": 2.402003
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 36.09466975536711,
+        "temp_mask_fused": -5.62252052156782
+      }
+    },
+    {
+      "M": 1,
+      "masked": true,
+      "temperature": 1.0,
+      "median_us": {
+        "split": 225.4104,
+        "topk_prepared": 298.421356,
+        "temp_mask_fused": 208.562744,
+        "reset_copy_only": 2.372317
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 32.390233990978224,
+        "temp_mask_fused": -7.474214144511526
+      }
+    },
+    {
+      "M": 2,
+      "masked": false,
+      "temperature": 0.6,
+      "median_us": {
+        "split": 185.177551,
+        "topk_prepared": 189.170578,
+        "temp_mask_fused": 184.015472,
+        "reset_copy_only": 2.659381
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 2.1563234735726855,
+        "temp_mask_fused": -0.6275485304371498
+      }
+    },
+    {
+      "M": 2,
+      "masked": false,
+      "temperature": 1.0,
+      "median_us": {
+        "split": 194.895218,
+        "topk_prepared": 213.249069,
+        "temp_mask_fused": 194.985748,
+        "reset_copy_only": 2.637942
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 9.417291603327072,
+        "temp_mask_fused": 0.046450600958314325
+      }
+    },
+    {
+      "M": 2,
+      "masked": true,
+      "temperature": 0.6,
+      "median_us": {
+        "split": 209.635941,
+        "topk_prepared": 275.125061,
+        "temp_mask_fused": 190.488739,
+        "reset_copy_only": 2.641756
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 31.239452399052126,
+        "temp_mask_fused": -9.133549289623
+      }
+    },
+    {
+      "M": 2,
+      "masked": true,
+      "temperature": 1.0,
+      "median_us": {
+        "split": 206.459427,
+        "topk_prepared": 290.524719,
+        "temp_mask_fused": 207.905151,
+        "reset_copy_only": 2.633192
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 40.71758467100657,
+        "temp_mask_fused": 0.7002460585149084
+      }
+    },
+    {
+      "M": 4,
+      "masked": false,
+      "temperature": 0.6,
+      "median_us": {
+        "split": 181.894669,
+        "topk_prepared": 186.825867,
+        "temp_mask_fused": 184.121521,
+        "reset_copy_only": 4.640759
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 2.711018430122314,
+        "temp_mask_fused": 1.2242535816154199
+      }
+    },
+    {
+      "M": 4,
+      "masked": false,
+      "temperature": 1.0,
+      "median_us": {
+        "split": 194.703812,
+        "topk_prepared": 212.192429,
+        "temp_mask_fused": 194.511398,
+        "reset_copy_only": 4.728697
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 8.982164663524927,
+        "temp_mask_fused": -0.09882395112016384
+      }
+    },
+    {
+      "M": 4,
+      "masked": true,
+      "temperature": 0.6,
+      "median_us": {
+        "split": 211.358597,
+        "topk_prepared": 278.251556,
+        "temp_mask_fused": 195.736954,
+        "reset_copy_only": 4.71557
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 31.649036258506193,
+        "temp_mask_fused": -7.391061079005934
+      }
+    },
+    {
+      "M": 4,
+      "masked": true,
+      "temperature": 1.0,
+      "median_us": {
+        "split": 212.4478,
+        "topk_prepared": 295.326965,
+        "temp_mask_fused": 211.064987,
+        "reset_copy_only": 4.629384
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 39.01154307081549,
+        "temp_mask_fused": -0.6508954199572758
+      }
+    },
+    {
+      "M": 8,
+      "masked": false,
+      "temperature": 0.6,
+      "median_us": {
+        "split": 183.819595,
+        "topk_prepared": 193.905502,
+        "temp_mask_fused": 185.031158,
+        "reset_copy_only": 11.111085
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 5.486850844166002,
+        "temp_mask_fused": 0.6591043789428541
+      }
+    },
+    {
+      "M": 8,
+      "masked": false,
+      "temperature": 1.0,
+      "median_us": {
+        "split": 201.924713,
+        "topk_prepared": 219.222992,
+        "temp_mask_fused": 201.807861,
+        "reset_copy_only": 11.072573
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 8.56669733139599,
+        "temp_mask_fused": -0.05786909302181176
+      }
+    },
+    {
+      "M": 8,
+      "masked": true,
+      "temperature": 0.6,
+      "median_us": {
+        "split": 201.456757,
+        "topk_prepared": 298.865479,
+        "temp_mask_fused": 197.578552,
+        "reset_copy_only": 11.135713
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 48.35217415914224,
+        "temp_mask_fused": -1.9250806266081222
+      }
+    },
+    {
+      "M": 8,
+      "masked": true,
+      "temperature": 1.0,
+      "median_us": {
+        "split": 209.648849,
+        "topk_prepared": 312.531586,
+        "temp_mask_fused": 212.386139,
+        "reset_copy_only": 10.937711
+      },
+      "repeat_records": {
+        "split": 3,
+        "topk_prepared": 3,
+        "temp_mask_fused": 3,
+        "reset_copy_only": 3
+      },
+      "latency_change_percent": {
+        "split": 0.0,
+        "topk_prepared": 49.07383822555591,
+        "temp_mask_fused": 1.3056546759290688
+      }
+    }
+  ],
+  "native_correctness": [
+    {
+      "source": "/opt/radiance/experiments/deepinfer/results/sampler-native-selection/native-sampler-0.json",
+      "kind": "native_sampler_correctness",
+      "cases": 48,
+      "candidate_pair_value_token_mismatches": 0,
+      "coverage": "odd-vocab,strides,offsets,top1,topk0,ties,near-ties,NaN,Inf,signed-zero,temps0-.6-1-2,temp-last,valid-invalid-mask-rows"
+    },
+    {
+      "source": "/opt/radiance/experiments/deepinfer/results/sampler-native-selection/native-sampler-1.json",
+      "kind": "native_sampler_correctness",
+      "cases": 48,
+      "candidate_pair_value_token_mismatches": 0,
+      "coverage": "odd-vocab,strides,offsets,top1,topk0,ties,near-ties,NaN,Inf,signed-zero,temps0-.6-1-2,temp-last,valid-invalid-mask-rows"
+    },
+    {
+      "source": "/opt/radiance/experiments/deepinfer/results/sampler-native-selection/native-sampler-2.json",
+      "kind": "native_sampler_correctness",
+      "cases": 48,
+      "candidate_pair_value_token_mismatches": 0,
+      "coverage": "odd-vocab,strides,offsets,top1,topk0,ties,near-ties,NaN,Inf,signed-zero,temps0-.6-1-2,temp-last,valid-invalid-mask-rows"
+    }
+  ],
+  "pending_cases": [],
+  "notes": [
+    "Prepared top-k initially appeared faster at M8, but order-controlled repeats overturned the signal; it remains experimental and off by default.",
+    "Production fuses temperature/mask only when masking and nonidentity early temperature are both needed and no direct-greedy rows exist. Identity early-temperature dispatches are omitted.",
+    "Native timings are synthetic complete sampling chains including reset copies, not model throughput. M counts sampled logits positions, not simultaneous hosted sessions. HIP-event intervals can include CPU launch gaps.",
+    "The native temperature/mask M1 result at temperature0.6 is a component latency reduction; it must not be presented as a model throughput gain.",
+    "Model runs are small paired exploratory samples. ABBA ordering reduces order bias but does not establish a population confidence interval or production p95.",
+    "Sampler audit counters include warmup requests. The last saved record proves issued operations, not an exact count restricted to measured requests.",
+    "Nonempty completion_probabilities arrays are compared exactly on matched prompts, including returned token logprobs, top alternatives, IDs and bytes. This establishes returned API numeric parity for those checked requests, not internal GPU state identity; requests without retained probability arrays are not numerically compared.",
+    "Missing or failed cases remain visible. Exact token differences require investigation; unchanged sampling order and native candidate equality are separate evidence."
+  ]
+}

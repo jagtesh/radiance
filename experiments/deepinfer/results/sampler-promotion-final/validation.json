@@ -1,0 +1,10 @@
+{
+  "ten_cases": true,
+  "no_pending": true,
+  "all_requests_ok": true,
+  "five_pairs_exact": true,
+  "default_prepared_off": true,
+  "grammar_fusion_issued": true,
+  "native_parity": true,
+  "all_checks_passed": true
+}

@@ -1,0 +1,26 @@
+{
+  "all_passed": true,
+  "tests": [
+    {
+      "test": "disabled",
+      "returncode": 0,
+      "binary": "/opt/radiance/experiments/deepinfer/artifacts/trace-free-before-default/device_test",
+      "binary_sha256": "7f39908b1b1078358c9814250d48cf9ea83a0366715298ceae40e4e51be490cc",
+      "trace_created": false
+    },
+    {
+      "test": "enabled",
+      "returncode": 0,
+      "binary": "/opt/radiance/experiments/deepinfer/artifacts/native-trace-diagnostic/device_test",
+      "binary_sha256": "abbe51b7157babd82b7bca558923524c04afc451dd93063892374d4b2cc7ea55",
+      "trace_created": true
+    },
+    {
+      "test": "overflow",
+      "returncode": 0,
+      "binary": "/opt/radiance/experiments/deepinfer/artifacts/native-trace-diagnostic/device_test",
+      "binary_sha256": "abbe51b7157babd82b7bca558923524c04afc451dd93063892374d4b2cc7ea55",
+      "trace_created": true
+    }
+  ]
+}

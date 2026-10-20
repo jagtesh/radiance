@@ -1,0 +1,370 @@
+[
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-plain-baseline-r0",
+    "requests": 4,
+    "output_tokens": 256,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "comparison_group": "sampler-plain",
+    "variant": "baseline",
+    "repeat": 0,
+    "request_options": {
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02
+    },
+    "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+    "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-plain-fused-r0",
+    "requests": 4,
+    "output_tokens": 256,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "comparison_group": "sampler-plain",
+    "variant": "fused",
+    "repeat": 0,
+    "request_options": {
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02
+    }
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-plain-fused-r1",
+    "requests": 4,
+    "output_tokens": 256,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "comparison_group": "sampler-plain",
+    "variant": "fused",
+    "repeat": 1,
+    "request_options": {
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02
+    }
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-plain-baseline-r1",
+    "requests": 4,
+    "output_tokens": 256,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "comparison_group": "sampler-plain",
+    "variant": "baseline",
+    "repeat": 1,
+    "request_options": {
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02
+    },
+    "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+    "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-grammar-baseline-r0",
+    "requests": 2,
+    "output_tokens": 128,
+    "kinds": [
+      "json"
+    ],
+    "comparison_group": "sampler-grammar",
+    "variant": "baseline",
+    "repeat": 0,
+    "request_options": {
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "sensor": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "humidity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sensor",
+          "temperature",
+          "humidity"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+    "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-grammar-fused-r0",
+    "requests": 2,
+    "output_tokens": 128,
+    "kinds": [
+      "json"
+    ],
+    "comparison_group": "sampler-grammar",
+    "variant": "fused",
+    "repeat": 0,
+    "request_options": {
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "sensor": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "humidity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sensor",
+          "temperature",
+          "humidity"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-grammar-fused-r1",
+    "requests": 2,
+    "output_tokens": 128,
+    "kinds": [
+      "json"
+    ],
+    "comparison_group": "sampler-grammar",
+    "variant": "fused",
+    "repeat": 1,
+    "request_options": {
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "sensor": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "humidity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sensor",
+          "temperature",
+          "humidity"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-grammar-baseline-r1",
+    "requests": 2,
+    "output_tokens": 128,
+    "kinds": [
+      "json"
+    ],
+    "comparison_group": "sampler-grammar",
+    "variant": "baseline",
+    "repeat": 1,
+    "request_options": {
+      "top_k": 40,
+      "top_p": 0.9,
+      "min_p": 0.02,
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "sensor": {
+            "type": "string"
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "humidity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sensor",
+          "temperature",
+          "humidity"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+    "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-temp-last-baseline",
+    "requests": 2,
+    "output_tokens": 128,
+    "kinds": [
+      "code"
+    ],
+    "request_options": {
+      "samplers": [
+        "penalties",
+        "dry",
+        "top_k",
+        "top_p",
+        "min_p",
+        "typ_p",
+        "xtc",
+        "temperature"
+      ],
+      "n_probs": 5
+    },
+    "comparison_group": "sampler-temp-last",
+    "variant": "baseline",
+    "binary_path": "experiments/deepinfer/artifacts/pre-sampler/radiance",
+    "home_path": "experiments/deepinfer/artifacts/pre-sampler/radiance_home"
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "prompt_tokens": 256,
+    "temperature": 0.6,
+    "env": {
+      "RADIANCE_EXP_SAMPLE_AUDIT": "1"
+    },
+    "id": "sampler-temp-last-fused",
+    "requests": 2,
+    "output_tokens": 128,
+    "kinds": [
+      "code"
+    ],
+    "request_options": {
+      "samplers": [
+        "penalties",
+        "dry",
+        "top_k",
+        "top_p",
+        "min_p",
+        "typ_p",
+        "xtc",
+        "temperature"
+      ],
+      "n_probs": 5
+    },
+    "comparison_group": "sampler-temp-last",
+    "variant": "fused"
+  }
+]

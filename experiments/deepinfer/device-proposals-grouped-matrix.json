@@ -1,0 +1,714 @@
+[
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-8k",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 2,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-8k-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-32k",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 2,
+    "prompt_tokens": 32768,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-32k-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-natural-eos",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 2,
+    "output_tokens": 512,
+    "kinds": [
+      "chat_code",
+      "chat_json"
+    ],
+    "request_options": {
+      "ignore_eos": false
+    },
+    "chat_tasks": {
+      "chat_code": "Write a Python function merge_intervals(intervals) that merges overlapping closed numeric intervals. Reject reversed intervals with ValueError, accept an empty input, and do not mutate the caller input. Include four assert tests, including touching endpoints. Return only Python source, with no Markdown fences.",
+      "chat_json": "Return only a JSON object with fields status, retries and explanation. Scenario: a server returned503 twice then200. Use status \"recovered\", retries2, and an explanation of at most15 words. No Markdown."
+    },
+    "id": "block-transport-natural-eos-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-1",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 1,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-1-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-2",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 2,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-2-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-7",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 7,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-7-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-8",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 8,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-8-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-9",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 9,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-9-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-16",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 16,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-16-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0.6,
+    "comparison_group": "block-transport-stochastic-8k",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 2,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-stochastic-8k-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 0
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-8k",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 2,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-8k-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-32k",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 2,
+    "prompt_tokens": 32768,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-32k-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-natural-eos",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 2,
+    "output_tokens": 512,
+    "kinds": [
+      "chat_code",
+      "chat_json"
+    ],
+    "request_options": {
+      "ignore_eos": false
+    },
+    "chat_tasks": {
+      "chat_code": "Write a Python function merge_intervals(intervals) that merges overlapping closed numeric intervals. Reject reversed intervals with ValueError, accept an empty input, and do not mutate the caller input. Include four assert tests, including touching endpoints. Return only Python source, with no Markdown fences.",
+      "chat_json": "Return only a JSON object with fields status, retries and explanation. Scenario: a server returned503 twice then200. Use status \"recovered\", retries2, and an explanation of at most15 words. No Markdown."
+    },
+    "id": "block-transport-natural-eos-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-1",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 1,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-1-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-2",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 2,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-2-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-7",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 7,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-7-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-8",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 8,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-8-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-9",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 9,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-9-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-budget-16",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 256,
+    "output_tokens": 16,
+    "kinds": [
+      "code"
+    ],
+    "id": "block-transport-budget-16-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0.6,
+    "comparison_group": "block-transport-stochastic-8k",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 2,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-stochastic-8k-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 1
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-8k",
+    "variant": "device",
+    "repeat": 1,
+    "requests": 2,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-8k-device-r1",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 2
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-32k",
+    "variant": "device",
+    "repeat": 1,
+    "requests": 2,
+    "prompt_tokens": 32768,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-32k-device-r1",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 2
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-natural-eos",
+    "variant": "device",
+    "repeat": 1,
+    "requests": 2,
+    "output_tokens": 512,
+    "kinds": [
+      "chat_code",
+      "chat_json"
+    ],
+    "request_options": {
+      "ignore_eos": false
+    },
+    "chat_tasks": {
+      "chat_code": "Write a Python function merge_intervals(intervals) that merges overlapping closed numeric intervals. Reject reversed intervals with ValueError, accept an empty input, and do not mutate the caller input. Include four assert tests, including touching endpoints. Return only Python source, with no Markdown fences.",
+      "chat_json": "Return only a JSON object with fields status, retries and explanation. Scenario: a server returned503 twice then200. Use status \"recovered\", retries2, and an explanation of at most15 words. No Markdown."
+    },
+    "id": "block-transport-natural-eos-device-r1",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 2
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0.6,
+    "comparison_group": "block-transport-stochastic-8k",
+    "variant": "device",
+    "repeat": 1,
+    "requests": 2,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-stochastic-8k-device-r1",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1"
+    },
+    "global_phase": 2
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-8k",
+    "variant": "baseline",
+    "repeat": 1,
+    "requests": 2,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-8k-baseline-r1",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 3
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-32k",
+    "variant": "baseline",
+    "repeat": 1,
+    "requests": 2,
+    "prompt_tokens": 32768,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-32k-baseline-r1",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 3
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-natural-eos",
+    "variant": "baseline",
+    "repeat": 1,
+    "requests": 2,
+    "output_tokens": 512,
+    "kinds": [
+      "chat_code",
+      "chat_json"
+    ],
+    "request_options": {
+      "ignore_eos": false
+    },
+    "chat_tasks": {
+      "chat_code": "Write a Python function merge_intervals(intervals) that merges overlapping closed numeric intervals. Reject reversed intervals with ValueError, accept an empty input, and do not mutate the caller input. Include four assert tests, including touching endpoints. Return only Python source, with no Markdown fences.",
+      "chat_json": "Return only a JSON object with fields status, retries and explanation. Scenario: a server returned503 twice then200. Use status \"recovered\", retries2, and an explanation of at most15 words. No Markdown."
+    },
+    "id": "block-transport-natural-eos-baseline-r1",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 3
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0.6,
+    "comparison_group": "block-transport-stochastic-8k",
+    "variant": "baseline",
+    "repeat": 1,
+    "requests": 2,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code",
+      "prose"
+    ],
+    "id": "block-transport-stochastic-8k-baseline-r1",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0"
+    },
+    "global_phase": 3
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-native-trace",
+    "variant": "baseline",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code"
+    ],
+    "result_group": "diagnostics",
+    "id": "block-transport-native-trace-baseline-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "0",
+      "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/device-proposals/diagnostics/block-transport-native-trace-baseline-r0/completion-trace.json",
+      "RADIANCE_AQL_TRACE_CAP": "16384",
+      "RADIANCE_AQL_TRACE_START_STEP": "20",
+      "RADIANCE_AQL_TRACE_END_STEP": "23"
+    },
+    "global_phase": 4,
+    "force_fresh_server": true
+  },
+  {
+    "max_context": 114656,
+    "max_seqs": 1,
+    "concurrency": 1,
+    "headroom_mib": 11264,
+    "batch_tokens": 2048,
+    "temperature": 0,
+    "comparison_group": "block-transport-native-trace",
+    "variant": "device",
+    "repeat": 0,
+    "requests": 1,
+    "prompt_tokens": 8192,
+    "output_tokens": 512,
+    "kinds": [
+      "code"
+    ],
+    "result_group": "diagnostics",
+    "id": "block-transport-native-trace-device-r0",
+    "env": {
+      "RADIANCE_EXP_BLOCK_DEVICE_PROPOSALS": "1",
+      "RADIANCE_AQL_TRACE_PATH": "/opt/radiance/experiments/deepinfer/results/device-proposals/diagnostics/block-transport-native-trace-device-r0/completion-trace.json",
+      "RADIANCE_AQL_TRACE_CAP": "16384",
+      "RADIANCE_AQL_TRACE_START_STEP": "20",
+      "RADIANCE_AQL_TRACE_END_STEP": "23"
+    },
+    "global_phase": 4,
+    "force_fresh_server": true
+  }
+]

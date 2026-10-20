@@ -1,0 +1,7 @@
+{
+  "requested_trace_option": "ON",
+  "configuration": "Release",
+  "compiler_forced_zero": true,
+  "env_strings_absent": true,
+  "recorder_symbols_absent": true
+}

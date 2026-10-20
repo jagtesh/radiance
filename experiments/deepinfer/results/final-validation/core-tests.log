@@ -1,0 +1,82 @@
+Test project /opt/radiance/build-deepinfer
+      Start  1: arch_test
+ 1/41 Test  #1: arch_test ........................   Passed    0.85 sec
+      Start  2: build_test
+ 2/41 Test  #2: build_test .......................   Passed    0.05 sec
+      Start  3: chat_test
+ 3/41 Test  #3: chat_test ........................   Passed    8.78 sec
+      Start  4: chatparse_test
+ 4/41 Test  #4: chatparse_test ...................   Passed   21.50 sec
+      Start  5: checkpoint_test
+ 5/41 Test  #5: checkpoint_test ..................   Passed    0.05 sec
+      Start  6: config_test
+ 6/41 Test  #6: config_test ......................   Passed    0.04 sec
+      Start  7: device_test
+ 7/41 Test  #7: device_test ......................   Passed    0.21 sec
+      Start  8: encoding_test
+ 8/41 Test  #8: encoding_test ....................   Passed    0.04 sec
+      Start  9: fixture_test
+ 9/41 Test  #9: fixture_test .....................   Passed    0.11 sec
+      Start 10: format_test
+10/41 Test #10: format_test ......................   Passed    0.13 sec
+      Start 11: gbnf_test
+11/41 Test #11: gbnf_test ........................   Passed   44.81 sec
+      Start 12: gen_config_test
+12/41 Test #12: gen_config_test ..................   Passed    0.05 sec
+      Start 13: hf_model_test
+13/41 Test #13: hf_model_test ....................   Passed    0.04 sec
+      Start 14: kld_test
+14/41 Test #14: kld_test .........................   Passed    0.06 sec
+      Start 15: mem_test
+15/41 Test #15: mem_test .........................   Passed    0.11 sec
+      Start 16: mm_test
+16/41 Test #16: mm_test ..........................   Passed    0.09 sec
+      Start 17: place_test
+17/41 Test #17: place_test .......................   Passed    0.73 sec
+      Start 18: plugin_test
+18/41 Test #18: plugin_test ......................   Passed    0.08 sec
+      Start 19: quant_algo_test
+19/41 Test #19: quant_algo_test ..................   Passed    0.71 sec
+      Start 20: quant_ggml_test
+20/41 Test #20: quant_ggml_test ..................   Passed    3.52 sec
+      Start 21: quant_test
+21/41 Test #21: quant_test .......................   Passed    0.26 sec
+      Start 22: recipe_test
+22/41 Test #22: recipe_test ......................   Passed    0.04 sec
+      Start 23: ref_test
+23/41 Test #23: ref_test .........................   Passed    0.53 sec
+      Start 24: relayout_parity_test
+24/41 Test #24: relayout_parity_test .............   Passed    0.46 sec
+      Start 25: runtime_test
+25/41 Test #25: runtime_test .....................   Passed    0.09 sec
+      Start 26: sample_test
+26/41 Test #26: sample_test ......................   Passed    0.87 sec
+      Start 27: sched_test
+27/41 Test #27: sched_test .......................   Passed    0.05 sec
+      Start 28: share_test
+28/41 Test #28: share_test .......................   Passed    0.05 sec
+      Start 29: text_test
+29/41 Test #29: text_test ........................   Passed    0.05 sec
+      Start 30: tokenizer_perf_test
+30/41 Test #30: tokenizer_perf_test ..............   Passed    2.31 sec
+      Start 31: tokenizer_regex_test
+31/41 Test #31: tokenizer_regex_test .............   Passed    0.09 sec
+      Start 32: tokenizer_test
+32/41 Test #32: tokenizer_test ...................   Passed    6.96 sec
+      Start 33: trigger_test
+33/41 Test #33: trigger_test .....................   Passed    0.71 sec
+      Start 34: util_test
+34/41 Test #34: util_test ........................   Passed    0.16 sec
+      Start 35: wire_test
+35/41 Test #35: wire_test ........................   Passed    0.05 sec
+      Start 36: yarn_test
+36/41 Test #36: yarn_test ........................   Passed    0.05 sec
+      Start 37: r4d_selftest
+37/41 Test #37: r4d_selftest .....................   Passed    5.18 sec
+      Start 38: device_test_nosvm
+38/41 Test #38: device_test_nosvm ................   Passed    0.21 sec
+      Start 39: avx_check
+39/41 Test #39: avx_check ........................   Passed    0.83 sec
+      Start 40: ops_doc
+40/41 Test #40: ops_doc ..........................   Passed    0.04 sec
+      Start 41: oot_plugins
