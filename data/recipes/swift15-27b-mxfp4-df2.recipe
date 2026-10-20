@@ -1,0 +1,40 @@
+# swift15-27b-mxfp4-df2.recipe -- dense Swift-1.5 Qwen3.8-27B + DFlash2.
+# Canonical encoding rules copied in the same order from:
+# models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.recipe
+# This is the dense 27B model (no routed experts), NOT Swift-1.5 Flash-Next MoE.
+# The production source is grimlee/Swift-1.5-Qwen3.8-27B-Abliterated with
+# incoai/Qwen3.8-27B-DFlash2. This file records encodings, not a quality claim.
+#
+# A clean conversion requires the ORIGINAL BF16 target and drafter checkpoints.
+# Those weight shards are not retained locally; configuration/tokenizer files remain.
+# The current target output head is block FP8, NOT BF16. Its separate U2 copy is
+# only the coarse draft head. Quantization is direct RTN, without GPTQ/calibration.
+# Unmatched tensors keep their checkpoint encoding; rule order is significant.
+#
+# rad-convert <original-BF16-target> --draft-model <original-BF16-DFlash2> \
+#   --recipe data/recipes/swift15-27b-mxfp4-df2.recipe \
+#   --set quantization_config.quant_method=fp8 \
+#   --set quantization_config.fmt=e4m3 \
+#   --set "quantization_config.weight_block_size=128 128" \
+#   --set quantization_config.activation_scheme=dynamic -o <new-output.rad>
+# The metadata keys select the mixed quantization plugin; tensor encodings below
+# remain authoritative. Never use the existing production RAD as the output path.
+
+blk.*.attn_qg.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+blk.*.attn_k.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+blk.*.attn_v.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+blk.*.attn_output.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+blk.*.ssm_inz.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+blk.*.ssm_out.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+blk.*.ffn_gate_up.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+blk.*.ffn_down.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+blk.*.ssm_ab.weight cast dtype=bf16
+output.weight rtn codes=fp8_e4m3 block=128x128 scale=bf16
+dflash.draft_head.weight rtn codes=u2 zero=u8 group=128 scale=f16 rule=search
+dflash.fc.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.attn_q.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.attn_k.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.attn_v.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.attn_output.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.ffn_gate_up.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
+dflash.blk.*.ffn_down.weight rtn codes=fp4_e2m1 group=32 scale=e8m0
