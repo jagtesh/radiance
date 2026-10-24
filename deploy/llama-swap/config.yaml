@@ -1,3 +1,6 @@
+performance:
+  disabled: false
+  every: 5s
 healthCheckTimeout: 600
 startPort: 18500
 globalTTL: 0
@@ -7,22 +10,6 @@ maxRequestBodyMB: 40
 apiKeys:
 - local
 models:
-  radiance-swift:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/radiance-swift.json --port ${PORT}
-    aliases:
-    - swift-abliterated
-    useModelName: radiance-swift
-    checkEndpoint: /health
-    ttl: 0
-    concurrencyLimit: 32
-    capabilities:
-      context: 262144
-      tools: true
-      in:
-      - text
-      out:
-      - text
   esrgan-upscale:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
       /opt/radiance/deploy/llama-swap/profiles/pytorch-esrgan-upscale.json --port
@@ -65,11 +52,10 @@ models:
     aliases:
     - flux2-klein-4b
     - comfy-flux2
-  krea2-anygles-loras:
+  krea2-anygles:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles-loras.json --port
-      ${PORT}
-    useModelName: krea2-anygles-loras
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles.json --port ${PORT}
+    useModelName: krea2-anygles
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
@@ -79,10 +65,11 @@ models:
       - image
       out:
       - image
-  krea2-anygles:
+  krea2-anygles-loras:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles.json --port ${PORT}
-    useModelName: krea2-anygles
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles-loras.json --port
+      ${PORT}
+    useModelName: krea2-anygles-loras
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
@@ -132,6 +119,18 @@ models:
       - text
       out:
       - image
+  kroma:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma.json --port ${PORT}
+    useModelName: kroma
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
   kroma-031:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
       /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma-031.json --port ${PORT}
@@ -157,18 +156,6 @@ models:
       in:
       - text
       - image
-      out:
-      - image
-  kroma:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma.json --port ${PORT}
-    useModelName: kroma
-    checkEndpoint: /health
-    ttl: 0
-    concurrencyLimit: 32
-    capabilities:
-      in:
-      - text
       out:
       - image
   ltx-image-video:
@@ -244,6 +231,22 @@ models:
       - image
     aliases:
     - comfy-qwen-image
+  radiance-swift:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/radiance-swift.json --port ${PORT}
+    aliases:
+    - swift-abliterated
+    useModelName: radiance-swift
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      context: 262144
+      tools: true
+      in:
+      - text
+      out:
+      - text
   spaceship:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
       /opt/radiance/deploy/llama-swap/profiles/pytorch-spaceship.json --port ${PORT}
@@ -256,30 +259,30 @@ models:
       - text
       out:
       - image
+  z-image:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-z-image.json --port ${PORT}
+    useModelName: z-image
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+    aliases:
+    - z-image-turbo
+    - zimage
 routing:
   router:
-    use: group
+    use: matrix
     settings:
-      groups:
-        gpu:
-          swap: true
-          exclusive: true
-          members:
-          - radiance-swift
-          - esrgan-upscale
-          - firered-edit
-          - flux2
-          - krea2-anygles-loras
-          - krea2-anygles
-          - krea2-edit
-          - kreation
-          - kreation-full
-          - kroma-031
-          - kroma-enhance
-          - kroma
-          - ltx-image-video
-          - ltx-text-video
-          - moss
-          - qwen-edit
-          - qwen-image
-          - spaceship
+      matrix:
+        evict_costs:
+          radiance-swift: 100
+        sets:
+          llm-and-one-image: radiance-swift & (qwen-image | qwen-edit | kreation |
+            moss | z-image)
+          images-without-llm: (qwen-image | qwen-edit) & kreation & moss & z-image
+          exclusive-workflows: +auto:orphans

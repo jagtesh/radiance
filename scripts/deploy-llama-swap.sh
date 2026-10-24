@@ -16,10 +16,13 @@ for service in "${legacy[@]}" llama-swap.service; do
         if [[ -e "$path" ]]; then cp -a "$path" "$backup/units/"; fi
     done
 done
-# Manual stop persists for unless-stopped containers. Do not remove containers,
+# Explicitly disable container autostart as well as stopping the containers. Do not remove containers,
 # volumes, workflow snapshots, model files, keys or legacy source trees.
 for container in comfy-simplegen-concurrent comfy-simplegen-v046 comfy-mcp comfy-mcp-proxy; do
-    if podman container exists "$container"; then podman stop "$container"; fi
+    if podman container exists "$container"; then
+        podman update --restart=no "$container"
+        podman stop "$container"
+    fi
 done
 systemctl disable --now "${legacy[@]}"
 install -m 0644 "$ROOT/deploy/llama-swap/llama-swap.service" /etc/systemd/system/llama-swap.service
