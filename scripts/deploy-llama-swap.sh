@@ -1,0 +1,29 @@
+#!/bin/bash
+# Install the tested router as the sole inference lifecycle owner.
+set -euo pipefail
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+[[ $EUID == 0 ]] || { echo 'Run with sudo.' >&2; exit 1; }
+"$ROOT/build/llama-swap/llama-swap" -config "$ROOT/deploy/llama-swap/config.yaml" -validate
+[[ -x "$ROOT/build/llama-swap/venv/bin/python" ]]
+legacy=(lucebox.service radiance-swift.service radiance-swift-abliterated.service
+        comfyui.service vllm-pflash-proxy.service vllm-swift-gguf.service vllm-swift-int4.service)
+backup="$ROOT/build/llama-swap/rollback/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$backup/units"
+for service in "${legacy[@]}" llama-swap.service; do
+    systemctl is-enabled "$service" > "$backup/$service.enabled" 2>/dev/null || true
+    systemctl is-active "$service" > "$backup/$service.active" 2>/dev/null || true
+    for path in "/etc/systemd/system/$service" "/etc/systemd/system/$service.d"; do
+        if [[ -e "$path" ]]; then cp -a "$path" "$backup/units/"; fi
+    done
+done
+# Manual stop persists for unless-stopped containers. Do not remove containers,
+# volumes, workflow snapshots, model files, keys or legacy source trees.
+for container in comfy-simplegen-concurrent comfy-simplegen-v046 comfy-mcp comfy-mcp-proxy; do
+    if podman container exists "$container"; then podman stop "$container"; fi
+done
+systemctl disable --now "${legacy[@]}"
+install -m 0644 "$ROOT/deploy/llama-swap/llama-swap.service" /etc/systemd/system/llama-swap.service
+systemctl daemon-reload
+systemctl enable --now llama-swap.service
+echo "Rollback inventory: $backup"
+systemctl is-active llama-swap.service
