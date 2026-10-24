@@ -19,3 +19,10 @@ class QwenImage2_1(Diffusion):
     def enable_cache(self, *, device, dtype):
         from comfy_extras.nodes_qwen import QwenImage21Cache
         self.model = QwenImage21Cache.execute(self.model, device, dtype)[0]
+
+    def encode_with_local_clip(self, prompt, *, image=None, resolution=1024):
+        from comfy_extras.nodes_qwen import TextEncodeQwenImage21
+        images = {"image_1": image} if image is not None else None
+        result = TextEncodeQwenImage21.execute(self.clip, prompt, "",
+            vae=self.vae if image is not None else None, resolution=resolution, images=images)
+        return result[0], result[1], result[2]

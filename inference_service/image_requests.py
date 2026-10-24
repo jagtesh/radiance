@@ -30,7 +30,7 @@ class ImageRequest:
     image_b64: str | None = None
 
 
-def parse_image_request(args, service_id, *, width, height, steps, max_pixels, max_dimension=1536, dimension_multiple=16):
+def parse_image_request(args, service_id, *, width, height, steps, max_pixels, max_dimension=1536, dimension_multiple=16, prompt_required=True):
     if not isinstance(args, dict):
         raise APIError(400, "invalid_request", "Expected a JSON object")
     allowed = {"model", "prompt", "size", "seed", "steps", "n", "response_format", "quality", "user"}
@@ -45,8 +45,8 @@ def parse_image_request(args, service_id, *, width, height, steps, max_pixels, m
         raise APIError(400, "unsupported_parameter", "response_format must be b64_json")
     if args.get("quality", "auto") not in ("auto", "standard"):
         raise APIError(400, "unsupported_parameter", "quality must be auto or standard")
-    prompt = args.get("prompt")
-    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 20000:
+    prompt = args.get("prompt", "" if not prompt_required else None)
+    if not isinstance(prompt, str) or (prompt_required and not prompt.strip()) or len(prompt) > 20000:
         raise APIError(400, "invalid_prompt", "prompt must contain 1–20000 characters")
     seed = args.get("seed", secrets.randbelow(2**53))
     if type(seed) is not int or not 0 <= seed < 2**53:

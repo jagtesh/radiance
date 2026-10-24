@@ -1,0 +1,33 @@
+{
+  "id": "krea2-anygles",
+  "kind": "pytorch",
+  "workflow": "inference_service.workflows.krea2_anygles",
+  "worker": {
+    "command": [
+      "/code/ComfyUI/.venv/bin/python",
+      "-m",
+      "inference_service.pytorch_worker",
+      "--config",
+      "{config_path}"
+    ],
+    "cwd": "/opt/radiance",
+    "library_path": "/code/ComfyUI",
+    "comfy_args": [
+      "--use-ck-attention",
+      "--fast-disk",
+      "--disable-pinned-memory"
+    ],
+    "environment": {
+      "HSA_ENABLE_SDMA": "1"
+    },
+    "startup_timeout": 240,
+    "stop_timeout": 10
+  },
+  "queue": {
+    "max_waiting": 4,
+    "wait_timeout": 120,
+    "execution_timeout": 1800,
+    "cancel_timeout": 15,
+    "body_timeout": 15
+  }
+}

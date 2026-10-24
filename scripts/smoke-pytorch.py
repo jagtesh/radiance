@@ -49,8 +49,9 @@ async def run_one(session, path, folder, args):
                     pass
                 await asyncio.sleep(0.25)
         report["load_seconds"] = round(time.monotonic() - started, 3)
-        body = {"model": config["id"], "prompt": "A blue ceramic cup on a wooden table beside a window, soft natural light, realistic photograph.", "seed": 42}
-        if args.fast:
+        body = {"model": config["id"], "prompt": args.prompt, "seed": 42}
+        is_video = getattr(module, "OUTPUT_KIND", None) == "video"
+        if args.fast and not is_video:
             body["steps"] = 1
         if args.seconds is not None and getattr(module, "OUTPUT_KIND", None) == "video":
             body["seconds"] = args.seconds
@@ -84,6 +85,15 @@ async def run_one(session, path, folder, args):
             with Image.open(output) as image:
                 report["dimensions"] = list(image.size)
                 image.verify()
+        else:
+            import av
+            with av.open(str(output)) as container:
+                video = container.streams.video[0]
+                report["dimensions"] = [video.width, video.height]
+                report["decoded_frames"] = sum(1 for _ in container.decode(video))
+                report["audio_streams"] = len(container.streams.audio)
+                if report["decoded_frames"] < 1:
+                    raise RuntimeError("No decodable video frames")
         report.update(status="passed", bytes=len(data), output=output.name,
                       total_seconds=round(time.monotonic() - started, 3),
                       overrides={k: v for k, v in body.items() if k in ("steps", "size", "seconds")})
@@ -129,4 +139,5 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int)
     parser.add_argument("--size")
     parser.add_argument("--image", type=Path)
+    parser.add_argument("--prompt", default="A blue ceramic cup on a wooden table beside a window, soft natural light, realistic photograph.")
     raise SystemExit(asyncio.run(main(parser.parse_args())))
