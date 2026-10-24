@@ -58,8 +58,8 @@ reference/rollback; the new runtime never interprets those graph files.
 | spaceship | spaceship | Krea2 | Passed default plain FP8 generation |
 | krea2-anygles | krea2_anygles | Krea2 camera operations | Passed native SAM/MoGe + 8 steps |
 | krea2-anygles-loras | krea2_anygles_loras | Same Krea2 engine | Passed native camera + distinct LoRA stack |
-| ltx-text-video | ltx_text_video | LTX2_5 | Default GPU run pending |
-| ltx-image-video | ltx_image_video | LTX2_5 | Default GPU run pending |
+| ltx-text-video | ltx_text_video | LTX2_5 | Passed 640x320, 73 frames, audio, default 3s |
+| ltx-image-video | ltx_image_video | LTX2_5 | Passed 320x640, 241 frames, audio, default 10s |
 | chroma-hd | chroma_hd | Chroma | Disabled: original checkpoint deleted |
 | qwen-image-local | qwen_image_local | QwenImage2_1 | Disabled: old INT8 checkpoint deleted |
 | qwen-edit-local | qwen_edit_local | QwenImage2_1 | Disabled: old INT8 checkpoint deleted |
@@ -181,7 +181,7 @@ Source: https://github.com/unslothai/unsloth/blob/b276691bb5aad4e192f56d6c0d7c11
 - [x] Implement all 20 active/archived variants; disable three deleted-weight variants.
 - [x] Validate the 13 enabled non-camera image workflows on the real AMD GPU.
 - [x] Validate API, queue, cancellation, worker and alias paths with CPU tests.
-- [ ] Finish both camera and both video default GPU runs.
+- [x] Finish both camera and both video default GPU runs.
 - [ ] Exercise optional styling/expansion and alpha handling.
 - [x] Cut over the idle router, preserving PID 1937735 and backward aliases.
 - [ ] Record final tests, deployment state and limitations.
@@ -193,44 +193,33 @@ this is not a cache-preserving reload. Shared LLM/image residency and persistent
 hybrid KV restoration remain separate, unvalidated work.
 
 
-### Validation fixes in progress
 
-The first camera runs exposed missing optional MoGe/geometry/render packages;
-these were installed in the isolated target, with full Git commit/version pins.
-The original LTX run exited while moving from Gemma encoding to diffusion,
-consistent with the 15 GiB encoder and 21 GiB transformer overlapping on this
-40 GiB host. LTX now lazily loads the transformer only after conditioning and explicitly releases encoder objects,
-before diffusion residency, and reloads the encoder only on the next request.
-Precision, sigma lists and conditioning tensors are unchanged. Worker EOF errors
-now report the exit code. Retry artifacts are retained separately so failed
-attempts are not overwritten or represented as successful validation.
+## Validation and deployment evidence
 
+All 17 enabled workflows passed actual AMD GPU inference with their original
+sampling defaults. Both video defaults produce decodable MP4s with an audio
+stream: text 640x320/73 frames (153.402 s), image 320x640/241 frames (181.071 s).
+The first default video sweep exposed VAE memory fallbacks with diffusion still
+resident; both workflows now release diffusion before decode, and the final
+public video check exercises that complete phase policy. The 30-test CPU suite
+passes, including bounded admission, disconnect/timeout/crash cleanup, parent
+ownership, alias rewriting, disabled-profile rejection, graph-derived Krea LoRA
+order and both LTX memory boundaries.
 
-Both Anygles variants now pass native geometry/rendering and eight-step GPU
-sampling. The strict LTX phase boundary also passes real image-to-video at one
-second: 320x640, 25 decoded frames and one audio stream, 204.187 seconds including
-cold loading/encoding. Full video defaults remain to be checked. LTX discards
-diffusion residency before reloading Gemma on a subsequent request; the large
-model families never overlap in host memory. This trades reload latency for
-fitting the existing 40 GiB host without changing weights or sampling behavior.
+The active catalog has 18 canonical models: 17 Python workflows plus Radiance.
+The approved idle SIGHUP preserved router PID 1937735 before AND after. The
+former config is `deploy/llama-swap/config.comfyui.yaml`; Comfy profiles and graph
+snapshots remain available for deliberate rollback. The original router was not
+restarted. Cutover evidence: `build/pytorch-validation/cutover.json`.
 
-Automatic approval review rejected replacing the live router configuration and
-sending SIGHUP because the exact live cutover needs explicit approval. No router
-configuration or process was changed by the rejected operation. Continue isolated
-validation while awaiting that approval.
+The worker reuses installed inference sources, including local Qwen encoder and
+preprocessing patches in the Comfy working tree. The recorded Git HEAD alone is
+not a complete source snapshot; retain those installed modifications. Final
+validation records selected source hashes alongside revisions and test results.
 
-
-The operator explicitly approved the exact live cutover after confirming that
-llama-swap remains the top-level router. The idle router accepted SIGHUP with PID
-1937735 before AND after. The active catalog now has 18 models (17 Python
-workflows plus Radiance). The former config is preserved at
-`deploy/llama-swap/config.comfyui.yaml`; its Comfy profiles and graphs remain
-available for rollback. Cutover evidence: `build/pytorch-validation/cutover.json`.
-
-
-Full text-to-video defaults passed: 640x320, 73 decoded frames, audio stream,
-153.402 seconds including cold loading. That run exposed avoidable VAE memory
-fallbacks while diffusion weights were still resident. Both workflows now release
-diffusion before VAE decoding as well; the CPU regression asserts this boundary.
-This keeps the encoder, diffusion and decode phases from retaining unrelated
-large weights. The final public video check exercises the complete phase policy.
+Initial failure artifacts remain separate from successful runs:
+`camera-video-default` records the missing camera packages and first LTX worker
+exits; `camera-video-retry` records successful camera runs, an explicitly stopped
+old-policy text run and the successful one-second image-to-video check. Final
+full defaults are in `video-default-fixed`. These records are not conflated into
+claims of success for failed attempts.
