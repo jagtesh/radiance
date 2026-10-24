@@ -139,6 +139,11 @@ class Service(QueuedService):
             for key in ("yaw", "elevation", "distance"):
                 if key in body:
                     body[key] = float(body[key])
+            for key in ("darkbrush", "expand_prompt"):
+                if key in body:
+                    if body[key] not in ("true", "false"):
+                        raise APIError(400, "invalid_request", f"{key} must be true or false")
+                    body[key] = body[key] == "true"
         else:
             if request.content_type != "application/json":
                 raise APIError(415, "unsupported_media_type", "Expected application/json")

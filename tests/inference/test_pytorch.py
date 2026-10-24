@@ -4,8 +4,11 @@ import json
 import os
 import sys
 import unittest
+import importlib
+import subprocess
+from unittest.mock import patch
 
-from aiohttp import ClientSession
+from aiohttp import ClientSession, FormData
 from aiohttp.test_utils import TestClient, TestServer
 
 from inference_service.config import ROOT, load
@@ -22,6 +25,51 @@ class RequestTests(unittest.TestCase):
                       {"steps": True}, {"seed": -1}, {"workflow": {}}, {"n": 2}):
             with self.subTest(extra=extra), self.assertRaises(APIError):
                 parse_request({"prompt": "cup", **extra}, "kreation")
+
+    def test_every_python_profile_imports_without_gpu_libraries(self):
+        modules = []
+        for path in (ROOT / "deploy/llama-swap/profiles").glob("pytorch-*.json"):
+            config = load(path)
+            module = importlib.import_module(config["workflow"])
+            result = module.parse_request({"prompt": "test", "seed": 42}, config["id"])
+            self.assertEqual(result.seed, 42, path.name)
+            modules.append(config["workflow"])
+        subprocess.run([sys.executable, "-c",
+            "import importlib,sys; [importlib.import_module(m) for m in sys.argv[1:]]; assert 'torch' not in sys.modules",
+            *modules], check=True, cwd=ROOT)
+
+    def test_kreation_adapters_match_original_graph_edges(self):
+        graph = json.loads((ROOT / "deploy/llama-swap/workflows/kreation.api.json").read_text())
+        node = graph["7"]["inputs"]["model"][0]
+        expected = []
+        while graph[node]["class_type"] == "LoraLoaderModelOnly":
+            args = graph[node]["inputs"]
+            expected.append((args["lora_name"], args["strength_model"]))
+            node = args["model"][0]
+        expected.reverse()
+        calls = []
+        class Engine:
+            def __init__(self, worker, *, model, vae):
+                self.model_name = model
+            def apply_lora(self, file, strength):
+                calls.append((file, strength))
+        module = importlib.import_module("inference_service.workflows.kreation")
+        with patch.object(module, "Krea2", Engine):
+            workflow = module.Workflow({})
+        self.assertEqual(calls, expected)
+        self.assertEqual(workflow.engine.model_name, graph[node]["inputs"]["unet_name"])
+
+    def test_video_and_camera_controls_are_validated(self):
+        from inference_service.workflows.ltx_text_video import parse_request as video
+        from inference_service.workflows.krea2_anygles import parse_request as camera
+        self.assertEqual(video({"prompt": "fox"}, "video").seconds, 3)
+        for body in ({"steps": 1}, {"seconds": 11}, {"fps": 30}, {"size": "640x352"}):
+            with self.subTest(body=body), self.assertRaises(APIError):
+                video({"prompt": "fox", **body}, "video")
+        self.assertEqual(camera({}, "camera").yaw, 10)
+        for body in ({"yaw": 181}, {"distance": float("nan")}, {"size": "512x512"}):
+            with self.subTest(body=body), self.assertRaises(APIError):
+                camera(body, "camera")
 
 
 class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -103,3 +151,17 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
+
+    async def test_edit_upload_uses_private_pipe_and_correct_endpoint(self):
+        self.service.workflow = importlib.import_module("inference_service.workflows.qwen_edit")
+        self.assertEqual((await self.post()).status, 400)
+        form = FormData()
+        form.add_field("model", "kreation")
+        form.add_field("prompt", "Change the color")
+        image = b"\x89PNG\r\n\x1a\nfixture"
+        form.add_field("image", image, filename="fixture.png", content_type="image/png")
+        response = await self.client.post("/v1/images/edits", data=form)
+        self.assertEqual(response.status, 200)
+        result = await response.json()
+        echoed = json.loads(base64.b64decode(result["data"][0]["b64_json"])[8:])
+        self.assertEqual(base64.b64decode(echoed["image_b64"]), image)

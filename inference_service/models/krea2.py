@@ -23,3 +23,21 @@ class Krea2(Diffusion):
         return self.edit.Krea2EditModelPatch().patch(self.model, source,
             ref_boost=ref_boost, ref_boost_a=ref_boost_a, fit_mode=fit_mode,
             vae=self.vae, source_image=pixels, target_latent=target)[0]
+
+    def enable_anygles(self, adapter, *, strength):
+        self.anygles = self.extension("radiance_anygles", "krea2-anygles/__init__.py")
+        loader = self.anygles.NODE_CLASS_MAPPINGS["Krea2AnyglesLoadLoRA"]()
+        self.model, self.projection = loader.load(self.model, adapter, strength)
+
+    def camera_view(self, pixels, *, yaw, elevation, distance, prompt, checkpoint):
+        camera = self.anygles.NODE_CLASS_MAPPINGS["Krea2AnyglesNativeCamera"]()
+        return camera.prepare(pixels, yaw, elevation, distance, prompt, checkpoint)
+
+    def encode_anygles(self, source, normal, prompt, *, reference_max_edge, vlm_reference):
+        encoder = self.anygles.NODE_CLASS_MAPPINGS["Krea2AnyglesEncode"]()
+        return encoder.encode(self.clip, self.vae, prompt, source, normal,
+                               reference_max_edge, vlm_reference)
+
+    def anygles_model(self, control, *, kv_cache):
+        patch = self.anygles.NODE_CLASS_MAPPINGS["Krea2AnyglesModelPatch"]()
+        return patch.patch(self.model, control, self.projection, kv_cache)[0]

@@ -128,23 +128,23 @@ is evidence for migration, never input to the new inference runner.
 | Python workflow | Model engine | Implementation / real GPU verification |
 | --- | --- | --- |
 | kreation (Q4, Mac encoder) | Krea2 | Implemented / passed defaults |
-| qwen_image | QwenImage2_1 | Implemented / pending |
-| qwen_edit | QwenImage2_1 | Implemented / pending |
-| flux2_klein | Flux2 | Implemented / pending |
-| kroma_031 | Krea2 architecture | Implemented / pending |
-| moss_image | MossImage | Implemented / pending |
-| kreation_full (FP8, local encoder) | Krea2 | Pending |
-| kroma (0.3, CPU encoder) | Krea2 architecture | Pending |
-| krea2_edit | Krea2 identity-edit operations | Pending |
-| ltx_text_video | LTX2_5 | Pending |
-| ltx_image_video | LTX2_5 | Pending |
-| firered_edit | FireRed | Pending |
-| krea2_anygles | Krea2 camera/control operations | Pending |
-| krea2_anygles_loras | Same Krea2 engine, different adapter sequence | Pending |
-| kroma_enhance | Krea2 architecture | Pending |
-| chroma_hd | Chroma | Pending; checkpoint absent from installed model folder |
-| esrgan_upscale | ESRGAN | Pending |
-| spaceship | Krea2 + optional prompt expansion | Pending |
+| qwen_image | QwenImage2_1 | Implemented / passed defaults |
+| qwen_edit | QwenImage2_1 | Implemented / passed defaults |
+| flux2_klein | Flux2 | Implemented / passed defaults |
+| kroma_031 | Krea2 architecture | Implemented / passed defaults |
+| moss_image | MossImage | Implemented / passed defaults |
+| kreation_full (FP8, local encoder) | Krea2 | Implemented / pending GPU validation |
+| kroma (0.3, CPU encoder) | Krea2 architecture | Implemented / pending GPU validation |
+| krea2_edit | Krea2 identity-edit operations | Implemented / pending GPU validation |
+| ltx_text_video | LTX2_5 | Implemented / pending GPU validation |
+| ltx_image_video | LTX2_5 | Implemented / pending GPU validation |
+| firered_edit | FireRed | Implemented / pending GPU validation |
+| krea2_anygles | Krea2 camera/control operations | Implemented / pending GPU validation |
+| krea2_anygles_loras | Same Krea2 engine, different adapter sequence | Implemented / pending GPU validation |
+| kroma_enhance | Krea2 architecture | Implemented / pending GPU validation |
+| chroma_hd | Chroma | Implemented; checkpoint absent from installed model folder |
+| esrgan_upscale | ESRGAN | Implemented / pending GPU validation |
+| spaceship | Krea2 + optional prompt expansion | Implemented / pending GPU validation |
 
 Archived Qwen local-encoder INT8 exports refer to
 `qwen_image_2.1_int8_convrot.safetensors`, absent from the installed model folder.
@@ -152,3 +152,16 @@ Preserve that distinct configuration explicitly if implementing its local varian
 do not silently replace it with Q4 and call it the same workflow. Current full
 registry Qwen workflows already use Q4 + remote encoding; those deduplicate into
 the active generation/edit pair.
+
+
+All 18 named workflow implementations in the inventory now exist as Python.
+Two additional modules preserve archived local-encoder/INT8 Qwen variants;
+those need the absent original INT8 transformer before GPU validation.
+No model substitutions were made. Optional spaceship styling/prompt expansion,
+LTX prompt expansion, Anygles camera controls and ESRGAN alpha handling are
+implemented explicitly rather than interpreted from source graphs.
+
+The first six image workflows passed real GPU inference. Detailed default-run
+results and PNGs: `build/pytorch-validation/images-default/results.json` plus
+`build/pytorch-validation/kreation.json`. The expanded GPU sweep is in progress;
+implementation is not yet a declaration that every path has passed inference.
