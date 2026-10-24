@@ -41,6 +41,7 @@ class Workflow:
             refined = self.engine.sample_av(latent, positive, negative, seed=request.seed,
                 sigmas=[0.85, 0.7250, 0.4219, 0.0], video_cfg=1, audio_cfg=1)
             video, audio = self.engine.separate_av(refined)
+            self.engine.release_diffusion()
             images = self.engine.decode_tiled(video, tile_size=512, overlap=64, temporal_overlap=16)
             waveform = self.engine.decode_audio(audio)
             return self.engine.encode_video(images, waveform, fps=request.fps)
