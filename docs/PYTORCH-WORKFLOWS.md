@@ -42,14 +42,37 @@ Resume checklist, after the operator explicitly resumes:
 ## Architecture
 
 ```text
-OpenAI image client / explicit video client
-  -> llama-swap (routing, aliases, exclusive process residency)
-    -> workflow service (HTTP, bounded queue, deadlines, responses)
-      -> private PyTorch worker
-        -> workflows/kreation.py, qwen_image.py, ... (explicit sequence)
-          -> models/krea2.py, qwen_image_2_1.py, ... (model operations)
-            -> shared inference primitives, kernels and tensor libraries
+Clients (LLM, image/edit, explicit video API)
+  -> llama-swap (model IDs/aliases, dispatch, readiness, process residency)
+    |-- LLM -> Radiance inference server
+    |           |-- native admission queue, scheduler and cancellation
+    |           `-- generation, context allocation and in-process KV cache
+    `-- Image/video -> Python workflow service
+                       |-- bounded admission queue, deadlines and cancellation
+                       `-- private PyTorch worker (pipes)
+                           -> workflows/*.py (explicit workflow sequence)
+                             -> models/*.py (reusable model operations)
+                               -> shared inference libraries and kernels
+                               -> local encoders or existing remote Mac encoders
 ```
+
+These are sibling branches immediately below llama-swap. The Radiance profile
+launcher resolves file-based settings and replaces itself with the native server
+using `exec`; it adds no workflow HTTP service or second inference queue.
+Radiance owns its LLM admission queue, scheduling, generation and KV cache.
+The image/video workflow service owns its bounded queue and worker lifecycle;
+its Python workflow composes the model engine. Mac text encoding is a dependency
+of selected media workflows; both LTX encoders remain local while their migration
+is paused.
+
+llama-swap owns routing and process residency, not either backend's inference
+queue or Radiance's KV cache. Router concurrency limits govern proxy admission;
+the backend queues govern inference admission and scheduling. The current
+exclusive residency group can unload Radiance when switching to a media service.
+Stopping or unloading Radiance destroys its in-memory KV cache. Router reloads
+can also retire backends; a live router alone does not preserve that cache.
+Cache-preserving redeploy/restoration and simultaneous LLM/media residency remain
+unvalidated.
 
 The workflow layer sits ABOVE the model layer. A workflow is readable Python:
 load its engine, attach its adapters, prepare conditioning/latents, sample,
@@ -150,7 +173,7 @@ existing passthrough. Video responses are synchronous inline MP4s in
 explicit media extension, NOT the asynchronous OpenAI Video Jobs contract.
 Images remain ordinary OpenAI-compatible image responses.
 
-Each service owns one persistent worker and a bounded queue (one active plus
+Each image/video workflow service owns one persistent worker and a bounded queue (one active plus
 four waiting by default). CPU-heavy model initialization and GPU inference never
 block the API event loop. Communication is private newline-JSON pipes; Python
 and native diagnostics go to stderr so they cannot corrupt the protocol.

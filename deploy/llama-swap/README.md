@@ -5,6 +5,37 @@ requests; thin Python workflow services serve images, edits, camera transforms,
 upscaling and audio/video. Each service owns its own bounded queue. There is no
 additional gateway, GPU mode controller or shared request queue.
 
+## Architecture and ownership
+
+```text
+Clients -> llama-swap (routing, aliases, readiness, process residency)
+           |-- LLM -> Radiance server
+           |           `-- native queue/scheduler, generation and KV cache
+           `-- Image/video -> Python workflow service
+                              `-- bounded queue/deadlines -> private worker
+                                  -> Python workflow -> model engine
+                                      -> shared libraries/kernels
+                                      -> local or remote Mac encoders
+```
+
+Radiance is a direct sibling of the media workflow services. Its config launcher
+executes the native server; LLM requests do not pass through the workflow service.
+
+| Component | Owns |
+| --- | --- |
+| llama-swap | Model selection/aliases, proxy admission limits, readiness, backend startup/shutdown and residency policy |
+| Radiance server | Native LLM admission queue and scheduler, generation/cancellation, context allocation and in-memory KV cache |
+| Image/video workflow service | Per-service bounded inference queue, request deadlines/cancellation, private PyTorch worker lifecycle and media responses |
+| Python workflow and model engine | Explicit workflow sequence and reusable model inference operations, respectively |
+| Local/remote encoder | Text or image-conditioned encoding requested by the media workflow; no ownership of Radiance's queue or KV cache |
+
+The router's proxy concurrency limit is separate from each backend's inference
+queue. KV state belongs to the resident Radiance process: unloading/stopping that
+process loses it. The current exclusive group swaps Radiance out for media
+services, and router reload can retire backends. Keeping llama-swap running does
+not preserve a stopped backend's KV cache. Persistent KV restoration and shared
+LLM/media residency remain unvalidated.
+
 ## Model catalog
 
 | Canonical ID | Compatibility aliases | Inference workflow |

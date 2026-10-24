@@ -1,7 +1,7 @@
 {
   "status": "default_workflows_passed_ltx_memory_correction_gpu_confirmation_pending",
   "date": "2026-10-24",
-  "architecture": "llama-swap -> workflow API + private worker -> explicit Python workflow -> reusable model engine -> shared inference libraries",
+  "architecture": "llama-swap -> {LLM: native Radiance server with its own queue/scheduler and in-process KV cache; image/video: workflow API with bounded queue -> private worker -> explicit Python workflow -> reusable model engine -> shared inference libraries and local/remote encoders}",
   "python_profiles": [
     {
       "id": "chroma-hd",
