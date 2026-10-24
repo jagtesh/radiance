@@ -1,6 +1,7 @@
 """Thin workflow API. The private worker owns inference; llama-swap owns residency."""
 import asyncio
-from dataclasses import asdict
+import base64
+from dataclasses import asdict, replace
 import importlib
 import json
 import os
@@ -12,6 +13,7 @@ from aiohttp import web
 
 from .common import APIError, QueuedService, errors
 from .config import ROOT, resolve
+from .image_requests import IMAGE_LIMIT, image_type
 
 MAX_RESULT = 48 * 1024 * 1024
 
@@ -103,14 +105,52 @@ class Service(QueuedService):
             {"id": self.config["id"], "object": "model", "owned_by": "radiance"}]})
 
     async def parse(self, request):
-        if request.content_type != "application/json":
-            raise APIError(415, "unsupported_media_type", "Expected application/json")
-        raw = bytearray()
-        async for chunk in request.content.iter_chunked(65536):
-            raw.extend(chunk)
-            if len(raw) > 128 * 1024:
-                raise APIError(413, "request_too_large", "Request exceeds 128 KiB")
-        options = self.workflow.parse_request(json.loads(raw), self.config["id"])
+        is_edit = getattr(self.workflow, "INPUT_KIND", None) == "image"
+        is_video = getattr(self.workflow, "OUTPUT_KIND", None) == "video"
+        expected = "/v1/videos" if is_video else "/v1/images/edits" if is_edit else "/v1/images/generations"
+        if request.path != expected:
+            raise APIError(400, "unsupported_endpoint", f"Use {expected} for this workflow")
+        image = None
+        if is_edit:
+            if not request.content_type.startswith("multipart/"):
+                raise APIError(415, "unsupported_media_type", "Image input requires multipart/form-data")
+            fields = {}
+            total = 0
+            async for field in await request.multipart():
+                if field.name in fields:
+                    raise APIError(400, "invalid_request", "Duplicate form field")
+                data = bytearray()
+                while chunk := await field.read_chunk():
+                    data.extend(chunk)
+                    total += len(chunk)
+                    if total > IMAGE_LIMIT + 128 * 1024:
+                        raise APIError(413, "request_too_large", "Upload exceeds 32 MiB")
+                fields[field.name] = bytes(data)
+            image = fields.pop("image", None)
+            if image is None:
+                raise APIError(400, "invalid_image", "One image field is required")
+            image_type(image)
+            if sum(len(value) for value in fields.values()) > 128 * 1024:
+                raise APIError(413, "request_too_large", "Request fields exceed 128 KiB")
+            body = {key: value.decode("utf-8") for key, value in fields.items()}
+            for key in ("seed", "steps", "n", "seconds", "fps"):
+                if key in body:
+                    body[key] = int(body[key])
+            for key in ("yaw", "elevation", "distance"):
+                if key in body:
+                    body[key] = float(body[key])
+        else:
+            if request.content_type != "application/json":
+                raise APIError(415, "unsupported_media_type", "Expected application/json")
+            raw = bytearray()
+            async for chunk in request.content.iter_chunked(65536):
+                raw.extend(chunk)
+                if len(raw) > 128 * 1024:
+                    raise APIError(413, "request_too_large", "Request exceeds 128 KiB")
+            body = json.loads(raw)
+        options = self.workflow.parse_request(body, self.config["id"])
+        if image is not None:
+            options = replace(options, image_b64=base64.b64encode(image).decode())
         return options, options.seed, None
 
     async def execute(self, options, seed, image):
@@ -122,7 +162,7 @@ class Service(QueuedService):
         result = await self.receive()
         if not isinstance(result.get("b64_json"), str) or not result["b64_json"]:
             raise APIError(502, "missing_output", "Inference returned no image")
-        return {"created": int(time.time()), "data": [{"b64_json": result["b64_json"]}],
+        return {"created": int(time.time()), "data": [result],
                 "model": self.config["id"], "seed": seed}
 
 
@@ -131,7 +171,7 @@ SERVICE = web.AppKey("pytorch_service", Service)
 
 def create_app(config):
     service = Service(config)
-    app = web.Application(client_max_size=128 * 1024, middlewares=[errors])
+    app = web.Application(client_max_size=IMAGE_LIMIT + 128 * 1024, middlewares=[errors])
     app[SERVICE] = service
     app.on_startup.append(service.start)
     app.on_shutdown.append(service.shutdown)
@@ -139,4 +179,6 @@ def create_app(config):
     app.router.add_get("/health", service.health)
     app.router.add_get("/v1/models", service.models)
     app.router.add_post("/v1/images/generations", service.generate)
+    app.router.add_post("/v1/images/edits", service.generate)
+    app.router.add_post("/v1/videos", service.generate)
     return app

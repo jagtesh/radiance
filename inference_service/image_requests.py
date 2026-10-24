@@ -5,6 +5,21 @@ import secrets
 from .common import APIError
 
 
+IMAGE_LIMIT = 32 * 1024 * 1024
+
+
+def image_type(data):
+    if not 0 < len(data) <= IMAGE_LIMIT:
+        raise APIError(400, "invalid_image", "Image must contain 1–32 MiB")
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png", ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg", ".jpg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp", ".webp"
+    raise APIError(400, "invalid_image", "Expected PNG, JPEG or WebP")
+
+
 @dataclass(frozen=True)
 class ImageRequest:
     prompt: str
@@ -12,9 +27,10 @@ class ImageRequest:
     width: int
     height: int
     steps: int
+    image_b64: str | None = None
 
 
-def parse_image_request(args, service_id, *, width, height, steps, max_pixels, max_dimension=1536):
+def parse_image_request(args, service_id, *, width, height, steps, max_pixels, max_dimension=1536, dimension_multiple=16):
     if not isinstance(args, dict):
         raise APIError(400, "invalid_request", "Expected a JSON object")
     allowed = {"model", "prompt", "size", "seed", "steps", "n", "response_format", "quality", "user"}
@@ -43,7 +59,7 @@ def parse_image_request(args, service_id, *, width, height, steps, max_pixels, m
             width, height = map(int, size.split("x"))
         except ValueError:
             raise APIError(400, "invalid_size", "size must be WIDTHxHEIGHT") from None
-    if any(n < 64 or n > max_dimension or n % 16 for n in (width, height)) or width * height > max_pixels:
+    if any(n < 64 or n > max_dimension or n % dimension_multiple for n in (width, height)) or width * height > max_pixels:
         raise APIError(400, "invalid_size", "size exceeds this workflow's limits")
     steps = args.get("steps", steps)
     if type(steps) is not int or not 1 <= steps <= 100:

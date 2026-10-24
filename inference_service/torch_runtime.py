@@ -56,3 +56,16 @@ def png_base64(image):
     output = io.BytesIO()
     Image.fromarray(pixels).save(output, format="PNG")
     return base64.b64encode(output.getvalue()).decode("ascii")
+
+
+def image_tensor(encoded):
+    """Decode one uploaded image with the same EXIF orientation as LoadImage."""
+    import numpy as np
+    import torch
+    from PIL import Image, ImageOps
+    with Image.open(io.BytesIO(base64.b64decode(encoded, validate=True))) as image:
+        if image.width * image.height > 16 * 1024 * 1024:
+            raise ValueError("Input image exceeds 16 megapixels")
+        image = ImageOps.exif_transpose(image).convert("RGB")
+        pixels = np.asarray(image).astype(np.float32) / 255.0
+    return torch.from_numpy(pixels)[None, ...]

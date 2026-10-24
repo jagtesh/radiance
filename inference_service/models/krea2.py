@@ -1,41 +1,25 @@
 """Krea-specific tensor operations. No workflow choices, adapters or API policy."""
-from ..torch_runtime import bootstrap, encode_remote_text
+from .diffusion import Diffusion
+from ..torch_runtime import encode_remote_text
 
 
-class Krea2:
+class Krea2(Diffusion):
     def __init__(self, worker, *, model, vae):
-        self.nodes, paths, gguf, self.wire = bootstrap(worker)
-        paths.get_full_path_or_raise("diffusion_models", model)
-        paths.get_full_path_or_raise("vae", vae)
-        loader = gguf.NODE_CLASS_MAPPINGS["UnetLoaderGGUF"]()
-        self.model, = loader.load_unet(model)
-        self.vae, = self.nodes.VAELoader().load_vae(vae)
-
-    def apply_lora(self, filename, strength):
-        self.model, = self.nodes.LoraLoaderModelOnly().load_lora_model_only(
-            self.model, filename, strength)
-
-    def inference_mode(self):
-        import torch
-        return torch.inference_mode()
+        super().__init__(worker)
+        self.load_model(model)
+        self.load_vae(vae)
 
     def encode(self, prompt, *, port):
         return encode_remote_text(prompt, port=port, wire=self.wire)
 
-    def zero_conditioning(self, conditioning):
-        negative, = self.nodes.ConditioningZeroOut().zero_out(conditioning)
-        return negative
+    def enable_identity_edit(self):
+        self.edit = self.extension("radiance_krea_edit", "comfyui-krea2edit/__init__.py")
 
-    def empty_latent(self, width, height):
-        latent, = self.nodes.EmptyLatentImage().generate(width, height, 1)
-        return latent
+    def grounded_encode(self, prompt, image, *, grounding_px):
+        return self.edit.Krea2EditGroundedEncode().encode(self.clip, prompt,
+            image=image, grounding_px=grounding_px, system_prompt="")[0]
 
-    def sample(self, latent, positive, negative, *, seed, steps, cfg, sampler, scheduler, denoise):
-        samples, = self.nodes.KSampler().sample(self.model, seed, steps, cfg, sampler,
-            scheduler, positive, negative, latent, denoise=denoise)
-        return samples
-
-    def decode_tiled(self, samples, *, tile_size, overlap):
-        images, = self.nodes.VAEDecodeTiled().decode(self.vae, samples,
-                                                   tile_size=tile_size, overlap=overlap)
-        return images
+    def identity_model(self, source, target, pixels, *, ref_boost, ref_boost_a, fit_mode):
+        return self.edit.Krea2EditModelPatch().patch(self.model, source,
+            ref_boost=ref_boost, ref_boost_a=ref_boost_a, fit_mode=fit_mode,
+            vae=self.vae, source_image=pixels, target_latent=target)[0]

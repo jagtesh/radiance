@@ -2,6 +2,7 @@
 import argparse
 import importlib
 import json
+import logging
 import os
 import sys
 import traceback
@@ -20,14 +21,18 @@ def main():
     protocol = os.fdopen(os.dup(sys.stdout.fileno()), "w", buffering=1)
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        workflow = importlib.import_module(config["workflow"])
-        workflow = workflow.Workflow(config["worker"])
+        module = importlib.import_module(config["workflow"])
+        workflow = module.Workflow(config["worker"])
         protocol.write(json.dumps({"ready": True}) + "\n")
         for line in sys.stdin:
             body = json.loads(line)
-            image = workflow.generate(ImageRequest(**body))
-            protocol.write(json.dumps({"b64_json": image}) + "\n")
+            request_type = getattr(module, "Request", ImageRequest)
+            result = workflow.generate(request_type(**body))
+            if isinstance(result, str):
+                result = {"b64_json": result}
+            protocol.write(json.dumps(result) + "\n")
     except Exception:
         traceback.print_exc()
         protocol.write(json.dumps({"error": "PyTorch workflow failed; inspect service logs"}) + "\n")
