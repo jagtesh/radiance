@@ -26,6 +26,7 @@ class Workflow:
             positive = self.engine.encode_local(prompt)
             negative = self.engine.encode_local("pc game, console game, video game, cartoon, childish, ugly")
             positive, negative = self.engine.condition(positive, negative, fps=request.fps)
+            self.engine.release_text_encoders()
             frames = request.seconds * request.fps + 1
             video = self.engine.empty_video(request.width // 2, request.height // 2, frames=frames)
             audio = self.engine.empty_audio(frames=frames, fps=request.fps)

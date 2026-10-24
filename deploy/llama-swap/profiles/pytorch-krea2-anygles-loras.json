@@ -21,7 +21,10 @@
       "HSA_ENABLE_SDMA": "1"
     },
     "startup_timeout": 240,
-    "stop_timeout": 10
+    "stop_timeout": 10,
+    "python_paths": [
+      "/opt/radiance/build/pytorch-deps"
+    ]
   },
   "queue": {
     "max_waiting": 4,

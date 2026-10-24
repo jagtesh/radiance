@@ -1,180 +1,206 @@
-# PyTorch workflow services
+# Python model engines and workflows
 
-## Decision and boundaries
+## Architecture
 
-Unsloth checked at upstream commit `b276691bb5aad4e192f56d6c0d7c11c399558c7b`
-(2026-10-24). Its `studio/backend/core/inference/diffusion_lora.py`,
-`supports_lora()`, rejects GGUF + Diffusers LoRAs. The native engine's
-`_NATIVE_LORA_FAMILY_TOKENS` excludes Krea. This is a source-level blocker for
-our existing Krea-2-Turbo Q4 GGUF plus three adapters, not a claim that all
-Unsloth Krea inference is unsupported. INT8/FP8 bake or dense weights would be
-a different deployment and require separate AMD/memory validation.
-
-Source: https://github.com/unslothai/unsloth/blob/b276691bb5aad4e192f56d6c0d7c11c399558c7b/studio/backend/core/inference/diffusion_lora.py#L673
-
-Implement an intermediate PyTorch backend that reuses installed Comfy inference
-libraries and specific node methods. Do not launch Comfy's HTTP server, UI,
-prompt queue, history store, graph executor, or arbitrary node discovery.
-This is not yet a standalone distribution of those libraries; keep their
-licenses and installed source intact rather than copying code without provenance.
-
-- llama-swap owns public routing, aliases and process residency.
-- The workflow API owns request validation, bounded admission, timeouts and responses.
-- One private worker owns loaded tensors and executes an explicit Python pipeline.
-- The model layer (`inference_service/models/krea2.py`, later
-  `qwen_image_2_1.py`, etc.) owns model-specific inference operations.
-- The workflow layer (`inference_service/workflows/kreation.py`, etc.) sits
-  ABOVE the model layer and explicitly composes its engine, adapters and
-  inference sequence. Multiple workflows can reuse a model engine implementation.
-- Shared modules can include kernels, loaders, encoders, quantization and
-  model-specific inference primitives as well as API/process infrastructure.
-- JSON service profiles contain deployment settings only: interpreter/library
-  paths, module selection, queue limits and process timeouts. No JSON recipes.
-- Clients select a named workflow using OpenAI's `model` field. Clients cannot
-  replace weights, adapters or execute arbitrary graphs.
-
-Krea adapter order follows actual graph edges: base -> RLY adapter (0.8) ->
-PornKrea2 (0.8) -> realism_engine (1.2). Node numbering/display titles are not
-execution order. Preserve the remote Mac Krea encoder, Euler/simple, CFG 1,
-8 steps, 768 square and tiled VAE decoding.
-
-## Progress
-
-- [x] Audit current upstream Unsloth's exact quantization/LoRA gates.
-- [x] Identify the existing Krea graph's execution order and inference primitives.
-- [x] Add separate Python Krea model and Kreation workflow layers, plus a persistent worker.
-- [x] Add thin API with shared bounded queuing and safe cancellation/worker ownership.
-- [x] Verify configuration and lifecycle/error paths with CPU tests (23 passing).
-- [x] Run real AMD inference with the exact three adapters and defaults: 768x768 PNG,
-  8 steps, seed 42, 40.002 seconds for generation. Artifact: `build/pytorch-validation/kreation.png`.
-- [ ] Document launch/integration and remaining workflow migrations.
-
-Do not restart the running router to install this experiment. Stage a separate
-profile and validate it in isolation. GPU validation must respect existing model
-residency; record any unload explicitly. Do not claim the other workflows have
-migrated on the strength of Krea alone.
-
-## Staged implementation and operation
-
-The Krea service is staged, NOT registered in the live router. The deployed
-Comfy services remain the current production implementation. No running service
-has been restarted, unloaded or replaced by this work.
-
-Deployment profile: `deploy/llama-swap/profiles/pytorch-krea2.json`. Its JSON
-contains only deployment choices; the entire workflow is readable Python.
-The public model ID for this staged service is `kreation`.
-
-```sh
-build/llama-swap/venv/bin/python -m inference_service \
-  --config deploy/llama-swap/profiles/pytorch-krea2.json --check
-
-# Only after arranging GPU residency; binds loopback only:
-build/llama-swap/venv/bin/python -m inference_service \
-  --config deploy/llama-swap/profiles/pytorch-krea2.json --port 18620
-
-curl http://127.0.0.1:18620/v1/images/generations \
-  -H 'Content-Type: application/json' \
-  -d '{"model":"kreation","prompt":"A blue ceramic cup","seed":42}'
+```text
+OpenAI image client / explicit video client
+  -> llama-swap (routing, aliases, exclusive process residency)
+    -> workflow service (HTTP, bounded queue, deadlines, responses)
+      -> private PyTorch worker
+        -> workflows/kreation.py, qwen_image.py, ... (explicit sequence)
+          -> models/krea2.py, qwen_image_2_1.py, ... (model operations)
+            -> shared inference primitives, kernels and tensor libraries
 ```
 
-The API uses the existing pinned aiohttp environment; its private tensor worker
-uses the already installed ROCm PyTorch environment at `/code/ComfyUI/.venv`.
-Installed source revisions: ComfyUI `f7fc7244898ecf29805408c881dd50c95290e337`,
-ComfyUI-GGUF `373048b8403a7820620065210a691263d4da0a61`. This intermediate
-backend depends on those libraries and existing weights; it does not vendor or
-repackage them. The Mac encoder tunnel at loopback port 8201 is also required.
+The workflow layer sits ABOVE the model layer. A workflow is readable Python:
+load its engine, attach its adapters, prepare conditioning/latents, sample,
+decode and return media. There is no JSON recipe interpreter, graph executor,
+arbitrary node discovery, Comfy HTTP server or WebUI. Multiple workflows can
+reuse a model-engine implementation while remaining separate services with
+independent residency and queues. Kroma uses the Krea architecture; it does not
+need a duplicate architecture implementation.
 
-Only prompt, seed, size and steps are generation overrides. The workflow fixes
-weights, LoRAs, CFG, sampler and scheduler in Python. `n=1`, `b64_json`, and
-quality `auto`/`standard` are supported. Defaults: 768x768, 8 steps; size ceiling
-is 1,048,576 pixels with each dimension <=1536 and divisible by 16. Images are
-returned inline without filesystem output/history endpoints.
+`inference_service/models/` owns model-specific operations. `models/diffusion.py`
+shares diffusion loading, sampling and VAE primitives. `torch_runtime.py` shares
+library setup, remote-encoder tensor transport and image conversion;
+`text_generation.py` shares prompt generation. Existing ROCm/Comfy Kitchen
+kernels and quantized model operations remain reusable library dependencies.
+`common.py`, `image_requests.py`, `camera_requests.py`, `video_requests.py`,
+`pytorch.py` and `pytorch_worker.py` own admission, validation and process/pipe
+infrastructure. Workflow modules choose which primitives to compose.
 
-Admission allows one active plus four waiting requests. Cancellation, execution
-timeout or inference/protocol failure stops the private worker before releasing
-admission; the service then fails readiness. It does not secretly restart a
-worker and reload GPU weights. Unload/load the service to recover. Linux parent
-death protection and process-group cleanup also apply. This cancellation policy
-discards that worker's loaded weights; graceful cooperative GPU cancellation can
-be added separately if it can prove work has stopped.
+JSON service profiles contain deployment settings only: interpreter/library
+paths, workflow module, queue bounds and timeouts. Model weights, ordered LoRA
+stacks and sampling choices live in workflow Python as explicitly requested.
+Clients select the workflow through the OpenAI `model` field; they cannot choose
+arbitrary checkpoint paths, adapters or graphs.
 
-`python -m unittest discover -s tests/inference -v` passes 23 CPU tests,
-including actual pinned llama-swap lifecycle checks with fake engines and the
-new worker protocol, reuse, queue limit/expiry, crash, disconnect and timeout
-paths. These tests do not prove GPU/ROCm inference compatibility.
+## Migration inventory
 
-Live AMD validation is pending. Automatic approval review rejected concurrent
-startup: the current Radiance process leaves about 7 GiB of free VRAM while
-Krea's GGUF alone is 7.4 GiB, before adapters and activations. No worker was
-started. Approval to unload Radiance is needed before that test; unloading loses
-its in-memory KV cache. Keep the router running throughout.
+Active and archived registries were inventoried. Copied API exports and saved
+prompt/seed differences were deduplicated. Source files remain intact for
+reference/rollback; the new runtime never interprets those graph files.
 
-After real Krea inference passes, register the service with llama-swap in its
-exclusive group during an authorized config reload. Then migrate Qwen Image 2.1
-(generation and edit workflows above its own model engine), Flux2, Kroma and
-Moss individually, and inventory full-profile/edit/video variants separately.
-Do not create placeholder model engines or claim they are migrated until their
-actual inference paths are implemented and tested.
+| Workflow ID | Workflow module | Model engine | Real GPU status |
+| --- | --- | --- | --- |
+| kreation | kreation | Krea2 | Passed Q4 + three LoRAs, 768 square, 8 steps |
+| qwen-image | qwen_image | QwenImage2_1 | Passed Q4, 1024 square, 25 steps |
+| qwen-edit | qwen_edit | QwenImage2_1 | Passed Q4, 512 square reference, 25 steps |
+| flux2 | flux2_klein | Flux2 | Passed Q4, 1024 square, 4 steps |
+| kroma-031 | kroma_031 | Krea2 architecture | Passed Q4, 1024 square, 8 steps |
+| moss | moss_image | MossImage | Passed INT8, 1024 square, 30 steps |
+| kreation-full | kreation_full | Krea2 | Passed FP8/local encoder, 1024 square, 8 steps |
+| kroma | kroma | Krea2 architecture | Passed 0.3/CPU encoder, 1024 square, 12 steps |
+| kroma-enhance | kroma_enhance | Krea2 architecture | Passed input-image enhancement, denoise 0.25 |
+| krea2-edit | krea2_edit | Krea2 identity operations | Passed INT8/identity LoRA, 840x1256, 10 steps |
+| firered-edit | firered_edit | FireRed | Passed 1024 square, Lightning LoRA, 8 steps |
+| esrgan-upscale | esrgan_upscale | ESRGAN | Passed 512 -> 2048 square |
+| spaceship | spaceship | Krea2 | Passed default plain FP8 generation |
+| krea2-anygles | krea2_anygles | Krea2 camera operations | Default GPU run pending |
+| krea2-anygles-loras | krea2_anygles_loras | Same Krea2 engine | Default GPU run pending |
+| ltx-text-video | ltx_text_video | LTX2_5 | Default GPU run pending |
+| ltx-image-video | ltx_image_video | LTX2_5 | Default GPU run pending |
+| chroma-hd | chroma_hd | Chroma | Disabled: original checkpoint deleted |
+| qwen-image-local | qwen_image_local | QwenImage2_1 | Disabled: old INT8 checkpoint deleted |
+| qwen-edit-local | qwen_edit_local | QwenImage2_1 | Disabled: old INT8 checkpoint deleted |
+
+The installed Qwen Image 2.1 is `qwen-image-2.1-UC-Q4_0.gguf`; both current Qwen
+workflows work with it. Disabled local variants preserve archived
+`qwen_image_2.1_int8_convrot.safetensors` + local Qwen3-VL settings. The operator
+confirmed deleting those old weights and requested keeping the variants off.
+Their profiles set `enabled: false` and a reason; both API and direct-worker
+entrypoints refuse disabled profiles before GPU initialization. They are absent
+from the enabled router catalog. Restore original weights, enable the profile
+and add its router entry to reactivate; no model substitution is implicit.
+
+Kreation adapter order follows actual graph edges: base -> RLY (0.8) ->
+PornKrea2 (0.8) -> realism_engine (1.2). Node numbering/titles were misleading.
+The styled Anygles variant has a distinct stack (0.9/0.8/1.0), followed by its
+0.5-strength control adapter. Its source graph bypassed the adapter CLIP outputs;
+the Python workflow preserves the actual base-CLIP connection.
+
+## API and lifecycle
+
+Images use `/v1/images/generations` with JSON or `/v1/images/edits` with multipart
+`image`, `model` and `prompt`. Prompt, seed, size and steps are supported where
+the workflow has a meaningful override. Unknown fields are rejected. `n=1`,
+`b64_json` and quality `auto`/`standard` are supported. Reference-derived edit,
+enhancement, camera and upscale sizes reject misleading size overrides.
+
+Camera edits additionally accept yaw (-180..180), elevation (-90..90) and
+distance (0.1..3). Prompt is optional. Defaults differ between the two original
+camera workflows. The native geometry path uses the installed MoGe/SAM assets.
+ESRGAN preserves alpha and uses fixed 4x scaling; it has no sampling-step override.
+Spaceship accepts boolean `darkbrush` and `expand_prompt` (both default false).
+Its original prompt-expansion instruction is preserved in Python.
+
+LTX uses its original explicit 8-step first-stage and 3-step refinement sigma
+lists, Euler ancestral, separate audio/video CFG 1, joint AV latents, 2x learned
+latent upscaling, tiled video VAE decoding and audio VAE decoding. Image-to-video
+adds first-frame guidance at strengths 0.7 and 1. Text defaults to 640x320,
+3 seconds; image defaults to 320x640, 10 seconds. Both use 24 fps and
+`seconds * fps + 1` frames. Optional `expand_prompt` uses the original Gemma
+prompt generator. Runtime duration is bounded to 1..10 seconds, dimensions must
+be multiples of 64, and generic `steps` overrides are rejected.
+
+Pinned llama-swap v266 does not dispatch `/v1/videos` by body model name. Use
+`/upstream/ltx-text-video/v1/videos` (JSON) or
+`/upstream/ltx-image-video/v1/videos` (multipart image). This is the router's
+existing passthrough. Video responses are synchronous inline MP4s in
+`data[0].b64_json`, with `media_type`, dimensions, frames and fps. This is an
+explicit media extension, NOT the asynchronous OpenAI Video Jobs contract.
+Images remain ordinary OpenAI-compatible image responses.
+
+Each service owns one persistent worker and a bounded queue (one active plus
+four waiting by default). CPU-heavy model initialization and GPU inference never
+block the API event loop. Communication is private newline-JSON pipes; Python
+and native diagnostics go to stderr so they cannot corrupt the protocol.
+There is no internal HTTP engine or Comfy queue/history polling.
+
+Cancellation, timeout, inference/protocol failure or shutdown stops the worker
+and its process group BEFORE releasing active admission. The service then fails
+readiness; it does not secretly restart and reload weights. Unload/load through
+llama-swap to recover. Linux parent-death protection and systemd control-group
+cleanup apply. Queued cancellation never submits work.
+
+## Configuration and validation
+
+Profiles: `deploy/llama-swap/profiles/pytorch-*.json`. The staged expanded router
+catalog is `deploy/llama-swap/config.pytorch.yaml`: 17 Python workflows plus
+Radiance, one exclusive GPU group. All six previous image-service IDs and their
+aliases remain accepted. The three disabled profiles are excluded.
+
+```sh
+# Validate without starting any engine:
+build/llama-swap/venv/bin/python -m inference_service \
+  --config deploy/llama-swap/profiles/pytorch-krea2.json --check
+build/llama-swap/llama-swap -config deploy/llama-swap/config.pytorch.yaml -validate
+
+# Sequential real-inference validation after arranging exclusive GPU residency:
+/code/ComfyUI/.venv/bin/python scripts/smoke-pytorch.py qwen-image qwen-edit flux2
+```
+
+`scripts/smoke-pytorch.py` refuses to contend with a router-owned backend. It
+starts/stops each isolated service, saves full logs and decoded media, verifies
+PNG/MP4 output and records timings/overrides. `--fast` is only a one-step wiring
+check; default runs retain real workflow settings. `--seconds`, `--size`,
+`--image` and `--extra` can exercise specific branches. Disabled profiles are
+recorded as disabled and never launched.
+
+The API uses the locked aiohttp environment under `build/llama-swap/venv`.
+Camera-only optional dependencies are pinned in
+`inference_service/requirements-camera.lock` and installed into ignored
+`build/pytorch-deps` with `python3 scripts/setup-pytorch.py --camera`. Only the
+two camera profiles add that directory to their worker Python paths. No existing
+ROCm packages are replaced, and UI packages such as Gradio are not installed.
+
+The worker uses installed ROCm PyTorch at `/code/ComfyUI/.venv` and imports the
+installed inference libraries. Current revisions: ComfyUI
+`f7fc7244898ecf29805408c881dd50c95290e337`, ComfyUI-GGUF
+`373048b8403a7820620065210a691263d4da0a61`. Their code/licenses remain intact;
+this intermediate backend is not a standalone redistribution of those libraries.
+Remote encoder tunnels on loopback ports 8199..8202 remain dependencies for the
+Q4/concurrent-derived image workflows. Local-encoder variants use local weights.
+
+Validation artifacts: `build/pytorch-validation/kreation.json`,
+`images-default/results.json`, `extended-default/results.json`, and
+`camera-video-default/results.json` beneath that directory. Timings include
+cold initialization unless explicitly labelled otherwise and are smoke-test
+evidence, not comparative benchmarks. Generated media stays under ignored build/.
+
+## Decision and progress
+
+Unsloth checked at commit `b276691bb5aad4e192f56d6c0d7c11c399558c7b`
+(2026-10-24). Its LoRA gate rejects GGUF + Diffusers adapters, while its native
+engine's LoRA family list excludes Krea. Other precisions may work, but would
+change our exact deployment. The user chose explicit PyTorch services instead.
+Source: https://github.com/unslothai/unsloth/blob/b276691bb5aad4e192f56d6c0d7c11c399558c7b/studio/backend/core/inference/diffusion_lora.py#L673
+
+- [x] Audit exact Krea/LoRA compatibility and inventory all unique workflows.
+- [x] Separate workflow composition above reusable model engines and primitives.
+- [x] Implement all 20 active/archived variants; disable three deleted-weight variants.
+- [x] Validate the 13 enabled non-camera image workflows on the real AMD GPU.
+- [x] Validate API, queue, cancellation, worker and alias paths with CPU tests.
+- [ ] Finish both camera and both video default GPU runs.
+- [ ] Exercise optional styling/expansion and alpha handling.
+- [ ] Cut over the idle router, preserving its process and backward aliases.
+- [ ] Record final tests, deployment state and limitations.
+
+The user explicitly approved unloading Radiance for validation; the old KV cache
+was discarded. The original router process remains running. A router config
+reload shuts down its old backend routers, so perform cutover only while idle;
+this is not a cache-preserving reload. Shared LLM/image residency and persistent
+hybrid KV restoration remain separate, unvalidated work.
 
 
-## Expanded migration inventory (user authorized 2026-10-24)
+### Validation fixes in progress
 
-Radiance was explicitly unloaded for validation; its prior KV cache was discarded.
-The llama-swap router remains running. The user authorized implementing all other
-workflows. Active registries and archived API exports were inspected; repeated
-copies and saved prompt/seed changes are not separate workflows. Old graph JSON
-is evidence for migration, never input to the new inference runner.
-
-| Python workflow | Model engine | Implementation / real GPU verification |
-| --- | --- | --- |
-| kreation (Q4, Mac encoder) | Krea2 | Implemented / passed defaults |
-| qwen_image | QwenImage2_1 | Implemented / passed defaults |
-| qwen_edit | QwenImage2_1 | Implemented / passed defaults |
-| flux2_klein | Flux2 | Implemented / passed defaults |
-| kroma_031 | Krea2 architecture | Implemented / passed defaults |
-| moss_image | MossImage | Implemented / passed defaults |
-| kreation_full (FP8, local encoder) | Krea2 | Implemented / pending GPU validation |
-| kroma (0.3, CPU encoder) | Krea2 architecture | Implemented / pending GPU validation |
-| krea2_edit | Krea2 identity-edit operations | Implemented / pending GPU validation |
-| ltx_text_video | LTX2_5 | Implemented / pending GPU validation |
-| ltx_image_video | LTX2_5 | Implemented / pending GPU validation |
-| firered_edit | FireRed | Implemented / pending GPU validation |
-| krea2_anygles | Krea2 camera/control operations | Implemented / pending GPU validation |
-| krea2_anygles_loras | Same Krea2 engine, different adapter sequence | Implemented / pending GPU validation |
-| kroma_enhance | Krea2 architecture | Implemented / pending GPU validation |
-| chroma_hd | Chroma | Implemented; checkpoint absent from installed model folder |
-| esrgan_upscale | ESRGAN | Implemented / pending GPU validation |
-| spaceship | Krea2 + optional prompt expansion | Implemented / pending GPU validation |
-
-Archived Qwen local-encoder INT8 exports refer to
-`qwen_image_2.1_int8_convrot.safetensors`, absent from the installed model folder.
-Preserve that distinct configuration explicitly if implementing its local variants;
-do not silently replace it with Q4 and call it the same workflow. Current full
-registry Qwen workflows already use Q4 + remote encoding; those deduplicate into
-the active generation/edit pair.
-
-
-All 18 named workflow implementations in the inventory now exist as Python.
-Two additional modules preserve archived local-encoder/INT8 Qwen variants;
-those need the absent original INT8 transformer before GPU validation.
-No model substitutions were made. Optional spaceship styling/prompt expansion,
-LTX prompt expansion, Anygles camera controls and ESRGAN alpha handling are
-implemented explicitly rather than interpreted from source graphs.
-
-The first six image workflows passed real GPU inference. Detailed default-run
-results and PNGs: `build/pytorch-validation/images-default/results.json` plus
-`build/pytorch-validation/kreation.json`. The expanded GPU sweep is in progress;
-implementation is not yet a declaration that every path has passed inference.
-
-
-The operator confirmed deletion of Chroma and the old INT8 Qwen transformer.
-`pytorch-chroma-hd.json`, `pytorch-qwen-image-local.json` and
-`pytorch-qwen-edit-local.json` now have `enabled: false` and a reason. Both the
-API launcher and the direct worker reject disabled profiles before importing GPU
-libraries. The working Qwen Image 2.1 Q4 generation/edit pair remains enabled.
-`config.pytorch.yaml` stages 17 enabled Python workflows plus Radiance; it
-retains all six original image-service names as aliases and excludes the three
-disabled profiles. The pinned router validates this 18-entry configuration.
-Video is exposed through `/upstream/<workflow>/v1/videos`, because pinned
-llama-swap v266 does not dispatch `/v1/videos` by body model name. This uses its
-existing passthrough, not an extra routing component.
+The first camera runs exposed missing optional MoGe/geometry/render packages;
+these were installed in the isolated target, with full Git commit/version pins.
+The original LTX run exited while moving from Gemma encoding to diffusion,
+consistent with the 15 GiB encoder and 21 GiB transformer overlapping on this
+40 GiB host. LTX now explicitly releases encoder objects after conditioning,
+before diffusion residency, and reloads the encoder only on the next request.
+Precision, sigma lists and conditioning tensors are unchanged. Worker EOF errors
+now report the exit code. Retry artifacts are retained separately so failed
+attempts are not overwritten or represented as successful validation.
