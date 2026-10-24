@@ -21,11 +21,19 @@ licenses and installed source intact rather than copying code without provenance
 - llama-swap owns public routing, aliases and process residency.
 - The workflow API owns request validation, bounded admission, timeouts and responses.
 - One private worker owns loaded tensors and executes an explicit Python pipeline.
-- A JSON recipe owns model/VAE names, ordered adapters and all sampling defaults.
+- The model layer (`inference_service/models/krea2.py`, later
+  `qwen_image_2_1.py`, etc.) owns model-specific inference operations.
+- The workflow layer (`inference_service/workflows/kreation.py`, etc.) sits
+  ABOVE the model layer and explicitly composes its engine, adapters and
+  inference sequence. Multiple workflows can reuse a model engine implementation.
+- Shared modules can include kernels, loaders, encoders, quantization and
+  model-specific inference primitives as well as API/process infrastructure.
+- JSON service profiles contain deployment settings only: interpreter/library
+  paths, module selection, queue limits and process timeouts. No JSON recipes.
 - Clients select a named workflow using OpenAI's `model` field. Clients cannot
   replace weights, adapters or execute arbitrary graphs.
 
-Krea recipe order follows actual graph edges: base -> RLY adapter (0.8) ->
+Krea adapter order follows actual graph edges: base -> RLY adapter (0.8) ->
 PornKrea2 (0.8) -> realism_engine (1.2). Node numbering/display titles are not
 execution order. Preserve the remote Mac Krea encoder, Euler/simple, CFG 1,
 8 steps, 768 square and tiled VAE decoding.
@@ -34,9 +42,9 @@ execution order. Preserve the remote Mac Krea encoder, Euler/simple, CFG 1,
 
 - [x] Audit current upstream Unsloth's exact quantization/LoRA gates.
 - [x] Identify the existing Krea graph's execution order and inference primitives.
-- [ ] Add file-based recipe and explicit persistent PyTorch worker.
-- [ ] Add thin API with bounded queuing and safe cancellation/worker ownership.
-- [ ] Verify configuration and lifecycle/error paths with CPU tests.
+- [x] Add separate Python Krea model and Kreation workflow layers, plus a persistent worker.
+- [x] Add thin API with shared bounded queuing and safe cancellation/worker ownership.
+- [x] Verify configuration and lifecycle/error paths with CPU tests (23 passing).
 - [ ] Run real AMD inference with the exact three adapters and defaults.
 - [ ] Document launch/integration and remaining workflow migrations.
 
@@ -44,3 +52,65 @@ Do not restart the running router to install this experiment. Stage a separate
 profile and validate it in isolation. GPU validation must respect existing model
 residency; record any unload explicitly. Do not claim the other workflows have
 migrated on the strength of Krea alone.
+
+## Staged implementation and operation
+
+The Krea service is staged, NOT registered in the live router. The deployed
+Comfy services remain the current production implementation. No running service
+has been restarted, unloaded or replaced by this work.
+
+Deployment profile: `deploy/llama-swap/profiles/pytorch-krea2.json`. Its JSON
+contains only deployment choices; the entire workflow is readable Python.
+The public model ID for this staged service is `kreation`.
+
+```sh
+build/llama-swap/venv/bin/python -m inference_service \
+  --config deploy/llama-swap/profiles/pytorch-krea2.json --check
+
+# Only after arranging GPU residency; binds loopback only:
+build/llama-swap/venv/bin/python -m inference_service \
+  --config deploy/llama-swap/profiles/pytorch-krea2.json --port 18620
+
+curl http://127.0.0.1:18620/v1/images/generations \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"kreation","prompt":"A blue ceramic cup","seed":42}'
+```
+
+The API uses the existing pinned aiohttp environment; its private tensor worker
+uses the already installed ROCm PyTorch environment at `/code/ComfyUI/.venv`.
+Installed source revisions: ComfyUI `f7fc7244898ecf29805408c881dd50c95290e337`,
+ComfyUI-GGUF `373048b8403a7820620065210a691263d4da0a61`. This intermediate
+backend depends on those libraries and existing weights; it does not vendor or
+repackage them. The Mac encoder tunnel at loopback port 8201 is also required.
+
+Only prompt, seed, size and steps are generation overrides. The workflow fixes
+weights, LoRAs, CFG, sampler and scheduler in Python. `n=1`, `b64_json`, and
+quality `auto`/`standard` are supported. Defaults: 768x768, 8 steps; size ceiling
+is 1,048,576 pixels with each dimension <=1536 and divisible by 16. Images are
+returned inline without filesystem output/history endpoints.
+
+Admission allows one active plus four waiting requests. Cancellation, execution
+timeout or inference/protocol failure stops the private worker before releasing
+admission; the service then fails readiness. It does not secretly restart a
+worker and reload GPU weights. Unload/load the service to recover. Linux parent
+death protection and process-group cleanup also apply. This cancellation policy
+discards that worker's loaded weights; graceful cooperative GPU cancellation can
+be added separately if it can prove work has stopped.
+
+`python -m unittest discover -s tests/inference -v` passes 23 CPU tests,
+including actual pinned llama-swap lifecycle checks with fake engines and the
+new worker protocol, reuse, queue limit/expiry, crash, disconnect and timeout
+paths. These tests do not prove GPU/ROCm inference compatibility.
+
+Live AMD validation is pending. Automatic approval review rejected concurrent
+startup: the current Radiance process leaves about 7 GiB of free VRAM while
+Krea's GGUF alone is 7.4 GiB, before adapters and activations. No worker was
+started. Approval to unload Radiance is needed before that test; unloading loses
+its in-memory KV cache. Keep the router running throughout.
+
+After real Krea inference passes, register the service with llama-swap in its
+exclusive group during an authorized config reload. Then migrate Qwen Image 2.1
+(generation and edit workflows above its own model engine), Flux2, Kroma and
+Moss individually, and inventory full-profile/edit/video variants separately.
+Do not create placeholder model engines or claim they are migrated until their
+actual inference paths are implemented and tested.

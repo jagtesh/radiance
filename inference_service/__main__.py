@@ -15,8 +15,12 @@ def main():
     port = args.port or 5800
     if not 1024 <= port <= 65535:
         parser.error("port must be between 1024 and 65535")
-    command = resolve(config["command"], port=port) if config["kind"] == "radiance" else resolve(
-        config["engine"]["command"], port=port, engine_port=config["engine"]["port"])
+    if config["kind"] == "radiance":
+        command = resolve(config["command"], port=port)
+    elif config["kind"] == "pytorch":
+        command = resolve(config["worker"]["command"], port=port, config_path=config["config_path"])
+    else:
+        command = resolve(config["engine"]["command"], port=port, engine_port=config["engine"]["port"])
     if args.check:
         print(json.dumps({"id": config["id"], "kind": config["kind"], "command": command}, indent=2))
         return
@@ -27,7 +31,10 @@ def main():
         os.execvpe(command[0], command, env)
     else:
         from aiohttp import web
-        from .comfy import create_app
+        if config["kind"] == "pytorch":
+            from .pytorch import create_app
+        else:
+            from .comfy import create_app
         web.run_app(create_app(config), host="127.0.0.1", port=port,
                     handler_cancellation=True, shutdown_timeout=config["queue"]["cancel_timeout"] + 5)
 
