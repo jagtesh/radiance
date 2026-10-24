@@ -16,6 +16,8 @@ def main():
     parser.add_argument("--config", required=True)
     args = parser.parse_args()
     config = load(args.config)
+    if not config.get("enabled", True):
+        raise SystemExit("worker profile is disabled")
     # Reserve the protocol pipe, then send Python AND native stdout diagnostics
     # to stderr before importing GPU libraries. They must never corrupt responses.
     protocol = os.fdopen(os.dup(sys.stdout.fileno()), "w", buffering=1)

@@ -2,7 +2,11 @@ import asyncio
 import base64
 import json
 import os
+from pathlib import Path
+import shlex
+import socket
 import sys
+import tempfile
 import unittest
 import importlib
 import subprocess
@@ -70,6 +74,15 @@ class RequestTests(unittest.TestCase):
         for body in ({"yaw": 181}, {"distance": float("nan")}, {"size": "512x512"}):
             with self.subTest(body=body), self.assertRaises(APIError):
                 camera(body, "camera")
+
+    def test_deleted_weights_profiles_refuse_to_launch(self):
+        for name in ("chroma-hd", "qwen-image-local", "qwen-edit-local"):
+            path = ROOT / "deploy/llama-swap/profiles" / f"pytorch-{name}.json"
+            self.assertFalse(load(path)["enabled"])
+            result = subprocess.run([sys.executable, "-m", "inference_service", "--config", str(path)],
+                                    capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("service is disabled", result.stderr)
 
 
 class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -165,3 +178,47 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
         result = await response.json()
         echoed = json.loads(base64.b64decode(result["data"][0]["b64_json"])[8:])
         self.assertEqual(base64.b64decode(echoed["image_b64"]), image)
+
+
+class PyTorchRouterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_real_router_rewrites_alias_for_python_workflow(self):
+        def port():
+            with socket.socket() as sock:
+                sock.bind(("127.0.0.1", 0))
+                return sock.getsockname()[1]
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            profile = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json")
+            profile["worker"]["command"] = [sys.executable, str(ROOT / "tests/inference/fake_torch_worker.py")]
+            path = folder / "service.json"
+            path.write_text(json.dumps(profile))
+            config = {"startPort": port(), "healthCheckTimeout": 10, "models": {"kreation": {
+                "cmd": shlex.join([sys.executable, "-m", "inference_service", "--config", str(path)]) + " --port ${PORT}",
+                "aliases": ["krea2", "comfy-krea2"], "useModelName": "kreation", "checkEndpoint": "/health", "ttl": 0}}}
+            router_config = folder / "router.json"
+            router_config.write_text(json.dumps(config))
+            public_port = port()
+            with (folder / "router.log").open("wb") as log:
+                router = await asyncio.create_subprocess_exec(str(ROOT / "build/llama-swap/llama-swap"),
+                    "-config", str(router_config), "-listen", f"127.0.0.1:{public_port}",
+                    stdout=log, stderr=log, cwd=ROOT)
+                try:
+                    async with ClientSession() as session:
+                        async with asyncio.timeout(5):
+                            while True:
+                                try:
+                                    async with session.get(f"http://127.0.0.1:{public_port}/health") as r:
+                                        if r.status == 200:
+                                            break
+                                except OSError:
+                                    pass
+                                await asyncio.sleep(0.02)
+                        for alias in ("kreation", "krea2", "comfy-krea2"):
+                            async with session.post(f"http://127.0.0.1:{public_port}/v1/images/generations",
+                                json={"model": alias, "prompt": "cup", "seed": 42}) as r:
+                                result = await r.json()
+                                self.assertEqual(r.status, 200, result)
+                                self.assertEqual(result["model"], "kreation")
+                finally:
+                    router.terminate()
+                    await asyncio.wait_for(router.wait(), 10)
