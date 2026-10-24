@@ -1,0 +1,203 @@
+{
+  "verified_at_utc": "2026-10-24T05:06:11.144931+00:00",
+  "upstream": {
+    "version": "v266",
+    "commit": "c099777",
+    "asset": "llama-swap_266_linux_amd64.tar.gz",
+    "url": "https://github.com/mostlygeek/llama-swap/releases/download/v266/llama-swap_266_linux_amd64.tar.gz",
+    "sha256": "7daa0170f997c1e60ebc749e8cb13f4ae9966fd73e9d5fca334770dcce5c4ab5"
+  },
+  "automated_tests": {
+    "passed": 16,
+    "command": "build/llama-swap/venv/bin/python -m unittest discover -s tests/inference -v",
+    "engines": "CPU mocks; router tests use real pinned llama-swap"
+  },
+  "live_workflow_defaults": {
+    "fast": false,
+    "results": [
+      {
+        "model": "comfy-flux2",
+        "ok": true,
+        "elapsed_seconds": 17.733,
+        "image_bytes": 1065726
+      },
+      {
+        "model": "comfy-qwen-image",
+        "ok": true,
+        "elapsed_seconds": 54.283,
+        "image_bytes": 1273264
+      },
+      {
+        "model": "comfy-qwen-edit",
+        "ok": true,
+        "elapsed_seconds": 28.537,
+        "image_bytes": 317780
+      },
+      {
+        "model": "comfy-krea2",
+        "ok": true,
+        "elapsed_seconds": 66.53,
+        "image_bytes": 570440
+      },
+      {
+        "model": "comfy-kroma",
+        "ok": true,
+        "elapsed_seconds": 42.777,
+        "image_bytes": 940098
+      },
+      {
+        "model": "comfy-moss",
+        "ok": true,
+        "elapsed_seconds": 47.962,
+        "image_bytes": 1057507
+      },
+      {
+        "model": "radiance-swift",
+        "ok": true,
+        "elapsed_seconds": 27.644,
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "OK",
+              "reasoning_content": "The user wants me to reply with the word \"OK\". This is a simple, direct request.\n"
+            },
+            "logprobs": null,
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 16,
+          "completion_tokens": 25,
+          "total_tokens": 41,
+          "prompt_tokens_details": {
+            "cached_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 22
+          }
+        }
+      }
+    ]
+  },
+  "radiance": {
+    "server": {
+      "model": "radiance-swift",
+      "version": "1.3.0",
+      "max_model_len": 262144,
+      "max_num_seqs": 1,
+      "queue_cap": 5,
+      "default_max_tokens": null,
+      "max_tokens_cap": null,
+      "max_n": 1,
+      "max_stop_strings": 64,
+      "max_stop_bytes": 4096,
+      "uptime_s": 76,
+      "in_flight": 0
+    },
+    "kv_groups": [
+      {
+        "name": "kv_attn",
+        "kind": "full",
+        "n_layers": 16,
+        "bytes": 8589934592,
+        "block_size": 16,
+        "blocks": 16384,
+        "tokens": 262144
+      },
+      {
+        "name": "kv_gdn_state",
+        "kind": "linear",
+        "n_layers": 48,
+        "bytes": 301989888,
+        "states": 1
+      },
+      {
+        "name": "kv_gdn_conv",
+        "kind": "conv",
+        "n_layers": 48,
+        "bytes": 9830400,
+        "states": 1
+      },
+      {
+        "name": "kv_draft",
+        "kind": "window",
+        "n_layers": 5,
+        "bytes": 21135360,
+        "block_size": 16,
+        "blocks": 129,
+        "tokens": 2064
+      }
+    ],
+    "prefix_reuse": {
+      "first_usage": {
+        "prompt_tokens": 3538,
+        "completion_tokens": 2,
+        "total_tokens": 3540,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "alias_second_usage": {
+        "prompt_tokens": 3538,
+        "completion_tokens": 2,
+        "total_tokens": 3540,
+        "prompt_tokens_details": {
+          "cached_tokens": 3520
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "second_choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "OK"
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      ]
+    },
+    "streaming": {
+      "done": true,
+      "events": 5,
+      "has_finish_reason": true,
+      "content": "1, 2, 3, 4, 5"
+    }
+  },
+  "ownership": {
+    "resident_models": [
+      "radiance-swift"
+    ],
+    "legacy_units_inactive": [
+      "lucebox.service",
+      "radiance-swift.service",
+      "radiance-swift-abliterated.service",
+      "comfyui.service",
+      "vllm-pflash-proxy.service",
+      "vllm-swift-gguf.service",
+      "vllm-swift-int4.service"
+    ],
+    "private_comfy_engines_remaining": 0
+  },
+  "evidence_directory": "build/llama-swap/smoke/20261024T045811Z",
+  "rollback_inventory": "build/llama-swap/rollback/20261024T045543Z",
+  "not_validated": [
+    "A full 262144-token inference request (capacity was measured, not a full-window prefill)",
+    "Concurrent LLM/image residency",
+    "Persistent KV restoration across restart",
+    "End-to-end execution of the legacy rollback procedure"
+  ],
+  "scope_exclusions": [
+    "Legacy image MCP endpoints",
+    "Legacy full-profile/video workflows",
+    "Legacy Lucebox GGUF backend model catalog"
+  ]
+}

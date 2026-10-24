@@ -60,8 +60,8 @@ stop their processes. Admin/UI operations stay on the trusted local interface.
 | M3 | Config-driven Radiance entry and exclusive swap policy | Complete | All seven profiles pass `--check`; Radiance native queue bound 5 |
 | M4 | Implement private-engine ComfyUI model services with local queue | Complete | 10 CPU/mock tests pass; real GPU checks remain M6 |
 | M5 | End-to-end routing/lifecycle checks against mock services | Complete | 12 tests pass including real v266 routing, alias reuse, draining and child replacement |
-| M6 | Host deployment, real readiness, Radiance/image inference and swaps | In progress | Host cutover applied; real Flux2 and Radiance chat pass; all-model default suite running |
-| M7 | Document endpoints, tuning, rollback and unresolved limitations | Pending | Final verification and commits |
+| M6 | Host deployment, real readiness, Radiance/image inference and swaps | Complete | All seven live services pass; final ownership and cache checks recorded below |
+| M7 | Document endpoints, tuning, rollback and unresolved limitations | Complete | Operator runbook and durable validation summary saved |
 
 Update this table at every milestone. Commit tested increments; record command
 results and remaining checks below. Do not label a mock test as GPU validation.
@@ -120,3 +120,44 @@ results and remaining checks below. Do not label a mock test as GPU validation.
   `build/llama-swap/smoke/20261024T045718Z/results.json`.
   Expanded 16-test suite passes, including failed-interrupt cleanup, queued
   disconnect, forced parent death and the Radiance queue/choice constraint.
+
+## Completed deployment validation
+
+All seven services passed actual GPU inference through llama-swap with image
+workflow defaults: Flux2 17.733 s, Qwen generation 54.283 s, Qwen editing
+28.537 s, Krea2 66.530 s, Kroma 42.777 s, Moss 47.962 s, and Radiance chat
+27.644 s. These are individual smoke-test wall times including loading/switching,
+not performance benchmarks. All six PNG outputs pass Pillow verification and
+have their expected dimensions (1024 square, Krea2 768 square, edit 512 square).
+
+Native Radiance reports a 262144-token context and exactly 262144 attention-cache
+tokens (16384 blocks, 8 GiB attention cache; about 8.31 GiB total KV groups).
+A full-window prefill was not run. Repeating a 3538-token prompt through the
+`swift-abliterated` alias reused 3520 prompt tokens. Short prompts below the
+2048-token recurrent-checkpoint interval initially showed zero reuse; the longer
+check crossed the checkpoint boundary. Streaming returned five events, a terminal
+finish reason and `[DONE]`, with content `1, 2, 3, 4, 5`.
+
+Final process verification found only llama-swap and one native Radiance child
+in its systemd control group. No private ComfyUI child remains. The seven legacy
+inference units are inactive and disabled; llama-swap is enabled and active.
+`systemd-analyze verify` passes. The rollback unit inventory exists; executing a
+full legacy rollback was not part of validation.
+
+Durable summary: [validation JSON](llama-swap-validation.json). Full local
+artifacts: `build/llama-swap/smoke/20261024T045811Z/` (`results.json`,
+`extended.json`, `ownership.json`, and six PNGs).
+
+## Explicit follow-ups outside this initial deployment
+
+- [ ] Add more Radiance entries when additional Radiance checkpoints are available.
+- [ ] Migrate legacy full-profile/video workflows and image MCP interfaces if
+  those interfaces are needed; they are not transparently served by the OpenAI API.
+- [ ] Validate peak memory before allowing simultaneous LLM/image residency.
+- [ ] Validate hybrid KV persistence/restoration before offering cache-preserving
+  restarts. Ordinary exclusive swaps intentionally release the old backend.
+- [ ] Exercise the documented legacy rollback in a separate maintenance window.
+
+The legacy Lucebox GGUF model catalog is retained on disk for rollback, not
+silently mapped to different Radiance weights. Current API, configuration and
+recovery instructions are in [the operator runbook](../deploy/llama-swap/README.md).
