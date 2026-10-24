@@ -19,22 +19,12 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, web
 from .config import ROOT, resolve
 
 LOG = logging.getLogger(__name__)
-IMAGE_LIMIT = 32 * 1024 * 1024
+from .image_requests import IMAGE_LIMIT, image_type
 
 
 from .common import APIError, QueuedService, errors
 
 
-def image_type(data):
-    if not 0 < len(data) <= IMAGE_LIMIT:
-        raise APIError(400, "invalid_image", "Image must contain 1–32 MiB")
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png", ".png"
-    if data.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg", ".jpg"
-    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
-        return "image/webp", ".webp"
-    raise APIError(400, "invalid_image", "Expected PNG, JPEG or WebP")
 
 
 class Service(QueuedService):

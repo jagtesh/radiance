@@ -45,7 +45,8 @@ execution order. Preserve the remote Mac Krea encoder, Euler/simple, CFG 1,
 - [x] Add separate Python Krea model and Kreation workflow layers, plus a persistent worker.
 - [x] Add thin API with shared bounded queuing and safe cancellation/worker ownership.
 - [x] Verify configuration and lifecycle/error paths with CPU tests (23 passing).
-- [ ] Run real AMD inference with the exact three adapters and defaults.
+- [x] Run real AMD inference with the exact three adapters and defaults: 768x768 PNG,
+  8 steps, seed 42, 40.002 seconds for generation. Artifact: `build/pytorch-validation/kreation.png`.
 - [ ] Document launch/integration and remaining workflow migrations.
 
 Do not restart the running router to install this experiment. Stage a separate
@@ -114,3 +115,40 @@ exclusive group during an authorized config reload. Then migrate Qwen Image 2.1
 Moss individually, and inventory full-profile/edit/video variants separately.
 Do not create placeholder model engines or claim they are migrated until their
 actual inference paths are implemented and tested.
+
+
+## Expanded migration inventory (user authorized 2026-10-24)
+
+Radiance was explicitly unloaded for validation; its prior KV cache was discarded.
+The llama-swap router remains running. The user authorized implementing all other
+workflows. Active registries and archived API exports were inspected; repeated
+copies and saved prompt/seed changes are not separate workflows. Old graph JSON
+is evidence for migration, never input to the new inference runner.
+
+| Python workflow | Model engine | Implementation / real GPU verification |
+| --- | --- | --- |
+| kreation (Q4, Mac encoder) | Krea2 | Implemented / passed defaults |
+| qwen_image | QwenImage2_1 | Implemented / pending |
+| qwen_edit | QwenImage2_1 | Implemented / pending |
+| flux2_klein | Flux2 | Implemented / pending |
+| kroma_031 | Krea2 architecture | Implemented / pending |
+| moss_image | MossImage | Implemented / pending |
+| kreation_full (FP8, local encoder) | Krea2 | Pending |
+| kroma (0.3, CPU encoder) | Krea2 architecture | Pending |
+| krea2_edit | Krea2 identity-edit operations | Pending |
+| ltx_text_video | LTX2_5 | Pending |
+| ltx_image_video | LTX2_5 | Pending |
+| firered_edit | FireRed | Pending |
+| krea2_anygles | Krea2 camera/control operations | Pending |
+| krea2_anygles_loras | Same Krea2 engine, different adapter sequence | Pending |
+| kroma_enhance | Krea2 architecture | Pending |
+| chroma_hd | Chroma | Pending; checkpoint absent from installed model folder |
+| esrgan_upscale | ESRGAN | Pending |
+| spaceship | Krea2 + optional prompt expansion | Pending |
+
+Archived Qwen local-encoder INT8 exports refer to
+`qwen_image_2.1_int8_convrot.safetensors`, absent from the installed model folder.
+Preserve that distinct configuration explicitly if implementing its local variants;
+do not silently replace it with Q4 and call it the same workflow. Current full
+registry Qwen workflows already use Q4 + remote encoding; those deduplicate into
+the active generation/edit pair.
