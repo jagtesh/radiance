@@ -68,11 +68,13 @@ is paused.
 llama-swap owns routing and process residency, not either backend's inference
 queue or Radiance's KV cache. Router concurrency limits govern proxy admission;
 the backend queues govern inference admission and scheduling. The current
-exclusive residency group can unload Radiance when switching to a media service.
+matrix policy permits Radiance plus one selected light image backend, or multiple
+light image backends without Radiance; other workflows unload their peers. See
+[allowed combinations and manual controls](COEXISTENCE.md).
 Stopping or unloading Radiance destroys its in-memory KV cache. Router reloads
 can also retire backends; a live router alone does not preserve that cache.
-Cache-preserving redeploy/restoration and simultaneous LLM/media residency remain
-unvalidated.
+Cache-preserving redeploy/restoration remains unvalidated. Representative
+Radiance/Qwen coexistence has passed; the full allowed matrix is not GPU-validated.
 
 The workflow layer sits ABOVE the model layer. A workflow is readable Python:
 load its engine, attach its adapters, prepare conditioning/latents, sample,
@@ -111,6 +113,7 @@ reference/rollback; the new runtime never interprets those graph files.
 | flux2 | flux2_klein | Flux2 | Passed Q4, 1024 square, 4 steps |
 | kroma-031 | kroma_031 | Krea2 architecture | Passed Q4, 1024 square, 8 steps |
 | moss | moss_image | MossImage | Passed INT8, 1024 square, 30 steps |
+| z-image | z_image | ZImage | Passed INT8, CPU text encoder, 1024 square, 8 steps |
 | kreation-full | kreation_full | Krea2 | Passed FP8/local encoder, 1024 square, 8 steps |
 | kroma | kroma | Krea2 architecture | Passed 0.3/CPU encoder, 1024 square, 12 steps |
 | kroma-enhance | kroma_enhance | Krea2 architecture | Passed input-image enhancement, denoise 0.25 |
@@ -188,8 +191,8 @@ cleanup apply. Queued cancellation never submits work.
 ## Configuration and validation
 
 Profiles: `deploy/llama-swap/profiles/pytorch-*.json`. The active expanded router
-catalog is `deploy/llama-swap/config.yaml`: 17 Python workflows plus
-Radiance, one exclusive GPU group. All six previous image-service IDs and their
+catalog is `deploy/llama-swap/config.yaml`: 18 Python workflows plus
+Radiance, with allowed residency sets configured through the matrix router. All six previous image-service IDs and their
 aliases remain accepted. The three disabled profiles are excluded.
 
 ```sh

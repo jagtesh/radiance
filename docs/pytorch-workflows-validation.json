@@ -29,15 +29,15 @@
       "enabled": true
     },
     {
-      "id": "krea2-anygles-loras",
-      "module": "inference_service.workflows.krea2_anygles_loras",
-      "profile": "deploy/llama-swap/profiles/pytorch-krea2-anygles-loras.json",
-      "enabled": true
-    },
-    {
       "id": "krea2-anygles",
       "module": "inference_service.workflows.krea2_anygles",
       "profile": "deploy/llama-swap/profiles/pytorch-krea2-anygles.json",
+      "enabled": true
+    },
+    {
+      "id": "krea2-anygles-loras",
+      "module": "inference_service.workflows.krea2_anygles_loras",
+      "profile": "deploy/llama-swap/profiles/pytorch-krea2-anygles-loras.json",
       "enabled": true
     },
     {
@@ -59,6 +59,12 @@
       "enabled": true
     },
     {
+      "id": "kroma",
+      "module": "inference_service.workflows.kroma",
+      "profile": "deploy/llama-swap/profiles/pytorch-kroma.json",
+      "enabled": true
+    },
+    {
       "id": "kroma-031",
       "module": "inference_service.workflows.kroma_031",
       "profile": "deploy/llama-swap/profiles/pytorch-kroma-031.json",
@@ -68,12 +74,6 @@
       "id": "kroma-enhance",
       "module": "inference_service.workflows.kroma_enhance",
       "profile": "deploy/llama-swap/profiles/pytorch-kroma-enhance.json",
-      "enabled": true
-    },
-    {
-      "id": "kroma",
-      "module": "inference_service.workflows.kroma",
-      "profile": "deploy/llama-swap/profiles/pytorch-kroma.json",
       "enabled": true
     },
     {
@@ -95,22 +95,15 @@
       "enabled": true
     },
     {
-      "id": "qwen-edit-local",
-      "module": "inference_service.workflows.qwen_edit_local",
-      "profile": "deploy/llama-swap/profiles/pytorch-qwen-edit-local.json",
-      "enabled": false,
-      "disabled_reason": "qwen_image_2.1_int8_convrot.safetensors was deleted by the operator"
-    },
-    {
       "id": "qwen-edit",
       "module": "inference_service.workflows.qwen_edit",
       "profile": "deploy/llama-swap/profiles/pytorch-qwen-edit.json",
       "enabled": true
     },
     {
-      "id": "qwen-image-local",
-      "module": "inference_service.workflows.qwen_image_local",
-      "profile": "deploy/llama-swap/profiles/pytorch-qwen-image-local.json",
+      "id": "qwen-edit-local",
+      "module": "inference_service.workflows.qwen_edit_local",
+      "profile": "deploy/llama-swap/profiles/pytorch-qwen-edit-local.json",
       "enabled": false,
       "disabled_reason": "qwen_image_2.1_int8_convrot.safetensors was deleted by the operator"
     },
@@ -121,17 +114,30 @@
       "enabled": true
     },
     {
+      "id": "qwen-image-local",
+      "module": "inference_service.workflows.qwen_image_local",
+      "profile": "deploy/llama-swap/profiles/pytorch-qwen-image-local.json",
+      "enabled": false,
+      "disabled_reason": "qwen_image_2.1_int8_convrot.safetensors was deleted by the operator"
+    },
+    {
       "id": "spaceship",
       "module": "inference_service.workflows.spaceship",
       "profile": "deploy/llama-swap/profiles/pytorch-spaceship.json",
       "enabled": true
+    },
+    {
+      "id": "z-image",
+      "module": "inference_service.workflows.z_image",
+      "profile": "deploy/llama-swap/profiles/pytorch-z-image.json",
+      "enabled": true
     }
   ],
-  "enabled_workflows": 17,
+  "enabled_workflows": 18,
   "disabled_workflows": 3,
   "native_models": 1,
   "cpu_tests": {
-    "passed": 32,
+    "passed": 33,
     "command": "build/llama-swap/venv/bin/python -m unittest discover -s tests/inference -v"
   },
   "default_gpu_runs": [
@@ -393,6 +399,20 @@
       "total_seconds": 181.071,
       "overrides": {},
       "evidence": "build/pytorch-validation/video-default-fixed/results.json"
+    },
+    {
+      "profile": "pytorch-z-image.json",
+      "model": "z-image",
+      "status": "passed",
+      "load_seconds": 7.026,
+      "dimensions": [
+        1024,
+        1024
+      ],
+      "bytes": 1065201,
+      "output": "z-image.png",
+      "total_seconds": 36.517,
+      "overrides": {}
     }
   ],
   "public_checks": {
@@ -543,7 +563,7 @@
     "Video uses existing upstream passthrough and a synchronous inline-MP4 extension, not OpenAI asynchronous Video Jobs.",
     "Installed Comfy/ROCm inference libraries and local Qwen patches remain dependencies.",
     "LTX uses phased encoder/diffusion/decode residency, trading reload latency for fitting the 40 GiB host.",
-    "Shared LLM/image residency and persistent hybrid KV restoration remain unvalidated."
+    "Allowed coexistence matrix has limited GPU validation; persistent hybrid KV restoration remains unvalidated."
   ],
   "oom_incident": {
     "automatic_router_restarts": 1,
@@ -576,5 +596,21 @@
     },
     "compatibility_blocker": "Tiny Mac INT8 ConvRot MPS test raises unsupported aten::_int_mm; CPU fallback not enabled or benchmarked",
     "resume": "Only after explicit operator instruction; see docs/PYTORCH-WORKFLOWS.md"
+  },
+  "coexistence": {
+    "policy": "matrix: Radiance plus one selected light image backend; or multiple light images without Radiance; other workflows alone",
+    "live_check": "Radiance + Qwen Image 2.1 default 1024x1024/25 steps passed in 49.290s; Radiance PID unchanged",
+    "max_model_len": 262144,
+    "kv_attn_tokens": 262144,
+    "router_pid": 2068841,
+    "radiance_pid": 2076399,
+    "coverage": "limited by operator request; remaining permitted combinations not exhaustively GPU-tested",
+    "record": "docs/COEXISTENCE.md"
+  },
+  "gpu_monitoring": {
+    "enabled": true,
+    "every": "5s",
+    "backend": "existing rocm-smi via systemd PATH",
+    "verified": true
   }
 }

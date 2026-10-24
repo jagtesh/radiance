@@ -32,8 +32,9 @@ The Radiance launcher translates its profile into native server arguments and
 uses `exec`. It introduces neither the media workflow layer nor an additional
 LLM queue. Router proxy admission and backend inference queuing are separate.
 
-The current policy is exclusive swapping across all services. Shared operation
-requires peak-memory validation. Idle unloading is disabled. Radiance owns its
+The current policy uses matrix routing: Radiance plus one selected light image
+backend, or multiple light image backends without Radiance. Heavy workflows run
+alone. See [allowed sets, manual controls and measured limits](COEXISTENCE.md). Idle unloading is disabled. Radiance owns its
 KV cache inside its process; unloading/stopping that backend destroys the cache.
 Router reload may retire backends, so a router that stays running does not itself
 preserve KV. Persistent restoration/cache-preserving redeploy remains unvalidated.

@@ -31,10 +31,11 @@ executes the native server; LLM requests do not pass through the workflow servic
 
 The router's proxy concurrency limit is separate from each backend's inference
 queue. KV state belongs to the resident Radiance process: unloading/stopping that
-process loses it. The current exclusive group swaps Radiance out for media
-services, and router reload can retire backends. Keeping llama-swap running does
-not preserve a stopped backend's KV cache. Persistent KV restoration and shared
-LLM/media residency remain unvalidated.
+process loses it. The current matrix policy keeps Radiance alongside one selected light image
+backend; heavy workflows or manual unload can evict it. Router reload can retire
+backends. Keeping llama-swap running does
+not preserve a stopped backend's KV cache. Persistent KV restoration remains unvalidated; representative Radiance/Qwen
+coexistence passed. See [allowed combinations](../../docs/COEXISTENCE.md).
 
 ## Model catalog
 
@@ -50,6 +51,7 @@ LLM/media residency remain unvalidated.
 | kroma | — | Kroma 0.3 with CPU text encoder |
 | kroma-enhance | — | Kroma source-image enhancement |
 | moss | moss-image-sft, comfy-moss | MOSS SFT INT8 and skip-layer guidance |
+| z-image | z-image-turbo, zimage | Z-Image Turbo INT8, CPU text encoder |
 | krea2-edit | — | Grounded identity edit and reference-model patch |
 | krea2-anygles | — | Native MoGe/SAM camera control |
 | krea2-anygles-loras | — | Camera control with the alternate adapter stack |
@@ -60,16 +62,18 @@ LLM/media residency remain unvalidated.
 | ltx-image-video | — | LTX 2.5 two-stage image-to-audio/video |
 
 All six previous image-service IDs remain aliases. Aliases share their canonical
-service process. `GET /v1/models` lists the 18 canonical IDs. Three preserved
+service process. `GET /v1/models` lists the 19 canonical IDs. Three preserved
 profiles are disabled because their original weights were deleted:
 `chroma-hd`, `qwen-image-local`, `qwen-edit-local`. They refuse direct launch and
 are absent from the router catalog. Current Qwen 2.1 uses the installed
 `qwen-image-2.1-UC-Q4_0.gguf`; both Q4 workflows remain enabled.
 
-One service is resident at a time in the exclusive GPU group. Switching drains
-active requests before unloading their backend. Idle unloading and automatic
-config watching are disabled. Additional Radiance checkpoints need their own
-profiles; only one Radiance checkpoint is currently available.
+The matrix policy allows Radiance plus one of Qwen Image (generation or editing),
+Kreation Q4, Moss SFT, or Z-Image. Without Radiance, those light image backends can
+coexist; Qwen generation/editing remain alternatives. All other workflows run
+alone. See [the exact combinations and manual unload controls](../../docs/COEXISTENCE.md).
+Idle unloading and automatic config watching remain disabled. Each service still
+owns its inference queue; coexistence does not add a shared inference scheduler.
 
 ## Boundaries and settings
 
@@ -195,8 +199,8 @@ restarted the router once (now PID 2027919); OOM containment and encoder overlap
 were then fixed without another restart. **v266 reload shuts down its old backend routers and can unload
 models**, so it is not cache-preserving. Automatic config watching stays off.
 Never unload Radiance expecting to retain its in-memory KV cache; persistent
-hybrid KV restoration is still unvalidated. Shared LLM/image residency also needs
-separate peak-memory validation; the default stays exclusive.
+hybrid KV restoration is still unvalidated. The current light-model coexistence
+matrix has limited GPU validation; larger simultaneous workloads remain untested.
 
 The previous seven-service Comfy catalog is `config.comfyui.yaml`; its `comfy-*`
 profiles and workflow JSON remain rollback-only. To roll back only this migration,
@@ -234,3 +238,13 @@ The Mac encoder tunnel remains available as a dependency of the current stack.
 
 Direct router URL: `http://192.0.2.191:8000`; OpenAI API base URL:
 `http://192.0.2.191:8000/v1`. Use the configured API key for authenticated routes.
+
+## GPU monitoring
+
+Open the Performance tab in the llama-swap app for GPU utilization, VRAM,
+temperature, fan and power. The existing ROCm `rocm-smi` executable is exposed by
+the unit PATH; no monitoring daemon was added. Config polling with
+`performance.disabled` and `performance.every` in `config.yaml` (currently false
+and 5s). `/api/performance` returns JSON and `/metrics` exposes Prometheus metrics;
+use the configured API key. GPU readings were verified against the R9700. These
+are whole-device metrics, not per-workflow or KV-cache attribution.
