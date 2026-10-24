@@ -351,6 +351,7 @@ ctest --test-dir build -L oot              # rebuilds every bundled plugin out o
 | | |
 |---|---|
 | [`docs/GUIDE.md`](docs/GUIDE.md) | installing, converting, serving, the HTTP API, operating a server |
+| [`docs/ROUTING-AND-CONFIG.md`](docs/ROUTING-AND-CONFIG.md) | host routing, exclusive and concurrent ComfyUI profiles, remote encoders, and GPU cache configuration |
 | [`docs/TOOLS.md`](docs/TOOLS.md) | every flag of every tool, and the recipe syntax |
 | [`docs/DOCKER.md`](docs/DOCKER.md) | the image and the compose files |
 | [`docs/PREPARING_YOUR_RIG.md`](docs/PREPARING_YOUR_RIG.md) | a two-R9700 machine from firmware setup to a serving model |
