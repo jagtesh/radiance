@@ -62,3 +62,15 @@ output. `mcagent.sh` and `mcdecl.sh` start their own MiniCPM5-2B server through 
 | `mcstream.sh` | Tool-call replies streamed, asserting on raw SSE fragments rather than the assembled message. Streamed content cannot be retracted, so a repair applied at the end is not a fix. |
 | `mcagent.sh` | What speculation is worth on an agentic workload: `/v1/chat/completions` with tools, a constrained decode. Speculation on and off alternate across restarts because the speculation depth is a server-level setting. |
 | `mcdecl.sh` | How often the drafter proposes, by context length. `draft_acceptance_ratio` is conditional on having drafted, so it can look healthy while tokens per step collapse; blocks per step separates the two. |
+
+### Swift context and GPU cache
+
+Edit `deploy/swift-abliterated.conf` to set `MAX_MODEL_LEN` (tokens; `0` uses
+model metadata) and `GPU_HEADROOM_MIB` (MiB kept free on the GPU). The cache
+is sized automatically from the context, concurrency, and available VRAM.
+The default 6144 MiB reserve allows the full 262144-token FP8 context on the
+32 GiB deployment card. Increasing the reserve reduces cache capacity.
+
+Both `start.sh` and the Swift service launchers use this configuration.
+Trailing CLI arguments override the launcher settings. Changes take effect
+on the next start; editing the file does not restart the server.
