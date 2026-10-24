@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -83,6 +84,39 @@ class RequestTests(unittest.TestCase):
                                     capture_output=True, text=True, cwd=ROOT)
             self.assertEqual(result.returncode, 2)
             self.assertIn("service is disabled", result.stderr)
+
+    def test_ltx_releases_encoders_before_either_diffusion_stage(self):
+        class Engine:
+            def __init__(self, *args, **kwargs):
+                self.released = False
+                self.stages = 0
+            def inference_mode(self): return nullcontext()
+            def encode_local(self, prompt): return "conditioning"
+            def condition(self, *args, **kwargs): return "positive", "negative"
+            def release_text_encoders(self): self.released = True
+            def empty_video(self, *args, **kwargs): return "video"
+            def empty_audio(self, *args, **kwargs): return "audio"
+            def concat_av(self, *args): return "joint"
+            def separate_av(self, *args): return "video", "audio"
+            def sample_av(self, *args, **kwargs):
+                if not self.released:
+                    raise AssertionError("Gemma still resident at diffusion stage")
+                self.stages += 1
+                return "sampled"
+            def upscale(self, *args): return "upscaled"
+            def decode_tiled(self, *args, **kwargs): return "frames"
+            def decode_audio(self, *args): return "waveform"
+            def encode_video(self, *args, **kwargs): return {"b64_json": "fixture"}
+            def prepare_image(self, *args, **kwargs): return "pixels"
+            def guide_image(self, *args, **kwargs): return "guided"
+        for name in ("ltx_text_video", "ltx_image_video"):
+            module = importlib.import_module("inference_service.workflows." + name)
+            with patch.object(module, "LTX2_5", Engine), patch.object(module, "image_tensor", lambda _: "pixels", create=True):
+                workflow = module.Workflow({})
+                request = module.parse_request({"prompt": "fox"}, "video")
+                result = workflow.generate(request)
+            self.assertIn("b64_json", result)
+            self.assertEqual(workflow.engine.stages, 2)
 
 
 class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
