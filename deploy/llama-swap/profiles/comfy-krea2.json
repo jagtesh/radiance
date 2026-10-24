@@ -1,0 +1,35 @@
+{
+  "id": "comfy-krea2",
+  "kind": "comfyui",
+  "registry": "../workflows.json",
+  "blueprint": "kreation",
+  "engine": {
+    "port": 18191,
+    "cwd": "/code/ComfyUI",
+    "command": [
+      "/code/ComfyUI/.venv/bin/python",
+      "main.py",
+      "--listen",
+      "127.0.0.1",
+      "--port",
+      "{engine_port}",
+      "--use-ck-attention",
+      "--fast-disk",
+      "--disable-pinned-memory",
+      "--workflow-models"
+    ],
+    "environment": {
+      "HSA_ENABLE_SDMA": "1"
+    },
+    "startup_timeout": 180,
+    "stop_timeout": 10
+  },
+  "queue": {
+    "max_waiting": 4,
+    "wait_timeout": 120,
+    "execution_timeout": 900,
+    "cancel_timeout": 10,
+    "body_timeout": 15
+  },
+  "poll_interval": 0.25
+}
