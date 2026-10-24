@@ -7,6 +7,8 @@ Conflicts=lucebox.service radiance-swift.service radiance-swift-abliterated.serv
 [Service]
 Type=simple
 WorkingDirectory=/opt/radiance
+# Expose the installed ROCm telemetry tool to upstream GPU monitoring.
+Environment="PATH=/opt/rocm/core-10.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 ExecStart=/opt/radiance/build/llama-swap/llama-swap -config /opt/radiance/deploy/llama-swap/config.yaml -listen 0.0.0.0:8000 -watch-config=false
 KillMode=control-group
 OOMPolicy=continue
