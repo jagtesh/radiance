@@ -1,4 +1,4 @@
-healthCheckTimeout: 240
+healthCheckTimeout: 600
 startPort: 18500
 globalTTL: 0
 unloadTimeout: 30
@@ -23,86 +23,234 @@ models:
       - text
       out:
       - text
-  comfy-qwen-image:
+  esrgan-upscale:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/comfy-qwen-image.json --port ${PORT}
-    useModelName: comfy-qwen-image
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-esrgan-upscale.json --port
+      ${PORT}
+    useModelName: esrgan-upscale
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
-    aliases:
-    - qwen-image
-    capabilities:
-      in:
-      - text
-      out:
-      - image
-  comfy-qwen-edit:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/comfy-qwen-edit.json --port ${PORT}
-    useModelName: comfy-qwen-edit
-    checkEndpoint: /health
-    ttl: 0
-    concurrencyLimit: 32
-    aliases:
-    - qwen-edit
     capabilities:
       in:
       - text
       - image
       out:
       - image
-  comfy-flux2:
+  firered-edit:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/comfy-flux2.json --port ${PORT}
-    useModelName: comfy-flux2
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-firered-edit.json --port ${PORT}
+    useModelName: firered-edit
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  flux2:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-flux2.json --port ${PORT}
+    useModelName: flux2
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
     aliases:
     - flux2-klein-4b
+    - comfy-flux2
+  krea2-anygles-loras:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles-loras.json --port
+      ${PORT}
+    useModelName: krea2-anygles-loras
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  krea2-anygles:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles.json --port ${PORT}
+    useModelName: krea2-anygles
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  krea2-edit:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-edit.json --port ${PORT}
+    useModelName: krea2-edit
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  kreation:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2.json --port ${PORT}
+    useModelName: kreation
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
     capabilities:
       in:
       - text
       out:
       - image
-  comfy-krea2:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/comfy-krea2.json --port ${PORT}
-    useModelName: comfy-krea2
-    checkEndpoint: /health
-    ttl: 0
-    concurrencyLimit: 32
     aliases:
     - krea2
+    - comfy-krea2
+  kreation-full:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-kreation-full.json --port ${PORT}
+    useModelName: kreation-full
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
     capabilities:
       in:
       - text
       out:
       - image
-  comfy-kroma:
+  kroma-031:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/comfy-kroma.json --port ${PORT}
-    useModelName: comfy-kroma
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma-031.json --port ${PORT}
+    useModelName: kroma-031
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
     aliases:
-    - kroma-031
+    - comfy-kroma
+  kroma-enhance:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma-enhance.json --port ${PORT}
+    useModelName: kroma-enhance
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  kroma:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma.json --port ${PORT}
+    useModelName: kroma
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
     capabilities:
       in:
       - text
       out:
       - image
-  comfy-moss:
+  ltx-image-video:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/comfy-moss.json --port ${PORT}
-    useModelName: comfy-moss
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-ltx-image-video.json --port
+      ${PORT}
+    useModelName: ltx-image-video
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - video
+      - audio
+  ltx-text-video:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-ltx-text-video.json --port
+      ${PORT}
+    useModelName: ltx-text-video
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - video
+      - audio
+  moss:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-moss.json --port ${PORT}
+    useModelName: moss
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
     aliases:
     - moss-image-sft
+    - comfy-moss
+  qwen-edit:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-qwen-edit.json --port ${PORT}
+    useModelName: qwen-edit
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+    aliases:
+    - comfy-qwen-edit
+  qwen-image:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-qwen-image.json --port ${PORT}
+    useModelName: qwen-image
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+    aliases:
+    - comfy-qwen-image
+  spaceship:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/pytorch-spaceship.json --port ${PORT}
+    useModelName: spaceship
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
     capabilities:
       in:
       - text
@@ -118,9 +266,20 @@ routing:
           exclusive: true
           members:
           - radiance-swift
-          - comfy-qwen-image
-          - comfy-qwen-edit
-          - comfy-flux2
-          - comfy-krea2
-          - comfy-kroma
-          - comfy-moss
+          - esrgan-upscale
+          - firered-edit
+          - flux2
+          - krea2-anygles-loras
+          - krea2-anygles
+          - krea2-edit
+          - kreation
+          - kreation-full
+          - kroma-031
+          - kroma-enhance
+          - kroma
+          - ltx-image-video
+          - ltx-text-video
+          - moss
+          - qwen-edit
+          - qwen-image
+          - spaceship
