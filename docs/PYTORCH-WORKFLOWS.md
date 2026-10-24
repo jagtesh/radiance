@@ -56,8 +56,8 @@ reference/rollback; the new runtime never interprets those graph files.
 | firered-edit | firered_edit | FireRed | Passed 1024 square, Lightning LoRA, 8 steps |
 | esrgan-upscale | esrgan_upscale | ESRGAN | Passed 512 -> 2048 square |
 | spaceship | spaceship | Krea2 | Passed default plain FP8 generation |
-| krea2-anygles | krea2_anygles | Krea2 camera operations | Default GPU run pending |
-| krea2-anygles-loras | krea2_anygles_loras | Same Krea2 engine | Default GPU run pending |
+| krea2-anygles | krea2_anygles | Krea2 camera operations | Passed native SAM/MoGe + 8 steps |
+| krea2-anygles-loras | krea2_anygles_loras | Same Krea2 engine | Passed native camera + distinct LoRA stack |
 | ltx-text-video | ltx_text_video | LTX2_5 | Default GPU run pending |
 | ltx-image-video | ltx_image_video | LTX2_5 | Default GPU run pending |
 | chroma-hd | chroma_hd | Chroma | Disabled: original checkpoint deleted |
