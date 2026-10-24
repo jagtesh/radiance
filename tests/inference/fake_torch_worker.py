@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import signal
 import sys
 import time
 
@@ -10,6 +11,8 @@ for line in sys.stdin:
     options = json.loads(line)
     if options["prompt"] == "crash":
         os._exit(1)
+    if options["prompt"] == "oom":
+        os.kill(os.getpid(), signal.SIGKILL)
     if options["prompt"] == "hold":
         time.sleep(60)
     if options["prompt"] == "bad-protocol":

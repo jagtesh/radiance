@@ -75,11 +75,14 @@ Active disconnect, execution timeout or inference/protocol failure stops the
 private worker before releasing admission, then fails service readiness. A queued
 disconnect never submits work. There is no silent worker restart or generation
 retry. Recover with `POST /api/models/unload/<canonical-id>` and request the model
-again. Unloading discards loaded tensors and backend caches.
+again. Unloading discards loaded tensors and backend caches. The router unit uses
+`OOMPolicy=continue`; private workers default to `worker.oom_score_adj: 500`,
+so a worker OOM can fail that service without stopping the router.
 
 LTX explicitly separates text-encoder and diffusion residency to fit this host.
 Its 15 GiB Gemma and 21 GiB transformer are loaded in phases, with encoder weights
-released after conditioning and diffusion weights released before VAE decoding. Repeated video requests reload these phases; they
+released after conditioning and diffusion weights released before VAE decoding.
+Optional prompt-generator weights are released before the main text encoder loads. Repeated video requests reload these phases; they
 do not keep both large model families resident. Precision/sampling stay unchanged.
 
 ## API
@@ -156,7 +159,9 @@ Full architecture, migration inventory and validation status are documented in
 
 The Python catalog was activated with an explicitly approved SIGHUP while the
 router was idle. PID 1937735 stayed unchanged. This reload did not restart the
-router process. **v266 reload shuts down its old backend routers and can unload
+router process. A later optional LTX check hit host OOM and systemd automatically
+restarted the router once (now PID 2027919); OOM containment and encoder overlap
+were then fixed without another restart. **v266 reload shuts down its old backend routers and can unload
 models**, so it is not cache-preserving. Automatic config watching stays off.
 Never unload Radiance expecting to retain its in-memory KV cache; persistent
 hybrid KV restoration is still unvalidated. Shared LLM/image residency also needs

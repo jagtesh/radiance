@@ -9,6 +9,7 @@ Type=simple
 WorkingDirectory=/opt/radiance
 ExecStart=/opt/radiance/build/llama-swap/llama-swap -config /opt/radiance/deploy/llama-swap/config.yaml -listen 0.0.0.0:8000 -watch-config=false
 KillMode=control-group
+OOMPolicy=continue
 TimeoutStopSec=60
 Restart=on-failure
 RestartSec=5

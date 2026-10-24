@@ -187,7 +187,8 @@ Source: https://github.com/unslothai/unsloth/blob/b276691bb5aad4e192f56d6c0d7c11
 - [ ] Record final tests, deployment state and limitations.
 
 The user explicitly approved unloading Radiance for validation; the old KV cache
-was discarded. The original router process remains running. A router config
+was discarded. The initial idle reload preserved the router process; a later worker OOM caused
+one automatic systemd restart, recorded below. A router config
 reload shuts down its old backend routers, so perform cutover only while idle;
 this is not a cache-preserving reload. Shared LLM/image residency and persistent
 hybrid KV restoration remain separate, unvalidated work.
@@ -209,8 +210,8 @@ order and both LTX memory boundaries.
 The active catalog has 18 canonical models: 17 Python workflows plus Radiance.
 The approved idle SIGHUP preserved router PID 1937735 before AND after. The
 former config is `deploy/llama-swap/config.comfyui.yaml`; Comfy profiles and graph
-snapshots remain available for deliberate rollback. The original router was not
-restarted. Cutover evidence: `build/pytorch-validation/cutover.json`.
+snapshots remain available for deliberate rollback. The reload itself did not restart the router. A later optional-path OOM caused
+one automatic systemd restart; see the containment record below. Cutover evidence: `build/pytorch-validation/cutover.json`.
 
 The worker reuses installed inference sources, including local Qwen encoder and
 preprocessing patches in the Comfy working tree. The recorded Git HEAD alone is
@@ -223,3 +224,30 @@ exits; `camera-video-retry` records successful camera runs, an explicitly stoppe
 old-policy text run and the successful one-second image-to-video check. Final
 full defaults are in `video-default-fixed`. These records are not conflated into
 claims of success for failed attempts.
+
+
+### OOM incident and containment
+
+The optional LTX prompt-expansion public check exposed an additional overlap:
+the 5 GiB prompt generator survived while the 15 GiB main encoder loaded. A
+worker was killed by host OOM. The unit's previous `OOMPolicy=stop` then stopped
+the router, and systemd automatically restarted it once. This breached the
+requested no-restart outcome even though no restart command was issued. No
+Radiance KV cache was resident at that time. The current router PID is 2027919;
+`NRestarts=1`. The initial SIGHUP record remains accurate for that earlier event,
+but is not a claim that no later restart occurred.
+
+The prompt generator is now released immediately after returning its string,
+before the main encoder loads. A regression test exercises both video workflows
+with expansion enabled and rejects any such overlap. The running unit now uses
+`OOMPolicy=continue`, applied with daemon-reload without another restart, and
+private workers set configurable `worker.oom_score_adj` (default 500) so they are
+preferred OOM victims over the lightweight router. The real-router CPU test also
+SIGKILLs a worker, checks router health/PID and recovers the model by unload/load.
+Containment evidence: `build/pytorch-validation/oom-containment.json`.
+
+Automatic approval review rejected repeating the live optional expansion test
+after these fixes because explicit approval is needed for the residual host OOM
+risk. The rejected retry did not execute. Default video generation remains
+validated; the fixed optional expansion path has CPU regression coverage and
+awaits explicit approval for its real GPU repeat.

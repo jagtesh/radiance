@@ -24,6 +24,12 @@ def main():
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     sys.stdout = sys.stderr
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    # Prefer losing a large private tensor worker over its lightweight router
+    # or unrelated host services under memory pressure. This applies to this
+    # worker (and its descendants), never to the router process.
+    score = config["worker"].get("oom_score_adj", 500)
+    with open("/proc/self/oom_score_adj", "w") as adjustment:
+        adjustment.write(str(score))
     try:
         module = importlib.import_module(config["workflow"])
         workflow = module.Workflow(config["worker"])

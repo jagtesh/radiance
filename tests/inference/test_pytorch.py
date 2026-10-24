@@ -8,6 +8,7 @@ import shlex
 import socket
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 import importlib
 import subprocess
@@ -86,14 +87,23 @@ class RequestTests(unittest.TestCase):
             self.assertIn("service is disabled", result.stderr)
 
     def test_ltx_releases_encoders_before_either_diffusion_stage(self):
+        from inference_service.models.ltx2_5 import LTX2_5
         class Engine:
             def __init__(self, *args, **kwargs):
                 self.released = False
                 self.stages = 0
+                self.nodes = SimpleNamespace(CLIPLoader=lambda: SimpleNamespace(load_clip=lambda *a: (object(),)))
             def inference_mode(self): return nullcontext()
-            def encode_local(self, prompt): return "conditioning"
+            def encode_local(self, prompt):
+                if hasattr(self, "prompt_clip"):
+                    raise AssertionError("Prompt generator overlaps main encoder")
+                return "conditioning"
             def condition(self, *args, **kwargs): return "positive", "negative"
-            def release_text_encoders(self): self.released = True
+            def release_text_encoders(self):
+                self.released = True
+                if hasattr(self, "prompt_clip"):
+                    del self.prompt_clip
+            expand_prompt = LTX2_5.expand_prompt
             def prepare_sampling(self):
                 if not self.released:
                     raise AssertionError("Diffusion loading overlaps Gemma")
@@ -118,12 +128,13 @@ class RequestTests(unittest.TestCase):
             def guide_image(self, *args, **kwargs): return "guided"
         for name in ("ltx_text_video", "ltx_image_video"):
             module = importlib.import_module("inference_service.workflows." + name)
-            with patch.object(module, "LTX2_5", Engine), patch.object(module, "image_tensor", lambda _: "pixels", create=True):
-                workflow = module.Workflow({})
-                request = module.parse_request({"prompt": "fox"}, "video")
-                result = workflow.generate(request)
-            self.assertIn("b64_json", result)
-            self.assertEqual(workflow.engine.stages, 2)
+            for expansion in (False, True):
+                with patch.object(module, "LTX2_5", Engine), patch.object(module, "image_tensor", lambda _: "pixels", create=True), patch("inference_service.text_generation.expand_prompt", return_value="expanded fox"):
+                    workflow = module.Workflow({})
+                    request = module.parse_request({"prompt": "fox", "expand_prompt": expansion}, "video")
+                    result = workflow.generate(request)
+                self.assertIn("b64_json", result)
+                self.assertEqual(workflow.engine.stages, 2)
 
 
 class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -260,6 +271,19 @@ class PyTorchRouterTests(unittest.IsolatedAsyncioTestCase):
                                 result = await r.json()
                                 self.assertEqual(r.status, 200, result)
                                 self.assertEqual(result["model"], "kreation")
+                        original_pid = router.pid
+                        async with session.post(f"http://127.0.0.1:{public_port}/v1/images/generations",
+                            json={"model": "kreation", "prompt": "oom"}) as r:
+                            self.assertEqual(r.status, 502)
+                        async with session.get(f"http://127.0.0.1:{public_port}/health") as r:
+                            self.assertEqual(r.status, 200)
+                        self.assertIsNone(router.returncode)
+                        self.assertEqual(router.pid, original_pid)
+                        async with session.post(f"http://127.0.0.1:{public_port}/api/models/unload/kreation") as r:
+                            self.assertEqual(r.status, 200)
+                        async with session.post(f"http://127.0.0.1:{public_port}/v1/images/generations",
+                            json={"model": "kreation", "prompt": "recovered"}) as r:
+                            self.assertEqual(r.status, 200)
                 finally:
                     router.terminate()
                     await asyncio.wait_for(router.wait(), 10)
