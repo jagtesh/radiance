@@ -58,10 +58,15 @@ class LTX2_5(Diffusion):
         from ..text_generation import expand_prompt
         if not hasattr(self, "prompt_clip"):
             self.release_diffusion()
-            clip, = self.nodes.CLIPLoader().load_clip("gemma4_e2b_it_int8_convrot.safetensors", "ltxv", "default")
-            self.prompt_clip = clip
-        return expand_prompt(self.prompt_clip, prompt, seed=seed, max_length=600,
-                              repetition_penalty=1.15, image=image, ltx=True)
+            self.prompt_clip = self.nodes.CLIPLoader().load_clip(
+                "gemma4_e2b_it_int8_convrot.safetensors", "ltxv", "default")[0]
+        try:
+            return expand_prompt(self.prompt_clip, prompt, seed=seed, max_length=600,
+                                  repetition_penalty=1.15, image=image, ltx=True)
+        finally:
+            # The prompt generator must be gone BEFORE the 15 GiB main encoder
+            # loads, not merely before diffusion. Only its string result survives.
+            self.release_text_encoders()
 
     def empty_video(self, width, height, *, frames):
         from comfy_extras.nodes_lt import EmptyLTXVLatentVideo
