@@ -354,7 +354,7 @@ ctest --test-dir build -L oot              # rebuilds every bundled plugin out o
 | [`deploy/llama-swap/README.md`](deploy/llama-swap/README.md) | unified inference routing, per-model queues, configuration and deployment |
 | [`docs/LLAMA-SWAP-INTEGRATION.md`](docs/LLAMA-SWAP-INTEGRATION.md) | integration architecture, milestone checklist and validation evidence |
 | [`docs/PYTORCH-WORKFLOWS.md`](docs/PYTORCH-WORKFLOWS.md) | Python model/workflow boundaries, catalog and validation |
-| [`docs/ROUTING-AND-CONFIG.md`](docs/ROUTING-AND-CONFIG.md) | host routing, exclusive and concurrent ComfyUI profiles, remote encoders, and GPU cache configuration |
+| [`docs/ROUTING-AND-CONFIG.md`](docs/ROUTING-AND-CONFIG.md) | current llama-swap/Radiance/Python architecture, coexistence, remote encoders, service ownership, and KV cache configuration |
 | [`docs/TOOLS.md`](docs/TOOLS.md) | every flag of every tool, and the recipe syntax |
 | [`docs/DOCKER.md`](docs/DOCKER.md) | the image and the compose files |
 | [`docs/PREPARING_YOUR_RIG.md`](docs/PREPARING_YOUR_RIG.md) | a two-R9700 machine from firmware setup to a serving model |
