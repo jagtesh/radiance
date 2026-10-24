@@ -251,3 +251,43 @@ after these fixes because explicit approval is needed for the residual host OOM
 risk. The rejected retry did not execute. Default video generation remains
 validated; the fixed optional expansion path has CPU regression coverage and
 awaits explicit approval for its real GPU repeat.
+
+### Comparison with working ComfyUI memory configuration (2026-10-24)
+
+The operator requested a configuration audit before another GPU retry. The
+installed `comfyui.service` journal explicitly records `DynamicVRAM support
+detected and enabled` on ROCm 7.14/PyTorch 2.14.1. The initial Python bootstrap
+parsed the same `--use-ck-attention --fast-disk --disable-pinned-memory` flags,
+but omitted the memory initialization in `/code/ComfyUI/main.py`. Consequently
+`CoreModelPatcher` remained `ModelPatcher`, rather than `ModelPatcherDynamic`;
+Aimdo was not initialized and ROCm's enlarged virtual-address allocation was
+not configured. Identical flags alone did not produce identical memory behavior.
+
+Both LTX profiles now set `worker.comfy_memory_management: true` in their JSON
+configuration. This initializes the installed allocator/Aimdo before tensor
+imports, then activates DynamicVRAM before any model loader runs. Configured
+DynamicVRAM fails startup explicitly if unsupported or initialization fails.
+Other profiles retain their previously validated behavior (default false).
+This infrastructure lives in `inference_service/comfy_memory.py`; workflows
+remain explicit Python and do not acquire runtime or serving responsibilities.
+The environment settings inside that helper mirror library-required startup;
+operators select the behavior through the profile, not environment variables.
+
+The stable saved text-to-video workflow matches the Python checkpoints, default
+640x320/3 seconds/24 fps, both manual sigma schedules, Euler ancestral sampler,
+CFG 1, and VAE tiling 512/64 with temporal size/overlap 64/16. Its outer prompt
+expansion switch defaults to false; its saved R9700 setup note says expansion
+had not been tested. The failed public check explicitly enabled expansion.
+That does not establish whether the operator previously used expansion.
+
+Two concrete migration defects were found: missing DynamicVRAM startup and the
+prompt encoder surviving into the main encoder load. Both are corrected in
+code. The relative contribution of each to the host OOM has not been measured;
+there is no evidence that the original workflow inherently requires more RAM.
+All 32 CPU inference tests pass, including memory initialization and encoder
+lifetime regressions. Historical default GPU passes predate this memory startup
+correction; both default LTX paths and optional expansion need GPU confirmation
+with the corrected startup. No GPU retry or service restart was performed during
+this audit. The previous automatic-approval rejection still applies to repeating
+the live optional test without explicit approval. Native Radiance is ready with
+262144 context/KV capacity; its cache was left resident during the audit.

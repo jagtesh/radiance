@@ -37,6 +37,8 @@ def load(path):
             if type(engine[key]) not in (int, float) or engine[key] <= 0:
                 raise ValueError(f"{key} must be positive")
     if config["kind"] == "pytorch":
+        if type(engine.get("comfy_memory_management", False)) is not bool:
+            raise ValueError("worker comfy_memory_management must be a boolean")
         score = engine.get("oom_score_adj", 500)
         if type(score) is not int or not 0 <= score <= 1000:
             raise ValueError("worker oom_score_adj must be an integer in 0..1000")

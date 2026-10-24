@@ -177,3 +177,10 @@ The original pre-llama-swap host/unit inventory remains under
 requires stopping/disabling llama-swap, restoring recorded unit settings and
 starting only the intended legacy engine/containers. Do not run both lifecycle
 owners together. That host rollback does not restore a discarded LLM cache.
+
+LTX memory compatibility is selected by `worker.comfy_memory_management: true`
+in its two profiles. This restores ComfyUI allocator/Aimdo/DynamicVRAM startup,
+which direct node imports alone omit. Other profiles default to their existing
+legacy memory behavior. See the configuration audit in
+[the workflow record](../../docs/PYTORCH-WORKFLOWS.md) for evidence and the pending
+GPU confirmation of this correction.

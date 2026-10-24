@@ -27,7 +27,22 @@ def bootstrap(worker):
     import comfy.cli_args
     from comfy.cli_args import LatentPreviewMethod
     comfy.cli_args.args.preview_method = LatentPreviewMethod.NoPreviews
+    memory_runtime = worker.get("comfy_memory_management", False)
+    if memory_runtime:
+        from comfy.cli_args import enables_dynamic_vram
+        if not enables_dynamic_vram():
+            raise ValueError("comfy_memory_management conflicts with disabled DynamicVRAM flags")
+        import cuda_malloc
+        import comfy_aimdo.control
+        from .comfy_memory import prepare, activate
+        prepare(comfy.cli_args.args, comfy_aimdo.control, cuda_malloc)
     import nodes
+    if memory_runtime:
+        import comfy.model_management
+        import comfy.model_patcher
+        import comfy.memory_management
+        activate(comfy.cli_args.args, comfy_aimdo.control, comfy.model_management,
+                 comfy.model_patcher, comfy.memory_management)
     import folder_paths
     gguf = load_module("radiance_comfy_gguf", library / "custom_nodes/ComfyUI-GGUF/__init__.py")
     wire = load_module("radiance_encoder_wire", library / "custom_nodes/qwen_remote_encoder/wire.py")
