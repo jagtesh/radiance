@@ -94,6 +94,9 @@ class RequestTests(unittest.TestCase):
             def encode_local(self, prompt): return "conditioning"
             def condition(self, *args, **kwargs): return "positive", "negative"
             def release_text_encoders(self): self.released = True
+            def prepare_sampling(self):
+                if not self.released:
+                    raise AssertionError("Diffusion loading overlaps Gemma")
             def empty_video(self, *args, **kwargs): return "video"
             def empty_audio(self, *args, **kwargs): return "audio"
             def concat_av(self, *args): return "joint"

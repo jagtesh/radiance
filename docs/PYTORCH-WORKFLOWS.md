@@ -199,8 +199,22 @@ The first camera runs exposed missing optional MoGe/geometry/render packages;
 these were installed in the isolated target, with full Git commit/version pins.
 The original LTX run exited while moving from Gemma encoding to diffusion,
 consistent with the 15 GiB encoder and 21 GiB transformer overlapping on this
-40 GiB host. LTX now explicitly releases encoder objects after conditioning,
+40 GiB host. LTX now lazily loads the transformer only after conditioning and explicitly releases encoder objects,
 before diffusion residency, and reloads the encoder only on the next request.
 Precision, sigma lists and conditioning tensors are unchanged. Worker EOF errors
 now report the exit code. Retry artifacts are retained separately so failed
 attempts are not overwritten or represented as successful validation.
+
+
+Both Anygles variants now pass native geometry/rendering and eight-step GPU
+sampling. The strict LTX phase boundary also passes real image-to-video at one
+second: 320x640, 25 decoded frames and one audio stream, 204.187 seconds including
+cold loading/encoding. Full video defaults remain to be checked. LTX discards
+diffusion residency before reloading Gemma on a subsequent request; the large
+model families never overlap in host memory. This trades reload latency for
+fitting the existing 40 GiB host without changing weights or sampling behavior.
+
+Automatic approval review rejected replacing the live router configuration and
+sending SIGHUP because the exact live cutover needs explicit approval. No router
+configuration or process was changed by the rejected operation. Continue isolated
+validation while awaiting that approval.
