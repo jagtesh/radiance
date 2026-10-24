@@ -215,3 +215,22 @@ which direct node imports alone omit. Other profiles default to their existing
 legacy memory behavior. See the configuration audit in
 [the workflow record](../../docs/PYTORCH-WORKFLOWS.md) for evidence and the pending
 GPU confirmation of this correction.
+
+## Authorized restart and legacy autostart cleanup (2026-10-24)
+
+At the operator's explicit request, `llama-swap.service` was restarted after the
+architecture documentation update. Health and catalog checks passed (18 canonical
+models); backend residency was empty immediately afterward. The restart discarded
+the previously resident Radiance KV cache. The new router PID at verification was
+2055398. Evidence: `build/pytorch-validation/authorized-restart.json`.
+
+`comfyui.service`, `radiance-swift.service`,
+`radiance-swift-abliterated.service` and `lucebox.service` are disabled and inactive.
+Comfy-MCP is deployed as Podman containers, not a separate system unit. Containers
+`comfy-mcp`, `comfy-mcp-proxy`, `comfy-simplegen-v046` and
+`comfy-simplegen-concurrent` remain stopped, with restart policies explicitly set
+to `no` (previously `unless-stopped`). Containers and model data are retained.
+The Mac encoder tunnel remains available as a dependency of the current stack.
+
+Direct router URL: `http://192.168.2.191:8000`; OpenAI API base URL:
+`http://192.168.2.191:8000/v1`. Use the configured API key for authenticated routes.
