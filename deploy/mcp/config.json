@@ -1,0 +1,112 @@
+{
+  "router_url": "http://127.0.0.1:8000",
+  "router_config": "/opt/radiance/deploy/llama-swap/config.yaml",
+  "legacy_proxy_config": "/var/lib/containers/storage/volumes/comfy-mcp-proxy-config/_data/caddy/autosave.json",
+  "artifacts_dir": "/var/lib/containers/storage/volumes/comfy-mcp-artifacts/_data",
+  "image_directories": {
+    "input": "/code/ComfyUI/input",
+    "output": "/code/ComfyUI/output",
+    "temp": "/code/ComfyUI/temp"
+  },
+  "wait_seconds": 180,
+  "request_timeout": 3700,
+  "max_active_jobs": 16,
+  "max_response_bytes": 134217728,
+  "default_workflow": "kreation",
+  "listeners": [
+    {
+      "host": "0.0.0.0",
+      "port": 4206,
+      "public_url": "http://192.0.2.191:4206",
+      "legacy_server": "comfy"
+    },
+    {
+      "host": "0.0.0.0",
+      "port": 4209,
+      "public_url": "http://192.0.2.191:4209",
+      "legacy_server": "comfy-concurrent"
+    }
+  ],
+  "aliases": {
+    "qwen-image-2.1": "qwen-image",
+    "kroma-0.3": "kroma",
+    "kroma-0.3.1": "kroma-031",
+    "krea2": "kreation",
+    "flux2-klein-4b": "flux2",
+    "moss-image-sft": "moss"
+  },
+  "workflows": {
+    "kreation": {
+      "capability": "text-to-image",
+      "description": "Krea2 Q4 with three LoRAs"
+    },
+    "kreation-full": {
+      "capability": "text-to-image",
+      "description": "Krea2 FP8 with three LoRAs"
+    },
+    "qwen-image": {
+      "capability": "text-to-image",
+      "description": "Qwen Image 2.1 Q4"
+    },
+    "qwen-edit": {
+      "capability": "image-to-image",
+      "description": "Qwen Image 2.1 Q4 editing"
+    },
+    "flux2": {
+      "capability": "text-to-image",
+      "description": "Flux2 Klein Q4"
+    },
+    "kroma-031": {
+      "capability": "text-to-image",
+      "description": "Kroma 0.3.1 Q4"
+    },
+    "kroma": {
+      "capability": "text-to-image",
+      "description": "Kroma 0.3"
+    },
+    "kroma-enhance": {
+      "capability": "image-to-image",
+      "description": "Kroma source-image enhancement"
+    },
+    "moss": {
+      "capability": "text-to-image",
+      "description": "Moss SFT INT8"
+    },
+    "z-image": {
+      "capability": "text-to-image",
+      "description": "Z-Image Turbo INT8"
+    },
+    "krea2-edit": {
+      "capability": "image-to-image",
+      "description": "Krea2 identity editing"
+    },
+    "krea2-anygles": {
+      "capability": "image-to-image",
+      "description": "Krea2 camera control"
+    },
+    "krea2-anygles-loras": {
+      "capability": "image-to-image",
+      "description": "Krea2 styled camera control"
+    },
+    "firered-edit": {
+      "capability": "image-to-image",
+      "description": "FireRed 1.1 Lightning editing"
+    },
+    "esrgan-upscale": {
+      "capability": "image-to-image",
+      "description": "4x ESRGAN upscaling"
+    },
+    "spaceship": {
+      "capability": "text-to-image",
+      "description": "Krea2 with optional Darkbrush and prompt expansion"
+    },
+    "ltx-text-video": {
+      "capability": "text-to-video",
+      "description": "LTX 2.5 text-to-audio/video"
+    },
+    "ltx-image-video": {
+      "capability": "image-to-video",
+      "description": "LTX 2.5 image-to-audio/video"
+    }
+  }
+}
