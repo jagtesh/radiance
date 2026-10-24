@@ -13,7 +13,8 @@ def create_app():
     state = {"submissions": 0, "interrupts": 0, "jobs": {}, "hold": False}
 
     async def stats(request):
-        return web.json_response({"pid": os.getpid(), **{k: v for k, v in state.items() if k != "jobs"}})
+        return web.json_response({"pid": os.getpid(), "parent_pid": os.getppid(),
+                                  **{k: v for k, v in state.items() if k != "jobs"}})
 
     async def prompt(request):
         body = await request.json()
@@ -31,13 +32,15 @@ def create_app():
     async def history(request):
         job = request.match_info["job"]
         text = state["jobs"].get(job)
-        if text is None or text in ("hold", "ambiguous") and not state["hold"]:
+        if text is None or text in ("hold", "ambiguous", "uninterruptible") and not state["hold"]:
             return web.json_response({})
         state["jobs"].pop(job, None)
         return web.json_response({job: {"status": {"completed": True}, "outputs": {
             "3": {"images": [{"filename": "test.png", "type": "output", "subfolder": ""}]}}}})
 
     async def interrupt(request):
+        if "uninterruptible" in state["jobs"].values():
+            return web.json_response({"error": "stuck"}, status=500)
         state["interrupts"] += 1
         state["jobs"].clear()
         return web.json_response({})

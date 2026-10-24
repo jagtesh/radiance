@@ -1,5 +1,10 @@
 # Inference routing and configuration
 
+> Legacy deployment reference. The new llama-swap stack is documented in
+> [Unified local inference](../deploy/llama-swap/README.md). The installed-unit
+> inventory below describes the pre-migration setup; those inference units and
+> image containers are stopped during cutover.
+
 This is the host-specific operating guide for Radiance, the Lucebox request
 router, and ComfyUI image generation on the shared 32 GiB GPU. Paths and saved
 settings were checked on 2026-10-24. They describe configuration on disk;

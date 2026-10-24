@@ -115,6 +115,32 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.stats())["submissions"], 1)
         self.assertEqual((await self.stats())["interrupts"], 1)
 
+    async def test_failed_interrupt_stops_engine_instead_of_releasing_gpu_work(self):
+        self.config["queue"]["execution_timeout"] = 0.1
+        response = await self.post("uninterruptible")
+        self.assertEqual(response.status, 504)
+        self.assertIsNotNone(self.service.process.returncode)
+        self.assertEqual((await self.client.get("/health")).status, 503)
+
+    async def test_queued_disconnect_does_not_submit(self):
+        first = asyncio.create_task(self.post("hold"))
+        await self.wait_submitted()
+        session = ClientSession()
+        queued = asyncio.create_task(session.post(self.client.make_url("/v1/images/generations"),
+                                                 json={"model": "test", "prompt": "queued"}))
+        async with asyncio.timeout(2):
+            while self.service.pending < 2:
+                await asyncio.sleep(0.01)
+        await session.close()
+        queued.cancel()
+        await asyncio.gather(queued, return_exceptions=True)
+        async with asyncio.timeout(2):
+            while self.service.pending > 1:
+                await asyncio.sleep(0.01)
+        self.assertEqual((await self.stats())["submissions"], 1)
+        await self.engine.post(self.service.base + "/release")
+        self.assertEqual((await first).status, 200)
+
     async def test_engine_death_makes_health_fail(self):
         os.kill(self.service.process.pid, signal.SIGKILL)
         await self.service.process.wait()
@@ -150,6 +176,14 @@ class EditTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_radiance_queue_must_accommodate_choice_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "radiance.json"
+            path.write_text(json.dumps({"id": "test", "kind": "radiance", "command": [
+                "radiance", "--max-num-seqs", "1", "--max-queued-requests", "5"]}))
+            with self.assertRaisesRegex(ValueError, "max-n"):
+                load(path)
+
     def test_all_deployed_profiles_load_and_have_distinct_engine_ports(self):
         profiles = [load(p) for p in (ROOT / "deploy/llama-swap/profiles").glob("*.json")]
         self.assertGreaterEqual(len(profiles), 7)
