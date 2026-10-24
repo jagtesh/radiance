@@ -63,7 +63,9 @@ class Workflow:
             prompt = request.prompt
             if request.expand_prompt:
                 prompt = expand_prompt(self.engine.clip, EXPANSION_INSTRUCTION + prompt,
-                    seed=request.seed, max_length=512, repetition_penalty=1.05)
+                    seed=0, max_length=512, repetition_penalty=1.05)
+            if request.darkbrush:
+                prompt += ", "  # Preserve the original empty style-suffix concatenation.
             positive = self.engine.encode_local(prompt)
             negative = self.engine.zero_conditioning(positive)
             latent = self.engine.empty_latent(request.width, request.height)

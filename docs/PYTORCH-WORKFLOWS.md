@@ -125,8 +125,8 @@ cleanup apply. Queued cancellation never submits work.
 
 ## Configuration and validation
 
-Profiles: `deploy/llama-swap/profiles/pytorch-*.json`. The staged expanded router
-catalog is `deploy/llama-swap/config.pytorch.yaml`: 17 Python workflows plus
+Profiles: `deploy/llama-swap/profiles/pytorch-*.json`. The active expanded router
+catalog is `deploy/llama-swap/config.yaml`: 17 Python workflows plus
 Radiance, one exclusive GPU group. All six previous image-service IDs and their
 aliases remain accepted. The three disabled profiles are excluded.
 
@@ -134,7 +134,7 @@ aliases remain accepted. The three disabled profiles are excluded.
 # Validate without starting any engine:
 build/llama-swap/venv/bin/python -m inference_service \
   --config deploy/llama-swap/profiles/pytorch-krea2.json --check
-build/llama-swap/llama-swap -config deploy/llama-swap/config.pytorch.yaml -validate
+build/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
 
 # Sequential real-inference validation after arranging exclusive GPU residency:
 /code/ComfyUI/.venv/bin/python scripts/smoke-pytorch.py qwen-image qwen-edit flux2
@@ -183,7 +183,7 @@ Source: https://github.com/unslothai/unsloth/blob/b276691bb5aad4e192f56d6c0d7c11
 - [x] Validate API, queue, cancellation, worker and alias paths with CPU tests.
 - [ ] Finish both camera and both video default GPU runs.
 - [ ] Exercise optional styling/expansion and alpha handling.
-- [ ] Cut over the idle router, preserving its process and backward aliases.
+- [x] Cut over the idle router, preserving PID 1937735 and backward aliases.
 - [ ] Record final tests, deployment state and limitations.
 
 The user explicitly approved unloading Radiance for validation; the old KV cache
@@ -218,3 +218,11 @@ Automatic approval review rejected replacing the live router configuration and
 sending SIGHUP because the exact live cutover needs explicit approval. No router
 configuration or process was changed by the rejected operation. Continue isolated
 validation while awaiting that approval.
+
+
+The operator explicitly approved the exact live cutover after confirming that
+llama-swap remains the top-level router. The idle router accepted SIGHUP with PID
+1937735 before AND after. The active catalog now has 18 models (17 Python
+workflows plus Radiance). The former config is preserved at
+`deploy/llama-swap/config.comfyui.yaml`; its Comfy profiles and graphs remain
+available for rollback. Cutover evidence: `build/pytorch-validation/cutover.json`.
