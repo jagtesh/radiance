@@ -1,5 +1,44 @@
 # Python model engines and workflows
 
+## Paused: move both LTX encoders to the Mac
+
+**Operator paused this work on 2026-10-24. Do not resume automatically.**
+Both LTX encoders remain local. Existing remote Qwen/Flux2/Krea2/Moss encoders
+are unchanged. No Mac deployment, tunnel, routing or service changes were made.
+
+The intended follow-up is to reuse `~/code/qwen-remote-encoder` and its existing
+binary metadata + safetensors protocol for both prompt expansion and LTX text
+conditioning, with endpoint/device settings in service configuration. Validate
+conditioning tensors before switching either video workflow.
+
+Blockers found during read-only discovery and a tiny synthetic kernel check:
+
+- The Mac has 64 GiB unified memory but only about 7.8 GiB disk space free.
+  Its Data, Dev and LLM Library volumes share that capacity. The matching local
+  INT8 ConvRot checkpoints total about 20 GiB: the LTX-specific Gemma 4 12B
+  encoder with projections (~15 GiB) and Gemma 4 E2B prompt expander (~4.9 GiB).
+  Arrange an alternate location or roughly 25 GiB free before copying weights.
+- Installed Mac PyTorch 2.14.1 provides MPS, and the existing encoder runtime's
+  `lt.py`, `gemma4.py` and `ops.py` hashes match the Linux copies. However, a tiny
+  INT8 ConvRot test hits unsupported MPS `aten::_int_mm`. Resolve and measure
+  this path (a correct Metal implementation or a validated alternative) before
+  claiming compatible or fast inference. CPU fallback was suggested by Torch
+  but has not been enabled or benchmarked.
+
+Resume checklist, after the operator explicitly resumes:
+
+1. Resolve storage and INT8/MPS compatibility without disturbing current encoders.
+2. Implement both operations using the existing remote service/transport approach;
+   keep endpoint and deployment settings config based.
+3. Preserve the exact LTX-specific checkpoint, tokenizer, hidden-state processing,
+   learned audio/video projections and conditioning metadata. Generic Gemma chat
+   output or ordinary embeddings are not a substitute.
+4. Validate shape, dtype, finite values, metadata, and numerical agreement against
+   a local reference for positive/negative conditioning; test prompt expansion
+   both without an image and with image guidance.
+5. Switch profiles only after validation, then check both video workflows. Preserve
+   resident Radiance/KV and do not restart services as part of resuming by default.
+
 ## Architecture
 
 ```text
