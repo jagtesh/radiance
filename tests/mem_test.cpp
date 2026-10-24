@@ -319,6 +319,21 @@ TEST(a_unified_device_charges_its_host_pool_to_the_same_ledger) {
     CHECK(b2.report.find("unified memory") != std::string::npos);
 }
 
+TEST(full_context_cache_rounding_uses_spare_memory) {
+    Config c = small_config();
+    c.gpu_headroom_mib = 6144;
+    VramFacts f{};
+    f.capacity = 32LL << 30;
+    f.free = f.capacity;
+    f.statics = (15700LL << 20) + 123;
+    f.kv_ceiling = (8509LL << 20) + 456;
+    f.kv_one = f.kv_ceiling;
+    VramBudget b;
+    CHECK_OK(vram_budget_resolve(c, { f }, &b));
+    CHECK(c.vram_kv_mib * (1LL << 20) >= f.kv_ceiling);
+    CHECK((c.vram_weights_mib + c.vram_kv_mib) * (1LL << 20) <= b.claimable);
+}
+
 TEST(a_program_that_copies_no_weight_still_gets_a_weights_pool) {
     /* With every op on the host (CPU-only serving), weights are read from the container mapping
      * and nothing is copied to the weights pool. The pool must still exist, since the pools refuse
