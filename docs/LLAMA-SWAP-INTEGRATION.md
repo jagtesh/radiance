@@ -1,42 +1,49 @@
 # llama-swap integration plan and progress
 
 llama-swap is the sole public model router and owner of inference service
-lifecycles. Each Radiance or ComfyUI service owns its configuration, admission,
-queue, cancellation and execution. There is no additional gateway, shared
-request queue, or GPU mode controller.
+lifecycles. Radiance and Python image/video workflow services are sibling
+backends; each owns its inference admission, queue, cancellation and execution.
+The initial ComfyUI-backed deployment is retained below as migration history;
+the current media catalog uses explicit Python workflows and private workers.
 
 ## Architecture and boundaries
 
 ```text
-clients -> llama-swap
-             -> radiance-swift (Radiance process and native scheduler)
-             -> comfy-qwen-image (HTTP service + private ComfyUI engine)
-             -> comfy-qwen-edit  (HTTP service + private ComfyUI engine)
-             -> comfy-flux2     (HTTP service + private ComfyUI engine)
-             -> comfy-krea2     (HTTP service + private ComfyUI engine)
-             -> comfy-kroma     (HTTP service + private ComfyUI engine)
-             -> comfy-moss      (HTTP service + private ComfyUI engine)
+clients -> llama-swap (routing/aliases, readiness, process residency)
+           |-- LLM -> Radiance inference server
+           |           `-- native admission queue/scheduler, generation, KV cache
+           `-- Image/video -> Python workflow service
+                              `-- bounded queue/deadlines -> private worker
+                                  -> workflow -> model engine
+                                      -> shared inference libraries/kernels
+                                      -> local or remote Mac encoders
 ```
 
 | Owner | Responsibility |
 |---|---|
-| llama-swap | Model catalog/aliases, dispatch, service readiness, process startup/shutdown and permitted coexistence |
-| Radiance | Native queue/scheduler, generation, context/KV allocation, cancellation and cache |
-| Per-model ComfyUI service | Bounded queue, one registered workflow, synchronous completion, cancellation, private engine lifecycle and result encoding |
-| Configuration files | Engine commands, model/context/memory settings, workflows and queue/time limits |
-| systemd | Supervise llama-swap; do not independently start its inference children |
+| llama-swap | Model catalog/aliases, proxy admission limits, dispatch, readiness, process startup/shutdown and permitted coexistence |
+| Radiance | Native LLM admission queue/scheduler, generation, context/KV allocation, cancellation and in-memory KV cache |
+| Image/video workflow service | Bounded inference queue, deadlines/cancellation, private PyTorch worker lifecycle and result encoding |
+| Python workflow / model engine | Explicit composition of inference steps / reusable model operations |
+| Configuration files | Backend launch/context/memory settings, workflow module selection and queue/time limits |
+| systemd | Supervise llama-swap and descendants; do not independently start inference children |
 
-The initial policy is exclusive swapping across all services. Shared operation
-is a later configuration change after peak-memory validation. Idle unloading is
-disabled. Neither policy preserves KV across a backend stop or router reload.
-The public API is OpenAI-compatible HTTP. Existing image MCP URLs are legacy
-interfaces, not transparently replaced by an OpenAI endpoint.
+The Radiance launcher translates its profile into native server arguments and
+uses `exec`. It introduces neither the media workflow layer nor an additional
+LLM queue. Router proxy admission and backend inference queuing are separate.
 
-Each ComfyUI entry owns a private engine. Two workflow names against the old
-shared engine would not provide independently unloadable services. Responses
-remain pending through GPU completion and media retrieval. Queued requests that
-disconnect never submit work; active cancellation interrupts only that service's
-private engine. An ambiguous submission is never retried automatically.
+The current policy is exclusive swapping across all services. Shared operation
+requires peak-memory validation. Idle unloading is disabled. Radiance owns its
+KV cache inside its process; unloading/stopping that backend destroys the cache.
+Router reload may retire backends, so a router that stays running does not itself
+preserve KV. Persistent restoration/cache-preserving redeploy remains unvalidated.
+
+Each current media entry owns a private PyTorch worker, with its own queue and
+cancellation boundary. The initial ComfyUI services instead owned private ComfyUI
+engines; that catalog remains available for rollback. Current implementation and
+validation details are in [Python workflows](PYTORCH-WORKFLOWS.md), and public API
+and configuration details are in [the operator runbook](../deploy/llama-swap/README.md).
+Both LTX encoders remain local; their Mac migration is explicitly paused.
 
 ## Configuration and lifecycle contract
 
