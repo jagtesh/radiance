@@ -9,7 +9,9 @@ class LTX2_5(Diffusion):
     def __init__(self, worker, *, transformer, video_vae, audio_vae, upscaler, text_encoder):
         super().__init__(worker)
         stable = self.extension("radiance_ltx_stable", "ltx25_stable_loader.py")
-        self.model, = stable.LTX25StableTransformerLoader().load(transformer, "default")
+        self.stable = stable
+        self.transformer = transformer
+        self.model = None
         self.vae, = stable.LTX25StableVAELoader().load_vae(video_vae)
         self.audio_vae, = self.nodes.VAELoader().load_vae(audio_vae)
         self.upscaler, = stable.LTX25StableUpscaleLoader().load(upscaler)
@@ -18,8 +20,22 @@ class LTX2_5(Diffusion):
 
     def encode_local(self, prompt):
         if self.clip is None:
+            self.release_diffusion()
             self.load_clip(self.text_encoder, family="ltxv")
         return super().encode_local(prompt)
+
+    def release_diffusion(self):
+        import gc
+        import comfy.model_management
+        if self.model is not None:
+            comfy.model_management.unload_all_models()
+            self.model = None
+            gc.collect()
+            comfy.model_management.soft_empty_cache(force=True)
+
+    def prepare_sampling(self):
+        if self.model is None:
+            self.model, = self.stable.LTX25StableTransformerLoader().load(self.transformer, "default")
 
     def release_text_encoders(self):
         # The 15 GiB Gemma encoder and 21 GiB diffusion checkpoint cannot both
@@ -41,6 +57,7 @@ class LTX2_5(Diffusion):
     def expand_prompt(self, prompt, *, seed, image=None):
         from ..text_generation import expand_prompt
         if not hasattr(self, "prompt_clip"):
+            self.release_diffusion()
             clip, = self.nodes.CLIPLoader().load_clip("gemma4_e2b_it_int8_convrot.safetensors", "ltxv", "default")
             self.prompt_clip = clip
         return expand_prompt(self.prompt_clip, prompt, seed=seed, max_length=600,
