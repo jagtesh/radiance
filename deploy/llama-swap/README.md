@@ -150,9 +150,10 @@ type, dimensions, frame count and fps; this is a custom media extension, not the
 asynchronous OpenAI Video Jobs API.
 
 All responses represent completed inference, and inline media remains usable
-after unloading. The legacy MCP protocol is not transparently provided by these
-OpenAI/media endpoints. Workflow logic is migrated; MCP clients need their own
-explicit protocol adaptation if still required.
+after unloading. The thin MCP adapter now provides protocol compatibility on the original
+`:4206/mcp` and `:4209/mcp` endpoints, with the existing MCP Basic credentials.
+It calls these image/video APIs and owns no inference queue or model process.
+See [MCP setup and compatibility](../../docs/MCP-ADAPTER.md).
 
 `/running` observes residency without causing a load. `/ui/` and model log views
 remain llama-swap features. `/upstream/<model>/...` can load/swap a stopped backend.
@@ -230,7 +231,8 @@ the previously resident Radiance KV cache. The new router PID at verification wa
 
 `comfyui.service`, `radiance-swift.service`,
 `radiance-swift-abliterated.service` and `lucebox.service` are disabled and inactive.
-Comfy-MCP is deployed as Podman containers, not a separate system unit. Containers
+The legacy Comfy-MCP stack used Podman containers. Its replacement thin adapter
+is now `radiance-mcp.service`; the old containers stay disabled. Containers
 `comfy-mcp`, `comfy-mcp-proxy`, `comfy-simplegen-v046` and
 `comfy-simplegen-concurrent` remain stopped, with restart policies explicitly set
 to `no` (previously `unless-stopped`). Containers and model data are retained.

@@ -354,6 +354,7 @@ ctest --test-dir build -L oot              # rebuilds every bundled plugin out o
 | [`deploy/llama-swap/README.md`](deploy/llama-swap/README.md) | unified inference routing, per-model queues, configuration and deployment |
 | [`docs/LLAMA-SWAP-INTEGRATION.md`](docs/LLAMA-SWAP-INTEGRATION.md) | integration architecture, milestone checklist and validation evidence |
 | [`docs/PYTORCH-WORKFLOWS.md`](docs/PYTORCH-WORKFLOWS.md) | Python model/workflow boundaries, catalog and validation |
+| [`docs/MCP-ADAPTER.md`](docs/MCP-ADAPTER.md) | MCP compatibility on the original ports and credentials, tool/API boundaries, uploads and durable retry behavior |
 | [`docs/ROUTING-AND-CONFIG.md`](docs/ROUTING-AND-CONFIG.md) | current llama-swap/Radiance/Python architecture, coexistence, remote encoders, service ownership, and KV cache configuration |
 | [`docs/TOOLS.md`](docs/TOOLS.md) | every flag of every tool, and the recipe syntax |
 | [`docs/DOCKER.md`](docs/DOCKER.md) | the image and the compose files |
