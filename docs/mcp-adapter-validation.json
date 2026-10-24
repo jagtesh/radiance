@@ -1,0 +1,86 @@
+{
+  "adapter_unit": "radiance-mcp.service",
+  "cpu_integration_tests_passed": 8,
+  "legacy_clients_reconfigured": false,
+  "secret_regenerated": false,
+  "listeners": [
+    {
+      "url": "http://192.168.2.191:4206/mcp",
+      "legacy_server": "comfy",
+      "existing_auth_accounts": 1,
+      "allowed_networks": [
+        "192.168.2.0/24",
+        "127.0.0.0/8"
+      ],
+      "/health": 200,
+      "/mcp": 401
+    },
+    {
+      "url": "http://192.168.2.191:4209/mcp",
+      "legacy_server": "comfy-concurrent",
+      "existing_auth_accounts": 1,
+      "allowed_networks": [
+        "192.168.2.0/24",
+        "127.0.0.0/8"
+      ],
+      "/health": 200,
+      "/mcp": 401
+    }
+  ],
+  "running_after": {
+    "running": [
+      {
+        "model": "radiance-swift",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/radiance-swift.json --port 18516",
+        "proxy": "http://localhost:18516",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      },
+      {
+        "model": "z-image",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/pytorch-z-image.json --port 18518",
+        "proxy": "http://localhost:18518",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      }
+    ]
+  },
+  "router_pid_after": "2068841",
+  "router_pid_before": "2068841",
+  "router_pid_unchanged": true,
+  "running_before": {
+    "running": [
+      {
+        "model": "radiance-swift",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/radiance-swift.json --port 18516",
+        "proxy": "http://localhost:18516",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      },
+      {
+        "model": "z-image",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/pytorch-z-image.json --port 18518",
+        "proxy": "http://localhost:18518",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      }
+    ]
+  },
+  "legacy_containers": [
+    "comfy-mcp state=exited restart=no",
+    "comfy-mcp-proxy state=exited restart=no",
+    "comfy-simplegen-v046 state=exited restart=no",
+    "comfy-simplegen-concurrent state=exited restart=no"
+  ],
+  "status": "active",
+  "date": "2026-10-24",
+  "validation_scope": "Live listener/health/auth-challenge checks; full protocol/API/idempotency tests use fake inference and test credentials. No GPU inference or model restart."
+}

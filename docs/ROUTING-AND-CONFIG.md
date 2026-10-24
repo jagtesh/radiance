@@ -14,6 +14,7 @@ Lucebox/shared-ComfyUI deployment is retained in
 | Browser app | `http://192.168.2.191:8000/ui/` |
 | OpenAI API base | `http://192.168.2.191:8000/v1` (loopback equivalent locally) |
 | Catalog | 19 canonical IDs: one Radiance LLM and 18 Python media workflows |
+| MCP compatibility | Original `:4206/mcp` and `:4209/mcp` URLs restored by `radiance-mcp.service`; existing MCP Basic credential retained |
 | GPU | AMD Radeon AI PRO R9700, approximately 32 GiB VRAM |
 | Residency policy | Radiance + one selected light image backend, or multiple light image backends without Radiance; other workflows run alone |
 | LLM context | Model default, currently 262144 tokens; FP8 KV; one sequence |
@@ -34,7 +35,10 @@ values are not reproduced here.
 ## Architecture and ownership
 
 ```text
-Clients (LLM, image/edit, explicit video API)
+Existing MCP clients -> thin MCP adapter (:4206/:4209, existing auth)
+                       -> llama-swap media APIs
+
+HTTP clients (LLM, image/edit, explicit video API)
   -> llama-swap (model IDs/aliases, dispatch, readiness, process residency)
     |-- LLM -> Radiance inference server
     |           |-- native admission queue, scheduler and cancellation
@@ -55,6 +59,7 @@ native server; it adds no HTTP workflow layer or second LLM inference queue.
 | Owner | Responsibility |
 | --- | --- |
 | llama-swap | Catalog/aliases, proxy admission limits, dispatch, readiness, backend startup/shutdown and allowed residency combinations |
+| MCP adapter | Tool protocol, uploads/download links, durable job/retry records; calls router APIs and owns no inference queue or GPU model process |
 | Radiance | LLM admission queue/scheduler, generation/cancellation, context allocation and in-memory KV cache |
 | Media workflow service | Per-service bounded inference queue, deadlines, cancellation, private worker lifecycle and completed media responses |
 | Python workflow | Explicit sequence of adapters, conditioning, sampling and decoding; sits above the model engine |
@@ -79,6 +84,7 @@ not submit graphs or arbitrary checkpoint/LoRA paths.
 | Shared API, admission and worker infrastructure | `inference_service/common.py`, `pytorch.py`, `pytorch_worker.py`, request modules and `engine_guard.py` |
 | Shared library bootstrap, memory startup, tensor transport and helpers | `inference_service/torch_runtime.py`, `comfy_memory.py`, `text_generation.py` |
 | Router system unit | [deploy/llama-swap/llama-swap.service](../deploy/llama-swap/llama-swap.service), installed at `/etc/systemd/system/llama-swap.service` |
+| MCP compatibility config/service | [deploy/mcp/config.json](../deploy/mcp/config.json), [radiance-mcp.service](../deploy/mcp/radiance-mcp.service), [mcp_adapter/](../mcp_adapter/) |
 | Mac tunnel | `/etc/systemd/system/qwen-mac-encoder-tunnel.service` |
 | Mac encoder deployment | `~/code/qwen-remote-encoder/` on the Mac; existing launch agents |
 | Existing inference libraries/model files | `/code/ComfyUI/`, including `models/diffusion_models/`, `text_encoders/`, `vae/`, `loras/` and selected custom-node inference implementations |
@@ -218,6 +224,7 @@ restoration and cache-preserving redeploy remain unvalidated. See
 
 | Use | Endpoint / contract |
 | --- | --- |
+| Existing image/video MCP clients | `http://192.168.2.191:4206/mcp` or `:4209/mcp`, unchanged MCP Basic credentials |
 | LLM chat | `POST /v1/chat/completions`, model `radiance-swift` or alias; streaming supported |
 | Image generation | `POST /v1/images/generations`, JSON `model`, `prompt`, optional `seed`, `size`, `steps` |
 | Edits/camera/upscale | `POST /v1/images/edits`, multipart model/image/prompt plus workflow-specific controls |
@@ -236,8 +243,11 @@ Pinned v266 does not dispatch `/v1/videos` by body model name; the two existing
 upstream passthrough URLs select the video services. Include the canonical
 workflow ID in `model`. Videos return synchronous inline MP4 plus dimensions,
 frames/fps and media type. This is a custom media extension, not asynchronous
-OpenAI Video Jobs. Old image MCP URLs on 4206/4209 are stopped legacy services;
-these endpoints do not transparently implement the old MCP protocol.
+OpenAI Video Jobs. The old MCP containers remain stopped, but both original MCP
+URLs are now served by the thin adapter using the existing secret and LAN rules.
+Its six legacy tools and new `run_workflow` call the current HTTP image/video APIs;
+no client connection reconfiguration is required. The MCP secret is separate from
+the llama-swap API key. See [MCP compatibility and validation](MCP-ADAPTER.md).
 
 GPU monitoring uses the already installed
 `/opt/rocm/core-10.0/bin/rocm-smi`, exposed through the system unit PATH. YAML
@@ -287,7 +297,9 @@ explicitly authorized and performed while idle.
 
 ## Service ownership and applying changes
 
-`llama-swap.service` is enabled and active. Its descendants are its model
+`llama-swap.service` is enabled and active. `radiance-mcp.service` is also enabled
+and active; it owns only the CPU HTTP adapter on 4206/4209 and depends on the
+router without owning or restarting its inference children. Its descendants are its model
 services; loopback ports are assigned dynamically from 18500, so clients should
 use the public router rather than pinning a private backend port.
 
@@ -307,6 +319,7 @@ remain dependencies of the active router.
 | Media deployment paths/queues/deadlines/memory startup | Matching `profiles/pytorch-*.json` | Next service load; existing processes retain old settings |
 | Workflow composition/model-specific operations | `inference_service/workflows/` or `models/` | Next worker load; current workers retain imported code |
 | Router unit / telemetry executable PATH | Repository unit, then install to `/etc/systemd/system/` | systemd daemon reload, then planned router restart |
+| MCP listeners, credential source, uploads/job settings and workflow aliases | `deploy/mcp/config.json` / `mcp_adapter/` | Next adapter start; restarting it does not restart the router but can interrupt outstanding MCP media requests |
 | Mac address/forwarded ports | Installed tunnel unit | Daemon reload and planned tunnel restart; in-flight encoder calls can fail |
 
 v266 SIGHUP reload can retire backend processes even if the router PID remains
@@ -334,6 +347,7 @@ starting a model. Only inspect `/upstream/radiance-swift/server_info` or
 `/upstream/radiance-swift/sessions` when Radiance is already resident: upstream
 requests can otherwise trigger a model load and residency changes.
 
+- [MCP adapter, unchanged client endpoints and credentials](MCP-ADAPTER.md)
 - [Operator/API runbook](../deploy/llama-swap/README.md)
 - [Python workflows, inventory and paused LTX work](PYTORCH-WORKFLOWS.md)
 - [Allowed coexistence sets and measured limits](COEXISTENCE.md)

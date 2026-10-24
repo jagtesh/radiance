@@ -63,8 +63,9 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         await self.started.wait()
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url='http://127.0.0.1:4206',
             headers={'Authorization': AUTH, 'Accept': 'application/json, text/event-stream'})
-        await self.rpc('initialize', {'protocolVersion': '2025-03-26', 'capabilities': {},
+        initialized = await self.rpc('initialize', {'protocolVersion': '2025-03-26', 'capabilities': {},
             'clientInfo': {'name': 'existing-client', 'version': '1'}})
+        self.assertEqual(initialized['serverInfo']['name'], 'comfyui-simplegen')
 
     async def asyncTearDown(self):
         self.release.set()

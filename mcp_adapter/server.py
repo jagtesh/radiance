@@ -36,7 +36,7 @@ def create_server(
 
     names = ", ".join(f"{b.name}: {b.description}" for b in registry.blueprints.values())
     server = MCPServer(
-        "radiance-workflows",
+        "comfyui-simplegen",
         version="1.0.0",
         lifespan=lifespan,
         instructions=(
