@@ -22,8 +22,10 @@ def main():
     else:
         command = resolve(config["engine"]["command"], port=port, engine_port=config["engine"]["port"])
     if args.check:
-        print(json.dumps({"id": config["id"], "kind": config["kind"], "command": command}, indent=2))
+        print(json.dumps({"id": config["id"], "kind": config["kind"], "enabled": config.get("enabled", True), "command": command}, indent=2))
         return
+    if not config.get("enabled", True):
+        parser.error("service is disabled: " + config.get("disabled_reason", "disabled in profile"))
     if config["kind"] == "radiance":
         env = os.environ.copy()
         env.update({key: value.format(root=str(ROOT)) for key, value in config.get("environment", {}).items()})

@@ -5,6 +5,7 @@ from ..models.esrgan import ESRGAN
 from ..torch_runtime import image_tensor, png_base64
 
 INPUT_KIND = "image"
+SUPPORTS_STEPS = False
 
 
 def parse_request(body, service_id):

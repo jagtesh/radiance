@@ -9,6 +9,8 @@ def load(path):
     path = Path(path).resolve()
     config = json.loads(path.read_text())
     config["config_path"] = str(path)
+    if type(config.get("enabled", True)) is not bool:
+        raise ValueError("enabled must be a boolean")
     if not isinstance(config.get("id"), str) or not config["id"]:
         raise ValueError("profile requires an id")
     if config.get("kind") not in ("radiance", "comfyui", "pytorch"):

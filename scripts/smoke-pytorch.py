@@ -25,6 +25,9 @@ from inference_service.config import load
 
 async def run_one(session, path, folder, args):
     config = load(path)
+    if not config.get("enabled", True):
+        return {"profile": path.name, "model": config["id"], "status": "disabled",
+                "reason": config.get("disabled_reason", "disabled in profile")}
     module = importlib.import_module(config["workflow"])
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -51,12 +54,13 @@ async def run_one(session, path, folder, args):
         report["load_seconds"] = round(time.monotonic() - started, 3)
         body = {"model": config["id"], "prompt": args.prompt, "seed": 42}
         is_video = getattr(module, "OUTPUT_KIND", None) == "video"
-        if args.fast and not is_video:
+        if args.fast and not is_video and getattr(module, "SUPPORTS_STEPS", True):
             body["steps"] = 1
         if args.seconds is not None and getattr(module, "OUTPUT_KIND", None) == "video":
             body["seconds"] = args.seconds
         if args.size is not None:
             body["size"] = args.size
+        body.update(args.extra)
         is_edit = getattr(module, "INPUT_KIND", None) == "image"
         is_video = getattr(module, "OUTPUT_KIND", None) == "video"
         endpoint = "/v1/videos" if is_video else "/v1/images/edits" if is_edit else "/v1/images/generations"
@@ -96,7 +100,7 @@ async def run_one(session, path, folder, args):
                     raise RuntimeError("No decodable video frames")
         report.update(status="passed", bytes=len(data), output=output.name,
                       total_seconds=round(time.monotonic() - started, 3),
-                      overrides={k: v for k, v in body.items() if k in ("steps", "size", "seconds")})
+                      overrides={k: v for k, v in body.items() if k in ("steps", "size", "seconds", "fps", "expand_prompt", "darkbrush", "yaw", "elevation", "distance")})
     except Exception as exc:
         report.update(error=str(exc), total_seconds=round(time.monotonic() - started, 3))
     finally:
@@ -140,4 +144,5 @@ if __name__ == "__main__":
     parser.add_argument("--size")
     parser.add_argument("--image", type=Path)
     parser.add_argument("--prompt", default="A blue ceramic cup on a wooden table beside a window, soft natural light, realistic photograph.")
+    parser.add_argument("--extra", type=json.loads, default={}, help="extra API request fields for optional-path checks")
     raise SystemExit(asyncio.run(main(parser.parse_args())))

@@ -165,3 +165,16 @@ The first six image workflows passed real GPU inference. Detailed default-run
 results and PNGs: `build/pytorch-validation/images-default/results.json` plus
 `build/pytorch-validation/kreation.json`. The expanded GPU sweep is in progress;
 implementation is not yet a declaration that every path has passed inference.
+
+
+The operator confirmed deletion of Chroma and the old INT8 Qwen transformer.
+`pytorch-chroma-hd.json`, `pytorch-qwen-image-local.json` and
+`pytorch-qwen-edit-local.json` now have `enabled: false` and a reason. Both the
+API launcher and the direct worker reject disabled profiles before importing GPU
+libraries. The working Qwen Image 2.1 Q4 generation/edit pair remains enabled.
+`config.pytorch.yaml` stages 17 enabled Python workflows plus Radiance; it
+retains all six original image-service names as aliases and excludes the three
+disabled profiles. The pinned router validates this 18-entry configuration.
+Video is exposed through `/upstream/<workflow>/v1/videos`, because pinned
+llama-swap v266 does not dispatch `/v1/videos` by body model name. This uses its
+existing passthrough, not an extra routing component.

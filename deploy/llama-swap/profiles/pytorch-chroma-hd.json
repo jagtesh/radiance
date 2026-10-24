@@ -29,5 +29,7 @@
     "execution_timeout": 900,
     "cancel_timeout": 15,
     "body_timeout": 15
-  }
+  },
+  "enabled": false,
+  "disabled_reason": "Chroma1-HD.safetensors was deleted by the operator"
 }

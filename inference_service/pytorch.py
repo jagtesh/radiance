@@ -153,6 +153,8 @@ class Service(QueuedService):
                 if len(raw) > 128 * 1024:
                     raise APIError(413, "request_too_large", "Request exceeds 128 KiB")
             body = json.loads(raw)
+        if not isinstance(body, dict):
+            raise APIError(400, "invalid_request", "Expected a JSON object")
         options = self.workflow.parse_request(body, self.config["id"])
         if image is not None:
             options = replace(options, image_b64=base64.b64encode(image).decode())

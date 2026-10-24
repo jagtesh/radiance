@@ -19,7 +19,7 @@ class QueuedService:
         acquired = False
         try:
             async with asyncio.timeout(self.config["queue"]["body_timeout"]):
-                graph, seed, image = await self.parse(request)
+                payload, seed, image = await self.parse(request)
             try:
                 await asyncio.wait_for(self.lock.acquire(), self.config["queue"]["wait_timeout"])
                 acquired = True
@@ -32,7 +32,7 @@ class QueuedService:
             self.active = True
             try:
                 async with asyncio.timeout(self.config["queue"]["execution_timeout"]):
-                    result = await self.execute(graph, seed, image)
+                    result = await self.execute(payload, seed, image)
                 return web.json_response(result)
             except BaseException:
                 # Hold the queue slot until cancellation settles or the engine exits.
