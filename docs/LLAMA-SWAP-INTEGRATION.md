@@ -60,7 +60,7 @@ stop their processes. Admin/UI operations stay on the trusted local interface.
 | M3 | Config-driven Radiance entry and exclusive swap policy | Complete | All seven profiles pass `--check`; Radiance native queue bound 5 |
 | M4 | Implement private-engine ComfyUI model services with local queue | Complete | 10 CPU/mock tests pass; real GPU checks remain M6 |
 | M5 | End-to-end routing/lifecycle checks against mock services | Complete | 12 tests pass including real v266 routing, alias reuse, draining and child replacement |
-| M6 | Host deployment, real readiness, Radiance/image inference and swaps | Pending | Live smoke checks, GPU release |
+| M6 | Host deployment, real readiness, Radiance/image inference and swaps | In progress | Host cutover applied; real Flux2 and Radiance chat pass; all-model default suite running |
 | M7 | Document endpoints, tuning, rollback and unresolved limitations | Pending | Final verification and commits |
 
 Update this table at every milestone. Commit tested increments; record command
@@ -109,3 +109,14 @@ results and remaining checks below. Do not label a mock test as GPU validation.
   an incompatible request waits while image generation remains active, and
   switching reaps the previous private engine. All legacy inference units and
   image containers were verified inactive before production cutover.
+
+- 2026-10-24: Cutover installed/enabled `llama-swap.service`; legacy units are
+  disabled/stopped and the four legacy containers remain stopped. Rollback
+  inventory: `build/llama-swap/rollback/20261024T045543Z`.
+  First live Flux2 image passed (35.642 s including cold start). Radiance first
+  refused a default max-n=8 against queue bound=5; explicitly configured max-n=1
+  and added configuration regression coverage. Real Radiance chat then returned
+  OK (24.506 s including cold start). Evidence:
+  `build/llama-swap/smoke/20261024T045718Z/results.json`.
+  Expanded 16-test suite passes, including failed-interrupt cleanup, queued
+  disconnect, forced parent death and the Radiance queue/choice constraint.

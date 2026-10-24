@@ -23,6 +23,8 @@
     "1",
     "--max-num-batched-tokens",
     "2048",
+    "--max-n",
+    "1",
     "--max-queued-requests",
     "5",
     "--reasoning-effort",

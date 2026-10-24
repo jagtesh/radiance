@@ -112,6 +112,17 @@ class RouterTests(unittest.IsolatedAsyncioTestCase):
         await first
         await second
 
+    async def test_forced_service_death_kills_private_engine(self):
+        await self.post()
+        stats = await self.engine_stats("first")
+        os.kill(stats["parent_pid"], signal.SIGKILL)
+        async with asyncio.timeout(5):
+            while True:
+                stat = Path(f"/proc/{stats['pid']}/stat")
+                if not stat.exists() or stat.read_text().split()[2] == "Z":
+                    break
+                await asyncio.sleep(0.05)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,12 @@ def load(path):
     command = config.get("command") if config["kind"] == "radiance" else config.get("engine", {}).get("command")
     if not isinstance(command, list) or not command or any(not isinstance(x, str) for x in command):
         raise ValueError("command must be a nonempty argument array")
+    if config["kind"] == "radiance" and "--max-queued-requests" in command:
+        def argument(name, default):
+            return int(command[command.index(name) + 1]) if name in command else default
+        choices = argument("--max-n", max(8, argument("--max-num-seqs", 1)))
+        if choices > argument("--max-queued-requests", 8):
+            raise ValueError("Radiance max-n must not exceed max-queued-requests")
     if config["kind"] == "comfyui":
         queue = config["queue"]
         if type(queue["max_waiting"]) is not int or queue["max_waiting"] < 0:
