@@ -59,7 +59,7 @@ stop their processes. Admin/UI operations stay on the trusted local interface.
 | M2 | Pin/install upstream llama-swap and validate routing configuration | Complete | v266 / c099777; SHA-256 verified; 7 model config validates |
 | M3 | Config-driven Radiance entry and exclusive swap policy | Complete | All seven profiles pass `--check`; Radiance native queue bound 5 |
 | M4 | Implement private-engine ComfyUI model services with local queue | Complete | 10 CPU/mock tests pass; real GPU checks remain M6 |
-| M5 | End-to-end routing/lifecycle checks against mock services | Pending | Tests without GPU |
+| M5 | End-to-end routing/lifecycle checks against mock services | Complete | 12 tests pass including real v266 routing, alias reuse, draining and child replacement |
 | M6 | Host deployment, real readiness, Radiance/image inference and swaps | Pending | Live smoke checks, GPU release |
 | M7 | Document endpoints, tuning, rollback and unresolved limitations | Pending | Final verification and commits |
 
@@ -102,3 +102,10 @@ results and remaining checks below. Do not label a mock test as GPU validation.
   fake private engines: synchronous completion, bounded queue/expiry, edit
   upload, active disconnect, timeout interrupt, uncertain submission without
   retry, dead-engine readiness, invalid parameters, and shutdown/reaping.
+
+- 2026-10-24: `2877713` records boundaries; `ffae394` records the previously
+  tested context/cache prerequisite; `1df8f94` implements file-driven services.
+  Full 12-test suite passed through the pinned upstream binary. In particular,
+  an incompatible request waits while image generation remains active, and
+  switching reaps the previous private engine. All legacy inference units and
+  image containers were verified inactive before production cutover.
