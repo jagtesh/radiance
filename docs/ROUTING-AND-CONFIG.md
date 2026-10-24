@@ -3,7 +3,8 @@
 > Legacy deployment reference. The new llama-swap stack is documented in
 > [Unified local inference](../deploy/llama-swap/README.md). The installed-unit
 > inventory below describes the pre-migration setup; those inference units and
-> image containers are stopped during cutover.
+> image containers are stopped during cutover. Do not execute the legacy switch
+> commands while llama-swap is active; their service starts conflict with it.
 
 This is the host-specific operating guide for Radiance, the Lucebox request
 router, and ComfyUI image generation on the shared 32 GiB GPU. Paths and saved

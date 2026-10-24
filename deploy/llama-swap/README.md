@@ -60,6 +60,9 @@ Results use `b64_json`, so they remain usable after unloading. An active client
 disconnect interrupts its private job; a queued disconnect never submits work.
 If cancellation cannot settle, that private engine is stopped and the service
 fails readiness. An uncertain submission is never automatically retried.
+If an engine fails readiness after startup, unload that model through the
+llama-swap UI or `POST /api/models/unload/<model-id>` before retrying. This
+recreates the service on demand; do not restart its private engine separately.
 
 ## Calling the API
 
