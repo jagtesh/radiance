@@ -1,0 +1,17 @@
+[Unit]
+Description=Local inference routing and model service lifecycle
+After=network.target linuxmacan-gpu-render-link.service qwen-mac-encoder-tunnel.service
+Wants=linuxmacan-gpu-render-link.service qwen-mac-encoder-tunnel.service
+Conflicts=lucebox.service radiance-swift.service radiance-swift-abliterated.service comfyui.service vllm-pflash-proxy.service vllm-swift-gguf.service vllm-swift-int4.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/radiance
+ExecStart=/opt/radiance/build/llama-swap/llama-swap -config /opt/radiance/deploy/llama-swap/config.yaml -listen 0.0.0.0:8000 -watch-config=false
+KillMode=control-group
+TimeoutStopSec=60
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,46 @@
+"""Resolve file-based profiles without launching engines."""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(path):
+    path = Path(path).resolve()
+    config = json.loads(path.read_text())
+    config["config_path"] = str(path)
+    if not isinstance(config.get("id"), str) or not config["id"]:
+        raise ValueError("profile requires an id")
+    if config.get("kind") not in ("radiance", "comfyui"):
+        raise ValueError("profile kind must be radiance or comfyui")
+    command = config.get("command") if config["kind"] == "radiance" else config.get("engine", {}).get("command")
+    if not isinstance(command, list) or not command or any(not isinstance(x, str) for x in command):
+        raise ValueError("command must be a nonempty argument array")
+    if config["kind"] == "comfyui":
+        queue = config["queue"]
+        if type(queue["max_waiting"]) is not int or queue["max_waiting"] < 0:
+            raise ValueError("max_waiting must be a nonnegative integer")
+        for key in ("wait_timeout", "execution_timeout", "cancel_timeout", "body_timeout"):
+            if type(queue[key]) not in (int, float) or queue[key] <= 0:
+                raise ValueError(f"{key} must be positive")
+        engine = config["engine"]
+        if type(engine["port"]) is not int or not 1024 <= engine["port"] <= 65535:
+            raise ValueError("private engine port must be between 1024 and 65535")
+        registry = json.loads((path.parent / config["registry"]).read_text())
+        spec = registry["blueprints"][config["blueprint"]]
+        graph_path = (path.parent / config["registry"]).parent / spec["workflow"]
+        graph = json.loads(graph_path.read_text())
+        for target in (*spec["prompt_targets"], *spec["seed_targets"], *spec.get("image_targets", [])):
+            graph[target["node"]]["inputs"][target["input"]]
+        for output in spec["outputs"]:
+            if output not in graph:
+                raise ValueError(f"missing output node {output}")
+        config["workflow_spec"], config["workflow_graph"] = spec, graph
+    return config
+
+
+def resolve(command, *, port, engine_port=None):
+    values = {"root": str(ROOT), "port": str(port)}
+    if engine_port is not None:
+        values["engine_port"] = str(engine_port)
+    return [part.format_map(values) for part in command]
