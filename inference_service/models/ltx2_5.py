@@ -13,7 +13,26 @@ class LTX2_5(Diffusion):
         self.vae, = stable.LTX25StableVAELoader().load_vae(video_vae)
         self.audio_vae, = self.nodes.VAELoader().load_vae(audio_vae)
         self.upscaler, = stable.LTX25StableUpscaleLoader().load(upscaler)
-        self.load_clip(text_encoder, family="ltxv")
+        self.text_encoder = text_encoder
+        self.clip = None
+
+    def encode_local(self, prompt):
+        if self.clip is None:
+            self.load_clip(self.text_encoder, family="ltxv")
+        return super().encode_local(prompt)
+
+    def release_text_encoders(self):
+        # The 15 GiB Gemma encoder and 21 GiB diffusion checkpoint cannot both
+        # keep CPU/offload copies on this 40 GiB host while sampling. Conditioning
+        # tensors are independent of CLIP: release it before loading diffusion.
+        import gc
+        import comfy.model_management
+        comfy.model_management.unload_all_models()
+        self.clip = None
+        if hasattr(self, "prompt_clip"):
+            del self.prompt_clip
+        gc.collect()
+        comfy.model_management.soft_empty_cache(force=True)
 
     def condition(self, positive, negative, *, fps):
         from comfy_extras.nodes_lt import LTXVConditioning

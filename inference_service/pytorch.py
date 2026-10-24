@@ -4,6 +4,7 @@ import base64
 from dataclasses import asdict, replace
 import importlib
 import json
+import logging
 import os
 import signal
 import sys
@@ -16,6 +17,7 @@ from .config import ROOT, resolve
 from .image_requests import IMAGE_LIMIT, image_type
 
 MAX_RESULT = 48 * 1024 * 1024
+LOG = logging.getLogger(__name__)
 
 
 class Service(QueuedService):
@@ -34,7 +36,9 @@ class Service(QueuedService):
         try:
             line = await self.process.stdout.readline()
             if not line:
-                raise APIError(502, "worker_exited", "Inference worker exited")
+                code = await self.process.wait()
+                LOG.error("Inference worker exited with code %s", code)
+                raise APIError(502, "worker_exited", f"Inference worker exited ({code})")
             result = json.loads(line)
         except (ValueError, OSError) as exc:
             raise APIError(502, "worker_protocol", "Invalid inference worker response") from exc
@@ -45,7 +49,8 @@ class Service(QueuedService):
     async def start(self, app):
         worker = self.config["worker"]
         command = resolve(worker["command"], port=0, config_path=self.config["config_path"])
-        environment = {**os.environ, **worker.get("environment", {}), "PYTHONPATH": str(ROOT)}
+        python_paths = [str(ROOT), *worker.get("python_paths", [])]
+        environment = {**os.environ, **worker.get("environment", {}), "PYTHONPATH": os.pathsep.join(python_paths)}
         try:
             self.process = await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "inference_service.engine_guard", str(os.getpid()), *command,
