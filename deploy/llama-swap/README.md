@@ -1,149 +1,174 @@
 # Unified local inference
 
-llama-swap owns routing and service lifecycles on port **8000**. Every inference
-service has its own queue and configuration. There is no additional gateway,
-GPU mode controller, or shared request queue.
+llama-swap remains the public router on port **8000**. Radiance serves LLM
+requests; thin Python workflow services serve images, edits, camera transforms,
+upscaling and audio/video. Each service owns its own bounded queue. There is no
+additional gateway, GPU mode controller or shared request queue.
 
 ## Model catalog
 
-| Model ID | Alias | Service |
-|---|---|---|
-| `radiance-swift` | `swift-abliterated` | Swift 1.5 MXFP4 with DFlash2; 262144-token model context |
-| `comfy-flux2` | `flux2-klein-4b` | Flux2 Klein Q4 workflow |
-| `comfy-qwen-image` | `qwen-image` | Qwen Image 2.1 generation |
-| `comfy-qwen-edit` | `qwen-edit` | Qwen Image 2.1 editing |
-| `comfy-krea2` | `krea2` | Kreation Q4 workflow with its three LoRAs |
-| `comfy-kroma` | `kroma-031` | Kroma 0.3.1 Q4 workflow |
-| `comfy-moss` | `moss-image-sft` | Moss INT8 workflow |
+| Canonical ID | Compatibility aliases | Inference workflow |
+| --- | --- | --- |
+| radiance-swift | swift-abliterated | Swift MXFP4/DFlash2, full 262144-token context |
+| kreation | krea2, comfy-krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
+| kreation-full | — | Original FP8 Kreation, local text encoder |
+| qwen-image | comfy-qwen-image | Qwen Image 2.1 Q4 generation |
+| qwen-edit | comfy-qwen-edit | Qwen Image 2.1 Q4 editing |
+| flux2 | flux2-klein-4b, comfy-flux2 | Flux2 Klein Q4 |
+| kroma-031 | comfy-kroma | Kroma 0.3.1 Q4 |
+| kroma | — | Kroma 0.3 with CPU text encoder |
+| kroma-enhance | — | Kroma source-image enhancement |
+| moss | moss-image-sft, comfy-moss | MOSS SFT INT8 and skip-layer guidance |
+| krea2-edit | — | Grounded identity edit and reference-model patch |
+| krea2-anygles | — | Native MoGe/SAM camera control |
+| krea2-anygles-loras | — | Camera control with the alternate adapter stack |
+| firered-edit | — | FireRed 1.1 Lightning editing |
+| esrgan-upscale | — | Alpha-preserving 4x ESRGAN |
+| spaceship | — | Plain Krea generation, optional styling/prompt expansion |
+| ltx-text-video | — | LTX 2.5 two-stage text-to-audio/video |
+| ltx-image-video | — | LTX 2.5 two-stage image-to-audio/video |
 
-Only one inference service is resident at a time. Switching finishes active
-requests before unloading their service. Idle unloading and automatic config
-watching are disabled. Aliases use the same process as their canonical ID.
-Only one Radiance checkpoint is currently available; additional Radiance models
-can be added with separate profiles and routing entries when their files exist.
+All six previous image-service IDs remain aliases. Aliases share their canonical
+service process. `GET /v1/models` lists the 18 canonical IDs. Three preserved
+profiles are disabled because their original weights were deleted:
+`chroma-hd`, `qwen-image-local`, `qwen-edit-local`. They refuse direct launch and
+are absent from the router catalog. Current Qwen 2.1 uses the installed
+`qwen-image-2.1-UC-Q4_0.gguf`; both Q4 workflows remain enabled.
 
-The image graphs are snapshots of the previously deployed concurrent profile.
-They now run with exclusive GPU ownership. The legacy full-profile/video and
-MCP interfaces are not exposed by this initial OpenAI integration. Their source,
-containers, volumes and workflow registries are retained for rollback; old MCP
-clients must not be told that their interface is transparently preserved.
+One service is resident at a time in the exclusive GPU group. Switching drains
+active requests before unloading their backend. Idle unloading and automatic
+config watching are disabled. Additional Radiance checkpoints need their own
+profiles; only one Radiance checkpoint is currently available.
 
-## Ownership
+## Boundaries and settings
 
-- `config.yaml`: model IDs, aliases, readiness paths, swap rules and API keys.
-- `profiles/radiance-swift.json`: Radiance weights, context/headroom, native queue
-  bound, response choices, batching and reasoning settings.
-- `profiles/comfy-*.json`: private engine command/port, selected workflow, queue
-  size, upload/wait/execution/cancellation deadlines.
-- `workflows.json` and `workflows/*.api.json`: image node bindings, weights,
-  encoders, sampler, resolution and step defaults.
-- `llama-swap.service`: supervise the router and its child processes. Legacy
-  standalone inference units are disabled and conflict with this unit.
+- `config.yaml`: public model IDs, aliases, readiness paths, GPU grouping and API keys.
+- `profiles/radiance-swift.json`: native weights, context/headroom, queue bound,
+  response choices, batching and reasoning settings.
+- `profiles/pytorch-*.json`: workflow module, interpreter/library paths, optional
+  dependency paths, queue bounds and process/request deadlines. No JSON recipes.
+- `inference_service/workflows/*.py`: workflow logic ABOVE the model layer;
+  explicit adapter sequence, conditioning, sampling and decoding choices.
+- `inference_service/models/*.py`: reusable model-specific engines and operations.
+  Shared modules also supply tensor transport, kernels/loaders and API/process logic.
+- `llama-swap.service`: supervises the router and all descendants. Competing legacy
+  standalone inference units remain disabled and conflict with it.
 
-Profile files are read on each model-service start. Workflow graphs are read
-when their corresponding image service starts. An already resident service keeps
-its old settings until it is unloaded and started again. The standalone
-`deploy/swift-abliterated.conf` is not read by the new Radiance profile.
-Change context or headroom here, not in the old installed hardcoded override.
+Each Python service owns a private persistent PyTorch worker over pipes. It calls
+installed inference libraries directly; it does not start ComfyUI's server,
+WebUI, graph executor, queue or history store. Model selection is fixed by the
+Python workflow. Clients cannot load arbitrary checkpoints or submit graphs.
 
-Radiance admits at most five unfinished requests, runs one sequence and allows
-one response choice. Its native scheduler owns queue behavior; the old Python
-router's 120-second queue-wait policy is not imposed on it. Each image service
-runs one job with up to four waiting requests, a 120-second queue deadline,
-15-second upload deadline and 900-second execution deadline. These are local
-service settings, not llama-swap concurrency limits. The router's higher
-per-model limit lets the service return its own queue-full response.
+Profiles and Python modules take effect on the next ordinary service load.
+An already resident worker keeps its loaded code/settings until unloaded. The
+standalone `deploy/swift-abliterated.conf` is not read by the Radiance profile;
+change context/headroom in `profiles/radiance-swift.json`.
 
-Each image service owns a private ComfyUI engine and only its configured graph.
-It waits for history completion and downloads the final image before replying.
-Results use `b64_json`, so they remain usable after unloading. An active client
-disconnect interrupts its private job; a queued disconnect never submits work.
-If cancellation cannot settle, that private engine is stopped and the service
-fails readiness. An uncertain submission is never automatically retried.
-If an engine fails readiness after startup, unload that model through the
-llama-swap UI or `POST /api/models/unload/<model-id>` before retrying. This
-recreates the service on demand; do not restart its private engine separately.
+Radiance admits five unfinished requests, executes one sequence and allows one
+response choice. Its native scheduler owns queuing. Python services default to
+one active plus four waiting, 120-second queue wait and 15-second upload limit.
+Execution limits are 900 seconds for ordinary images, 1800 for camera/spaceship,
+and 3600 for video. These are per-service settings; the router's higher admission
+limit lets each service return its own queue-full response.
 
-## Calling the API
+Active disconnect, execution timeout or inference/protocol failure stops the
+private worker before releasing admission, then fails service readiness. A queued
+disconnect never submits work. There is no silent worker restart or generation
+retry. Recover with `POST /api/models/unload/<canonical-id>` and request the model
+again. Unloading discards loaded tensors and backend caches.
+
+LTX explicitly separates text-encoder and diffusion residency to fit this host.
+Its 15 GiB Gemma and 21 GiB transformer are loaded in phases, with encoder weights
+released after conditioning. Repeated video requests reload these phases; they
+do not keep both large model families resident. Precision/sampling stay unchanged.
+
+## API
 
 Use `http://192.168.2.191:8000/v1` from LAN clients or
-`http://127.0.0.1:8000/v1` locally. The API key list is in `config.yaml`; the
-initial local deployment retains the previous `local` credential. Change keys
-in that file as part of a planned router restart/reload.
+`http://127.0.0.1:8000/v1` locally, with a configured API key. Existing credentials
+are retained in `config.yaml`.
 
-`GET /v1/models` lists canonical IDs. Chat uses `/v1/chat/completions` with
-`model: radiance-swift` or `swift-abliterated`, including normal streaming.
-Images use `/v1/images/generations` with JSON fields `model`, `prompt`, optional
-`seed`, `size`, `steps`, and `response_format: b64_json`. Only `n: 1` is supported;
-size/step overrides must be supported by the selected workflow. Defaults come
-from its graph. `quality` accepts `auto` or `standard`.
+Chat uses `/v1/chat/completions` with `radiance-swift` (or its alias), including
+streaming. Image generation uses `/v1/images/generations` with JSON `model`,
+`prompt`, optional `seed`, `size`, `steps`, and `response_format: b64_json`.
+Only `n=1` is supported. Quality accepts `auto`/`standard`; unknown fields are
+rejected. Defaults and meaningful overrides are defined by each Python workflow.
 
-Editing uses `/v1/images/edits` with multipart fields `model: comfy-qwen-edit`,
-`prompt`, an `image` PNG/JPEG/WebP file, and optional `seed`, `steps`, `n: 1` or
-`response_format: b64_json`. The original image is content-addressed on upload.
-There is no asynchronous job-submission endpoint: the HTTP response represents
-completed GPU work, not an accepted background submission.
+Edits/camera/upscale use `/v1/images/edits` with multipart `model`, `image` and
+`prompt` (optional for camera/upscale). Image uploads accept PNG/JPEG/WebP.
+Reference-derived edit sizes reject arbitrary size overrides. Anygles accepts
+`yaw`, `elevation`, `distance`. Spaceship JSON accepts booleans `darkbrush` and
+`expand_prompt`. ESRGAN has fixed 4x scaling and no sampling-step override.
+Multipart booleans, where applicable, are strings `true`/`false`.
 
-llama-swap's `/running`, `/logs/stream/<model-id>` and `/ui/` expose process state
-and logs. Backend-specific diagnostics are available through
-`/upstream/<model-id>/...`; requesting a stopped backend there can load/swap it.
-Use `/running` for observation that should not cause a swap. API health indicates
-router health; each model's `/health` is checked separately during startup.
+Pinned llama-swap v266 lacks model dispatch for `/v1/videos`. Use its existing
+passthrough: `/upstream/ltx-text-video/v1/videos` with JSON or
+`/upstream/ltx-image-video/v1/videos` with multipart image. Include the canonical
+workflow ID in `model`. LTX accepts integer `seconds` (1..10), fixed 24 fps,
+`size` in multiples of 64 and optional `expand_prompt`. Defaults are 640x320/3s
+for text and 320x640/10s for image. Fixed two-stage sigma schedules reject generic
+step overrides. Video responses contain synchronous inline MP4 `b64_json`, media
+type, dimensions, frame count and fps; this is a custom media extension, not the
+asynchronous OpenAI Video Jobs API.
 
-## Install and verify
+All responses represent completed inference, and inline media remains usable
+after unloading. The legacy MCP protocol is not transparently provided by these
+OpenAI/media endpoints. Workflow logic is migrated; MCP clients need their own
+explicit protocol adaptation if still required.
 
-From `/opt/radiance`:
+`/running` observes residency without causing a load. `/ui/` and model log views
+remain llama-swap features. `/upstream/<model>/...` can load/swap a stopped backend.
+Public `/health` means router health; service `/health` is checked during loading.
+
+## Setup and verification
 
 ```sh
 python3 scripts/setup-llama-swap.py
+# Optional camera dependencies, isolated from installed ROCm/PyTorch:
+python3 scripts/setup-pytorch.py --camera
 build/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
 build/llama-swap/venv/bin/python -m unittest discover -s tests/inference -v
 ```
 
-Setup downloads checksum-pinned v266 and installs the locked Python runtime;
-it does not start services. `--check` on `python -m inference_service --config
-<profile>` validates a profile and prints its command without launching it.
+These setup/validation commands never start or restart inference services. The
+base ROCm environment and inference libraries at `/code/ComfyUI` must already
+exist; this deployment reuses that installed stack. `--check` on
+`python -m inference_service --config <profile>` validates without launching.
+Camera dependencies are commit/version pinned in
+`inference_service/requirements-camera.lock` and installed under ignored
+`build/pytorch-deps`. Existing encoder tunnels/render-device setup remain in use.
+No model files or legacy containers/volumes are deleted.
 
-The following command performs a disruptive cutover, saves a rollback inventory,
-stops/disables competing legacy inference units, stops legacy image containers,
-installs the router unit and enables/starts it:
+The host cutover command `sudo bash scripts/deploy-llama-swap.sh` is disruptive.
+It saves the unit inventory, stops/disables competing legacy inference units,
+stops old image containers, installs the router unit and starts it. Do not use
+that script merely to apply a profile edit.
 
-```sh
-sudo bash scripts/deploy-llama-swap.sh
-```
+For isolated GPU tests, arrange empty router residency first, then run
+`/code/ComfyUI/.venv/bin/python scripts/smoke-pytorch.py <profile names>`.
+It refuses concurrent router-owned inference, starts/stops test services
+sequentially and retains logs/media/results under ignored `build/pytorch-validation`.
+`--fast` checks one-step image wiring only; omit it for default workflow tests.
+Full architecture, migration inventory and validation status are documented in
+[Python workflows](../../docs/PYTORCH-WORKFLOWS.md).
 
-The existing remote-encoder tunnel remains a dependency. GPU/render-device setup
-is reused. No models or legacy containers/volumes are deleted.
+## Changes and rollback
 
-`scripts/smoke-llama-swap.py` runs real inference through the router, exercising
-all image services and ending with Radiance. It saves PNGs and JSON evidence in
-`build/llama-swap/smoke/<timestamp>/`. `--fast` uses one sampling step and checks
-wiring only; omit it to exercise configured workflow defaults.
+The Python catalog was activated with an explicitly approved SIGHUP while the
+router was idle. PID 1937735 stayed unchanged. This reload did not restart the
+router process. **v266 reload shuts down its old backend routers and can unload
+models**, so it is not cache-preserving. Automatic config watching stays off.
+Never unload Radiance expecting to retain its in-memory KV cache; persistent
+hybrid KV restoration is still unvalidated. Shared LLM/image residency also needs
+separate peak-memory validation; the default stays exclusive.
 
-## Changes, cache and rollback
+The previous seven-service Comfy catalog is `config.comfyui.yaml`; its `comfy-*`
+profiles and workflow JSON remain rollback-only. To roll back only this migration,
+arrange idle residency, restore that config to `config.yaml`, validate and send
+SIGHUP to the existing router. Treat that as a deliberate cache-losing reload.
 
-Changing `config.yaml` needs a planned router restart or SIGHUP. **v266 reload
-shuts down the old routers and can stop inference processes.** It is not a
-cache-preserving update. Profile edits can instead take effect on the next
-ordinary unload/load of that service. Never unload an LLM expecting to keep its
-in-memory KV cache. Persistent restoration remains a separately unvalidated
-backend feature.
-
-Do not use `inference-switch`, the old `qwen-image` wrapper or standalone
-Radiance launchers while this stack is active. They are retained legacy tools,
-not alternate lifecycle owners. Do not enable standalone ComfyUI or Radiance
-units alongside the router. Shared LLM/image residency is not yet validated;
-change coexistence rules only after testing the selected profiles' peak memory.
-
-Rollback inventory is saved under `build/llama-swap/rollback/<timestamp>/`, with
-original unit files and their previous enablement/active-state records. Stop
-and disable `llama-swap.service` first. Restore saved unit files if needed and
-run `systemctl daemon-reload`. Re-enable only units recorded as enabled, then
-start the intended legacy engine. Restore legacy image containers with
-`podman start <name>` if returning to those interfaces. Do not start all engines
-together. Stopped containers retain their original configuration and volumes.
-Rollback restores ownership/settings, not a lost LLM cache.
-
-See [the integration checklist](../../docs/LLAMA-SWAP-INTEGRATION.md) for commit,
-test and live-validation progress, and
-[the legacy operating guide](../../docs/ROUTING-AND-CONFIG.md) for the old paths.
+The original pre-llama-swap host/unit inventory remains under
+`build/llama-swap/rollback/<timestamp>/`. Returning to that older ownership model
+requires stopping/disabling llama-swap, restoring recorded unit settings and
+starting only the intended legacy engine/containers. Do not run both lifecycle
+owners together. That host rollback does not restore a discarded LLM cache.

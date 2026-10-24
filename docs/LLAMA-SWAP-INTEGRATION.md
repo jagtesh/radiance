@@ -151,8 +151,10 @@ artifacts: `build/llama-swap/smoke/20261024T045811Z/` (`results.json`,
 ## Explicit follow-ups outside this initial deployment
 
 - [ ] Add more Radiance entries when additional Radiance checkpoints are available.
-- [ ] Migrate legacy full-profile/video workflows and image MCP interfaces if
-  those interfaces are needed; they are not transparently served by the OpenAI API.
+- [x] Implement legacy full-profile/video workflow logic in the Python stack;
+  track real validation in the follow-on migration document.
+- [ ] Adapt legacy image MCP clients if that protocol is still needed; it is not
+  transparently provided by the OpenAI/media endpoints.
 - [ ] Validate peak memory before allowing simultaneous LLM/image residency.
 - [ ] Validate hybrid KV persistence/restoration before offering cache-preserving
   restarts. Ordinary exclusive swaps intentionally release the old backend.
@@ -161,3 +163,16 @@ artifacts: `build/llama-swap/smoke/20261024T045811Z/` (`results.json`,
 The legacy Lucebox GGUF model catalog is retained on disk for rollback, not
 silently mapped to different Radiance weights. Current API, configuration and
 recovery instructions are in [the operator runbook](../deploy/llama-swap/README.md).
+
+
+## Python workflow migration
+
+The follow-on migration is documented in [Python workflows](PYTORCH-WORKFLOWS.md).
+llama-swap remains the top-level router. Its approved idle SIGHUP activated 17
+Python workflow services plus Radiance without changing PID 1937735. Existing
+image IDs remain aliases. Model-specific engines sit below explicit Python
+workflows; no JSON recipe interpreter or Comfy server is involved. The prior
+Comfy catalog remains `deploy/llama-swap/config.comfyui.yaml` for rollback.
+Three archived variants whose original weights were deleted are implemented but
+disabled. Native camera and video validation status is tracked in the follow-on
+document rather than inferred from the original six-image deployment checks.
