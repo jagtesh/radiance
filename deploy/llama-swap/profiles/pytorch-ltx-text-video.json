@@ -21,7 +21,8 @@
       "HSA_ENABLE_SDMA": "1"
     },
     "startup_timeout": 300,
-    "stop_timeout": 10
+    "stop_timeout": 10,
+    "comfy_memory_management": true
   },
   "queue": {
     "max_waiting": 4,
