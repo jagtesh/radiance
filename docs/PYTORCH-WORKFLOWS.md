@@ -226,3 +226,11 @@ llama-swap remains the top-level router. The idle router accepted SIGHUP with PI
 workflows plus Radiance). The former config is preserved at
 `deploy/llama-swap/config.comfyui.yaml`; its Comfy profiles and graphs remain
 available for rollback. Cutover evidence: `build/pytorch-validation/cutover.json`.
+
+
+Full text-to-video defaults passed: 640x320, 73 decoded frames, audio stream,
+153.402 seconds including cold loading. That run exposed avoidable VAE memory
+fallbacks while diffusion weights were still resident. Both workflows now release
+diffusion before VAE decoding as well; the CPU regression asserts this boundary.
+This keeps the encoder, diffusion and decode phases from retaining unrelated
+large weights. The final public video check exercises the complete phase policy.

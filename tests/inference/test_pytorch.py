@@ -97,6 +97,7 @@ class RequestTests(unittest.TestCase):
             def prepare_sampling(self):
                 if not self.released:
                     raise AssertionError("Diffusion loading overlaps Gemma")
+            def release_diffusion(self): self.diffusion_released = True
             def empty_video(self, *args, **kwargs): return "video"
             def empty_audio(self, *args, **kwargs): return "audio"
             def concat_av(self, *args): return "joint"
@@ -107,7 +108,10 @@ class RequestTests(unittest.TestCase):
                 self.stages += 1
                 return "sampled"
             def upscale(self, *args): return "upscaled"
-            def decode_tiled(self, *args, **kwargs): return "frames"
+            def decode_tiled(self, *args, **kwargs):
+                if not getattr(self, "diffusion_released", False):
+                    raise AssertionError("Diffusion weights overlap video decoder")
+                return "frames"
             def decode_audio(self, *args): return "waveform"
             def encode_video(self, *args, **kwargs): return {"b64_json": "fixture"}
             def prepare_image(self, *args, **kwargs): return "pixels"

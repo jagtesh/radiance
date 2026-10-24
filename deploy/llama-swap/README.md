@@ -79,7 +79,7 @@ again. Unloading discards loaded tensors and backend caches.
 
 LTX explicitly separates text-encoder and diffusion residency to fit this host.
 Its 15 GiB Gemma and 21 GiB transformer are loaded in phases, with encoder weights
-released after conditioning. Repeated video requests reload these phases; they
+released after conditioning and diffusion weights released before VAE decoding. Repeated video requests reload these phases; they
 do not keep both large model families resident. Precision/sampling stay unchanged.
 
 ## API
