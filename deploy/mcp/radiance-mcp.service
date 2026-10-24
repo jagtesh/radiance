@@ -1,0 +1,17 @@
+[Unit]
+Description=Legacy-client MCP adapter to llama-swap inference APIs
+After=network.target llama-swap.service
+Wants=llama-swap.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/radiance
+ExecStart=/opt/radiance/build/mcp/venv/bin/python -m mcp_adapter --config /opt/radiance/deploy/mcp/config.json
+KillMode=control-group
+TimeoutStopSec=40
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
