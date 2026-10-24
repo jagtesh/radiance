@@ -563,5 +563,18 @@
     "ready": true,
     "max_model_len": 262144,
     "evidence": "build/pytorch-validation/restored-radiance.json"
+  },
+  "ltx_mac_migration": {
+    "status": "paused_by_operator",
+    "date": "2026-10-24",
+    "encoders_currently": "local",
+    "deployment_changes": false,
+    "storage_blocker": {
+      "free_gib_approx": 7.8,
+      "checkpoints_gib_approx": 20,
+      "requested_free_gib_approx": 25
+    },
+    "compatibility_blocker": "Tiny Mac INT8 ConvRot MPS test raises unsupported aten::_int_mm; CPU fallback not enabled or benchmarked",
+    "resume": "Only after explicit operator instruction; see docs/PYTORCH-WORKFLOWS.md"
   }
 }
