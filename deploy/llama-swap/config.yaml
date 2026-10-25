@@ -231,6 +231,26 @@ models:
       - image
     aliases:
     - comfy-qwen-image
+  radiance-qwen3.8:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/radiance-qwen3.8.json --port ${PORT}
+    name: Qwen 3.8 27B DFlash2 PARO M2XFP4
+    description: Alternative LLM; runs alone on the GPU. Selecting it unloads other models.
+    aliases:
+    - qwen3.8-27b
+    - qwen3.8-27b-dflash2
+    useModelName: radiance-qwen3.8
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      context: 262144
+      tools: true
+      in:
+      - text
+      - image
+      out:
+      - text
   radiance-swift:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
       /opt/radiance/deploy/llama-swap/profiles/radiance-swift.json --port ${PORT}

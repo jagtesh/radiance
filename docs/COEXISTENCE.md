@@ -49,6 +49,7 @@ The source of truth is `routing.router.settings.matrix` in
 | --- | --- |
 | LLM plus image | Radiance + one of `qwen-image`, `qwen-edit`, `kreation`, `moss`, `z-image` |
 | Images without LLM | Any subset of `kreation`, `moss`, `z-image`, plus either `qwen-image` or `qwen-edit` |
+| Qwen 3.8 alternative (pending reload) | `radiance-qwen3.8` alone; neither Swift nor image backends coexist with it |
 | Other workflows | One backend alone; all other backends are evicted |
 
 Only requested models start. Radiance has eviction cost 100, so requesting a

@@ -13,7 +13,7 @@ Lucebox/shared-ComfyUI deployment is retained in
 | Public router | llama-swap v266, pinned commit `c099777`, port 8000 |
 | Browser app | `http://192.168.2.191:8000/ui/` |
 | OpenAI API base | `http://192.168.2.191:8000/v1` (loopback equivalent locally) |
-| Catalog | 19 canonical IDs: one Radiance LLM and 18 Python media workflows |
+| Catalog | Live: 19 IDs. Configured: 20 IDs (two Radiance LLMs + 18 media); Qwen 3.8 activation awaits reload |
 | MCP compatibility | Original `:4206/mcp` and `:4209/mcp` URLs restored by `radiance-mcp.service`; existing MCP Basic credential retained |
 | GPU | AMD Radeon AI PRO R9700, approximately 32 GiB VRAM |
 | Residency policy | Radiance + one selected light image backend, or multiple light image backends without Radiance; other workflows run alone |
@@ -99,13 +99,20 @@ installed ComfyUI inference libraries, custom loaders and kernels, and use its
 ROCm Python environment. Extracting those remaining dependencies is deferred;
 ComfyUI's HTTP server, UI, graph executor and history are not part of serving.
 
-## Active model and workflow catalog
+## Configured model and workflow catalog
+
+The on-disk catalog contains 20 services. The live router still has 19 until the
+pending reload activates `radiance-qwen3.8`. Reload retires resident backends and
+loses their in-memory KV; it is held pending authorization. The live API on port
+8000 contains no Heretic. A reported three-model/Heretic view still needs its
+exact browser URL identified; it is not the catalog returned by this router.
 
 Canonical IDs are the `model` values accepted by the router. Aliases share the
 same canonical backend process rather than loading duplicate copies.
 
 | Canonical ID | Compatibility aliases | Engine/workflow and encoder location |
 | --- | --- | --- |
+| `radiance-qwen3.8` | `qwen3.8-27b`, `qwen3.8-27b-dflash2` | Qwen 3.8 27B PARO M2XFP4/DFlash2, native Radiance; standalone, pending reload |
 | `radiance-swift` | `swift-abliterated` | Swift MXFP4/DFlash2, native Radiance |
 | `kreation` | `krea2`, `comfy-krea2` | Krea2 Q4, three-LoRA sequence; Mac encoder |
 | `kreation-full` | — | Original FP8 Krea2, three LoRAs; local encoder |
@@ -147,6 +154,7 @@ Only requested models start; a set does not preload all its members.
 | --- | --- |
 | Radiance plus light image | `radiance-swift` + one of `qwen-image`, `qwen-edit`, `kreation`, `moss`, `z-image` |
 | Light images without Radiance | Any subset of `kreation`, `moss`, `z-image`, plus either `qwen-image` or `qwen-edit` |
+| Qwen 3.8 LLM (pending reload) | `radiance-qwen3.8` alone; selecting it evicts all other backends |
 | Other image/video workflows | One backend alone; other backends are evicted |
 
 Qwen generation/editing are alternatives because separate services duplicate the
