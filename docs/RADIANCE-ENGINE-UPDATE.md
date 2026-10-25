@@ -12,8 +12,8 @@ conflicts retain both upstream's new rows and the model's M2 rows.
 - [x] Build the upstream + M2 baseline: 103 host tests pass, one skip, no failures.
 - [x] Rebase all 36 local commits in isolation and audit native overlaps.
 - [x] Pin a combined M2/local feature patch and exact engine tree.
-- [ ] Build and validate the merged engine.
-- [ ] Stage its next-load profile and retain explicit rollback.
+- [x] Build and validate the merged engine: all 104 host tests pass, including the schema rerun.
+- [x] Select the validated next-load profile and retain explicit rollback.
 - [ ] Move `main` to validated rebased history; record unchanged live processes.
 
 The first trial rebase stopped at 31 native-file conflicts and was aborted. The
@@ -91,3 +91,10 @@ allocated state remain untouched throughout this update.
 The Qwen alternative is not downloaded yet. After the disk expansion, 35.6 GiB
 was free, enough for its 19.64 GiB container with about 15.9 GiB remaining before
 additional build artifacts. The update itself downloads no model weights.
+
+The final merged host run passed 103 tests with one schema skip and no failures;
+a targeted schema rerun with the configured ROCm directory passed, giving 104
+distinct passing tests. Adapted snapshot, stale-identity/retirement, cancellation,
+unwritten-prefix, grammar/temperature and auxiliary-profiling cases all ran.
+The clean application run passed 33 inference/router tests and eight MCP tests.
+See [the validation receipt](radiance-engine-update-validation.json).

@@ -77,7 +77,7 @@ owns its inference queue; coexistence does not add a shared inference scheduler.
 
 ## Boundaries and settings
 
-The 1.12 + M2XFP4/local engine is being validated for the next Radiance load.
+The validated 1.12 + M2XFP4/local engine is selected for the next Radiance load.
 The running 1.3 process is unchanged. Build pins, preserved features and rollback
 are documented in [the engine runbook](../../docs/RADIANCE-ENGINE-UPDATE.md) and
 [rebase audit](../../docs/RADIANCE-REBASE.md). The new profile pins checkpoint
