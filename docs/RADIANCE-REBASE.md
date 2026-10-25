@@ -14,8 +14,8 @@ validation completes, with its pre-update tip also preserved at
 - [x] Replay all local application/deployment history in an isolated worktree.
 - [x] Audit overlapping native changes and resolve conflicts deliberately.
 - [x] Pin the combined upstream/M2/local engine patch and source tree.
-- [ ] Rebuild the merged engine and run host/local regression checks.
-- [ ] Stage the validated next-load profile and retain the original 1.3 rollback.
+- [x] Rebuild the merged engine: 104 host, 33 inference/router and eight MCP checks pass.
+- [x] Select the validated next-load profile and retain the original 1.3 rollback.
 - [ ] Move `main` to validated rebased history and commit the final receipts.
 
 ## Feature decisions
@@ -60,3 +60,10 @@ snapshot tests. Compile-time checks and host emulation do not establish live GPU
 correctness, speed, maximum-context prefill or coexistence of the new engine.
 The old 1.3 binary/plugin bundle remains intact; a future model load discards
 its in-memory KV. This operation does not unload it or reload llama-swap.
+
+The final merged host run passed 103 tests with one schema skip and no failures;
+a targeted schema rerun with the configured ROCm directory passed, giving 104
+distinct passing tests. Adapted snapshot, stale-identity/retirement, cancellation,
+unwritten-prefix, grammar/temperature and auxiliary-profiling cases all ran.
+The clean application run passed 33 inference/router tests and eight MCP tests.
+See [the validation receipt](radiance-engine-update-validation.json).

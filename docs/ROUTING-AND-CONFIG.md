@@ -197,7 +197,7 @@ under every host-memory failure.
 ## Radiance context, memory and KV cache
 
 The resident Radiance process still runs 1.3 and retains its existing KV cache.
-The reviewed 1.12 + M2XFP4/local engine is being validated for the next ordinary
+The reviewed 1.12 + M2XFP4/local engine is selected for the next ordinary
 load, with its executable and plugins in `build/radiance-1.12-m2xfp`. The original
 `build/bin` / `build/radiance_home` bundle remains the rollback. No router reload
 or backend restart is part of staging the update. See the

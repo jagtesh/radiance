@@ -1,0 +1,153 @@
+{
+  "target": "Radiance 1.12.0 + M2XFP4 + reviewed local features",
+  "upstream_revision": "248ecf5858dddb57ad23201eab3465da3c43d586",
+  "engine_revision": "76d8024dddd0e01ac832b84f135f256718702070",
+  "engine_tree": "ecd992c3e1a8835de37e7417a3d417f3cfecd06e",
+  "feature_patch_sha256": "787214b5be0f5b9c19dade0920cceff09c28477b907d3c270b910a2111c77f2a",
+  "fresh_patch_reproduction": {
+    "source_tree": "ecd992c3e1a8835de37e7417a3d417f3cfecd06e",
+    "matches_pinned_engine": true,
+    "includes_binary_fixtures": true
+  },
+  "rebase": {
+    "local_commits_replayed": 36,
+    "pre_rebase_main": "01b15107840ffe82dd510385652d7a3fd5c48861",
+    "backup_branch": "backup/pre-local-rebase-20261025",
+    "pre_update_backup": "backup/pre-radiance-update-20261025",
+    "native_files_match_engine": 37,
+    "feature_audit": "RADIANCE-REBASE.md"
+  },
+  "build": {
+    "release": true,
+    "hip": true,
+    "gpu_target": "gfx1201",
+    "native_tracing_in_release": false,
+    "trace_enabled_syntax_check_passed": true,
+    "missing_dynamic_libraries": [],
+    "serving_flags_supported": 16
+  },
+  "tests": {
+    "native_registered": 104,
+    "full_run": {
+      "passed": 103,
+      "skipped": 1,
+      "failed": 0,
+      "elapsed_seconds": 388.82
+    },
+    "schema_retry": {
+      "passed": 1,
+      "skipped": 0,
+      "failed": 0,
+      "runtime_library_dirs": [
+        "/opt/rocm/core-10.0/lib"
+      ]
+    },
+    "distinct_native_passed": 104,
+    "schema_documentation": {
+      "rows": 249,
+      "disagreements": 0,
+      "non_op_table_entries_unchecked": 4
+    },
+    "adapted_cases_passed": [
+      "draft_snapshots_keep_latest_per_conversation_on_device_and_reuse_storage",
+      "draft_snapshot_budget_preserves_headroom_and_reduces_claimable_bytes",
+      "draft_snapshot_restores_bytes_and_rejects_stale_identity",
+      "draft_snapshot_capture_ignores_cancelled_sequence",
+      "draft_snapshot_rejects_unwritten_prefix_pages",
+      "profiling_collects_auxiliary_issues_after_the_model_pass",
+      "identity_early_temperature_keeps_logits_and_grammar_mask_semantics"
+    ],
+    "inference_router_clean_run": {
+      "passed": 33,
+      "failed": 0
+    },
+    "mcp": {
+      "passed": 8,
+      "failed": 0
+    },
+    "test_jobs": 1,
+    "cpu_budget_scale": 2
+  },
+  "profile": {
+    "active_on_next_load": "deploy/llama-swap/profiles/radiance-swift.json",
+    "old_profile": "deploy/radiance-update/radiance-swift-1.3.json",
+    "full_training_context": true,
+    "checkpoint_slots": 8,
+    "checkpoint_interval": 2048,
+    "prefix_cache_ttl": 0
+  },
+  "live_state_before": {
+    "router_pid": "2068841",
+    "radiance_pids": [
+      "2076399"
+    ],
+    "running": [
+      "radiance-swift",
+      "z-image"
+    ],
+    "server": {
+      "model": "radiance-swift",
+      "version": "1.3.0",
+      "max_model_len": 262144,
+      "max_num_seqs": 1,
+      "queue_cap": 5,
+      "default_max_tokens": null,
+      "max_tokens_cap": null,
+      "max_n": 1,
+      "max_stop_strings": 64,
+      "max_stop_bytes": 4096,
+      "uptime_s": 64956,
+      "in_flight": 0
+    },
+    "kv_groups": [
+      {
+        "name": "kv_attn",
+        "kind": "full",
+        "n_layers": 16,
+        "bytes": 8589934592,
+        "block_size": 16,
+        "blocks": 16384,
+        "tokens": 262144
+      },
+      {
+        "name": "kv_gdn_state",
+        "kind": "linear",
+        "n_layers": 48,
+        "bytes": 301989888,
+        "states": 1
+      },
+      {
+        "name": "kv_gdn_conv",
+        "kind": "conv",
+        "n_layers": 48,
+        "bytes": 9830400,
+        "states": 1
+      },
+      {
+        "name": "kv_draft",
+        "kind": "window",
+        "n_layers": 5,
+        "bytes": 21135360,
+        "block_size": 16,
+        "blocks": 129,
+        "tokens": 2064
+      }
+    ]
+  },
+  "live_state_after": null,
+  "pending": [
+    "Live GPU inference with the merged engine",
+    "Alternative Qwen model download and GPU validation",
+    "GPU coexistence with the new engine"
+  ],
+  "artifact_sha256": {
+    "build/radiance-1.12-m2xfp/bin/radiance": "0bad9e4a0568d0f5c6a092c5cec6859e86e15cc242ae2fb68956462e7ee8cc8b",
+    "build/radiance-1.12-m2xfp/radiance_home/kernels/libr4d.so": "d137180cde969d443575080abd6fb87f8071ac5f78dd43193072e3b32e9f58da",
+    "build/radiance-1.12-m2xfp/radiance_home/architectures/qwen35_fp8.so": "1ba2739ebdae38def6334032e8b4b3852f5293be26449260afedc35c32799e8f",
+    "/tmp/radiance-rebased-tests.log": "2f00185b78405f1263c7e2bba7b17b67e3aa0e6ff48d1b1d8f7747d28c2d18d2",
+    "/tmp/radiance-rebased-schema-retest.log": "8e6fd8da5c1d8ecc51ae75002c85a1421bac1004aa835fa21f3af87834fb7f10",
+    "/tmp/radiance-rebase-inference-clean-tests.log": "6b555af448f647a56e88fad8d258db6d03720c19fccc79172035ccea66470c1a",
+    "/tmp/radiance-rebase-mcp-tests.log": "f0d99a605cd237e142075f5b8a2bb3b1eb88ff6e1cd993a14367b5207b6ad4dd",
+    "/tmp/radiance-rebased-full-test-details.log": "15c2a2022d077e466b5ad00d35a8463852bca090d0fb2d7b5e33d8748896414d"
+  }
+}

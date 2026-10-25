@@ -8,7 +8,7 @@
     "f415103"
   ],
   "feature_patch": "deploy/radiance-update/engine.patch",
-  "feature_patch_sha256": "138f1215e629d44d2fd9e52338c1425b7f9b02df39e13669cb69919bb9239606",
+  "feature_patch_sha256": "787214b5be0f5b9c19dade0920cceff09c28477b907d3c270b910a2111c77f2a",
   "source_tree": "ecd992c3e1a8835de37e7417a3d417f3cfecd06e",
   "source_dir": "build/upstream-update",
   "build_dir": "build/radiance-1.12-m2xfp",
