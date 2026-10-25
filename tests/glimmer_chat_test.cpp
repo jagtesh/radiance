@@ -50,6 +50,10 @@ TEST(glimmer_tool_calls_render_and_parse_in_streaming_chunks) {
     CHECK_EQ(result.content,std::string());
     CHECK_EQ(result.calls[0].name,std::string("get_weather"));
     CHECK_EQ(json::parse(result.calls[0].arguments),json::parse(R"({"city":"Paris"})"));
+    const auto history=json::parse(R"([{"role":"user","content":"Weather in Paris?"},{"role":"assistant","content":null,"tool_calls":[{"id":"call_weather","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"}}]},{"role":"tool","tool_call_id":"call_weather","content":"21 C and sunny"}])");
+    ChatPrompt continued; CHECK_OK(t.apply(history,tools,opt,&continued));
+    CHECK(continued.prompt.find("<tool_output name=\"get_weather\">")!=std::string::npos);
+    CHECK(continued.prompt.find("21 C and sunny")!=std::string::npos);
 }
 
 TEST(glimmer_recipient_envelopes_split_reasoning_and_content_at_every_chunk_width) {

@@ -133,7 +133,7 @@ def main():
                     assert repeated['usage']['prompt_tokens_details']['cached_tokens'] > 0, repeated
                     tools = [{'type': 'function', 'function': {'name': 'get_weather', 'description': 'Get the weather in a city.',
                         'parameters': {'type': 'object', 'properties': {'city': {'type': 'string'}}, 'required': ['city']}}}]
-                    body = {'messages': [{'role': 'user', 'content': 'Call get_weather with city Paris.'}],
+                    body = {'messages': [{'role': 'user', 'content': 'Call get_weather with city Paris, then report the temperature it returns.'}],
                             'tools': tools, 'tool_choice': 'required', 'parallel_tool_calls': False}
                     for stream in (False, True):
                         result = chat({**body, 'stream': stream})
@@ -142,6 +142,15 @@ def main():
                         calls = result['tool_calls'] if stream else [item['function'] for item in result['choices'][0]['message'].get('tool_calls', [])]
                         assert len(calls) == 1 and calls[0]['name'] == 'get_weather', result
                         assert json.loads(calls[0]['arguments'])['city'] == 'Paris', result
+                        if not stream:
+                            assistant = result['choices'][0]['message']
+                            continued = chat({'messages': body['messages'] + [assistant,
+                                {'role': 'tool', 'tool_call_id': assistant['tool_calls'][0]['id'],
+                                 'content': '{"city":"Paris","temperature_c":21,"conditions":"sunny"}'}],
+                                'tools': tools, 'parallel_tool_calls': False})
+                            record['cases']['tool-result'] = continued
+                            save()
+                            assert '21' in (continued['choices'][0]['message'].get('content') or ''), continued
                     schema = {'type': 'object', 'properties': {'ok': {'type': 'boolean'}}, 'required': ['ok'], 'additionalProperties': False}
                     result = chat({'messages': [{'role': 'user', 'content': 'Return a JSON object with ok set to true.'}],
                         'response_format': {'type': 'json_schema', 'json_schema': {'name': 'status', 'strict': True, 'schema': schema}}})
