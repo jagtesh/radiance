@@ -12,7 +12,7 @@
   "source_tree": "bcdee3da935e83e602d4e7345f9ce3117cf86f92",
   "source_dir": "build/upstream-update",
   "build_dir": "build/radiance-1.12-m2xfp",
-  "jobs": 4,
+  "jobs": 8,
   "cmake_args": [
     "-DCMAKE_BUILD_TYPE=Release",
     "-DRAD_WITH_HIP=ON",
