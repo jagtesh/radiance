@@ -340,6 +340,11 @@ int read_chat_template_path(const char* path, VocabBuild& out);
  * the preferred path. */
 int vocab_from_gguf(const GgufFile& g, VocabBuild& out);
 
+/* Replace processing steps and BPE merge policy from an explicit tokenizer.
+ * Token IDs/merge ranks must agree exactly. Framing IDs, control-token types and
+ * the chat template stay with the checkpoint; a mismatched vocab is refused. */
+int vocab_override_chain(VocabBuild& checkpoint, const VocabBuild& declared, std::string* why);
+
 /* Serialise into the .rad's vocab section. `section_file_off` is where rad-convert will place
  * the section; every offset in the RadVocabHeader is absolute from the start of the file, per
  * rad_format.h. */

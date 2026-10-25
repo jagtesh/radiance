@@ -817,6 +817,17 @@ int parse_tokenizer_json(const char* path, VocabBuild& out) {
     return RAD_OK;
 }
 
+int vocab_override_chain(VocabBuild& checkpoint, const VocabBuild& declared, std::string* why) {
+    if (checkpoint.kind != declared.kind || checkpoint.tokens != declared.tokens ||
+        checkpoint.merges != declared.merges) {
+        if (why) *why = "tokenizer chain override has different token IDs, model kind or merge ranks";
+        return RAD_E_FORMAT;
+    }
+    checkpoint.steps = declared.steps;
+    checkpoint.ignore_merges = declared.ignore_merges;
+    return RAD_OK;
+}
+
 /* ================================================================== vocab_from_gguf */
 
 namespace {

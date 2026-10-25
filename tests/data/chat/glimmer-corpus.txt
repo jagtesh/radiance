@@ -1,0 +1,21 @@
+Hello, world! I'm testing contractions: we'll, don't, it's, they're, I'VE, CAN'T.
+The answer to 17 + 25 is 42. Numbers: 1234567890, -0.000125, 6.022e23.
+camelCase PascalCase HTTPServer XMLHttpRequest snake_case path/to/model.gguf
+def greet(name: str) -> str:
+    return f"Hello, {name}!"  # Unicode and whitespace
+
+{"tool_calls":[{"function":{"name":"get_weather","arguments":{"city":"Paris","units":"C"}}}]}
+Mixed scripts: café, naïve, Straße, Ελληνικά, русский, العربية, हिन्दी, 中文, 日本語, 한국어.
+Emoji: 🙂 🚀 👨‍👩‍👧‍👦 🏳️‍🌈; combining marks: é; punctuation: “quoted”—and…done.
+<|begin_of_text|><|start|>system<|message|>You are a helpful AI assistant.<|eot|>
+<|start|>user<|message|>Weather in Paris?<|eot|>
+<|start|>assistant to=self<|message|>I should call the weather tool.<|eom|>
+<|start|>assistant to=get_weather<|message|><atem:function_calls>
+<atem:invoke name="get_weather">
+<atem:parameter name="city">Paris</atem:parameter>
+</atem:invoke>
+</atem:function_calls><|eot|>
+<|start|>tool get_weather<|message|><tool_output name="get_weather">
+{"temperature":21,"conditions":"sunny"}
+</tool_output><|eot|>
+<|start|>assistant to=user<|message|>It is 21 °C and sunny in Paris.<|eot|>

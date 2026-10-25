@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import struct
 import subprocess
 import sys
 import time
@@ -105,6 +106,15 @@ def main():
                     assert props['default_generation_settings']['n_ctx'] == 131072, props
                     assert props['chat_template_caps']['supports_parallel_tool_calls'] is False, props
                     assert props['chat_template_caps']['supports_tools'] is True, props
+                    assert props['chat_template_caps']['supports_tool_calls'] is True, props
+                    assert props['modalities']['vision'] is False, props
+                    corpus = (ROOT / cfg['tokenizer_corpus']).read_text()
+                    ids = (ROOT / cfg['tokenizer_reference_ids']).read_bytes()
+                    expected_ids = list(struct.unpack('<' + 'i' * (len(ids) // 4), ids))
+                    with request('/tokenize', {'content': corpus, 'add_special': False, 'parse_special': True}) as response:
+                        actual = json.load(response)['tokens']
+                    assert actual == expected_ids, 'Archive tokenizer differs from the pinned Hugging Face oracle'
+                    record['tokenizer_reference_tokens'] = len(actual)
                     for case in cfg['cases']:
                         prompt = case['prompt']
                         if case.get('padding_lines'):

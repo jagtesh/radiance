@@ -12,6 +12,7 @@
  * Exits non-zero on any difference, so it can gate a change.
  */
 #include "text/tokenizer.h"
+#include "text/gguf.h"
 #include "tokref.h"
 #include "iface.h"
 
@@ -33,10 +34,11 @@ void usage() {
     std::printf(
         "rad-tokcheck -- compare the tokeniser against its reference encoder and HuggingFace\n"
         "\n"
-        "usage: rad-tokcheck [options] <tokenizer.json> <corpus-file>...\n"
+        "usage: rad-tokcheck [options] <tokenizer.json|model.gguf> <corpus-file>...\n"
         "\n"
         "  --hf-dir DIR    compare against HuggingFace ids in DIR/<corpus basename>.ids\n"
         "                  (little-endian int32, encode(text, add_special_tokens=False))\n"
+        "  --chain FILE    use an explicit tokenizer.json processing chain with the same vocab\n"
         "  --no-ref        skip the reference encoder, which is slow\n"
         "  --user          encode with parse_special off: a control token's spelling is text\n"
         "  --turns N       turns in the multi-turn measurement (default 40, 0 skips it)\n"
@@ -130,7 +132,7 @@ std::vector<std::string> conversation(const Vocab& v, const std::string& text, i
 }  /* namespace */
 
 int main(int argc, char** argv) {
-    std::string hf_dir;
+    std::string hf_dir, chain;
     bool ref = true, parse_special = true;
     int turns = 40, repeat = 3, ctx = 6;
     std::vector<std::string> args;
@@ -142,6 +144,7 @@ int main(int argc, char** argv) {
         };
         if (a == "-h" || a == "--help") { usage(); return 0; }
         else if (a == "--hf-dir")  hf_dir = next();
+        else if (a == "--chain")   chain = next();
         else if (a == "--no-ref")  ref = false;
         else if (a == "--user")    parse_special = false;
         else if (a == "--turns")   turns = (int)rad_flag_int("rad-tokcheck", "--turns", next(), 0, INT32_MAX);
@@ -154,7 +157,20 @@ int main(int argc, char** argv) {
 
     log_set_level(Log::Warn);
     VocabBuild vb;
-    if (parse_tokenizer_json(args[0].c_str(), vb) < 0) return 1;
+    char magic[4] = {};
+    std::ifstream source(args[0], std::ios::binary);
+    source.read(magic, sizeof(magic));
+    if (std::string_view(magic, sizeof(magic)) == "GGUF") {
+        GgufFile gguf;
+        if (gguf.open(args[0].c_str()) < 0 || vocab_from_gguf(gguf, vb) < 0) return 1;
+    } else if (parse_tokenizer_json(args[0].c_str(), vb) < 0) return 1;
+    if (!chain.empty()) {
+        VocabBuild declared; std::string why;
+        if (parse_tokenizer_json(chain.c_str(), declared) < 0 ||
+            vocab_override_chain(vb, declared, &why) < 0) {
+            std::fprintf(stderr, "rad-tokcheck: %s\n", why.c_str()); return 1;
+        }
+    }
     auto vocab = std::make_shared<Vocab>();
     const auto l0 = Clock::now();
     if (vocab->load(std::move(vb)) < 0) return 1;

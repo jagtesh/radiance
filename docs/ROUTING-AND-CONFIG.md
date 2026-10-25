@@ -32,6 +32,8 @@ full-model validation first. The text/DFlash2 port and component tests are now
 implemented; vision integration remains pending. See the
 [Glimmer implementation and validation plan](GLIMMER-RADIANCE.md) and its pinned
 input manifest. The live catalog is unchanged by this preparation.
+The superseded Qwen archive has been deleted with authorization to make room;
+its remaining catalog entry cannot load until it is replaced.
 
 Browser HTTP Basic login accepts username `admin` and a configured API key as the
 password. API clients use `Authorization: Bearer <API key>`. Keys are held under

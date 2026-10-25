@@ -74,7 +74,8 @@ The draft's output multiplier and softcap are applied explicitly.
 - [x] Inspect the first MiB of each GGUF using HTTP range requests; record
   observed metadata. Full input checksums are now verified locally.
 - [x] Port target architecture and import mappings; test declaration and shapes.
-- [ ] Establish unmodified-source logits/tokenization parity against a reference.
+- [x] Check GGUF tokenization against a pinned Hugging Face tokenizer and corpus.
+- [ ] Establish unmodified-source logits parity against a reference.
 - [x] Integrate matching DFlash2; test declared tap IDs, geometry and logit transforms.
 - [ ] Validate full-model draft acceptance, reference hidden-state taps and rollback.
 - [ ] Integrate and validate image preprocessing and conditioning tensors.
@@ -89,7 +90,8 @@ The draft's output multiplier and softcap are applied explicitly.
 - [ ] Replace the superseded Qwen alternative in the catalog after validation;
   perform any live cutover subject to the existing no-restart/cache constraints.
 
-The selected target, DFlash2 weights/config and vision file total 24.34 GiB.
+The selected target, DFlash2 weights/config and vision file total 24.34 GiB;
+the independently pinned tokenizer reference adds 26.83 MiB.
 Reserve another 24 GiB for output and 2 GiB for scratch. After the user-authorized
 Qwen, unused Chroma encoder and Kroma Q3 removals, 51.22 GiB was available before
 staging; inputs fit within this conservative budget. No service was restarted.
@@ -114,6 +116,24 @@ python3 scripts/build-radiance-update.py --config deploy/radiance-update/glimmer
 python3 scripts/prepare-glimmer.py --plan
 python3 scripts/prepare-glimmer.py --convert
 ```
+
+The conversion config supplies `tokenizer_chain`, a verified explicit Hugging
+Face processing chain. Token IDs and merge ranks must match the GGUF exactly;
+the GGUF retains ownership of BOS/EOS/EOT, control-token types and chat framing.
+This also imports the tokenizer's `ignore_merges` policy. The older inferred
+`llama4` preset split the Hindi sample differently (315 corpus tokens versus
+313 from Hugging Face); the explicit chain passes all 313 golden IDs, including
+Unicode and ATEM control tokens. The fixture and independent token IDs live in
+`tests/data/chat/glimmer-corpus.txt` and its `.ids` companion. `rad-tokcheck`
+accepts GGUF input and `--chain` for this comparison.
+
+The first conversion started before that mismatch was found. After it finishes,
+`scripts/prepare-glimmer.py --refresh-tokenizer` reuses every existing weight
+plane in place and appends corrected tokenizer/metadata tables. It neither
+requantizes nor copies the 20 GiB weight payload. The native writer refuses
+changes to existing encodings and archives open in other processes, commits
+the header last, and keeps a `.pre-append` rollback header/length. Future fresh
+conversions bake the configured chain directly.
 
 After making the GPU available, `python3 scripts/validate-glimmer.py` launches
 private target-only and DFlash2 servers from the configured profile. It checks
