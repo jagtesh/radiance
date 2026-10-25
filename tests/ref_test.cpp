@@ -1725,6 +1725,17 @@ TEST(op_logit_softcap) {
     CHECK(run("logit_softcap", b) != RAD_OK);
 }
 
+TEST(op_logit_softcap_applies_glimmer_multiplier_before_capping) {
+    T x(RAD_F32, {4}); x.f({100.0f, -100.0f, 10.0f, 0.0f});
+    T y(RAD_F32, {4});
+    A a; a.t(x).t(y).i("M",1).i("n",4).d("cap",20.0).d("mult",0.196116135).s("dtype","f32");
+    CHECK_OK(run("logit_softcap",a));
+    CHECK_NEAR(y.at(0),20.0f*std::tanh(100.0f*0.196116135f/20.0f),1e-5);
+    CHECK_NEAR(y.at(1),-y.at(0),1e-5);
+    CHECK_NEAR(y.at(2),20.0f*std::tanh(10.0f*0.196116135f/20.0f),1e-5);
+    CHECK_EQ(y.at(3),0.0f);
+}
+
 /* The per-tensor scalar scale. `s` is a [1] weight broadcast over every element, so the answer is
  * a literal times the literal. A scalar with no element is a shape error, not a broadcast of zero
  * (a zero would be a plausible number). */

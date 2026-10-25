@@ -7330,7 +7330,8 @@ static void logit_softcap_case(const Plugin& pl) {
         if (!r) { ok(what, false, std::string("row absent: ") + row); return; }
 
         const int64_t M = 7, n = 128;
-        for (const double capd : { 30.0, 10.0 }) {
+        for (const double multd : { 1.0, 0.19611613513818404 })
+        for (const double capd : { 30.0, 10.0, 20.0 }) {
             std::vector<uint16_t> xh((size_t)M * n);
             std::vector<float>    xf((size_t)M * n);
             std::vector<double>  want((size_t)M * n);
@@ -7341,7 +7342,7 @@ static void logit_softcap_case(const Plugin& pl) {
                 const double xv = sgn * mag * capd;
                 xh[(size_t)i] = h_to_bf16((float)xv);
                 xf[(size_t)i] = (float)xv;
-                want[(size_t)i] = capd * std::tanh(xv / capd);
+                want[(size_t)i] = capd * std::tanh(xv * multd / capd);
             }
 
             void* d_x = dalloc((size_t)(M * n) * es);
@@ -7354,7 +7355,7 @@ static void logit_softcap_case(const Plugin& pl) {
                 T(d_x, dt, { M, n }),
                 T(d_o, dt, { M, n }),
             };
-            std::vector<RadParam> ps = { PI("n", n), PF("cap", capd) };
+            std::vector<RadParam> ps = { PI("n", n), PF("cap", capd), PF("mult", multd) };
             RadArgs a;
             std::memset(&a, 0, sizeof(a));
             a.t = ts.data(); a.n_t = (int)ts.size();
@@ -7380,7 +7381,7 @@ static void logit_softcap_case(const Plugin& pl) {
                 if (std::fabs(e) > worst) worst = std::fabs(e);
                 if (std::fabs(e) > 1e-2 * (std::fabs(want[(size_t)i]) + 1e-3)) ++bad;
             }
-            ok(what, bad == 0, std::string(row) + " cap=" + std::to_string(capd) +
+            ok(what, bad == 0, std::string(row) + " mult=" + std::to_string(multd) + " cap=" + std::to_string(capd) +
                  " worst_abs=" + std::to_string(worst) + " bad=" + std::to_string(bad));
         }
     }
@@ -31054,6 +31055,19 @@ static void device_phase(const Plugin& pl) {
     kv_store_v4_case(pl, true);
 
     /* --- attention --- */
+    // Glimmer: exercise both attention classes, the decode/prefill boundary,
+    // partial cache pages and a history deeper than the sliding window.
+    for (const char* kvd : {"fp8_e4m3", "bf16"}) {
+        const bool f8=!std::strcmp(kvd,"fp8_e4m3");
+        const char* dec=f8 ? "attn_decode_h128_gqa16w_fp8kv" : "attn_decode_h128_gqa16w_bf16kv";
+        const char* pre=f8 ? "attn_prefill_h128_gqa16w_fp8kv" : "attn_prefill_h128_gqa16w_bf16kv";
+        for (int win : {0,32,2048}) {
+            attn_numeric_case(pl,dec,128,16,1,kvd,win,259);
+            attn_numeric_case(pl,dec,128,16,4,kvd,win,4097);
+            attn_numeric_case(pl,pre,128,16,5,kvd,win,259);
+            attn_numeric_case(pl,pre,128,16,17,kvd,win,4097);
+        }
+    }
     attn_case(pl, "attn_prefill_h256_gqa6_fp8kv",  256, 6, 32, "fp8_e4m3", 1);
     attn_case(pl, "attn_prefill_h256_gqa6_bf16kv", 256, 6, 32, "bf16",     1);
     /* The e4m3 product legs over each 8-bit cache, Q.K^T, P.V and both. On gfx1201 they land at

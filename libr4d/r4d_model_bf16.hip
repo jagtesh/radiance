@@ -22,6 +22,7 @@
 //
 // Entry points return a negative code rather than throwing, as in r4d_gemm_fp8a8.hip.
 
+#include <cmath>
 #include "r4d.h"
 #include "r4d_args.h"
 #include "r4d_emit.h"
@@ -436,46 +437,46 @@ __global__ __launch_bounds__(kThreads) void sigmoid_kernel(
 // R9700). Elementwise, so the split changes no bits.
 __global__ __launch_bounds__(kThreads) void logit_softcap_kernel(
     const uint16_t* __restrict__ x, uint16_t* __restrict__ y,
-    uint32_t n, float cap, uint32_t x_ld, uint32_t y_ld) {
+    uint32_t n, float cap, uint32_t x_ld, uint32_t y_ld, float mult) {
     const uint32_t m = blockIdx.x;
     const uint16_t* __restrict__ xr = x + (size_t)m * x_ld;
     uint16_t* __restrict__ yr = y + (size_t)m * y_ld;
     for (uint32_t i = blockIdx.y * kThreads + threadIdx.x; i < n; i += gridDim.y * kThreads)
-        yr[i] = f32_to_bf16(cap * tanhf(bf16_to_f32(xr[i]) / cap));
+        yr[i] = f32_to_bf16(cap * tanhf((bf16_to_f32(xr[i]) * mult) / cap));
 }
 
 /* The f32 leg, for logits the gemm writes as f32. Same shape as the bf16 leg, with no rounding. */
 __global__ __launch_bounds__(kThreads) void logit_softcap_kernel_f32(
     const float* __restrict__ x, float* __restrict__ y,
-    uint32_t n, float cap, uint32_t x_ld, uint32_t y_ld) {
+    uint32_t n, float cap, uint32_t x_ld, uint32_t y_ld, float mult) {
     const uint32_t m = blockIdx.x;
     const float* __restrict__ xr = x + (size_t)m * x_ld;
     float* __restrict__ yr = y + (size_t)m * y_ld;
     for (uint32_t i = blockIdx.y * kThreads + threadIdx.x; i < n; i += gridDim.y * kThreads)
-        yr[i] = cap * tanhf(xr[i] / cap);
+        yr[i] = cap * tanhf((xr[i] * mult) / cap);
 }
 
 /* The chained forms of both legs (RadKernelChainFn): the same loop between the wait and the add. */
 __global__ __launch_bounds__(kThreads) void r4dchain_logit_softcap(
     const uint16_t* __restrict__ x, uint16_t* __restrict__ y,
-    uint32_t n, float cap, uint32_t x_ld, uint32_t y_ld) {
+    uint32_t n, float cap, uint32_t x_ld, uint32_t y_ld, float mult) {
     r4d_chain_wait();
     const uint32_t m = blockIdx.x;
     const uint16_t* __restrict__ xr = x + (size_t)m * x_ld;
     uint16_t* __restrict__ yr = y + (size_t)m * y_ld;
     for (uint32_t i = blockIdx.y * kThreads + threadIdx.x; i < n; i += gridDim.y * kThreads)
-        yr[i] = f32_to_bf16(cap * tanhf(bf16_to_f32(xr[i]) / cap));
+        yr[i] = f32_to_bf16(cap * tanhf((bf16_to_f32(xr[i]) * mult) / cap));
     r4d_chain_done();
 }
 __global__ __launch_bounds__(kThreads) void r4dchain_logit_softcap_f32(
     const float* __restrict__ x, float* __restrict__ y,
-    uint32_t n, float cap, uint32_t x_ld, uint32_t y_ld) {
+    uint32_t n, float cap, uint32_t x_ld, uint32_t y_ld, float mult) {
     r4d_chain_wait();
     const uint32_t m = blockIdx.x;
     const float* __restrict__ xr = x + (size_t)m * x_ld;
     float* __restrict__ yr = y + (size_t)m * y_ld;
     for (uint32_t i = blockIdx.y * kThreads + threadIdx.x; i < n; i += gridDim.y * kThreads)
-        yr[i] = cap * tanhf(xr[i] / cap);
+        yr[i] = cap * tanhf((xr[i] * mult) / cap);
     r4d_chain_done();
 }
 
@@ -1199,7 +1200,7 @@ extern "C" int r4d_fill_f32(long y, int M, int n, int y_ld, float value, long st
 
 /* `chain`: the chained form (the plugin entry, where the row resolved with `chain`). */
 static int logit_softcap_bf16_emit(long x, long y, int M, int n, float cap,
-                                   int x_ld, int y_ld, long stream, bool chain) {
+                                   int x_ld, int y_ld, long stream, bool chain, float mult = 1.0f) {
     if (!x || !y) return -1;
     if (M <= 0 || n <= 0) return -2;
     if (!(cap > 0.0f)) return -3;
@@ -1210,7 +1211,7 @@ static int logit_softcap_bf16_emit(long x, long y, int M, int n, float cap,
                        dim3(kThreads), 0,
                        (hipStream_t)stream,
                        (const uint16_t*)x, (uint16_t*)y, (uint32_t)n, cap,
-                       (uint32_t)x_ld, (uint32_t)y_ld);
+                       (uint32_t)x_ld, (uint32_t)y_ld, mult);
     return hipGetLastError() == hipSuccess ? 0 : -4;
 }
 
@@ -1220,7 +1221,7 @@ extern "C" int r4d_logit_softcap_bf16(long x, long y, int M, int n, float cap,
 }
 
 static int logit_softcap_f32_emit(long x, long y, int M, int n, float cap,
-                                  int x_ld, int y_ld, long stream, bool chain) {
+                                  int x_ld, int y_ld, long stream, bool chain, float mult = 1.0f) {
     if (!x || !y) return -1;
     if (M <= 0 || n <= 0) return -2;
     if (!(cap > 0.0f)) return -3;
@@ -1231,7 +1232,7 @@ static int logit_softcap_f32_emit(long x, long y, int M, int n, float cap,
                        dim3(kThreads), 0,
                        (hipStream_t)stream,
                        (const float*)x, (float*)y, (uint32_t)n, cap,
-                       (uint32_t)x_ld, (uint32_t)y_ld);
+                       (uint32_t)x_ld, (uint32_t)y_ld, mult);
     return hipGetLastError() == hipSuccess ? 0 : -4;
 }
 
@@ -2138,6 +2139,8 @@ extern "C" int r4d_rad_logit_softcap(const RadArgs* a, RadStream s) {
 
     /* Gemma 4 issues cap 30.0; the default serves direct calls. A zero cap would divide by zero
      * in every lane. */
+    const float mult = (float)r4d_getf(a, "mult", 1.0);
+    if (!std::isfinite(mult)) return R4D_NO(RAD_E_INVAL);
     const float cap = (float)r4d_getf(a, "cap", 30.0);
     if (!(cap > 0.0f)) return R4D_NO(RAD_E_INVAL);
 
@@ -2154,9 +2157,9 @@ extern "C" int r4d_rad_logit_softcap(const RadArgs* a, RadStream s) {
     const bool ch = r4d_geti_or(a, "chain", 0) != 0 && M <= 64;
     const int rc = leg_bf16
         ? logit_softcap_bf16_emit(r4d_addr(x), r4d_addr(y), (int)M, (int)n, cap,
-                                  (int)x_ld, (int)y_ld, (long)(uintptr_t)s, ch)
+                                  (int)x_ld, (int)y_ld, (long)(uintptr_t)s, ch, mult)
         : logit_softcap_f32_emit(r4d_addr(x), r4d_addr(y), (int)M, (int)n, cap,
-                                 (int)x_ld, (int)y_ld, (long)(uintptr_t)s, ch);
+                                 (int)x_ld, (int)y_ld, (long)(uintptr_t)s, ch, mult);
     return rc == 0 ? RAD_OK : RAD_E_DEVICE;
 }
 

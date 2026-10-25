@@ -232,7 +232,7 @@ at once. Run it before adding a kernel plugin; the loader names only the first c
 | `cast` | `M`(range) `n` `from` `to` | `x` → `y` |
 | `softmax` | `M`(range) `n` `dtype` | `x` → `y` |
 | `sigmoid` | `M`(range) `n` `dtype` | `x` → `y` |
-| `logit_softcap` | `M`(range) `n` `cap`:f64 `dtype` | `x` → `y` |
+| `logit_softcap` | `M`(range) `n` `cap`:f64 `mult`:f64/opt `dtype` | `x` → `y` |
 | `scale` | `M`(range) `n` `dtype` | `x`, `s`w → `y` |
 | `silu` | `M` `n` `dtype` | `x` → `y` |
 | `fill` | `M`(range) `n` `dtype` `value`:f64/opt | → `y` |
@@ -280,6 +280,10 @@ bias add). Nothing else broadcasts, in these or any other elementwise op. `add`'
 the sum after its rounding, `y = rd(rd(a + b) / div)` with `rd` `y`'s dtype (absent, 1: the plain
 sum): the last step of a mean summed pairwise, as a vocoder averages its residual blocks,
 `add(add(b0, b1), b2, div 3)` for `(b0 + b1 + b2) / 3`. A `div` of 0 is refused.
+
+**`logit_softcap`** computes `cap * tanh((x * mult) / cap)`, with `mult` defaulting
+to one. Glimmer uses the multiplier before the cap; applying it afterward changes
+the model. Both bf16 and f32 legs support it.
 
 **`sigmoid`**, with `mul`, gates a shared expert (`ffn_gate_inp_shexp`). Without it the shared
 expert runs ungated, which is a different model.

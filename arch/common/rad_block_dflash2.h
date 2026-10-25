@@ -131,6 +131,8 @@ struct Dflash2 {
         int64_t taps     = 2;     /* the convolution's */
         int64_t group    = 16;
         int64_t sel_rank = 256;   /* the codebooks' width */
+        double output_multiplier = 1.0;
+        double logit_softcap = 0.0;
         int64_t sel_topk = 16;    /* candidates kept per position */
         /* Propose a tree of `steps()` nodes instead of the selector's one path (`dflash_tree`,
          * rad_drafter_tree): best-first over the candidate lattice by path probability, each
@@ -326,6 +328,7 @@ struct Dflash2 {
     /* head and selector */
     rad_op op_gather = 0, op_dquant = 0, op_dlogits = 0, op_dtopk = 0;
     rad_op op_dgather = 0, op_dmerge = 0;   /* the vocab-parallel pair; 0 when the head is whole */
+    rad_op op_dtransform = 0, op_utransform = 0;
     rad_op op_drerank = 0;                  /* the candidates rescored against the target's head */
     /* The target's lm_head, set by the plugin before declare when logit_rerank can read it (fp8 or
      * int8 rows); 0 keeps the coarse head's scores. */
@@ -967,6 +970,13 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
      * with value 0 is a different declaration from an absent one. */
     const bool rerank = w_lm && (dh_shard || g.world <= 1);   /* see op_drerank below */
     if (!rerank) top_w = cfg.sel_topk;
+    if (cfg.logit_softcap > 0) {
+        if (!(cfg.output_multiplier > 0) || g.world != 1) return RAD_E_UNSUPPORTED;
+        op_dtransform = rw(b, RAD_OP(b, "logit_softcap",
+            RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("n", head_rows(g)),
+                       RAD_F64("cap", cfg.logit_softcap), RAD_F64("mult", cfg.output_multiplier),
+                       RAD_STR("dtype", g.dtype)), RAD_NOWEIGHTS), {w.dlog}, {w.dlog});
+    } else if (cfg.output_multiplier != 1.0) return RAD_E_UNSUPPORTED;
     op_dtopk = dh_shard
         ? rw(b, RAD_OP(b, "row_topk",
                 RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("N", head_rows(g)),
@@ -999,6 +1009,11 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
         rad_op_reads (b, op_drerank, rd, 2);
         rad_op_writes(b, op_drerank, wr, dh_shard ? 3 : 2);
     }
+    if (op_dtransform && rerank)
+        op_utransform = rw(b, RAD_OP(b, "logit_softcap",
+            RAD_PARAMS(RAD_RANGE("M", 1, srows), RAD_INT("n", top_w),
+                       RAD_F64("cap", cfg.logit_softcap), RAD_F64("mult", cfg.output_multiplier),
+                       RAD_STR("dtype", "f32")), RAD_NOWEIGHTS), {w.unary}, {w.unary});
     if (dh_shard) {
         /* Row-interleaved, so one draft position's pairs from every rank are adjacent, as
          * `row_topk_merge` reads them. */
@@ -1318,6 +1333,7 @@ inline void Dflash2::step(RadCtx* c, const RadBatch* batch) const {
      * takes no asum. */
     RAD_ISSUE_N(c, op_dlogits, S, brows(w.dq, S), brows(w.ds, S), RAD_W(w_dh), RAD_W(w_dhs),
                 brows(w.dlog, S), head_i8 ? RAD_NONE : RAD_B(w.dsum), RAD_NONE);
+    if (op_dtransform) RAD_ISSUE_N(c, op_dtransform, S, brows(w.dlog, S), brows(w.dlog, S));
     /* RAD_NONE fills the unused `pairs` slot. Sharded, this rank's top-R are only candidates and
      * the merge overwrites `cand`/`unary`. */
     if (op_dmerge) {
@@ -1336,6 +1352,7 @@ inline void Dflash2::step(RadCtx* c, const RadBatch* batch) const {
                         brows(w.cand, S), brows(w.unary, S), RAD_NONE);
     }
 
+    if (op_utransform) RAD_ISSUE_N(c, op_utransform, S, brows(w.unary, S), brows(w.unary, S));
     RAD_ISSUE_N(c, op_hp, S, brows(w.sel_h, S), RAD_W(w_selp), brows(w.hp, S));
     /* A tree's outputs as views exactly its nodes wide, at the buffers' row pitch: at the short
      * block it grows fewer nodes than a row holds, and the proposals are read at the full pitch. */
