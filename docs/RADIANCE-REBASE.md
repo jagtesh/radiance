@@ -2,9 +2,9 @@
 
 Upstream 1.12 (`248ecf5`) plus the model author's M2XFP4 implementation is the
 new base. All 36 local commits through the update/rebase checklist have replayed
-onto it in `update/local-rebased`. The original history remains on `main` until
-validation completes, with its pre-update tip also preserved at
-`backup/pre-radiance-update-20261025`. No running inference process was restarted.
+onto it in `update/local-rebased`. The validated history is now on `main`. The complete original application/update
+history is preserved at `backup/pre-local-rebase-20261025`, with its pre-update
+tip also preserved at `backup/pre-radiance-update-20261025`. No running inference process was restarted.
 
 ## Progress
 
@@ -16,7 +16,7 @@ validation completes, with its pre-update tip also preserved at
 - [x] Pin the combined upstream/M2/local engine patch and source tree.
 - [x] Rebuild the merged engine: 104 host, 33 inference/router and eight MCP checks pass.
 - [x] Select the validated next-load profile and retain the original 1.3 rollback.
-- [ ] Move `main` to validated rebased history and commit the final receipts.
+- [x] Move `main` to validated rebased history and commit the final receipts.
 
 ## Feature decisions
 
@@ -67,3 +67,8 @@ distinct passing tests. Adapted snapshot, stale-identity/retirement, cancellatio
 unwritten-prefix, grammar/temperature and auxiliary-profiling cases all ran.
 The clean application run passed 33 inference/router tests and eight MCP tests.
 See [the validation receipt](radiance-engine-update-validation.json).
+
+The final live check kept router PID 2068841 and Radiance PID 2076399 unchanged.
+The resident server still reports 1.3.0, context 262144 and the same KV groups/
+allocations. `radiance-swift` and `z-image` remain resident. No reload or restart
+was performed. The new executable/plugins apply only on a later backend load.

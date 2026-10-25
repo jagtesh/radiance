@@ -14,7 +14,7 @@ conflicts retain both upstream's new rows and the model's M2 rows.
 - [x] Pin a combined M2/local feature patch and exact engine tree.
 - [x] Build and validate the merged engine: all 104 host tests pass, including the schema rerun.
 - [x] Select the validated next-load profile and retain explicit rollback.
-- [ ] Move `main` to validated rebased history; record unchanged live processes.
+- [x] Move `main` to validated rebased history; record unchanged live processes.
 
 The first trial rebase stopped at 31 native-file conflicts and was aborted. The
 follow-up rebase resolves them deliberately, adapting reviewed local features
@@ -98,3 +98,8 @@ distinct passing tests. Adapted snapshot, stale-identity/retirement, cancellatio
 unwritten-prefix, grammar/temperature and auxiliary-profiling cases all ran.
 The clean application run passed 33 inference/router tests and eight MCP tests.
 See [the validation receipt](radiance-engine-update-validation.json).
+
+Final state: `main` is rebased; the next-load profile selects the new bundle.
+Router PID 2068841 and Radiance PID 2076399 are unchanged. The live 1.3.0 process
+still has its full 262144-token allocation and original KV groups. No service
+restart, model unload or router reload was performed.

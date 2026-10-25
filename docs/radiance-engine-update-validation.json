@@ -134,7 +134,64 @@
       }
     ]
   },
-  "live_state_after": null,
+  "live_state_after": {
+    "router_pid": "2068841",
+    "radiance_pids": [
+      "2076399"
+    ],
+    "running": [
+      "radiance-swift",
+      "z-image"
+    ],
+    "server": {
+      "model": "radiance-swift",
+      "version": "1.3.0",
+      "max_model_len": 262144,
+      "max_num_seqs": 1,
+      "queue_cap": 5,
+      "default_max_tokens": null,
+      "max_tokens_cap": null,
+      "max_n": 1,
+      "max_stop_strings": 64,
+      "max_stop_bytes": 4096,
+      "uptime_s": 67189,
+      "in_flight": 0
+    },
+    "kv_groups": [
+      {
+        "name": "kv_attn",
+        "kind": "full",
+        "n_layers": 16,
+        "bytes": 8589934592,
+        "block_size": 16,
+        "blocks": 16384,
+        "tokens": 262144
+      },
+      {
+        "name": "kv_gdn_state",
+        "kind": "linear",
+        "n_layers": 48,
+        "bytes": 301989888,
+        "states": 1
+      },
+      {
+        "name": "kv_gdn_conv",
+        "kind": "conv",
+        "n_layers": 48,
+        "bytes": 9830400,
+        "states": 1
+      },
+      {
+        "name": "kv_draft",
+        "kind": "window",
+        "n_layers": 5,
+        "bytes": 21135360,
+        "block_size": 16,
+        "blocks": 129,
+        "tokens": 2064
+      }
+    ]
+  },
   "pending": [
     "Live GPU inference with the merged engine",
     "Alternative Qwen model download and GPU validation",
@@ -149,5 +206,15 @@
     "/tmp/radiance-rebase-inference-clean-tests.log": "6b555af448f647a56e88fad8d258db6d03720c19fccc79172035ccea66470c1a",
     "/tmp/radiance-rebase-mcp-tests.log": "f0d99a605cd237e142075f5b8a2bb3b1eb88ff6e1cd993a14367b5207b6ad4dd",
     "/tmp/radiance-rebased-full-test-details.log": "15c2a2022d077e466b5ad00d35a8463852bca090d0fb2d7b5e33d8748896414d"
+  },
+  "live_processes_unchanged": true,
+  "kv_allocation_unchanged": true,
+  "service_restart_or_reload_performed": false,
+  "dirty_runtime_log_preserved": true,
+  "configuration_checks": {
+    "pinned_source_check": true,
+    "router_models": 19,
+    "router_config_valid": true,
+    "active_native_profile_valid": true
   }
 }
