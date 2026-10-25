@@ -27,6 +27,8 @@ def main():
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
     root = Path(__file__).resolve().parents[1]
+    if args.convert and (root / config['conversion']['output']).exists():
+        raise SystemExit('Configured archive already exists; select a new output in the config before converting.')
     directory = root / config['staging_directory']
     pending = []
     for item in config['inputs']:
@@ -48,12 +50,14 @@ def main():
         target = next(item for item in config['inputs'] if item['role'] == 'target')
         draft = next(item for item in config['inputs'] if item['role'] == 'draft_config')
         build = root / conv['build_directory']
+        output = root / conv['output']
+        partial = output.with_name(output.name + '.part')
         command = [str(build / 'bin/rad-convert'), str(directory / target['destination']),
                    '--home', str(build / 'radiance_home'),
                    '--draft-model', str((directory / draft['destination']).parent),
                    '--recipe', str(root / conv['recipe']),
                    '--max-tok', str(conv['max_tok']), '--max-seqs', str(conv['max_seqs']),
-                   '--kv-cache-dtype', conv['kv_cache_dtype'], '-o', str(root / conv['output'])]
+                   '--kv-cache-dtype', conv['kv_cache_dtype'], '-o', str(output if args.plan else partial)]
         for key, value in conv['metadata'].items():
             command += ['--set', f'{key}={value}']
         if args.plan:
@@ -63,6 +67,14 @@ def main():
         environment = os.environ.copy()
         environment['OMP_NUM_THREADS'] = str(conv['threads'])
         subprocess.run(command, check=True, env=environment)
+        if args.convert:
+            # Publish only a complete archive. A failed conversion keeps its
+            # partial file for diagnosis and cannot replace an existing archive.
+            try:
+                os.link(partial, output)
+            except FileExistsError:
+                raise SystemExit('An archive appeared at the output path; completed conversion retained as .part.')
+            partial.unlink()
         return
     if not args.download:
         return
