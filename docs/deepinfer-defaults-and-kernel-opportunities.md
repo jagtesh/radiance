@@ -1,5 +1,10 @@
 # Default optimizations and next kernel work
 
+Historical Radiance 1.3 measurements and experiment controls. The 1.12 rebase
+retains reviewed production features and replaces or archives other paths; see
+[the feature audit](RADIANCE-REBASE.md). These results do not validate the new engine, and
+old experiment environment switches are not supported 1.12 ablations.
+
 ## Enabled configuration
 
 Latest draft snapshots live in GPU memory; compatible requests use device-resident proposals; sampler temperature/mask fusion is automatic; MXFP4 gate/up–SiLU–FP8 fusion is now the default for compatible target and DFlash MLPs. Existing tensor, TP, batch and sampler compatibility requirements remain necessary for correctness. MXFP4 folding covers up to eight token rows on the tested C1/TP1 route; this does not mean eight simultaneous conversations. Other shapes retain their existing kernels.

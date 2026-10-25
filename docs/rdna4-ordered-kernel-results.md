@@ -1,5 +1,10 @@
 # RDNA4 ordered kernel experiments
 
+Historical Radiance 1.3 measurements and experiment controls. The 1.12 rebase
+retains reviewed production features and replaces or archives other paths; see
+[the feature audit](RADIANCE-REBASE.md). These results do not validate the new engine, and
+old experiment environment switches are not supported 1.12 ablations.
+
 No new candidate produces a meaningful serving-throughput improvement in these comparisons. **No candidate is promoted:** existing production binaries/defaults are preserved, and all new candidates, including 05, remain source opt-ins. [Final decisions](../experiments/deepinfer/results/ordered-final-validation/default-decisions.json) record the switches and retained defaults.
 
 Original numbering is retained: 05 norm/gather, 01 remaining MXFP4 projections, 03 BF16 side projections, 04 GDN state stores, 02 FP8 output head. These independent percentages must not be added.

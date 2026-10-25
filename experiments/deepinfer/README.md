@@ -1,5 +1,10 @@
 # Radiance and DeepInfer experiments
 
+Historical Radiance 1.3 measurements and experiment controls. The 1.12 rebase
+retains reviewed production features and replaces or archives other paths; see
+[the feature audit](../../docs/RADIANCE-REBASE.md). These results do not validate the new engine, and
+old experiment environment switches are not supported 1.12 ablations.
+
 GPU cache promotion: the latest compatible draft snapshot per conversation is now GPU-resident and enabled without flags. See [promotion validation](results/gpu-promotion/README.md). Earlier benchmark sections describe the historical experimental build.
 The source comparison and investigation plan is in [the saved plan](../../docs/deepinfer-radiance-optimization-plan.md). Read the [efficacy audit](../../docs/deepinfer-experiment-audit.md) and [corrected C1 follow-up results](../../docs/deepinfer-followup-results.md) before interpreting the [original measurements](results/README.md). The [follow-up measurements](results/followup/README.md) preserve full configured context and 11 GiB headroom; high-concurrency results from the original suite are not deployment recommendations.
 

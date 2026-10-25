@@ -1,78 +1,86 @@
 # Radiance engine update
 
-## Target and current progress
+## Target and progress
 
-Build Radiance 1.12.0 (upstream `248ecf5`) with model-required M2XFP4 support from
-`hugypufy/radiance` (`ea09085`, plus packer verification fix `f415103`). M2XFP4
-is not in upstream main at this revision. The three additive kernel registration
-conflicts were resolved by retaining both newer upstream rows and the new M2 rows.
-The patch and exact source tree are pinned in `deploy/radiance-update/build.json`.
-No model weights are downloaded as part of this update.
+Radiance 1.12.0 (upstream `248ecf5`) with the model author's required M2XFP4
+support (`ea09085`, packer fix `f415103`) and reviewed local production features.
+M2XFP4 is not in upstream main at this revision. Additive kernel-registration
+conflicts retain both upstream's new rows and the model's M2 rows.
 
-- [x] Fetch upstream and required model-format implementation.
-- [x] Preserve all local history at `backup/pre-radiance-update-20261025`.
-- [x] Integrate M2XFP4 onto upstream 1.12 in an isolated worktree.
-- [ ] Build the GPU-capable engine and run host tests, including M2XFP4 emulation.
-- [ ] Stage the profile for the next ordinary backend load, retain explicit rollback.
-- [ ] Record validation and deployment boundaries; do not restart resident inference.
+- [x] Fetch upstream and the required model-format implementation.
+- [x] Preserve pre-update history at `backup/pre-radiance-update-20261025`.
+- [x] Build the upstream + M2 baseline: 103 host tests pass, one skip, no failures.
+- [x] Rebase all 36 local commits in isolation and audit native overlaps.
+- [x] Pin a combined M2/local feature patch and exact engine tree.
+- [ ] Build and validate the merged engine.
+- [ ] Stage its next-load profile and retain explicit rollback.
+- [ ] Move `main` to validated rebased history; record unchanged live processes.
 
-## Why the application branch was not rebased
-
-A rebase of all 32 local commits was attempted in the isolated worktree. It stopped
-at the Radiance 1.3 optimization patch (`8844a3f`) with 31 conflicts across the
-scheduler, sampler, prefix/cache handling, ABI and kernel code. These are semantic
-changes, not merely line moves. Forcing a resolution would risk losing either
-upstream correctness fixes or the locally measured optimizations.
-
-The rebase was aborted. `main`, all Python model/workflow/MCP code, configuration,
-experiment evidence and the dirty runtime log remain intact. The backup branch
-preserves the exact pre-update history. The newer engine is built separately,
-without overwriting the 1.3 executable/plugin bundle or unmapping resident KV.
-Porting/revalidating the old custom C++ optimizations is separate work; the 1.12
-bundle does not claim to contain them or inherit their performance results.
+The first trial rebase stopped at 31 native-file conflicts and was aborted. The
+follow-up rebase resolves them deliberately, adapting reviewed local features
+over upstream's scheduler, cache, sampler, ABI and kernel changes. See
+[the complete feature decisions and progress](RADIANCE-REBASE.md).
+Application/workflow/MCP code and settings replay unchanged, except for the
+subsequent deliberate selection of the new native engine bundle.
 
 ## Reproducible build
 
-`deploy/radiance-update/build.json` owns source revision/tree, patch digest,
-compiler/library paths, gfx1201 target, build location, build/test job counts and
-host-test CPU budget scale. The patch
-contains the integrated model author's runtime/packer support, so reproducing
-it does not depend on a mutable remote feature branch.
+`deploy/radiance-update/build.json` owns the upstream revision, combined engine
+patch/digest, exact source tree, compiler/runtime paths, gfx1201 target, build
+location, build/test parallelism and host CPU-budget scale. `engine.patch`
+contains both integrated M2 support and the adapted local native changes, so
+reproduction does not depend on a mutable feature branch. The source-only engine
+branch is `update/radiance-1.12-m2xfp`; the complete rebased application branch is
+`update/local-rebased`.
 
 ```sh
 python3 scripts/build-radiance-update.py --check
 python3 scripts/build-radiance-update.py
 ```
 
-The helper prepares an isolated Git worktree if absent, verifies the exact tree,
-builds the engine, and runs upstream's host-only `fast` test tier. It does not
-restart services or replace the existing `build/bin` and `build/radiance_home`.
-The source worktree is `build/upstream-update`, the new bundle is
-`build/radiance-1.12-m2xfp`, and `update/radiance-1.12-m2xfp` retains the integrated
-engine commits. Imported model-author runbook files describe that author's host,
-not this host's configuration.
+The helper prepares an isolated worktree when absent, checks its exact clean tree,
+builds and runs upstream's host-only `fast` tier. It does not restart services or
+replace the original `build/bin` and `build/radiance_home`. Engine sources are at
+`build/upstream-update`; the new bundle is `build/radiance-1.12-m2xfp`.
+Imported model-author runbooks describe that author's host, not this deployment.
+`RAD_BUILD_LOCAL_EXPERIMENTS` and `RAD_ENABLE_NATIVE_TRACE` are explicitly off in
+the build JSON. Native tracing is additionally excluded from Release even when
+its option is enabled. The diagnostic-enabled AQL code passes a separate syntax
+compilation check; that is not a GPU trace validation.
+
+## Profile and rollback
+
+The prepared `radiance-swift-1.12.json` selects the new executable and matching
+plugin bundle together. `radiance-swift-1.3.json` preserves the complete original
+command/environment. Neither profile changes model weights or downloads them.
+The prepared profile preserves full training context (`--max-model-len 0`),
+6144 MiB headroom, FP8 KV, one sequence, queue bound five, max-n one, batching and
+medium reasoning. It explicitly pins eight recurrent-checkpoint slots at interval
+2048, matching the previous defaults; 1.12 otherwise auto-sizes the host store.
+
+After validation, selecting the new profile affects the next ordinary backend
+load only. No SIGHUP, unload or restart is needed to stage it. A resident process
+continues to use its original executable/plugins and KV cache. A later model
+replacement loses that process's KV. To select the old bundle again, copy
+`deploy/radiance-update/radiance-swift-1.3.json` over
+`deploy/llama-swap/profiles/radiance-swift.json`; this too affects the next load.
+Do not copy new plugins over the old mapped bundle.
 
 ## Validation boundaries
 
-GPU kernel compilation and host emulation are distinct from live GPU inference.
-The new alternative model is not downloaded yet. After the disk expansion,
-35.6 GiB is free, enough for its 19.64 GiB container with about 15.9 GiB remaining.
-Do not claim its serving capacity, speed, image coexistence or full-window prefill
-from build results. A model load/restart discards the old process's KV cache.
+Host tests run serially with upstream's supported CPU-budget scale of two, set
+in the build JSON. The first parallel baseline run hit grammar/scanner timing
+checks that passed serially; the quantizer passed all 396 checks but used about
+34 CPU-seconds against an upstream 25-second budget. No numerical assertion,
+tolerance or test selection is relaxed. The full serial baseline passed 103
+and skipped `ops_doc` because `spechub.so` could not be inspected by `rad-schemas`.
+The final merged engine requires a fresh run with the adapted local tests.
 
-The staged profile preserves the existing context (`0` = training limit), 6144 MiB
-headroom, FP8 KV, one sequence, queue bound 5, max-n 1 and medium reasoning. It
-explicitly pins eight recurrent-checkpoint slots at interval 2048, matching the
-old defaults; upstream 1.12 otherwise auto-sizes that host store. The new CLI's
-help exposes all 15 flags used by the profile. `radiance-swift-1.3.json` retains
-the complete original command/environment for rollback; `radiance-swift-1.12.json`
-is the separately prepared replacement. No active profile was changed while the
-build was incomplete.
+GPU kernel compilation and host emulation do not establish live GPU correctness,
+speed, maximum-context prefill or image coexistence for the new engine. Historical
+1.3 GPU evidence remains historical. Both running inference processes and their
+allocated state remain untouched throughout this update.
 
-Host tests run serially with upstream's supported `RAD_TEST_CPU_BUDGET_SCALE=2`,
-derived from `test_cpu_budget_scale` in the build JSON. On this host, the GGML
-quantizer passes all 396 checks but spends about 34 CPU-seconds against an upstream
-25-second default. The initial parallel run also tripped grammar/scanner timing
-checks; those passed serially. No numerical assertion, tolerance, or test selection
-was weakened. The `ops_doc` schema/documentation test can skip when a required plugin cannot
-be inspected; any skip remains visible in validation counts.
+The Qwen alternative is not downloaded yet. After the disk expansion, 35.6 GiB
+was free, enough for its 19.64 GiB container with about 15.9 GiB remaining before
+additional build artifacts. The update itself downloads no model weights.
