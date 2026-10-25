@@ -448,6 +448,26 @@ int chat_format_from_template(const std::string& jinja, const std::string& bos,
                 c.triggers.push_back(marker);
                 if (c.has_reasoning()) c.reasoning_breaks.push_back(marker);
             }
+            // ATEM serializes a separate function_calls wrapper for each invoke.
+            // The generic analyser classifies it as a section around all calls;
+            // represent the actual per-invoke wrapper in the tagged-call family.
+            if (c.section_open.find("<atem:function_calls>") != std::string::npos &&
+                c.section_close.find("</atem:function_calls>") != std::string::npos) {
+                c.atem_envelope = true;
+                c.reasoning_open = "to=self<|message|>";
+                c.reasoning_close = "<|eom|>";
+                c.reasoning_anywhere = true;
+                c.section_open.clear(); c.section_close.clear();
+                c.call_open = "<atem:function_calls>";
+                c.call_close = "</atem:function_calls>";
+                c.name_prefix = "<atem:invoke name=\""; c.name_suffix = "\">";
+                c.call_end = "</atem:invoke>";
+                c.arg_prefix = "<atem:parameter name=\""; c.arg_name_suffix = "\">";
+                c.arg_value_prefix.clear(); c.arg_value_suffix = "</atem:parameter>";
+                c.value_newlines = false;
+                c.triggers = {c.call_open};
+                if (c.has_reasoning()) c.reasoning_breaks = {c.call_open};
+            }
             std::string bad;
             if (chat_format_check(c, &bad) == RAD_OK) f = std::move(c);
             else refuse = bad;
@@ -498,6 +518,7 @@ std::string chat_format_describe(const ChatFormat& f) {
 
 std::vector<std::string> chat_format_markers(const ChatFormat& f) {
     std::vector<std::string> out;
+    if (f.atem_envelope) out = {"<|start|>", "<|message|>", "<|eom|>", "<|eot|>"};
     for (const std::string* s : { &f.reasoning_open, &f.reasoning_close, &f.section_open,
                                   &f.section_close, &f.call_open, &f.call_close, &f.name_prefix,
                                   &f.name_suffix, &f.call_end, &f.arg_prefix, &f.arg_name_suffix,

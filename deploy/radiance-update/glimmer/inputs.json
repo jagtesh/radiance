@@ -120,7 +120,7 @@
   ],
   "staging_directory": "models/glimmer/source",
   "conversion": {
-    "build_directory": "build/glimmer-native",
+    "build_directory": "build/glimmer-gpu",
     "recipe": "data/recipes/glimmer-q5-m2xfp4-df2.recipe",
     "output": "models/glimmer/glimmer-q5-m2xfp4-df2.rad",
     "threads": 8,
@@ -130,6 +130,7 @@
       "quantization_config.quant_method": "",
       "radiance.validation_status": "experimental-unvalidated",
       "radiance.vision_enabled": "0"
-    }
+    },
+    "max_seqs": 1
   }
 }

@@ -342,6 +342,7 @@ void usage() {
         "                       stated once. Repeatable\n"
         "      --max-tok N      the max_tok declare is run at (default 8192, or a generator's\n"
         "                       largest pass)\n"
+        "      --max-seqs N     declare at this concurrency bound (default 256); match the serve profile\n"
         "      --max-ctx N      the context bound declare is run at, as --max-model-len is on\n"
         "                       the engine. Default: the checkpoint's training context\n"
         "      --draft-model DIR  a drafter that ships as its own repository (DFlash2), merged\n"
@@ -418,6 +419,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> recipe_files, quant_flags;
     int64_t  max_tok = 8192;
     bool     max_tok_given = false;
+    int64_t  max_seqs = 256;
     int64_t  max_ctx = 0;            /* 0: the checkpoint's training context */
     static const int kMaxSpecDefault = 4;
     int      max_spec = kMaxSpecDefault;
@@ -468,6 +470,7 @@ int main(int argc, char** argv) {
             set_kv.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
         }
         else if (a == "--max-tok")   { max_tok = num("--max-tok", 1, INT64_MAX); max_tok_given = true; }
+        else if (a == "--max-seqs")  max_seqs = num("--max-seqs", 1, INT32_MAX);
         else if (a == "--max-ctx")   max_ctx = num("--max-ctx", 0, INT64_MAX);
         else if (a == "--max-spec")  { max_spec = (int)num("--max-spec", 0, INT32_MAX);
                                        max_spec_given = true; }
@@ -807,7 +810,7 @@ int main(int argc, char** argv) {
     ctx.max_tok = max_tok;
     /* The context bound is a declare input: an architecture whose graph depends on it (e.g.
      * Qwen3.8-Flash-Next's QSA, dense up to its indexer budget) may refuse some values. */
-    ctx.max_seqs = 256;
+    ctx.max_seqs = max_seqs;
     ctx.max_ctx = max_ctx > 0 ? max_ctx : meta.m.n_ctx_train;
     ctx.scope = "";
     RadArchProbe probe{};
@@ -951,6 +954,8 @@ int main(int argc, char** argv) {
         if (k == 0 || d < dead) { prog = std::move(trial); dead = d; }
         if (dead == 0) break;
     }
+    if (verbose)
+        for (const auto& miss : prog.misses) RAD_DEBUG("resolution: %s", miss.line().c_str());
     if (dead) {
         RAD_ERR("%zu op(s) resolved to no kernel in any domain at --kv-cache-dtype %s, so nothing "
                 "can read the weights they take:", dead, width_name(prog.ctx.kv_dtype));

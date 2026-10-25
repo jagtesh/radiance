@@ -4,8 +4,9 @@
 
 Use `unsloth/Muse-Glimmer-30B-GGUF` as the input to our own archive, replacing
 the proposed Apple MLX package. Keep llama-swap as the lifecycle owner and
-Radiance as the intended inference backend. No service has been restarted,
-no weights removed, and no Glimmer entry enabled by this preparation.
+Radiance as the intended inference backend. No service has been restarted.
+The user-authorized Qwen archive, unused Chroma encoder and redundant Kroma Q3
+were removed to make room. No Glimmer catalog entry is enabled yet.
 
 The pinned inputs and proposed quantization settings live in
 [`deploy/radiance-update/glimmer/inputs.json`](../deploy/radiance-update/glimmer/inputs.json).
@@ -18,10 +19,11 @@ Use `--plan` before `--convert`. Neither command alters services or the router.
 ## Quantization approach
 
 Start with UD-Q5_K_M rather than Q4 to retain more information before converting
-again. Compare two candidates: source GGUF encodings preserved where supported,
-and adaptive M2XFP4 (`adaptive=1`, `wide=1`) for supported linear weights. Keep
-norms, embeddings, output head and vision weights at source precision initially;
-choose changes using measurements rather than a blanket glob rule.
+again. The current recipe uses adaptive M2XFP4 (`adaptive=1`, `wide=1`) for trunk
+linears, BF16 embeddings, FP32 norms and a block-FP8 target output head. Draft
+norms, selector and convolution stay wider; its output head is int8. A separate
+source-preserving quality comparison remains a validation task, not a completed
+result. Vision weights are staged separately and are not in this archive.
 
 Our M2XFP4 quantizer searches exponent biases and subgroup multipliers. Its local
 weight-error guarantee is relative to plain MXFP4 on the supplied weights, not
@@ -70,15 +72,18 @@ The draft's output multiplier and softcap are applied explicitly.
 - [x] Pin Unsloth target, matching draft and vision filenames, revision, sizes
   and publisher checksums.
 - [x] Inspect the first MiB of each GGUF using HTTP range requests; record
-  observed metadata. Full-file checksums have not yet been verified locally.
-- [ ] Port target architecture and import mappings; test declaration and shapes.
+  observed metadata. Full input checksums are now verified locally.
+- [x] Port target architecture and import mappings; test declaration and shapes.
 - [ ] Establish unmodified-source logits/tokenization parity against a reference.
-- [ ] Integrate matching draft; test hidden-state taps, acceptance and rollback.
+- [x] Integrate matching DFlash2; test declared tap IDs, geometry and logit transforms.
+- [ ] Validate full-model draft acceptance, reference hidden-state taps and rollback.
 - [ ] Integrate and validate image preprocessing and conditioning tensors.
 - [x] Download full pinned target, Glimmer DFlash2 and vision inputs; verify all hashes.
 - [ ] Build candidate archives.
 - [ ] Compare source-preserving and adaptive M2XFP4 quality and memory use.
-- [ ] Stage a disabled config-based Radiance profile and accurate capabilities.
+- [x] Stage a disabled config-based Radiance profile (not in the live catalog).
+- [x] Test chat rendering and map OpenAI reasoning effort to Glimmer reasoning strength.
+- [x] Add and numerically test AMD h128/GQA16 full/sliding attention and scaled softcap.
 - [ ] Validate text, tools, vision, context bounds and draft decoding on the GPU.
 - [ ] Replace the superseded Qwen alternative in the catalog after validation;
   perform any live cutover subject to the existing no-restart/cache constraints.
@@ -88,8 +93,14 @@ Reserve another 24 GiB for output and 2 GiB for scratch. After the user-authoriz
 Qwen, unused Chroma encoder and Kroma Q3 removals, 51.22 GiB was available before
 staging; inputs fit within this conservative budget. No service was restarted.
 
-The initial Glimmer archive is a text/draft development artifact. The vision
-checkpoint is staged but the perception encoder is not yet integrated; do not
+The initial Glimmer archive is a text/draft development artifact.
+The disabled profile is `deploy/llama-swap/profiles/radiance-glimmer.json`; it uses
+the isolated `build/glimmer-gpu` bundle, full 131072-token training context, FP8
+KV, one sequence, bounded admission and the published sampling defaults.
+The template override changes only the reasoning variable bridge; the original
+template remains baked into the archive. No catalog reload is implicit.
+
+The vision checkpoint is staged but the perception encoder is not yet integrated; do not
 advertise vision or enable a production catalog entry based on download alone.
 
 Sources: [Unsloth artifacts](https://huggingface.co/unsloth/Muse-Glimmer-30B-GGUF),

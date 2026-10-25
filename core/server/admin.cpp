@@ -338,6 +338,13 @@ HttpResponse Server::handle_props(const HttpRequest&) {
     o["chat_template"]      = deps_.chat ? deps_.chat->source() : std::string();
     o["chat_template_caps"] = json::parse(deps_.chat ? deps_.chat->caps() : std::string("{}"),
                                           nullptr, false);
+    // Deployment policy: expose parallel tools only when both the template
+    // supports them and more than one inference sequence is enabled.
+    if (o["chat_template_caps"].is_object()) {
+        auto& caps = o["chat_template_caps"];
+        caps["supports_parallel_tool_calls"] = opt_.max_seqs > 1 &&
+            caps.value("supports_parallel_tool_calls", false);
+    }
     std::string bos, eos;
     if (deps_.tok) {
         const ITokenizer::VocabInfo v = deps_.tok->vocab_info();

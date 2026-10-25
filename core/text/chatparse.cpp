@@ -1148,6 +1148,16 @@ struct ReplyStream::Impl {
     const ReplyFormat::Impl& F;
     explicit Impl(const ReplyParser::Impl& p) : P(p), F(p.fmt->impl()) {
         content.init(P.terminators.empty() ? nullptr : &P.terms, &P.terminators);
+        if (F.f.atem_envelope) {
+            const auto& prompt = P.opt.generation_prompt;
+            const size_t sep = prompt.rfind("<|message|>");
+            const size_t start = prompt.rfind("<|start|>");
+            if (sep != std::string::npos && (start == std::string::npos || sep > start)) {
+                envelope_header = false;
+                const size_t self = prompt.rfind("to=self", sep);
+                envelope_reasoning = self != std::string::npos && (start == std::string::npos || self > start);
+            }
+        }
         st = P.pure ? St::Text : St::LeadWs;
         if (P.anywhere) {
             text_dfa = P.calls ? &F.text_think : &F.think_only;
@@ -1162,6 +1172,12 @@ struct ReplyStream::Impl {
      * a later block's opener and a stray close. Null when every byte is content. */
     const Dfa* text_dfa = nullptr;
     size_t     n_open = 0;
+
+    // ATEM envelopes keep the original byte offsets: skipped recipient headers
+    // never enter the body parser; body slices run at their actual stream offset.
+    bool envelope_header = true, envelope_reasoning = false;
+    size_t envelope_at = 0;
+    std::string envelope;
 
     ReplyMessage msg;
     ContentOut   content;
@@ -2837,9 +2853,61 @@ struct ReplyStream::Impl {
         fed = P.tail.size();
     }
 
+    void feed_envelope(std::string_view bytes) {
+        static constexpr std::string_view sep = "<|message|>";
+        static constexpr std::string_view ends[] = {"<|eom|>", "<|eot|>", "<|start|>"};
+        for (size_t i = 0; i < bytes.size(); ++i) {
+            if (envelope.empty()) envelope_at = fed + i;
+            envelope.push_back(bytes[i]);
+            if (envelope_header) {
+                if (envelope.ends_with(sep)) {
+                    const size_t to = envelope.find("to=");
+                    const std::string recipient = to == std::string::npos ? std::string()
+                        : envelope.substr(to + 3, envelope.size() - sep.size() - to - 3);
+                    envelope_reasoning = recipient == "self";
+                    if (envelope_reasoning)
+                        run(std::string_view(envelope).substr(to), envelope_at + to);
+                    envelope.clear();
+                    envelope_header = false;
+                } else if (envelope.size() > 4096) {
+                    // A model that never writes a header is plain text, not an
+                    // unbounded pending header. Preserve it rather than discard it.
+                    run(envelope, envelope_at);
+                    envelope.clear(); envelope_header = false;
+                }
+                continue;
+            }
+            while (!envelope.empty()) {
+                bool prefix = false, complete = false;
+                for (auto marker : ends) {
+                    if (marker.starts_with(envelope)) prefix = true;
+                    if (marker == envelope) {
+                        if (envelope_reasoning) run(F.f.reasoning_close, envelope_at);
+                        envelope_reasoning = false;
+                        envelope_header = true;
+                        if (marker != "<|start|>") envelope.clear();
+                        complete = true;
+                        break;
+                    }
+                }
+                if (complete || prefix) break;
+                run(std::string_view(envelope).substr(0, 1), envelope_at);
+                envelope.erase(0, 1); ++envelope_at;
+            }
+        }
+    }
+
     void feed(std::string_view bytes) {
-        run(bytes, fed);
+        if (F.f.atem_envelope) feed_envelope(bytes);
+        else run(bytes, fed);
         fed += bytes.size();
+    }
+
+    void finish_envelope() {
+        if (!envelope.empty()) {
+            run(envelope, envelope_at);
+            envelope.clear();
+        }
     }
 
     /* Would the grammar still be waiting for more, rather than have failed, on what an opener
@@ -2968,6 +3036,7 @@ void ReplyStream::finish(std::vector<ReplyEvent>* out) {
     if (m.finished) return;
     m.out = out;
     m.feed_tail();
+    if (m.F.f.atem_envelope) m.finish_envelope();
     m.finish_all();
     m.finished = true;
     m.out = nullptr;
@@ -3001,7 +3070,7 @@ ReplyHeld ReplyStream::held() const {
                   (m.msg.calls.empty() ? 0 : m.msg.calls.back().arguments.size() - m.sent_a) +
                   m.srun.size() + m.qtail.size();
     h.space = m.content.held_space() + m.think_pend.size();
-    h.structure = m.att.size() + m.name.size() + m.vheld.size() + m.val.held_container() +
+    h.structure = m.envelope.size() + m.att.size() + m.name.size() + m.vheld.size() + m.val.held_container() +
                   m.jhi.size();
     return h;
 }
