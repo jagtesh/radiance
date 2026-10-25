@@ -2,6 +2,8 @@
 #include "text/chat.h"
 #include "text/chatfmt.h"
 #include "text/chatparse.h"
+#include "sample/gbnf.h"
+#include "sample/vocab_view.h"
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <sstream>
@@ -75,5 +77,43 @@ TEST(glimmer_recipient_envelopes_split_reasoning_and_content_at_every_chunk_widt
     auto stream=parser->open(); stream->feed("Hello.",nullptr);
     CHECK_EQ(stream->message().content,std::string("Hello."));
     stream->finish(nullptr);
+}
+TEST(glimmer_grammars_follow_recipient_envelopes_for_required_tools_and_json) {
+    std::ifstream input(std::filesystem::path(__FILE__).parent_path().parent_path()/"tests/data/chat/glimmer.jinja");
+    std::ostringstream source; source<<input.rdbuf();
+    ChatFormat fmt; std::string refused,why;
+    REQUIRE_EQ(chat_format_from_template(source.str(),"<|begin_of_text|>","<|end_of_text|>",&fmt,&refused,&why),RAD_OK);
+    using json=nlohmann::ordered_json;
+    const auto tools=json::parse(R"([{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}])");
+    const std::string invoke="<atem:function_calls>\n<atem:invoke name=\"get_weather\">\n<atem:parameter name=\"city\">Paris</atem:parameter>\n</atem:invoke>\n</atem:function_calls>";
+    const std::string header="to=get_weather<|message|>";
+    const std::string next="<|eom|><|start|>assistant "+header+invoke;
+    const std::string thinking="to=self<|message|>I should call the tool.<|eom|><|start|>assistant ";
+    SimpleVocab vocab;
+    for(int c=32;c<127;++c) vocab.add(std::string(1,(char)c));
+    vocab.add("\n");
+    auto admits=[&](const ChatGrammar& grammar,const std::string& text) {
+        std::unique_ptr<GbnfGrammar> gr; std::string error;
+        if(GbnfGrammar::create(grammar.text,"root",&vocab,false,{},{},&gr,&error)<0) return -1;
+        return gr->accept_str(text)>=0 && gr->complete() ? 1 : 0;
+    };
+    ChatGrammarRequest req; req.tools=&tools; req.generation_prompt="<|start|>assistant";
+    for(bool required:{false,true}) for(bool parallel:{false,true}) {
+        req.require_call=required; req.parallel_tool_calls=parallel;
+        ChatGrammar grammar; REQUIRE_EQ(chat_format_grammar(fmt,req,&grammar,&why),RAD_OK);
+        const std::string lead=required ? req.generation_prompt+" "+header : "";
+        CHECK_EQ(admits(grammar,lead+invoke+"<|eot|>"),1);
+        CHECK_EQ(admits(grammar,lead+invoke+next+"<|eot|>"),parallel ? 1 : 0);
+        if(required) {
+            CHECK_EQ(admits(grammar,req.generation_prompt+" "+thinking+header+invoke+"<|eot|>"),1);
+            CHECK_EQ(admits(grammar,req.generation_prompt+" to=wrong<|message|>"+invoke),0);
+        }
+    }
+    const auto schema=json::parse(R"({"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false})");
+    req=ChatGrammarRequest{}; req.json_schema=&schema; req.generation_prompt="<|start|>assistant";
+    ChatGrammar grammar; REQUIRE_EQ(chat_format_grammar(fmt,req,&grammar,&why),RAD_OK);
+    CHECK_EQ(admits(grammar,req.generation_prompt+" to=user<|message|>{\"ok\":true}<|eot|>"),1);
+    CHECK_EQ(admits(grammar,req.generation_prompt+" "+thinking+"to=user<|message|>{\"ok\":true}<|eot|>"),1);
+    CHECK_EQ(admits(grammar,req.generation_prompt+" to=user<|message|>{\"ok\":2}<|eot|>"),0);
 }
 RAD_TEST_MAIN()

@@ -82,7 +82,8 @@ The draft's output multiplier and softcap are applied explicitly.
 - [ ] Build candidate archives.
 - [ ] Compare source-preserving and adaptive M2XFP4 quality and memory use.
 - [x] Stage a disabled config-based Radiance profile (not in the live catalog).
-- [x] Test chat rendering and map OpenAI reasoning effort to Glimmer reasoning strength.
+- [x] Test chat rendering, recipient envelopes, required/lazy tool grammars and
+  JSON-schema output; map OpenAI reasoning effort to Glimmer reasoning strength.
 - [x] Add and numerically test AMD h128/GQA16 full/sliding attention and scaled softcap.
 - [ ] Validate text, tools, vision, context bounds and draft decoding on the GPU.
 - [ ] Replace the superseded Qwen alternative in the catalog after validation;
@@ -95,10 +96,40 @@ staging; inputs fit within this conservative budget. No service was restarted.
 
 The initial Glimmer archive is a text/draft development artifact.
 The disabled profile is `deploy/llama-swap/profiles/radiance-glimmer.json`; it uses
-the isolated `build/glimmer-gpu` bundle, full 131072-token training context, FP8
+the isolated `build/glimmer-pinned` bundle, full 131072-token training context, FP8
 KV, one sequence, bounded admission and the published sampling defaults.
 The template override changes only the reasoning variable bridge; the original
 template remains baked into the archive. No catalog reload is implicit.
+
+## Reproduction and lifecycle
+
+`deploy/radiance-update/glimmer/build.json` pins the complete engine patch,
+source tree, compiler and gfx1201 build. It is separate from Swift's production
+engine manifest. The engine source branch is `update/glimmer-native` and its
+clean worktree is `build/glimmer-source`.
+
+```sh
+python3 scripts/build-radiance-update.py --config deploy/radiance-update/glimmer/build.json --check
+python3 scripts/build-radiance-update.py --config deploy/radiance-update/glimmer/build.json
+python3 scripts/prepare-glimmer.py --plan
+python3 scripts/prepare-glimmer.py --convert
+```
+
+After making the GPU available, `python3 scripts/validate-glimmer.py` launches
+private target-only and DFlash2 servers from the configured profile. It checks
+text/math, attention beyond the sliding window, prefix reuse, required streaming
+and non-streaming tools, JSON schema and advertised context/capabilities. It
+records responses, timings, metrics and complete logs under the configured
+validation output directory, then stops only its own test processes. It does
+not enable a profile, edit the catalog or unload router-managed backends.
+Test settings are in `deploy/radiance-update/glimmer/validation.json`.
+
+Once validated and enabled, llama-swap owns automatic loading and incompatible
+backend eviction when clients select Glimmer. `ttl: 0` deliberately disables
+idle unloading, preserving residency until a swap or manual unload. Radiance
+owns its queue and KV cache; evicting its process discards that cache. The user
+has explicitly authorized backend unloads for this isolated Glimmer validation;
+llama-swap itself must stay running.
 
 The vision checkpoint is staged but the perception encoder is not yet integrated; do not
 advertise vision or enable a production catalog entry based on download alone.

@@ -864,17 +864,33 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
                 root.push_back(space());
                 return root;
             };
+            auto atem_reply = [&](G body) {
+                G continuation = body;
+                if (req.extract_reasoning && f.has_reasoning()) {
+                    G thinking = seq({lit("to=self<|message|>"),
+                        leaf(until_pattern({"<|eom|>"})),
+                        lit("<|eom|><|start|>assistant"), space(), body});
+                    continuation = alt({body, thinking});
+                }
+                return seq({lit(req.generation_prompt), space(), continuation});
+            };
             if (has_rf) {
                 /* The whole reply: what follows the generation prompt, the reasoning block, and
                  * the document, fenced or not. */
                 b.add_rule("response-format", b.add_schema("response-format-schema",
                                                            *req.json_schema));
                 add_json_rules(b);
-                std::vector<G> root = whole_reply();
-                root.push_back(alt({ seq({ lit("```json"), space(), rule_ref("response-format"), space(),
+                G document = alt({ seq({ lit("```json"), space(), rule_ref("response-format"), space(),
                                            lit("```") }),
-                                     rule_ref("response-format") }));
-                b.add_rule("root", render(seq(std::move(root))));
+                                     rule_ref("response-format") });
+                if (f.atem_envelope) {
+                    b.add_rule("root", render(atem_reply(seq({lit("to=user<|message|>"),
+                        document, opt(lit("<|eot|>"))}))));
+                } else {
+                    std::vector<G> root = whole_reply();
+                    root.push_back(document);
+                    b.add_rule("root", render(seq(std::move(root))));
+                }
                 return;
             }
 
@@ -882,12 +898,14 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
             const std::string name_end = f.arg_name_suffix.empty() ? f.arg_value_prefix
                                                                    : f.arg_name_suffix;
             std::vector<G> choices;
+            std::vector<std::string> tool_names;
             bool typed = false;
             for (const auto& tool : tools) {
                 if (!chat_function_tool(tool)) continue;
                 const auto& fn = tool.at("function");
                 const std::string name = fn.at("name");
                 if (!req.only_tool.empty() && name != req.only_tool) continue;
+                tool_names.push_back(name);
                 if (f.object_args()) {
                     /* The name, then the object; the object's own closing brace may be all
                      * that ends the call. */
@@ -991,13 +1009,31 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
             }
             if (!f.section_open.empty())
                 calls = seq({ lit(f.section_open), space(), calls, space(), lit(f.section_close) });
+            if (f.atem_envelope) {
+                std::vector<G> envelopes;
+                for (const auto& name : tool_names) {
+                    envelopes.push_back(seq({lit("to=" + name + "<|message|>"),
+                        lit(f.call_open), space(), rule_ref(rule_name("tool-" + name)),
+                        space(), lit(f.call_close)}));
+                }
+                G envelope = alt(std::move(envelopes));
+                G more = req.parallel_tool_calls
+                    ? rep(seq({lit("<|eom|><|start|>assistant"), space(), envelope}), 0, -1)
+                    : eps();
+                G end = seq({more, opt(lit("<|eot|>"))});
+                calls = req.require_call ? seq({envelope, end})
+                    : seq({lit(f.call_open), space(), choice, space(), lit(f.call_close), end});
+            }
             b.add_rule("tool-call", render(calls));
             if (req.require_call) {
                 /* Nothing after the calls: a complete grammar admits only the end of the turn,
                  * so the reply stops at the last call's closer. */
-                std::vector<G> root = whole_reply();
-                root.push_back(rule_ref("tool-call"));
-                b.add_rule("root", render(seq(std::move(root))));
+                if (f.atem_envelope) b.add_rule("root", render(atem_reply(rule_ref("tool-call"))));
+                else {
+                    std::vector<G> root = whole_reply();
+                    root.push_back(rule_ref("tool-call"));
+                    b.add_rule("root", render(seq(std::move(root))));
+                }
             } else {
                 b.add_rule("root", "tool-call");
             }
