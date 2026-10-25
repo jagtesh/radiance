@@ -120,7 +120,7 @@
   ],
   "staging_directory": "models/glimmer/source",
   "conversion": {
-    "build_directory": "build/glimmer-gpu",
+    "build_directory": "build/glimmer-pinned",
     "recipe": "data/recipes/glimmer-q5-m2xfp4-df2.recipe",
     "output": "models/glimmer/glimmer-q5-m2xfp4-df2.rad",
     "threads": 8,

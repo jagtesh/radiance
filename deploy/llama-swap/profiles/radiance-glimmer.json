@@ -2,7 +2,7 @@
   "id": "radiance-glimmer",
   "kind": "radiance",
   "command": [
-    "{root}/build/glimmer-gpu/bin/radiance",
+    "{root}/build/glimmer-pinned/bin/radiance",
     "--model",
     "{root}/models/glimmer/glimmer-q5-m2xfp4-df2.rad",
     "--host",
@@ -45,7 +45,7 @@
     "64"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/glimmer-gpu/radiance_home"
+    "RADIANCE_HOME": "{root}/build/glimmer-pinned/radiance_home"
   },
   "enabled": false
 }

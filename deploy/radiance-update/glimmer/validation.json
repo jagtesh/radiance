@@ -1,0 +1,15 @@
+{
+  "profile": "deploy/llama-swap/profiles/radiance-glimmer.json",
+  "port": 18181,
+  "startup_timeout": 900,
+  "request_timeout": 600,
+  "output_directory": "build/glimmer-validation",
+  "reasoning_effort": "low",
+  "max_tokens": 384,
+  "modes": ["target-only", "dflash2"],
+  "cases": [
+    {"id": "greeting", "prompt": "Reply with only the word OK.", "expected": "OK"},
+    {"id": "arithmetic", "prompt": "What is 17 + 25? Answer with only the number.", "expected": "42"},
+    {"id": "sliding-window", "prompt": "What is 6 times 7? Answer with only the number.", "expected": "42", "padding_lines": 600}
+  ]
+}
