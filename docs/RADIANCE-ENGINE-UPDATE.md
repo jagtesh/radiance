@@ -34,7 +34,8 @@ bundle does not claim to contain them or inherit their performance results.
 ## Reproducible build
 
 `deploy/radiance-update/build.json` owns source revision/tree, patch digest,
-compiler/library paths, gfx1201 target, build location and job count. The patch
+compiler/library paths, gfx1201 target, build location, build/test job counts and
+host-test CPU budget scale. The patch
 contains the integrated model author's runtime/packer support, so reproducing
 it does not depend on a mutable remote feature branch.
 
@@ -66,3 +67,11 @@ help exposes all 15 flags used by the profile. `radiance-swift-1.3.json` retains
 the complete original command/environment for rollback; `radiance-swift-1.12.json`
 is the separately prepared replacement. No active profile was changed while the
 build was incomplete.
+
+Host tests run serially with upstream's supported `RAD_TEST_CPU_BUDGET_SCALE=2`,
+derived from `test_cpu_budget_scale` in the build JSON. On this host, the GGML
+quantizer passes all 396 checks but spends about 34 CPU-seconds against an upstream
+25-second default. The initial parallel run also tripped grammar/scanner timing
+checks; those passed serially. No numerical assertion, tolerance, or test selection
+was weakened. The optional `ops_doc` test skips when its documentation checker is
+unavailable; the skip must remain visible in validation counts.
