@@ -6,7 +6,7 @@
   ],
   "profile": "deploy/llama-swap/profiles/radiance-qwen3.8.json",
   "configured_model_count": 20,
-  "live_model_count": 19,
+  "live_model_count": 20,
   "heretic_in_live_catalog": false,
   "native_profile_valid": true,
   "router_config_valid": true,
@@ -14,9 +14,38 @@
   "gpu_headroom_mib": 4096,
   "max_model_len": 0,
   "gpu_load_attempted": false,
-  "router_reloaded": false,
+  "router_reloaded": true,
   "pending": [
-    "Authorize backend-retiring catalog reload",
-    "Identify browser URL showing the reported three-model Heretic catalog"
-  ]
+    "Identify browser URL showing the reported three-model Heretic catalog",
+    "GPU load/inference validation of Qwen"
+  ],
+  "live_model_ids": [
+    "esrgan-upscale",
+    "firered-edit",
+    "flux2",
+    "krea2-anygles",
+    "krea2-anygles-loras",
+    "krea2-edit",
+    "kreation",
+    "kreation-full",
+    "kroma",
+    "kroma-031",
+    "kroma-enhance",
+    "ltx-image-video",
+    "ltx-text-video",
+    "moss",
+    "qwen-edit",
+    "qwen-image",
+    "radiance-qwen3.8",
+    "radiance-swift",
+    "spaceship",
+    "z-image"
+  ],
+  "reload_authorized_by_user": true,
+  "router_pid_after_reload": "2068841",
+  "verified_at": "2026-10-25T15:19:12.118478+00:00",
+  "running_after_reload": {
+    "running": []
+  },
+  "kv_preserved": false
 }
