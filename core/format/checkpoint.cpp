@@ -1811,11 +1811,8 @@ int Checkpoint::open(const std::string& path) {
 }
 
 int Checkpoint::add_draft(const std::string& dir, const std::string& prefix) {
-    if (kind_ != SafeT) {
-        RAD_ERR("a drafter is merged into a safetensors target's namespace; %s is not one",
-                path_.c_str());
-        return RAD_E_UNSUPPORTED;
-    }
+    // A safetensors drafter has its own shard ownership regardless of whether the
+    // target is GGUF or safetensors. Both expose the same logical tensor namespace.
     RAD_TRY(meta_merge_config_json(dir, prefix.empty() || prefix.back() != '.'
                                             ? prefix
                                             : prefix.substr(0, prefix.size() - 1), &meta_));
@@ -2972,7 +2969,7 @@ namespace {
  * ggml block types decodable to f32. Their geometry lives in core/text; decoding lives here, where
  * weights are read. Q4_K and Q6_K are the K-quants this HYV3 GGUF adapter needs. */
 enum { GGML_F32 = 0, GGML_F16 = 1, GGML_Q4_0 = 2, GGML_Q4_1 = 3, GGML_Q5_0 = 6, GGML_Q5_1 = 7,
-       GGML_Q8_0 = 8, GGML_Q4_K = 12, GGML_Q6_K = 14, GGML_BF16 = 30 };
+       GGML_Q8_0 = 8, GGML_Q4_K = 12, GGML_Q5_K = 13, GGML_Q6_K = 14, GGML_BF16 = 30 };
 
 int ggml_rows_f32(uint32_t type, const uint8_t* p, int64_t n, float* dst) {
     auto half = [&](const uint8_t* q) { uint16_t h; std::memcpy(&h, q, 2); return rad_f16_to_f32(h); };
@@ -3049,6 +3046,29 @@ int ggml_rows_f32(uint32_t type, const uint8_t* p, int64_t n, float* dst) {
                 }
             }
             return RAD_OK;
+        case GGML_Q5_K: { // Q5_K adds one high bit per code to the same scale/min layout.
+            const bool q5 = true;
+            if (n % 256) return RAD_E_SHAPE;
+            for (int64_t b = 0; b < n / 256; ++b, p += q5 ? 176 : 144) {
+                const float d = half(p), dm = half(p + 2);
+                const uint8_t* sc = p + 4;
+                const uint8_t* qh = q5 ? p + 16 : nullptr;
+                const uint8_t* ql = p + (q5 ? 48 : 16);
+                for (int g = 0; g < 8; ++g) {
+                    const int scale = g < 4 ? sc[g] & 63
+                        : (sc[g + 4] & 15) | ((sc[g - 4] >> 2) & 48);
+                    const int min = g < 4 ? sc[g + 4] & 63
+                        : (sc[g + 4] >> 4) | ((sc[g] >> 2) & 48);
+                    const float ds = d * scale, ms = dm * min;
+                    for (int j = 0; j < 32; ++j) {
+                        int q = (ql[(g / 2) * 32 + j] >> ((g % 2) * 4)) & 15;
+                        if (qh) q |= ((qh[j] >> g) & 1) << 4;
+                        dst[b * 256 + g * 32 + j] = ds * q - ms;
+                    }
+                }
+            }
+            return RAD_OK;
+        }
         case GGML_Q6_K:
             for (int64_t b = 0; b < n / 256; ++b, p += 210) {
                 const uint8_t* ql = p;

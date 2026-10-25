@@ -11,6 +11,7 @@
 #include "format/checkpoint.h"
 #include "format/encoding.h"
 #include "rad_plugin.h"
+#include "data/gguf_kquant_reference.h"
 
 #include <cmath>
 #include <cstdio>
@@ -2265,8 +2266,8 @@ TEST(a_gguf_tensor_is_row_major_and_its_legacy_blocks_decode_by_definition) {
     CHECK_EQ(m.rms_eps, 1.0f / 1024);
     CHECK_EQ(m.rope_theta, 500000.0f);
     CHECK_EQ(m.n_vocab, (int64_t)5);
-    /* A drafter merges into a safetensors target's namespace only. */
-    CHECK_EQ(ck.add_draft(dir, "draft."), (int)RAD_E_UNSUPPORTED);
+    /* A GGUF target can merge a safetensors draft, but requires its config. */
+    CHECK_EQ(ck.add_draft(dir, "draft."), (int)RAD_E_NOTFOUND);
     /* A quantised file type names its quantisation; the float ones and none select bf16. */
     CHECK_EQ(ck.meta().quant, std::string("gguf_ftype_7"));
     for (const int64_t ft : { (int64_t)0, (int64_t)1, (int64_t)32, (int64_t)-1 }) {
@@ -2616,6 +2617,45 @@ TEST(a_diffusers_pipeline_reads_as_one_checkpoint) {
  * A drafter that ships as its own repository (DFlash2) merges under `draft.`: its tensors, and its
  * config.json flattened with no typed extraction, so the trunk is sized from the target's config
  * alone. Without its config.json it is refused: its geometry is not derivable from the target. */
+TEST(gguf_kquants_match_independent_upstream_numpy_reference_blocks) {
+    using namespace glimmer_kquant_fixture;
+    const struct { uint32_t type; const uint8_t* bytes; size_t size; const float* values; } fixtures[] = {
+        {12,Q4_K_bytes,sizeof(Q4_K_bytes),Q4_K_values},
+        {13,Q5_K_bytes,sizeof(Q5_K_bytes),Q5_K_values},
+        {14,Q6_K_bytes,sizeof(Q6_K_bytes),Q6_K_values},
+    };
+    const std::string dir=write_checkpoint({}, kConfig);
+    for (const auto& f:fixtures) {
+        const std::string path=dir+"/k"+std::to_string(f.type)+".gguf";
+        GTensor t{"weight",f.type,{256,2},std::vector<uint8_t>(f.bytes,f.bytes+f.size)};
+        write_gguf(path,llama_kvs(0),{t});
+        Checkpoint ck; REQUIRE_EQ(ck.open(path),RAD_OK);
+        Program prog; prog.name_map.push_back(map("weight",RAD_MAP_COPY,{"weight"}));
+        CkptWeight w; std::string why;
+        REQUIRE_EQ(ckpt_resolve(ck,prog,"weight",false,&w,&why),RAD_OK);
+        std::vector<float> got(512);
+        REQUIRE_EQ(ckpt_rows_f32(w,0,2,got.data(),&why),RAD_OK);
+        for (int i=0;i<512;++i) CHECK_EQ(got[i],f.values[i]);
+        REQUIRE_EQ(ckpt_rows_f32(w,1,1,got.data(),&why),RAD_OK);
+        for (int i=0;i<256;++i) CHECK_EQ(got[i],f.values[256+i]);
+    }
+}
+
+TEST(a_gguf_target_merges_a_safetensors_draft_without_losing_target_metadata) {
+    const std::string dir = write_checkpoint({ bf16("fc.weight", {2,2}, 5.0f) }, kConfig);
+    const std::string path=dir+"/target.gguf";
+    write_gguf(path, llama_kvs(0), {});
+    Checkpoint ck;
+    REQUIRE_EQ(ck.open(path), RAD_OK);
+    REQUIRE_EQ(ck.add_draft(dir, "draft."), RAD_OK);
+    REQUIRE(ck.find("draft.fc.weight") != nullptr);
+    CHECK_EQ(rad_load_f32(ck.find("draft.fc.weight")->data, RAD_BF16, 0), 5.0f);
+    CHECK_EQ(ck.meta().m.n_embd, int64_t(64));
+    CHECK_EQ(ck.meta().m.n_layers, int64_t(3));
+    CHECK_EQ(std::string(ck.meta().get("draft.hidden_size")), std::string("256"));
+    CHECK(ck.is_gguf());
+}
+
 TEST(a_drafter_merges_under_its_prefix_without_resizing_the_trunk) {
     const std::string dir = write_checkpoint({ bf16("embed.weight", { 4, 4 }, 1.0f) }, kConfig);
     const std::string draft = dir + "_draft";
