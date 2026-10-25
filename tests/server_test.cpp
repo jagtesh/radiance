@@ -3037,6 +3037,26 @@ TEST(props_answers_what_a_llama_server_client_reads) {
     CHECK(has(p.value("build_info", std::string()), "radiance"));
 }
 
+TEST(props_parallel_tools_follow_concurrency_and_template_support) {
+    struct Chat : FakeChatTemplate {
+        bool parallel = true;
+        std::string caps() const override {
+            return parallel ? R"({"supports_parallel_tool_calls":true})"
+                            : R"({"supports_parallel_tool_calls":false})";
+        }
+    };
+    for (int sequences : {1,2,4}) for (bool supported : {false,true}) {
+        FakeScheduler sched; FakeTokenizer tok; Chat chat; chat.parallel=supported;
+        Deps d; d.sched=&sched; d.tok=&tok; d.chat=&chat;
+        ServerOptions options; options.model_id="test-model"; options.max_seqs=sequences;
+        Server server(d,options);
+        auto result=json::parse(server.router().call("GET","/props").body);
+        CHECK_EQ(result["chat_template_caps"]["supports_parallel_tool_calls"].get<bool>(),
+                 supported && sequences>1);
+        sched.join_all();
+    }
+}
+
 TEST(props_reports_the_context_one_request_may_use) {
     /* The fixture with a known length, built here rather than widening the shared Fixture. */
     FakeScheduler sched;

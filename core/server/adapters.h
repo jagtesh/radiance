@@ -567,18 +567,19 @@ public:
     }
 
     bool ready() const { return t_.ready() && fmt_ != nullptr; }
-    bool supports_tools() const override { return t_.caps().tools; }
-    bool supports_reasoning() const override { return t_.caps().preserve_reasoning; }
+    bool supports_tools() const override { return t_.caps().tools && tool_refusal_.empty() &&
+        fmt_ && fmt_->format().has_tools(); }
+    bool supports_reasoning() const override { return fmt_ && fmt_->format().has_reasoning(); }
     std::string tool_refusal() const override { return tool_refusal_; }
     std::string source() const override { return t_.source(); }
     /* Under llama-server's names (its chat_template_caps), from the same probe. */
     std::string caps() const override {
         const ChatCaps& c = t_.caps();
         json o;
-        o["supports_tools"]               = c.tools;
-        o["supports_tool_calls"]          = c.tool_calls;
+        o["supports_tools"]               = supports_tools();
+        o["supports_tool_calls"]          = c.tool_calls && supports_tools();
         o["supports_system_role"]         = c.system_role;
-        o["supports_parallel_tool_calls"] = c.parallel_tool_calls;
+        o["supports_parallel_tool_calls"] = c.parallel_tool_calls && supports_tools();
         o["supports_preserve_reasoning"]  = c.preserve_reasoning;
         o["supports_string_content"]      = c.string_content;
         o["supports_typed_content"]       = c.typed_content;
@@ -626,6 +627,10 @@ public:
         out->additional_stops  = std::move(p.additional_stops);
         out->generation_prompt = p.generation_prompt;
         out->preserved_tokens  = declared_ ? chat_format_markers(f) : p.preserved_tokens;
+        if (f.atem_envelope)
+            for (const auto& marker : chat_format_markers(f))
+                if (std::find(out->preserved_tokens.begin(), out->preserved_tokens.end(), marker) == out->preserved_tokens.end())
+                    out->preserved_tokens.push_back(marker);
         out->grammar_triggers.clear();
 
         if (calls || doc) {

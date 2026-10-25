@@ -28,7 +28,8 @@ load/unload operations; use the app or `/running` for the live state.
 
 The planned replacement for the Qwen alternative is now a native Muse Glimmer
 archive built from Unsloth GGUF inputs. This is **not deployed**: Glimmer needs a
-Radiance architecture/import port and draft/vision validation first. See the
+full-model validation first. The text/DFlash2 port and component tests are now
+implemented; vision integration remains pending. See the
 [Glimmer implementation and validation plan](GLIMMER-RADIANCE.md) and its pinned
 input manifest. The live catalog is unchanged by this preparation.
 

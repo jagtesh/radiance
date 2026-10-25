@@ -82,6 +82,7 @@ enum class ChatArgs : uint32_t {
 };
 
 struct ChatFormat {
+    bool atem_envelope = false;       /* core-only: recipient headers around ATEM messages */
     std::string name;                 /* for logs: "plugin:<arch>" or "template" */
 
     /* ------------------------------------------------------------------ reasoning

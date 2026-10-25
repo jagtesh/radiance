@@ -52,7 +52,7 @@ def main():
                    '--home', str(build / 'radiance_home'),
                    '--draft-model', str((directory / draft['destination']).parent),
                    '--recipe', str(root / conv['recipe']),
-                   '--max-tok', str(conv['max_tok']),
+                   '--max-tok', str(conv['max_tok']), '--max-seqs', str(conv['max_seqs']),
                    '--kv-cache-dtype', conv['kv_cache_dtype'], '-o', str(root / conv['output'])]
         for key, value in conv['metadata'].items():
             command += ['--set', f'{key}={value}']
