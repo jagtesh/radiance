@@ -19,6 +19,8 @@ set_property(CACHE RAD_WITH_HIP PROPERTY STRINGS ON OFF AUTO)
 set(RAD_WITH_FFMPEG "AUTO" CACHE STRING
     "ON | OFF | AUTO -- decode image, video and audio parts with libavformat/libavcodec/libswscale/libswresample")
 set_property(CACHE RAD_WITH_FFMPEG PROPERTY STRINGS ON OFF AUTO)
+option(RAD_BUILD_LOCAL_EXPERIMENTS "Build local historical native research fixtures" OFF)
+option(RAD_ENABLE_NATIVE_TRACE "Compile bounded native AQL completion tracing (excluded from Release)" OFF)
 option(RAD_BUILD_TESTS "Build the test suite"                            ON)
 option(RAD_ENABLE_KV_ROLLBACK_TEST_HOOK "Compile the test-only device KV rollback observer" OFF)
 option(RAD_ASAN        "Build host code with AddressSanitizer and UBSan"  OFF)

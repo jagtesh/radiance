@@ -103,3 +103,19 @@ if(RAD_BUILD_TESTS)
   set_target_properties(rad-chatparse PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
                                                  ENABLE_EXPORTS ON)
 endif()
+
+if(RAD_BUILD_LOCAL_EXPERIMENTS)
+# Opt-in experiment executable: native AQL sampler tape, not installed.
+# Uses the same core and launch interception as serving, without tool fixtures.
+add_executable(rad-native-sampler ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_sampler.cpp)
+target_link_libraries(rad-native-sampler PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
+set_target_properties(rad-native-sampler PROPERTIES
+  ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+
+# Default-off server prototype's native real-weight component fixture, not installed.
+add_executable(rad-native-mxfp4 ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_mxfp4.cpp)
+target_include_directories(rad-native-mxfp4 PRIVATE ${CMAKE_SOURCE_DIR}/libr4d)
+target_link_libraries(rad-native-mxfp4 PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
+set_target_properties(rad-native-mxfp4 PROPERTIES
+  ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+endif()
