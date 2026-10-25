@@ -55,7 +55,8 @@ not this host's configuration.
 ## Validation boundaries
 
 GPU kernel compilation and host emulation are distinct from live GPU inference.
-The new alternative model is not downloaded yet because storage is insufficient.
+The new alternative model is not downloaded yet. After the disk expansion,
+35.6 GiB is free, enough for its 19.64 GiB container with about 15.9 GiB remaining.
 Do not claim its serving capacity, speed, image coexistence or full-window prefill
 from build results. A model load/restart discards the old process's KV cache.
 
@@ -73,5 +74,5 @@ derived from `test_cpu_budget_scale` in the build JSON. On this host, the GGML
 quantizer passes all 396 checks but spends about 34 CPU-seconds against an upstream
 25-second default. The initial parallel run also tripped grammar/scanner timing
 checks; those passed serially. No numerical assertion, tolerance, or test selection
-was weakened. The optional `ops_doc` test skips when its documentation checker is
-unavailable; the skip must remain visible in validation counts.
+was weakened. The `ops_doc` schema/documentation test can skip when a required plugin cannot
+be inspected; any skip remains visible in validation counts.

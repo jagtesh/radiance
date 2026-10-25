@@ -356,6 +356,7 @@ ctest --test-dir build -L oot              # rebuilds every bundled plugin out o
 | [`docs/PYTORCH-WORKFLOWS.md`](docs/PYTORCH-WORKFLOWS.md) | Python model/workflow boundaries, catalog and validation |
 | [`docs/MCP-ADAPTER.md`](docs/MCP-ADAPTER.md) | MCP compatibility on the original ports and credentials, tool/API boundaries, uploads and durable retry behavior |
 | [`docs/ROUTING-AND-CONFIG.md`](docs/ROUTING-AND-CONFIG.md) | current llama-swap/Radiance/Python architecture, coexistence, remote encoders, service ownership, and KV cache configuration |
+| [`docs/RADIANCE-ENGINE-UPDATE.md`](docs/RADIANCE-ENGINE-UPDATE.md) | pinned Radiance 1.12 + M2XFP4 build, preserved optimization branch, validation and rollback |
 | [`docs/TOOLS.md`](docs/TOOLS.md) | every flag of every tool, and the recipe syntax |
 | [`docs/DOCKER.md`](docs/DOCKER.md) | the image and the compose files |
 | [`docs/PREPARING_YOUR_RIG.md`](docs/PREPARING_YOUR_RIG.md) | a two-R9700 machine from firmware setup to a serving model |
