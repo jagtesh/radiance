@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Exercise an isolated Glimmer server from config; never alter llama-swap.
 
-Run only after the GPU has been made available. The configured disabled profile
-is read as a launch specification; this does not enable it in the catalog.
+Run only after the GPU has been made available. The configured profile
+is read as a launch specification; this does not change its catalog state.
 Evidence and complete server logs remain under the configured output directory.
 """
 import argparse

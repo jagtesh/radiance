@@ -1,0 +1,17 @@
+{
+  "path": "models/glimmer/glimmer-q5-m2xfp4-df2.rad",
+  "bytes": 21449110840,
+  "sha256": "56d6868ff615f2481bebbf8960e2a50f1f04a0e0b2dd0b81be3a76ee0b2d508f",
+  "weights": 756,
+  "planes": 1548,
+  "conversion_seconds": 4913,
+  "tokenizer_refresh_reused_weights": 756,
+  "tokenizer_refresh_added_weights": 0,
+  "engine_revision": "0e8ac021fc7439912cdf09d0a45b07c1b5200a1b",
+  "source_tree": "1c2a8c68f2c7fccacfb895c3b171e2b009bdf067",
+  "recipe": "data/recipes/glimmer-q5-m2xfp4-df2.recipe",
+  "inputs_manifest": "deploy/radiance-update/glimmer/inputs.json",
+  "context_length": 131072,
+  "vision_enabled": false,
+  "validation_receipt": "docs/glimmer-validation.json"
+}

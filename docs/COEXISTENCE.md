@@ -6,7 +6,7 @@ but its GPU coexistence is not yet validated. See [the engine update](RADIANCE-E
 
 ## Active policy
 
-llama-swap's matrix router now allows Radiance plus one light image
+llama-swap's matrix router allows Swift Radiance plus one light image
 backend, or multiple light image backends without Radiance. Heavy image/video
 workflows remain exclusive. Each inference service retains its own queue; no new gateway
 or shared scheduler is introduced. Manual model load/unload remains available in
@@ -49,7 +49,7 @@ The source of truth is `routing.router.settings.matrix` in
 | --- | --- |
 | LLM plus image | Radiance + one of `qwen-image`, `qwen-edit`, `kreation`, `moss`, `z-image` |
 | Images without LLM | Any subset of `kreation`, `moss`, `z-image`, plus either `qwen-image` or `qwen-edit` |
-| Qwen 3.8 alternative | `radiance-qwen3.8` alone; neither Swift nor image backends coexist with it |
+| Glimmer alternative | `radiance-glimmer` alone; neither Swift nor image backends coexist with it |
 | Other workflows | One backend alone; all other backends are evicted |
 
 Only requested models start. Radiance has eviction cost 100, so requesting a
