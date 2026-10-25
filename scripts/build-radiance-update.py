@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -40,7 +41,11 @@ def main():
         return
     run('cmake', '-S', str(source), '-B', str(build), '-G', 'Ninja', *cfg['cmake_args'])
     run('cmake', '--build', str(build), '-j' + str(cfg['jobs']))
-    run('ctest', '--test-dir', str(build), '-L', '^fast$', '-j4', '--output-on-failure', '--no-tests=error')
+    test_env = os.environ.copy()
+    test_env['RAD_TEST_CPU_BUDGET_SCALE'] = str(cfg.get('test_cpu_budget_scale', 1))
+    subprocess.run(['ctest', '--test-dir', str(build), '-L', '^fast$',
+                    '-j' + str(cfg.get('test_jobs', 1)), '--output-on-failure',
+                    '--no-tests=error'], cwd=ROOT, env=test_env, check=True)
     print('New engine built and host-tested. Running services and existing engine bundle untouched.')
 
 

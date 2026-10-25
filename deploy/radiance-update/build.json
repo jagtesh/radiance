@@ -23,5 +23,7 @@
     "-DRAD_HIP_RUNTIME=/opt/rocm/core-10.0/lib/libamdhip64.so",
     "-DRAD_HSA_RUNTIME=/opt/rocm/core-10.0/lib/libhsa-runtime64.so",
     "-DRAD_WITH_FFMPEG=ON"
-  ]
+  ],
+  "test_jobs": 1,
+  "test_cpu_budget_scale": 2
 }
