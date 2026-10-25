@@ -180,13 +180,30 @@ or restart was performed for this logging change.
 
 ## Setup and verification
 
+Router builds now follow upstream `main`, resolved in `build.json`, with the
+reviewed `radiance-discovery.patch`. The adapter reads loaded model facts from
+Radiance's API and retains them in the configured SQLite discovery store. LLM
+capabilities are no longer duplicated in YAML. See the
+[metadata ownership contract](../../docs/ROUTING-AND-CONFIG.md#radiance-metadata-ownership-and-discovery)
+for modalities, input/output budgets, cache lifetime and the current activation
+status. Upstream `main` alone does not supply this Radiance adapter.
+
 ```sh
 python3 scripts/setup-llama-swap.py
+# Resolve latest upstream main, build/test and install on disk without restarting:
+python3 scripts/build-llama-swap.py --refresh --install
 # Optional camera dependencies, isolated from installed ROCm/PyTorch:
 python3 scripts/setup-pytorch.py --camera
 build/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
 build/llama-swap/venv/bin/python -m unittest discover -s tests/inference -v
 ```
+
+`setup-llama-swap.py --refresh` also resolves the upstream branch. Without
+`--refresh`, builds reproduce the last resolved source and reviewed patch.
+`upstream.json` is the previous v266 release receipt for rollback. Installation
+uses atomic replacement, leaving any running router's executable inode and
+backend processes intact. New code requires a planned router start; it is not
+applied by replacing the file or sending SIGHUP.
 
 These setup/validation commands never start or restart inference services. The
 base ROCm environment and inference libraries at `/code/ComfyUI` must already

@@ -1,7 +1,7 @@
 # Inference routing and configuration
 
-Current operating guide for `/opt/radiance` on LinuxMacan, checked **2026-10-24
-(America/Toronto)** against repository configuration and the running services.
+Current operating guide for `/opt/radiance` on LinuxMacan, checked **2026-10-25
+(UTC)** against repository configuration and the running services.
 llama-swap is the public entry point and inference lifecycle owner. The earlier
 Lucebox/shared-ComfyUI deployment is retained in
 [the legacy reference](ROUTING-AND-CONFIG-LEGACY.md), not used by this stack.
@@ -10,7 +10,7 @@ Lucebox/shared-ComfyUI deployment is retained in
 
 | Item | Current state |
 | --- | --- |
-| Public router | llama-swap v266, pinned commit `c099777`, port 8000 |
+| Public router | Running v266 (`c099777`), port 8000; upstream `main` + Radiance discovery staged for next start |
 | Browser app | `http://192.168.2.191:8000/ui/` |
 | OpenAI API base | `http://192.168.2.191:8000/v1` (loopback equivalent locally) |
 | Catalog | 20 live canonical IDs: two Radiance LLMs and 18 Python media workflows |
@@ -22,8 +22,9 @@ Lucebox/shared-ComfyUI deployment is retained in
 | Monitoring | Built-in Performance tab, JSON `/api/performance`, Prometheus `/metrics`; 5-second polling |
 | Legacy stack | Standalone ComfyUI/Radiance/Lucebox units disabled; legacy MCP/media containers stopped with restart policy `no` |
 
-After the authorized catalog reload on 2026-10-25, llama-swap was healthy
-and no backend was resident. Models load on demand. Model residency changes with requests and manual
+After the authorized catalog reload on 2026-10-25, llama-swap was healthy.
+Models load on demand. Swift was resident during the later metadata audit.
+Model residency changes with requests and manual
 load/unload operations; use the app or `/running` for the live state.
 
 Muse Glimmer has replaced the deleted Qwen alternative. `radiance-glimmer`
@@ -212,9 +213,8 @@ under every host-memory failure.
 ## Radiance context, memory and KV cache
 
 The earlier 1.3 resident process was retired by the authorized 2026-10-25 catalog
-reload; its KV cache is gone. No backend was resident at verification.
-The reviewed 1.12 + M2XFP4/local engine is selected for the next ordinary
-load, with its executable and plugins in `build/radiance-1.12-m2xfp`. The original
+reload; its KV cache is gone. Swift's resident process now reports 1.12.0,
+with its executable and plugins in `build/radiance-1.12-m2xfp`. The original
 `build/bin` / `build/radiance_home` bundle remains the rollback. No router reload
 or backend restart is part of staging the update. See the
 [engine runbook](RADIANCE-ENGINE-UPDATE.md) and
@@ -249,6 +249,74 @@ also needs its recurrent checkpoint; persistent restoration and cache-preserving
 redeploy remain unvalidated. See [the serving guide](GUIDE.md#48-host-tier-for-finished-conversations).
 
 ## API and monitoring
+
+### Radiance metadata ownership and discovery
+
+**Radiance is the source of truth for its loaded deployment.** The two LLM
+entries in `deploy/llama-swap/config.yaml` have no duplicated `capabilities`
+block. Context, encoders and generation settings remain in their JSON launch
+profiles; the running engine reports the resulting capabilities through HTTP.
+
+| Information | Authoritative Radiance API field |
+| --- | --- |
+| Loaded context | `/server_info`: `server.max_model_len` |
+| Image/video/audio input, text/media output, tools, reasoning, grammar, logprobs | `/server_info`: `capabilities` |
+| Inference concurrency and separate output cap | `/server_info`: `server.max_num_seqs`, `server.max_tokens_cap` |
+| Parallel tool support | `/props`: `chat_template_caps.supports_parallel_tool_calls`, combined with tools support and concurrency > 1 |
+
+The router's Radiance discovery adapter reads `/v1/models` to identify the
+engine, then `/server_info` and `/props` when the backend becomes ready. It
+caches the result and renders it in public `GET /v1/models`. It does not send
+inference probes, rewrite requests or change Radiance settings. The configured
+SQLite `store.path` preserves discovery while models are unloaded and across
+router starts. Before the first successful probe, an unloaded model has no
+discovered capability claims. Each ordinary backend load refreshes the facts;
+cached facts describe the last successful load, not future profile edits.
+
+The public model card carries input/output modalities, context, feature flags,
+`max_input_tokens`, `max_output_tokens`, and a `limits` object. Input/output
+maxima are upper bounds in **one shared window**: the fully rendered input
+(including history, tools and media tokens) plus generated reasoning and answer
+must fit. With context C, input can use at most C−1 tokens to leave one output
+token; output can use at most the remaining context, further bounded by the
+request budget and any separate server cap. A null `output_tokens_cap` means
+no separate cap, not unlimited context. This is deployment capacity, not a
+claim that maximum-length generation or quality has been benchmarked.
+
+The audit found Swift's backend reports image/video input and no audio input,
+but the old router advertised text-only. Glimmer's deployed native archive is
+text-only; downloaded vision weights do not enable its encoder. Swift's older
+binary also reports the template's parallel-tool flag as true at concurrency 1;
+the adapter checks actual concurrency and advertises false. Glimmer's native
+`/props` already advertises false. No new image/video inference test was run.
+
+This gap exists in both v266 and upstream `main` as checked on 2026-10-25;
+updating alone does not fix it. The compatibility patch is
+`deploy/llama-swap/radiance-discovery.patch`. `deploy/llama-swap/build.json`
+tracks upstream `main`; `python3 scripts/build-llama-swap.py --refresh --install`
+resolves the branch, verifies the reviewed patch, tests and atomically installs
+the executable with a rollback copy. It never restarts or signals services.
+The resolved SHA and archive digest record each build, rather than permanently
+holding updates at v266. The original release receipt remains `upstream.json`.
+
+**Activation is pending:** the running router still uses v266's original
+discovery behavior. The updated executable/config take effect at the next
+planned router start. SIGHUP alone cannot load new Go code and can retire
+backends, so neither reload nor restart was performed for this change.
+
+The [validation receipt](../deploy/llama-swap/metadata-validation.json) tracks
+the build, completed checks, unchanged live router and remaining activation.
+Go development and race suites passed, as did the UI build and private CPU
+tests for metadata, request forwarding, cache persistence and residency rules.
+The optional `staticcheck` executable was unavailable. No GPU inference test
+or exhaustive real-model coexistence test was run for this change.
+
+The patch is prepared for upstream review, but no issue or PR was submitted.
+Upstream's [contribution rules](https://github.com/mostlygeek/llama-swap/blob/f803258d1c538d3374827d436f2ca90ddcd85d9e/CONTRIBUTING.md)
+require humans to open and write issues/PRs, and a PR must reference an existing
+issue. The code patch and tests are available for that human-led submission.
+
+### Logging and request captures
 
 Router logging is configured in `deploy/llama-swap/config.yaml`: `logLevel: info`
 keeps operational diagnostics, and `captureBuffer: 0` disables request/response
