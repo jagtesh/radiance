@@ -8,8 +8,8 @@
     "f415103"
   ],
   "feature_patch": "deploy/radiance-update/glimmer/engine.patch",
-  "feature_patch_sha256": "605311edb4ad1fd1af8449a1e4d86529e37d1d34a73ee103e062e9f0fe7cdeff",
-  "source_tree": "b73a7bae16ce5c55fa7e3f84cc67b35174adb209",
+  "feature_patch_sha256": "20ea8b05d100643cf7a75f3f388500a2aa73f2de3393fcb87ee377ef8f07358a",
+  "source_tree": "b3c756e6ef82407588427cb853259f57aae6cee1",
   "source_dir": "build/glimmer-source",
   "build_dir": "build/glimmer-pinned",
   "jobs": 8,
@@ -28,7 +28,7 @@
   ],
   "test_jobs": 1,
   "test_cpu_budget_scale": 2,
-  "integrated_engine_revision": "fb518fd387e76e800933640b5f22575ffe15160d",
+  "integrated_engine_revision": "94341fa5047c65d3a2dd75ae25fb21a3d9fe4cbe",
   "test_library_dirs": [
     "/opt/rocm/core-10.0/lib"
   ]
