@@ -1,34 +1,23 @@
 #!/usr/bin/env python3
-"""Install a checksum-pinned router and Python runtime; never start a service."""
-import hashlib
-import json
+"""Build the configured router and install Python runtime; never start a service."""
+import argparse
 from pathlib import Path
 import subprocess
-import tarfile
-import tempfile
-import urllib.request
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    lock = json.loads((ROOT / "deploy/llama-swap/upstream.json").read_text())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--refresh', action='store_true', help='update to the latest configured upstream branch')
+    args = parser.parse_args()
     runtime = ROOT / "build/llama-swap"
     runtime.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as temporary:
-        archive = Path(temporary) / lock["asset"]
-        with urllib.request.urlopen(lock["url"], timeout=120) as response:
-            archive.write_bytes(response.read())
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != lock["sha256"]:
-            raise ValueError("upstream archive checksum mismatch")
-        with tarfile.open(archive) as bundle:
-            member = next(m for m in bundle.getmembers() if Path(m.name).name == "llama-swap")
-            if not member.isfile():
-                raise ValueError("release executable is not a regular file")
-            target = runtime / "llama-swap.next"
-            target.write_bytes(bundle.extractfile(member).read())
-            target.chmod(0o755)
-            target.replace(runtime / "llama-swap")
+    build = [sys.executable, str(ROOT / 'scripts/build-llama-swap.py'), '--install']
+    if args.refresh:
+        build.append('--refresh')
+    subprocess.run(build, check=True)
     subprocess.run(["uv", "venv", "--allow-existing", str(runtime / "venv")], check=True)
     subprocess.run(["uv", "pip", "install", "--python", str(runtime / "venv/bin/python"),
                     "-r", str(ROOT / "inference_service/requirements.lock")], check=True)

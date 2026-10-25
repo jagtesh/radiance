@@ -1,0 +1,524 @@
+--- a/internal/config/model_config.go
++++ b/internal/config/model_config.go
+@@ -37,15 +37,38 @@
+ 	"decisions": {},
+ }
+ 
++// ModelRuntime contains deployment facts discovered from an inference server.
++// It is cached with capabilities, but is not a second YAML configuration surface.
++type ModelRuntime struct {
++	Reasoning         *bool        `json:"reasoning,omitempty"`
++	Grammar           *bool        `json:"grammar,omitempty"`
++	ParallelToolCalls *bool        `json:"parallel_tool_calls,omitempty"`
++	Logprobs          *bool        `json:"logprobs,omitempty"`
++	ReasoningEfforts  []string     `json:"reasoning_efforts,omitempty"`
++	Limits            *ModelLimits `json:"limits,omitempty"`
++}
++
++// ModelLimits describes generation bounds, not independent input/output quotas.
++// Both maxima are upper bounds; the prompt and output share Context tokens.
++type ModelLimits struct {
++	Context       int  `json:"context_tokens"`
++	MaxInput      int  `json:"max_input_tokens"`
++	MaxOutput     int  `json:"max_output_tokens"`
++	OutputCap     *int `json:"output_tokens_cap"`
++	SharedContext bool `json:"input_output_share_context"`
++	Concurrency   int  `json:"max_concurrent_requests"`
++}
++
+ // ModelCapConfig defines what modalities and features a model supports.
+ // Used in /v1/models to inform clients. An empty block (all zero values) is
+ // treated as not configured.
+ type ModelCapConfig struct {
+-	In       []string `yaml:"in" json:"in,omitempty"`
+-	Out      []string `yaml:"out" json:"out,omitempty"`
+-	Tools    bool     `yaml:"tools" json:"tools,omitempty"`
+-	Reranker bool     `yaml:"reranker" json:"reranker,omitempty"`
+-	Context  int      `yaml:"context" json:"context,omitempty"`
++	Runtime  *ModelRuntime `yaml:"-" json:"runtime,omitempty"`
++	In       []string      `yaml:"in" json:"in,omitempty"`
++	Out      []string      `yaml:"out" json:"out,omitempty"`
++	Tools    bool          `yaml:"tools" json:"tools,omitempty"`
++	Reranker bool          `yaml:"reranker" json:"reranker,omitempty"`
++	Context  int           `yaml:"context" json:"context,omitempty"`
+ 
+ 	// Voices, when set, is returned as the response to
+ 	// GET /v1/audio/voices?model={id} instead of asking the upstream. It is
+@@ -63,7 +86,7 @@
+ // DisableAuto is deliberately excluded: a block that only turns discovery off
+ // still advertises nothing, so it must render as if it were absent.
+ func (c ModelCapConfig) Empty() bool {
+-	return len(c.In) == 0 && len(c.Out) == 0 && !c.Tools && !c.Reranker && c.Context == 0
++	return len(c.In) == 0 && len(c.Out) == 0 && !c.Tools && !c.Reranker && c.Context == 0 && c.Runtime == nil
+ }
+ 
+ // Merge returns c with every field left at its zero value filled in from
+@@ -77,6 +100,9 @@
+ // DisableAuto is carried over from c unchanged; auto never sets it.
+ func (c ModelCapConfig) Merge(auto ModelCapConfig) ModelCapConfig {
+ 	merged := c
++	if merged.Runtime == nil {
++		merged.Runtime = auto.Runtime
++	}
+ 	if len(merged.In) == 0 {
+ 		merged.In = auto.In
+ 	}
+--- a/internal/capcompat/capcompat.go
++++ b/internal/capcompat/capcompat.go
+@@ -168,7 +168,7 @@
+ 
+ // defaultProbers is the registry Detect consults, in order.
+ func defaultProbers() []Prober {
+-	return []Prober{llamaServerProber{}, halogenProber{}, defaultProber{}}
++	return []Prober{radianceProber{}, llamaServerProber{}, halogenProber{}, defaultProber{}}
+ }
+ 
+ // Detect identifies the upstream behind c and returns what it reports about
+--- /dev/null
++++ b/internal/capcompat/radiance.go
+@@ -0,0 +1,96 @@
++package capcompat
++
++import (
++	"context"
++	"fmt"
++	"github.com/mostlygeek/llama-swap/internal/config"
++	"strings"
++)
++
++// radianceProber reads runtime facts, not the capabilities of an unloaded HF
++// checkpoint. No inference request is sent and no request body is rewritten.
++type radianceProber struct{}
++
++func (radianceProber) Name() string { return "radiance" }
++func (radianceProber) Matches(models ModelsResponse) bool {
++	return strings.EqualFold(models.OwnedBy(), "radiance")
++}
++func (radianceProber) Probe(ctx context.Context, c *Client, models ModelsResponse, modelName string) (config.ModelCapConfig, error) {
++	var info struct {
++		Server struct {
++			Context     int  `json:"max_model_len"`
++			Concurrency int  `json:"max_num_seqs"`
++			OutputCap   *int `json:"max_tokens_cap"`
++		} `json:"server"`
++		Capabilities struct {
++			Chat             bool     `json:"chat"`
++			Tools            bool     `json:"tools"`
++			Reasoning        *bool    `json:"reasoning"`
++			Grammar          *bool    `json:"grammar"`
++			Logprobs         *bool    `json:"logprobs"`
++			Image            bool     `json:"image"`
++			Video            bool     `json:"video"`
++			Audio            bool     `json:"audio"`
++			ImageGeneration  bool     `json:"image_generation"`
++			AudioGeneration  bool     `json:"audio_generation"`
++			VideoGeneration  bool     `json:"video_generation"`
++			ReasoningEfforts []string `json:"reasoning_efforts"`
++		} `json:"capabilities"`
++	}
++	if err := c.GetJSON(ctx, "/server_info", &info); err != nil {
++		return config.ModelCapConfig{}, err
++	}
++	caps := info.Capabilities
++	out := config.ModelCapConfig{Context: info.Server.Context, Tools: caps.Tools}
++	out.In = []string{"text"}
++	out.Out = []string{}
++	if caps.Chat {
++		out.Out = append(out.Out, "text")
++	}
++	if caps.Image {
++		out.In = append(out.In, "image")
++	}
++	if caps.Audio {
++		out.In = append(out.In, "audio")
++	}
++	if caps.Video {
++		out.In = append(out.In, "video")
++	}
++	if caps.ImageGeneration {
++		out.Out = append(out.Out, "image")
++	}
++	if caps.AudioGeneration {
++		out.Out = append(out.Out, "audio")
++	}
++	if caps.VideoGeneration {
++		out.Out = append(out.Out, "video")
++	}
++	if len(out.Out) == 0 {
++		return config.ModelCapConfig{}, fmt.Errorf("radiance: no supported generation modality reported")
++	}
++	runtime := &config.ModelRuntime{Reasoning: caps.Reasoning, Grammar: caps.Grammar, Logprobs: caps.Logprobs, ReasoningEfforts: caps.ReasoningEfforts}
++	// The template flag alone is insufficient: older Radiance builds report it
++	// unchanged even when only one sequence can run. Apply deployment concurrency.
++	if caps.Chat {
++		var props propsResponse
++		if err := c.GetJSON(ctx, "/props", &props); err != nil {
++			return config.ModelCapConfig{}, err
++		}
++		parallel := caps.Tools && info.Server.Concurrency > 1 && props.ChatTemplateCaps["supports_parallel_tool_calls"]
++		runtime.ParallelToolCalls = &parallel
++		if info.Server.Context > 1 {
++			maximum := info.Server.Context - 1 // at least one input and one output token
++			cap := info.Server.OutputCap
++			if cap != nil && *cap <= 0 {
++				cap = nil
++			}
++			output := maximum
++			if cap != nil && *cap < output {
++				output = *cap
++			}
++			runtime.Limits = &config.ModelLimits{Context: info.Server.Context, MaxInput: maximum, MaxOutput: output, OutputCap: cap, SharedContext: true, Concurrency: info.Server.Concurrency}
++		}
++	}
++	out.Runtime = runtime
++	return out, nil
++}
+--- /dev/null
++++ b/internal/capcompat/radiance_test.go
+@@ -0,0 +1,107 @@
++package capcompat
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"github.com/mostlygeek/llama-swap/internal/config"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++	"testing"
++)
++
++func TestRadiance_RuntimeDiscovery(t *testing.T) {
++	for _, tc := range []struct {
++		name        string
++		vision      bool
++		concurrency int
++		outputCap   any
++		context     int
++		maxOutput   int
++	}{
++		{"swift", true, 1, nil, 262144, 262143},
++		{"glimmer", false, 1, nil, 131072, 131071},
++		{"concurrent", true, 2, 4096, 262144, 4096},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			server := map[string]any{"max_model_len": tc.context, "max_num_seqs": tc.concurrency, "max_tokens_cap": tc.outputCap}
++			caps := map[string]any{"chat": true, "tools": true, "reasoning": true, "grammar": true, "logprobs": true, "image": tc.vision, "video": tc.vision, "audio": false, "reasoning_efforts": []string{"none", "low", "high"}}
++			info, err := json.Marshal(map[string]any{"server": server, "capabilities": caps})
++			require.NoError(t, err)
++			u := newUpstream(t, map[string][]byte{
++				"/v1/models":   []byte(fmt.Sprintf(`{"data":[{"id":%q,"owned_by":"radiance","max_model_len":999999}]}`, tc.name)),
++				"/server_info": info,
++				"/props":       []byte(`{"chat_template_caps":{"supports_parallel_tool_calls":true}}`),
++			})
++			got, err := Detect(context.Background(), u.client(t), tc.name)
++			require.NoError(t, err)
++			assert.Equal(t, "radiance", got.Upstream)
++			assert.Equal(t, tc.context, got.Capabilities.Context, "allocated server context wins over model listing")
++			assert.Equal(t, tc.vision, containsModality(got.Capabilities.In, "image"))
++			assert.Equal(t, tc.vision, containsModality(got.Capabilities.In, "video"))
++			assert.Equal(t, []string{"text"}, got.Capabilities.Out)
++			require.NotNil(t, got.Capabilities.Runtime)
++			runtime := got.Capabilities.Runtime
++			assert.Equal(t, tc.concurrency > 1, *runtime.ParallelToolCalls)
++			assert.Equal(t, tc.context-1, runtime.Limits.MaxInput)
++			assert.Equal(t, tc.maxOutput, runtime.Limits.MaxOutput)
++			assert.True(t, runtime.Limits.SharedContext)
++			if tc.outputCap == nil {
++				assert.Nil(t, runtime.Limits.OutputCap)
++			}
++			// These facts survive the same JSON cache round trip used by Service.
++			blob, err := json.Marshal(got)
++			require.NoError(t, err)
++			var cached Info
++			require.NoError(t, json.Unmarshal(blob, &cached))
++			merged := config.ModelCapConfig{}.Merge(cached.Capabilities)
++			assert.Equal(t, got.Capabilities, merged)
++			assert.Equal(t, 1, u.hits["/server_info"])
++		})
++	}
++}
++func containsModality(modalities []string, modality string) bool {
++	for _, m := range modalities {
++		if m == modality {
++			return true
++		}
++	}
++	return false
++}
++
++func TestRadiance_FailedProbeDoesNotInventCapabilities(t *testing.T) {
++	u := newUpstream(t, map[string][]byte{"/v1/models": []byte(`{"data":[{"id":"m","owned_by":"radiance","max_model_len":262144}]}`)})
++	_, err := Detect(context.Background(), u.client(t), "m")
++	require.Error(t, err)
++}
++
++func TestRadiance_ParallelToolsRequireTemplateAndToolSupport(t *testing.T) {
++	for _, tools := range []bool{false, true} {
++		for _, template := range []bool{false, true} {
++			u := newUpstream(t, map[string][]byte{
++				"/v1/models":   []byte(`{"data":[{"id":"m","owned_by":"radiance"}]}`),
++				"/server_info": []byte(fmt.Sprintf(`{"server":{"max_model_len":8192,"max_num_seqs":4},"capabilities":{"chat":true,"tools":%t}}`, tools)),
++				"/props":       []byte(fmt.Sprintf(`{"chat_template_caps":{"supports_parallel_tool_calls":%t}}`, template)),
++			})
++			got, err := Detect(context.Background(), u.client(t), "m")
++			require.NoError(t, err)
++			assert.Equal(t, tools && template, *got.Capabilities.Runtime.ParallelToolCalls)
++		}
++	}
++}
++
++// These fixtures are filtered metadata captured from one Radiance 1.12 Swift
++// process. No prompts, responses, host paths or device identities are retained.
++func TestRadiance_CapturedSwiftMetadata(t *testing.T) {
++	u := newUpstream(t, map[string][]byte{
++		"/v1/models":   fixture(t, "radiance", "swift_models.json"),
++		"/server_info": fixture(t, "radiance", "swift_server_info.json"),
++		"/props":       fixture(t, "radiance", "swift_props.json"),
++	})
++	info, err := Detect(context.Background(), u.client(t), "radiance-swift")
++	require.NoError(t, err)
++	assert.Equal(t, []string{"text", "image", "video"}, info.Capabilities.In)
++	assert.Equal(t, 262144, info.Capabilities.Context)
++	assert.False(t, *info.Capabilities.Runtime.ParallelToolCalls)
++	assert.Nil(t, info.Capabilities.Runtime.Limits.OutputCap)
++}
+--- a/internal/server/api.go
++++ b/internal/server/api.go
+@@ -16,19 +16,22 @@
+ 
+ // modelRecord is one entry in the OpenAI-compatible /v1/models listing.
+ type modelRecord struct {
+-	ID                  string         `json:"id"`
+-	Object              string         `json:"object"`
+-	Created             int64          `json:"created"`
+-	OwnedBy             string         `json:"owned_by"`
+-	Name                string         `json:"name,omitempty"`
+-	Description         string         `json:"description,omitempty"`
+-	Architecture        map[string]any `json:"architecture,omitempty"`
+-	Capabilities        map[string]any `json:"capabilities,omitempty"`
+-	SupportedParameters []string       `json:"supported_parameters,omitempty"`
+-	ContextLength       int            `json:"context_length,omitempty"`
+-	ContextWindow       int            `json:"context_window,omitempty"`
+-	Meta                map[string]any `json:"meta,omitempty"`
+-	Status              map[string]any `json:"status"`
++	ID                  string              `json:"id"`
++	Object              string              `json:"object"`
++	Created             int64               `json:"created"`
++	OwnedBy             string              `json:"owned_by"`
++	Name                string              `json:"name,omitempty"`
++	Description         string              `json:"description,omitempty"`
++	Architecture        map[string]any      `json:"architecture,omitempty"`
++	Capabilities        map[string]any      `json:"capabilities,omitempty"`
++	SupportedParameters []string            `json:"supported_parameters,omitempty"`
++	ContextLength       int                 `json:"context_length,omitempty"`
++	ContextWindow       int                 `json:"context_window,omitempty"`
++	Limits              *config.ModelLimits `json:"limits,omitempty"`
++	MaxInputTokens      int                 `json:"max_input_tokens,omitempty"`
++	MaxOutputTokens     int                 `json:"max_output_tokens,omitempty"`
++	Meta                map[string]any      `json:"meta,omitempty"`
++	Status              map[string]any      `json:"status"`
+ }
+ 
+ // cappedMetadataKeys are top-level /v1/models fields produced by the
+@@ -40,6 +43,9 @@
+ 	"supported_parameters": {},
+ 	"context_length":       {},
+ 	"context_window":       {},
++	"limits":               {},
++	"max_input_tokens":     {},
++	"max_output_tokens":    {},
+ }
+ 
+ // renderCapabilities converts a model's capabilities config into additional
+@@ -165,6 +171,42 @@
+ 			Status:      map[string]any{"value": status},
+ 		}
+ 		rec.Architecture, rec.Capabilities, rec.SupportedParameters, rec.ContextLength = renderCapabilities(caps)
++		if runtime := caps.Runtime; runtime != nil {
++			rec.Limits = runtime.Limits
++			if rec.Limits != nil {
++				rec.MaxInputTokens = rec.Limits.MaxInput
++				rec.MaxOutputTokens = rec.Limits.MaxOutput
++			}
++			if rec.Capabilities == nil {
++				rec.Capabilities = make(map[string]any)
++			}
++			for name, value := range map[string]*bool{
++				"reasoning": runtime.Reasoning, "structured_output": runtime.Grammar,
++				"parallel_tool_calls": runtime.ParallelToolCalls, "logprobs": runtime.Logprobs,
++			} {
++				if value != nil {
++					rec.Capabilities[name] = *value
++				}
++			}
++			if len(runtime.ReasoningEfforts) > 0 {
++				rec.Capabilities["reasoning_efforts"] = runtime.ReasoningEfforts
++			}
++			rec.Capabilities["vision"] = contains(caps.In, "image")
++			rec.Capabilities["video_input"] = contains(caps.In, "video")
++			rec.Capabilities["audio_input"] = contains(caps.In, "audio")
++			if runtime.Reasoning != nil && *runtime.Reasoning {
++				rec.SupportedParameters = append(rec.SupportedParameters, "reasoning_effort")
++			}
++			if runtime.Grammar != nil && *runtime.Grammar {
++				rec.SupportedParameters = append(rec.SupportedParameters, "response_format")
++			}
++			if runtime.ParallelToolCalls != nil && *runtime.ParallelToolCalls {
++				rec.SupportedParameters = append(rec.SupportedParameters, "parallel_tool_calls")
++			}
++			if runtime.Logprobs != nil && *runtime.Logprobs {
++				rec.SupportedParameters = append(rec.SupportedParameters, "logprobs")
++			}
++		}
+ 		// context_window mirrors context_length for OpenAI-compatible gateways
+ 		// (e.g. Bifrost) that read the context size from this field name.
+ 		rec.ContextWindow = rec.ContextLength
+--- /dev/null
++++ b/internal/server/radiance_test.go
+@@ -0,0 +1,33 @@
++package server
++
++import (
++	"github.com/mostlygeek/llama-swap/internal/config"
++	"github.com/stretchr/testify/assert"
++	"testing"
++)
++
++func TestAPI_RadianceRuntimeMetadataSurvivesDiscoveryCache(t *testing.T) {
++	mc := config.ModelConfig{Cmd: "radiance", Proxy: "http://localhost:9999"}
++	s := capServer(t, "m", mc)
++	yes, no := true, false
++	seedCapabilities(t, s, "m", mc, config.ModelCapConfig{
++		In: []string{"text", "image", "video"}, Out: []string{"text"}, Tools: true, Context: 8192,
++		Runtime: &config.ModelRuntime{Reasoning: &yes, Grammar: &yes, ParallelToolCalls: &no, Logprobs: &yes,
++			Limits: &config.ModelLimits{Context: 8192, MaxInput: 8191, MaxOutput: 8191, SharedContext: true, Concurrency: 1}},
++	})
++	rec := listModel(t, s)
++	assert.Equal(t, 8192, rec.ContextLength)
++	assert.Equal(t, true, rec.Capabilities["vision"])
++	assert.Equal(t, true, rec.Capabilities["video_input"])
++	assert.Equal(t, false, rec.Capabilities["audio_input"])
++	assert.Equal(t, false, rec.Capabilities["parallel_tool_calls"])
++	assert.Equal(t, true, rec.Capabilities["reasoning"])
++	assert.Contains(t, rec.SupportedParameters, "response_format")
++	assert.NotContains(t, rec.SupportedParameters, "parallel_tool_calls")
++	assert.Equal(t, 8191, rec.Limits.MaxOutput)
++	assert.Nil(t, rec.Limits.OutputCap)
++	assert.Equal(t, 8191, rec.MaxInputTokens)
++	assert.Equal(t, 8191, rec.MaxOutputTokens)
++	// Repeated listings consult the cache, never the (nonexistent) upstream.
++	assert.Equal(t, rec.Limits, listModel(t, s).Limits)
++}
+--- a/docs/kb/guides/model-runtime/capabilities-and-model-listings.md
++++ b/docs/kb/guides/model-runtime/capabilities-and-model-listings.md
+@@ -4,7 +4,7 @@
+ category: guides
+ tags: [capabilities, voices, speech, models, tools, vision, context, autodetect, llama-server, vllm, halogen, playground, decisions]
+ config_keys: [models.*.capabilities, models.*.capabilities.disableAuto, models.*.capabilities.voices, store.path]
+-updated: 2026-10-10
++updated: 2026-10-25
+ ---
+ 
+ # Model capabilities and model listings
+@@ -67,7 +67,7 @@
+ by hand on vLLM models.
+ 
+ llama-swap picks the right reader from the `owned_by` field in the server's
+-own `/v1/models`: `llamacpp`, `vllm` or `halogen`. To check what a server
++own `/v1/models`: `llamacpp`, `vllm`, `halogen` or `radiance`. To check what a server
+ will be detected as, ask it directly:
+ 
+ ```bash
+@@ -195,3 +195,31 @@
+ template can do, not what the model was trained for. A template that renders a
+ tool list is advertised as supporting tools even if the model is bad at using
+ them.
++
++## Radiance
++
++Radiance (`owned_by: radiance`) is discovered from `/server_info` and `/props`
++when a backend becomes ready. Leave `capabilities` unset to use the loaded
++server's context, input/output modalities and tools. No inference requests are
++sent or rewritten. The discovery cache retains these facts after unloading;
++before the first successful probe an unloaded model has no discovered facts.
++
++The model listing also carries reasoning, structured-output, logprobs and
++parallel-tool flags, plus `max_input_tokens`, `max_output_tokens` and `limits`.
++The input and output maxima are upper bounds in one shared context, not two
++independent quotas. Actual output is limited by the requested token budget,
++`limits.output_tokens_cap` (null means no separate server cap), and context
++remaining after the fully rendered input, including media and tool schemas.
++Reasoning tokens consume the output budget. Video input support is independent
++of video generation. Parallel tools require both template support and server
++concurrency greater than one.
++
++```yaml
++models:
++  radiance:
++    cmd: radiance --model /models/model.rad --port ${PORT}
++    checkEndpoint: /health
++```
++
++Configured capability fields still override discovery. Remove stale text-only
++modality lists or context values if they hide the loaded server's capabilities.
+--- /dev/null
++++ b/internal/capcompat/testdata/radiance/swift_server_info.json
+@@ -0,0 +1,29 @@
++{
++  "server": {
++    "max_model_len": 262144,
++    "max_num_seqs": 1,
++    "max_tokens_cap": null
++  },
++  "capabilities": {
++    "chat": true,
++    "tools": true,
++    "reasoning": true,
++    "grammar": true,
++    "embedding": false,
++    "image": true,
++    "video": true,
++    "audio": false,
++    "logprobs": true,
++    "image_generation": false,
++    "image_edit": false,
++    "audio_generation": false,
++    "video_generation": false,
++    "reasoning_efforts": [
++      "none",
++      "minimal",
++      "low",
++      "medium",
++      "xhigh"
++    ]
++  }
++}
+--- /dev/null
++++ b/internal/capcompat/testdata/radiance/swift_props.json
+@@ -0,0 +1,12 @@
++{
++  "chat_template_caps": {
++    "supports_tools": true,
++    "supports_tool_calls": true,
++    "supports_system_role": true,
++    "supports_parallel_tool_calls": true,
++    "supports_preserve_reasoning": true,
++    "supports_string_content": true,
++    "supports_typed_content": false,
++    "supports_object_arguments": true
++  }
++}
+--- /dev/null
++++ b/internal/capcompat/testdata/radiance/swift_models.json
+@@ -0,0 +1,10 @@
++{
++  "data": [
++    {
++      "id": "radiance-swift",
++      "object": "model",
++      "owned_by": "radiance",
++      "max_model_len": 262144
++    }
++  ]
++}
