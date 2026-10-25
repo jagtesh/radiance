@@ -1,6 +1,9 @@
 # Keep operational logs and activity metrics without retaining prompt/response bodies.
 logLevel: info
 captureBuffer: 0
+# Preserve API-discovered capabilities while backends are unloaded and across router starts.
+store:
+  path: /opt/radiance/build/llama-swap/state.sqlite
 performance:
   disabled: false
   every: 5s
@@ -248,13 +251,7 @@ models:
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
-    capabilities:
-      context: 131072
-      tools: true
-      in:
-      - text
-      out:
-      - text
+    # Runtime capabilities and limits come from Radiance's API.
   radiance-swift:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
       /opt/radiance/deploy/llama-swap/profiles/radiance-swift.json --port ${PORT}
@@ -264,13 +261,7 @@ models:
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
-    capabilities:
-      context: 262144
-      tools: true
-      in:
-      - text
-      out:
-      - text
+    # Runtime capabilities and limits come from Radiance's API.
   spaceship:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
       /opt/radiance/deploy/llama-swap/profiles/pytorch-spaceship.json --port ${PORT}
