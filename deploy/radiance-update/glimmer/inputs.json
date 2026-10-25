@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "archive_conversion_in_progress",
+  "status": "gpu_validation_in_progress",
   "repository": "unsloth/Muse-Glimmer-30B-GGUF",
   "revision": "faa5b025c584459c13febfa5c59883516710ae39",
   "inputs": [
@@ -112,7 +112,7 @@
   "deployment_enabled": false,
   "checks": {
     "full_download": true,
-    "archive_conversion": false,
+    "archive_conversion": true,
     "numerical_parity": false,
     "draft_acceptance": false,
     "vision_parity": false,

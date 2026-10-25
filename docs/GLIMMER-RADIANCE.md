@@ -47,6 +47,11 @@ The draft's output multiplier and softcap are applied explicitly.
    local attention with every fourth layer global, local-only rotary behavior,
    gated attention, logit scale and final softcap. Match the reference graph
    exactly before introducing performance changes.
+   The GGUF target uses consecutive-coordinate rotary pairs (`gptj` in
+   Radiance), as llama.cpp's `llama_model_rope_type` declares for Muse Glimmer.
+   Its separately imported HF draft uses NeoX split-half rotary. Applying the
+   draft convention to the target produced repetitive, invalid GPU replies;
+   the architecture regression now checks the target's convention explicitly.
 2. Checkpoint import owns GGUF metadata and tensor normalization, including
    merging a separately packaged draft and vision projector. The current
    `--draft-model` path must be verified for this GGUF; its existence alone does

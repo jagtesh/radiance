@@ -546,10 +546,10 @@ index 0000000..fc26e85
 +rad_add_plugin(muse_glimmer architectures SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/muse_glimmer.cpp)
 diff --git a/arch/muse_glimmer/muse_glimmer.cpp b/arch/muse_glimmer/muse_glimmer.cpp
 new file mode 100644
-index 0000000..ec1ed6f
+index 0000000..f8a63c4
 --- /dev/null
 +++ b/arch/muse_glimmer/muse_glimmer.cpp
-@@ -0,0 +1,428 @@
+@@ -0,0 +1,430 @@
 +/* Muse Glimmer GGUF target. GGUF has already folded the source's norm weight+1
 + * and synthesized its Q/K norm gains. Do not apply either transform twice.
 + * The explicit graph deliberately precedes any fusion/performance work.
@@ -702,8 +702,10 @@ index 0000000..ec1ed6f
 +        a.op_qnorm = norm_op(b, g, g.max_tok*g.n_head, g.head_dim, g.eps, m.q, m.q, a.qnorm);
 +        a.op_knorm = norm_op(b, g, g.max_tok*g.n_head_kv, g.head_dim, g.eps, m.k, m.k, a.knorm);
 +        if (local) {
-+            a.rq = rw(b, decl_rope(b, g, g.max_tok, g.head_dim, g.n_head, 0, g.head_dim, "neox"), {m.q}, {m.q});
-+            a.rk = rw(b, decl_rope(b, g, g.max_tok, g.head_dim, g.n_head_kv, 0, g.head_dim, "neox"), {m.k}, {m.k});
++            // GGUF Glimmer Q/K rows use llama.cpp's consecutive-pair RoPE.
++            // The separately imported HF draft retains its own NeoX convention.
++            a.rq = rw(b, decl_rope(b, g, g.max_tok, g.head_dim, g.n_head, 0, g.head_dim, "gptj"), {m.q}, {m.q});
++            a.rk = rw(b, decl_rope(b, g, g.max_tok, g.head_dim, g.n_head_kv, 0, g.head_dim, "gptj"), {m.k}, {m.k});
 +        }
 +        a.attention = rw(b, decl_attn(b, g, "attn_paged", RAD_PARAMS(
 +                    RAD_RANGE("q_len", 1, g.max_tok), RAD_INT("head_dim", g.head_dim),
@@ -15832,10 +15834,10 @@ index 0000000..a906c24
 +}
 diff --git a/tests/glimmer_arch_test.cpp b/tests/glimmer_arch_test.cpp
 new file mode 100644
-index 0000000..4cc7da9
+index 0000000..8e97a41
 --- /dev/null
 +++ b/tests/glimmer_arch_test.cpp
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,67 @@
 +#define RAD_ARCH_NO_EXPORTS 1
 +#include "arch_fakes.h"
 +#include "../arch/muse_glimmer/muse_glimmer.cpp"
@@ -15861,6 +15863,10 @@ index 0000000..4cc7da9
 +        CHECK_EQ(a.kv, (l+1)%4 ? m.sliding:m.full);
 +        CHECK_EQ(a.rq!=0, (l+1)%4!=0);
 +        CHECK_EQ(a.rk!=0, (l+1)%4!=0);
++        if(a.rq) {
++            CHECK_EQ(param(b.op_of(a.rq),"mode")->sval,std::string("gptj"));
++            CHECK_EQ(param(b.op_of(a.rk),"mode")->sval,std::string("gptj"));
++        }
 +        CHECK(a.norm_post!=0 && a.norm_fpost!=0 && a.add!=a.fadd);
 +        CHECK_EQ(b.op_of(a.norm_post)->op, std::string("rmsnorm"));
 +        CHECK_EQ(b.op_of(a.norm_fpost)->op, std::string("rmsnorm"));

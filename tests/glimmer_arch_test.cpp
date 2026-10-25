@@ -23,6 +23,10 @@ TEST(glimmer_keeps_global_attention_unrotated_and_uses_sandwich_norms) {
         CHECK_EQ(a.kv, (l+1)%4 ? m.sliding:m.full);
         CHECK_EQ(a.rq!=0, (l+1)%4!=0);
         CHECK_EQ(a.rk!=0, (l+1)%4!=0);
+        if(a.rq) {
+            CHECK_EQ(param(b.op_of(a.rq),"mode")->sval,std::string("gptj"));
+            CHECK_EQ(param(b.op_of(a.rk),"mode")->sval,std::string("gptj"));
+        }
         CHECK(a.norm_post!=0 && a.norm_fpost!=0 && a.add!=a.fadd);
         CHECK_EQ(b.op_of(a.norm_post)->op, std::string("rmsnorm"));
         CHECK_EQ(b.op_of(a.norm_fpost)->op, std::string("rmsnorm"));

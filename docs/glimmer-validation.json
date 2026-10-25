@@ -1,8 +1,8 @@
 {
-  "status": "conversion_in_progress",
-  "engine_revision": "94341fa5047c65d3a2dd75ae25fb21a3d9fe4cbe",
-  "source_tree": "b3c756e6ef82407588427cb853259f57aae6cee1",
-  "feature_patch_sha256": "20ea8b05d100643cf7a75f3f388500a2aa73f2de3393fcb87ee377ef8f07358a",
+  "status": "gpu_validation_in_progress",
+  "engine_revision": "0e8ac021fc7439912cdf09d0a45b07c1b5200a1b",
+  "source_tree": "1c2a8c68f2c7fccacfb895c3b171e2b009bdf067",
+  "feature_patch_sha256": "a323b557fa6b5afcfbcf2a3310151a2293b04ca3ddd3bfce58f7d6c0bb086542",
   "host_tests": {
     "passed": [
       "chat_test",
@@ -48,7 +48,7 @@
     "inferred_gguf_tokens": 315,
     "explicit_chain_tokens": 313,
     "explicit_chain_matches": true,
-    "archive_table_refresh_pending": true
+    "archive_table_refresh_pending": false
   },
   "full_model_gpu_inference": false,
   "draft_acceptance_measured": false,
@@ -58,6 +58,20 @@
   "router_pid": 2068841,
   "router_restarted": false,
   "backend_unload_for_test_authorized": true,
-  "backend_unloaded": false,
-  "catalog_candidate_validated": true
+  "backend_unloaded": true,
+  "catalog_candidate_validated": true,
+  "archive": {
+    "path": "models/glimmer/glimmer-q5-m2xfp4-df2.rad",
+    "bytes": 21449110840,
+    "sha256": "56d6868ff615f2481bebbf8960e2a50f1f04a0e0b2dd0b81be3a76ee0b2d508f",
+    "weights": 756,
+    "planes": 1548,
+    "conversion_seconds": 4913,
+    "tokenizer_refresh_reused_weights": 756,
+    "tokenizer_refresh_added_weights": 0
+  },
+  "diagnostics": [
+    "The initial isolated-launch flag was corrected to --num-speculative-tokens 0.",
+    "The first target-only inference exposed wrong rotary pairing in the Glimmer target; corrected to consecutive pairs as the GGUF reference requires."
+  ]
 }

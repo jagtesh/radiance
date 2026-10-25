@@ -78,7 +78,7 @@ def main():
                 raise ValueError('Unknown validation mode: ' + mode)
             command = resolve(profile['command'], port=cfg['port'])
             if mode == 'target-only':
-                command += ['--max-spec', '0']
+                command += ['--num-speculative-tokens', '0']
             env = os.environ.copy()
             env.update({key: value.format(root=str(ROOT)) for key, value in profile.get('environment', {}).items()})
             record = evidence['modes'][mode] = {'command': command, 'cases': {}}
@@ -124,11 +124,11 @@ def main():
                         record['cases'][case['id']] = {'response': result, 'seconds': time.monotonic() - started}
                         save()
                         message = result['choices'][0]['message']
-                        assert case['expected'] in (message.get('content') or ''), result
-                        assert '<|message|>' not in (message.get('content') or ''), result
+                        assert (message.get('content') or '').strip() == case['expected'], result
+                        assert result['choices'][0]['finish_reason'] != 'length', result
                         print(mode, case['id'], repr(message.get('content')), result.get('timings'), flush=True)
-                    repeated = chat({'messages': [{'role': 'user', 'content': cfg['cases'][-1]['prompt']}]})
-                    repeated = chat({'messages': [{'role': 'user', 'content': cfg['cases'][-1]['prompt']}]})
+                    repeated = chat({'messages': [{'role': 'user', 'content': prompt}]})
+                    repeated = chat({'messages': [{'role': 'user', 'content': prompt}]})
                     record['prefix_reuse'] = repeated
                     assert repeated['usage']['prompt_tokens_details']['cached_tokens'] > 0, repeated
                     tools = [{'type': 'function', 'function': {'name': 'get_weather', 'description': 'Get the weather in a city.',
