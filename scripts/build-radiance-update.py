@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Reproduce the isolated, pinned new engine. Never replace/restart live binaries."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def run(*args, cwd=ROOT, capture=False):
+    return subprocess.run(args, cwd=cwd, check=True, text=True,
+                          stdout=subprocess.PIPE if capture else None).stdout
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--config', type=Path, default=ROOT / 'deploy/radiance-update/build.json')
+    parser.add_argument('--check', action='store_true', help='validate pinned sources; do not build')
+    args = parser.parse_args()
+    cfg = json.loads(args.config.read_text())
+    patch = ROOT / cfg['feature_patch']
+    if hashlib.sha256(patch.read_bytes()).hexdigest() != cfg['feature_patch_sha256']:
+        raise ValueError('M2XFP4 patch digest mismatch')
+    source, build = ROOT / cfg['source_dir'], ROOT / cfg['build_dir']
+    if not source.exists():
+        if args.check: raise ValueError('Source worktree not prepared')
+        run('git', 'fetch', cfg['upstream_remote'], cfg['upstream_revision'])
+        run('git', 'worktree', 'add', '--detach', str(source), cfg['upstream_revision'])
+        run('git', 'apply', '--index', str(patch), cwd=source)
+        run('git', 'commit', '-m', 'Apply pinned model-required M2XFP4 support to Radiance 1.12', cwd=source)
+    if run('git', 'status', '--porcelain', cwd=source, capture=True).strip():
+        raise ValueError('Updated engine worktree has uncommitted changes')
+    if run('git', 'rev-parse', 'HEAD^{tree}', cwd=source, capture=True).strip() != cfg['source_tree']:
+        raise ValueError('Updated engine source tree differs from pinned manifest')
+    if args.check:
+        print(json.dumps({'version': cfg['version'], 'source': str(source), 'build': str(build),
+                          'source_tree': cfg['source_tree'], 'services_changed': False}, indent=2))
+        return
+    run('cmake', '-S', str(source), '-B', str(build), '-G', 'Ninja', *cfg['cmake_args'])
+    run('cmake', '--build', str(build), '-j' + str(cfg['jobs']))
+    run('ctest', '--test-dir', str(build), '-L', '^fast$', '-j4', '--output-on-failure', '--no-tests=error')
+    print('New engine built and host-tested. Running services and existing engine bundle untouched.')
+
+
+if __name__ == '__main__': main()

@@ -1,0 +1,27 @@
+{
+  "version": "1.12.0+m2xfp4",
+  "upstream_remote": "origin",
+  "upstream_revision": "248ecf5858dddb57ad23201eab3465da3c43d586",
+  "model_source_url": "https://codeberg.org/hugypufy/radiance.git",
+  "model_source_commits": [
+    "ea09085",
+    "f415103"
+  ],
+  "feature_patch": "deploy/radiance-update/m2xfp4.patch",
+  "feature_patch_sha256": "eba33c7274206aef7f9995187f8226f7a677fbf1a8cc4999cf9e2e61b23d9e9f",
+  "source_tree": "bcdee3da935e83e602d4e7345f9ce3117cf86f92",
+  "source_dir": "build/upstream-update",
+  "build_dir": "build/radiance-1.12-m2xfp",
+  "jobs": 4,
+  "cmake_args": [
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DRAD_WITH_HIP=ON",
+    "-DRAD_GPU_TARGETS=gfx1201",
+    "-DRAD_HIPCC=/opt/rocm/core-10.0/bin/hipcc",
+    "-DCMAKE_HIP_COMPILER_ROCM_ROOT=/opt/rocm/core-10.0",
+    "-DCMAKE_HIP_COMPILER=/opt/rocm/core-10.0/lib/llvm/bin/clang++",
+    "-DRAD_HIP_RUNTIME=/opt/rocm/core-10.0/lib/libamdhip64.so",
+    "-DRAD_HSA_RUNTIME=/opt/rocm/core-10.0/lib/libhsa-runtime64.so",
+    "-DRAD_WITH_FFMPEG=ON"
+  ]
+}
