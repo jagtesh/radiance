@@ -9,7 +9,8 @@ checksum and verification time. [container-metadata.txt](container-metadata.txt)
 is the read-only container inspection; [README.upstream.md](README.upstream.md)
 is the matching upstream model card.
 
-A `radiance-qwen3.8` entry (alias `qwen3.8-27b`) is configured in llama-swap,
-awaiting an authorized reload. It runs alone on the GPU. The checkpoint has not
-been loaded or GPU validated. Existing services and model selection were left unchanged. The `.rad`
+A `radiance-qwen3.8` entry (alias `qwen3.8-27b`) is active in llama-swap
+after the authorized 2026-10-25 catalog reload. It runs alone on the GPU. The checkpoint has not
+been loaded or GPU validated. The catalog reload retired the previously resident backends; this checkpoint
+loads only when selected. The `.rad`
 file and resumable `.part` transfer files stay outside Git.

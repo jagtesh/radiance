@@ -106,3 +106,9 @@ Final state: `main` is rebased; the next-load profile selects the new bundle.
 Router PID 2068841 and Radiance PID 2076399 are unchanged. The live 1.3.0 process
 still has its full 262144-token allocation and original KV groups. No service
 restart, model unload or router reload was performed.
+
+Subsequent catalog activation on 2026-10-25 was explicitly authorized by the user.
+SIGHUP preserved router PID 2068841, activated all 20 services including Qwen,
+and retired the resident backends, discarding their KV. The unchanged-PID/KV
+receipts above describe the earlier engine update, before this separate reload.
+See [catalog activation evidence](llama-swap-qwen-catalog-validation.json).

@@ -39,13 +39,13 @@ coexistence passed. See [allowed combinations](../../docs/COEXISTENCE.md).
 
 ## Model catalog
 
-On-disk configuration now has 20 models; the live router still lists 19 pending
-an authorized reload. The new Qwen LLM is not loaded. v266 reload retires backend
-processes, so it does not preserve their KV. No Heretic entry exists here.
+The live router lists all 20 models after the authorized 2026-10-25 reload.
+The router PID stayed 2068841; resident backends were retired and their KV lost.
+No backend is preloaded. No Heretic entry exists here.
 
 | Canonical ID | Compatibility aliases | Inference workflow |
 | --- | --- | --- |
-| radiance-qwen3.8 | qwen3.8-27b, qwen3.8-27b-dflash2 | Qwen 3.8 27B PARO M2XFP4/DFlash2, standalone; pending reload |
+| radiance-qwen3.8 | qwen3.8-27b, qwen3.8-27b-dflash2 | Qwen 3.8 27B PARO M2XFP4/DFlash2, standalone; loads on demand |
 | radiance-swift | swift-abliterated | Swift MXFP4/DFlash2, full 262144-token context |
 | kreation | krea2, comfy-krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
 | kreation-full | — | Original FP8 Kreation, local text encoder |
@@ -67,7 +67,7 @@ processes, so it does not preserve their KV. No Heretic entry exists here.
 | ltx-image-video | — | LTX 2.5 two-stage image-to-audio/video |
 
 All six previous image-service IDs remain aliases. Aliases share their canonical
-service process. `GET /v1/models` currently lists 19 IDs; it will list 20 after the pending reload. Three preserved
+service process. `GET /v1/models` lists all 20 IDs. Three preserved
 profiles are disabled because their original weights were deleted:
 `chroma-hd`, `qwen-image-local`, `qwen-edit-local`. They refuse direct launch and
 are absent from the router catalog. Current Qwen 2.1 uses the installed
@@ -83,7 +83,7 @@ owns its inference queue; coexistence does not add a shared inference scheduler.
 ## Boundaries and settings
 
 The validated 1.12 + M2XFP4/local engine is selected for the next Radiance load.
-The running 1.3 process is unchanged. Build pins, preserved features and rollback
+The earlier 1.3 process was retired by the authorized catalog reload. Build pins, preserved features and rollback
 are documented in [the engine runbook](../../docs/RADIANCE-ENGINE-UPDATE.md) and
 [rebase audit](../../docs/RADIANCE-REBASE.md). The new profile pins checkpoint
 slots and disables idle prefix-cache expiry explicitly.
@@ -262,9 +262,9 @@ and 5s). `/api/performance` returns JSON and `/metrics` exposes Prometheus metri
 use the configured API key. GPU readings were verified against the R9700. These
 are whole-device metrics, not per-workflow or KV-cache attribution.
 
-## Qwen 3.8 alternative (pending activation)
+## Qwen 3.8 alternative
 
-Select `radiance-qwen3.8` or alias `qwen3.8-27b` after the catalog reload.
+Select `radiance-qwen3.8` or alias `qwen3.8-27b` in the live catalog.
 Its JSON profile uses the verified 19.64 GiB checkpoint, the updated 1.12/M2
 bundle, TP1/C1, full model training context (`0`), FP8 KV and five unfinished
 requests. Checkpoint slots stay at eight and prefix-cache idle expiry is off.
