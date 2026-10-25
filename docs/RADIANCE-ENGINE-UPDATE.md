@@ -88,9 +88,12 @@ speed, maximum-context prefill or image coexistence for the new engine. Historic
 1.3 GPU evidence remains historical. Both running inference processes and their
 allocated state remain untouched throughout this update.
 
-The Qwen alternative is not downloaded yet. After the disk expansion, 35.6 GiB
-was free, enough for its 19.64 GiB container with about 15.9 GiB remaining before
-additional build artifacts. The update itself downloads no model weights.
+The Qwen alternative was downloaded on 2026-10-25 to
+`models/qwen3.8-27b-dflash2-paro-m2xfp4/`. Its 19.64 GiB container matches the
+publisher's SHA-256, and the updated metadata reader opens it successfully. See
+[the download receipt](../models/qwen3.8-27b-dflash2-paro-m2xfp4/download.json).
+About 16.5 GiB remained free afterward. It is not registered in the router or
+loaded onto the GPU; no service restart was performed for the download.
 
 The final merged host run passed 103 tests with one schema skip and no failures;
 a targeted schema rerun with the configured ROCm directory passed, giving 104

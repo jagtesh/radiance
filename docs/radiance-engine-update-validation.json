@@ -194,7 +194,7 @@
   },
   "pending": [
     "Live GPU inference with the merged engine",
-    "Alternative Qwen model download and GPU validation",
+    "Alternative Qwen model GPU validation",
     "GPU coexistence with the new engine"
   ],
   "artifact_sha256": {
@@ -216,5 +216,6 @@
     "router_models": 19,
     "router_config_valid": true,
     "active_native_profile_valid": true
-  }
+  },
+  "alternative_model_download_receipt": "models/qwen3.8-27b-dflash2-paro-m2xfp4/download.json"
 }
