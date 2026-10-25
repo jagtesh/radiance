@@ -9,10 +9,11 @@ no weights removed, and no Glimmer entry enabled by this preparation.
 
 The pinned inputs and proposed quantization settings live in
 [`deploy/radiance-update/glimmer/inputs.json`](../deploy/radiance-update/glimmer/inputs.json).
-They are preparation settings, not an executable conversion recipe. Native
-Glimmer support is absent from both this checkout and the upstream architecture
-directory inspected on 2026-10-25. An architecture port is required before
-conversion or serving can succeed.
+The native target/DFlash2 port is in progress in `arch/muse_glimmer`; it is not
+GPU validated or deployed. The executable quantization recipe is
+`data/recipes/glimmer-q5-m2xfp4-df2.recipe`. `scripts/prepare-glimmer.py` reads
+the manifest for checksum verification, downloads and conversion settings.
+Use `--plan` before `--convert`. Neither command alters services or the router.
 
 ## Quantization approach
 
@@ -30,9 +31,12 @@ Importance-weighted or activation-calibrated alternatives require real model
 calibration data and supported quantizer paths. This is not ParoQuant training:
 no learned rotations are available from this GGUF.
 
-Begin with the matching quantized draft unchanged. Its GGUF architecture is
-`dflash`, not a declaration of DFlash2 compatibility. Do not substitute a Qwen
-DFlash2 checkpoint. Compare acceptance and speed before compressing it further.
+Use the separately published `z-lab/Muse-Glimmer-30B-DFlash2` safetensors
+checkpoint, pinned in the manifest. This is the actual Glimmer DFlash2 model;
+Unsloth's `dflash-kquant.gguf` is an older drafter and is no longer selected.
+The recipe applies adaptive M2XFP4 to draft linears, keeps norms and selector
+weights wider, and uses an 8-bit draft head. Measure acceptance before promotion.
+The draft's output multiplier and softcap are applied explicitly.
 
 ## Implementation boundaries
 
@@ -71,19 +75,22 @@ DFlash2 checkpoint. Compare acceptance and speed before compressing it further.
 - [ ] Establish unmodified-source logits/tokenization parity against a reference.
 - [ ] Integrate matching draft; test hidden-state taps, acceptance and rollback.
 - [ ] Integrate and validate image preprocessing and conditioning tensors.
-- [ ] Download full pinned inputs, verify hashes and build candidate archives.
+- [x] Download full pinned target, Glimmer DFlash2 and vision inputs; verify all hashes.
+- [ ] Build candidate archives.
 - [ ] Compare source-preserving and adaptive M2XFP4 quality and memory use.
 - [ ] Stage a disabled config-based Radiance profile and accurate capabilities.
 - [ ] Validate text, tools, vision, context bounds and draft decoding on the GPU.
 - [ ] Replace the superseded Qwen alternative in the catalog after validation;
   perform any live cutover subject to the existing no-restart/cache constraints.
 
-The three selected source files total approximately 20.7 GiB. Reserve another
-24 GiB for output and 2 GiB for scratch until a declaration gives a better bound.
-Only about 16.5 GiB was free at inspection. Even reclaiming the superseded
-19.6 GiB Qwen archive would not meet this conservative simultaneous conversion
-budget. Resolve staging storage before full downloads; do not delete source or
-active model files automatically.
+The selected target, DFlash2 weights/config and vision file total 24.34 GiB.
+Reserve another 24 GiB for output and 2 GiB for scratch. After the user-authorized
+Qwen, unused Chroma encoder and Kroma Q3 removals, 51.22 GiB was available before
+staging; inputs fit within this conservative budget. No service was restarted.
+
+The initial Glimmer archive is a text/draft development artifact. The vision
+checkpoint is staged but the perception encoder is not yet integrated; do not
+advertise vision or enable a production catalog entry based on download alone.
 
 Sources: [Unsloth artifacts](https://huggingface.co/unsloth/Muse-Glimmer-30B-GGUF),
 [Unsloth guide](https://unsloth.ai/docs/models/muse-glimmer), and the pinned GGUF

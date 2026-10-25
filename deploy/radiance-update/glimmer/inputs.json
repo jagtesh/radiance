@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "blocked_on_native_architecture_port",
+  "status": "native_port_in_progress",
   "repository": "unsloth/Muse-Glimmer-30B-GGUF",
   "revision": "faa5b025c584459c13febfa5c59883516710ae39",
   "inputs": [
@@ -28,46 +28,8 @@
         "muse-glimmer.logit_scale": 0.1961161345243454,
         "muse-glimmer.attention.sliding_window": 2048,
         "muse-glimmer.attention.sliding_window_pattern": 4
-      }
-    },
-    {
-      "role": "draft",
-      "filename": "dflash-kquant.gguf",
-      "bytes": 1631205312,
-      "sha256": "27d9a805fa29b943cfb6ad4843367cd4eaaaf06bd452d8cc3e00a2cd18a677bc",
-      "header_metadata": {
-        "general.architecture": "dflash",
-        "general.type": "model",
-        "general.name": "Hf_Museglimmer",
-        "general.size_label": "2.6B",
-        "dflash.block_count": 5,
-        "dflash.context_length": 131072,
-        "dflash.embedding_length": 6656,
-        "dflash.feed_forward_length": 19968,
-        "dflash.attention.head_count": 32,
-        "dflash.attention.head_count_kv": 8,
-        "dflash.rope.freq_base": 500000.0,
-        "dflash.attention.layer_norm_rms_epsilon": 9.999999747378752e-06,
-        "dflash.attention.key_length": 128,
-        "dflash.attention.value_length": 128,
-        "dflash.block_size": 16,
-        "dflash.target_layers": [
-          2,
-          14,
-          26,
-          38,
-          50
-        ],
-        "dflash.attention.sliding_window": 2048,
-        "dflash.attention.sliding_window_pattern": [
-          true,
-          true,
-          true,
-          true,
-          true
-        ],
-        "general.quantization_version": 2
-      }
+      },
+      "destination": "Muse-Glimmer-30B-UD-Q5_K_M.gguf"
     },
     {
       "role": "vision",
@@ -102,7 +64,26 @@
         "clip.vision.spatial_merge_size": 2,
         "general.quantization_version": 2,
         "general.file_type": 15
-      }
+      },
+      "destination": "mmproj-kquant.gguf"
+    },
+    {
+      "role": "draft_config",
+      "repository": "z-lab/Muse-Glimmer-30B-DFlash2",
+      "revision": "b54ffdd11fa9cfe2af370012e5763d492c904128",
+      "filename": "config.json",
+      "destination": "draft/config.json",
+      "bytes": 1326,
+      "sha256": "cb684d6f688a22619a63ea1debe7d30c139c195bf3141fd86a763763ab34b5d9"
+    },
+    {
+      "role": "draft",
+      "repository": "z-lab/Muse-Glimmer-30B-DFlash2",
+      "revision": "b54ffdd11fa9cfe2af370012e5763d492c904128",
+      "filename": "model.safetensors",
+      "destination": "draft/model.safetensors",
+      "bytes": 5544328424,
+      "sha256": "6613c1523c785a804f6bd6e9d523da8d198e3795fe35a935da380e6f01d0defa"
     }
   ],
   "candidate_quantization": {
@@ -111,7 +92,7 @@
     "wide": 1,
     "baseline": "preserve source GGUF encodings",
     "sensitive_weights": "retain source precision until measured",
-    "draft": "preserve source quantization initially; measure acceptance before further compression"
+    "draft": "adaptive M2XFP4 trunk; i8 draft head; matching Glimmer DFlash2"
   },
   "context_length": 131072,
   "sampling": {
@@ -121,7 +102,7 @@
   },
   "deployment_enabled": false,
   "checks": {
-    "full_download": false,
+    "full_download": true,
     "archive_conversion": false,
     "numerical_parity": false,
     "draft_acceptance": false,
@@ -129,14 +110,26 @@
     "gpu_inference": false
   },
   "storage": {
-    "input_bytes": 22225809088,
+    "input_bytes": 26138933526,
     "estimated_output_reserve_bytes": 25769803776,
     "scratch_reserve_bytes": 2147483648
   },
   "notes": [
-    "This is a pinned preparation manifest, not a runnable architecture or conversion recipe.",
-    "The source drafter identifies as DFlash; DFlash2 compatibility is unproven.",
-    "GGUF target_layers are [2,14,26,38,50]; reconcile source indexing before mapping hidden-state taps.",
+    "Use the Glimmer-specific DFlash2DraftModel checkpoint from z-lab, not the older Unsloth dflash-kquant.gguf.",
     "Do not override the architecture to Qwen or Llama to bypass missing support."
-  ]
+  ],
+  "staging_directory": "models/glimmer/source",
+  "conversion": {
+    "build_directory": "build/glimmer-native",
+    "recipe": "data/recipes/glimmer-q5-m2xfp4-df2.recipe",
+    "output": "models/glimmer/glimmer-q5-m2xfp4-df2.rad",
+    "threads": 8,
+    "max_tok": 2048,
+    "kv_cache_dtype": "fp8",
+    "metadata": {
+      "quantization_config.quant_method": "",
+      "radiance.validation_status": "experimental-unvalidated",
+      "radiance.vision_enabled": "0"
+    }
+  }
 }
