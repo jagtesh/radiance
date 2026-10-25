@@ -8,10 +8,19 @@ index 7e1a642..bada7cb 100644
  .cache/
 +/paper/
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e810436..c96bf52 100644
+index e810436..8ee05df 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -208,6 +208,24 @@ endforeach()
+@@ -19,6 +19,8 @@ set_property(CACHE RAD_WITH_HIP PROPERTY STRINGS ON OFF AUTO)
+ set(RAD_WITH_FFMPEG "AUTO" CACHE STRING
+     "ON | OFF | AUTO -- decode image, video and audio parts with libavformat/libavcodec/libswscale/libswresample")
+ set_property(CACHE RAD_WITH_FFMPEG PROPERTY STRINGS ON OFF AUTO)
++option(RAD_BUILD_LOCAL_EXPERIMENTS "Build local historical native research fixtures" OFF)
++option(RAD_ENABLE_NATIVE_TRACE "Compile bounded native AQL completion tracing (excluded from Release)" OFF)
+ option(RAD_BUILD_TESTS "Build the test suite"                            ON)
+ option(RAD_ASAN        "Build host code with AddressSanitizer and UBSan"  OFF)
+ option(RAD_TSAN        "Build host code with ThreadSanitizer"             OFF)
+@@ -208,6 +210,24 @@ endforeach()
  install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/data/vectors/LICENSE.qwen-community-1.0.txt
          DESTINATION ${CMAKE_INSTALL_DOCDIR}/third_party RENAME qwen-community.LICENSE)
  
@@ -36,7 +45,7 @@ index e810436..c96bf52 100644
  # The downloader behind `radiance --model <owner/name>` (core/hf_model.cpp). The engine looks in
  # <bin>/../libexec/radiance/, so the build tree mirrors that layout.
  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/scripts/hfget.sh
-@@ -222,6 +240,11 @@ install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/scripts/hfget.sh
+@@ -222,6 +242,11 @@ install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/scripts/hfget.sh
  install(PROGRAMS ${CMAKE_CURRENT_SOURCE_DIR}/tools/rad-export
          DESTINATION ${CMAKE_INSTALL_BINDIR})
  
@@ -48,6 +57,25 @@ index e810436..c96bf52 100644
  # rad_add_plugin() and rad_hipify(), shared with the installed package config. The variables it
  # expects are all set above.
  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/RadAddPlugin.cmake)
+@@ -262,6 +287,18 @@ if(RAD_HIP_FOUND)
+   find_library(RAD_HIP_RUNTIME amdhip64 HINTS /opt/rocm/lib ENV ROCM_PATH)
+   # The AQL backend writes packets into HSA queues itself (core/device/aql.cpp).
+   find_library(RAD_HSA_RUNTIME hsa-runtime64 HINTS /opt/rocm/lib ENV ROCM_PATH)
++  # HIP's compiler search path may contain ROCm without the system loader knowing it.
++  # Retain the discovered runtime directories even when CMake calls them implicit; service
++  # launches must work without inheriting a developer's LD_LIBRARY_PATH.
++  foreach(runtime IN ITEMS RAD_HIP_RUNTIME RAD_HSA_RUNTIME)
++    if(IS_ABSOLUTE "${${runtime}}")
++      get_filename_component(runtime_dir "${${runtime}}" DIRECTORY)
++      list(APPEND CMAKE_BUILD_RPATH "${runtime_dir}")
++      list(APPEND CMAKE_INSTALL_RPATH "${runtime_dir}")
++    endif()
++  endforeach()
++  list(REMOVE_DUPLICATES CMAKE_BUILD_RPATH)
++  list(REMOVE_DUPLICATES CMAKE_INSTALL_RPATH)
+ endif()
+ 
+ find_package(Threads REQUIRED)
 diff --git a/REMAINING.md b/REMAINING.md
 new file mode 100644
 index 0000000..1e7f67c
@@ -107,10 +135,18 @@ index 0000000..1e7f67c
 +## KEY PATHS
 +fp16 base /media/zee/ai/paro-stage/Qwen3.8-27B-fp16 (52 G, SDPA) · donor /home/zee/models/Qwen3.8-27B-PARO/model.safetensors · KL ref /home/zee/models/rad/kld-bf16 · containers /media/zee/ai · py-spy /src/.pyspy/bin/py-spy in-container
 diff --git a/arch/common/rad_block_dflash2.h b/arch/common/rad_block_dflash2.h
-index 0dc7a52..abeb31a 100644
+index 0dc7a52..94a094e 100644
 --- a/arch/common/rad_block_dflash2.h
 +++ b/arch/common/rad_block_dflash2.h
-@@ -673,8 +673,8 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
+@@ -234,6 +234,7 @@ struct Dflash2 {
+     DenseFP8   w_q[MAX_LAYERS]{},  w_k[MAX_LAYERS]{}, w_v[MAX_LAYERS]{}, w_o[MAX_LAYERS]{};
+     rad_weight w_qn[MAX_LAYERS] = {}, w_kn[MAX_LAYERS] = {};
+     DenseFP8   w_gu[MAX_LAYERS]{}, w_dn[MAX_LAYERS]{};
++    rad_op     op_mxgug[MAX_LAYERS]{}; // MXFP4 gate/up, SwiGLU and FP8 quantization
+     rad_weight w_acp[MAX_LAYERS] = {}, w_acb[MAX_LAYERS] = {};
+     rad_weight w_fcp[MAX_LAYERS] = {}, w_fcb[MAX_LAYERS] = {};
+ 
+@@ -673,10 +674,27 @@ inline int Dflash2::declare(RadBuilder* b, Names& nm, const Geom& geom, const Co
                          {w.h}, {w.coef});
          op_gu[i] = w_gu[i].gemm(b, qrows, 2 * g.n_ff, g.n_embd, {w.h2q, w.h2s}, {w.gate_up});
          /* The fold saves two launches and the bf16 round trip of the [T, n_ff] product; it is an
@@ -120,12 +156,60 @@ index 0dc7a52..abeb31a 100644
 +        if (!w_gu[i].mx && !w_gu[i].m2x)
              op_gug[i] = decl_gated_fold(b, qrows, 2 * g.n_ff, g.n_embd, w_gu[i].w, w_gu[i].s,
                                          {w.h2q, w.h2s}, {w.ffq, w.ffs}, &gated_rows);
++        // The query MLP has no BF16 consumer of its gated product. Preserve the
++        // surrounding convolutions; replace exactly gate/up -> SiLU -> quant.
++        const char* mx_fold = std::getenv("RADIANCE_EXP_MXFP4_GATED");
++        const char* mx_draft = std::getenv("RADIANCE_EXP_MXFP4_DRAFT_GATED");
++        const char* mx_dual = std::getenv("RADIANCE_EXP_MXFP4_DUAL");
++        const int dual = mx_dual && mx_dual[0] == '1' && mx_dual[1] == '\0';
++        if ((!mx_fold || mx_fold[0] != '0') &&
++            (!mx_draft || mx_draft[0] != '0') && g.world == 1 && g.max_seqs == 1 &&
++            w_gu[i].mx && w_dn[i].mx && g.n_ff % 128 == 0 && g.n_embd % 128 == 0 &&
++            g.n_embd < 8192 && 2*g.n_ff >= 6144 && 2*g.n_ff <= 36864) {
++            const int64_t hi = qrows < 8 ? qrows : 8;
++            op_mxgug[i] = rw(b, RAD_OP(b, "gemm_mxfp4a8_gated",
++                RAD_PARAMS(RAD_RANGE("M", 1, hi), RAD_INT("N", 2*g.n_ff),
++                           RAD_INT("K", g.n_embd), RAD_INT("group", RAD_MX_GROUP),
++                           RAD_STR("dtype", "mxfp4a8"), RAD_STR("act", "silu"), RAD_INT("dual", dual)),
++                RAD_WEIGHTS(w_gu[i].w, w_gu[i].s, w_gu[i].ref)), {w.h2q, w.h2s}, {w.ffq, w.ffs});
++        }
          op_dn[i] = w_dn[i].gemm(b, qrows, g.n_embd, g.n_ff, {w.ffq, w.ffs}, {w.h});
+     }
+ 
+@@ -1104,7 +1122,11 @@ inline void Dflash2::step(RadCtx* c, const RadBatch* batch) const {
+         RAD_ISSUE_N(c, fconv[i], T, brows(w.h, T), bcol(w.coef, 0, half, T),
+                     wrow_slice(w_fcb[i], 0, 1, cfg.taps * g.n_embd), brows(w.h2, T));
+         RAD_ISSUE_N(c, op_qh2, T, brows(w.h2, T), brows(w.h2q, T), brows(w.h2s, T));
+-        if (op_gug[i] && T <= gated_rows) {
++        if (op_mxgug[i] && T <= 8) {
++            RAD_ISSUE_N(c, op_mxgug[i], T, brows(w.h2q, T), brows(w.h2s, T),
++                        RAD_W(w_gu[i].w), RAD_W(w_gu[i].s), brows(w.ffq, T), brows(w.ffs, T),
++                        w_gu[i].bref());
++        } else if (op_gug[i] && T <= gated_rows) {
+             RAD_ISSUE_N(c, op_gug[i], T, brows(w.h2q, T), brows(w.h2s, T),
+                         RAD_W(w_gu[i].w), RAD_W(w_gu[i].s), brows(w.ffq, T), brows(w.ffs, T),
+                         RAD_NONE);
 diff --git a/arch/common/rad_block_mlp_fp8.h b/arch/common/rad_block_mlp_fp8.h
-index e946053..adef3fd 100644
+index e946053..048ad71 100644
 --- a/arch/common/rad_block_mlp_fp8.h
 +++ b/arch/common/rad_block_mlp_fp8.h
-@@ -124,7 +124,7 @@ inline int MlpFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, int l, co
+@@ -20,6 +20,7 @@
+ #define RAD_BLOCK_MLP_FP8_H
+ 
+ #include "rad_fp8.h"
++#include <cstdlib>
+ 
+ namespace rad {
+ namespace arch {
+@@ -56,6 +57,7 @@ struct MlpFP8 {
+      * serves M <= 64, so prefill chunks take the pair. Byte-identical, as r4d_selftest and
+      * ref_test check. */
+     rad_op     op_gated = 0;
++    rad_op     op_mx_gated = 0;
+     int64_t    gated_rows = 0;
+     /* The next block absorbs this block's closing all-reduce, so this one must not issue it.
+      * Counterpart of `ar_in`; both sides ask ar_fused_ok(g, T), so they agree. */
+@@ -124,7 +126,7 @@ inline int MlpFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, int l, co
       * Declared over int8 codes, only a host kernel would take it, and that would pin the layer's
       * weights to the host. */
      if (swiglu_limit <= 0 && !gate_up.bf16 && !gate_up.f32_scale && !gate_up.mx &&
@@ -134,6 +218,42 @@ index e946053..adef3fd 100644
          op_gated = decl_gated_fold(b, g.max_tok, gate_up.N, gate_up.K, gate_up.w, gate_up.ws,
                                     { w.h.q, w.h.s },
                                     gq_ffn.want_x
+@@ -135,6 +137,21 @@ inline int MlpFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, int l, co
+                               g.n_embd, g.n_ff, RAD_SHARD_COL, grp_layer(l),
+                               { src.down }, w.ffn, w.h.x));
+ 
++    const char* mx_fold = std::getenv("RADIANCE_EXP_MXFP4_GATED");
++    const char* mx_target = std::getenv("RADIANCE_EXP_MXFP4_TARGET_GATED");
++    const char* mx_dual = std::getenv("RADIANCE_EXP_MXFP4_DUAL");
++    const int dual = mx_dual && mx_dual[0] == '1' && mx_dual[1] == '\0';
++    if ((!mx_target || mx_target[0] != '0') && (!mx_fold || mx_fold[0] != '0') && g.world == 1 && g.max_seqs == 1 &&
++        gate_up.mx && down.mx && !gq_ffn.want_x && !gq_ffn.clipped && g.n_ff % 128 == 0 &&
++        g.n_embd % 128 == 0 && g.n_embd < 8192 && 2*g.n_ff >= 6144 && 2*g.n_ff <= 36864) {
++        const int64_t hi = g.max_tok < 8 ? g.max_tok : 8;
++        op_mx_gated = rw(b, RAD_OP(b, "gemm_mxfp4a8_gated",
++            RAD_PARAMS(RAD_RANGE("M", 1, hi), RAD_INT("N", 2*g.n_ff), RAD_INT("K", g.n_embd),
++                       RAD_INT("group", RAD_MX_GROUP), RAD_STR("dtype", "mxfp4a8"), RAD_STR("act", "silu"),
++                       RAD_INT("dual", dual)),
++            RAD_WEIGHTS(gate_up.w, gate_up.ws, gate_up.wref)), {w.h.q,w.h.s}, {w.ffn.q,w.ffn.s});
++    }
++
+     if (g.world > 1)
+         op_ar = rw(b, RAD_OP(b, "all_reduce",
+                        RAD_PARAMS(RAD_INT("world_size", g.world),
+@@ -179,7 +196,12 @@ inline void MlpFP8::slice(RadCtx* c, int64_t T, int64_t r0, int64_t rows) const
+ }
+ 
+ inline void MlpFP8::body(RadCtx* c, int64_t T, int64_t r0, int64_t rows) const {
+-    if (op_gated && rows <= gated_rows) {
++    if (op_mx_gated && rows <= 8) {
++        RAD_ISSUE_N(c, op_mx_gated, rows, brow_slice(w.h.q,r0,rows,g.n_embd),
++            brow_slice(w.h.s,r0,rows,g.n_embd/RAD_FP8_BLOCK), RAD_W(gate_up.w), RAD_W(gate_up.ws),
++            brow_slice(w.ffn.q,r0,rows,g.n_ff), brow_slice(w.ffn.s,r0,rows,g.n_ff/RAD_FP8_BLOCK),
++            RAD_W(gate_up.wref));
++    } else if (op_gated && rows <= gated_rows) {
+         RAD_ISSUE_N(c, op_gated, rows, brow_slice(w.h.q, r0, rows, g.n_embd),
+                     brow_slice(w.h.s, r0, rows, g.n_embd / RAD_FP8_BLOCK), RAD_W(gate_up.w),
+                     RAD_W(gate_up.ws), brow_slice(w.ffn.q, r0, rows, g.n_ff),
 diff --git a/arch/common/rad_fp8.h b/arch/common/rad_fp8.h
 index 4cdbb45..612fa8a 100644
 --- a/arch/common/rad_fp8.h
@@ -371,11 +491,49 @@ index 4cdbb45..612fa8a 100644
          if (mx) {
              if (N % 16 || K % RAD_FP8_BLOCK) {
                  fprintf(stderr, "radiance: '%s' is %lldx%lld per rank; an MXFP4 weight takes rows "
+diff --git a/core/CMakeLists.txt b/core/CMakeLists.txt
+index ddac911..6173be3 100644
+--- a/core/CMakeLists.txt
++++ b/core/CMakeLists.txt
+@@ -23,6 +23,10 @@ list(APPEND RAD_CORE_SRC ${_top})
+ add_library(rad_core STATIC ${RAD_CORE_SRC})
+ target_link_libraries(rad_core PUBLIC rad_abi ${CMAKE_DL_LIBS} Threads::Threads)
+ target_compile_definitions(rad_core PUBLIC RAD_VERSION="${PROJECT_VERSION}")
++# Diagnostic recording, signals and hot-path hooks never enter Release, even when
++# a multi-config build enables tracing for its diagnostic configurations.
++target_compile_definitions(rad_core PUBLIC
++  RAD_ENABLE_NATIVE_TRACE=$<AND:$<BOOL:${RAD_ENABLE_NATIVE_TRACE}>,$<NOT:$<CONFIG:Release>>>)
+ target_include_directories(rad_core PUBLIC
+   ${CMAKE_CURRENT_SOURCE_DIR}
+   ${CMAKE_SOURCE_DIR}/abi
+diff --git a/core/build/rad_build.h b/core/build/rad_build.h
+index e606e7e..7005da2 100644
+--- a/core/build/rad_build.h
++++ b/core/build/rad_build.h
+@@ -177,6 +177,8 @@ public:
+     const std::vector<rad_buf>& op_read_set (rad_op h) const { return op_bufs_[h].reads; }
+     const std::vector<rad_buf>& op_write_set(rad_op h) const { return op_bufs_[h].writes; }
+ 
++    bool has_op_schema(std::string_view op) const { return reg_.schema(op) != nullptr; }
++
+     Program&       program()       { return prog_; }
+     const Program& program() const { return prog_; }
+ 
 diff --git a/core/device/aql.cpp b/core/device/aql.cpp
-index 748d74b..22ecca6 100644
+index 748d74b..110dc99 100644
 --- a/core/device/aql.cpp
 +++ b/core/device/aql.cpp
-@@ -598,6 +598,8 @@ struct Stream {
+@@ -56,6 +56,9 @@
+ #include <memory>
+ #include <deque>
+ #include <fstream>
++#if RAD_ENABLE_NATIVE_TRACE
++#include <iomanip>
++#endif
+ #include <map>
+ #include <mutex>
+ #include <new>
+@@ -598,6 +601,8 @@ struct Stream {
      bool            agent_only = false;       /* rad_xp_stream_create: never a system-scope acquire */
      std::atomic<int> gates{0};                /* closed gates (rad_stream_gate) on this queue */
      std::atomic<int> fault{0};
@@ -384,7 +542,150 @@ index 748d74b..22ecca6 100644
      char*           bounce = nullptr;         /* pinned, for pageable copies */
      std::mutex      bounce_mu;
      /* Chained launches (RadKernelChainFn): the completion counter every block of a chained kernel
-@@ -933,12 +935,18 @@ inline int reserve(Stream* s, uint64_t* out) {
+@@ -625,6 +630,142 @@ constexpr uint32_t kMaxQueues = 1024;
+ std::atomic<hsa_queue_t*> g_queue_by_id[kMaxQueues];
+ std::atomic<uint32_t>     g_next_queue_id{0};
+ 
++#if RAD_ENABLE_NATIVE_TRACE
++/* Diagnostic only: attach completion signals without changing packet ordering or scopes.
++ * Signals are preallocated before the first scoped submission. Records are bounded for the
++ * entire process: exceeding the cap is explicit data loss, never an unbounded allocation. */
++thread_local const char* t_trace_phase = "unscoped";
++thread_local int t_trace_step = -1;
++struct CompletionRow {
++    hsa_signal_t signal{};
++    hsa_agent_t agent{};
++    std::atomic<uint32_t>* retained = nullptr;
++    uint64_t kernel = 0, packet = 0, enqueue_ns = 0, start = 0, end = 0;
++    uint32_t queue = 0;
++    uint16_t header = 0;
++    int step = -1;
++    std::string phase;
++    bool replay = false, borrowed = false, harvested = false, timestamp_ok = false;
++};
++struct CompletionTrace {
++    std::mutex mu;
++    std::string path;
++    size_t cap = 16384;
++    int first = 0, last = 2147483647;
++    uint64_t seen = 0, dropped = 0, init_failures = 0;
++    std::vector<hsa_signal_t> signals;
++    std::vector<CompletionRow> rows;
++    CompletionTrace() {
++        const char* p = std::getenv("RADIANCE_AQL_TRACE_PATH");
++        if (!p || !*p) return;
++        path = p;
++        if (const char* v = std::getenv("RADIANCE_AQL_TRACE_CAP"))
++            cap = (size_t)std::clamp<long long>(std::atoll(v), 1, 262144);
++        if (const char* v = std::getenv("RADIANCE_AQL_TRACE_START_STEP")) first = std::atoi(v);
++        if (const char* v = std::getenv("RADIANCE_AQL_TRACE_END_STEP")) last = std::atoi(v);
++        rows.reserve(cap);
++        signals.reserve(cap);
++        for (size_t i = 0; i < cap; ++i) {
++            hsa_signal_t signal{0};
++            if (hsa_amd_signal_create(0, 0, nullptr, HSA_AMD_SIGNAL_AMD_GPU_ONLY,
++                                      &signal) != HSA_STATUS_SUCCESS) { ++init_failures; break; }
++            signals.push_back(signal);
++        }
++    }
++};
++CompletionTrace& completion_trace() {
++    static CompletionTrace* trace = new CompletionTrace();
++    return *trace; // process lifetime: an incomplete/faulted queue must retain its signals
++}
++uint64_t completion_host_ns() {
++    timespec t{};
++    clock_gettime(CLOCK_MONOTONIC, &t);
++    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
++}
++void completion_packet(Stream* s, uint64_t packet, hsa_kernel_dispatch_packet_t* p,
++                       uint16_t h, bool replay, std::atomic<uint32_t>* retained = nullptr) {
++    CompletionTrace& t = completion_trace();
++    if (t.path.empty() || t_trace_step < t.first || t_trace_step > t.last) return;
++    std::lock_guard<std::mutex> lk(t.mu);
++    ++t.seen;
++    if (t.rows.size() >= t.cap || t.rows.size() >= t.signals.size()) { ++t.dropped; return; }
++    /* A nonzero completion is the event's, not ours. Its owner cannot recycle it until the
++     * timestamp has been copied out. Never replace it, change its release, or add a barrier. */
++    const bool borrowed = p->completion_signal.handle != 0;
++    if (borrowed && !retained) { ++t.dropped; return; }
++    if (borrowed) retained->fetch_add(1, std::memory_order_acq_rel);
++    else {
++        p->completion_signal = t.signals[t.rows.size()];
++        hsa_signal_silent_store_relaxed(p->completion_signal, 1);
++    }
++    CompletionRow r;
++    r.signal = p->completion_signal; r.agent = s->agent; r.retained = retained;
++    r.kernel = p->kernel_object; r.queue = s->id; r.packet = packet;
++    r.enqueue_ns = completion_host_ns(); r.header = h; r.step = t_trace_step;
++    r.phase = t_trace_phase; r.replay = replay; r.borrowed = borrowed;
++    t.rows.push_back(std::move(r));
++}
++void completion_harvest() {
++    CompletionTrace& t = completion_trace();
++    if (t.path.empty()) return;
++    std::lock_guard<std::mutex> lk(t.mu);
++    for (auto& r : t.rows) {
++        if (r.harvested || hsa_signal_load_scacquire(r.signal) != 0) continue;
++        hsa_amd_profiling_dispatch_time_t when{};
++        r.timestamp_ok = hsa_amd_profiling_get_dispatch_time(r.agent, r.signal, &when) == HSA_STATUS_SUCCESS &&
++                         when.end >= when.start && when.start != 0;
++        r.start = when.start; r.end = when.end; r.harvested = true;
++        if (r.retained) { r.retained->fetch_sub(1, std::memory_order_acq_rel); r.retained = nullptr; }
++    }
++}
++void completion_write() {
++    completion_harvest();
++    CompletionTrace& t = completion_trace();
++    if (t.path.empty()) return;
++    std::lock_guard<std::mutex> lk(t.mu);
++    uint64_t pending = 0, failures = 0, replay = 0, preserved = 0;
++    for (const auto& r : t.rows) {
++        pending += !r.harvested; failures += r.harvested && !r.timestamp_ok;
++        replay += r.replay; preserved += r.borrowed;
++    }
++    const bool valid = t.seen > 0 && !t.dropped && !pending && !failures && !t.init_failures &&
++                       !G().faulted.load() && !g_hip_streams_used.load();
++    std::ofstream out(t.path + ".tmp", std::ios::trunc);
++    out << "{\"version\":1,\"valid\":" << (valid ? "true" : "false")
++        << ",\"capacity\":" << t.cap << ",\"seen\":" << t.seen << ",\"recorded\":" << t.rows.size()
++        << ",\"dropped\":" << t.dropped << ",\"pending\":" << pending
++        << ",\"timestamp_failures\":" << failures << ",\"initialization_failures\":" << t.init_failures
++        << ",\"fresh\":" << t.rows.size() - replay << ",\"replay\":" << replay
++        << ",\"existing_completion_preserved\":" << preserved
++        << ",\"gpu_ticks_per_second\":" << G().ts_freq
++        << ",\"added_barriers\":0,\"added_per_kernel_waits\":0,\"diagnostic_signal_overhead\":true"
++        << ",\"faulted\":" << (G().faulted.load() ? "true" : "false")
++        << ",\"foreign_hip_streams_used\":" << (g_hip_streams_used.load() ? "true" : "false")
++        << ",\"dispatches\":[";
++    bool comma = false;
++    for (const auto& r : t.rows) {
++        std::string name;
++        { std::lock_guard<std::mutex> names(g_names_mu);
++          auto it = g_names.find(r.kernel); name = it == g_names.end() ? "unknown" : it->second; }
++        if (comma) out << ',';
++        comma = true;
++        out << "{\"queue\":" << r.queue << ",\"packet\":" << r.packet << ",\"kernel\":" << std::quoted(name)
++            << ",\"kernel_object\":" << r.kernel << ",\"phase\":" << std::quoted(r.phase)
++            << ",\"step\":" << r.step << ",\"replay\":" << (r.replay ? "true" : "false")
++            << ",\"borrowed_completion\":" << (r.borrowed ? "true" : "false")
++            << ",\"original_header\":" << r.header << ",\"host_enqueue_ns\":" << r.enqueue_ns
++            << ",\"start_tick\":" << r.start << ",\"end_tick\":" << r.end
++            << ",\"complete\":" << (r.harvested ? "true" : "false")
++            << ",\"timestamp_valid\":" << (r.timestamp_ok ? "true" : "false") << '}';
++    }
++    out << "]}\n";
++    out.close();
++    if (out && std::rename((t.path + ".tmp").c_str(), t.path.c_str()) == 0) return;
++    RAD_WARN("AQL completion trace could not write %s", t.path.c_str());
++}
++
++#endif
++
+ inline Stream* ours(const void* s) {
+     if ((uintptr_t)s < 4096) return nullptr;
+     const Stream* p = static_cast<const Stream*>(s);
+@@ -933,12 +1074,18 @@ inline int reserve(Stream* s, uint64_t* out) {
  
  inline void publish(Stream* s, uint64_t idx, uint16_t header, uint16_t setup) {
      s->wr = idx + 1;
@@ -405,7 +706,20 @@ index 748d74b..22ecca6 100644
      hsa_signal_store_relaxed(s->q->doorbell_signal, (hsa_signal_value_t)idx);
  }
  
-@@ -1163,6 +1171,17 @@ struct PlayRun {
+@@ -1133,7 +1280,11 @@ int dispatch(Stream* s, const KernelRec* k, dim3 g, dim3 b, void** args, size_t
+     /* Behind another chained kernel a chained one waits in its prologue; a completion signal keeps
+      * the bit, since its completion must cover everything before it. */
+     const bool keep = !(chain && s->prev_chained && !s->plain_inflight && !p->completion_signal.handle);
+-    publish(s, idx, header(HSA_PACKET_TYPE_KERNEL_DISPATCH, acq, rel, keep), setup);
++    const uint16_t h = header(HSA_PACKET_TYPE_KERNEL_DISPATCH, acq, rel, keep);
++#if RAD_ENABLE_NATIVE_TRACE
++    completion_packet(s, idx, p, h, false);
++#endif
++    publish(s, idx, h, setup);
+     if (chain) s->chain_issued += blocks_of(p);
+     s->prev_chained = chain;
+     s->plain_inflight = keep ? !chain : s->plain_inflight || !chain;
+@@ -1163,6 +1314,17 @@ struct PlayRun {
      uint64_t next = 0;        /* the write index after the last packet written */
      int      unrung = 0;
      bool     foreign = true;  /* the next packet's queue has packets this thread did not play */
@@ -423,7 +737,20 @@ index 748d74b..22ecca6 100644
  
      void ring() {
          if (!unrung) return;
-@@ -1235,12 +1254,22 @@ struct PlayRun {
+@@ -1191,7 +1353,11 @@ struct PlayRun {
+     /* `done`, when set, is the packet's completion signal and `rel_min` its minimum release
+      * scope, for a record riding on this dispatch (see a_tape_play). */
+     int put(const TapeRec& r, uint64_t* out_idx, hsa_signal_t done = hsa_signal_t{0},
+-            int rel_min = HSA_FENCE_SCOPE_NONE) {
++            int rel_min = HSA_FENCE_SCOPE_NONE
++#if RAD_ENABLE_NATIVE_TRACE
++            , std::atomic<uint32_t>* retained = nullptr
++#endif
++            ) {
+         if (s != r.s) {
+             end();
+             s = r.s;
+@@ -1235,13 +1401,26 @@ struct PlayRun {
          /* A dispatch carrying a record keeps the bit: its completion must cover everything before
           * it on the queue, which an unordered dispatch's does not. A chained kernel behind another chained one
           * on this queue waits in its prologue instead. */
@@ -445,8 +772,196 @@ index 748d74b..22ecca6 100644
 +                     "still reads it", s->id, s->unordered_run, kTapeOverlapRun);
 +        }
          const uint16_t h = header(HSA_PACKET_TYPE_KERNEL_DISPATCH, acq, rel, ordered);
++#if RAD_ENABLE_NATIVE_TRACE
++        completion_packet(s, idx, p, h, true, retained); // cannot change `ordered` or release scope
++#endif
          __atomic_store_n(reinterpret_cast<uint32_t*>(p), (uint32_t)h | ((uint32_t)r.pkt.setup << 16),
                           __ATOMIC_RELEASE);
+         foreign = false;
+@@ -1321,6 +1500,9 @@ int host_wait(hsa_signal_t sig) {
+         } while (hsa_signal_load_scacquire(sig) != 0);
+     }
+     G().host_epoch.fetch_add(1, std::memory_order_acq_rel);
++#if RAD_ENABLE_NATIVE_TRACE
++    completion_harvest(); // nonblocking queries only; this wait already existed
++#endif
+     return RAD_OK;
+ }
+ 
+@@ -1464,6 +1646,18 @@ std::atomic<int64_t> g_pageable_bytes{0};
+ 
+ void set_next_fence(uint8_t f) { t_next_fence = f; }
+ 
++#if RAD_ENABLE_NATIVE_TRACE
++void completion_trace_scope(const char* phase, int step) {
++    /* Initialize bounded signal storage before this scope's first dispatch. */
++    if (device_is_host()) return;
++    (void)completion_trace();
++    t_trace_phase = phase ? phase : "unscoped";
++    t_trace_step = step;
++}
++void completion_trace_flush() { if (!device_is_host()) completion_write(); }
++
++#endif
++
+ }  // namespace aql
+ 
+ /* ------------------------------------------------------------------ the backend */
+@@ -1540,6 +1734,9 @@ void a_stream_destroy(RadStream rs) {
+     Stream* s = ours(rs);
+     if (!s) return;
+     (void)stream_drain(s);
++#if RAD_ENABLE_NATIVE_TRACE
++    completion_write();
++#endif
+     {
+         std::lock_guard<std::mutex> lk(G().streams_mu);
+         auto& v = G().streams;
+@@ -1582,6 +1779,9 @@ struct Sig {
+     hsa_signal_t h{};
+     bool         irq = false;                              /* an interrupt signal */
+     hsa_agent_t  agent{};                                  /* where it was recorded */
++#if RAD_ENABLE_NATIVE_TRACE
++    std::atomic<uint32_t> trace_refs{0};                    /* timestamps not yet copied out */
++#endif
+     std::vector<std::pair<uint32_t, uint64_t>> waiters;    /* queue id, packet index */
+ };
+ 
+@@ -1597,6 +1797,9 @@ SigPool& pool() {
+ }
+ 
+ bool reusable(const Sig* g) {
++#if RAD_ENABLE_NATIVE_TRACE
++    if (g->trace_refs.load(std::memory_order_acquire)) return false;
++#endif
+     if (hsa_signal_load_relaxed(g->h) != 0) return false;
+     for (const auto& w : g->waiters) {
+         hsa_queue_t* q = g_queue_by_id[w.first].load(std::memory_order_acquire);
+@@ -1950,7 +2153,11 @@ int a_tape_play(RadTape rt, int from, int to) {
+                 break;
+             }
+             uint64_t idx = 0;
+-            rc = run.put(r, &idx, g ? g->h : hsa_signal_t{0}, rel);
++            rc = run.put(r, &idx, g ? g->h : hsa_signal_t{0}, rel
++#if RAD_ENABLE_NATIVE_TRACE
++                         , g ? &g->trace_refs : nullptr
++#endif
++                         );
+             if (rc < 0) break;
+             bool found = false;
+             for (auto& l : t->last)
+diff --git a/core/device/aql.h b/core/device/aql.h
+index 7e3b922..a02bf66 100644
+--- a/core/device/aql.h
++++ b/core/device/aql.h
+@@ -14,6 +14,15 @@
+ namespace rad {
+ namespace aql {
+ 
++/* Build-only diagnostic. Disabled builds have no recorder, signals, atomics or env hooks. */
++#if defined(RAD_HAVE_HIP) && RAD_HAVE_HIP && RAD_ENABLE_NATIVE_TRACE
++void completion_trace_scope(const char* phase, int step);
++void completion_trace_flush();
++#else
++inline void completion_trace_scope(const char*, int) {}
++inline void completion_trace_flush() {}
++#endif
++
+ /* ------------------------------------------------------------------ code objects */
+ 
+ /* One kernel argument as laid out in the code object's metadata. `hidden` names the implicit
+diff --git a/core/engine.cpp b/core/engine.cpp
+index 317f6ed..4b383de 100644
+--- a/core/engine.cpp
++++ b/core/engine.cpp
+@@ -3,6 +3,7 @@
+  * their own files (engine_priv.h).
+  */
+ #include "engine_priv.h"
++#include "device/aql.h"
+ #include "gen/driver.h"
+ #include "gen/audio_driver.h"
+ #include "gen/video_driver.h"
+@@ -298,6 +299,9 @@ void Engine::rank_loop(int index) {
+             }
+             b = mine;
+             const int what = issue_what_.load(std::memory_order_acquire);
++            aql::completion_trace_scope(what == kIssueSampler ? "sampler" :
++                                       b->draft_pass < 0 ? "context" :
++                                       b->draft_pass > 0 ? "query" : "target", b->step);
+             int s = what == kIssueSampler ? RAD_OK : r.ctx.run_step(b);
+             if (s < 0) {
+                 RAD_ERR("rank %d step %d: %s", index, b->step, r.ctx.step_error());
+@@ -316,7 +320,9 @@ void Engine::rank_loop(int index) {
+                 if (bst >= 0) {
+                     /* The scored rows first: the sampler may rewrite a row in place. */
+                     if (b->draft_pass == 0 && !score_rows_.empty()) s = issue_scored_rows(r);
++                    aql::completion_trace_scope("sampler", b->step);
+                     if (s >= 0) s = r.sampler.run(&r.ctx, r.program.logits_buf, r.tok_buf);
++                    r.ctx.finish_auxiliary_issues();
+                     if (s < 0) {
+                         RAD_ERR("rank %d step %d: sampler: %s", index, b->step, rad_strerror(s));
+                         step_status_.store(s, std::memory_order_release);
+@@ -390,6 +396,7 @@ void Engine::phase_mark(int p) {
+  *   - sets `loop_status_`, which run_server watches to stop HTTP, so the process exits with the
+  *     error instead of queueing requests nothing will drain (spec §17). */
+ int Engine::fail_loop(int st) {
++    aql::completion_trace_flush();
+     stopping_.store(true, std::memory_order_release);
+     if (barrier_) barrier_->abort();
+     sched_.shutdown("the engine stopped on an error and is not serving", st < 0 ? st : RAD_E_STATE);
+@@ -791,6 +798,7 @@ int Engine::step_loop() {
+             }
+         }
+     }
++    aql::completion_trace_flush();
+     return RAD_OK;
+ }
+ 
+diff --git a/core/engine_bringup.cpp b/core/engine_bringup.cpp
+index 89c38eb..dad0ae5 100644
+--- a/core/engine_bringup.cpp
++++ b/core/engine_bringup.cpp
+@@ -1632,6 +1632,27 @@ int Engine::plan() {
+                 f.staging += tier;
+                 lazy += tier;
+             }
++            // Latest draft states are allocated lazily, but their worst-case footprint is
++            // reserved before KV/weight placement, never borrowed from the requested headroom.
++            if (cfg_.tp == 1 && cfg_.max_seqs == 1 && cfg_.prefix_cache && cfg_.n_spec > 0 &&
++                cfg_.checkpoint_slots > 0 && r->program.drafter.kind == RAD_DRAFT_BLOCK) {
++                const KVGroupPlan* window = nullptr;
++                int windows = 0;
++                for (size_t g = 0; g < r->program.kv_groups.size(); ++g) {
++                    const auto* p = probe.plan((int32_t)g);
++                    if (p && p->kind == RAD_KV_WINDOW && !p->zero) { window = p; ++windows; }
++                }
++                const int64_t width = r->program.drafter.window;
++                if (windows == 1 && width > 0 && window->block_size > 0 &&
++                    width % window->block_size == 0) {
++                    const int64_t blocks = width / window->block_size;
++                    const int64_t limit = INT64_MAX / cfg_.checkpoint_slots;
++                    if (window->bytes_per_block <= 0 || blocks > limit / window->bytes_per_block)
++                        return RAD_E_INVAL;
++                    f.draft_snapshots = blocks * window->bytes_per_block * cfg_.checkpoint_slots;
++                    lazy += f.draft_snapshots;
++                }
++            }
+             late_lazy_bytes_ = std::max(late_lazy_bytes_, lazy);
+             facts.push_back(f);
+         }
+diff --git a/core/engine_draft.cpp b/core/engine_draft.cpp
+index edf78fb..86902bb 100644
+--- a/core/engine_draft.cpp
++++ b/core/engine_draft.cpp
+@@ -500,6 +500,7 @@ int Engine::issue_block_drafter(int step, StepOut& so) {
+     /* The context pass runs even when nothing drafts: a mid-prompt sequence has hidden states the
+      * drafter will need, and skipping would leave a permanent hole in its cache. */
+     if (const RadBatch* cb = sched_.block_context(step)) RAD_TRY(block_pass(cb, "context", step));
++    sched_.draft_snapshot_after_context(ranks_[0]->ctx.stream());
+     if (n <= 0) return RAD_OK;
+     const RadBatch* qb = sched_.block_query(step);
+     if (!qb) return RAD_OK;
 diff --git a/core/format/checkpoint.cpp b/core/format/checkpoint.cpp
 index c41db4a..5ca54ce 100644
 --- a/core/format/checkpoint.cpp
@@ -695,6 +1210,494 @@ index d95ffe9..56fc0d5 100644
      if (n_sel != e.n_planes)
          return refuse("it takes " + std::to_string(n_sel) + " of its encoding's " +
                        std::to_string(e.n_planes) + " planes, which decode to nothing on their own");
+diff --git a/core/mem/prefix.cpp b/core/mem/prefix.cpp
+index d90f6fe..236ffc8 100644
+--- a/core/mem/prefix.cpp
++++ b/core/mem/prefix.cpp
+@@ -2,6 +2,7 @@
+ #include "mem/prefix.h"
+ 
+ #include "mem/kvtier.h"
++#include "rad_device.h"
+ 
+ #include <algorithm>
+ #include <cstring>
+@@ -698,6 +699,7 @@ int64_t PrefixCache::unshared_tokens() const {
+ }
+ 
+ void PrefixCache::clear() {
++    draft_snapshot_clear();
+     for (auto& kv : map_) {
+         if (kv.second.in_lru) release_blocks(kv.second);
+         if (tiers_) tiers_->forget(kv.first);
+@@ -880,6 +882,7 @@ void PrefixCache::commit_checkpoint(const BlockHash& prefix) {
+ 
+ void PrefixCache::retire_ckpt(std::unordered_map<BlockHash, Ckpt, BlockHashHash>::iterator it) {
+     if (it == ck_by_prefix_.end()) return;
++    draft_snapshots_.erase(it->first);
+     /* The tiers record the slot for the session view and must stop naming it before it is reused. */
+     if (tiers_) tiers_->release_snapshot(it->first);
+     if (it->second.slot >= 0) kv_->free_checkpoint(it->second.slot);
+@@ -1071,3 +1074,123 @@ int PrefixCache::release_session(const std::string& label, uint64_t id, int64_t
+     return RAD_OK;
+ }
+ }  /* namespace rad */
++
++namespace rad {
++void PrefixCache::draft_snapshot_clear() { draft_snapshots_.clear(); }
++
++bool PrefixCache::draft_snapshot_configure(int group, int64_t window) {
++    draft_snapshot_clear();
++    draft_snapshot_group_ = -1;
++    const KVGroupPlan* p = kv_ ? kv_->plan(group) : nullptr;
++    if (!enabled_ || !p || p->kind != RAD_KV_WINDOW || p->zero || p->n_layers <= 0 ||
++        p->block_size <= 0 || p->bytes_per_block <= 0 || window <= 0 ||
++        window % p->block_size != 0) return false;
++    if (kv_->checkpoint_slots() <= 0) return false;
++    draft_snapshot_group_ = group;
++    draft_snapshot_window_ = window;
++    return true;
++}
++
++bool PrefixCache::draft_snapshot_has(const std::vector<int32_t>& tokens, const BlockHash& key,
++                                     int64_t pos, int32_t slot) const {
++    auto found = draft_snapshots_.find(key);
++    if (found == draft_snapshots_.end()) return false;
++    const DraftSnapshot& snapshot = found->second;
++    if (draft_snapshot_group_ < 0 || !snapshot.bytes || slot < 0 ||
++        slot != snapshot.slot || pos != snapshot.pos || pos > (int64_t)tokens.size() ||
++        (int64_t)snapshot.tokens.size() != pos) return false;
++    auto it = ck_by_prefix_.find(key);
++    return it != ck_by_prefix_.end() && it->second.valid &&
++           it->second.slot == slot && it->second.pos == pos &&
++           std::equal(snapshot.tokens.begin(), snapshot.tokens.end(), tokens.begin());
++}
++
++bool PrefixCache::draft_snapshot_capture(uint64_t seq, const std::vector<int32_t>& tokens,
++                                         const BlockHash& key, int64_t pos, int32_t slot,
++                                         RadStream stream) {
++    if (draft_snapshot_group_ < 0 || pos <= 0 || pos > (int64_t)tokens.size()) return false;
++    const auto* p = kv_->plan(draft_snapshot_group_);
++    const auto ck = ck_by_prefix_.find(key);
++    if (!p || pos % p->block_size != 0 || ck == ck_by_prefix_.end() ||
++        (!ck->second.valid && !reserved(key)) || ck->second.slot != slot || ck->second.pos != pos) return false;
++    const int64_t first = std::max<int64_t>(0, pos - draft_snapshot_window_ + 1) / p->block_size;
++    const int64_t end = pos / p->block_size;
++    const int64_t origin = kv_->first_block_pos(seq, draft_snapshot_group_) / p->block_size;
++    const auto& table = kv_->block_table(seq, draft_snapshot_group_);
++    if (first < origin || end <= first || end - origin > (int64_t)table.size()) return false;
++    const int64_t size = (end - first) * p->bytes_per_block;
++    if (size <= 0) return false;
++    /* One latest checkpoint per prefix lineage. Request IDs change on every turn, so compare
++     * exact token prefixes rather than treating each HTTP request as a new conversation. */
++    std::shared_ptr<void> storage;
++    for (auto it = draft_snapshots_.begin(); it != draft_snapshots_.end();) {
++        const DraftSnapshot& old = it->second;
++        const int64_t common = std::min(pos, old.pos);
++        const bool same_line = std::equal(old.tokens.begin(), old.tokens.begin() + common,
++                                          tokens.begin());
++        if (!same_line) { ++it; continue; }
++        if (old.pos > pos) return false; // replaying an older prefix must not replace the tip
++        if (old.size == size) storage = old.bytes;
++        it = draft_snapshots_.erase(it);
++    }
++    if ((int64_t)draft_snapshots_.size() >= kv_->checkpoint_slots()) return false;
++    if (!storage) {
++        void* data = rad_dev_alloc(size, RAD_MEM_DEVICE);
++        if (!data) return false; // ordinary refill remains correct if allocation fails
++        storage = std::shared_ptr<void>(data, [](void* v) { rad_dev_free(v, RAD_MEM_DEVICE); });
++    }
++    void* data = storage.get();
++    DraftSnapshot next;
++    next.bytes = std::move(storage);
++    next.tokens.assign(tokens.begin(), tokens.begin() + pos);
++    next.prefix = key; next.pos = pos; next.slot = slot;
++    next.first_block = first; next.n_blocks = end - first; next.size = size;
++    const int64_t page = p->layer_bytes_per_block();
++    int rc = RAD_OK;
++    for (int64_t layer = 0; layer < p->n_layers && rc >= 0; ++layer)
++        for (int64_t b = first; b < end && rc >= 0; ++b) {
++            const int32_t physical = table[(size_t)(b - origin)];
++            if (physical < 0 || physical >= p->n_blocks) { rc = RAD_E_STATE; break; }
++            void* src = (char*)p->base + layer * p->layer_stride() + physical * page;
++            void* dst = (char*)data + (layer * next.n_blocks + b - first) * page;
++            rc = rad_memcpy_async(dst, src, page, stream);
++        }
++    /* Completion before publication/free also makes cancellation and cache eviction safe. */
++    const int sync = rad_stream_sync(stream);
++    if (rc < 0 || sync < 0) return false;
++    draft_snapshots_[key] = std::move(next);
++    RAD_INFO("draft snapshot: captured position=%lld bytes=%lld slot=%d",
++             (long long)pos, (long long)size, slot);
++    return true;
++}
++
++bool PrefixCache::draft_snapshot_restore(uint64_t seq, const std::vector<int32_t>& tokens,
++                                         const BlockHash& key, int64_t pos, int32_t slot,
++                                         RadStream stream) {
++    if (!draft_snapshot_has(tokens, key, pos, slot)) return false;
++    const DraftSnapshot& snapshot = draft_snapshots_.at(key);
++    const auto* p = kv_->plan(draft_snapshot_group_);
++    if (!p || !kv_->has_sequence(seq)) return false;
++    const auto& table = kv_->block_table(seq, draft_snapshot_group_);
++    const int64_t origin = kv_->first_block_pos(seq, draft_snapshot_group_) / p->block_size;
++    const int64_t first = std::max(origin, snapshot.first_block);
++    const int64_t end = std::min(origin + (int64_t)table.size(),
++                                 snapshot.first_block + snapshot.n_blocks);
++    const int64_t page = p->layer_bytes_per_block();
++    int rc = RAD_OK;
++    for (int64_t layer = 0; layer < p->n_layers && rc >= 0; ++layer)
++        for (int64_t b = first; b < end && rc >= 0; ++b) {
++            const int32_t physical = table[(size_t)(b - origin)];
++            if (physical < 0 || physical >= p->n_blocks) { rc = RAD_E_STATE; break; }
++            void* dst = (char*)p->base + layer * p->layer_stride() + physical * page;
++            const void* src = (char*)snapshot.bytes.get() +
++                             (layer * snapshot.n_blocks + b - snapshot.first_block) * page;
++            rc = rad_memcpy_async(dst, src, page, stream);
++        }
++    const int sync = rad_stream_sync(stream);
++    if (rc < 0 || sync < 0) { draft_snapshots_.erase(key); return false; }
++    RAD_INFO("draft snapshot: restored position=%lld blocks=%lld slot=%d",
++             (long long)pos, (long long)std::max<int64_t>(0, end - first), slot);
++    return true;
++}
++} // namespace rad
+diff --git a/core/mem/prefix.h b/core/mem/prefix.h
+index b60eec9..d4641b1 100644
+--- a/core/mem/prefix.h
++++ b/core/mem/prefix.h
+@@ -201,6 +201,18 @@ public:
+      * chunk_geometry_resolve rounds the flag up to the chunk quantum. Using the raw value would
+      * make reserve_checkpoint refuse every checkpoint and lookups search the wrong stride. */
+     int configure(const Config& cfg, KVManager* kv, int64_t checkpoint_interval);
++    /* Latest aligned draft-window checkpoint per cached conversation, resident on device.
++     * Superseded history is discarded; target checkpoint eviction invalidates its draft state.
++     * Copies include every
++     * layer and all KV/scaling bytes in each page. Model identity is this cache instance. */
++    bool draft_snapshot_configure(int group, int64_t window);
++    bool draft_snapshot_has(const std::vector<int32_t>& tokens, const BlockHash& key,
++                            int64_t pos, int32_t slot) const;
++    bool draft_snapshot_capture(uint64_t seq, const std::vector<int32_t>& tokens,
++                                const BlockHash& key, int64_t pos, int32_t slot, RadStream stream);
++    bool draft_snapshot_restore(uint64_t seq, const std::vector<int32_t>& tokens,
++                                const BlockHash& key, int64_t pos, int32_t slot, RadStream stream);
++    void draft_snapshot_clear();
+     bool enabled() const { return enabled_; }
+     int64_t block_size() const { return block_size_; }
+     int64_t checkpoint_interval() const { return interval_; }
+@@ -406,6 +418,16 @@ private:
+         uint64_t used_ns = 0;
+         std::list<BlockHash>::iterator lru;
+     };
++    struct DraftSnapshot {
++        std::shared_ptr<void> bytes;
++        std::vector<int32_t> tokens;
++        BlockHash prefix{};
++        int64_t pos = 0, first_block = 0, n_blocks = 0, size = 0;
++        int32_t slot = -1;
++    };
++    std::unordered_map<BlockHash, DraftSnapshot, BlockHashHash> draft_snapshots_;
++    int draft_snapshot_group_ = -1;
++    int64_t draft_snapshot_window_ = 0;
+     struct Ckpt {
+         uint64_t  session = 0;
+         int64_t   pos = 0;
+diff --git a/core/mem/vram_budget.cpp b/core/mem/vram_budget.cpp
+index 7593216..7724df1 100644
+--- a/core/mem/vram_budget.cpp
++++ b/core/mem/vram_budget.cpp
+@@ -50,6 +50,7 @@ static int resolve(Config& cfg, const std::vector<VramFacts>& per_rank, VramBudg
+         freeb        = std::min(freeb, f.free);
+         b.arena      = std::max(b.arena, f.arena);
+         b.staging    = std::max(b.staging, f.staging);
++        b.draft_snapshots = std::max(b.draft_snapshots, f.draft_snapshots);
+         b.prefetch   = std::max(b.prefetch, f.prefetch);
+         if ((int64_t)f.n_queues * f.queue_bytes > b.queues) {
+             b.queues      = (int64_t)f.n_queues * f.queue_bytes;
+@@ -104,8 +105,10 @@ static int resolve(Config& cfg, const std::vector<VramFacts>& per_rank, VramBudg
+     /* What is left after the fixed terms. */
+     b.drift = kDriverDrift;
+     b.claimable = b.capacity - (b.already_held + b.drift + b.headroom + b.arena + b.staging +
+-                                b.queues + b.prefetch);
++                                b.queues + b.prefetch + b.draft_snapshots);
+ 
++    if (log && b.draft_snapshots > 0)
++        RAD_INFO("draft snapshots: %s reserved on each card", humanb(b.draft_snapshots).c_str());
+     if (b.claimable < 0) {
+         b.report = fmt(
+             "VRAM does not cover the fixed costs before a single pool is sized:\n"
+@@ -249,7 +252,7 @@ static int resolve(Config& cfg, const std::vector<VramFacts>& per_rank, VramBudg
+      * which stays beside the headroom. */
+     const int64_t granted   = cfg.vram_weights_mib * kMiB + cfg.vram_kv_mib * kMiB;
+     const int64_t unclaimed = b.capacity - b.already_held - b.drift - b.arena - b.staging - b.queues -
+-                              b.prefetch - b.stage - granted;
++                              b.prefetch - b.stage - b.draft_snapshots - granted;
+     const double  ela       = b.elastic > 0 ? (double)b.elastic : 1.0;
+     b.report = fmt(
+         "VRAM budget, per card:\n"
+diff --git a/core/mem/vram_budget.h b/core/mem/vram_budget.h
+index 67c2214..d32305f 100644
+--- a/core/mem/vram_budget.h
++++ b/core/mem/vram_budget.h
+@@ -61,6 +61,7 @@ struct VramFacts {
+      * the second compute lane if declared), at `queue_bytes` each. Measured by creating one: the
+      * driver backs every queue with its own VRAM beside the engine's kernel-argument ring (33 MiB
+      * per queue on an R9700, 8x the ring). */
++    int64_t draft_snapshots = 0; // bounded device-resident draft windows
+     int     n_queues    = 0;
+     int64_t queue_bytes = 0;
+     /* The next-layer expert prefetch's ring and buffers (xprefetch.h), when enabled; its stream is
+@@ -97,6 +98,7 @@ struct VramBudget {
+     int64_t drift = 0;                /* kDriverDrift: what already_held moves by after it is read */
+     int64_t queues = 0;               /* n_queues * queue_bytes, from the rank that needs most */
+     int64_t prefetch = 0;             /* the expert prefetch's ring and buffers */
++    int64_t draft_snapshots = 0; // bounded device-resident draft windows
+     int     n_queues = 0;
+     int64_t queue_bytes = 0;
+     int64_t claimable = 0;            /* after the fixed terms above */
+diff --git a/core/runtime/ctx.cpp b/core/runtime/ctx.cpp
+index ca8e322..a0193cd 100644
+--- a/core/runtime/ctx.cpp
++++ b/core/runtime/ctx.cpp
+@@ -826,6 +826,12 @@ void Ctx::profile_collect() {
+     prof_n_ = 0;
+ }
+ 
++void Ctx::finish_auxiliary_issues() {
++    if (!profiling_) return;
++    profile_collect();
++    flush_issued();
++}
++
+ void Ctx::dump_profile() const {
+     if (!profiling_) { RAD_WARN("per-op timing was not enabled for this run"); return; }
+     if (!program_)   { RAD_WARN("per-op timing: the context has already been shut down"); return; }
+diff --git a/core/runtime/ctx.h b/core/runtime/ctx.h
+index 303cfaa..a3e802a 100644
+--- a/core/runtime/ctx.h
++++ b/core/runtime/ctx.h
+@@ -289,6 +289,13 @@ public:
+      * every step, or the graph dump reports every op as never issued. */
+     void        flush_issued();
+     void        dump_profile() const;      /* spec §16, opt-in, with its caveat printed */
++    /* Sampler/other rank-thread work can issue after run_step collected the model.
++     * Drain its profile brackets before the next step reuses the ring. Does not
++     * change batch, phase or step state. Synchronizes only when profiling is on. */
++    void        finish_auxiliary_issues();
++    int64_t     profiled_calls(rad_op h) const {
++        return (size_t)h < prof_calls_.size() ? (int64_t)prof_calls_[(size_t)h] : 0;
++    }
+     const char* step_error() const { return step_fail_.c_str(); }
+     int64_t     stream_waits() const { return n_stream_waits_; }
+     /* Lane 1 has work lane 0 has not joined (lane1_pending_). */
+diff --git a/core/sample/sampler.cpp b/core/sample/sampler.cpp
+index 6ed16c0..1cdbeea 100644
+--- a/core/sample/sampler.cpp
++++ b/core/sample/sampler.cpp
+@@ -2,6 +2,7 @@
+  * array once per step, issue the chain. No sampler is implemented here; see sampler.h.
+  */
+ #include "sampler.h"
++#include "build/rad_build.h"
+ #include "gbnf.h"
+ 
+ #include <algorithm>
+@@ -258,6 +259,10 @@ int Sampler::declare(RadBuilder* b, const SamplerConfig& cfg) {
+     op_ngram_ban_ = op_vocab_off("sample_ngram_ban");
+     op_temp_      = op_vocab("sample_temp");
+     op_mask_      = op_vocab("sample_mask");
++    if (static_cast<Builder*>(b)->has_op_schema("sample_temp_mask")) {
++        const rad_op candidate = op_vocab("sample_temp_mask");
++        if (candidate && rad_op_resolved(b, candidate)) op_temp_mask_ = candidate;
++    }
+     op_topk_      = op_vocab_off("sample_topk");
+     op_argmax_    = op_vocab("sample_argmax");
+ 
+@@ -1168,9 +1173,13 @@ int Sampler::run(RadCtx* c, rad_buf logits, rad_buf out_tokens) {
+     /* Only where some row is scaled: a greedy request under a split vocabulary (temperature 0)
+      * and a plain T=1 one are left alone, and the launch over the whole vocabulary still costs
+      * ~10 us a step (4x R9700). */
+-    if (any_temp) RAD_TRY(issue(op_temp_, { o_logits, o_params }));
+-    if (any_mask && !any_greedy)
+-        RAD_TRY(issue(op_mask_, { o_logits, o_params, o_mask }));
++    if (op_temp_mask_ && any_temp && any_mask && !any_greedy) {
++        RAD_TRY(issue(op_temp_mask_, { o_logits, o_params, o_mask }));
++    } else {
++        if (any_temp) RAD_TRY(issue(op_temp_, { o_logits, o_params }));
++        if (any_mask && !any_greedy)
++            RAD_TRY(issue(op_mask_, { o_logits, o_params, o_mask }));
++    }
+ 
+     /* Top-k reduces the vocabulary to the candidate set the rest works on; under tensor parallel
+      * it is per shard and the sets are merged below (spec §9). Always issued when the chain runs:
+diff --git a/core/sample/sampler.h b/core/sample/sampler.h
+index 5eb8e25..54777e1 100644
+--- a/core/sample/sampler.h
++++ b/core/sample/sampler.h
+@@ -280,6 +280,7 @@ private:
+     rad_op op_temp_      = RAD_NULL_HANDLE;
+     rad_op op_temp_late_ = RAD_NULL_HANDLE;   /* sample_temp over the candidates (temp_last) */
+     rad_op op_mask_      = RAD_NULL_HANDLE;
++    rad_op op_temp_mask_ = RAD_NULL_HANDLE;
+     rad_op op_topk_      = RAD_NULL_HANDLE;
+     rad_op op_topp_      = RAD_NULL_HANDLE;
+     rad_op op_minp_      = RAD_NULL_HANDLE;
+diff --git a/core/sched/mem_iface.h b/core/sched/mem_iface.h
+index af3e32d..40867a1 100644
+--- a/core/sched/mem_iface.h
++++ b/core/sched/mem_iface.h
+@@ -230,6 +230,11 @@ struct IPrefixCache {
+     /* The reserved state is now in its slot. Reservation happens at planning, before the step
+      * computes the state, so lookup does not offer the slot until this is called. */
+     virtual void commit_checkpoint(const Request& r, int64_t pos) = 0;
++    virtual bool draft_snapshot_configure(int, int64_t) { return false; }
++    virtual bool draft_snapshot_has(const Request&, int64_t, int32_t) const { return false; }
++    virtual bool draft_snapshot_capture(const Request&, int64_t, int32_t, RadStream) { return false; }
++    virtual bool draft_snapshot_restore(const Request&, int64_t, int32_t, RadStream) { return false; }
++
+ };
+ 
+ /* ------------------------------------------------------------------ block geometry */
+@@ -523,6 +528,22 @@ private:
+     uint64_t lost_warned_ns_ = 0;
+     mutable std::vector<int32_t> blk_;   /* prefix_hash's block of tokens, kept for its capacity */
+ 
++    bool draft_snapshot_configure(int group, int64_t window) override {
++        return m->draft_snapshot_configure(group, window);
++    }
++    bool draft_snapshot_has(const Request& r, int64_t pos, int32_t slot) const override {
++        return !r.media && m->draft_snapshot_has(r.prompt, prefix_hash(r, pos), pos, slot);
++    }
++    bool draft_snapshot_capture(const Request& r, int64_t pos, int32_t slot, RadStream stream) override {
++        if (r.media) return false;
++        std::vector<int32_t> tokens = r.prompt;
++        tokens.insert(tokens.end(), r.output.begin(), r.output.end());
++        return m->draft_snapshot_capture(r.id, tokens, prefix_hash(r, pos), pos, slot, stream);
++    }
++    bool draft_snapshot_restore(const Request& r, int64_t pos, int32_t slot, RadStream stream) override {
++        return !r.media && m->draft_snapshot_restore(r.id, r.prompt, prefix_hash(r, pos), pos, slot, stream);
++    }
++
+     /* The chain reserve_checkpoint and commit_checkpoint both key on; shared so they cannot
+      * drift apart. */
+     BlockHash prefix_hash(const Request& r, int64_t pos) const {
+diff --git a/core/sched/scheduler.cpp b/core/sched/scheduler.cpp
+index 2196413..692f9f4 100644
+--- a/core/sched/scheduler.cpp
++++ b/core/sched/scheduler.cpp
+@@ -137,6 +137,21 @@ int Scheduler::init(Program& prog, const Config& cfg, IKVManager* kv, IPrefixCac
+                  "row a drafting sequence, every round at the committed position%s",
+                  serial_rot_shift_ ? " (rotated one past it)" : "");
+ 
++    draft_snapshot_enabled_ = false;
++    draft_snapshot_window_ = prog.drafter.window;
++    draft_snapshot_stream_ = ranks.empty() ? nullptr : ranks[0].stream;
++    int window_group = -1, count = 0;
++    for (size_t i = 0; i < prog.kv_groups.size(); ++i)
++        if (prog.kv_groups[i].decl.kind == RAD_KV_WINDOW && kv->block_tokens((int)i) > 0) {
++            window_group = (int)i; ++count;
++        }
++    if (cfg.max_seqs == 1 && ranks.size() == 1 && cfg.prefix_cache && cfg.n_spec > 0 &&
++        prog.drafter.kind == RAD_DRAFT_BLOCK && count == 1 && !hit_holes_trunk_)
++        draft_snapshot_enabled_ = pc_->draft_snapshot_configure(window_group, prog.drafter.window);
++    if (draft_snapshot_enabled_)
++        RAD_INFO("draft snapshots: latest per conversation on GPU, group=%d window=%lld",
++                 window_group, (long long)prog.drafter.window);
++
+     DraftController::Params dp;
+     dp.max_depth = cfg.n_spec;
+     /* The adaptive window (draft.h) prices a draft by the measured cost of the step it adds to.
+@@ -1015,6 +1030,7 @@ void Scheduler::preempt_back() {
+  * blocks to run would be preempted on its first step, a full recompute for nothing. */
+ int Scheduler::admit_one(SchedReq& s, int64_t budget, int64_t reserve) {
+     Request& r = *s.req;
++    bool snapshot_hit = false;
+ 
+     if (!kv_->has_sequence(r.id)) RAD_TRY(kv_->add_sequence(r.id));
+ 
+@@ -1071,7 +1087,14 @@ int Scheduler::admit_one(SchedReq& s, int64_t budget, int64_t reserve) {
+             cap.tokens = std::max<int64_t>(0, (int64_t)r.prompt.size() - draft_refill_);
+             cap.max_give_back = 2 * draft_refill_;
+         }
+-        const CacheHit h = pc_->lookup(r, &hit_blocks_, draft_refill_ > 0 ? &cap : nullptr);
++        CacheHit h;
++        if (draft_snapshot_enabled_) {
++            h = pc_->lookup(r, &hit_blocks_, nullptr);
++            snapshot_hit = h.n_linear_tokens > 0 && pc_->draft_snapshot_has(r, h.n_linear_tokens,
++                                                                           h.checkpoint_slot);
++        }
++        if (!snapshot_hit)
++            h = pc_->lookup(r, &hit_blocks_, draft_refill_ > 0 ? &cap : nullptr);
+         if (h.given_back > 0) {
+             m_.draft_refill_tokens += h.given_back;
+             ++m_.draft_refills;
+@@ -1215,6 +1238,15 @@ int Scheduler::admit_one(SchedReq& s, int64_t budget, int64_t reserve) {
+         return rc;
+     }
+ 
++    if (snapshot_hit && r.n_computed > 0) {
++        if (!pc_->draft_snapshot_restore(r, r.n_computed, s.ckpt_src, draft_snapshot_stream_)) {
++            undo_hit(s);
++            return RAD_E_FULL; /* ordinary lookup/refill on retry after snapshot invalidation */
++        }
++        s.draft_lo = std::max<int64_t>(0, r.n_computed - draft_snapshot_window_ + 1);
++        s.draft_hi = r.n_computed;
++    }
++
+     /* Counted once per admission, here, where it is known to have happened. */
+     if (s.hit_owed) {
+         m_.prompt_tokens += (int64_t)r.prompt.size();
+@@ -2826,3 +2858,28 @@ SchedMetrics Scheduler::metrics_locked() const {
+ }
+ 
+ }  /* namespace rad */
++
++namespace rad {
++void Scheduler::draft_snapshot_after_context(RadStream stream) {
++    std::lock_guard<std::mutex> lk(mu_);
++    if (!draft_snapshot_enabled_ || plan_.e.size() != 1) return;
++    const StepEntry& e = plan_.e[0];
++    if (!e.is_prefill || e.ckpt_slot < 0 || e.ckpt_tok != e.n_tokens - 1) return;
++    if (e.slot < 0 || (size_t)e.slot >= reqs_.size() || !reqs_[(size_t)e.slot]) return;
++    const SchedReq& s = *reqs_[(size_t)e.slot];
++    if (!s.req || s.req->id != e.seq || !s.running || s.req->state != ReqState::Running) return;
++    const int64_t pos = (int64_t)e.ctx_len + e.n_tokens;
++    const int64_t needed = std::max<int64_t>(0, pos - draft_snapshot_window_ + 1);
++    /* Allocated pages are not proof that context projection wrote their old prefix. A hit
++     * whose reconstruction backoff was refused can leave such a hole. The just-issued context
++     * pass only fills [e.ctx_len, pos), so the older part must have a valid watermark. */
++    if (draft_floor(s, e.ctx_len) > needed) {
++        RAD_INFO("draft snapshot: capture skipped, incomplete window at position=%lld",
++                 (long long)pos);
++        return;
++    }
++    /* The target checkpoint copy and context projection precede this stream fence.
++     * Its reservation is not readable until commit_checkpoint publishes it. */
++    (void)pc_->draft_snapshot_capture(*s.req, pos, e.ckpt_slot, stream);
++}
++} // namespace rad
+diff --git a/core/sched/scheduler.h b/core/sched/scheduler.h
+index 6760766..9f3424f 100644
+--- a/core/sched/scheduler.h
++++ b/core/sched/scheduler.h
+@@ -256,6 +256,7 @@ public:
+     /* The drafter's proposal for a request's next step. n is clamped to the sequence's window
+      * (draft_cap): the controller's depth, or what the adaptive policy gives the sequence. */
+     int      set_draft(uint64_t id, const int32_t* tokens, int n);
++    void draft_snapshot_after_context(RadStream stream);
+ 
+     /* ---------------------------------------------------------- media the encoder owes
+      * A request carrying media is admitted only once every item is encoded; until then it keeps
+@@ -489,6 +490,9 @@ private:
+      * A hit whose nearest checkpoint below that point gives back more than two windows is kept
+      * whole. */
+     int64_t       draft_refill_ = 0;
++    bool draft_snapshot_enabled_ = false;
++    RadStream draft_snapshot_stream_ = nullptr;
++    int64_t draft_snapshot_window_ = 0;
+     /* A serial head with no cache of its own (rad_drafter_shared_kv). It owes no history, so
+      * serial_begin gives it one row per drafting sequence and none otherwise, and its rounds stay
+      * at the committed position (advance.h). False and 0 for every other drafter. */
 diff --git a/data/kbench_rows/kbench_rows_kernels_m2xfp4_m128_libr4d.txt b/data/kbench_rows/kbench_rows_kernels_m2xfp4_m128_libr4d.txt
 new file mode 100644
 index 0000000..be2d130
@@ -1022,7 +2025,7 @@ index 54f765a..d95a909 100644
 +changed the error without removing it, and the residual mismatch stayed
 +undiagnosed. The numbers above are the unmodified kernel.
 diff --git a/docs/OPS.md b/docs/OPS.md
-index 0b851db..ea574f8 100644
+index 0b851db..c6643e3 100644
 --- a/docs/OPS.md
 +++ b/docs/OPS.md
 @@ -41,8 +41,9 @@ here is such a choice.
@@ -1037,7 +2040,15 @@ index 0b851db..ea574f8 100644
    - `w4a8h` is `w4a8` with a `group`-wide Walsh–Hadamard along K baked into the stored weight
      (`docs/MOE-W4.md`).
    - `i8a8` is an i8 weight with a bf16 scale per (row, 128 of K) against an int8 activation on
-@@ -714,6 +715,14 @@ At `i8a8` they are `quant_act_i8g`'s row-major codes and per-(row, 128 of K) sca
+@@ -590,6 +591,7 @@ and is optional.
+ | `rmsnorm_quant_fp8` | `M` `n` `eps`:f64 `group` `dtype` `wadd`:f64/opt | `x`, `residual`:inout?, `w`w → `q`, `scale`, `out_bf16`? |
+ | `gated_quant_fp8` | `M` `n` `group` `dtype` `act`:str/opt | `gate_up` → `q`, `scale`, `out_bf16`? |
+ | `swiglu_clamped_quant_fp8` | `M`(range) `n` `limit`:f64 `group` `dtype` | `gate_up` → `q`, `scale`, `out_bf16`? |
++| `gemm_mxfp4a8_gated` | `M`, `N`, `K`, `group`, `dtype`, `act`, `row_tile`/opt, `nt`/opt, `dual`/opt | `a`, `a_scale`, `b`w, `b_scale`w, `q`→, `scale`→, `b_ref`w |
+ | `gemm_nt_q_gated` | `M` `N` `K` `group` `dtype` `act` | `a`, `a_scale`, `b`w, `b_scale`w → `q`, `scale`, `out_bf16`? |
+ 
+ `quant_cols_fp8` is the same E4M3 quantiser with one scale per column over all `M` rows,
+@@ -714,6 +716,14 @@ At `i8a8` they are `quant_act_i8g`'s row-major codes and per-(row, 128 of K) sca
  weight with a bf16 scale per (row, 128 of K); at `mxfp4a8`, `quant_act_fp8`'s pair against e2m1
  codes with an E8M0 exponent per (row, 32 of K).
  
@@ -1052,6 +2063,14 @@ index 0b851db..ea574f8 100644
  `a_sum` removes an asymmetric grid's zero point and `b_ref` is the per-row reference exponent an
  MXFP4 kernel folds its block exponents against. `b_ref` is derived from `b_scale` and does not
  change the product. Both host libraries accept `b_ref` beside an e2m1 weight and ignore it, and
+@@ -2554,6 +2564,7 @@ resolutions of one op. The one exception is `sample_chain` (below).
+ | `sample_topk` | `M`(range) `n_vocab` `vocab_off`/opt | `logits`, `params` → `cand_idx`, `cand_val`, `pairs`? |
+ | `sample_topp` | `M`(range) `n_cand` | `cand_idx`:inout, `cand_val`:inout, `params` |
+ | `sample_minp` | `M`(range) `n_cand` | `cand_idx`:inout, `cand_val`:inout, `params` |
++| `sample_temp_mask` | `M`, `n_vocab` | `logits`:inout, `params`, `bitmask` |
+ | `sample_mask` | `M`(range) `n_vocab` | `logits`:inout, `params`, `bitmask` |
+ | `sample_pick` | `M`(range) `n_cand` | `cand_idx`, `cand_val`, `params` → `token` |
+ | `sample_argmax` | `M`(range) `n_vocab` | `logits`, `params` → `token` |
 diff --git a/docs/TOOLS.md b/docs/TOOLS.md
 index 83eefec..b84e9eb 100644
 --- a/docs/TOOLS.md
@@ -1215,6 +2234,320 @@ index 83eefec..b84e9eb 100644
  
  ### Verdicts
  
+diff --git a/experiments/deepinfer/native_mxfp4.cpp b/experiments/deepinfer/native_mxfp4.cpp
+new file mode 100644
+index 0000000..befd41f
+--- /dev/null
++++ b/experiments/deepinfer/native_mxfp4.cpp
+@@ -0,0 +1,161 @@
++// Native AQL real-weight MXFP4 gate/up + SwiGLU + quantization experiment.
++// Sources are real container planes; activations are explicitly synthetic BF16.
++#include "rad_abi.h"
++#include "rad_device.h"
++#include "device/device.h"
++#include "format/radfile.h"
++#include "r4d_args.h"
++#include <dlfcn.h>
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <stdexcept>
++#include <string>
++#include <vector>
++static void ck(int rc){if(rc<0)throw std::runtime_error("status="+std::to_string(rc)+" "+rad_dev_last_error());}
++static void* alloc(size_t n){void*p=rad_dev_alloc(n,RAD_MEM_DEVICE);if(!p)throw std::runtime_error("device allocation");return p;}
++static RadParam pi(const char*k,long long v){RadParam p{};p.key=k;p.kind=RAD_P_INT;p.ival=v;return p;}
++static RadParam ps(const char*k,const char*v){RadParam p{};p.key=k;p.kind=RAD_P_STR;p.sval=v;return p;}
++static RadTensor tensor(void*p,unsigned dt,int64_t m,int64_t n){RadTensor t{};t.data=p;t.dtype=dt;t.rank=2;t.shape[0]=m;t.shape[1]=n;t.stride[0]=n;t.stride[1]=1;return t;}
++static void launch(const RadKernelInfo*r,std::vector<RadTensor>&t,std::vector<RadParam>&p,RadStream s,void*scratch=nullptr,int64_t bytes=0){RadArgs a{};a.t=t.data();a.n_t=t.size();a.p=p.data();a.n_p=p.size();a.world_size=1;a.scratch=scratch;a.scratch_bytes=bytes;ck(r->launch(&a,s));}
++struct Stored{RadTensor t{};size_t bytes=0;};
++struct Weight{std::string name;int N=0,K=0;Stored w,scale,ref;};
++static Stored stored(const rad::RadFile&file,const RadFileEntry&e,int operand,const RadKernelInfo*row,RadStream s){
++ const auto&enc=file.encoding(e);const char*role=operand==2?"codes":"scale";int index=-1;
++ for(int i=0;i<enc.n_planes;++i)if(!strcmp(enc.plane[i].role,role))index=i;
++ if(index<0||e.rank!=2)throw std::runtime_error("expected affine 2D MXFP4 plane");
++ const int N=e.shape[0],K=e.shape[1];const auto&fp=file.plane(e,index);
++ RadTensor canonical=tensor((void*)file.data(fp),enc.plane[index].dtype,N,operand==2?K:K/32);
++ std::vector<RadParam>p={pi("M",8),pi("N",N),pi("K",K),pi("group",32),ps("dtype","mxfp4a8")};
++ RadLayout layout{};ck(row->layout(p.data(),p.size(),operand,&enc,&index,&canonical,1,&layout));
++ std::vector<unsigned char>host(layout.bytes);ck(row->relayout(p.data(),p.size(),operand,&enc,&index,&canonical,1,host.data(),host.size()));
++ Stored result;result.bytes=layout.bytes;result.t.data=alloc(result.bytes);result.t=tensor(result.t.data,layout.dtype,N,operand==2?K:K/32);
++ // Match Ctx::bind_weights: stored dtype/pointer, DECLARED logical shape.
++ // In particular the reference allocation is N bytes but its declaration
++ // remains [N,K/32]; exposing layout.shape here concealed a serving ABI bug.
++ ck(rad_memcpy_async(result.t.data,host.data(),host.size(),s));ck(rad_stream_sync(s));return result;
++}
++static Weight weight(const rad::RadFile&file,const std::string&name,const RadKernelInfo*r,RadStream s){
++ const auto*e=file.find(name);if(!e)throw std::runtime_error("container weight missing: "+name);
++ Weight w;w.name=name;w.N=e->shape[0];w.K=e->shape[1];w.w=stored(file,*e,2,r,s);w.scale=stored(file,*e,3,r,s);w.ref=stored(file,*e,6,r,s);return w;
++}
++static uint16_t bf(float v){uint32_t u;memcpy(&u,&v,4);return (u+0x7fffu+((u>>16)&1u))>>16;}
++static std::vector<unsigned char> readback(void*p,size_t bytes,RadStream s){std::vector<unsigned char>out(bytes);ck(rad_memcpy_async(out.data(),p,bytes,s));ck(rad_stream_sync(s));return out;}
++int main(int argc,char**argv){try{
++ if(argc<3){fprintf(stderr,"usage: rad-native-mxfp4 PLUGIN MODEL [real_layers=4] [replays=20] [--sweep|--dual] [--include-draft]\n");return 2;}
++ int nl=argc>3?atoi(argv[3]):4;const int replays=argc>4?atoi(argv[4]):20;
++ bool sweep=false,dual=false,include_draft=false;
++ for(int i=5;i<argc;++i) {
++  if(!strcmp(argv[i],"--sweep"))sweep=true;
++  else if(!strcmp(argv[i],"--dual"))dual=true;
++  else if(!strcmp(argv[i],"--include-draft"))include_draft=true;
++  else throw std::runtime_error("unknown fixture option");
++ }
++ if(sweep&&dual)throw std::runtime_error("--sweep and --dual are mutually exclusive");
++ struct Variant{int rows,nt;const char*name;int dual=0;};
++ std::vector<Variant>variants={{8,1,"fused"}};
++ if(dual)variants.push_back({8,1,"fused_dual",1});
++ if(sweep)variants.insert(variants.end(),{{8,0,"fused_r8_nt0"},{4,1,"fused_r4_nt1"},
++   {4,0,"fused_r4_nt0"},{2,1,"fused_r2_nt1"},{2,0,"fused_r2_nt0"}});
++ const char* order_env=std::getenv("RADIANCE_MXFP4_FIXTURE_ORDER");
++ int order_index=0;
++ if(order_env) {
++  if(order_env[0]<'0'||order_env[0]>'2'||order_env[1]!='\0')
++   throw std::runtime_error("RADIANCE_MXFP4_FIXTURE_ORDER must be 0, 1 or 2");
++  order_index=order_env[0]-'0';
++ }
++ std::vector<int> timing_order={-1};
++ for(int i=0;i<(int)variants.size();++i)timing_order.push_back(i);
++ if(order_index==1)std::reverse(timing_order.begin(),timing_order.end());
++ if(order_index==2)std::rotate(timing_order.begin(),timing_order.begin()+timing_order.size()/2,timing_order.end());
++ if(nl<1||nl>64||replays<1)throw std::runtime_error("layers 1..64 and positive replays required");
++ ck(rad_dev_set(0));if(rad::device_is_host()||strcmp(rad::device_backend_name(),"aql"))throw std::runtime_error("native AQL backend required");
++ void*h=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!h)throw std::runtime_error(dlerror());
++ auto count=(int(*)())dlsym(h,"rad_kernel_count");auto at=(const RadKernelInfo*(*)(int))dlsym(h,"rad_kernel_at");if(!count||!at)throw std::runtime_error("plugin catalogue");
++ auto find=[&](const char*n){for(int i=0;i<count();++i)if(!strcmp(at(i)->name,n))return at(i);throw std::runtime_error(n);};
++ auto gemm=find("gemm_mxfp4a8_decode"),fused=find("gemm_mxfp4a8_gated"),gate=find("gated_quant_fp8"),quant=find("quant_act_fp8"),silu=find("silu_mul_bf16");
++ RadStream stream=nullptr;ck(rad_stream_create(&stream,0));rad::RadFile model;ck(model.open(argv[2]));
++ std::vector<Weight> gu,dn;size_t wbytes=0;
++ for(int layer=0;layer<nl;++layer){const auto prefix="blk."+std::to_string(layer);gu.push_back(weight(model,prefix+".ffn_gate_up.weight",gemm,stream));dn.push_back(weight(model,prefix+".ffn_down.weight",gemm,stream));
++  for(const Weight*w:{&gu.back(),&dn.back()})wbytes+=w->w.bytes+w->scale.bytes+w->ref.bytes;
++ }
++ const int target_layers=nl;
++ if(include_draft) {
++  for(int layer=0;layer<5;++layer) {
++   const auto prefix="dflash.blk."+std::to_string(layer);
++   if(!model.find(prefix+".ffn_gate_up.weight")||!model.find(prefix+".ffn_down.weight"))
++    throw std::runtime_error("--include-draft requires five canonical dflash.blk.L MLP pairs");
++   gu.push_back(weight(model,prefix+".ffn_gate_up.weight",gemm,stream));
++   dn.push_back(weight(model,prefix+".ffn_down.weight",gemm,stream));
++   for(const Weight*w:{&gu.back(),&dn.back()})wbytes+=w->w.bytes+w->scale.bytes+w->ref.bytes;
++  }
++  nl=(int)gu.size();
++ }
++ const int N=gu[0].N,K=gu[0].K,F=N/2;
++ if(N%256||K%128||K>=8192||N<6144||N>36864)throw std::runtime_error("gateup outside exact unsplit prototype geometry");
++ for(int l=0;l<nl;++l)if(gu[l].N!=N||gu[l].K!=K||dn[l].N!=K||dn[l].K!=F)throw std::runtime_error("MLP geometry mismatch");
++ printf("{\"kind\":\"metadata\",\"backend\":\"aql\",\"model\":\"%s\",\"layers\":%d,\"weight_bytes\":%zu,\"gate_N\":%d,\"gate_K\":%d,\"down_N\":%d,\"down_K\":%d,\"activation_source\":\"synthetic_bf16_via_actual_quant_act_fp8\",\"scope\":\"real_weights_native_round_robin\",\"weight_metadata\":\"declared_logical_shape_stored_dtype\",\"fused_band_M\":8,\"baseline_policy\":\"target_gemm_gated_quant__draft_gemm_silu_mul_quant_act\",\"replays\":%d,\"fixture_order\":%d,\"variant_count\":%zu}\n",argv[2],nl,wbytes,N,K,K,F,replays,order_index,variants.size());
++ printf("{\"kind\":\"layer_ids\",\"target_layers\":%d,\"draft_layers\":%d,\"gate_weights\":[",target_layers,nl-target_layers);
++ for(int l=0;l<nl;++l)printf("%s\"%s\"",l?",":"",gu[l].name.c_str());
++ printf("]}\n");
++ printf("{\"kind\":\"timing_order\",\"fixture_order\":%d,\"modes\":[",order_index);
++ for(size_t i=0;i<timing_order.size();++i)
++  printf("%s\"%s\"",i?",":"",timing_order[i]<0?"baseline":variants[timing_order[i]].name);
++ printf("]}\n");
++ const std::vector<int> tested_rows=dual?std::vector<int>{1,2,3,4,5,6,7,8}:std::vector<int>{1,2,4,8};
++ for(int M:tested_rows){
++  void*x=alloc((size_t)M*K*2),*aq=alloc((size_t)M*K),*as=alloc((size_t)M*K/128*4),*g=alloc((size_t)M*N*2),*fq=alloc((size_t)M*F),*fs=alloc((size_t)M*F/128*4),*out=alloc((size_t)M*K*2),*ff=alloc((size_t)M*F*2);
++  std::vector<RadParam>gp={pi("M",M),pi("N",N),pi("K",K),pi("group",32),ps("dtype","mxfp4a8")};auto fp=gp;fp[0].ival=8;fp.push_back(ps("act","silu"));fp.push_back(pi("row_tile",8));fp.push_back(pi("nt",1));fp.push_back(pi("dual",0));
++  std::vector<RadParam>dp={pi("M",M),pi("N",K),pi("K",F),pi("group",32),ps("dtype","mxfp4a8")};
++  std::vector<RadParam>qp={pi("M",M),pi("n",K),pi("group",128),ps("dtype","bf16")};
++  std::vector<RadParam>ap={pi("M",M),pi("n",F),pi("group",128),ps("dtype","bf16"),ps("act","silu")};
++  std::vector<RadTensor>qt={tensor(x,RAD_BF16,M,K),tensor(aq,RAD_F8E4M3,M,K),tensor(as,RAD_F32,M,K/128)};
++  std::vector<RadTensor>gt={qt[1],qt[2],gu[0].w.t,gu[0].scale.t,tensor(g,RAD_BF16,M,N),RadTensor{},gu[0].ref.t};
++  std::vector<RadTensor>ft={qt[1],qt[2],gu[0].w.t,gu[0].scale.t,tensor(fq,RAD_F8E4M3,M,F),tensor(fs,RAD_F32,M,F/128),gu[0].ref.t};
++  std::vector<RadTensor>act={tensor(g,RAD_BF16,M,N),ft[4],ft[5]};
++  std::vector<RadTensor>draft_act={act[0],tensor(ff,RAD_BF16,M,F)};
++  std::vector<RadTensor>draft_quant={draft_act[1],ft[4],ft[5]};
++  std::vector<RadParam>draft_ap={pi("M",M),pi("n",F),ps("dtype","bf16")};
++  std::vector<RadParam>draft_qp={pi("M",M),pi("n",F),pi("group",128),ps("dtype","bf16")};
++  std::vector<RadTensor>dt={ft[4],ft[5],dn[0].w.t,dn[0].scale.t,tensor(out,RAD_BF16,M,K),RadTensor{},dn[0].ref.t};
++  RadArgs da{};da.t=dt.data();da.n_t=dt.size();da.p=dp.data();da.n_p=dp.size();da.world_size=1;
++  const int64_t scratchbytes=gemm->scratch?gemm->scratch(&da):0;void*scratch=scratchbytes?alloc(scratchbytes):nullptr;
++  int active_layer=0;
++  auto set_layer=[&](int l){active_layer=l;gt[2]=ft[2]=gu[l].w.t;gt[3]=ft[3]=gu[l].scale.t;gt[6]=ft[6]=gu[l].ref.t;dt[2]=dn[l].w.t;dt[3]=dn[l].scale.t;dt[6]=dn[l].ref.t;};
++  auto stage=[&](bool fold){if(fold)launch(fused,ft,fp,stream);else{launch(gemm,gt,gp,stream);if(active_layer>=target_layers){launch(silu,draft_act,draft_ap,stream);launch(quant,draft_quant,draft_qp,stream);}else launch(gate,act,ap,stream);}};
++  auto full=[&](bool fold){stage(fold);launch(gemm,dt,dp,stream,scratch,scratchbytes);};
++  auto select=[&](const Variant&v){fp[fp.size()-3].ival=v.rows;fp[fp.size()-2].ival=v.nt;fp.back().ival=v.dual;};
++  for(int pattern=0;pattern<3;++pattern){std::vector<uint16_t>hx((size_t)M*K);for(size_t j=0;j<hx.size();++j)hx[j]=bf(pattern==0?sinf(j*.019f):pattern==1?0.f:20.f*sinf(j*.13f));
++   ck(rad_memcpy_async(x,hx.data(),hx.size()*2,stream));launch(quant,qt,qp,stream);ck(rad_stream_sync(stream));
++   for(int l=0;l<nl;++l){set_layer(l);full(false);ck(rad_stream_sync(stream));auto bq=readback(fq,(size_t)M*F,stream),bs=readback(fs,(size_t)M*F/128*4,stream),by=readback(out,(size_t)M*K*2,stream);
++    for(const auto&v:variants){select(v);full(true);ck(rad_stream_sync(stream));
++     if(bq!=readback(fq,bq.size(),stream)||bs!=readback(fs,bs.size(),stream)||by!=readback(out,by.size(),stream))
++      throw std::runtime_error("byte parity M="+std::to_string(M)+" layer="+std::to_string(l)+" pattern="+std::to_string(pattern)+" mode="+v.name);
++    }
++   }
++  }
++  // Reset to ordinary bounded BF16 input; quantization is common and precomputed.
++  std::vector<uint16_t>hx((size_t)M*K);for(size_t j=0;j<hx.size();++j)hx[j]=bf(sinf(j*.019f));ck(rad_memcpy_async(x,hx.data(),hx.size()*2,stream));launch(quant,qt,qp,stream);ck(rad_stream_sync(stream));
++  for(const auto&v:variants)
++   printf("{\"kind\":\"correctness\",\"M\":%d,\"real_layers\":%d,\"patterns\":3,\"mode\":\"%s\",\"row_tile\":%d,\"nt\":%d,\"q_scale_and_down_bf16_byte_parity\":true}\n",M,nl,v.name,v.rows,v.nt);
++  for(int scope=0;scope<2;++scope)for(int variant:timing_order){
++   const bool fold=variant>=0;
++   if(fold)select(variants[variant]);
++   const Variant v=fold?variants[variant]:Variant{8,1,"baseline"};
++   auto body=[&]{for(int l=0;l<nl;++l){set_layer(l);if(scope)full(fold);else stage(fold);}};
++   for(int i=0;i<2;++i) { body(); }
++   ck(rad_stream_sync(stream));ck(rad::tape_begin());body();auto tape=rad::tape_end(true);if(!tape)throw std::runtime_error("native tape capture");ck(rad_stream_sync(stream));
++   const int records=rad::tape_len(tape);RadEvent a=nullptr,b=nullptr;ck(rad_event_create(&a));ck(rad_event_create(&b));ck(rad_event_record(a,stream));
++   for(int i=0;i<replays;++i) { ck(rad::tape_play(tape,0,records)); }
++   ck(rad_event_record(b,stream));ck(rad_event_sync(b));float ms=0;ck(rad_event_elapsed_ms(a,b,&ms));
++   printf("{\"kind\":\"native_mxfp4_timing\",\"M\":%d,\"scope\":\"%s\",\"mode\":\"%s\",\"row_tile\":%d,\"nt\":%d,\"us_per_layer\":%.6f,\"round_robin_layers\":%d,\"weight_bytes\":%zu,\"tape_records\":%d}\n",M,scope?"gate_up_through_down":"gate_up_through_quant",v.name,v.rows,v.nt,ms*1000/(replays*nl),nl,wbytes,records);
++   rad_event_destroy(a);rad_event_destroy(b);rad::tape_destroy(tape);
++  }
++  if(scratch) { rad_dev_free(scratch,RAD_MEM_DEVICE); }
++  for(void*p:{x,aq,as,g,fq,fs,out,ff})rad_dev_free(p,RAD_MEM_DEVICE);
++ }
++ for(auto*list:{&gu,&dn})for(auto&w:*list)for(auto*p:{&w.w,&w.scale,&w.ref})rad_dev_free(p->t.data,RAD_MEM_DEVICE);
++ rad_stream_destroy(stream);return 0;
++}catch(const std::exception&e){fprintf(stderr,"%s\n",e.what());return 1;}}
+diff --git a/experiments/deepinfer/native_sampler.cpp b/experiments/deepinfer/native_sampler.cpp
+new file mode 100644
+index 0000000..c4ee712
+--- /dev/null
++++ b/experiments/deepinfer/native_sampler.cpp
+@@ -0,0 +1,141 @@
++// Native AQL candidate/chain parity and component timing. No model throughput claim.
++#include "rad_abi.h"
++#include "rad_device.h"
++#include "rad_sample.h"
++#include "device/device.h"
++#include <dlfcn.h>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <limits>
++#include <stdexcept>
++#include <string>
++#include <vector>
++static void ck(int x){if(x<0)throw std::runtime_error(std::string("status ")+std::to_string(x)+" "+rad_dev_last_error());}
++static void* alloc(size_t n){void*p=rad_dev_alloc(n,RAD_MEM_DEVICE);if(!p)throw std::runtime_error("allocation");return p;}
++static RadTensor tensor(void*p,uint32_t dt,int64_t m,int64_t n,int64_t ld=0){RadTensor t{};t.data=p;t.dtype=dt;t.rank=2;t.shape[0]=m;t.shape[1]=n;t.stride[0]=ld?ld:n;t.stride[1]=1;return t;}
++static RadParam pi(const char*k,long long v){RadParam p{};p.key=k;p.kind=RAD_P_INT;p.ival=v;return p;}
++static void invoke(const RadKernelInfo*r,std::vector<RadTensor>&t,std::vector<RadParam>&p,RadStream s){RadArgs a{};a.t=t.data();a.n_t=t.size();a.p=p.data();a.n_p=p.size();a.world_size=1;ck(r->launch(&a,s));}
++struct Kernels {const RadKernelInfo *temp,*mask,*topk,*prepared,*temp_mask,*topp,*minp,*pick;};
++struct Snapshot {std::vector<int32_t> ids,tokens;std::vector<float> values;std::vector<uint32_t> pairs;};
++struct Case {
++ Kernels k;RadStream stream;int M,V,C,LD,words;bool masked,late;
++ void *base,*storage,*lg,*pr,*bm,*ci,*cv,*pairs,*tok,*late_pr;
++ std::vector<RadTensor> tt,mt,kt,ft,cuts,pt,lt;
++ std::vector<RadParam> vp,cp;
++ std::vector<RadSampleParams> par;
++ Case(Kernels kernels,RadStream st,int m,int v,bool mask,bool temp_last=false,bool edge=false,bool strided=false,int top_k=40,float production_temp=.6f)
++ :k(kernels),stream(st),M(m),V(v),C(v>1024?1024:64),LD(v+(strided?3:0)),words((v+31)/32),masked(mask),late(temp_last){
++  size_t bytes=(size_t)M*LD*4;
++  std::vector<float> host((size_t)M*LD,-876.0f);
++  for(int r=0;r<M;++r)for(int j=0;j<V;++j)host[(size_t)r*LD+j]=6*sinf((r*V+j)*.13f);
++  if(edge)for(int r=0;r<M;++r){float values[]={0.f,-0.f,1.f,1.f,std::nextafter(1.f,2.f),-1.f,
++    std::numeric_limits<float>::quiet_NaN(),INFINITY,-INFINITY,1e-37f,-1e-37f};
++    for(int j=0;j<11&&j<V;++j)host[(size_t)r*LD+j]=values[j];}
++  par.resize(M);std::vector<RadSampleParams> latepar(M);
++  for(int i=0;i<M;++i){auto&p=par[i];p.seed=77;p.pos=i;p.temp=temp_last?1.f:(!edge?production_temp:(i%4==0?.6f:i%4==1?1.f:i%4==2?2.f:0.f));
++   p.top_k=top_k;p.top_p=.9f;p.min_p=.02f;p.typical_p=1;p.rep_penalty=1;
++   p.flags=mask?RAD_SP_MASK:0;p.mask_row=mask?i:-1;
++   // A flagged but invalid mask row must follow the separate mask's no-op rule.
++   if(edge&&i%3==1) p.mask_row=-1;
++   if(edge&&i%3==2) p.mask_row=M;
++   latepar[i]=p;latepar[i].temp=.7f;}
++  std::vector<uint32_t> mh((size_t)M*words,0xdddddddd);
++  base=alloc(bytes);storage=alloc(bytes+16);lg=(char*)storage+(strided?4:0);
++  pr=alloc(M*sizeof(par[0]));late_pr=alloc(M*sizeof(par[0]));bm=alloc(mh.size()*4);
++  ci=alloc((size_t)M*C*4);cv=alloc((size_t)M*C*4);pairs=alloc((size_t)M*C*8);tok=alloc(M*4);
++  ck(rad_memcpy_async(base,host.data(),bytes,stream));ck(rad_memcpy_async(pr,par.data(),M*sizeof(par[0]),stream));
++  ck(rad_memcpy_async(late_pr,latepar.data(),M*sizeof(par[0]),stream));ck(rad_memcpy_async(bm,mh.data(),mh.size()*4,stream));ck(rad_stream_sync(stream));
++  vp={pi("M",M),pi("n_vocab",V),pi("vocab_off",17)};cp={pi("M",M),pi("n_cand",C)};
++  tt={tensor(lg,RAD_F32,M,V,LD),tensor(pr,RAD_U32,M,sizeof(RadSampleParams)/4)};
++  mt=tt;mt.push_back(tensor(bm,RAD_U32,M,words));
++  kt=tt;kt.push_back(tensor(ci,RAD_I32,M,C));kt.push_back(tensor(cv,RAD_F32,M,C));kt.push_back(tensor(pairs,RAD_U32,M,2*C));
++  ft=kt;ft.push_back(mask?tensor(bm,RAD_U32,M,words):RadTensor{});
++  cuts={tensor(ci,RAD_I32,M,C),tensor(cv,RAD_F32,M,C),tt[1]};pt=cuts;pt.push_back(tensor(tok,RAD_I32,M,1));
++  lt={cuts[1],tensor(late_pr,RAD_U32,M,sizeof(RadSampleParams)/4)};
++ }
++ ~Case(){for(void*p:{base,storage,pr,late_pr,bm,ci,cv,pairs,tok})rad_dev_free(p,RAD_MEM_DEVICE);}
++ void reset(){ck(rad_memcpy_async(lg,base,(size_t)M*LD*4,stream));}
++ void run(int mode,bool finish=true){
++  reset();
++  if(mode==1) invoke(k.prepared,ft,vp,stream);
++  else {
++   if(mode==3) invoke(k.temp_mask,mt,vp,stream);
++   else {invoke(k.temp,tt,vp,stream);if(masked)invoke(k.mask,mt,vp,stream);}
++   invoke(k.topk,kt,vp,stream);
++  }
++  if(finish){invoke(k.topp,cuts,cp,stream);invoke(k.minp,cuts,cp,stream);if(late)invoke(k.temp,lt,cp,stream);invoke(k.pick,pt,cp,stream);}}
++ Snapshot snapshot(bool finish){Snapshot a;a.ids.resize((size_t)M*C);a.values.resize(a.ids.size());a.pairs.resize(a.ids.size()*2);a.tokens.resize(finish?M:0);
++  ck(rad_memcpy_async(a.ids.data(),ci,a.ids.size()*4,stream));ck(rad_memcpy_async(a.values.data(),cv,a.values.size()*4,stream));ck(rad_memcpy_async(a.pairs.data(),pairs,a.pairs.size()*4,stream));
++  if(finish) ck(rad_memcpy_async(a.tokens.data(),tok,M*4,stream));
++  ck(rad_stream_sync(stream));
++  return a;
++ }
++ void parity(){
++  for(bool finish:{false,true}) for(int variant:{1,3}) {
++   run(0,finish);auto a=snapshot(finish);
++   run(variant,finish);auto b=snapshot(finish);
++   auto fail=[&](const char* array,size_t index,uint32_t expected,uint32_t actual,int width,bool floats=false){
++    const size_t row=index/(size_t)width,column=index%(size_t)width;
++    fprintf(stderr,"PARITY stage=%s variant=%s M=%d V=%d LD=%d masked=%d temp_last=%d array=%s "
++                   "index=%zu row=%zu column=%zu expected_bits=0x%08x actual_bits=0x%08x "
++                   "temp=%.9g top_k=%d mask_row=%d\n",
++            finish?"fullchain":"topk",variant==1?"topk_prepared":"temp_mask_fused",M,V,LD,(int)masked,(int)late,array,index,row,column,
++            expected,actual,(double)par[row].temp,par[row].top_k,par[row].mask_row);
++    if(floats){float x,y;memcpy(&x,&expected,4);memcpy(&y,&actual,4);
++     fprintf(stderr,"PARITY values expected_f32=%.9g actual_f32=%.9g\n",(double)x,(double)y);}
++    throw std::runtime_error("fused sampler parity failed; first difference printed above");
++   };
++   for(size_t i=0;i<a.ids.size();++i)
++    if(a.ids[i]!=b.ids[i]) fail("candidate_ids",i,(uint32_t)a.ids[i],(uint32_t)b.ids[i],C);
++   for(size_t i=0;i<a.values.size();++i){uint32_t x,y;memcpy(&x,&a.values[i],4);memcpy(&y,&b.values[i],4);
++    if(x!=y) fail("candidate_values",i,x,y,C,true);}
++   for(size_t i=0;i<a.pairs.size();++i)
++    if(a.pairs[i]!=b.pairs[i]) fail("global_id_value_pairs",i,a.pairs[i],b.pairs[i],2*C,(i&1)!=0);
++   for(size_t i=0;i<a.tokens.size();++i)
++    if(a.tokens[i]!=b.tokens[i]) fail("sampled_tokens",i,(uint32_t)a.tokens[i],(uint32_t)b.tokens[i],1);
++  }
++ }
++ void time(int replays,int mode){constexpr int packed=32;auto body=[&]{if(mode==2)reset();else run(mode);};
++  for(int i=0;i<5;++i) body();
++  ck(rad_stream_sync(stream));
++  ck(rad::tape_begin());
++  for(int i=0;i<packed;++i) body();
++  auto tape=rad::tape_end(true);if(!tape)throw std::runtime_error("AQL capture failed");ck(rad_stream_sync(stream));int records=rad::tape_len(tape);
++  RadEvent a=nullptr,b=nullptr;ck(rad_event_create(&a));ck(rad_event_create(&b));ck(rad_event_record(a,stream));
++  for(int i=0;i<replays;++i) ck(rad::tape_play(tape,0,records));
++  ck(rad_event_record(b,stream));
++  ck(rad_event_sync(b));
++  float ms=0;
++  ck(rad_event_elapsed_ms(a,b,&ms));
++  printf("{\"kind\":\"native_sampler_tape\",\"M\":%d,\"vocab\":%d,\"masked\":%s,\"temperature\":%.6f,\"candidate_width\":%d,\"mode\":\"%s\",\"us_per_chain\":%.6f,\"tape_records\":%d,\"candidate_and_token_parity\":true}\n",
++    M,V,masked?"true":"false",(double)par[0].temp,C,mode==0?"split":mode==1?"topk_prepared":mode==3?"temp_mask_fused":"reset_copy_only",ms*1000/(packed*replays),records);
++  rad_event_destroy(a);rad_event_destroy(b);rad::tape_destroy(tape);}
++};
++int main(int argc,char**argv){try{
++ if(argc<2){fprintf(stderr,"usage: rad-native-sampler PLUGIN [tape_replays=20] [repeat_index=0]\n");return 2;}
++ int replays=argc>2?atoi(argv[2]):20;if(replays<1)throw std::runtime_error("positive replay count required");
++ int repeat_index=argc>3?atoi(argv[3]):0;if(repeat_index<0)throw std::runtime_error("nonnegative repeat index required");
++ ck(rad_dev_set(0));if(rad::device_is_host()||std::string(rad::device_backend_name())!="aql")throw std::runtime_error("native AQL backend required");
++ void*h=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);if(!h)throw std::runtime_error(dlerror());
++ auto count=(int(*)())dlsym(h,"rad_kernel_count");auto at=(const RadKernelInfo*(*)(int))dlsym(h,"rad_kernel_at");if(!count||!at)throw std::runtime_error("plugin catalogue missing");
++ auto find=[&](const char*n){for(int i=0;i<count();++i)if(!strcmp(at(i)->name,n))return at(i);throw std::runtime_error(n);};
++ Kernels k{find("sample_temp_f32"),find("sample_mask_f32"),find("sample_topk_f32"),find("sample_topk_prepared_f32"),find("sample_temp_mask_f32"),find("sample_topp_f32"),find("sample_minp_f32"),find("sample_pick_f32")};
++ RadStream stream=nullptr;ck(rad_stream_create(&stream,0));int cases=0;
++ for(int M:{1,8})for(int V:{33,257})for(bool mask:{false,true})for(bool late:{false,true})for(int topk:{1,20,0}){
++  Case c(k,stream,M,V,mask,late,true,true,topk);c.parity();++cases;}
++ printf("{\"kind\":\"native_sampler_correctness\",\"cases\":%d,\"candidate_pair_value_token_mismatches\":0,\"coverage\":\"odd-vocab,strides,offsets,top1,topk0,ties,near-ties,NaN,Inf,signed-zero,temps0-.6-1-2,temp-last,valid-invalid-mask-rows\"}\n",cases);
++ printf("{\"kind\":\"metadata\",\"backend\":\"aql\",\"scope\":\"native_full_sampler_chain_synthetic_logits\",\"reset_copy_included\":true,\"replays\":%d,\"repeat_index\":%d,\"warning\":\"component latency is not model throughput; event intervals can include CPU launch gaps\"}\n",replays,repeat_index);
++ for(int M:{1,2,4,8})for(bool mask:{false,true})for(float temperature:{.6f,1.f}){
++  Case c(k,stream,M,248320,mask,false,false,false,40,temperature);
++  c.parity();
++  // Rotate and reverse independent repeats so no compared chain always times first.
++  const int modes[4]={0,1,3,2};
++  for(int order=0;order<4;++order){
++   const int slot=(repeat_index%2==0?order:(4-order)%4);
++   c.time(replays,modes[(slot+repeat_index)%4]);
++  }
++ }
++ rad_stream_destroy(stream);return 0;
++}catch(const std::exception&e){fprintf(stderr,"%s\n",e.what());return 1;}}
 diff --git a/libavx/avx_check_hand.cpp b/libavx/avx_check_hand.cpp
 index 06bfd34..9a15130 100644
 --- a/libavx/avx_check_hand.cpp
@@ -1948,12 +3281,14 @@ index 8dc0dc0..121b0d9 100644
  };
  
 diff --git a/libr4d/CMakeLists.txt b/libr4d/CMakeLists.txt
-index 96ed0e9..e70d263 100644
+index 96ed0e9..dd74ece 100644
 --- a/libr4d/CMakeLists.txt
 +++ b/libr4d/CMakeLists.txt
-@@ -149,6 +149,10 @@ set(R4D_UNITS
+@@ -148,7 +148,12 @@ set(R4D_UNITS
+   "r4d_gemm_mxfp4a8_nt_m64|"
    "r4d_gemm_mxfp4a8_tiled|"
    "r4d_gemm_mxfp4a8_decode|"
++  "r4d_gemm_mxfp4a8_gated|"
    "r4d_gemm_mxfp4a8_gemv|"
 +  # M2XFP4 (arXiv 2601.19213 §4.4.2): the decode and tiled rows at the m2xfp4 encoding, one meta
 +  # plane more. Same bands and fold as the OCP rows; the meta multipliers ride r4d_m2xfp4.h's table.
@@ -3342,6 +4677,386 @@ index e222966..3a3353b 100644
 +    const int64_t ctr = (int64_t)mxd_ctr_count() * (int64_t)sizeof(unsigned);
 +    return worst > ctr ? worst : ctr;
  }
+diff --git a/libr4d/r4d_gemm_mxfp4a8_gated.hip b/libr4d/r4d_gemm_mxfp4a8_gated.hip
+new file mode 100644
+index 0000000..adad75e
+--- /dev/null
++++ b/libr4d/r4d_gemm_mxfp4a8_gated.hip
+@@ -0,0 +1,374 @@
++// Experimental exact MXFP4 gate/up + SwiGLU + group128 E4M3 quantization.
++// M<=8, K%128, N%256. Each CTA computes the gate and up rows for the
++// SAME 128 output channels. It preserves decode1's unsplit WMMA order and
++// scale-carry arithmetic; only the BF16 intermediate moves from VRAM to LDS.
++// No split-K or heuristic substitution is hidden in this prototype.
++#include "r4d.h"
++#include "r4d_args.h"
++#include "r4d_common.h"
++#include "r4d_mxfp4.h"
++#include "r4d_q8.h"
++#include <hip/hip_bf16.h>
++#include <cmath>
++#include <cstdint>
++
++typedef int mxd_v2i __attribute__((ext_vector_type(2)));
++typedef unsigned mxd_u2 __attribute__((ext_vector_type(2)));
++typedef unsigned mxd_u4 __attribute__((ext_vector_type(4)));
++#define R4D_MXD_DWN 8
++#define R4D_MXD_MTILE 16
++#define R4D_MXD_PAD 8
++
++template <bool NT, typename T>
++static __device__ __forceinline__ T mxd_ld(const T* p) {
++  if constexpr (NT) return __builtin_nontemporal_load(p); else return *p;
++}
++static __device__ __forceinline__ float mxd_ratio(float ns,float np,const float* row,int kb) {
++  return ns>0.f ? (np>0.f?np:r4d_mxfp4_carried(row,kb-2))/ns : 1.f;
++}
++template<int DTM>
++static __device__ __forceinline__ void mxd_rescale(v8f (&acc)[DTM],const float* r,int col) {
++#pragma unroll
++  for(int i=0;i<DTM;++i) {
++    const float ratio=r[i*16+col];
++#pragma unroll
++    for(int e=0;e<8;++e)acc[i][e]*=ratio;
++  }
++}
++static __device__ __forceinline__ uint16_t f2bf(float f) {
++  const uint32_t u=__float_as_uint(f); return (uint16_t)((u+0x7fffu+((u>>16)&1u))>>16);
++}
++static __device__ __forceinline__ float bf2f(uint16_t v) { return __uint_as_float((uint32_t)v<<16); }
++
++template<int DBK,bool NT,int RMT>
++__global__ __launch_bounds__(256) void r4d_mxfp4_gated_kernel(
++ const unsigned char* __restrict__ A,const float* __restrict__ As,
++ const unsigned char* __restrict__ W,const unsigned char* __restrict__ Ws,
++ const unsigned char* __restrict__ Wref,unsigned char* __restrict__ Q,float* __restrict__ Scale,
++ int M,int K,int N,int as_rs) {
++ const int row0=blockIdx.x*RMT;
++ M=min(RMT,M-row0);
++ A+=(size_t)row0*K; As+=(size_t)row0*as_rs;
++ Q+=(size_t)row0*(N/2); Scale+=(size_t)row0*(N/256);
++ constexpr int DTM=1,DKS=1,VEC=4;
++ constexpr bool ABLK=true;
++ constexpr int DWN=R4D_MXD_DWN,BND=DWN*16,NTHR=DWN*32;
++ constexpr int ROWS=16,STR=DBK+8,KSTEPS_T=DBK/16,NTILES_T=BND/16;
++ constexpr int W_IT=NTILES_T*KSTEPS_T*32/(NTHR*VEC);
++ constexpr int A_IT=(ROWS*DBK+NTHR*16-1)/(NTHR*16);
++ __shared__ unsigned char sA[ROWS*STR];
++ __shared__ unsigned char sW[BND*STR];
++ __shared__ float sR[ROWS];
++ __shared__ uint16_t gu[2*RMT*128];
++ for(int part=0;part<2;++part) {
++  const int tid = threadIdx.x, lane = tid & 31, wave = tid >> 5;
++  const int col = lane & 15, kb8 = (lane >> 4) * 8;
++  const int n0 = blockIdx.y * BND + part * (N / 2);
++  const int ks = blockIdx.z;
++  const int slabs = (K + DBK - 1) / DBK;
++  const int spb = (slabs + DKS - 1) / DKS;
++  const int s_lo = ks * spb, s_hi = min(slabs, s_lo + spb);
++  const int k_hi = (s_hi * DBK < K ? s_hi * DBK : K);
++
++  v8f acc[DTM];
++#pragma unroll
++  for (int i = 0; i < DTM; ++i) acc[i] = (v8f)(0.f);
++  const float* __restrict__ asrow = As + (size_t)(tid < M ? tid : M - 1) * as_rs;
++  float ns = 0.f, np = 0.f;
++  if constexpr (ABLK) {
++    const int kb = ((s_lo * DBK) >> 7) + 1;
++    if (tid < ROWS && ((s_lo * DBK) & 127) && kb * 128 < k_hi) { ns = asrow[kb]; np = asrow[kb - 1]; }
++  }
++  const unsigned int* __restrict__ Wp = (const unsigned int*)W;
++  const int ksteps_g = K / 16;
++
++  // per-thread slot geometry, fixed across slabs
++  int s_r[W_IT], s_kst[W_IT], s_kloc[W_IT], s_gc[W_IT], s_lanec[W_IT];
++  int s_ref[W_IT][VEC];
++#pragma unroll
++  for (int it = 0; it < W_IT; ++it) {
++    const int sl = it * NTHR * VEC + tid * VEC;
++    const int lane_ = sl & 31, rest = sl >> 5;
++    const int kst = rest % KSTEPS_T, ntl = rest / KSTEPS_T;
++    const int r = ntl * 16 + (lane_ & 15);
++    const int gn = n0 + r;
++    const int gc = gn < N - VEC ? gn : N - VEC;
++    s_r[it] = r; s_kst[it] = kst; s_kloc[it] = kst * 16 + (lane_ >> 4) * 8;
++    s_gc[it] = gc; s_lanec[it] = (lane_ & 16) | (gc & 15);
++#pragma unroll
++    for (int q = 0; q < VEC; ++q) s_ref[it][q] = (int)Wref[gc + q];
++  }
++  typedef unsigned wv_t __attribute__((ext_vector_type(VEC)));
++  wv_t rw[W_IT];
++  int rd[W_IT][VEC];
++  mxd_u4 ra[A_IT];
++
++  auto load = [&](int s) {
++    const int k0 = s * DBK;
++#pragma unroll
++    for (int j = 0; j < A_IT; ++j) {
++      const int idx = j * NTHR * 16 + tid * 16;
++      if (idx < ROWS * DBK) {
++        const int r = idx / DBK, c = idx % DBK;
++        const int rc = r < M - 1 ? r : M - 1;
++        ra[j] = *(const mxd_u4*)(A + (size_t)rc * K + k0 + c);
++      }
++    }
++    const int kstep0 = k0 / 16;
++#pragma unroll
++    for (int it = 0; it < W_IT; ++it) {
++      const size_t slot =
++          ((size_t)(s_gc[it] >> 4) * ksteps_g + kstep0 + s_kst[it]) * 32 + s_lanec[it];
++      rw[it] = mxd_ld<NT>((const wv_t*)&Wp[slot]);
++      const int blk = (k0 + s_kst[it] * 16) / R4D_MXFP4_GROUP;
++#pragma unroll
++      for (int q = 0; q < VEC; ++q) rd[it][q] = (int)Ws[(size_t)blk * N + s_gc[it] + q];
++    }
++  };
++  auto store = [&]() {
++#pragma unroll
++    for (int j = 0; j < A_IT; ++j) {
++      const int idx = j * NTHR * 16 + tid * 16;
++      if (idx < ROWS * DBK) {
++        const int r = idx / DBK, c = idx % DBK;
++        *(mxd_u4*)(&sA[r * STR + c]) = ra[j];
++      }
++    }
++#pragma unroll
++    for (int it = 0; it < W_IT; ++it) {
++#pragma unroll
++      for (int q = 0; q < VEC; ++q) {
++        unsigned int lo, hi;
++        r4d_mxfp4_unpack8(rw[it][q], r4d_mxfp4_fold_d(s_ref[it][q], rd[it][q]), &lo, &hi);
++        *(mxd_u2*)(&sW[(s_r[it] + q) * STR + s_kloc[it]]) = mxd_u2{lo, hi};
++      }
++    }
++  };
++
++  if (s_lo < s_hi) load(s_lo);
++  for (int s = s_lo; s < s_hi; ++s) {
++    const int k0 = s * DBK;
++    const bool bnd = ABLK && s > s_lo && (k0 & 127) == 0;
++    if constexpr (ABLK) {
++      if (bnd && tid < ROWS) sR[tid] = mxd_ratio(ns, np, asrow, k0 >> 7);
++    }
++    store();
++    __syncthreads();
++    if (s + 1 < s_hi) load(s + 1);           // the next slab's loads fly across this slab's WMMAs
++    if constexpr (ABLK) {
++      if (bnd) mxd_rescale(acc, sR, col);
++      if (tid < ROWS && (k0 & 127) == 0 && k0 + 128 < k_hi) {
++        ns = asrow[(k0 >> 7) + 1];
++        np = asrow[k0 >> 7];
++      }
++    }
++#pragma unroll
++    for (int step = 0; step < DBK / 16; ++step) {
++      const int kk = step * 16 + kb8;
++      mxd_v2i af[DTM], wf;
++#pragma unroll
++      for (int i = 0; i < DTM; ++i) {
++        const unsigned char* pa = &sA[(i * 16 + col) * STR + kk];
++        af[i][0] = *(const int*)pa; af[i][1] = *(const int*)(pa + 4);
++      }
++      const unsigned char* pw = &sW[(wave * 16 + col) * STR + kk];
++      wf[0] = *(const int*)pw; wf[1] = *(const int*)(pw + 4);
++#pragma unroll
++      for (int i = 0; i < DTM; ++i)
++        acc[i] = __builtin_amdgcn_wmma_f32_16x16x16_fp8_fp8_w32_gfx12(wf, af[i], acc[i]);
++    }
++    __syncthreads();
++  }
++  const int kb_end=(K-1)>>7;
++  const int nb=wave*16+kb8;
++  const float sc=r4d_mxfp4_carried(As+(size_t)(col<M?col:M-1)*as_rs,kb_end);
++  if(col<M) {
++#pragma unroll
++    for(int e=0;e<8;++e) {
++      const float rf=__int_as_float((int)Wref[n0+nb+e]<<23);
++      // Exactly decode1's ABLK unsplit ordering: acc * scale * ref.
++      gu[(part*RMT+col)*128+nb+e]=f2bf(acc[0][e]*sc*rf);
++    }
++  }
++  __syncthreads();
++ }
++ const int lane=threadIdx.x&31,wave=threadIdx.x>>5;
++ for(int row=wave;row<M;row+=8) {
++   float v[4];
++#pragma unroll
++   for(int j=0;j<4;++j) {
++     const int c=lane*4+j;
++     const float gate=bf2f(gu[row*128+c]),up=bf2f(gu[(RMT+row)*128+c]);
++     v[j]=bf2f(f2bf((gate/(1.0f+expf(-gate)))*up));
++   }
++   float mx=fmaxf(fmaxf(fabsf(v[0]),fabsf(v[1])),fmaxf(fabsf(v[2]),fabsf(v[3])));
++   mx=fmaxf(mx,r4d_xor_lane<16>(mx));mx=fmaxf(mx,r4d_xor_lane<8>(mx));
++   mx=fmaxf(mx,r4d_xor_lane<4>(mx));mx=fmaxf(mx,r4d_xor_lane<2>(mx));mx=fmaxf(mx,r4d_xor_lane<1>(mx));
++   const float sc=mx>0.f?mx*(1.0f/448.0f):1.0f;
++   if(lane==0)Scale[(size_t)row*(N/256)+blockIdx.y]=sc;
++   const unsigned pk=q8_pack4<false>(v[0],v[1],v[2],v[3],1.0f/sc);
++   *(unsigned*)(Q+(size_t)row*(N/2)+blockIdx.y*128+lane*4)=pk;
++ }
++}
++
++template<int DBK,bool NT,int RMT>
++__global__ __launch_bounds__(256) void r4d_mxfp4_gated_dual_kernel(
++ const unsigned char* __restrict__ A,const float* __restrict__ As,
++ const unsigned char* __restrict__ W,const unsigned char* __restrict__ Ws,
++ const unsigned char* __restrict__ Wref,unsigned char* __restrict__ Q,float* __restrict__ Scale,
++ int M,int K,int N,int as_rs) {
++ const int row0=blockIdx.x*RMT;
++ M=min(RMT,M-row0);
++ A+=(size_t)row0*K; As+=(size_t)row0*as_rs;
++ Q+=(size_t)row0*(N/2); Scale+=(size_t)row0*(N/256);
++ constexpr int DTM=1,DKS=1,VEC=4;
++ constexpr bool ABLK=true;
++ constexpr int DWN=R4D_MXD_DWN,BND=DWN*16,NTHR=DWN*32;
++ constexpr int ROWS=16,STR=DBK+8,KSTEPS_T=DBK/16,NTILES_T=BND/16;
++ constexpr int W_IT=NTILES_T*KSTEPS_T*32/(NTHR*VEC);
++ constexpr int A_IT=(ROWS*DBK+NTHR*16-1)/(NTHR*16);
++ __shared__ unsigned char sA[ROWS*STR];
++ __shared__ unsigned char sW[BND*STR];
++ __shared__ float sR[ROWS];
++ __shared__ uint16_t gu[2*RMT*128];
++
++ const int tid=threadIdx.x,lane=tid&31,wave=tid>>5,col=lane&15,kb8=(lane>>4)*8;
++ const int tile=blockIdx.y*128;
++ const float* asrow=As+(size_t)(tid<M?tid:M-1)*as_rs;
++ v8f acc[2];acc[0]=(v8f)(0.f);acc[1]=(v8f)(0.f);
++ float ns=0.f,np=0.f;
++
++ typedef unsigned wv_t __attribute__((ext_vector_type(VEC)));
++ wv_t codes[W_IT];int refs[W_IT][VEC],exps[W_IT][VEC];
++ auto prefetch=[&](int k0,int part) {
++   const int n0=tile+part*(N/2);
++#pragma unroll
++   for(int it=0;it<W_IT;++it) {
++     const int sl=it*NTHR*VEC+tid*VEC,l=sl&31,rest=sl>>5;
++     const int kst=rest%KSTEPS_T,ntl=rest/KSTEPS_T;
++     const int gn=n0+ntl*16+(l&15);
++     const size_t slot=((size_t)(gn>>4)*(K/16)+k0/16+kst)*32+(l&16)+(gn&15);
++     codes[it]=mxd_ld<NT>((const wv_t*)((const unsigned*)W+slot));
++#pragma unroll
++     for(int q=0;q<VEC;++q) {
++       refs[it][q]=Wref[gn+q];
++       exps[it][q]=Ws[(size_t)((k0+kst*16)/32)*N+gn+q];
++     }
++   }
++ };
++ prefetch(0,0);
++ for(int k0=0;k0<K;k0+=DBK) {
++   // A is common to both projections. Keep this slab alive in LDS until
++   // both independent accumulators have consumed it; W reuses one LDS tile.
++   for(int idx=tid*16;idx<ROWS*DBK;idx+=NTHR*16) {
++     const int r=idx/DBK,c=idx%DBK,rc=r<M?r:M-1;
++     *(mxd_u4*)(&sA[r*STR+c])=*(const mxd_u4*)(A+(size_t)rc*K+k0+c);
++   }
++   const bool bnd=k0>0;
++   if(bnd&&tid<ROWS)sR[tid]=mxd_ratio(ns,np,asrow,k0>>7);
++   __syncthreads();
++   if(bnd) {
++     const float ratio=sR[col];
++#pragma unroll
++     for(int part=0;part<2;++part)
++#pragma unroll
++       for(int e=0;e<8;++e)acc[part][e]*=ratio;
++   }
++   if(tid<ROWS&&k0+128<K){ns=asrow[(k0>>7)+1];np=asrow[k0>>7];}
++#pragma unroll
++   for(int part=0;part<2;++part) {
++#pragma unroll
++     for(int it=0;it<W_IT;++it) {
++       const int sl=it*NTHR*VEC+tid*VEC,l=sl&31,rest=sl>>5;
++       const int kst=rest%KSTEPS_T,ntl=rest/KSTEPS_T,r=ntl*16+(l&15);
++#pragma unroll
++       for(int q=0;q<VEC;++q) {
++         unsigned lo,hi;
++         r4d_mxfp4_unpack8(codes[it][q],r4d_mxfp4_fold_d(refs[it][q],exps[it][q]),&lo,&hi);
++         *(mxd_u2*)(&sW[(r+q)*STR+kst*16+(l>>4)*8])=mxd_u2{lo,hi};
++       }
++     }
++     __syncthreads();
++     // Prefetch the next projection/slab while this tile executes WMMAs.
++     if(part==0)prefetch(k0,1);
++     else if(k0+DBK<K)prefetch(k0+DBK,0);
++#pragma unroll
++     for(int step=0;step<DBK/16;++step) {
++       const int kk=step*16+kb8;
++       const unsigned char* pa=&sA[col*STR+kk];
++       const unsigned char* pw=&sW[(wave*16+col)*STR+kk];
++       mxd_v2i af,wf;af[0]=*(const int*)pa;af[1]=*(const int*)(pa+4);
++       wf[0]=*(const int*)pw;wf[1]=*(const int*)(pw+4);
++       acc[part]=__builtin_amdgcn_wmma_f32_16x16x16_fp8_fp8_w32_gfx12(wf,af,acc[part]);
++     }
++     __syncthreads();
++   }
++ }
++ const float sc=r4d_mxfp4_carried(As+(size_t)(col<M?col:M-1)*as_rs,(K-1)>>7);
++ if(col<M) {
++#pragma unroll
++   for(int part=0;part<2;++part)
++#pragma unroll
++     for(int e=0;e<8;++e) {
++       const float rf=__int_as_float((int)Wref[tile+part*(N/2)+wave*16+kb8+e]<<23);
++       gu[(part*RMT+col)*128+wave*16+kb8+e]=f2bf(acc[part][e]*sc*rf);
++     }
++ }
++ __syncthreads();
++ for(int row=wave;row<M;row+=8) {
++   float v[4];
++#pragma unroll
++   for(int j=0;j<4;++j) {
++     const int c=lane*4+j;
++     const float gate=bf2f(gu[row*128+c]),up=bf2f(gu[(RMT+row)*128+c]);
++     v[j]=bf2f(f2bf((gate/(1.0f+expf(-gate)))*up));
++   }
++   float mx=fmaxf(fmaxf(fabsf(v[0]),fabsf(v[1])),fmaxf(fabsf(v[2]),fabsf(v[3])));
++   mx=fmaxf(mx,r4d_xor_lane<16>(mx));mx=fmaxf(mx,r4d_xor_lane<8>(mx));
++   mx=fmaxf(mx,r4d_xor_lane<4>(mx));mx=fmaxf(mx,r4d_xor_lane<2>(mx));mx=fmaxf(mx,r4d_xor_lane<1>(mx));
++   const float sc=mx>0.f?mx*(1.0f/448.0f):1.0f;
++   if(lane==0)Scale[(size_t)row*(N/256)+blockIdx.y]=sc;
++   const unsigned pk=q8_pack4<false>(v[0],v[1],v[2],v[3],1.0f/sc);
++   *(unsigned*)(Q+(size_t)row*(N/2)+blockIdx.y*128+lane*4)=pk;
++ }
++}
++
++
++extern "C" int r4d_rad_gemm_mxfp4a8_gated(const RadArgs* a,RadStream s) {
++ if(!a||a->n_t!=7)return RAD_E_INVAL;
++ if(a->t[0].rank!=2)return RAD_E_SHAPE;
++ const int M=(int)a->t[0].shape[0],N=(int)r4d_geti_or(a,"N",0),K=(int)r4d_geti_or(a,"K",0);
++ if(M<1||M>8||N<256||N%256||N>36864||K<128||K%128||K>=8192)return RAD_E_SHAPE;
++ // K<8192 and N>=6144 preserve production decode's unsplit planner.
++ if(N<6144)return RAD_E_UNSUPPORTED;
++ const auto A=&a->t[0],AS=&a->t[1],W=&a->t[2],WS=&a->t[3],Q=&a->t[4],SC=&a->t[5],R=&a->t[6];
++ if(!A->data||!AS->data||!W->data||!WS->data||!Q->data||!SC->data||!R->data)return RAD_E_INVAL;
++ if(A->dtype!=RAD_F8E4M3||AS->dtype!=RAD_F32||W->dtype!=R4D_DT_MXFP4_FRAG||WS->dtype!=R4D_DT_E8M0||R->dtype!=R4D_DT_E8M0||Q->dtype!=RAD_F8E4M3||SC->dtype!=RAD_F32)return RAD_E_DTYPE;
++ for(int i=0;i<7;++i)if(!r4d_contig(&a->t[i]))return RAD_E_STRIDE;
++ // The runtime keeps the declared reference-plane shape [N,K/32], even
++ // though the selected layout stores only N reference exponents. A direct
++ // native caller may instead expose the stored [N,1] view. Neither changes
++ // the N bytes addressed by the kernel; other planes retain exact extents.
++ if(r4d_numel(A)!=(long long)M*K||r4d_numel(AS)!=(long long)M*K/128||r4d_numel(W)!=(long long)N*K||r4d_numel(WS)!=(long long)N*K/32||(R->rank!=2||R->shape[0]!=N||(R->shape[1]!=1&&R->shape[1]!=K/32))||r4d_numel(Q)!=(long long)M*N/2||r4d_numel(SC)!=(long long)M*N/256)return RAD_E_SHAPE;
++ const int row_tile=(int)r4d_geti_or(a,"row_tile",8),nt=(int)r4d_geti_or(a,"nt",1),dual=(int)r4d_geti_or(a,"dual",0);
++ if((row_tile!=2&&row_tile!=4&&row_tile!=8)||(nt!=0&&nt!=1)||(dual!=0&&dual!=1))return RAD_E_INVAL;
++ // Row groups are the fastest grid dimension so adjacent CTAs consume the
++ // same real weight tile. Each computes an independent subset of output rows.
++ const dim3 grid((M+row_tile-1)/row_tile,N/256),block(256);
++#define MXG_L(R_,NT_) hipLaunchKernelGGL((r4d_mxfp4_gated_kernel<128,NT_,R_>),grid,block,0,(hipStream_t)s, \
++  (const unsigned char*)A->data,(const float*)AS->data,(const unsigned char*)W->data, \
++  (const unsigned char*)WS->data,(const unsigned char*)R->data,(unsigned char*)Q->data,(float*)SC->data,M,K,N,K/128)
++#define MXG_NT(R_) { if(nt) MXG_L(R_,true); else MXG_L(R_,false); }
++ if(dual) {
++#define MXGD_L(R_,NT_) hipLaunchKernelGGL((r4d_mxfp4_gated_dual_kernel<128,NT_,R_>),grid,block,0,(hipStream_t)s, \
++  (const unsigned char*)A->data,(const float*)AS->data,(const unsigned char*)W->data, \
++  (const unsigned char*)WS->data,(const unsigned char*)R->data,(unsigned char*)Q->data,(float*)SC->data,M,K,N,K/128)
++#define MXGD_NT(R_) { if(nt) MXGD_L(R_,true); else MXGD_L(R_,false); }
++   if(row_tile==2) MXGD_NT(2) else if(row_tile==4) MXGD_NT(4) else MXGD_NT(8)
++#undef MXGD_NT
++#undef MXGD_L
++ } else { if(row_tile==2) MXG_NT(2) else if(row_tile==4) MXG_NT(4) else MXG_NT(8) }
++#undef MXG_NT
++#undef MXG_L
++ return hipGetLastError()==hipSuccess?RAD_OK:RAD_E_DEVICE;
++}
 diff --git a/libr4d/r4d_layout.cpp b/libr4d/r4d_layout.cpp
 index 6ef46f6..3a86dc0 100644
 --- a/libr4d/r4d_layout.cpp
@@ -3598,11 +5313,15 @@ index 0000000..d66830f
 +  r4d_mxfp4_unpack8_t(wv, kM2xfp4Mag[d][k][0], kM2xfp4Mag[d][k][1], lo, hi);
 +}
 diff --git a/libr4d/r4d_plugin.h b/libr4d/r4d_plugin.h
-index 87d9913..966bcc0 100644
+index 87d9913..63c138e 100644
 --- a/libr4d/r4d_plugin.h
 +++ b/libr4d/r4d_plugin.h
-@@ -459,6 +459,12 @@ int64_t r4d_rad_gemm_mxfp4a8_tiled_scratch(const RadArgs*);
+@@ -457,8 +457,16 @@ int r4d_rad_gemm_mxfp4a8_m64(const RadArgs*, RadStream);
+ int r4d_rad_gemm_mxfp4a8_tiled(const RadArgs*, RadStream);
+ int64_t r4d_rad_gemm_mxfp4a8_tiled_scratch(const RadArgs*);
  int r4d_rad_gemm_mxfp4a8_decode(const RadArgs*, RadStream);
++int r4d_rad_gemm_mxfp4a8_gated(const RadArgs*, RadStream);
++int r4d_shape_mxfp4_gated(const RadParam*, int, int, RadOpdDesc*);
  int64_t r4d_rad_gemm_mxfp4a8_decode_scratch(const RadArgs*);
  int r4d_rad_gemm_mxfp4a8_gemv(const RadArgs*, RadStream);
 +/* M2XFP4 (the paper's weight-side Sg-EM): the same GEMM bands at the m2xfp4 encoding, one meta
@@ -3614,7 +5333,7 @@ index 87d9913..966bcc0 100644
  int r4d_rad_dequant_w4      (const RadArgs*, RadStream);
  int r4d_rad_rowtopk         (const RadArgs*, RadStream);
  int64_t r4d_rad_rowtopk_scratch(const RadArgs*);
-@@ -661,6 +667,10 @@ int r4d_rad_layout_mxfp4(const RadParam*, int, int, const RadEncoding*, const in
+@@ -661,6 +669,10 @@ int r4d_rad_layout_mxfp4(const RadParam*, int, int, const RadEncoding*, const in
                           const RadTensor*, int, RadLayout*);
  int r4d_rad_relayout_mxfp4(const RadParam*, int, int, const RadEncoding*, const int*,
                             const RadTensor*, int, void*, int64_t);
@@ -3625,11 +5344,69 @@ index 87d9913..966bcc0 100644
  int r4d_rad_layout_givens_pairs(const RadParam*, int, int, const RadEncoding*, const int*,
                                  const RadTensor*, int, RadLayout*);
  int r4d_rad_relayout_givens_pairs(const RadParam*, int, int, const RadEncoding*, const int*,
+@@ -769,6 +781,7 @@ int r4d_rad_sample_dry       (const RadArgs*, RadStream);
+ int r4d_rad_sample_ngram_ban(const RadArgs*, RadStream);
+ int r4d_rad_sample_temp      (const RadArgs*, RadStream);
+ int r4d_rad_sample_mask      (const RadArgs*, RadStream);
++int r4d_rad_sample_temp_mask (const RadArgs*, RadStream);
+ int r4d_rad_sample_topk      (const RadArgs*, RadStream);
+ int r4d_rad_sample_argmax    (const RadArgs*, RadStream);
+ int r4d_rad_sample_logprobs  (const RadArgs*, RadStream);
 diff --git a/libr4d/r4d_rows.cpp b/libr4d/r4d_rows.cpp
-index be3ca72..756a3f4 100644
+index be3ca72..effd5e1 100644
 --- a/libr4d/r4d_rows.cpp
 +++ b/libr4d/r4d_rows.cpp
-@@ -4870,6 +4870,16 @@ static const RadConstraint cGemmMxfp4A8DecodeShortK[] = {
+@@ -1587,6 +1587,19 @@ static const RadOperandSpec oGemmNtQGated[] = {
+  * [q|gate] projection and `x` the attention output, two buffers with different pitches. A row is a
+  * (token, head) pair, so both sources are a fixed stride apart and the scale plane lands where the
+  * out projection reads it. */
++static const RadParamSpec pMxfp4Gated[] = {
++    { "M", RAD_P_INT, RAD_REQUIRED }, { "N", RAD_P_INT, RAD_REQUIRED },
++    { "K", RAD_P_INT, RAD_REQUIRED }, { "group", RAD_P_INT, RAD_REQUIRED },
++    { "dtype", RAD_P_STR, RAD_REQUIRED }, { "act", RAD_P_STR, RAD_REQUIRED },
++    { "row_tile", RAD_P_INT, RAD_OPTIONAL }, { "nt", RAD_P_INT, RAD_OPTIONAL },
++    { "dual", RAD_P_INT, RAD_OPTIONAL },
++};
++static const RadOperandSpec oMxfp4Gated[] = {
++    { "a", RAD_OPD_IN, 0 }, { "a_scale", RAD_OPD_IN, 0 },
++    { "b", RAD_OPD_WEIGHT, 0 }, { "b_scale", RAD_OPD_WEIGHT, 0 },
++    { "q", RAD_OPD_OUT, 0 }, { "scale", RAD_OPD_OUT, 0 },
++    { "b_ref", RAD_OPD_WEIGHT, 0 },
++};
+ static const RadParamSpec pGateQuantFp8[] = {
+     { "M",     RAD_P_INT, RAD_REQUIRED },
+     { "n",     RAD_P_INT, RAD_REQUIRED },
+@@ -2977,6 +2990,8 @@ static const RadOpSchema kSchemas[] = {
+             "exempt."),
+     SCHEMA("sample_temp", pMVocab, oTemp,
+            "per-request temperature. temp <= 0 leaves the row untouched; greedy is sample_argmax."),
++    SCHEMA("sample_temp_mask", pMVocab, oMask,
++           "Experimental exact composition of sample_temp then sample_mask; same per-row ABI."),
+     SCHEMA("sample_mask", pMVocab, oMask,
+            "A SET BIT MEANS ALLOWED. Word w bit b covers token 32w + b; a cleared bit sets "
+            "-infinity. The row's mask_row selects the plane row, or -1 when unconstrained."),
+@@ -3277,6 +3292,8 @@ static const RadOpSchema kSchemas[] = {
+            "and had_quant_act_i8g's quantiser, in one pass. `out_bf16` receives the UNROTATED "
+            "product. Pairs only with an i8 weight stored rotated (dtype i8a8h); byte-identical "
+            "to the product and had_quant_act_i8g."),
++    SCHEMA("gemm_mxfp4a8_gated", pMxfp4Gated, oMxfp4Gated,
++           "Experimental unsplit MXFP4 gate/up projection with exact BF16-rounded SwiGLU and E4M3 quantization."),
+     SCHEMA("gemm_nt_q_gated", pGemmNtQGated, oGemmNtQGated,
+            "gemm_nt_q over a [2n, K] gate_up plane with gated_quant_fp8's pass folded into the "
+            "epilogue: the outputs are the quantiser's E4M3 codes, its scale per (row, `group` "
+@@ -4708,6 +4725,11 @@ static const RadConstraint cGemmNtQGatedFp8[] = {
+     C_LE("M", 64), C_DIV("K", 256), C_DIV("N", 256), C_GE("N", 2048),
+     C_EQ("group", R4D_FP8_BLOCK), C_IN("dtype", "fp8a8"), C_IN("act", "silu"),
+ };
++static const RadConstraint cMxfp4Gated[] = {
++    C_LE("M", 8), C_DIV("K", 128), C_LE("K", 8064), C_GE("K", 128),
++    C_DIV("N", 256), C_GE("N", 6144), C_LE("N", 36864),
++    C_EQ("group", 32), C_IN("dtype", "mxfp4a8"), C_IN("act", "silu"),
++};
+ static const RadConstraint cGateQuantFp8[] = {
+     C_DIV("n", 4), C_EQ("group", R4D_FP8_BLOCK), C_IN("dtype", "bf16"),
+ };
+@@ -4870,6 +4892,16 @@ static const RadConstraint cGemmMxfp4A8DecodeShortK[] = {
  static const RadConstraint cGemmMxfp4A8Tiled[] = {
      C_GE("M", 1), C_DIV("K", 64), C_DIV("N", 16), C_IN("dtype", "mxfp4a8"),
  };
@@ -3646,7 +5423,7 @@ index be3ca72..756a3f4 100644
  /* r4d_gemm_w8a8_tiled: the same kernel at radix 8. Its asym arm is not declared in r4d.h, so
   * `w8a8_asym` is absent from the dtype set. */
  static const RadConstraint cGemmW8A8Tiled[] = {
-@@ -4965,24 +4975,9 @@ static const RadTunable tGemmPrefill[] = {
+@@ -4965,24 +4997,9 @@ static const RadTunable tGemmPrefill[] = {
      "compiled tile arm; 0 is BM 128 x BN 256, libr4d's own default" },
  };
  
@@ -3674,7 +5451,40 @@ index be3ca72..756a3f4 100644
  
  /* ------------------------------------------------------------------------ split-KV attention
   * 0 is libr4d's split law (table in r4d_attn_paged_h256_gqa6.hip), which reads num_seqs and
-@@ -7640,6 +7635,42 @@ R4D_WIN_PAIR(512, 1) R4D_WIN_PAIR(512, 2) R4D_WIN_PAIR(512, 4) R4D_WIN_PAIR(512,
+@@ -5939,6 +5956,15 @@ static const RadKernelInfo kKernels[] = {
+   nullptr, nullptr, r4d_rad_sample_temp, nullptr, nullptr, nullptr,
+   r4d_shape_sample_temp },
+ 
++{ "sample_temp_mask_f32", "sample_temp_mask", "sample",
++  "exact per-row temperature followed by grammar mask in one pass",
++  "same arithmetic as sample_temp then sample_mask, including unmasked rows",
++  "f32 logits in place, u32 bitmask, per-row params",
++  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
++  ROW(cSampleVoc), NOTUNE,
++  nullptr, nullptr, r4d_rad_sample_temp_mask, nullptr, nullptr, nullptr,
++  r4d_shape_sample_mask },
++
+ { "sample_mask_f32", "sample_mask", "sample",
+   "the grammar bitmask -- a cleared bit sets -infinity",
+   "any vocabulary; the plane is [rows, ceil(n_vocab/32)] and is shorter than M, addressed by the "
+@@ -7600,6 +7626,16 @@ R4D_WIN_PAIR(512, 1) R4D_WIN_PAIR(512, 2) R4D_WIN_PAIR(512, 4) R4D_WIN_PAIR(512,
+   nullptr, nullptr, r4d_rad_gemm_mxfp4a8_gemv, nullptr,
+   r4d_rad_layout_mxfp4, r4d_rad_relayout_mxfp4 },
+ 
++{ "gemm_mxfp4a8_gated", "gemm_mxfp4a8_gated", "gemm",
++  "experimental paired MXFP4 gate/up, SwiGLU and E4M3 quantization",
++  "M<=8, N%256, 6144<=N<=36864, K%128 and K<8192; same unsplit WMMA order as decode1",
++  "fragment-order e2m1 + E8M0 weights; E4M3 input/output; BF16-rounded gate/up and product",
++  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
++  ROW(cMxfp4Gated), NOTUNE,
++  nullptr, nullptr, r4d_rad_gemm_mxfp4a8_gated, nullptr,
++  r4d_rad_layout_mxfp4, r4d_rad_relayout_mxfp4,
++  r4d_shape_mxfp4_gated },
++
+ { "gemm_mxfp4a8_decode", "gemm_nt_q", "gemm",
+   "the OCP-MXFP4 GEMM for the DECODE band: split-K across workgroups with a fused last-arriver "
+   "reduction, the weight unpacked through LDS, streaming weight loads",
+@@ -7640,6 +7676,42 @@ R4D_WIN_PAIR(512, 1) R4D_WIN_PAIR(512, 2) R4D_WIN_PAIR(512, 4) R4D_WIN_PAIR(512,
    nullptr, nullptr, r4d_rad_gemm_mxfp4a8_tiled, r4d_rad_gemm_mxfp4a8_tiled_scratch,
    r4d_rad_layout_mxfp4, r4d_rad_relayout_mxfp4 },
  
@@ -3717,7 +5527,7 @@ index be3ca72..756a3f4 100644
  /* Band read off the entry point's own rejection tests. */
  { "gemm_w4a8_prefill", "gemm_nt_q", "gemm",
    "the 4-bit GEMM for PREFILL row counts, where the matrix pipe rather than the weight stream is "
-@@ -9518,10 +9549,10 @@ extern "C" const RadKernelInfo* rad_kernel_at(int i) {
+@@ -9518,10 +9590,10 @@ extern "C" const RadKernelInfo* rad_kernel_at(int i) {
   *   every collective    the peer flags and exchange buffers the all-reduces own
   *
   * gemm_fp8a8_nt_m16's finisher counters are keyed on the stream and the output;
@@ -3732,7 +5542,7 @@ index be3ca72..756a3f4 100644
   * concurrent. A new row with stream-ordered state belongs in the list above.
   *
   *   lora_*              ordered on purpose: the core appends them behind the GEMM whose `y` they
-@@ -9675,14 +9706,8 @@ extern "C" void r4d_cfg_tiled(const RadArgs* a, R4dTileCfg* out) {
+@@ -9675,14 +9747,8 @@ extern "C" void r4d_cfg_tiled(const RadArgs* a, R4dTileCfg* out) {
  extern "C" void r4d_cfg_prefill(const RadArgs* a, R4dTileCfg* out) {
      tile_bmbn(TUNE(a, tGemmPrefill, "tile"), 1, out);
  }
@@ -3749,6 +5559,68 @@ index be3ca72..756a3f4 100644
  extern "C" void r4d_cfg_split(const RadArgs* a, R4dSplitCfg* out) {
      out->splits = TUNE(a, tAttnSplit, "splits");
  }
+diff --git a/libr4d/r4d_sample_stages_f32.hip b/libr4d/r4d_sample_stages_f32.hip
+index a7bdd46..fdda763 100644
+--- a/libr4d/r4d_sample_stages_f32.hip
++++ b/libr4d/r4d_sample_stages_f32.hip
+@@ -180,6 +180,27 @@ __global__ __launch_bounds__(kThreads) void mask_kernel(
+         if (!((mrow[i >> 5] >> (i & 31)) & 1u)) row[i] = -INFINITY;
+ }
+ 
++// Experimental exact temp + mask composition. A row without a valid mask still
++// receives temperature, exactly as the separate kernels do.
++__global__ __launch_bounds__(kThreads) void temp_mask_kernel(
++    float* __restrict__ lg, const SP* __restrict__ sp, const uint32_t* __restrict__ bm,
++    uint32_t n_vocab, uint32_t lg_ld, uint32_t words, int32_t mask_rows) {
++    const uint32_t m = blockIdx.x;
++    const SP p = sp[m];
++    const bool scale = p.temp > 0.0f && p.temp != 1.0f;
++    const bool mask = (p.flags & SP_MASK) && p.mask_row >= 0 && p.mask_row < mask_rows;
++    if (!scale && !mask) return;
++    const float inv = scale ? 1.0f / p.temp : 1.0f;
++    float* __restrict__ row = lg + (size_t)m * lg_ld;
++    const uint32_t* mrow = mask ? bm + (size_t)p.mask_row * words : nullptr;
++    for (uint32_t i = threadIdx.x + blockIdx.y * kThreads; i < n_vocab; i += kThreads * gridDim.y) {
++        float v = row[i];
++        if (scale) v *= inv;
++        if (mask && !((mrow[i >> 5] >> (i & 31)) & 1u)) v = -INFINITY;
++        row[i] = v;
++    }
++}
++
+ // ---------------------------------------------------------------------------- sample_penalties
+ // ref_sample_penalties, in llama.cpp's order:
+ //
+@@ -1410,6 +1431,29 @@ extern "C" int r4d_rad_sample_logprobs(const RadArgs* a, RadStream s) {
+ 
+ enum { TK_LOGITS = 0, TK_PARAMS, TK_CI, TK_CV, TK_PAIRS };
+ 
++extern "C" int r4d_rad_sample_temp_mask(const RadArgs* a, RadStream s) {
++    const RadTensor* lg;
++    long long M = 0, nv = 0, ld = 0;
++    R4D_NEED(logits_of(a, &lg, &M, &nv, &ld));
++    const RadTensor* pr = r4d_opt(a, V_PARAMS);
++    const RadTensor* bm = r4d_opt(a, V_AUX);
++    R4D_NEED(params_ok(pr, M));
++    if (!bm) return R4D_NO(RAD_E_INVAL);
++    R4D_NEED(dt_i32(bm));
++    if (!r4d_contig(bm)) return R4D_NO(RAD_E_STRIDE);
++    /* The plane is [rows, ceil(n_vocab/32)] and is SHORTER than M: a constrained sequence and an
++     * unconstrained one share it, and `mask_row` is -1 for the second. */
++    const long long words = (nv + 31) / 32;
++    const long long rows = r4d_numel(bm) / (words > 0 ? words : 1);
++    if (rows <= 0) return R4D_NO(RAD_E_SHAPE);
++    const uint32_t gy = ((uint32_t)nv + kThreads - 1) / kThreads;
++    hipLaunchKernelGGL(temp_mask_kernel, dim3((uint32_t)M, gy > 256u ? 256u : gy),
++                       dim3(kThreads), 0, (hipStream_t)s, (float*)r4d_addr(lg),
++                       (const SP*)r4d_addr(pr), (const uint32_t*)r4d_addr(bm),
++                       (uint32_t)nv, (uint32_t)ld, (uint32_t)words, (int32_t)rows);
++    return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_INVAL;
++}
++
+ extern "C" int r4d_rad_sample_topk(const RadArgs* a, RadStream s) {
+     const RadTensor* lg;
+     long long M = 0, nv = 0, ld = 0;
 diff --git a/libr4d/r4d_selftest.cpp b/libr4d/r4d_selftest.cpp
 index 8602d59..7f5c22d 100644
 --- a/libr4d/r4d_selftest.cpp
@@ -3925,6 +5797,26 @@ index 8602d59..7f5c22d 100644
          for (int ks : { 1, 2, 4, 8, 16 })
              for (int bk : { 64, 128 })
                  mxfp4a8_numeric(pl, "gemm_mxfp4a8_decode", 24, 400, 2560, 0, true,
+diff --git a/libr4d/r4d_shapes.cpp b/libr4d/r4d_shapes.cpp
+index 35d281e..cc3ed35 100644
+--- a/libr4d/r4d_shapes.cpp
++++ b/libr4d/r4d_shapes.cpp
+@@ -1344,6 +1344,15 @@ extern "C" int r4d_shape_gemm_nt_q_bias(const RadParam* p, int n_p, int operand,
+ 
+ /* The same GEMM with the SwiGLU and the quantiser in its epilogue. `N` is the weight's rows, gate
+  * then up, so the quantiser's outputs are N/2 wide (hence a schema of its own). */
++extern "C" int r4d_shape_mxfp4_gated(const RadParam* p, int np, int operand, RadOpdDesc* out) {
++    const int64_t M=pi(p,np,"M"), N=pi(p,np,"N"), K=pi(p,np,"K");
++    if(M<1||M>8||N<6144||N%256||K<128||K%128||K>=8192) return RAD_E_UNSUPPORTED;
++    const RadOpdDesc l[]={ opd(RAD_F8E4M3,M,K),opd(RAD_F32,M,K/128),
++      opd(RAD_FP4E2M1,N,K),opd(RAD_E8M0,N,K/32),
++      opd(RAD_F8E4M3,M,N/2),opd(RAD_F32,M,N/256),opd(RAD_E8M0,N,K/32) };
++    R4D_PICK(l);
++}
++
+ extern "C" int r4d_shape_gemm_nt_q_gated(const RadParam* p, int n_p, int operand,
+                                          RadOpdDesc* out) {
+ 
 diff --git a/libref/ref_gemm.cpp b/libref/ref_gemm.cpp
 index 2b1b141..b1a9acf 100644
 --- a/libref/ref_gemm.cpp
@@ -4392,6 +6284,177 @@ index cb1e974..e92c695 100644
  # libref against its own recordings, both fixtures, at tolerance zero: it is deterministic and
  # machine-independent by construction, so any difference is a change in libref (or in the draw)
  # that would otherwise become the next recording's target. This is the oracle's regression test.
+diff --git a/tests/mem_test.cpp b/tests/mem_test.cpp
+index 1c1ae4e..7718e2c 100644
+--- a/tests/mem_test.cpp
++++ b/tests/mem_test.cpp
+@@ -247,6 +247,21 @@ TEST(a_device_with_no_capacity_sizes_its_pools_from_the_program) {
+     CHECK_EQ(c2.vram_weights_mib, (int64_t)5);
+ }
+ 
++TEST(full_context_cache_rounding_uses_spare_memory) {
++    Config c = small_config();
++    c.gpu_headroom_mib = 6144;
++    VramFacts f{};
++    f.capacity = 32LL << 30;
++    f.free = f.capacity;
++    f.statics = (15700LL << 20) + 123;
++    f.kv_ceiling = (8509LL << 20) + 456;
++    f.kv_one = f.kv_ceiling;
++    VramBudget b;
++    CHECK_OK(vram_budget_resolve(c, { f }, &b));
++    CHECK(c.vram_kv_mib * (1LL << 20) >= f.kv_ceiling);
++    CHECK((c.vram_weights_mib + c.vram_kv_mib) * (1LL << 20) <= b.claimable);
++}
++
+ TEST(a_program_that_copies_no_weight_still_gets_a_weights_pool) {
+     /* With every op on the host (CPU-only serving), weights are read from the container mapping
+      * and nothing is copied to the weights pool. The pool must still exist, since the pools refuse
+@@ -6669,4 +6684,144 @@ TEST(a_tier_transfer_gives_back_every_event_and_device_byte) {
+     CHECK_EQ(vram1, vram0);
+ }
+ 
++TEST(draft_snapshots_keep_latest_per_conversation_on_device_and_reuse_storage) {
++    Fixture f;
++    f.cfg.max_seqs = 1;
++    f.cfg.checkpoint_slots = 4;
++    f.cfg.n_spec = 7;
++    auto groups = hybrid_groups();
++    groups.push_back(paged_group("draft", RAD_KV_WINDOW, 2, 16, {0,1}, 64));
++    CHECK_OK(f.build_groups(groups));
++    CHECK(f.pc.draft_snapshot_configure(3, 64));
++    RadStream stream = nullptr;
++    CHECK_OK(rad_stream_create(&stream, 0));
++    int64_t before = 0, after = 0;
++    rad_dev_alloc_totals(RAD_MEM_DEVICE, &before, nullptr);
++    auto capture = [&](uint64_t id, const std::vector<int32_t>& tokens, int64_t pos,
++                       BlockHash* key, int32_t* slot) {
++        *key = BlockHash{};
++        for (int64_t i = 0; i < pos; i += 16)
++            *key = chain_block_hash(*key, tokens.data() + i, 16, nullptr, 0, i);
++        CHECK_OK(f.pc.reserve_checkpoint(id, pos, *key, slot));
++        f.pc.commit_checkpoint(*key);
++        CHECK_OK(f.kv.add_sequence(id));
++        CHECK_OK(f.kv.ensure(id, pos + 8));
++        CHECK(f.pc.draft_snapshot_capture(id, tokens, *key, pos, *slot, stream));
++        f.kv.free_sequence(id);
++    };
++    const auto a = tok_run(7000, 208), b = tok_run(9000, 208);
++    BlockHash ak, bk, next;
++    int32_t as = -1, bs = -1, ns = -1;
++    capture(1, a, 128, &ak, &as);
++    capture(2, b, 128, &bk, &bs);
++    CHECK(f.pc.draft_snapshot_has(a, ak, 128, as));
++    CHECK(f.pc.draft_snapshot_has(b, bk, 128, bs));
++    const int64_t bytes = 4 * f.kv.plan(3)->bytes_per_block;
++    rad_dev_alloc_totals(RAD_MEM_DEVICE, &after, nullptr);
++    CHECK_EQ(after - before, 2 * bytes);
++    capture(3, a, 192, &next, &ns); // a new request ID continues the same conversation
++    CHECK(!f.pc.draft_snapshot_has(a, ak, 128, as));
++    CHECK(f.pc.draft_snapshot_has(a, next, 192, ns));
++    CHECK(f.pc.draft_snapshot_has(b, bk, 128, bs));
++    rad_dev_alloc_totals(RAD_MEM_DEVICE, &after, nullptr);
++    CHECK_EQ(after - before, 2 * bytes); // overwrite, not another historical snapshot
++    f.pc.clear();
++    CHECK(!f.pc.draft_snapshot_has(a, next, 192, ns));
++    CHECK(!f.pc.draft_snapshot_has(b, bk, 128, bs));
++    // Allocation totals are cumulative, not a live-memory counter.
++    rad_stream_destroy(stream);
++}
++
++
++TEST(draft_snapshot_budget_preserves_headroom_and_reduces_claimable_bytes) {
++    Config a;
++    a.gpu_headroom_mib = 11264;
++    VramFacts f{};
++    f.capacity = f.free = 32ll << 30;
++    f.statics = 15ll << 30;
++    f.kv_ceiling = f.kv_one = 3ll << 30;
++    VramBudget before, after;
++    CHECK_OK(vram_budget_trial(a, {f}, &before));
++    f.draft_snapshots = 160ll << 20;
++    CHECK_OK(vram_budget_trial(a, {f}, &after));
++    CHECK_EQ(after.headroom, before.headroom);
++    CHECK_EQ(after.claimable, before.claimable - f.draft_snapshots);
++    CHECK_EQ(after.kv, before.kv);
++    CHECK_EQ(after.draft_snapshots, f.draft_snapshots);
++}
++
++
++TEST(draft_snapshot_restores_bytes_and_rejects_stale_identity) {
++    Fixture f;
++    f.cfg.max_seqs = 1;
++    f.cfg.checkpoint_slots = 2;
++    f.cfg.n_spec = 7;
++    auto groups = hybrid_groups();
++    groups.push_back(paged_group("draft", RAD_KV_WINDOW, 2, 16, {0,1}, 64));
++    CHECK_OK(f.build_groups(groups));
++    const int group = 3;
++    CHECK(f.pc.draft_snapshot_configure(group, 64));
++    auto tokens = tok_run(7000, 160);
++    BlockHash key;
++    for (int i = 0; i < 128; i += 16)
++        key = chain_block_hash(key, tokens.data() + i, 16, nullptr, 0, i);
++    int32_t slot = -1;
++    CHECK_OK(f.pc.reserve_checkpoint(1, 128, key, &slot));
++    CHECK(!f.pc.draft_snapshot_has(tokens, key, 128, slot));
++    CHECK_OK(f.kv.add_sequence(1));
++    CHECK_OK(f.kv.ensure(1, 136));
++    RadStream stream = nullptr;
++    CHECK_OK(rad_stream_create(&stream, 0));
++    const auto* plan = f.kv.plan(group);
++    const int64_t page = plan->layer_bytes_per_block();
++    const auto& table = f.kv.block_table(1, group);
++    const int64_t origin = f.kv.first_block_pos(1, group) / 16;
++    for (int layer = 0; layer < 2; ++layer)
++        for (int64_t b = 4; b < 8; ++b) {
++            void* dst = (char*)plan->base + layer * plan->layer_stride() + table[(size_t)(b-origin)] * page;
++            CHECK_OK(rad_memset_async(dst, 17 + layer * 8 + (int)b, page, stream));
++        }
++    CHECK(f.pc.draft_snapshot_capture(1, tokens, key, 128, slot, stream));
++    CHECK(!f.pc.draft_snapshot_has(tokens, key, 128, slot));
++    f.pc.commit_checkpoint(key);
++    CHECK(f.pc.draft_snapshot_has(tokens, key, 128, slot));
++    auto wrong = tokens;
++    wrong[2] ^= 1;
++    CHECK(!f.pc.draft_snapshot_has(wrong, key, 128, slot));
++    CHECK(!f.pc.draft_snapshot_has(tokens, key, 128, slot + 1));
++    CHECK(!f.pc.draft_snapshot_has(tokens, key, 112, slot));
++    f.kv.free_sequence(1);
++    CHECK_OK(f.kv.add_sequence(2));
++    CHECK_OK(f.kv.ensure(2, 144));
++    CHECK(f.pc.draft_snapshot_restore(2, tokens, key, 128, slot, stream));
++    void* readback = rad_dev_alloc(page, RAD_MEM_HOST_PINNED);
++    CHECK(readback != nullptr);
++    const auto& restored = f.kv.block_table(2, group);
++    const int64_t restored_origin = f.kv.first_block_pos(2, group) / 16;
++    for (int layer = 0; layer < 2; ++layer)
++        for (int64_t b = 4; b < 8; ++b) {
++            void* src = (char*)plan->base + layer * plan->layer_stride() + restored[(size_t)(b-restored_origin)] * page;
++            CHECK_OK(rad_memcpy_async(readback, src, page, stream));
++            CHECK_OK(rad_stream_sync(stream));
++            for (int64_t j = 0; j < page; ++j)
++                CHECK_EQ(((unsigned char*)readback)[j], (unsigned char)(17 + layer * 8 + b));
++        }
++    rad_dev_free(readback, RAD_MEM_HOST_PINNED);
++    BlockHash newer;
++    auto longer = tok_run(7000, 208);
++    for (int i = 0; i < 192; i += 16)
++        newer = chain_block_hash(newer, longer.data() + i, 16, nullptr, 0, i);
++    int32_t newer_slot = -1;
++    CHECK_OK(f.pc.reserve_checkpoint(1, 192, newer, &newer_slot));
++    f.pc.commit_checkpoint(newer);
++    f.pc.set_policy(std::make_unique<KeepTipOnly>());
++    CHECK_EQ(f.pc.retain(1), 1);
++    CHECK(!f.pc.draft_snapshot_has(tokens, key, 128, slot));
++    f.pc.clear();
++    CHECK(!f.pc.draft_snapshot_has(tokens, key, 128, slot));
++    CHECK(!f.pc.draft_snapshot_restore(2, tokens, key, 128, slot, stream));
++    rad_stream_destroy(stream);
++}
++
++
+ RAD_TEST_MAIN()
 diff --git a/tests/quant_m2xfp_test.cpp b/tests/quant_m2xfp_test.cpp
 new file mode 100644
 index 0000000..d9f5524
@@ -5169,6 +7232,185 @@ index 0000000..1561049
 +    if (fails) std::printf("FAIL m2xfp4 (%d)\n", fails);
 +    return fails ? 1 : 0;
 +}
+diff --git a/tests/runtime_test.cpp b/tests/runtime_test.cpp
+index f87129c..ed8c7d1 100644
+--- a/tests/runtime_test.cpp
++++ b/tests/runtime_test.cpp
+@@ -2377,4 +2377,30 @@ TEST(repeat_mode_flags_a_kernel_that_is_not_a_function_of_its_inputs) {
+     CHECK(has(good.log, "1 issue(s) run twice, 0 of them answered differently"));
+ }
+ 
++TEST(profiling_collects_auxiliary_issues_after_the_model_pass) {
++    Fixture f;
++    rad_weight w = f.add_weight("blk.0.w", RAD_BF16, 8, 4, g_weight_bytes);
++    rad_buf x = f.add_buffer("x", RAD_BF16, 64, 4, 0);
++    rad_buf y = f.add_buffer("y", RAD_BF16, 64, 8, 1024);
++    rad_op op = f.add_op("gemm_nt", "M", {8192}, {k_pre}, {"prefill"}, &g_gemm_schema, {w});
++    CHECK_OK(f.start(nullptr, /*profile=*/true));
++    auto issue_one = [&](Ctx& c) {
++        RadOperand operands[3] = {RAD_B(x), RAD_W(w), RAD_B(y)};
++        CHECK_OK(c.issue(op, operands, 3, 4));
++    };
++    CHECK_OK(f.step(4, 0, issue_one));
++    CHECK_EQ(f.ctx.profiled_calls(op), (int64_t)1);
++    issue_one(f.ctx);  // the sampler's actual placement, outside run_step
++    CHECK_EQ(f.ctx.profiled_calls(op), (int64_t)1);
++    f.ctx.finish_auxiliary_issues();
++    CHECK_EQ(f.ctx.profiled_calls(op), (int64_t)2);
++    CHECK_EQ(f.ctx.host_syncs(), (int64_t)2);
++    f.ctx.finish_auxiliary_issues();
++    CHECK_EQ(f.ctx.profiled_calls(op), (int64_t)2);
++    CHECK_EQ(f.ctx.host_syncs(), (int64_t)2); // an empty collection adds no sync
++    CHECK_OK(f.step(4, 0, issue_one));
++    CHECK_EQ(f.ctx.profiled_calls(op), (int64_t)3);
++}
++
++
+ RAD_TEST_MAIN_HOST_KARGS()
+diff --git a/tests/sample_test.cpp b/tests/sample_test.cpp
+index cf1359e..9014778 100644
+--- a/tests/sample_test.cpp
++++ b/tests/sample_test.cpp
+@@ -3474,4 +3474,28 @@ TEST(the_coupled_evidence_survives_the_drafters_greedy_build) {
+     CHECK_EQ(ev.rows, (int64_t)6);
+ }
+ 
++TEST(identity_early_temperature_keeps_logits_and_grammar_mask_semantics) {
++    SimpleVocab vocab({"a", "b", "c", "d"});
++    for (bool late : {false, true}) {
++        HostChain chain(4, 1, 0, &vocab);
++        NEED_CHAIN(chain)
++        SamplingParams sp;
++        sp.temp = late ? 0.6f : 1.0f;
++        sp.temp_last = late;
++        sp.top_k = 4;
++        sp.grammar = "root ::= (\"a\" | \"b\")+";
++        Request r = make_req(123, {}, sp);
++        const std::vector<float> logits = {0.0f, -0.0f, 100.0f, -9.0f};
++        std::vector<int32_t> tokens;
++        CHECK_OK(chain.step({&r}, logits, &tokens));
++        REQUIRE_EQ(tokens.size(), (size_t)1);
++        CHECK(tokens[0] == 0 || tokens[0] == 1);
++        const float* after = (const float*)chain.ctx.buf_ptr(chain.logits);
++        CHECK(std::memcmp(after, logits.data(), 2 * sizeof(float)) == 0);
++        CHECK(std::isinf(after[2]) && after[2] < 0);
++        CHECK(std::isinf(after[3]) && after[3] < 0);
++    }
++}
++
++
+ RAD_TEST_MAIN()
+\ No newline at end of file
+diff --git a/tests/sched_fakes.h b/tests/sched_fakes.h
+index d799016..07b833b 100644
+--- a/tests/sched_fakes.h
++++ b/tests/sched_fakes.h
+@@ -470,6 +470,13 @@ struct FakePC : IPrefixCache {
+     }
+     std::vector<int64_t> committed;
+     void commit_checkpoint(const Request&, int64_t pos) override { committed.push_back(pos); }
++    bool snapshot_test_support = false;
++    int snapshot_test_captures = 0;
++    bool draft_snapshot_configure(int, int64_t) override { return snapshot_test_support; }
++    bool draft_snapshot_capture(const Request&, int64_t, int32_t, RadStream) override {
++        ++snapshot_test_captures;
++        return true;
++    }
+     int reserve_checkpoint(const Request&, int64_t, int32_t* slot_out) override {
+         ++reserved;
+         *slot_out = next_slot++;
+diff --git a/tests/sched_test.cpp b/tests/sched_test.cpp
+index d6d32d6..4133ac2 100644
+--- a/tests/sched_test.cpp
++++ b/tests/sched_test.cpp
+@@ -5577,6 +5577,63 @@ TEST(a_wider_state_index_row_is_the_managers_row_on_every_build) {
+     CHECK(checked > 100);
+ }
+ 
++TEST(draft_snapshot_capture_ignores_cancelled_sequence) {
++    Fixture f;
++    f.build();
++    f.cfg.max_seqs = 1;
++    f.cfg.n_spec = 7;
++    f.prog.drafter.kind = RAD_DRAFT_BLOCK;
++    f.prog.drafter.window = 64;
++    KVGroupInfo w;
++    w.name = "draft";
++    w.decl.kind = RAD_KV_WINDOW;
++    w.decl.window = 64;
++    w.block_size = 16;
++    f.prog.kv_groups.push_back(w);
++    f.kv.setup(f.prog.kv_groups, f.cfg.max_ctx, 4096, 64);
++    f.pc.groups = {0};
++    f.pc.snapshot_test_support = true;
++    CHECK_OK(f.start());
++    const uint64_t id = f.submit(700, 100);
++    CHECK(f.sch.step() != nullptr);
++    f.sch.draft_snapshot_after_context(nullptr);
++    CHECK_EQ(f.pc.snapshot_test_captures, 1);
++    CHECK_OK(f.sch.cancel(id));
++    f.sch.draft_snapshot_after_context(nullptr);
++    CHECK_EQ(f.pc.snapshot_test_captures, 1);
++}
++
++
++TEST(draft_snapshot_rejects_unwritten_prefix_pages) {
++    Fixture f;
++    f.build();
++    f.cfg.max_seqs = 1;
++    f.cfg.n_spec = 7;
++    f.prog.drafter.kind = RAD_DRAFT_BLOCK;
++    f.prog.drafter.window = 512;
++    KVGroupInfo w;
++    w.name = "draft";
++    w.decl.kind = RAD_KV_WINDOW;
++    w.decl.window = 512;
++    w.block_size = 16;
++    f.prog.kv_groups.push_back(w);
++    f.kv.setup(f.prog.kv_groups, f.cfg.max_ctx, 4096, 64);
++    f.pc.groups = {0};
++    f.pc.snapshot_test_support = true;
++    CHECK_OK(f.start());
++    f.pc.seed(2048);
++    f.pc.lin = 2048;
++    f.pc.src = 3;
++    f.pc.ckpt_lo = 1800; /* no checkpoint below refill cap; original full hit survives */
++    const uint64_t id = f.submit(2150, 100);
++    CHECK(f.sch.step() != nullptr);
++    CHECK_EQ(f.sch.find(id)->n_cached, 2048);
++    CHECK_EQ(f.sch.plan().e[0].n_tokens, 64);
++    f.sch.draft_snapshot_after_context(nullptr);
++    CHECK_EQ(f.pc.snapshot_test_captures, 0);
++}
++
++
+ RAD_TEST_MAIN()
+ 
+ /* ================================================================== the plan without a span */
+diff --git a/tools/CMakeLists.txt b/tools/CMakeLists.txt
+index 30da0b2..871d43b 100644
+--- a/tools/CMakeLists.txt
++++ b/tools/CMakeLists.txt
+@@ -94,3 +94,19 @@ if(RAD_BUILD_TESTS)
+                                                    ${CMAKE_CURRENT_SOURCE_DIR})
+   set_target_properties(rad-chatparse PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+ endif()
++
++if(RAD_BUILD_LOCAL_EXPERIMENTS)
++# Opt-in experiment executable: native AQL sampler tape, not installed.
++# Uses the same core and launch interception as serving, without tool fixtures.
++add_executable(rad-native-sampler ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_sampler.cpp)
++target_link_libraries(rad-native-sampler PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
++set_target_properties(rad-native-sampler PROPERTIES
++  ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++
++# Default-off server prototype's native real-weight component fixture, not installed.
++add_executable(rad-native-mxfp4 ${CMAKE_SOURCE_DIR}/experiments/deepinfer/native_mxfp4.cpp)
++target_include_directories(rad-native-mxfp4 PRIVATE ${CMAKE_SOURCE_DIR}/libr4d)
++target_link_libraries(rad-native-mxfp4 PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad_core>")
++set_target_properties(rad-native-mxfp4 PROPERTIES
++  ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++endif()
 diff --git a/tools/kbench_core.cpp b/tools/kbench_core.cpp
 index 628d08f..c81a091 100644
 --- a/tools/kbench_core.cpp
@@ -5184,6 +7426,30 @@ index 628d08f..c81a091 100644
      { "gemm_nt",      "bf16",     8e-3 },
      { "gemm_nt",      "f16",      4e-3 },
      { "gemm_nt",      "f32",      2e-5 },
+diff --git a/tools/ops_doc_check.sh b/tools/ops_doc_check.sh
+index e627bc6..383a327 100755
+--- a/tools/ops_doc_check.sh
++++ b/tools/ops_doc_check.sh
+@@ -45,6 +45,7 @@ function d_param(t,   n,r,f,o) {
+     f = (r ~ /:f64/) ? ":f64" : ""
+     if (r ~ /\/opt/) o = "/opt"; else if (r ~ /\/der/) o = "/der"
+     return n f o }
++function trim(t) { sub(/^ +/, "", t); sub(/ +$/, "", t); return t }
+ function d_opd(t,   n,r,w,io,q) {
+     if (substr(t, 1, 1) != "`") return ""
+     n = d_name(t); r = d_rest(t)
+@@ -63,9 +64,9 @@ FILENAME != doc {
+ # ---- the doc rows --------------------------------------------------------------------------
+ /^\| `/ {
+     n = split($0, c, "|")
+-    op = d_name(gensub(/^ +| +$/, "", "g", c[2])); documented[op] = 1
++    op = d_name(trim(c[2])); documented[op] = 1
+     if (n > 5) { exempt++; printf "exempt  %-24s line %d -- %s\n", op, FNR,
+-                        gensub(/^ +| +$/, "", "g", c[5]); next }
++                        trim(c[5]); next }
+     pc = c[3]; oc = c[4]; gsub(/[,;]/, " ", pc); gsub(/[,;]|→/, " ", oc)
+     ps = ""; np = split(pc, pa, /[ \t]+/)
+     for (i = 1; i <= np; i++) { v = d_param(pa[i]); if (v != "") ps = ps (ps == "" ? "" : " ") v }
 diff --git a/tools/rad_kbench.cpp b/tools/rad_kbench.cpp
 index 0b5d154..c1c3063 100644
 --- a/tools/rad_kbench.cpp

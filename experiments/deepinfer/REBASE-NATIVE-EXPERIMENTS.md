@@ -2,7 +2,9 @@
 
 The five ordered native candidates in commit 0d26ab5 did not improve serving
 throughput. Their runners, C++ fixtures and results are preserved here. The exact
-1.3 runtime/architecture/kernel delta is retained in `legacy-native-1.3.patch`.
+research runtime/architecture/kernel delta is retained in `legacy-native-1.3.patch`.
+`legacy-core-1.3.patch` also preserves the earlier native optimization delta,
+including superseded proposal transport and unpromoted sampler/scheduler paths.
 
 The 1.12 rebase keeps upstream's new chained-kernel launch paths, row strides,
 prefetch/anchor policy and tuning tables. Old runtime hooks for selected-row

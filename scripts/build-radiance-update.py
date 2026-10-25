@@ -23,14 +23,14 @@ def main():
     cfg = json.loads(args.config.read_text())
     patch = ROOT / cfg['feature_patch']
     if hashlib.sha256(patch.read_bytes()).hexdigest() != cfg['feature_patch_sha256']:
-        raise ValueError('M2XFP4 patch digest mismatch')
+        raise ValueError('Engine patch digest mismatch')
     source, build = ROOT / cfg['source_dir'], ROOT / cfg['build_dir']
     if not source.exists():
         if args.check: raise ValueError('Source worktree not prepared')
         run('git', 'fetch', cfg['upstream_remote'], cfg['upstream_revision'])
         run('git', 'worktree', 'add', '--detach', str(source), cfg['upstream_revision'])
         run('git', 'apply', '--index', str(patch), cwd=source)
-        run('git', 'commit', '-m', 'Apply pinned model-required M2XFP4 support to Radiance 1.12', cwd=source)
+        run('git', 'commit', '-m', 'Apply pinned M2XFP4 and reviewed local support to Radiance 1.12', cwd=source)
     if run('git', 'status', '--porcelain', cwd=source, capture=True).strip():
         raise ValueError('Updated engine worktree has uncommitted changes')
     if run('git', 'rev-parse', 'HEAD^{tree}', cwd=source, capture=True).strip() != cfg['source_tree']:
