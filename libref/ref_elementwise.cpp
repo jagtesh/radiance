@@ -1006,12 +1006,14 @@ int ref_logit_softcap(const RadArgs* a, RadStream) {
     const int64_t nel = numel(y);
     if (nel <= 0 || numel(x) < nel) return RAD_E_SHAPE;
     const float cap = p_f32(a, "cap", 30.0f);
+    const float mult = p_f32(a, "mult", 1.0f);
+    if (!std::isfinite(mult)) return RAD_E_INVAL;
     if (!(cap > 0.0f)) return RAD_E_INVAL;
 
     REF_PAR_FOR(nel * 4)
     for (int64_t i = 0; i < nel; ++i) {
         const float v = ldt(x, offlin(x, i));
-        stt(y, offlin(y, i), cap * ref_tanh(v / cap));
+        stt(y, offlin(y, i), cap * ref_tanh((v * mult) / cap));
     }
     return RAD_OK;
 }
