@@ -16,8 +16,8 @@ Lucebox/shared-ComfyUI deployment is retained in
 | Catalog | 20 live canonical IDs: two Radiance LLMs and 18 Python media workflows |
 | MCP compatibility | Original `:4206/mcp` and `:4209/mcp` URLs restored by `radiance-mcp.service`; existing MCP Basic credential retained |
 | GPU | AMD Radeon AI PRO R9700, approximately 32 GiB VRAM |
-| Residency policy | Radiance + one selected light image backend, or multiple light image backends without Radiance; other workflows run alone |
-| LLM context | Model default, currently 262144 tokens; FP8 KV; one sequence |
+| Residency policy | Swift + one selected light image backend; light image sets without Swift; Glimmer and other workflows run alone |
+| LLM context | Swift 262144; Glimmer 131072; model defaults, FP8 KV, one sequence |
 | Remote encoding | Existing Mac services at `192.0.2.249`, tunneled on ports 8199–8202 |
 | Monitoring | Built-in Performance tab, JSON `/api/performance`, Prometheus `/metrics`; 5-second polling |
 | Legacy stack | Standalone ComfyUI/Radiance/Lucebox units disabled; legacy MCP/media containers stopped with restart policy `no` |
@@ -26,14 +26,13 @@ After the authorized catalog reload on 2026-10-25, llama-swap was healthy
 and no backend was resident. Models load on demand. Model residency changes with requests and manual
 load/unload operations; use the app or `/running` for the live state.
 
-The planned replacement for the Qwen alternative is now a native Muse Glimmer
-archive built from Unsloth GGUF inputs. This is **not deployed**: Glimmer needs a
-full-model validation first. The text/DFlash2 port and component tests are now
-implemented; vision integration remains pending. See the
-[Glimmer implementation and validation plan](GLIMMER-RADIANCE.md) and its pinned
-input manifest. The live catalog is unchanged by this preparation.
-The superseded Qwen archive has been deleted with authorization to make room;
-its remaining catalog entry cannot load until it is replaced.
+Muse Glimmer has replaced the deleted Qwen alternative. `radiance-glimmer`
+(aliases `glimmer`, `muse-glimmer-30b`, `glimmer-dflash2`) loads our native adaptive
+M2XFP4/DFlash2 archive from pinned Unsloth Q5 inputs. The initial service supports
+text, tools and reasoning; vision weights are staged but the native vision path
+is not integrated. It runs alone, outside Swift's shared image matrix. See the
+[Glimmer runbook](GLIMMER-RADIANCE.md) and [validation receipt](glimmer-validation.json).
+The old Qwen profile is disabled and its provenance retained.
 
 Browser HTTP Basic login accepts username `admin` and a configured API key as the
 password. API clients use `Authorization: Bearer <API key>`. Keys are held under
@@ -109,9 +108,9 @@ ComfyUI's HTTP server, UI, graph executor and history are not part of serving.
 
 ## Configured model and workflow catalog
 
-The live catalog contains 20 services, including `radiance-qwen3.8`, following
-the user-authorized 2026-10-25 SIGHUP. Router PID 2068841 was preserved; all
-resident backends were retired and their KV discarded. The live API on port
+The live catalog contains 20 services, including `radiance-glimmer`, after the
+2026-10-25 Glimmer replacement. Router PID 2068841 was preserved by SIGHUP. Swift
+was explicitly unloaded for the authorized GPU tests, discarding its KV cache. The live API on port
 8000 contains no Heretic. A reported three-model/Heretic view still needs its
 exact browser URL identified; it is not the catalog returned by this router.
 
@@ -120,7 +119,7 @@ same canonical backend process rather than loading duplicate copies.
 
 | Canonical ID | Compatibility aliases | Engine/workflow and encoder location |
 | --- | --- | --- |
-| `radiance-qwen3.8` | `qwen3.8-27b`, `qwen3.8-27b-dflash2` | Qwen 3.8 27B PARO M2XFP4/DFlash2, native Radiance; standalone, loads on demand |
+| `radiance-glimmer` | `glimmer`, `muse-glimmer-30b`, `glimmer-dflash2` | Muse Glimmer 30B adaptive M2XFP4/DFlash2, native Radiance; text/tools/reasoning, standalone |
 | `radiance-swift` | `swift-abliterated` | Swift MXFP4/DFlash2, native Radiance |
 | `kreation` | `krea2`, `comfy-krea2` | Krea2 Q4, three-LoRA sequence; Mac encoder |
 | `kreation-full` | — | Original FP8 Krea2, three LoRAs; local encoder |
@@ -162,7 +161,7 @@ Only requested models start; a set does not preload all its members.
 | --- | --- |
 | Radiance plus light image | `radiance-swift` + one of `qwen-image`, `qwen-edit`, `kreation`, `moss`, `z-image` |
 | Light images without Radiance | Any subset of `kreation`, `moss`, `z-image`, plus either `qwen-image` or `qwen-edit` |
-| Qwen 3.8 LLM | `radiance-qwen3.8` alone; selecting it evicts all other backends |
+| Glimmer LLM | `radiance-glimmer` alone; selecting it evicts all other backends |
 | Other image/video workflows | One backend alone; other backends are evicted |
 
 Qwen generation/editing are alternatives because separate services duplicate the

@@ -231,24 +231,25 @@ models:
       - image
     aliases:
     - comfy-qwen-image
-  radiance-qwen3.8:
+  radiance-glimmer:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/radiance-qwen3.8.json --port ${PORT}
-    name: Qwen 3.8 27B DFlash2 PARO M2XFP4
-    description: Alternative LLM; runs alone on the GPU. Selecting it unloads other models.
+      /opt/radiance/deploy/llama-swap/profiles/radiance-glimmer.json --port ${PORT}
+    name: Muse Glimmer 30B adaptive M2XFP4 + DFlash2
+    description: Alternative text LLM with full 131072-token context. Runs alone;
+      selecting it unloads other models.
     aliases:
-    - qwen3.8-27b
-    - qwen3.8-27b-dflash2
-    useModelName: radiance-qwen3.8
+    - glimmer
+    - muse-glimmer-30b
+    - glimmer-dflash2
+    useModelName: radiance-glimmer
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
     capabilities:
-      context: 262144
+      context: 131072
       tools: true
       in:
       - text
-      - image
       out:
       - text
   radiance-swift:

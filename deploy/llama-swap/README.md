@@ -45,7 +45,7 @@ No backend is preloaded. No Heretic entry exists here.
 
 | Canonical ID | Compatibility aliases | Inference workflow |
 | --- | --- | --- |
-| radiance-qwen3.8 | qwen3.8-27b, qwen3.8-27b-dflash2 | Qwen 3.8 27B PARO M2XFP4/DFlash2, standalone; loads on demand |
+| radiance-glimmer | glimmer, muse-glimmer-30b, glimmer-dflash2 | Muse Glimmer 30B adaptive M2XFP4/DFlash2; text/tools/reasoning, standalone |
 | radiance-swift | swift-abliterated | Swift MXFP4/DFlash2, full 262144-token context |
 | kreation | krea2, comfy-krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
 | kreation-full | — | Original FP8 Kreation, local text encoder |
@@ -89,7 +89,7 @@ are documented in [the engine runbook](../../docs/RADIANCE-ENGINE-UPDATE.md) and
 slots and disables idle prefix-cache expiry explicitly.
 
 - `config.yaml`: public model IDs, aliases, readiness paths, GPU grouping and API keys.
-- `profiles/radiance-swift.json` and `profiles/radiance-qwen3.8.json`: native weights, context/headroom, queue bound,
+- `profiles/radiance-swift.json` and `profiles/radiance-glimmer.json`: native weights, context/headroom, queue bound,
   response choices, batching and reasoning settings.
 - `profiles/pytorch-*.json`: workflow module, interpreter/library paths, optional
   dependency paths, queue bounds and process/request deadlines. No JSON recipes.
@@ -262,14 +262,24 @@ and 5s). `/api/performance` returns JSON and `/metrics` exposes Prometheus metri
 use the configured API key. GPU readings were verified against the R9700. These
 are whole-device metrics, not per-workflow or KV-cache attribution.
 
-## Qwen 3.8 alternative
+## Glimmer alternative
 
-Select `radiance-qwen3.8` or alias `qwen3.8-27b` in the live catalog.
-Its JSON profile uses the verified 19.64 GiB checkpoint, the updated 1.12/M2
-bundle, TP1/C1, full model training context (`0`), FP8 KV and five unfinished
-requests. Checkpoint slots stay at eight and prefix-cache idle expiry is off.
-It has 4096 MiB GPU headroom and no additional host pool, retaining upstream's
-RAM embedding placement. It is intentionally outside every shared matrix set,
-so `+auto:orphans` gives it standalone residency. This differs from Swift's
-6144 MiB/shared-image profile. GPU load, full-window inference and multimodal
-requests are not yet validated; no GPU load was attempted for catalog setup.
+Select `radiance-glimmer` or alias `glimmer`. llama-swap loads it on demand and
+unloads incompatible resident services automatically. `ttl: 0` keeps it resident
+until another model needs the GPU or it is manually unloaded. Radiance owns
+its queue and KV cache; process eviction discards that cache.
+
+The JSON profile selects the pinned Glimmer engine and our 19.98 GiB archive:
+Unsloth UD-Q5 input, adaptive M2XFP4 linears, wider sensitive weights and matching
+Glimmer DFlash2. It uses TP1/C1, full 131072-token training context, FP8 KV, five
+unfinished requests and 4096 MiB headroom. Text, reasoning, streaming/required
+tools, tool results, JSON schema and prefix reuse passed GPU checks. It advertises
+text input only; the staged vision checkpoint is not integrated. C1 reports
+`supports_parallel_tool_calls: false`.
+
+Glimmer stays outside shared matrix sets, so `+auto:orphans` gives it standalone
+residency. Swift retains its existing engine/profile and shared-image policy.
+The deleted Qwen alternative is absent from the catalog and its old profile is
+disabled. The Glimmer cutover preserved router PID and credentials. See
+[the runbook](../../docs/GLIMMER-RADIANCE.md) and
+[validation receipt](../../docs/glimmer-validation.json).

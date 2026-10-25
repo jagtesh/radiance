@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "gpu_validation_in_progress",
+  "status": "validated_text_dflash2_deployed",
   "repository": "unsloth/Muse-Glimmer-30B-GGUF",
   "revision": "faa5b025c584459c13febfa5c59883516710ae39",
   "inputs": [
@@ -109,14 +109,15 @@
     "top_p": 0.95,
     "top_k": 64
   },
-  "deployment_enabled": false,
+  "deployment_enabled": true,
   "checks": {
     "full_download": true,
     "archive_conversion": true,
     "numerical_parity": false,
-    "draft_acceptance": false,
+    "draft_acceptance": true,
     "vision_parity": false,
-    "gpu_inference": false
+    "gpu_inference": true,
+    "tokenizer_reference": true
   },
   "storage": {
     "input_bytes": 26167063423,

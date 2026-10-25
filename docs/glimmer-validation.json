@@ -1,5 +1,5 @@
 {
-  "status": "gpu_validation_in_progress",
+  "status": "validated_text_dflash2_deployed",
   "engine_revision": "0e8ac021fc7439912cdf09d0a45b07c1b5200a1b",
   "source_tree": "1c2a8c68f2c7fccacfb895c3b171e2b009bdf067",
   "feature_patch_sha256": "a323b557fa6b5afcfbcf2a3310151a2293b04ca3ddd3bfce58f7d6c0bb086542",
@@ -50,11 +50,11 @@
     "explicit_chain_matches": true,
     "archive_table_refresh_pending": false
   },
-  "full_model_gpu_inference": false,
-  "draft_acceptance_measured": false,
+  "full_model_gpu_inference": true,
+  "draft_acceptance_measured": true,
   "source_logits_parity": false,
   "vision_integrated": false,
-  "deployment_enabled": false,
+  "deployment_enabled": true,
   "router_pid": 2068841,
   "router_restarted": false,
   "backend_unload_for_test_authorized": true,
@@ -73,5 +73,177 @@
   "diagnostics": [
     "The initial isolated-launch flag was corrected to --num-speculative-tokens 0.",
     "The first target-only inference exposed wrong rotary pairing in the Glimmer target; corrected to consecutive pairs as the GGUF reference requires."
-  ]
+  ],
+  "gpu_validation": {
+    "evidence_directory": "build/glimmer-validation/20261025T224335Z",
+    "passed": true,
+    "greedy_comparison": {
+      "greeting": {
+        "content_equal": true,
+        "reasoning_equal": false
+      },
+      "arithmetic": {
+        "content_equal": true,
+        "reasoning_equal": true
+      },
+      "sliding-window": {
+        "content_equal": true,
+        "reasoning_equal": false
+      }
+    },
+    "modes": {
+      "target-only": {
+        "passed": true,
+        "response_checks": [
+          "greeting",
+          "arithmetic",
+          "sliding-window",
+          "tool",
+          "tool-result",
+          "tool-stream",
+          "json-schema"
+        ],
+        "tokenizer_reference_tokens": 313,
+        "cached_prompt_tokens": 5456,
+        "text_cases": {
+          "greeting": {
+            "answer": "OK",
+            "timings": {
+              "cache_n": 0,
+              "prompt_n": 63,
+              "prompt_ms": 92.87619699999999,
+              "prompt_per_token_ms": 1.474225349206349,
+              "prompt_per_second": 678.3223477593511,
+              "predicted_n": 52,
+              "predicted_ms": 2609.2388809999998,
+              "predicted_per_token_ms": 51.161546686274505,
+              "predicted_per_second": 19.54592980020828,
+              "ttft_ms": 94.761198,
+              "total_ms": 2704.000079
+            }
+          },
+          "arithmetic": {
+            "answer": "42",
+            "timings": {
+              "cache_n": 0,
+              "prompt_n": 70,
+              "prompt_ms": 64.65686699999999,
+              "prompt_per_token_ms": 0.9236695285714285,
+              "prompt_per_second": 1082.6382911501112,
+              "predicted_n": 41,
+              "predicted_ms": 1930.6129469999998,
+              "predicted_per_token_ms": 48.265323675,
+              "predicted_per_second": 20.71880853288404,
+              "ttft_ms": 111.945841,
+              "total_ms": 2042.5587879999998
+            }
+          },
+          "sliding-window": {
+            "answer": "42",
+            "timings": {
+              "cache_n": 0,
+              "prompt_n": 5475,
+              "prompt_ms": 1811.7681599999999,
+              "prompt_per_token_ms": 0.33091655890410954,
+              "prompt_per_second": 3021.9098231641296,
+              "predicted_n": 63,
+              "predicted_ms": 3017.1610689999998,
+              "predicted_per_token_ms": 48.66388820967742,
+              "predicted_per_second": 20.549118387156284,
+              "ttft_ms": 1858.78611,
+              "total_ms": 4875.947179
+            }
+          }
+        }
+      },
+      "dflash2": {
+        "passed": true,
+        "response_checks": [
+          "greeting",
+          "arithmetic",
+          "sliding-window",
+          "tool",
+          "tool-result",
+          "tool-stream",
+          "json-schema"
+        ],
+        "tokenizer_reference_tokens": 313,
+        "cached_prompt_tokens": 2048,
+        "text_cases": {
+          "greeting": {
+            "answer": "OK",
+            "timings": {
+              "cache_n": 0,
+              "prompt_n": 63,
+              "prompt_ms": 101.218018,
+              "prompt_per_token_ms": 1.6066352063492064,
+              "prompt_per_second": 622.4188266559419,
+              "predicted_n": 44,
+              "predicted_ms": 537.308975,
+              "predicted_per_token_ms": 12.495557558139536,
+              "predicted_per_second": 80.02844173596765,
+              "ttft_ms": 102.851295,
+              "total_ms": 640.16027,
+              "draft_n": 105,
+              "draft_n_accepted": 36
+            }
+          },
+          "arithmetic": {
+            "answer": "42",
+            "timings": {
+              "cache_n": 0,
+              "prompt_n": 70,
+              "prompt_ms": 76.71314799999999,
+              "prompt_per_token_ms": 1.0959021142857142,
+              "prompt_per_second": 912.4902552558527,
+              "predicted_n": 41,
+              "predicted_ms": 371.47570099999996,
+              "predicted_per_token_ms": 9.286892524999999,
+              "predicted_per_second": 107.6786446389935,
+              "ttft_ms": 133.347958,
+              "total_ms": 504.82365899999996,
+              "draft_n": 90,
+              "draft_n_accepted": 34
+            }
+          },
+          "sliding-window": {
+            "answer": "42",
+            "timings": {
+              "cache_n": 0,
+              "prompt_n": 5475,
+              "prompt_ms": 1848.5139609999999,
+              "prompt_per_token_ms": 0.33762812073059356,
+              "prompt_per_second": 2961.8385987402344,
+              "predicted_n": 54,
+              "predicted_ms": 483.862512,
+              "predicted_per_token_ms": 9.129481358490565,
+              "predicted_per_second": 109.53524748369017,
+              "ttft_ms": 1900.883938,
+              "total_ms": 2384.74645,
+              "draft_n": 105,
+              "draft_n_accepted": 46
+            }
+          }
+        }
+      }
+    },
+    "draft_tokens": 1170,
+    "accepted_draft_tokens": 398,
+    "draft_acceptance_ratio": 0.3401709401709402,
+    "configured_context": 131072,
+    "longest_test_prompt_tokens": 5475,
+    "full_window_prefill_tested": false
+  },
+  "router_validation": {
+    "passed": true,
+    "automatic_load": true,
+    "request_alias": "glimmer",
+    "response": "OK",
+    "router_pid": 2068841,
+    "router_restarted": false,
+    "credentials_preserved": true,
+    "catalog_count": 20,
+    "replaced_model": "radiance-qwen3.8",
+    "resident_backend": "radiance-glimmer"
+  }
 }

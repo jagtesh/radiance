@@ -2,19 +2,27 @@
 
 ## Decision and current state
 
-Use `unsloth/Muse-Glimmer-30B-GGUF` as the input to our own archive, replacing
-the proposed Apple MLX package. Keep llama-swap as the lifecycle owner and
-Radiance as the intended inference backend. No service has been restarted.
-The user-authorized Qwen archive, unused Chroma encoder and redundant Kroma Q3
-were removed to make room. No Glimmer catalog entry is enabled yet.
+`radiance-glimmer` is deployed through llama-swap, with aliases `glimmer`,
+`muse-glimmer-30b` and `glimmer-dflash2`. Radiance serves our native archive made
+from `unsloth/Muse-Glimmer-30B-GGUF` UD-Q5 input and the matching Glimmer DFlash2.
+The archive is 19.98 GiB (21,449,110,840 bytes), with 756 logical weights.
+The initial service supports text, reasoning and tools. Vision is not integrated.
 
-The pinned inputs and proposed quantization settings live in
-[`deploy/radiance-update/glimmer/inputs.json`](../deploy/radiance-update/glimmer/inputs.json).
-The native target/DFlash2 port is in progress in `arch/muse_glimmer`; it is not
-GPU validated or deployed. The executable quantization recipe is
-`data/recipes/glimmer-q5-m2xfp4-df2.recipe`. `scripts/prepare-glimmer.py` reads
-the manifest for checksum verification, downloads and conversion settings.
-Use `--plan` before `--convert`. Neither command alters services or the router.
+The user-authorized Qwen archive, unused Chroma encoder and redundant Kroma Q3
+were removed to make room. Glimmer replaces the deleted Qwen catalog entry;
+the old Qwen profile is disabled. Swift's engine/profile and image coexistence
+policy remain unchanged. The router was reloaded while idle, preserving PID
+2068841 and credentials. Swift was unloaded for the explicitly authorized GPU
+tests, losing its KV cache. No service was restarted.
+
+[`inputs.json`](../deploy/radiance-update/glimmer/inputs.json) pins input hashes,
+conversion settings and status. The native target/draft graph lives in
+`arch/muse_glimmer`, shared draft logic and quantizers in their common modules.
+The executable recipe is `data/recipes/glimmer-q5-m2xfp4-df2.recipe`.
+`scripts/prepare-glimmer.py` owns verification, download and conversion actions;
+it does not alter services or the router. The profile owns runtime settings.
+See [the validation receipt](glimmer-validation.json) for artifact provenance,
+GPU evidence and the remaining quality/vision limitations.
 
 ## Quantization approach
 
@@ -37,7 +45,8 @@ Use the separately published `z-lab/Muse-Glimmer-30B-DFlash2` safetensors
 checkpoint, pinned in the manifest. This is the actual Glimmer DFlash2 model;
 Unsloth's `dflash-kquant.gguf` is an older drafter and is no longer selected.
 The recipe applies adaptive M2XFP4 to draft linears, keeps norms and selector
-weights wider, and uses an 8-bit draft head. Measure acceptance before promotion.
+weights wider, and uses an 8-bit draft head. GPU validation accepted 398 of 1170
+proposed tokens (34.0%) across the smoke requests.
 The draft's output multiplier and softcap are applied explicitly.
 
 ## Implementation boundaries
@@ -69,7 +78,7 @@ The draft's output multiplier and softcap are applied explicitly.
    reusable; architecture code must not encode a particular quantization policy.
 6. Radiance owns inference scheduling and KV/prefix cache. llama-swap owns model
    routing, process lifecycle and coexistence policy. Keep Glimmer outside shared
-   GPU combinations until its memory footprint is measured.
+   GPU combinations until image coexistence is validated; it currently runs alone.
 
 ## Progress and validation gates
 
@@ -82,18 +91,20 @@ The draft's output multiplier and softcap are applied explicitly.
 - [x] Check GGUF tokenization against a pinned Hugging Face tokenizer and corpus.
 - [ ] Establish unmodified-source logits parity against a reference.
 - [x] Integrate matching DFlash2; test declared tap IDs, geometry and logit transforms.
-- [ ] Validate full-model draft acceptance, reference hidden-state taps and rollback.
+- [x] Measure full-model draft acceptance and compare greedy final answers.
+- [ ] Establish reference hidden-state tap and exhaustive rollback parity.
 - [ ] Integrate and validate image preprocessing and conditioning tensors.
 - [x] Download full pinned target, Glimmer DFlash2 and vision inputs; verify all hashes.
-- [ ] Build candidate archives.
+- [x] Build and checksum the native adaptive M2XFP4/DFlash2 archive.
 - [ ] Compare source-preserving and adaptive M2XFP4 quality and memory use.
-- [x] Stage a disabled config-based Radiance profile (not in the live catalog).
+- [x] Configure and enable the Radiance profile and llama-swap aliases.
 - [x] Test chat rendering, recipient envelopes, required/lazy tool grammars and
   JSON-schema output; map OpenAI reasoning effort to Glimmer reasoning strength.
 - [x] Add and numerically test AMD h128/GQA16 full/sliding attention and scaled softcap.
-- [ ] Validate text, tools, vision, context bounds and draft decoding on the GPU.
-- [ ] Replace the superseded Qwen alternative in the catalog after validation;
-  perform any live cutover subject to the existing no-restart/cache constraints.
+- [x] Validate text, tools, reasoning, JSON output, context allocation, prefix reuse
+  and draft decoding on the GPU; verify the live service advertises no vision.
+- [x] Replace the superseded Qwen alternative in the catalog and verify automatic
+  loading through the public API without restarting llama-swap.
 
 The selected target, DFlash2 weights/config and vision file total 24.34 GiB;
 the independently pinned tokenizer reference adds 26.83 MiB.
@@ -101,12 +112,13 @@ Reserve another 24 GiB for output and 2 GiB for scratch. After the user-authoriz
 Qwen, unused Chroma encoder and Kroma Q3 removals, 51.22 GiB was available before
 staging; inputs fit within this conservative budget. No service was restarted.
 
-The initial Glimmer archive is a text/draft development artifact.
-The disabled profile is `deploy/llama-swap/profiles/radiance-glimmer.json`; it uses
+The initial Glimmer archive is validated for text and draft inference.
+The active profile is `deploy/llama-swap/profiles/radiance-glimmer.json`; it uses
 the isolated `build/glimmer-pinned` bundle, full 131072-token training context, FP8
 KV, one sequence, bounded admission and the published sampling defaults.
 The template override changes only the reasoning variable bridge; the original
-template remains baked into the archive. No catalog reload is implicit.
+template remains baked into the archive. Editing the profile takes effect on the
+next backend load; explicit catalog changes require an idle router reload.
 
 ## Reproduction and lifecycle
 
@@ -149,7 +161,7 @@ validation output directory, then stops only its own test processes. It does
 not enable a profile, edit the catalog or unload router-managed backends.
 Test settings are in `deploy/radiance-update/glimmer/validation.json`.
 
-Once validated and enabled, llama-swap owns automatic loading and incompatible
+llama-swap owns automatic loading and incompatible
 backend eviction when clients select Glimmer. `ttl: 0` deliberately disables
 idle unloading, preserving residency until a swap or manual unload. Radiance
 owns its queue and KV cache; evicting its process discards that cache. The user
@@ -162,3 +174,24 @@ advertise vision or enable a production catalog entry based on download alone.
 Sources: [Unsloth artifacts](https://huggingface.co/unsloth/Muse-Glimmer-30B-GGUF),
 [Unsloth guide](https://unsloth.ai/docs/models/muse-glimmer), and the pinned GGUF
 header observations in the manifest.
+
+## GPU results and limits
+
+Both target-only and DFlash2 modes passed seven response checks: exact greeting,
+arithmetic, a 5475-token sliding-window prompt, required tools, tool-result
+continuation, streaming tools and JSON schema. Actual server tokenization matched
+all 313 independent Hugging Face IDs. Repeated long prompts reported 5456 cached
+tokens in target-only mode and 2048 with DFlash2. This demonstrates reuse, not
+full-window cache restoration across process unloads.
+
+DFlash2 decoded the three short text checks at 80.0, 107.7 and 109.5 tokens/sec,
+versus 19.5–20.7 without it. These are smoke measurements, not a general benchmark.
+Final answers matched in all three greedy comparisons; reasoning text matched
+only for arithmetic, so byte-for-byte token-stream parity is not claimed.
+The draft-enabled allocation used 17.48 GiB of GPU weights and 951 MiB of KV,
+plus activations/driver overhead, with a 2.50 GiB embedding in pinned host RAM.
+No full-131072-token prefill, source-logit accuracy benchmark or image coexistence
+run was performed. Vision weights remain staged separately and unadvertised.
+
+Raw evidence is under `build/glimmer-validation/20261025T224335Z/`; the public
+API load and unchanged-router-PID evidence is `build/glimmer-validation/router.json`.

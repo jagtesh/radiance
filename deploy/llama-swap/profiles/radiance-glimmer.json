@@ -47,5 +47,5 @@
   "environment": {
     "RADIANCE_HOME": "{root}/build/glimmer-pinned/radiance_home"
   },
-  "enabled": false
+  "enabled": true
 }

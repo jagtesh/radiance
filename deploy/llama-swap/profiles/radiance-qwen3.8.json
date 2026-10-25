@@ -38,5 +38,7 @@
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance-1.12-m2xfp/radiance_home"
-  }
+  },
+  "enabled": false,
+  "disabled_reason": "Superseded by radiance-glimmer; its archive was removed with user authorization. Provenance is retained."
 }
