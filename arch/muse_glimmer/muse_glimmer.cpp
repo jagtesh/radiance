@@ -150,8 +150,10 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         a.op_qnorm = norm_op(b, g, g.max_tok*g.n_head, g.head_dim, g.eps, m.q, m.q, a.qnorm);
         a.op_knorm = norm_op(b, g, g.max_tok*g.n_head_kv, g.head_dim, g.eps, m.k, m.k, a.knorm);
         if (local) {
-            a.rq = rw(b, decl_rope(b, g, g.max_tok, g.head_dim, g.n_head, 0, g.head_dim, "neox"), {m.q}, {m.q});
-            a.rk = rw(b, decl_rope(b, g, g.max_tok, g.head_dim, g.n_head_kv, 0, g.head_dim, "neox"), {m.k}, {m.k});
+            // GGUF Glimmer Q/K rows use llama.cpp's consecutive-pair RoPE.
+            // The separately imported HF draft retains its own NeoX convention.
+            a.rq = rw(b, decl_rope(b, g, g.max_tok, g.head_dim, g.n_head, 0, g.head_dim, "gptj"), {m.q}, {m.q});
+            a.rk = rw(b, decl_rope(b, g, g.max_tok, g.head_dim, g.n_head_kv, 0, g.head_dim, "gptj"), {m.k}, {m.k});
         }
         a.attention = rw(b, decl_attn(b, g, "attn_paged", RAD_PARAMS(
                     RAD_RANGE("q_len", 1, g.max_tok), RAD_INT("head_dim", g.head_dim),

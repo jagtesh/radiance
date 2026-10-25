@@ -1,3 +1,5 @@
 /source/
 *.part
 *.log
+*.rad.pre-append
+*.rad.pre-append.tmp
