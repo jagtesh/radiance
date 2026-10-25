@@ -1,0 +1,22 @@
+{
+  "configured_model": "radiance-qwen3.8",
+  "aliases": [
+    "qwen3.8-27b",
+    "qwen3.8-27b-dflash2"
+  ],
+  "profile": "deploy/llama-swap/profiles/radiance-qwen3.8.json",
+  "configured_model_count": 20,
+  "live_model_count": 19,
+  "heretic_in_live_catalog": false,
+  "native_profile_valid": true,
+  "router_config_valid": true,
+  "residency": "standalone via +auto:orphans",
+  "gpu_headroom_mib": 4096,
+  "max_model_len": 0,
+  "gpu_load_attempted": false,
+  "router_reloaded": false,
+  "pending": [
+    "Authorize backend-retiring catalog reload",
+    "Identify browser URL showing the reported three-model Heretic catalog"
+  ]
+}
