@@ -22,8 +22,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=Path('deploy/radiance-update/glimmer/inputs.json'))
     parser.add_argument('--download', action='store_true')
-    parser.add_argument('--plan', action='store_true', help='Run native conversion declaration only')
-    parser.add_argument('--convert', action='store_true', help='Write the configured native archive')
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument('--plan', action='store_true', help='Run native conversion declaration only')
+    action.add_argument('--convert', action='store_true', help='Write the configured native archive')
+    action.add_argument('--refresh-tokenizer', action='store_true', help='Reuse all existing weight planes in place and refresh tokenizer/metadata')
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
     root = Path(__file__).resolve().parents[1]
@@ -43,7 +45,7 @@ def main():
     reserve = config['storage']['estimated_output_reserve_bytes'] + config['storage']['scratch_reserve_bytes']
     free = shutil.disk_usage(root).free
     print(f'Inputs pending: {required / 1024**3:.2f} GiB; output/scratch reserve: {reserve / 1024**3:.2f} GiB; free: {free / 1024**3:.2f} GiB', flush=True)
-    if args.plan or args.convert:
+    if args.plan or args.convert or args.refresh_tokenizer:
         if pending:
             raise SystemExit('Download and verify the missing inputs before conversion.')
         conv = config['conversion']
@@ -60,8 +62,15 @@ def main():
                    '--kv-cache-dtype', conv['kv_cache_dtype'], '-o', str(output if args.plan else partial)]
         for key, value in conv['metadata'].items():
             command += ['--set', f'{key}={value}']
+        if conv.get('tokenizer_chain'):
+            command += ['--tokenizer-chain', str(root / conv['tokenizer_chain'])]
         if args.plan:
             command += ['--plan-only']
+        elif args.refresh_tokenizer:
+            if not output.exists():
+                raise SystemExit('No existing archive to refresh.')
+            command[command.index('-o') + 1] = str(output)
+            command += ['--reuse', str(output), '--in-place']
         elif free < reserve:
             raise SystemExit('Insufficient output/scratch reserve; conversion was not started.')
         environment = os.environ.copy()

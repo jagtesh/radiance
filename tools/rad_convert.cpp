@@ -323,6 +323,8 @@ void usage() {
         "                       Declare checks the recipe against the kernels it resolves\n"
         "      --tokenizer F    tokenizer.json; its declared chain is baked instead of being\n"
         "                       reconstructed from a pre-tokenizer name\n"
+        "      --tokenizer-chain F  use tokenizer.json's processing with checkpoint IDs,\n"
+        "                       control tokens and template; refuses mismatched vocabularies\n"
         "      --tokenizer2 F   a second tokenizer.json, baked as the container's second vocab:\n"
         "                       a generator that reads its prompt through two tokenizers\n"
         "      --add FILE       one more .safetensors file merged into the checkpoint, its tensor\n"
@@ -413,7 +415,7 @@ int for_row_pieces(int64_t n, bool parallel, std::string* why, F fn) {
 
 int main(int argc, char** argv) {
     std::string in, out, arch_override, home = rad_home(), tokjson, imat_path, draft_dir, chat_tmpl;
-    std::string tokjson2, config_dir;
+    std::string tokjson2, config_dir, tokchain;
     std::vector<std::string> add_files;
     std::vector<std::string> hierarchy = rad_hierarchy_from_env();
     std::vector<std::string> recipe_files, quant_flags;
@@ -455,6 +457,7 @@ int main(int argc, char** argv) {
         else if (a == "--home")      home = next("--home");
         else if (a == "--kernels")   hierarchy = rad_split_list(next("--kernels"));
         else if (a == "--tokenizer") tokjson = next("--tokenizer");
+        else if (a == "--tokenizer-chain") tokchain = next("--tokenizer-chain");
         else if (a == "--tokenizer2") tokjson2 = next("--tokenizer2");
         else if (a == "--add")       add_files.push_back(next("--add"));
         else if (a == "--config")    config_dir = next("--config");
@@ -1300,6 +1303,13 @@ int main(int argc, char** argv) {
     if (!chat_tmpl.empty() && read_chat_template_path(chat_tmpl.c_str(), vb) < 0) {
         w.abort();
         return 1;
+    }
+    if (!tokchain.empty()) {
+        VocabBuild declared; std::string why;
+        if (parse_tokenizer_json(tokchain.c_str(), declared) < 0 ||
+            vocab_override_chain(vb, declared, &why) < 0) {
+            RAD_ERR("tokenizer chain: %s", why.c_str()); w.abort(); return 1;
+        }
     }
     /* Serialised at section offset 0; finish() rebases once the string blob is sized. */
     std::vector<uint8_t> vocab_blob;

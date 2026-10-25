@@ -2323,4 +2323,30 @@ TEST(read_chat_template_path_strips_newlines_and_refuses_empty) {
     std::remove(p.c_str());
 }
 
+
+TEST(explicit_tokenizer_processing_keeps_checkpoint_framing_and_refuses_other_vocabularies) {
+    VocabBuild checkpoint;
+    checkpoint.tokens = {"A", "B", "AB"}; checkpoint.merges = {{0,1}};
+    checkpoint.types = {RAD_TT_CONTROL, RAD_TT_NORMAL, RAD_TT_CONTROL};
+    checkpoint.bos=0; checkpoint.eos=1; checkpoint.eot=2; checkpoint.add_bos=true;
+    checkpoint.chat_template="checkpoint template";
+    VocabBuild declared=checkpoint;
+    declared.bos=-1; declared.eos=-1; declared.eot=-1;
+    declared.types.clear(); declared.chat_template.clear(); declared.add_bos=false;
+    declared.ignore_merges=true;
+    declared.steps.push_back({.kind=RAD_PRE_WHITESPACE});
+    std::string why;
+    CHECK_OK(vocab_override_chain(checkpoint,declared,&why));
+    CHECK(checkpoint.ignore_merges);
+    CHECK_EQ(checkpoint.steps.size(),size_t(1));
+    CHECK_EQ(checkpoint.steps[0].kind,uint32_t(RAD_PRE_WHITESPACE));
+    CHECK_EQ(checkpoint.bos,0); CHECK_EQ(checkpoint.eos,1); CHECK_EQ(checkpoint.eot,2);
+    CHECK(checkpoint.add_bos); CHECK_EQ(checkpoint.types[0],uint8_t(RAD_TT_CONTROL));
+    CHECK_EQ(checkpoint.chat_template,std::string("checkpoint template"));
+    declared.tokens[0]="other";
+    CHECK_EQ(vocab_override_chain(checkpoint,declared,&why),RAD_E_FORMAT);
+    CHECK_EQ(checkpoint.tokens[0],std::string("A"));
+    declared.tokens=checkpoint.tokens; declared.merges.clear();
+    CHECK_EQ(vocab_override_chain(checkpoint,declared,&why),RAD_E_FORMAT);
+}
 RAD_TEST_MAIN()

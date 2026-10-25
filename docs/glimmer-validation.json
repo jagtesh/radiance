@@ -1,0 +1,62 @@
+{
+  "status": "conversion_in_progress",
+  "engine_revision": "fb518fd387e76e800933640b5f22575ffe15160d",
+  "source_tree": "b73a7bae16ce5c55fa7e3f84cc67b35174adb209",
+  "feature_patch_sha256": "605311edb4ad1fd1af8449a1e4d86529e37d1d34a73ee103e062e9f0fe7cdeff",
+  "host_tests": {
+    "passed": [
+      "chat_test",
+      "chatparse_gemma4_test",
+      "chatparse_test",
+      "checkpoint_test",
+      "glimmer_arch_test",
+      "glimmer_chat_test",
+      "ref_test",
+      "server_test",
+      "arch_test",
+      "tokenizer_test",
+      "text_test"
+    ],
+    "cpu_budget_scale": 2,
+    "notes": "No numerical tolerance changes; an initial parser run exceeded the unscaled 10-second CPU budget, then passed at the deployment scale of two."
+  },
+  "amd_components": {
+    "passed": true,
+    "attention_rows": 4,
+    "fixtures_per_attention_row": 6,
+    "softcap_formula_checks": 12,
+    "negative_controls": true,
+    "log": "/tmp/glimmer-pinned-kernels.log"
+  },
+  "declaration": {
+    "backend": "AQL/gfx1201",
+    "weights": 756,
+    "max_sequences": 1,
+    "draft_depth": 15,
+    "missing_device_bands": 0
+  },
+  "tokenizer": {
+    "reference_repository": "Shiftedx/Muse-Glimmer-30B-MXFP4-Vision-MLX",
+    "revision": "f642bfa64b492c620f209970f38f3bdf79e96561",
+    "sha256": "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d",
+    "corpus": "tests/data/chat/glimmer-corpus.txt",
+    "corpus_sha256": "6dd68feb92b0845594b54fe754c71e00b44b3f48e8ad822e08585721e2ed4d14",
+    "oracle": "tests/data/chat/glimmer-corpus.txt.ids",
+    "oracle_sha256": "1bc41f9a1ed5041665f6887631964e8bd56a01bbd00a359e5f5c1f6d0ad8dd82",
+    "expected_tokens": 313,
+    "inferred_gguf_tokens": 315,
+    "explicit_chain_tokens": 313,
+    "explicit_chain_matches": true,
+    "archive_table_refresh_pending": true
+  },
+  "full_model_gpu_inference": false,
+  "draft_acceptance_measured": false,
+  "source_logits_parity": false,
+  "vision_integrated": false,
+  "deployment_enabled": false,
+  "router_pid": 2068841,
+  "router_restarted": false,
+  "backend_unload_for_test_authorized": true,
+  "backend_unloaded": false,
+  "catalog_candidate_validated": true
+}

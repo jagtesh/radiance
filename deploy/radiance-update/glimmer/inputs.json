@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "native_port_in_progress",
+  "status": "archive_conversion_in_progress",
   "repository": "unsloth/Muse-Glimmer-30B-GGUF",
   "revision": "faa5b025c584459c13febfa5c59883516710ae39",
   "inputs": [
@@ -84,6 +84,15 @@
       "destination": "draft/model.safetensors",
       "bytes": 5544328424,
       "sha256": "6613c1523c785a804f6bd6e9d523da8d198e3795fe35a935da380e6f01d0defa"
+    },
+    {
+      "role": "tokenizer_reference",
+      "repository": "Shiftedx/Muse-Glimmer-30B-MXFP4-Vision-MLX",
+      "revision": "f642bfa64b492c620f209970f38f3bdf79e96561",
+      "filename": "tokenizer.json",
+      "destination": "tokenizer-reference/tokenizer.json",
+      "bytes": 28129897,
+      "sha256": "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d"
     }
   ],
   "candidate_quantization": {
@@ -91,7 +100,7 @@
     "adaptive": 1,
     "wide": 1,
     "baseline": "preserve source GGUF encodings",
-    "sensitive_weights": "retain source precision until measured",
+    "sensitive_weights": "BF16 target embeddings; FP32 norms; block-FP8 target head; int8 draft head; BF16 draft selector/convolution",
     "draft": "adaptive M2XFP4 trunk; i8 draft head; matching Glimmer DFlash2"
   },
   "context_length": 131072,
@@ -110,7 +119,7 @@
     "gpu_inference": false
   },
   "storage": {
-    "input_bytes": 26138933526,
+    "input_bytes": 26167063423,
     "estimated_output_reserve_bytes": 25769803776,
     "scratch_reserve_bytes": 2147483648
   },
@@ -129,8 +138,10 @@
     "metadata": {
       "quantization_config.quant_method": "",
       "radiance.validation_status": "experimental-unvalidated",
-      "radiance.vision_enabled": "0"
+      "radiance.vision_enabled": "0",
+      "radiance.tokenizer_chain_sha256": "c9dbee66967b58f31a7c27f723c3760da3526ccd0427578e8905b0abb0031c4d"
     },
-    "max_seqs": 1
+    "max_seqs": 1,
+    "tokenizer_chain": "models/glimmer/source/tokenizer-reference/tokenizer.json"
   }
 }
