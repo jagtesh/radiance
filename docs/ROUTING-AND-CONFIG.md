@@ -26,6 +26,12 @@ After the authorized catalog reload on 2026-10-25, llama-swap was healthy
 and no backend was resident. Models load on demand. Model residency changes with requests and manual
 load/unload operations; use the app or `/running` for the live state.
 
+The planned replacement for the Qwen alternative is now a native Muse Glimmer
+archive built from Unsloth GGUF inputs. This is **not deployed**: Glimmer needs a
+Radiance architecture/import port and draft/vision validation first. See the
+[Glimmer implementation and validation plan](GLIMMER-RADIANCE.md) and its pinned
+input manifest. The live catalog is unchanged by this preparation.
+
 Browser HTTP Basic login accepts username `admin` and a configured API key as the
 password. API clients use `Authorization: Bearer <API key>`. Keys are held under
 `apiKeys` in [the router configuration](../deploy/llama-swap/config.yaml); their
