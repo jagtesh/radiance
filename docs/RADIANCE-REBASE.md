@@ -35,8 +35,9 @@ validation completes, with its pre-update tip also preserved at
 | Sampler auxiliary profiling | Retained with a regression test: collect issues outside `run_step` without losing or double-counting brackets. Unprofiled execution adds no synchronization. |
 | Old scheduler experiments | Old verify-prefix, calibrated prefill-budget and context-trim/context-in-target experiments are not active. They never earned production promotion; upstream now has its own short-block/adaptive, prefill-interleave and issue-ahead policies. Historical scripts setting their variables are not supported 1.12 ablations. |
 | Five ordered research kernel candidates | Preserve exact 1.3 implementation in `experiments/deepinfer/legacy-native-1.3.patch` plus runners/results. Keep upstream's newer chained launches, strides, anchor/store policy and tuning in active code: no candidate showed a serving gain. See `experiments/deepinfer/REBASE-NATIVE-EXPERIMENTS.md`. |
+| Idle prefix-cache expiry | Upstream defaults to a one-hour TTL, including VRAM entries. Pin `--prefix-cache-ttl 0` in the serving profile to retain the previous no-idle-expiry behavior; router process TTL is a separate setting. |
 | Full-context MiB rounding | Superseded by upstream's ceiling-rounding fix, including tiny pools. Retain upstream implementation plus the local full-context regression. |
-| Runtime library discovery | Retain local RPATH discovery alongside upstream ROCm/LLVM detection. |
+| Runtime library discovery | Superseded by upstream's explicit linker RPATH for the selected ROCm runtime. Do not restore the older global CMake install-RPATH override; upstream avoids an empty search-path entry during installation. The new executable is checked for missing dynamic libraries. |
 | Native research fixtures | Remain source-controlled; `RAD_BUILD_LOCAL_EXPERIMENTS` defaults off, separate from serving and the host regression suite. |
 | Python inference, workflows, routing, MCP and deployment | Replayed unchanged. A tree comparison against pre-rebase `main` verifies these application/config paths are identical before the deliberate new native-profile selection. |
 
@@ -49,6 +50,10 @@ job and upstream's supported CPU-budget scale of two. No numerical assertion,
 tolerance or test selection is relaxed. The baseline full serial run passed
 103 tests and skipped one schema-documentation check because `spechub.so` could
 not be inspected by `rad-schemas` under that test environment.
+
+The schema skip was diagnosed as missing standalone-tool ROCm library lookup;
+`test_library_dirs` in the build JSON resolves it without changing serving. The
+manual schema run reports 249 rows and zero disagreements.
 
 The final merged engine must pass that tier again, including the adapted
 snapshot tests. Compile-time checks and host emulation do not establish live GPU

@@ -27,7 +27,7 @@ subsequent deliberate selection of the new native engine bundle.
 
 `deploy/radiance-update/build.json` owns the upstream revision, combined engine
 patch/digest, exact source tree, compiler/runtime paths, gfx1201 target, build
-location, build/test parallelism and host CPU-budget scale. `engine.patch`
+location, build/test parallelism, host CPU-budget scale and test-only runtime-library directories. `engine.patch`
 contains both integrated M2 support and the adapted local native changes, so
 reproduction does not depend on a mutable feature branch. The source-only engine
 branch is `update/radiance-1.12-m2xfp`; the complete rebased application branch is
@@ -57,6 +57,8 @@ The prepared profile preserves full training context (`--max-model-len 0`),
 6144 MiB headroom, FP8 KV, one sequence, queue bound five, max-n one, batching and
 medium reasoning. It explicitly pins eight recurrent-checkpoint slots at interval
 2048, matching the previous defaults; 1.12 otherwise auto-sizes the host store.
+`--prefix-cache-ttl 0` preserves the previous lack of idle cache expiry, overriding
+the new one-hour default. This is separate from llama-swap's process TTL.
 
 After validation, selecting the new profile affects the next ordinary backend
 load only. No SIGHUP, unload or restart is needed to stage it. A resident process
@@ -75,6 +77,11 @@ checks that passed serially; the quantizer passed all 396 checks but used about
 tolerance or test selection is relaxed. The full serial baseline passed 103
 and skipped `ops_doc` because `spechub.so` could not be inspected by `rad-schemas`.
 The final merged engine requires a fresh run with the adapted local tests.
+The schema skip was traced to standalone `rad-schemas` being unable to find
+ROCm's `libamdhip64.so.7`. With `test_library_dirs` from the build JSON supplied
+to the checker, all 249 documentation rows had zero disagreements (four unrelated
+non-op table entries are reported unchecked). This test-only library lookup does
+not alter the serving profile.
 
 GPU kernel compilation and host emulation do not establish live GPU correctness,
 speed, maximum-context prefill or image coexistence for the new engine. Historical

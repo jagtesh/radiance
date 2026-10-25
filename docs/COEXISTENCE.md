@@ -1,5 +1,9 @@
 # LLM and image residency
 
+The live GPU validation below was performed with the original Radiance 1.3
+engine. The 1.12 + M2XFP4/local update retains the configured matrix and headroom,
+but its GPU coexistence is not yet validated. See [the engine update](RADIANCE-ENGINE-UPDATE.md).
+
 ## Active policy
 
 llama-swap's matrix router now allows Radiance plus one light image

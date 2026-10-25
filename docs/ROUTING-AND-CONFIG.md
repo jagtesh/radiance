@@ -196,6 +196,14 @@ under every host-memory failure.
 
 ## Radiance context, memory and KV cache
 
+The resident Radiance process still runs 1.3 and retains its existing KV cache.
+The reviewed 1.12 + M2XFP4/local engine is being validated for the next ordinary
+load, with its executable and plugins in `build/radiance-1.12-m2xfp`. The original
+`build/bin` / `build/radiance_home` bundle remains the rollback. No router reload
+or backend restart is part of staging the update. See the
+[engine runbook](RADIANCE-ENGINE-UPDATE.md) and
+[feature-by-feature rebase audit](RADIANCE-REBASE.md).
+
 The active profile selects
 `models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad`, tensor parallelism
 1, `--max-model-len 0` (model training context, currently 262144), 6144 MiB GPU
@@ -214,11 +222,15 @@ an allowed image switch retains the cache; stopping/unloading/restarting it
 loses in-memory KV. A router that stays running does not preserve a backend it
 retires. A client pause does not make process replacement cache-preserving.
 
-The current profile leaves host/disk prefix-cache tiers disabled. Radiance has
-`--prefix-cache-host-mib`, `--prefix-cache-disk-mib` and `--prefix-cache-dir`
-support, but a hybrid session also needs recurrent checkpoints. Persistent
-restoration and cache-preserving redeploy remain unvalidated. See
-[the serving guide](GUIDE.md#48-finished-conversations-copied-to-host-vram-given-up-on-demand).
+The profile leaves the host prefix-cache tier disabled. The new 1.12 engine
+uses `--prefix-cache-mib` for its host tier and explicitly sets
+`--prefix-cache-ttl 0` to preserve idle cached conversations. Router process TTL
+is a separate setting. It also pins eight recurrent-checkpoint slots at interval
+2048, preserving the old bound instead of upstream's new automatic slot sizing.
+The 1.3 process's older `--prefix-cache-host-mib`, `--prefix-cache-disk-mib` and
+`--prefix-cache-dir` flags are not the 1.12 configuration API. A hybrid session
+also needs its recurrent checkpoint; persistent restoration and cache-preserving
+redeploy remain unvalidated. See [the serving guide](GUIDE.md#48-host-tier-for-finished-conversations).
 
 ## API and monitoring
 
