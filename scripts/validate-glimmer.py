@@ -103,7 +103,7 @@ def main():
                     with request('/props') as response:
                         props = json.load(response)
                     record['props'] = props
-                    assert props['default_generation_settings']['n_ctx'] == 131072, props
+                    assert props['default_generation_settings']['n_ctx'] == cfg['expected_context'], props
                     assert props['chat_template_caps']['supports_parallel_tool_calls'] is False, props
                     assert props['chat_template_caps']['supports_tools'] is True, props
                     assert props['chat_template_caps']['supports_tool_calls'] is True, props

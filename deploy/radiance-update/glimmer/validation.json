@@ -5,6 +5,7 @@
   "request_timeout": 600,
   "output_directory": "build/glimmer-validation",
   "reasoning_effort": "low",
+  "expected_context": 131072,
   "max_tokens": 384,
   "modes": [
     "target-only",
