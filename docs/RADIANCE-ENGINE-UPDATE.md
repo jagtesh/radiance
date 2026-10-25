@@ -57,3 +57,12 @@ GPU kernel compilation and host emulation are distinct from live GPU inference.
 The new alternative model is not downloaded yet because storage is insufficient.
 Do not claim its serving capacity, speed, image coexistence or full-window prefill
 from build results. A model load/restart discards the old process's KV cache.
+
+The staged profile preserves the existing context (`0` = training limit), 6144 MiB
+headroom, FP8 KV, one sequence, queue bound 5, max-n 1 and medium reasoning. It
+explicitly pins eight recurrent-checkpoint slots at interval 2048, matching the
+old defaults; upstream 1.12 otherwise auto-sizes that host store. The new CLI's
+help exposes all 15 flags used by the profile. `radiance-swift-1.3.json` retains
+the complete original command/environment for rollback; `radiance-swift-1.12.json`
+is the separately prepared replacement. No active profile was changed while the
+build was incomplete.
