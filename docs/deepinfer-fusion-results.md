@@ -1,5 +1,10 @@
 # Sampler, proposal transport, native tracing and MXFP4 results
 
+Historical Radiance 1.3 measurements and experiment controls. The 1.12 rebase
+retains reviewed production features and replaces or archives other paths; see
+[the feature audit](RADIANCE-REBASE.md). These results do not validate the new engine, and
+old experiment environment switches are not supported 1.12 ablations.
+
 The GPU snapshot cache is committed and deployed (`0a225f7`; service runtime paths `a463f1f`). Default sampler temperature/mask fusion and identity-temperature omission are committed and deployed (`5f4c32b`). Device proposal transport, native tracing and MXFP4 fusion are experimental and disabled by default. Both production services were restored after every dedicated GPU phase.
 
 All serving comparisons use one hosted conversation on the RDNA4 R9700, TP1, FP8 KV, configured context 114656 and 11264 MiB reserve. M=8 means eight speculative token positions, not eight hosted conversations. These are small exploratory ABBA comparisons, not production significance/p95 estimates.
