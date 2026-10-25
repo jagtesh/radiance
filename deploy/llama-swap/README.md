@@ -170,6 +170,14 @@ See [MCP setup and compatibility](../../docs/MCP-ADAPTER.md).
 remain llama-swap features. `/upstream/<model>/...` can load/swap a stopped backend.
 Public `/health` means router health; service `/health` is checked during loading.
 
+`config.yaml` sets `logLevel: info` and `captureBuffer: 0` to keep operational
+logs and activity metrics without retaining request/response bodies in Activity.
+Backend output is separate; Radiance's default info level reports counts/timings
+without prompt text. The capture setting is staged pending the next planned
+reload/start (2026-10-25); it is not active in the current router. Watching is off,
+and SIGHUP can retire resident backends and discard their KV cache, so no reload
+or restart was performed for this logging change.
+
 ## Setup and verification
 
 ```sh

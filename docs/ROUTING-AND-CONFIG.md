@@ -250,6 +250,20 @@ redeploy remain unvalidated. See [the serving guide](GUIDE.md#48-host-tier-for-f
 
 ## API and monitoring
 
+Router logging is configured in `deploy/llama-swap/config.yaml`: `logLevel: info`
+keeps operational diagnostics, and `captureBuffer: 0` disables request/response
+captures (including prompt and generated text) in the Activity view. Activity
+metrics, token counts, timings and GPU monitoring remain available. This does
+not filter backend stdout/stderr; the Radiance profiles use the default info
+level, where prompt text is not logged. Avoid debug/trace logging for those
+backends when content logging is unwanted.
+
+These logging settings were saved and validated on 2026-10-25, but have **not
+been applied to the running router**: config watching is disabled, and v266
+reload retires backends and their KV caches. They take effect at the next
+planned router reload/start; until then, the existing capture buffer remains
+enabled. No service was restarted or backend unloaded for this change.
+
 | Use | Endpoint / contract |
 | --- | --- |
 | Existing image/video MCP clients | `http://192.168.2.191:4206/mcp` or `:4209/mcp`, unchanged MCP Basic credentials |
