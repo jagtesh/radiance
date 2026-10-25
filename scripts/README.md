@@ -65,6 +65,10 @@ output. `mcagent.sh` and `mcdecl.sh` start their own MiniCPM5-2B server through 
 
 ### Swift context and GPU cache
 
+The active llama-swap deployment reads `deploy/llama-swap/profiles/radiance-swift.json`;
+its settings apply on the next backend load. The `.conf` instructions below are
+for the preserved standalone launchers, not that active profile.
+
 Edit `deploy/swift-abliterated.conf` to set `MAX_MODEL_LEN` (tokens; `0` uses
 model metadata) and `GPU_HEADROOM_MIB` (MiB kept free on the GPU). The cache
 is sized automatically from the context, concurrency, and available VRAM.

@@ -8,7 +8,7 @@ index 7e1a642..bada7cb 100644
  .cache/
 +/paper/
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e810436..8ee05df 100644
+index e810436..d5a8010 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -19,6 +19,8 @@ set_property(CACHE RAD_WITH_HIP PROPERTY STRINGS ON OFF AUTO)
@@ -57,25 +57,6 @@ index e810436..8ee05df 100644
  # rad_add_plugin() and rad_hipify(), shared with the installed package config. The variables it
  # expects are all set above.
  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/RadAddPlugin.cmake)
-@@ -262,6 +287,18 @@ if(RAD_HIP_FOUND)
-   find_library(RAD_HIP_RUNTIME amdhip64 HINTS /opt/rocm/lib ENV ROCM_PATH)
-   # The AQL backend writes packets into HSA queues itself (core/device/aql.cpp).
-   find_library(RAD_HSA_RUNTIME hsa-runtime64 HINTS /opt/rocm/lib ENV ROCM_PATH)
-+  # HIP's compiler search path may contain ROCm without the system loader knowing it.
-+  # Retain the discovered runtime directories even when CMake calls them implicit; service
-+  # launches must work without inheriting a developer's LD_LIBRARY_PATH.
-+  foreach(runtime IN ITEMS RAD_HIP_RUNTIME RAD_HSA_RUNTIME)
-+    if(IS_ABSOLUTE "${${runtime}}")
-+      get_filename_component(runtime_dir "${${runtime}}" DIRECTORY)
-+      list(APPEND CMAKE_BUILD_RPATH "${runtime_dir}")
-+      list(APPEND CMAKE_INSTALL_RPATH "${runtime_dir}")
-+    endif()
-+  endforeach()
-+  list(REMOVE_DUPLICATES CMAKE_BUILD_RPATH)
-+  list(REMOVE_DUPLICATES CMAKE_INSTALL_RPATH)
- endif()
- 
- find_package(Threads REQUIRED)
 diff --git a/REMAINING.md b/REMAINING.md
 new file mode 100644
 index 0000000..1e7f67c

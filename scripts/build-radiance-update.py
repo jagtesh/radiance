@@ -43,6 +43,11 @@ def main():
     run('cmake', '--build', str(build), '-j' + str(cfg['jobs']))
     test_env = os.environ.copy()
     test_env['RAD_TEST_CPU_BUDGET_SCALE'] = str(cfg.get('test_cpu_budget_scale', 1))
+    library_dirs = [str(ROOT / Path(p)) for p in cfg.get('test_library_dirs', [])]
+    if library_dirs:
+        if test_env.get('LD_LIBRARY_PATH'):
+            library_dirs.append(test_env['LD_LIBRARY_PATH'])
+        test_env['LD_LIBRARY_PATH'] = os.pathsep.join(library_dirs)
     subprocess.run(['ctest', '--test-dir', str(build), '-L', '^fast$',
                     '-j' + str(cfg.get('test_jobs', 1)), '--output-on-failure',
                     '--no-tests=error'], cwd=ROOT, env=test_env, check=True)

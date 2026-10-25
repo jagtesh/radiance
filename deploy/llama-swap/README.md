@@ -77,6 +77,12 @@ owns its inference queue; coexistence does not add a shared inference scheduler.
 
 ## Boundaries and settings
 
+The 1.12 + M2XFP4/local engine is being validated for the next Radiance load.
+The running 1.3 process is unchanged. Build pins, preserved features and rollback
+are documented in [the engine runbook](../../docs/RADIANCE-ENGINE-UPDATE.md) and
+[rebase audit](../../docs/RADIANCE-REBASE.md). The new profile pins checkpoint
+slots and disables idle prefix-cache expiry explicitly.
+
 - `config.yaml`: public model IDs, aliases, readiness paths, GPU grouping and API keys.
 - `profiles/radiance-swift.json`: native weights, context/headroom, queue bound,
   response choices, batching and reasoning settings.

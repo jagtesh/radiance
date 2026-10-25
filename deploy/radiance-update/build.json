@@ -8,8 +8,8 @@
     "f415103"
   ],
   "feature_patch": "deploy/radiance-update/engine.patch",
-  "feature_patch_sha256": "6fa4c31e42f18d7ec3c5de09f4840dc60ac49e65fd17038858f4c483c9db0111",
-  "source_tree": "eb1baf8c22df1de92bbfbf83140643215a6d5888",
+  "feature_patch_sha256": "138f1215e629d44d2fd9e52338c1425b7f9b02df39e13669cb69919bb9239606",
+  "source_tree": "ecd992c3e1a8835de37e7417a3d417f3cfecd06e",
   "source_dir": "build/upstream-update",
   "build_dir": "build/radiance-1.12-m2xfp",
   "jobs": 8,
@@ -28,5 +28,8 @@
   ],
   "test_jobs": 1,
   "test_cpu_budget_scale": 2,
-  "integrated_engine_revision": "c6f0f35c145e0b13a8c0339c43bd847bde457566"
+  "integrated_engine_revision": "76d8024dddd0e01ac832b84f135f256718702070",
+  "test_library_dirs": [
+    "/opt/rocm/core-10.0/lib"
+  ]
 }

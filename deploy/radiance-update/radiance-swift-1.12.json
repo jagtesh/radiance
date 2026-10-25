@@ -32,7 +32,9 @@
     "--checkpoint-slots",
     "8",
     "--checkpoint-interval",
-    "2048"
+    "2048",
+    "--prefix-cache-ttl",
+    "0"
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance-1.12-m2xfp/radiance_home"
