@@ -1,6 +1,6 @@
 # Inference routing and configuration
 
-Current operating guide for `/opt/radiance` on LinuxMacan, checked **2026-10-25
+Current operating guide for `/opt/radiance` on LinuxMacan, checked **2026-10-26
 (UTC)** against repository configuration and the running services.
 llama-swap is the public entry point and inference lifecycle owner. The earlier
 Lucebox/shared-ComfyUI deployment is retained in
@@ -10,7 +10,7 @@ Lucebox/shared-ComfyUI deployment is retained in
 
 | Item | Current state |
 | --- | --- |
-| Public router | Running v266 (`c099777`), port 8000; upstream `main` + Radiance discovery staged for next start |
+| Public router | Running upstream `main` (`f803258`) + Radiance discovery adapter, port 8000 |
 | Browser app | `http://192.0.2.191:8000/ui/` |
 | OpenAI API base | `http://192.0.2.191:8000/v1` (loopback equivalent locally) |
 | Catalog | 20 live canonical IDs: two Radiance LLMs and 18 Python media workflows |
@@ -22,8 +22,10 @@ Lucebox/shared-ComfyUI deployment is retained in
 | Monitoring | Built-in Performance tab, JSON `/api/performance`, Prometheus `/metrics`; 5-second polling |
 | Legacy stack | Standalone ComfyUI/Radiance/Lucebox units disabled; legacy MCP/media containers stopped with restart policy `no` |
 
-After the authorized catalog reload on 2026-10-25, llama-swap was healthy.
-Models load on demand. Swift was resident during the later metadata audit.
+After the authorized restart on 2026-10-26, llama-swap was healthy on
+`main+f803258+radiance`, PID 2738432, with 20 models and no resident backends.
+Models load on demand. Swift was resident during the earlier metadata audit;
+the requested restart retired that process and discarded its KV cache.
 Model residency changes with requests and manual
 load/unload operations; use the app or `/running` for the live state.
 
@@ -213,7 +215,7 @@ under every host-memory failure.
 ## Radiance context, memory and KV cache
 
 The earlier 1.3 resident process was retired by the authorized 2026-10-25 catalog
-reload; its KV cache is gone. Swift's resident process now reports 1.12.0,
+reload; its KV cache is gone. Swift's selected engine is 1.12.0,
 with its executable and plugins in `build/radiance-1.12-m2xfp`. The original
 `build/bin` / `build/radiance_home` bundle remains the rollback. No router reload
 or backend restart is part of staging the update. See the
@@ -299,13 +301,15 @@ the executable with a rollback copy. It never restarts or signals services.
 The resolved SHA and archive digest record each build, rather than permanently
 holding updates at v266. The original release receipt remains `upstream.json`.
 
-**Activation is pending:** the running router still uses v266's original
-discovery behavior. The updated executable/config take effect at the next
-planned router start. SIGHUP alone cannot load new Go code and can retire
-backends, so neither reload nor restart was performed for this change.
+**Active since the authorized restart on 2026-10-26:** the running API reports
+`main+f803258+radiance`, and its executable digest matches the tested build.
+The persistent SQLite store is active. Each model's metadata is discovered on
+its next normal ready event; no extra GPU model loads were performed during
+restart verification. SIGHUP alone cannot load new Go code and can retire
+backends, so future executable updates also require a planned start.
 
 The [validation receipt](../deploy/llama-swap/metadata-validation.json) tracks
-the build, completed checks, unchanged live router and remaining activation.
+the build, completed checks, authorized restart and live health/version checks.
 Go development and race suites passed, as did the UI build and private CPU
 tests for metadata, request forwarding, cache persistence and residency rules.
 The optional `staticcheck` executable was unavailable. No GPU inference test
@@ -326,11 +330,10 @@ not filter backend stdout/stderr; the Radiance profiles use the default info
 level, where prompt text is not logged. Avoid debug/trace logging for those
 backends when content logging is unwanted.
 
-These logging settings were saved and validated on 2026-10-25, but have **not
-been applied to the running router**: config watching is disabled, and v266
-reload retires backends and their KV caches. They take effect at the next
-planned router reload/start; until then, the existing capture buffer remains
-enabled. No service was restarted or backend unloaded for this change.
+These logging settings became active at the authorized restart on 2026-10-26.
+Request/response capture is disabled, while operational logs and activity/GPU
+metrics remain enabled. Config watching remains disabled; future edits require
+a planned reload/start, which can retire backends and discard their KV caches.
 
 | Use | Endpoint / contract |
 | --- | --- |
