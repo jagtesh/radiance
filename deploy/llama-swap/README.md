@@ -173,10 +173,9 @@ Public `/health` means router health; service `/health` is checked during loadin
 `config.yaml` sets `logLevel: info` and `captureBuffer: 0` to keep operational
 logs and activity metrics without retaining request/response bodies in Activity.
 Backend output is separate; Radiance's default info level reports counts/timings
-without prompt text. The capture setting is staged pending the next planned
-reload/start (2026-10-25); it is not active in the current router. Watching is off,
-and SIGHUP can retire resident backends and discard their KV cache, so no reload
-or restart was performed for this logging change.
+without prompt text. These settings became active at the authorized restart on
+2026-10-26. Watching remains off, and SIGHUP can retire resident backends and
+discard their KV cache.
 
 ## Setup and verification
 
@@ -187,6 +186,10 @@ capabilities are no longer duplicated in YAML. See the
 [metadata ownership contract](../../docs/ROUTING-AND-CONFIG.md#radiance-metadata-ownership-and-discovery)
 for modalities, input/output budgets, cache lifetime and the current activation
 status. Upstream `main` alone does not supply this Radiance adapter.
+
+The authorized restart on 2026-10-26 activated `main+f803258+radiance`.
+Health, version, 20-model catalog and SQLite store checks passed. Backends load
+on demand; capability discovery refreshes as each model becomes ready.
 
 ```sh
 python3 scripts/setup-llama-swap.py
