@@ -214,9 +214,19 @@ under every host-memory failure.
 
 ## Radiance context, memory and KV cache
 
+Native tool-call constraints belong to Radiance's chat/grammar/sampler layers.
+The configurable `--tool-strict-level` policy and per-tool `function.strict`
+support are documented in [schema-constrained tool decoding](TOOL-CONSTRAINED-DECODING.md),
+including the supported schema subset, host tests and deployment status.
+
 The earlier 1.3 resident process was retired by the authorized 2026-10-25 catalog
-reload; its KV cache is gone. Swift's selected engine is 1.12.0,
-with its executable and plugins in `build/radiance-1.12-m2xfp`. The original
+reload; its KV cache is gone. Swift's previously selected engine is 1.12.0,
+with its executable and plugins in `build/radiance-1.12-m2xfp`. Both LLM launch
+profiles now stage `build/tool-strict-pinned/bin/radiance` with tool strictness
+policy `function` for their next ordinary load. Their model-specific plugin
+homes remain `build/radiance-1.12-m2xfp/radiance_home` (Swift) and
+`build/glimmer-pinned/radiance_home` (Glimmer). Existing processes retain their
+loaded executable and KV cache. The original
 `build/bin` / `build/radiance_home` bundle remains the rollback. No router reload
 or backend restart is part of staging the update. See the
 [engine runbook](RADIANCE-ENGINE-UPDATE.md) and

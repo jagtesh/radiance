@@ -2,7 +2,7 @@
   "id": "radiance-glimmer",
   "kind": "radiance",
   "command": [
-    "{root}/build/glimmer-pinned/bin/radiance",
+    "{root}/build/tool-strict-pinned/bin/radiance",
     "--model",
     "{root}/models/glimmer/glimmer-q5-m2xfp4-df2.rad",
     "--host",
@@ -42,7 +42,9 @@
     "--top-p",
     "0.95",
     "--top-k",
-    "64"
+    "64",
+    "--tool-strict-level",
+    "function"
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/glimmer-pinned/radiance_home"

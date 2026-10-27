@@ -2,7 +2,7 @@
   "id": "radiance-swift",
   "kind": "radiance",
   "command": [
-    "{root}/build/radiance-1.12-m2xfp/bin/radiance",
+    "{root}/build/tool-strict-pinned/bin/radiance",
     "--model",
     "{root}/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
     "--host",
@@ -34,7 +34,9 @@
     "--checkpoint-interval",
     "2048",
     "--prefix-cache-ttl",
-    "0"
+    "0",
+    "--tool-strict-level",
+    "function"
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance-1.12-m2xfp/radiance_home"
