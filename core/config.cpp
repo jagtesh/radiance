@@ -287,6 +287,9 @@ static const Flag g_flags[] = {
     "                                    (default 8 x --max-num-seqs)" },
     { "--max-stop-strings",   "N",      "stop strings one request may send (default 64)" },
     { "--max-stop-bytes",     "N",      "bytes in one stop string (default 4096)" },
+    { "--tool-strict-level", "LEVEL", "off | function (default) | parameter: tool-call grammar policy;\n"
+    "                                    parameter enforces supported argument schemas; function.strict=true\n"
+    "                                    requests schema enforcement for one tool at any level" },
     { "--chat-template-kwargs", "JSON", "variables handed to the chat template on every chat request: a JSON object,\n"
     "                                    or @FILE to read one. Repeatable, a later key replacing an earlier one.\n"
     "                                    A key the request's own chat_template_kwargs names is the request's, and a\n"
@@ -1020,6 +1023,14 @@ int config_parse(int argc, char** argv, Config* c) {
         else if (S("--max-queued-requests"))   { if (!num(1, INT32_MAX, &c->max_queued_requests)) return RAD_E_INVAL; }
         else if (S("--max-stop-strings"))      { if (!num(1, INT32_MAX, &c->max_stop_strings)) return RAD_E_INVAL; }
         else if (S("--max-stop-bytes"))        { if (!num(1, INT32_MAX, &c->max_stop_bytes)) return RAD_E_INVAL; }
+        else if (S("--tool-strict-level")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v,"off") && std::strcmp(v,"function") && std::strcmp(v,"parameter")) {
+                RAD_ERR("--tool-strict-level takes off, function, or parameter");
+                return RAD_E_INVAL;
+            }
+            c->tool_strict_level = v;
+        }
         else if (S("--chat-template-kwargs"))  { if (!(v = need(i)) ||
                                                      !parse_template_kwargs(v, &c->chat_template_kwargs))
                                                      return RAD_E_INVAL; }
@@ -1431,6 +1442,7 @@ const ShowRow kShow[] = {
     { "--draft-coupling",     [](const Config& c) { return onoff(c.draft_coupling); } },
     { "--draft-model",        [](const Config&) { return std::string("not implemented (the container's own drafter)"); } },
     { "--host",               [](const Config& c) { return c.host; } },
+    { "--tool-strict-level",  [](const Config& c) { return c.tool_strict_level; } },
     { "--port",               [](const Config& c) { return num(c.port); } },
     /* Never print the secret, only whether it is set. */
     { "--api-key",            [](const Config& c) { return std::string(c.api_key.empty() ? "not set" : "set"); } },

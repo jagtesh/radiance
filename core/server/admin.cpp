@@ -402,6 +402,8 @@ json Server::capabilities() const {
     /* Laya runs on the embedding path, but answers /v1/systemone, not /v1/embeddings. */
     caps["embedding"] = deps_.embed != nullptr && !rerank && opt_.decision_type != "laya";
     if (rerank) caps["rerank"] = true;
+    caps["tool_strict_level"] = opt_.tool_strict_level;
+    caps["tool_schema_constraints"] = !img && !rerank && deps_.grammar != nullptr && deps_.chat && deps_.chat->supports_tools();
     caps["image"]     = deps_.mm && deps_.mm->accepts(MediaKind::Image);
     caps["video"]     = !img && deps_.mm && deps_.mm->accepts(MediaKind::Video);
     caps["audio"]     = !img && deps_.mm && deps_.mm->accepts(MediaKind::Audio);

@@ -1973,6 +1973,11 @@ int parse_chat_request(const std::string& body, const OaiDeps& d, const OaiLimit
                                "expected {\"type\":\"function\",\"function\":{\"name\":...}}");
                 return RAD_E_INVAL;
             }
+            const auto& fn = t.at("function");
+            if (fn.contains("strict") && !fn.at("strict").is_boolean()) {
+                *err = err_bad("tools[].function.strict", "expected a boolean");
+                return RAD_E_INVAL;
+            }
         }
         tools = *tit;
         out->n_tools = (int)tools.size();
@@ -2044,10 +2049,23 @@ int parse_chat_request(const std::string& body, const OaiDeps& d, const OaiLimit
         }
     }
     out->tools_present = !tools.empty();
+    const bool strict_tools = out->tools_present && (lim.tool_strict_level == "parameter" ||
+        std::any_of(tools.begin(), tools.end(), [](const auto& tool) {
+            return tool.at("function").value("strict", false);
+        }));
+    if (strict_tools && (!schema_json.empty() || !out->sp.grammar.empty())) {
+        *err = err_bad("tools", "strict tool decoding cannot be combined with response_format or grammar");
+        return RAD_E_INVAL;
+    }
+    if (strict_tools && !d.grammar) {
+        *err = err_not_implemented("strict tool decoding requires the grammar compiler");
+        return RAD_E_UNSUPPORTED;
+    }
 
     ChatRenderOptions opt;
     opt.quiet = lim.probe;
     opt.tool_choice = tool_choice;
+    opt.tool_strict_level = lim.tool_strict_level;
     opt.tool_name = named;
     opt.parallel_tool_calls = parallel;
     const bool agp_named = b.contains("add_generation_prompt") && !b.at("add_generation_prompt").is_null();
@@ -2144,6 +2162,10 @@ int parse_chat_request(const std::string& body, const OaiDeps& d, const OaiLimit
     if (render.prompt.empty()) {
         *err = err_bad("messages", "the chat template rendered an empty prompt");
         return RAD_E_INVAL;
+    }
+    if (strict_tools && render.grammar.empty()) {
+        *err = err_unsupported("tools", "strict tool decoding produced no grammar; refusing an unconstrained call");
+        return RAD_E_UNSUPPORTED;
     }
 
     /* A requested constraint that came back without a grammar is refused, not served
@@ -3885,6 +3907,7 @@ int anthropic_to_chat(const std::string& body, const OaiLimits& lim, std::string
             json fn = { { "name", name },
                         { "parameters", t.contains("input_schema") ? t.at("input_schema") : json::object() } };
             if (t.contains("description")) fn["description"] = t.at("description");
+            if (t.contains("strict")) fn["strict"] = t.at("strict");
             tools.push_back(json{ { "type", "function" }, { "function", fn } });
         }
         o["tools"] = std::move(tools);
@@ -4460,6 +4483,7 @@ int responses_to_chat(const std::string& body, const OaiLimits& lim, std::string
             json fn = { { "name", flat },
                         { "parameters", t.contains("parameters") ? t.at("parameters") : json::object() } };
             if (t.contains("description")) fn["description"] = t.at("description");
+            if (t.contains("strict")) fn["strict"] = t.at("strict");
             tools.push_back(json{ { "type", "function" }, { "function", fn } });
             if (!space.empty() && ns) (*ns)[flat] = { space, name };
             return RAD_OK;

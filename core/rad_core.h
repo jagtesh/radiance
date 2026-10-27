@@ -1070,6 +1070,7 @@ struct Config {
     /* The chat endpoint's default `reasoning_effort`, empty for the template's own default.
      * Passed through verbatim: the legal set belongs to the template. */
     std::string reasoning_effort;
+    std::string tool_strict_level = "function";
     /* --reasoning-effort-map FROM=TO,...: an effort a request sends, replaced before the template
      * sees it. */
     std::map<std::string, std::string> reasoning_effort_map;

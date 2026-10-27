@@ -1,5 +1,6 @@
 #include "text/chatfmt.h"
 #include "text/chat.h"
+#include "text/tool_schema.h"
 
 #include "rad_builder.h"
 
@@ -825,6 +826,13 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
     const ojson& tools = req.tools ? *req.tools : none;
     const bool has_tools = f.has_tools() && tools.is_array() && !tools.empty();
     const bool has_rf = req.json_schema && req.json_schema->is_object() && !req.json_schema->empty();
+    bool strict_tools = req.strict_parameters;
+    if (tools.is_array()) for (const auto& tool : tools)
+        if (chat_function_tool(tool)) strict_tools |= tool.at("function").value("strict", false);
+    if (has_rf && has_tools && strict_tools) {
+        if (why) *why = "strict tool decoding and a response format cannot both constrain the reply";
+        return RAD_E_INVAL;
+    }
     if (req.require_call && (has_rf || !has_tools)) {
         if (why)
             *why = has_rf ? "a required tool call and a response format cannot both be the "
@@ -832,11 +840,19 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
                           : "a tool call is required, but there are no tools this format can call";
         return RAD_E_INVAL;
     }
-    if (!has_rf && !(has_tools && !f.triggers.empty())) return RAD_OK;
+    if (!has_rf && !(has_tools && (!f.triggers.empty() || req.require_call))) {
+        if (has_tools && strict_tools) {
+            if (why) *why = "strict tool grammar has no activation trigger for this format";
+            return RAD_E_UNSUPPORTED;
+        }
+        return RAD_OK;
+    }
 
     const std::string opener = f.call_open.empty() ? f.name_prefix : f.call_open;
     std::vector<std::string> breaks;
     if (has_tools && req.extract_reasoning && f.has_reasoning()) breaks = f.reasoning_breaks;
+    bool strict_json_in_tags = false;
+    bool any_strict_tool = false;
 
     try {
         out->text = build_grammar([&](const common_grammar_builder& b) {
@@ -906,28 +922,58 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
                 const std::string name = fn.at("name");
                 if (!req.only_tool.empty() && name != req.only_tool) continue;
                 tool_names.push_back(name);
+                const bool strict = req.strict_parameters || fn.value("strict", false);
+                any_strict_tool |= strict;
+                if (strict && (name.empty() || trim_ws(name) != name))
+                    throw std::invalid_argument("strict tool name must be nonempty and have no boundary whitespace");
+                auto params = fn.contains("parameters") ? fn.at("parameters") : ojson::object();
+                if (strict) {
+                    params = strict_tool_schema(params);
+                    if (!params.is_object() || params.value("type", ojson("object")) != "object")
+                        throw std::invalid_argument("strict tool parameters must describe an object");
+                    if (!params.contains("type")) params["type"] = "object";
+                    // Choosing declared keys only is a valid subset even when extras are allowed.
+                    // Required undeclared keys cannot be represented by this strict format.
+                    if (!params.contains("properties")) params["properties"] = ojson::object();
+                    params["additionalProperties"] = false;
+                }
                 if (f.object_args()) {
                     /* The name, then the object; the object's own closing brace may be all
                      * that ends the call. */
                     G open = wrap(seq({ lit(f.name_prefix), wrap(lit(name)), lit(f.name_suffix) }));
+                    if (strict && (!f.object_string_open.empty() || f.object_bare_keys))
+                        throw std::invalid_argument("strict schemas are not supported for this non-JSON argument dialect");
+                    const std::string object = strict
+                        ? b.add_schema("tool-" + name + "-schema", params) : "obj-object";
                     G func = f.call_end.empty()
-                                 ? seq({ open, rule_ref("obj-object") })
-                                 : seq({ open, rule_ref("obj-object"), space(),
+                                 ? seq({ open, rule_ref(object) })
+                                 : seq({ open, rule_ref(object), space(),
                                          wrap(lit(f.call_end)) });
                     b.add_rule(rule_name("tool-" + name), render(func));
                     choices.push_back(rule_ref(rule_name("tool-" + name)));
                     continue;
                 }
-                auto params = fn.contains("parameters") ? fn.at("parameters") : ojson::object();
+                if (strict) {
+                    for (const auto& [key, _] : params.items())
+                        if (key != "type" && key != "properties" && key != "required" &&
+                            key != "additionalProperties" && key != "$schema" && key != "$id" &&
+                            key != "title" && key != "description" && key != "default" && key != "examples")
+                            throw std::invalid_argument("strict tagged tool object assertion is not supported: " + key);
+                }
                 const auto properties = params.contains("properties") ? params.at("properties")
                                                                      : ojson::object();
                 std::set<std::string> required;
                 if (params.contains("required")) params.at("required").get_to(required);
+                if (strict) for (const auto& key : required)
+                    if (!properties.contains(key))
+                        throw std::invalid_argument("strict tool required argument is undeclared: " + key);
                 common_schema_info info;
                 info.resolve_refs(params);
 
-                std::vector<G> req_arms, opt_arms;
+                std::vector<G> req_arms, opt_arms, strict_arms;
                 for (const auto& [pname, pschema] : properties.items()) {
+                    if (strict && (pname.empty() || trim_ws(pname) != pname))
+                        throw std::invalid_argument("strict tagged argument name must be nonempty and have no boundary whitespace");
                     /* An optional argument no value satisfies (`false`, or the `not` of an
                      * always-true schema, e.g. Arktype or TypeBox `never`) gets no arm; a model
                      * that writes it reaches the undeclared arm. The template path does the same
@@ -935,16 +981,22 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
                      * refused there by name. */
                     if (!required.count(pname) && info.unsatisfiable(pschema)) continue;
                     G value;
-                    /* A format whose tag types the value writes the JSON tag before a JSON
-                     * value; the string tag otherwise. */
                     const std::string* vprefix = &f.arg_value_prefix;
-                    if (f.other_value != ChatValue::Json || info.resolves_to_string(pschema)) {
-                        value = wrap(rule_ref("until-suffix"));
+                    if ((!strict && f.other_value != ChatValue::Json) || info.resolves_to_string(pschema)) {
+                        value = strict ? leaf(strict_tool_string(pschema, trim_ws(f.arg_value_suffix)))
+                                       : wrap(rule_ref("until-suffix"));
                     } else {
+                        if (strict && f.other_value != ChatValue::Json && !f.typed_tags())
+                            throw std::invalid_argument("strict non-string arguments require a JSON-valued tool format");
+                        if (strict) {
+                            strict_tool_json_literals(pschema);
+                            strict_json_in_tags = true;
+                        }
                         typed = true;
                         const std::string sch = b.add_schema(
                             "tool-" + name + "-arg-" + pname + "-schema", pschema);
-                        value = alt({ seq({ wrap(leaf(sch)), space() }), wrap(rule_ref("until-suffix")) });
+                        value = strict ? seq({wrap(leaf(sch)), space()})
+                                       : alt({ seq({ wrap(leaf(sch)), space() }), wrap(rule_ref("until-suffix")) });
                         if (f.typed_tags()) vprefix = &f.arg_json_value_prefix;
                     }
                     G arm = wrap(seq({ wrap(seq({ lit(f.arg_prefix), wrap(lit(pname)),
@@ -954,12 +1006,16 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
                     const std::string rule = rule_name("tool-" + name + "-arg-" + pname);
                     b.add_rule(rule, render(arm));
                     (required.count(pname) ? req_arms : opt_arms).push_back(rule_ref(rule));
+                    if (strict) {
+                        G item = seq({rule_ref(rule), space()});
+                        strict_arms.push_back(required.count(pname) ? item : opt(item));
+                    }
                 }
                 std::vector<G> any = req_arms;
                 any.insert(any.end(), opt_arms.begin(), opt_arms.end());
                 /* The generic arm for an undeclared name; not emitted for a tool that declares
                  * no parameters, since it takes no arguments. */
-                if (!any.empty()) {
+                if (!strict && !any.empty()) {
                     G tag = f.typed_tags() ? alt({ lit(f.arg_value_prefix),
                                                    lit(f.arg_json_value_prefix) })
                                            : lit(f.arg_value_prefix);
@@ -976,6 +1032,7 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
                 G args = eps();
                 if (!req_arms.empty()) args = seq({ any_arg, rep(seq({ space(), any_arg }), 0, -1) });
                 else if (!opt_arms.empty()) args = seq({ eps(), rep(seq({ space(), any_arg }), 0, -1) });
+                if (strict) args = seq(std::move(strict_arms));
 
                 /* Without a suffix the name ends where its arguments or close begin. */
                 G open = wrap(seq({ lit(f.name_prefix), wrap(lit(name)),
@@ -1038,6 +1095,29 @@ int chat_format_grammar(const ChatFormat& f, const ChatGrammarRequest& req, Chat
                 b.add_rule("root", "tool-call");
             }
         });
+        if (any_strict_tool) {
+            auto replace = [&](const std::string& from, const std::string& to) {
+                size_t at = 0;
+                while ((at = out->text.find(from, at)) != std::string::npos) {
+                    out->text.replace(at, from.size(), to);
+                    at += to.size();
+                }
+            };
+            // JSON-valued arguments may contain HTML or literal closing tags. Require '<'
+            // inside JSON strings to use a Unicode escape, so the outer tag parser never
+            // mistakes data for structure. JSON decoding restores the original character.
+            // Exclude surrogate escapes too: lone surrogates are not valid Unicode, and
+            // paired escapes count twice in a length rule despite decoding to one character.
+            const std::string chars = strict_json_in_tags ? R"([^<"\\\x7F\x00-\x1F\uD800-\uDFFF])"
+                                                        : R"([^"\\\x7F\x00-\x1F\uD800-\uDFFF])";
+            replace(R"([^"\\\x7F\x00-\x1F] | [\\] (["\\bfnrt] | "u" [0-9a-fA-F]{4}))",
+                    chars + R"( | [\\] (["\\bfnrt] | "u" ([0-9a-cA-Ce-fE-F] [0-9a-fA-F]{3} | [dD] [0-7] [0-9a-fA-F]{2})))");
+            // Keep generic JSON numbers within the parser's finite range. This is a
+            // canonical subset, not an attempt to represent every mathematical number.
+            replace(R"(("-"? integral-part) ("." decimal-part)? ([eE] [-+]? integral-part)? space)",
+                    R"("-"? ("0" | [1-9] [0-9]{0,17}) ("." [0-9]{1,18})? space)");
+            replace(R"(("-"? integral-part) space)", R"("-"? ("0" | [1-9] [0-9]{0,17}) space)");
+        }
     } catch (const std::exception& e) {
         if (why) *why = e.what();
         return RAD_E_INVAL;

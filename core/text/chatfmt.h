@@ -186,6 +186,7 @@ std::string chat_format_describe(const ChatFormat& f);
  * the whole reply. Rule names and structure follow the vendored generator, so both produce the
  * same grammar for a template-analysed format. */
 struct ChatGrammarRequest {
+    bool strict_parameters = false; // enforce every tool's supported parameter assertions
     const nlohmann::ordered_json* tools = nullptr;        /* the request's tools, or null */
     const nlohmann::ordered_json* json_schema = nullptr;  /* a response format's schema, or null */
     std::string generation_prompt;
