@@ -1,0 +1,85 @@
+{
+  "recorded_at": "2026-10-27T03:19:51.963948+00:00",
+  "native_implementation_commit": "12ce413",
+  "integrated_engine_revision": "bee54701c244c94a4fd28411d8e7d454546567c9",
+  "source_tree": "69958f724c9eb1774bc4bbf473979c2df78f2e95",
+  "base_patch_sha256": "a323b557fa6b5afcfbcf2a3310151a2293b04ca3ddd3bfce58f7d6c0bb086542",
+  "feature_patch_sha256": "a3d973b87ae5db677c6d61579eae3cf5e0b3c2133b4f8a34235978ee0ad1008e",
+  "artifact": "build/tool-strict-pinned/bin/radiance",
+  "artifact_sha256": "9dc796bc5e393a6f0b959fa02af293cc965fe2a2d0092a753fd73f43b7a7e2b8",
+  "host_validation": {
+    "status": "passed",
+    "suite_count": 6,
+    "suites": [
+      {
+        "suite": "chatparse_test",
+        "checks": 25819,
+        "cases": 36
+      },
+      {
+        "suite": "config_test",
+        "checks": 2345,
+        "cases": 56
+      },
+      {
+        "suite": "glimmer_chat_test",
+        "checks": 324,
+        "cases": 4
+      },
+      {
+        "suite": "sample_test",
+        "checks": 9572,
+        "cases": 123
+      },
+      {
+        "suite": "server_test",
+        "checks": 536004,
+        "cases": 179
+      },
+      {
+        "suite": "tool_schema_test",
+        "checks": 133,
+        "cases": 7
+      }
+    ],
+    "log": "build/tool-strict-pinned/Testing/Temporary/LastTest.log",
+    "build_log": "build/tool-strict-stage-build.log",
+    "coverage": [
+      "Qwen XML and Glimmer ATEM schemas",
+      "lazy activation, actual token masks and speculative rollback",
+      "required/duplicate/unknown arguments, enums and typed nested values",
+      "escaped delimiters, Unicode and finite JSON numbers",
+      "Chat Completions, Responses and Anthropic strict flag forwarding",
+      "unsupported assertions and conflicting constraints refused",
+      "config parsing, existing parser/server/sampler regressions"
+    ]
+  },
+  "gpu_validation": {
+    "run": false,
+    "quality_benchmarked": false,
+    "throughput_benchmarked": false
+  },
+  "deployment": {
+    "status": "staged for next ordinary backend load",
+    "services_restarted": false,
+    "backends_loaded_or_unloaded": false,
+    "kv_cache_discarded_by_this_change": false,
+    "profiles": {
+      "deploy/llama-swap/profiles/radiance-swift.json": {
+        "previous_executable": "{root}/build/radiance-1.12-m2xfp/bin/radiance",
+        "staged_executable": "{root}/build/tool-strict-pinned/bin/radiance",
+        "tool_strict_level": "function",
+        "plugin_home": "{root}/build/radiance-1.12-m2xfp/radiance_home",
+        "applies": "next ordinary backend load; no process restarted by this change"
+      },
+      "deploy/llama-swap/profiles/radiance-glimmer.json": {
+        "previous_executable": "{root}/build/glimmer-pinned/bin/radiance",
+        "staged_executable": "{root}/build/tool-strict-pinned/bin/radiance",
+        "tool_strict_level": "function",
+        "plugin_home": "{root}/build/glimmer-pinned/radiance_home",
+        "applies": "next ordinary backend load; no process restarted by this change"
+      }
+    }
+  },
+  "article": "https://www.ubicloud.com/blog/fixing-tool-call-accuracy-in-vllm"
+}
