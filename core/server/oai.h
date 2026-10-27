@@ -176,6 +176,7 @@ struct OaiRequest {
 
 /* What the server needs to know about itself to validate a request. */
 struct OaiLimits {
+    std::string tool_strict_level = "function";
     std::string model_id = "radiance";
     std::string version;                  /* the build, for `system_fingerprint` */
     int64_t     max_ctx = 0;              /* 0 = unknown, no length check */

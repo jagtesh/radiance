@@ -72,6 +72,7 @@ struct Deps {
 };
 
 struct ServerOptions {
+    std::string tool_strict_level = "function";
     std::string model_id = "radiance";
     /* An embedding model (rad_declare_pooled) generates nothing: /v1/chat/completions and
      * /v1/completions answer 501 naming /v1/embeddings. */

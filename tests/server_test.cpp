@@ -1219,6 +1219,51 @@ TEST(parallel_tool_calls_false_reaches_the_template) {
     CHECK_EQ(f.tmpl.last_n_tools, 1);
 }
 
+TEST(tool_strict_policy_and_function_strict_are_checked_at_admission) {
+    Fixture f;
+    const std::string body = R"({"messages":[{"role":"user","content":"hi"}],"tools":[{
+        "type":"function","function":{"name":"read","strict":true,
+        "parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}
+    }]})";
+    OaiLimits lim=f.limits(); lim.tool_strict_level="parameter";
+    OaiRequest r; ApiError err;
+    CHECK_EQ(parse_chat_request(body,f.odeps(),lim,&r,&err),RAD_OK);
+    CHECK_EQ(f.tmpl.last_opt.tool_strict_level,std::string("parameter"));
+    auto d=f.odeps(); d.grammar=nullptr;
+    CHECK_EQ(parse_chat_request(body,d,lim,&r,&err),RAD_E_UNSUPPORTED);
+    lim.tool_strict_level="off";
+    CHECK_EQ(parse_chat_request(body,d,lim,&r,&err),RAD_E_UNSUPPORTED);
+    auto invalid=json::parse(body); invalid["tools"][0]["function"]["strict"]="yes";
+    CHECK_EQ(parse_chat_request(invalid.dump(),f.odeps(),lim,&r,&err),RAD_E_INVAL);
+    CHECK_EQ(err.param,std::string("tools[].function.strict"));
+    auto conflict=json::parse(body); conflict["response_format"]={{"type","json_object"}};
+    CHECK_EQ(parse_chat_request(conflict.dump(),f.odeps(),lim,&r,&err),RAD_E_INVAL);
+    CHECK_EQ(err.param,std::string("tools"));
+    conflict=json::parse(body); conflict["grammar"]="root ::= \"x\"";
+    CHECK_EQ(parse_chat_request(conflict.dump(),f.odeps(),lim,&r,&err),RAD_E_INVAL);
+    CHECK_EQ(err.param,std::string("tools"));
+}
+
+TEST(responses_tools_preserve_strictness_through_chat_admission) {
+    Fixture f; std::string chat; ApiError err; OaiRequest r;
+    const std::string body=R"({"input":"hi","tools":[
+      {"type":"function","name":"read","strict":true,"parameters":{"type":"object"}},
+      {"type":"namespace","name":"fs","tools":[
+        {"type":"function","name":"write","strict":false,"parameters":{"type":"object"}}
+      ]}]})";
+    CHECK_OK(responses_to_chat(body,f.limits(),&chat,nullptr,&err));
+    const auto converted=json::parse(chat);
+    CHECK_EQ(converted["tools"][0]["function"]["strict"],json(true));
+    CHECK_EQ(converted["tools"][1]["function"]["strict"],json(false));
+    auto d=f.odeps(); d.grammar=nullptr;
+    CHECK_EQ(parse_chat_request(chat,d,f.limits(),&r,&err),RAD_E_UNSUPPORTED);
+    CHECK_OK(anthropic_to_chat(R"({"messages":[{"role":"user","content":"hi"}],"tools":[
+      {"name":"read","strict":true,"input_schema":{"type":"object"}}
+    ]})",f.limits(),&chat,nullptr,&err));
+    CHECK_EQ(json::parse(chat)["tools"][0]["function"]["strict"],json(true));
+    CHECK_EQ(parse_chat_request(chat,d,f.limits(),&r,&err),RAD_E_UNSUPPORTED);
+}
+
 /* A forced choice reaches the template as "required", with the function it names; the grammar
  * that holds the reply to it is built from that (chatparse_test). */
 TEST(a_forced_tool_choice_reaches_the_template) {

@@ -373,6 +373,7 @@ class IReplyParser;
  * the request carries them and the template context wants them. Converting would mean guessing
  * that the string "false" is a boolean, which makes `enable_thinking: "false"` enable thinking. */
 struct ChatRenderOptions {
+    std::string tool_strict_level = "function"; // off | function | parameter
     bool        add_generation_prompt = true;
     bool        enable_thinking = true;
     bool        parallel_tool_calls = true;

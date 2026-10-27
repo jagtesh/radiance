@@ -28,6 +28,7 @@ Server::Server(const Deps& d, const ServerOptions& o)
     : deps_(d), opt_(o),
       metrics_(o.model_id, o.max_ctx > 0 ? o.max_ctx : 32768) {
     lim_.model_id = opt_.model_id;
+    lim_.tool_strict_level = opt_.tool_strict_level;
     lim_.version = opt_.version;
     lim_.max_ctx = opt_.max_ctx;
     lim_.default_max_tokens = opt_.default_max_tokens;

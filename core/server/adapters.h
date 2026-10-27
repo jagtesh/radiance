@@ -621,6 +621,11 @@ public:
          * `tool_choice: "none"` (which arrives here with the tools already cleared), call syntax
          * in the reply is prose to this request. */
         const bool calls = opt.tool_choice != "none" && tools.is_array() && !tools.empty();
+        const bool explicitly_strict = calls && std::any_of(tools.begin(), tools.end(), [](const auto& t) {
+            return t.at("function").value("strict", false);
+        });
+        const bool constrain_calls = calls && (opt.tool_strict_level != "off" ||
+                                               opt.tool_choice == "required" || explicitly_strict);
         const bool doc = !opt.json_schema.empty();
 
         out->prompt            = std::move(p.prompt);
@@ -633,14 +638,15 @@ public:
                     out->preserved_tokens.push_back(marker);
         out->grammar_triggers.clear();
 
-        if (calls || doc) {
+        if (constrain_calls || doc) {
             /* The grammar, and the words that trigger it, come from the reply format: the same
              * description the parser reads the reply back with. */
             const nlohmann::ordered_json schema =
                 doc ? nlohmann::ordered_json::parse(opt.json_schema, nullptr, false)
                     : nlohmann::ordered_json();
             ChatGrammarRequest gq;
-            gq.tools               = calls ? &tools : nullptr;
+            gq.tools               = constrain_calls ? &tools : nullptr;
+            gq.strict_parameters   = opt.tool_strict_level == "parameter";
             gq.json_schema         = doc && schema.is_object() ? &schema : nullptr;
             gq.generation_prompt   = p.generation_prompt;
             gq.parallel_tool_calls = opt.parallel_tool_calls;
@@ -658,9 +664,9 @@ public:
             for (const std::string& w : g.trigger_words)
                 out->grammar_triggers.push_back({ kTriggerWord, w });
         } else {
-            out->grammar      = std::move(p.grammar);
-            out->grammar_lazy = p.grammar_lazy;
-            for (const auto& t : p.grammar_triggers)
+            out->grammar      = calls ? std::string() : std::move(p.grammar);
+            out->grammar_lazy = !calls && p.grammar_lazy;
+            if (!calls) for (const auto& t : p.grammar_triggers)
                 out->grammar_triggers.push_back({ t.type, t.value });
         }
 

@@ -53,6 +53,16 @@ struct LogGuard {
 
 }  /* namespace */
 
+TEST(tool_strict_level_is_configurable_and_rejects_unknown_levels) {
+    for (const char* level : {"off", "function", "parameter"}) {
+        Config c;
+        CHECK_EQ(parse({"--tool-strict-level",level},&c),RAD_OK);
+        CHECK_EQ(c.tool_strict_level,std::string(level));
+    }
+    CHECK_EQ(Config{}.tool_strict_level,std::string("function"));
+    CHECK(parse_fresh({"--tool-strict-level","relaxed"}) < 0);
+}
+
 /* ================================================================== the shape of the call */
 
 TEST(help_is_reported_separately_from_an_error) {
@@ -560,7 +570,8 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--max-n", { "4" } }, { "--max-queued-requests", { "4096" } },
         { "--max-stop-strings", { "8" } }, { "--max-stop-bytes", { "256" } },
         { "--chat-template-kwargs", { "{\"enable_thinking\": false}" } },
-        { "--reasoning-format", { "none" } }, { "--http-threads", { "4" } },
+        { "--reasoning-format", { "none" } }, { "--tool-strict-level", { "parameter" } },
+        { "--http-threads", { "4" } },
         { "--read-timeout", { "10" } }, { "--write-timeout", { "10" } },
         { "--keep-alive-timeout", { "2" } }, { "--max-body-mib", { "64" } },
         { "--retry-after", { "2" } }, { "--image-min-pixels", { "1024" } },

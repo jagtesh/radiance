@@ -2903,6 +2903,7 @@ int Engine::run_server() {
     o.max_ctx  = cfg_.max_ctx ? cfg_.max_ctx : meta_.n_ctx_train;
     o.model_path = cfg_.model;
     o.default_reasoning_effort = cfg_.reasoning_effort;
+    o.tool_strict_level = cfg_.tool_strict_level;
     o.reasoning_effort_map = cfg_.reasoning_effort_map;
     o.default_thinking_budget = cfg_.thinking_token_budget;
     if (!gen_) {
