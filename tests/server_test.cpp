@@ -5174,6 +5174,8 @@ TEST(every_request_key_is_served_refused_or_ignored_as_its_list_says) {
         /* Accepted by every text endpoint; the refusal on a deployment with no vector happens at
          * submission, not parsing, so a parse test sees 200 here. */
         { "control_vector", { true, none } },
+        { "cache_prompt", { false, none } }, { "max_prompt_tokens", { 2048, none } },
+        { "max_tokens_cap", { 128, none } }, { "request_class", { "normal", none } },
     };
     /* logprobs is spelled per endpoint: true on chat, a count on completions. */
     auto value_for = [&](const std::string& key, const std::string& ep) -> Valid {
@@ -6521,6 +6523,76 @@ TEST(rerank_pair_context_includes_prefixes_and_accepts_the_exact_boundary) {
         f.sched.join_all();
     }
     CHECK_EQ(f.srv->in_flight(), 0);
+}
+
+TEST(critic_policy_bounds_expanded_images_and_replies) {
+    Fixture f;
+    FakeMultimodal mm;
+    OaiDeps d = f.odeps(); d.mm = &mm;
+    OaiLimits lim = f.limits(); lim.allow_image = true;
+    json body = {{"messages",json::array({{{"role","user"},{"content",json::array({
+        {{"type","image_url"},{"image_url",{{"url",data_url("image/png","fake png")}}}}})}}})},
+        {"request_class","critic"},{"max_tokens",10000},{"max_tokens_cap",10000},
+        {"max_prompt_tokens",10000},{"cache_prompt",true},{"enable_thinking",true}};
+    mm.expand.assign(2100, 9001);
+    OaiRequest too_large; ApiError err;
+    CHECK_EQ(parse_chat_request(body.dump(),d,lim,&too_large,&err),RAD_E_INVAL);
+    CHECK_EQ(err.code,std::string("context_length_exceeded"));
+    CHECK(err.n_prompt_tokens > 2048);
+    CHECK_EQ(err.n_ctx,2048);
+    mm.expand.assign(1024,9001);
+    OaiRequest valid;
+    CHECK_OK(parse_chat_request(body.dump(),d,lim,&valid,&err));
+    CHECK(valid.critic);
+    CHECK(!valid.cache_prompt);
+    CHECK_EQ(valid.max_tokens,128);
+    CHECK_EQ(valid.max_prompt_tokens,2048);
+    CHECK(!f.tmpl.last_opt.enable_thinking);
+}
+
+TEST(critic_private_path_reaches_the_shared_scheduler_without_changing_normal_requests) {
+    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) {
+        o.max_seqs=2; o.queue_depth=1; o.critic_concurrency=1; o.critic_queue_depth=2;
+    }});
+    const std::string body=R"({"messages":[{"role":"user","content":"Inspect image"}],"max_tokens":256})";
+    CHECK_EQ(f.post("/internal/critic/chat/completions",body).status,200);
+    REQUIRE(f.sched.submitted.size()==1);
+    CHECK(f.sched.seen.back().critic);
+    CHECK(!f.sched.seen.back().cache_prompt);
+    CHECK_EQ(f.sched.seen.back().max_tokens,128);
+    CHECK_EQ(f.post("/v1/chat/completions",body).status,200);
+    CHECK(!f.sched.seen.back().critic);
+    CHECK(f.sched.seen.back().cache_prompt);
+    CHECK_EQ(f.srv->in_flight(),0);
+}
+
+TEST(critic_http_queue_stays_available_when_the_normal_queue_is_full) {
+    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) {
+        o.max_seqs=2; o.queue_depth=1; o.critic_concurrency=1; o.critic_queue_depth=2;
+    }});
+    f.sched.manual=true;
+    auto call=[&](bool critic) {
+        HttpRequest q;
+        q.method="POST";
+        q.path=critic ? "/internal/critic/chat/completions" : "/v1/chat/completions";
+        q.body=R"({"messages":[{"role":"user","content":"inspect"}],"stream":true})";
+        return f.srv->router().dispatch(q);
+    };
+    auto normal=call(false);
+    CHECK_EQ(normal.status,200);
+    CHECK_EQ(call(false).status,429);
+    auto critic1=call(true);
+    auto critic2=call(true);
+    CHECK_EQ(critic1.status,200);
+    CHECK_EQ(critic2.status,200);
+    CHECK_EQ(call(true).status,429);
+    CHECK_EQ(f.srv->in_flight(),3);
+    for (auto* r : {&normal,&critic1,&critic2}) if (r->on_close) r->on_close(false);
+    CHECK_EQ(f.srv->in_flight(),0);
+    auto again=call(true);
+    CHECK_EQ(again.status,200);
+    if (again.on_close) again.on_close(false);
+    CHECK_EQ(f.srv->in_flight(),0);
 }
 
 RAD_TEST_MAIN()

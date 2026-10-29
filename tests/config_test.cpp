@@ -77,6 +77,20 @@ TEST(help_is_reported_separately_from_an_error) {
     CHECK_EQ(config_parse(d.argc(), d.argv.data(), &c), 1);
 }
 
+TEST(critic_capacity_is_added_to_the_normal_sequence_limit) {
+    Config c;
+    CHECK_OK(parse({"--max-num-seqs","1","--critic-concurrency","1"}, &c));
+    CHECK_EQ(c.normal_max_seqs, 1);
+    CHECK_EQ(c.max_seqs, 2);
+    CHECK_EQ(c.critic_concurrency, 1);
+    CHECK_EQ(c.critic_queue_depth, 8);
+    Config unchanged;
+    CHECK_OK(parse({"--max-num-seqs","1"}, &unchanged));
+    CHECK_EQ(unchanged.max_seqs, 1);
+    CHECK_EQ(unchanged.critic_concurrency, 0);
+    CHECK(parse_fresh({"--critic-concurrency","2","--critic-queue-depth","1"}) < 0);
+}
+
 /* An unknown flag is an error naming it, not a warning: a typo in a budget flag would otherwise
  * yield a plan the operator did not ask for. */
 TEST(an_unknown_option_is_refused) {
@@ -532,6 +546,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--busy-prefill-chunk", { "256" } }, { "--prefill-interleave", { "2" } },
         { "--preempt-wait-ms", { "5000" } },
         { "--max-num-seqs", { "4" } },
+        { "--critic-concurrency", { "1" } }, { "--critic-queue-depth", { "8" } },
         { "--max-model-len", { "4096" } }, { "--rope-scaling", { "yarn:4" } },
         { "--gpu-memory-mib", { "16384" } }, { "--gpu-headroom-mib", { "128" } },
         { "--kv-cache-dtype", { "fp8" } },

@@ -1,7 +1,5 @@
-# Keep operational logs and activity metrics without retaining prompt/response bodies.
 logLevel: info
 captureBuffer: 0
-# Preserve API-discovered capabilities while backends are unloaded and across router starts.
 store:
   path: /opt/radiance/build/llama-swap/state.sqlite
 performance:
@@ -251,17 +249,20 @@ models:
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
-    # Runtime capabilities and limits come from Radiance's API.
   radiance-swift:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/radiance-swift.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/radiance-swift-with-critic.json --port
+      ${PORT}
     aliases:
     - swift-abliterated
     useModelName: radiance-swift
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
-    # Runtime capabilities and limits come from Radiance's API.
+    filters:
+      setParamsByID:
+        radiance-swift-critic-2k:
+          request_class: critic
   spaceship:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
       /opt/radiance/deploy/llama-swap/profiles/pytorch-spaceship.json --port ${PORT}
@@ -301,3 +302,9 @@ routing:
             moss | z-image)
           images-without-llm: (qwen-image | qwen-edit) & kreation & moss & z-image
           exclusive-workflows: +auto:orphans
+includeAliasesInList: false
+upstream:
+  ignorePaths:
+  - .*\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$
+  - ^/internal/critic/
+  - ^/server_info$

@@ -54,7 +54,8 @@ Server::Server(const Deps& d, const ServerOptions& o)
     odeps_.mm = deps_.mm;
     odeps_.embed = deps_.embed;
 
-    queue_depth_ = opt_.queue_depth > 0 ? opt_.queue_depth : opt_.max_seqs * 8;
+    queue_depth_ = opt_.queue_depth > 0 ? opt_.queue_depth :
+        (opt_.max_seqs - opt_.critic_concurrency) * 8;
     started_at_ = unix_now();
     register_routes();
 }
@@ -117,6 +118,17 @@ void Server::drain_graveyard(int timeout_ms) {
  * balancers differ. */
 void Server::register_routes() {
     router_.post("/v1/chat/completions", [this](const HttpRequest& q) { return handle_chat(q); });
+    if (opt_.critic_concurrency > 0)
+        router_.post("/internal/critic/chat/completions", [this](const HttpRequest& q) {
+            json body;
+            ApiError err;
+            if (parse_request_object(q.body, lim_, &body, &err) < 0)
+                return error_response(err, q.peer);
+            body["request_class"] = "critic";
+            HttpRequest bounded = q;
+            bounded.body = json_dump(body);
+            return handle_chat(bounded);
+        });
     router_.post("/v1/completions",      [this](const HttpRequest& q) { return handle_completion(q); });
     router_.post("/v1/embeddings",       [this](const HttpRequest& q) { return handle_embeddings(q); });
     router_.post("/rerank", [this](const HttpRequest& q) { return handle_rerank(q); });
@@ -273,7 +285,7 @@ int Server::run() {
     t.host = opt_.host;
     t.port = opt_.port;
     t.n_threads = opt_.n_threads;
-    t.max_threads = queue_depth_ + kSpareWorkers;
+    t.max_threads = queue_depth_ + (opt_.critic_concurrency > 0 ? opt_.critic_queue_depth : 0) + kSpareWorkers;
     t.max_queued = kSpareWorkers;
     t.api_key = opt_.api_key;
     t.cors = opt_.cors;
@@ -386,28 +398,33 @@ void Server::stop() {
 /* ------------------------------------------------------------------ admission */
 
 std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, ApiShape shape,
-                                          const char* field) {
+                                          const char* field, bool critic) {
     sweep_abandoned();
-    if (n > queue_depth_)
+    if (critic && opt_.critic_concurrency <= 0)
+        return error_response(err_unsupported("request_class", "the critic lane is disabled"), peer, shape);
+    const int64_t cap = critic ? opt_.critic_queue_depth : queue_depth_;
+    auto& lane = critic ? critic_in_flight_ : normal_in_flight_;
+    if (n > cap)
         return error_response(err_bad(field, "this request needs " + std::to_string(n) +
                                                  " admission places, and this server admits at "
                                                  "most " + std::to_string(queue_depth_) +
                                                  " requests at once (--max-queued-requests); "
                                                  "split it"),
                               peer, shape);
-    int64_t cur = in_flight_.fetch_add(n, std::memory_order_acq_rel) + n;
-    if (cur > queue_depth_) {
-        in_flight_.fetch_sub(n, std::memory_order_acq_rel);
+    int64_t cur = lane.fetch_add(n, std::memory_order_acq_rel) + n;
+    if (cur > cap) {
+        lane.fetch_sub(n, std::memory_order_acq_rel);
         metrics_.observe_rejected();
         return error_response(err_overloaded("the admission queue is full; retry after " +
                                              std::to_string(opt_.retry_after_s) + "s"),
                               peer, shape);
     }
-    metrics_.set_queue_depth(cur);
+    metrics_.set_queue_depth(in_flight_.fetch_add(n, std::memory_order_acq_rel) + n);
     return std::nullopt;
 }
 
-void Server::release(int64_t n) {
+void Server::release(int64_t n, bool critic) {
+    (critic ? critic_in_flight_ : normal_in_flight_).fetch_sub(n, std::memory_order_acq_rel);
     int64_t cur = in_flight_.fetch_sub(n, std::memory_order_acq_rel) - n;
     metrics_.set_queue_depth(cur);
 }
@@ -558,6 +575,8 @@ int Server::submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiEr
              * sampler's stream is seeded, not chained. */
             rq.sp.seed = r.sp.seed + (uint64_t)k;
             rq.max_tokens = r.max_tokens;
+            rq.cache_prompt = r.cache_prompt;
+            rq.critic = r.critic;
             /* With stop strings deferred past the reasoning block, the scheduler (which cannot
              * tell reasoning from answer) gets none; the decoder and pump() cut instead. */
             rq.stop = r.stops_after.empty() ? r.stop : std::vector<std::string>{};
@@ -606,7 +625,7 @@ std::optional<HttpResponse> Server::abandoned(const HttpRequest& req,
     cancel_all(gens, gone);
     if (r) record(*r, gens, Finish::Cancelled);
     retire(gens);
-    release(n);
+    release(n, r && r->critic);
     if (!gone)
         return error_response(err_overloaded("the server is shutting down"), req.peer, shape);
     metrics_.observe_http(499);
@@ -971,7 +990,7 @@ HttpResponse Server::blocking_completion(const HttpRequest& req, OaiRequest& r) 
     ApiError err;
     if (submit_all(r, &gens, &err) < 0) {
         retire(gens);
-        release(r.n_choices());
+        release(r.n_choices(), r.critic);
         return error_response(err, req.peer, r.shape);
     }
 
@@ -1037,7 +1056,7 @@ HttpResponse Server::blocking_completion(const HttpRequest& req, OaiRequest& r) 
         if (g.finish == Finish::Error) {
             const std::string why = engine_failure(*g.sink);
             retire(gens);
-            release(r.n_choices());
+            release(r.n_choices(), r.critic);
             record(r, gens, Finish::Error);
             return error_response(err_internal(why), req.peer, r.shape);
         }
@@ -1045,7 +1064,7 @@ HttpResponse Server::blocking_completion(const HttpRequest& req, OaiRequest& r) 
 
     record(r, gens, overall);
     retire(gens);
-    release(r.n_choices());
+    release(r.n_choices(), r.critic);
 
     const TimingsOut timings = timings_of(gens, r.t_received_ns);
     if (r.shape == ApiShape::LlamaNative) {
@@ -1219,7 +1238,7 @@ HttpResponse Server::streaming_completion(const HttpRequest& req, OaiRequest& r)
     ApiError err;
     if (submit_all(st->r, &st->gens, &err) < 0) {
         retire(st->gens);
-        release(r.n_choices());
+        release(r.n_choices(), r.critic);
         return error_response(err, req.peer, r.shape);
     }
     if (st->r.endpoint == Endpoint::Chat)
@@ -1405,7 +1424,7 @@ HttpResponse Server::streaming_completion(const HttpRequest& req, OaiRequest& r)
             self->record(st->r, st->gens, overall);
             self->retire(st->gens);
             self->metrics_.observe_http(200);
-            if (!st->released) { st->released = true; self->release(st->r.n_choices()); }
+            if (!st->released) { st->released = true; self->release(st->r.n_choices(), st->r.critic); }
             return false;
         }
 
@@ -1426,7 +1445,7 @@ HttpResponse Server::streaming_completion(const HttpRequest& req, OaiRequest& r)
             RAD_DEBUG("server: stream %s abandoned by the client (write %s)",
                       st->r.id.c_str(), ok ? "ok" : "failed");
         }
-        if (!st->released) { st->released = true; self->release(st->r.n_choices()); }
+        if (!st->released) { st->released = true; self->release(st->r.n_choices(), st->r.critic); }
     };
 
     return res;
@@ -1523,7 +1542,9 @@ HttpResponse Server::handle_messages(const HttpRequest& req) {
 
 HttpResponse Server::serve(const HttpRequest& req, OaiRequest& r) {
     r.peer = req.peer;
-    if (auto no = admit(r.n_choices(), req.peer, r.shape, r.prompts.size() > 1 ? "prompt" : "n"))
+    if (r.critic && (r.n_choices() != 1 || r.tools_present))
+        return error_response(err_bad("request_class", "the critic lane accepts one answer and no tools"), req.peer, r.shape);
+    if (auto no = admit(r.n_choices(), req.peer, r.shape, r.prompts.size() > 1 ? "prompt" : "n", r.critic))
         return *no;
     log_admitted(r);
     return r.stream ? streaming_completion(req, r) : blocking_completion(req, r);

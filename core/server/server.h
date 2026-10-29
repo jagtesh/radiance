@@ -122,6 +122,8 @@ struct ServerOptions {
      * requests hold. */
     int64_t     queue_depth = 0;
     int64_t     max_seqs = 256;
+    int64_t     critic_concurrency = 0;
+    int64_t     critic_queue_depth = 8;
     int         retry_after_s = 1;
 
     int64_t     max_ctx = 0;
@@ -411,8 +413,8 @@ private:
      * request field that multiplied them) naming the bound, not a 429 retried forever. Sweeps the
      * graveyard first. */
     std::optional<HttpResponse> admit(int64_t n, const std::string& peer,
-                                      ApiShape shape = ApiShape::OpenAI, const char* field = "n");
-    void  release(int64_t n);
+                                     ApiShape shape = ApiShape::OpenAI, const char* field = "n", bool critic = false);
+    void  release(int64_t n, bool critic = false);
     void  sweep_abandoned();
     /* Wait, bounded, for the scheduler to finish everything it was told to cancel. */
     void  drain_graveyard(int timeout_ms);
@@ -450,6 +452,7 @@ private:
     HttpTransport  transport_;
 
     std::atomic<int64_t> in_flight_{0};
+    std::atomic<int64_t> normal_in_flight_{0}, critic_in_flight_{0};
     int64_t              queue_depth_ = 0;
     std::atomic<int64_t> realtime_sessions_{0};
     std::atomic<int64_t> speech_sessions_{0};

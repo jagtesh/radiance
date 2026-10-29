@@ -2895,6 +2895,8 @@ int Engine::run_server() {
     o.local_hosts = cfg_.allow_hosts;
     o.trusted_proxies = cfg_.trusted_proxies;
     o.max_seqs = cfg_.max_seqs;
+    o.critic_concurrency = cfg_.critic_concurrency;
+    o.critic_queue_depth = cfg_.critic_queue_depth;
     /* `n` fans one request out over the batch, so the default scales with --max-num-seqs; the
      * floor of 8 keeps a small batch from refusing what it would queue. */
     o.max_n    = cfg_.max_n > 0 ? (int)cfg_.max_n : (int)std::max<int64_t>(o.max_n, cfg_.max_seqs);

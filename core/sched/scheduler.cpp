@@ -312,6 +312,12 @@ int Scheduler::add_locked(std::unique_ptr<Request> r) {
     if (!r) return RAD_E_INVAL;
     if (r->prompt.empty()) return RAD_E_INVAL;
     if (by_id_.count(r->id)) return RAD_E_DUPLICATE;
+    if (r->critic) {
+        if (cfg_.critic_concurrency <= 0 || r->embed || r->prompt.size() > 2048)
+            return RAD_E_INVAL;
+        r->cache_prompt = false;
+        r->max_tokens = r->max_tokens > 0 ? std::min(r->max_tokens, 128) : 128;
+    }
     /* An embedding input runs in one step or not at all (Request::embed); one longer than a step
      * could never be admitted. */
     if (r->embed && (int64_t)r->prompt.size() > cfg_.max_tok) return RAD_E_INVAL;
@@ -600,7 +606,7 @@ void Scheduler::trim_prefix_cache() {
  * and at a preemption, whose recompute then adopts its prompt instead of computing it again.
  * True when published. */
 bool Scheduler::publish_prefix(SchedReq& s) {
-    if (cfg_.prefix_cache && pc_ && kv_->has_sequence(s.req->id) &&
+    if (s.req->cache_prompt && cfg_.prefix_cache && pc_ && kv_->has_sequence(s.req->id) &&
         s.req->n_computed > 0 && !kv_->has_runtime_window(s.req->id)) {
         /* R-SWA: a sequence with a runtime window is not published (KVManager::set_window). Its
          * table is a reference plus a ring rather than a prefix from position 0, and the window
@@ -691,7 +697,7 @@ void Scheduler::reserve_ckpt(StepEntry& e, const Request& r, int64_t pos, int32_
      * (the prompt's own length), so a slot would describe a window the sequence does not have, and
      * the ring is not the [lo, pos) block list a restore seeds. The prefix cache can never reuse
      * it either, so the copy would be dead weight. */
-    if (kv_->has_runtime_window(r.id)) return;
+    if (!r.cache_prompt || kv_->has_runtime_window(r.id)) return;
     if (pc_->reserve_checkpoint(r, pos, &cs) < 0 || cs < 0) return;
     e.ckpt_tok = tok;
     e.ckpt_slot = cs;
@@ -1399,7 +1405,7 @@ int Scheduler::admit_one(SchedReq& s, int64_t budget, int64_t reserve) {
     if (budget < std::max<int64_t>(geo_.quantum, 1) && budget < s.seq_len() - r.n_computed)
         return RAD_E_FULL;
 
-    if (r.n_computed == 0 && cfg_.prefix_cache) {
+    if (r.n_computed == 0 && r.cache_prompt && cfg_.prefix_cache) {
         /* Restore before the lookup, which stops at the first block the tiers hold. This is
          * where a cold session gets its context back for the cost of a copy instead of a
          * prefill.
@@ -1594,7 +1600,7 @@ int Scheduler::admit_one(SchedReq& s, int64_t budget, int64_t reserve) {
          * refcounted blocks and is kept. */
         if (s.ckpt_src >= 0) undo_hit(s);
         /* What the restore brought back stays for the next attempt (IPrefixCache::hold). */
-        if (cfg_.prefix_cache) pc_->hold(r);
+        if (r.cache_prompt && cfg_.prefix_cache) pc_->hold(r);
         return rc;
     }
 
@@ -2085,6 +2091,15 @@ const RadBatch* Scheduler::step() {
             if (cfg_.prefill_span > 1 && span_now_ && !plan_.e.empty()) break;
             int32_t slot = waiting_[at];
             SchedReq& s = *reqs_[(size_t)slot];
+            if (cfg_.critic_concurrency > 0 || s.req->critic) {
+                int64_t active = 0;
+                for (const auto& other : reqs_)
+                    if (other && other->req && other->card >= 0 &&
+                        other->req->critic == s.req->critic) ++active;
+                const int64_t limit = s.req->critic ? cfg_.critic_concurrency :
+                    (cfg_.normal_max_seqs > 0 ? cfg_.normal_max_seqs : cfg_.max_seqs - cfg_.critic_concurrency);
+                if (active >= limit) { ++at; continue; }
+            }
             /* Generation reserves one position after the prompt. An embedding consumes just
              * the prompt, so its exact context boundary fits without a generation slot.
              * close_request removes a refused input from waiting_, so `at` names the next one. */

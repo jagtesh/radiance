@@ -232,7 +232,7 @@ ApiError err_internal(const std::string& why) {
  * (`repetition_penalty` and `repeat_penalty`, `max_tokens` and `n_predict`).
  *
  * `kInert`: cannot change the answer. Routing and bookkeeping labels (`user`, `metadata`), and
- * llama.cpp's speed and slot knobs (`cache_prompt`, `id_slot`, `speculative.*`, ...); this server
+ * llama.cpp's speed and slot knobs (`id_slot`, `speculative.*`, ...); this server
  * caches and speculates on its own terms. Accepted and ignored.
  *
  * `kGuarded`: known, not implemented, and would change the answer (mirostat, top-n-sigma,
@@ -255,6 +255,8 @@ const char* kAcceptedCommon[] = {
     "grammar", "json_schema", "priority", "logprobs", "ignore_eos",
     "timings_per_token", "return_progress", "session_id", "n_probs",
     "control_vector",
+    "cache_prompt", "max_prompt_tokens", "max_tokens_cap",
+    "request_class",
     "ngram_ban_n", "ngram_window", "ngram_whitelist", "no_repeat_ngram_whitelist",
 };
 
@@ -285,7 +287,7 @@ const char* kInert[] = {
     "user", "metadata", "store", "service_tier", "safety_identifier", "prompt_cache_key",
     "prediction",
     /* llama.cpp's own speed, slot and transport knobs */
-    "cache_prompt", "id_slot", "n_cache_reuse", "backend_sampling", "reasoning_control",
+    "id_slot", "n_cache_reuse", "backend_sampling", "reasoning_control",
     "t_max_prompt_ms", "n_keep", "n_discard", "sse_ping_interval", "verbose", "response_fields",
     /* the parameters of a guarded sampler, which mean nothing while it is off */
     "mirostat_tau", "mirostat_eta", "dynatemp_exponent",
@@ -859,6 +861,35 @@ static int parse_sampling(const json& b, const OaiLimits& lim, OaiRequest* r, Ap
         return RAD_E_INVAL;
     if (mt_named && mt == 0) { *err = err_bad("max_tokens", "must be >= 1, or -1 for no limit"); return RAD_E_INVAL; }
     r->max_tokens = (int32_t)(mt > 0 ? mt : mt < 0 ? 0 : lim.default_max_tokens);
+
+    r->cache_prompt = true;
+    r->max_prompt_tokens = r->max_tokens_cap = 0;
+    if (!get_bool(b, "cache_prompt", &r->cache_prompt, err) ||
+        !get_int(b, "max_prompt_tokens", &r->max_prompt_tokens, err) ||
+        !get_int(b, "max_tokens_cap", &r->max_tokens_cap, err)) return RAD_E_INVAL;
+    for (const auto& cap : { std::make_pair("max_prompt_tokens", r->max_prompt_tokens),
+                             std::make_pair("max_tokens_cap", r->max_tokens_cap) }) {
+        if (cap.second < 0 || cap.second > INT32_MAX) {
+            *err = err_bad(cap.first, "must be an integer in [0, 2147483647]; 0 disables this bound");
+            return RAD_E_INVAL;
+        }
+    }
+    std::string request_class = "normal";
+    if (!get_str(b, "request_class", &request_class, err)) return RAD_E_INVAL;
+    if (request_class != "normal" && request_class != "critic") {
+        *err = err_bad("request_class", "must be normal or critic");
+        return RAD_E_INVAL;
+    }
+    r->critic = request_class == "critic";
+    if (r->critic) {
+        if (r->n != 1) {
+            *err = err_bad("n", "a critic request produces exactly one answer");
+            return RAD_E_INVAL;
+        }
+        r->cache_prompt = false;
+        r->max_prompt_tokens = r->max_prompt_tokens > 0 ? std::min<int64_t>(r->max_prompt_tokens, 2048) : 2048;
+        r->max_tokens_cap = r->max_tokens_cap > 0 ? std::min<int64_t>(r->max_tokens_cap, 128) : 128;
+    }
 
     /* ignore_eos: generate to max_tokens whatever the model emits. See Request::ignore_eos. */
     if (!get_bool(b, "ignore_eos", &r->ignore_eos, err)) return RAD_E_INVAL;
@@ -1670,6 +1701,18 @@ int tokenize_with_media(const std::string& rendered, const OaiDeps& d,
  * against this prompt so the scheduler always sees a finite bound. */
 static int clamp_max_tokens(size_t n_prompt, const OaiLimits& lim, const char* field,
                             OaiRequest* out, ApiError* err) {
+    if (out->max_prompt_tokens > 0 && n_prompt > (size_t)out->max_prompt_tokens) {
+        *err = err_bad(field, "the rendered prompt including image/media tokens has " +
+            std::to_string(n_prompt) + " tokens; this request allows at most " +
+            std::to_string(out->max_prompt_tokens) + " input tokens");
+        err->code = "context_length_exceeded";
+        err->n_prompt_tokens = (int64_t)n_prompt;
+        err->n_ctx = out->max_prompt_tokens;
+        return RAD_E_INVAL;
+    }
+    if (out->max_tokens_cap > 0 &&
+        (out->max_tokens <= 0 || out->max_tokens > out->max_tokens_cap))
+        out->max_tokens = (int32_t)out->max_tokens_cap;
     if (lim.max_tokens_cap > 0 &&
         (out->max_tokens <= 0 || (int64_t)out->max_tokens > lim.max_tokens_cap))
         out->max_tokens = (int32_t)lim.max_tokens_cap;
@@ -2144,6 +2187,7 @@ int parse_chat_request(const std::string& body, const OaiDeps& d, const OaiLimit
     opt.grammar     = out->sp.grammar;
     opt.json_schema = schema_json;
 
+    if (out->critic) b["enable_thinking"] = false;
     RAD_TRY(parse_thinking(b, lim, &opt, err));
     /* The request's reasoning_format overrides the deployment's (--reasoning-format), applied by
      * parse_thinking's template defaults. */
@@ -3411,6 +3455,7 @@ const char* kAnthropicFields[] = {
     "stop_sequences", "tools", "tool_choice", "thinking", "metadata", "output_config",
     "output_format", "context_management", "thread",
     "min_p", "presence_penalty", "frequency_penalty", "repetition_penalty", "repeat_last_n",
+    "request_class", "cache_prompt", "max_prompt_tokens", "max_tokens_cap", "enable_thinking",
 };
 
 /* Accepted and not acted on: none of them can change the answer here. Capacity and placement
@@ -3949,7 +3994,7 @@ int anthropic_to_chat(const std::string& body, const OaiLimits& lim, std::string
      * min-p are the chat path's own fields, checked there. */
     for (const char* k : { "model", "max_tokens", "temperature", "top_p", "top_k", "stream",
                            "min_p", "presence_penalty", "frequency_penalty", "repetition_penalty",
-                           "repeat_last_n" })
+                           "repeat_last_n", "cache_prompt", "max_prompt_tokens", "max_tokens_cap", "enable_thinking", "request_class" })
         if (b.contains(k)) o[k] = b.at(k);
     if (b.contains("stop_sequences")) o["stop"] = b.at("stop_sequences");
 
@@ -4538,6 +4583,8 @@ int responses_to_chat(const std::string& body, const OaiLimits& lim, std::string
         else o["tool_choice"] = type;
     }
     if (b.contains("max_output_tokens")) o["max_tokens"] = b.at("max_output_tokens");
+    for (const char* k : { "cache_prompt", "max_prompt_tokens", "max_tokens_cap", "enable_thinking", "request_class" })
+        if (b.contains(k)) o[k] = b.at(k);
     auto re = b.find("reasoning");
     if (re != b.end() && re->is_object() && re->contains("effort") && re->at("effort").is_string())
         o["reasoning_effort"] = re->at("effort");
