@@ -309,6 +309,56 @@ TEST(chunk_geometry_is_computed_not_configured) {
     CHECK_EQ(g.min_max_tok, 64);
 }
 
+TEST(critic_lane_reserves_its_own_capacity_and_never_retains_its_state) {
+    Fixture f;
+    f.build();
+    f.cfg.max_seqs = 2;
+    f.cfg.normal_max_seqs = 1;
+    f.cfg.critic_concurrency = 1;
+    CHECK_OK(f.start());
+    const auto chat1 = f.submit(128, 8);
+    const auto chat2 = f.submit(128, 2);
+    auto critic = f.request(320, 2);
+    critic->critic = true;
+    critic->cache_prompt = false;
+    const auto critic1 = f.add(std::move(critic));
+    auto next = f.request(320, 2);
+    next->critic = true;
+    next->cache_prompt = false;
+    const auto critic2 = f.add(std::move(next));
+    bool overlapped = false;
+    for (int step = 0; step < 100; ++step) {
+        if (!f.sch.step()) break;
+        int normal = 0, critics = 0;
+        for (const auto& e : f.sch.plan().e) {
+            if (e.req->critic) {
+                ++critics;
+                CHECK(e.ckpt_slot < 0);
+                CHECK_EQ(e.req->n_cached, 0);
+            } else ++normal;
+        }
+        CHECK(normal <= 1);
+        CHECK(critics <= 1);
+        if (f.sch.running(chat1) && f.sch.running(critic1)) {
+            overlapped = true;
+            CHECK(!f.sch.running(chat2));
+            CHECK(!f.sch.running(critic2));
+        }
+        f.commit_plain();
+    }
+    CHECK(overlapped);
+    CHECK_EQ(f.sch.find(chat1)->state, ReqState::Finished);
+    CHECK_EQ(f.sch.find(chat2)->state, ReqState::Finished);
+    CHECK_EQ(f.sch.find(critic1)->state, ReqState::Finished);
+    CHECK_EQ(f.sch.find(critic2)->state, ReqState::Finished);
+    for (const auto& p : f.pc.published) {
+        CHECK(p.seq != critic1);
+        CHECK(p.seq != critic2);
+    }
+    CHECK_EQ(f.pc.lookups, 2);  /* only the two ordinary chat requests */
+    CHECK(f.kv.seqs.empty());
+}
+
 TEST(chunk_geometry_rounds_the_checkpoint_interval_up_to_a_legal_chunk) {
     Fixture f;
     f.build();

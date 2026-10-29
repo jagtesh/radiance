@@ -1,0 +1,8 @@
+{
+  "kind": "radiance",
+  "base_url": "http://127.0.0.1:8000",
+  "router_config": "/opt/radiance/deploy/llama-swap/config.yaml",
+  "model": "radiance-swift-critic-2k",
+  "backend_model": "radiance-swift",
+  "timeout": 180
+}

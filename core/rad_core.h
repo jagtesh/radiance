@@ -716,6 +716,10 @@ struct Request {
     bool                 ignore_eos = false;
     int                  priority = 0;
     bool                 stream = false;
+    /* One-shot work can bypass prefix lookup, snapshots and publication without
+     * changing the resident model or other requests' conversation cache. */
+    bool                 cache_prompt = true;
+    bool                 critic = false;  /* reserved lane; never borrows a normal slot */
 
     ReqState             state = ReqState::Waiting;
     int32_t              n_computed = 0;      /* prompt tokens already in the KV */
@@ -851,6 +855,11 @@ struct Config {
      * make room for it. 0 = fall back on the next step; default 5000 ms. */
     int64_t preempt_wait_ms = 5000;
     int64_t max_seqs = 256;
+    /* max_seqs is physical capacity. Parsing adds this reservation to the
+     * normal --max-num-seqs count; normal_max_seqs retains that original bound. */
+    int64_t normal_max_seqs = 0;
+    int64_t critic_concurrency = 0;
+    int64_t critic_queue_depth = 8;
     int64_t max_ctx = 0;               /* 0 = the model's training context */
     /* --rope-scaling: "yarn:FACTOR[:ORIG]" writes YaRN over the checkpoint's own rotary keys (the
      * model card's extension past its trained context, no reconvert); "none" takes a checkpoint's

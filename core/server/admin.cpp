@@ -77,6 +77,8 @@ HttpResponse Server::handle_load(const HttpRequest&) {
     json o;
     o["server_load"] = in_flight_.load(std::memory_order_relaxed);
     o["queue_cap"]   = queue_depth_;
+    o["critic_queue_cap"] = opt_.critic_concurrency > 0 ? opt_.critic_queue_depth : 0;
+    o["critic_in_flight"] = critic_in_flight_.load(std::memory_order_relaxed);
     if (deps_.sched) {
         const SchedMetrics m = deps_.sched->metrics();
         o["running"] = m.running;
@@ -442,6 +444,11 @@ HttpResponse Server::handle_server_info(const HttpRequest&) {
     srv["version"]            = opt_.version;
     srv["max_model_len"]      = opt_.max_ctx;
     srv["max_num_seqs"]       = opt_.max_seqs;
+    srv["normal_concurrency"] = opt_.max_seqs - opt_.critic_concurrency;
+    srv["critic"] = {{"concurrency", opt_.critic_concurrency},
+                     {"queue_cap", opt_.critic_concurrency > 0 ? opt_.critic_queue_depth : 0},
+                     {"in_flight", critic_in_flight_.load(std::memory_order_relaxed)},
+                     {"max_prompt_tokens",2048},{"max_tokens_cap",128},{"cache_prompt",false}};
     srv["queue_cap"]          = queue_depth_;
     /* null is `--default-max-tokens auto`: what the context leaves after the prompt. */
     srv["default_max_tokens"] = opt_.default_max_tokens > 0 ? json(opt_.default_max_tokens)

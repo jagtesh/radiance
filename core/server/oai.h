@@ -99,6 +99,12 @@ struct OaiRequest {
      * stock model, 1 the loaded control vector. A deployment with no vector refuses 1. */
     int             control_vector = -1;
     int32_t         max_tokens = 0;
+    /* Per-request limits, used by router aliases sharing one resident model.
+     * Input counts include the rendered template and expanded media tokens. */
+    int64_t         max_prompt_tokens = 0;
+    int64_t         max_tokens_cap = 0;
+    bool            cache_prompt = true;
+    bool            critic = false;
     std::vector<std::string> stop;
     /* How many of `stop` the client sent; the rest are the chat format's end-of-turn markers.
      * A cut on a client stop is Anthropic's `stop_sequence`, on the rest its `end_turn`. */

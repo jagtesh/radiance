@@ -85,6 +85,8 @@ static const Flag g_flags[] = {
                                         "preempting the lowest-priority running request; 0\n"
                                         "(default 5000) falls back on the next step" },
     { "--max-num-seqs",       "N",      "the largest number of sequences one step may carry" },
+    { "--critic-concurrency", "N",      "additional reserved critic slots; 0 disables the lane (default)" },
+    { "--critic-queue-depth", "N",      "critic requests admitted including running requests (default 8)" },
     { "--max-model-len",      "N",      "context bound; 0 takes the model's training context" },
     { "--rope-scaling",       "SPEC",   "yarn:FACTOR[:ORIG]: static YaRN over the container's own rotary\n"
                                         "keys, no reconvert (docs/YARN.md); none: off" },
@@ -594,6 +596,8 @@ int config_parse(int argc, char** argv, Config* c) {
         }
         else if (S("--preempt-wait-ms"))       { if (!num(0, INT64_MAX, &c->preempt_wait_ms)) return RAD_E_INVAL; }
         else if (S("--max-num-seqs"))          { if (!num(1, INT64_MAX, &c->max_seqs)) return RAD_E_INVAL; }
+        else if (S("--critic-concurrency"))    { if (!num(0, 64, &c->critic_concurrency)) return RAD_E_INVAL; }
+        else if (S("--critic-queue-depth"))    { if (!num(1, INT32_MAX, &c->critic_queue_depth)) return RAD_E_INVAL; }
         else if (S("--max-model-len"))         { if (!num(0, INT64_MAX, &c->max_ctx)) return RAD_E_INVAL; }
         else if (S("--rope-scaling")) {
             if (!(v = need(i))) return RAD_E_INVAL;
@@ -1311,6 +1315,16 @@ int config_parse(int argc, char** argv, Config* c) {
     if (c->video_min_frames && c->video_max_frames && *c->video_min_frames > *c->video_max_frames) {
         RAD_ERR("--video-min-frames is above --video-max-frames"); return RAD_E_INVAL; }
 
+    if (c->critic_concurrency > 0) {
+        if (c->max_seqs > INT64_MAX - c->critic_concurrency ||
+            c->critic_queue_depth < c->critic_concurrency) {
+            RAD_ERR("critic reservation exceeds sequence capacity or its own queue depth");
+            return RAD_E_INVAL;
+        }
+        c->normal_max_seqs = c->max_seqs;
+        c->max_seqs += c->critic_concurrency;
+    }
+
     return RAD_OK;
 }
 
@@ -1378,7 +1392,9 @@ const ShowRow kShow[] = {
                : c.prefill_interleave < 0 ? "auto:" + std::to_string(c.prefill_interleave_share)
                                           : std::string("off"); } },
     { "--preempt-wait-ms",    [](const Config& c) { return num(c.preempt_wait_ms); } },
-    { "--max-num-seqs",       [](const Config& c) { return num(c.max_seqs); } },
+    { "--max-num-seqs",       [](const Config& c) { return num(c.normal_max_seqs > 0 ? c.normal_max_seqs : c.max_seqs); } },
+    { "--critic-concurrency", [](const Config& c) { return num(c.critic_concurrency); } },
+    { "--critic-queue-depth", [](const Config& c) { return num(c.critic_queue_depth); } },
     { "--max-model-len",      [](const Config& c) {
           return c.max_ctx ? num(c.max_ctx) : std::string("0 (the model's training context)"); } },
     { "--rope-scaling",       [](const Config& c) { return or_none(c.rope_scaling, "the checkpoint's own"); } },
