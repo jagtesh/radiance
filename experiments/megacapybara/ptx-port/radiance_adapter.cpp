@@ -8,9 +8,16 @@
 #include <dlfcn.h>
 
 static const RadKernelInfo* coupled;
+static const RadKernelInfo* verifier;
 static const char* error;
+static RadTensor matrix(std::uint64_t,std::uint32_t,int,int);
+static RadParam integer(const char*,int);
 extern "C" const char* radbench_error() { return error ? error : "unknown adapter error"; }
+extern "C" const char* radbench_select_name() { return coupled?coupled->name:""; }
+extern "C" const char* radbench_verify_name() { return verifier?verifier->name:""; }
+extern "C" int radbench_state_bytes() { return sizeof(RadDflashCoupleState); }
 extern "C" int radbench_load(const char* path) {
+    coupled=nullptr;verifier=nullptr;
     void* library = dlopen(path,RTLD_NOW|RTLD_LOCAL);
     if (!library) { error=dlerror(); return -1; }
     auto abi = reinterpret_cast<std::uint32_t(*)()>(dlsym(library,"rad_plugin_abi_version"));
@@ -19,11 +26,25 @@ extern "C" int radbench_load(const char* path) {
     if (!abi || !count || !at || abi()!=RAD_ABI_VERSION) { error="plugin ABI mismatch"; return -1; }
     for (int i=0;i<count();++i) {
         const auto* row=at(i);
-        if (row && row->name && !std::strcmp(row->name,"dflash_select_coupled_bf16")) coupled=row;
+        if (row && row->op && row->domain==RAD_DOMAIN_DEVICE) {
+            if (!std::strcmp(row->op,"dflash_select_coupled")) coupled=row;
+            if (!std::strcmp(row->op,"dflash_couple_verify")) verifier=row;
+        }
     }
-    if (!coupled || !coupled->launch || std::strcmp(coupled->op,"dflash_select_coupled") ||
-        coupled->domain!=RAD_DOMAIN_DEVICE) { error="updated device selector row missing"; return -1; }
+    if ((!coupled||!coupled->launch)&&(!verifier||!verifier->launch)) {
+        error="DFlash device rows missing";return -1;
+    }
     return 0;
+}
+extern "C" int radbench_verify(const std::uint64_t* p,int rows,int candidates,int vocab,void* stream) {
+    if (!verifier) return -1;
+    std::array<RadTensor,5> tensors{
+        matrix(p[0],RAD_I32,rows,candidates),matrix(p[1],RAD_F32,rows,candidates),
+        matrix(p[2],RAD_U32,rows,24),matrix(p[3],RAD_U32,rows,RAD_DFLASH_COUPLE_STATE_WORDS),
+        matrix(p[4],RAD_I32,rows,1)};
+    std::array<RadParam,3> params{integer("M",rows),integer("n_cand",candidates),integer("n_vocab",vocab)};
+    RadArgs args{};args.t=tensors.data();args.n_t=5;args.p=params.data();args.n_p=3;args.world_size=1;
+    return verifier->launch(&args,stream);
 }
 static RadTensor matrix(std::uint64_t pointer,std::uint32_t dtype,int rows,int cols) {
     RadTensor t{}; t.data=reinterpret_cast<void*>(pointer); t.dtype=dtype; t.rank=2;

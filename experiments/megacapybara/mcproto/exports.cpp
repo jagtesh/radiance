@@ -1,0 +1,60 @@
+// Out-of-tree prototype plugin. Base schemas/shapes are borrowed, not redefined.
+#include "mcproto.h"
+#include <cstdlib>
+#include <cstring>
+#include <dlfcn.h>
+#include <string>
+
+namespace {
+const RadOpSchema* schema;
+RadKernelInfo rows[2]{};
+bool opened=false;
+const RadPluginInfo info{RAD_PLUGIN_KERNEL,"mcproto","0.1.0",
+    "MC PTX-derived FP32 DFlash selector and binary-observed linear speculative verifier","gfx1201"};
+const RadConstraint select_constraints[]={RAD_CEQ("rank",256),RAD_CEQ("top_k",16),
+    RAD_CGE("steps",1),RAD_CLE("steps",8),RAD_CIN("dtype","bf16")};
+const RadConstraint verify_constraints[]={RAD_CLE("n_cand",1024)};
+int load_base() {
+    if(opened)return RAD_OK;
+    const char* root=std::getenv("RADIANCE_MCPROTO_BASE_HOME");
+    const std::string path=std::string(root?root:"/opt/radiance/build/mcproto-integration/radiance_home")+"/kernels/libr4d.so";
+    void* library=dlopen(path.c_str(),RTLD_NOW|RTLD_LOCAL);
+    if(!library)return RAD_E_IO;
+    auto abi=reinterpret_cast<uint32_t(*)()>(dlsym(library,"rad_plugin_abi_version"));
+    auto count=reinterpret_cast<int(*)()>(dlsym(library,"rad_kernel_count"));
+    auto at=reinterpret_cast<const RadKernelInfo*(*)(int)>(dlsym(library,"rad_kernel_at"));
+    auto sc=reinterpret_cast<int(*)()>(dlsym(library,"rad_kernel_schema_count"));
+    auto sa=reinterpret_cast<const RadOpSchema*(*)(int)>(dlsym(library,"rad_kernel_schema_at"));
+    if(!abi||abi()!=RAD_ABI_VERSION||!count||!at||!sc||!sa)return RAD_E_ABI;
+    for(int i=0;i<sc();++i)if(!std::strcmp(sa(i)->op,"dflash_select_coupled"))schema=sa(i);
+    bool found=false;
+    for(int i=0;i<count();++i)if(!std::strcmp(at(i)->name,"dflash_select_coupled_bf16")){
+        rows[0]=*at(i);found=true;break;
+    }
+    if(!found||!schema)return RAD_E_NOTFOUND;
+    rows[0].name="mcproto_dflash_select_fp32";rows[0].launch=mcproto_select_launch;
+    rows[0].constraints=select_constraints;rows[0].n_constraints=sizeof(select_constraints)/sizeof(select_constraints[0]);
+    rows[0].computes="MC selector FP32 exp/normalization/CDF and 24-bit keyed RNG; status-2 Q is not renormalized";
+    rows[1]=rad_spechub_row(2,mcproto_verify_launch);
+    rows[1].name="mcproto_dflash_verify_observed";
+    rows[1].constraints=verify_constraints;rows[1].n_constraints=1;
+    rows[1].computes="Binary-observed linear acceptance followed by positive residual; final filtered target plane retained";
+    opened=true;return RAD_OK;
+}
+}
+extern "C" uint32_t rad_plugin_abi_version(){return RAD_ABI_VERSION;}
+extern "C" const RadPluginInfo* rad_plugin_info(){return &info;}
+extern "C" int rad_plugin_reference(){return 0;}
+extern "C" int rad_kernel_reference(int){return 0;}
+extern "C" int rad_kernel_concurrent(int){return 1;}
+extern "C" int rad_kernel_chain(int){return 0;}
+extern "C" int rad_plugin_open(){return load_base();}
+extern "C" int rad_kernel_schema_count(){return load_base()==RAD_OK?2:0;}
+extern "C" const RadOpSchema* rad_kernel_schema_at(int i){
+    if(load_base()!=RAD_OK)return nullptr;
+    return i==0?schema:i==1?rad_spechub_schema_at(2):nullptr;
+}
+extern "C" int rad_kernel_count(){return load_base()==RAD_OK?2:0;}
+extern "C" const RadKernelInfo* rad_kernel_at(int i){
+    return load_base()==RAD_OK&&i>=0&&i<2?&rows[i]:nullptr;
+}
