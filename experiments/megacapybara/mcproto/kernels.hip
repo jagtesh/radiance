@@ -93,28 +93,32 @@ __global__ __launch_bounds__(128) void mcproto_verify_kernel(
     const int32_t* ids=ids0+row*ld0;const float* val=val0+row*ld1;
     __shared__ double w[limit],residual[limit],pq[16],normalization;
     __shared__ float top;
-    __shared__ int eligible,accepted,first[16];
+    __shared__ int eligible,accepted,first[16],active[limit],count;
     if(threadIdx.x==0){
         eligible=(s.status==1||s.status==RAD_DFLASH_MC_STATUS)&&!(p.flags&RAD_SP_GREEDY)&&
             s.draw.seed==p.seed&&s.pos==p.pos&&rad_mtp_couple_state_valid(s,vocab);
-        top=-INFINITY;accepted=0;
+        top=-INFINITY;accepted=0;count=0;
         if(eligible)for(int j=0;j<n;++j){
             if(ids[j]<0)continue;
             if(ids[j]>=vocab||val[j]!=val[j]||val[j]==INFINITY){eligible=0;break;}
             if(val[j]>top)top=val[j];
+            // Radiance's top-k plane is padded to 1024. Compact only padding /
+            // -inf, retaining target order and duplicates; no probability math
+            // or summation of nonzero terms is reordered.
+            if(val[j]!=-INFINITY)active[count++]=j;
         }
         if(top==-INFINITY)eligible=0;
     }
     __syncthreads();if(!eligible)return;
-    for(int j=threadIdx.x;j<n;j+=blockDim.x)
-        w[j]=ids[j]>=0&&val[j]!=-INFINITY?::exp((double)val[j]-top):0;
+    for(int j=threadIdx.x;j<count;j+=blockDim.x)
+        w[j]=::exp((double)val[active[j]]-top);
     __syncthreads();
     if(threadIdx.x==0){
         // MC accepts before constructing the residual. Only P(x), not P at
         // every Q token, is needed on the accepted path.
         normalization=0;double px=0;
-        for(int j=0;j<n;++j){
-            normalization+=w[j];if(ids[j]==s.x)px+=w[j];
+        for(int j=0;j<count;++j){
+            normalization+=w[j];if(ids[active[j]]==s.x)px+=w[j];
         }
         int ix=-1;for(int k=0;k<s.count;++k)if(s.ids[k]==s.x)ix=k;
         if(!(normalization>0)||!rad_spechub_finite(normalization)||ix<0)eligible=0;
@@ -127,28 +131,28 @@ __global__ __launch_bounds__(128) void mcproto_verify_kernel(
     // parallelize across Q tokens. Each per-token sum keeps ascending order.
     if(threadIdx.x<s.count){
         const int k=threadIdx.x;double sum=0;int at=-1;
-        for(int j=0;j<n;++j)if(ids[j]==s.ids[k]&&w[j]>0){
+        for(int j=0;j<count;++j)if(ids[active[j]]==s.ids[k]&&w[j]>0){
             sum+=w[j];if(at<0)at=j;
         }
         pq[k]=sum/normalization;first[k]=at;
     }
     __syncthreads();
-    for(int j=threadIdx.x;j<n;j+=blockDim.x){
+    for(int j=threadIdx.x;j<count;j+=blockDim.x){
         double m=w[j]/normalization;
-        for(int k=0;k<s.count;++k)if(ids[j]==s.ids[k]){
+        for(int k=0;k<s.count;++k)if(ids[active[j]]==s.ids[k]){
             m=first[k]==j?rad_spechub_positive(pq[k]-s.q[k]):0;break;
         }
         residual[j]=m;
     }
     __syncthreads();
     if(threadIdx.x==0){
-        double sum=0;for(int j=0;j<n;++j)sum+=residual[j];
+        double sum=0;for(int j=0;j<count;++j)sum+=residual[j];
         const bool fallback=!(sum>0&&rad_spechub_finite(sum));
         double cut=rad_spechub_uniform(p.seed,p.pos,RAD_SAMPLE_KEY_RESID)*(fallback?normalization:sum);
         int last=-1;
-        for(int j=0;j<n;++j){
+        for(int j=0;j<count;++j){
             const double m=fallback?w[j]:residual[j];
-            if(m>0){last=ids[j];cut-=m;if(cut<=0)break;}
+            if(m>0){last=ids[active[j]];cut-=m;if(cut<=0)break;}
         }
         if(last>=0)token[row*ld4]=last;
     }
