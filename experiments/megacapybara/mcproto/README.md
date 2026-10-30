@@ -139,6 +139,27 @@ c++ -std=c++20 -O2 -Iabi -Icore -Itests tests/dflash_couple_test.cpp \
 build/mcproto-integration/dflash-protocol-test
 ```
 
+After rebuilding the ABI-28 base bundle, build the **combined** full-support
+prototype (do not define `MCSELECTOR_ONLY`, which deliberately excludes the verifier):
+
+```sh
+/opt/rocm/core-10.0/bin/hipcc -O3 -std=c++20 --offload-arch=gfx1201 \
+  -fPIC -shared -ffp-contract=off -DMC_FULL_SUPPORT=1 \
+  -Iabi -Ilibr4d -Iplugin/spechub -Iexperiments/megacapybara/mcproto \
+  experiments/megacapybara/mcproto/kernels.hip \
+  experiments/megacapybara/mcproto/exports.cpp plugin/spechub/spechub.cpp \
+  -ldl -o build/mcproto-integration/mcproto_full.so
+cp build/mcproto-integration/mcproto_full.so \
+  build/mcproto-integration/radiance_home/kernels/mcproto_full.so
+```
+
+Only copy while no process maps that destination. Serving hierarchy:
+`mcproto_full,libr4d,spechub,libref`. `precision_window.py --kernels` accepts that
+hierarchy and **asserts both** `mc_reconstructed_dflash_select` and
+`mcproto_dflash_verify_observed` in its graph audit. `--behavior` adds stop, strict
+tool and continuation checks in both modes. The runner takes the GPU lock itself;
+standalone GPU probes need an outer `flock -n /tmp/radiance-gpu-experiments.lock`.
+
 Passed: five cases, 1,093,046 checks after the FP32 wire change, including
 conditional target-law statistics, stale binding rejection, wire sizes/types,
 and invalid probability rejection. Five broader CTest entries also pass; receipt:
@@ -241,6 +262,17 @@ new; mixed-fixture rejection 622.23 vs 224.42 us; disjoint-support rejection
 plane; do not substitute them for model timings. The first n=64 acceptance
 window has a visible startup/frequency trend and is not a reliable steady-state
 speedup estimate.
+
+First combined serving receipt: `reconstructed-verifier-serving/`, with generated
+`comparison.json` from `verifier_summary.py`. Both sampled messages exactly match
+the selector-only / old-verifier run. Greedy messages match saved production;
+stop, strict tool and continuation gates pass in greedy and sampled modes.
+Sampled 86.3838 tokens/s vs old-verifier 86.6375 (-.293%), total 12.4563 vs
+12.4532 s: essentially unchanged at this sample size. **In-model verifier time
+regresses**, 93.18 to 129.25 us/call, despite the dense microbench improvement.
+The first port unnecessarily processes padded zero-mass slots; this is not a
+successful verifier performance promotion. Separate sampler time is 57.31 us,
+top-k 193.08 us. Graph and invocation logs prove the new verifier actually ran.
 
 The MC host RNG remains unrecovered for direct integration. This verifier uses
 Radiance's independent FP64 acceptance/residual uniforms, **not** upstream's
