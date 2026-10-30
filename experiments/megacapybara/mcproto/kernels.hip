@@ -26,7 +26,15 @@ struct RadianceWalkIO {
     }
     __device__ WalkSettings config(int s)const{
         const auto& d=draw(s);
-        return {d.draw.mode==1?d.temperature:0.0f,d.top_p,
+        // Controlled experiment: the original benchmark uses draft top_p=1.
+        // Upstream host routing of this knob is not recovered; do not silently
+        // equate target top_p with draft top_p when comparing kernel numbers.
+#ifdef MC_FULL_SUPPORT
+        const float top_p=1.0f;
+#else
+        const float top_p=d.top_p;
+#endif
+        return {d.draw.mode==1?d.temperature:0.0f,top_p,
                 d.draw.seed^(d.draw.base*0x9e3779b97f4a7c15ULL),0,0};
     }
     __device__ int anchor(int s)const{return anchors[s*astride];}
@@ -102,20 +110,29 @@ __global__ __launch_bounds__(128) void mcproto_verify_kernel(
         w[j]=ids[j]>=0&&val[j]!=-INFINITY?::exp((double)val[j]-top):0;
     __syncthreads();
     if(threadIdx.x==0){
-        normalization=0;for(int k=0;k<s.count;++k){pq[k]=0;first[k]=-1;}
+        // MC accepts before constructing the residual. Only P(x), not P at
+        // every Q token, is needed on the accepted path.
+        normalization=0;double px=0;
         for(int j=0;j<n;++j){
-            normalization+=w[j];if(!w[j])continue;
-            for(int k=0;k<s.count;++k)if(ids[j]==s.ids[k]){
-                pq[k]+=w[j];if(first[k]<0)first[k]=j;break;
-            }
+            normalization+=w[j];if(ids[j]==s.x)px+=w[j];
         }
-        int ix=-1;for(int k=0;k<s.count;++k){pq[k]/=normalization;if(s.ids[k]==s.x)ix=k;}
+        int ix=-1;for(int k=0;k<s.count;++k)if(s.ids[k]==s.x)ix=k;
         if(!(normalization>0)||!rad_spechub_finite(normalization)||ix<0)eligible=0;
-        else if(pq[ix]>rad_spechub_uniform(p.seed,p.pos,RAD_SAMPLE_KEY_ACCEPT)*s.q[ix]){
+        else if(px/normalization>rad_spechub_uniform(p.seed,p.pos,RAD_SAMPLE_KEY_ACCEPT)*s.q[ix]){
             token[row*ld4]=s.x;accepted=1;
         }
     }
     __syncthreads();if(!eligible||accepted)return; // MC: residual work only after rejection
+    // Preserve duplicate-ID aggregation, but defer it until rejection and
+    // parallelize across Q tokens. Each per-token sum keeps ascending order.
+    if(threadIdx.x<s.count){
+        const int k=threadIdx.x;double sum=0;int at=-1;
+        for(int j=0;j<n;++j)if(ids[j]==s.ids[k]&&w[j]>0){
+            sum+=w[j];if(at<0)at=j;
+        }
+        pq[k]=sum/normalization;first[k]=at;
+    }
+    __syncthreads();
     for(int j=threadIdx.x;j<n;j+=blockDim.x){
         double m=w[j]/normalization;
         for(int k=0;k<s.count;++k)if(ids[j]==s.ids[k]){

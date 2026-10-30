@@ -26,7 +26,8 @@ def rad_uniform(seed,base,round_):
     return (z>>11)*2**-53
 
 
-def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False,hip_walk=None,hip_pairs=None):
+def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False,hip_walk=None,hip_pairs=None,
+              sample_temperature=1.0,sample_top_p=1.0):
     # Archived ABI-27 adapters retain FP64 Q/temperature; rebuilt ABI-28 uses FP32
     # at source. Query the adapter, never interpret an old binary with a new wire.
     state_bytes=adapter.radbench_state_bytes() if hasattr(adapter,'radbench_state_bytes') else 248
@@ -51,10 +52,12 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False,hip
     oracle=reference(buffers,exact=True)
     inputs=[base,ids,features,pred,succ,mapping,anchors]
     shared=[d.allocate(v.tobytes()) for v in inputs]
-    temperature=1.0 if sampled else 0.0
+    temperature=f32(sample_temperature) if sampled else 0.0
+    top_p=f32(sample_top_p)
+    assert mc_mode or (temperature in (0.0,1.0) and top_p==1.0),'custom settings require the reconstructed-law oracle'
     def mc_key(seq):
         return (seed+seq)^((17*0x9e3779b97f4a7c15)&((1<<64)-1)) if mc_mode else seed+seq
-    cfg=b''.join(struct.pack('<ffQII',temperature,1.0,mc_key(seq),0,0xdeadbeef) for seq in range(sequences))
+    cfg=b''.join(struct.pack('<ffQII',temperature,top_p,mc_key(seq),0,0xdeadbeef) for seq in range(sequences))
     path=array('i',[-999]*(sequences*8))
     q=array('f',[-999.0]*(sequences*112))
     mapped=array('i',[-999]*(sequences*112))
@@ -65,7 +68,7 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False,hip
     pair=shared+[d.allocate(edges.tobytes())]
     rad_anchor=array('i',[-999]*(sequences*8))
     for seq in range(sequences): rad_anchor[seq*8]=anchors[seq]
-    draws=b''.join(struct.pack('<QQQiIff',seed+seq,17,100+seq,seq,int(sampled),temperature,1.0)
+    draws=b''.join(struct.pack('<QQQiIff',seed+seq,17,100+seq,seq,int(sampled),temperature,top_p)
                    if fp32_wire else struct.pack('<QQQiId',seed+seq,17,100+seq,seq,int(sampled),temperature)
                    for seq in range(sequences))
     rad=[shared[1],shared[0],d.allocate(hp.tobytes()),d.allocate(rad_anchor.tobytes()),
@@ -94,7 +97,7 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False,hip
             if sampled:
                 if mc_mode:
                     key=(seed+seq)^((17*0x9e3779b97f4a7c15)&((1<<64)-1))
-                    picked,probabilities=law(scores,1.0,1.0,key,pos+1)
+                    picked,probabilities=law(scores,temperature,top_p,key,pos+1)
                 else:
                     scores=[f32(x-scores[best]) for x in scores]
                     weights=[f32(2**f32(x*f32(math.log2(math.e)))) if fp32_wire else math.exp(x) for x in scores]
@@ -145,7 +148,7 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False,hip
         previous=0
         for pos in range(7):
             scores=oracle[seq*1792+pos*256+previous*16:seq*1792+pos*256+previous*16+16]
-            picked,probabilities=law(scores,temperature,1.0,mc_key(seq),pos+1)
+            picked,probabilities=law(scores,temperature,top_p,mc_key(seq),pos+1)
             assert mc_actual[seq*8+pos]==ids[seq*112+pos*16+picked],'MC path mismatch'
             observed=mc_q[seq*112+pos*16:seq*112+pos*16+16]
             assert max(abs(x-y) for x,y in zip(observed,probabilities))<3e-6,'MC Q mismatch'
@@ -185,7 +188,7 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False,hip
             raw=d.read_checked(c.c_uint64(pointer+256))
             if pointer+256 in frozen: assert raw==frozen[pointer+256],'timing changed input'
     return routes,{'sequences':sequences,'seed':seed,'sampled':sampled,'temperature':temperature,
-                   'top_p':1.0,'steps':7,'top_k':16,'rank':256,'vocab_rows':257,
+                   'top_p':top_p,'steps':7,'top_k':16,'rank':256,'vocab_rows':257,
                    'matched_numeric_features':True,'radiance_state_bytes':state_bytes,
                    'radiance_q_dtype':'float32' if fp32_wire else 'float64',
                    'radiance_feature_dtype':'float32' if fp32_features else 'bfloat16',
@@ -205,6 +208,7 @@ def main():
     ap.add_argument('--mc-mode',action='store_true',help='Validate the MC-derived prototype law, not the legacy Radiance RNG')
     ap.add_argument('--hip-walk',type=Path)
     ap.add_argument('--hip-pairs',type=Path)
+    ap.add_argument('--sampled-only',action='store_true')
     a=ap.parse_args()
     a.out.mkdir(parents=True,exist_ok=False)
     digest=lambda path:hashlib.sha256(path.read_bytes()).hexdigest()
@@ -241,6 +245,7 @@ def main():
         pair_fn,_=d.module(a.pairs.read_bytes(),SYMBOL)
         walk_fn,_=d.module(a.walk.read_bytes(),WALK_SYMBOL)
         specs=[(1,2,False),(3,3,False),(1,2,True)]
+        if a.sampled_only:specs=[(1,2,True)]
         if a.reverse_cases: specs.reverse()
         for sequences,seed,sampled in specs:
             routes,case,final_checks=make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,a.mc_mode,hip_walk,hip_pairs)

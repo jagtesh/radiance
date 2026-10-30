@@ -45,12 +45,16 @@ request-bound FP32 Q in Radiance's state wire.
 `mcselector,libr4d,spechub,libref` to test the reconstructed sampler while retaining
 the existing target verifier. It emits compatible status-1 FP32 states, so the
 existing rebuilt verifier actually consumes Q (rather than skipping a status-2 row).
-`mcproto.so` additionally exports the separately reconstructed accept-first verifier;
-that is a later integration stage, not enabled by the selector-only experiment.
+`mcproto.so` additionally exports the separately reconstructed accept-first verifier.
+`mcproto_full.so` combines that verifier with the full-support draft variant below.
+These are explicit prototype hierarchies, not modifications to the deployed bundle.
 
 The request-to-key mapping is an explicit Radiance adapter, not recovered MC host
 seed parity. Request `top_p` supplies the observed kernel's FP32 nucleus parameter;
 the full upstream host configuration/filter pipeline is not recovered.
+`mcselector_full.so` / `mcproto_full.so` instead set **draft** top_p=1, matching the
+quoted standalone benchmark. The target still uses the request's top_p=.95.
+This is a controlled variant, **not** a claim that upstream host routing was recovered.
 
 Shared-body GPU receipt:
 `../results/20261030-mcproto/reconstructed-shared-selector/`. All three cases pass
@@ -82,7 +86,7 @@ the existing eight-round coupling limit.
 Selector arithmetic is reconstructed from recovered v1.38 `ptx-010.ptx` and
 validated separately against the translated original selectors. The integration
 selector passed GPU/oracle checks on both matched BF16-rounded features and
-full FP32 features. Verifier and end-to-end serving gates remain.
+full FP32 features. Serving and verifier evidence is recorded below.
 The license is [MegaCapybara MIT](../recovered-v1.38/LICENSE.MegaCapybara.txt).
 
 `Sampler::speculative` at ELF address `0x143470` takes FP32 Q and builds an
@@ -168,4 +172,77 @@ Historical performance yardstick remains
 `../results/20261030-radiance-selector-yardstick/README.md`: old production
 sampled selector 163.761 us versus translated MC 19.888 us. Preserve its old
 ABI-27 adapter/binaries; the Python harness queries new adapter wire sizes instead
-of reinterpreting those archived binaries as ABI-28. No new TPS result yet.
+of reinterpreting those archived binaries as ABI-28.
+
+## Serving and source-precision results (2026-10-30)
+
+Production was **not rerun**. Its saved matched requests remain the historical
+yardstick: greedy 84.4234 tokens/s, sampled 82.7908 tokens/s. Both generate 1024
+tokens, including reasoning tokens; sampled request has temperature=1, top_k=20,
+target top_p=.95. These are small, two-repeat, single-workload screens, not a
+general throughput claim or a freshly interleaved production A/B.
+
+| Isolated build / route | Greedy tokens/s | Sampled tokens/s | Sampled request total time |
+| --- | ---: | ---: | ---: |
+| Historical production | 84.4234 | 82.7908 | 12.9557 s |
+| Source-FP32 features/Q, native selector/verifier | 84.3321 | 85.5833 | See precision-serving receipt |
+| Shared reconstructed HIP, draft top_p=.95, old verifier | 84.5096 | 84.8177 | 12.6765 s |
+| Shared reconstructed HIP, draft top_p=1, old verifier | Not rerun | 86.6375 | 12.4532 s |
+
+Receipts: `precision-serving/`, `reconstructed-serving/` and
+`reconstructed-full-support-serving/`, all under `../results/20261030-mcproto/`.
+Greedy outputs exactly match the saved production messages. Graph audits prove
+the FP32 projection/features, actual shared reconstructed selector, and which
+verifier row is selected. No dedicated-GPU/high-concurrency or ComfyUI co-resident
+validation is implied by these serial single-request screens.
+
+The original quoted ~22.9-us standalone / ~35-us integrated sampled reconstruction
+uses draft top_p=1. Routing the request's .95 nucleus into the draft adds sorting
+work; do not compare that serving selector directly with the no-nucleus kernel
+number. In separate instrumented short serving runs, selector cost is 137.50 us
+with draft .95 versus 60.70 us with draft 1; old verifier is 86.28 / 93.18 us.
+Profiling synchronizes launches and changes the workload: profiled request TPS
+is **not** the unprofiled throughput above.
+
+`reconstructed-full-support-selector/` reproduces the full-support sampled kernel:
+original PTX 21.302 us with mass / 19.922 us without; standalone shared HIP
+22.906 us; integrated wrapper 34.724 us. Path, FP32 Q, state binding and allocation
+guards pass. `reconstructed-nucleus-checks/` also checks temperatures .7/1.3,
+top_p .95/.5/.05, remapped IDs, bypass and 512-sequence uniform fixtures against
+the translated original and an independent oracle.
+
+`fp32-projection-balanced/` establishes effectively cost-neutral output precision:
+BF16/F32 epilogues are 3.938/3.929 us (M=1), 3.976/3.967 (M=7), and
+4.126/4.116 (M=21), N=256, K=5120, balanced windows. BF16 inputs/weights and the
+BF16 WMMA multiply are unchanged; FP32 retains otherwise-rounded accumulator bits.
+
+## Accept-first verifier integration
+
+The reconstructed verifier first computes FP64 normalization and P(x), accepts
+with strict `P(x) > u*Q(x)`, then computes FP64 Q-overlap and positive residual
+**only on rejection**. Q-overlap is parallelized across the 16 Q tokens while
+preserving each sum's ascending target order. Duplicate target IDs are aggregated
+and subtracted once; empty/invalid/stale/greedy rows preserve the ordinary token.
+The supported prototype candidate plane is at most 1024 entries; wider planes
+are not advertised by this row. The existing fallback plugin remains in the hierarchy.
+
+`verifier_probe.py` compares against an independent Python FP64 accept/residual
+oracle, using **stored FP32 Q** and explicitly reproduced Radiance uniforms.
+Receipt `reconstructed-verifier-checks/`: 30 fixtures x 32 rows = 960 cases on
+**each** of old and new verifiers pass, including acceptance, rejection, duplicate
+IDs, masked holes, nonuniform Q/logits, one-hot Q, stale seed/position, greedy,
+bad status/Q, NaN, infinity and empty targets. Input immutability and guards pass.
+This does not exercise the mathematically unreachable exact-zero residual after
+rejection with exactly normalized P=Q; its defensive fallback is retained.
+
+Balanced warm-cache M=1, n=1024 microbench: accepted path 126.47 us old vs 106.73 us
+new; mixed-fixture rejection 622.23 vs 224.42 us; disjoint-support rejection
+624.47 vs 223.97 us. These dense fixtures differ from the sparse top-k serving
+plane; do not substitute them for model timings. The first n=64 acceptance
+window has a visible startup/frequency trend and is not a reliable steady-state
+speedup estimate.
+
+The MC host RNG remains unrecovered for direct integration. This verifier uses
+Radiance's independent FP64 acceptance/residual uniforms, **not** upstream's
+stateful mt19937_64 stream. Target filtering/order and forest RRS are also not
+full upstream parity. No native host method is called with a guessed object layout.
