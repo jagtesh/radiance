@@ -11,10 +11,18 @@ RadKernelInfo rows[2]{};
 bool opened=false;
 #ifdef MCSELECTOR_ONLY
 constexpr int exported_rows=1;
+#ifdef MC_FULL_SUPPORT
+constexpr const char* plugin_name="mcselector_full";
+#else
 constexpr const char* plugin_name="mcselector";
+#endif
 #else
 constexpr int exported_rows=2;
+#ifdef MC_FULL_SUPPORT
+constexpr const char* plugin_name="mcproto_full";
+#else
 constexpr const char* plugin_name="mcproto";
+#endif
 #endif
 const RadPluginInfo info{RAD_PLUGIN_KERNEL,plugin_name,"0.2.0",
     "MC PTX-derived FP32 DFlash selector and binary-observed linear speculative verifier","gfx1201"};
@@ -45,7 +53,7 @@ int load_base() {
     rows[1]=rad_spechub_row(2,mcproto_verify_launch);
     rows[1].name="mcproto_dflash_verify_observed";
     rows[1].constraints=verify_constraints;rows[1].n_constraints=1;
-    rows[1].computes="Binary-observed linear acceptance followed by positive residual; final filtered target plane retained";
+    rows[1].computes="MC-observed accept-first FP64 P(x); Q-overlap and positive residual only on rejection; filtered target plane retained";
     opened=true;return RAD_OK;
 }
 }

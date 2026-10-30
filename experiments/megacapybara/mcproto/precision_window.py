@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Only the precision-updated build: unprofiled serving, then separate op timing.
+"""Isolated precision/prototype build: unprofiled serving, then separate op timing.
 
 Historical production requests/results are reused; production is NOT rerun.
-No MC selector/verifier override is loaded. All GPU work is serial under one lock.
+Optional reconstructed selector/verifier overrides are explicit and route-checked.
+All GPU work is serial under one lock.
 """
 import argparse
 import fcntl
@@ -17,7 +18,7 @@ import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
 from diagnostic_window import ready
-from edge_batch_window import stop_child
+from edge_batch_window import behavior_checks,stop_child
 from run import Client,LOCK,ROOT,idle,measure,sha256,snapshot,write_json
 
 BUILD=ROOT/'build/mcproto-integration'
@@ -59,7 +60,8 @@ def start(out,port,profile=False,kernels='libr4d,spechub,libref'):
     write_json(out/'launch.json',{'command':command,'profile_ops':profile,
         'kernel_hierarchy':kernels,
         'binary_sha256':sha256(command[0]),'libr4d_sha256':sha256(BUILD/'radiance_home/kernels/libr4d.so'),
-        'spechub_sha256':sha256(BUILD/'radiance_home/kernels/spechub.so')})
+        'spechub_sha256':sha256(BUILD/'radiance_home/kernels/spechub.so'),
+        'kernel_sha256':{k:sha256(BUILD/f'radiance_home/kernels/{k}.so') for k in kernels.split(',')}})
     stdout=(out/'stdout.log').open('w');stderr=(out/'stderr.log').open('w')
     child=subprocess.Popen(command,cwd=ROOT,env=env,stdout=stdout,stderr=stderr,start_new_session=True)
     stdout.close();stderr.close()
@@ -70,12 +72,15 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--out',required=True,type=Path)
     ap.add_argument('--port',default=18559,type=int)
-    ap.add_argument('--kernels',default='libr4d,spechub,libref',choices=('libr4d,spechub,libref','mcselector,libr4d,spechub,libref','mcproto,libr4d,spechub,libref'))
+    ap.add_argument('--kernels',default='libr4d,spechub,libref',choices=('libr4d,spechub,libref','mcselector,libr4d,spechub,libref','mcselector_full,libr4d,spechub,libref','mcproto,libr4d,spechub,libref','mcproto_full,libr4d,spechub,libref'))
+    ap.add_argument('--sampled-only',action='store_true')
+    ap.add_argument('--behavior',action='store_true',help='Also check stops, strict tools and continuation, greedy and sampled')
     args=ap.parse_args();args.out.mkdir(parents=True,exist_ok=False)
     report={'passed':False,'historical_baseline_only':True,'mc_override_loaded':args.kernels.startswith('mc'),
             'kernels':args.kernels,
             'cases':{},'profiles':{},'note':'Historical comparison, not an interleaved fresh production A/B.'}
     child=None
+    cases=('thinking-sampled',) if args.sampled_only else CASES
     started=time.monotonic()
     with LOCK.open('a+') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -89,7 +94,7 @@ def main():
             warm={'model':'radiance-swift','messages':[{'role':'user','content':'Write a short Python loop.'}],
                   'temperature':0,'max_tokens':32,'reasoning_effort':'none','cache_prompt':False,'stream':False}
             client.get('/v1/chat/completions',warm);idle(client)
-            for rep,order in enumerate((CASES,tuple(reversed(CASES)))):
+            for rep,order in enumerate((cases,tuple(reversed(cases)))):
                 for name in order:
                     source=HISTORY/name
                     body=json.loads((source/'request.json').read_text())
@@ -103,6 +108,8 @@ def main():
                     report['cases'].setdefault(name,{'historical':old,'runs':[]})['runs'].append(result)
                     print(json.dumps({'phase':'unprofiled','case':name,'repeat':rep+1,
                         'generation_tps':result['generation_tps'],'total_ms':result['timings']['total_ms']}),flush=True)
+            if args.behavior:
+                report['behavior']={str(t):behavior_checks(client,out/f'behavior-t{t}',temperature=t) for t in (0,1)}
             audit=out/'audit';audit.mkdir();snapshot(client,audit)
             graph=json.loads((audit/'graph.json').read_text())
             projection=[o for o in graph['ops'] if o['op']=='gemm_nt_bf16_f32']
@@ -114,9 +121,13 @@ def main():
                                for b in o.get('bands',[])) for o in selectors),'reconstructed HIP selector not selected'
             else:
                 assert not any('mc_reconstructed' in str(o.get('bands')) for o in graph['ops']),'MC override unexpectedly loaded'
+            verifiers=[o for o in graph['ops'] if o['op']=='dflash_couple_verify']
+            expected_verify='mcproto_dflash_verify_observed' if args.kernels.startswith('mcproto') else 'spechub_dflash_couple_verify'
+            assert verifiers and all(any((b.get('device') or {}).get('kernel')==expected_verify
+                                        for b in o.get('bands',[])) for o in verifiers),'verifier route mismatch'
             report['precision_route_proved']=True
             stop_child(child);child=None
-            for number,name in enumerate(CASES):
+            for number,name in enumerate(cases):
                 out=args.out/('profile-'+name);child,client=start(out,args.port+number+1,True,args.kernels)
                 ready(client,child)
                 body=json.loads((HISTORY/name/'request.json').read_text());body['max_tokens']=128
