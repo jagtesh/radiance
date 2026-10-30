@@ -2,6 +2,81 @@
 
 Prepared 2026-10-29. Basis: [bandwidth research and source references](megacapybara-bandwidth-research.md). Scope: dense Swift 27B, one R9700, TP1/C1, DFlash2, the existing target weights and normal reasoning/tool behavior.
 
+## Current status and evidence rule — 2026-10-30
+
+Operator correction: experiments inferred from documentation, upstream analogies
+or guessed MegaCapybara behavior are **inconclusive and excluded** from current
+conclusions. Their workstreams are **pending / not tested against recovered code**,
+not completed successes or rejections. Historical runs and production changes are
+preserved as records; this classification neither denies that they ran nor reverts
+installed software. It withdraws their use as evidence for this project.
+
+Only identify an operation as tested to the extent supported by recovered PTX,
+binary inspection and the matching executable receipts. A reconstructed verifier
+checked against a reconstruction oracle is not direct original-verifier parity.
+Documentation-derived bandwidth forecasts remain hypotheses, not measured ceilings.
+
+| Subtask | Current status | Admissible basis / next gate |
+| --- | --- | --- |
+| Representative performance baseline | Partial | Small recovered-selector integration screens exist; fresh held-out, sustained workload baseline pending |
+| Bandwidth target / achievable 100–200 tokens/s | Pending / unverified | Requires measured traffic, round cost and committed yield; earlier forecasts do not prove it |
+| Fusion / register-streaming comparison | Pending / not tested against recovered code | Earlier documentation-inspired verdict excluded; current routes must be audited for a new comparison |
+| MXFP4 load-lookahead / broader kernel tuning | Pending / not tested against recovered code | Earlier success/failure conclusions excluded; define a recovered-code-grounded experiment |
+| Candidate-recall / rejection attribution | Pending on recovered integration | Earlier attribution excluded; recapture with the current sampler/verifier |
+| Edge scaling, selector width and calibration | Pending on recovered integration | Earlier winner/rejection claims excluded; retest without assuming a preferred setting |
+| Earlier documentation-derived DFlash2 coupling | Pending as a MegaCapybara comparison | Existing production implementation is a deployment fact, not recovered-code parity or an accepted performance result |
+| Linux binary extraction / signatures / headers | Completed within documented scope | Native ELF inspection and recovered PTX/layout artifacts; no original engine source recovered |
+| Recovered selector PTX on R9700 | Tested for isolated operations | Translated pair/walk entries execute through HIP; not a whole-engine port |
+| Shared reconstructed HIP selector | Tested in bounded fixtures | Direct comparisons to translated original PTX, CPU reference, Q/path and guard checks |
+| Observed type matching | Implemented and bounded-tested | FP32 selector features/Q, BF16 codebooks, FP64 verification; existing weight formats retained |
+| MC-style linear verifier | Partial | Binary-observed accept-first logic reconstructed and oracle-tested; direct original-function/RNG parity pending |
+| Combined sampler/verifier serving | Bounded prototype tested | Current route-proven screens and behavior checks only; no aggregate gain inferred from excluded earlier experiments |
+| Forest shadow / real forest | Pending / not tested on recovered path | Earlier shadow-yield conclusions excluded; recover forest semantics, rerun shadow, then implement a real branch |
+| Confidence scheduling, long context and launch tuning | Pending | Need current tracing and recovered-code-grounded candidates |
+| Complete MegaCapybara engine on R9700 | Pending / not ported | Isolated selectors working does not establish whole-engine compatibility |
+| Broad quality, sustained/co-resident/concurrency validation | Pending | Short fixture tests are insufficient |
+| Latest prototype production rollout | Pending | Isolated ABI-28 prototype is not the deployed ABI-27 bundle |
+
+Current admissible implementation evidence is in the
+[integration record](../experiments/megacapybara/mcproto/README.md) and
+[recovered selector tests](../experiments/megacapybara/ptx-port/README.md).
+The corrected status above supersedes earlier experiment verdicts below and in
+linked historical reports. Do not reuse their percentages, winner selections,
+rejection attribution or shadow-yield estimates to prioritize or forecast work.
+
+### Learnings retained under this rule
+
+- Recovered selector PTX can execute on R9700; CUDA origin alone is not a blocker.
+- The shared HIP reconstruction has an executable original-PTX comparator.
+- The linear verifier is a reconstruction from observed host code, not a directly
+  called original function. RNG state/seed mapping, filtering/order and forest RRS
+  remain incomplete.
+- Real Radiance layouts matter: compacting padded slots improved the new verifier
+  in the current integration tests. Kernel savings did not measurably improve
+  full-request throughput in that small same-sampler comparison.
+- Earlier documentation-based tests do not establish a bottleneck, winner,
+  rejected optimization, forest benefit or achievable sustained throughput.
+
+### Remaining work, in order
+
+1. Finish or explicitly bound recovered-code parity: host RNG/state mapping,
+   target filtering/order and the separate forest RRS path.
+2. Establish a representative baseline and fresh rejection/round attribution on
+   the current recovered-selector integration, without importing earlier verdicts.
+3. Rerun the forest shadow on that path, then implement the smallest real forest:
+   primary spine plus one alternate leaf with branch-correct attention/KV,
+   GDN/convolution state, selected-path commit and rollback.
+4. Measure actual forest round time and committed yield together. No assumed gain
+   from the earlier shadow is admissible.
+5. Revisit kernel, selector, calibration and scheduling hypotheses as pending
+   experiments, grounded in recovered operations and current route evidence.
+6. Validate held-out prompts/seeds, completed-task quality, longer context,
+   continuous sustained output, ComfyUI co-residency and dedicated concurrency.
+7. Decide on a coordinated ABI-28 rollout only after those gates; keep rollback.
+
+The detailed E0–E7 descriptions below are historical hypotheses/instructions,
+not accepted results or a validated priority ranking.
+
 ## Goal and decision rule
 
 Measure whether approximately 75 generation tokens/s can become approximately 150 under the operator's actual workload. Treat 100 and 200 as useful lower and upper targets, not universal guarantees. Improve committed tokens per full speculative round (`A`), reduce round time (`T`), or both: `TPS = A / T`.
@@ -10,13 +85,19 @@ For any candidate, its throughput multiplier is `(A_new / A_old) / (T_new / T_ol
 
 Execution started on 2026-10-29 with the [serial resident baseline runner](../experiments/megacapybara/README.md). It leaves the resident service, critic reservation and existing prefix cache in place. Keep the existing weights, configured context, GPU reserve, sampler semantics and tool constraints as the primary comparison. Put precision changes and concurrency in separately identified tracks.
 
-The [first live report](../experiments/megacapybara/results/20261029-e0-report.md) measures 79.05 tokens/s pooled on sampled medium-reasoning fixtures, approximately 32 ms per round, and low reasoning-segment yield. A separate greedy/no-thinking code diagnostic reaches 160.86 tokens/s on the same resident engine. E1 is inactive because the critic-enabled graph declares two physical slots and no fused MXFP4 op. The [E3 full-model report](../experiments/megacapybara/results/20261029-e3-report.md) attributes 78–82% of reached first rejections to retained-set selection disagreement; unconditional unary-only selection was not a general win. The [E4 selector-calibration report](../experiments/megacapybara/results/20261030-e4-report.md) finds that fixed edge-score scaling also fails to generalize. Selector K=8 is the first positive long-matrix candidate at +1.17% pooled, including +10.02% sampled thinking, but its −4.43% sampled-prose regression keeps it opt-in. Prioritize frozen, held-out adaptive calibration rather than an assumed twofold kernel-only improvement. Production was restored after every authorized batch.
+Earlier baseline/attribution/calibration reports are retained for provenance only.
+Their conclusions do not establish the recovered-code workstream's status; use
+the current status table above and collect fresh evidence where marked pending.
 
 ## Priorities
 
-Operator reset, 2026-10-30: **DFlash2 sampling-logic parity first, then retry the forest with that path enabled.** Here parity means the open upstream conditional-proposal/rejection-sampling contract; MegaCapybara's exact implementation remains unpublished. The default-off coupling prototype, native/CPU gates and branch-correct shadow runner are now implemented; see the [E5 runbook](../experiments/megacapybara/E5-runbook.md). Further global selector calibration and kernel sweeps are secondary to this sequence.
+Operator reset, 2026-10-30: **recovered-code DFlash2 logic first, then retry the
+forest with that path enabled.** Open upstream analogies are not MegaCapybara
+parity. The earlier E5 runbook is an archived implementation reference only.
 
-The completed [E5 report](../experiments/megacapybara/results/20261030-e5-report.md) confirms +10.66% sampled throughput in a counterbalanced full matrix, including +21.12% thinking. Later-position shadow forests add up to 19.68% yield over linear coupling, but tree latency is unmeasured and the best agreement forest slightly exceeds the best coupled forest in those three contexts. The next bounded implementation target is [one alternate leaf with branch-correct state](../experiments/megacapybara/forest-implementation-brief.md), not an assumed multiplicative speedup or an immediate production default.
+Earlier E5 throughput and shadow-yield conclusions are excluded. Forest work is
+pending on the recovered path. The [one-alternate-leaf brief](../experiments/megacapybara/forest-implementation-brief.md)
+is an implementation proposal, not evidence of benefit or recovered forest parity.
 
 | Order | Experiment | Why it could help | Cost and confidence |
 | --- | --- | --- | --- |
@@ -29,7 +110,9 @@ The completed [E5 report](../experiments/megacapybara/results/20261030-e5-report
 | E6 | Submission, recording and chained launches | Reduces exposed gaps if the current pass has them | Medium; conditional on current trace evidence |
 | E7 | Head/sampler work and alternate precision | Removes a smaller bottleneck or trades quality for bytes | Secondary; separate exact and quality-changing variants |
 
-E0 is complete for the first bounded fixtures; E1 is ineligible on the live two-slot graph. E2's first load-lookahead candidate passed exact native parity but did not improve balanced timings and remains disabled; see the [agent-batch report](../experiments/megacapybara/results/20261029-e2-report.md). E3 attribution and the E4 follow-up show that the observed gap is strongly yield-dependent, but no global selector constant is robust. K=8 is retained only as a thinking-heavy opt-in research candidate. E5 now tests actual top-16 stochastic proposal coupling, followed by a shadow forest on both agreement and coupled paths. Its shadow target queries are serial and never count as parallel throughput.
+E0–E7 are historical task labels. Do not interpret their old receipts as completed,
+successful or rejected recovered-MegaCapybara experiments. Consult the current
+status table; documentation-derived comparisons and forest evaluation are pending.
 
 ## E0 Measure the actual gap
 
@@ -104,7 +187,11 @@ If candidate recall is the problem, test a wider coarse candidate set, for examp
 
 If coarse quantization is the problem, prototype refitting a U2 proposal head against decoded values of the existing FP8 target head. This can preserve target weights and does not require pretending that deleted BF16 source shards are available. It needs a conversion utility and a separate container; it is not an existing recipe-only switch. Higher draft precision is a later candidate if a small held-out study shows recall benefits worth its additional bytes.
 
-If the selector is the problem, test candidate/path ranking changes with the existing target verifier. The first fixed-parameter study is complete: scalar and position-specific edge weights did not generalize, while K=8 improved the full eight-case pool by 1.17% but regressed sampled prose by 4.43%. Treat it as an opt-in thinking-heavy candidate, not a default. The next calibration must be learned on one capture set and evaluated frozen on held-out prompts, using candidate rank, unary margin, edge contribution, position and uncertainty rather than hardcoded prompt-type routing. Accept a proposal change only when the ratio `A/T` improves on held-out requests. Preserve the target sampler and grammar semantics. Draft-only changes do not justify a claim of token-for-token identity when shape or arithmetic changes target logits.
+If the selector is the problem, test candidate/path ranking changes with the
+recovered-code integration. The earlier fixed-parameter study is inconclusive
+for this workstream: calibration and candidate width are pending, with no
+accepted winner or rejection. Learn on one capture set and evaluate frozen on
+held-out prompts; preserve target sampling and grammar semantics.
 
 The direct [DFlash2 comparison](megacapybara-bandwidth-research.md#direct-dflash2-comparison-2026-10-30) changes the next priority. Radiance's DFlash2 always proposes the selector argmax, then accepts agreement with a target draw. The open upstream [selector and verifier](https://github.com/z-lab/dflash/blob/main/dflash/model.py) instead sample each conditional selector distribution, retain its probabilities and use rejection/residual sampling. The noncausal backbone does not prevent defining this law conditional on fixed block features and previously selected draft tokens. A stochastic implementation must actually draw from the stored law; scores from the existing argmax path are not sufficient.
 
@@ -172,7 +259,7 @@ Keep only improvements demonstrated in uninstrumented full-model runs and a fina
 
 1. Fingerprint the selected executable and plugin bundle and establish E0's C1 baseline on code, thinking and tool fixtures at 2K/8K context.
 2. Check E1 eligibility first. The current two-slot graph has no fused op, so skip its no-op toggle comparisons. A future isolated no-critic configuration is a separate track.
-3. Based on E0, prioritize candidate-recall attribution; keep kernel changes behind native parity and repeated timing gates. The first lookahead candidate did not pass the timing gate.
+3. Recapture attribution on the recovered integration; kernel changes require native parity and fresh repeated timing gates. Earlier lookahead verdicts are excluded.
 4. Test the winner at longer actual context and under a sustained growing-conversation workload before calling the 150 tokens/s goal achieved.
 
 This sequence can reveal a useful existing-kernel adaptation before committing to the much larger draft-forest or execution-loop projects.
