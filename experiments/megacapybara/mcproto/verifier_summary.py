@@ -9,8 +9,9 @@ from pathlib import Path
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--results',type=Path,default=Path('experiments/megacapybara/results/20261030-mcproto'))
+    ap.add_argument('--candidate',default='reconstructed-verifier-serving',help='Completed candidate run directory under --results')
     args=ap.parse_args();base=args.results
-    old_dir=base/'reconstructed-full-support-serving';new_dir=base/'reconstructed-verifier-serving'
+    old_dir=base/'reconstructed-full-support-serving';new_dir=base/args.candidate
     load=lambda p:json.loads(p.read_text())
     old=load(old_dir/'receipt.json');new=load(new_dir/'receipt.json')
     assert old['passed'] and new['passed'] and new['precision_route_proved']

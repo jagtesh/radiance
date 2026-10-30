@@ -29,6 +29,7 @@ def uniform(seed,pos,key):
 
 def fixture(rows,n,kind):
     ids=[];values=[];params=bytearray();states=bytearray();expected=[];branches=[]
+    sparse=kind.endswith('_sparse');kind=kind.removesuffix('_sparse')
     for row in range(rows):
         seed=100+row;pos=37+row;x=row%16
         qi=list(range(16));q=[1/16]*16;status=1;flags=0;state_seed=seed;state_pos=pos
@@ -53,6 +54,8 @@ def fixture(rows,n,kind):
         elif kind=='infinity':logits[0]=math.inf;eligible=False
         elif kind=='empty':logits=[-math.inf]*n;eligible=False
         elif kind!='mixed':raise ValueError(kind)
+        if sparse:
+            for j in range(20,n):target[j]=-1;logits[j]=-math.inf
         p=bytearray(96);struct.pack_into('<QQ',p,0,seed,pos);struct.pack_into('<I',p,88,flags)
         s=bytearray(184);struct.pack_into('<QQQiI',s,0,state_seed,0,77,0,1)
         struct.pack_into('<Q4i',s,32,state_pos,status,1,x,len(q))
@@ -88,12 +91,14 @@ def fixture(rows,n,kind):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--out',required=True,type=Path)
+    ap.add_argument('--plugin',type=Path,help='Explicit candidate plugin; reference remains the existing spechub')
     args=ap.parse_args();args.out.mkdir(parents=True,exist_ok=False)
     build=Path(__file__).resolve().parents[3]/'build/mcproto-integration'
-    paths=[build/'mcproto_full.so',build/'radiance_home/kernels/spechub.so']
+    paths=[args.plugin.resolve() if args.plugin else build/'mcproto_full.so',build/'radiance_home/kernels/spechub.so']
     report={'passed':False,'checks':[],'timings':[],
             'scope':'Same filtered target plane and Radiance uniforms; not whole MC host/RRS parity',
-            'sha256':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}}
+            'sha256':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in
+                      paths+[Path(__file__),build/'adapter-mc.so',build/'adapter-verify-reference.so']}}
     adapters=[];d=None
     try:
         d=Driver(Path('/opt/rocm/core-10.0/lib/libamdhip64.so'),hip_mode=True);report['device']=d.name
@@ -122,14 +127,14 @@ def main():
             return launch,check,{b:branches.count(b) for b in set(branches)}
 
         for n in (64,1024):
-            for kind in ('accept','reject','mixed','duplicates','holes','nonuniform','onehot',
+            for kind in ('accept','reject','mixed','accept_sparse','reject_sparse','mixed_sparse','duplicates','holes','nonuniform','onehot',
                          'stale_seed','stale_pos','greedy','bad_status','bad_q','nan','infinity','empty'):
                 launch,check,branches=prepare(32,n,kind)
                 for route in (0,1):launch(route,None)
                 d.call('cuCtxSynchronize');check()
                 report['checks'].append({'n':n,'kind':kind,'rows':32,'branches':branches,'passed':True})
         for n in (64,1024):
-            for kind in ('accept','mixed','reject'):
+            for kind in ('accept','mixed','reject','accept_sparse','mixed_sparse','reject_sparse'):
                 launch,check,branches=prepare(1,n,kind);windows={0:[],1:[]}
                 for route in (0,1,1,0):
                     windows[route].append(d.benchmark(lambda stream:launch(route,stream),nodes=64,repeats=4,batches=7))

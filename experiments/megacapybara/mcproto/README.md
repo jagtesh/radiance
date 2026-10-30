@@ -1,6 +1,6 @@
 # DFlash2 MegaCapybara-derived integration prototype
 
-Work-in-progress checkpoint, not a production promotion or a serving speed claim.
+Measured prototype checkpoint, not a production promotion or general throughput claim.
 The previously deployed ABI-27 production bundle is not modified by these sources.
 
 ## Precision contract
@@ -278,3 +278,62 @@ The MC host RNG remains unrecovered for direct integration. This verifier uses
 Radiance's independent FP64 acceptance/residual uniforms, **not** upstream's
 stateful mt19937_64 stream. Target filtering/order and forest RRS are also not
 full upstream parity. No native host method is called with a guessed object layout.
+
+### Sparse-plane adaptation
+
+The follow-up verifier compacts only invalid-ID padding and -infinity slots while
+scanning the target plane; finite target entries, duplicates and their order are
+retained. It performs the same accept-first FP64 calculation on this compact
+index list. This is a Radiance-layout adaptation, not a recovered MC data structure.
+Skipping zero contributions does not change the order of nonzero probability sums.
+
+`reconstructed-verifier-compact-checks/`: 36 fixtures x 32 rows = 1152 cases on each
+verifier pass the independent oracle, including new production-like 20-active-slot
+fixtures in a padded 1024-entry plane. Immutable inputs and allocation guards pass.
+Balanced n=1024, M=1, old/new verifier warm-cache timings:
+
+| Target fixture | Old verifier | Compact accept-first verifier |
+| --- | ---: | ---: |
+| 20 active, forced acceptance | 83.16 us | 51.99 us |
+| 20 active, mixed-law rejection | 91.39 us | 57.88 us |
+| 20 active, disjoint rejection | 93.41 us | 57.84 us |
+| Dense, forced acceptance | 127.20 us | 86.45 us |
+| Dense, disjoint rejection | 628.42 us | 301.73 us |
+
+Dense rejection is slower than the first accept-first port (~224 us), but still
+faster than the old verifier. The layout tradeoff is deliberate; current serving
+has sparse top-k targets. Do not infer a dense/high-concurrency optimum.
+Both the first port and this adaptation are preserved in successive commits and
+their hashed receipts. The isolated build also keeps `mcproto_full-v1.so`; the
+currently staged `mcproto_full.so` is the compact verifier variant.
+
+Final combined serving receipt: `reconstructed-verifier-compact-serving/` and its
+generated `comparison.json` (`verifier_summary.py --candidate
+reconstructed-verifier-compact-serving`). The graph and runtime completion log
+confirm **both** the shared reconstructed HIP sampler and the new verifier execute.
+
+| Same full-support sampler; verifier change only | Old verifier | Compact MC-style verifier |
+| --- | ---: | ---: |
+| Sampled generation | 86.6375 tokens/s | 86.6030 tokens/s |
+| Whole request, including prompt | 12.4532 s | 12.4597 s |
+| Instrumented verifier | 93.18 us/call | 58.74 us/call |
+| Instrumented selector | 60.70 us/call | 56.83 us/call |
+
+The verifier uses 36.96% less time (1.586x faster) in the short instrumented model
+run. End-to-end generation changes -.040%: **no measurable incremental TPS gain**
+in this two-repeat screen. Do not attribute the selector's timing variation to a
+verifier-only optimization. The combined path remains +4.60% against the saved
+82.7908-tokens/s production request, but this is historical, not a fresh paired A/B.
+The final sampled messages exactly match both repeats with the old verifier.
+Greedy/sampled stop, required strict tool and continuation gates all pass again.
+The first combined checkpoint separately verified full greedy output equality
+with saved production. The final compact rerun measures only the sampled 1024-token
+workload, plus the short greedy/sampled behavior suite.
+
+Conclusion: the requested sampler **and** verifier are integrated and route-proven;
+the sparse-plane adaptation fixes the first port's in-model verifier regression.
+The remaining target top-k stage costs 194.60 us/call, but even that is small
+relative to model execution: kernel microseconds must not be translated directly
+into a tokens/s promise. MT19937-64 seed-stream and forest RRS parity remain open.
+llama-swap was left inactive as requested; the deployed libr4d hash remains
+`5ea09556da9a064f29e266a5c4774b1e77cd511d4ada2e536134a05df66c1a5b`.
