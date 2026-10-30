@@ -1,5 +1,11 @@
 # E5: stochastic DFlash2 and forest shadow
 
+Operator correction, 2026-10-30: archived documentation-inferred experiment only.
+Its earlier results are inconclusive/excluded; recovered-code coupling and forest
+comparison status is **pending / not tested against the recovered reference**.
+Use the [current status](../../docs/megacapybara-experiment-plan.md), not the
+historical controls or performance conclusions here, to resume the project.
+
 Historical runbook: the original E5 binary manifests refer to the opt-in prototype. Current source enables TP1 Qwen DFlash2 coupling automatically; the experimental flag is no longer read. Do not rebuild a historical pinned artifact and assume its old A/B controls still work. Use the separate [production build and validation record](../../deploy/radiance-update/dflash2/README.md) for the promoted version.
 
 The experiment follows the [direct DFlash2 comparison](../../docs/megacapybara-bandwidth-research.md#direct-dflash2-comparison-2026-10-30). MegaCapybara publishes documentation/binaries, not its engine: this implements the open upstream DFlash2 sampling contract and tests the documented forest idea, not verified source-level MegaCapybara parity.

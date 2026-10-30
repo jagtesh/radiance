@@ -3,6 +3,21 @@
 Measured prototype checkpoint, not a production promotion or general throughput claim.
 The previously deployed ABI-27 production bundle is not modified by these sources.
 
+## Evidence boundary — operator correction, 2026-10-30
+
+Earlier documentation-inferred kernel, selector-calibration, coupling and forest
+experiments are **inconclusive / excluded**. Those workstreams are **pending / not
+tested against recovered code**; do not import their percentages or verdicts into
+this integration's conclusions. See the [corrected project status](../../../docs/megacapybara-experiment-plan.md#current-status-and-evidence-rule--2026-10-30).
+
+Retain the bounded recovered-PTX comparisons and binary-derived reconstruction
+checks below, with their stated limits. In particular the linear verifier is
+oracle-tested reconstructed logic, not a directly executed original MC verifier;
+RNG/filter/RRS parity is still pending. Old Radiance timings are comparator/control
+records only, not proof of an earlier MegaCapybara adaptation's benefit. Do not
+combine the historical production comparison here with excluded E1–E5 claims or
+use either to forecast a general improvement.
+
 ## Precision contract
 
 User direction: match every **observed** MegaCapybara DFlash2 type at its source

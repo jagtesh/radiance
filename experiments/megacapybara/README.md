@@ -1,5 +1,14 @@
 # MegaCapybara inspired Radiance experiments
 
+Current evidence policy, 2026-10-30: documentation-inferred E1–E5 experiments are
+**inconclusive and excluded** from current conclusions. Their workstreams are
+**pending / not tested against recovered code**, not established wins or failures.
+The [corrected project status](../../docs/megacapybara-experiment-plan.md#current-status-and-evidence-rule--2026-10-30)
+supersedes the historical narrative below. Keep raw receipts, but do not reuse
+their gain, rejection-attribution, calibration or forest-yield claims.
+Use [recovered PTX](ptx-port/README.md) and the [current integration record](mcproto/README.md)
+for bounded recovered-code evidence. A deployment fact is not proof of MC parity.
+
 Production update, 2026-10-30: the operator requested promotion after E5. TP1 Qwen DFlash2 coupling is now automatic, with no feature flag; see the [deployment and validation record](../../deploy/radiance-update/dflash2/README.md). Historical E5 receipts still describe the earlier default-off experimental builds. The [Linux binary investigation](binary-inspection.md) now includes recovered [headers, PTX debug text and tested CPU adapters](recovered-v1.38/README.md).
 
 The [research](../../docs/megacapybara-bandwidth-research.md) and [plan](../../docs/megacapybara-experiment-plan.md) define the hypotheses. `run.py` audits an already resident server and measures a bounded C1 baseline. It never restarts services, unloads a model, resets production prefix caches or executes generated tools.

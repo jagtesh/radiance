@@ -1,5 +1,12 @@
 # Swift DFlash2 coupling production promotion
 
+Evidence correction, 2026-10-30: this remains a deployment-history record, not
+proof of recovered MegaCapybara parity or an accepted performance gain. The
+operator excluded the earlier documentation-derived E5 experiment's results from
+current conclusions. Mark the recovered-code comparison **pending / not tested**;
+do not reuse E5's percentages below. No installed software is reverted by this
+documentation correction. See the [current status](../../../docs/megacapybara-experiment-plan.md).
+
 Promoted at the operator's explicit request on 2026-10-30. The production Swift profiles use `build/dflash2-production/bin/radiance` and its own `radiance_home`. The old executable/plugin bundles are untouched for rollback.
 
 TP1 Qwen DFlash2 now declares conditional proposal states normally. The engine recognizes the actual declared buffers and enables top-16 probability-based verification automatically. No `RADIANCE_EXP_DFLASH_COUPLE` or new feature flag is needed. Temperature-zero requests retain argmax/agreement behavior. Other drafter protocols and tensor-parallel paths retain their existing behavior. A real batched forest is **not** promoted: only a shadow feasibility experiment exists.

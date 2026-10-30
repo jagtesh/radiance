@@ -1,5 +1,12 @@
 # Smallest real batched forest: implementation brief
 
+Evidence reset, 2026-10-30: **pending / not tested on the recovered-code path**.
+Earlier documentation-derived forest/coupling results are inconclusive and must
+not justify this proposal or supply expected yield/latency. First recover/bound MC
+forest semantics and rerun the shadow with the current sampler/verifier. The
+branch-state requirements below are a Radiance implementation proposal, not a
+reconstruction of MC's forest storage or a demonstrated performance win.
+
 Prepared 2026-10-30 from the current checkout. This is follow-on work, not an implemented serving feature. First retain the validated stochastic DFlash2 path; do not replace its actual Q with scores from an argmax proposal. See [E5](results/20261030-e5-report.md) and the [runbook](E5-runbook.md).
 
 ## Scope and execution

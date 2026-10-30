@@ -2,6 +2,15 @@
 
 Recorded 2026-10-29 against Radiance application commit `7bf98abfec12a025c29d5546d69fcd4e8d462c13`. Companion: [experiment plan](megacapybara-experiment-plan.md).
 
+Operator correction, 2026-10-30: this is historical documentation-based research,
+not recovered-code validation. **100–200 tokens/s and the optimization conclusions
+below remain pending / unverified.** Earlier inferred kernel, coupling, calibration
+and forest tests are inconclusive and excluded from current conclusions. Do not
+use their results, positive or negative, to establish headroom or priorities.
+Use the [corrected status](megacapybara-experiment-plan.md#current-status-and-evidence-rule--2026-10-30)
+and its recovered-PTX/binary-derived evidence links. Preserved deployment facts and
+bandwidth arithmetic are not proof of achievable MegaCapybara-like performance.
+
 ## Conclusion and scope
 
 For one R9700 running the local dense Swift 27B MXFP4 target with DFlash2, 100–200 output tokens/s is a plausible optimization range. Approximately 150 tokens/s would double the operator's reported current average of approximately 75. That is a credible target, not a measured improvement or a guaranteed minimum. Two hundred requires favorable speculative acceptance, efficient weight reads and suitable context/load conditions.
