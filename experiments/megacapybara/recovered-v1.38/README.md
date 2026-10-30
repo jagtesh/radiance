@@ -5,6 +5,12 @@ These files are derived from the official Linux engine with SHA-256
 Upstream MIT license/copyright is preserved in `LICENSE.MegaCapybara.txt`.
 This is **not** recovered portable engine source or a supported AMD library.
 
+Follow-up on 2026-10-30: the two isolated Qwen38 selector entries have now been
+translated and tested on R9700, including direct-HIP loading of their AMD code
+objects and C++ argument-carrier execution. See the
+[PTX-port experiment](../ptx-port/README.md). The extraction-time limitations
+below still apply to the other kernels and to the unavailable full-engine ABI.
+
 ## Useful artifacts
 
 - `host-symbols.json` / `mc138_symbols.hpp`: 4,729 text/code symbols, exact mangled names, demangled parameter signatures, offsets and lengths. The ordinary C++ return types and class layouts are not encoded in these names. The executable's dynamic symbol table does not export these routines; catalogue entries are not `dlsym`-callable APIs.

@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Current production Radiance vs translated MC kernels; serialized microbench."""
+import argparse
+from array import array
+import ctypes as c
+import hashlib
+import json
+import math
+from pathlib import Path
+import statistics
+import struct
+import time
+
+from driver_probe import Driver,f32,fixture,reference
+from isolate import SYMBOL,WALK_SYMBOL
+from walk_probe import law
+
+
+def rad_uniform(seed,base,round_):
+    mask=(1<<64)-1
+    key=0x4d5450434f55504c+round_
+    z=((seed^key)*0x9e3779b97f4a7c15+base+0x9e3779b97f4a7c15)&mask
+    z=((z^(z>>30))*0xbf58476d1ce4e5b9)&mask
+    z=((z^(z>>27))*0x94d049bb133111eb)&mask
+    z^=z>>31
+    return (z>>11)*2**-53
+
+
+def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled):
+    buffers=fixture(sequences,seed,'signed')
+    base,ids,features,pred,succ,_,anchors,edges=buffers
+    # Both routes see EXACTLY the same numeric features. MC consumes FP32;
+    # Radiance consumes BF16 and omits the unused anchor feature row.
+    hp=array('H')
+    for seq in range(sequences):
+        for pos in range(8):
+            for j in range(256):
+                at=seq*2048+pos*256+j
+                bits=struct.unpack('<I',struct.pack('<f',features[at]))[0]>>16
+                features[at]=struct.unpack('<f',struct.pack('<I',bits<<16))[0]
+                if pos: hp.append(bits)
+    mapping=array('i',range(257))
+    buffers[5]=mapping
+    oracle=reference(buffers,exact=True)
+    inputs=[base,ids,features,pred,succ,mapping,anchors]
+    shared=[d.allocate(v.tobytes()) for v in inputs]
+    temperature=1.0 if sampled else 0.0
+    cfg=b''.join(struct.pack('<ffQII',temperature,1.0,seed+seq,0,0xdeadbeef) for seq in range(sequences))
+    path=array('i',[-999]*(sequences*8))
+    q=array('f',[-999.0]*(sequences*112))
+    mapped=array('i',[-999]*(sequences*112))
+    mass=array('f',[-999.0]*(sequences*7))
+    mc=shared+[d.allocate(cfg),d.allocate(path.tobytes()),d.allocate(q.tobytes()),
+               d.allocate(mapped.tobytes()),d.allocate(mass.tobytes())]
+    mc_no_mass=mc[:11]+[c.c_uint64(0)]
+    pair=shared+[d.allocate(edges.tobytes())]
+    rad_anchor=array('i',[-999]*(sequences*8))
+    for seq in range(sequences): rad_anchor[seq*8]=anchors[seq]
+    draws=b''.join(struct.pack('<QQQiId',seed+seq,17,100+seq,seq,int(sampled),temperature)
+                   for seq in range(sequences))
+    rad=[shared[1],shared[0],d.allocate(hp.tobytes()),d.allocate(rad_anchor.tobytes()),
+         shared[3],shared[4],d.allocate(path.tobytes()),d.allocate(draws),d.allocate(bytes(sequences*7*248))]
+    pointers=(c.c_uint64*9)(*(p.value for p in rad))
+    def launch_rad(stream):
+        rc=adapter.radbench_launch(pointers,sequences,stream)
+        if rc: raise RuntimeError(f'production RadLaunch returned {rc}')
+    routes={
+        'megacapybara_walk_with_mass':lambda stream:d.launch(walk_fn,mc,(sequences,1,1),stream=stream),
+        'megacapybara_walk_no_mass':lambda stream:d.launch(walk_fn,mc_no_mass,(sequences,1,1),stream=stream),
+        'radiance_coupled_selector':launch_rad,
+        'megacapybara_pairs':lambda stream:d.launch(pair_fn,pair,(7,16,sequences),stream=stream),
+    }
+    # Verify the original production kernel, not a recompiled approximation.
+    launch_rad(None)
+    d.call('cuCtxSynchronize')
+    actual=array('i'); actual.frombytes(d.read_checked(rad[6]))
+    states=d.read_checked(rad[8])
+    max_q_error=0.0
+    for seq in range(sequences):
+        previous=0
+        for pos in range(7):
+            scores=oracle[seq*1792+pos*256+previous*16:seq*1792+pos*256+previous*16+16]
+            best=max(range(16),key=lambda k:scores[k])
+            if sampled:
+                scores=[f32(x-scores[best]) for x in scores]
+                weights=[math.exp(x) for x in scores]
+                total=sum(weights)
+                probabilities=[w/total for w in weights]
+                u=rad_uniform(seed+seq,17,pos+1)*sum(probabilities)
+                picked=15
+                for k,probability in enumerate(probabilities):
+                    u-=probability
+                    if u<0: picked=k; break
+            else: picked=best
+            expected=ids[seq*112+pos*16+picked]
+            assert actual[seq*8+pos]==expected,('Radiance CPU path mismatch',seq,pos,actual[seq*8+pos],expected)
+            offset=(pos*sequences+seq)*248
+            status,round_,x,count=struct.unpack_from('<4i',states,offset+40)
+            assert (status,round_,x)==(int(sampled),pos+1,expected),'Radiance state header mismatch'
+            assert states[offset:offset+32]==draws[seq*40:seq*40+32],'Radiance draw binding mismatch'
+            if sampled:
+                assert count==16,'unexpected dropped support'
+                stored_ids=struct.unpack_from('<16i',states,offset+56)
+                stored_q=struct.unpack_from('<16d',states,offset+120)
+                assert stored_ids==tuple(ids[seq*112+pos*16:seq*112+pos*16+16])
+                error=max(abs(a-b) for a,b in zip(stored_q,probabilities))
+                assert error<1e-12,('Radiance Q mismatch',error)
+                max_q_error=max(error,max_q_error)
+            previous=picked
+        assert actual[seq*8+7]==-999,'Radiance reserved path slot changed'
+    # Independently verify MC on the same matched input, using MC's own RNG.
+    routes['megacapybara_walk_with_mass'](None)
+    d.call('cuCtxSynchronize')
+    mc_actual=array('i'); mc_actual.frombytes(d.read_checked(mc[8]))
+    mc_q=array('f'); mc_q.frombytes(d.read_checked(mc[9]))
+    for seq in range(sequences):
+        previous=0
+        for pos in range(7):
+            scores=oracle[seq*1792+pos*256+previous*16:seq*1792+pos*256+previous*16+16]
+            picked,probabilities=law(scores,temperature,1.0,seed+seq,pos+1)
+            assert mc_actual[seq*8+pos]==ids[seq*112+pos*16+picked],'MC path mismatch'
+            observed=mc_q[seq*112+pos*16:seq*112+pos*16+16]
+            assert max(abs(x-y) for x,y in zip(observed,probabilities))<3e-6,'MC Q mismatch'
+            previous=picked
+        assert mc_actual[seq*8+7]==-999,'MC reserved path slot changed'
+    if not sampled: assert actual==mc_actual,'greedy cross-implementation path mismatch'
+    routes['megacapybara_pairs'](None)
+    d.call('cuCtxSynchronize')
+    assert d.read_checked(pair[7])==oracle.tobytes(),'MC pair oracle mismatch'
+    # Every input and all allocation guards checked after validation and timing.
+    frozen={p.value:raw for p,raw in zip(shared,[v.tobytes() for v in inputs])}
+    frozen.update({rad[2].value:hp.tobytes(),rad[3].value:rad_anchor.tobytes(),
+                   rad[7].value:draws,mc[7].value:cfg})
+    def final_checks():
+        for pointer,size,_ in d.allocations:
+            raw=d.read_checked(c.c_uint64(pointer+256))
+            if pointer+256 in frozen: assert raw==frozen[pointer+256],'timing changed input'
+    return routes,{'sequences':sequences,'seed':seed,'sampled':sampled,'temperature':temperature,
+                   'top_p':1.0,'steps':7,'top_k':16,'rank':256,'vocab_rows':257,
+                   'matched_numeric_features':True,'radiance_max_q_oracle_error':max_q_error,
+                   'radiance_cpu_path_and_state_passed':True,'mc_cpu_path_and_q_passed':True,
+                   'greedy_paths_identical':not sampled},final_checks
+
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--plugin',required=True,type=Path)
+    ap.add_argument('--adapter',required=True,type=Path)
+    ap.add_argument('--pairs',required=True,type=Path)
+    ap.add_argument('--walk',required=True,type=Path)
+    ap.add_argument('--out',required=True,type=Path)
+    ap.add_argument('--reverse-cases',action='store_true')
+    a=ap.parse_args()
+    a.out.mkdir(parents=True,exist_ok=False)
+    digest=lambda path:hashlib.sha256(path.read_bytes()).hexdigest()
+    report={'passed':False,'cases':[],'plugin':str(a.plugin),'plugin_sha256_before':digest(a.plugin),
+            'adapter_sha256':digest(a.adapter),'pairs_sha256':digest(a.pairs),'walk_sha256':digest(a.walk),
+            'radiance_route':'production dflash_select_coupled_bf16, chain=0, greedy mode=0 / sampled mode=1',
+            'pairs_radiance_equivalent':None,
+            'pairs_note':'No standalone all-pairs lattice operation in current production DFlash2; fused selector computes only its selected predecessor path.'}
+    d=None
+    try:
+        d=Driver(Path('/opt/rocm/core-10.0/lib/libamdhip64.so'),hip_mode=True)
+        report['device']=d.name
+        adapter=c.CDLL(str(a.adapter.resolve()))
+        adapter.radbench_load.argtypes=[c.c_char_p]; adapter.radbench_load.restype=c.c_int
+        adapter.radbench_error.restype=c.c_char_p
+        adapter.radbench_launch.argtypes=[c.POINTER(c.c_uint64),c.c_int,c.c_void_p]
+        adapter.radbench_launch.restype=c.c_int
+        if adapter.radbench_load(str(a.plugin.resolve()).encode()): raise RuntimeError(adapter.radbench_error().decode())
+        pair_fn,_=d.module(a.pairs.read_bytes(),SYMBOL)
+        walk_fn,_=d.module(a.walk.read_bytes(),WALK_SYMBOL)
+        specs=[(1,2,False),(3,3,False),(1,2,True)]
+        if a.reverse_cases: specs.reverse()
+        for sequences,seed,sampled in specs:
+            routes,case,final_checks=make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled)
+            case['measurements']=[]
+            names=['megacapybara_walk_with_mass','radiance_coupled_selector',
+                   'megacapybara_walk_no_mass','megacapybara_pairs']
+            # ABBA / BAAB ordering: each implementation appears first and last.
+            order=names+list(reversed(names))+list(reversed(names))+names
+            for name in order:
+                timing=d.benchmark(routes[name],nodes=128,repeats=8,batches=11)
+                case['measurements'].append({'route':name,**timing})
+            case['summary']={}
+            for name in names:
+                windows=[row for row in case['measurements'] if row['route']==name]
+                medians=[row['median_us'] for row in windows]
+                case['summary'][name]={'median_of_window_medians_us':statistics.median(medians),
+                                      'window_medians_us':medians,
+                                      'min_window_median_us':min(medians),'max_window_median_us':max(medians)}
+            final_checks()
+            case['guards_and_inputs_after_timing_passed']=True
+            report['cases'].append(case)
+            print(json.dumps({'sequences':sequences,'sampled':sampled,'summary':case['summary']}),flush=True)
+        report['plugin_sha256_after']=digest(a.plugin)
+        assert report['plugin_sha256_before']==report['plugin_sha256_after'],'production binary changed'
+        report['passed']=True
+    except BaseException as error:
+        report['error']=repr(error)
+        raise
+    finally:
+        if d is not None:
+            try:d.close()
+            except Exception as error:report['cleanup_error']=repr(error)
+        (a.out/'receipt.json').write_text(json.dumps(report,indent=2)+'\n')
+        print(json.dumps({'passed':report['passed'],'cases':len(report['cases'])}),flush=True)
+
+
+if __name__=='__main__':main()
