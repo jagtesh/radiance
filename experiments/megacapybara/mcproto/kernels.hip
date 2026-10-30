@@ -6,83 +6,73 @@
 #include <hip/hip_runtime.h>
 #include "mcproto.h"
 #include "r4d_emit.h"
+#include "../ptx-port/selector_walk_body.hpp"
 #include <cmath>
 
 const void** r4d_dispatch_log=nullptr;
 int r4d_dispatch_cap=0,r4d_dispatch_n=0;
 
 namespace {
-__device__ float bf(uint16_t b){return __uint_as_float(unsigned(b)<<16);}
-__device__ float mc_uniform(uint64_t key,int round){
-    uint64_t v=(key^(uint64_t(round)*uint64_t(-3335678366873096957LL)))+uint64_t(-7046029254386353131LL);
-    v=(v^(v>>30))*uint64_t(-4658895280553007687LL);
-    v=(v^(v>>27))*uint64_t(-7723592293110705685LL);
-    return float(v>>40)*0x1p-24f;
-}
+struct RadianceWalkIO {
+    const int32_t *ids,*anchors;const float* base;const uint16_t *hp,*predecessor,*candidate;
+    int32_t* out;const uint32_t* draws;uint32_t* states;
+    int steps,cand_ld,hp_ld,astride,out_ld,draw_ld,st_round,st_row,hp_f32;
+    static constexpr bool has_mass=false;
+    __device__ const RadDflashCoupleDraw& draw(int s)const{
+        return *reinterpret_cast<const RadDflashCoupleDraw*>(draws+s*draw_ld);
+    }
+    __device__ RadDflashCoupleState* state(int s,int p)const{
+        return reinterpret_cast<RadDflashCoupleState*>(states+p*st_round+s*st_row);
+    }
+    __device__ WalkSettings config(int s)const{
+        const auto& d=draw(s);
+        return {d.draw.mode==1?d.temperature:0.0f,d.top_p,
+                d.draw.seed^(d.draw.base*0x9e3779b97f4a7c15ULL),0,0};
+    }
+    __device__ int anchor(int s)const{return anchors[s*astride];}
+    __device__ int id(int s,int p,int k)const{return ids[(s*steps+p)*cand_ld+k];}
+    __device__ int map(int token)const{return token;} // producer already uses global IDs
+    __device__ float feature(int s,int p,int r)const{
+        const int at=(s*steps+p)*hp_ld+r;
+        return hp?(hp_f32?((const float*)hp)[at]:walk_expand(hp[at])):1.0f;
+    }
+    __device__ float unary(int s,int p,int k)const{return base[(s*steps+p)*cand_ld+k];}
+    __device__ void write_mapped(int,int,int,int)const{} // global IDs already present
+    __device__ void write_q(int s,int p,int k,float q)const{state(s,p)->q[k]=q;}
+    __device__ void write_mass(int,int,float)const{}
+    __device__ void bypass(int,int)const{}
+    __device__ void finish(int s,int p,int token)const{
+        RadDflashCoupleState result{};const auto& d=draw(s);
+        result.draw=d.draw;result.round=p+1;result.x=token;
+        for(int k=0;k<16;++k)result.ids[k]=-1;
+        if(d.draw.mode==1){
+            for(int k=0;k<16;++k){
+                const float q=state(s,p)->q[k];
+                if(q>0){result.ids[result.count]=id(s,p,k);result.q[result.count++]=q;}
+            }
+            // Source-FP32 Q is supported by the rebuilt existing verifier too.
+            result.status=1;
+            if(!result.count)result.status=-1;
+        }
+        *state(s,p)=result;out[s*out_ld+p]=token;
+    }
+};
 __global__ __launch_bounds__(256) void mcproto_selector_kernel(
     const int32_t* ids,const float* unary,const uint16_t* hp,const int32_t* anchors,
     const uint16_t* pred,const uint16_t* succ,int32_t* out,const uint32_t* draws,uint32_t* states,
-    int M,int steps,int V,int cand_ld,int hp_ld,int astride,int out_ld,int draw_ld,int st_round,int st_row){
-    const int seq=blockIdx.x,tid=threadIdx.x,lane=tid&31,wave=tid>>5;
-    if(seq>=M)return;
-    __shared__ float products[256],score[16];
-    __shared__ int previous;
-    if(tid==0)previous=anchors[seq*astride];
+    int M,int steps,int V,int cand_ld,int hp_ld,int astride,int out_ld,int draw_ld,int st_round,int st_row,int hp_f32){
+    if(blockIdx.x>=M)return;
+    RadianceWalkIO io{ids,anchors,unary,hp,pred,succ,out,draws,states,
+                      steps,cand_ld,hp_ld,astride,out_ld,draw_ld,st_round,st_row,hp_f32};
+    __shared__ int bad;
+    if(threadIdx.x==0)bad=io.anchor(blockIdx.x)<0||io.anchor(blockIdx.x)>=V;
     __syncthreads();
-    for(int pos=0;pos<steps;++pos){
-        const int row=seq*steps+pos;
-        const int predecessor=previous;
-        products[tid]=predecessor>=0&&predecessor<V?
-            bf(pred[predecessor*256+tid])*(hp?bf(hp[row*hp_ld+tid]):1.0f):0.0f;
-        __syncthreads();
-        for(int k=wave;k<16;k+=8){
-            const int token=ids[row*cand_ld+k];float acc=0;
-            if(token>=0&&token<V){
-                #pragma unroll
-                for(int j=0;j<8;++j)acc=__fmaf_rn(products[lane+j*32],bf(succ[token*256+lane+j*32]),acc);
-            }
-            #pragma unroll
-            for(int mask=16;mask;mask>>=1)acc+=__shfl_xor(acc,mask,32);
-            if(lane==0)score[k]=acc+unary[row*cand_ld+k];
-        }
-        __syncthreads();
-        if(tid==0){
-            const auto& draw=*reinterpret_cast<const RadDflashCoupleDraw*>(draws+seq*draw_ld);
-            RadDflashCoupleState state{};state.draw=draw.draw;state.round=pos+1;
-            for(int k=0;k<16;++k)state.ids[k]=-1;
-            int best=0;for(int k=1;k<16;++k)if(score[k]>score[best])best=k;
-            int picked=best;
-            if(draw.draw.mode==1){
-                state.status=-1;
-                bool valid=draw.temperature>0&&::isfinite(draw.temperature)&&
-                    (float)draw.temperature>0&&::isfinite((float)draw.temperature)&&::isfinite(score[best]);
-                float w[16],total=0;
-                for(int k=0;k<16;++k){
-                    valid=valid&&ids[row*cand_ld+k]>=0&&ids[row*cand_ld+k]<V&&
-                        score[k]==score[k]&&score[k]!=INFINITY;
-                    for(int j=0;j<k;++j)valid=valid&&ids[row*cand_ld+j]!=ids[row*cand_ld+k];
-                    const float delta=__fdiv_rn(score[k]-score[best],(float)draw.temperature);
-                    w[k]=__builtin_amdgcn_exp2f(delta*__uint_as_float(0x3fb8aa3b));total+=w[k];
-                }
-                if(valid&&total>0&&::isfinite(total)){
-                    // Key binding is Radiance-specific; kernel mixer/CDF are recovered MC.
-                    const uint64_t key=draw.draw.seed^(draw.draw.base*0x9e3779b97f4a7c15ULL);
-                    const float cut=total*mc_uniform(key,pos+1);float sum=0;bool found=false;
-                    picked=15;
-                    for(int k=0;k<16;++k){
-                        sum+=w[k];if(!found&&cut<sum){picked=k;found=true;}
-                        const float q=__fdiv_rn(w[k],total);
-                        if(q>0){state.ids[state.count]=ids[row*cand_ld+k];state.q[state.count++]=q;}
-                    }
-                    state.status=RAD_DFLASH_MC_STATUS;
-                }
-            }
-            state.x=ids[row*cand_ld+picked];previous=state.x;
-            *reinterpret_cast<RadDflashCoupleState*>(states+pos*st_round+seq*st_row)=state;
-            out[seq*out_ld+pos]=state.x;
-        }
-        __syncthreads();
+    if(threadIdx.x<steps*16){
+        const int token=io.id(blockIdx.x,threadIdx.x/16,threadIdx.x%16);
+        if(token<0||token>=V)atomicOr(&bad,1);
     }
+    __syncthreads();if(bad)return;
+    reconstructed_walk_body(io);
 }
 
 constexpr int limit=1024;
@@ -157,7 +147,8 @@ int mcproto_select_launch(const RadArgs* a,RadStream stream){
     const int M=t[6].shape[0],steps=integer("steps",0),V=integer("n_vocab",0);
     if(M<1||steps<1||steps>8||integer("top_k",0)!=16||integer("rank",0)!=256||V<1)return RAD_E_SHAPE;
     const uint32_t types[]={RAD_I32,RAD_F32,RAD_BF16,RAD_I32,RAD_BF16,RAD_BF16,RAD_I32,RAD_U32,RAD_U32};
-    for(int i=0;i<9;++i)if((i!=2&&!t[i].data)||t[i].dtype!=types[i])return RAD_E_DTYPE;
+    for(int i=0;i<9;++i)if((i!=2&&!t[i].data)||(i!=2&&t[i].dtype!=types[i]))return RAD_E_DTYPE;
+    if(t[2].dtype!=RAD_BF16&&t[2].dtype!=RAD_F32)return RAD_E_DTYPE;
     auto plane=[&](int i,int64_t rows,int width){return t[i].rank==2&&t[i].shape[0]>=rows&&
         t[i].shape[1]>=width&&t[i].stride[1]==1&&t[i].stride[0]>=t[i].shape[1]&&
         t[i].stride[0]<=INT32_MAX;};
@@ -182,7 +173,7 @@ int mcproto_select_launch(const RadArgs* a,RadStream stream){
         (const int32_t*)t[3].data,(const uint16_t*)t[4].data,(const uint16_t*)t[5].data,
         (int32_t*)t[6].data,(const uint32_t*)t[7].data,(uint32_t*)t[8].data,
         M,steps,V,(int)t[0].stride[0],(int)t[2].stride[0],astride,
-        (int)t[6].stride[0],(int)t[7].stride[0],(int)t[8].stride[0],(int)t[8].stride[1]);
+        (int)t[6].stride[0],(int)t[7].stride[0],(int)t[8].stride[0],(int)t[8].stride[1],t[2].dtype==RAD_F32);
 }
 int mcproto_verify_launch(const RadArgs* a,RadStream stream){
     RadMtpCoupleVerifyCall c{};const int rc=rad_mtp_couple_verify_args(a,&c,2);

@@ -9,6 +9,8 @@
 
 static const RadKernelInfo* coupled;
 static const RadKernelInfo* verifier;
+static const RadKernelInfo* project_f32;
+static const RadKernelInfo* project_bf16;
 static const char* error;
 static RadTensor matrix(std::uint64_t,std::uint32_t,int,int);
 static RadParam integer(const char*,int);
@@ -16,8 +18,9 @@ extern "C" const char* radbench_error() { return error ? error : "unknown adapte
 extern "C" const char* radbench_select_name() { return coupled?coupled->name:""; }
 extern "C" const char* radbench_verify_name() { return verifier?verifier->name:""; }
 extern "C" int radbench_state_bytes() { return sizeof(RadDflashCoupleState); }
+extern "C" int radbench_feature_bytes() { return sizeof(float); }
 extern "C" int radbench_load(const char* path) {
-    coupled=nullptr;verifier=nullptr;
+    coupled=nullptr;verifier=nullptr;project_f32=nullptr;project_bf16=nullptr;
     void* library = dlopen(path,RTLD_NOW|RTLD_LOCAL);
     if (!library) { error=dlerror(); return -1; }
     auto abi = reinterpret_cast<std::uint32_t(*)()>(dlsym(library,"rad_plugin_abi_version"));
@@ -29,12 +32,26 @@ extern "C" int radbench_load(const char* path) {
         if (row && row->op && row->domain==RAD_DOMAIN_DEVICE) {
             if (!std::strcmp(row->op,"dflash_select_coupled")) coupled=row;
             if (!std::strcmp(row->op,"dflash_couple_verify")) verifier=row;
+            if (!std::strcmp(row->op,"gemm_nt_bf16_f32")) project_f32=row;
+            if (!std::strcmp(row->name,"gemm_bf16_nt_m64")) project_bf16=row;
         }
     }
     if ((!coupled||!coupled->launch)&&(!verifier||!verifier->launch)) {
         error="DFlash device rows missing";return -1;
     }
     return 0;
+}
+extern "C" int radbench_project(const std::uint64_t* p,int rows,int columns,int width,
+                                 int fp32,void* stream) {
+    const auto* kernel=fp32?project_f32:project_bf16;
+    if (!kernel) return -1;
+    std::array<RadTensor,3> tensors{matrix(p[0],RAD_BF16,rows,width),
+        matrix(p[1],RAD_BF16,columns,width),matrix(p[2],fp32?RAD_F32:RAD_BF16,rows,columns)};
+    std::array<RadParam,5> params{integer("M",rows),integer("N",columns),integer("K",width),
+                                integer("chain",0),{}};
+    params[4].key="dtype";params[4].kind=RAD_P_STR;params[4].sval="bf16";
+    RadArgs args{};args.t=tensors.data();args.n_t=3;args.p=params.data();args.n_p=params.size();args.world_size=1;
+    return kernel->launch(&args,stream);
 }
 extern "C" int radbench_verify(const std::uint64_t* p,int rows,int candidates,int vocab,void* stream) {
     if (!verifier) return -1;
@@ -58,7 +75,7 @@ extern "C" int radbench_launch(const std::uint64_t* p,int sequences,void* stream
     if (!coupled) return -1;
     std::array<RadTensor,9> tensors{
         matrix(p[0],RAD_I32,sequences*7,16),matrix(p[1],RAD_F32,sequences*7,16),
-        matrix(p[2],RAD_BF16,sequences*7,256),matrix(p[3],RAD_I32,sequences,8),
+        matrix(p[2],RAD_F32,sequences*7,256),matrix(p[3],RAD_I32,sequences,8),
         matrix(p[4],RAD_BF16,257,256),matrix(p[5],RAD_BF16,257,256),
         matrix(p[6],RAD_I32,sequences,8),
         matrix(p[7],RAD_U32,sequences,RAD_DFLASH_COUPLE_DRAW_WORDS),
@@ -68,10 +85,11 @@ extern "C" int radbench_launch(const std::uint64_t* p,int sequences,void* stream
     states.shape[0]=7; states.shape[1]=sequences; states.shape[2]=RAD_DFLASH_COUPLE_STATE_WORDS;
     states.stride[0]=sequences*RAD_DFLASH_COUPLE_STATE_WORDS;
     states.stride[1]=RAD_DFLASH_COUPLE_STATE_WORDS; states.stride[2]=1;
-    std::array<RadParam,8> params{
+    std::array<RadParam,9> params{
         integer("M",sequences),integer("steps",7),integer("top_k",16),integer("rank",256),
-        integer("n_vocab",257),integer("anchor_stride",8),integer("chain",0),{}};
+        integer("n_vocab",257),integer("anchor_stride",8),integer("chain",0),{}, {}};
     params[7].key="dtype"; params[7].kind=RAD_P_STR; params[7].sval="bf16";
+    params[8].key="hp_dtype"; params[8].kind=RAD_P_STR; params[8].sval="f32";
     RadArgs args{}; args.t=tensors.data(); args.n_t=tensors.size();
     args.p=params.data(); args.n_p=params.size(); args.world_size=1;
     return coupled->launch(&args,stream);

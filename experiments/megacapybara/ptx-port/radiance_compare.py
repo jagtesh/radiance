@@ -26,24 +26,26 @@ def rad_uniform(seed,base,round_):
     return (z>>11)*2**-53
 
 
-def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False):
+def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False,hip_walk=None,hip_pairs=None):
     # Archived ABI-27 adapters retain FP64 Q/temperature; rebuilt ABI-28 uses FP32
     # at source. Query the adapter, never interpret an old binary with a new wire.
     state_bytes=adapter.radbench_state_bytes() if hasattr(adapter,'radbench_state_bytes') else 248
     assert state_bytes in (184,248),'unknown DFlash wire'
     fp32_wire=state_bytes==184
+    fp32_features=hasattr(adapter,'radbench_feature_bytes') and adapter.radbench_feature_bytes()==4
     buffers=fixture(sequences,seed,'signed')
     base,ids,features,pred,succ,_,anchors,edges=buffers
-    # Both routes see EXACTLY the same numeric features. MC consumes FP32;
-    # Radiance consumes BF16 and omits the unused anchor feature row.
-    hp=array('H')
+    # Both routes see exactly the same numeric features. Archived adapters use
+    # BF16-rounded inputs; current adapters preserve FP32. Radiance omits the
+    # unused anchor feature row in either layout.
+    hp=array('f' if fp32_features else 'H')
     for seq in range(sequences):
         for pos in range(8):
             for j in range(256):
                 at=seq*2048+pos*256+j
                 bits=struct.unpack('<I',struct.pack('<f',features[at]))[0]>>16
-                features[at]=struct.unpack('<f',struct.pack('<I',bits<<16))[0]
-                if pos: hp.append(bits)
+                if not fp32_features: features[at]=struct.unpack('<f',struct.pack('<I',bits<<16))[0]
+                if pos: hp.append(features[at] if fp32_features else bits)
     mapping=array('i',range(257))
     buffers[5]=mapping
     oracle=reference(buffers,exact=True)
@@ -63,8 +65,8 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False):
     pair=shared+[d.allocate(edges.tobytes())]
     rad_anchor=array('i',[-999]*(sequences*8))
     for seq in range(sequences): rad_anchor[seq*8]=anchors[seq]
-    draws=b''.join(struct.pack('<QQQiIf4x' if fp32_wire else '<QQQiId',
-                              seed+seq,17,100+seq,seq,int(sampled),temperature)
+    draws=b''.join(struct.pack('<QQQiIff',seed+seq,17,100+seq,seq,int(sampled),temperature,1.0)
+                   if fp32_wire else struct.pack('<QQQiId',seed+seq,17,100+seq,seq,int(sampled),temperature)
                    for seq in range(sequences))
     rad=[shared[1],shared[0],d.allocate(hp.tobytes()),d.allocate(rad_anchor.tobytes()),
          shared[3],shared[4],d.allocate(path.tobytes()),d.allocate(draws),d.allocate(bytes(sequences*7*state_bytes))]
@@ -112,7 +114,8 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False):
             assert actual[seq*8+pos]==expected,('Radiance CPU path mismatch',seq,pos,actual[seq*8+pos],expected)
             offset=(pos*sequences+seq)*state_bytes
             status,round_,x,count=struct.unpack_from('<4i',states,offset+40)
-            assert (status,round_,x)==(2 if sampled and mc_mode else int(sampled),pos+1,expected),'Radiance state header mismatch'
+            assert (status in (1,2) if sampled and mc_mode else status==int(sampled)),('Radiance state status mismatch',status)
+            assert (round_,x)==(pos+1,expected),'Radiance state header mismatch'
             assert states[offset:offset+32]==draws[seq*40:seq*40+32],'Radiance draw binding mismatch'
             if sampled:
                 assert 1<=count<=16,('invalid support count',count)
@@ -152,6 +155,27 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False):
     routes['megacapybara_pairs'](None)
     d.call('cuCtxSynchronize')
     assert d.read_checked(pair[7])==oracle.tobytes(),'MC pair oracle mismatch'
+    if hip_walk:
+        raw_pointers=(c.c_uint64*12)(*(p.value for p in mc))
+        def launch_hip_walk(stream):
+            rc=hip_walk.mc_walk_launch(raw_pointers,sequences,stream)
+            if rc: raise RuntimeError(f'HIP reconstruction walk returned {rc}')
+        original_path=d.read_checked(mc[8]);original_q=d.read_checked(mc[9]);original_ids=d.read_checked(mc[10])
+        launch_hip_walk(None);d.call('cuCtxSynchronize')
+        assert d.read_checked(mc[8])==original_path,'HIP reconstruction path mismatch'
+        assert d.read_checked(mc[10])==original_ids,'HIP reconstruction mapping mismatch'
+        got=array('f');got.frombytes(d.read_checked(mc[9]))
+        want=array('f');want.frombytes(original_q)
+        assert max(abs(x-y) for x,y in zip(got,want))<3e-6,'HIP reconstruction Q mismatch'
+        routes['hip_reconstruction_walk']=launch_hip_walk
+    if hip_pairs:
+        raw_pair=(c.c_uint64*8)(*(p.value for p in pair))
+        def launch_hip_pairs(stream):
+            rc=hip_pairs.mc_pairs_launch(raw_pair,sequences,stream)
+            if rc: raise RuntimeError(f'HIP reconstruction pairs returned {rc}')
+        launch_hip_pairs(None);d.call('cuCtxSynchronize')
+        assert d.read_checked(pair[7])==oracle.tobytes(),'HIP reconstruction pair oracle mismatch'
+        routes['hip_reconstruction_pairs']=launch_hip_pairs
     # Every input and all allocation guards checked after validation and timing.
     frozen={p.value:raw for p,raw in zip(shared,[v.tobytes() for v in inputs])}
     frozen.update({rad[2].value:hp.tobytes(),rad[3].value:rad_anchor.tobytes(),
@@ -164,6 +188,7 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False):
                    'top_p':1.0,'steps':7,'top_k':16,'rank':256,'vocab_rows':257,
                    'matched_numeric_features':True,'radiance_state_bytes':state_bytes,
                    'radiance_q_dtype':'float32' if fp32_wire else 'float64',
+                   'radiance_feature_dtype':'float32' if fp32_features else 'bfloat16',
                    'radiance_max_q_oracle_error':max_q_error,
                    'radiance_cpu_path_and_state_passed':True,'mc_cpu_path_and_q_passed':True,
                    'greedy_paths_identical':not sampled},final_checks
@@ -178,6 +203,8 @@ def main():
     ap.add_argument('--out',required=True,type=Path)
     ap.add_argument('--reverse-cases',action='store_true')
     ap.add_argument('--mc-mode',action='store_true',help='Validate the MC-derived prototype law, not the legacy Radiance RNG')
+    ap.add_argument('--hip-walk',type=Path)
+    ap.add_argument('--hip-pairs',type=Path)
     a=ap.parse_args()
     a.out.mkdir(parents=True,exist_ok=False)
     digest=lambda path:hashlib.sha256(path.read_bytes()).hexdigest()
@@ -203,15 +230,24 @@ def main():
         if a.mc_mode:
             source_root=Path(__file__).resolve().parent.parent/'mcproto'
             report['prototype_sources_sha256']={str(p):digest(p) for p in sorted(source_root.iterdir()) if p.suffix in ('.hip','.cpp','.h')}
+        def load_hip(path,symbol):
+            if path is None:return None
+            lib=c.CDLL(str(path.resolve()));launch=getattr(lib,symbol)
+            launch.argtypes=[c.POINTER(c.c_uint64),c.c_uint,c.c_void_p];launch.restype=c.c_int
+            report[symbol+'_sha256']=digest(path)
+            return lib
+        hip_walk=load_hip(a.hip_walk,'mc_walk_launch')
+        hip_pairs=load_hip(a.hip_pairs,'mc_pairs_launch')
         pair_fn,_=d.module(a.pairs.read_bytes(),SYMBOL)
         walk_fn,_=d.module(a.walk.read_bytes(),WALK_SYMBOL)
         specs=[(1,2,False),(3,3,False),(1,2,True)]
         if a.reverse_cases: specs.reverse()
         for sequences,seed,sampled in specs:
-            routes,case,final_checks=make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,a.mc_mode)
+            routes,case,final_checks=make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,a.mc_mode,hip_walk,hip_pairs)
             case['measurements']=[]
             names=['megacapybara_walk_with_mass','radiance_coupled_selector',
                    'megacapybara_walk_no_mass','megacapybara_pairs']
+            names += [name for name in ('hip_reconstruction_walk','hip_reconstruction_pairs') if name in routes]
             # ABBA / BAAB ordering: each implementation appears first and last.
             order=names+list(reversed(names))+list(reversed(names))+names
             for name in order:
