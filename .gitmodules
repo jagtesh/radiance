@@ -1,0 +1,3 @@
+[submodule "MegaCapybara"]
+	path = MegaCapybara
+	url = https://github.com/perkel666/MegaCapybara.git

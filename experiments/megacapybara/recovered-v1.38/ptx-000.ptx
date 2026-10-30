@@ -1,0 +1,49 @@
+.version 9.0
+.target sm_120a
+.address_size 64
+.entry _ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj(
+.param .u64 .ptr .align 1 _ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_0,
+.param .u64 _ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_1,
+.param .u64 .ptr .align 1 _ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_2
+)
+{
+.reg .pred 	%p<4>;
+.reg .b32 	%r<17>;
+.reg .b64 	%rd<14>;
+ld.param.u64 	%rd5, [_ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_0];
+ld.param.u64 	%rd6, [_ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_1];
+ld.param.u64 	%rd7, [_ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_2];
+mov.u32 	%r4, %ctaid.x;
+mov.u32 	%r1, %ntid.x;
+mul.wide.u32 	%rd8, %r4, %r1;
+mov.u32 	%r5, %tid.x;
+cvt.u64.u32 	%rd9, %r5;
+add.s64 	%rd13, %rd8, %rd9;
+setp.ge.u64 	%p1, %rd13, %rd6;
+@%p1 bra 	$L__BB0_5;
+mov.u32 	%r7, %nctaid.x;
+mul.wide.u32 	%rd2, %r7, %r1;
+mov.b32 	%r16, 0;
+$L__BB0_2:
+shl.b64 	%rd11, %rd13, 4;
+add.s64 	%rd10, %rd5, %rd11;
+ld.global.cs.v4.u32 {%r8,%r9,%r10,%r11}, [%rd10];
+xor.b32  	%r12, %r9, %r16;
+xor.b32  	%r13, %r12, %r8;
+xor.b32  	%r14, %r13, %r10;
+xor.b32  	%r16, %r14, %r11;
+add.s64 	%rd13, %rd13, %rd2;
+setp.lt.u64 	%p2, %rd13, %rd6;
+@%p2 bra 	$L__BB0_2;
+setp.ne.s32 	%p3, %r16, -1640531527;
+@%p3 bra 	$L__BB0_5;
+cvta.to.global.u64 	%rd12, %rd7;
+mov.b32 	%r15, -1640531527;
+st.global.u32 	[%rd12], %r15;
+$L__BB0_5:
+ret;
+}
+.section	.debug_str
+{
+$L__info_string0:
+}

@@ -1,0 +1,2 @@
+# Preserve extracted upstream PTX whitespace and the recorded content hashes.
+*.ptx -whitespace

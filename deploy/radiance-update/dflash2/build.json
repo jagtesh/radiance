@@ -1,0 +1,37 @@
+{
+  "name": "swift-dflash2-coupling-production",
+  "source_dir": ".",
+  "build_dir": "build/dflash2-production",
+  "jobs": 4,
+  "cmake_args": [
+    "-G", "Ninja",
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DRAD_WITH_HIP=ON",
+    "-DRAD_GPU_TARGETS=gfx1201",
+    "-DRAD_HIPCC=/opt/rocm/core-10.0/bin/hipcc",
+    "-DCMAKE_HIP_COMPILER_ROCM_ROOT=/opt/rocm/core-10.0",
+    "-DCMAKE_HIP_COMPILER=/opt/rocm/core-10.0/lib/llvm/bin/clang++",
+    "-DRAD_HIP_RUNTIME=/opt/rocm/core-10.0/lib/libamdhip64.so",
+    "-DRAD_HSA_RUNTIME=/opt/rocm/core-10.0/lib/libhsa-runtime64.so",
+    "-DRAD_WITH_FFMPEG=ON",
+    "-DRAD_BUILD_LOCAL_EXPERIMENTS=OFF",
+    "-DRAD_ENABLE_NATIVE_TRACE=OFF"
+  ],
+  "build_targets": [
+    "radiance", "qwen35_fp8", "libr4d", "libref", "libavx", "spechub", "libquant",
+    "dflash_couple_test", "spechub_couple_test", "spechub_wiring_test", "sample_test",
+    "config_test", "server_test", "tool_schema_test", "chatparse_test", "sched_test"
+  ],
+  "test_pattern": "^(dflash_couple_test|spechub_couple_test|spechub_wiring_test|sample_test|config_test|server_test|tool_schema_test|chatparse_test|sched_test)$",
+  "behavior": {
+    "production_kernel_hierarchy": "libr4d,spechub,libref (same as E5; exclude pre-existing libavx softcap schema mismatch)",
+    "dflash2_tp1_coupling": "automatic from the declared model buffers; no opt-in environment flag",
+    "greedy": "unchanged argmax and token agreement",
+    "forest": "not enabled; only shadow feasibility implemented"
+  },
+  "rollback": {
+    "critic_executable": "build/critic-2k/bin/radiance",
+    "standard_executable": "build/tool-strict-pinned/bin/radiance",
+    "radiance_home": "build/radiance-1.12-m2xfp/radiance_home"
+  }
+}

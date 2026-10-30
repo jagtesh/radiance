@@ -1,0 +1,1681 @@
+{
+  "engine_sha256": "8711b19ae0dc136db545e577c045b3a908195c170b6f76c975d1417a18238843",
+  "host_code_symbols": 4729,
+  "source_return_types_and_object_layouts_recovered": false,
+  "ordinary_function_exports": false,
+  "elf_pie": true,
+  "ptx_modules": [
+    {
+      "file": "ptx-000.ptx",
+      "sha256": "acb7a5e9cb800d134871a24f8604a6aa990d73de24fc7558d9cbf977931ea9e2",
+      "bytes": 1742,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 1200
+    },
+    {
+      "file": "ptx-001.ptx",
+      "sha256": "c643b9694707193941faba1c95ad11c94706b3d9af00173371e23b9bfb169222",
+      "bytes": 5249,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 14056
+    },
+    {
+      "file": "ptx-002.ptx",
+      "sha256": "48c8e21efb4509c4781d0910ddcfddb0e74609636e43e487adbb25003504ad69",
+      "bytes": 5108,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 34936
+    },
+    {
+      "file": "ptx-003.ptx",
+      "sha256": "a8a9669fad2a2ab014e6f3a2c0bee76e9be22b54cea77e1b3f498d4dfcf1aaf8",
+      "bytes": 399986,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 3284976
+    },
+    {
+      "file": "ptx-004.ptx",
+      "sha256": "97139d297b396a80c4d6ef3bec8d8f23df2e7335db954126a7d46844a6e87fb3",
+      "bytes": 481925,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 14419448
+    },
+    {
+      "file": "ptx-005.ptx",
+      "sha256": "1ba407fa221e891f3e2b5783753343b625a3f4e8fcab78c76faf322041680aca",
+      "bytes": 239062,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 15403016
+    },
+    {
+      "file": "ptx-006.ptx",
+      "sha256": "bfef43522d4203a38f98bef8990441e072a7b9a03ca1b0db2c4bef5d5e2e74bd",
+      "bytes": 260756,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 15978928
+    },
+    {
+      "file": "ptx-007.ptx",
+      "sha256": "63c9ce4140cabff0352cf90b6dd2f8ce1fdf3a9c94d8dee9632206ecfcdba49d",
+      "bytes": 7787,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 16554008
+    },
+    {
+      "file": "ptx-008.ptx",
+      "sha256": "217fdb18f6e4434c82de1dc4ea327e5778503c368addca03d07b52c15c0f651e",
+      "bytes": 1116748,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 18991752
+    },
+    {
+      "file": "ptx-009.ptx",
+      "sha256": "4bbde4b4595fbc5b38c96379f2cea910115c0c2e40ca0213a560095989e91a93",
+      "bytes": 44959,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 21536920
+    },
+    {
+      "file": "ptx-010.ptx",
+      "sha256": "104541db96e807d12274908a5e4fd182167344a860c2e8601486c34b8f214605",
+      "bytes": 259997,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 30054208
+    },
+    {
+      "file": "ptx-011.ptx",
+      "sha256": "574925f557f36f43a51b611d737251fc3f249ec7ad6d40c9e4f08c44e3bd667a",
+      "bytes": 144410,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 30653528
+    },
+    {
+      "file": "ptx-012.ptx",
+      "sha256": "05075ca67075c0de88d70c463a9a66d780634d9b623b63e1f49c6f4821358964",
+      "bytes": 479951,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 35812264
+    },
+    {
+      "file": "ptx-013.ptx",
+      "sha256": "c846563e418e4abdbc6468a30b876bb309a850d9bf72d79ea3f1f4a5c401b1d9",
+      "bytes": 212442,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 36789400
+    },
+    {
+      "file": "ptx-014.ptx",
+      "sha256": "746c4e7dac19c75dce1bbce57c314fd168dbc7642e4d38e64773c89630d923c3",
+      "bytes": 187066,
+      "provenance": "CUDA ELF .nv_debug_ptx_txt, NUL-separated lines",
+      "fatbin_offset": 37312288
+    }
+  ],
+  "kernel_entries": [
+    {
+      "module": "ptx-000.ptx",
+      "symbol": "_ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_0,\n.param .u64 _ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels40_GLOBAL__N__1a78a524_8_probe_cu_0f280ceb11read_kernelEPK5uint4mPj_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-001.ptx",
+      "symbol": "_ZN12megacapybara7kernels44_GLOBAL__N__d5f91466_11_checksum_cu_430675c617chunk_sums_kernelEPK5uint4mmPy",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels44_GLOBAL__N__d5f91466_11_checksum_cu_430675c617chunk_sums_kernelEPK5uint4mmPy_param_0,\n.param .u64 _ZN12megacapybara7kernels44_GLOBAL__N__d5f91466_11_checksum_cu_430675c617chunk_sums_kernelEPK5uint4mmPy_param_1,\n.param .u64 _ZN12megacapybara7kernels44_GLOBAL__N__d5f91466_11_checksum_cu_430675c617chunk_sums_kernelEPK5uint4mmPy_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels44_GLOBAL__N__d5f91466_11_checksum_cu_430675c617chunk_sums_kernelEPK5uint4mmPy_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-002.ptx",
+      "symbol": "_ZN12megacapybara5flash46_GLOBAL__N__9dd570b5_13_flash_taps_cu_c5c458a325stream_mean_tap_mx_kernelEPKfPhS4_iiPKi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash46_GLOBAL__N__9dd570b5_13_flash_taps_cu_c5c458a325stream_mean_tap_mx_kernelEPKfPhS4_iiPKi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash46_GLOBAL__N__9dd570b5_13_flash_taps_cu_c5c458a325stream_mean_tap_mx_kernelEPKfPhS4_iiPKi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash46_GLOBAL__N__9dd570b5_13_flash_taps_cu_c5c458a325stream_mean_tap_mx_kernelEPKfPhS4_iiPKi_param_2,\n.param .u32 _ZN12megacapybara5flash46_GLOBAL__N__9dd570b5_13_flash_taps_cu_c5c458a325stream_mean_tap_mx_kernelEPKfPhS4_iiPKi_param_3,\n.param .u32 _ZN12megacapybara5flash46_GLOBAL__N__9dd570b5_13_flash_taps_cu_c5c458a325stream_mean_tap_mx_kernelEPKfPhS4_iiPKi_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash46_GLOBAL__N__9dd570b5_13_flash_taps_cu_c5c458a325stream_mean_tap_mx_kernelEPKfPhS4_iiPKi_param_5\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-003.ptx",
+      "symbol": "_ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_5,\n.param .u32 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_7,\n.param .u32 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b14dn_prep_kernelEPKfS3_S3_S3_S3_S3_iPfi_param_8\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-003.ptx",
+      "symbol": "_ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b17conv_state_kernelEPKfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b17conv_state_kernelEPKfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b17conv_state_kernelEPKfPfi_param_1,\n.param .u32 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b17conv_state_kernelEPKfPfi_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-003.ptx",
+      "symbol": "_ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-003.ptx",
+      "symbol": "_ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-003.ptx",
+      "symbol": "_ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara5flash51_GLOBAL__N__49e3a3f9_18_flash_dn_prompt_cu_ef32f13b16dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-004.ptx",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_6,\n.param .u32 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_8,\n.param .u32 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi_param_9\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-004.ptx",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_seq_kernelEPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_seq_kernelEPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_seq_kernelEPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_seq_kernelEPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_seq_kernelEPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-004.ptx",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_out_kernelEPKfS4_PhS5_m",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_out_kernelEPKfS4_PhS5_m_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_out_kernelEPKfS4_PhS5_m_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_out_kernelEPKfS4_PhS5_m_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_out_kernelEPKfS4_PhS5_m_param_3,\n.param .u64 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_out_kernelEPKfS4_PhS5_m_param_4\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-004.ptx",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180911ring_kernelEPKfPfPKii",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180911ring_kernelEPKfPfPKii_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180911ring_kernelEPKfPfPKii_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180911ring_kernelEPKfPfPKii_param_2,\n.param .u32 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180911ring_kernelEPKfPfPKii_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-004.ptx",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-004.ptx",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-004.ptx",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_7,\n.param .u32 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_8,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_9,\n.param .u64 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_10,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_11,\n.param .u64 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_12\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_4,\n.param .u32 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_6,\n.param .u64 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18conv_finish_kernelEPKfS4_S4_Pf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18conv_finish_kernelEPKfS4_S4_Pf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18conv_finish_kernelEPKfS4_S4_Pf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18conv_finish_kernelEPKfS4_S4_Pf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18conv_finish_kernelEPKfS4_S4_Pf_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_4\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_combine_kernelEPKfPhS5_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_combine_kernelEPKfPhS5__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_combine_kernelEPKfPhS5__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_combine_kernelEPKfPhS5__param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c11topk_kernelEPKfPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c11topk_kernelEPKfPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c11topk_kernelEPKfPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c11topk_kernelEPKfPfPi_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17topk_merge_kernelEPKfPKiPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17topk_merge_kernelEPKfPKiPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17topk_merge_kernelEPKfPKiPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17topk_merge_kernelEPKfPKiPfPi_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17topk_merge_kernelEPKfPKiPfPi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-005.ptx",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_8,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_9,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_10,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_11\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_7,\n.param .u32 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_8,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_9,\n.param .u64 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_10,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_11,\n.param .u64 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_12\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_4,\n.param .u32 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_6,\n.param .u64 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18conv_finish_kernelEPKfS4_S4_Pf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18conv_finish_kernelEPKfS4_S4_Pf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18conv_finish_kernelEPKfS4_S4_Pf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18conv_finish_kernelEPKfS4_S4_Pf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18conv_finish_kernelEPKfS4_S4_Pf_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_4\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_combine_kernelEPKfPhS5_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_combine_kernelEPKfPhS5__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_combine_kernelEPKfPhS5__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_combine_kernelEPKfPhS5__param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed11topk_kernelEPKfPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed11topk_kernelEPKfPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed11topk_kernelEPKfPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed11topk_kernelEPKfPfPi_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17topk_merge_kernelEPKfPKiPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17topk_merge_kernelEPKfPKiPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17topk_merge_kernelEPKfPKiPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17topk_merge_kernelEPKfPKiPfPi_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17topk_merge_kernelEPKfPKiPfPi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-006.ptx",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_8,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_9,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_10,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_11\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-007.ptx",
+      "symbol": "_ZN12megacapybara7kernels45_GLOBAL__N__083cf18a_12_act_quant_cu_8486e1f921quantize_mxfp8_kernelEPKfPhS4_ii",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels45_GLOBAL__N__083cf18a_12_act_quant_cu_8486e1f921quantize_mxfp8_kernelEPKfPhS4_ii_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels45_GLOBAL__N__083cf18a_12_act_quant_cu_8486e1f921quantize_mxfp8_kernelEPKfPhS4_ii_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels45_GLOBAL__N__083cf18a_12_act_quant_cu_8486e1f921quantize_mxfp8_kernelEPKfPhS4_ii_param_2,\n.param .u32 _ZN12megacapybara7kernels45_GLOBAL__N__083cf18a_12_act_quant_cu_8486e1f921quantize_mxfp8_kernelEPKfPhS4_ii_param_3,\n.param .u32 _ZN12megacapybara7kernels45_GLOBAL__N__083cf18a_12_act_quant_cu_8486e1f921quantize_mxfp8_kernelEPKfPhS4_ii_param_4\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-008.ptx",
+      "symbol": "_ZN12megacapybara7kernels2mk46_GLOBAL__N__d085cafc_13_megakernel_cu_d1d5f96d10megakernelENS1_6ParamsE",
+      "raw_parameters": "\n.param .align 8 .b8 _ZN12megacapybara7kernels2mk46_GLOBAL__N__d085cafc_13_megakernel_cu_d1d5f96d10megakernelENS1_6ParamsE_param_0[216]\n",
+      "field_types": [
+        "alignas(8) std::array<std::uint8_t, 216>"
+      ]
+    },
+    {
+      "module": "ptx-009.ptx",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim_param_2,\n.param .u32 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim_param_5,\n.param .u32 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim_param_6,\n.param .u64 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-009.ptx",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc21cand_threshold_kernelEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc21cand_threshold_kernelEPf_param_0\n",
+      "field_types": [
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-009.ptx",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim_param_2,\n.param .u32 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim_param_5,\n.param .u32 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim_param_6,\n.param .u64 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-009.ptx",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16cand_sort_kernelEPKfPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16cand_sort_kernelEPKfPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16cand_sort_kernelEPKfPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16cand_sort_kernelEPKfPfPi_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-009.ptx",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_8,\n.param .u64 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm_param_9\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-009.ptx",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16mark_seen_kernelEPji",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16mark_seen_kernelEPji_param_0,\n.param .u32 _ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16mark_seen_kernelEPji_param_1\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_7,\n.param .u32 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_8,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_9,\n.param .u64 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_10,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_11,\n.param .u64 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m_param_12\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_4,\n.param .u32 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_6,\n.param .u64 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818conv_finish_kernelEPKfS4_S4_Pf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818conv_finish_kernelEPKfS4_S4_Pf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818conv_finish_kernelEPKfS4_S4_Pf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818conv_finish_kernelEPKfS4_S4_Pf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818conv_finish_kernelEPKfS4_S4_Pf_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB__param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA__param_4\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_combine_kernelEPKfPhS5_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_combine_kernelEPKfPhS5__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_combine_kernelEPKfPhS5__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_combine_kernelEPKfPhS5__param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b811topk_kernelEPKfPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b811topk_kernelEPKfPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b811topk_kernelEPKfPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b811topk_kernelEPKfPfPi_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817topk_merge_kernelEPKfPKiPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817topk_merge_kernelEPKfPKiPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817topk_merge_kernelEPKfPKiPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817topk_merge_kernelEPKfPKiPfPi_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817topk_merge_kernelEPKfPKiPfPi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-010.ptx",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_8,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_9,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_10,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH__param_11\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218topk_slices_kernelEPKfiPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218topk_slices_kernelEPKfiPfPi_param_0,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218topk_slices_kernelEPKfiPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218topk_slices_kernelEPKfiPfPi_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218topk_slices_kernelEPKfiPfPi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_1,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_4,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_8,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA__param_9\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi2048EEEvPKtPKiPKfS9_PhSA_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi2048EEEvPKtPKiPKfS9_PhSA__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi2048EEEvPKtPKiPKfS9_PhSA__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi2048EEEvPKtPKiPKfS9_PhSA__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi2048EEEvPKtPKiPKfS9_PhSA__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi2048EEEvPKtPKiPKfS9_PhSA__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi2048EEEvPKtPKiPKfS9_PhSA__param_5\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi5120EEEvPKtPKiPKfS9_PhSA_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi5120EEEvPKtPKiPKfS9_PhSA__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi5120EEEvPKtPKiPKfS9_PhSA__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi5120EEEvPKtPKiPKfS9_PhSA__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi5120EEEvPKtPKiPKfS9_PhSA__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi5120EEEvPKtPKiPKfS9_PhSA__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218input_quant_kernelILi5120EEEvPKtPKiPKfS9_PhSA__param_5\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m_param_4,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m_param_6,\n.param .u64 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi2048EEEvPfS4_PKfPhS7_iS4_m_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m_param_4,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m_param_6,\n.param .u64 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90217norm_quant_kernelILi5120EEEvPfS4_PKfPhS7_iS4_m_param_7\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi2048EEEvPKfPKiPKNS1_7CatchUpEiPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi2048EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi2048EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi2048EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_2,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi2048EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi2048EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi2048EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_5\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi5120EEEvPKfPKiPKNS1_7CatchUpEiPfPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi5120EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi5120EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi5120EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_2,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi5120EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi5120EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90222gather_catch_up_kernelILi5120EEEvPKfPKiPKNS1_7CatchUpEiPfPi_param_5\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi2048EEEvPKfiPKiPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi2048EEEvPKfiPKiPf_param_0,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi2048EEEvPKfiPKiPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi2048EEEvPKfiPKiPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi2048EEEvPKfiPKiPf_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-011.ptx",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi5120EEEvPKfiPKiPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi5120EEEvPKfiPKiPf_param_0,\n.param .u32 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi5120EEEvPKfiPKiPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi5120EEEvPKfiPKiPf_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90218gather_rows_kernelILi5120EEEvPKfiPKiPf_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-012.ptx",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_6,\n.param .u32 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_8,\n.param .u32 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi_param_9\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-012.ptx",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_seq_kernelEPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_seq_kernelEPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_seq_kernelEPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_seq_kernelEPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_seq_kernelEPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-012.ptx",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_out_kernelEPKfS3_PhS4_m",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_out_kernelEPKfS3_PhS4_m_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_out_kernelEPKfS3_PhS4_m_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_out_kernelEPKfS3_PhS4_m_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_out_kernelEPKfS3_PhS4_m_param_3,\n.param .u64 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_out_kernelEPKfS3_PhS4_m_param_4\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-012.ptx",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302211ring_kernelEPKfPfPKii",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302211ring_kernelEPKfPfPKii_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302211ring_kernelEPKfPfPKii_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302211ring_kernelEPKfPfPKii_param_2,\n.param .u32 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302211ring_kernelEPKfPfPKii_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-012.ptx",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-012.ptx",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-012.ptx",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_2,\n.param .u32 _ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc17layer_norm_kernelEPKfS4_S4_P13__nv_bfloat16Pfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc17layer_norm_kernelEPKfS4_S4_P13__nv_bfloat16Pfi_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc17layer_norm_kernelEPKfS4_S4_P13__nv_bfloat16Pfi_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc17layer_norm_kernelEPKfS4_S4_P13__nv_bfloat16Pfi_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc17layer_norm_kernelEPKfS4_S4_P13__nv_bfloat16Pfi_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc17layer_norm_kernelEPKfS4_S4_P13__nv_bfloat16Pfi_param_4,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc17layer_norm_kernelEPKfS4_S4_P13__nv_bfloat16Pfi_param_5\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc14to_bf16_kernelEPKfP13__nv_bfloat16m",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc14to_bf16_kernelEPKfP13__nv_bfloat16m_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc14to_bf16_kernelEPKfP13__nv_bfloat16m_param_1,\n.param .u64 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc14to_bf16_kernelEPKfP13__nv_bfloat16m_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc19add_position_kernelEPfPKfii",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc19add_position_kernelEPfPKfii_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc19add_position_kernelEPfPKfii_param_1,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc19add_position_kernelEPfPKfii_param_2,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc19add_position_kernelEPfPKfii_param_3\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11rope_kernelEPfi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11rope_kernelEPfi_param_0,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11rope_kernelEPfi_param_1\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc16attention_kernelEPKfP13__nv_bfloat16i",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc16attention_kernelEPKfP13__nv_bfloat16i_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc16attention_kernelEPKfP13__nv_bfloat16i_param_1,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc16attention_kernelEPKfP13__nv_bfloat16i_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc18qkv_to_bf16_kernelEPKfP13__nv_bfloat16i",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc18qkv_to_bf16_kernelEPKfP13__nv_bfloat16i_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc18qkv_to_bf16_kernelEPKfP13__nv_bfloat16i_param_1,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc18qkv_to_bf16_kernelEPKfP13__nv_bfloat16i_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc20attention_mma_kernelEPK13__nv_bfloat16PS3_i",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc20attention_mma_kernelEPK13__nv_bfloat16PS3_i_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc20attention_mma_kernelEPK13__nv_bfloat16PS3_i_param_1,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc20attention_mma_kernelEPK13__nv_bfloat16PS3_i_param_2\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_5,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_6,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_7,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_8,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_9,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb1EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_10\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-013.ptx",
+      "symbol": "_ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_5,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_6,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_7,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_8,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_9,\n.param .u32 _ZN12megacapybara7kernels6vision41_GLOBAL__N__e3784f1c_9_vision_cu_351487bc11gemm_kernelILb0EEEvPK13__nv_bfloat16PKvPKfSA_PfPS4_iiiii_param_10\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t"
+      ]
+    },
+    {
+      "module": "ptx-014.ptx",
+      "symbol": "_ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_2,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_3,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_4,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_6,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f16moe_route_kernelEPKfPK13__nv_bfloat16S6_iiiPiPfS8__param_8\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-014.ptx",
+      "symbol": "_ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f23moe_logits_tiled_kernelEPKfPK13__nv_bfloat16S6_iiiPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f23moe_logits_tiled_kernelEPKfPK13__nv_bfloat16S6_iiiPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f23moe_logits_tiled_kernelEPKfPK13__nv_bfloat16S6_iiiPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f23moe_logits_tiled_kernelEPKfPK13__nv_bfloat16S6_iiiPf_param_2,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f23moe_logits_tiled_kernelEPKfPK13__nv_bfloat16S6_iiiPf_param_3,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f23moe_logits_tiled_kernelEPKfPK13__nv_bfloat16S6_iiiPf_param_4,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f23moe_logits_tiled_kernelEPKfPK13__nv_bfloat16S6_iiiPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f23moe_logits_tiled_kernelEPKfPK13__nv_bfloat16S6_iiiPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-014.ptx",
+      "symbol": "_ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_topk_kernelEPKfiiiPiPfS5_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_topk_kernelEPKfiiiPiPfS5__param_0,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_topk_kernelEPKfiiiPiPfS5__param_1,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_topk_kernelEPKfiiiPiPfS5__param_2,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_topk_kernelEPKfiiiPiPfS5__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_topk_kernelEPKfiiiPiPfS5__param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_topk_kernelEPKfiiiPiPfS5__param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_topk_kernelEPKfiiiPiPfS5__param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-014.ptx",
+      "symbol": "_ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_plan_kernelEPKiiiiiPi",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_plan_kernelEPKiiiiiPi_param_0,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_plan_kernelEPKiiiiiPi_param_1,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_plan_kernelEPKiiiiiPi_param_2,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_plan_kernelEPKiiiiiPi_param_3,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_plan_kernelEPKiiiiiPi_param_4,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f15moe_plan_kernelEPKiiiiiPi_param_5\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-014.ptx",
+      "symbol": "_ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_2,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_3,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_4,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_5,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_6,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_7,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_8,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_9,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_10,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_11,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f22moe_route_small_kernelEPKfPK13__nv_bfloat16S6_iiiiiPfPiS7_S7_S8__param_12\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-014.ptx",
+      "symbol": "_ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f14moe_act_kernelEPKfiiPhS4_",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f14moe_act_kernelEPKfiiPhS4__param_0,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f14moe_act_kernelEPKfiiPhS4__param_1,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f14moe_act_kernelEPKfiiPhS4__param_2,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f14moe_act_kernelEPKfiiPhS4__param_3,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f14moe_act_kernelEPKfiiPhS4__param_4\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-014.ptx",
+      "symbol": "_ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelI13__nv_bfloat16EEvPKT_PKfS8_iiiPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelI13__nv_bfloat16EEvPKT_PKfS8_iiiPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelI13__nv_bfloat16EEvPKT_PKfS8_iiiPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelI13__nv_bfloat16EEvPKT_PKfS8_iiiPf_param_2,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelI13__nv_bfloat16EEvPKT_PKfS8_iiiPf_param_3,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelI13__nv_bfloat16EEvPKT_PKfS8_iiiPf_param_4,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelI13__nv_bfloat16EEvPKT_PKfS8_iiiPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelI13__nv_bfloat16EEvPKT_PKfS8_iiiPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t"
+      ]
+    },
+    {
+      "module": "ptx-014.ptx",
+      "symbol": "_ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelIfEEvPKT_PKfS7_iiiPf",
+      "raw_parameters": "\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelIfEEvPKT_PKfS7_iiiPf_param_0,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelIfEEvPKT_PKfS7_iiiPf_param_1,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelIfEEvPKT_PKfS7_iiiPf_param_2,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelIfEEvPKT_PKfS7_iiiPf_param_3,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelIfEEvPKT_PKfS7_iiiPf_param_4,\n.param .u32 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelIfEEvPKT_PKfS7_iiiPf_param_5,\n.param .u64 .ptr .align 1 _ZN12megacapybara7kernels38_GLOBAL__N__e82d8863_6_moe_cu_1473ee4f18moe_combine_kernelIfEEvPKT_PKfS7_iiiPf_param_6\n",
+      "field_types": [
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint64_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint32_t",
+        "std::uint64_t"
+      ]
+    }
+  ],
+  "generated_kernel_types": [
+    {
+      "header_type": "KernelArgs_8",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180914dn_prep_kernelEPKfS4_S4_S4_S4_S4_PKiiPfi",
+      "module": "ptx-004.ptx"
+    },
+    {
+      "header_type": "KernelArgs_9",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_seq_kernelEPKfP6__halfPfi",
+      "module": "ptx-004.ptx"
+    },
+    {
+      "header_type": "KernelArgs_10",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180913dn_out_kernelEPKfS4_PhS5_m",
+      "module": "ptx-004.ptx"
+    },
+    {
+      "header_type": "KernelArgs_11",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180911ring_kernelEPKfPfPKii",
+      "module": "ptx-004.ptx"
+    },
+    {
+      "header_type": "KernelArgs_12",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi",
+      "module": "ptx-004.ptx"
+    },
+    {
+      "header_type": "KernelArgs_13",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi",
+      "module": "ptx-004.ptx"
+    },
+    {
+      "header_type": "KernelArgs_14",
+      "symbol": "_ZN12megacapybara7kernels3m3552_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_3c51180916dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi",
+      "module": "ptx-004.ptx"
+    },
+    {
+      "header_type": "KernelArgs_15",
+      "symbol": "_ZN12megacapybara7kernels8dflash3521selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_16",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_17",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_18",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_19",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c18conv_finish_kernelEPKfS4_S4_Pf",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_20",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB_",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_21",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA_",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_22",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_23",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_24",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c19attn_combine_kernelEPKfPhS5_",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_25",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c11topk_kernelEPKfPfPi",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_26",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c17topk_merge_kernelEPKfPKiPfPi",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_27",
+      "symbol": "_ZN12megacapybara7kernels8dflash3543_GLOBAL__N__d8575def_10_drafter_cu_fe51f65c20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH_",
+      "module": "ptx-005.ptx"
+    },
+    {
+      "header_type": "KernelArgs_28",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_29",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_30",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_31",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19conv_prepare_kernelEPKfS4_S4_PhS5_iPfm",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_32",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed18conv_finish_kernelEPKfS4_S4_Pf",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_33",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed16block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB_",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_34",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA_",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_35",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_36",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed22attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_37",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed19attn_combine_kernelEPKfPhS5_",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_38",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed11topk_kernelEPKfPfPi",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_39",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed17topk_merge_kernelEPKfPKiPfPi",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_40",
+      "symbol": "_ZN12megacapybara7kernels12dflash_flash43_GLOBAL__N__d8575def_10_drafter_cu_95241fed20selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH_",
+      "module": "ptx-006.ptx"
+    },
+    {
+      "header_type": "KernelArgs_43",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc15cand_max_kernelEPKfPjPKNS0_13PenaltyParamsEiPfPKiim",
+      "module": "ptx-009.ptx"
+    },
+    {
+      "header_type": "KernelArgs_44",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc21cand_threshold_kernelEPf",
+      "module": "ptx-009.ptx"
+    },
+    {
+      "header_type": "KernelArgs_45",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc19cand_collect_kernelEPKfPKjPKNS0_13PenaltyParamsEiPfPKiim",
+      "module": "ptx-009.ptx"
+    },
+    {
+      "header_type": "KernelArgs_46",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16cand_sort_kernelEPKfPfPi",
+      "module": "ptx-009.ptx"
+    },
+    {
+      "header_type": "KernelArgs_47",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc18sample_next_kernelEPKfPKiPKNS0_12SampleParamsES5_PjPiSA_S9_PNS0_8RingSlotEm",
+      "module": "ptx-009.ptx"
+    },
+    {
+      "header_type": "KernelArgs_48",
+      "symbol": "_ZN12megacapybara7kernels41_GLOBAL__N__f99358f7_9_sample_cu_c4dfcbbc16mark_seen_kernelEPji",
+      "module": "ptx-009.ptx"
+    },
+    {
+      "header_type": "KernelArgs_49",
+      "symbol": "_ZN12megacapybara7kernels6dflash21selector_pairs_kernelEPKfPKiS3_PKtS7_S5_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_50",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816norm_rows_kernelEPKfS4_PfPhS6_S4_S6_S6_iS5_mS5_m",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_51",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818embed_block_kernelEPKtPKNS0_13dflash_common10DraftTableEPKfPf",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_52",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819conv_prepare_kernelEPKfS4_S4_PhS5_iPfm",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_53",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b818conv_finish_kernelEPKfS4_S4_Pf",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_54",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b816block_qkv_kernelEPKfS4_S4_PKNS0_13dflash_common10DraftTableEPfP6__halfSB_",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_55",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817context_kv_kernelEPKfS4_PKNS0_13dflash_common10DraftTableEP6__halfSA_",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_56",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_partial_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_57",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b822attn_partial_tc_kernelEPKfPK6__halfS7_S7_S7_PKNS0_13dflash_common10DraftTableEPf",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_58",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b819attn_combine_kernelEPKfPhS5_",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_59",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b811topk_kernelEPKfPfPi",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_60",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b817topk_merge_kernelEPKfPKiPfPi",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_61",
+      "symbol": "_ZN12megacapybara7kernels6dflash43_GLOBAL__N__d8575def_10_drafter_cu_398654b820selector_walk_kernelEPKfPKiS4_PKtS8_S6_PKNS0_13dflash_common10DraftTableEPKNS9_10WalkParamsEPiPfSG_SH_",
+      "module": "ptx-010.ptx"
+    },
+    {
+      "header_type": "KernelArgs_63",
+      "symbol": "_ZN12megacapybara7kernels3mtp38_GLOBAL__N__98da895d_6_mtp_cu_1099a90213sample_kernelEPKfPKiiS6_PKNS1_10SampleSpecEiPiPfSA_SA_",
+      "module": "ptx-011.ptx"
+    },
+    {
+      "header_type": "KernelArgs_72",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302214dn_prep_kernelEPKfS3_S3_S3_S3_S3_PKiiPfi",
+      "module": "ptx-012.ptx"
+    },
+    {
+      "header_type": "KernelArgs_73",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_seq_kernelEPKfP6__halfPfi",
+      "module": "ptx-012.ptx"
+    },
+    {
+      "header_type": "KernelArgs_74",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302213dn_out_kernelEPKfS3_PhS4_m",
+      "module": "ptx-012.ptx"
+    },
+    {
+      "header_type": "KernelArgs_75",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302211ring_kernelEPKfPfPKii",
+      "module": "ptx-012.ptx"
+    },
+    {
+      "header_type": "KernelArgs_76",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi0EEEvPKfP6__halfPfi",
+      "module": "ptx-012.ptx"
+    },
+    {
+      "header_type": "KernelArgs_77",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi1EEEvPKfP6__halfPfi",
+      "module": "ptx-012.ptx"
+    },
+    {
+      "header_type": "KernelArgs_78",
+      "symbol": "_ZN12megacapybara7kernels52_GLOBAL__N__7a2f6739_19_deltanet_prefill_cu_e09d302216dn_seq_tc_kernelILi2EEEvPKfP6__halfPfi",
+      "module": "ptx-012.ptx"
+    }
+  ],
+  "audited_cpu_leaves": {
+    "mtp_sample_scratch": {
+      "address": "0x45acc0",
+      "size": 44,
+      "sha256": "891ce43674eb4f731702868e5978a0649e579d898fa7d3ff8109ca7d3c86f058"
+    },
+    "flash_attn_scratch": {
+      "address": "0x2de290",
+      "size": 29,
+      "sha256": "39f4bc0a176e4c87b6e985b8751916d0987339911e64753014604b35a3fe74bf"
+    },
+    "flash_dn_prompt_scratch": {
+      "address": "0x301ac0",
+      "size": 26,
+      "sha256": "08a2983c4114c61e8cbc8484d6ca70131a02dd0423cfbfb6ef4c7c91670ffe16"
+    }
+  },
+  "limits": [
+    "Never loads or executes the engine or its CUDA constructors.",
+    "Debug PTX line text is recovered from CUDA ELF sections; reassembly/launchability is untested.",
+    "Headers do not constitute a working CUDA runtime or an AMD backend."
+  ]
+}
