@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Current production Radiance vs translated MC kernels; serialized microbench."""
+"""Catalogue-selected Radiance vs translated MC kernels; serialized microbench."""
 import argparse
 from array import array
 import ctypes as c
@@ -26,7 +26,12 @@ def rad_uniform(seed,base,round_):
     return (z>>11)*2**-53
 
 
-def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled):
+def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,mc_mode=False):
+    # Archived ABI-27 adapters retain FP64 Q/temperature; rebuilt ABI-28 uses FP32
+    # at source. Query the adapter, never interpret an old binary with a new wire.
+    state_bytes=adapter.radbench_state_bytes() if hasattr(adapter,'radbench_state_bytes') else 248
+    assert state_bytes in (184,248),'unknown DFlash wire'
+    fp32_wire=state_bytes==184
     buffers=fixture(sequences,seed,'signed')
     base,ids,features,pred,succ,_,anchors,edges=buffers
     # Both routes see EXACTLY the same numeric features. MC consumes FP32;
@@ -45,7 +50,9 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled):
     inputs=[base,ids,features,pred,succ,mapping,anchors]
     shared=[d.allocate(v.tobytes()) for v in inputs]
     temperature=1.0 if sampled else 0.0
-    cfg=b''.join(struct.pack('<ffQII',temperature,1.0,seed+seq,0,0xdeadbeef) for seq in range(sequences))
+    def mc_key(seq):
+        return (seed+seq)^((17*0x9e3779b97f4a7c15)&((1<<64)-1)) if mc_mode else seed+seq
+    cfg=b''.join(struct.pack('<ffQII',temperature,1.0,mc_key(seq),0,0xdeadbeef) for seq in range(sequences))
     path=array('i',[-999]*(sequences*8))
     q=array('f',[-999.0]*(sequences*112))
     mapped=array('i',[-999]*(sequences*112))
@@ -56,10 +63,11 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled):
     pair=shared+[d.allocate(edges.tobytes())]
     rad_anchor=array('i',[-999]*(sequences*8))
     for seq in range(sequences): rad_anchor[seq*8]=anchors[seq]
-    draws=b''.join(struct.pack('<QQQiId',seed+seq,17,100+seq,seq,int(sampled),temperature)
+    draws=b''.join(struct.pack('<QQQiIf4x' if fp32_wire else '<QQQiId',
+                              seed+seq,17,100+seq,seq,int(sampled),temperature)
                    for seq in range(sequences))
     rad=[shared[1],shared[0],d.allocate(hp.tobytes()),d.allocate(rad_anchor.tobytes()),
-         shared[3],shared[4],d.allocate(path.tobytes()),d.allocate(draws),d.allocate(bytes(sequences*7*248))]
+         shared[3],shared[4],d.allocate(path.tobytes()),d.allocate(draws),d.allocate(bytes(sequences*7*state_bytes))]
     pointers=(c.c_uint64*9)(*(p.value for p in rad))
     def launch_rad(stream):
         rc=adapter.radbench_launch(pointers,sequences,stream)
@@ -82,29 +90,46 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled):
             scores=oracle[seq*1792+pos*256+previous*16:seq*1792+pos*256+previous*16+16]
             best=max(range(16),key=lambda k:scores[k])
             if sampled:
-                scores=[f32(x-scores[best]) for x in scores]
-                weights=[math.exp(x) for x in scores]
-                total=sum(weights)
-                probabilities=[w/total for w in weights]
-                u=rad_uniform(seed+seq,17,pos+1)*sum(probabilities)
-                picked=15
-                for k,probability in enumerate(probabilities):
-                    u-=probability
-                    if u<0: picked=k; break
+                if mc_mode:
+                    key=(seed+seq)^((17*0x9e3779b97f4a7c15)&((1<<64)-1))
+                    picked,probabilities=law(scores,1.0,1.0,key,pos+1)
+                else:
+                    scores=[f32(x-scores[best]) for x in scores]
+                    weights=[f32(2**f32(x*f32(math.log2(math.e)))) if fp32_wire else math.exp(x) for x in scores]
+                    total=0.0
+                    for weight in weights: total=f32(total+weight) if fp32_wire else total+weight
+                    probabilities=[f32(w/total) if fp32_wire else w/total for w in weights]
+                    qsum=0.0
+                    for probability in probabilities: qsum=f32(qsum+probability) if fp32_wire else qsum+probability
+                    uniform=rad_uniform(seed+seq,17,pos+1)
+                    u=f32(f32(uniform)*qsum) if fp32_wire else uniform*qsum
+                    picked=15
+                    for k,probability in enumerate(probabilities):
+                        u=f32(u-probability) if fp32_wire else u-probability
+                        if u<0: picked=k; break
             else: picked=best
             expected=ids[seq*112+pos*16+picked]
             assert actual[seq*8+pos]==expected,('Radiance CPU path mismatch',seq,pos,actual[seq*8+pos],expected)
-            offset=(pos*sequences+seq)*248
+            offset=(pos*sequences+seq)*state_bytes
             status,round_,x,count=struct.unpack_from('<4i',states,offset+40)
-            assert (status,round_,x)==(int(sampled),pos+1,expected),'Radiance state header mismatch'
+            assert (status,round_,x)==(2 if sampled and mc_mode else int(sampled),pos+1,expected),'Radiance state header mismatch'
             assert states[offset:offset+32]==draws[seq*40:seq*40+32],'Radiance draw binding mismatch'
             if sampled:
-                assert count==16,'unexpected dropped support'
+                assert 1<=count<=16,('invalid support count',count)
                 stored_ids=struct.unpack_from('<16i',states,offset+56)
-                stored_q=struct.unpack_from('<16d',states,offset+120)
-                assert stored_ids==tuple(ids[seq*112+pos*16:seq*112+pos*16+16])
-                error=max(abs(a-b) for a,b in zip(stored_q,probabilities))
-                assert error<1e-12,('Radiance Q mismatch',error)
+                stored_q=struct.unpack_from('<16f' if fp32_wire else '<16d',states,offset+120)
+                assert len(set(stored_ids[:count]))==count,'duplicate support'
+                expected_ids=ids[seq*112+pos*16:seq*112+pos*16+16]
+                observed={stored_ids[j]:stored_q[j] for j in range(count)}
+                assert all(token in expected_ids and value>0 for token,value in observed.items())
+                assert all(x==-1 for x in stored_ids[count:]) and all(x==0 for x in stored_q[count:]),'uncleared tail'
+                # Device exp2 may flush subnormals. A missing normal probability
+                # remains an error; do not relax support checks to the Q tolerance.
+                for k,token in enumerate(expected_ids):
+                    if token not in observed:
+                        assert probabilities[k]<(2**-126 if fp32_wire else 2**-1022),('dropped normal mass',seq,pos,k,probabilities[k])
+                error=max(abs(observed.get(token,0)-probabilities[k]) for k,token in enumerate(expected_ids))
+                assert error<(3e-6 if mc_mode or fp32_wire else 1e-12),('Radiance Q mismatch',error)
                 max_q_error=max(error,max_q_error)
             previous=picked
         assert actual[seq*8+7]==-999,'Radiance reserved path slot changed'
@@ -117,13 +142,13 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled):
         previous=0
         for pos in range(7):
             scores=oracle[seq*1792+pos*256+previous*16:seq*1792+pos*256+previous*16+16]
-            picked,probabilities=law(scores,temperature,1.0,seed+seq,pos+1)
+            picked,probabilities=law(scores,temperature,1.0,mc_key(seq),pos+1)
             assert mc_actual[seq*8+pos]==ids[seq*112+pos*16+picked],'MC path mismatch'
             observed=mc_q[seq*112+pos*16:seq*112+pos*16+16]
             assert max(abs(x-y) for x,y in zip(observed,probabilities))<3e-6,'MC Q mismatch'
             previous=picked
         assert mc_actual[seq*8+7]==-999,'MC reserved path slot changed'
-    if not sampled: assert actual==mc_actual,'greedy cross-implementation path mismatch'
+    if not sampled or mc_mode: assert actual==mc_actual,'cross-implementation path mismatch'
     routes['megacapybara_pairs'](None)
     d.call('cuCtxSynchronize')
     assert d.read_checked(pair[7])==oracle.tobytes(),'MC pair oracle mismatch'
@@ -137,7 +162,9 @@ def make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled):
             if pointer+256 in frozen: assert raw==frozen[pointer+256],'timing changed input'
     return routes,{'sequences':sequences,'seed':seed,'sampled':sampled,'temperature':temperature,
                    'top_p':1.0,'steps':7,'top_k':16,'rank':256,'vocab_rows':257,
-                   'matched_numeric_features':True,'radiance_max_q_oracle_error':max_q_error,
+                   'matched_numeric_features':True,'radiance_state_bytes':state_bytes,
+                   'radiance_q_dtype':'float32' if fp32_wire else 'float64',
+                   'radiance_max_q_oracle_error':max_q_error,
                    'radiance_cpu_path_and_state_passed':True,'mc_cpu_path_and_q_passed':True,
                    'greedy_paths_identical':not sampled},final_checks
 
@@ -150,12 +177,13 @@ def main():
     ap.add_argument('--walk',required=True,type=Path)
     ap.add_argument('--out',required=True,type=Path)
     ap.add_argument('--reverse-cases',action='store_true')
+    ap.add_argument('--mc-mode',action='store_true',help='Validate the MC-derived prototype law, not the legacy Radiance RNG')
     a=ap.parse_args()
     a.out.mkdir(parents=True,exist_ok=False)
     digest=lambda path:hashlib.sha256(path.read_bytes()).hexdigest()
     report={'passed':False,'cases':[],'plugin':str(a.plugin),'plugin_sha256_before':digest(a.plugin),
             'adapter_sha256':digest(a.adapter),'pairs_sha256':digest(a.pairs),'walk_sha256':digest(a.walk),
-            'radiance_route':'production dflash_select_coupled_bf16, chain=0, greedy mode=0 / sampled mode=1',
+            'radiance_route':None,'mc_prototype_mode':a.mc_mode,
             'pairs_radiance_equivalent':None,
             'pairs_note':'No standalone all-pairs lattice operation in current production DFlash2; fused selector computes only its selected predecessor path.'}
     d=None
@@ -168,12 +196,19 @@ def main():
         adapter.radbench_launch.argtypes=[c.POINTER(c.c_uint64),c.c_int,c.c_void_p]
         adapter.radbench_launch.restype=c.c_int
         if adapter.radbench_load(str(a.plugin.resolve()).encode()): raise RuntimeError(adapter.radbench_error().decode())
+        if hasattr(adapter,'radbench_select_name'):
+            adapter.radbench_select_name.restype=c.c_char_p
+            report['radiance_route']=adapter.radbench_select_name().decode()
+        else: report['radiance_route']='production dflash_select_coupled_bf16 (archived adapter)'
+        if a.mc_mode:
+            source_root=Path(__file__).resolve().parent.parent/'mcproto'
+            report['prototype_sources_sha256']={str(p):digest(p) for p in sorted(source_root.iterdir()) if p.suffix in ('.hip','.cpp','.h')}
         pair_fn,_=d.module(a.pairs.read_bytes(),SYMBOL)
         walk_fn,_=d.module(a.walk.read_bytes(),WALK_SYMBOL)
         specs=[(1,2,False),(3,3,False),(1,2,True)]
         if a.reverse_cases: specs.reverse()
         for sequences,seed,sampled in specs:
-            routes,case,final_checks=make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled)
+            routes,case,final_checks=make_case(d,adapter,walk_fn,pair_fn,sequences,seed,sampled,a.mc_mode)
             case['measurements']=[]
             names=['megacapybara_walk_with_mass','radiance_coupled_selector',
                    'megacapybara_walk_no_mass','megacapybara_pairs']

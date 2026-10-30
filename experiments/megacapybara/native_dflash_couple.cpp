@@ -30,7 +30,7 @@ static const RadKernelInfo* kernel(void* lib, const char* name) {
     throw std::runtime_error(name);
 }
 static void run(const RadKernelInfo* select, const RadKernelInfo* verify,
-                RadStream stream, int steps, double temperature) {
+                RadStream stream, int steps, float temperature) {
     constexpr int M = 2, K = 16, R = 256, V = 64, pitch = 32, out_pitch = 9;
     const int rows = M * steps, astride = steps + 1;
     std::vector<int32_t> cand(rows * pitch, -1), anchors(M * astride, 2), out(M * out_pitch, -99);
@@ -44,8 +44,8 @@ static void run(const RadKernelInfo* select, const RadKernelInfo* verify,
         cand[row * pitch + c] = (row * 7 + c * 3) % V;
         unary[row * pitch + c] = (float)((c * 5 + row) % 11) / 8;
     }
-    RadDflashCoupleDraw draws[M] = {{{17, 10, 3, 0, 1}, temperature},
-                                   {{71, 20, 5, 1, 0}, 0}};
+    RadDflashCoupleDraw draws[M] = {{{17, 10, 3, 0, 1}, temperature, 0},
+                                   {{71, 20, 5, 1, 0}, 0, 0}};
     std::vector<RadDflashCoupleState> states(steps * M);
     std::vector<void*> allocations;
     auto upload = [&](const void* src, size_t n) {
@@ -93,22 +93,24 @@ static void run(const RadKernelInfo* select, const RadKernelInfo* verify,
             }
             int expected = cand[row * pitch + best];
             if (draws[seq].draw.mode) {
-                double q[K], sum = 0;
+                float q[K], sum = 0;
                 for (int c = 0; c < K; ++c) scores[c] = (scores[c] - maximum) / (float)temperature;
                 maximum = scores[0]; for (float x : scores) if (x > maximum) maximum = x;
-                for (int c = 0; c < K; ++c) sum += q[c] = std::exp((double)scores[c] - maximum);
-                double cut = rad_spechub_uniform(draws[seq].draw.seed, draws[seq].draw.base,
-                                                 RAD_MTP_COUPLE_KEY_DRAFT + pos + 1);
+                for (int c = 0; c < K; ++c) sum += q[c] = std::exp2((scores[c] - maximum)*0x1.715476p+0f);
+                float qsum = 0;
+                for (int c = 0; c < K; ++c) { q[c] /= sum; qsum += q[c]; }
+                float cut = (float)rad_spechub_uniform(draws[seq].draw.seed, draws[seq].draw.base,
+                                                 RAD_MTP_COUPLE_KEY_DRAFT + pos + 1)*qsum;
                 int picked = K - 1;
+                bool found = false;
                 for (int c = 0; c < K; ++c) {
-                    q[c] /= sum;
                     double recorded = 0;
                     for (int j = 0; j < state.count; ++j)
                         if (state.ids[j] == cand[row * pitch + c]) recorded = state.q[j];
-                    if (std::abs(q[c] - recorded) > 1e-12)
+                    if (std::abs(q[c] - recorded) > 3e-6)
                         throw std::runtime_error("Q mismatch");
                     cut -= q[c];
-                    if (cut < 0 && picked == K - 1) picked = c;
+                    if (cut < 0 && !found) { picked = c; found = true; }
                 }
                 expected = cand[row * pitch + picked];
                 if (!rad_mtp_couple_state_valid(state, V)) throw std::runtime_error("invalid state");
@@ -158,7 +160,7 @@ int main(int argc,char** argv) {
         if (rad::device_is_host() || std::strcmp(rad::device_backend_name(),"aql"))
             throw std::runtime_error("native AQL required");
         RadStream stream{}; check(rad_stream_create(&stream,0));
-        for (int steps : {3,7}) for (double temp : {1e-30,.7,1.0,1.3})
+        for (int steps : {3,7}) for (float temp : {1e-30f,.7f,1.0f,1.3f})
             run(kernel(r4d,"dflash_select_coupled_bf16"),
                 kernel(spec,"spechub_dflash_couple_verify"),stream,steps,temp);
         rad_stream_destroy(stream);
