@@ -9,7 +9,14 @@ namespace {
 const RadOpSchema* schema;
 RadKernelInfo rows[2]{};
 bool opened=false;
-const RadPluginInfo info{RAD_PLUGIN_KERNEL,"mcproto","0.1.0",
+#ifdef MCSELECTOR_ONLY
+constexpr int exported_rows=1;
+constexpr const char* plugin_name="mcselector";
+#else
+constexpr int exported_rows=2;
+constexpr const char* plugin_name="mcproto";
+#endif
+const RadPluginInfo info{RAD_PLUGIN_KERNEL,plugin_name,"0.2.0",
     "MC PTX-derived FP32 DFlash selector and binary-observed linear speculative verifier","gfx1201"};
 const RadConstraint select_constraints[]={RAD_CEQ("rank",256),RAD_CEQ("top_k",16),
     RAD_CGE("steps",1),RAD_CLE("steps",8),RAD_CIN("dtype","bf16")};
@@ -32,9 +39,9 @@ int load_base() {
         rows[0]=*at(i);found=true;break;
     }
     if(!found||!schema)return RAD_E_NOTFOUND;
-    rows[0].name="mcproto_dflash_select_fp32";rows[0].launch=mcproto_select_launch;
+    rows[0].name="mc_reconstructed_dflash_select";rows[0].launch=mcproto_select_launch;
     rows[0].constraints=select_constraints;rows[0].n_constraints=sizeof(select_constraints)/sizeof(select_constraints[0]);
-    rows[0].computes="MC selector FP32 exp/normalization/CDF and 24-bit keyed RNG; status-2 Q is not renormalized";
+    rows[0].computes="Shared reconstructed HIP walk body; FP32 Q/nucleus/CDF and 24-bit keyed RNG; source-FP32 status-1 state";
     rows[1]=rad_spechub_row(2,mcproto_verify_launch);
     rows[1].name="mcproto_dflash_verify_observed";
     rows[1].constraints=verify_constraints;rows[1].n_constraints=1;
@@ -49,12 +56,12 @@ extern "C" int rad_kernel_reference(int){return 0;}
 extern "C" int rad_kernel_concurrent(int){return 1;}
 extern "C" int rad_kernel_chain(int){return 0;}
 extern "C" int rad_plugin_open(){return load_base();}
-extern "C" int rad_kernel_schema_count(){return load_base()==RAD_OK?2:0;}
+extern "C" int rad_kernel_schema_count(){return load_base()==RAD_OK?exported_rows:0;}
 extern "C" const RadOpSchema* rad_kernel_schema_at(int i){
-    if(load_base()!=RAD_OK)return nullptr;
+    if(load_base()!=RAD_OK||i<0||i>=exported_rows)return nullptr;
     return i==0?schema:i==1?rad_spechub_schema_at(2):nullptr;
 }
-extern "C" int rad_kernel_count(){return load_base()==RAD_OK?2:0;}
+extern "C" int rad_kernel_count(){return load_base()==RAD_OK?exported_rows:0;}
 extern "C" const RadKernelInfo* rad_kernel_at(int i){
-    return load_base()==RAD_OK&&i>=0&&i<2?&rows[i]:nullptr;
+    return load_base()==RAD_OK&&i>=0&&i<exported_rows?&rows[i]:nullptr;
 }
