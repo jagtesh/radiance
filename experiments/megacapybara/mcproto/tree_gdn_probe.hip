@@ -1,5 +1,8 @@
 // Parent-aware fused GDN component probe. No serving catalogue entry is installed.
 #define R4D_GDN_KERNEL_ONLY 1
+#if defined(MC_TREE_ROWS) && !defined(MC_TREE_STOCK)
+#define RU_CVT MC_TREE_ROWS
+#endif
 #ifndef MC_GDN_SOURCE
 #define MC_GDN_SOURCE "../../../libr4d/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip"
 #endif
@@ -9,12 +12,12 @@
 // operands are local parents, anchor slots and pre-zeroed convolution counters.
 extern "C" int mc_tree_gdn_launch(const uint64_t* p, int N, int H, int Hg,
                                   int mode, void* stream) {
-  if (N < 1 || H < 1 || Hg < 1 || H % Hg || (mode != 0 && mode != 1)) return -1;
+  if (N < 1 || H < 1 || Hg < 1 || H % Hg || mode < 0 || mode > 2) return -1;
 #ifdef MC_TREE_STOCK
   if (mode) return -2;
 #endif
   const int D = (2 * Hg + H) * 128;
-  constexpr int SHEAD = 16400, CSTATE = 10;
+  constexpr int SHEAD = 16400, CSTATE = RU_CVT + 2;
   RuConv cv{};
   cv.x = (const unsigned short*)p[0]; cv.xpitch = D;
   cv.w = (const unsigned short*)p[1]; cv.b = (const unsigned short*)p[2];
@@ -24,21 +27,25 @@ extern "C" int mc_tree_gdn_launch(const uint64_t* p, int N, int H, int Hg,
   cv.ctr = (unsigned int*)p[20];
 #ifndef MC_TREE_STOCK
   cv.parent = (const int*)p[18]; cv.root_state = (const int*)p[19];
+  if (mode == 2) cv.tree_factors = (float*)p[21];
 #endif
   const dim3 grid(N, H), block(256);
 #define MC_GDN_ARGS grid, block, 0, (hipStream_t)stream, nullptr, nullptr, nullptr, \
     (const void*)p[5], (const void*)p[6], (long)H, (const float*)p[7], \
     (const float*)p[8], (float*)p[9], (long)H * SHEAD, (long)SHEAD, \
     (unsigned short*)p[15], (unsigned char*)p[16], (float*)p[17], \
-    (long)H * 128, (long)H, (const int*)p[12], (const int*)p[10], (long)8, \
+    (long)H * 128, (long)H, (const int*)p[12], (const int*)p[10], (long)RU_CVT, \
     (const int*)p[11], (const unsigned short*)p[13], (long)H * 128, \
     (const float*)p[14], 1e-6f, 0, H, Hg, 1.0f / sqrtf(128.0f), 20.0f, cv
   if (!mode) {
     hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, 0, 0, 0, 0, 1>), MC_GDN_ARGS);
   }
 #ifndef MC_TREE_STOCK
-  else {
+  else if (mode == 1) {
     hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, 0, 0, 0, 0, 1, 1>), MC_GDN_ARGS);
+  }
+  else {
+    hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, 0, 0, 0, 0, 1, 2>), MC_GDN_ARGS);
   }
 #endif
 #undef MC_GDN_ARGS
@@ -52,14 +59,19 @@ extern "C" int mc_tree_gdn_launch(const uint64_t* p, int N, int H, int Hg,
 __global__ void mc_tree_gdn_commit_kernel(const float* state, const int* indices,
     const int* roots, const unsigned short* x, const unsigned short* history,
     const int* cu, const int* parent, const int* selected,
-    float* state_out, unsigned short* conv_out, int H, int D) {
+    float* state_out, unsigned short* conv_out, int H, int D, bool copy_state = true) {
   const int n = blockIdx.x, pick = selected[n];
   const int T = cu[n + 1] - cu[n];
-  if (pick < -1 || pick >= T) return;
-  const int slot = pick < 0 ? roots[n] : indices[n * 8 + pick];
+  if (T < 0 || T > RU_CVT || pick < -1 || pick >= T || roots[n] < 0) return;
+  for (int t = 0; t < T; ++t) {
+    const int p = parent[cu[n] + t];
+    if (p < -1 || p >= t) return;
+  }
+  const int slot = pick < 0 ? roots[n] : indices[n * RU_CVT + pick];
   constexpr int SHEAD = 16400;
-  for (int i = threadIdx.x; i < H * SHEAD; i += blockDim.x)
-    state_out[(size_t)n * H * SHEAD + i] = state[(size_t)slot * H * SHEAD + i];
+  if (copy_state)
+    for (int i = threadIdx.x; i < H * SHEAD; i += blockDim.x)
+      state_out[(size_t)n * H * SHEAD + i] = state[(size_t)slot * H * SHEAD + i];
   for (int ch = threadIdx.x; ch < D; ch += blockDim.x) {
     int node = pick, hi = 2;
     for (int j = 2; j >= 0; --j) {
@@ -68,7 +80,7 @@ __global__ void mc_tree_gdn_commit_kernel(const float* state, const int* indices
         value = x[(size_t)(cu[n] + node) * D + ch];
         node = parent[cu[n] + node];
       } else {
-        value = history[((size_t)n * D + ch) * 10 + hi--];
+        value = history[((size_t)n * D + ch) * (RU_CVT + 2) + hi--];
       }
       conv_out[((size_t)n * D + ch) * 3 + j] = value;
     }
@@ -85,6 +97,64 @@ extern "C" int mc_tree_gdn_commit(const uint64_t* p, int N, int H, int Hg,
       (const unsigned short*)p[3], (const unsigned short*)p[4], (const int*)p[5],
       (const int*)p[6], (const int*)p[7], (float*)p[8], (unsigned short*)p[9],
       H, (2 * Hg + H) * 128);
+  return (int)hipGetLastError();
+}
+
+// Replay only the selected path into a distinct destination. The caller must
+// retain factors and anchor until this launch completes; neither is overwritten.
+__global__ void mc_tree_gdn_replay_kernel(const float* state, const int* roots,
+    const int* cu, const int* parents, const int* selected, const float* factors,
+    float* out, int H) {
+  const int n = blockIdx.x, hv = blockIdx.y, tid = threadIdx.x;
+  const int row = tid >> 1, half = tid & 1, k0 = half * RU_HK, grp = row >> 5;
+  const int T = cu[n+1]-cu[n], pick = selected[n];
+  if (T < 0 || T > RU_CVT || pick < -1 || pick >= T || roots[n] < 0) return;
+  for (int t = 0; t < T; ++t) {
+    const int p = parents[cu[n] + t];
+    if (p < -1 || p >= t) return;
+  }
+  int path[RU_CVT], count = 0;
+  for (int node = pick; node >= 0;) {
+    const int p = parents[cu[n]+node];
+    if (p < -1 || p >= node) return;
+    path[count++] = node; node = p;
+  }
+  constexpr int SHEAD = 16400;
+  const float* anchor = state + ((size_t)roots[n]*H+hv)*SHEAD;
+  float h[RU_HK];
+#pragma unroll
+  for (int j=0;j<RU_HK;j+=8) ru_load8<0,0>(&h[j],anchor+row*RU_K+k0+j);
+  for (int i=count-1;i>=0;--i) {
+    const float* f=factors+((size_t)(cu[n]+path[i])*H+hv)*RU_FSTR;
+    float kk[RU_HK];
+#pragma unroll
+    for (int j=0;j<RU_HK;j+=8) ru_load8<0,0>(&kk[j],f+grp*RU_K+k0+j);
+    const float eg=__expf(f[4*RU_K+RU_V+2*grp]), bt=f[4*RU_K+RU_V+2*grp+1];
+    float dot=0.0f;
+#pragma unroll
+    for (int j=0;j<RU_HK;++j) {h[j]*=eg;dot+=h[j]*kk[j];}
+    dot+=r4d_xor_lane<1>(dot);
+    const float u=(f[4*RU_K+row]-dot)*bt;
+#pragma unroll
+    for (int j=0;j<RU_HK;++j) h[j]+=u*kk[j];
+  }
+  float* dst=out+((size_t)n*H+hv)*SHEAD;
+#pragma unroll
+  for (int j=0;j<RU_HK;j+=8) ru_store8<0,0>(dst+row*RU_K+k0+j,&h[j]);
+  if(tid<SHEAD-RU_V*RU_K)dst[RU_V*RU_K+tid]=anchor[RU_V*RU_K+tid];
+}
+extern "C" int mc_tree_gdn_compact_commit(const uint64_t* p, int N, int H, int Hg,
+                                          void* stream) {
+  if (N < 1 || H < 1 || Hg < 1 || H % Hg) return -1;
+  hipLaunchKernelGGL(mc_tree_gdn_replay_kernel, dim3(N,H), dim3(256), 0,
+      (hipStream_t)stream, (const float*)p[0], (const int*)p[2], (const int*)p[5],
+      (const int*)p[6], (const int*)p[7], (const float*)p[10], (float*)p[8], H);
+  if (auto rc=hipGetLastError()) return (int)rc;
+  hipLaunchKernelGGL(mc_tree_gdn_commit_kernel, dim3(N), dim3(256), 0,
+      (hipStream_t)stream, (const float*)p[0], (const int*)p[1], (const int*)p[2],
+      (const unsigned short*)p[3], (const unsigned short*)p[4], (const int*)p[5],
+      (const int*)p[6], (const int*)p[7], (float*)p[8], (unsigned short*)p[9],
+      H, (2*Hg+H)*128, false);
   return (int)hipGetLastError();
 }
 #endif
