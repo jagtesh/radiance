@@ -1,5 +1,9 @@
 # Native adaptive forest work in progress
 
+**Production update:** the user-authorized native-main release and llama-swap activation
+are recorded in [the deployment receipt](radiance-native-production.md). Statements
+below about staging without activation describe the earlier work.
+
 2026-10-31. Native migration baseline committed as `1517c534`; its 60 sustained
 streams and 12 long-context regression streams match the previous proven build.
 The frozen release has not been restarted into production. Subsequent native
