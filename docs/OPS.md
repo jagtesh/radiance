@@ -3472,6 +3472,22 @@ one pushed first (lower parent, then lower c), until `nodes` are taken. Taken no
 every parent comes before its child) is `tokens[s, j-1]`, and `parents[s, j-1]` its parent's node
 index, 0 for the anchor. A frontier that runs dry pads with token 0 under the last node.
 
+`--dflash-mode mc-block` uses two native libr4d operations (engine/plugin ABI 30):
+
+| op | params | operands |
+|---|---|---|
+| `dflash_select_block` | `M` `steps` `top_k=16` `rank=256` `n_vocab` `anchor_stride`/opt `hp_dtype`/opt `dtype=bf16` | `cand`, `unary`, `hp`?, `anchor`, `pred`w, `succ`w, `tokens`:out, `draws`:in, `state`:out |
+| `dflash_block_verify` | `M` `n_cand` `n_vocab` | `cand_idx`, `cand_val`, `params`, `state` → `token`:inout, `accepted`:out |
+
+The block selector preserves the recovered conditional FP32 proposal calculation and full
+proposal support (`top_p=1` for Q); the target sampler still applies the requested top-p to P.
+Qwen 3.5 stores its hidden projection in BF16. The selector supports TP1 and one to eight drafts.
+The verifier consumes already filtered target planes with at most 1,024 padded candidates and
+128 active candidates. It writes a selected prefix length at the first owned row, `-2` at other
+owned rows, and `-1` on fallback rows. Unsupported block states use its per-position verifier;
+greedy rows retain the ordinary argmax. Neither operation is the forest RRS verifier.
+The default `linear` mode retains `dflash_select_coupled` and the existing per-position path.
+
 `dflash_conv` is the drafter's grouped convolution (coefficient add and every tap in one pass):
 
 | op | params | operands |

@@ -126,9 +126,10 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out',required=True,type=Path)
     parser.add_argument('--plugin',type=Path,help='Explicit candidate plugin')
+    parser.add_argument('--adapter',type=Path,help='Adapter compiled against the candidate ABI')
     args=parser.parse_args();args.out.mkdir(parents=True,exist_ok=False)
     build=Path(__file__).resolve().parents[3]/'build/mcproto-integration'
-    plugin=args.plugin.resolve() if args.plugin else build/'mcblock.so';adapter=build/'adapter-block.so'
+    plugin=args.plugin.resolve() if args.plugin else build/'mcblock.so';adapter=args.adapter.resolve() if args.adapter else build/'adapter-block.so'
     report={'passed':False,'checks':[],'scope':'Block recurrence on filtered Radiance planes and coordinate RNG; no host seed/filter parity',
             'sha256':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in
                       (plugin,adapter,Path(__file__),Path(__file__).with_name('block_verify.hip'))}}
@@ -139,7 +140,8 @@ def main():
         a.radbench_block_verify.argtypes=[c.POINTER(c.c_uint64),c.c_int,c.c_int,c.c_int,c.c_void_p]
         a.radbench_block_verify.restype=c.c_int
         if a.radbench_load(str(plugin).encode()):raise RuntimeError(a.radbench_error().decode())
-        assert a.radbench_block_name()==b'mc_block_verify_observed'
+        assert a.radbench_block_name() in (b'mc_block_verify_observed',b'dflash_block_verify')
+        report['kernel']=a.radbench_block_name().decode()
         d=Driver(Path('/opt/rocm/core-10.0/lib/libamdhip64.so'),hip_mode=True);report['device']=d.name
         for steps in (1,3,7,8):
             for n in (64,1024):
