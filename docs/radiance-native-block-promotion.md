@@ -17,10 +17,10 @@ This produces `build/native-main/bin/radiance` and the matching
 R9700/gfx1201. Engine and plugins use ABI 30; libr4d is version 0.6.0. Do not mix
 plugins from an older ABI into this home. The checkpoint is unchanged.
 
-Select `--dflash-mode mc-block --kernels libr4d,spechub,libref`. There is no
+The frozen ABI30 release uses `--dflash-mode mc-block --kernels libr4d,spechub,libref`. There is no
 `mcblock.so`, experiment-directory loader, or `RADIANCE_MCPROTO_BASE_HOME`
-dependency. The CLI default remains `linear`; mode-specific graph construction
-chooses the recovered selector only for `mc-block`. Qwen 3.5's selector projection
+dependency. In the subsequent working-tree consolidation, `linear` uses this
+same native block chain and `mc-block` is an alias. Qwen 3.5's selector projection
 uses BF16 storage; other architectures retain their prior projection setting.
 
 The recovered arithmetic is in `libr4d/r4d_dflash_block_select.hip`,
@@ -57,8 +57,12 @@ All initial and final receipts are retained.
 - [Host and build receipts](../experiments/megacapybara/results/20261031-native-main-promotion-host/manifest.json)
 - [GPU verifier receipt](../experiments/megacapybara/results/20261031-native-main-block-probe-v2/receipt.json)
 
-Release-directory packaging, the 8K regression screen, and deployment-profile
-staging remain pending at this checkpoint. Completed-answer quality and the full
+The frozen release is `build/releases/swift-native-block-abi30-20261031`. Its
+12-run 8K prompt regression screen passed with exact output identity against the
+previous BF16/block bundle. These 1,024-token outputs are a regression screen,
+not sustained-throughput evidence. The with-critic deployment profile now points
+to this release, preserving the model, critic slot, and tested 6 GiB headroom.
+[Release parity and manifest](../experiments/megacapybara/results/20261031-native-release-8k-v2/migration-parity.json). Completed-answer quality and the full
 150-tok/s acceptance gates are not established by capped-prefix measurements.
 
 ## Rollback and activation
@@ -70,5 +74,8 @@ apply at a later ordinary backend load.
 
 To revert the staged profile, restore its saved pre-promotion JSON as a whole,
 including executable and `RADIANCE_HOME`; ABI versions must remain paired.
-`--dflash-mode linear` selects the native linear comparison path in the new
-bundle, but it is not a byte-for-byte rollback of the old executable.
+In the frozen release, `--dflash-mode linear` is the older comparison path.
+In consolidated source it is the native block chain. Restore the whole saved
+profile for rollback; changing a mode flag is not executable rollback.
+
+Current adaptive implementation status is tracked in [the working status](radiance-adaptive-forest-status.md).

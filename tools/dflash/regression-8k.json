@@ -1,0 +1,65 @@
+{
+  "base_url": "http://127.0.0.1:18081",
+  "gpu_sysfs": "/sys/class/drm/card5/device",
+  "prompt_tokens": 8192,
+  "output_tokens": 1024,
+  "repeats": 1,
+  "sampling": [
+    {
+      "name": "greedy",
+      "temperature": 0,
+      "top_k": 20,
+      "top_p": 0.95
+    },
+    {
+      "name": "sampled",
+      "temperature": 1,
+      "top_k": 20,
+      "top_p": 0.95
+    }
+  ],
+  "prompts": [
+    {
+      "id": "code-cache",
+      "category": "coding",
+      "task": "Implement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.",
+      "context": "Design notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.",
+      "instruction": "Provide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks."
+    },
+    {
+      "id": "code-log",
+      "category": "coding",
+      "task": "Implement a C++20 append-only transactional file log and its recovery scanner, with a detailed test plan and complete core code.",
+      "context": "Storage contract: each record has an explicit little-endian header, a bounded payload length and a checksum. Recovery must distinguish a torn final write from corruption in the middle. Transactions consist of a begin record, data records and a commit marker. Only committed transactions are replayed. The writer may receive short writes, EINTR and disk-full errors. Never use packed native structs as the persistent format. The format must be versioned. A successful durable commit requires the relevant synchronization call to succeed. Readers reject lengths before allocating memory. Recovery must be idempotent.",
+      "instruction": "Give concrete C++20 code for serialization, writing and scanning, then adversarial tests and a precise durability argument. State platform assumptions and handle error paths explicitly."
+    },
+    {
+      "id": "code-dag",
+      "category": "coding",
+      "task": "Write a Python dependency scheduler that runs a DAG with bounded concurrency, retry budgets and fail-fast cancellation. Include comprehensive deterministic tests.",
+      "context": "Scheduler requirements: validate duplicate identifiers, missing dependencies and cycles before starting any task. Tasks can return a value or raise an exception. Retry only explicitly transient errors, with a bounded attempt count and injected clock. A dependent starts only when every prerequisite succeeded. Independent ready tasks should run concurrently up to the configured limit. Cancellation must propagate to owned tasks and leave no orphan work. Results preserve task identifiers. Failed prerequisites must cause descendants to be skipped with an explanatory cause. The implementation must distinguish external cancellation from a task failure.",
+      "instruction": "Provide complete executable code and tests for cycles, retries, cancellation, concurrency limits and diamond dependencies. Explain how task ownership and cleanup are guaranteed."
+    },
+    {
+      "id": "reason-quorum",
+      "category": "reasoning",
+      "task": "Analyze a five-replica register protocol and derive exactly which assumptions are needed for linearizability.",
+      "context": "Protocol under review: every write obtains acknowledgments from three replicas; every read queries three replicas and returns the value with the largest timestamp. Timestamps are pairs of local counters and writer identifiers. Messages can be delayed, duplicated and reordered. Processes can crash and recover. A replica persists its accepted timestamp before acknowledging. Multiple writers may operate concurrently, and clocks are not synchronized. A read currently does not write its chosen value back. A timed-out write may already have reached some replicas. Network partitions can last arbitrarily long. Clients may retry a request after losing a response.",
+      "instruction": "Construct explicit execution histories, distinguish safety from liveness, identify counterexamples and propose a corrected protocol with a careful proof sketch. Address concurrent writers, incomplete writes, crash recovery and client retries."
+    },
+    {
+      "id": "reason-schedule",
+      "category": "reasoning",
+      "task": "Derive an exact algorithm for resource-constrained project scheduling and prove its correctness on the stated model.",
+      "context": "Model: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.",
+      "instruction": "Develop a state representation, branching rules, admissible lower bounds and dominance rules. Prove that pruning preserves an optimal schedule. Work a nontrivial example and explain why tempting greedy strategies fail."
+    },
+    {
+      "id": "reason-inference",
+      "category": "reasoning",
+      "task": "Analyze causal identification in an observational study with treatment selection, a mediator and differential missing outcomes.",
+      "context": "Study design: baseline severity influences treatment and outcome. Treatment influences an intermediate biomarker and the outcome. An unmeasured adherence factor influences both the biomarker and outcome. Outcome observation depends on treatment and baseline severity, and may also depend on the unobserved outcome itself. The target estimand is the population average total treatment effect. Analysts propose adjusting for every observed variable, dropping missing outcomes and comparing treated to untreated participants. No randomized instrument is available. Baseline severity is measured before treatment but with error. The biomarker is measured after treatment.",
+      "instruction": "Specify causal graphs and estimands, explain which effects are identifiable under which assumptions, derive valid adjustment or weighting expressions when possible, and construct counterexamples when identification fails. Propose sensitivity analyses without presenting assumptions as facts."
+    }
+  ]
+}

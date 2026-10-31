@@ -15,4 +15,4 @@ cmake -S . -B "$build_dir" -G Ninja \
   -DRAD_HIP_RUNTIME="$rocm_root/lib/libamdhip64.so" \
   -DRAD_HSA_RUNTIME="$rocm_root/lib/libhsa-runtime64.so" \
   -DRAD_WITH_FFMPEG=ON -DRAD_BUILD_TESTS=ON
-cmake --build "$build_dir" --target radiance qwen35_fp8 libr4d libref spechub -j4
+cmake --build "$build_dir" --target radiance qwen35_fp8 libr4d libref spechub rad-dflash-bench -j4
