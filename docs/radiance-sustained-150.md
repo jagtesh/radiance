@@ -157,6 +157,19 @@ categories; they are not decode-round attribution or a serving speedup estimate.
 Commit and host submission gaps are not separately measured by this profile.
 [Every operator row](../experiments/megacapybara/results/20261031-bf16-block-profile-v1/operator-summary.json).
 
+A bounded native completion trace separately identifies the actual projection
+dispatch as `r4d_gemm_mxfp4a8_gemvw_kernel<true,1,1>`: 1,645 dispatches,
+including 1,017 graph replays, account for 122.126 ms of recorded GPU time.
+Disassembly of the exact pinned plugin contains eight static
+`v_wmma_f32_16x16x16_fp8_fp8` instructions in this kernel. Its code-object
+metadata reports wave32, 66 VGPRs, 34 SGPRs, 8 KiB LDS and zero spills or private
+segment bytes. This establishes that serving already uses a WMMA projection;
+the separately compiled decode kernel is not evidence of the active route.
+These are diagnostic timings and static instruction counts, not a speedup or
+dynamic instruction count. Uncovered trace intervals include unrecorded work
+and cannot be assigned entirely to host submission.
+[Pinned route and ISA receipt](../experiments/megacapybara/results/20261031-bf16-block-native-route-v1/active-projection-isa.json).
+
 The separate completed-answer screen uses the same six approximately 2K prompts,
 both sampling modes and a 16K cap, with one repeat. All twelve requests reach
 natural EOS and contain final-answer text. All twelve fail the recorded quality
