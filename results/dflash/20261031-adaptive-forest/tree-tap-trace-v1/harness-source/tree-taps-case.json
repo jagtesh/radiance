@@ -1,0 +1,26 @@
+{
+  "base_url": "http://127.0.0.1:18109",
+  "gpu_sysfs": "/sys/class/drm/card5/device",
+  "prompt_tokens": 2048,
+  "output_tokens": 64,
+  "repeats": 1,
+  "sampling": [
+    {
+      "name": "sampled",
+      "temperature": 1,
+      "top_k": 20,
+      "top_p": 0.95
+    }
+  ],
+  "prompts": [
+    {
+      "id": "reason-schedule",
+      "category": "reasoning",
+      "task": "Derive an exact algorithm for resource-constrained project scheduling and prove its correctness on the stated model.",
+      "context": "Model: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.",
+      "instruction": "Develop a state representation, branching rules, admissible lower bounds and dominance rules. Prove that pruning preserves an optimal schedule. Work a nontrivial example and explain why tempting greedy strategies fail."
+    }
+  ],
+  "warmup_tokens": 0,
+  "seed": 44
+}

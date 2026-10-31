@@ -1,0 +1,101 @@
+{
+  "shape": {
+    "context": 2055,
+    "rows": 9,
+    "kv_heads": 4,
+    "query_heads": 24,
+    "blocks": 129,
+    "splits": 32
+  },
+  "comparisons": [
+    {
+      "node": 0,
+      "tree_vs_packed": {
+        "exact": true,
+        "relative_l2": 0.0,
+        "maximum_absolute": 0.0,
+        "different_elements": 0
+      },
+      "tree_vs_serial": {
+        "exact": false,
+        "relative_l2": 0.000951391882467046,
+        "maximum_absolute": 0.0078125,
+        "different_elements": 384
+      },
+      "packed_vs_serial": {
+        "exact": false,
+        "relative_l2": 0.000951391882467046,
+        "maximum_absolute": 0.0078125,
+        "different_elements": 384
+      },
+      "tree_vs_fp64": {
+        "exact": false,
+        "relative_l2": 0.0017879117594499568,
+        "maximum_absolute": 0.004308892345132209,
+        "different_elements": 6144
+      },
+      "packed_vs_fp64": {
+        "exact": false,
+        "relative_l2": 0.0017879117594499568,
+        "maximum_absolute": 0.004308892345132209,
+        "different_elements": 6144
+      },
+      "serial_vs_fp64": {
+        "exact": false,
+        "relative_l2": 0.0017841489107480936,
+        "maximum_absolute": 0.00427643761781793,
+        "different_elements": 6144
+      }
+    },
+    {
+      "node": 1,
+      "tree_vs_packed": {
+        "exact": true,
+        "relative_l2": 0.0,
+        "maximum_absolute": 0.0,
+        "different_elements": 0
+      },
+      "tree_vs_serial": {
+        "exact": false,
+        "relative_l2": 0.0009979822237138002,
+        "maximum_absolute": 0.0078125,
+        "different_elements": 462
+      },
+      "packed_vs_serial": {
+        "exact": false,
+        "relative_l2": 0.0009979822237138002,
+        "maximum_absolute": 0.0078125,
+        "different_elements": 462
+      },
+      "tree_vs_fp64": {
+        "exact": false,
+        "relative_l2": 0.0017044621493311992,
+        "maximum_absolute": 0.004243833927063179,
+        "different_elements": 6144
+      },
+      "packed_vs_fp64": {
+        "exact": false,
+        "relative_l2": 0.0017044621493311992,
+        "maximum_absolute": 0.004243833927063179,
+        "different_elements": 6144
+      },
+      "serial_vs_fp64": {
+        "exact": false,
+        "relative_l2": 0.0016893332414353716,
+        "maximum_absolute": 0.0042387473200466985,
+        "different_elements": 6144
+      }
+    }
+  ],
+  "sha256": {
+    "build/native-main/radiance_home/kernels/libr4d.so": "543d3f50ea389eb75b03e15f6772fb580e06b52d5af60e565084cb3e6b4264bc",
+    "/opt/radiance/tests/gpu/forest_attention_replay.py": "a4ffa85deb47bf0a46735af79db3c1f2b71ac22bc9b49bf212c5e5e1d1746684",
+    "results/dflash/20261031-adaptive-forest/attention-capture-v2/kd.bin": "f6bb1294da2f78cd935b01c7656280df5eaa0439e9d97bc03775825a41a508e4",
+    "results/dflash/20261031-adaptive-forest/attention-capture-v2/kv.bin": "585f935a60e10cbdde5a176bad176bcaff433bf44b798558a5e14d3b46968bb2",
+    "results/dflash/20261031-adaptive-forest/attention-capture-v2/parents.bin": "260e38e0188a766423149529e720cfa1f93657ba43142e5aa9dd5d8b4df40b8c",
+    "results/dflash/20261031-adaptive-forest/attention-capture-v2/q.bin": "82be60c103af21c98b08eb9042cbe49bceaee3fc456dfb3e287dcd5f7218f433",
+    "results/dflash/20261031-adaptive-forest/attention-capture-v2/shape.json": "e2e83a6fd803dc57238e9835fa0dd8dc25cdd24d5188cc15a0a6efafeebe12ac",
+    "results/dflash/20261031-adaptive-forest/attention-capture-v2/source_block_table.bin": "d0f29e3c65cc44e8a60df9ccef3dc96c10ee5da1b0783d0a6daa8b540be4ea16",
+    "results/dflash/20261031-adaptive-forest/attention-capture-v2/vd.bin": "f6bb1294da2f78cd935b01c7656280df5eaa0439e9d97bc03775825a41a508e4"
+  }
+}

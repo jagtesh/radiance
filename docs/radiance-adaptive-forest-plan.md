@@ -215,3 +215,57 @@ Stop or redirect when:
 - Eight-row adaptive forests fail to beat the proven path: retain useful correctness and pack improvements; do not infer sixteen rows will fix it. Sixteen rows require a new measured cost/yield case and allocation/register/attention/dispatch validation.
 
 Deliver an isolated reproducible bundle, versioned policy/configuration, benchmark receipts, and rollback instructions. Production activation remains separate from experiment construction. The first concrete changes are conditional score tracing and its accepted-position labels, followed by the common-prefix oracle; dynamic topology comes only after those measurements identify a defensible action set.
+
+## Follow-up from the nine-row schedule loop
+
+Keep the sampled scheduling prompt and seed 44 as the focused case. Do not broaden
+performance testing or activate production while this case remains slower.
+
+The native-primary/no-rescue control still changed its continuation at output 31.
+The paired round trace found matching acceptance groups, proposal draw bases and
+coupling bindings through output 23. Tensor snapshots then located differences
+before the first tree's state commit, in selected target taps. The identity-path
+commit preserved those taps exactly. Localize target attention arithmetic using
+`tests/gpu/forest_attention_replay.py` and the captured serving input before treating
+this as either harmless rounding or state corruption. All 64-token traces are
+numerical diagnostics, not throughput qualification.
+
+After that numerical gate, reduce policy-estimation variance. The reviewed formula
+for a fixed seven-token primary proposal is:
+
+- Compute all native block acceptance probabilities rho[1..7], with rho[0]=1.
+- The probability of stopping at depth d is rho[d] times the product of
+  (1-rho[j]) for every j>d through seven.
+- Form the verifier's terminal residual R[d] and proposal Q'[d] with the primary
+  child removed. The expected extra committed token count is the stop probability
+  times sum(min(R[d][v],Q'[d][v])) over non-EOS v.
+- Return zero if a primary prefix token is EOS, the cap leaves no room for a bonus,
+  or Q' has no mass. Use the verifier's exact numerical/fallback conventions.
+- Return all five fork estimates from each probe and average only committed
+  observations for future routing. Subtract the measured episode overhead; do not
+  multiply by a second empirical reach estimate.
+
+This integrates the acceptance and alternate draws instead of learning mostly from
+zero realized rescues. It needs no extra target rows and no alternate-leaf logits
+for the expected token-count estimate. It is mathematically reviewed, not yet
+implemented or measured.
+
+
+## Superseding priority after AMD shadow measurements
+
+Pause numerical localization and broad suites. Keep the schedule case fixed.
+The shadow diagnostic found all five fixed-depth eight-row topologies lose yield
+before overhead; perfect per-round selection gains only 0.280884 tokens/round.
+The nine-wave-only change did not improve serving and was reverted.
+
+Next design: preserve the native eight-row primary computation, add a specialized
+alternate rather than route the whole chain through general-tree kernels. Retain
+seven primary proposals. Prototype packed primary attention plus an isolated
+alternate, and contiguous primary GDN plus parent replay at the fork. Preserve
+ancestor visibility and selected-state commit. Check one focused state/attention
+case after the relevant kernel change, then measure the same schedule workload.
+Keep only a measured full-episode improvement; expand workloads after a win.
+Admission must use cheaply available proposal features or past committed feedback;
+current-target oracle information is diagnostic only. Deferred rescue would make
+that information available but adds a weight pass and is unlikely to pay for just
+one rescued token. No server activation is requested.

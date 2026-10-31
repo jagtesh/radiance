@@ -1,0 +1,1442 @@
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: qwen35  arch=qwen35  quant=fp8_e4m3  64 layers  262144 ctx
+I vocab: end-of-generation also on <|endoftext|>=248044 (a control token the container declares neither as eos nor eot; without this a turn ending on it runs on)
+I vocab: 248077 tokens, bos=-1 eos=248046
+I gbnf: vocabulary index built in 82 ms, 26.11 MiB
+I speculation: depth 7, this drafter's own operating point (--num-speculative-tokens N overrides it)
+I chained launches: off -- no drafter whose plugin measured a gain with them decodes speculatively
+I control vectors: not loaded (no --control-vector); a request that asks for one is refused
+I DFlash topology=linear chain=native-block
+I sampler: 248320-token vocabulary (248320 this rank), 16 rows, 7760 mask words (30.31 KiB per row)
+I host-site execution: 7 of 1437 declared ops have no host kernel (qk_norm_rope_gate, qk_norm_rope_gate_kv_store, gate_quant_fp8, add_rmsnorm, dflash_select_block, sample_temp_mask, dflash_block_verify). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 1437 ops, 1740 weights, 87 buffers, 5 KV groups
+I speculation: 'dflash2' proposes 7 token(s) in ONE block pass over 8 row(s) (mask id 248070, window 2048); prompt lookup fills in for any sequence it declines
+I activation arena: not lent -- the 'qwen35_fp8' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: token embedding (2.37 GiB a rank) ram (default): pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I placement: encoder towers (879.19 MiB a rank) vram (default)
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       226.60 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena   807.50 MiB   computed from the buffer plan
+  step staging        70.51 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     70.73 MiB   2 a card at 35.36 MiB each, measured: the engine's streams
+  expert prefetch           0 B   the next-layer prefetch's ring of expert units and buffers
+  --gpu-headroom-mib   6.12 GiB   left unclaimed on purpose
+  ------------------------------
+  claimable           24.57 GiB
+  static weights      15.70 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic              8.87 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+                                  and lends what no live request holds to the expert slab
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache           8.87 GiB   100% of it -- 52% backing of the 2 x 0 worst case: 1.0 full-length
+                                  sessions. With prefix caching a finished sequence's blocks stay held
+                                  for reuse, so the demand is live sessions, not running requests
+  ==============================
+  vram_weights        15.70 GiB   static + experts
+  vram_kv              8.87 GiB   the cache's share
+  unclaimed            6.13 GiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights    15.70 GiB budget,        0 B used,  15.70 GiB free
+vram_kv          8.87 GiB budget,        0 B used,   8.87 GiB free
+host_pool        2.37 GiB budget,        0 B used,   2.37 GiB free
+
+I placement: 'token_embd.weight' (2.37 GiB) in the pinned host pool, read in place (--embedding-placement ram, the default)
+I mover: 0 slab slots (0 shadow, 0 more kept free out of a loan), 1 pinned pool slots, 15.70 GiB static vram
+I load: rank 0, mover took 15.70 GiB, weights pool 226.00 KiB free of 15.70 GiB
+I load: 8.00 GiB of 18.04 GiB read, 3.2 GB/s, at container offset 8598323200
+I load: 16.00 GiB of 18.04 GiB read, 1.6 GB/s, at container offset 17188257792
+I load: one pass over the container, 18.04 GiB read in 12.1 s (1.6 GB/s) for 1 rank(s); 3.5 s of that was the disk (5.5 GB/s)
+I load: 1287 weight(s), 15.16 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 4.00 GiB held at most; done 15.4 s after the read began
+I load: 1740 weights, 18.80 GiB placed from 18.04 GiB of container read
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 2048, max_tok 2048 -> prefill chunks of at most 2048
+I checkpoint slots: 8 linear-state snapshot(s) of 153.38 MiB in pinned host memory (1.20 GiB), none of it on the card
+I kv tiers: off (no --prefix-cache-mib); a finished conversation's KV stays in VRAM until the cache evicts it
+I kv: KV layer bundles 16/48/48/5 (117 real layers)
+    vLLM stock    size  5 -> 25 groups, 125 slots (8 padding)
+    least-waste   size  8 -> 15 groups, 120 slots (3 padding)
+    radiance      per state kind, own pool ->  4 groups, 117 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    kv_attn        full    16 layers  block   16 tok  page 512.00 KiB    16849 blocks =  8.23 GiB  (269584 tokens)
+    kv_gdn_state   linear  48 layers  state 144.00 MiB        4 slots = 576.00 MiB
+    kv_gdn_conv    conv    48 layers  state 9.38 MiB        2 slots = 18.75 MiB
+    kv_draft       window   5 layers  block   16 tok  page 160.00 KiB      388 blocks = 60.62 MiB  (6208 tokens)
+    pool at 0x722c7f400000, 8.87 GiB; groups at +0..+9520939008
+
+I prefix cache: 1 paged group(s) at 16-token blocks; linear checkpoints every 2048 tokens (8 slots of 153.38 MiB a rank, pinned host memory), retention 'geometric-backoff'
+  group 'kv_draft' is windowed (129 blocks): not cached
+
+I arena: 757.49 MiB device + 50.00 MiB scratch = 807.50 MiB, charged to the VRAM budget before it was split
+W per-op timing is on; it adds synchronisations that change the mover's slot supply, so this run is not comparable with an unprofiled one (spec §16)
+I kv: the cache can grow to 8.87 GiB a card -- 269584 tokens of context, 1.0 sessions at 262144 -- with every block it lends the experts taken back; 594.75 MiB of that is per-sequence state, and nothing is lent: it is all the cache's
+I device allocations: 2 totalling 16.49 GiB, of which 24.57 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I DFlash2 coupled LIVE: conditional top-16 proposals and maximal target coupling
+I card 0 settled at 6.21 GiB free, against 6.19 GiB (the 6.12 GiB --gpu-headroom-mib and 70.51 MiB kept for the step staging and for what is built on first use)
+I draft floor: 2 paged group(s), 1 prefix-cached -> a hit leaves a hole in a drafter's own KV
+I draft refill: a prefix hit ends 2048 tokens before the prompt's end, so the drafter's window is recomputed
+I media staging: 20.00 MiB a rank for a step's encoder rows and 48.27 MiB for an encoder pass of up to 16384 patches
+I step batch: 6.74 MiB pinned staging ring + 2.24 MiB device slab a rank (2.13 MiB of it block tables), 5 KV group(s), 0 derived buffer(s)
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 64 tokens
+I chat: template loaded (8952 bytes); tools=1 tool_calls=1 system=1 thinking=1
+I chat: reply format template: reasoning "<think>\n".."\n</think>\n\n"; calls "<tool_call>\n""<function="NAME">\n" "<parameter="ARG">\n"""VALUE"</parameter>\n" "</function>\n""</tool_call>"; grammar on "<tool_call>\n"
+I sampling defaults for requests that send none: temperature 1.00, top_k 20, top_p 0.95, min_p 0.00 (from the container)
+I request defaults and bounds from the command line: n up to 1
+I media: images and video through 'vision'; an image resizes to at most 4194304 pixels (16384 patches a pass), a video to 25165824 pixels over all its frames
+I chat: the template takes reasoning_effort low, medium, xhigh, and none or minimal turn thinking off
+I STARTUP REPORT -- radiance 1.12.0
+I CONFIGURATION -- every option, the value in force, and where it came from
+I   --model                            /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad  [command line]
+I   --download-dir                     the XDG cache (~/.cache/radiance/hf)        [default]
+I   --radiance-home                    /opt/radiance/build/native-main/radiance_home  [environment (RADIANCE_HOME)]
+I   --kernels                          libr4d@0.6.0,spechub@0.1.0,libref@0.1.0     [command line]
+I                                        the libraries named, in that order; architecture plugin qwen35_fp8@0.1.0
+I   --tp                               1                                           [command line]
+I   --tp-wire                          exact                                       [default]
+I   --tp-wire-min-kb                   128                                         [default]
+I   --tp-attn-split                    heads                                       [default]
+I   --p2p                              n/a                                         [auto]
+I                                        one rank: no collective crosses a card
+I   --max-num-batched-tokens           2048                                        [command line]
+I   --busy-prefill-chunk               auto                                        [default]
+I   --prefill-interleave               off                                         [default]
+I   --max-num-seqs                     1                                           [command line]
+I   --critic-concurrency               1                                           [command line]
+I   --critic-queue-depth               8                                           [command line]
+I   --max-model-len                    262144                                      [command line]
+I                                        the model's training context (--max-model-len 0)
+I   --rope-scaling                     the checkpoint's own                        [default]
+I   --gpu-headroom-mib                 6272                                        [command line]
+I   --kv-cache-dtype                   fp8                                         [command line]
+I   --state-cache-dtype                f32                                         [default]
+I   --attn-prefill-fp8                 off                                         [default]
+I   --host-pool-mib                    0                                           [default]
+I   --host-headroom-mib                4096                                        [default]
+I   --embedding-placement              ram                                         [auto]
+I                                        the table is 2.37 GiB a rank: pinned in host memory and read over the link in place, so its VRAM goes to the KV cache and the experts
+I   --vision-tower-placement           vram                                        [auto]
+I                                        the towers are 879.19 MiB a rank
+I   --ngram-placement                  n/a                                         [auto]
+I                                        this model has no n-gram table
+I   --weights-disk-tier                off                                         [default]
+I   --prefix-cache-mib                 0 (off)                                     [default]
+I   --prefix-cache-ttl                 0 (never)                                   [command line]
+I   --lora                             none                                        [default]
+I   --lora-dir                         none                                        [default]
+I   --max-loras                        0 (off)                                     [default]
+I   --max-lora-rank                    auto (16 text, 64 generator)                [default]
+I   --lora-target-modules              -                                           [default]
+I   --placement                        all_vram                                    [auto]
+I                                        15.70 GiB of weights fit the 15.70 GiB weights pool
+I   --control-vector                   disabled                                    [default]
+I   --deterministic                    off                                         [default]
+I   --checkpoint-interval              2048                                        [command line]
+I   --prefill-span                     1                                           [default]
+I   --checkpoint-slots                 8                                           [command line]
+I   --no-prefix-cache                  not given: prefix caching on                [default]
+I   --checkpoint-policy                geometric-backoff                           [default]
+I   --num-speculative-tokens           7                                           [auto]
+I                                        the depth the drafter in this container states as its operating point
+I   --draft-window                     fixed                                       [default]
+I   --draft-short-from                 0 (never)                                   [default]
+I   --draft-coupling                   off                                         [default]
+I   --draft-model                      not implemented (the container's own drafter)  [default]
+I   --dflash-mode                      linear                                      [default]
+I   --dflash-tree-nodes                8                                           [command line]
+I   --host                             127.0.0.1                                   [command line]
+I   --port                             18112                                       [command line]
+I   --api-key                          not set                                     [default]
+I   --served-model-name                radiance-swift                              [command line]
+I   --mm-max-patches                   16384                                       [auto]
+I                                        the model carries a vision tower: 16384 patches is a 2048 x 2048 image, the largest one encoder pass takes
+I   --generation-config                none                                        [default]
+I   --override-chat-template           none (the container's)                      [default]
+I   --temp                             1                                           [auto]
+I                                        from the container
+I   --top-k                            20                                          [auto]
+I                                        from the container
+I   --top-p                            0.95                                        [auto]
+I                                        from the container
+I   --min-p                            0                                           [auto]
+I                                        the container states no min_p, so this is the built-in default
+I   --reasoning-effort                 medium                                      [command line]
+I   --reasoning-effort-map             none                                        [default]
+I   --thinking-token-budget            none                                        [default]
+I   --typical-p                        the request default                         [default]
+I   --presence-penalty                 the request default                         [default]
+I   --frequency-penalty                the request default                         [default]
+I   --repetition-penalty               the request default                         [default]
+I   --repeat-last-n                    the request default                         [default]
+I   --dry-multiplier                   the request default                         [default]
+I   --dry-base                         the request default                         [default]
+I   --dry-allowed-length               the request default                         [default]
+I   --dry-penalty-last-n               the request default                         [default]
+I   --dry-sequence-breakers            the request default                         [default]
+I   --xtc-probability                  the request default                         [default]
+I   --xtc-threshold                    the request default                         [default]
+I   --default-max-tokens               auto (what the context leaves after the prompt)  [default]
+I   --max-tokens-cap                   none                                        [default]
+I   --max-n                            1                                           [command line]
+I   --max-queued-requests              5                                           [command line]
+I   --max-stop-strings                 64                                          [default]
+I   --max-stop-bytes                   4096                                        [default]
+I   --tool-strict-level                function                                    [command line]
+I   --chat-template-kwargs             none                                        [default]
+I   --reasoning-format                 auto                                        [default]
+I   --http-threads                     20                                          [auto]
+I                                        one a hardware thread, at least 4
+I   --read-timeout                     30 s                                        [default]
+I   --write-timeout                    600 s                                       [default]
+I   --keep-alive-timeout               5 s                                         [default]
+I   --max-body-mib                     512                                         [default]
+I   --retry-after                      1 s                                         [default]
+I   --no-cors                          not given: CORS headers sent                [default]
+I   --image-min-pixels                 the container's                             [default]
+I   --image-max-pixels                 the container's                             [default]
+I   --video-min-pixels                 the container's                             [default]
+I   --video-max-pixels                 the container's                             [default]
+I   --video-fps                        the container's                             [default]
+I   --video-min-frames                 the container's                             [default]
+I   --video-max-frames                 the container's                             [default]
+I   --video-max-frame-tokens           the container's                             [default]
+I   --image-tokens                     the container's                             [default]
+I   --max-source-pixels                67108864                                    [default]
+I   --kld-record                       none                                        [default]
+I   --kld-ref                          none                                        [default]
+I   --kld-corpus                       none                                        [default]
+I   --kld-out                          none                                        [default]
+I   --kld-lora                         none (the base)                             [default]
+I   --kld-lora-sources                 every document                              [default]
+I   --debug-graph                      off                                         [default]
+I   --debug-selection                  off                                         [default]
+I   --debug-placement                  off                                         [default]
+I   --debug-accept-reference-kernels   off                                         [default]
+I   --profile-ops                      on                                          [command line]
+I   --live                             off                                         [default]
+I   -v                                 off                                         [default]
+I   -vv                                off                                         [default]
+I ENVIRONMENT -- the RADIANCE_* variables set, by name; their values are not shown
+I   RADIANCE_DEBUG_FOREST_ATTN_COUNT
+I   RADIANCE_DEBUG_FOREST_ATTN_DIR
+I   RADIANCE_DEBUG_FOREST_ATTN_PREFIX
+I   RADIANCE_DEBUG_FOREST_ROUNDS
+I   RADIANCE_HOME
+I DERIVED -- what startup worked out that no single option states
+I   chained launches                   off
+I                                        no drafter whose plugin measured a gain with them decodes speculatively
+I   kernel selection                   libr4d 2873, libref (host) 2811, spechub 1, spechub (host) 1 op bands
+I                                        attention:
+I                                        attn_dense -> attn_vit_h72_bf16
+I                                        attn_dense -> ref_attn_dense
+I                                        attn_paged -> attn_decode_h128_gqa4_fp8kv
+I                                        attn_paged -> attn_decode_h256_gqa6_fp8kv
+I                                        attn_paged -> attn_prefill_h256_gqa6_fp8kv
+I                                        attn_paged -> ref_attn_paged
+I                                        kv_store -> kv_store_fp8
+I                                        kv_store -> ref_kv_store
+I                                        qk_norm_rope_gate -> qk_norm_rope_gate
+I                                        qk_norm_rope_gate_kv_store -> qk_norm_rope_gate_kv_store_fp8
+I                                        rope -> ref_rope
+I                                        rope -> rope_bf16
+I                                        rope_table -> ref_rope_table
+I                                        rope_table -> rope_table_f32
+I   vram split                         weights 15.70 GiB (experts 0 B of it), KV cache 8.87 GiB, a card
+I                                        VRAM budget, per card:
+I                                          card total          31.86 GiB
+I                                          already held       226.60 MiB   measured: driver context, code objects, anything else resident
+I                                          driver drift        16.00 MiB   what that moves by after it is read: kept free
+I                                          activation arena   807.50 MiB   computed from the buffer plan
+I                                          step staging        70.51 MiB   the step batch's block tables and media staging, and the
+I                                                                          KV tiers' copy staging
+I                                          hardware queues     70.73 MiB   2 a card at 35.36 MiB each, measured: the engine's streams
+I                                          expert prefetch           0 B   the next-layer prefetch's ring of expert units and buffers
+I                                          --gpu-headroom-mib   6.12 GiB   left unclaimed on purpose
+I                                          ------------------------------
+I                                          claimable           24.57 GiB
+I                                          static weights      15.70 GiB   off the top: every rank's own shard, and not a share of anything
+I                                          ------------------------------
+I                                          elastic              8.87 GiB   the experts keep what the host pool cannot hold; the cache takes the rest
+I                                                                          and lends what no live request holds to the expert slab
+I                                            experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+I                                                                          cache took everything it could address
+I                                            kv cache           8.87 GiB   100% of it -- 52% backing of the 2 x 0 worst case: 1.0 full-length
+I                                                                          sessions. With prefix caching a finished sequence's blocks stay held
+I                                                                          for reuse, so the demand is live sessions, not running requests
+I                                          ==============================
+I                                          vram_weights        15.70 GiB   static + experts
+I                                          vram_kv              8.87 GiB   the cache's share
+I                                          unclaimed            6.13 GiB   the headroom, the unusable above, and what MiB rounding
+I                                                                          could not place
+I   weights by tier                    VRAM 15.70 GiB, host pool 2.37 GiB, container on disk 0 B, mapped 0 B (rank 0)
+I                                        the host pool holds the 2.37 GiB the placement flags put there (the token embedding, the encoder towers) beside the weights placed in it
+I   kv cache                           8.87 GiB a card: 269584 tokens, 1.0 sessions at 262144
+I                                        594.75 MiB of it is per-sequence state; nothing is lent: it is all the cache's
+I HARDWARE
+I   host      Intel(R) Core(TM) i9-14900K | 15 cores, 20 threads | RAM 40.00 GiB, 12.35 GiB available | swap 6.00 GiB, 5.98 GiB used
+I   system    kernel 7.0.14-15-pve | Ubuntu 26.04.1 LTS | no container seen | cgroup memory unlimited | memlock 8.00 MiB
+I   memory    huge pages madvise (defrag madvise, shmem never) | ttm.pages_limit 31.27 GiB | pinned by this process 4.52 GiB
+I   iommu     passthrough (the display devices' IOMMU groups are of type identity)
+I   amdgpu    cwsr_enable 1 | boot parameters: intel_iommu=on iommu=pt
+I   cpu       governor performance, energy preference performance (intel_pstate) | io_uring available
+I   runtime   HIP 7.15.26333 | backend device
+I   card 0000:00:02.0  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card1
+I       link   00:02.0 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:00:02.1  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver vfio-pci
+I       link   00:02.1 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm suspended (control auto) | iommu group identity
+I   card 0000:00:02.2  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver vfio-pci
+I       link   00:02.2 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm suspended (control auto) | iommu group identity
+I   card 0000:00:02.3  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card3
+I       link   00:02.3 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:00:02.4  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card4
+I       link   00:02.4 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:03:00.0  rank 0 (device 0)  gfx1201 "AMD Radeon AI PRO R9700"  31.86 GiB VRAM  NUMA -1  driver amdgpu card5
+I       link   00:01.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 01:00.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 02:00.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 03:00.0 32.0 GT/s x16 (max 32.0 GT/s x16)  [read at 16% busy: a link at rest parks below its maximum]
+I       pcie   0: 32.0GT/s, x16 250Mhz | 1: 32.0GT/s, x16 616Mhz | *2: 32.0GT/s, x16 1143Mhz
+I       dma    copy lists not used: nothing streams weights onto this card
+I       power  cap 300 W (default 300 W, max 300 W) | voltage offset unknown | sclk 500-2350 MHz | mclk 96-1258 MHz | runtime pm active (control auto) | iommu group identity
+I FINDINGS -- 1 warning, 1 note
+I   WARN profile-ops: --profile-ops times every op, which restores synchronisations
+I        why: the run is slower and its numbers are not comparable against an unprofiled one
+I        fix: drop --profile-ops for anything measured
+I   note swap-in-use: 5.98 GiB of swap is in use
+I        why: a host thread that faults on a swapped page stalls the step it is part of
+I        fix: free memory, or turn swap off on a machine that only serves
+W startup report: profile-ops: --profile-ops times every op, which restores synchronisations. Fix: drop --profile-ops for anything measured
+I serving on http://127.0.0.1:18112  (/v1/completions; /v1/chat/completions with tools and reasoning)
+I server: listening on http://127.0.0.1:18112 (20 threads, up to 77)
+I req cmpl-236f0f7edd3efd95fc2c80d8 completion stream from 127.0.0.1:52276 model=radiance-swift prompts=1 prompt=2028 tok n=1 max_tokens=64
+I Forest chain binding output=1 draw_base=0 bound=7 pos=1 proposals=[1156,369,9859,364,449,4581,11767]
+I Forest round step=1 prefix=2028 output=1 leaf=-1 accepted=1 tokens=[1156,16561]
+I DFlash2 coupled verify completed: step 1, 7 bound row(s) over request(s) [1], kernel dflash_block_verify, domain device
+I Forest chain binding output=3 draw_base=1 bound=7 pos=3 proposals=[364,449,4581,91967,314,449,4581]
+I Forest round step=2 prefix=2036 output=3 leaf=-1 accepted=0 tokens=[728]
+I Forest chain binding output=4 draw_base=3 bound=7 pos=4 proposals=[310,41020,449,4581,11767,364,449]
+I Forest round step=3 prefix=2038 output=4 leaf=-1 accepted=6 tokens=[310,41020,449,4581,11767,364,4939]
+I Forest chain binding output=11 draw_base=4 bound=7 pos=11 proposals=[14429,55792,2313,36602,440,1330,18922]
+I Forest round step=4 prefix=2039 output=11 leaf=-1 accepted=7 tokens=[14429,55792,2313,36602,440,1330,18922,12282]
+I Forest chain binding output=19 draw_base=11 bound=7 pos=19 proposals=[11,6572,1557,82,11,829,520]
+I Forest round step=5 prefix=2046 output=19 leaf=-1 accepted=1 tokens=[11,51274]
+I Forest chain binding output=21 draw_base=19 bound=7 pos=21 proposals=[16484,11,13366,4939,16484,11,321]
+I Forest round step=6 prefix=2054 output=21 leaf=-1 accepted=1 tokens=[16484,318]
+I Forest chain binding output=23 draw_base=21 bound=7 pos=23 proposals=[35,1825,681,321,13366,4939,16484]
+I Forest round step=7 prefix=2056 output=23 leaf=-1 accepted=7 tokens=[35,1825,681,321,13366,4939,16484,13]
+I Forest chain binding output=31 draw_base=23 bound=7 pos=31 proposals=[561,220,16,16,13,3130,314]
+I Forest round step=8 prefix=2058 output=31 leaf=-1 accepted=1 tokens=[561,3377]
+I Forest chain binding output=33 draw_base=31 bound=7 pos=33 proposals=[369,506,1379,220,16,17,6672]
+I Forest round step=9 prefix=2066 output=33 leaf=-1 accepted=1 tokens=[369,2526]
+I Forest chain binding output=35 draw_base=33 bound=7 pos=35 proposals=[318,169629,220,16,17,6672,553]
+I Forest round step=10 prefix=2068 output=35 leaf=-1 accepted=1 tokens=[318,266]
+I Forest chain binding output=37 draw_base=35 bound=7 pos=37 proposals=[1379,220,16,17,6672,8,321]
+I Forest round step=11 prefix=2070 output=37 leaf=-1 accepted=5 tokens=[1379,220,16,17,6672,681]
+I Forest chain binding output=43 draw_base=37 bound=7 pos=43 proposals=[748,449,264,4581,8602,440,264]
+I Forest round step=12 prefix=2072 output=43 leaf=-1 accepted=2 tokens=[748,449,4581]
+I Forest chain binding output=46 draw_base=43 bound=7 pos=46 proposals=[5313,369,3102,13,353,1144,13]
+I Forest round step=13 prefix=2078 output=46 leaf=-1 accepted=0 tokens=[8602]
+I Forest chain binding output=47 draw_base=46 bound=7 pos=47 proposals=[9485,48184,593,2624,369,40803,13]
+I Forest round step=14 prefix=2081 output=47 leaf=-1 accepted=3 tokens=[9485,48184,593,8602]
+I Forest chain binding output=51 draw_base=47 bound=7 pos=51 proposals=[9485,18838,11767,369,40803,13,2302]
+I Forest round step=15 prefix=2082 output=51 leaf=-1 accepted=1 tokens=[9485,48184]
+I Forest chain binding output=53 draw_base=51 bound=7 pos=53 proposals=[28016,369,40803,13,271,40,1318]
+I Forest round step=16 prefix=2086 output=53 leaf=-1 accepted=0 tokens=[440]
+I Forest chain binding output=54 draw_base=53 bound=7 pos=54 proposals=[82253,369,40803,13,353,1144,25]
+I Forest round step=17 prefix=2088 output=54 leaf=-1 accepted=0 tokens=[1528]
+I Forest chain binding output=55 draw_base=54 bound=7 pos=55 proposals=[49839,369,4221,13,353,1144,25]
+I Forest round step=18 prefix=2089 output=55 leaf=-1 accepted=0 tokens=[27041]
+I Forest chain binding output=56 draw_base=55 bound=7 pos=56 proposals=[49839,369,40803,13,2302,1318,25]
+I Forest round step=19 prefix=2090 output=56 leaf=-1 accepted=0 tokens=[2624]
+I Forest chain binding output=57 draw_base=56 bound=7 pos=57 proposals=[369,8053,13,2302,1318,25,271]
+I Forest round step=20 prefix=2091 output=57 leaf=-1 accepted=3 tokens=[369,8053,13,271]
+I Forest chain binding output=61 draw_base=57 bound=7 pos=61 proposals=[9764,728,5759,411,15060,13,21397]
+I Forest round step=21 prefix=2092 output=61 leaf=-1 accepted=5 tokens=[9764,728,5759,411,15060,25]
+I Forest chain binding output=64 draw_base=61 bound=0 pos=0 proposals=[271,16,13,2972,1774,278,53041]
+I req cmpl-236f0f7edd3efd95fc2c80d8 done from 127.0.0.1:52276 finish=length prompt=2028 (cache 0) gen=64 ttft=0.72s 61.8 tok/s 1.73s
+I Forest round step=22 prefix=2096 output=64 leaf=-1 accepted=4 tokens=[271,16,13,2972,1349]
+I stopping: draining in-flight requests
+
+per-op timing, rank 0. Not comparable with an unprofiled run:
+enabling this restores synchronisations that change the mover's slot supply.
+A row marked `host` was timed on the host clock around a host-site launch and
+includes everything that call waited on -- page faults, link reads. The rest are
+device event pairs around a kernel. `wait us` is how long, a call, the op's lane
+sat idle before it started -- stream waits and issue delays, in no op's time.
+
+       calls     total ms    us/call  site    join us    wait us  op / geometry
+          23       48.355    2102.40   dev          -       3.47  logits_gemm  n_vocab=248320 n_embd=5120 dtype=bf16  #1069 output.weight
+          23       43.242    1880.07   dev          -       3.66  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #62 -
+          23       42.961    1867.86   dev          -       3.37  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #261 -
+          23       40.939    1779.96   dev          -       3.45  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #195 -
+          23       40.474    1759.73   dev          -       3.35  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #129 -
+          22       13.126     596.62   dev          -       3.47  gemm_nt_q  N=248320 K=5120 group=128 dtype=w2a8  #1194 dflash.draft_head.weight
+          23        8.145     354.14   dev          -       2.96  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #18 blk.0.ffn_gate_up.weight
+          23        7.856     341.57   dev          -       3.42  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #599 blk.35.ffn_gate_up.weight
+          23        7.850     341.31   dev          -       3.33  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #731 blk.43.ffn_gate_up.weight
+          23        7.845     341.09   dev          -       3.78  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #183 blk.10.ffn_gate_up.weight
+          23        7.839     340.82   dev          -       3.54  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #350 blk.20.ffn_gate_up.weight
+          23        7.838     340.78   dev          -       3.32  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #631 blk.37.ffn_gate_up.weight
+          23        7.832     340.53   dev          -       3.51  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #217 blk.12.ffn_gate_up.weight
+          23        7.831     340.50   dev          -       3.40  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #779 blk.46.ffn_gate_up.weight
+          23        7.827     340.31   dev          -       4.35  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #498 blk.29.ffn_gate_up.weight
+          23        7.826     340.25   dev          -       3.55  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #267 blk.15.ffn_gate_up.weight
+          23        7.824     340.17   dev          -       3.37  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #400 blk.23.ffn_gate_up.weight
+          23        7.823     340.13   dev          -       3.50  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #333 blk.19.ffn_gate_up.weight
+          23        7.823     340.12   dev          -       3.53  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #315 blk.18.ffn_gate_up.weight
+          23        7.823     340.11   dev          -       3.34  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #135 blk.7.ffn_gate_up.weight
+          23        7.820     339.98   dev          -       3.29  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #665 blk.39.ffn_gate_up.weight
+          23        7.819     339.95   dev          -       3.60  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #68 blk.3.ffn_gate_up.weight
+          23        7.816     339.84   dev          -       3.61  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #532 blk.31.ffn_gate_up.weight
+          23        7.813     339.72   dev          -       3.24  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #201 blk.11.ffn_gate_up.weight
+          23        7.812     339.67   dev          -       3.61  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #50 blk.2.ffn_gate_up.weight
+          23        7.812     339.66   dev          -       3.47  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #100 blk.5.ffn_gate_up.weight
+          23        7.811     339.61   dev          -       3.56  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #151 blk.8.ffn_gate_up.weight
+          23        7.808     339.49   dev          -       3.44  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #814 blk.48.ffn_gate_up.weight
+          23        7.805     339.33   dev          -       3.23  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #233 blk.13.ffn_gate_up.weight
+          23        7.803     339.27   dev          -       3.04  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #797 blk.47.ffn_gate_up.weight
+          23        7.800     339.12   dev          -       3.55  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #84 blk.4.ffn_gate_up.weight
+          23        7.792     338.77   dev          -       3.66  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #167 blk.9.ffn_gate_up.weight
+          23        7.790     338.69   dev          -       3.72  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #448 blk.26.ffn_gate_up.weight
+          23        7.784     338.45   dev          -       3.46  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #482 blk.28.ffn_gate_up.weight
+          23        7.782     338.36   dev          -       3.04  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #34 blk.1.ffn_gate_up.weight
+          23        7.781     338.31   dev          -       3.36  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #432 blk.25.ffn_gate_up.weight
+          23        7.781     338.28   dev          -       3.43  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #763 blk.45.ffn_gate_up.weight
+          23        7.778     338.18   dev          -       3.56  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #681 blk.40.ffn_gate_up.weight
+          23        7.776     338.10   dev          -       3.58  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #581 blk.34.ffn_gate_up.weight
+          23        7.776     338.07   dev          -       3.26  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #615 blk.36.ffn_gate_up.weight
+          23        7.775     338.04   dev          -       3.38  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #548 blk.32.ffn_gate_up.weight
+          23        7.767     337.71   dev          -       3.33  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #299 blk.17.ffn_gate_up.weight
+          23        7.763     337.52   dev          -       3.11  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #466 blk.27.ffn_gate_up.weight
+          23        7.747     336.81   dev          -       3.62  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #713 blk.42.ffn_gate_up.weight
+          23        7.747     336.81   dev          -       3.68  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #117 blk.6.ffn_gate_up.weight
+          23        7.745     336.73   dev          -       3.52  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #564 blk.33.ffn_gate_up.weight
+          23        7.735     336.32   dev          -       3.69  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #366 blk.21.ffn_gate_up.weight
+          23        7.735     336.29   dev          -       3.42  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #697 blk.41.ffn_gate_up.weight
+          23        7.734     336.24   dev          -       3.21  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #249 blk.14.ffn_gate_up.weight
+          23        7.733     336.21   dev          -       3.34  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #514 blk.30.ffn_gate_up.weight
+          23        7.730     336.09   dev          -       3.41  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #747 blk.44.ffn_gate_up.weight
+          23        7.730     336.08   dev          -       3.36  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #647 blk.38.ffn_gate_up.weight
+          23        7.721     335.69   dev          -       3.66  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #416 blk.24.ffn_gate_up.weight
+          23        7.707     335.09   dev          -       3.79  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #382 blk.22.ffn_gate_up.weight
+          23        7.705     334.98   dev          -       3.35  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #283 blk.16.ffn_gate_up.weight
+          23        7.689     334.28   dev          -       3.45  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #830 blk.49.ffn_gate_up.weight
+          23        7.638     332.07   dev          -       3.50  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #864 blk.51.ffn_gate_up.weight
+          23        7.632     331.84   dev          -       3.41  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #846 blk.50.ffn_gate_up.weight
+          23        7.544     328.02   dev          -       3.33  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #880 blk.52.ffn_gate_up.weight
+          23        7.470     324.78   dev          -       3.62  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #912 blk.54.ffn_gate_up.weight
+          23        7.455     324.12   dev          -       3.34  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #896 blk.53.ffn_gate_up.weight
+          23        7.429     322.99   dev          -       3.19  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #930 blk.55.ffn_gate_up.weight
+          23        7.354     319.74   dev          -       3.32  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #946 blk.56.ffn_gate_up.weight
+          23        7.290     316.95   dev          -       3.81  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #996 blk.59.ffn_gate_up.weight
+          23        7.256     315.49   dev          -       3.47  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #962 blk.57.ffn_gate_up.weight
+          23        7.240     314.77   dev          -       3.55  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #978 blk.58.ffn_gate_up.weight
+          23        7.196     312.87   dev          -       3.90  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1012 blk.60.ffn_gate_up.weight
+          23        7.142     310.53   dev          -       3.71  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1028 blk.61.ffn_gate_up.weight
+          23        7.108     309.05   dev          -       3.60  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1063 blk.63.ffn_gate_up.weight
+          23        7.084     308.01   dev          -       3.40  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1045 blk.62.ffn_gate_up.weight
+          23        5.600     243.48   dev          -       0.00  sample_topk  n_vocab=248320  #1427 -
+          23        5.440     236.51   dev          -       2.93  gemm_nt_q  N=5120 K=25600 group=32 dtype=mxfp4a8  #1072 dflash.fc.weight
+          23        4.413     191.89   dev          -       3.21  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #6 blk.0.ssm_inz.weight
+          23        4.095     178.06   dev          -       3.63  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #352 blk.20.ffn_down.weight
+          23        4.077     177.26   dev          -       3.29  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #185 blk.10.ffn_down.weight
+          23        4.069     176.93   dev          -       3.97  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #169 blk.9.ffn_down.weight
+          23        4.065     176.72   dev          -       3.42  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #235 blk.13.ffn_down.weight
+          23        4.064     176.68   dev          -       3.50  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #633 blk.37.ffn_down.weight
+          23        4.057     176.40   dev          -       3.51  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #402 blk.23.ffn_down.weight
+          23        4.055     176.31   dev          -       3.38  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #617 blk.36.ffn_down.weight
+          23        4.054     176.26   dev          -       3.75  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #667 blk.39.ffn_down.weight
+          23        4.053     176.22   dev          -       3.58  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #153 blk.8.ffn_down.weight
+          23        4.051     176.13   dev          -       3.69  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #86 blk.4.ffn_down.weight
+          23        4.050     176.09   dev          -       3.77  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #335 blk.19.ffn_down.weight
+          23        4.050     176.09   dev          -       3.68  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #450 blk.26.ffn_down.weight
+          23        4.049     176.05   dev          -       3.11  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #317 blk.18.ffn_down.weight
+          23        4.049     176.05   dev          -       3.75  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #368 blk.21.ffn_down.weight
+          23        4.049     176.05   dev          -       3.26  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #500 blk.29.ffn_down.weight
+          23        4.049     176.04   dev          -       3.57  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #219 blk.12.ffn_down.weight
+          23        4.048     176.02   dev          -       3.78  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #434 blk.25.ffn_down.weight
+          23        4.047     175.98   dev          -       3.68  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #715 blk.42.ffn_down.weight
+          23        4.047     175.97   dev          -       3.22  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #301 blk.17.ffn_down.weight
+          23        4.039     175.63   dev          -       3.64  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #251 blk.14.ffn_down.weight
+          23        4.039     175.62   dev          -       3.55  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #765 blk.45.ffn_down.weight
+          23        4.039     175.60   dev          -       3.65  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #52 blk.2.ffn_down.weight
+          23        4.037     175.54   dev          -       3.70  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #36 blk.1.ffn_down.weight
+          23        4.037     175.52   dev          -       3.33  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #137 blk.7.ffn_down.weight
+          23        4.035     175.44   dev          -       3.04  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #601 blk.35.ffn_down.weight
+          23        4.034     175.39   dev          -       3.29  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #733 blk.43.ffn_down.weight
+          23        4.033     175.34   dev          -       3.96  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #119 blk.6.ffn_down.weight
+          23        4.033     175.34   dev          -       3.61  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #683 blk.40.ffn_down.weight
+          23        4.031     175.25   dev          -       3.26  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #269 blk.15.ffn_down.weight
+          23        4.031     175.24   dev          -       3.61  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #418 blk.24.ffn_down.weight
+          23        4.030     175.21   dev          -       3.66  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #550 blk.32.ffn_down.weight
+          23        4.028     175.14   dev          -       3.35  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #203 blk.11.ffn_down.weight
+          23        4.028     175.12   dev          -       3.25  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #799 blk.47.ffn_down.weight
+          23        4.024     174.96   dev          -       3.74  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #102 blk.5.ffn_down.weight
+          23        4.022     174.86   dev          -       3.56  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #699 blk.41.ffn_down.weight
+          23        4.022     174.85   dev          -       3.29  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #749 blk.44.ffn_down.weight
+          23        4.015     174.57   dev          -       3.66  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #649 blk.38.ffn_down.weight
+          23        4.013     174.50   dev          -       3.59  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #70 blk.3.ffn_down.weight
+          23        4.013     174.47   dev          -       3.36  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #583 blk.34.ffn_down.weight
+          23        4.012     174.43   dev          -       3.60  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #534 blk.31.ffn_down.weight
+          23        4.010     174.33   dev          -       3.23  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #781 blk.46.ffn_down.weight
+          23        4.009     174.31   dev          -       3.69  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #484 blk.28.ffn_down.weight
+          23        4.001     173.95   dev          -       3.34  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #468 blk.27.ffn_down.weight
+          23        4.000     173.89   dev          -       3.70  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #516 blk.30.ffn_down.weight
+          23        3.999     173.89   dev          -       2.97  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #20 blk.0.ffn_down.weight
+          23        3.992     173.57   dev          -       3.67  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #566 blk.33.ffn_down.weight
+          23        3.992     173.55   dev          -       3.39  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #816 blk.48.ffn_down.weight
+          23        3.990     173.48   dev          -       3.48  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #384 blk.22.ffn_down.weight
+          23        3.989     173.44   dev          -       3.50  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #285 blk.16.ffn_down.weight
+          23        3.969     172.55   dev          -       3.50  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #848 blk.50.ffn_down.weight
+          23        3.952     171.81   dev          -       3.57  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #832 blk.49.ffn_down.weight
+          23        3.928     170.77   dev          -       3.55  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #866 blk.51.ffn_down.weight
+          23        3.884     168.89   dev          -       3.83  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #898 blk.53.ffn_down.weight
+          23        3.878     168.59   dev          -       3.53  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #882 blk.52.ffn_down.weight
+          23        3.862     167.92   dev          -       3.30  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #932 blk.55.ffn_down.weight
+          23        3.858     167.74   dev          -       3.47  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #914 blk.54.ffn_down.weight
+          23        3.834     166.70   dev          -       3.54  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #948 blk.56.ffn_down.weight
+          23        3.818     166.02   dev          -       3.76  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #38 blk.2.ssm_inz.weight
+          23        3.810     165.65   dev          -       3.46  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #354 blk.21.ssm_inz.weight
+          23        3.807     165.54   dev          -       3.48  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #735 blk.44.ssm_inz.weight
+          23        3.798     165.14   dev          -       3.36  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #502 blk.30.ssm_inz.weight
+          23        3.795     165.02   dev          -       3.95  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #998 blk.59.ffn_down.weight
+          23        3.790     164.77   dev          -       3.80  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #964 blk.57.ffn_down.weight
+          23        3.787     164.67   dev          -       3.19  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #635 blk.38.ssm_inz.weight
+          23        3.787     164.66   dev          -       3.48  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #751 blk.45.ssm_inz.weight
+          23        3.787     164.65   dev          -       3.46  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #603 blk.36.ssm_inz.weight
+          23        3.784     164.52   dev          -       3.50  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #404 blk.24.ssm_inz.weight
+          23        3.783     164.48   dev          -       3.54  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #980 blk.58.ffn_down.weight
+          23        3.781     164.41   dev          -       3.41  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #72 blk.4.ssm_inz.weight
+          23        3.781     164.40   dev          -       3.52  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #619 blk.37.ssm_inz.weight
+          23        3.771     163.95   dev          -       3.63  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #486 blk.29.ssm_inz.weight
+          23        3.768     163.85   dev          -       3.66  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #155 blk.9.ssm_inz.weight
+          23        3.768     163.81   dev          -       3.83  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #669 blk.40.ssm_inz.weight
+          23        3.766     163.75   dev          -       3.58  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #420 blk.25.ssm_inz.weight
+          23        3.765     163.69   dev          -       3.48  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #237 blk.14.ssm_inz.weight
+          23        3.765     163.68   dev          -       3.60  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #338 blk.20.ssm_inz.weight
+          23        3.765     163.68   dev          -       3.50  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #88 blk.5.ssm_inz.weight
+          23        3.764     163.67   dev          -       3.03  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #303 blk.18.ssm_inz.weight
+          23        3.759     163.45   dev          -       3.27  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #370 blk.22.ssm_inz.weight
+          23        3.758     163.40   dev          -       3.25  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #470 blk.28.ssm_inz.weight
+          23        3.758     163.38   dev          -       3.96  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #221 blk.13.ssm_inz.weight
+          23        3.753     163.16   dev          -       3.59  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #536 blk.32.ssm_inz.weight
+          23        3.750     163.06   dev          -       3.41  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #271 blk.16.ssm_inz.weight
+          23        3.748     162.97   dev          -       3.48  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #171 blk.10.ssm_inz.weight
+          23        3.748     162.95   dev          -       3.40  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #701 blk.42.ssm_inz.weight
+          23        3.748     162.94   dev          -       3.80  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1014 blk.60.ffn_down.weight
+          23        3.747     162.90   dev          -       3.50  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #552 blk.33.ssm_inz.weight
+          23        3.746     162.85   dev          -       3.20  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #205 blk.12.ssm_inz.weight
+          23        3.744     162.80   dev          -       3.31  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #818 blk.49.ssm_inz.weight
+          23        3.742     162.70   dev          -       3.29  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #685 blk.41.ssm_inz.weight
+          23        3.736     162.46   dev          -       3.56  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #139 blk.8.ssm_inz.weight
+          23        3.734     162.35   dev          -       3.56  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #436 blk.26.ssm_inz.weight
+          23        3.729     162.15   dev          -       3.46  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #802 blk.48.ssm_inz.weight
+          23        3.729     162.14   dev          -       3.55  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1030 blk.61.ffn_down.weight
+          23        3.723     161.87   dev          -       3.67  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #569 blk.34.ssm_inz.weight
+          23        3.721     161.78   dev          -       2.92  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #22 blk.1.ssm_inz.weight
+          23        3.716     161.58   dev          -       3.88  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #105 blk.6.ssm_inz.weight
+          23        3.705     161.11   dev          -       3.54  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #287 blk.17.ssm_inz.weight
+          23        3.704     161.05   dev          -       3.40  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #767 blk.46.ssm_inz.weight
+          23        3.701     160.93   dev          -       3.38  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #884 blk.53.ssm_inz.weight
+          23        3.692     160.54   dev          -       3.41  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1065 blk.63.ffn_down.weight
+          23        3.692     160.52   dev          -       3.80  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #868 blk.52.ssm_inz.weight
+          23        3.689     160.37   dev          -       3.66  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #834 blk.50.ssm_inz.weight
+          23        3.682     160.08   dev          -       3.26  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1047 blk.62.ffn_down.weight
+          23        3.645     158.48   dev          -       3.19  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #900 blk.54.ssm_inz.weight
+          23        3.624     157.58   dev          -       3.56  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #934 blk.56.ssm_inz.weight
+          23        3.564     154.97   dev          -       4.17  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #1000 blk.60.ssm_inz.weight
+          23        3.553     154.47   dev          -       3.43  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #950 blk.57.ssm_inz.weight
+          23        3.548     154.26   dev          -       3.47  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #966 blk.58.ssm_inz.weight
+          22        3.509     159.49   dev          -       3.35  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1142 dflash.blk.3.ffn_gate_up.weight
+          22        3.505     159.31   dev          -       3.44  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1118 dflash.blk.1.ffn_gate_up.weight
+          22        3.500     159.09   dev          -       3.24  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1130 dflash.blk.2.ffn_gate_up.weight
+          22        3.498     158.99   dev          -       3.43  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1154 dflash.blk.4.ffn_gate_up.weight
+          23        3.496     152.01   dev          -       3.62  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #1033 blk.62.ssm_inz.weight
+          22        3.495     158.88   dev          -       3.28  gemm_nt_q  N=34816 K=5120 group=32 dtype=mxfp4a8  #1106 dflash.blk.0.ffn_gate_up.weight
+          23        3.480     151.33   dev          -       3.89  gemm_nt_q  N=16384 K=5120 group=32 dtype=mxfp4a8  #1016 blk.61.ssm_inz.weight
+          22        3.353     152.43   dev          -       3.03  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #14 blk.0.ssm_conv1d.weight
+         110        3.121      28.38   dev          -       3.43  attn_paged  head_dim=128 gqa=4 causal=0 window=2048 n_head=32 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #1070 -
+          23        2.983     129.70   dev          -       3.89  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #54 blk.3.attn_qg.weight
+          23        2.959     128.63   dev          -       3.40  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #386 blk.23.attn_qg.weight
+          23        2.953     128.38   dev          -       3.37  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #518 blk.31.attn_qg.weight
+          23        2.946     128.09   dev          -       3.64  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #319 blk.19.attn_qg.weight
+          23        2.944     128.01   dev          -       3.47  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #187 blk.11.attn_qg.weight
+          23        2.940     127.81   dev          -       3.47  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #585 blk.35.attn_qg.weight
+          23        2.937     127.72   dev          -       3.35  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #651 blk.39.attn_qg.weight
+          23        2.937     127.68   dev          -       3.66  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #452 blk.27.attn_qg.weight
+          23        2.932     127.48   dev          -       3.25  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #783 blk.47.attn_qg.weight
+          23        2.929     127.37   dev          -       3.39  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #717 blk.43.attn_qg.weight
+          23        2.926     127.23   dev          -       3.37  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #253 blk.15.attn_qg.weight
+          23        2.923     127.08   dev          -       3.53  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #121 blk.7.attn_qg.weight
+          23        2.877     125.07   dev          -       3.68  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #850 blk.51.attn_qg.weight
+          23        2.827     122.90   dev          -       3.40  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #916 blk.55.attn_qg.weight
+          23        2.791     121.34   dev          -       3.74  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #982 blk.59.attn_qg.weight
+          23        2.697     117.26   dev          -       3.31  gemm_nt_q  N=12288 K=5120 group=32 dtype=mxfp4a8  #1049 blk.63.attn_qg.weight
+          23        2.191      95.26   dev          -       3.77  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #5 blk.0.attn_norm.weight
+          23        2.094      91.06   dev          -       3.12  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #460 -
+          21        1.974      94.01   dev          -       3.28  dflash_block_verify  n_cand=1024 n_vocab=248320  #1435 -
+          22        1.966      89.34   dev          -       3.49  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1131 dflash.blk.2.ffn_down.weight
+          22        1.952      88.73   dev          -       3.35  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1119 dflash.blk.1.ffn_down.weight
+          22        1.951      88.67   dev          -       3.25  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1155 dflash.blk.4.ffn_down.weight
+          22        1.944      88.38   dev          -       3.57  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1143 dflash.blk.3.ffn_down.weight
+          22        1.931      87.75   dev          -       3.35  gemm_nt_q  N=5120 K=17408 group=32 dtype=mxfp4a8  #1107 dflash.blk.0.ffn_down.weight
+          23        1.928      83.82   dev          -       3.45  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #659 -
+          23        1.928      83.82   dev          -       3.51  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #327 -
+          23        1.881      81.77   dev          -       3.30  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #394 -
+          23        1.858      80.80   dev          -       3.37  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #593 -
+          23        1.849      80.39   dev          -       3.38  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #526 -
+          23        1.840      79.99   dev          -       3.33  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #791 -
+          23        1.821      79.20   dev          -       3.34  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #858 -
+          23        1.814      78.87   dev          -       3.18  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #725 -
+          23        1.809      78.67   dev          -       2.97  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #16 blk.0.ssm_out.weight
+          22        1.777      80.75   dev          -       3.30  logit_rerank  R=32 n_vocab=248320 n_embd=5120 vocab_off=0 dtype=bf16  #1196 output.weight
+          23        1.772      77.04   dev          -       3.43  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #924 -
+         220        1.747       7.94   dev          -       3.39  quant_act_fp8  n=5120 group=128 dtype=bf16  #1093 -
+          23        1.738      75.56   dev          -       3.80  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #990 -
+          23        1.688      73.40   dev          -       3.54  attn_paged  head_dim=256 gqa=6 causal=1 window=0 n_head=24 block_size=16 max_seqs=2 max_ctx=262144 q_dtype=bf16 kv_dtype=fp8_e4m3  #1057 -
+          22        1.623      73.78   dev          -       3.19  row_topk  N=248320 R=32 dtype=bf16  #1195 -
+          23        1.593      69.25   dev          -       3.58  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #331 blk.19.attn_output.weight
+          23        1.592      69.23   dev          -       3.21  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #464 blk.27.attn_output.weight
+          23        1.592      69.21   dev          -       3.75  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #530 blk.31.attn_output.weight
+          23        1.590      69.11   dev          -       3.47  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #398 blk.23.attn_output.weight
+          23        1.586      68.96   dev          -       3.36  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #66 blk.3.attn_output.weight
+          23        1.585      68.92   dev          -       3.27  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #597 blk.35.attn_output.weight
+          23        1.585      68.90   dev          -       3.61  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #133 blk.7.attn_output.weight
+          23        1.581      68.73   dev          -       3.22  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #265 blk.15.attn_output.weight
+          23        1.579      68.66   dev          -       3.52  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #729 blk.43.attn_output.weight
+          23        1.575      68.47   dev          -       3.54  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #663 blk.39.attn_output.weight
+          23        1.572      68.37   dev          -       3.09  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #629 blk.37.ssm_out.weight
+          23        1.572      68.34   dev          -       3.34  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #199 blk.11.attn_output.weight
+          23        1.562      67.92   dev          -       3.12  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #795 blk.47.attn_output.weight
+          23        1.562      67.90   dev          -       3.62  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #115 blk.6.ssm_out.weight
+          23        1.560      67.82   dev          -       3.69  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #380 blk.22.ssm_out.weight
+          23        1.558      67.74   dev          -       3.32  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #613 blk.36.ssm_out.weight
+          23        1.557      67.68   dev          -       3.31  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #777 blk.46.ssm_out.weight
+          23        1.556      67.66   dev          -       3.89  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #348 blk.20.ssm_out.weight
+          23        1.556      67.64   dev          -       3.82  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #364 blk.21.ssm_out.weight
+          23        1.555      67.62   dev          -       3.47  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #231 blk.13.ssm_out.weight
+          23        1.553      67.50   dev          -       3.67  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #181 blk.10.ssm_out.weight
+          23        1.550      67.40   dev          -       3.22  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #215 blk.12.ssm_out.weight
+          23        1.550      67.39   dev          -       3.39  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #496 blk.29.ssm_out.weight
+          23        1.550      67.39   dev          -       3.73  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #679 blk.40.ssm_out.weight
+          23        1.549      67.35   dev          -       3.54  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #149 blk.8.ssm_out.weight
+          23        1.548      67.32   dev          -       3.36  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #512 blk.30.ssm_out.weight
+          23        1.548      67.32   dev          -       3.33  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #862 blk.51.attn_output.weight
+          23        1.547      67.26   dev          -       3.57  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #812 blk.48.ssm_out.weight
+          23        1.546      67.23   dev          -       3.49  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #480 blk.28.ssm_out.weight
+          23        1.546      67.22   dev          -       3.36  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #247 blk.14.ssm_out.weight
+          23        1.546      67.22   dev          -       3.37  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #98 blk.5.ssm_out.weight
+          23        1.545      67.17   dev          -       3.49  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #745 blk.44.ssm_out.weight
+          23        1.545      67.17   dev          -       3.55  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #446 blk.26.ssm_out.weight
+          23        1.545      67.15   dev          -       3.40  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #711 blk.42.ssm_out.weight
+          23        1.544      67.13   dev          -       3.63  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #579 blk.34.ssm_out.weight
+          23        1.543      67.10   dev          -       3.23  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #82 blk.4.ssm_out.weight
+          23        1.543      67.07   dev          -       3.58  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #761 blk.45.ssm_out.weight
+          23        1.542      67.03   dev          -       3.83  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #414 blk.24.ssm_out.weight
+          23        1.541      66.99   dev          -       3.39  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #313 blk.18.ssm_out.weight
+          23        1.540      66.97   dev          -       3.70  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #165 blk.9.ssm_out.weight
+          23        1.540      66.95   dev          -       3.73  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #281 blk.16.ssm_out.weight
+          23        1.538      66.86   dev          -       3.76  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #48 blk.2.ssm_out.weight
+          23        1.537      66.81   dev          -       3.30  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #695 blk.41.ssm_out.weight
+          23        1.537      66.81   dev          -       3.42  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #645 blk.38.ssm_out.weight
+          23        1.536      66.80   dev          -       3.69  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #562 blk.33.ssm_out.weight
+          23        1.534      66.68   dev          -       3.46  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #828 blk.49.ssm_out.weight
+          23        1.533      66.65   dev          -       3.50  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #430 blk.25.ssm_out.weight
+          23        1.533      66.63   dev          -       3.46  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #546 blk.32.ssm_out.weight
+          23        1.532      66.60   dev          -       3.52  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #297 blk.17.ssm_out.weight
+          23        1.524      66.24   dev          -       2.95  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #32 blk.1.ssm_out.weight
+          23        1.518      66.02   dev          -       3.64  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #844 blk.50.ssm_out.weight
+          23        1.518      66.01   dev          -       3.43  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #878 blk.52.ssm_out.weight
+          23        1.516      65.92   dev          -       3.64  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #928 blk.55.attn_output.weight
+          23        1.509      65.59   dev          -       3.73  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #910 blk.54.ssm_out.weight
+          23        1.501      65.26   dev          -       3.79  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #994 blk.59.attn_output.weight
+          23        1.500      65.22   dev          -       3.36  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #894 blk.53.ssm_out.weight
+          23        1.474      64.09   dev          -       4.09  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #1010 blk.60.ssm_out.weight
+          23        1.472      64.02   dev          -       3.75  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #976 blk.58.ssm_out.weight
+          23        1.472      63.99   dev          -       3.59  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #960 blk.57.ssm_out.weight
+          23        1.468      63.82   dev          -       3.77  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #944 blk.56.ssm_out.weight
+          23        1.464      63.67   dev          -       3.51  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #1061 blk.63.attn_output.weight
+         110        1.448      13.17   dev          -       3.49  quant_act_fp8  n=17408 group=128 dtype=bf16  #1095 -
+          23        1.442      62.72   dev          -       3.63  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #1026 blk.61.ssm_out.weight
+          23        1.433      62.31   dev          -       3.51  gemm_nt_q  N=5120 K=6144 group=32 dtype=mxfp4a8  #1043 blk.62.ssm_out.weight
+          22        1.317      59.85   dev          -       3.01  gemm_nt_q  N=4096 K=5120 group=32 dtype=mxfp4a8  #1098 dflash.blk.0.attn_q.weight
+          22        1.101      50.07   dev          -       3.29  dflash_select_block  steps=7 top_k=16 rank=256 n_vocab=248320 anchor_stride=8 hp_dtype=bf16 dtype=bf16  #1198 dflash.sel_pred
+          22        0.941      42.79   dev          -       3.32  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #245 blk.14.ssm_conv1d.weight
+          22        0.938      42.63   dev          -       3.55  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #346 blk.20.ssm_conv1d.weight
+          22        0.935      42.51   dev          -       3.77  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #46 blk.2.ssm_conv1d.weight
+          22        0.934      42.48   dev          -       3.52  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #147 blk.8.ssm_conv1d.weight
+          22        0.933      42.43   dev          -       3.92  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #113 blk.6.ssm_conv1d.weight
+          22        0.933      42.41   dev          -       3.78  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #179 blk.10.ssm_conv1d.weight
+          22        0.933      42.40   dev          -       3.33  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #96 blk.5.ssm_conv1d.weight
+          22        0.932      42.35   dev          -       3.97  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #1008 blk.60.ssm_conv1d.weight
+          22        0.928      42.17   dev          -       3.67  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #942 blk.56.ssm_conv1d.weight
+          22        0.927      42.15   dev          -       3.27  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #80 blk.4.ssm_conv1d.weight
+          22        0.927      42.13   dev          -       3.69  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #163 blk.9.ssm_conv1d.weight
+          22        0.927      42.12   dev          -       3.85  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #958 blk.57.ssm_conv1d.weight
+          22        0.926      42.09   dev          -       3.62  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #412 blk.24.ssm_conv1d.weight
+          22        0.926      42.08   dev          -       3.44  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #611 blk.36.ssm_conv1d.weight
+          22        0.925      42.07   dev          -       3.59  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #1041 blk.62.ssm_conv1d.weight
+         115        0.925       8.04   dev          -       3.31  rope  head_dim=128 n_head=8 n_head_kv=0 theta=1e+07 scale=1 mode=neox  #1090 -
+          22        0.925      42.03   dev          -       3.54  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #378 blk.22.ssm_conv1d.weight
+          22        0.924      42.01   dev          -       3.49  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #560 blk.33.ssm_conv1d.weight
+          22        0.924      42.00   dev          -       3.74  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #810 blk.48.ssm_conv1d.weight
+          22        0.924      42.00   dev          -       3.42  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #677 blk.40.ssm_conv1d.weight
+          22        0.923      41.97   dev          -       3.29  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #279 blk.16.ssm_conv1d.weight
+          22        0.922      41.91   dev          -       3.74  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #1024 blk.61.ssm_conv1d.weight
+          22        0.922      41.89   dev          -       3.39  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #826 blk.49.ssm_conv1d.weight
+          22        0.922      41.89   dev          -       3.52  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #362 blk.21.ssm_conv1d.weight
+          66        0.921      13.96   dev          -       0.97  rope_table  rot=64 theta=1e+07 scale=1 dtype=f32  #4 -
+          22        0.921      41.87   dev          -       3.46  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #544 blk.32.ssm_conv1d.weight
+          22        0.921      41.85   dev          -       3.88  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #743 blk.44.ssm_conv1d.weight
+          22        0.920      41.82   dev          -       3.51  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #295 blk.17.ssm_conv1d.weight
+          22        0.919      41.79   dev          -       3.21  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #213 blk.12.ssm_conv1d.weight
+          22        0.919      41.79   dev          -       3.50  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #876 blk.52.ssm_conv1d.weight
+          22        0.919      41.78   dev          -       3.83  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #842 blk.50.ssm_conv1d.weight
+          22        0.919      41.78   dev          -       3.39  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #444 blk.26.ssm_conv1d.weight
+          22        0.918      41.75   dev          -       3.67  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #428 blk.25.ssm_conv1d.weight
+          22        0.918      41.75   dev          -       3.51  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #759 blk.45.ssm_conv1d.weight
+          22        0.918      41.72   dev          -       3.93  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #577 blk.34.ssm_conv1d.weight
+          22        0.918      41.71   dev          -       3.23  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #892 blk.53.ssm_conv1d.weight
+          22        0.917      41.70   dev          -       3.48  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #510 blk.30.ssm_conv1d.weight
+          22        0.917      41.66   dev          -       3.38  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #775 blk.46.ssm_conv1d.weight
+          22        0.916      41.64   dev          -       3.44  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #478 blk.28.ssm_conv1d.weight
+          22        0.915      41.60   dev          -       3.65  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #908 blk.54.ssm_conv1d.weight
+          22        0.915      41.59   dev          -       3.50  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #494 blk.29.ssm_conv1d.weight
+          22        0.915      41.57   dev          -       4.46  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #229 blk.13.ssm_conv1d.weight
+          22        0.914      41.55   dev          -       3.58  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #643 blk.38.ssm_conv1d.weight
+          22        0.914      41.54   dev          -       3.88  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #974 blk.58.ssm_conv1d.weight
+          22        0.913      41.52   dev          -       3.15  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #311 blk.18.ssm_conv1d.weight
+          22        0.912      41.47   dev          -       3.57  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #709 blk.42.ssm_conv1d.weight
+          22        0.911      41.40   dev          -       3.31  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #693 blk.41.ssm_conv1d.weight
+          22        0.909      41.30   dev          -       3.41  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #627 blk.37.ssm_conv1d.weight
+          22        0.882      40.11   dev          -       2.89  gdn_conv_recurrent_update  head_k=128 head_v=128 conv_width=4 n_head_v=48 scale=0.0883883 eps=1e-06 act=silu state_form=anchor  #30 blk.1.ssm_conv1d.weight
+         115        0.843       7.33   dev          -       3.56  cast  n=5120 from=bf16 to=bf16  #1 -
+         110        0.827       7.52   dev          -       3.41  quant_act_fp8  n=4096 group=128 dtype=bf16  #1094 -
+          22        0.783      35.58   dev          -       3.82  gemm_nt  N=1280 K=5120 dtype=bf16  #1153 dflash.blk.4.ffn_conv_proj.weight
+         110        0.779       7.08   dev          -       3.52  silu_mul  n=17408 dtype=bf16  #1179 -
+          22        0.777      35.34   dev          -       3.55  gemm_nt  N=1280 K=5120 dtype=bf16  #1141 dflash.blk.3.ffn_conv_proj.weight
+          22        0.777      35.33   dev          -       3.48  gemm_nt  N=1280 K=5120 dtype=bf16  #1117 dflash.blk.1.ffn_conv_proj.weight
+          22        0.774      35.18   dev          -       3.47  gemm_nt  N=1280 K=5120 dtype=bf16  #1129 dflash.blk.2.ffn_conv_proj.weight
+          22        0.770      35.00   dev          -       3.80  gemm_nt  N=1280 K=5120 dtype=bf16  #1145 dflash.blk.4.attn_conv_proj.weight
+          22        0.770      34.99   dev          -       3.56  gemm_nt  N=1280 K=5120 dtype=bf16  #1133 dflash.blk.3.attn_conv_proj.weight
+          22        0.767      34.87   dev          -       3.48  gemm_nt  N=1280 K=5120 dtype=bf16  #1109 dflash.blk.1.attn_conv_proj.weight
+          22        0.766      34.84   dev          -       3.48  gemm_nt  N=1280 K=5120 dtype=bf16  #1105 dflash.blk.0.ffn_conv_proj.weight
+         115        0.765       6.66   dev          -       3.38  kv_store  head_dim=128 n_head_kv=8 block_size=16 kv_dtype=fp8_e4m3  #1091 -
+          22        0.762      34.63   dev          -       3.54  gemm_nt  N=1280 K=5120 dtype=bf16  #1121 dflash.blk.2.attn_conv_proj.weight
+         110        0.733       6.66   dev          -       3.56  rope  head_dim=128 n_head=32 n_head_kv=0 theta=1e+07 scale=1 mode=neox  #1176 -
+          22        0.712      32.35   dev          -       3.18  gemm_nt_q  N=4096 K=5120 group=32 dtype=mxfp4a8  #1134 dflash.blk.3.attn_q.weight
+          23        0.709      30.83   dev          -       2.80  quant_act_fp8  n=25600 group=128 dtype=bf16  #1071 -
+         110        0.704       6.40   dev          -       3.56  rope  head_dim=128 n_head=8 n_head_kv=0 theta=1e+07 scale=1 mode=neox  #1177 -
+         110        0.703       6.39   dev          -       3.56  kv_store  head_dim=128 n_head_kv=8 block_size=16 kv_dtype=fp8_e4m3  #1178 -
+          22        0.701      31.84   dev          -       3.02  gemm_nt_q  N=4096 K=5120 group=32 dtype=mxfp4a8  #1110 dflash.blk.1.attn_q.weight
+          22        0.683      31.06   dev          -       3.37  gemm_nt_q  N=4096 K=5120 group=32 dtype=mxfp4a8  #1122 dflash.blk.2.attn_q.weight
+          22        0.681      30.97   dev          -       2.93  gemm_nt  N=1280 K=5120 dtype=bf16  #1097 dflash.blk.0.attn_conv_proj.weight
+          22        0.656      29.81   dev          -       3.68  gemm_nt_q  N=4096 K=5120 group=32 dtype=mxfp4a8  #1146 dflash.blk.4.attn_q.weight
+          22        0.610      27.74   dev          -       3.38  gemm_nt_q  N=5120 K=4096 group=32 dtype=mxfp4a8  #1115 dflash.blk.1.attn_output.weight
+          22        0.610      27.73   dev          -       3.57  gemm_nt_q  N=5120 K=4096 group=32 dtype=mxfp4a8  #1151 dflash.blk.4.attn_output.weight
+          22        0.609      27.66   dev          -       3.28  gemm_nt_q  N=5120 K=4096 group=32 dtype=mxfp4a8  #1103 dflash.blk.0.attn_output.weight
+          22        0.606      27.55   dev          -       3.61  gemm_nt_q  N=5120 K=4096 group=32 dtype=mxfp4a8  #1139 dflash.blk.3.attn_output.weight
+          22        0.601      27.32   dev          -       3.39  gemm_nt_q  N=5120 K=4096 group=32 dtype=mxfp4a8  #1127 dflash.blk.2.attn_output.weight
+          23        0.548      23.82   dev          -       3.42  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #51 -
+          44        0.547      12.43   dev          -       3.13  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1156 dflash.blk.0.attn_conv_base
+          23        0.538      23.39   dev          -       3.77  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #997 -
+          23        0.536      23.28   dev          -       3.88  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #168 -
+          23        0.535      23.25   dev          -       3.35  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #136 -
+          23        0.533      23.16   dev          -       3.81  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #334 -
+          23        0.532      23.11   dev          -       3.70  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #118 -
+          23        0.530      23.05   dev          -       3.89  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #367 -
+          23        0.530      23.02   dev          -       3.80  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #35 -
+          23        0.529      23.01   dev          -       0.00  embed_lookup  n_embd=5120 n_vocab=248320 dtype=bf16 vocab_offset=0  #2 token_embd.weight
+          23        0.527      22.89   dev          -       3.47  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #515 -
+          23        0.527      22.89   dev          -       3.69  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #401 -
+          23        0.526      22.89   dev          -       3.52  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #449 -
+          23        0.526      22.87   dev          -       3.65  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #85 -
+          23        0.526      22.85   dev          -       3.97  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #101 -
+          23        0.525      22.85   dev          -       3.57  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #250 -
+          23        0.525      22.85   dev          -       3.59  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #666 -
+          23        0.525      22.84   dev          -       3.18  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #600 -
+          23        0.525      22.83   dev          -       3.79  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #284 -
+          23        0.525      22.83   dev          -       3.55  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #565 -
+          23        0.525      22.82   dev          -       3.51  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #648 -
+          23        0.525      22.82   dev          -       3.45  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #417 -
+          23        0.524      22.80   dev          -       3.78  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #218 -
+          23        0.523      22.76   dev          -       3.58  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #152 -
+          23        0.523      22.75   dev          -       3.58  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #897 -
+          23        0.523      22.75   dev          -       4.33  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #184 -
+          23        0.523      22.74   dev          -       3.38  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #963 -
+          23        0.523      22.74   dev          -       3.43  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #549 -
+          23        0.523      22.73   dev          -       3.57  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #582 -
+          23        0.522      22.71   dev          -       3.44  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #316 -
+          23        0.522      22.70   dev          -       3.46  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #351 -
+          23        0.522      22.70   dev          -       3.61  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #1013 -
+          23        0.522      22.69   dev          -       3.47  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #931 -
+          23        0.521      22.65   dev          -       3.88  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #533 -
+          23        0.521      22.64   dev          -       3.67  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #383 -
+          23        0.521      22.64   dev          -       3.60  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #865 -
+          23        0.521      22.64   dev          -       3.57  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #947 -
+          23        0.521      22.63   dev          -       3.73  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #913 -
+          23        0.520      22.62   dev          -       3.55  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #682 -
+          23        0.520      22.61   dev          -       3.52  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #234 -
+          23        0.519      22.58   dev          -       3.46  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #847 -
+          23        0.519      22.58   dev          -       3.56  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #748 -
+          23        0.519      22.57   dev          -       3.60  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #714 -
+          23        0.519      22.56   dev          -       3.72  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #764 -
+          23        0.519      22.56   dev          -       3.55  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #698 -
+          23        0.519      22.55   dev          -       3.82  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #979 -
+          23        0.519      22.54   dev          -       3.52  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #1029 -
+          23        0.518      22.54   dev          -       3.23  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #69 -
+          23        0.518      22.54   dev          -       3.62  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #268 -
+          23        0.518      22.53   dev          -       3.30  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #881 -
+          23        0.518      22.53   dev          -       3.46  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #467 -
+          23        0.518      22.52   dev          -       3.76  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #1064 -
+          23        0.518      22.51   dev          -       3.55  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #780 -
+          23        0.518      22.50   dev          -       3.68  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #732 -
+          23        0.517      22.47   dev          -       3.28  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #433 -
+          23        0.517      22.46   dev          -       3.33  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #483 -
+          23        0.517      22.46   dev          -       3.54  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #632 -
+          23        0.516      22.45   dev          -       3.40  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #815 -
+          23        0.516      22.45   dev          -       3.31  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #616 -
+          23        0.516      22.42   dev          -       3.19  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #300 -
+          23        0.516      22.42   dev          -       3.30  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #831 -
+          23        0.515      22.40   dev          -       3.30  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #798 -
+          23        0.515      22.39   dev          -       2.96  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #19 -
+          23        0.515      22.39   dev          -       3.15  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #202 -
+          23        0.513      22.29   dev          -       3.29  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #1046 -
+          23        0.512      22.26   dev          -       3.20  gated_quant_fp8  n=17408 group=128 dtype=bf16 act=silu  #499 -
+           1        0.491     490.88   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #10 -
+           1        0.456     456.36   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #408 -
+           1        0.456     455.60   dev          -       3.32  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #540 -
+           1        0.456     455.56   dev          -       3.40  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #175 -
+           1        0.455     455.20   dev          -       3.52  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #573 -
+           1        0.455     454.96   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #755 -
+           1        0.455     454.68   dev          -       3.52  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #673 -
+           1        0.454     454.16   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #225 -
+           1        0.454     453.84   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #358 -
+           1        0.454     453.84   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #440 -
+           1        0.454     453.68   dev          -       3.44  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #275 -
+           1        0.454     453.60   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #623 -
+           1        0.454     453.60   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #806 -
+           1        0.453     453.36   dev          -       3.32  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #76 -
+           1        0.453     453.08   dev          -       3.40  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #307 -
+           1        0.453     452.96   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #739 -
+           1        0.453     452.92   dev          -       3.40  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #424 -
+           1        0.453     452.72   dev          -       3.36  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #209 -
+           1        0.453     452.64   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #42 -
+           1        0.453     452.52   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #705 -
+           1        0.452     452.28   dev          -       3.36  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #291 -
+           1        0.452     452.16   dev          -       3.44  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #143 -
+           1        0.452     452.08   dev          -       3.20  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #241 -
+           1        0.452     452.04   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #771 -
+           1        0.451     451.36   dev          -       3.40  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #474 -
+           1        0.451     451.32   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #506 -
+           1        0.451     451.20   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #26 -
+           1        0.451     451.12   dev          -       3.32  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #607 -
+           1        0.451     451.08   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #92 -
+           1        0.451     451.04   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #159 -
+           1        0.451     451.00   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #342 -
+           1        0.451     450.92   dev          -       3.48  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #689 -
+           1        0.451     450.72   dev          -       3.40  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #374 -
+           1        0.451     450.56   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #490 -
+           1        0.450     450.44   dev          -       3.32  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #556 -
+           1        0.450     450.28   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #639 -
+           1        0.450     450.20   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #109 -
+           1        0.450     449.56   dev          -       3.32  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #822 -
+          23        0.449      19.51   dev          -       3.53  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #784 blk.47.attn_k.weight
+           1        0.445     445.48   dev          -       3.20  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #838 -
+          23        0.443      19.28   dev          -       3.54  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #56 blk.3.attn_v.weight
+          23        0.443      19.24   dev          -       3.57  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #122 blk.7.attn_k.weight
+          23        0.438      19.05   dev          -       3.61  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #851 blk.51.attn_k.weight
+          23        0.437      19.02   dev          -       3.76  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #320 blk.19.attn_k.weight
+          23        0.437      19.01   dev          -       3.89  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #519 blk.31.attn_k.weight
+          23        0.436      18.96   dev          -       3.65  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #55 blk.3.attn_k.weight
+          23        0.435      18.93   dev          -       3.76  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #387 blk.23.attn_k.weight
+          23        0.434      18.88   dev          -       3.75  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #652 blk.39.attn_k.weight
+          22        0.434      19.74   dev          -       2.99  embed_lookup  n_embd=5120 n_vocab=248320 dtype=bf16 vocab_offset=0  #1092 token_embd.weight
+           1        0.431     431.16   dev          -       3.28  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #872 -
+          23        0.431      18.74   dev          -       3.72  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #453 blk.27.attn_k.weight
+          23        0.430      18.70   dev          -       3.54  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #188 blk.11.attn_k.weight
+          23        0.429      18.66   dev          -       3.63  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #254 blk.15.attn_k.weight
+           1        0.429     428.84   dev          -       3.16  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #888 -
+          23        0.427      18.58   dev          -       3.80  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #520 blk.31.attn_v.weight
+          23        0.427      18.58   dev          -       3.54  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #718 blk.43.attn_k.weight
+          23        0.426      18.54   dev          -       3.49  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #586 blk.35.attn_k.weight
+          23        0.425      18.47   dev          -       3.31  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #719 blk.43.attn_v.weight
+          23        0.425      18.47   dev          -       3.89  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #983 blk.59.attn_k.weight
+          23        0.424      18.44   dev          -       3.53  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #321 blk.19.attn_v.weight
+           1        0.423     422.76   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #904 -
+          23        0.421      18.29   dev          -       3.78  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #917 blk.55.attn_k.weight
+          23        0.419      18.24   dev          -       3.57  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1084 dflash.blk.3.attn_k.weight
+          23        0.419      18.22   dev          -       3.66  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #653 blk.39.attn_v.weight
+          23        0.419      18.22   dev          -       4.04  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #123 blk.7.attn_v.weight
+          23        0.419      18.20   dev          -       3.37  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #388 blk.23.attn_v.weight
+          23        0.416      18.09   dev          -       3.38  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #189 blk.11.attn_v.weight
+           1        0.415     415.36   dev          -       3.24  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #938 -
+          23        0.415      18.04   dev          -       3.32  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #785 blk.47.attn_v.weight
+          23        0.413      17.94   dev          -       3.71  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1050 blk.63.attn_k.weight
+          23        0.413      17.94   dev          -       3.25  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #454 blk.27.attn_v.weight
+          23        0.412      17.92   dev          -       3.24  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #587 blk.35.attn_v.weight
+          23        0.412      17.91   dev          -       3.28  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #255 blk.15.attn_v.weight
+          23        0.411      17.88   dev          -       3.24  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1078 dflash.blk.1.attn_k.weight
+          23        0.410      17.83   dev          -       3.50  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #852 blk.51.attn_v.weight
+          23        0.407      17.71   dev          -       3.58  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1087 dflash.blk.4.attn_k.weight
+           1        0.406     406.48   dev          -       3.16  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #954 -
+          23        0.406      17.65   dev          -       3.81  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #984 blk.59.attn_v.weight
+          23        0.405      17.63   dev          -       3.27  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1081 dflash.blk.2.attn_k.weight
+          23        0.405      17.61   dev          -       3.48  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #918 blk.55.attn_v.weight
+          23        0.402      17.46   dev          -       3.54  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1085 dflash.blk.3.attn_v.weight
+           1        0.401     400.76   dev          -       3.04  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #970 -
+          23        0.399      17.36   dev          -       3.18  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1079 dflash.blk.1.attn_v.weight
+          23        0.397      17.28   dev          -       3.44  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1082 dflash.blk.2.attn_v.weight
+          23        0.397      17.25   dev          -       3.59  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1051 blk.63.attn_v.weight
+           1        0.395     395.48   dev          -       3.32  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #1020 -
+           1        0.392     392.32   dev          -       3.32  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #1004 -
+          23        0.391      17.00   dev          -       3.17  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1076 dflash.blk.0.attn_v.weight
+          23        0.390      16.95   dev          -       3.13  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1075 dflash.blk.0.attn_k.weight
+          23        0.389      16.91   dev          -       3.18  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1088 dflash.blk.4.attn_v.weight
+           1        0.389     388.60   dev          -       3.36  gdn_chunk_scan  head_k=128 head_v=128 scale=0.0883883  #1037 -
+          23        0.348      15.13   dev          -       3.65  add  n=5120 dtype=bf16  #336 -
+          23        0.348      15.12   dev          -       3.53  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #397 -
+          23        0.347      15.09   dev          -       3.63  add  n=5120 dtype=bf16  #103 -
+          23        0.347      15.09   dev          -       3.36  add  n=5120 dtype=bf16  #567 -
+          23        0.347      15.08   dev          -       3.36  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #602 blk.36.attn_norm.weight
+          23        0.344      14.94   dev          -       3.69  add  n=5120 dtype=bf16  #800 -
+          23        0.338      14.68   dev          -       3.84  add  n=5120 dtype=bf16  #1031 -
+          23        0.337      14.63   dev          -       3.35  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #618 blk.37.attn_norm.weight
+          23        0.335      14.55   dev          -       3.38  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #596 -
+          23        0.332      14.45   dev          -       3.89  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #170 blk.10.attn_norm.weight
+          23        0.332      14.42   dev          -       3.26  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #883 blk.53.attn_norm.weight
+          23        0.330      14.33   dev          -       3.22  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #817 blk.49.attn_norm.weight
+          23        0.328      14.28   dev          -       4.10  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #999 blk.60.attn_norm.weight
+          23        0.326      14.19   dev          -       3.39  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #65 -
+          23        0.326      14.17   dev          -       3.43  add  n=5120 dtype=bf16  #1066 -
+          23        0.325      14.14   dev          -       3.82  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #37 blk.2.attn_norm.weight
+          23        0.325      14.11   dev          -       3.52  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #861 -
+          23        0.324      14.09   dev          -       3.75  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #120 blk.7.attn_norm.weight
+          23        0.324      14.08   dev          -       3.75  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #529 -
+          23        0.323      14.06   dev          -       3.85  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #668 blk.40.attn_norm.weight
+          23        0.323      14.02   dev          -       3.56  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #132 -
+          23        0.322      14.01   dev          -       3.47  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #451 blk.27.attn_norm.weight
+          23        0.322      14.01   dev          -       3.31  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #330 -
+          23        0.322      14.00   dev          -       3.46  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #927 -
+          23        0.322      14.00   dev          -       3.83  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #993 -
+          23        0.321      13.97   dev          -       3.41  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #1060 -
+          23        0.321      13.95   dev          -       3.51  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #318 blk.19.attn_norm.weight
+          23        0.321      13.94   dev          -       3.66  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #662 -
+          23        0.320      13.93   dev          -       3.62  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #353 blk.21.attn_norm.weight
+          23        0.320      13.93   dev          -       3.54  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #469 blk.28.attn_norm.weight
+          23        0.320      13.92   dev          -       3.25  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #198 -
+          23        0.320      13.89   dev          -       3.65  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #369 blk.22.attn_norm.weight
+          23        0.319      13.89   dev          -       3.91  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #53 blk.3.attn_norm.weight
+          23        0.319      13.88   dev          -       3.47  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #154 blk.9.attn_norm.weight
+          23        0.319      13.87   dev          -       3.78  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #419 blk.25.attn_norm.weight
+          23        0.319      13.87   dev          -       3.71  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #435 blk.26.attn_norm.weight
+          23        0.319      13.86   dev          -       3.49  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #728 -
+          23        0.318      13.84   dev          -       3.58  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #551 blk.33.attn_norm.weight
+          23        0.318      13.82   dev          -       3.13  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #204 blk.12.attn_norm.weight
+          23        0.318      13.82   dev          -       3.77  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #1015 blk.61.attn_norm.weight
+          23        0.318      13.81   dev          -       3.53  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #403 blk.24.attn_norm.weight
+          23        0.317      13.80   dev          -       3.24  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #463 -
+          23        0.317      13.80   dev          -       3.68  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #734 blk.44.attn_norm.weight
+          23        0.317      13.79   dev          -       3.88  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #71 blk.4.attn_norm.weight
+          23        0.317      13.78   dev          -       3.93  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #949 blk.57.attn_norm.weight
+          23        0.317      13.78   dev          -       3.49  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #385 blk.23.attn_norm.weight
+          23        0.317      13.77   dev          -       3.77  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #899 blk.54.attn_norm.weight
+          23        0.316      13.75   dev          -       3.28  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #220 blk.13.attn_norm.weight
+          23        0.316      13.74   dev          -       3.59  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #867 blk.52.attn_norm.weight
+          23        0.316      13.74   dev          -       3.31  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #264 -
+          23        0.316      13.74   dev          -       3.84  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #965 blk.58.attn_norm.weight
+          23        0.316      13.73   dev          -       3.53  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #286 blk.17.attn_norm.weight
+          23        0.316      13.73   dev          -       3.45  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #87 blk.5.attn_norm.weight
+          23        0.316      13.72   dev          -       3.69  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #535 blk.32.attn_norm.weight
+          23        0.315      13.70   dev          -       3.11  gate_quant_fp8  n=256 group=128 dtype=bf16 act=sigmoid  #794 -
+          23        0.315      13.70   dev          -       3.72  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #981 blk.59.attn_norm.weight
+          23        0.315      13.69   dev          -       3.34  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #485 blk.29.attn_norm.weight
+          23        0.315      13.68   dev          -       3.19  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #302 blk.18.attn_norm.weight
+          23        0.314      13.67   dev          -       3.42  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #700 blk.42.attn_norm.weight
+          23        0.314      13.67   dev          -       3.63  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #849 blk.51.attn_norm.weight
+          23        0.314      13.67   dev          -       3.61  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #915 blk.55.attn_norm.weight
+          23        0.314      13.67   dev          -       3.38  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #517 blk.31.attn_norm.weight
+          23        0.314      13.65   dev          -       3.45  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #766 blk.46.attn_norm.weight
+          23        0.314      13.65   dev          -       3.51  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #684 blk.41.attn_norm.weight
+          23        0.314      13.65   dev          -       3.50  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #833 blk.50.attn_norm.weight
+          23        0.314      13.65   dev          -       3.56  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #138 blk.8.attn_norm.weight
+          23        0.314      13.64   dev          -       3.44  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #650 blk.39.attn_norm.weight
+          23        0.314      13.63   dev          -       3.37  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #266 blk.15.ffn_norm.weight
+          23        0.313      13.61   dev          -       3.41  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #270 blk.16.attn_norm.weight
+          23        0.313      13.60   dev          -       3.62  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #933 blk.56.attn_norm.weight
+          23        0.313      13.60   dev          -       3.54  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #186 blk.11.attn_norm.weight
+          23        0.312      13.59   dev          -       3.42  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #716 blk.43.attn_norm.weight
+          23        0.312      13.58   dev          -       3.89  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #501 blk.30.attn_norm.weight
+          23        0.312      13.57   dev          -       3.41  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #750 blk.45.attn_norm.weight
+          23        0.312      13.55   dev          -       3.51  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #584 blk.35.attn_norm.weight
+          23        0.311      13.52   dev          -       3.23  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #614 blk.36.ffn_norm.weight
+          23        0.311      13.50   dev          -       3.44  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #634 blk.38.attn_norm.weight
+          23        0.310      13.49   dev          -       3.41  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #252 blk.15.attn_norm.weight
+          23        0.310      13.48   dev          -       3.40  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #236 blk.14.attn_norm.weight
+          23        0.309      13.43   dev          -       3.76  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #49 blk.2.ffn_norm.weight
+          23        0.309      13.42   dev          -       3.55  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #1048 blk.63.attn_norm.weight
+          23        0.309      13.42   dev          -       3.62  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #531 blk.31.ffn_norm.weight
+          23        0.307      13.37   dev          -       3.57  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #332 blk.19.ffn_norm.weight
+          23        0.306      13.30   dev          -       3.94  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #995 blk.59.ffn_norm.weight
+          23        0.306      13.30   dev          -       3.00  rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1073 dflash.hidden_norm.weight
+          23        0.306      13.29   dev          -       3.63  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #67 blk.3.ffn_norm.weight
+          23        0.305      13.27   dev          -       4.18  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #782 blk.47.attn_norm.weight
+          23        0.303      13.19   dev          -       3.77  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #182 blk.10.ffn_norm.weight
+          23        0.303      13.17   dev          -       3.97  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #447 blk.26.ffn_norm.weight
+          23        0.303      13.17   dev          -       3.39  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #200 blk.11.ffn_norm.weight
+          23        0.303      13.15   dev          -       3.45  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #630 blk.37.ffn_norm.weight
+          23        0.303      13.15   dev          -       4.19  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #1011 blk.60.ffn_norm.weight
+          23        0.302      13.14   dev          -       3.62  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #730 blk.43.ffn_norm.weight
+          23        0.302      13.14   dev          -       2.92  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #21 blk.1.attn_norm.weight
+          23        0.302      13.12   dev          -       3.52  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #134 blk.7.ffn_norm.weight
+          44        0.301       6.85   dev          -       3.48  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1159 dflash.blk.1.ffn_conv_base
+          23        0.301      13.09   dev          -       3.75  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #166 blk.9.ffn_norm.weight
+          23        0.300      13.04   dev          -       3.28  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #598 blk.35.ffn_norm.weight
+          23        0.300      13.03   dev          -       3.26  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #399 blk.23.ffn_norm.weight
+          23        0.300      13.03   dev          -       3.74  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #381 blk.22.ffn_norm.weight
+          23        0.299      13.02   dev          -       3.99  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #365 blk.21.ffn_norm.weight
+          44        0.299       6.80   dev          -       3.71  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1163 dflash.blk.3.ffn_conv_base
+          23        0.299      13.02   dev          -       3.51  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #977 blk.58.ffn_norm.weight
+          23        0.299      13.01   dev          -       3.70  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #911 blk.54.ffn_norm.weight
+          23        0.299      13.00   dev          -       3.41  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #746 blk.44.ffn_norm.weight
+          23        0.298      12.98   dev          -       3.62  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #863 blk.51.ffn_norm.weight
+          23        0.298      12.95   dev          -       3.54  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #712 blk.42.ffn_norm.weight
+          23        0.298      12.94   dev          -       3.38  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #415 blk.24.ffn_norm.weight
+          23        0.297      12.93   dev          -       3.35  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #929 blk.55.ffn_norm.weight
+          23        0.297      12.91   dev          -       2.96  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #17 blk.0.ffn_norm.weight
+          23        0.297      12.91   dev          -       3.73  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #1027 blk.61.ffn_norm.weight
+          23        0.296      12.88   dev          -       3.32  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #83 blk.4.ffn_norm.weight
+          23        0.296      12.87   dev          -       3.20  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #465 blk.27.ffn_norm.weight
+          23        0.296      12.85   dev          -       3.52  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #813 blk.48.ffn_norm.weight
+          23        0.296      12.85   dev          -       3.51  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #99 blk.5.ffn_norm.weight
+          23        0.295      12.84   dev          -       3.52  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #116 blk.6.ffn_norm.weight
+          23        0.295      12.84   dev          -       3.38  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #646 blk.38.ffn_norm.weight
+          23        0.295      12.84   dev          -       3.63  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #349 blk.20.ffn_norm.weight
+          23        0.295      12.83   dev          -       3.65  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #845 blk.50.ffn_norm.weight
+          23        0.295      12.82   dev          -       3.68  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #945 blk.56.ffn_norm.weight
+          23        0.295      12.81   dev          -       3.42  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #879 blk.52.ffn_norm.weight
+          23        0.294      12.80   dev          -       3.06  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #796 blk.47.ffn_norm.weight
+          23        0.294      12.80   dev          -       3.67  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #563 blk.33.ffn_norm.weight
+          23        0.294      12.78   dev          -       3.37  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #696 blk.41.ffn_norm.weight
+          23        0.294      12.77   dev          -       3.60  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #282 blk.16.ffn_norm.weight
+          23        0.294      12.77   dev          -       3.33  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #547 blk.32.ffn_norm.weight
+          23        0.294      12.76   dev          -       3.47  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #481 blk.28.ffn_norm.weight
+          23        0.294      12.76   dev          -       3.58  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #150 blk.8.ffn_norm.weight
+          23        0.293      12.76   dev          -       3.46  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #513 blk.30.ffn_norm.weight
+          23        0.293      12.75   dev          -       3.75  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #961 blk.57.ffn_norm.weight
+          23        0.293      12.75   dev          -       3.66  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #431 blk.25.ffn_norm.weight
+          23        0.293      12.74   dev          -       3.68  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #680 blk.40.ffn_norm.weight
+          44        0.293       6.66   dev          -       3.49  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1165 dflash.blk.4.ffn_conv_base
+          23        0.293      12.73   dev          -       3.37  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #664 blk.39.ffn_norm.weight
+          44        0.293       6.65   dev          -       3.51  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1161 dflash.blk.2.ffn_conv_base
+          23        0.292      12.71   dev          -       3.30  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #1062 blk.63.ffn_norm.weight
+          23        0.292      12.70   dev          -       3.31  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #580 blk.34.ffn_norm.weight
+          44        0.292       6.63   dev          -       3.55  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1164 dflash.blk.4.attn_conv_base
+          23        0.291      12.65   dev          -       3.47  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #778 blk.46.ffn_norm.weight
+          23        0.291      12.65   dev          -       3.16  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #829 blk.49.ffn_norm.weight
+          23        0.291      12.65   dev          -       3.27  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #497 blk.29.ffn_norm.weight
+          23        0.291      12.64   dev          -       3.32  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #314 blk.18.ffn_norm.weight
+          23        0.290      12.60   dev          -       3.41  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #895 blk.53.ffn_norm.weight
+          23        0.290      12.59   dev          -       3.21  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #216 blk.12.ffn_norm.weight
+          23        0.289      12.58   dev          -       3.34  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #248 blk.14.ffn_norm.weight
+          23        0.288      12.54   dev          -       3.37  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #298 blk.17.ffn_norm.weight
+          23        0.288      12.52   dev          -       3.43  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #232 blk.13.ffn_norm.weight
+          23        0.287      12.50   dev          -       3.26  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #762 blk.45.ffn_norm.weight
+          23        0.285      12.41   dev          -       3.41  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #1044 blk.62.ffn_norm.weight
+          44        0.285       6.48   dev          -       3.21  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1158 dflash.blk.1.attn_conv_base
+          44        0.285       6.47   dev          -       3.53  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1160 dflash.blk.2.attn_conv_base
+          44        0.281       6.39   dev          -       3.29  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1157 dflash.blk.0.ffn_conv_base
+          44        0.280       6.37   dev          -       3.31  dflash_conv  hidden_size=5120 taps=2 group_size=16 NG=320 block_size=8 dtype=bf16  #1162 dflash.blk.3.attn_conv_base
+          23        0.280      12.17   dev          -       2.95  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #33 blk.1.ffn_norm.weight
+          23        0.278      12.07   dev          -       3.68  gemm_nt  N=96 K=5120 dtype=bf16  #39 blk.2.ssm_ab.weight
+          23        0.277      12.03   dev          -       3.56  rmsnorm  n=5120 eps=1e-06 wadd=1 dtype=bf16  #1067 output_norm.weight
+          23        0.273      11.88   dev          -       3.81  gemm_nt  N=96 K=5120 dtype=bf16  #702 blk.42.ssm_ab.weight
+          23        0.272      11.83   dev          -       4.02  gemm_nt  N=96 K=5120 dtype=bf16  #172 blk.10.ssm_ab.weight
+          23        0.271      11.78   dev          -       3.99  gemm_nt  N=96 K=5120 dtype=bf16  #736 blk.44.ssm_ab.weight
+          23        0.270      11.76   dev          -       3.70  gemm_nt  N=96 K=5120 dtype=bf16  #620 blk.37.ssm_ab.weight
+          22        0.270      12.29   dev          -       3.91  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1147 dflash.blk.4.attn_k.weight
+          23        0.270      11.74   dev          -       3.64  gemm_nt  N=96 K=5120 dtype=bf16  #106 blk.6.ssm_ab.weight
+          23        0.269      11.72   dev          -       4.11  gemm_nt  N=96 K=5120 dtype=bf16  #1001 blk.60.ssm_ab.weight
+          23        0.269      11.71   dev          -       3.75  gemm_nt  N=96 K=5120 dtype=bf16  #803 blk.48.ssm_ab.weight
+          23        0.269      11.71   dev          -       3.47  gemm_nt  N=96 K=5120 dtype=bf16  #355 blk.21.ssm_ab.weight
+          23        0.269      11.70   dev          -       3.91  gemm_nt  N=96 K=5120 dtype=bf16  #339 blk.20.ssm_ab.weight
+          22        0.269      12.23   dev          -       3.58  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1148 dflash.blk.4.attn_v.weight
+          23        0.269      11.69   dev          -       3.71  gemm_nt  N=96 K=5120 dtype=bf16  #371 blk.22.ssm_ab.weight
+          23        0.269      11.68   dev          -       3.62  gemm_nt  N=96 K=5120 dtype=bf16  #537 blk.32.ssm_ab.weight
+          22        0.268      12.20   dev          -       3.89  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1123 dflash.blk.2.attn_k.weight
+          23        0.268      11.65   dev          -       3.77  gemm_nt  N=96 K=5120 dtype=bf16  #405 blk.24.ssm_ab.weight
+          23        0.268      11.64   dev          -       3.46  gemm_nt  N=96 K=5120 dtype=bf16  #73 blk.4.ssm_ab.weight
+          23        0.266      11.58   dev          -       3.97  gemm_nt  N=96 K=5120 dtype=bf16  #421 blk.25.ssm_ab.weight
+          23        0.266      11.57   dev          -       3.77  gemm_nt  N=96 K=5120 dtype=bf16  #752 blk.45.ssm_ab.weight
+          23        0.266      11.57   dev          -       3.62  gemm_nt  N=96 K=5120 dtype=bf16  #437 blk.26.ssm_ab.weight
+          23        0.266      11.56   dev          -       3.61  gemm_nt  N=96 K=5120 dtype=bf16  #553 blk.33.ssm_ab.weight
+          23        0.266      11.55   dev          -       3.78  gemm_nt  N=96 K=5120 dtype=bf16  #503 blk.30.ssm_ab.weight
+          23        0.265      11.54   dev          -       3.70  gemm_nt  N=96 K=5120 dtype=bf16  #140 blk.8.ssm_ab.weight
+          23        0.265      11.53   dev          -       3.53  gemm_nt  N=96 K=5120 dtype=bf16  #156 blk.9.ssm_ab.weight
+          23        0.265      11.52   dev          -       3.03  gemm_nt  N=96 K=5120 dtype=bf16  #7 blk.0.ssm_ab.weight
+          23        0.265      11.52   dev          -       3.61  gemm_nt  N=96 K=5120 dtype=bf16  #869 blk.52.ssm_ab.weight
+          23        0.265      11.51   dev          -       3.69  gemm_nt  N=96 K=5120 dtype=bf16  #604 blk.36.ssm_ab.weight
+          23        0.265      11.50   dev          -       3.62  gemm_nt  N=96 K=5120 dtype=bf16  #272 blk.16.ssm_ab.weight
+          23        0.264      11.49   dev          -       3.52  gemm_nt  N=96 K=5120 dtype=bf16  #222 blk.13.ssm_ab.weight
+          23        0.264      11.49   dev          -       3.62  gemm_nt  N=96 K=5120 dtype=bf16  #901 blk.54.ssm_ab.weight
+          23        0.264      11.48   dev          -       3.25  gemm_nt  N=96 K=5120 dtype=bf16  #471 blk.28.ssm_ab.weight
+          23        0.263      11.43   dev          -       3.63  gemm_nt  N=96 K=5120 dtype=bf16  #487 blk.29.ssm_ab.weight
+          23        0.263      11.42   dev          -       3.62  gemm_nt  N=96 K=5120 dtype=bf16  #670 blk.40.ssm_ab.weight
+          23        0.263      11.42   dev          -       3.47  gemm_nt  N=96 K=5120 dtype=bf16  #636 blk.38.ssm_ab.weight
+          22        0.263      11.93   dev          -       3.19  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1136 dflash.blk.3.attn_v.weight
+          23        0.262      11.41   dev          -       4.10  gemm_nt  N=96 K=5120 dtype=bf16  #570 blk.34.ssm_ab.weight
+          23        0.262      11.41   dev          -       3.73  gemm_nt  N=96 K=5120 dtype=bf16  #1017 blk.61.ssm_ab.weight
+          23        0.262      11.41   dev          -       3.78  gemm_nt  N=96 K=5120 dtype=bf16  #967 blk.58.ssm_ab.weight
+          22        0.262      11.93   dev          -       3.67  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1135 dflash.blk.3.attn_k.weight
+          23        0.262      11.41   dev          -       3.58  gemm_nt  N=96 K=5120 dtype=bf16  #885 blk.53.ssm_ab.weight
+          23        0.262      11.41   dev          -       3.58  gemm_nt  N=96 K=5120 dtype=bf16  #206 blk.12.ssm_ab.weight
+          23        0.262      11.38   dev          -       3.38  gemm_nt  N=96 K=5120 dtype=bf16  #951 blk.57.ssm_ab.weight
+          23        0.261      11.34   dev          -       3.71  gemm_nt  N=96 K=5120 dtype=bf16  #935 blk.56.ssm_ab.weight
+          22        0.260      11.83   dev          -       3.64  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1124 dflash.blk.2.attn_v.weight
+          23        0.260      11.30   dev          -       3.61  gemm_nt  N=96 K=5120 dtype=bf16  #288 blk.17.ssm_ab.weight
+          23        0.260      11.29   dev          -       3.56  gemm_nt  N=96 K=5120 dtype=bf16  #819 blk.49.ssm_ab.weight
+          23        0.259      11.28   dev          -       3.43  gemm_nt  N=96 K=5120 dtype=bf16  #238 blk.14.ssm_ab.weight
+          23        0.259      11.27   dev          -       3.61  gemm_nt  N=96 K=5120 dtype=bf16  #835 blk.50.ssm_ab.weight
+          23        0.259      11.27   dev          -       3.33  gemm_nt  N=96 K=5120 dtype=bf16  #304 blk.18.ssm_ab.weight
+          23        0.259      11.26   dev          -       3.51  gemm_nt  N=96 K=5120 dtype=bf16  #89 blk.5.ssm_ab.weight
+          23        0.258      11.24   dev          -       3.46  gemm_nt  N=96 K=5120 dtype=bf16  #686 blk.41.ssm_ab.weight
+          23        0.258      11.23   dev          -       3.51  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #337 blk.20.attn_norm.weight
+          22        0.258      11.72   dev          -       3.57  quant_act_i8  n=5120 group=128 dtype=bf16  #1193 -
+          23        0.258      11.20   dev          -       3.41  gemm_nt  N=96 K=5120 dtype=bf16  #768 blk.46.ssm_ab.weight
+          22        0.256      11.63   dev          -       3.48  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1111 dflash.blk.1.attn_k.weight
+          23        0.253      11.02   dev          -       3.54  gemm_nt  N=96 K=5120 dtype=bf16  #1034 blk.62.ssm_ab.weight
+          23        0.250      10.88   dev          -       3.03  gemm_nt  N=96 K=5120 dtype=bf16  #23 blk.1.ssm_ab.weight
+          22        0.247      11.23   dev          -       3.23  gemm_nt  N=256 K=5120 dtype=bf16  #1197 dflash.sel_proj.weight
+          22        0.246      11.17   dev          -       3.42  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1112 dflash.blk.1.attn_v.weight
+          23        0.245      10.66   dev          -       3.64  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #104 blk.6.attn_norm.weight
+          23        0.244      10.61   dev          -       3.57  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #801 blk.48.attn_norm.weight
+           1        0.244     243.72   dev          -       3.32  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #58 blk.3.attn_q_norm.weight
+          23        0.243      10.58   dev          -       3.76  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #568 blk.34.attn_norm.weight
+           1        0.243     243.32   dev          -       3.36  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #390 blk.23.attn_q_norm.weight
+           1        0.243     243.08   dev          -       3.32  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #522 blk.31.attn_q_norm.weight
+           1        0.243     243.04   dev          -       3.44  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #589 blk.35.attn_q_norm.weight
+           1        0.243     242.88   dev          -       3.24  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #323 blk.19.attn_q_norm.weight
+           1        0.243     242.72   dev          -       3.24  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #191 blk.11.attn_q_norm.weight
+           1        0.243     242.72   dev          -       3.36  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #456 blk.27.attn_q_norm.weight
+           1        0.243     242.68   dev          -       3.24  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #721 blk.43.attn_q_norm.weight
+           1        0.243     242.68   dev          -       3.40  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #125 blk.7.attn_q_norm.weight
+           1        0.242     242.44   dev          -       3.28  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #787 blk.47.attn_q_norm.weight
+           1        0.242     242.44   dev          -       3.44  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #257 blk.15.attn_q_norm.weight
+           1        0.242     242.28   dev          -       3.24  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #655 blk.39.attn_q_norm.weight
+          22        0.240      10.90   dev          -       3.29  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1099 dflash.blk.0.attn_k.weight
+          22        0.237      10.77   dev          -       2.98  gemm_nt_q  N=1024 K=5120 group=32 dtype=mxfp4a8  #1100 dflash.blk.0.attn_v.weight
+           1        0.237     236.68   dev          -       3.32  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #854 blk.51.attn_q_norm.weight
+          23        0.235      10.22   dev          -       3.57  rmsnorm_quant_fp8  n=5120 eps=1e-06 group=128 dtype=bf16 wadd=1  #1032 blk.62.attn_norm.weight
+           1        0.227     227.00   dev          -       3.24  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #920 blk.55.attn_q_norm.weight
+           1        0.220     220.00   dev          -       3.28  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #986 blk.59.attn_q_norm.weight
+           1        0.213     212.64   dev          -       3.08  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #1053 blk.63.attn_q_norm.weight
+          23        0.211       9.17   dev          -       3.15  sample_topp  n_cand=1024  #1429 -
+          23        0.204       8.89   dev          -       3.01  quant_act_fp8  n=5120 group=128 dtype=bf16  #1074 -
+          22        0.202       9.19   dev          -       3.69  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1189 dflash.blk.4.ffn_norm.weight
+          22        0.201       9.13   dev          -       3.52  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1183 dflash.blk.1.ffn_norm.weight
+          22        0.200       9.11   dev          -       3.46  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1187 dflash.blk.3.ffn_norm.weight
+          22        0.200       9.10   dev          -       3.62  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1191 dflash.norm.weight
+          22        0.200       9.09   dev          -       3.31  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1188 dflash.blk.3.attn_norm.weight
+          22        0.200       9.08   dev          -       3.58  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1190 dflash.blk.4.attn_norm.weight
+          22        0.200       9.07   dev          -       3.40  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1185 dflash.blk.2.ffn_norm.weight
+          22        0.199       9.05   dev          -       3.35  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1182 dflash.blk.0.ffn_norm.weight
+          22        0.197       8.97   dev          -       3.54  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1186 dflash.blk.2.attn_norm.weight
+          22        0.197       8.95   dev          -       3.24  add_rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1184 dflash.blk.1.attn_norm.weight
+          22        0.196       8.89   dev          -       3.43  gather_rows  n=5120 dtype=bf16  #1192 -
+          23        0.195       8.50   dev          -       3.40  gather_rows  n=5120 dtype=bf16  #1068 -
+          23        0.193       8.40   dev          -       3.17  sample_pick  n_cand=1024  #1433 -
+          23        0.193       8.38   dev          -       3.77  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1086 dflash.blk.3.attn_k_norm.weight
+           1        0.190     190.44   dev          -       3.44  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #8 blk.0.ssm_conv1d.weight
+          23        0.190       8.26   dev          -       3.27  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1089 dflash.blk.4.attn_k_norm.weight
+          23        0.189       8.22   dev          -       3.52  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1083 dflash.blk.2.attn_k_norm.weight
+          23        0.189       8.20   dev          -       3.08  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1077 dflash.blk.0.attn_k_norm.weight
+          23        0.188       8.16   dev          -       3.40  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1080 dflash.blk.1.attn_k_norm.weight
+          22        0.177       8.05   dev          -       3.64  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #992 blk.59.attn_q_norm.weight
+          22        0.177       8.04   dev          -       2.92  rmsnorm  n=5120 eps=1e-06 wadd=0 dtype=bf16  #1096 dflash.blk.0.attn_norm.weight
+          22        0.172       7.83   dev          -       3.67  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #528 blk.31.attn_q_norm.weight
+          22        0.171       7.79   dev          -       3.64  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #329 blk.19.attn_q_norm.weight
+          22        0.171       7.76   dev          -       3.61  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #396 blk.23.attn_q_norm.weight
+          22        0.170       7.75   dev          -       3.49  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #64 blk.3.attn_q_norm.weight
+          22        0.169       7.68   dev          -       3.47  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #661 blk.39.attn_q_norm.weight
+          22        0.168       7.65   dev          -       3.47  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #1059 blk.63.attn_q_norm.weight
+          22        0.168       7.63   dev          -       3.94  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #926 blk.55.attn_q_norm.weight
+          22        0.167       7.59   dev          -       3.24  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #263 blk.15.attn_q_norm.weight
+          22        0.166       7.54   dev          -       3.46  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #131 blk.7.attn_q_norm.weight
+          22        0.165       7.52   dev          -       3.26  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #595 blk.35.attn_q_norm.weight
+          22        0.165       7.51   dev          -       3.39  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #727 blk.43.attn_q_norm.weight
+          22        0.163       7.40   dev          -       3.37  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #197 blk.11.attn_q_norm.weight
+          22        0.160       7.28   dev          -       3.31  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #462 blk.27.attn_q_norm.weight
+          22        0.160       7.26   dev          -       3.42  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #860 blk.51.attn_q_norm.weight
+          22        0.157       7.14   dev          -       3.26  qk_norm_rope_gate_kv_store  head_dim=256 n_head=24 n_head_kv=4 rot=64 q_dtype=bf16 eps=1e-06 wadd=1 cs_f32=1 block_size=16 kv_dtype=fp8_e4m3  #793 blk.47.attn_q_norm.weight
+           1        0.157     156.56   dev          -       3.36  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #11 blk.0.ssm_norm.weight
+          22        0.151       6.87   dev          -       3.55  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1150 dflash.blk.4.attn_k_norm.weight
+          22        0.147       6.67   dev          -       3.43  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1137 dflash.blk.3.attn_q_norm.weight
+          22        0.147       6.66   dev          -       4.95  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1149 dflash.blk.4.attn_q_norm.weight
+          22        0.146       6.65   dev          -       3.54  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1125 dflash.blk.2.attn_q_norm.weight
+          22        0.144       6.54   dev          -       3.26  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1138 dflash.blk.3.attn_k_norm.weight
+           1        0.144     143.80   dev          -       3.36  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #422 blk.25.ssm_conv1d.weight
+           1        0.143     143.48   dev          -       3.48  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #554 blk.33.ssm_conv1d.weight
+           1        0.143     143.40   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #107 blk.6.ssm_conv1d.weight
+          22        0.143       6.52   dev          -       3.17  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1126 dflash.blk.2.attn_k_norm.weight
+           1        0.143     143.32   dev          -       3.36  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #141 blk.8.ssm_conv1d.weight
+           1        0.143     143.32   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #372 blk.22.ssm_conv1d.weight
+           1        0.143     143.08   dev          -       3.32  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #289 blk.17.ssm_conv1d.weight
+           1        0.143     143.00   dev          -       3.36  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #504 blk.30.ssm_conv1d.weight
+           1        0.143     142.96   dev          -       3.36  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #406 blk.24.ssm_conv1d.weight
+           1        0.143     142.88   dev          -       3.32  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #472 blk.28.ssm_conv1d.weight
+           1        0.143     142.88   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #90 blk.5.ssm_conv1d.weight
+           1        0.143     142.80   dev          -       3.32  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #173 blk.10.ssm_conv1d.weight
+           1        0.143     142.60   dev          -       3.32  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #488 blk.29.ssm_conv1d.weight
+           1        0.143     142.52   dev          -       3.40  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #687 blk.41.ssm_conv1d.weight
+           1        0.142     142.48   dev          -       3.44  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #207 blk.12.ssm_conv1d.weight
+           1        0.142     142.44   dev          -       3.28  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #40 blk.2.ssm_conv1d.weight
+           1        0.142     142.44   dev          -       3.36  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #753 blk.45.ssm_conv1d.weight
+           1        0.142     142.36   dev          -       3.48  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #671 blk.40.ssm_conv1d.weight
+           1        0.142     142.36   dev          -       3.32  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #305 blk.18.ssm_conv1d.weight
+           1        0.142     142.32   dev          -       3.32  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #74 blk.4.ssm_conv1d.weight
+           1        0.142     142.32   dev          -       3.20  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #239 blk.14.ssm_conv1d.weight
+           1        0.142     142.32   dev          -       3.32  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #820 blk.49.ssm_conv1d.weight
+           1        0.142     142.28   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #769 blk.46.ssm_conv1d.weight
+           1        0.142     142.20   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #24 blk.1.ssm_conv1d.weight
+           1        0.142     142.20   dev          -       3.32  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #356 blk.21.ssm_conv1d.weight
+           1        0.142     142.08   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #737 blk.44.ssm_conv1d.weight
+           1        0.142     142.04   dev          -       3.28  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #605 blk.36.ssm_conv1d.weight
+           1        0.142     141.88   dev          -       3.28  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #703 blk.42.ssm_conv1d.weight
+           1        0.142     141.84   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #438 blk.26.ssm_conv1d.weight
+           1        0.142     141.84   dev          -       3.28  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #804 blk.48.ssm_conv1d.weight
+           1        0.142     141.76   dev          -       3.48  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #637 blk.38.ssm_conv1d.weight
+           1        0.142     141.72   dev          -       3.28  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #538 blk.32.ssm_conv1d.weight
+           1        0.142     141.64   dev          -       3.28  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #223 blk.13.ssm_conv1d.weight
+           1        0.142     141.56   dev          -       3.28  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #340 blk.20.ssm_conv1d.weight
+           1        0.142     141.52   dev          -       3.40  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #273 blk.16.ssm_conv1d.weight
+          22        0.141       6.43   dev          -       3.37  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1113 dflash.blk.1.attn_q_norm.weight
+           1        0.141     141.48   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #836 blk.50.ssm_conv1d.weight
+           1        0.141     141.48   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #157 blk.9.ssm_conv1d.weight
+           1        0.141     141.44   dev          -       3.48  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #621 blk.37.ssm_conv1d.weight
+          22        0.141       6.43   dev          -       2.92  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1101 dflash.blk.0.attn_q_norm.weight
+           1        0.141     141.36   dev          -       3.56  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #571 blk.34.ssm_conv1d.weight
+           1        0.141     141.20   dev          -       3.36  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #870 blk.52.ssm_conv1d.weight
+           1        0.141     141.20   dev          -       3.40  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #902 blk.54.ssm_conv1d.weight
+           1        0.141     140.88   dev          -       3.24  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #936 blk.56.ssm_conv1d.weight
+           1        0.140     140.24   dev          -       3.16  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #952 blk.57.ssm_conv1d.weight
+           1        0.140     139.96   dev          -       3.20  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #886 blk.53.ssm_conv1d.weight
+          22        0.140       6.36   dev          -       3.31  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1114 dflash.blk.1.attn_k_norm.weight
+           1        0.139     139.24   dev          -       3.08  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #968 blk.58.ssm_conv1d.weight
+           1        0.139     138.96   dev          -       3.12  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #1002 blk.60.ssm_conv1d.weight
+           1        0.139     138.80   dev          -       3.16  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #1018 blk.61.ssm_conv1d.weight
+           1        0.138     138.44   dev          -       3.16  gdn_conv_prep  head_k=128 head_v=128 chunk=64 conv_width=4  #1035 blk.62.ssm_conv1d.weight
+          22        0.128       5.83   dev          -       2.90  rmsnorm  n=128 eps=1e-06 wadd=0 dtype=bf16  #1102 dflash.blk.0.attn_k_norm.weight
+           1        0.119     119.08   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #110 blk.6.ssm_norm.weight
+           1        0.114     114.28   dev          -       6.24  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #541 blk.32.ssm_norm.weight
+           1        0.114     113.88   dev          -       3.52  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #574 blk.34.ssm_norm.weight
+           1        0.114     113.56   dev          -       3.52  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #210 blk.12.ssm_norm.weight
+           1        0.113     113.44   dev          -       3.40  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #839 blk.50.ssm_norm.weight
+           1        0.113     113.36   dev          -       3.56  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #690 blk.41.ssm_norm.weight
+           1        0.113     113.32   dev          -       3.44  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #292 blk.17.ssm_norm.weight
+           1        0.113     113.28   dev          -       3.40  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #425 blk.25.ssm_norm.weight
+           1        0.113     113.28   dev          -       3.20  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #905 blk.54.ssm_norm.weight
+           1        0.113     113.20   dev          -       3.36  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #375 blk.22.ssm_norm.weight
+           1        0.113     113.20   dev          -       3.48  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #823 blk.49.ssm_norm.weight
+           1        0.113     113.12   dev          -       3.32  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #441 blk.26.ssm_norm.weight
+           1        0.113     113.08   dev          -       3.36  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #740 blk.44.ssm_norm.weight
+           1        0.113     113.04   dev          -       3.32  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #640 blk.38.ssm_norm.weight
+           1        0.113     113.04   dev          -       3.24  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #77 blk.4.ssm_norm.weight
+           1        0.113     113.00   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #939 blk.56.ssm_norm.weight
+           1        0.113     113.00   dev          -       3.40  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #144 blk.8.ssm_norm.weight
+           1        0.113     112.96   dev          -       3.48  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #674 blk.40.ssm_norm.weight
+           1        0.113     112.96   dev          -       3.08  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #1021 blk.61.ssm_norm.weight
+           1        0.113     112.92   dev          -       3.24  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #409 blk.24.ssm_norm.weight
+           1        0.113     112.80   dev          -       3.48  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #624 blk.37.ssm_norm.weight
+           1        0.113     112.80   dev          -       3.20  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #873 blk.52.ssm_norm.weight
+           1        0.113     112.80   dev          -       3.24  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #43 blk.2.ssm_norm.weight
+           1        0.113     112.80   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #807 blk.48.ssm_norm.weight
+           1        0.113     112.80   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #27 blk.1.ssm_norm.weight
+           1        0.113     112.80   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #772 blk.46.ssm_norm.weight
+           1        0.113     112.80   dev          -       3.44  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #276 blk.16.ssm_norm.weight
+           1        0.113     112.76   dev          -       3.20  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #343 blk.20.ssm_norm.weight
+           1        0.113     112.72   dev          -       3.36  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #176 blk.10.ssm_norm.weight
+           1        0.113     112.72   dev          -       3.40  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #706 blk.42.ssm_norm.weight
+           1        0.113     112.72   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #491 blk.29.ssm_norm.weight
+           1        0.113     112.68   dev          -       3.20  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #955 blk.57.ssm_norm.weight
+           1        0.113     112.68   dev          -       3.40  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #160 blk.9.ssm_norm.weight
+           1        0.113     112.68   dev          -       3.44  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #93 blk.5.ssm_norm.weight
+           1        0.113     112.68   dev          -       3.36  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #359 blk.21.ssm_norm.weight
+           1        0.113     112.64   dev          -       3.24  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #1005 blk.60.ssm_norm.weight
+           1        0.113     112.64   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #889 blk.53.ssm_norm.weight
+           1        0.113     112.60   dev          -       3.20  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #242 blk.14.ssm_norm.weight
+           1        0.113     112.60   dev          -       3.12  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #971 blk.58.ssm_norm.weight
+           1        0.113     112.56   dev          -       3.32  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #507 blk.30.ssm_norm.weight
+           1        0.113     112.56   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #1038 blk.62.ssm_norm.weight
+           1        0.113     112.56   dev          -       3.32  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #226 blk.13.ssm_norm.weight
+           1        0.113     112.52   dev          -       3.44  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #308 blk.18.ssm_norm.weight
+           1        0.113     112.52   dev          -       3.48  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #557 blk.33.ssm_norm.weight
+           1        0.112     112.48   dev          -       3.28  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #756 blk.45.ssm_norm.weight
+           1        0.112     112.44   dev          -       3.20  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #608 blk.36.ssm_norm.weight
+           1        0.112     112.40   dev          -       3.24  gdn_gated_rmsnorm  channels=128 eps=1e-06 act=silu  #475 blk.28.ssm_norm.weight
+           1        0.079      79.28   dev          -       3.32  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #591 -
+           1        0.074      74.44   dev          -       3.24  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #259 -
+           1        0.074      74.28   dev          -       3.32  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #524 -
+           1        0.074      74.28   dev          -       3.36  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #60 -
+           1        0.074      74.28   dev          -       3.32  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #392 -
+           1        0.074      74.24   dev          -       3.28  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #193 -
+           1        0.074      74.16   dev          -       3.24  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #458 -
+           1        0.074      74.16   dev          -       3.44  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #723 -
+           1        0.074      74.16   dev          -       3.24  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #325 -
+           1        0.074      74.16   dev          -       3.40  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #657 -
+           1        0.074      74.08   dev          -       3.24  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #127 -
+           1        0.074      74.04   dev          -       3.28  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #789 -
+           1        0.072      72.00   dev          -       3.20  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #856 -
+           1        0.068      68.28   dev          -       3.36  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #922 -
+           1        0.067      66.56   dev          -       3.24  gdn_kkt_solve  head_k=128  #9 -
+           1        0.065      65.32   dev          -       3.04  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #988 -
+           1        0.063      62.56   dev          -       3.00  rope  head_dim=256 n_head=24 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #1055 -
+           1        0.062      61.80   dev          -       3.28  gdn_kkt_solve  head_k=128  #224 -
+           1        0.061      60.52   dev          -       3.40  gdn_kkt_solve  head_k=128  #572 -
+           1        0.060      60.32   dev          -       3.32  gdn_kkt_solve  head_k=128  #25 -
+           1        0.060      60.24   dev          -       3.24  gdn_kkt_solve  head_k=128  #407 -
+           1        0.060      60.16   dev          -       3.24  gdn_kkt_solve  head_k=128  #622 -
+           1        0.060      60.12   dev          -       3.24  gdn_kkt_solve  head_k=128  #539 -
+           1        0.060      60.08   dev          -       3.28  gdn_kkt_solve  head_k=128  #606 -
+           1        0.060      60.04   dev          -       3.24  gdn_kkt_solve  head_k=128  #357 -
+           1        0.060      59.84   dev          -       3.28  gdn_kkt_solve  head_k=128  #240 -
+           1        0.060      59.72   dev          -       3.44  gdn_kkt_solve  head_k=128  #805 -
+           1        0.060      59.60   dev          -       3.28  gdn_kkt_solve  head_k=128  #638 -
+           1        0.060      59.60   dev          -       3.24  gdn_kkt_solve  head_k=128  #341 -
+           1        0.060      59.60   dev          -       3.40  gdn_kkt_solve  head_k=128  #174 -
+           1        0.060      59.56   dev          -       3.28  gdn_kkt_solve  head_k=128  #423 -
+           1        0.060      59.56   dev          -       3.28  gdn_kkt_solve  head_k=128  #75 -
+           1        0.060      59.52   dev          -       3.28  gdn_kkt_solve  head_k=128  #290 -
+           1        0.060      59.52   dev          -       3.24  gdn_kkt_solve  head_k=128  #473 -
+           1        0.059      59.48   dev          -       3.28  gdn_kkt_solve  head_k=128  #505 -
+           1        0.059      59.40   dev          -       3.28  gdn_kkt_solve  head_k=128  #439 -
+           1        0.059      59.40   dev          -       3.28  gdn_kkt_solve  head_k=128  #373 -
+           1        0.059      59.36   dev          -       3.24  gdn_kkt_solve  head_k=128  #754 -
+           1        0.059      59.36   dev          -       3.32  gdn_kkt_solve  head_k=128  #770 -
+           1        0.059      59.24   dev          -       3.32  gdn_kkt_solve  head_k=128  #41 -
+           1        0.059      59.20   dev          -       3.24  gdn_kkt_solve  head_k=128  #555 -
+           1        0.059      59.08   dev          -       3.36  gdn_kkt_solve  head_k=128  #208 -
+           1        0.059      58.96   dev          -       3.28  gdn_kkt_solve  head_k=128  #91 -
+           1        0.059      58.96   dev          -       3.40  gdn_kkt_solve  head_k=128  #274 -
+           1        0.059      58.76   dev          -       3.28  gdn_kkt_solve  head_k=128  #837 -
+           1        0.059      58.76   dev          -       3.44  gdn_kkt_solve  head_k=128  #688 -
+           1        0.059      58.68   dev          -       3.24  gdn_kkt_solve  head_k=128  #108 -
+           1        0.058      58.40   dev          -       3.48  gdn_kkt_solve  head_k=128  #704 -
+           1        0.058      58.32   dev          -       3.28  gdn_kkt_solve  head_k=128  #738 -
+           1        0.058      58.24   dev          -       3.40  gdn_kkt_solve  head_k=128  #821 -
+           1        0.058      58.16   dev          -       3.28  gdn_kkt_solve  head_k=128  #489 -
+           1        0.058      57.76   dev          -       3.20  gdn_kkt_solve  head_k=128  #887 -
+           1        0.058      57.52   dev          -       3.32  gdn_kkt_solve  head_k=128  #142 -
+           1        0.057      57.20   dev          -       3.32  gdn_kkt_solve  head_k=128  #158 -
+           1        0.057      56.96   dev          -       3.40  gdn_kkt_solve  head_k=128  #306 -
+           1        0.057      56.80   dev          -       3.48  gdn_kkt_solve  head_k=128  #672 -
+           1        0.056      56.48   dev          -       3.40  gdn_kkt_solve  head_k=128  #871 -
+           1        0.056      56.12   dev          -       3.28  gdn_kkt_solve  head_k=128  #903 -
+           1        0.056      56.12   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #15 -
+           1        0.056      55.84   dev          -       3.08  gdn_kkt_solve  head_k=128  #969 -
+           1        0.056      55.64   dev          -       3.32  gdn_kkt_solve  head_k=128  #937 -
+           1        0.055      54.68   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #296 -
+           1        0.055      54.56   dev          -       3.12  gdn_kkt_solve  head_k=128  #953 -
+           1        0.054      54.00   dev          -       3.12  gdn_kkt_solve  head_k=128  #1019 -
+           1        0.054      53.72   dev          -       3.24  gdn_kkt_solve  head_k=128  #1003 -
+           1        0.054      53.72   dev          -       3.16  gdn_kkt_solve  head_k=128  #1036 -
+           1        0.053      52.96   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #280 -
+           1        0.053      52.92   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #180 -
+           1        0.053      52.88   dev          -       3.32  quant_act_fp8  n=6144 group=128 dtype=bf16  #148 -
+           1        0.053      52.88   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #214 -
+           1        0.053      52.88   dev          -       3.24  quant_act_fp8  n=6144 group=128 dtype=bf16  #710 -
+           1        0.053      52.84   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #561 -
+           1        0.053      52.84   dev          -       3.32  quant_act_fp8  n=6144 group=128 dtype=bf16  #578 -
+           1        0.053      52.80   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #445 -
+           1        0.053      52.80   dev          -       3.24  quant_act_fp8  n=6144 group=128 dtype=bf16  #628 -
+           1        0.053      52.76   dev          -       3.44  quant_act_fp8  n=6144 group=128 dtype=bf16  #811 -
+           1        0.053      52.76   dev          -       3.24  quant_act_fp8  n=6144 group=128 dtype=bf16  #776 -
+           1        0.053      52.76   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #97 -
+           1        0.053      52.76   dev          -       3.36  quant_act_fp8  n=6144 group=128 dtype=bf16  #81 -
+           1        0.053      52.76   dev          -       3.36  quant_act_fp8  n=6144 group=128 dtype=bf16  #545 -
+           1        0.053      52.72   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #379 -
+           1        0.053      52.72   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #413 -
+           1        0.053      52.68   dev          -       3.36  quant_act_fp8  n=6144 group=128 dtype=bf16  #164 -
+           1        0.053      52.68   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #230 -
+           1        0.053      52.68   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #678 -
+           1        0.053      52.68   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #495 -
+           1        0.053      52.64   dev          -       3.36  quant_act_fp8  n=6144 group=128 dtype=bf16  #760 -
+           1        0.053      52.64   dev          -       3.44  quant_act_fp8  n=6144 group=128 dtype=bf16  #312 -
+           1        0.053      52.64   dev          -       3.24  quant_act_fp8  n=6144 group=128 dtype=bf16  #363 -
+           1        0.053      52.64   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #612 -
+           1        0.053      52.60   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #429 -
+           1        0.053      52.60   dev          -       3.32  quant_act_fp8  n=6144 group=128 dtype=bf16  #114 -
+           1        0.053      52.56   dev          -       3.24  quant_act_fp8  n=6144 group=128 dtype=bf16  #246 -
+           1        0.053      52.56   dev          -       3.32  quant_act_fp8  n=6144 group=128 dtype=bf16  #47 -
+           1        0.053      52.56   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #347 -
+           1        0.053      52.52   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #479 -
+           1        0.053      52.52   dev          -       3.28  quant_act_fp8  n=6144 group=128 dtype=bf16  #511 -
+           1        0.053      52.52   dev          -       3.52  quant_act_fp8  n=6144 group=128 dtype=bf16  #694 -
+           1        0.052      52.44   dev          -       3.32  quant_act_fp8  n=6144 group=128 dtype=bf16  #744 -
+           1        0.052      52.40   dev          -       3.24  quant_act_fp8  n=6144 group=128 dtype=bf16  #31 -
+           1        0.052      52.36   dev          -       3.24  quant_act_fp8  n=6144 group=128 dtype=bf16  #644 -
+           1        0.052      52.04   dev          -       3.44  quant_act_fp8  n=6144 group=128 dtype=bf16  #827 -
+           1        0.051      51.44   dev          -       3.20  quant_act_fp8  n=6144 group=128 dtype=bf16  #843 -
+           1        0.051      50.56   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #877 -
+           1        0.050      50.04   dev          -       3.16  quant_act_fp8  n=6144 group=128 dtype=bf16  #893 -
+           1        0.050      49.72   dev          -       3.20  quant_act_fp8  n=6144 group=128 dtype=bf16  #909 -
+           1        0.048      48.44   dev          -       3.44  quant_act_fp8  n=6144 group=128 dtype=bf16  #959 -
+           1        0.048      48.40   dev          -       3.40  quant_act_fp8  n=6144 group=128 dtype=bf16  #943 -
+           1        0.047      46.92   dev          -       3.24  quant_act_fp8  n=6144 group=128 dtype=bf16  #975 -
+           1        0.046      46.20   dev          -       3.36  quant_act_fp8  n=6144 group=128 dtype=bf16  #1009 -
+           1        0.046      46.20   dev          -       3.20  quant_act_fp8  n=6144 group=128 dtype=bf16  #1025 -
+           1        0.046      45.80   dev          -       3.16  quant_act_fp8  n=6144 group=128 dtype=bf16  #1042 -
+           1        0.045      45.36   dev          -       3.40  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #457 blk.27.attn_k_norm.weight
+           1        0.045      45.28   dev          -       3.40  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #192 blk.11.attn_k_norm.weight
+           1        0.045      45.24   dev          -       3.28  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #656 blk.39.attn_k_norm.weight
+           1        0.045      45.24   dev          -       3.40  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #391 blk.23.attn_k_norm.weight
+           1        0.045      45.16   dev          -       3.28  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #722 blk.43.attn_k_norm.weight
+           1        0.045      45.00   dev          -       3.40  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #590 blk.35.attn_k_norm.weight
+           1        0.045      44.76   dev          -       3.36  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #523 blk.31.attn_k_norm.weight
+           1        0.045      44.76   dev          -       3.36  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #324 blk.19.attn_k_norm.weight
+           1        0.045      44.60   dev          -       3.36  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #59 blk.3.attn_k_norm.weight
+           1        0.045      44.56   dev          -       3.32  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #788 blk.47.attn_k_norm.weight
+           1        0.045      44.56   dev          -       3.28  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #258 blk.15.attn_k_norm.weight
+           1        0.044      44.48   dev          -       3.32  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #126 blk.7.attn_k_norm.weight
+           1        0.044      43.72   dev          -       3.20  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #855 blk.51.attn_k_norm.weight
+           1        0.042      42.40   dev          -       3.28  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #921 blk.55.attn_k_norm.weight
+           1        0.040      39.92   dev          -       3.04  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #987 blk.59.attn_k_norm.weight
+           1        0.039      38.68   dev          -       3.28  rmsnorm  n=256 eps=1e-06 wadd=1 dtype=bf16  #1054 blk.63.attn_k_norm.weight
+           1        0.024      23.56   dev          -       3.36  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #594 -
+           1        0.023      23.44   dev          -       3.24  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #660 -
+           1        0.023      23.40   dev          -       3.40  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #395 -
+           1        0.023      23.36   dev          -       3.36  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #262 -
+           1        0.023      23.32   dev          -       3.36  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #527 -
+           1        0.023      23.28   dev          -       3.48  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #63 -
+           1        0.023      23.24   dev          -       3.24  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #328 -
+           1        0.023      23.24   dev          -       3.28  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #130 -
+           1        0.023      23.24   dev          -       3.32  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #196 -
+           1        0.023      23.20   dev          -       3.36  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #461 -
+           1        0.023      23.12   dev          -       3.32  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #792 -
+           1        0.023      23.08   dev          -       3.36  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #925 -
+           1        0.023      22.92   dev          -       3.24  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #726 -
+           1        0.023      22.76   dev          -       3.16  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #859 -
+           1        0.022      22.28   dev          -       3.04  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #991 -
+           1        0.022      22.04   dev          -       3.00  kv_store  head_dim=256 n_head_kv=4 block_size=16 kv_dtype=fp8_e4m3  #1058 -
+           1        0.020      19.60   dev          -       3.32  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #592 -
+           1        0.020      19.60   dev          -       3.40  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #61 -
+           1        0.019      19.40   dev          -       3.40  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #525 -
+           1        0.019      19.36   dev          -       3.60  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #393 -
+           1        0.019      19.36   dev          -       5.76  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #459 -
+           1        0.019      19.32   dev          -       4.96  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #326 -
+           1        0.019      19.32   dev          -       3.48  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #658 -
+           1        0.019      19.32   dev          -       3.44  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #260 -
+           1        0.019      19.28   dev          -       3.32  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #790 -
+           1        0.019      19.16   dev          -       3.32  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #724 -
+           1        0.019      19.12   dev          -       3.28  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #194 -
+           1        0.019      19.08   dev          -       3.24  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #128 -
+           1        0.019      18.80   dev          -       3.44  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #857 -
+           1        0.017      17.04   dev          -       3.32  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #923 -
+           1        0.016      16.28   dev          -       3.12  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #989 -
+           1        0.016      15.52   dev          -       3.00  rope  head_dim=256 n_head=4 n_head_kv=0 theta=1e+07 scale=1 mode=imrope rotary_dim=64 sections=11 11 10  #1056 -
+       total     1617.201   (waited 65.188 ms besides)
+

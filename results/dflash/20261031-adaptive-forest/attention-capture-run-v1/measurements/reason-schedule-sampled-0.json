@@ -1,0 +1,85 @@
+{
+  "category": "reasoning",
+  "client_total_ms": 833.555236,
+  "client_ttft_ms": 665.64034,
+  "error": "completion HTTP failure",
+  "events": [
+    {
+      "at_ms": 665.64034,
+      "cumulative_tokens": 1,
+      "tokens": 1
+    },
+    {
+      "at_ms": 699.050945,
+      "cumulative_tokens": 3,
+      "tokens": 2
+    },
+    {
+      "at_ms": 732.206299,
+      "cumulative_tokens": 4,
+      "tokens": 1
+    },
+    {
+      "at_ms": 764.898919,
+      "cumulative_tokens": 11,
+      "tokens": 7
+    },
+    {
+      "at_ms": 797.744077,
+      "cumulative_tokens": 19,
+      "tokens": 8
+    }
+  ],
+  "id": "reason-schedule-sampled-0",
+  "intervals": [
+    {
+      "elapsed_ms": 797.744077,
+      "from_token": 0,
+      "partial": true,
+      "to_token": 19,
+      "tps": 23.817162104733498
+    }
+  ],
+  "memory_before": {
+    "mem_info_vram_total": 34208743424,
+    "mem_info_vram_used": 27619184640
+  },
+  "ok": false,
+  "output_sha256": "38a2a9272402f6b18f637df3050ee2bdf64fb33f364527fe19a451c94263d7bf",
+  "output_text": "The user asks me to derive an exact algorithm for resource-constrained project scheduling with two identical machines",
+  "prompt_sha256": "b1e25d720d9e1d71b8d7bb695d9b3e13a2c0b277514406a68fa9a35986941ce8",
+  "repeat": 0,
+  "request": {
+    "cache_prompt": false,
+    "n_predict": 64,
+    "prompt": "<|im_start|>user\nDerive an exact algorithm for resource-constrained project scheduling and prove its correctness on the stated model.\n\nReference material:\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\nModel: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.\n\nDevelop a state representation, branching rules, admissible lower bounds and dominance rules. Prove that pruning preserves an optimal schedule. Work a nontrivial example and explain why tempting greedy strategies fail.<|im_end|>\n<|im_start|>assistant\n<think>\n",
+    "return_tokens": true,
+    "seed": 44,
+    "stream": true,
+    "temperature": 1,
+    "top_k": 20,
+    "top_p": 0.95
+  },
+  "sampling": "sampled",
+  "tokens": [
+    760,
+    1156,
+    16561,
+    728,
+    310,
+    41020,
+    449,
+    4581,
+    11767,
+    364,
+    4939,
+    14429,
+    55792,
+    2313,
+    36602,
+    440,
+    1330,
+    18922,
+    12282
+  ]
+}

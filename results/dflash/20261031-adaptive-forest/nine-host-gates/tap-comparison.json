@@ -1,0 +1,110 @@
+{
+  "identity_pack_exact": true,
+  "comparisons": [
+    {
+      "name": "out-19-before-dflash_src.bin",
+      "exact": false,
+      "relative_l2": 0.03177711947644614,
+      "max_abs": 2.0,
+      "different_elements": 27847
+    },
+    {
+      "name": "out-19-context-df_c.bin",
+      "exact": false,
+      "relative_l2": 0.03502832654498219,
+      "max_abs": 0.048828125,
+      "different_elements": 9746
+    },
+    {
+      "name": "out-19-context-df_ck.bin",
+      "exact": false,
+      "relative_l2": 0.023863590158062456,
+      "max_abs": 0.21826171875,
+      "different_elements": 1881
+    },
+    {
+      "name": "out-19-context-df_cv.bin",
+      "exact": false,
+      "relative_l2": 0.05951379721785659,
+      "max_abs": 1.1220703125,
+      "different_elements": 1985
+    },
+    {
+      "name": "out-19-packed-dflash_src.bin",
+      "exact": false,
+      "relative_l2": 0.03177711947644614,
+      "max_abs": 2.0,
+      "different_elements": 27847
+    },
+    {
+      "name": "out-21-before-dflash_src.bin",
+      "exact": false,
+      "relative_l2": 0.04164115907159746,
+      "max_abs": 4.0,
+      "different_elements": 39009
+    },
+    {
+      "name": "out-21-context-df_c.bin",
+      "exact": false,
+      "relative_l2": 0.042681187991584164,
+      "max_abs": 0.078125,
+      "different_elements": 9816
+    },
+    {
+      "name": "out-21-context-df_ck.bin",
+      "exact": false,
+      "relative_l2": 0.02666378092933856,
+      "max_abs": 0.25,
+      "different_elements": 1938
+    },
+    {
+      "name": "out-21-context-df_cv.bin",
+      "exact": false,
+      "relative_l2": 0.06249856377271125,
+      "max_abs": 1.125,
+      "different_elements": 1980
+    },
+    {
+      "name": "out-21-packed-dflash_src.bin",
+      "exact": false,
+      "relative_l2": 0.04164115907159746,
+      "max_abs": 4.0,
+      "different_elements": 39009
+    },
+    {
+      "name": "out-23-before-dflash_src.bin",
+      "exact": false,
+      "relative_l2": 0.034603671617328975,
+      "max_abs": 1.0,
+      "different_elements": 39085
+    },
+    {
+      "name": "out-23-context-df_c.bin",
+      "exact": false,
+      "relative_l2": 0.042143738384328264,
+      "max_abs": 0.083740234375,
+      "different_elements": 9822
+    },
+    {
+      "name": "out-23-context-df_ck.bin",
+      "exact": false,
+      "relative_l2": 0.024427202302232144,
+      "max_abs": 0.2109375,
+      "different_elements": 1918
+    },
+    {
+      "name": "out-23-context-df_cv.bin",
+      "exact": false,
+      "relative_l2": 0.05709966246862533,
+      "max_abs": 1.28125,
+      "different_elements": 2006
+    },
+    {
+      "name": "out-23-packed-dflash_src.bin",
+      "exact": false,
+      "relative_l2": 0.034603671617328975,
+      "max_abs": 1.0,
+      "different_elements": 39085
+    }
+  ]
+}

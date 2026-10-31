@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "heads": 6,
+      "fork": 0,
+      "previous_accept": 1,
+      "nodes": 9,
+      "exact": true
+    },
+    {
+      "heads": 6,
+      "fork": 2,
+      "previous_accept": 4,
+      "nodes": 9,
+      "exact": true
+    },
+    {
+      "heads": 48,
+      "fork": 4,
+      "previous_accept": 8,
+      "nodes": 9,
+      "exact": true
+    }
+  ],
+  "sha256": {
+    "build/native-main/radiance_home/kernels/libr4d.so": "17959903ae4454d90651316d989e43eb981aba41b277cae2d3ac562ed522f869",
+    "build/releases/swift-native-block-abi30-20261031/radiance_home/kernels/libr4d.so": "8d68d7002e557f06730cc9707cff7b96fe564bdde11585eee563c270a3851d7b",
+    "/opt/radiance/tests/gpu/forest_nine_state.py": "29ec4199cb05f160976d1491768f24f39a8c1d0dcfb4ab6c1e3f0f1ef6394a42",
+    "/opt/radiance/tests/gpu/native_abi.py": "0ccb1219098bd73fa4ff62a645701af574697d041cfbbb62dabfe467a36351bb"
+  }
+}

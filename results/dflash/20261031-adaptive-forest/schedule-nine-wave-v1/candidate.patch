@@ -1,0 +1,10 @@
+--- a/libr4d/r4d_attn_paged_h256_gqa6.hip
++++ b/libr4d/r4d_attn_paged_h256_gqa6.hip
+@@ -136,6 +136,7 @@
+         else if (nw == 2) D_LAUNCH(2);
+         else if (nw <= 4) D_LAUNCH(4);
+         else if (nw<=8) D_LAUNCH(8);
++        else if (nw==9) D_LAUNCH(9); // one wave per active query
+         else D_LAUNCH(16);
+     } else {
+         if      (nw == 1) D_LAUNCH(1);

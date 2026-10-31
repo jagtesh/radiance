@@ -1,0 +1,59 @@
+{
+  "passed": true,
+  "scope": "native ABI30 attention callback; no complete-engine throughput",
+  "checks": [
+    {
+      "prefix": 2028,
+      "parents": [
+        -1,
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        2
+      ],
+      "heads": 4,
+      "fp8": false,
+      "splits": 16,
+      "nodes": 9,
+      "peak_relative_l2": 0.0017858312357968333,
+      "sibling_isolation_exact": true,
+      "packed_chain_exact": true,
+      "serial_exact_nodes": 9,
+      "q_scale": 0.5
+    },
+    {
+      "prefix": 2028,
+      "parents": [
+        -1,
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        2
+      ],
+      "heads": 4,
+      "fp8": true,
+      "splits": 16,
+      "nodes": 9,
+      "peak_relative_l2": 0.001777949772402644,
+      "sibling_isolation_exact": true,
+      "packed_chain_exact": true,
+      "serial_exact_nodes": 9,
+      "q_scale": 0.5
+    }
+  ],
+  "sha256": {
+    "build/native-main/radiance_home/kernels/libr4d.so": "17959903ae4454d90651316d989e43eb981aba41b277cae2d3ac562ed522f869",
+    "/opt/radiance/tests/gpu/forest_nine_attention.py": "444fbf0bd0a57d471f0807a2ab64d0320376d5ac88f98399dfecbe20121b632c",
+    "/opt/radiance/tests/gpu/native_abi.py": "0ccb1219098bd73fa4ff62a645701af574697d041cfbbb62dabfe467a36351bb",
+    "libr4d/r4d_attn_paged_h256_gqa6.hip": "056f33895e87bad63a30c45323fa4d3ff981a682170a395476bc0c83a6ae4068",
+    "libr4d/r4d_attn_decode_h256_gqa6.hip": "43263e0354aae3eb95f4a6816620bacf225dcc0cbf1c6f62604f180e58aca918"
+  }
+}
