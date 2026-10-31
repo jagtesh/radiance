@@ -347,3 +347,53 @@ The final ABI-29 host rebuild passed all six targeted suites: architecture,
 runtime, scheduler, advance, configuration, and forest. The test log is retained
 with the routing audit. These host checks do not qualify GPU throughput or
 sampled forest correctness.
+
+### Six-prompt forest screen and lifecycle gates
+
+`20261031-native-forest-screen-v2` ran the isolated ABI-29 bundle on all six
+fixed prompts, greedy, one repetition, 1,024 output tokens per request. All six
+reached their cap; none stopped naturally. Coding median decode throughput was
+98.718 tok/s and reasoning was 116.620 tok/s. The median charged round durations
+were 34.421 and 34.664 ms, with median committed yields of 3.402 and 4.047 tokens.
+These are separate medians, not a ratio estimator. Minimum observed free VRAM
+was 6.0207 GiB; the critic slot remained reserved. The receipt retains per-request
+routing counters, acceptance, TTFT, total latency, and 512-token interval rates.
+This clean diagnostic had no concurrent build or operator profile. It does not
+meet the 4K-output/five-repeat contract or resolve exact greedy correctness.
+At these round durations, 150 tok/s would require about 5.16–5.20 committed
+tokens per round. This arithmetic is a gap estimate, not an attainable-speed claim.
+
+Screen v1 is retained only for routing/completion evidence: its six 512-token
+requests overlapped a host scheduler-test compilation, so its timings are
+excluded from performance comparisons. The summary tool now distinguishes a
+short configured cap from a natural early stop; neither qualifies as sustained.
+
+Additional scheduler tests passed rejection at every node, next-round anchor and
+position continuity, cancellation while a tree is in flight, immediate reaping,
+block lifetime through device completion, and clean slot reuse. These are host
+ownership gates, not whole-engine cancellation or checkpoint-restore evidence.
+
+The separate `20261031-native-forest-profile-v1` cumulative instrumented profile
+attributed 1,162.447 of 8,585.280 operator milliseconds (13.54%) to selected-path
+commit. It includes warmup and prefill and is not a decode-only cost estimate.
+The pack kernels were copying primary prefixes back onto themselves. The next
+candidate returns immediately for an identity path and copies only displaced
+rows for an alternate path. Native byte-exact gates passed again: 72 KV/hidden
+cases, and 27 anchor/factor fixtures covering 243 nodes, selected commits and
+warm branch continuations. This does not change proposal or verification rules.
+
+The earlier builds did exceed 150 tok/s on individual long runs: both
+`20261031-sustained-deployed-v2` and `20261031-bf16-block-sustained-v2` had five
+of thirty 4,096-token greedy samples above 150, peaking at 160.846 and 160.880
+tok/s respectively. Their category medians did not clear the acceptance target.
+The forest v3 128-token smoke also measured 151.267 tok/s. These successful
+individual rates remain valid receipts; they are neither sustained-category
+qualification nor evidence that the current forest beats the earlier builds.
+
+The identity-copy optimization retained exact tokens on all six matched 1K
+screens. A separate five-repeat cache-prompt comparison measured medians of
+101.621 versus 104.865 tok/s (+3.19%), with nonoverlapping observed ranges
+101.315–101.754 and 104.834–105.010. All five token sequences matched. This is a
+bounded experimental improvement, not a promotion: the older linear/block builds
+remain faster. Performance work now returns to those successful builds, per user
+direction, rather than expanding the slower forest.

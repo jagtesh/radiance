@@ -30,7 +30,9 @@ def summarize(directory):
                 n = timing.get('predicted_n', 0)
                 row = {'id': path.stem, 'category': prompt['category'], 'sampling': mode['name'],
                        'tokens': n, 'generation_tps': sample.get('generation_tps'),
-                       'status': 'failed' if not sample['ok'] else 'early-stop' if n < 4096 else 'sustained',
+                       'status': ('failed' if not sample['ok'] else
+                                  'early-stop' if n < job['output_tokens'] else
+                                  'short-cap' if n < 4096 else 'sustained'),
                        'ttft_ms': timing.get('ttft_ms'), 'prefill_ms': timing.get('prompt_ms'),
                        'total_ms': sample.get('client_total_ms')}
                 delta = sample.get('metrics_delta', {})
@@ -59,6 +61,7 @@ def summarize(directory):
             median = statistics.median(r['generation_tps'] for r in eligible) if eligible else None
             groups.append({'category': category, 'sampling': mode, 'sustained_samples': len(eligible),
                            'early_stops': sum(r['status']=='early-stop' for r in selected),
+                           'short_caps': sum(r['status']=='short-cap' for r in selected),
                            'pending': sum(r['status']=='pending' for r in selected),
                            'failures': sum(r['status']=='failed' for r in selected),
                            'median_generation_tps': median,

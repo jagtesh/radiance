@@ -13,6 +13,8 @@ TOTAL = re.compile(r'^\s+total\s+([\d.]+)\s+\(waited ([\d.]+) ms besides\)')
 
 def category(row):
     op, weight = row['op'], row['weight']
+    if op in ('forest_state_pack', 'forest_kv_pack', 'forest_rows_pack'):
+        return 'selected path commit'
     if 'dflash' in weight or op.startswith('dflash_select'):
         return 'drafter'
     if any(word in op for word in ('sample', 'verify', 'argmax', 'topk', 'top_k')):
