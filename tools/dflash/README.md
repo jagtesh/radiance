@@ -40,3 +40,7 @@ require joint distribution checks, not fixed-seed identity.
 
 Historical experiment entry points forward here. Runtime code and this runner
 have no dependency on an experimental plugin overlay.
+
+`profiles/native-forest-nine.json` selects the nine-active-row forest using
+`--dflash-tree-nodes 16` kernel capacity. The trained drafter remains seven tokens.
+This is an experimental capacity option, not a demonstrated throughput improvement.
