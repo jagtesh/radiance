@@ -1,0 +1,6 @@
+{
+  "token_identity": true,
+  "reference": "schedule-chain-control-v2",
+  "generation_tps": 118.69151780890485,
+  "note": "One focused 1024-token regression check; not a new sustained suite."
+}

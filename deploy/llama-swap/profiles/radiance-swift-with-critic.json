@@ -2,7 +2,7 @@
   "id": "radiance-swift",
   "kind": "radiance",
   "command": [
-    "{root}/build/releases/swift-native-block-abi30-20261031/bin/radiance",
+    "{root}/build/releases/swift-native-main-084bc574-20261031/bin/radiance",
     "--model",
     "{root}/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
     "--host",
@@ -44,11 +44,11 @@
     "--critic-queue-depth",
     "8",
     "--dflash-mode",
-    "mc-block",
+    "linear",
     "--dflash-tree-nodes",
     "8"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/releases/swift-native-block-abi30-20261031/radiance_home"
+    "RADIANCE_HOME": "{root}/build/releases/swift-native-main-084bc574-20261031/radiance_home"
   }
 }

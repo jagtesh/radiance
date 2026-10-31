@@ -1,0 +1,48 @@
+{
+  "elapsed_seconds": 18.38059184793383,
+  "response": {
+    "id": "chatcmpl-5ce7ace3d781ba24eee3ce62",
+    "object": "chat.completion",
+    "created": 1793485933,
+    "model": "radiance-swift",
+    "system_fingerprint": "radiance-1.12.0",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "READY"
+        },
+        "logprobs": null,
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 19,
+      "completion_tokens": 2,
+      "total_tokens": 21,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 19,
+      "prompt_ms": 53.621924,
+      "prompt_per_token_ms": 2.8222065263157896,
+      "prompt_per_second": 354.332679297371,
+      "predicted_n": 2,
+      "predicted_ms": 34.072767999999996,
+      "predicted_per_token_ms": 34.072767999999996,
+      "predicted_per_second": 29.348951045010494,
+      "ttft_ms": 55.14207,
+      "total_ms": 89.214838,
+      "draft_n": 7,
+      "draft_n_accepted": 0
+    }
+  },
+  "model_count": 20
+}

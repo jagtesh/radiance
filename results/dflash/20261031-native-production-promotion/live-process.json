@@ -1,0 +1,14 @@
+{
+  "pid": 2000194,
+  "command": "/opt/radiance/build/releases/swift-native-main-084bc574-20261031/bin/radiance --model /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad --host 127.0.0.1 --port 18517 --tp 1 --kernels libr4d,spechub,libref --served-model-name radiance-swift --max-model-len 0 --gpu-headroom-mib 6272 --kv-cache-dtype fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests 5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048 --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 1 --critic-queue-depth 8 --dflash-mode linear --dflash-tree-nodes 8 ",
+  "sha256": {
+    "bin/radiance": "aed09e1c3989cc75af0834c1f26899e5794345ff21a905865538773604a0ecac",
+    "radiance_home/architectures/qwen35_fp8.so": "48a4873e5ad2c222b84e32ee45c3716992f996ffa53c4f4d7dd6eae33c51fac7",
+    "radiance_home/kernels/libr4d.so": "f069f0d93b588442e953bdd6a89c5c1ce5aee36359332b63281e63df5c657149",
+    "radiance_home/kernels/spechub.so": "421e8f61f309d2ad99edef1d747eb50117486af6b5928d706b6c05d7782dee05",
+    "radiance_home/kernels/libref.so": "4bdb00752c2520dfbee433f90ab21868c9b1a9480d763d07034f046299147c51"
+  },
+  "no_experiment_mappings": true,
+  "gpu_free_gib": 6.021129608154297,
+  "router_active": "active"
+}

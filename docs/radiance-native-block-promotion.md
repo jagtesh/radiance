@@ -1,5 +1,9 @@
 # Native DFlash2 block path promotion
 
+**Production update:** the user-authorized native-main release and llama-swap activation
+are recorded in [the deployment receipt](radiance-native-production.md). Statements
+below about staging without activation describe the earlier work.
+
 2026-10-31. The repository's primary branch is `main`. The BF16 projection,
 recovered conditional selector, and recovered block verifier from the successful
 isolated bundle now build through the standard engine and libr4d CMake targets.

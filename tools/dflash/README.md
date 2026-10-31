@@ -22,8 +22,8 @@ For the focused adaptive-forest iteration:
 python3 tools/dflash/launch.py --profile tools/dflash/profiles/native-forest.json --suite tools/dflash/one-case.json --out results/dflash/NEW_FOREST_RUN
 ```
 
-These profiles use `build/native-main`; the separately staged production profile
-continues to point at its immutable proven release. The one-case suite fixes
+These profiles use `build/native-main`; production uses a frozen native-main
+bundle. See `docs/radiance-native-production.md` for the active release and rollback. The one-case suite fixes
 `reason-schedule`, seed 44, sampled T1/top-k20/top-p.95 and a 1,024-token cap.
 Use an unused local port if a recent run still occupies its socket.
 
