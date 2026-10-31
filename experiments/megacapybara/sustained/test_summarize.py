@@ -33,6 +33,18 @@ class AcceptanceTests(unittest.TestCase):
             self.assertTrue(all(g['early_stops']==15 for g in result['groups']))
             self.assertTrue(all(not g['throughput_gate_passed'] for g in result['groups']))
 
+    def test_short_output_cap_is_not_a_natural_early_stop(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d);self.fixture(path,tokens=512)
+            job=json.loads((path/'manifest.json').read_text());job['output_tokens']=512
+            (path/'manifest.json').write_text(json.dumps(job))
+            result=summarize(path)
+            self.assertTrue(all(g['short_caps']==15 for g in result['groups']))
+            self.assertTrue(all(g['early_stops']==0 for g in result['groups']))
+            self.assertTrue(all(g['sustained_samples']==0 for g in result['groups']))
+            self.assertFalse(result['suite_contract_valid'])
+            self.assertTrue(all(not g['throughput_gate_passed'] for g in result['groups']))
+
     def test_missing_and_failed_samples_are_retained(self):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d);self.fixture(path,failed='code-cache-greedy-0')

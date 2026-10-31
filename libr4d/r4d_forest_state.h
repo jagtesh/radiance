@@ -16,6 +16,11 @@ __global__ void r4d_forest_state_pack(float* state, unsigned short* conv,
   if (budget != 8 && budget != 16) return;
   const int count = r4d_forest_path(parent + cu[n], cu[n+1]-cu[n], selected[n], path, budget);
   if (count < 0 || cidx[n] < 0 || sidx_stride < 6) return;
+  // A primary prefix is already compact. Avoid touching its factors/history;
+  // only a selected sibling whose physical row differs needs a copy.
+  bool moves = false;
+  for (int j = 0; j < count; ++j) moves |= path[j] != j;
+  if (!moves) return;
   // This integration uses Radiance's non-paged native state pool. Reject the
   // vLLM six-distinct-pages variant rather than silently leaving copies stale.
   const int anchor = sidx[n*sidx_stride], factor = sidx[n*sidx_stride+3];
@@ -25,12 +30,12 @@ __global__ void r4d_forest_state_pack(float* state, unsigned short* conv,
   constexpr int FSTR = 648;
   for (int i = threadIdx.x; i < H * FSTR; i += blockDim.x) {
     float* f = state + (long)factor * st_slot + (long)(i/FSTR) * st_head + i%FSTR;
-    for (int j = 0; j < count; ++j) f[j*FSTR] = f[path[j]*FSTR];
+    for (int j = 0; j < count; ++j) if (path[j] != j) f[j*FSTR] = f[path[j]*FSTR];
   }
   for (int ch = threadIdx.x; ch < D; ch += blockDim.x) {
     unsigned short* c = conv + (long)cidx[n]*cs_seq + (long)ch*cs_dim;
     // First two columns are the old history tail. The accepted root replaces
     // the oldest history token, exactly as a linear native verification does.
-    for (int j = 0; j < count; ++j) c[(2+j)*cs_tok] = c[(2+path[j])*cs_tok];
+    for (int j = 0; j < count; ++j) if (path[j] != j) c[(2+j)*cs_tok] = c[(2+path[j])*cs_tok];
   }
 }

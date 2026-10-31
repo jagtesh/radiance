@@ -14,9 +14,12 @@ __global__ void forest_kv_pack(T* kv, long block_stride, long head_stride,
     const int seq=blockIdx.x, head=blockIdx.y, base=cu[seq], count=cu[seq+1]-base;
     int path[16]; const int keep=r4d_forest_path(parent+base,count,selected[seq],path,8);
     if(keep<0)return;
+    bool moves=false;
+    for(int j=0;j<keep;++j)moves |= path[j]!=j;
+    if(!moves)return;
     for(int j=0;j<count;++j)if(slots[base+j]<0)return;
     for(int col=threadIdx.x;col<width;col+=blockDim.x)
-        for(int j=0;j<keep;++j) {
+        for(int j=0;j<keep;++j) if(path[j]!=j) {
             const int src=slots[base+path[j]],dst=slots[base+j];
             kv[(long)(dst/block_size)*block_stride+(long)head*head_stride+(dst%block_size)*width+col]=
                 kv[(long)(src/block_size)*block_stride+(long)head*head_stride+(src%block_size)*width+col];
@@ -28,8 +31,11 @@ __global__ void forest_rows_pack(unsigned short* rows, long pitch, int width,
     const int seq=blockIdx.x,base=cu[seq];
     int path[16];const int keep=r4d_forest_path(parent+base,cu[seq+1]-base,selected[seq],path,8);
     if(keep<0)return;
+    bool moves=false;
+    for(int j=0;j<keep;++j)moves |= path[j]!=j;
+    if(!moves)return;
     for(int col=threadIdx.x;col<width;col+=blockDim.x)
-        for(int j=0;j<keep;++j)
+        for(int j=0;j<keep;++j) if(path[j]!=j)
             rows[(long)(base+j)*pitch+col]=rows[(long)(base+path[j])*pitch+col];
 }
 
