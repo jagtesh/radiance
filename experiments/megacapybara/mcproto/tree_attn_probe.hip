@@ -25,6 +25,7 @@ static int mc_attn_launch(const R4DArgs& a, const uint64_t* p, int tree,
 #ifndef MC_TREE_STOCK
   else {
     R4DTreeView view{(const uint64_t*)p[9], (const int*)p[10]};
+    if (tree == 2) view = {nullptr, nullptr, (const int*)p[9]};
     hipLaunchKernelGGL((mc_tree_attn_kernel<KVP, PF16, NW>), grid, block, 0, stream, a, a.splits, view);
   }
 #endif
@@ -38,7 +39,7 @@ extern "C" int mc_tree_attn_launch(const uint64_t* p, int N, int rows,
     int qmax, int heads, int max_blocks, int splits, int window, int fp8,
     int pf16, int tree, void* stream) {
   if (N < 1 || rows < 1 || qmax < 1 || qmax > 16 || heads < 1 || max_blocks < 1 || splits < 1 ||
-      (fp8 != 0 && fp8 != 1) || (pf16 != 0 && pf16 != 1) || (tree != 0 && tree != 1)) return -1;
+      (fp8 != 0 && fp8 != 1) || (pf16 != 0 && pf16 != 1) || tree < 0 || tree > 2) return -1;
 #ifdef MC_TREE_STOCK
   if (tree) return -2;
 #endif

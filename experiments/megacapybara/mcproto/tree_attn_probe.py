@@ -123,6 +123,13 @@ def check(probe, prefixes, parents, H, fp8, pf16, splits, window, seed):
            np.asarray(masks, dtype='<u8').tobytes(), i32(depth)]
     geometry = (N, rows, max(lengths), H, maxb, splits, window, fp8, pf16, 1)
     actual = probe.invoke(raw, geometry)
+    native_parents = all(p and p[0] == -1 and all(0 <= v < j for j, v in enumerate(p[1:], 1))
+                         for p in parents)
+    if native_parents:
+        native = raw.copy()
+        native[9] = i32([p for ps in parents for p in ps])
+        native[10] = i32([-991] * rows)  # Supplied depths must be ignored.
+        assert probe.invoke(native, geometry[:-1] + (2,))[7] == actual[7], 'native parent mask/depth mismatch'
     output = bf_float(actual[7]).reshape(rows, qh, 256)
     linear_geometry = geometry[:-1] + (0,)
     old_linear = probe.invoke(raw, linear_geometry, stock=True)
@@ -193,7 +200,8 @@ def check(probe, prefixes, parents, H, fp8, pf16, splits, window, seed):
     return {'prefixes': prefixes, 'parents': parents, 'kv_heads': H, 'fp8': bool(fp8), 'fp16_partials': bool(pf16),
             'splits': splits, 'window': window, 'nodes': nodes, 'commits': commits, 'poison_checks': poisoned,
             'peak_relative_l2': peak_rel, 'peak_absolute_error': peak_abs,
-            'linear_HEAD_exact': True, 'kv_commit_exact': True, 'poison_exact': True, 'guards_inputs': True}
+            'linear_HEAD_exact': True, 'kv_commit_exact': True, 'poison_exact': True, 'guards_inputs': True,
+            'native_parent_mask_depth_exact': native_parents}
 
 
 def main():
