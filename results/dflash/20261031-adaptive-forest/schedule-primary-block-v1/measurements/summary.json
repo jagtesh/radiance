@@ -1,0 +1,16 @@
+{
+  "interval_note": "Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings.",
+  "passed": false,
+  "samples": [
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 113.64308071449585,
+      "id": "reason-schedule-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    }
+  ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
+  "target_tps": 150
+}

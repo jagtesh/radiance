@@ -1,0 +1,7 @@
+{
+  "scope": "Same prompt and seed; short-cap chain output versus first 1024 tokens of pinned full-cap baseline. End-of-cap draft shrinking can change the final speculative round.",
+  "prompt_identical": true,
+  "seed": 44,
+  "tokens": 1024,
+  "first_mismatch": null
+}

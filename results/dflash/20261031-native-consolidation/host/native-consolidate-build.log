@@ -1,0 +1,141 @@
+-- radiance: HIP backend ON, targets gfx1201
+-- radiance: HIP Release flags '-O3 -DNDEBUG'
+-- radiance: media decoding via libavformat 62.3.100
+-- Configuring done (0.2s)
+-- Generating done (0.3s)
+-- Build files have been written to: /opt/radiance/build/native-main
+[0/2] Re-checking globbed directories...
+[1/80] Building CXX object core/CMakeFiles/rad_core.dir/plugin/bands.cpp.o
+[2/80] Building CXX object core/CMakeFiles/rad_core.dir/plugin/schema.cpp.o
+[3/80] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_bufplan.cpp.o
+[4/80] Building CXX object core/CMakeFiles/rad_core.dir/plugin/select.cpp.o
+[5/80] Building CXX object core/CMakeFiles/rad_core.dir/plugin/loader.cpp.o
+[6/80] Building CXX object core/CMakeFiles/rad_core.dir/runtime/arena.cpp.o
+[7/80] Building CXX object core/CMakeFiles/rad_core.dir/build/startup.cpp.o
+[8/80] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_builder.cpp.o
+[9/80] Building CXX object core/CMakeFiles/rad_core.dir/runtime/ctx.cpp.o
+[10/80] Building CXX object core/CMakeFiles/rad_core.dir/runtime/kvbind.cpp.o
+[11/80] Building CXX object core/CMakeFiles/rad_core.dir/runtime/rank_barrier.cpp.o
+[12/80] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_graph.cpp.o
+[13/80] Building CXX object core/CMakeFiles/rad_core.dir/runtime/issue.cpp.o
+[14/80] Building CXX object core/CMakeFiles/rad_core.dir/mem/hostarena.cpp.o
+[15/80] Building CXX object core/CMakeFiles/rad_core.dir/runtime/oracle.cpp.o
+[16/80] Building CXX object core/CMakeFiles/rad_core.dir/runtime/xprefetch.cpp.o
+[17/80] Building CXX object core/CMakeFiles/rad_core.dir/runtime/tierexec.cpp.o
+[18/80] Building CXX object core/CMakeFiles/rad_core.dir/mem/pools.cpp.o
+[19/80] Building CXX object core/CMakeFiles/rad_core.dir/mem/kv.cpp.o
+[20/80] Building CXX object core/CMakeFiles/rad_core.dir/mem/vram_budget.cpp.o
+[21/80] Building CXX object core/CMakeFiles/rad_core.dir/mem/kvtier.cpp.o
+[22/80] Building CXX object core/CMakeFiles/rad_core.dir/sched/advance.cpp.o
+[23/80] Building CXX object core/CMakeFiles/rad_core.dir/mem/prefix.cpp.o
+[24/80] Building CXX object core/CMakeFiles/rad_core.dir/sched/derive.cpp.o
+[25/80] Building CXX object core/CMakeFiles/rad_core.dir/sched/draft.cpp.o
+[26/80] Building CXX object core/CMakeFiles/rad_core.dir/sched/geometry.cpp.o
+[27/80] Building CXX object core/CMakeFiles/rad_core.dir/place/heat.cpp.o
+[28/80] Building CXX object core/CMakeFiles/rad_core.dir/sched/batch.cpp.o
+In file included from /usr/include/c++/15/string:53,
+                 from /opt/radiance/core/rad_internal.h:13,
+                 from /opt/radiance/core/rad_core.h:8,
+                 from /opt/radiance/core/sched/draft.h:37,
+                 from /opt/radiance/core/sched/advance.h:26,
+                 from /opt/radiance/core/sched/batch.h:11,
+                 from /opt/radiance/core/sched/batch.cpp:3:
+In function ‘constexpr _OutIter std::__copy_move_a2(_InIter, _Sent, _OutIter) [with bool _IsMove = false; _InIter = const RadKVGroupBatch*; _Sent = const RadKVGroupBatch*; _OutIter = RadKVGroupBatch*]’,
+    inlined from ‘constexpr _OI std::__copy_move_a1(_II, _II, _OI) [with bool _IsMove = false; _II = const RadKVGroupBatch*; _OI = RadKVGroupBatch*]’ at /usr/include/c++/15/bits/stl_algobase.h:492:42,
+    inlined from ‘constexpr _OI std::__copy_move_a(_II, _II, _OI) [with bool _IsMove = false; _II = __gnu_cxx::__normal_iterator<const RadKVGroupBatch*, vector<RadKVGroupBatch> >; _OI = __gnu_cxx::__normal_iterator<RadKVGroupBatch*, vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_algobase.h:500:31,
+    inlined from ‘constexpr _OI std::copy(_II, _II, _OI) [with _II = __gnu_cxx::__normal_iterator<const RadKVGroupBatch*, vector<RadKVGroupBatch> >; _OI = __gnu_cxx::__normal_iterator<RadKVGroupBatch*, vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_algobase.h:642:7,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>& std::vector<_Tp, _Alloc>::operator=(const std::vector<_Tp, _Alloc>&) [with _Tp = RadKVGroupBatch; _Alloc = std::allocator<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/vector.tcc:250:21,
+    inlined from ‘constexpr void std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = vector<RadKVGroupBatch>*; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:925:11,
+    inlined from ‘constexpr void std::__fill_a1(__gnu_cxx::__normal_iterator<_Iterator, _Container>, __gnu_cxx::__normal_iterator<_Iterator, _Container>, const _Tp&) [with _Ite = vector<RadKVGroupBatch>*; _Cont = vector<vector<RadKVGroupBatch> >; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:961:21,
+    inlined from ‘constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = __gnu_cxx::__normal_iterator<vector<RadKVGroupBatch>*, vector<vector<RadKVGroupBatch> > >; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:979:21,
+    inlined from ‘constexpr void std::fill(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = __gnu_cxx::__normal_iterator<vector<RadKVGroupBatch>*, vector<vector<RadKVGroupBatch> > >; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:1011:20,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_fill_assign(std::size_t, const value_type&) [with _Tp = std::vector<RadKVGroupBatch>; _Alloc = std::allocator<std::vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/vector.tcc:283:13,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::assign(size_type, const value_type&) [with _Tp = std::vector<RadKVGroupBatch>; _Alloc = std::allocator<std::vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_vector.h:876:23,
+    inlined from ‘int rad::BatchBuilder::alloc_set(Set&, const std::vector<rad::KVGroupInfo>&)’ at /opt/radiance/core/sched/batch.cpp:235:20:
+/usr/include/c++/15/bits/stl_algobase.h:426:32: warning: ‘void* __builtin_memcpy(void*, const void*, long unsigned int)’ forming offset [6917529027641081832, 9223372036854775800] is out of the bounds [0, 6917529027641081832] [-Warray-bounds=]
+  426 |               __builtin_memmove(_GLIBCXX_TO_ADDR(__result),
+      |               ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  427 |                                 _GLIBCXX_TO_ADDR(__first),
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+  428 |                                 __n * sizeof(*__first));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~
+In function ‘constexpr _OutIter std::__copy_move_a2(_InIter, _Sent, _OutIter) [with bool _IsMove = false; _InIter = const RadKVGroupBatch*; _Sent = const RadKVGroupBatch*; _OutIter = RadKVGroupBatch*]’,
+    inlined from ‘constexpr _OI std::__copy_move_a1(_II, _II, _OI) [with bool _IsMove = false; _II = const RadKVGroupBatch*; _OI = RadKVGroupBatch*]’ at /usr/include/c++/15/bits/stl_algobase.h:492:42,
+    inlined from ‘constexpr _OI std::__copy_move_a(_II, _II, _OI) [with bool _IsMove = false; _II = __gnu_cxx::__normal_iterator<const RadKVGroupBatch*, vector<RadKVGroupBatch> >; _OI = __gnu_cxx::__normal_iterator<RadKVGroupBatch*, vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_algobase.h:500:31,
+    inlined from ‘constexpr _OI std::copy(_II, _II, _OI) [with _II = __gnu_cxx::__normal_iterator<const RadKVGroupBatch*, vector<RadKVGroupBatch> >; _OI = __gnu_cxx::__normal_iterator<RadKVGroupBatch*, vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_algobase.h:642:7,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>& std::vector<_Tp, _Alloc>::operator=(const std::vector<_Tp, _Alloc>&) [with _Tp = RadKVGroupBatch; _Alloc = std::allocator<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/vector.tcc:250:21,
+    inlined from ‘constexpr void std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = vector<RadKVGroupBatch>*; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:925:11,
+    inlined from ‘constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = vector<RadKVGroupBatch>*; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:979:21,
+    inlined from ‘constexpr _OutputIterator std::__fill_n_a(_OutputIterator, _Size, const _Tp&, random_access_iterator_tag) [with _OutputIterator = vector<RadKVGroupBatch>*; _Size = long unsigned int; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:1148:20,
+    inlined from ‘constexpr _OI std::fill_n(_OI, _Size, const _Tp&) [with _OI = vector<RadKVGroupBatch>*; _Size = long unsigned int; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:1178:29,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_fill_assign(std::size_t, const value_type&) [with _Tp = std::vector<RadKVGroupBatch>; _Alloc = std::allocator<std::vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/vector.tcc:292:24,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::assign(size_type, const value_type&) [with _Tp = std::vector<RadKVGroupBatch>; _Alloc = std::allocator<std::vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_vector.h:876:23,
+    inlined from ‘int rad::BatchBuilder::alloc_set(Set&, const std::vector<rad::KVGroupInfo>&)’ at /opt/radiance/core/sched/batch.cpp:235:20:
+/usr/include/c++/15/bits/stl_algobase.h:426:32: warning: ‘void* __builtin_memcpy(void*, const void*, long unsigned int)’ forming offset [6917529027641081832, 9223372036854775800] is out of the bounds [0, 6917529027641081832] [-Warray-bounds=]
+  426 |               __builtin_memmove(_GLIBCXX_TO_ADDR(__result),
+      |               ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  427 |                                 _GLIBCXX_TO_ADDR(__first),
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+  428 |                                 __n * sizeof(*__first));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~
+[29/80] Building CXX object core/CMakeFiles/rad_core.dir/place/stager.cpp.o
+[30/80] Building CXX object core/CMakeFiles/rad_core.dir/sched/scheduler.cpp.o
+[31/80] Building CXX object core/CMakeFiles/rad_core.dir/place/mover.cpp.o
+[32/80] Building CXX object core/CMakeFiles/rad_core.dir/place/planner.cpp.o
+[33/80] Building CXX object core/CMakeFiles/rad_core.dir/sample/host_ref.cpp.o
+[34/80] Building CXX object core/CMakeFiles/rad_core.dir/sample/sampler.cpp.o
+[35/80] Building CXX object core/CMakeFiles/rad_core.dir/server/audio_gen.cpp.o
+[36/80] Building CXX object core/CMakeFiles/rad_core.dir/server/admin.cpp.o
+[37/80] Building CXX object core/CMakeFiles/rad_core.dir/server/dashboard.cpp.o
+[38/80] Building CXX object core/CMakeFiles/rad_core.dir/server/liveview.cpp.o
+[39/80] Building CXX object core/CMakeFiles/rad_core.dir/server/metrics.cpp.o
+[40/80] Building CXX object core/CMakeFiles/rad_core.dir/server/images.cpp.o
+[41/80] Building CXX object core/CMakeFiles/rad_core.dir/server/sink.cpp.o
+[42/80] Building CXX object core/CMakeFiles/rad_core.dir/server/realtime.cpp.o
+[43/80] Building CXX object core/CMakeFiles/rad_core.dir/server/speech.cpp.o
+[44/80] Building CXX object core/CMakeFiles/rad_core.dir/server/speech_stream.cpp.o
+[45/80] Building CXX object core/CMakeFiles/rad_core.dir/server/systemone.cpp.o
+[46/80] Building CXX object core/CMakeFiles/rad_core.dir/server/server.cpp.o
+[47/80] Building CXX object core/CMakeFiles/rad_core.dir/server/oai.cpp.o
+[48/80] Building CXX object core/CMakeFiles/rad_core.dir/format/share.cpp.o
+[49/80] Building CXX object core/CMakeFiles/rad_core.dir/format/recipe.cpp.o
+[50/80] Building CXX object core/CMakeFiles/rad_core.dir/server/videos.cpp.o
+[51/80] Building CXX object core/CMakeFiles/rad_core.dir/mm/mp4.cpp.o
+[52/80] Building CXX object core/CMakeFiles/rad_core.dir/gen/audio_driver.cpp.o
+[53/80] Building CXX object core/CMakeFiles/rad_core.dir/gen/gen.cpp.o
+[54/80] Building CXX object core/CMakeFiles/rad_core.dir/gen/driver.cpp.o
+[55/80] Building CXX object core/CMakeFiles/rad_core.dir/lora/declare.cpp.o
+[56/80] Building CXX object core/CMakeFiles/rad_core.dir/format/checkpoint.cpp.o
+In file included from /opt/radiance/core/format/checkpoint.cpp:3:
+In function ‘void rad_store_f32(void*, uint32_t, int64_t, float)’,
+    inlined from ‘rad::ckpt_import_form(CkptWeight*, const ImportForm&, std::string*)::<lambda(const rad::SrcTensor&)>’ at /opt/radiance/core/format/checkpoint.cpp:2721:26:
+/opt/radiance/abi/rad_plugin.h:529:33: warning: array subscript ‘int64_t {aka long int}[0]’ is partly outside array bounds of ‘uint8_t [4]’ {aka ‘unsigned char [4]’} [-Warray-bounds=]
+  529 |             ((int64_t*)base)[i] = r >= 9223372036854775808.0 ? INT64_MAX : (int64_t)r;
+      |             ~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/opt/radiance/core/format/checkpoint.cpp: In function ‘rad::ckpt_import_form(CkptWeight*, const ImportForm&, std::string*)::<lambda(const rad::SrcTensor&)>’:
+/opt/radiance/core/format/checkpoint.cpp:2720:21: note: object ‘b’ of size 4
+ 2720 |             uint8_t b[4];
+      |                     ^
+[57/80] Building CXX object core/CMakeFiles/rad_core.dir/gen/video_driver.cpp.o
+[58/80] Building CXX object core/CMakeFiles/rad_core.dir/lora/adapter.cpp.o
+[59/80] Building CXX object core/CMakeFiles/rad_core.dir/config.cpp.o
+[60/80] Building CXX object core/CMakeFiles/rad_core.dir/engine_diag.cpp.o
+[61/80] Building CXX object core/CMakeFiles/rad_core.dir/lora/lora.cpp.o
+[62/80] Building CXX object core/CMakeFiles/rad_core.dir/engine_gen.cpp.o
+[63/80] Building CXX object core/CMakeFiles/rad_core.dir/engine_kld.cpp.o
+[64/80] Building CXX object core/CMakeFiles/rad_core.dir/engine.cpp.o
+[65/80] Building CXX object core/CMakeFiles/rad_core.dir/engine_draft.cpp.o
+[66/80] Building CXX object core/CMakeFiles/rad_core.dir/engine_bringup.cpp.o
+[67/80] Building CXX object core/CMakeFiles/rad_core.dir/engine_mm.cpp.o
+[68/80] Building CXX object core/CMakeFiles/rad_core.dir/hf_model.cpp.o
+[69/80] Building CXX object core/CMakeFiles/rad_core.dir/engine_probe.cpp.o
+[70/80] Building CXX object core/CMakeFiles/rad_core.dir/engine_lora.cpp.o
+[71/80] Building CXX object core/CMakeFiles/rad_core.dir/gen_config.cpp.o
+[72/80] Building CXX object core/CMakeFiles/radiance.dir/main.cpp.o
+[73/80] Linking HIP shared module radiance_home/kernels/libr4d.so
+[74/80] Building CXX object core/CMakeFiles/rad_core.dir/kld.cpp.o
+[75/80] Building CXX object arch/qwen35_fp8/CMakeFiles/qwen35_fp8.dir/qwen35_fp8.cpp.o
+[76/80] Linking CXX shared module radiance_home/architectures/qwen35_fp8.so
+[77/80] Building HIP object core/CMakeFiles/rad_core.dir/sched/advance.hip.o
+[78/80] Linking HIP static library core/librad_core.a
+[79/80] Linking HIP executable bin/radiance

@@ -1,0 +1,9 @@
+-- radiance: HIP backend ON, targets gfx1201
+-- radiance: HIP Release flags '-O3 -DNDEBUG'
+-- radiance: media decoding via libavformat 62.3.100
+-- Configuring done (0.3s)
+-- Generating done (0.3s)
+-- Build files have been written to: /opt/radiance/build/native-main
+[0/2] Re-checking globbed directories...
+[1/3] Building CXX object tools/CMakeFiles/rad-dflash-bench.dir/dflash/runner.cpp.o
+[2/3] Linking CXX executable bin/rad-dflash-bench

@@ -1,0 +1,191 @@
+{
+  "rounds": [
+    {
+      "leaf": 1,
+      "alternate_continuation_overlap": 0.300184
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.529391
+    },
+    {
+      "leaf": 7,
+      "alternate_continuation_overlap": 0.906251
+    },
+    {
+      "leaf": 7,
+      "alternate_continuation_overlap": 0.0818292
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.0
+    },
+    {
+      "leaf": 3,
+      "alternate_continuation_overlap": 0.984927
+    },
+    {
+      "leaf": 0,
+      "alternate_continuation_overlap": 0.635097
+    },
+    {
+      "leaf": 0,
+      "alternate_continuation_overlap": 0.751114
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.76925
+    },
+    {
+      "leaf": 4,
+      "alternate_continuation_overlap": 0.650718
+    },
+    {
+      "leaf": 0,
+      "alternate_continuation_overlap": 0.835696
+    },
+    {
+      "leaf": 3,
+      "alternate_continuation_overlap": 0.0584591
+    },
+    {
+      "leaf": 7,
+      "alternate_continuation_overlap": 0.620425
+    },
+    {
+      "leaf": 1,
+      "alternate_continuation_overlap": 0.0
+    },
+    {
+      "leaf": 5,
+      "alternate_continuation_overlap": 0.635985
+    },
+    {
+      "leaf": 6,
+      "alternate_continuation_overlap": 0.846526
+    },
+    {
+      "leaf": 7,
+      "alternate_continuation_overlap": 0.999984
+    },
+    {
+      "leaf": 5,
+      "alternate_continuation_overlap": 0.0887777
+    },
+    {
+      "leaf": 6,
+      "alternate_continuation_overlap": 0.515543
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.165498
+    },
+    {
+      "leaf": 1,
+      "alternate_continuation_overlap": 0.426034
+    },
+    {
+      "leaf": 0,
+      "alternate_continuation_overlap": 0.532644
+    },
+    {
+      "leaf": 1,
+      "alternate_continuation_overlap": 0.0
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.465549
+    },
+    {
+      "leaf": 1,
+      "alternate_continuation_overlap": 0.0347539
+    },
+    {
+      "leaf": 1,
+      "alternate_continuation_overlap": 0.191075
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.255349
+    },
+    {
+      "leaf": 0,
+      "alternate_continuation_overlap": 0.0
+    },
+    {
+      "leaf": 4,
+      "alternate_continuation_overlap": 0.195922
+    },
+    {
+      "leaf": 0,
+      "alternate_continuation_overlap": 0.524916
+    },
+    {
+      "leaf": 4,
+      "alternate_continuation_overlap": 0.99969
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.0
+    },
+    {
+      "leaf": 7,
+      "alternate_continuation_overlap": 0.846853
+    },
+    {
+      "leaf": 6,
+      "alternate_continuation_overlap": 0.253563
+    },
+    {
+      "leaf": 1,
+      "alternate_continuation_overlap": 0.383704
+    },
+    {
+      "leaf": 3,
+      "alternate_continuation_overlap": 0.232274
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.161334
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.417082
+    },
+    {
+      "leaf": 7,
+      "alternate_continuation_overlap": 0.940083
+    },
+    {
+      "leaf": 1,
+      "alternate_continuation_overlap": 0.0826162
+    },
+    {
+      "leaf": 7,
+      "alternate_continuation_overlap": 0.999563
+    },
+    {
+      "leaf": 2,
+      "alternate_continuation_overlap": 0.12857
+    },
+    {
+      "leaf": 4,
+      "alternate_continuation_overlap": 0.528031
+    },
+    {
+      "leaf": 7,
+      "alternate_continuation_overlap": 0.948169
+    },
+    {
+      "leaf": 6,
+      "alternate_continuation_overlap": 0.788498
+    },
+    {
+      "leaf": 5,
+      "alternate_continuation_overlap": 0.909236
+    }
+  ],
+  "selected_alternate_count": 8,
+  "primary_tail_count": 4,
+  "selected_alternate_mean_overlap": 0.79289465
+}

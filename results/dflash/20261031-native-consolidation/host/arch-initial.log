@@ -1,0 +1,236 @@
+  ok   declare_is_a_qwen35_trunk
+radiance: target YaRN (rope_parameters.) needs a finite factor >= 1, an integral original_max_position_embeddings > 0, beta_fast >= beta_slow > 0, attention_factor > 0 and truncate true or false
+  ok   qwen35_bf16_yarn_reaches_every_text_rotary_op
+radiance: target rotary type 'llama3' (rope_scaling.rope_type) is not implemented; default, linear and yarn are
+radiance: target rotary type 'longrope' (rope_scaling.rope_type) is not implemented; default, linear and yarn are
+radiance: target rotary type 'dynamic' (rope_scaling.rope_type) is not implemented; default, linear and yarn are
+  ok   llama_reads_its_rotary_scaling_by_type
+  ok   the_alternation_puts_full_attention_at_3_and_7
+  ok   attention_shapes_at_the_27b_dimensions
+  ok   gdn_shapes_and_both_paths
+  ok   three_kv_groups_with_every_layer_bound
+  ok   the_name_map_owns_both_sides
+  ok   every_op_declares_the_buffers_it_touches
+  ok   the_gated_attention_layer_runs_the_unfused_sequence
+radiance: n_head = 24 is not divisible by world_size = 5
+  ok   tensor_parallel_divides_dimensions_and_places_the_collectives
+  ok   a_decode_step_issues_both_layer_types_in_order
+  ok   a_prefill_step_takes_the_chunked_gdn_path
+  ok   the_recurrent_path_slices_a_and_b_out_of_the_projection_row
+radiance: this plugin has no draft scope
+radiance: qwen35_bf16 refuses a checkpoint with 128 experts; that is qwen35moe
+radiance: qwen35: the container does not describe the linear layers (key heads 0, value heads 0, key width 0, value width 0, conv width 0)
+radiance: qwen35: no usable rotary width -- give the container qwen35.rope.dimension_count or partial_rotary_factor (head_dim 256)
+  ok   what_the_plugin_refuses
+  ok   the_mtp_layer_sits_beside_the_trunk_and_not_inside_it
+  ok   the_ple_windows_are_issued_once_per_half_of_a_step
+  ok   qwen4exp_yarn_reaches_attention_indexer_and_compressed_keys
+  ok   the_encodings_the_model_holds_choose_the_flash_next_kernels
+  ok   mxfp4_expert_declarations_preserve_tp4_and_tp8_scale_geometry_and_movement_groups
+  ok   a_quantised_flash_next_reads_its_plain_indexer_as_bf16
+radiance: layer 1 keeps 1 experts plain bf16 on this rank, which leaves 511 quantised; they come in pairs on a rank so the rest split into two equal tables by parity
+  ok   a_four_bit_layer_serves_its_plain_experts_beside_the_rest
+  ok   a_sizing_declare_leaves_the_step_state_alone_and_shrinks_only_rows (0.70 s)
+radiance: world_size = 3 over n_head_kv = 2: attention on 2 rank(s), rank(s) 2..2 carry no attention and take the delta net's remainder first
+radiance: world_size = 3 cannot replicate n_head_kv = 2; replication needs world to be a multiple of the KV head count
+radiance: world_size = 3 over n_head_kv = 2: attention on 2 rank(s), rank(s) 2..2 carry no attention and take the delta net's remainder first
+  ok   flashnext_tp4_replicates_kv_heads_and_splits_expert_widths (0.31 s)
+radiance: world_size = 3 over n_head_kv = 2: attention on 2 rank(s), rank(s) 2..2 carry no attention and take the delta net's remainder first
+radiance: world_size = 3 over n_head_kv = 2: attention on 2 rank(s), rank(s) 2..2 carry no attention and take the delta net's remainder first
+radiance: world_size = 3 over n_head_kv = 2: attention on 2 rank(s), rank(s) 2..2 carry no attention and take the delta net's remainder first
+  ok   flashnext_tp3_zeroes_the_third_ranks_attention_and_splits_gdn_heads_unevenly
+  ok   a_vision_container_declares_the_tower_when_the_engine_asks_for_it
+  ok   an_encoder_pass_issues_the_tower_and_nothing_else
+  ok   a_step_with_pictures_scatters_their_rows_and_rotates_by_three_components
+  ok   a_sizing_declare_with_a_vision_tower_is_the_same_graph (0.38 s)
+  ok   the_per_expert_tap_keeps_each_experts_gram_whole
+  ok   lfm2_declares_the_checkpoints_own_schedule
+  ok   lfm2_text_checkpoint_keeps_its_names_under_model
+radiance: lfm2: the container has no layer_types; this family's schedule is irregular and is not derived
+radiance: lfm2_bf16 serves one rank; run it with --tp 1
+radiance: lfm2: layer_types[1] is 'sliding_attention'; this plugin knows 'conv' and 'full_attention'
+  ok   lfm2_refuses_what_it_does_not_serve
+  ok   lfm2_issues_the_convolution_once_per_half_of_a_mixed_step
+  ok   lfm2_vl_declares_the_siglip2_tower_and_its_projector
+  ok   lfm2_vl_encoder_pass_and_the_rows_it_scatters
+  ok   declare_is_a_gemma4_trunk
+  ok   gemma4_declares_its_reply_format
+  ok   gemma4_declares_two_kv_groups_and_binds_the_schedule
+  ok   a_gemma4_e4b_form_shares_kv_and_runs_the_per_layer_branch
+radiance: gemma4: per-layer embeddings (hidden_size_per_layer_input 64) are served at one rank only; this model is small enough for one card
+radiance: gemma4: num_kv_shared_layers 12 leaves no layer with a cache of its own (12 layers)
+  ok   the_gemma4_e4b_form_is_refused_where_it_cannot_run
+  ok   gemma4_attention_shapes_for_both_classes
+  ok   gemma4_final_norm_softcap_and_vocab
+  ok   gemma4_every_op_declares_the_buffers_it_touches
+radiance: gemma4: the config does not say whether the global layers read V from K (attention_k_eq_v)
+  ok   gemma4_global_v_follows_attention_k_eq_v
+  ok   gemma4_every_weight_has_a_name_map
+  ok   a_gemma4_decode_step_runs_both_classes_in_order
+  ok   a_gemma4_w4a8_step_at_two_ranks_folds_the_all_reduce_into_the_junction
+  ok   a_gemma4_w4a8_step_fuses_its_residual_junctions
+  ok   a_gemma4_w4a8_step_without_the_fused_ops_keeps_the_chain_and_one_qkv_quantiser
+  ok   gemma4_declares_no_head_without_one_or_without_speculation
+  ok   gemma4_assistant_is_a_serial_head_with_no_cache_of_its_own
+  ok   gemma4_head_passes_read_the_last_trunk_layer_of_their_class
+  ok   gemma4_head_at_two_ranks_reduces_before_each_post_norm
+  ok   gemma4_head_refuses_a_history_pass_shaped_for_a_cache_of_its_own
+  ok   gemma4_probe_names_the_heads_operating_depth
+  ok   a_gemma4_moe_trunk_declares_both_arms_and_the_joins
+  ok   gemma4_moe_kv_groups_are_both_full_and_the_window_rides_the_op
+  ok   gemma4_full_rope_is_the_whole_head_with_the_frequencies_past_64_pairs_cut
+  ok   gemma4_falls_back_to_the_chain_where_no_join_resolves
+  ok   both_gemma4_plugins_export_one_reply_format
+  ok   gemma4_probe_names_the_dflash_blocks_depth
+  ok   gemma4_dflash_taps_are_live_from_the_layer_that_writes_them
+  ok   gemma4_sliding_attention_reads_q_in_the_fused_row
+  ok   gemma4_feed_forward_join_writes_the_next_input_norm
+  ok   gemma4_routes_a_decode_step_in_one_launch
+  ok   gemma4_scales_the_routing_weights_in_one_launch
+  ok   gemma4_dflash_head_reads_the_fp8_copy_where_the_container_holds_one
+  ok   gemma4_dflash_folds_the_residual_add_norm_and_quantiser_into_one_launch
+  ok   a_gemma4_prefill_chunk_runs_as_two_slices_with_its_reductions_on_the_second_lane
+  ok   gemma4_without_the_fused_ops_declares_the_chains_and_asks_for_no_undeclared_op
+  ok   gemma4_attention_join_writes_the_routed_inputs_on_fp8_experts
+  ok   a_gemma4_w4a8_step_at_four_ranks_folds_the_all_reduce_into_the_junction_at_decode_heights
+radiance: gemma4: the DFlash drafter was trained at block_size 16, which is 15 draft tokens, and this serve asks for 4. A block-diffusion drafter denoises a fixed number of mask positions; run it at --num-speculative-tokens 15 (or `auto`).
+radiance: gemma4: the DFlash drafter was trained at block_size 16, which is 15 draft tokens, and this serve asks for 4. A block-diffusion drafter denoises a fixed number of mask positions; run it at --num-speculative-tokens 15 (or `auto`).
+  ok   gemma4_31b_declares_dflash_as_a_block_drafter_past_its_trunk
+  ok   gemma4_31b_dflash_taps_the_stream_the_junction_leaves
+  ok   gemma4_31b_dflash_passes_run_the_drafter_and_nothing_else
+  ok   gemma4_31b_dflash_on_the_int8_grid_reads_w8a8_and_folds_its_norms
+radiance: gemma4: the DFlash drafter's 'dflash.blk.0.attn_q.weight' is int8 (w8a8) and its fc is on the E4M3 grid (fp8 or MXFP4); one quantised activation feeds several linears, so the drafter's linears take one grid and the recipe's rules for them must agree
+  ok   gemma4_31b_dflash_refuses_linears_on_two_grids
+  ok   gemma4_31b_dflash_head_reads_the_int8_copy_where_the_container_holds_one
+  ok   gemma4_31b_dflash_at_four_ranks
+  ok   a_gemma4_31b_prefill_step_runs_as_two_slices_with_its_reductions_on_the_second_lane
+  ok   gemma4_31b_without_libr4d_declares_the_chains_and_asks_for_no_undeclared_op
+  ok   gemma4_31b_steps_lint_clean_with_a_dflash_drafter
+  ok   gemma4_31b_declares_redhats_dflash2_from_the_speculators_layout
+  ok   gemma4_31b_dflash2_folds_both_passes_prologues
+  ok   gemma4_31b_dflash2_folds_each_residual_add_into_the_next_norm
+  ok   gemma4_31b_dflash2_query_pass_prefetches_beside_its_all_reduces
+  ok   gemma4_31b_steps_lint_clean_with_a_dflash2_drafter
+  ok   gemma4_31b_dflash2_fc_splits_by_rows_without_changing_a_bit
+  ok   gemma4_31b_takes_q_k_and_v_as_one_linear_where_the_container_holds_them_so
+  ok   the_step_lint_reports_each_rule_it_checks
+  ok   qwen35_fp8_gdn_state_is_f32_unless_the_deployment_asks_f16
+  ok   qwen35_fp8_declares_fp8_linears_and_the_fused_output_gate
+  ok   qwen35_fp8_steps_lint_clean_with_its_mtp_head
+  ok   qwen35_fp8_reads_an_int4_container_with_the_4bit_gemms
+  ok   qwen35_fp8_int4_steps_lint_clean_with_its_mtp_head
+  ok   qwen35_fp8_declares_its_mtp_head_after_the_trunk
+  ok   qwen35_fp8_dflash2_drafter_takes_a_power_of_two_block
+  ok   qwen35_dflash_uses_native_selector_independent_of_legacy_mode_hint
+  ok   qwen35_forest_verification_and_commit_use_only_explicit_tree_routes
+  FAIL qwen35_fp8_steps_lint_clean_with_a_dflash2_drafter
+    /opt/radiance/tests/arch_test.cpp:6250: CHECK_EQ(sel_steps, 3): -1 vs 3
+  FAIL qwen35_fp8_steps_lint_clean_with_a_dflash2_drafter
+    /opt/radiance/tests/arch_test.cpp:6251: CHECK_EQ(sel_stride, 4): -1 vs 4
+  ok   qwen35_fp8_dflash2_head_128_drafter_declares_no_prologue_fold
+  ok   gemma3_declares_two_kv_groups_and_binds_the_schedule
+  ok   gemma3_layer_types_name_the_global_layers
+  ok   gemma3_attention_scale_rope_and_norms_per_class
+  ok   gemma3_refuses_softcapping_and_yarn
+  ok   gemma3_every_op_declares_its_buffers_and_every_weight_has_a_name_map
+  ok   gemma3_steps_lint_clean_at_one_and_two_ranks
+radiance: gemma3: prefill steps of one sequence from 1024 rows are pipelined: two pieces, block boundaries on the second lane
+radiance: gemma3: prefill steps of one sequence from 1024 rows are pipelined: two pieces, block boundaries on the second lane
+  ok   gemma3_a_wide_prefill_runs_in_two_pieces_with_its_boundaries_on_the_second_lane
+  ok   gemma3_without_fused_junctions_every_linear_quantises_into_what_it_reads
+  ok   gemma3_under_a_lossy_wire_small_steps_keep_the_fused_junction
+  ok   gemma3_dflash2_drafter_taps_and_block
+  ok   qwen35_fp8_fp8_v4_cache_is_400_bytes_a_token_and_head
+  ok   qwen35_fp8_k6_v4_cache_is_352_bytes_a_token_and_head
+  ok   the_trunk_attention_states_prefill_fp8_only_when_the_context_asks
+  ok   qwen35_fp8_quantised_kv_is_refused_outside_h256_gqa6
+radiance: qwen35moe_fp8 needs a routed checkpoint and this one declares no experts; that is qwen35
+radiance: qwen35_fp8 refuses a checkpoint with 16 experts; that is qwen35moe
+  ok   qwen35moe_fp8_routes_every_expert_and_folds_the_shared_arm
+  ok   qwen35moe_fp8_serves_the_experts_in_their_stored_format
+  ok   qwen35moe_fp8_steps_lint_clean_with_its_routed_mtp_head
+  ok   qwen35moe_fp8_declares_the_vision_tower_beside_the_routed_trunk
+  ok   qwen35moe_fp8_dflash2_drafter_replaces_the_routed_mtp_head
+  FAIL qwen35moe_fp8_steps_lint_clean_with_a_dflash2_drafter
+    /opt/radiance/tests/arch_test.cpp:6250: CHECK_EQ(sel_steps, 3): -1 vs 3
+  FAIL qwen35moe_fp8_steps_lint_clean_with_a_dflash2_drafter
+    /opt/radiance/tests/arch_test.cpp:6251: CHECK_EQ(sel_stride, 4): -1 vs 4
+  ok   qwen35moe_fp8_serves_the_mxfp4_trunk_experts_and_drafter
+  ok   the_qwen35_family_refuses_a_layer_schedule_that_contradicts_its_interval
+  ok   qwen35_w8a8_serves_every_trunk_linear_rotated_int8
+  ok   qwen35_w8a8_feeds_its_rotated_codes_from_the_producers_where_libr4d_serves_them
+  ok   qwen35_w8a8_refuses_what_is_not_a_rotated_int8_trunk
+  FAIL qwen35_w8a8_steps_lint_clean_with_its_mtp_head_and_a_dflash2_drafter
+    /opt/radiance/tests/arch_test.cpp:6250: CHECK_EQ(sel_steps, 3): -1 vs 3
+  FAIL qwen35_w8a8_steps_lint_clean_with_its_mtp_head_and_a_dflash2_drafter
+    /opt/radiance/tests/arch_test.cpp:6251: CHECK_EQ(sel_stride, 4): -1 vs 4
+  ok   llama_fp8_steps_lint_clean_with_a_dspark_drafter
+  ok   the_step_lint_catches_dspark_norms_declared_ahead_of_their_layers
+  ok   llama_reads_its_drafters_taps_and_refuses_what_dspark_does_not_implement
+  ok   llama_dense_fp8_declares_the_fp8_graph_for_the_dense_descriptor
+  ok   flashnext_steps_lint_clean_at_one_two_and_four_ranks
+  ok   flashnext_sparse_attention_chunks_by_its_scratch_not_by_max_seqs
+  ok   flashnext_qsa_tail_is_per_layer_state
+  ok   flashnext_rope_table_reaches_past_the_context_and_draft_passes_fill_it_first
+  ok   flashnext_draft_passes_refill_the_rope_table_where_the_carry_is_live
+  ok   flashnext_draft_head_gathers_whole_candidate_rows_at_two_ranks
+  ok   embgemma2_declares_a_pooled_encoder_with_both_media_towers
+  ok   embgemma2_refuses_what_it_does_not_serve
+  ok   embgemma2_text_and_media_passes_lint_clean_and_feed_gemms_whole_rows
+  ok   qwenimage21_declares_a_generator_with_one_shared_modulation
+  ok   qwenimage21_names_its_adapter_keys_onto_mapped_tensors
+  ok   qwenimage21_collectives_follow_the_tp_wire
+  ok   qwenimage21_generator_passes_lint_clean
+radiance: anima: the DiT's keys are under neither `net.` nor `model.diffusion_model.`, or under both
+radiance: anima: anima.variant is 'deluxe'; base, aesthetic or turbo
+  ok   anima_declares_a_two_tokenizer_generator_under_the_checkpoints_prefix
+  ok   anima_lora_targets_are_plain_gemms
+  ok   anima_generator_passes_lint_clean
+    SKIP: libref.so not found under $RADIANCE_HOME/kernels
+  ok   each_architecture_declares_on_librefs_vocabulary_or_names_its_device_only_ops
+    qwen35_fp8 + DFlash2: graph 0x9eea33e7db035e06, pinned 0x18259809eb74ad30
+  FAIL with_every_op_declared_each_architecture_declares_its_unchanged_graph
+    /opt/radiance/tests/arch_test.cpp:8838: CHECK_EQ(h, ac.graph): -6995722000261751290 vs 1739963999420984624
+    qwen35_w8a8 + DFlash2: graph 0x82b68241f2545e65, pinned 0x4cab1690a058ebcb
+  FAIL with_every_op_declared_each_architecture_declares_its_unchanged_graph
+    /opt/radiance/tests/arch_test.cpp:8838: CHECK_EQ(h, ac.graph): -9027885183267479963 vs 5524534178321329099
+  ok   the_fp8_output_gate_runs_its_chain_where_gate_quant_fp8_is_not_served
+  ok   the_rotated_expert_gate_runs_its_chain_where_gated_had_quant_fp8_is_not_served
+  ok   the_probes_size_what_declare_needs
+  ok   the_vocabulary_split_tiles_the_vocabulary
+  ok   the_layer_schedule_readers
+  ok   parse_layer_ids_keeps_the_trunks_layers_in_order
+  ok   remainder_place_orders_every_rank_once
+  ok   divide_or_fail_and_batch_split
+  ok   gemma4_assistant_head_engine_step_lints_clean
+  ok   gemma4_bf16_without_the_fused_ops_declares_the_chains_and_asks_for_no_undeclared_op
+  ok   qwen3asr_declares_a_qwen3_decoder_and_its_audio_tower
+  ok   a_qwen3asr_audio_pass_issues_the_tower_and_nothing_else
+radiance: qwen3asr: the container's audio_config is not the encoder this plugin serves (d_model 1024, heads 16, ffn 4096, channels 480, mel 128, layers 2, n_window 50/800, output 2048 for a 2048-wide decoder, act silu)
+  ok   qwen3asr_refuses_a_tower_it_does_not_serve
+  ok   the_control_vector_projection_is_issued_only_when_a_row_takes_it
+    pin: qwen4exp_fp8 world 1 rank 0: graph 0x14b9cab0bea2591full, steps 0x26a9e2c23cf85696ull
+    pin: qwen4exp_fp8 world 2 rank 0: graph 0xc9bcbf1b538b597full, steps 0x889c6b36c014609full
+    pin: qwen4exp_fp8 world 2 rank 1: graph 0x8b2f1786a4ac12b8ull, steps 0x959ef6b7c6f57d8bull
+    pin: qwen4exp_fp8 world 4 rank 0: graph 0x1e97a26b759d29dfull, steps 0xfbe74f2b9d7020bfull
+    pin: qwen4exp_fp8 world 4 rank 3: graph 0x6669aa0573931943ull, steps 0x36df57cac613c6cfull
+    pin: qwen35_fp8 world 1 rank 0: graph 0xcfc82ca915ec549dull, steps 0x4d6fca823d1e97efull
+    pin: qwen35_fp8 world 2 rank 1: graph 0x5085b8c443c59f7cull, steps 0xb297654cef04bf08ull
+    pin: qwen35moe_fp8 world 1 rank 0: graph 0x7fa7b015e1bc8873ull, steps 0x3fcf71676e558d79ull
+    pin: qwen35moe_fp8 world 2 rank 0: graph 0xf60c9508dd197370ull, steps 0x05e0778848bf416cull
+  ok   a_4096_budget_without_a_span_is_the_pinned_graph_and_steps
+radiance: qwen35: prefill steps of one sequence from 1024 rows are pipelined: two pieces, block boundaries on the second lane
+  ok   qwen35_w8a8_with_int8_codes_from_the_norms_prefills_serially
+radiance: qwen35: prefill steps of one sequence from 1024 rows are pipelined: two pieces, block boundaries on the second lane
+radiance: qwen35: prefill steps of one sequence from 1024 rows are pipelined: two pieces, block boundaries on the second lane
+  ok   qwen35_a_wide_prefill_runs_in_two_pieces_with_its_boundaries_on_the_second_lane
+  ok   qwen35_four_ranks_prefill_serially
+  ok   gemma3_four_ranks_prefill_serially
+  ok   qwen35_eight_ranks_prefill_serially
+  ok   gemma3_eight_ranks_prefill_serially
+radiance: qwen4exp: prefill steps wider than a MoE pass are pipelined: 4096 rows in 2 pieces of 2048, all-reduces on the second lane
+  ok   flashnext_a_spanned_prefill_runs_a_pass_at_a_time_with_its_all_reduces_beside_it
+  ok   unlimitedocr_batches_the_tower_across_tile_segments
+  ok   krea2_rebalance_scales_each_tap_and_is_off_without_the_option
+8 failure(s)
+slowest: a_sizing_declare_leaves_the_step_state_alone_and_shrinks_only_rows 0.70 s, a_sizing_declare_with_a_vision_tower_is_the_same_graph 0.38 s, flashnext_tp4_replicates_kv_heads_and_splits_expert_widths 0.31 s

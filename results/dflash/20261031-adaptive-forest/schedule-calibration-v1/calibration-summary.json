@@ -1,0 +1,10 @@
+{
+  "rounds": 46,
+  "mean_overlap_half_base_double_support": [
+    0.5833500652173913,
+    0.5777145869565218,
+    0.49262197826086956,
+    0.8248711956521739
+  ],
+  "scope": "diagnostic average over primary parent rows in admitted trees; not a serving-speed prediction"
+}

@@ -1,0 +1,898 @@
+diff --git a/arch/qwen35_fp8/qwen35_fp8.cpp b/arch/qwen35_fp8/qwen35_fp8.cpp
+index de616ff6..1cd50422 100644
+--- a/arch/qwen35_fp8/qwen35_fp8.cpp
++++ b/arch/qwen35_fp8/qwen35_fp8.cpp
+@@ -286,7 +286,8 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
+     dc.n_taps   = m.n_taps;
+     dc.block    = ctx->max_spec + 1;
+     dc.bf16_projection = true;
+-    dc.block_verify = ctx->dflash_block_verify != 0;
++    // The native block law is the sole TP1 DFlash2 chain implementation.
++    dc.block_verify = true;
+     dc.taps     = rad_meta_geti(meta, "draft.dflash_config.conv_kernel_size", 2);
+     dc.group    = rad_meta_geti(meta, "draft.dflash_config.conv_group_size", 16);
+     dc.sel_rank = rad_meta_geti(meta, "draft.dflash_config.selector_rank", 0);
+diff --git a/core/config.cpp b/core/config.cpp
+index 1a971fc4..1dc800d2 100644
+--- a/core/config.cpp
++++ b/core/config.cpp
+@@ -175,8 +175,8 @@ static const Flag g_flags[] = {
+     "                                    to it: more accepted drafts on sampled requests, the same output\n"
+     "                                    law, other tokens than off for a fixed seed" },
+     { "--draft-model",        "PATH",   "NOT IMPLEMENTED -- merge the drafter at convert time" },
+-    { "--dflash-mode",        "MODE",   "experimental verifier: linear (default) | mc-block | forest;\n"
+-                                        "                                    forest: experimental TP1 eight-row greedy path; unsupported requests use linear" },
++    { "--dflash-mode",        "MODE",   "DFlash topology: linear (default) | forest; mc-block aliases linear;\n"
++                                        "                                    forest: experimental TP1 eight-row adaptive tree; unsupported requests use native chain" },
+     { "--dflash-tree-nodes",  "N",      "experimental tree row budget including anchor: 8 (default) | 16;\n"
+                                         "                                    does not enable unvalidated sixteen-row kernels" },
+ 
+@@ -707,7 +707,7 @@ int config_parse(int argc, char** argv, Config* c) {
+                 RAD_ERR("--dflash-mode takes linear, mc-block or forest, not '%s'", v);
+                 return RAD_E_INVAL;
+             }
+-            c->dflash_mode = v;
++            c->dflash_mode = !std::strcmp(v, "mc-block") ? "linear" : v;
+         }
+         else if (S("--dflash-tree-nodes")) {
+             if (!num(8, 16, &c->dflash_tree_nodes)) return RAD_E_INVAL;
+diff --git a/core/engine.cpp b/core/engine.cpp
+index 86de9f2d..24cf4f57 100644
+--- a/core/engine.cpp
++++ b/core/engine.cpp
+@@ -1,3 +1,4 @@
++#include "sched/forest_proposal.h"
+ /* engine.cpp -- the step loop and the server: Engine construction, the per-rank threads, the
+  * step loop and the server it runs under. Bring-up, the drafters and the buffer probe live in
+  * their own files (engine_priv.h).
+@@ -174,22 +175,22 @@ int Engine::declare_sampler(int rank, RadBuilder* b, int64_t logits_width, bool
+     sc.dflash_coupling = cfg_.tp == 1 && cfg_.n_spec > 0 &&
+         declared.drafter.kind == RAD_DRAFT_BLOCK &&
+         has_buffer("df_couple_draws") && has_buffer("df_couple_state");
+-    const char* block_verify = std::getenv("RADIANCE_EXP_MC_BLOCK_VERIFY");
+     if (cfg_.dflash_mode == "forest" &&
+         (!sc.dflash_coupling || cfg_.n_spec != 7 || cfg_.dflash_tree_nodes != 8)) {
+         RAD_ERR("forest currently requires TP1 DFlash2, seven proposals and eight verification rows");
+         return RAD_E_UNSUPPORTED;
+     }
+-    const bool legacy_block = !cfg_.given.count("--dflash-mode") && block_verify &&
+-                              std::strcmp(block_verify, "1") == 0;
+-    sc.dflash_block_verify = sc.dflash_coupling && (cfg_.dflash_mode == "mc-block" || legacy_block);
++    // Match the producer's actual protocol. Topology does not select a different
++    // chain sampler; unrelated architectures keep their declared protocol.
++    sc.dflash_block_verify = sc.dflash_coupling &&
++        std::any_of(declared.ops.begin(), declared.ops.end(), [](const auto& op) {
++            return op.op == "dflash_select_block";
++        });
+     if (rank == 0) {
+-        if (legacy_block) RAD_WARN("RADIANCE_EXP_MC_BLOCK_VERIFY is deprecated; use --dflash-mode mc-block");
+-        RAD_INFO("DFlash verifier requested=%s effective=%s%s", cfg_.dflash_mode.c_str(),
+-                 cfg_.dflash_mode == "forest" ? "forest-greedy-experimental" :
+-                 sc.dflash_block_verify ? "mc-block" : "linear",
+-                 cfg_.dflash_mode == "mc-block" && !sc.dflash_coupling
+-                     ? " fallback=unsupported-drafter-or-tensor-parallel-configuration" : "");
++        if (std::getenv("RADIANCE_EXP_MC_BLOCK_VERIFY"))
++            RAD_WARN("RADIANCE_EXP_MC_BLOCK_VERIFY is obsolete; native DFlash2 selects its protocol automatically");
++        RAD_INFO("DFlash topology=%s chain=%s", cfg_.dflash_mode.c_str(),
++                 sc.dflash_block_verify ? "native-block" : "architecture-protocol");
+     }
+     RAD_TRY(smp.declare(b, sc));
+ 
+@@ -207,15 +208,15 @@ int Engine::declare_sampler(int rank, RadBuilder* b, int64_t logits_width, bool
+         d.shape[0] = cfg_.max_seqs;
+         const rad_buf selected = rad_decl_buffer(b,"forest.selected",&d);
+         if (!accept || !selected) return RAD_E_STATE;
+-        d.dtype=RAD_F32;d.shape[0]=7*16*16;
+-        const rad_buf lattice=rad_decl_buffer(b,"forest.lattice",&d);
++        d.dtype=RAD_U32;d.shape[0]=sizeof(ForestDevicePacket)/4;
++        const rad_buf packet=rad_decl_buffer(b,"forest.packet",&d);
+         d.dtype=RAD_I32;d.shape[0]=8;
+         const rad_buf parents=rad_decl_buffer(b,"forest.parents",&d);
+         d.shape[0]=1;
+         const rad_buf status=rad_decl_buffer(b,"forest.status",&d);
+-        if (!lattice || !parents || !status) return RAD_E_STATE;
++        if (!packet || !parents || !status) return RAD_E_STATE;
+         if (!sizing) { r.forest_accept=accept;r.forest_selected=selected;
+-            r.forest_lattice=lattice;r.forest_parents=parents;r.forest_status=status; }
++            r.forest_packet=packet;r.forest_parents=parents;r.forest_status=status; }
+     }
+     return tok ? RAD_OK : RAD_E_STATE;
+ }
+@@ -406,6 +407,9 @@ int Engine::prepare_release(const RadBatch* b) {
+ int Engine::issue_ahead(const RadBatch** out) {
+     *out = nullptr;
+     if (!pipelining_) return RAD_OK;
++    // Only topology transitions serialize. A retained ordinary chain keeps its
++    // established issue-ahead route and never enters tree target/commit code.
++    if (cfg_.dflash_mode=="forest" && (block_forest_ || sched_.plan().spec_is_tree)) return RAD_OK;
+     for (int i = 0; i < serial_rows_ && serial_done_ > 0; ++i)
+         sched_.expect_draft(serial_row_[(size_t)i].seq, serial_done_);
+     for (int i = 0; i < block_rows_; ++i)
+@@ -464,7 +468,7 @@ int Engine::step_loop() {
+      * pass issued ahead would overwrite them. */
+     pipelining_ = !cfg_.kld() && !embedding_ &&
+                   (serial_drafting() || block_drafting() || cfg_.n_spec <= 0);
+-    if (std::getenv("RADIANCE_DEBUG_DFLASH_FIRST_REJECTION") || cfg_.dflash_mode == "forest")
++    if (std::getenv("RADIANCE_DEBUG_DFLASH_FIRST_REJECTION"))
+         pipelining_ = false;
+     const bool t_on = (int)log_level() >= (int)Log::Debug;
+     /* The next step's forward pass when already issued behind the previous step, before its
+@@ -569,6 +573,20 @@ int Engine::step_loop() {
+             }
+             if (t_on) phase_mark(PH_BEGIN);
+             for (auto& rk : ranks_) {
++                ForestVerifyArgs forest{};
++                const int32_t* tree_parents=nullptr;
++                if (plan.spec_is_tree) {
++                    if(plan.e.size()!=1 || !plan.e[0].req) return RAD_E_STATE;
++                    forest.packet=(const ForestDevicePacket*)rk->ctx.buf_ptr(rk->forest_packet);
++                    forest.accepted=(int32_t*)rk->ctx.buf_ptr(rk->forest_accept);
++                    forest.selected=(int32_t*)rk->ctx.buf_ptr(rk->forest_selected);
++                    forest.status=(int32_t*)rk->ctx.buf_ptr(rk->forest_status);
++                    forest.eos=rk->eog;forest.n_eos=rk->n_eog;
++                    forest.sequence=plan.e[0].seq;
++                    forest.draw_base=dflash_draw_stage_[0].draw.base;
++                    tree_parents=plan.e[0].tree_parent;
++                }
++                rk->sampler.set_forest(forest,tree_parents);
+                 const int s = rk->sampler.build_step(so.reqs, b->step);
+                 if (s < 0) { RAD_ERR("sampler build_step: %s", rad_strerror(s)); return s; }
+                 /* A request the sampler could not serve is cancelled; the step goes on. */
+@@ -1128,6 +1146,17 @@ int Engine::collect_step(const RadBatch* b, StepOut& so) {
+              * really got. */
+             acc = accept_cut_at_eog(out, acc,
+                                     [&](int32_t t) { return vocab_ && vocab_->is_eog(t); });
++            if(cfg_.dflash_mode=="forest") {
++                if(forest_policy_seq_!=e.seq) {
++                    forest_policy_seq_=e.seq;forest_chain_yield_=8.;
++                    forest_policy_rounds_=0;forest_policy_probes_=0;
++                }
++                if(!e.tree_parent) {
++                    forest_chain_yield_=forest_policy_rounds_ ? .75*forest_chain_yield_+.25*(acc+1) : acc+1;
++                    ++forest_policy_rounds_;
++                }
++            }
++
+             if (std::getenv("RADIANCE_DEBUG_DFLASH_FOREST_DIR"))
+                 RAD_TRY(dump_dflash_forest(e, out, acc + 1, b->step));
+ 
+diff --git a/core/engine.h b/core/engine.h
+index 975fafd0..385869f3 100644
+--- a/core/engine.h
++++ b/core/engine.h
+@@ -321,6 +321,9 @@ private:
+ 
+     int  load_vocab();
+     bool block_forest_ = false;
++    uint64_t forest_policy_seq_=0;
++    double forest_chain_yield_=8.;
++    int forest_policy_rounds_=0,forest_policy_probes_=0;
+     int32_t* forest_readback_ = nullptr; /* status then eight parents, pinned */
+     int  issue_forest_proposal(const RadBatch* query, int rows, int steps);
+     int  commit_forest_device();
+diff --git a/core/engine_bringup.cpp b/core/engine_bringup.cpp
+index e7a06dbd..fa98e1a2 100644
+--- a/core/engine_bringup.cpp
++++ b/core/engine_bringup.cpp
+@@ -909,7 +909,7 @@ RadBuildCtx Engine::build_ctx(int rank, int64_t max_tok) const {
+     bc.tp_attn_rows = cfg_.tp_attn_rows;
+     bc.state_dtype = cfg_.state_cache_dtype == "f16" ? RAD_F16 : 0;
+     bc.draft_coupling = cfg_.draft_coupling ? 1 : 0;
+-    bc.dflash_block_verify = cfg_.dflash_mode == "mc-block" ? 1 : 0;
++    bc.dflash_block_verify = 1; // compatibility hint; native Qwen always uses the block law
+     bc.tp_wire_min_bytes = cfg_.tp_wire_min_kb * 1024;
+     bc.scope      = "";
+     bc.max_enc_patches = cfg_.mm_max_patches > 0 ? cfg_.mm_max_patches : 0;
+diff --git a/core/engine_draft.cpp b/core/engine_draft.cpp
+index 9a0b2089..a0aa982c 100644
+--- a/core/engine_draft.cpp
++++ b/core/engine_draft.cpp
+@@ -58,8 +58,8 @@ int Engine::step_state_init() {
+     if (cfg_.dflash_mode == "forest") {
+         forest_readback_=static_cast<int32_t*>(rad_dev_alloc(9*4,RAD_MEM_HOST_PINNED));
+         if (!forest_readback_) return RAD_E_NOMEM;
+-        RAD_INFO("Forest experimental gate: greedy single decode; sampled, constrained, short-budget "
+-                 "and batched requests fall back to linear; issue-ahead disabled");
++        RAD_INFO("Adaptive forest experimental gate: single decode; constrained, short-budget "
++                 "and batched requests use native chain; transitions serialized");
+     }
+ 
+     /* --draft-coupling: the head's two planes, found by name in the declared program, and the
+@@ -753,7 +753,7 @@ int Engine::issue_forest_proposal(const RadBatch* query, int rows, int steps) {
+     for(const auto& e:sched_.plan().e)if(e.seq==block_row_[0].seq)request=e.req;
+     if(!request)return RAD_E_STATE;
+     const auto& sp=request->sp;
+-    if(!sp.greedy() || sp.rep_penalty!=1.f || sp.freq_penalty!=0.f || sp.pres_penalty!=0.f ||
++    if(sp.rep_penalty!=1.f || sp.freq_penalty!=0.f || sp.pres_penalty!=0.f ||
+        sp.dry_multiplier!=0.f || sp.xtc_probability!=0.f || !sp.grammar.empty() ||
+        sp.thinking_budget>=0 || sp.n_probs>=0 || sp.ngram_ban_n>0 || sp.grammar_program ||
+        !sp.grammar_triggers.empty() || !request->stop.empty() ||
+@@ -768,10 +768,16 @@ int Engine::issue_forest_proposal(const RadBatch* query, int rows, int steps) {
+             (long long)(request->max_tokens-(int64_t)request->output.size()));announced=true;}
+         return RAD_OK;
+     }
++    // Bootstrap policy uses committed history only, before inspecting any new
++    // proposal. Reserve three out of four low-yield opportunities for the full
++    // chain while measuring early-fork value. Root admission is a second gate.
++    if(forest_policy_seq_!=request->id || forest_policy_rounds_<3 || forest_chain_yield_>=4.25)
++        return RAD_OK;
++    if((forest_policy_probes_++ % 4)!=0) return RAD_OK;
+     // Diagnostic control: keep the established drafter's exact linear proposal,
+     // but verify/commit it through every forest route. Never a throughput mode.
+-    if (std::getenv("RADIANCE_DEBUG_FOREST_CHAIN")) {
+-        forest_readback_[0]=0;forest_readback_[1]=-1;
++    if (sp.greedy() && std::getenv("RADIANCE_DEBUG_FOREST_CHAIN")) {
++        forest_readback_[0]=1;forest_readback_[1]=-1;
+         for(int i=1;i<8;++i)forest_readback_[i+1]=i-1;
+         block_forest_=true;
+         return RAD_OK;
+@@ -802,16 +808,19 @@ int Engine::issue_forest_proposal(const RadBatch* query, int rows, int steps) {
+     a.ids=(const int32_t*)r.ctx.buf_ptr(cb);a.unary=(const float*)r.ctx.buf_ptr(ub);
+     a.hp=r.ctx.buf_ptr(hb);a.anchor=query->token_ids;
+     a.pred=(const uint16_t*)r.ctx.weight_ptr(pw);a.succ=(const uint16_t*)r.ctx.weight_ptr(sw);
+-    a.lattice=(float*)r.ctx.buf_ptr(r.forest_lattice);a.status=(int32_t*)r.ctx.buf_ptr(r.forest_status);
++    a.packet=(ForestDevicePacket*)r.ctx.buf_ptr(r.forest_packet);a.status=(int32_t*)r.ctx.buf_ptr(r.forest_status);
+     a.parents=(int32_t*)r.ctx.buf_ptr(r.forest_parents);
+     a.output=(int32_t*)r.ctx.buf_ptr(drafter_.proposal);a.vocab=meta_.n_vocab;
+     a.cand_ld=prog.buffers[cb].decl.shape[1];a.hp_f32=hd.dtype==RAD_F32;
++    a.sequence=request->id;a.seed=sp.seed;a.base=dflash_draw_stage_[0].draw.base;
++    a.temperature=sp.greedy()?0.f:sp.temp;
++
+     if(rad_forest_proposal_launch(&a,(void*)r.ctx.stream())!=0)return RAD_E_DEVICE;
+     RAD_TRY(rad_memcpy_async(forest_readback_,a.status,4,r.ctx.stream()));
+     RAD_TRY(rad_memcpy_async(forest_readback_+1,a.parents,8*4,r.ctx.stream()));
+     block_forest_=true;
+     static bool announced=false;
+-    if(!announced){RAD_INFO("Forest proposal LIVE: recovered lattice, primary path plus alternate leaf");announced=true;}
++    if(!announced){RAD_INFO("Forest proposal LIVE: conditional root admission, full chain or early alternate continuation");announced=true;}
+     return RAD_OK;
+ #else
+     return RAD_E_UNSUPPORTED;
+@@ -833,7 +842,17 @@ int Engine::commit_forest_device() {
+     a.forest_parent=b->spec_parent;
+     a.forest_accept=static_cast<int32_t*>(r.ctx.buf_ptr(r.forest_accept));
+     a.forest_selected=static_cast<int32_t*>(r.ctx.buf_ptr(r.forest_selected));
+-    RAD_TRY(step_advance(a,r.ctx.stream()));
++    const auto& entry=sched_.plan().e[0];
++    if(!entry.req) return RAD_E_STATE;
++    if(entry.req->sp.greedy()) {
++        RAD_TRY(step_advance(a,r.ctx.stream()));
++    } else {
++        // RRS already published the compact selected path. Never overwrite it
++        // with the greedy verifier. Fail before persistent state mutation.
++        RAD_TRY(rad_memcpy_async(forest_readback_,r.ctx.buf_ptr(r.forest_status),4,r.ctx.stream()));
++        RAD_TRY(rad_stream_sync(r.ctx.stream()));
++        if(forest_readback_[0]!=0) return RAD_E_STATE;
++    }
+     RadBatch commit=*b;commit.spec_commit=1;commit.spec_selected=a.forest_selected;
+     RAD_TRY(r.ctx.run_step(&commit));
+     r.ctx.finish_auxiliary_issues();
+@@ -930,6 +949,10 @@ int Engine::finish_block_drafter(const StepOut& so) {
+     }
+ 
+     Rank& r0 = *ranks_[0];
++    if(block_forest_) {
++        if(!forest_readback_ || forest_readback_[0]<0) return RAD_E_STATE;
++        block_forest_=forest_readback_[0]==1;
++    }
+     const int steps = block_steps_;
+     draft_out_.assign((size_t)block_rows_ * (size_t)steps, 0);
+     for (int i = 0; i < block_rows_; ++i) {
+@@ -944,7 +967,7 @@ int Engine::finish_block_drafter(const StepOut& so) {
+         const uint64_t seq = block_row_[(size_t)i].seq;
+         int rc=RAD_OK;
+         if (block_forest_) {
+-            if (!forest_readback_ || forest_readback_[0]!=0) return RAD_E_STATE;
++            if (!forest_readback_ || forest_readback_[0]!=1) return RAD_E_STATE;
+             uint64_t n_out=0; bool live=false;
+             if (!sched_.committed_seq(seq,&n_out,&live) || !live) continue;
+             // block_end released the snapshot hold: use the committed receipt,
+diff --git a/core/engine_priv.h b/core/engine_priv.h
+index b91aa624..c89b7d7e 100644
+--- a/core/engine_priv.h
++++ b/core/engine_priv.h
+@@ -86,7 +86,7 @@ struct Engine::Rank {
+     float*    score_host = nullptr;
+     int64_t   score_rows_cap = 0;
+     rad_buf   forest_accept = 0, forest_selected = 0;
+-    rad_buf   forest_lattice = 0, forest_parents = 0, forest_status = 0;
++    rad_buf   forest_packet = 0, forest_parents = 0, forest_status = 0;
+     rad_buf   tok_buf = 0;      /* where the chain writes the sampled ids */
+     /* The card's step state (sched/advance.h): one StepSlot per scheduler slot, and the sorted
+      * end-of-generation ids acceptance stops at. Every rank keeps its own and computes the same
+diff --git a/core/rad_core.h b/core/rad_core.h
+index 26941789..3b0339f1 100644
+--- a/core/rad_core.h
++++ b/core/rad_core.h
+@@ -930,8 +930,7 @@ struct Config {
+      * applies the maximal coupling at the verify (RadBuildCtx::draft_coupling, abi/rad_spechub.h).
+      * Off by default; on changes which tokens a fixed seed yields, not their law. */
+     bool        draft_coupling = false;
+-    // Experimental DFlash verifier selection. Forest is reserved but refused
+-    // until the scheduler and selected-path commit are wired end to end.
++    // DFlash topology; both linear and forest fallback use the native block law.
+     std::string dflash_mode = "linear";
+     int64_t     dflash_tree_nodes = 8;
+ 
+diff --git a/core/sample/sampler.cpp b/core/sample/sampler.cpp
+index e7883ba2..8002f814 100644
+--- a/core/sample/sampler.cpp
++++ b/core/sample/sampler.cpp
+@@ -735,6 +735,14 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
+         if (!r) continue;
+         const SamplingParams& sp = r->sp;
+         const int n_pos = r->n_draft + 1;
++        if(forest_active_) {
++            if(reqs.size()!=1 || r->id!=forest_.sequence || n_pos!=8) return RAD_E_STATE;
++            for(int depth:forest_depth_) if(depth<0) return RAD_E_STATE;
++            forest_.seed=sp.seed;forest_.base=r->output.size();
++            forest_.cap=r->max_tokens>0 ? std::min<int64_t>(8,r->max_tokens-r->output.size()) : 8;
++            forest_.vocab=cfg_.n_vocab;
++        }
++
+         if (cfg_.dflash_coupling && !sp.greedy() && r->draft && n_pos > 1)
+             couple_build_.draft_seqs.emplace_back(r->id, n_pos - 1);
+ 
+@@ -841,7 +849,7 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
+             p.seed = sp.seed;
+             /* Output position: draft position k is token n_out + k, so its draw is the same with
+              * or without speculation. */
+-            p.pos = (uint64_t)(n_out + k);
++            p.pos = (uint64_t)(n_out + (forest_active_ ? forest_depth_[k] : k));
+ 
+             p.temp        = sp.temp;
+             p.top_p       = sp.top_p;
+@@ -1060,6 +1068,7 @@ void Sampler::force_close(DeviceSampleParams& p, int64_t row, int32_t close) {
+ }
+ 
+ int Sampler::build_greedy(int64_t n) {
++    forest_active_=false;
+     if (!declared_) return RAD_E_STATE;
+     if (n < 0) return RAD_E_INVAL;
+     const int64_t cap = rows_for(cfg_);
+@@ -1264,6 +1273,18 @@ int Sampler::run(RadCtx* c, rad_buf logits, rad_buf out_tokens) {
+     if (late)
+         RAD_TRY(issue(op_temp_late_, { o_cv, opd_rows(buf_params_late_, n_seq_) }));
+ 
++    if(forest_active_) {
++#if defined(RAD_HAVE_HIP) && RAD_HAVE_HIP
++        auto a=forest_;
++        a.ids=(const int32_t*)rad_buf_ptr(c,buf_cand_i_);
++        a.logits=(const float*)rad_buf_ptr(c,buf_cand_v_);
++        a.output=(int32_t*)rad_buf_ptr(c,out_tokens);
++        a.width=cfg_.max_candidates;a.rows=n_seq_;
++        return rad_forest_verify_launch(&a,(void*)s)==0 ? RAD_OK : RAD_E_DEVICE;
++#else
++        return RAD_E_UNSUPPORTED;
++#endif
++    }
+     RAD_TRY(issue(op_pick_, { o_ci, o_cv, o_params, o_tok }));
+     /* After the pick, over the same plane: a coupled row replaces the pick's token and an unbound
+      * row keeps it. The issued step is recorded for the evidence line. */
+diff --git a/core/sample/sampler.h b/core/sample/sampler.h
+index c78822f6..c7d2cb30 100644
+--- a/core/sample/sampler.h
++++ b/core/sample/sampler.h
+@@ -1,3 +1,4 @@
++#include "sched/forest_proposal.h"
+ /* sampler.h -- the sampler driver.
+  *
+  * Sampling runs on device (spec §13): at a 151K vocab and batch 256 the f32 logits are ~148 MiB a
+@@ -199,6 +200,14 @@ public:
+      * parallel the candidate merge (`sample_merge_topk`, or `row_topk_merge` fused with the
+      * top-k) runs between the top-k and the cuts; full logits are never gathered. */
+     int run(RadCtx* c, rad_buf logits, rad_buf out_tokens);
++    // Called for every target step, including an empty binding for a chain.
++    void set_forest(const ForestVerifyArgs& binding,const int32_t* parents) {
++        forest_=binding;forest_active_=parents!=nullptr;
++        forest_depth_[0]=0;
++        for(int i=1;i<8;++i) forest_depth_[i]=parents && parents[i]>=0 && parents[i]<i
++            ? forest_depth_[parents[i]]+1 : -1;
++    }
++
+ 
+     /* The emitted token's logprobs, once the step the last build_step staged has completed.
+      * `row` must have been staged with SamplingParams::n_probs >= 0 and `token` is what was
+@@ -327,6 +336,9 @@ private:
+     RadMtpCoupleState* couple_stage_ = nullptr;   /* pinned, one row per sampled position */
+     RadDflashCoupleState* dflash_couple_stage_ = nullptr;
+     bool    couple_      = false;   /* --draft-coupling */
++    ForestVerifyArgs forest_{};
++    bool forest_active_=false;
++    int forest_depth_[8]{};
+     bool    any_couple_  = false;   /* does any row this step carry a bound state? */
+     CoupleBuild couple_build_{};    /* what the last build_step staged, for the evidence line */
+     int64_t couple_issued_step_ = -1;   /* step whose verify op run() last issued */
+diff --git a/core/sched/forest_proposal.h b/core/sched/forest_proposal.h
+index 127fef35..bca8ca05 100644
+--- a/core/sched/forest_proposal.h
++++ b/core/sched/forest_proposal.h
+@@ -1,21 +1,44 @@
+ #pragma once
+ #include <cstdint>
+ namespace rad {
+-/* Eight-node greedy experimental tree: anchor, six primary children, and a
+- * second child of node five. Conditional logits use the recovered lattice law.
+- * Scratch holds seven complete 16x16 planes, not host-reconstructed scores. */
++// Private core wire. Q and sampled siblings stay on device through verification
++// and commit. Physical row order is not logical depth or a random coordinate.
++struct ForestDevicePacket {
++    uint32_t version=1;
++    int32_t count=0;
++    uint64_t sequence=0,seed=0,draw_base=0;
++    int32_t parent[8]{},depth[8]{},token[8]{};
++    int32_t ids[8][16]{};
++    double q[8][16]{};
++};
+ struct ForestProposalArgs {
+-    const int32_t* ids = nullptr;
+-    const float* unary = nullptr;
+-    const void* hp = nullptr;
+-    const int32_t* anchor = nullptr;
+-    const uint16_t* pred = nullptr;
+-    const uint16_t* succ = nullptr;
+-    float* lattice = nullptr;
+-    int32_t* status = nullptr;
+-    int32_t* output = nullptr;
+-    int32_t* parents = nullptr;
+-    int vocab = 0, cand_ld = 0, hp_ld = 256, hp_f32 = 0;
++    const int32_t* ids=nullptr;
++    const float* unary=nullptr;
++    const void* hp=nullptr;
++    const int32_t* anchor=nullptr;
++    const uint16_t* pred=nullptr;
++    const uint16_t* succ=nullptr;
++    ForestDevicePacket* packet=nullptr;
++    int32_t* status=nullptr; // 0 full chain retained; 1 tree; negative malformed
++    int32_t* output=nullptr;
++    int32_t* parents=nullptr;
++    uint64_t sequence=0,seed=0,base=0;
++    float temperature=0;
++    float branch_threshold=.80f;
++    int vocab=0,cand_ld=0,hp_ld=256,hp_f32=0;
++};
++struct ForestVerifyArgs {
++    const ForestDevicePacket* packet=nullptr;
++    const int32_t* ids=nullptr;
++    const float* logits=nullptr;
++    const int32_t* eos=nullptr;
++    int32_t* output=nullptr;
++    int32_t* accepted=nullptr;
++    int32_t* selected=nullptr;
++    int32_t* status=nullptr;
++    uint64_t sequence=0,seed=0,base=0,draw_base=0;
++    int width=0,rows=0,n_eos=0,cap=8,vocab=0;
+ };
+ }
+ extern "C" int rad_forest_proposal_launch(const rad::ForestProposalArgs*,void* stream);
++extern "C" int rad_forest_verify_launch(const rad::ForestVerifyArgs*,void* stream);
+diff --git a/core/sched/forest_proposal.hip b/core/sched/forest_proposal.hip
+index 62d80df3..a87a81f1 100644
+--- a/core/sched/forest_proposal.hip
++++ b/core/sched/forest_proposal.hip
+@@ -1,58 +1,281 @@
+ #include "forest_proposal.h"
+-#include "../../libr4d/third_party/megacapybara/selector_pairs_body.hpp"
++#include <hip/hip_runtime.h>
+ #include <cmath>
+ namespace {
+-__device__ float bf(uint16_t x) { return __uint_as_float(uint32_t(x)<<16); }
+-struct IO {
+-    rad::ForestProposalArgs a;
+-    __device__ int predecessor_id(int,int p,int c)const{return p?a.ids[(p-1)*a.cand_ld+c]:a.anchor[0];}
+-    __device__ float feature(int,int p,int r)const{
+-        return a.hp_f32?((const float*)a.hp)[p*a.hp_ld+r]:bf(((const uint16_t*)a.hp)[p*a.hp_ld+r]);
+-    }
+-    __device__ float predecessor_value(int t,int r)const{return bf(a.pred[(size_t)t*256+r]);}
+-    __device__ int candidate_id(int,int p,int c)const{return a.ids[p*a.cand_ld+c];}
+-    __device__ float candidate_value(int t,int r)const{return bf(a.succ[(size_t)t*256+r]);}
+-    __device__ float unary(int,int p,int c)const{return a.unary[p*a.cand_ld+c];}
+-    __device__ void write(int,int p,int prev,int c,float v)const{a.lattice[p*256+prev*16+c]=v;}
+-};
+-__global__ void pairs(IO io) {
+-    if(blockIdx.x==0&&blockIdx.y)return;
+-    __shared__ int bad;
+-    if(!threadIdx.x){int id=io.predecessor_id(0,blockIdx.x,blockIdx.y);bad=id<0||id>=io.a.vocab;}
++__device__ float bf(uint16_t x){return __uint_as_float(uint32_t(x)<<16);}
++// Three disjoint domains. No reusable KV address enters semantic randomness.
++__device__ double uniform(uint64_t seed,uint64_t base,int node,int ordinal,uint64_t domain){
++    uint64_t x=seed^(base*0x9e3779b97f4a7c15ULL)^domain^
++        (uint64_t(node+1)*0xd1b54a32d192ed03ULL)^(uint64_t(ordinal+1)*0x94d049bb133111ebULL);
++    x=(x^(x>>30))*0xbf58476d1ce4e5b9ULL;x=(x^(x>>27))*0x94d049bb133111ebULL;
++    return double((x^(x>>31))>>11)*0x1p-53;
++}
++constexpr uint64_t proposal_key=0x4650524f504f5345ULL;
++constexpr uint64_t accept_key=0x4641434345505421ULL;
++constexpr uint64_t residual_key=0x4652455349445541ULL;
++constexpr uint64_t block_accept_key=0x46424c4f434b4143ULL;
++constexpr uint64_t block_residual_key=0x46424c4f434b5245ULL;
++// Only context-derived scores admit the tree. The existing chain output is never read:
++// topology cannot depend on a proposal realization. Admission precedes all
++// tree-domain draws. Unused chain draws are stateless and in a separate domain.
++__global__ __launch_bounds__(256) void propose(rad::ForestProposalArgs a){
++    const int tid=threadIdx.x,lane=tid&31,wave=tid>>5;
++    __shared__ float products[256],scores[16];
++    __shared__ int bad,admitted;
++    auto& tree=*a.packet;
++    if(!tid){
++        *a.status=0;bad=0;admitted=0;tree={};
++        tree.sequence=a.sequence;tree.seed=a.seed;tree.draw_base=a.base;
++        tree.count=8;tree.parent[0]=-1;tree.token[0]=a.anchor[0];
++        // Five-node primary continuation plus a two-node alternate at the root.
++        for(int i=1;i<6;++i)tree.parent[i]=i-1;
++        tree.parent[6]=0;tree.parent[7]=6;
++        for(int i=1;i<8;++i)tree.depth[i]=tree.depth[tree.parent[i]]+1;
++        if(tree.token[0]<0||tree.token[0]>=a.vocab)bad=1;
++    }
+     __syncthreads();
+-    if(threadIdx.x<16){int id=io.candidate_id(0,blockIdx.x,threadIdx.x);if(id<0||id>=io.a.vocab)atomicOr(&bad,1);}
++    if(bad){if(!tid)*a.status=-1;return;}
++    // Context-only greedy lookahead chooses a fork depth BEFORE any tree
++    // proposal draw. The sampled primary path may differ; its Q is recomputed
++    // below with the actual sampled predecessor. This is an admission heuristic,
++    // not a claim that proposal confidence equals target agreement.
++    __shared__ int policy_previous,fork_parent;
++    __shared__ double reach,best_gain;
++    if(!tid){policy_previous=tree.token[0];fork_parent=0;reach=1.;best_gain=0.;}
+     __syncthreads();
+-    if(bad){if(!threadIdx.x)atomicOr(io.a.status,1);return;}
+-    reconstructed_pairs_body(io);
+-}
+-__global__ void select_tree(rad::ForestProposalArgs a) {
+-    if(*a.status)return;
+-    int result[7],previous=0;
+-    for(int p=0;p<6;++p){
+-        int first=-1,second=-1;const float* scores=a.lattice+p*256+previous*16;
+-        for(int j=0;j<16;++j){
+-            if(!isfinite(scores[j])){*a.status=2;return;}
+-            for(int k=0;k<j;++k)if(a.ids[p*a.cand_ld+j]==a.ids[p*a.cand_ld+k]){*a.status=3;return;}
+-            if(first<0||scores[j]>scores[first]||(scores[j]==scores[first]&&a.ids[p*a.cand_ld+j]<a.ids[p*a.cand_ld+first])){
+-                second=first;first=j;
+-            }else if(second<0||scores[j]>scores[second]||(scores[j]==scores[second]&&a.ids[p*a.cand_ld+j]<a.ids[p*a.cand_ld+second]))second=j;
+-        }
+-        result[p]=a.ids[p*a.cand_ld+first];
+-        if(p==5)result[6]=a.ids[p*a.cand_ld+second];
+-        previous=first;
+-    }
+-    for(int i=0;i<7;++i)a.output[i]=result[i];
+-    a.parents[0]=-1;for(int i=1;i<7;++i)a.parents[i]=i-1;a.parents[7]=5;
+-}
+-}
+-extern "C" int rad_forest_proposal_launch(const rad::ForestProposalArgs* a,void* stream) {
+-    if(!a||!a->ids||!a->unary||!a->hp||!a->anchor||!a->pred||!a->succ||!a->lattice||
+-       !a->status||!a->output||!a->parents||a->vocab<1||a->cand_ld<16||a->hp_ld!=256||
+-       (a->hp_f32!=0&&a->hp_f32!=1))return -1;
+-    const auto s=(hipStream_t)stream;
+-    if(hipMemsetAsync(a->status,0,4,s)!=hipSuccess)return -1;
+-    hipLaunchKernelGGL(pairs,dim3(7,16),dim3(256),0,s,IO{*a});
+-    if(hipGetLastError()!=hipSuccess)return -1;
+-    hipLaunchKernelGGL(select_tree,dim3(1),dim3(1),0,s,*a);
++    for(int pos=0;pos<5;++pos){
++        const int at=pos*a.hp_ld+tid;
++        const float feature=a.hp_f32?((const float*)a.hp)[at]:bf(((const uint16_t*)a.hp)[at]);
++        products[tid]=feature*bf(a.pred[(size_t)policy_previous*256+tid]);
++        __syncthreads();
++        for(int k=wave;k<16;k+=8){
++            const int token=a.ids[pos*a.cand_ld+k];float v=0;
++            if(token<0||token>=a.vocab){atomicOr(&bad,1);continue;}
++            #pragma unroll
++            for(int j=0;j<8;++j)v=__fmaf_rn(products[lane+32*j],bf(a.succ[(size_t)token*256+lane+32*j]),v);
++            #pragma unroll
++            for(int mask=16;mask;mask>>=1)v+=__shfl_xor(v,mask,32);
++            if(!lane)scores[k]=v+a.unary[pos*a.cand_ld+k];
++        }
++        __syncthreads();
++        if(!tid&&!bad){
++            int best=0;
++            for(int k=0;k<16;++k){if(!isfinite(scores[k]))bad=1;if(scores[k]>scores[best])best=k;}
++            double sum=0;const double temp=a.temperature>0?a.temperature:1.;
++            for(int k=0;k<16;++k)sum+=::exp((double(scores[k])-scores[best])/temp);
++            const double confidence=1./sum,gain=reach*(1.-confidence);
++            if(gain>best_gain){best_gain=gain;fork_parent=pos;}
++            reach*=confidence;policy_previous=a.ids[pos*a.cand_ld+best];
++        }
++        __syncthreads();if(bad){if(!tid)*a.status=-1;return;}
++    }
++    if(!tid){
++        admitted=best_gain>1.-a.branch_threshold;
++        for(int i=1;i<7;++i)tree.parent[i]=i-1;
++        tree.parent[7]=fork_parent;
++        for(int i=1;i<8;++i)tree.depth[i]=tree.depth[tree.parent[i]]+1;
++    }
++    __syncthreads();if(!admitted)return;
++    // A parent's Q is computed once, with its actual sampled predecessor.
++    // Six primary proposals retain more depth than the previous five-plus-two
++    // template. The alternate leaf can be attached at any admitted early depth.
++    for(int parent=0;parent<8;++parent){
++        int child_count=0;for(int c=1;c<8;++c)child_count+=tree.parent[c]==parent;
++        if(!child_count)continue;
++        const int pos=tree.depth[parent],previous=tree.token[parent];
++        const int at=pos*a.hp_ld+tid;
++        const float feature=a.hp_f32?((const float*)a.hp)[at]:bf(((const uint16_t*)a.hp)[at]);
++        products[tid]=feature*bf(a.pred[(size_t)previous*256+tid]);
++        __syncthreads();
++        for(int k=wave;k<16;k+=8){
++            const int token=a.ids[pos*a.cand_ld+k];float v=0;
++            if(token<0||token>=a.vocab){atomicOr(&bad,1);continue;}
++            #pragma unroll
++            for(int j=0;j<8;++j)v=__fmaf_rn(products[lane+32*j],bf(a.succ[(size_t)token*256+lane+32*j]),v);
++            #pragma unroll
++            for(int mask=16;mask;mask>>=1)v+=__shfl_xor(v,mask,32);
++            if(!lane)scores[k]=v+a.unary[pos*a.cand_ld+k];
++        }
++        __syncthreads();
++        if(!tid&&!bad){
++            int best=0;
++            for(int k=0;k<16;++k){
++                tree.ids[parent][k]=a.ids[pos*a.cand_ld+k];
++                if(!isfinite(scores[k]))bad=1;
++                for(int j=0;j<k;++j)if(tree.ids[parent][j]==tree.ids[parent][k])bad=1;
++                if(scores[k]>scores[best])best=k;
++            }
++            double sum=0,remaining[16];
++            const double temperature=a.temperature>0?a.temperature:1.;
++            for(int k=0;k<16;++k){remaining[k]=::exp((double(scores[k])-scores[best])/temperature);sum+=remaining[k];}
++            for(int k=0;k<16;++k)tree.q[parent][k]=remaining[k]/sum;
++            if(admitted&&!bad){
++                sum=0;for(int k=0;k<16;++k){remaining[k]=tree.q[parent][k];sum+=remaining[k];}
++                int ordinal=0;
++                for(int child=1;child<8;++child)if(tree.parent[child]==parent){
++                    int pick=-1;
++                    if(a.temperature>0){
++                        double cut=uniform(a.seed,a.base,parent,ordinal,proposal_key)*sum;
++                        for(int k=0;k<16;++k)if(remaining[k]>0){pick=k;cut-=remaining[k];if(cut<0)break;}
++                    }else{
++                        for(int k=0;k<16;++k)if(remaining[k]>0&&(pick<0||scores[k]>scores[pick]))pick=k;
++                    }
++                    if(pick<0){bad=1;break;}
++                    tree.token[child]=tree.ids[parent][pick];remaining[pick]=0;
++                    sum=0;for(int k=0;k<16;++k)sum+=remaining[k];
++                    ++ordinal;
++                }
++            }
++        }
++        __syncthreads();
++        if(bad){if(!tid)*a.status=-1;return;}
++        if(!admitted)return;
++    }
++    if(!tid){
++        for(int i=1;i<8;++i)a.output[i-1]=tree.token[i];
++        for(int i=0;i<8;++i)a.parents[i]=tree.parent[i];
++        *a.status=1;
++    }
++}
++__device__ int load_target(const rad::ForestVerifyArgs& a,int node,int* ids,double* p){
++    const auto* target=a.logits+node*a.width;const auto* target_ids=a.ids+node*a.width;
++    float top=-INFINITY;int n=0;
++    for(int k=0;k<a.width;++k){
++        if(target_ids[k]<0)continue;
++        if(target_ids[k]>=a.vocab||isnan(target[k])||target[k]==INFINITY)return -1;
++        if(target[k]>top)top=target[k];
++    }
++    if(top==-INFINITY)return -1;
++    double sum=0;
++    for(int k=0;k<a.width;++k)if(target_ids[k]>=0&&target[k]!=-INFINITY){
++        int j=0;while(j<n&&ids[j]!=target_ids[k])++j;
++        if(j==n){ids[n]=target_ids[k];p[n++]=0;}
++        double w=::exp(double(target[k])-top);p[j]+=w;sum+=w;
++    }
++    if(!(sum>0)||!isfinite(sum))return -1;
++    for(int k=0;k<n;++k)p[k]/=sum;
++    return n;
++}
++__device__ double original_q(const rad::ForestDevicePacket& t,int node,int token,double total){
++    for(int k=0;k<16;++k)if(t.ids[node][k]==token)return t.q[node][k]/total;
++    return 0;
++}
++// Correctness-first bounded verifier. Target support is the sampler's full
++// 1024-entry filtered plane, not the isolated probe's 128-entry limit.
++__global__ void verify(rad::ForestVerifyArgs a){
++    if(threadIdx.x)return;
++    *a.status=-1;*a.accepted=-1;*a.selected=-1;
++    const auto& t=*a.packet;
++    if(t.version!=1||t.count!=8||t.sequence!=a.sequence||t.seed!=a.seed||
++       t.draw_base!=a.draw_base||t.parent[0]!=-1||t.depth[0]!=0||a.rows!=8||a.cap<1)return;
++    for(int c=1;c<8;++c){
++        int p=t.parent[c];if(p<0||p>=c||t.depth[c]!=t.depth[p]+1||t.token[c]<0||t.token[c]>=a.vocab)return;
++        for(int j=1;j<c;++j)if(t.parent[j]==p&&t.token[j]==t.token[c])return;
++    }
++    __shared__ double p[1024],q[16];
++    __shared__ int ids[1024];
++    int tokens[8],count=0,node=0;
++    double qtotal[8]={};int child_count[8]={},only_child[8]={};
++    for(int c=1;c<8;++c){++child_count[t.parent[c]];only_child[t.parent[c]]=c;}
++    for(int parent=0;parent<8;++parent)if(child_count[parent]){
++        for(int k=0;k<16;++k){
++            if(t.ids[parent][k]<0||t.ids[parent][k]>=a.vocab||t.q[parent][k]<0||!isfinite(t.q[parent][k]))return;
++            for(int j=0;j<k;++j)if(t.ids[parent][j]==t.ids[parent][k])return;
++            qtotal[parent]+=t.q[parent][k];
++        }
++        if(!(qtotal[parent]>0)||!isfinite(qtotal[parent]))return;
++    }
++    auto publish=[&](int leaf){
++        for(int k=0;k<count;++k)a.output[k]=tokens[k];
++        *a.accepted=count-1;*a.selected=leaf;*a.status=0;
++    };
++    auto terminal=[&](int token){bool end=count>=a.cap;
++        for(int j=0;j<a.n_eos;++j)end|=token==a.eos[j];return end;};
++    while(count<8){
++        // Keep the recovered block law on each uninterrupted stem. Its full
++        // acceptance delegates the next-token draw to the fork/leaf below.
++        if(child_count[node]==1){
++            int path[8],length=0;path[0]=node;
++            while(length<7&&child_count[path[length]]==1){path[length+1]=only_child[path[length]];++length;}
++            double weights[8]={1};int selected=0;
++            for(int i=1;i<=length;++i){
++                const int parent=path[i-1],x=t.token[path[i]];
++                int n=load_target(a,parent,ids,p);if(n<0)return;
++                double px=0;for(int k=0;k<n;++k)if(ids[k]==x)px=p[k];
++                double qx=original_q(t,parent,x,qtotal[parent]);if(!(qx>0))return;
++                weights[i]=weights[i-1]*px/qx;if(weights[i]>1)weights[i]=1;
++                if(!(weights[i]>0))break;
++                double rho=weights[i];
++                if(i<length){
++                    const int next=path[i];n=load_target(a,next,ids,p);if(n<0)return;
++                    double mass=0;for(int k=0;k<n;++k){
++                        double residual=weights[i]*p[k]-original_q(t,next,ids[k],qtotal[next]);
++                        mass+=residual>0?residual:0;
++                    }
++                    double denominator=mass+1-weights[i];rho=denominator>0?mass/denominator:0;
++                }
++                if(uniform(a.seed,a.base,parent,0,block_accept_key)<rho)selected=i;
++            }
++            for(int i=1;i<=selected;++i){
++                const int token=t.token[path[i]];tokens[count++]=token;
++                if(terminal(token)){publish(path[i-1]);return;}
++            }
++            node=path[selected];
++            if(selected==length)continue;
++            int n=load_target(a,node,ids,p);if(n<0)return;
++            double sum=0;
++            for(int k=0;k<n;++k){double residual=weights[selected]*p[k]-original_q(t,node,ids[k],qtotal[node]);
++                p[k]=residual>0?residual:0;sum+=p[k];}
++            if(!(sum>0)){n=load_target(a,node,ids,p);if(n<0)return;sum=1;}
++            double cut=uniform(a.seed,a.base,node,0,block_residual_key)*sum;int token=-1;
++            for(int k=0;k<n;++k)if(p[k]>0){token=ids[k];cut-=p[k];if(cut<0)break;}
++            if(token<0)return;tokens[count++]=token;publish(node);return;
++        }
++        int n=load_target(a,node,ids,p);if(n<0)return;
++        for(int k=0;k<16;++k)q[k]=t.q[node][k];
++        int selected=-1,ordinal=0;
++        for(int child=1;child<8;++child)if(t.parent[child]==node){
++            double qsum=0;int ix=-1;
++            for(int k=0;k<16;++k){if(q[k]<0||!isfinite(q[k]))return;qsum+=q[k];if(t.ids[node][k]==t.token[child])ix=k;}
++            if(!(qsum>0)||ix<0)return;
++            for(int k=0;k<16;++k)q[k]/=qsum;
++            if(!(q[ix]>0))return;
++            double px=0;for(int k=0;k<n;++k)if(ids[k]==t.token[child])px=p[k];
++            if(uniform(a.seed,a.base,node,ordinal++,accept_key)*q[ix]<px){selected=child;break;}
++            double residual=0;
++            for(int k=0;k<n;++k){
++                double qx=0;for(int j=0;j<16;++j)if(t.ids[node][j]==ids[k])qx=q[j];
++                p[k]=p[k]>qx?p[k]-qx:0;residual+=p[k];
++            }
++            if(!(residual>0)||!isfinite(residual))return;
++            for(int k=0;k<n;++k)p[k]/=residual;
++            q[ix]=0;
++        }
++        int token=selected>=0?t.token[selected]:-1;
++        if(selected<0){
++            double cut=uniform(a.seed,a.base,node,ordinal,residual_key);
++            for(int k=0;k<n;++k)if(p[k]>0){token=ids[k];cut-=p[k];if(cut<0)break;}
++        }
++        if(token<0)return;
++        tokens[count++]=token;
++        bool end=count>=a.cap;for(int j=0;j<a.n_eos;++j)end|=token==a.eos[j];
++        if(selected<0||end){
++            for(int k=0;k<count;++k)a.output[k]=tokens[k];
++            *a.accepted=count-1;*a.selected=node;*a.status=0;return;
++        }
++        node=selected;
++    }
++}
++}
++extern "C" int rad_forest_proposal_launch(const rad::ForestProposalArgs* a,void* stream){
++    if(!a||!a->ids||!a->unary||!a->hp||!a->anchor||!a->pred||!a->succ||!a->packet||
++       !a->status||!a->output||!a->parents||a->vocab<1||a->cand_ld<16||a->hp_ld!=256)return -1;
++    hipLaunchKernelGGL(propose,dim3(1),dim3(256),0,(hipStream_t)stream,*a);
++    return hipGetLastError()==hipSuccess?0:-1;
++}
++extern "C" int rad_forest_verify_launch(const rad::ForestVerifyArgs* a,void* stream){
++    if(!a||!a->packet||!a->ids||!a->logits||!a->output||!a->accepted||!a->selected||!a->status||
++       a->width<1||a->width>1024||a->rows!=8||a->vocab<1||a->n_eos<0||(a->n_eos&&!a->eos))return -1;
++    hipLaunchKernelGGL(verify,dim3(1),dim3(1),0,(hipStream_t)stream,*a);
+     return hipGetLastError()==hipSuccess?0:-1;
+ }
+diff --git a/scripts/build-native-r9700.sh b/scripts/build-native-r9700.sh
+index 35141ff7..aa5e8fc9 100755
+--- a/scripts/build-native-r9700.sh
++++ b/scripts/build-native-r9700.sh
+@@ -15,4 +15,4 @@ cmake -S . -B "$build_dir" -G Ninja \
+   -DRAD_HIP_RUNTIME="$rocm_root/lib/libamdhip64.so" \
+   -DRAD_HSA_RUNTIME="$rocm_root/lib/libhsa-runtime64.so" \
+   -DRAD_WITH_FFMPEG=ON -DRAD_BUILD_TESTS=ON
+-cmake --build "$build_dir" --target radiance qwen35_fp8 libr4d libref spechub -j4
++cmake --build "$build_dir" --target radiance qwen35_fp8 libr4d libref spechub rad-dflash-bench -j4
+diff --git a/tests/arch_test.cpp b/tests/arch_test.cpp
+index 76648508..c7aaaf2b 100644
+--- a/tests/arch_test.cpp
++++ b/tests/arch_test.cpp
+@@ -6243,7 +6243,7 @@ void lint_qwen35_fp8_family(Fn declare, StepFn step, const RadModelMeta* meta, i
+             int64_t sel_steps = -1, sel_stride = -1;
+             for (const RecIssue& i : vs[2]->issues)
+                 if (const RecOp* o = b.op_of(i.op); o &&
+-                    (o->op == "dflash_select" || o->op == "dflash_select_coupled")) {
++                    (o->op == "dflash_select" || o->op == "dflash_select_coupled" || o->op == "dflash_select_block")) {
+                     sel_steps = pint(o, "steps");
+                     sel_stride = pint(o, "anchor_stride");
+                 }
+@@ -6455,7 +6455,7 @@ TEST(qwen35_fp8_dflash2_drafter_takes_a_power_of_two_block) {
+         REQUIRE(hp != nullptr);
+         CHECK_EQ(hp->d.dtype, (uint32_t)RAD_BF16);
+         CHECK_EQ(count_op(b, "gemm_nt_bf16_f32"), 0);
+-        const RecOp* selector = find_op(b, "dflash_select_coupled");
++        const RecOp* selector = find_op(b, "dflash_select_block");
+         if (!selector) selector = find_op(b, "dflash_select");
+         REQUIRE(selector != nullptr);
+         CHECK_EQ(pstr(selector, "hp_dtype"), std::string("bf16"));
+@@ -6488,14 +6488,14 @@ TEST(qwen35_fp8_dflash2_drafter_takes_a_power_of_two_block) {
+ 
+ /* The block drafter's engine step (verify, context pass, query pass) lints clean at one and two
+  * ranks, and its bf16 GEMMs run once a pass. */
+-TEST(qwen35_dflash_block_mode_uses_native_selector_only_when_requested) {
++TEST(qwen35_dflash_uses_native_selector_independent_of_legacy_mode_hint) {
+     MetaKV mk=with_dflash2(q35fp8_meta());
+     for (int mode : {0,1}) {
+         RadBuilder b; RadBuildCtx ctx=spec_ctx(0,1,7);
+         ctx.draft_coupling=1; ctx.dflash_block_verify=mode;
+         REQUIRE_EQ(qwen35_fp8::declare(&b,mk.meta(),&ctx),RAD_OK);
+-        CHECK_EQ(count_op(b,"dflash_select_block"),2*mode);
+-        CHECK_EQ(count_op(b,"dflash_select_coupled"),2*(1-mode));
++        CHECK_EQ(count_op(b,"dflash_select_block"),2);
++        CHECK_EQ(count_op(b,"dflash_select_coupled"),0);
+         const RecBuf* hp=find_b(b,"df_hp");
+         REQUIRE(hp != nullptr);
+         CHECK_EQ(hp->d.dtype,(uint32_t)RAD_BF16);
+@@ -8683,10 +8683,10 @@ struct ArchCases {
+             nullptr, 3, { "ar_rmsnorm_quant_fp8" }, 0x1c28909125c12f52ull);
+         add("qwen35_fp8 + DFlash2", [this, sc](RadBuilder* b) {
+                 auto c = sc(1, 7); return qwen35_fp8::declare(b, q35df.meta(), &c); },
+-            qwen35_fp8::step, 7, { "dflash_select_coupled" }, 0x18259809eb74ad30ull);
++            qwen35_fp8::step, 7, { "dflash_select_block" }, 0x9eea33e7db035e06ull);
+         add("qwen35_w8a8 + DFlash2", [this, sc](RadBuilder* b) {
+                 auto c = sc(1, 7); return w8a8_declare(b, q35w8df.meta(), &c); },
+-            qwen35_w8a8::step, 7, { "dflash_select_coupled" }, 0x4cab1690a058ebcbull);
++            qwen35_w8a8::step, 7, { "dflash_select_block" }, 0x82b68241f2545e65ull);
+         add("qwen35_w8a8 + DFlash2, two ranks", [this, sc](RadBuilder* b) {
+                 auto c = sc(2, 7); return w8a8_declare(b, q35w8df.meta(), &c); },
+             nullptr, 7, { "ar_rmsnorm_quant_fp8" }, 0xa722dbddb45bd398ull);
+diff --git a/tests/config_test.cpp b/tests/config_test.cpp
+index cd18920f..f6229848 100644
+--- a/tests/config_test.cpp
++++ b/tests/config_test.cpp
+@@ -69,7 +69,7 @@ TEST(dflash_verifier_controls_are_explicit_and_bounded) {
+     for (const char* mode : {"linear", "mc-block", "forest"}) {
+         Config c;
+         CHECK_OK(parse({"--dflash-mode", mode, "--dflash-tree-nodes", "16"}, &c));
+-        CHECK_EQ(c.dflash_mode, std::string(mode));
++        CHECK_EQ(c.dflash_mode, std::string(mode) == "mc-block" ? std::string("linear") : std::string(mode));
+         CHECK_EQ(c.dflash_tree_nodes, 16);
+         CHECK(c.given.count("--dflash-mode") != 0);
+     }
+diff --git a/tools/CMakeLists.txt b/tools/CMakeLists.txt
+index 871d43b2..464af880 100644
+--- a/tools/CMakeLists.txt
++++ b/tools/CMakeLists.txt
+@@ -110,3 +110,12 @@ target_link_libraries(rad-native-mxfp4 PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad
+ set_target_properties(rad-native-mxfp4 PROPERTIES
+   ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+ endif()
++
++# Compiled single-stream serving validation; no experimental source or plugin.
++find_package(OpenSSL QUIET COMPONENTS Crypto)
++if(OpenSSL_FOUND)
++  add_executable(rad-dflash-bench dflash/runner.cpp)
++  target_include_directories(rad-dflash-bench PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
++  target_link_libraries(rad-dflash-bench PRIVATE rad_vendor_httplib OpenSSL::Crypto Threads::Threads)
++  set_target_properties(rad-dflash-bench PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
++endif()
