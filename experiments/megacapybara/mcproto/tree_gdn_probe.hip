@@ -12,9 +12,9 @@
 // operands are local parents, anchor slots and pre-zeroed convolution counters.
 extern "C" int mc_tree_gdn_launch(const uint64_t* p, int N, int H, int Hg,
                                   int mode, void* stream) {
-  if (N < 1 || H < 1 || Hg < 1 || H % Hg || mode < 0 || mode > 2) return -1;
+  if (N < 1 || H < 1 || Hg < 1 || H % Hg || mode < 0 || mode > 4) return -1;
 #ifdef MC_TREE_STOCK
-  if (mode) return -2;
+  if (mode != 0 && mode != 4) return -2;
 #endif
   const int D = (2 * Hg + H) * 128;
   constexpr int SHEAD = 16400, CSTATE = RU_CVT + 2;
@@ -40,12 +40,18 @@ extern "C" int mc_tree_gdn_launch(const uint64_t* p, int N, int H, int Hg,
   if (!mode) {
     hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, 0, 0, 0, 0, 1>), MC_GDN_ARGS);
   }
+  else if (mode == 4) {
+    hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, 0, 1, 0, 0, 1>), MC_GDN_ARGS);
+  }
 #ifndef MC_TREE_STOCK
   else if (mode == 1) {
     hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, 0, 0, 0, 0, 1, 1>), MC_GDN_ARGS);
   }
-  else {
+  else if (mode == 2) {
     hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, 0, 0, 0, 0, 1, 2>), MC_GDN_ARGS);
+  }
+  else if (mode == 3) {
+    hipLaunchKernelGGL((r4d_gdn_recurrent_update_kernel<1, 1, 1, 0, 1, 0, 0, 1, 3>), MC_GDN_ARGS);
   }
 #endif
 #undef MC_GDN_ARGS
@@ -53,6 +59,16 @@ extern "C" int mc_tree_gdn_launch(const uint64_t* p, int N, int H, int Hg,
 }
 
 #ifndef MC_TREE_STOCK
+#include "../../../libr4d/r4d_forest_state.h"
+extern "C" int mc_tree_native_pack(const uint64_t* p, int N, int H, int Hg, void* stream) {
+  if (N < 1 || H < 1 || Hg < 1 || H % Hg) return -1;
+  const int D = (2*Hg+H)*128;
+  hipLaunchKernelGGL(r4d_forest_state_pack, dim3(N), dim3(256), 0, (hipStream_t)stream,
+      (float*)p[9], (unsigned short*)p[3], (const int*)p[10], RU_CVT,
+      (const int*)p[4], (const int*)p[12], (const int*)p[18], (const int*)p[21],
+      H, D, (long)H*16400, 16400L, (long)D*(RU_CVT+2), (long)RU_CVT+2, 1L, RU_CVT);
+  return (int)hipGetLastError();
+}
 // Commit only one node's full recurrent state and last three raw convolution
 // inputs. Separate destinations keep all source nodes/anchors immutable. A -1
 // selection rolls back the entire round. KV and hidden-tap commit are separate.

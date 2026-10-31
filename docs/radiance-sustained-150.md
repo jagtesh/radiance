@@ -1,8 +1,9 @@
 # Swift 27B + DFlash2: sustained 150 tok/s work
 
 2026-10-31. **The objective is not yet achieved.** The native Radiance scheduler
-still refuses tree batches. Component gates below do not establish a serving
-forest, end-to-end sampling parity, or a throughput improvement.
+now stages experimental eight-row trees and has explicit selected-path commit
+operations. Native component gates pass; complete-engine forest routing, token
+parity, sampled RRS, and sustained throughput remain under validation.
 
 The starting tree, including prior native MegaCapybara experiments, was committed
 as `b0105c8f`. New work uses isolated build directories and the same Swift
@@ -14,12 +15,15 @@ checkpoint. No deployed process or model file has been replaced.
   validated and shown in configuration output. Defaults are linear/eight.
   `mc-block` enables the existing recovered block verifier without an environment
   override. Explicit CLI mode takes precedence over the deprecated override.
-  Unsupported drafter/TP configurations log linear fallback. `forest` is refused
-  at engine startup pending actual scheduler and commit integration; sixteen-row
-  execution is not enabled merely by accepting its configuration value.
+  Unsupported mc-block drafter/TP configurations log linear fallback. Forest
+  startup currently requires TP1 DFlash2, seven proposals, and eight verification
+  rows. Its first scheduler route is greedy single-stream decoding, with explicit
+  linear fallback for unsupported request features. Sixteen-row serving and
+  sampled forest verification remain pending.
 - An isolated Release native bundle builds at `build/sustained-150/native` with
-  ABI 28 across the engine and plugins. No public ABI layout was changed in this
-  iteration. The mc-block serving smoke log confirms the requested/effective mode
+  ABI 28 across the engine and plugins for the historical measurements below.
+  The new isolated `build/sustained-150/forest-integration` bundle uses ABI 29: it
+  adds build-time forest budget and selected-path commit batch metadata. The mc-block serving smoke log confirms the requested/effective mode
   and loaded plugin versions. Configuration, advance and DFlash coupling host
   suites pass. These are separate from GPU validation.
 - The fused convolution/GDN component has an experimental compact tree variant.
@@ -251,9 +255,95 @@ Additional isolated integration gates now pass:
   [KV receipt](../experiments/megacapybara/results/20261031-compact-kv-commit-v1/receipt.json).
 
 The build script `sustained/build-forest-gates.py` refuses to run while a GPU
-experiment holds the shared lock. These passing components still do not enable
-`--dflash-mode forest`: native scheduler, model-pass and commit wiring remain
-unfinished.
+experiment holds the shared lock. Those component receipts predate the ABI29
+scheduler/model/commit integration described below; they did not enable a
+serving forest by themselves.
 
 Rollback consists of stopping the isolated launcher and selecting the existing
 deployment profile. Original models, bundles and production settings are intact.
+
+
+## Native forest integration checkpoint (2026-10-31)
+
+The ABI29 implementation now has separate native tree GDN, ancestor-masked
+attention, KV packing, recurrent-factor/convolution packing, and hidden-tap
+packing operations. Ordinary linear models declare none of these operations.
+Logical RoPE positions follow parent depth; physical tail slots remain distinct.
+A selected-path model pass executes only compaction operations before the draft
+history pass. The scheduler rejects stale proposal coordinates and commits
+selected ancestors rather than the original primary draft. Issue-ahead remains
+disabled for this initial route.
+
+Fresh native plugin receipts:
+
+- `20261031-native-forest-abi-anchor-v2`: 27 fixtures, 243 nodes, 243 selected
+  commits and warm continuations, using the prechange serial reference compiled
+  with production floating-point contraction flags. Exact live-state parity.
+- `20261031-native-forest-abi-pack-v2`: 72 FP8/BF16 KV and hidden-tap cases,
+  including untouched prefix/padding bytes and malformed metadata.
+- `20261031-native-forest-abi-attn-v1`: 24 cases, 150 nodes, including 2047-token
+  prefixes, FP8/BF16 KV and split counts 1/4/16. Serial-path and FP64 numeric
+  gates passed; poisoning siblings did not change selected outputs. A chain
+  matched the production linear dispatcher byte-for-byte.
+
+Failed initial receipts are retained. Anchor ABI v1 used a serial reference
+compiled with different contraction flags; matching production flags resolved
+that mismatch. Pack v1 failed to acquire the experiment lock and executed no GPU
+cases. Prototype anchor v1 compared dead scratch from rejected branches; the
+corrected gate checks all live state and warm continuation.
+
+The first engine smoke (`20261031-native-forest-smoke-v1`) completed 128 tokens,
+but it lacks forest-round counters and is not evidence of forest throughput.
+The engine now exports forest, linear-fallback, and alternate-commit counters
+for subsequent receipts. No 150 tok/s qualification is claimed by these gates.
+
+
+The counter-instrumented smoke v2 executed 24 forest steps, two alternate
+commits and one linear fallback. Its greedy tokens diverged at output token 20
+from both the deployed baseline and the same-build linear control. The original
+chain-through-forest control reproduced that divergence. Disabling issue-ahead
+in the ordinary linear control did not reproduce it. Replacing tree GDN with
+linear GDN also did not remove it; replacing both tree attention and GDN with
+the linear routes restored all 128 tokens. These controls localize the failure
+to attention, not to proposal selection or selected-path commit. Their short
+rates are diagnostic measurements, not sustained-performance claims.
+
+The packed-wave tree attention's per-head lazy-rescale guard changes the legacy
+within-query rescale schedule. A new query-per-wave native layout preserves
+same-query head interactions while excluding sibling queries. Its GPU numeric and
+high-score sibling-isolation gates pass; whole-engine exact parity remains unresolved.
+The initial query-per-wave test (ABI attention v2) caught dummy lanes reading
+the last sibling; those lanes now repeat their own query. Failed receipts remain
+available rather than being replaced.
+
+
+Attention ABI v3 passed 28 fixtures / 182 nodes, including high-score queries;
+178 nodes were byte-identical to serial callbacks and all met the declared
+numeric gate. All sibling-poisoning comparisons were byte-identical. Two
+high-score chain fixtures differ from the legacy packed-wave dispatcher; that
+comparison is now reported separately from the serial-node and isolation gates.
+The core recovered-lattice proposal adapter passed 12 BF16/FP32/padded-stride
+fixtures against the previously validated lattice adapter.
+
+Whole-engine smoke v3 still differs from the deployed/linear speculative run at
+token 20. A fresh one-token native reference also differs from linear speculation
+at token 20, while forest v3 matches that serial reference through token 113
+(forest v2 matched through token 37). This is evidence of a numerical convention
+difference, not permission to claim exact greedy parity. The acceptance gate
+remains unresolved. `20261031-forest-routing-audit-v1/receipt.json` pins all eight
+short controls, 15 comparisons, routing counts, and minimum free VRAM.
+
+Reproduce the current isolated bundle with
+`experiments/megacapybara/sustained/build-forest-native.sh`, then use
+`experimental-forest.json` with the compiled sustained runner. The configuration
+retains 6272 MiB headroom and the reserved critic slot. The three
+`RADIANCE_DEBUG_FOREST_*` route controls are diagnostics, not deployment options;
+linear attention/GDN overrides only apply with the chain diagnostic enabled.
+The default mode remains linear. Sampled forest RRS, device-owned issue-ahead,
+sixteen-row serving, extended request-feature gates, and the acceptance soak
+are still pending. Production artifacts and model files are unchanged.
+
+The final ABI-29 host rebuild passed all six targeted suites: architecture,
+runtime, scheduler, advance, configuration, and forest. The test log is retained
+with the routing audit. These host checks do not qualify GPU throughput or
+sampled forest correctness.
