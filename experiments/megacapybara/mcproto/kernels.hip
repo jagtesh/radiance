@@ -86,8 +86,10 @@ __global__ __launch_bounds__(256) void mcproto_selector_kernel(
 constexpr int limit=1024;
 __global__ __launch_bounds__(128) void mcproto_verify_kernel(
     const int32_t* ids0,const float* val0,const uint32_t* params0,const uint32_t* state0,int32_t* token,
-    int64_t M,int64_t n,int64_t vocab,int64_t ld0,int64_t ld1,int64_t ld2,int64_t ld3,int64_t ld4){
+    int64_t M,int64_t n,int64_t vocab,int64_t ld0,int64_t ld1,int64_t ld2,int64_t ld3,int64_t ld4,
+    const int32_t* block_owned,int64_t owned_ld){
     const int64_t row=blockIdx.x;if(row>=M)return;
+    if(block_owned&&block_owned[row*owned_ld]!=-1)return;
     const auto& s=*reinterpret_cast<const RadDflashCoupleState*>(state0+row*ld3);
     const auto& p=*reinterpret_cast<const RadSampleParams*>(params0+row*ld2);
     const int32_t* ids=ids0+row*ld0;const float* val=val0+row*ld1;
@@ -197,8 +199,11 @@ int mcproto_select_launch(const RadArgs* a,RadStream stream){
         (int)t[6].stride[0],(int)t[7].stride[0],(int)t[8].stride[0],(int)t[8].stride[1],t[2].dtype==RAD_F32);
 }
 int mcproto_verify_launch(const RadArgs* a,RadStream stream){
+    return mcproto_verify_masked_launch(a,stream,nullptr,0);
+}
+int mcproto_verify_masked_launch(const RadArgs* a,RadStream stream,const int32_t* owned,int64_t owned_ld){
     RadMtpCoupleVerifyCall c{};const int rc=rad_mtp_couple_verify_args(a,&c,2);
     if(rc<0)return rc;if(c.n_cand>limit)return RAD_E_UNSUPPORTED;
     return R4D_EMIT(stream,mcproto_verify_kernel,dim3(c.M),dim3(128),0,
-        c.idx,c.val,c.params,c.state,c.token,c.M,c.n_cand,c.vocab,c.ld[0],c.ld[1],c.ld[2],c.ld[3],c.ld[4]);
+        c.idx,c.val,c.params,c.state,c.token,c.M,c.n_cand,c.vocab,c.ld[0],c.ld[1],c.ld[2],c.ld[3],c.ld[4],owned,owned_ld);
 }

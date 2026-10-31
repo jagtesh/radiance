@@ -9,6 +9,7 @@
 
 static const RadKernelInfo* coupled;
 static const RadKernelInfo* verifier;
+static const RadKernelInfo* block_verifier;
 static const RadKernelInfo* project_f32;
 static const RadKernelInfo* project_bf16;
 static const char* error;
@@ -17,10 +18,11 @@ static RadParam integer(const char*,int);
 extern "C" const char* radbench_error() { return error ? error : "unknown adapter error"; }
 extern "C" const char* radbench_select_name() { return coupled?coupled->name:""; }
 extern "C" const char* radbench_verify_name() { return verifier?verifier->name:""; }
+extern "C" const char* radbench_block_name() { return block_verifier?block_verifier->name:""; }
 extern "C" int radbench_state_bytes() { return sizeof(RadDflashCoupleState); }
 extern "C" int radbench_feature_bytes() { return sizeof(float); }
 extern "C" int radbench_load(const char* path) {
-    coupled=nullptr;verifier=nullptr;project_f32=nullptr;project_bf16=nullptr;
+    coupled=nullptr;verifier=nullptr;block_verifier=nullptr;project_f32=nullptr;project_bf16=nullptr;
     void* library = dlopen(path,RTLD_NOW|RTLD_LOCAL);
     if (!library) { error=dlerror(); return -1; }
     auto abi = reinterpret_cast<std::uint32_t(*)()>(dlsym(library,"rad_plugin_abi_version"));
@@ -32,6 +34,7 @@ extern "C" int radbench_load(const char* path) {
         if (row && row->op && row->domain==RAD_DOMAIN_DEVICE) {
             if (!std::strcmp(row->op,"dflash_select_coupled")) coupled=row;
             if (!std::strcmp(row->op,"dflash_couple_verify")) verifier=row;
+            if (!std::strcmp(row->op,"dflash_block_verify")) block_verifier=row;
             if (!std::strcmp(row->op,"gemm_nt_bf16_f32")) project_f32=row;
             if (!std::strcmp(row->name,"gemm_bf16_nt_m64")) project_bf16=row;
         }
@@ -67,6 +70,16 @@ static RadTensor matrix(std::uint64_t pointer,std::uint32_t dtype,int rows,int c
     RadTensor t{}; t.data=reinterpret_cast<void*>(pointer); t.dtype=dtype; t.rank=2;
     t.shape[0]=rows; t.shape[1]=cols; t.stride[0]=cols; t.stride[1]=1;
     return t;
+}
+extern "C" int radbench_block_verify(const std::uint64_t* p,int rows,int candidates,int vocab,void* stream) {
+    if(!block_verifier)return -1;
+    std::array<RadTensor,6> tensors{
+        matrix(p[0],RAD_I32,rows,candidates),matrix(p[1],RAD_F32,rows,candidates),
+        matrix(p[2],RAD_U32,rows,24),matrix(p[3],RAD_U32,rows,RAD_DFLASH_COUPLE_STATE_WORDS),
+        matrix(p[4],RAD_I32,rows,1),matrix(p[5],RAD_I32,rows,1)};
+    std::array<RadParam,3> params{integer("M",rows),integer("n_cand",candidates),integer("n_vocab",vocab)};
+    RadArgs args{};args.t=tensors.data();args.n_t=6;args.p=params.data();args.n_p=3;args.world_size=1;
+    return block_verifier->launch(&args,stream);
 }
 static RadParam integer(const char* key,int value) {
     RadParam p{}; p.key=key; p.kind=RAD_P_INT; p.ival=value; return p;

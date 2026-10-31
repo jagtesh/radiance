@@ -1,0 +1,54 @@
+{
+  "profile": "native-branch-tree-v21",
+  "engine": "/opt/radiance/build/megacapybara-release/unpacked-v1.38/MegaCapybara/megacapybara",
+  "engine_sha256": "8711b19ae0dc136db545e577c045b3a908195c170b6f76c975d1417a18238843",
+  "target": {
+    "path": "/tmp/mc-unchanged-translators/models/qwen3.8-27b-tiny.mcapy",
+    "bytes": 16594763776,
+    "sha256": "5bec1521fd7f1c99a5150ae37dca06122fbf5745f1b7baa167cf20cfd7c41118",
+    "url": "https://huggingface.co/perkel/Qwen3.8-27B-MC/resolve/2297f72ec151ea91be72468b0cfdf0f63a46fdcc/qwen3.8-27b-tiny.mcapy"
+  },
+  "drafter": {
+    "path": "/tmp/mc-unchanged-translators/models/qwen3.8-27b-dflash2.mcapy",
+    "bytes": 1293942784,
+    "sha256": "e6cb73f63d7c85d8a3f8e15ff222b3d99b375c3437c2d61f031115fb04013854",
+    "url": "https://huggingface.co/perkel/Qwen3.8-27B-MC/resolve/2297f72ec151ea91be72468b0cfdf0f63a46fdcc/qwen3.8-27b-dflash2.mcapy"
+  },
+  "runtime_archive": {
+    "path": "/tmp/mc-unchanged-translators/zluda-v7-preview.19.tar.gz",
+    "bytes": 41169738,
+    "sha256": "160f29f32484ac356bb4e2dbcdcc4135a321450e39196a9d8779ee734527f639",
+    "url": "https://github.com/vosen/ZLUDA/releases/download/v7-preview.19/zluda-linux-08b19b28.tar.gz"
+  },
+  "runtime_library_sha256": "5f1486693700c2b14cc83925f7c45e11163d04f9677d0406ad8a38ce3f877e82",
+  "audit_snapshot": "experiments/megacapybara/results/20261031-unchanged-engine-forest-runtime-snapshot-v1",
+  "audit_sha256": "4bf3f9e8dcd60dbc18809168d147da214d4e5b3fbc8cdb2776310b2c9e51392b",
+  "ptx_snapshot": "experiments/megacapybara/results/20261031-unchanged-engine-runtime-snapshot-v1",
+  "state_directory": "/tmp/radiance-native-megacapybara",
+  "rocm_library_directory": "/opt/rocm/core-10.0/lib",
+  "gpu_lock": "/tmp/radiance-gpu-experiments.lock",
+  "host": "127.0.0.1",
+  "port": 18948,
+  "context": 4096,
+  "minimum_available_gib": 4,
+  "startup_timeout_seconds": 5400,
+  "maximum_log_bytes": 268435456,
+  "observer_enabled": true,
+  "trace_enabled": true,
+  "audit_filename": "tensor_audit-v24-forest.so",
+  "overrides_directory": "overrides-v7-forest",
+  "draft_tree": 15,
+  "draft_len": 0,
+  "forest_enabled": true,
+  "ptx_manifest": "experiments/megacapybara/results/20261031-unchanged-engine-forest-runtime-snapshot-v1/overrides-v7-forest.json",
+  "ptx_replacements": [
+    {
+      "original_fatbin_sha256": "e6639843179ebfd9c43d01a4b85d56202db9fd97de63fcb75b1f432f7300032f",
+      "archive": "experiments/megacapybara/results/20261031-unchanged-engine-forest-runtime-snapshot-v1/full-012-forest16.ptx.xz"
+    }
+  ],
+  "engine_snapshot": "experiments/megacapybara/results/20261031-unchanged-engine-native-elf-snapshot-v1",
+  "engine_bytes": 48619696,
+  "engine_archive_sha256": "d75ec6199bf96c969bfc1030d75222194e3383f3e943c600bdd077bdd89670f7",
+  "settings_sha256": "8a67d45d9d644eab850304fccf00abf13487ccfa8c7bc0c20e81ce69a178968b"
+}

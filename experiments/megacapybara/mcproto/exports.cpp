@@ -7,7 +7,7 @@
 
 namespace {
 const RadOpSchema* schema;
-RadKernelInfo rows[2]{};
+RadKernelInfo rows[3]{};
 bool opened=false;
 #ifdef MCSELECTOR_ONLY
 constexpr int exported_rows=1;
@@ -17,6 +17,10 @@ constexpr const char* plugin_name="mcselector_full";
 constexpr const char* plugin_name="mcselector";
 #endif
 #else
+#ifdef MC_BLOCK_VERIFY
+constexpr int exported_rows=3;
+constexpr const char* plugin_name="mcblock";
+#else
 constexpr int exported_rows=2;
 #ifdef MC_FULL_SUPPORT
 constexpr const char* plugin_name="mcproto_full";
@@ -24,11 +28,22 @@ constexpr const char* plugin_name="mcproto_full";
 constexpr const char* plugin_name="mcproto";
 #endif
 #endif
+#endif
 const RadPluginInfo info{RAD_PLUGIN_KERNEL,plugin_name,"0.2.0",
     "MC PTX-derived FP32 DFlash selector and binary-observed linear speculative verifier","gfx1201"};
 const RadConstraint select_constraints[]={RAD_CEQ("rank",256),RAD_CEQ("top_k",16),
     RAD_CGE("steps",1),RAD_CLE("steps",8),RAD_CIN("dtype","bf16")};
 const RadConstraint verify_constraints[]={RAD_CLE("n_cand",1024)};
+#ifdef MC_BLOCK_VERIFY
+const RadParamSpec block_params[]={{"M",RAD_P_INT,RAD_REQUIRED,0},
+    {"n_cand",RAD_P_INT,RAD_REQUIRED,0},{"n_vocab",RAD_P_INT,RAD_REQUIRED,0}};
+const RadOperandSpec block_operands[]={
+    {"cand_idx",RAD_OPD_IN,0},{"cand_val",RAD_OPD_IN,0},{"params",RAD_OPD_IN,0},
+    {"state",RAD_OPD_IN,0},{"token",RAD_OPD_INOUT,0},{"accepted",RAD_OPD_OUT,0}};
+const RadOpSchema block_schema{"dflash_block_verify",block_params,3,block_operands,6,
+    "Recovered MC block verification on ordered unique filtered targets; explicit accepted prefix and bonus. "
+    "Radiance coordinate RNG adaptation. Wider than 128 active targets retains per-position coupling."};
+#endif
 int load_base() {
     if(opened)return RAD_OK;
     const char* root=std::getenv("RADIANCE_MCPROTO_BASE_HOME");
@@ -54,6 +69,11 @@ int load_base() {
     rows[1].name="mcproto_dflash_verify_observed";
     rows[1].constraints=verify_constraints;rows[1].n_constraints=1;
     rows[1].computes="MC-observed accept-first FP64 P(x); Q-overlap and positive residual only on rejection; filtered target plane retained";
+#ifdef MC_BLOCK_VERIFY
+    rows[2]=rows[1];rows[2].name="mc_block_verify_observed";rows[2].op="dflash_block_verify";
+    rows[2].launch=mcproto_block_launch;rows[2].opd_shape=mcproto_block_shape;
+    rows[2].computes="Original-byte-checked block recurrence and bonus residual, explicit commit length; Radiance RNG adapter";
+#endif
     opened=true;return RAD_OK;
 }
 }
@@ -67,7 +87,12 @@ extern "C" int rad_plugin_open(){return load_base();}
 extern "C" int rad_kernel_schema_count(){return load_base()==RAD_OK?exported_rows:0;}
 extern "C" const RadOpSchema* rad_kernel_schema_at(int i){
     if(load_base()!=RAD_OK||i<0||i>=exported_rows)return nullptr;
-    return i==0?schema:i==1?rad_spechub_schema_at(2):nullptr;
+    if(i==0)return schema;
+    if(i==1)return rad_spechub_schema_at(2);
+#ifdef MC_BLOCK_VERIFY
+    if(i==2)return &block_schema;
+#endif
+    return nullptr;
 }
 extern "C" int rad_kernel_count(){return load_base()==RAD_OK?exported_rows:0;}
 extern "C" const RadKernelInfo* rad_kernel_at(int i){

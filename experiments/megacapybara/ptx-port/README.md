@@ -1,5 +1,17 @@
 # MegaCapybara selectors running on R9700
 
+Follow-up: [full PTX and native forest recovery](../native-forest-recovery.md)
+expands the initial debug-only inventory to 22 modules / 1,167 entries. It
+records 125 additional support-kernel, 90 deterministic tree-builder, 270 seeded
+child-reorder and 48 RoPE cases passing on AMD, plus the remaining Radiance
+forest integration boundaries.
+The [explicit AMD matrix and attention fallbacks](matrix-lowering.md) now also
+support bounded native Tiny target-only, linear DFlash and branching-forest
+HTTP inference, including two held-out long prompts capped at 64 output tokens.
+The original engine ELF is unchanged; PTX and launch adaptations are explicit.
+Paired greedy parity, Radiance forest serving, completed-task quality and useful
+performance remain open.
+
 2026-10-30: **the recovered selector-pairs and selector-walk PTX entries now run
 on `gfx1201`.** ZLUDA v6 translated their unchanged instructions, `.version 9.0`
 and `.target sm_120a` headers. The resulting AMD code objects also passed tests
@@ -155,7 +167,7 @@ child holding the GPU lock. Later receipts include source hashes; initial
 exploratory receipts predate that instrumentation. MIT notice/license for all
 derived PTX/code objects is retained in the recovery directory and result root.
 
-## Next experiment with the most promise
+## Selector comparison hypothesis (pending)
 
 Use the now-callable **pair lattice as a forest oracle**, then compare two
 isolated architectures: all-edge parallel scoring plus a compact table walk,
@@ -170,5 +182,27 @@ sampler law; do not substitute this kernel's optional p11 statistic for Q or
 silently adopt its nucleus settings. Then test realistic codebook/cache cycling,
 counterbalanced timing and actual trace-proven selector critical path before
 serving integration. Full forest target-state/KV/GDN branching remains separate.
-No Blackwell matrix instruction, complete engine, SCALE path, or serving TPS
-has been validated by this experiment.
+This initial selector experiment does not validate a complete engine, SCALE
+path or serving TPS. Later matrix and native-engine work is recorded separately
+in [matrix-lowering.md](matrix-lowering.md); its scope is broader than these
+initial selector tests.
+
+## Current native integration gates
+
+Genuine Tiny target-only, linear DFlash and branching-forest inference pass
+bounded native HTTP gates with the original ELF and explicit PTX/launch
+adaptations. Two held-out long prompts reach their 64-token output caps;
+same-Tiny greedy parity and completed-task quality remain separate gates.
+The original lowered FP6 small GEMV
+route fails exact checks and is excluded; a scalar reconstruction over the
+unchanged native FP6 packing passes 160 matrix cases and repeated actual
+drafter FC checkpoint replays. See the matrix report for receipts and limits.
+
+Original unclustered multi GDN verification and selected-path compact commit
+pass 84 independent chain/forest cases at capacities 1/2/4/8. These component
+tests cover branch-specific recurrence and convolution state; they do not
+establish scheduler integration. A shared-memory repair for capacity16 now
+passes 192 cases through a complete prepared module, including original
+selected-path commit. The native branching run now uses this repair and
+observes a real noncontiguous selected path through a 16-node tree.
+[GDN contract and receipts](../native-gdn-sequential-contract.md).

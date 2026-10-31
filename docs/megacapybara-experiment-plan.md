@@ -2,7 +2,7 @@
 
 Prepared 2026-10-29. Basis: [bandwidth research and source references](megacapybara-bandwidth-research.md). Scope: dense Swift 27B, one R9700, TP1/C1, DFlash2, the existing target weights and normal reasoning/tool behavior.
 
-## Current status and evidence rule — 2026-10-30
+## Current status and evidence rule — 2026-10-31
 
 Operator correction: experiments inferred from documentation, upstream analogies
 or guessed MegaCapybara behavior are **inconclusive and excluded** from current
@@ -15,6 +15,21 @@ Only identify an operation as tested to the extent supported by recovered PTX,
 binary inspection and the matching executable receipts. A reconstructed verifier
 checked against a reconstruction oracle is not direct original-verifier parity.
 Documentation-derived bandwidth forecasts remain hypotheses, not measured ceilings.
+
+Operator scope clarification: the current deployed bundle may be rebuilt,
+modified or replaced as part of this project without separate permission.
+Rollout timing is an engineering decision based on validation, coordinated
+engine/plugin ABI compatibility and rollback, not a deployment authorization gate.
+
+Native HIP follow-up, 2026-10-31: compiled AMD FP8 DOT4/WMMA now replaces the
+eight small projection entries in the genuine Tiny reference, preserving its
+checkpoint packing. The final library passes 71 arithmetic/checkpoint and96
+adapter/capture cases and executes target-only, linear DFlash and forest HTTP
+fixtures. Fresh matched timings, exact limits and original held-out replays are
+in [the native HIP report](megacapybara-native-hip-results.md). This is a partial
+engine port with ZLUDA retained for other work, not Radiance forest integration
+or broad quality validation. The former v22/v21 greedy control comparison is
+also closed within its 3/12/64-token captured scope.
 
 | Subtask | Current status | Admissible basis / next gate |
 | --- | --- | --- |
@@ -29,17 +44,31 @@ Documentation-derived bandwidth forecasts remain hypotheses, not measured ceilin
 | Recovered selector PTX on R9700 | Tested for isolated operations | Translated pair/walk entries execute through HIP; not a whole-engine port |
 | Shared reconstructed HIP selector | Tested in bounded fixtures | Direct comparisons to translated original PTX, CPU reference, Q/path and guard checks |
 | Observed type matching | Implemented and bounded-tested | FP32 selector features/Q, BF16 codebooks, FP64 verification; existing weight formats retained |
-| MC-style linear verifier | Partial | Binary-observed accept-first logic reconstructed and oracle-tested; direct original-function/RNG parity pending |
-| Combined sampler/verifier serving | Bounded prototype tested | Current route-proven screens and behavior checks only; no aggregate gain inferred from excluded earlier experiments |
-| Forest shadow / real forest | Pending / not tested on recovered path | Earlier shadow-yield conclusions excluded; recover forest semantics, rerun shadow, then implement a real branch |
+| Original host sampler and verifiers | Bounded direct comparison passed | Unchanged original constructor, distribution, draw, single-position, block and RRS bodies execute in a native harness; 367,472 final RNG-state comparisons pass; request seed/lifecycle routing remains open |
+| Recovered block verifier in Radiance | Implemented and bounded-tested | AMD recurrence and explicit accepted-prefix commit pass fixtures and serving checks; adapted RNG and existing target filtering remain explicit parity limits |
+| Combined sampler/verifier serving | Bounded prototype tested | Route-proven block and per-position screens and behavior checks; retained per-position path is faster in the short fresh comparison, no representative winner established |
+| Forest RRS verifier on AMD | Isolated direct comparison passed | 8,192 cases match original CPU decisions and consumed words; remaining FP64 probabilities agree within declared bound; child-generation policy is still open |
+| Branch-aware attention/GDN and path commit | Component prototypes tested | Shared Radiance arithmetic passes every-node serial comparisons, strict sibling isolation and selected-state/KV commit checks; full-state GDN continuation passes; no forest serving graph yet |
+| Full compressed PTX recovery | Completed within extraction scope | 22 modules / 1,167 distinct entries, including 1,071 missed by the original debug-ELF scan; original C++ source still unavailable |
+| Further forest/drafter support and RoPE | Component ports tested | 125 support, 90 deterministic tree-builder, 270 seeded child-reorder and 48 RoPE cases pass against translated originals and CPU references; Radiance host wiring pending |
+| Explicit matrix / attention fallbacks | Bounded arithmetic and complete kernel tests pass | 54 TF32, 80 corrected MX instruction cases, 96 FP4/FP8 small GEMV, 24 FP4 PIPE and 160 scalar FP6 GEMV cases pass AMD/CPU checks; actual drafter FC replay passes; original lowered FP6 GEMV is incorrect and excluded; repaired original attention passes causal/forest-mask checks; larger-row drafter PIPE/GEMM routes remain separate gates |
+| Native forest/scheduler/history recovery | Partial, selected glue directly tested | 61 bodies and five dispatch tables recovered; editable host protocols match 1,993 bounded original-native comparisons, including commit/history order; full scheduler/serving integration pending |
+| Radiance forest shadow / real forest | Pending / not integrated on recovered path | Earlier shadow-yield conclusions excluded; branch-correct components exist but Radiance serving wiring and selected-path commit remain required |
 | Confidence scheduling, long context and launch tuning | Pending | Need current tracing and recovered-code-grounded candidates |
-| Complete MegaCapybara engine on R9700 | Pending / not ported | Isolated selectors working does not establish whole-engine compatibility |
+| Native target inference with Tiny | Bounded live pass | Genuine 790-blob Tiny checkpoint, unchanged original ELF with explicit PTX/launch adaptations: four warmups, exact HELLO and arithmetic JSON 42 finish normally; no valid throughput claim from the instrumented run |
+| Native Tiny + linear DFlash | Bounded live pass | Original engine completes four warmups, exact HELLO and JSON 42 with real speculative rounds; pitched hidden-history copies use an independently tested adapter; longer-prompt parity, full forest and throughput remain separate gates |
+| Native Tiny + branching forest | Bounded live pass including held-out prompts | Original round_forest and round_tree execute; a 16-node tree commits path [0,8,9,10,11]; HELLO/JSON42 stop normally; 2,045-token greedy and 2,052-token sampled prompts reach their 64-token caps with complete accepted-token captures and clean final scans; same-Tiny target-only parity pending |
+| Original compact GDN verification / commit | Bounded components pass | 24 chain-verifier, 40 compact-commit, 24 joined chain and 84 original multi-verifier/selected-path commit cases pass; repaired capacity16 passes 192 complete-module cases covering all active-row counts; complete forest serving pending |
+| Complete MegaCapybara engine on R9700 | Partial / not complete | Target-only, linear DFlash and branching-forest generation pass with explicit adaptations, including capped held-out long prompts; paired parity, completed-task quality and sustained performance remain pending |
 | Broad quality, sustained/co-resident/concurrency validation | Pending | Short fixture tests are insufficient |
 | Latest prototype production rollout | Pending | Isolated ABI-28 prototype is not the deployed ABI-27 bundle |
 
 Current admissible implementation evidence is in the
 [integration record](../experiments/megacapybara/mcproto/README.md) and
-[recovered selector tests](../experiments/megacapybara/ptx-port/README.md).
+[recovered selector tests](../experiments/megacapybara/ptx-port/README.md), with
+[full forest recovery progress](../experiments/megacapybara/native-forest-recovery.md),
+[native glue comparisons](../experiments/megacapybara/host-glue-recovery.md),
+and the separate [unchanged-engine translator experiment](../experiments/megacapybara/unchanged-engine-translators/README.md).
 The corrected status above supersedes earlier experiment verdicts below and in
 linked historical reports. Do not reuse their percentages, winner selections,
 rejection attribution or shadow-yield estimates to prioritize or forecast work.
@@ -48,9 +77,19 @@ rejection attribution or shadow-yield estimates to prioritize or forecast work.
 
 - Recovered selector PTX can execute on R9700; CUDA origin alone is not a blocker.
 - The shared HIP reconstruction has an executable original-PTX comparator.
-- The linear verifier is a reconstruction from observed host code, not a directly
-  called original function. RNG state/seed mapping, filtering/order and forest RRS
-  remain incomplete.
+- The native comparator now directly executes selected original host bodies,
+  including the distinct block and forest RRS verifiers. This improves the earlier
+  reconstruction-only evidence, within its explicitly bounded object/runtime
+  harness. Request RNG/state mapping, target filtering/order and full engine
+  lifecycle/control routing remain incomplete.
+- The follow-up [host parity audit](../experiments/megacapybara/mcproto/host-parity-audit.md)
+  finds direct `Engine::round` calls to a distinct `Sampler::block_verify` and
+  `round_forest` calls to `rrs`. The prototype's single-position `speculative`
+  reconstruction alone does not establish parity with these routes. The follow-up
+  [block integration](../experiments/megacapybara/mcproto/block-verifier.md) checks
+  the original block law and explicit prefix/bonus commit. The separate
+  [RRS component](../experiments/megacapybara/mcproto/rrs-verifier.md) passes direct
+  original-CPU versus AMD checks. Neither proves a complete forest forward pass.
 - Real Radiance layouts matter: compacting padded slots improved the new verifier
   in the current integration tests. Kernel savings did not measurably improve
   full-request throughput in that small same-sampler comparison.
@@ -59,8 +98,10 @@ rejection attribution or shadow-yield estimates to prioritize or forecast work.
 
 ### Remaining work, in order
 
-1. Finish or explicitly bound recovered-code parity: host RNG/state mapping,
-   target filtering/order and the separate forest RRS path.
+1. Extend the now-bounded block/RRS parity: original control routing, request
+   RNG/state mapping, target filtering/order and forest child-generation policy.
+   Preserve explicit prefix/bonus commit and compare candidate subsystem behavior
+   before choosing on performance.
 2. Establish a representative baseline and fresh rejection/round attribution on
    the current recovered-selector integration, without importing earlier verdicts.
 3. Rerun the forest shadow on that path, then implement the smallest real forest:
