@@ -200,6 +200,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--out', required=True, type=Path)
     ap.add_argument('--build-dir', type=Path, default=BUILD)
+    ap.add_argument('--tree-nodes', type=int, choices=(8, 16), default=8)
     args = ap.parse_args(); args.out.mkdir(parents=True, exist_ok=False)
     build = args.build_dir.resolve()
     tree, stock = build / 'mctree-attn-probe.so', build / 'mctree-attn-stock.so'
@@ -217,6 +218,11 @@ def main():
                  ([16], [[-1, 0, 1, 2, 3, 4, 5, 5]], 4, 2),
                  ([29], [[-1, 0, 0, 1, 1, 2, 2, 3]], 4, 1),
                  ([257, 31, 7], [[-1, 0, 0, 2, 1, 3, -1, 6], [], [-1, 0, 0]], 4, 16)]
+        if args.tree_nodes == 16:
+            cases = [([15], [[-1] + list(range(15))], 4, 4),
+                     ([16], [[-1] + list(range(14)) + [13]], 4, 2),
+                     ([257], [[-1] + [(i-1)//2 for i in range(1,16)]], 4, 16)]
+        report['tree_nodes'] = args.tree_nodes
         for fp8 in (0, 1):
             for pf16 in (0, 1):
                 for window in (0, 1, 3, 32):

@@ -4,6 +4,7 @@
 #include <hip/hip_runtime.h>
 #include <cmath>
 #include <cstdint>
+#include "forest_proposal.h"
 
 __global__ void mc_embed_support(const uint16_t* embeddings, const int* anchors,
     const float* mask, float* out, int rows, int width) {
@@ -108,9 +109,8 @@ __device__ void tree_distribution(const float* scores, float factor, float mass,
   for (int j = 0; j < 16; ++j) out[j] = (mass * out[j]) / values[0];
 }
 
-__global__ void mc_tree_support(const float* lattice, const int* candidates, int budget,
+__device__ void mc_tree_build_body(const float* lattice, const int* candidates, int budget,
     int* tokens, int* table, int* triplets) {
-  if (threadIdx.x) return;
   float child[16][16] = {};
   int row[16] = {-1}, candidate[16] = {}, parent[16] = {-1};
   unsigned ancestors[16] = {1};
@@ -137,15 +137,8 @@ __global__ void mc_tree_support(const float* lattice, const int* candidates, int
       if (row[p] > 5) continue;
       float ranks[16];
       for (int c = 0; c < 16; ++c) {
-        uint64_t z = seed ^ (uint64_t(c + 1) * 0xbf58476d1ce4e5b9ull) ^
-                           (uint64_t(p) * 0x9e3779b97f4a7c15ull);
-        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-        z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-        const float u = (float(z >> 40) + .5f) * 0x1p-24f;
-        const float neg_log = __builtin_log2f(u) * -0x1.62e43p-1f;
-        const float gumbel = __builtin_log2f(neg_log) * -0x1.62e43p-1f;
         const float score = lattice[(row[p] + 1) * 256 + candidate[p] * 16 + c];
-        ranks[c] = __builtin_fmaf(sample_factor, score, gumbel);
+        ranks[c] = mc_forest_rank(score, sample_factor, seed, p, c);
       }
       for (int j = p + 1; j < count; ++j) {
         if (parent[j] != p) continue;
@@ -167,6 +160,11 @@ __global__ void mc_tree_support(const float* lattice, const int* candidates, int
     triplets[32 + j] = j < count ? candidate[j] : 0;
   }
   table[60] = 1;
+}
+
+__global__ void mc_tree_support(const float* lattice, const int* candidates, int budget,
+    int* tokens, int* table, int* triplets) {
+  if (!threadIdx.x) mc_tree_build_body(lattice, candidates, budget, tokens, table, triplets);
 }
 
 __global__ void mc_rope_support(const int* table, const int* positions, int rows, int stride,

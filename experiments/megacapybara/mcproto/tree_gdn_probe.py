@@ -86,7 +86,8 @@ def serial_input(raw, seq, rows, H, Hg):
 
 
 class Probe:
-    def __init__(self, tree, stock):
+    def __init__(self, tree, stock, compact=False):
+        self.compact = compact
         self.d = Driver(Path('/opt/rocm/core-10.0/lib/libamdhip64.so'), hip_mode=True)
         self.tree, self.stock = c.CDLL(str(tree)), c.CDLL(str(stock))
         for lib in (self.tree, self.stock):
@@ -94,19 +95,30 @@ class Probe:
             lib.mc_tree_gdn_launch.restype = c.c_int
         self.tree.mc_tree_gdn_commit.argtypes = [c.POINTER(c.c_uint64)] + [c.c_int] * 3 + [c.c_void_p]
         self.tree.mc_tree_gdn_commit.restype = c.c_int
+        if compact:
+            self.tree.mc_tree_gdn_compact_commit.argtypes = self.tree.mc_tree_gdn_commit.argtypes
+            self.tree.mc_tree_gdn_compact_commit.restype = c.c_int
 
     def invoke(self, raw, H, Hg, N, mode, stock=False, commit=False):
         first = len(self.d.allocations)
         try:
+            raw = raw.copy()
+            compact_forward = self.compact and mode == 1 and not stock and not commit
+            if compact_forward:
+                # No per-node full-state writes in compact mode. Keep the reference
+                # allocation poisoned to catch accidental use of those slots.
+                T = len(raw[18]) // 4
+                raw.append(b'\x91' * (T * H * 648 * 4))
             ptr = [self.d.allocate(v) for v in raw]
             pointers = (c.c_uint64 * len(ptr))(*(p.value for p in ptr))
             if commit:
-                rc = self.tree.mc_tree_gdn_commit(pointers, N, H, Hg, None)
+                fn = self.tree.mc_tree_gdn_compact_commit if self.compact else self.tree.mc_tree_gdn_commit
+                rc = fn(pointers, N, H, Hg, None)
                 writable = (8, 9)
             else:
                 lib = self.stock if stock else self.tree
-                rc = lib.mc_tree_gdn_launch(pointers, N, H, Hg, mode, None)
-                writable = (3, 9, 15, 16, 17, 20) if mode == 0 else (9, 15, 16, 17)
+                rc = lib.mc_tree_gdn_launch(pointers, N, H, Hg, 2 if compact_forward else mode, None)
+                writable = (3, 9, 15, 16, 17, 20) if mode == 0 else ((15, 16, 17, 21) if compact_forward else (9, 15, 16, 17))
             if rc:
                 raise RuntimeError(f'launch returned {rc}')
             self.d.call('cuCtxSynchronize')
@@ -123,11 +135,17 @@ class Probe:
 
 def check(probe, parents, H, Hg, seed):
     raw, cu = fixture(parents, H, Hg, seed)
-    tree = probe.invoke(raw, H, Hg, len(parents), 1)
     state_width, D = H * SHEAD * 4, (2 * Hg + H) * 128
+    tree_input = raw.copy()
+    if probe.compact:
+        # Actually allocate just one anchor per sequence. Guarded allocations
+        # catch accidental reads/writes through the old full-state slot map.
+        tree_input[9] = gather(raw[9], [s * 9 + 8 for s in range(len(parents))], state_width)
+        tree_input[19] = ints(range(len(parents)))
+    tree = probe.invoke(tree_input, H, Hg, len(parents), 1)
     nodes, commits, continuations = 0, 0, 0
     for seq, row_parents in enumerate(parents):
-        assert gather(tree[9], [seq * 9 + 8], state_width) == gather(raw[9], [seq * 9 + 8], state_width), 'anchor changed'
+        assert gather(tree[9], [seq if probe.compact else seq * 9 + 8], state_width) == gather(raw[9], [seq * 9 + 8], state_width), 'anchor changed'
         expected = {-1: (gather(raw[9], [seq * 9 + 8], state_width),
                           b''.join(raw[3][((seq * D + ch) * 10) * 2:((seq * D + ch) * 10 + 3) * 2] for ch in range(D)))}
         for node in range(len(row_parents)):
@@ -138,7 +156,8 @@ def check(probe, parents, H, Hg, seed):
             current = probe.invoke(serial_raw, H, Hg, 1, 0)
             assert current == reference, 'linear path changed relative to HEAD'
             state = gather(reference[9], [len(local) - 1], state_width)
-            assert gather(tree[9], [seq * 9 + node], state_width) == state, (seed, seq, node, 'state')
+            if not probe.compact:
+                assert gather(tree[9], [seq * 9 + node], state_width) == state, (seed, seq, node, 'state')
             for field, width in ((15, H * 128 * 2), (16, H * 128), (17, H * 4)):
                 assert gather(tree[field], [cu[seq] + node], width) == gather(reference[field], [len(local) - 1], width), (seed, seq, node, field)
             # Last three inputs in serial's rolling convolution cache.
@@ -149,8 +168,9 @@ def check(probe, parents, H, Hg, seed):
         for selected, (state, conv) in expected.items():
             # Select just this sequence's path. Other sequences roll the whole round back.
             picks = [-1] * len(parents); picks[seq] = selected
-            inputs = [tree[9], raw[10], raw[19], raw[0], raw[3], raw[12], raw[18], ints(picks),
+            inputs = [tree[9], raw[10], tree[19], raw[0], raw[3], raw[12], raw[18], ints(picks),
                       b'\x91' * (len(parents) * state_width), b'\x91' * (len(parents) * D * 3 * 2)]
+            if probe.compact: inputs.append(tree[21])
             committed = probe.invoke(inputs, H, Hg, len(parents), 0, commit=True)
             assert gather(committed[8], [seq], state_width) == state, (seed, seq, selected, 'commit state')
             assert gather(committed[9], [seq], D * 3 * 2) == conv, (seed, seq, selected, 'commit conv')
@@ -165,7 +185,14 @@ def check(probe, parents, H, Hg, seed):
                 history = bytearray(D * 10 * 2)
                 for ch in range(D): history[ch * 20:ch * 20 + 6] = conv[ch * 6:ch * 6 + 6]
                 carry[3] = bytes(history)
-                got_next = probe.invoke(carry, H, Hg, 1, 1)
+                # Use the unchanged full-state path to check continuation from
+                # the compact commit; compact forward itself is covered above.
+                was_compact = probe.compact
+                probe.compact = False
+                try:
+                    got_next = probe.invoke(carry, H, Hg, 1, 1)
+                finally:
+                    probe.compact = was_compact
                 serial_next = serial_input(raw, seq, [cu[seq] + p for p in local], H, Hg)
                 for field in (0, 5, 6, 13): serial_next[field] += fresh[field]
                 length = len(local) + 1
@@ -186,18 +213,20 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--build-dir', type=Path, default=BUILD)
+    ap.add_argument('--compact', action='store_true')
     args = ap.parse_args(); args.out.mkdir(parents=True, exist_ok=False)
     build = args.build_dir.resolve()
     tree, stock = build / 'mctree-gdn-probe.so', build / 'mctree-gdn-stock.so'
     files = [tree, stock, build / 'tree-gdn-stock/stock-kernel.hip', Path(__file__),
              Path(__file__).with_suffix('.hip'), ROOT / 'libr4d/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip',
              ROOT / 'libr4d/r4d_gdn_conv_tap.h']
-    report = {'passed': False, 'scope': 'Fused GDN tree component only; full fp32 node states; no attention/KV/engine forest',
+    report = {'passed': False, 'scope': 'Fused GDN tree component only; no attention/KV/engine forest',
+              'compact_anchor_replay': args.compact,
               'reference_commit': subprocess.check_output(['git', 'rev-parse', 'ce6875a'], text=True).strip(),
               'sha256': {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in files}, 'checks': []}
     probe = None
     try:
-        probe = Probe(tree, stock); report['device'] = probe.d.name
+        probe = Probe(tree, stock, args.compact); report['device'] = probe.d.name
         topologies = [[[]], [[-1]], [[-1, -1, -1]], [[-1, 0, 1, 2, 3, 4, 5, 6]],
                       [[-1, 0, 1, 2, 3, 4, 5, 0]], [[-1, 0, 1, 2, 3, 4, 5, 5]],
                       [[-1, 0, 0, 1, 1, 2, 2, 3]],
@@ -210,8 +239,19 @@ def main():
         for parents in ([[0]], [[-2]], [[-1, 2]]):
             raw, _ = fixture(parents, 6, 2, 31)
             actual = probe.invoke(raw, 6, 2, 1, 1)
-            assert actual == raw, 'invalid tree wrote output'
+            assert actual[:len(raw)] == raw, 'invalid tree wrote output'
+            if args.compact: assert actual[-1] == b'\x91' * len(actual[-1]), 'invalid tree wrote factors'
         report['invalid_parent_cases'] = 3
+        bad_commits = 0
+        for parents, selected in (([[0]], 0), ([[-2]], 0), ([[-1, 2]], 0),
+                                  ([[-1]], -2), ([[-1]], 1)):
+            raw, _ = fixture(parents, 6, 2, 31)
+            inputs = [raw[9], raw[10], raw[19], raw[0], raw[3], raw[12], raw[18], ints([selected]),
+                      b'\x91' * (6 * SHEAD * 4), b'\x91' * ((2 * 2 + 6) * 128 * 3 * 2)]
+            if args.compact: inputs.append(b'\x91' * (len(parents[0]) * 6 * 648 * 4))
+            assert probe.invoke(inputs, 6, 2, 1, 0, commit=True) == inputs, 'invalid commit wrote output'
+            bad_commits += 1
+        report['invalid_commit_cases'] = bad_commits
         report['passed'] = True
     except BaseException as exc:
         report['error'] = str(exc)
