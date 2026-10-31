@@ -16,3 +16,6 @@ struct McSelectorCall {
 };
 int mcproto_select_launch(const RadArgs*,RadStream);
 int mcproto_verify_launch(const RadArgs*,RadStream);
+int mcproto_verify_masked_launch(const RadArgs*,RadStream,const int32_t*,int64_t);
+int mcproto_block_launch(const RadArgs*,RadStream);
+int mcproto_block_shape(const RadParam*,int,int,RadOpdDesc*);

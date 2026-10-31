@@ -1,7 +1,13 @@
 # DFlash2 MegaCapybara-derived integration prototype
 
 Measured prototype checkpoint, not a production promotion or general throughput claim.
-The previously deployed ABI-27 production bundle is not modified by these sources.
+At the recorded checkpoint, the deployed ABI-27 bundle had not been replaced.
+
+Operator scope clarification: the deployed bundle is available to rebuild,
+modify and replace as part of this work; no separate deployment permission is
+required. Coordinate ABI changes across the engine and plugins, validate the
+result, and preserve rollback. The isolated build below is a reproducible
+experiment location, not a restriction on changing the deployment.
 
 ## Evidence boundary — operator correction, 2026-10-30
 
@@ -10,10 +16,17 @@ experiments are **inconclusive / excluded**. Those workstreams are **pending / n
 tested against recovered code**; do not import their percentages or verdicts into
 this integration's conclusions. See the [corrected project status](../../../docs/megacapybara-experiment-plan.md#current-status-and-evidence-rule--2026-10-30).
 
-Retain the bounded recovered-PTX comparisons and binary-derived reconstruction
-checks below, with their stated limits. In particular the linear verifier is
-oracle-tested reconstructed logic, not a directly executed original MC verifier;
-RNG/filter/RRS parity is still pending. Old Radiance timings are comparator/control
+Retain the bounded recovered-PTX comparisons and binary-derived checks below,
+with their stated limits. The latest [block verifier work](block-verifier.md)
+adds direct original CPU comparisons, AMD block verification and explicit commit
+lengths in Radiance serving. The [RRS component](rrs-verifier.md) also passes
+direct original CPU versus AMD comparisons. Request RNG/filter/control parity
+and real forest serving remain unfinished. The subsequent
+[branch-state components](tree-state-components.md) test parent-aware attention,
+fused convolution/GDN, KV selection and recurrent/convolution commit against
+serial Radiance paths. They do not yet connect a forest to the serving scheduler.
+Earlier sections below describe
+the preceding single-position checkpoint. Old Radiance timings are comparator/control
 records only, not proof of an earlier MegaCapybara adaptation's benefit. Do not
 combine the historical production comparison here with excluded E1–E5 claims or
 use either to forecast a general improvement.
@@ -110,6 +123,9 @@ the positive residual only after rejection. Its disassembly receipt is in
 `../results/20261030-mcproto/speculative-disassembly/`. The prototype implements
 that linear accept-first structure, **not** the forest `Sampler::rrs` path called
 by `Engine::round_forest`, and not the entire upstream sampler/filter pipeline.
+The later [static routing audit](host-parity-audit.md) also finds a distinct
+`block_verify` call in `Engine::round`; the presence of `speculative` does not
+establish it as the upstream engine's active verification route.
 Native host methods cannot safely be called by guessing the unrecovered `Sampler`
 object layout. Translated GPU selectors remain usable as independent oracles.
 
@@ -142,8 +158,9 @@ kernel speedup into a claimed generation-rate improvement.
 
 ## Build and validation boundaries
 
-Isolated build: `build/mcproto-integration`. Do not overwrite the mapped production
-bundle. All GPU initialization, validation and timing must run serially under
+Isolated build: `build/mcproto-integration`. Deployment changes are authorized;
+replace a bundle coherently rather than overwriting libraries mapped by a running
+process. All GPU initialization, validation and timing must run serially under
 `/tmp/radiance-gpu-experiments.lock`; CPU compilation can run in parallel.
 
 Current fast, CPU-only source/protocol check:
@@ -289,7 +306,9 @@ The first port unnecessarily processes padded zero-mass slots; this is not a
 successful verifier performance promotion. Separate sampler time is 57.31 us,
 top-k 193.08 us. Graph and invocation logs prove the new verifier actually ran.
 
-The MC host RNG remains unrecovered for direct integration. This verifier uses
+The MC host RNG is not integrated. A follow-up [static audit](host-parity-audit.md)
+narrows its constructor seed-field and integer-to-FP64 conversion behavior, but
+request mapping, lifecycle and route-dependent draw schedules remain pending. This verifier uses
 Radiance's independent FP64 acceptance/residual uniforms, **not** upstream's
 stateful mt19937_64 stream. Target filtering/order and forest RRS are also not
 full upstream parity. No native host method is called with a guessed object layout.
@@ -349,6 +368,7 @@ Conclusion: the requested sampler **and** verifier are integrated and route-prov
 the sparse-plane adaptation fixes the first port's in-model verifier regression.
 The remaining target top-k stage costs 194.60 us/call, but even that is small
 relative to model execution: kernel microseconds must not be translated directly
-into a tokens/s promise. MT19937-64 seed-stream and forest RRS parity remain open.
+into a tokens/s promise. MT19937-64 seed-stream, block-verifier routing/law and
+forest RRS parity remain open.
 llama-swap was left inactive as requested; the deployed libr4d hash remains
 `5ea09556da9a064f29e266a5c4774b1e77cd511d4ada2e536134a05df66c1a5b`.

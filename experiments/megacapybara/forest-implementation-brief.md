@@ -7,18 +7,26 @@ forest semantics and rerun the shadow with the current sampler/verifier. The
 branch-state requirements below are a Radiance implementation proposal, not a
 reconstruction of MC's forest storage or a demonstrated performance win.
 
-Prepared 2026-10-30 from the current checkout. This is follow-on work, not an implemented serving feature. First retain the validated stochastic DFlash2 path; do not replace its actual Q with scores from an argmax proposal. See [E5](results/20261030-e5-report.md) and the [runbook](E5-runbook.md).
+Prepared 2026-10-30 from the current checkout. This is follow-on work, not an implemented serving feature. Preserve the actual conditional proposal Q; argmax scores cannot substitute for its probability law. Current evidence is the [direct original block integration](mcproto/block-verifier.md) and [original CPU versus AMD RRS component](mcproto/rrs-verifier.md). The earlier E5 report/runbook is historical and supplies no accepted forest evidence.
+
+Further recovery now includes all 22 embedded PTX modules (1,167 entries),
+native forest/scheduler/history inspection, and tested deterministic/seeded
+tree and RoPE AMD components. The original native engine now completes bounded
+branching-forest inference with Tiny weights and explicit AMD adaptations.
+See [native-forest-recovery.md](native-forest-recovery.md). Those results supply
+grounded contracts for this Radiance implementation; its complete serving round
+and selected-history wiring remain open.
 
 ## Scope and execution
 
-Start with a full primary spine plus **one alternate leaf**, at most 16 total target nodes. This is a smaller correctness target than a general adaptive forest. Only extend to a four-node alternate continuation after branch/state/commit equivalence passes. The existing `RU_TMAX=16` is a staging bound, not a guarantee that a 16-node graph is supported. Build/CPU work may be parallel, but all GPU runs and API requests must be serial under `/tmp/radiance-gpu-experiments.lock`; never rebuild artifacts loaded by a running experiment. Production remains unchanged, and all new paths must be default-off.
+Start with a primary spine plus **one alternate leaf**. The fused-convolution implementation currently bounds a group at eight nodes (`RU_CVT=8`); `RU_TMAX=16` is a separate staging bound, not proof of a 16-node graph. Only extend to a larger alternate continuation after branch/state/commit equivalence passes. All GPU runs and API requests must be serial under `/tmp/radiance-gpu-experiments.lock`; never rebuild artifacts loaded by a running experiment. The operator authorizes changing the deployed bundle. Keep an experimental route explicitly selected until correctness and workload evidence support promotion, with coherent ABI and rollback.
 
 ## Prerequisites that cannot be skipped
 
 1. **Explicit tree layout.** `core/sched/batch.cpp:853` currently rejects `spec_is_tree`; around line 1156 it publishes a null parent pointer. The ABI parent field alone does not implement tree semantics. Define stable node IDs, parent-before-child ordering, logical depth/absolute position, unique physical KV row and chosen-path row map. Size all batch pools/scratch for the actual row budget.
-2. **Branch-aware attention and RoPE.** `libr4d/r4d_attn_decode_h256_gqa6.hip` derives query positions from `ctx - qlen + qrow` and uses a linear causal bound. A tree node must see the committed prefix and only its ancestors, with a depth-derived RoPE position even when several siblings share that position. Give siblings distinct physical K/V slots. Selected-path KV must be compacted or have explicit ownership/indirection before the next linear round; reject/save/restore cannot retain a sibling's pages. Audit `arch/common/attn_gated_fp8.h` graph plumbing too.
+2. **Branch-aware attention and RoPE.** The live graph still selects linear attention, deriving query positions from `ctx - qlen + qrow`. The new isolated tree instantiation in `libr4d/r4d_attn_decode_h256_gqa6.hip` masks ancestors and uses logical depth, but engine RoPE/metadata plumbing is not connected. A tree node must see the committed prefix and only its ancestors, with a depth-derived RoPE position even when several siblings share that position. Give siblings distinct physical K/V slots. Selected-path KV must be compacted or have explicit ownership/indirection before the next linear round; reject/save/restore cannot retain a sibling's pages. Audit `arch/common/attn_gated_fp8.h` graph plumbing too.
 3. **GDN and convolution together.** The live graph selects fused `gdn_conv_recurrent_update`, so patching only a standalone recurrence is insufficient. Relevant source is `libr4d/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip`, with graph declaration/issue in `arch/common/rad_block_gdn_fp8.h`. The fused convolution walks a rolling linear input window; each tree node instead needs its own last `CW-1` raw inputs, gathered along ancestors plus committed history. Preserve q/k shared-head synchronization and BF16 conversion boundaries.
-4. **One law-correct emitted path.** `core/sched/advance_impl.h` and `core/sample/accept.h` currently compare a linear proposal list. Replace that contract with a walk through the single target outcome at each visited prefix: probability-coupled outcome on sampled nodes, ordinary target draw for agreement, or a bonus/correction when no child exists. Never independently sample several branch outcomes and choose the favorable one. Grammar/RNG history must correspond to each actual prefix. Commit selected hidden taps and drafter context, not all computed branches.
+4. **One law-correct emitted path.** The block integration now supports an explicit linear accepted count; that is not a tree path map. A forest must consume the recovered RRS child index/forced/fallback result at each visited prefix and supply a compatible conditional child proposal law. Its probability updates differ from the linear block recurrence. Never independently sample several branch outcomes and choose the favorable one. Grammar/RNG history must correspond to each actual prefix. Commit selected hidden taps and drafter context, not all computed branches.
 
 ## Avoiding a full recurrent-state copy per node
 
@@ -33,6 +41,12 @@ This can avoid allocating/writing roughly 144 MiB of complete FP32 recurrent sta
 The 9–64-row `gemm_mxfp4a8_gemv_wide` band already exists in `libr4d/r4d_rows.cpp`, subject to geometry restrictions such as K divisibility. Audit the selected bands for every affected shape; this does not establish end-to-end cost or license bypassing headroom/critic reservations.
 
 ## Correctness and timing gates
+
+Follow-up component work is recorded in [tree-state-components.md](mcproto/tree-state-components.md).
+Parent-aware attention and fused convolution/GDN now have executable AMD fixtures,
+including every-node serial comparison, strict attention sibling isolation, KV
+and recurrent/convolution commit and warm GDN continuation. These component gates
+do not remove the scheduler's tree refusal or establish a serving forest.
 
 - CPU parent/path reference, including shared prefixes and adversarial sibling isolation.
 - Native device equality against serial single-path evaluation for **every node**, including convolution inputs, BF16 boundaries, hidden taps and target logits. Do not test only the ultimately selected leaf.

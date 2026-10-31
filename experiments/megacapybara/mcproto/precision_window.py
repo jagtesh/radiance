@@ -37,7 +37,7 @@ def profile_rows(path):
         match=re.match(pattern,line)
         if not match:continue
         calls,total,per_call,site,wait,op,geometry=match.groups()
-        if op.startswith('sample_') or op in ('dflash_select_coupled','dflash_couple_verify','gemm_nt_bf16_f32'):
+        if op.startswith('sample_') or op in ('dflash_select_coupled','dflash_couple_verify','dflash_block_verify','gemm_nt_bf16_f32'):
             rows.append({'op':op,'calls':int(calls),'total_ms':float(total),'us_per_call':float(per_call),
                          'site':site,'wait_us_per_call':float(wait),'geometry':geometry})
     if not rows:raise RuntimeError('no sampler rows in final op profile')
@@ -45,7 +45,7 @@ def profile_rows(path):
             'caveat':'Instrumented device timings include prefill/short-tail calls; do not use profiled request TPS as serving throughput.'}
 
 
-def start(out,port,profile=False,kernels='libr4d,spechub,libref'):
+def start(out,port,profile=False,kernels='libr4d,spechub,libref',block_verify=False):
     out.mkdir(parents=True,exist_ok=False)
     p=json.loads((ROOT/'deploy/llama-swap/profiles/radiance-swift-with-critic.json').read_text())
     command=[s.replace('{root}',str(ROOT)).replace('{port}',str(port)) for s in p['command']]
@@ -57,8 +57,10 @@ def start(out,port,profile=False,kernels='libr4d,spechub,libref'):
     env={k:v for k,v in os.environ.items() if not k.startswith(('RADIANCE_EXP_','RADIANCE_DEBUG_','RADIANCE_MCPROTO_'))}
     env.update(RADIANCE_HOME=str(BUILD/'radiance_home'),LD_LIBRARY_PATH='/opt/rocm/core-10.0/lib',
                RADIANCE_PROFILE_EVERY='1000000')
+    if block_verify:env['RADIANCE_EXP_MC_BLOCK_VERIFY']='1'
     write_json(out/'launch.json',{'command':command,'profile_ops':profile,
         'kernel_hierarchy':kernels,
+        'block_verify':block_verify,
         'binary_sha256':sha256(command[0]),'libr4d_sha256':sha256(BUILD/'radiance_home/kernels/libr4d.so'),
         'spechub_sha256':sha256(BUILD/'radiance_home/kernels/spechub.so'),
         'kernel_sha256':{k:sha256(BUILD/f'radiance_home/kernels/{k}.so') for k in kernels.split(',')}})
@@ -72,12 +74,18 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--out',required=True,type=Path)
     ap.add_argument('--port',default=18559,type=int)
-    ap.add_argument('--kernels',default='libr4d,spechub,libref',choices=('libr4d,spechub,libref','mcselector,libr4d,spechub,libref','mcselector_full,libr4d,spechub,libref','mcproto,libr4d,spechub,libref','mcproto_full,libr4d,spechub,libref'))
+    ap.add_argument('--kernels',default='libr4d,spechub,libref',choices=('libr4d,spechub,libref','mcselector,libr4d,spechub,libref','mcselector_full,libr4d,spechub,libref','mcproto,libr4d,spechub,libref','mcproto_full,libr4d,spechub,libref','mcblock,libr4d,spechub,libref'))
+    ap.add_argument('--block-verify',action='store_true',help='Use explicit block commit; requires mcblock hierarchy')
+    ap.add_argument('--reference',type=Path,help='Require full message equality with an earlier matched screen')
     ap.add_argument('--sampled-only',action='store_true')
     ap.add_argument('--behavior',action='store_true',help='Also check stops, strict tools and continuation, greedy and sampled')
     args=ap.parse_args();args.out.mkdir(parents=True,exist_ok=False)
+    if args.block_verify and not args.kernels.startswith('mcblock,'):raise ValueError('block verifier requires mcblock hierarchy')
     report={'passed':False,'historical_baseline_only':True,'mc_override_loaded':args.kernels.startswith('mc'),
             'kernels':args.kernels,
+            'block_verify':args.block_verify,
+            'matched_reference':{'path':str(args.reference.resolve()),
+                'receipt_sha256':sha256(args.reference/'receipt.json')} if args.reference else None,
             'cases':{},'profiles':{},'note':'Historical comparison, not an interleaved fresh production A/B.'}
     child=None
     cases=('thinking-sampled',) if args.sampled_only else CASES
@@ -89,7 +97,7 @@ def main():
         write_json(args.out/'service-state.json',{'stdout':service.stdout})
         if 'MainPID=0' not in service.stdout:raise RuntimeError('llama-swap must already be stopped')
         try:
-            out=args.out/'unprofiled';child,client=start(out,args.port,kernels=args.kernels)
+            out=args.out/'unprofiled';child,client=start(out,args.port,kernels=args.kernels,block_verify=args.block_verify)
             ready(client,child)
             warm={'model':'radiance-swift','messages':[{'role':'user','content':'Write a short Python loop.'}],
                   'temperature':0,'max_tokens':32,'reasoning_effort':'none','cache_prompt':False,'stream':False}
@@ -105,6 +113,10 @@ def main():
                         previous=json.loads((source/'response.json').read_text())
                         current=json.loads((out/f'{name}-r{rep+1}'/'response.json').read_text())
                         assert current['choices'][0]['message']==previous['choices'][0]['message'],'greedy output changed'
+                    if args.reference:
+                        previous=json.loads((args.reference/'unprofiled'/f'{name}-r{rep+1}'/'response.json').read_text())
+                        current=json.loads((out/f'{name}-r{rep+1}'/'response.json').read_text())
+                        assert current['choices'][0]['message']==previous['choices'][0]['message'],'matched reference output changed'
                     report['cases'].setdefault(name,{'historical':old,'runs':[]})['runs'].append(result)
                     print(json.dumps({'phase':'unprofiled','case':name,'repeat':rep+1,
                         'generation_tps':result['generation_tps'],'total_ms':result['timings']['total_ms']}),flush=True)
@@ -122,13 +134,19 @@ def main():
             else:
                 assert not any('mc_reconstructed' in str(o.get('bands')) for o in graph['ops']),'MC override unexpectedly loaded'
             verifiers=[o for o in graph['ops'] if o['op']=='dflash_couple_verify']
-            expected_verify='mcproto_dflash_verify_observed' if args.kernels.startswith('mcproto') else 'spechub_dflash_couple_verify'
+            expected_verify='mcproto_dflash_verify_observed' if args.kernels.startswith(('mcproto','mcblock')) else 'spechub_dflash_couple_verify'
             assert verifiers and all(any((b.get('device') or {}).get('kernel')==expected_verify
                                         for b in o.get('bands',[])) for o in verifiers),'verifier route mismatch'
+            if args.block_verify:
+                blocks=[o for o in graph['ops'] if o['op']=='dflash_block_verify']
+                assert blocks and all(any((b.get('device') or {}).get('kernel')=='mc_block_verify_observed'
+                    for b in o.get('bands',[])) for o in blocks),'block route mismatch'
+                assert 'kernel mc_block_verify_observed, domain device' in (out/'stderr.log').read_text(),\
+                    'completed block verifier invocation evidence missing'
             report['precision_route_proved']=True
             stop_child(child);child=None
             for number,name in enumerate(cases):
-                out=args.out/('profile-'+name);child,client=start(out,args.port+number+1,True,args.kernels)
+                out=args.out/('profile-'+name);child,client=start(out,args.port+number+1,True,args.kernels,args.block_verify)
                 ready(client,child)
                 body=json.loads((HISTORY/name/'request.json').read_text());body['max_tokens']=128
                 result=measure(client,body,out/'request')
