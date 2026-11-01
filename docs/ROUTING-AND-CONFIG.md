@@ -6,6 +6,28 @@ llama-swap is the public entry point and inference lifecycle owner. The earlier
 Lucebox/shared-ComfyUI deployment is retained in
 [the legacy reference](ROUTING-AND-CONFIG-LEGACY.md), not used by this stack.
 
+## Image headroom change (2026-11-01)
+
+The operator requested a 150,000-token LLM cap and transfer of the freed KV VRAM
+into image headroom. Both active Swift-with-critic and AMD Qwen profiles now set
+`--max-model-len 150000 --gpu-headroom-mib 9776` (about 9.55 GiB).
+The non-critic Swift fallback uses 150000 / 9648 MiB, preserving its original
+128 MiB headroom difference. Glimmer remains at its smaller native 131072 context
+and exclusive routing; this change does not extend its context or migrate it
+into the image coexistence matrix.
+
+The increase is 3504 MiB per profile: the observed Qwen-family FP8 attention KV
+cost is 32768 bytes/token; reducing 262144 to 150000 frees 3504.5 MiB. The half MiB
+rounding margin and existing critic/recurrent/draft reservations remain available
+to the engine. This is a budget calculation, not a new measured coexistence pass.
+
+Staged only: no backend restart, unload, router reload, or KV discard was performed.
+The resident Swift process still has its old 262144-token allocation until its
+next ordinary backend load. Verify `/server_info` context and KV capacity and
+actual GPU headroom after that load before reporting the new allocation as live.
+The kernel OOM kills for exclusive Krea2 Edit on 2026-11-01 remain unresolved;
+extra shared-image VRAM alone does not establish a host-memory fix.
+
 ## Current state at a glance
 
 | Item | Current state |
@@ -17,7 +39,7 @@ Lucebox/shared-ComfyUI deployment is retained in
 | MCP compatibility | Original `:4206/mcp` and `:4209/mcp` URLs restored by `radiance-mcp.service`; existing MCP Basic credential retained |
 | GPU | AMD Radeon AI PRO R9700, approximately 32 GiB VRAM |
 | Residency policy | Swift + one selected light image backend; light image sets without Swift; Glimmer and other workflows run alone |
-| LLM context | Swift 262144; Glimmer 131072; model defaults, FP8 KV, one sequence |
+| LLM context | Swift / AMD Qwen configured for 150000 on next load; Glimmer remains 131072; FP8 KV |
 | Remote encoding | Existing Mac services at `192.0.2.249`, tunneled on ports 8199–8202 |
 | Monitoring | Built-in Performance tab, JSON `/api/performance`, Prometheus `/metrics`; 5-second polling |
 | Legacy stack | Standalone ComfyUI/Radiance/Lucebox units disabled; legacy MCP/media containers stopped with restart policy `no` |
@@ -124,22 +146,22 @@ same canonical backend process rather than loading duplicate copies.
 | --- | --- | --- |
 | `radiance-glimmer` | `glimmer`, `muse-glimmer-30b`, `glimmer-dflash2` | Muse Glimmer 30B adaptive M2XFP4/DFlash2, native Radiance; text/tools/reasoning, standalone |
 | `radiance-swift` | `swift-abliterated` | Swift MXFP4/DFlash2, native Radiance |
-| `kreation` | `krea2`, `comfy-krea2` | Krea2 Q4, three-LoRA sequence; Mac encoder |
-| `kreation-full` | — | Original FP8 Krea2, three LoRAs; local encoder |
-| `qwen-image` | `comfy-qwen-image` | Qwen Image 2.1 Q4 generation; Mac encoder |
-| `qwen-edit` | `comfy-qwen-edit` | Qwen Image 2.1 Q4 editing; Mac encoder |
+| `kreation` | `krea2`, `comfy-krea2` | Krea2 MXFP4, three-LoRA sequence; Mac encoder/VAE |
+| `kreation-full` | — | Krea2 MXFP4, original full-resolution defaults; Mac encoder/VAE |
+| `qwen-image` | `comfy-qwen-image` | Qwen Image 2.1 MXFP4 generation; Mac encoder/VAE |
+| `qwen-edit` | `comfy-qwen-edit` | Qwen Image 2.1 MXFP4 editing; Mac encoder/VAE |
 | `flux2` | `flux2-klein-4b`, `comfy-flux2` | Flux2 Klein Q4; Mac encoder |
-| `kroma-031` | `comfy-kroma` | Kroma 0.3.1 Q4; Mac Krea2 encoder |
+| `kroma-031` | `comfy-kroma` | Kroma 0.3.1 MXFP4; Mac encoder/VAE |
 | `kroma` | — | Original Kroma 0.3; local CPU encoder |
 | `kroma-enhance` | — | Kroma source-image enhancement; local CPU encoder |
 | `moss` | `moss-image-sft`, `comfy-moss` | Moss SFT INT8, single-layer guidance; Mac encoder |
 | `z-image` | `z-image-turbo`, `zimage` | Z-Image Turbo INT8; local CPU Qwen3 encoder |
-| `krea2-edit` | — | Krea2 identity/grounded editing; local encoder |
+| `krea2-edit` | — | Krea2 MXFP4 identity editing; Mac Pro encoder and VAE |
 | `krea2-anygles` | — | Krea2 camera control with MoGe/SAM; local encoder |
 | `krea2-anygles-loras` | — | Camera control with alternate LoRA stack; local encoder |
 | `firered-edit` | — | FireRed 1.1 Lightning editing; local encoder |
 | `esrgan-upscale` | — | Alpha-preserving 4x ESRGAN; no text encoder |
-| `spaceship` | — | Krea2 generation, optional Darkbrush/prompt expansion; local encoder |
+| `spaceship` | — | Krea2 MXFP4 generation, optional Darkbrush; Mac encoder/VAE |
 | `ltx-text-video` | — | LTX 2.5 two-stage text-to-audio/video; both encoders local |
 | `ltx-image-video` | — | LTX 2.5 two-stage image-to-audio/video; both encoders local |
 
@@ -162,14 +184,14 @@ Only requested models start; a set does not preload all its members.
 
 | Mode | Allowed resident backends |
 | --- | --- |
-| Radiance plus light image | `radiance-swift` + one of `qwen-image`, `qwen-edit`, `kreation`, `moss`, `z-image` |
-| Light images without Radiance | Any subset of `kreation`, `moss`, `z-image`, plus either `qwen-image` or `qwen-edit` |
+| Radiance plus light image | `radiance-swift` + one of `qwen-image`, `qwen-edit`, `kreation`, `krea2-edit`, `moss`, `z-image` |
+| Light images without Radiance | Any subset of `moss`, `z-image`, plus either `kreation` or `krea2-edit`, plus either `qwen-image` or `qwen-edit` |
 | Glimmer LLM | `radiance-glimmer` alone; selecting it evicts all other backends |
 | Other image/video workflows | One backend alone; other backends are evicted |
 
 Qwen generation/editing are alternatives because separate services duplicate the
 same model weights. Flux2 and Kroma 0.3.1 use Mac encoders but remain outside the
-current light-model allowlist. Encoder location alone does not determine policy.
+current light-model allowlist. Encoder location alone does not determine policy. Krea edit now joins the light group after its diffusion migration to MXFP4 and Mac-only conditioning/VAE placement. The 2026-11-01 matrix transition test and a real default-target 840x1256, ten-step Krea edit passed with Swift resident and healthy. Krea conditioning uses Mac MLX Q4 and its VAE uses Mac MPS FP16. Anygles remains exclusive because its local encoder/SAM path is unmigrated.
 
 Radiance's eviction cost is 100. With Radiance resident, requesting a second light
 image backend replaces the previous image backend rather than evicting the LLM.
@@ -388,7 +410,7 @@ The existing tunnel maps local loopback ports to the same ports on the Mac:
 | --- | --- |
 | 8199 | Qwen Image 2.1 generation/editing |
 | 8200 | Flux2 Klein |
-| 8201 | Krea2 Q4 / Kroma 0.3.1 |
+| 8201 | Krea2 / Kroma 0.3.1 |
 | 8202 | Moss SFT |
 
 Remote services exchange metadata and safetensors through the existing binary
@@ -477,3 +499,96 @@ requests can otherwise trigger a model load and residency changes.
 - [Migration decisions and implementation history](LLAMA-SWAP-INTEGRATION.md)
 - [Durable workflow validation summary](pytorch-workflows-validation.json)
 - [Archived pre-migration deployment](ROUTING-AND-CONFIG-LEGACY.md)
+
+### Python workflow RAM admission
+
+Set `worker.minimum_available_ram_gib` in each `profiles/pytorch-*.json` to a
+measured minimum available system RAM budget (GiB), including loading peaks and
+working headroom. Omitted or zero disables this check. No per-model measurements
+are assumed. The service checks Linux `MemAvailable` and cgroup v2 limits before
+spawning its tensor worker. Insufficient RAM returns HTTP 503 `insufficient_memory`
+with the model, required RAM, available RAM, and corrective action. No worker or
+model is loaded. A later request checks again and can load once memory is freed.
+The lightweight API health endpoint returns HTTP 200 with `ready: false` and
+`status: insufficient_memory` so llama-swap can forward the actionable refusal.
+This is a snapshot admission check, not a reservation or a guarantee against
+later RAM exhaustion; it does not measure GPU VRAM or generation-size peaks.
+Changes take effect on the next normal service load; no restart is required here.
+SIGKILL errors identify forced termination and possible memory exhaustion without
+claiming that OOM was confirmed.
+
+### Krea2 Edit auxiliary placement
+
+`pytorch-krea2-edit.json` now configures `worker.mac_auxiliary`: the existing
+port-8201 Mac Pro Qwen3-VL encoder receives the image-grounded edit template;
+VAE encode/decode uses a checksum-verified, execution-scoped SSH worker on Mac Pro.
+Only diffusion weights load on R9700. Existing Mac encoder services are reused,
+not restarted. This source/profile change applies on the next ordinary backend
+load; no active process was restarted. Saved GUI workflows and other API profiles
+are separate consumers and are not migrated by this edit-workflow change.
+
+### Krea2 MXFP4 migration (2026-11-01)
+
+All current Krea diffusion consumers now select the private Quark MXFP4 loader,
+including former FP8 presets and saved GUI subgraphs. Q4 was deleted by user
+authorization; no fallback/download restores it. Loader source/install and the
+precise consumer receipt are recorded in `/code/ComfyUI/docs/local/model-storage.md`.
+
+llama-swap and radiance-mcp were restarted with explicit authorization. Krea2 Edit
+passed an actual 512px eight-step API edit after restart, with Mac conditioning
+and Mac CPU VAE. Kreation/full/Spaceship also use Mac auxiliaries. Optional
+Spaceship prompt expansion returns 503 until a Mac LLM endpoint is configured.
+Anygles conditioning/SAM geometry and saved GUI auxiliary placement remain
+unmigrated and must not execute locally while another inference service runs.
+Their weight selection is migrated; camera and all LoRA-stack compatibility
+are not claimed from the identity-edit validation.
+
+Qwen Image 2.1 MXFP4 was converted and passed isolated generation/edit tests;
+production Qwen stays on its existing UC Q4 source. See the separate experiment
+report; the new official-base quantization is not the same source as that UC model.
+
+### Qwen MXFP4 and removal of local auxiliary weights
+
+User authorized replacing all current Qwen Image 2.1 diffusion consumers with
+MXFP4, then deleting local auxiliary weights once Mac replacements were verified.
+`qwen-image`/`qwen-edit` use the private loader and `worker.mac_auxiliary` VAE
+configuration; saved GUI graphs use `QuarkMXFP4Loader` and `MacVAELoader`.
+Mac MPS encoder remains on8199 and the SSH Mac CPU VAE verifies its checksum.
+The former local-only routes stay disabled, without local weight dependencies.
+
+The Q4 diffusion, local INT8 Qwen3-VL8B encoder and local Qwen2.1 VAE were deleted
+after checksum/consumer checks and a real Mac tiled encode/decode and fresh encode
+passed. Do not restore them from historical setup receipts. See the authoritative
+ComfyUI model inventory and `experiments/qwen21_mxfp4/results/removal-receipt.json`.
+The source switches from a UC fine-tune to the converted official BF16 base; this
+is explicitly user-authorized deployment, not a same-source quality-parity claim.
+
+Production generation passed after removal with Radiance co-resident. This change
+requires no global service restart: nonresident Qwen backends load the updated
+source/profile on request. Mac encoder and router/LLM services were preserved.
+
+### Kroma MXFP4 migration and memory policy
+
+All current Kroma 0.3 and 0.3.1 diffusion consumers now select their respective
+private Quark MXFP4 checkpoints. Version choices are preserved. The three API
+profiles and eight current GUI/API graph files migrated; five Kroma GUI graphs
+now use the Mac conditioning encoder and VAE. Original 0.3 BF16, 0.3.1 Q4 and
+the now-unused local BF16 conditioning encoder were deleted after publisher
+checksum, consumer and real workflow checks. Krea's old FP8 diffusion file was
+also deleted under the explicit all-converted-originals instruction.
+
+Production profiles use `--novram`, 3GiB reserve, `worker.max_torch_vram_gib: 2.5`
+and `worker.minimum_available_ram_gib: 11`. The Torch cap is enforced by the
+existing bootstrap; the available-RAM floor rejects before worker spawn and is
+a snapshot check, not a memory reservation or arbitrary-resolution guarantee.
+Other profiles retain their behavior when the optional cap is unset.
+
+Six separate 512px generation/enhancement/identity-LoRA runs passed; both variants
+applied all 256 identity LoRA patch keys. Peak allocated/reserved GPU usage was
+1.34/2.04GiB, maximum local RSS 10.38GiB. The three actual production workflow
+classes/profile settings also passed separate direct-invocation tests, including
+Mac tiled VAE decode. These are not public-router or 1024px validation claims.
+Existing router exclusivity rules remain. The initial higher-residency SIGKILL
+run is excluded; cause was not confirmed. See `/code/ComfyUI/experiments/kroma_mxfp4/README.md`
+and the authoritative ComfyUI model inventory for exact artifacts and removals.
+No router/LLM restart command was issued for this migration.

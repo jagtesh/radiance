@@ -10,14 +10,13 @@ def parse_request(body, service_id):
 
 class Workflow:
     def __init__(self, worker):
-        self.engine = QwenImage2_1(worker, model="qwen-image-2.1-UC-Q4_0.gguf",
+        self.engine = QwenImage2_1(worker, model="qwen_image_2_1_quark_mxfp4.safetensors",
                                   vae="qwen_image_2.1_vae_bf16.safetensors")
 
     def generate(self, request):
-        with self.engine.inference_mode():
-            positive, negative, _ = self.engine.encode(request.prompt, resolution=1024)
-            latent = self.engine.empty_latent(request.width, request.height)
-            samples = self.engine.sample(latent, positive, negative, seed=request.seed,
-                steps=request.steps, cfg=1, sampler="euler", scheduler="simple", denoise=1)
-            images = self.engine.decode_tiled(samples, tile_size=512, overlap=64)
-            return png_base64(images[0])
+        positive, negative, _ = self.engine.encode(request.prompt, resolution=1024)
+        latent = self.engine.empty_latent(request.width, request.height)
+        samples = self.engine.sample(latent, positive, negative, seed=request.seed,
+            steps=request.steps, cfg=1, sampler="euler", scheduler="simple", denoise=1)
+        images = self.engine.decode(samples)
+        return png_base64(images[0])

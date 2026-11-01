@@ -1,0 +1,7 @@
+{
+  "pid": 2034739,
+  "command": "/opt/radiance/build/releases/swift-native-main-084bc574-20261031/bin/radiance --model /opt/radiance/models/qwen3.8-27b-amd-mxfp4/qwen3.8-27b-mxfp4.rad --host 127.0.0.1 --port 18517 --tp 1 --kernels libr4d,spechub,libref --served-model-name radiance-qwen-amd --max-model-len 0 --gpu-headroom-mib 6272 --kv-cache-dtype fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests 5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048 --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 1 --critic-queue-depth 8 --dflash-mode linear --dflash-tree-nodes 8 ",
+  "health": 200,
+  "no_experiment_mappings": true,
+  "free_vram_gib": 6.021076202392578
+}

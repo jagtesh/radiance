@@ -1,0 +1,21 @@
+{
+  "source_commit": "084bc574f688ebc80ce1f0fdf5d38c8c11bbf2e3",
+  "build": "build/native-main",
+  "mode": "native block chain, BF16 selector, eight rows",
+  "sha256": {
+    "bin/radiance": "aed09e1c3989cc75af0834c1f26899e5794345ff21a905865538773604a0ecac",
+    "radiance_home/architectures/qwen35_fp8.so": "48a4873e5ad2c222b84e32ee45c3716992f996ffa53c4f4d7dd6eae33c51fac7",
+    "radiance_home/kernels/libr4d.so": "f069f0d93b588442e953bdd6a89c5c1ce5aee36359332b63281e63df5c657149",
+    "radiance_home/kernels/spechub.so": "421e8f61f309d2ad99edef1d747eb50117486af6b5928d706b6c05d7782dee05",
+    "radiance_home/kernels/libref.so": "4bdb00752c2520dfbee433f90ab21868c9b1a9480d763d07034f046299147c51",
+    "radiance_home/kernels_m2xfp4_m1.rkb": "5efa4cc6f64e63fa5a7fcaab789b4c4b513180f4ba8a5c9d7cc089a5616fa3d5",
+    "radiance_home/kernels_m2xfp4_m16.rkb": "c61ab608c2be781114a47539074184ce508f6b484a8a0a394f946af6ca044b83",
+    "radiance_home/kernels_m2xfp4_m8.rkb": "3d3abec824eefb034fd49c1a1914df65613b2c9ac55d51c5a1346fa8c27dfbef",
+    "radiance_home/kernels_moe.rkb": "aade3c4547a77f89f3a36a5da596c7c1ee65186cd075dba0335bcbfb9bb3ec05",
+    "radiance_home/kernels.rkb": "37a73224c26bba8e348c64266e8733e2b66e0198cd7cc928e537248ef193d117",
+    "radiance_home/kernels_m2xfp4_m128.rkb": "cffe658fe45d77150b66a2a8351877613d28c9033f92f0dffa0692311324d7dd",
+    "radiance_home/vectors/qwen4exp-control-vector.gguf": "ef0724c5b79297e481017be85769832bc26eb220c984ecba2b0e1b0c8426312b",
+    "radiance_home/vectors/qwen4exp-control-vector.json": "d4a3dd842506a6fb82fa889fddde134a332ad4c7905107ae942144b1c6473a40",
+    "profile.json": "7c62365b96e8ac8a70b0ddd6b9c80ba877240f70ddc1ee885480fcb28252cd7c"
+  }
+}

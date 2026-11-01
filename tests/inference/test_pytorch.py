@@ -12,13 +12,13 @@ from types import SimpleNamespace
 import unittest
 import importlib
 import subprocess
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from aiohttp import ClientSession, FormData
 from aiohttp.test_utils import TestClient, TestServer
 
 from inference_service.config import ROOT, load
-from inference_service.pytorch import SERVICE, create_app
+from inference_service.pytorch import SERVICE, available_ram, create_app, worker_exit_message
 from inference_service.workflows.kreation import parse_request
 from inference_service.common import APIError
 
@@ -287,3 +287,166 @@ class PyTorchRouterTests(unittest.IsolatedAsyncioTestCase):
                 finally:
                     router.terminate()
                     await asyncio.wait_for(router.wait(), 10)
+
+
+class MemoryAdmissionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_refusal_without_starting_worker_and_recovery(self):
+        config = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json")
+        config["worker"]["minimum_available_ram_gib"] = 16
+        config["worker"]["command"] = [sys.executable, str(ROOT / "tests/inference/fake_torch_worker.py")]
+        app = create_app(config)
+        client = TestClient(TestServer(app))
+        try:
+            with patch("inference_service.pytorch.available_ram", return_value=8 * 1024 ** 3):
+                await client.start_server()
+                self.assertIsNone(app[SERVICE].process)
+                health = await client.get("/health")
+                self.assertEqual(health.status, 200)
+                self.assertFalse((await health.json())["ready"])
+                response = await client.post("/v1/images/generations", json={"prompt": "cup"})
+                self.assertEqual(response.status, 503)
+                error = (await response.json())["error"]
+                self.assertEqual(error["code"], "insufficient_memory")
+                self.assertIn("16 GiB", error["message"])
+                self.assertIn("8.00 GiB", error["message"])
+                self.assertIsNone(app[SERVICE].process)
+            with patch("inference_service.pytorch.available_ram", return_value=16 * 1024 ** 3):
+                response = await client.post("/v1/images/generations", json={"prompt": "cup"})
+                self.assertEqual(response.status, 200, await response.text())
+        finally:
+            await client.close()
+
+    def test_killed_worker_message_does_not_claim_confirmed_oom(self):
+        message = worker_exit_message("model", -9)
+        self.assertIn("SIGKILL", message)
+        self.assertIn("may have run out", message)
+        self.assertIn("externally", message)
+        self.assertIn("exit code 1", worker_exit_message("model", 1))
+
+    def test_cgroup_limit_caps_host_available_memory(self):
+        values = {
+            "/proc/meminfo": "MemAvailable: 33554432 kB",
+            "/proc/self/cgroup": "0::/test",
+            "/sys/fs/cgroup/test/memory.max": str(16 * 1024 ** 3),
+            "/sys/fs/cgroup/test/memory.current": str(12 * 1024 ** 3),
+            "/sys/fs/cgroup/memory.max": "max",
+            "/sys/fs/cgroup/memory.current": "0",
+        }
+        with patch.object(Path, "read_text", lambda path: values[str(path)]), patch.object(Path, "exists", lambda path: str(path) in values):
+            self.assertEqual(available_ram(), 4 * 1024 ** 3)
+
+    def test_minimum_ram_profile_validation(self):
+        original = json.loads((ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json").read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            for value in (-1, True, "16", float("nan"), float("inf")):
+                with self.subTest(value=value):
+                    original["worker"]["minimum_available_ram_gib"] = value
+                    path.write_text(json.dumps(original))
+                    with self.assertRaisesRegex(ValueError, "minimum_available_ram_gib"):
+                        load(path)
+            for value in (0, 16, 16.5):
+                original["worker"]["minimum_available_ram_gib"] = value
+                path.write_text(json.dumps(original))
+                self.assertEqual(load(path)["worker"]["minimum_available_ram_gib"], value)
+
+
+class MacAuxiliaryTests(unittest.TestCase):
+    def test_edit_workflow_loads_no_local_encoder_or_vae(self):
+        module = importlib.import_module("inference_service.workflows.krea2_edit")
+        config = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2-edit.json")["worker"]
+        with patch.object(module, "Krea2") as engine, patch.object(module, "MacVAE") as remote:
+            module.Workflow(config)
+            self.assertIsNone(engine.call_args.kwargs["vae"])
+            engine.return_value.load_clip.assert_not_called()
+            engine.return_value.load_vae.assert_not_called()
+            self.assertIs(engine.return_value.vae, remote.return_value)
+            remote.assert_called_once_with(engine.return_value.wire, config["mac_auxiliary"])
+
+    def test_remote_grounding_preserves_template_and_conditioning_extras(self):
+        module = importlib.import_module("inference_service.mac_aux")
+        wire, edit = MagicMock(), MagicMock()
+        edit.Krea2EditGroundedEncode.return_value._template.return_value = "grounded:{}"
+        wire.pack_images.return_value = ([None], {"image_0": "pixels"})
+        wire.pack.return_value = b"request"
+        wire.unpack.return_value = ({"positive": {"tag": "p"}, "negative": {}},
+            {"positive.cond": "positive", "positive.mask": "mask", "negative.cond": "negative"})
+        with patch.object(module.urllib.request, "urlopen") as http:
+            http.return_value.__enter__.return_value.read.return_value = b"response"
+            result = module.grounded_encode(wire, edit, "pixels", "blue shirt", "", grounding_px=768,
+                encoder_url="http://127.0.0.1:8201/encode")
+        metadata = wire.pack.call_args.args[0]
+        self.assertEqual(metadata["prompt"], "grounded:blue shirt")
+        self.assertEqual(metadata["negative_prompt"], "grounded:")
+        self.assertEqual(result, ([["positive", {"tag": "p", "mask": "mask"}]], [["negative", {}]]))
+        self.assertEqual(http.call_args.args[0].full_url, "http://127.0.0.1:8201/encode")
+
+
+class KreaMXFP4Tests(unittest.TestCase):
+    def test_private_model_loader_and_mac_vae(self):
+        module = importlib.import_module("inference_service.models.krea2")
+        wire = object()
+        def initialize(engine, worker):
+            engine.wire = wire
+        with patch.object(module.Diffusion, "__init__", initialize), \
+                patch.object(module.Krea2, "extension") as extension, \
+                patch.object(module, "MacVAE") as vae, \
+                patch.object(module.Krea2, "load_model") as stock, \
+                patch.object(module.Krea2, "load_vae") as local_vae:
+            extension.return_value.QuarkMXFP4Loader.return_value.load_unet.return_value = ("quantized-model",)
+            engine = module.Krea2({"mac_auxiliary": {"remote": True}},
+                model="krea2_turbo_quark_mxfp4.safetensors", vae="qwen_image_vae.safetensors")
+            self.assertEqual(engine.model, "quantized-model")
+            self.assertIs(engine.vae, vae.return_value)
+            extension.return_value.QuarkMXFP4Loader.return_value.load_unet.assert_called_once_with(
+                "krea2_turbo_quark_mxfp4.safetensors")
+            vae.assert_called_once_with(wire, {"remote": True})
+            stock.assert_not_called()
+            local_vae.assert_not_called()
+
+    def test_spaceship_expansion_does_not_load_local_llm(self):
+        module = importlib.import_module("inference_service.workflows.spaceship")
+        with patch.object(module, "Krea2") as engine:
+            workflow = module.Workflow({})
+            request = module.parse_request({"prompt": "teapot", "expand_prompt": True}, "spaceship")
+            with self.assertRaises(APIError) as error:
+                workflow.generate(request)
+            self.assertEqual(error.exception.status, 503)
+            engine.return_value.load_clip.assert_not_called()
+            engine.return_value.sample.assert_not_called()
+
+
+class QwenMXFP4Tests(unittest.TestCase):
+    def test_model_and_vae_load_without_local_auxiliary_weights(self):
+        module = importlib.import_module("inference_service.models.qwen_image_2_1")
+        wire = object()
+        def initialize(engine, worker):
+            engine.wire = wire
+        with patch.object(module.Diffusion, "__init__", initialize), \
+                patch.object(module.QwenImage2_1, "extension") as extension, \
+                patch.object(module, "MacVAE") as vae, \
+                patch.object(module.QwenImage2_1, "load_model") as stock, \
+                patch.object(module.QwenImage2_1, "load_vae") as local_vae:
+            extension.return_value.QuarkMXFP4Loader.return_value.load_unet.return_value = ("mxfp4-model",)
+            engine = module.QwenImage2_1({"mac_auxiliary": {"mac": True}},
+                model="qwen_image_2_1_quark_mxfp4.safetensors", vae="qwen_image_2.1_vae_bf16.safetensors")
+            self.assertEqual(engine.model, "mxfp4-model")
+            self.assertIs(engine.vae, vae.return_value)
+            vae.assert_called_once_with(wire, {"mac": True})
+            stock.assert_not_called()
+            local_vae.assert_not_called()
+
+
+class TorchBudgetTests(unittest.TestCase):
+    def test_invalid_torch_budgets_are_rejected_before_worker_start(self):
+        original = json.loads((ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json").read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            for value in (0, -1, True, "2.5", float("nan"), float("inf")):
+                original["worker"]["max_torch_vram_gib"] = value
+                path.write_text(json.dumps(original))
+                with self.subTest(value=value), self.assertRaisesRegex(ValueError, "max_torch_vram_gib"):
+                    load(path)
+            original["worker"]["max_torch_vram_gib"] = 2.5
+            path.write_text(json.dumps(original))
+            self.assertEqual(load(path)["worker"]["max_torch_vram_gib"], 2.5)

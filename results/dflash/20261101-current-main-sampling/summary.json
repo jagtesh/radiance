@@ -1,0 +1,71 @@
+{
+  "interval_note": "Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings.",
+  "passed": false,
+  "samples": [
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 140.94150024155243,
+      "id": "code-cache-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 132.1903717355029,
+      "id": "code-cache-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 143.82467288618517,
+      "id": "reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 130.00137051984532,
+      "id": "reason-schedule-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 140.36549337967546,
+      "id": "code-cache-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 129.09515953125364,
+      "id": "code-cache-sampled-1",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 143.7033232599138,
+      "id": "reason-schedule-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 129.04740941060894,
+      "id": "reason-schedule-sampled-1",
+      "ok": true,
+      "sampling": "sampled"
+    }
+  ],
+  "target_tps": 150
+}

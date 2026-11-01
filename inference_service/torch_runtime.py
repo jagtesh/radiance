@@ -43,6 +43,15 @@ def bootstrap(worker):
         import comfy.memory_management
         activate(comfy.cli_args.args, comfy_aimdo.control, comfy.model_management,
                  comfy.model_patcher, comfy.memory_management)
+    maximum = worker.get("max_torch_vram_gib")
+    if maximum is not None:
+        import torch
+        import comfy.model_management
+        device = comfy.model_management.get_torch_device()
+        if device.type != "cuda":
+            raise ValueError("max_torch_vram_gib requires a CUDA or ROCm device")
+        total = torch.cuda.get_device_properties(device).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, maximum * 1024 ** 3 / total), device)
     import folder_paths
     gguf = load_module("radiance_comfy_gguf", library / "custom_nodes/ComfyUI-GGUF/__init__.py")
     wire = load_module("radiance_encoder_wire", library / "custom_nodes/qwen_remote_encoder/wire.py")

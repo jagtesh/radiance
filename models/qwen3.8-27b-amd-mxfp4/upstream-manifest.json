@@ -1,0 +1,98 @@
+{
+  "_id": "6ac53725a6557c0280443137",
+  "id": "StillDeadcode/qwen3.8-27b-mxfp4",
+  "private": false,
+  "pipeline_tag": "image-text-to-text",
+  "tags": [
+    "radiance",
+    "rocm",
+    "amd",
+    "rdna4",
+    "mxfp4",
+    "speculative-decoding",
+    "dflash2",
+    "vision",
+    "image-text-to-text",
+    "base_model:amd/Qwen3.8-27B-Quark-AWQ-MXFP4",
+    "base_model:finetune:amd/Qwen3.8-27B-Quark-AWQ-MXFP4",
+    "license:apache-2.0",
+    "region:us"
+  ],
+  "downloads": 0,
+  "likes": 12,
+  "modelId": "StillDeadcode/qwen3.8-27b-mxfp4",
+  "author": "StillDeadcode",
+  "sha": "60bd4139f335205fbc120e5534329c30b691af0e",
+  "lastModified": "2026-10-07T12:53:58.000Z",
+  "gated": false,
+  "disabled": false,
+  "widgetData": [
+    {
+      "text": "Hi, what can you help me with?"
+    },
+    {
+      "text": "What is 84 * 3 / 2?"
+    },
+    {
+      "text": "Tell me an interesting fact about the universe!"
+    },
+    {
+      "text": "Explain quantum computing in simple terms."
+    }
+  ],
+  "model-index": null,
+  "config": {},
+  "cardData": {
+    "license": "apache-2.0",
+    "base_model": [
+      "amd/Qwen3.8-27B-Quark-AWQ-MXFP4",
+      "z-lab/Qwen3.8-27B-DFlash2"
+    ],
+    "pipeline_tag": "image-text-to-text",
+    "tags": [
+      "radiance",
+      "rocm",
+      "amd",
+      "rdna4",
+      "mxfp4",
+      "speculative-decoding",
+      "dflash2",
+      "vision"
+    ]
+  },
+  "siblings": [
+    {
+      "rfilename": ".gitattributes",
+      "blobId": "3a11befb3154de5d6c7668cac4bffd1f010ec2e0",
+      "size": 1577
+    },
+    {
+      "rfilename": "LICENSE",
+      "blobId": "f938136e3adacfd92be087f6e113b5d6d97f678f",
+      "size": 11544
+    },
+    {
+      "rfilename": "README.md",
+      "blobId": "e0d0bfc8c9d51aff3566a09ddce48a65fa027b32",
+      "size": 4049
+    },
+    {
+      "rfilename": "q38-27b-quark-mxfp4-df2.recipe",
+      "blobId": "75f35177cdd7b1d370ad3fe85d453c4618d06d12",
+      "size": 2025
+    },
+    {
+      "rfilename": "qwen3.8-27b-mxfp4.rad",
+      "blobId": "5ad6d94eaefd387238651317620bc2cbac2255f3",
+      "size": 19377119232,
+      "lfs": {
+        "sha256": "a4908940c568f5f9dd24e88f46aefe9ac2ae07dfec023a2eaa1d14dcaa3df4f8",
+        "size": 19377119232,
+        "pointerSize": 136
+      }
+    }
+  ],
+  "spaces": [],
+  "createdAt": "2026-10-06T18:00:05.000Z",
+  "usedStorage": 39565529088
+}

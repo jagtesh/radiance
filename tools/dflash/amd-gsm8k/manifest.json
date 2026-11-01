@@ -1,0 +1,22 @@
+{
+  "amd_model_revision": "5233554c5fa56afda40150556b95573c2d7d29c0",
+  "dataset_source_revision": "3101c7d5072418e28b9008a6636bde82a006892c",
+  "harness_reference_revision": "d6de81643928d653435c431bae19945d41d32520",
+  "harness_reference_is_amd_version": false,
+  "sources": {
+    "train.jsonl": "https://raw.githubusercontent.com/openai/grade-school-math/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/data/train.jsonl",
+    "test.jsonl": "https://raw.githubusercontent.com/openai/grade-school-math/3101c7d5072418e28b9008a6636bde82a006892c/grade_school_math/data/test.jsonl",
+    "dataset-LICENSE": "https://raw.githubusercontent.com/openai/grade-school-math/3101c7d5072418e28b9008a6636bde82a006892c/LICENSE",
+    "gsm8k-current-upstream.yaml": "https://raw.githubusercontent.com/EleutherAI/lm-evaluation-harness/d6de81643928d653435c431bae19945d41d32520/lm_eval/tasks/gsm8k/gsm8k.yaml"
+  },
+  "sha256": {
+    "train.jsonl": "17f347dc51477c50d4efb83959dbb7c56297aba886e5544ee2aaed3024813465",
+    "amd-thinking-command.sh": "c1a3164f5040cc062e520b1bb5448ecc232a2d4afb0b37fe0017caf52f4fdaff",
+    "gsm8k_nothink.yaml": "e00c55211f8a5b08ec4c362fe9930bf658185bccdf5f7671278e7cf12cd663a2",
+    "test.jsonl": "3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14",
+    "amd-model-card.md": "acfbd8c9a14c5b69fee7cedc38c05c509b9db9b9e4dc52ea508929edb17ddaaa",
+    "gsm8k-current-upstream.yaml": "82eb1780b263bc040729032b3e076990c7933f42163c91e359f38820dd1d8833",
+    "amd-nonthinking-command.sh": "9bed75d2d121b82ea8e33abe1cc1895119379f1f12a85cc374b36cb98b500c11",
+    "dataset-LICENSE": "86bbb73e855821d7c401912fd4bf82e34313e6e3b6fd6f909f2b6cc9e209a53b"
+  }
+}

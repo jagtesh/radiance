@@ -1,4 +1,4 @@
-"""Kroma 0.3 image enhancement, preserving the original 0.25 denoise setting."""
+"""Kroma 0.3 MXFP4 enhancement with the original 0.25 denoise."""
 from ..common import APIError
 from ..image_requests import parse_image_request
 from ..models.krea2 import Krea2
@@ -15,18 +15,16 @@ def parse_request(body, service_id):
 
 class Workflow:
     def __init__(self, worker):
-        self.engine = Krea2(worker, model="kroma-v0.3-turbo.safetensors", vae="qwen_image_vae.safetensors")
-        self.engine.load_clip("qwen3vl_4b_bf16.safetensors", family="krea2", device="cpu")
+        self.engine = Krea2(worker, model="kroma_v03_turbo_quark_mxfp4.safetensors", vae="qwen_image_vae.safetensors")
 
     def generate(self, request):
-        with self.engine.inference_mode():
-            pixels = image_tensor(request.image_b64)
-            if pixels.shape[1] * pixels.shape[2] > 1536**2:
-                raise ValueError("Enhancement input exceeds 1536 squared pixels")
-            positive = self.engine.encode_local(request.prompt)
-            negative = self.engine.zero_conditioning(positive)
-            latent = self.engine.encode_image(pixels)
-            samples = self.engine.sample(latent, positive, negative, seed=request.seed,
-                steps=request.steps, cfg=1, sampler="euler", scheduler="simple", denoise=0.25)
-            images = self.engine.decode(samples)
-            return png_base64(images[0])
+        pixels = image_tensor(request.image_b64)
+        if pixels.shape[1] * pixels.shape[2] > 1536**2:
+            raise ValueError("Enhancement input exceeds 1536 squared pixels")
+        positive = self.engine.encode(request.prompt, port=8201)
+        negative = self.engine.zero_conditioning(positive)
+        latent = self.engine.encode_image(pixels)
+        samples = self.engine.sample(latent, positive, negative, seed=request.seed,
+            steps=request.steps, cfg=1, sampler="euler", scheduler="simple", denoise=0.25)
+        images = self.engine.decode(samples)
+        return png_base64(images[0])
