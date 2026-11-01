@@ -4,6 +4,10 @@ The live GPU validation below was performed with the original Radiance 1.3
 engine. The 1.12 + M2XFP4/local update retains the configured matrix and headroom,
 but its GPU coexistence is not yet validated. See [the engine update](RADIANCE-ENGINE-UPDATE.md).
 
+## 2026-11-01 Krea edit update
+
+User requested Krea edit concurrency after MXFP4 diffusion and Mac auxiliary migration. `krea2-edit` is now an alternative image worker alongside either LLM; in the image-only set it is an alternative to `kreation`. This prevents duplicate Krea workers in that set. CPU transitions passed against the actual router. A supported SIGHUP applied the policy and Swift was loaded afterward. A real default-target 840x1256, ten-step Krea edit then passed with Swift resident and healthy, using Mac MLX Q4 conditioning and MPS FP16 VAE. This is a bounded coexistence check, not full-context simultaneous prefill qualification. Anygles remains exclusive and unqualified; its local encoder/SAM path is not migrated. The older engine/context/quantization measurements below are historical.
+
 ## Active policy
 
 llama-swap's matrix router allows Swift Radiance plus one light image
@@ -47,8 +51,8 @@ The source of truth is `routing.router.settings.matrix` in
 
 | Residency | Allowed combination |
 | --- | --- |
-| LLM plus image | Radiance + one of `qwen-image`, `qwen-edit`, `kreation`, `moss`, `z-image` |
-| Images without LLM | Any subset of `kreation`, `moss`, `z-image`, plus either `qwen-image` or `qwen-edit` |
+| LLM plus image | Radiance + one of `qwen-image`, `qwen-edit`, `kreation`, `krea2-edit`, `moss`, `z-image` |
+| Images without LLM | Any subset of `moss`, `z-image`, plus either `kreation` or `krea2-edit`, plus either `qwen-image` or `qwen-edit` |
 | Glimmer alternative | `radiance-glimmer` alone; neither Swift nor image backends coexist with it |
 | Other workflows | One backend alone; all other backends are evicted |
 

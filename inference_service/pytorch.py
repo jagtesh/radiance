@@ -6,6 +6,7 @@ import importlib
 import json
 import logging
 import os
+from pathlib import Path
 import signal
 import sys
 import time
@@ -20,6 +21,34 @@ MAX_RESULT = 48 * 1024 * 1024
 LOG = logging.getLogger(__name__)
 
 
+def available_ram():
+    fields = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+    available = int(fields["MemAvailable"].split()[0]) * 1024
+    # Respect container and ancestor cgroup v2 limits as well as host RAM.
+    group = next(line.split(":", 2)[2] for line in Path("/proc/self/cgroup").read_text().splitlines() if line.startswith("0::"))
+    base = Path("/sys/fs/cgroup")
+    current = base / group.lstrip("/")
+    while current.is_relative_to(base):
+        limit = current / "memory.max"
+        usage = current / "memory.current"
+        if limit.exists() and usage.exists():
+            value = limit.read_text().strip()
+            if value != "max":
+                available = min(available, max(0, int(value) - int(usage.read_text())))
+        if current == base:
+            break
+        current = current.parent
+    return available
+
+
+def worker_exit_message(model, code):
+    if code == -signal.SIGKILL:
+        return (f"{model}: the inference worker was forcibly stopped (SIGKILL). "
+                "The system may have run out of RAM, or the worker may have been stopped externally. "
+                "Free memory or choose a smaller model; check system logs to confirm the cause.")
+    return f"{model}: the inference worker stopped unexpectedly (exit code {code}); check service logs."
+
+
 class Service(QueuedService):
     def __init__(self, config):
         self.config = config
@@ -31,6 +60,8 @@ class Service(QueuedService):
         self.active = False
         self.lock = asyncio.Lock()
         self.stop_lock = asyncio.Lock()
+        self.load_lock = asyncio.Lock()
+        self.memory_error = None
 
     async def receive(self):
         try:
@@ -38,7 +69,7 @@ class Service(QueuedService):
             if not line:
                 code = await self.process.wait()
                 LOG.error("Inference worker exited with code %s", code)
-                raise APIError(502, "worker_exited", f"Inference worker exited ({code})")
+                raise APIError(502, "worker_exited", worker_exit_message(self.config["id"], code))
             result = json.loads(line)
         except (ValueError, OSError) as exc:
             raise APIError(502, "worker_protocol", "Invalid inference worker response") from exc
@@ -47,6 +78,16 @@ class Service(QueuedService):
         return result
 
     async def start(self, app):
+        minimum = self.config["worker"].get("minimum_available_ram_gib", 0)
+        self.memory_error = None
+        if minimum:
+            available = available_ram() / 1024 ** 3
+            if available < minimum:
+                self.memory_error = APIError(503, "insufficient_memory",
+                    f"{self.config['id']} was not loaded: requires at least {minimum:g} GiB available RAM, "
+                    f"but only {available:.2f} GiB is available. Free memory or choose a smaller model.")
+                LOG.warning(self.memory_error.message)
+                return
         worker = self.config["worker"]
         command = resolve(worker["command"], port=0, config_path=self.config["config_path"])
         python_paths = [str(ROOT), *worker.get("python_paths", [])]
@@ -99,7 +140,20 @@ class Service(QueuedService):
         self.closing = True
         await self.stop_engine()
 
+    async def generate(self, request):
+        if self.memory_error is not None:
+            async with self.load_lock:
+                if self.memory_error is not None and not self.closing:
+                    await self.start(None)
+            if self.memory_error is not None:
+                raise self.memory_error
+        return await super().generate(request)
+
     async def health(self, request):
+        if self.memory_error is not None:
+            # The API can accept requests and explain admission refusal without a worker.
+            return web.json_response({"ready": False, "model": self.config["id"],
+                                      "status": "insufficient_memory", "error": self.memory_error.message})
         healthy = self.ready and not self.closing and self.process and self.process.returncode is None
         return web.json_response({"ready": bool(healthy), "model": self.config["id"],
                                   "active": self.active, "waiting": self.pending - int(self.active)},
@@ -170,7 +224,7 @@ class Service(QueuedService):
             self.process.stdin.write((json.dumps(asdict(options)) + "\n").encode())
             await self.process.stdin.drain()
         except (BrokenPipeError, ConnectionResetError):
-            raise APIError(502, "worker_exited", "Inference worker exited") from None
+            raise APIError(502, "worker_exited", worker_exit_message(self.config["id"], self.process.returncode)) from None
         result = await self.receive()
         if not isinstance(result.get("b64_json"), str) or not result["b64_json"]:
             raise APIError(502, "missing_output", "Inference returned no image")

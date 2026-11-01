@@ -1,0 +1,57 @@
+{
+  "source": "https://huggingface.co/amd/Qwen3.8-27B-Quark-AWQ-MXFP4/blob/5233554c5fa56afda40150556b95573c2d7d29c0/README.md",
+  "task": {
+    "dataset": "openai/gsm8k",
+    "configuration": "main",
+    "test_rows": 1319,
+    "num_fewshot": 5,
+    "fewshot_split": "train"
+  },
+  "thinking": {
+    "top_k": 20,
+    "min_p": 0.0,
+    "repetition_penalty": 1.0,
+    "do_sample": true,
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "presence_penalty": 0.0,
+    "max_gen_toks": 3072
+  },
+  "nonthinking": {
+    "top_k": 20,
+    "min_p": 0.0,
+    "repetition_penalty": 1.0,
+    "do_sample": true,
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "presence_penalty": 1.5,
+    "max_gen_toks": 1024
+  },
+  "client": {
+    "backend": "local-completions",
+    "endpoint": "/v1/completions",
+    "num_concurrent": 16,
+    "max_retries": 5,
+    "timeout": 900,
+    "tokenized_requests": false,
+    "max_length": 16384,
+    "log_samples": true
+  },
+  "server": {
+    "engine": "vllm",
+    "served_model_name": "awq",
+    "trust_remote_code": true,
+    "tensor_parallel_size": 1,
+    "max_model_len": 16384,
+    "speculative_config": "not specified in published command"
+  },
+  "unknown": [
+    "lm-evaluation-harness version",
+    "vLLM version",
+    "GPU and runtime build",
+    "generation and few-shot seeds",
+    "exact selected five-shot examples and complete rendered request strings",
+    "raw per-sample evaluation logs"
+  ],
+  "note": "Nonthinking YAML defaults are greedy, but the published CLI explicitly overrides them with sampled settings. Do not run YAML alone and call it the AMD configuration."
+}

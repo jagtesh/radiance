@@ -3,6 +3,7 @@ compile_commands.json
 *.o
 *.so
 *.rad
+*.rad.partial
 /sync-jarvis.sh
 __pycache__/
 .cache/

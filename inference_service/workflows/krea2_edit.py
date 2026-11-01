@@ -1,6 +1,7 @@
-"""Krea identity edit: grounded local encoding and explicit reference-model patch."""
+"""Krea identity edit with Mac Pro conditioning/VAE and local diffusion."""
 from ..image_requests import parse_image_request
 from ..models.krea2 import Krea2
+from ..mac_aux import MacVAE, grounded_encode
 from ..torch_runtime import png_base64, image_tensor
 
 INPUT_KIND = "image"
@@ -14,21 +15,21 @@ def parse_request(body, service_id):
 
 class Workflow:
     def __init__(self, worker):
-        self.engine = Krea2(worker, model="krea2_turbo_int8_convrot.safetensors", vae="qwen_image_vae.safetensors")
-        self.engine.load_clip("qwen3vl_4b_fp8_scaled.safetensors", family="krea2")
+        self.engine = Krea2(worker, model="krea2_turbo_quark_mxfp4.safetensors", vae=None)
+        self.mac_config = worker["mac_auxiliary"]
+        self.engine.vae = MacVAE(self.engine.wire, self.mac_config)
         self.engine.apply_lora("krea2_identity_edit_v1_2.safetensors", 1)
         self.engine.enable_identity_edit()
 
     def generate(self, request):
-        with self.engine.inference_mode():
-            pixels = image_tensor(request.image_b64)
-            source = self.engine.encode_image(pixels)
-            target = self.engine.sd3_latent(request.width, request.height)
-            model = self.engine.identity_model(source, target, pixels,
-                ref_boost=4, ref_boost_a=1, fit_mode="fit")
-            positive = self.engine.grounded_encode(request.prompt, pixels, grounding_px=768)
-            negative = self.engine.grounded_encode("", pixels, grounding_px=768)
-            samples = self.engine.sample(target, positive, negative, seed=request.seed,
-                steps=request.steps, cfg=1, sampler="euler", scheduler="simple", denoise=1, model=model)
-            images = self.engine.decode(samples)
-            return png_base64(images[0])
+        pixels = image_tensor(request.image_b64)
+        source = self.engine.encode_image(pixels)
+        target = self.engine.sd3_latent(request.width, request.height)
+        model = self.engine.identity_model(source, target, pixels,
+            ref_boost=4, ref_boost_a=1, fit_mode="fit")
+        positive, negative = grounded_encode(self.engine.wire, self.engine.edit, pixels, request.prompt, "",
+            grounding_px=768, encoder_url=self.mac_config["encoder_url"])
+        samples = self.engine.sample(target, positive, negative, seed=request.seed,
+            steps=request.steps, cfg=1, sampler="euler", scheduler="simple", denoise=1, model=model)
+        images = self.engine.decode(samples)
+        return png_base64(images[0])

@@ -1,9 +1,9 @@
 {
   "1": {
     "inputs": {
-      "unet_name": "Krea-2-Turbo-Q4_K_M-4.93bpw.gguf"
+      "unet_name": "krea2_turbo_quark_mxfp4.safetensors"
     },
-    "class_type": "UnetLoaderGGUF",
+    "class_type": "QuarkMXFP4Loader",
     "_meta": {
       "title": "Load Diffusion Model"
     }

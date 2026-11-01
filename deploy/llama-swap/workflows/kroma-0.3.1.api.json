@@ -1,8 +1,8 @@
 {
   "1": {
-    "class_type": "UnetLoaderGGUF",
+    "class_type": "QuarkMXFP4Loader",
     "inputs": {
-      "unet_name": "kroma-v0.3.1-turbo-opd-Q4_K_M.gguf"
+      "unet_name": "kroma_v031_turbo_quark_mxfp4.safetensors"
     }
   },
   "2": {
@@ -13,7 +13,7 @@
     }
   },
   "3": {
-    "class_type": "VAELoader",
+    "class_type": "MacVAELoader",
     "inputs": {
       "vae_name": "qwen_image_vae.safetensors"
     }

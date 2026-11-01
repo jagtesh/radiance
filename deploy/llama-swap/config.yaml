@@ -249,6 +249,20 @@ models:
     checkEndpoint: /health
     ttl: 0
     concurrencyLimit: 32
+  radiance-qwen-amd:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/radiance-qwen-amd.json --port ${PORT}
+    aliases:
+    - qwen-amd
+    - qwen3.8-27b
+    useModelName: radiance-qwen-amd
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    filters:
+      setParamsByID:
+        radiance-qwen-amd-critic-2k:
+          request_class: critic
   radiance-swift:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
       /opt/radiance/deploy/llama-swap/profiles/radiance-swift-with-critic.json --port
@@ -297,10 +311,11 @@ routing:
       matrix:
         evict_costs:
           radiance-swift: 100
+          radiance-qwen-amd: 100
         sets:
-          llm-and-one-image: radiance-swift & (qwen-image | qwen-edit | kreation |
-            moss | z-image)
-          images-without-llm: (qwen-image | qwen-edit) & kreation & moss & z-image
+          llm-and-one-image: (radiance-swift | radiance-qwen-amd) & (qwen-image | qwen-edit | kreation |
+            krea2-edit | moss | z-image)
+          images-without-llm: (qwen-image | qwen-edit) & (kreation | krea2-edit) & moss & z-image
           exclusive-workflows: +auto:orphans
 includeAliasesInList: false
 upstream:

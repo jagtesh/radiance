@@ -1,13 +1,19 @@
 """Krea-specific tensor operations. No workflow choices, adapters or API policy."""
 from .diffusion import Diffusion
 from ..torch_runtime import encode_remote_text
+from ..mac_aux import MacVAE
 
 
 class Krea2(Diffusion):
     def __init__(self, worker, *, model, vae):
         super().__init__(worker)
-        self.load_model(model)
-        self.load_vae(vae)
+        if model.endswith("_quark_mxfp4.safetensors"):
+            loader = self.extension("radiance_quark_mxfp4", "quark_mxfp4/__init__.py")
+            self.model, = loader.QuarkMXFP4Loader().load_unet(model)
+        else:
+            self.load_model(model)
+        if vae is not None:
+            self.vae = MacVAE(self.wire, worker["mac_auxiliary"])
 
     def encode(self, prompt, *, port):
         return encode_remote_text(prompt, port=port, wire=self.wire)

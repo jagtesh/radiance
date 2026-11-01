@@ -12,7 +12,7 @@ def parse_request(body, service_id):
 
 class Workflow(CameraWorkflow):
     def __init__(self, worker):
-        self.engine = Krea2(worker, model="krea2_turbo_int8_convrot.safetensors", vae="qwen_image_vae.safetensors")
+        self.engine = Krea2(worker, model="krea2_turbo_quark_mxfp4.safetensors", vae="qwen_image_vae.safetensors")
         self.engine.load_clip("qwen3vl_4b_fp8_scaled.safetensors", family="krea2")
         # The original graph's text encoder connects to the base CLIP output,
         # bypassing the LoRA nodes' CLIP outputs. Preserve those actual edges.

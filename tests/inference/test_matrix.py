@@ -15,10 +15,10 @@ from test_services import free_port
 class MatrixTests(unittest.IsolatedAsyncioTestCase):
     async def test_llm_plus_one_or_images_without_llm_and_manual_unload(self):
         policy = {
-            'evict_costs': {'radiance-swift': 100},
+            'evict_costs': {'radiance-swift': 100, 'radiance-qwen-amd': 100},
             'sets': {
-                'llm-and-one-image': 'radiance-swift & (qwen-image | qwen-edit | kreation | moss | z-image)',
-                'images-without-llm': '(qwen-image | qwen-edit) & kreation & moss & z-image',
+                'llm-and-one-image': '(radiance-swift | radiance-qwen-amd) & (qwen-image | qwen-edit | kreation | krea2-edit | moss | z-image)',
+                'images-without-llm': '(qwen-image | qwen-edit) & (kreation | krea2-edit) & moss & z-image',
                 'exclusive-workflows': '+auto:orphans',
             },
         }
@@ -28,7 +28,7 @@ class MatrixTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             models = {}
-            names = ('radiance-swift', 'qwen-image', 'qwen-edit', 'kreation', 'moss', 'z-image', 'heavy')
+            names = ('radiance-swift', 'radiance-qwen-amd', 'qwen-image', 'qwen-edit', 'kreation', 'krea2-edit', 'moss', 'z-image', 'heavy')
             for name in names:
                 profile = load(ROOT / 'deploy/llama-swap/profiles/pytorch-krea2.json')
                 profile['id'] = name
@@ -64,14 +64,18 @@ class MatrixTests(unittest.IsolatedAsyncioTestCase):
                         await request('radiance-swift')
                         await request('qwen-image')
                         self.assertEqual(await running(), {'radiance-swift', 'qwen-image'})
+                        await request('krea2-edit')
+                        self.assertEqual(await running(), {'radiance-swift', 'krea2-edit'})
                         await request('kreation')
                         self.assertEqual(await running(), {'radiance-swift', 'kreation'})
                         async with session.post(base + '/api/models/unload/radiance-swift') as r:
                             self.assertEqual(r.status, 200)
                         for name in ('qwen-image', 'moss', 'z-image'): await request(name)
                         self.assertEqual(await running(), {'kreation', 'qwen-image', 'moss', 'z-image'})
+                        await request('krea2-edit')
+                        self.assertEqual(await running(), {'krea2-edit', 'qwen-image', 'moss', 'z-image'})
                         await request('qwen-edit')
-                        self.assertEqual(await running(), {'kreation', 'qwen-edit', 'moss', 'z-image'})
+                        self.assertEqual(await running(), {'krea2-edit', 'qwen-edit', 'moss', 'z-image'})
                         await request('radiance-swift')
                         resident = await running()
                         self.assertIn('radiance-swift', resident)
