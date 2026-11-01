@@ -61,7 +61,7 @@ class RequestTests(unittest.TestCase):
                 calls.append((file, strength))
         module = importlib.import_module("inference_service.workflows.kreation")
         with patch.object(module, "Krea2", Engine):
-            workflow = module.Workflow({})
+            workflow = module.Workflow(load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json")["worker"])
         self.assertEqual(calls, expected)
         self.assertEqual(workflow.engine.model_name, graph[node]["inputs"]["unet_name"])
 
@@ -135,6 +135,53 @@ class RequestTests(unittest.TestCase):
                     result = workflow.generate(request)
                 self.assertIn("b64_json", result)
                 self.assertEqual(workflow.engine.stages, 2)
+
+
+class LoRACompositionTests(unittest.TestCase):
+    def test_stack_chains_patched_models_and_accepts_empty_stack(self):
+        from inference_service.models.diffusion import Diffusion
+        from inference_service.workflows.loras import apply_loras
+        engine = object.__new__(Diffusion)
+        engine.model = "base"
+        seen = []
+        def apply(model, filename, strength):
+            seen.append((model, filename, strength))
+            return (model + "+" + filename,)
+        engine.nodes = SimpleNamespace(LoraLoaderModelOnly=lambda: SimpleNamespace(load_lora_model_only=apply))
+        apply_loras(engine, [])
+        self.assertEqual(engine.model, "base")
+        apply_loras(engine, [{"filename": "a", "strength": -0.5}, {"filename": "b", "strength": 1.2}])
+        self.assertEqual(seen, [("base", "a", -0.5), ("base+a", "b", 1.2)])
+        self.assertEqual(engine.model, "base+a+b")
+
+    def test_profile_rejects_invalid_stacks_before_worker_start(self):
+        config = json.loads((ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json").read_text())
+        invalid = [{}, None, ["a"], [{}], [{"filename": "a"}],
+                   [{"filename": "", "strength": 1}],
+                   *[[{"filename": "a", "strength": value}] for value in (True, "1", float("nan"), float("inf"))]]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "profile.json"
+            for stack in invalid:
+                with self.subTest(stack=stack):
+                    config["worker"]["loras"] = stack
+                    path.write_text(json.dumps(config))
+                    with self.assertRaisesRegex(ValueError, "LoRA|loras"):
+                        load(path)
+            for stack in ([], [{"filename": "subfolder/a.safetensors", "strength": -1}]):
+                config["worker"]["loras"] = stack
+                path.write_text(json.dumps(config))
+                self.assertEqual(load(path)["worker"]["loras"], stack)
+
+    def test_spaceship_preserves_base_when_style_is_optional(self):
+        module = importlib.import_module("inference_service.workflows.spaceship")
+        engine = SimpleNamespace(model="base")
+        def apply(filename, strength):
+            engine.model += "+" + filename
+        engine.apply_lora = apply
+        with patch.object(module, "Krea2", return_value=engine):
+            workflow = module.Workflow({"loras": [{"filename": "style", "strength": 0.8}]})
+        self.assertEqual(workflow.base, "base")
+        self.assertEqual(workflow.styled, "base+style")
 
 
 class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -407,7 +454,7 @@ class KreaMXFP4Tests(unittest.TestCase):
     def test_spaceship_expansion_does_not_load_local_llm(self):
         module = importlib.import_module("inference_service.workflows.spaceship")
         with patch.object(module, "Krea2") as engine:
-            workflow = module.Workflow({})
+            workflow = module.Workflow(load(ROOT / "deploy/llama-swap/profiles/pytorch-spaceship.json")["worker"])
             request = module.parse_request({"prompt": "teapot", "expand_prompt": True}, "spaceship")
             with self.assertRaises(APIError) as error:
                 workflow.generate(request)

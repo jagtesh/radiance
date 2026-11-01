@@ -1,6 +1,7 @@
 """Kreation workflow, composed explicitly over the reusable Krea2 engine."""
 from ..image_requests import parse_image_request
 from ..models.krea2 import Krea2
+from .loras import apply_loras
 from ..torch_runtime import png_base64
 
 
@@ -13,9 +14,7 @@ class Workflow:
     def __init__(self, worker):
         self.engine = Krea2(worker, model="krea2_turbo_quark_mxfp4.safetensors",
                             vae="qwen_image_vae.safetensors")
-        self.engine.apply_lora("RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors", 0.8)
-        self.engine.apply_lora("PornKrea2_epoch_10.safetensors", 0.8)
-        self.engine.apply_lora("realism_engine_krea2_v3.1.safetensors", 1.2)
+        apply_loras(self.engine, worker["loras"])
 
     def generate(self, request):
         positive = self.engine.encode(request.prompt, port=8201)

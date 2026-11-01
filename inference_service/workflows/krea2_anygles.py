@@ -1,6 +1,7 @@
 """Krea camera control with native SAM body geometry and Anygles spatial conditioning."""
 from ..camera_requests import CameraRequest as Request, parse_camera_request
 from ..models.krea2 import Krea2
+from .loras import apply_loras
 from ..torch_runtime import image_tensor, png_base64
 
 INPUT_KIND = "image"
@@ -14,6 +15,7 @@ class Workflow:
     def __init__(self, worker):
         self.engine = Krea2(worker, model="krea2_turbo_quark_mxfp4.safetensors", vae="qwen_image_vae.safetensors")
         self.engine.load_clip("qwen3vl_4b_fp8_scaled.safetensors", family="krea2")
+        apply_loras(self.engine, worker["loras"])
         self.engine.enable_anygles("krea2_anygles_rank32.safetensors", strength=1)
 
     def generate(self, request):

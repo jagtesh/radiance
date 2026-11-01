@@ -43,7 +43,13 @@
         "/Users/jagtesh/code/qwen-remote-encoder/.venv/bin/python -u /Users/jagtesh/code/qwen-remote-encoder/mac_vae_worker.py"
       ],
       "vae_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
-    }
+    },
+    "loras": [
+      {
+        "filename": "krea2_darkbrush.safetensors",
+        "strength": 0.8
+      }
+    ]
   },
   "queue": {
     "max_waiting": 4,

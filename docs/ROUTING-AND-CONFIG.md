@@ -592,3 +592,27 @@ Existing router exclusivity rules remain. The initial higher-residency SIGKILL
 run is excluded; cause was not confirmed. See `/code/ComfyUI/experiments/kroma_mxfp4/README.md`
 and the authoritative ComfyUI model inventory for exact artifacts and removals.
 No router/LLM restart command was issued for this migration.
+
+### Krea LoRA composition
+
+Krea API profiles own an ordered `worker.loras` array. Each entry contains
+`filename` (relative to ComfyUI's LoRA folders) and finite numeric `strength`:
+
+```json
+"loras": [
+  {"filename": "krea2_identity_edit_v1_2.safetensors", "strength": 1.0}
+]
+```
+
+Add, remove, or reorder entries to assemble the model-only patch stack; `[]`
+selects the base diffusion model. Existing ComfyUI loading and patching resolves
+filenames and applies each patch to the preceding model. Encoders remain outside
+this stack. Krea Edit's default identity LoRA is required for its intended editing
+behavior. Spaceship applies its configured stack only to the `darkbrush` branch;
+the plain branch keeps the base model. Anygles' projection/control adapter remains
+separate because it also returns projection data, unlike ordinary LoRAs.
+
+Profile edits take effect on the next backend start, not in an already loaded
+worker. MCP requests select a profile; they do not accept arbitrary LoRA files.
+Saved GUI workflow stacks are independent. No weights or auxiliary placement were
+changed by this configuration refactor.
