@@ -46,6 +46,17 @@ def load(path):
         maximum = engine.get("max_torch_vram_gib")
         if maximum is not None and (type(maximum) not in (int, float) or not math.isfinite(maximum) or maximum <= 0):
             raise ValueError("worker max_torch_vram_gib must be a finite positive number")
+        loras = engine.get("loras", [])
+        if not isinstance(loras, list):
+            raise ValueError("worker loras must be an ordered array")
+        for lora in loras:
+            if not isinstance(lora, dict) or set(lora) != {"filename", "strength"}:
+                raise ValueError("each worker LoRA requires filename and strength")
+            filename, strength = lora["filename"], lora["strength"]
+            if not isinstance(filename, str) or not filename.strip():
+                raise ValueError("worker LoRA filename must be nonempty")
+            if type(strength) not in (int, float) or not math.isfinite(strength):
+                raise ValueError("worker LoRA strength must be a finite number")
         score = engine.get("oom_score_adj", 500)
         if type(score) is not int or not 0 <= score <= 1000:
             raise ValueError("worker oom_score_adj must be an integer in 0..1000")

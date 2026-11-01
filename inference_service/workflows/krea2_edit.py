@@ -1,6 +1,7 @@
 """Krea identity edit with Mac Pro conditioning/VAE and local diffusion."""
 from ..image_requests import parse_image_request
 from ..models.krea2 import Krea2
+from .loras import apply_loras
 from ..mac_aux import MacVAE, grounded_encode
 from ..torch_runtime import png_base64, image_tensor
 
@@ -18,7 +19,7 @@ class Workflow:
         self.engine = Krea2(worker, model="krea2_turbo_quark_mxfp4.safetensors", vae=None)
         self.mac_config = worker["mac_auxiliary"]
         self.engine.vae = MacVAE(self.engine.wire, self.mac_config)
-        self.engine.apply_lora("krea2_identity_edit_v1_2.safetensors", 1)
+        apply_loras(self.engine, worker["loras"])
         self.engine.enable_identity_edit()
 
     def generate(self, request):

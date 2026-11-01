@@ -4,6 +4,7 @@ from dataclasses import dataclass, asdict
 from ..common import APIError
 from ..image_requests import ImageRequest, parse_image_request
 from ..models.krea2 import Krea2
+from .loras import apply_loras
 from ..torch_runtime import png_base64
 
 
@@ -27,7 +28,7 @@ class Workflow:
     def __init__(self, worker):
         self.engine = Krea2(worker, model="krea2_turbo_quark_mxfp4.safetensors", vae="qwen_image_vae.safetensors")
         self.base = self.engine.model
-        self.engine.apply_lora("krea2_darkbrush.safetensors", 0.8)
+        apply_loras(self.engine, worker["loras"])
         self.styled = self.engine.model
 
     def generate(self, request):
