@@ -37,7 +37,7 @@ def create_server(
     names = ", ".join(f"{b.name}: {b.description}" for b in registry.blueprints.values())
     server = MCPServer(
         "comfyui-simplegen",
-        version="1.1.0",
+        version="1.1.1",
         lifespan=lifespan,
         instructions=(
             "Use generate_image(prompt, model) for Krea 2, Qwen Image 2.1 or Kroma 0.3. "

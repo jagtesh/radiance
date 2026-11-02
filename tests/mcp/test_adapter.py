@@ -66,7 +66,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         initialized = await self.rpc('initialize', {'protocolVersion': '2025-03-26', 'capabilities': {},
             'clientInfo': {'name': 'existing-client', 'version': '1'}})
         self.assertEqual(initialized['serverInfo']['name'], 'comfyui-simplegen')
-        self.assertEqual(initialized['serverInfo']['version'], '1.1.0')
+        self.assertEqual(initialized['serverInfo']['version'], '1.1.1')
 
     async def asyncTearDown(self):
         self.release.set()
@@ -145,13 +145,13 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         catalog = self.state(await self.tool('list_capabilities', {}))
         for workflow in ('kreation', 'krea2-edit'):
             entry = next(c for c in catalog['capabilities'] if c['blueprint'] == workflow)
-            self.assertIn('kreation', entry['lora_profiles'])
-        args = {'prompt': 'portrait', 'model': 'krea2', 'lora_profile': 'kreation', 'request_id': 'character'}
+            self.assertIn('skye', entry['lora_profiles'])
+        args = {'prompt': 'portrait', 'model': 'krea2', 'lora_profile': 'skye', 'request_id': 'character'}
         state = self.state(await self.tool('generate_image', args))
-        self.assertEqual(state['lora_profile'], 'kreation')
-        self.assertEqual(json.loads(self.requests[-1][1])['lora_profile'], 'kreation')
+        self.assertEqual(state['lora_profile'], 'skye')
+        self.assertEqual(json.loads(self.requests[-1][1])['lora_profile'], 'skye')
         recipe = json.loads((self.runner.runs_dir / state['recipe']).read_text())
-        self.assertEqual(recipe['lora_profile'], 'kreation')
+        self.assertEqual(recipe['lora_profile'], 'skye')
         repeated = self.state(await self.tool('generate_image', args))
         self.assertEqual(repeated['generation_id'], state['generation_id'])
         self.assertEqual(len(self.requests), 1)
@@ -160,29 +160,43 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.requests), 1)
         image = await self.runner.upload_bytes(PNG)
         state = self.state(await self.tool('edit_image', {'prompt': 'blue', 'model': 'krea2',
-                          'image': image, 'lora_profile': 'kreation'}))
-        self.assertEqual(state['lora_profile'], 'kreation')
+                          'image': image, 'lora_profile': 'skye'}))
+        self.assertEqual(state['lora_profile'], 'skye')
         self.assertEqual(self.requests[-1][0].url.path, '/v1/images/edits')
         self.assertIn(b'name="lora_profile"', self.requests[-1][1])
-        self.assertIn(b'kreation', self.requests[-1][1])
+        self.assertIn(b'skye', self.requests[-1][1])
         state = self.state(await self.tool('run_workflow', {'workflow': 'kreation-full',
                           'prompt': 'portrait', 'lora_profile': 'base'}))
         self.assertEqual(state['lora_profile'], 'base')
         self.assertEqual(json.loads(self.requests[-1][1])['lora_profile'], 'base')
+        for workflow in ('qwen-image', 'qwen-edit', 'kroma', 'kroma-031', 'kroma-enhance'):
+            entry = next(c for c in catalog['capabilities'] if c['blueprint'] == workflow)
+            self.assertNotIn('lora_profiles', entry)
+            self.assertNotIn('default_lora_profile', entry)
         count = len(self.requests)
         for args in ({'prompt': 'portrait', 'model': 'krea2', 'lora_profile': '../missing'},
-                     {'prompt': 'portrait', 'model': 'qwen-image-2.1', 'lora_profile': 'kreation'}):
+                     {'prompt': 'portrait', 'model': 'qwen-image-2.1', 'lora_profile': 'default'},
+                     {'prompt': 'portrait', 'model': 'kroma-0.3', 'lora_profile': 'default'}):
             result = await self.tool('generate_image', args)
             self.assertTrue(result['isError'])
         self.assertEqual(len(self.requests), count)
 
     async def test_default_lora_profile_is_recorded_when_omitted(self):
         state = self.state(await self.tool('generate_image', {'prompt': 'portrait', 'model': 'krea2'}))
-        self.assertEqual(state['lora_profile'], 'kreation')
+        self.assertEqual(state['lora_profile'], 'default')
         self.assertNotIn('lora_profile', json.loads(self.requests[-1][1]))
         image = await self.runner.upload_bytes(PNG)
         state = self.state(await self.tool('edit_image', {'prompt': 'blue', 'model': 'krea2', 'image': image}))
-        self.assertEqual(state['lora_profile'], 'base')
+        self.assertEqual(state['lora_profile'], 'default')
+
+    async def test_qwen_and_kroma_do_not_inherit_krea_defaults(self):
+        for model in ('qwen-image-2.1', 'kroma-0.3'):
+            state = self.state(await self.tool('generate_image', {'prompt': 'portrait', 'model': model}))
+            self.assertNotIn('lora_profile', state)
+            self.assertNotIn('lora_profile', json.loads(self.requests[-1][1]))
+        for bp in self.registry.blueprints.values():
+            if bp.lora_profiles:
+                self.assertEqual(bp.default_lora_profile, 'default')
 
     async def test_ticket_upload_retry_edit_and_existing_input(self):
         ticket = self.state(await self.tool('upload_image', {}))

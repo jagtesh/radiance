@@ -597,10 +597,18 @@ No router/LLM restart command was issued for this migration.
 
 Named stacks live once in `deploy/llama-swap/lora-profiles/krea2.json`. Krea API
 profiles reference that file with `worker.lora_profiles_file` and choose a
-`worker.default_lora_profile`. The existing names are `base` (no optional LoRAs),
-`kreation`, `anygles`, and `darkbrush`. The two Kreation workflows default to
-`kreation`, Krea Edit and plain Anygles to `base`, and Anygles-LoRAs to `anygles`.
-Existing filenames, strengths and ordering are preserved.
+`worker.default_lora_profile`. All Krea workflows default to the model's `default` stack; Qwen and Kroma have
+no LoRA registry or default and reject a Krea `lora_profile`. The primary stacks
+are extracted from the connected model edges in these exact saved workflows:
+
+| Profile | Source under `/code/ComfyUI/user/default/workflows/` | Ordered model-only LoRAs |
+| --- | --- | --- |
+| `default` | `Krea2-Identity-Edit-INT8.json` | `PornKrea2_epoch_10.safetensors` 1.3 → `krea2_identity_edit_v1_2.safetensors` 1.0 → `realism_engine_krea2_v3.1.safetensors` 0.8 |
+| `skye` | `Kreation.json` | `RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors` 0.8 → `PornKrea2_epoch_10.safetensors` 0.8 → `realism_engine_krea2_v3.1.safetensors` 1.2 |
+
+`skye` uses `Kreation.json`, not `Kreation-v1.json` or another variant. Node/link
+order, enabled state and unlinked strength/name widgets were checked. The registry
+also retains explicit `base`, `anygles`, and `darkbrush` choices.
 
 To add a character, add a named array to that shared JSON object, for example:
 
@@ -619,7 +627,7 @@ not patched. No additional weights are downloaded or duplicated.
 MCP `generate_image`, `edit_image`, and `run_workflow` accept `lora_profile`:
 
 ```json
-{"model": "krea2", "prompt": "a portrait", "lora_profile": "kreation"}
+{"model": "krea2", "prompt": "a portrait", "lora_profile": "skye"}
 ```
 
 The same name works in `edit_image` with an `image` argument. Omit `lora_profile`
@@ -628,23 +636,25 @@ workflow. Unsupported workflows and unknown names fail before inference is queue
 The selected name is included in MCP results, request records and retry identity.
 Changing the name requires a new `request_id`.
 
-Krea Edit always applies its `worker.required_loras` identity-edit stack before
-the selected character/style stack. Switching profiles starts from this base;
+Krea Edit supplies `worker.required_loras` only when the selected stack does not
+already include that filename. Thus `default` preserves identity-edit in the middle
+exactly once; `skye` receives the required identity-edit patch before its own stack.
+Switching profiles starts from the unpatched base;
 patches from earlier requests do not accumulate. Only the current optional stack
 is retained, rather than preloading every profile. Anygles reapplies its separate
 projection/control adapter after a stack switch. Its existing local-conditioning
 qualification limits remain unchanged.
 
-Spaceship defaults to `base`; `darkbrush=true` selects `darkbrush` unless an
+Spaceship also defaults to `default`; `darkbrush=true` selects `darkbrush` unless an
 explicit `lora_profile` is supplied. An explicit name takes precedence; define a
 combined stack if both a character and that style are wanted.
 
-MCP 1.1.0 adds this interface. Configuration is read at process startup: the MCP
+MCP 1.1.1 advertises these model-scoped defaults and named selections. Configuration is read at process startup: the MCP
 adapter and affected inference workers need to load the new code/configuration
 before use, and later registry edits need those processes reloaded. This change
 does not restart active services. Saved GUI workflow LoRA nodes are independent.
 
-Validation: 31 inference tests and 10 real-protocol MCP tests passed using fake
+Validation: 32 inference tests and 11 real-protocol MCP tests passed using fake
 inference, including stack switching, required edit patches, control-adapter
 ordering, JSON/multipart forwarding, defaults, name refusal and retry identity.
 No GPU image-quality, memory or speed result is claimed for new combinations.
