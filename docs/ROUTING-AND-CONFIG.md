@@ -658,3 +658,23 @@ Validation: 32 inference tests and 11 real-protocol MCP tests passed using fake
 inference, including stack switching, required edit patches, control-adapter
 ordering, JSON/multipart forwarding, defaults, name refusal and retry identity.
 No GPU image-quality, memory or speed result is claimed for new combinations.
+
+### Authorized LoRA-profile reload and live checks (2026-11-02)
+
+At the user's explicit request, `llama-swap.service` and `radiance-mcp.service`
+were restarted at 00:11:11 UTC. New main PIDs: 2526305 and 2526306 respectively.
+This clears earlier inference children; backends reload the new configuration
+on demand. The Mac encoder tunnel remained active, all four Mac encoder health
+endpoints returned 200, and the unused ComfyUI GUI service remained inactive.
+Both MCP listeners returned healthy status and retained the Basic-auth 401 gate.
+An authenticated live MCP version/schema check remains pending because the saved
+client credential was unavailable; its file path was requested. Protocol tests
+previously verified the 1.1.1 schema using test credentials.
+
+Five actual router API image requests passed at 512x512, four steps, seed 42:
+generation `default → skye → default`, then editing with `default` and `skye`.
+The repeated default PNGs are byte-identical. Both edits changed the blue shirt
+to green and broadly retained the synthetic portrait. The final edit worker was
+healthy and idle. These tests had no co-resident LLM; they do not establish broad
+image-quality, default-resolution, or performance qualification. Receipts and
+images: `/code/ComfyUI/experiments/krea2_mxfp4/results/lora-profiles-live/`.
