@@ -5,26 +5,41 @@ from pathlib import Path
 
 import yaml
 
+from inference_service.config import load as load_profile
+
 
 @dataclass(frozen=True)
 class Blueprint:
     name: str
     capability: str
     description: str
+    lora_profiles: tuple[str, ...] = ()
+    default_lora_profile: str | None = None
 
     def catalog(self):
-        return {'blueprint': self.name, 'workflow_id': self.name,
+        result = {'blueprint': self.name, 'workflow_id': self.name,
                 'capability': self.capability, 'description': self.description,
                 'output_kind': 'video' if 'video' in self.capability else 'image',
                 'requires_image': self.capability.startswith('image-'),
                 'requires_prompt': self.name not in ('esrgan-upscale', 'krea2-anygles', 'krea2-anygles-loras'),
                 'validation': 'served-by-llama-swap', 'version': '1'}
+        if self.lora_profiles:
+            result.update(lora_profiles=list(self.lora_profiles), default_lora_profile=self.default_lora_profile)
+        return result
 
 
 class Registry:
     def __init__(self, settings, router):
         self.default_blueprint = settings['default_workflow']
-        self.blueprints = {name: Blueprint(name, **spec) for name, spec in settings['workflows'].items()}
+        self.blueprints = {}
+        for name, spec in settings['workflows'].items():
+            spec = dict(spec)
+            profile_path = spec.pop('lora_config', None)
+            if profile_path is not None:
+                worker = load_profile(profile_path)['worker']
+                spec.update(lora_profiles=tuple(worker['lora_profiles']),
+                            default_lora_profile=worker['default_lora_profile'])
+            self.blueprints[name] = Blueprint(name, **spec)
         self.aliases = {alias: name for name, spec in router['models'].items() for alias in spec.get('aliases', [])}
         self.aliases.update(settings.get('aliases', {}))
         if not set(self.blueprints) <= set(router['models']):

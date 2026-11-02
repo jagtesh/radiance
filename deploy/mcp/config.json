@@ -38,11 +38,13 @@
   "workflows": {
     "kreation": {
       "capability": "text-to-image",
-      "description": "Krea2 Q4 with three LoRAs"
+      "description": "Krea2 MXFP4 with three LoRAs",
+      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-krea2.json"
     },
     "kreation-full": {
       "capability": "text-to-image",
-      "description": "Krea2 FP8 with three LoRAs"
+      "description": "Krea2 MXFP4 with three LoRAs",
+      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-kreation-full.json"
     },
     "qwen-image": {
       "capability": "text-to-image",
@@ -78,15 +80,18 @@
     },
     "krea2-edit": {
       "capability": "image-to-image",
-      "description": "Krea2 identity editing"
+      "description": "Krea2 identity editing",
+      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-edit.json"
     },
     "krea2-anygles": {
       "capability": "image-to-image",
-      "description": "Krea2 camera control"
+      "description": "Krea2 camera control",
+      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles.json"
     },
     "krea2-anygles-loras": {
       "capability": "image-to-image",
-      "description": "Krea2 styled camera control"
+      "description": "Krea2 styled camera control",
+      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles-loras.json"
     },
     "firered-edit": {
       "capability": "image-to-image",
@@ -98,7 +103,8 @@
     },
     "spaceship": {
       "capability": "text-to-image",
-      "description": "Krea2 with optional Darkbrush and prompt expansion"
+      "description": "Krea2 with optional Darkbrush and prompt expansion",
+      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-spaceship.json"
     },
     "ltx-text-video": {
       "capability": "text-to-video",
