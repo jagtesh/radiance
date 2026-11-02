@@ -1,5 +1,6 @@
 import asyncio
 import base64
+from dataclasses import replace
 from contextlib import nullcontext
 import json
 import os
@@ -57,6 +58,7 @@ class RequestTests(unittest.TestCase):
         class Engine:
             def __init__(self, worker, *, model, vae):
                 self.model_name = model
+                self.model = "base"
             def apply_lora(self, file, strength):
                 calls.append((file, strength))
         module = importlib.import_module("inference_service.workflows.kreation")
@@ -155,33 +157,126 @@ class LoRACompositionTests(unittest.TestCase):
         self.assertEqual(engine.model, "base+a+b")
 
     def test_profile_rejects_invalid_stacks_before_worker_start(self):
-        config = json.loads((ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json").read_text())
+        config = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json")
         invalid = [{}, None, ["a"], [{}], [{"filename": "a"}],
                    [{"filename": "", "strength": 1}],
                    *[[{"filename": "a", "strength": value}] for value in (True, "1", float("nan"), float("inf"))]]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "profile.json"
+            catalog = Path(directory) / "loras.json"
+            config["worker"].update(lora_profiles_file=str(catalog), default_lora_profile="test")
+            path.write_text(json.dumps(config))
             for stack in invalid:
                 with self.subTest(stack=stack):
-                    config["worker"]["loras"] = stack
-                    path.write_text(json.dumps(config))
-                    with self.assertRaisesRegex(ValueError, "LoRA|loras"):
+                    catalog.write_text(json.dumps({"test": stack}))
+                    with self.assertRaisesRegex(ValueError, "LoRA"):
                         load(path)
             for stack in ([], [{"filename": "subfolder/a.safetensors", "strength": -1}]):
-                config["worker"]["loras"] = stack
-                path.write_text(json.dumps(config))
-                self.assertEqual(load(path)["worker"]["loras"], stack)
+                catalog.write_text(json.dumps({"test": stack}))
+                self.assertEqual(load(path)["worker"]["lora_profiles"]["test"], stack)
+            config["worker"]["default_lora_profile"] = "missing"
+            path.write_text(json.dumps(config))
+            with self.assertRaisesRegex(ValueError, "Unknown lora_profile"):
+                load(path)
 
-    def test_spaceship_preserves_base_when_style_is_optional(self):
-        module = importlib.import_module("inference_service.workflows.spaceship")
+    def test_switching_stacks_keeps_required_patch_and_does_not_accumulate(self):
+        from inference_service.workflows.loras import LoRAStack
         engine = SimpleNamespace(model="base")
         def apply(filename, strength):
+            if filename == "broken":
+                raise FileNotFoundError(filename)
             engine.model += "+" + filename
         engine.apply_lora = apply
-        with patch.object(module, "Krea2", return_value=engine):
-            workflow = module.Workflow({"loras": [{"filename": "style", "strength": 0.8}]})
-        self.assertEqual(workflow.base, "base")
-        self.assertEqual(workflow.styled, "base+style")
+        worker = {"lora_profiles": {"base": [], "alice": [{"filename": "alice", "strength": 1}],
+                    "bob": [{"filename": "bob", "strength": 0.8}],
+                    "broken": [{"filename": "alice", "strength": 1}, {"filename": "broken", "strength": 1}]},
+                  "default_lora_profile": "alice", "required_loras": [{"filename": "identity", "strength": 1}]}
+        stack = LoRAStack(engine, worker["lora_profiles"], worker["default_lora_profile"],
+                          required=worker["required_loras"])
+        self.assertEqual(engine.model, "base+identity+alice")
+        self.assertFalse(stack.select("alice"))
+        stack.select("bob")
+        self.assertEqual(engine.model, "base+identity+bob")
+        with self.assertRaises(FileNotFoundError):
+            stack.select("broken")
+        self.assertEqual(engine.model, "base+identity+bob")
+        self.assertEqual(stack.current, "bob")
+        with self.assertRaises(ValueError):
+            stack.select("missing")
+        self.assertEqual(engine.model, "base+identity+bob")
+        stack.select("base")
+        self.assertEqual(engine.model, "base+identity")
+        stack.select()
+        self.assertEqual(engine.model, "base+identity+alice")
+
+    def test_spaceship_style_and_explicit_profile_selection(self):
+        module = importlib.import_module("inference_service.workflows.spaceship")
+        engine = MagicMock()
+        engine.model = "base"
+        engine.decode.return_value = ["image"]
+        def apply(filename, strength):
+            engine.model += "+" + filename
+        engine.apply_lora.side_effect = apply
+        worker = {"lora_profiles": {"base": [], "darkbrush": [{"filename": "style", "strength": 0.8}],
+                  "alice": [{"filename": "alice", "strength": 1}]}, "default_lora_profile": "base"}
+        with patch.object(module, "Krea2", return_value=engine), patch.object(module, "png_base64", return_value="png"):
+            workflow = module.Workflow(worker)
+            for profile, darkbrush, expected in [(None, False, "base"), (None, True, "base+style"),
+                                                ("alice", True, "base+alice"), (None, False, "base")]:
+                request = module.Request("test", 1, 512, 512, 8, lora_profile=profile, darkbrush=darkbrush)
+                workflow.generate(request)
+                self.assertEqual(engine.model, expected)
+
+    def test_anygles_reapplies_control_after_switching_character_stack(self):
+        for name in ("krea2_anygles", "krea2_anygles_loras"):
+            module = importlib.import_module("inference_service.workflows." + name)
+            parent = importlib.import_module("inference_service.workflows.krea2_anygles")
+            profile = "pytorch-" + name.replace("_", "-") + ".json"
+            config = load(ROOT / "deploy/llama-swap/profiles" / profile)["worker"]
+            engine = MagicMock()
+            engine.model = "base"
+            engine.decode.return_value = ["image"]
+            engine.inference_mode.return_value = nullcontext()
+            engine.camera_view.return_value = ("pixels", "normal", "test", 512, 512)
+            engine.encode_anygles.return_value = ("positive", "control")
+            engine.apply_lora.side_effect = lambda filename, strength: setattr(engine, "model", engine.model + "+" + filename)
+            engine.enable_anygles.side_effect = lambda *a, **k: setattr(engine, "model", engine.model + "+adapter")
+            with patch.object(parent, "Krea2", return_value=engine), \
+                 patch.object(parent, "image_tensor", return_value="pixels"), \
+                 patch.object(parent, "png_base64", return_value="png"):
+                workflow = module.Workflow(config)
+                request = module.parse_request({"prompt": "test"}, "test")
+                for selected in ("kreation", None, None):
+                    workflow.generate(replace(request, lora_profile=selected))
+                    self.assertTrue(engine.model.endswith("+adapter"))
+                    self.assertEqual(engine.model.count("+adapter"), 1)
+                self.assertEqual(engine.enable_anygles.call_count, 3)
+                self.assertEqual(engine.enable_anygles.call_args.kwargs["strength"], workflow.ADAPTER_STRENGTH)
+
+    def test_same_named_stack_works_for_generation_and_editing(self):
+        worker = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2-edit.json")["worker"]
+        edit = importlib.import_module("inference_service.workflows.krea2_edit")
+        generate = importlib.import_module("inference_service.workflows.kreation")
+        for module in (edit, generate):
+            engine = MagicMock()
+            engine.model = "base"
+            engine.decode.return_value = ["image"]
+            def apply(filename, strength):
+                engine.model += "+" + filename
+            engine.apply_lora.side_effect = apply
+            config = dict(worker)
+            if module is generate:
+                config.pop("required_loras")
+            with patch.object(module, "Krea2", return_value=engine), patch.object(edit, "MacVAE"), \
+                 patch.object(edit, "image_tensor", return_value="pixels"), \
+                 patch.object(edit, "grounded_encode", return_value=("positive", "negative")), \
+                 patch.object(module, "png_base64", return_value="png"):
+                workflow = module.Workflow(config)
+                request = module.parse_request({"prompt": "test", "seed": 1}, "test")
+                workflow.generate(replace(request, lora_profile="kreation"))
+                expected = worker["lora_profiles"]["kreation"]
+                self.assertTrue(engine.model.endswith("+" + "+".join(x["filename"] for x in expected)))
+                self.assertEqual("krea2_identity_edit_v1_2.safetensors" in engine.model, module is edit)
 
 
 class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -215,6 +310,20 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
             payload = base64.b64decode(body["data"][0]["b64_json"])[8:]
             self.assertEqual(json.loads(payload)["steps"], 8)
             self.assertEqual(self.service.process.pid, pid)
+
+    async def test_named_stack_reaches_worker_and_bad_names_do_not_kill_it(self):
+        pid = self.service.process.pid
+        response = await self.post(lora_profile="base")
+        self.assertEqual(response.status, 200)
+        body = await response.json()
+        self.assertEqual(json.loads(base64.b64decode(body["data"][0]["b64_json"])[8:])["lora_profile"], "base")
+        for profile in ("../weights", "missing", 42, [], "", False):
+            response = await self.post(lora_profile=profile)
+            self.assertEqual(response.status, 400)
+        self.assertEqual((await self.post()).status, 200)
+        self.assertEqual(self.service.process.pid, pid)
+        self.service.config["worker"].pop("lora_profiles")
+        self.assertEqual((await self.post(lora_profile="base")).status, 400)
 
     async def test_timeout_kills_worker_before_releasing_queue(self):
         self.service.config["queue"]["execution_timeout"] = 0.1
@@ -265,11 +374,12 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
             os.kill(pid, 0)
 
     async def test_edit_upload_uses_private_pipe_and_correct_endpoint(self):
-        self.service.workflow = importlib.import_module("inference_service.workflows.qwen_edit")
+        self.service.workflow = importlib.import_module("inference_service.workflows.krea2_edit")
         self.assertEqual((await self.post()).status, 400)
         form = FormData()
         form.add_field("model", "kreation")
         form.add_field("prompt", "Change the color")
+        form.add_field("lora_profile", "kreation")
         image = b"\x89PNG\r\n\x1a\nfixture"
         form.add_field("image", image, filename="fixture.png", content_type="image/png")
         response = await self.client.post("/v1/images/edits", data=form)
@@ -277,6 +387,7 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
         result = await response.json()
         echoed = json.loads(base64.b64decode(result["data"][0]["b64_json"])[8:])
         self.assertEqual(base64.b64decode(echoed["image_b64"]), image)
+        self.assertEqual(echoed["lora_profile"], "kreation")
 
 
 class PyTorchRouterTests(unittest.IsolatedAsyncioTestCase):
@@ -383,7 +494,7 @@ class MemoryAdmissionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(available_ram(), 4 * 1024 ** 3)
 
     def test_minimum_ram_profile_validation(self):
-        original = json.loads((ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json").read_text())
+        original = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "profile.json"
             for value in (-1, True, "16", float("nan"), float("inf")):
@@ -486,7 +597,7 @@ class QwenMXFP4Tests(unittest.TestCase):
 
 class TorchBudgetTests(unittest.TestCase):
     def test_invalid_torch_budgets_are_rejected_before_worker_start(self):
-        original = json.loads((ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json").read_text())
+        original = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "profile.json"
             for value in (0, -1, True, "2.5", float("nan"), float("inf")):

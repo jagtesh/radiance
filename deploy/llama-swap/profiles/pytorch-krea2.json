@@ -44,20 +44,8 @@
       ],
       "vae_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
     },
-    "loras": [
-      {
-        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
-        "strength": 0.8
-      },
-      {
-        "filename": "PornKrea2_epoch_10.safetensors",
-        "strength": 0.8
-      },
-      {
-        "filename": "realism_engine_krea2_v3.1.safetensors",
-        "strength": 1.2
-      }
-    ]
+    "lora_profiles_file": "../lora-profiles/krea2.json",
+    "default_lora_profile": "kreation"
   },
   "queue": {
     "max_waiting": 4,

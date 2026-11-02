@@ -14,6 +14,7 @@ import time
 from aiohttp import web
 
 from .common import APIError, QueuedService, errors
+from .lora_profiles import resolve_profile
 from .config import ROOT, resolve
 from .image_requests import IMAGE_LIMIT, image_type
 
@@ -214,7 +215,19 @@ class Service(QueuedService):
             body = json.loads(raw)
         if not isinstance(body, dict):
             raise APIError(400, "invalid_request", "Expected a JSON object")
+        lora_profile = None
+        if "lora_profile" in body:
+            if "lora_profiles" not in self.config["worker"]:
+                raise APIError(400, "unsupported_parameter", "This workflow does not support lora_profile")
+            try:
+                name = body.pop("lora_profile")
+                lora_profile = resolve_profile(self.config["worker"]["lora_profiles"],
+                    self.config["worker"]["default_lora_profile"] if name is None else name)
+            except ValueError as exc:
+                raise APIError(400, "invalid_lora_profile", str(exc)) from exc
         options = self.workflow.parse_request(body, self.config["id"])
+        if lora_profile is not None:
+            options = replace(options, lora_profile=lora_profile)
         if image is not None:
             options = replace(options, image_b64=base64.b64encode(image).decode())
         return options, options.seed, None

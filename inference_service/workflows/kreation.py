@@ -1,7 +1,7 @@
 """Kreation workflow, composed explicitly over the reusable Krea2 engine."""
 from ..image_requests import parse_image_request
 from ..models.krea2 import Krea2
-from .loras import apply_loras
+from .loras import LoRAStack
 from ..torch_runtime import png_base64
 
 
@@ -14,9 +14,11 @@ class Workflow:
     def __init__(self, worker):
         self.engine = Krea2(worker, model="krea2_turbo_quark_mxfp4.safetensors",
                             vae="qwen_image_vae.safetensors")
-        apply_loras(self.engine, worker["loras"])
+        self.loras = LoRAStack(self.engine, worker["lora_profiles"], worker["default_lora_profile"],
+                               required=worker.get("required_loras", []))
 
     def generate(self, request):
+        self.loras.select(request.lora_profile)
         positive = self.engine.encode(request.prompt, port=8201)
         negative = self.engine.zero_conditioning(positive)
         latent = self.engine.empty_latent(request.width, request.height)
