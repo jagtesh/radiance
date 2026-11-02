@@ -1,0 +1,37 @@
+{
+  "base": [],
+  "kreation": [
+    {
+      "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.2
+    }
+  ],
+  "anygles": [
+    {
+      "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "strength": 0.9
+    },
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "strength": 0.8
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "strength": 1.0
+    }
+  ],
+  "darkbrush": [
+    {
+      "filename": "krea2_darkbrush.safetensors",
+      "strength": 0.8
+    }
+  ]
+}

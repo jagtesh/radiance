@@ -28,6 +28,7 @@ class ImageRequest:
     height: int
     steps: int
     image_b64: str | None = None
+    lora_profile: str | None = None
 
 
 def parse_image_request(args, service_id, *, width, height, steps, max_pixels, max_dimension=1536, dimension_multiple=16, prompt_required=True):
