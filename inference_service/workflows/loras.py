@@ -12,7 +12,7 @@ class LoRAStack:
         self.engine = engine
         self.profiles = profiles
         self.default = default
-        apply_loras(engine, required)
+        self.required = required
         self.base = engine.model
         self.current = None
         self.select()
@@ -21,10 +21,13 @@ class LoRAStack:
         name = resolve_profile(self.profiles, self.default if name is None else name)
         if name == self.current:
             return False
+        stack = self.profiles[name]
+        filenames = {lora["filename"] for lora in stack}
+        required = [lora for lora in self.required if lora["filename"] not in filenames]
         previous = self.engine.model
         self.engine.model = self.base
         try:
-            apply_loras(self.engine, self.profiles[name])
+            apply_loras(self.engine, [*required, *stack])
         except Exception:
             self.engine.model = previous
             raise

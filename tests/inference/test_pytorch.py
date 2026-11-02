@@ -64,6 +64,8 @@ class RequestTests(unittest.TestCase):
         module = importlib.import_module("inference_service.workflows.kreation")
         with patch.object(module, "Krea2", Engine):
             workflow = module.Workflow(load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json")["worker"])
+        calls.clear()
+        workflow.loras.select("skye")
         self.assertEqual(calls, expected)
         self.assertEqual(workflow.engine.model_name, graph[node]["inputs"]["unet_name"])
 
@@ -209,6 +211,21 @@ class LoRACompositionTests(unittest.TestCase):
         stack.select()
         self.assertEqual(engine.model, "base+identity+alice")
 
+    def test_default_preserves_identity_position_without_double_patching(self):
+        from inference_service.workflows.loras import LoRAStack
+        worker = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2-edit.json")["worker"]
+        engine = SimpleNamespace(model="base")
+        calls = []
+        engine.apply_lora = lambda filename, strength: calls.append((filename, strength))
+        stack = LoRAStack(engine, worker["lora_profiles"], worker["default_lora_profile"],
+                          required=worker["required_loras"])
+        self.assertEqual(calls, [("PornKrea2_epoch_10.safetensors", 1.3),
+            ("krea2_identity_edit_v1_2.safetensors", 1), ("realism_engine_krea2_v3.1.safetensors", 0.8)])
+        calls.clear()
+        stack.select("skye")
+        self.assertEqual(calls[0], ("krea2_identity_edit_v1_2.safetensors", 1))
+        self.assertEqual(len(calls), 4)
+
     def test_spaceship_style_and_explicit_profile_selection(self):
         module = importlib.import_module("inference_service.workflows.spaceship")
         engine = MagicMock()
@@ -246,7 +263,7 @@ class LoRACompositionTests(unittest.TestCase):
                  patch.object(parent, "png_base64", return_value="png"):
                 workflow = module.Workflow(config)
                 request = module.parse_request({"prompt": "test"}, "test")
-                for selected in ("kreation", None, None):
+                for selected in ("skye", None, None):
                     workflow.generate(replace(request, lora_profile=selected))
                     self.assertTrue(engine.model.endswith("+adapter"))
                     self.assertEqual(engine.model.count("+adapter"), 1)
@@ -273,8 +290,8 @@ class LoRACompositionTests(unittest.TestCase):
                  patch.object(module, "png_base64", return_value="png"):
                 workflow = module.Workflow(config)
                 request = module.parse_request({"prompt": "test", "seed": 1}, "test")
-                workflow.generate(replace(request, lora_profile="kreation"))
-                expected = worker["lora_profiles"]["kreation"]
+                workflow.generate(replace(request, lora_profile="skye"))
+                expected = worker["lora_profiles"]["skye"]
                 self.assertTrue(engine.model.endswith("+" + "+".join(x["filename"] for x in expected)))
                 self.assertEqual("krea2_identity_edit_v1_2.safetensors" in engine.model, module is edit)
 
@@ -379,7 +396,7 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
         form = FormData()
         form.add_field("model", "kreation")
         form.add_field("prompt", "Change the color")
-        form.add_field("lora_profile", "kreation")
+        form.add_field("lora_profile", "skye")
         image = b"\x89PNG\r\n\x1a\nfixture"
         form.add_field("image", image, filename="fixture.png", content_type="image/png")
         response = await self.client.post("/v1/images/edits", data=form)
@@ -387,7 +404,7 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
         result = await response.json()
         echoed = json.loads(base64.b64decode(result["data"][0]["b64_json"])[8:])
         self.assertEqual(base64.b64decode(echoed["image_b64"]), image)
-        self.assertEqual(echoed["lora_profile"], "kreation")
+        self.assertEqual(echoed["lora_profile"], "skye")
 
 
 class PyTorchRouterTests(unittest.IsolatedAsyncioTestCase):
