@@ -593,26 +593,58 @@ run is excluded; cause was not confirmed. See `/code/ComfyUI/experiments/kroma_m
 and the authoritative ComfyUI model inventory for exact artifacts and removals.
 No router/LLM restart command was issued for this migration.
 
-### Krea LoRA composition
+### Reusable Krea LoRA profiles
 
-Krea API profiles own an ordered `worker.loras` array. Each entry contains
-`filename` (relative to ComfyUI's LoRA folders) and finite numeric `strength`:
+Named stacks live once in `deploy/llama-swap/lora-profiles/krea2.json`. Krea API
+profiles reference that file with `worker.lora_profiles_file` and choose a
+`worker.default_lora_profile`. The existing names are `base` (no optional LoRAs),
+`kreation`, `anygles`, and `darkbrush`. The two Kreation workflows default to
+`kreation`, Krea Edit and plain Anygles to `base`, and Anygles-LoRAs to `anygles`.
+Existing filenames, strengths and ordering are preserved.
+
+To add a character, add a named array to that shared JSON object, for example:
 
 ```json
-"loras": [
-  {"filename": "krea2_identity_edit_v1_2.safetensors", "strength": 1.0}
+"my_character": [
+  {"filename": "characters/my_character.safetensors", "strength": 0.8}
 ]
 ```
 
-Add, remove, or reorder entries to assemble the model-only patch stack; `[]`
-selects the base diffusion model. Existing ComfyUI loading and patching resolves
-filenames and applies each patch to the preceding model. Encoders remain outside
-this stack. Krea Edit's default identity LoRA is required for its intended editing
-behavior. Spaceship applies its configured stack only to the `darkbrush` branch;
-the plain branch keeps the base model. Anygles' projection/control adapter remains
-separate because it also returns projection data, unlike ordinary LoRAs.
+This is an example entry, not an installed character model. Filenames resolve
+through ComfyUI's normal LoRA folders; only the profile name comes from a request.
+Use the character's trigger text in the prompt when its LoRA requires it. An empty
+array selects the base model. Values are ordered model-only patches; encoders are
+not patched. No additional weights are downloaded or duplicated.
 
-Profile edits take effect on the next backend start, not in an already loaded
-worker. MCP requests select a profile; they do not accept arbitrary LoRA files.
-Saved GUI workflow stacks are independent. No weights or auxiliary placement were
-changed by this configuration refactor.
+MCP `generate_image`, `edit_image`, and `run_workflow` accept `lora_profile`:
+
+```json
+{"model": "krea2", "prompt": "a portrait", "lora_profile": "kreation"}
+```
+
+The same name works in `edit_image` with an `image` argument. Omit `lora_profile`
+to use that workflow's default; `list_capabilities` lists names and defaults per
+workflow. Unsupported workflows and unknown names fail before inference is queued.
+The selected name is included in MCP results, request records and retry identity.
+Changing the name requires a new `request_id`.
+
+Krea Edit always applies its `worker.required_loras` identity-edit stack before
+the selected character/style stack. Switching profiles starts from this base;
+patches from earlier requests do not accumulate. Only the current optional stack
+is retained, rather than preloading every profile. Anygles reapplies its separate
+projection/control adapter after a stack switch. Its existing local-conditioning
+qualification limits remain unchanged.
+
+Spaceship defaults to `base`; `darkbrush=true` selects `darkbrush` unless an
+explicit `lora_profile` is supplied. An explicit name takes precedence; define a
+combined stack if both a character and that style are wanted.
+
+MCP 1.1.0 adds this interface. Configuration is read at process startup: the MCP
+adapter and affected inference workers need to load the new code/configuration
+before use, and later registry edits need those processes reloaded. This change
+does not restart active services. Saved GUI workflow LoRA nodes are independent.
+
+Validation: 31 inference tests and 10 real-protocol MCP tests passed using fake
+inference, including stack switching, required edit patches, control-adapter
+ordering, JSON/multipart forwarding, defaults, name refusal and retry identity.
+No GPU image-quality, memory or speed result is claimed for new combinations.

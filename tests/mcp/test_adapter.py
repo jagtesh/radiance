@@ -66,6 +66,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         initialized = await self.rpc('initialize', {'protocolVersion': '2025-03-26', 'capabilities': {},
             'clientInfo': {'name': 'existing-client', 'version': '1'}})
         self.assertEqual(initialized['serverInfo']['name'], 'comfyui-simplegen')
+        self.assertEqual(initialized['serverInfo']['version'], '1.1.0')
 
     async def asyncTearDown(self):
         self.release.set()
@@ -134,6 +135,54 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get(state['metadata_url'], headers={'Authorization': ''})).status_code, 401)
         self.assertEqual((await self.client.get(state['metadata_url'])).status_code, 200)
         self.assertIn('![Generated image', state['display_markdown'])
+
+    async def test_named_lora_profile_catalog_generation_edit_and_retry_identity(self):
+        tools = (await self.rpc('tools/list', {}))['tools']
+        for name in ('generate_image', 'edit_image', 'run_workflow'):
+            schema = next(t['inputSchema'] for t in tools if t['name'] == name)
+            self.assertIn('lora_profile', schema['properties'])
+            self.assertNotIn('lora_profile', schema.get('required', []))
+        catalog = self.state(await self.tool('list_capabilities', {}))
+        for workflow in ('kreation', 'krea2-edit'):
+            entry = next(c for c in catalog['capabilities'] if c['blueprint'] == workflow)
+            self.assertIn('kreation', entry['lora_profiles'])
+        args = {'prompt': 'portrait', 'model': 'krea2', 'lora_profile': 'kreation', 'request_id': 'character'}
+        state = self.state(await self.tool('generate_image', args))
+        self.assertEqual(state['lora_profile'], 'kreation')
+        self.assertEqual(json.loads(self.requests[-1][1])['lora_profile'], 'kreation')
+        recipe = json.loads((self.runner.runs_dir / state['recipe']).read_text())
+        self.assertEqual(recipe['lora_profile'], 'kreation')
+        repeated = self.state(await self.tool('generate_image', args))
+        self.assertEqual(repeated['generation_id'], state['generation_id'])
+        self.assertEqual(len(self.requests), 1)
+        error = await self.tool('generate_image', {**args, 'lora_profile': 'base'})
+        self.assertTrue(error['isError'])
+        self.assertEqual(len(self.requests), 1)
+        image = await self.runner.upload_bytes(PNG)
+        state = self.state(await self.tool('edit_image', {'prompt': 'blue', 'model': 'krea2',
+                          'image': image, 'lora_profile': 'kreation'}))
+        self.assertEqual(state['lora_profile'], 'kreation')
+        self.assertEqual(self.requests[-1][0].url.path, '/v1/images/edits')
+        self.assertIn(b'name="lora_profile"', self.requests[-1][1])
+        self.assertIn(b'kreation', self.requests[-1][1])
+        state = self.state(await self.tool('run_workflow', {'workflow': 'kreation-full',
+                          'prompt': 'portrait', 'lora_profile': 'base'}))
+        self.assertEqual(state['lora_profile'], 'base')
+        self.assertEqual(json.loads(self.requests[-1][1])['lora_profile'], 'base')
+        count = len(self.requests)
+        for args in ({'prompt': 'portrait', 'model': 'krea2', 'lora_profile': '../missing'},
+                     {'prompt': 'portrait', 'model': 'qwen-image-2.1', 'lora_profile': 'kreation'}):
+            result = await self.tool('generate_image', args)
+            self.assertTrue(result['isError'])
+        self.assertEqual(len(self.requests), count)
+
+    async def test_default_lora_profile_is_recorded_when_omitted(self):
+        state = self.state(await self.tool('generate_image', {'prompt': 'portrait', 'model': 'krea2'}))
+        self.assertEqual(state['lora_profile'], 'kreation')
+        self.assertNotIn('lora_profile', json.loads(self.requests[-1][1]))
+        image = await self.runner.upload_bytes(PNG)
+        state = self.state(await self.tool('edit_image', {'prompt': 'blue', 'model': 'krea2', 'image': image}))
+        self.assertEqual(state['lora_profile'], 'base')
 
     async def test_ticket_upload_retry_edit_and_existing_input(self):
         ticket = self.state(await self.tool('upload_image', {}))

@@ -37,7 +37,7 @@ def create_server(
     names = ", ".join(f"{b.name}: {b.description}" for b in registry.blueprints.values())
     server = MCPServer(
         "comfyui-simplegen",
-        version="1.0.0",
+        version="1.1.0",
         lifespan=lifespan,
         instructions=(
             "Use generate_image(prompt, model) for Krea 2, Qwen Image 2.1 or Kroma 0.3. "
@@ -51,6 +51,8 @@ def create_server(
             f"Available workflows: {names}. Use run_workflow for any listed workflow. "
             "Legacy model names remain accepted; tools call llama-swap APIs. "
             "Omit seed for a random seed; always report returned seeds and blueprint. "
+            "For Krea generation and editing, lora_profile selects a reusable named stack; "
+            "omit it for the workflow default. list_capabilities lists stack names. "
             "Do not supply steps or resolution unless the user requests explicit values. "
             "When omitted, each model keeps its saved workflow settings. "
             "Images are returned inline and as permanent, unauthenticated LAN image URLs. "
@@ -148,6 +150,7 @@ def create_server(
             "links and display_markdown to include in your final conversational reply, "
             "resolved seeds and execution recipe. Handles workflow preparation, queueing and waiting "
             f"automatically. Default blueprint: {registry.default_blueprint}. {names}. "
+            "Optional lora_profile selects a named Krea stack from list_capabilities. "
             "Optional steps overrides the sampler count; resolution accepts WIDTHxHEIGHT "
             "(16–16384 per dimension, multiples of 8). "
             "Omit either unless the user gives a value; the selected workflow keeps its own setting. "
@@ -162,6 +165,7 @@ def create_server(
         model: ImageModel | HiddenNone = None,
         steps: Steps | HiddenNone = None,
         resolution: str | HiddenNone = None,
+        lora_profile: str | HiddenNone = None,
     ) -> CallToolResult:
         try:
             if model is not None:
@@ -189,6 +193,7 @@ def create_server(
                     wait_seconds=wait_seconds,
                     size=size,
                     steps=steps,
+                    parameters={"lora_profile": lora_profile} if lora_profile is not None else None,
                 )
             )
         except (ValueError, OSError, httpx.HTTPError) as exc:
@@ -243,6 +248,7 @@ def create_server(
         "Krea 2 uses Krea2-Identity-Edit-INT8, preferred for preserving a person's identity "
         "or adding them to a scene. Qwen uses Qwen-Image-2.1-Edit. image is an uploaded "
         "ComfyUI filename or returned image artifact path. Returns final images. "
+        "Optional lora_profile selects a named Krea stack while preserving required edit adapters. "
         "Optional steps overrides the sampler count. Omit it unless the user gives a value; "
         "the selected workflow keeps its own setting. "
         "Reuse request_id on retries; recover pending jobs with get_generation."
@@ -254,6 +260,7 @@ def create_server(
         seed: Seed | HiddenNone = None,
         request_id: str | HiddenNone = None,
         steps: Steps | HiddenNone = None,
+        lora_profile: str | HiddenNone = None,
     ) -> CallToolResult:
         try:
             return render(
@@ -265,6 +272,7 @@ def create_server(
                     wait_seconds=wait_seconds,
                     image=image,
                     steps=steps,
+                    parameters={"lora_profile": lora_profile} if lora_profile is not None else None,
                 )
             )
         except (ValueError, OSError, httpx.HTTPError) as exc:
@@ -311,6 +319,7 @@ def create_server(
         distance: float | HiddenNone = None,
         darkbrush: bool | HiddenNone = None,
         expand_prompt: bool | HiddenNone = None,
+        lora_profile: str | HiddenNone = None,
     ) -> CallToolResult:
         try:
             size = None
@@ -319,6 +328,7 @@ def create_server(
                     raise ValueError("resolution must be WIDTHxHEIGHT")
                 size = tuple(map(int, resolution.split("x")))
             parameters = {k: v for k, v in {
+                "lora_profile": lora_profile,
                 "seconds": seconds, "yaw": yaw, "elevation": elevation,
                 "distance": distance, "darkbrush": darkbrush, "expand_prompt": expand_prompt,
             }.items() if v is not None}

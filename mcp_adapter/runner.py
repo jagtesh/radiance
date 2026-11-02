@@ -99,8 +99,12 @@ class Runner:
         if bp.capability.startswith('image-') != (image is not None): raise ValueError('Selected workflow image-input requirement does not match request')
         # Hash source bytes into retry identity: changing an input must not reuse an old request.
         data = await asyncio.to_thread(self.input_bytes, image) if image is not None else None
-        if not set(parameters or {}) <= {'darkbrush', 'expand_prompt', 'yaw', 'elevation', 'distance', 'seconds', 'fps'}:
+        if not set(parameters or {}) <= {'darkbrush', 'expand_prompt', 'yaw', 'elevation', 'distance', 'seconds', 'fps', 'lora_profile'}:
             raise ValueError('Unsupported workflow parameters')
+        if 'lora_profile' in (parameters or {}):
+            selected = parameters['lora_profile']
+            if not isinstance(selected, str) or selected not in bp.lora_profiles:
+                raise ValueError('Unknown or unsupported lora_profile; call list_capabilities for available profiles')
         identity = {'prompt': prompt, 'blueprint': name, 'seed': seed, 'size': size,
                     'steps': steps, 'parameters': parameters or {},
                     'image_sha256': hashlib.sha256(data).hexdigest() if data else None}
@@ -120,8 +124,12 @@ class Runner:
                          'prompt': prompt, 'seed': seed if seed is not None else secrets.randbelow(MAX_SEED + 1),
                          'request_id': request_id, 'artifacts': [], 'recipe': job + '/request.json',
                          'backend': 'llama-swap'}
+                if bp.lora_profiles:
+                    state['lora_profile'] = (parameters or {}).get('lora_profile',
+                        'darkbrush' if name == 'spaceship' and (parameters or {}).get('darkbrush') else bp.default_lora_profile)
                 state['seeds'] = {'workflow': state['seed']}
                 atomic_json(folder / 'request.json', {**identity, 'seed': state['seed'], 'backend': 'llama-swap',
+                    'lora_profile': state.get('lora_profile'),
                     'note': 'HTTP request record; workflow implementation lives in Python, not a graph recipe.'})
                 atomic_json(self.path(job), state)
                 if index: atomic_json(index, {'identity': digest, 'generation_id': job})
