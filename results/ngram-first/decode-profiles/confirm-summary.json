@@ -2,6 +2,166 @@
   "scope": "Committed decode rates; cached prefill recorded separately. Fixed-cap screening is not sustained qualification.",
   "table": [
     {
+      "profile": "df16",
+      "workload": "code-cache",
+      "repeats": 1,
+      "median_tps": 163.7948373492893,
+      "min_tps": 163.7948373492893,
+      "max_tps": 163.7948373492893,
+      "cached_tokens": [
+        7168
+      ],
+      "prompt_tokens": [
+        9980
+      ],
+      "output_tokens": [
+        9013
+      ],
+      "stops": [
+        "eos"
+      ],
+      "median_prefill_ms": 950.172068,
+      "median_ttft_ms": 951.917075,
+      "route_counters": {
+        "radiance:ngram_first_lookups_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_drafted_total": 0.0
+      },
+      "cpu_accepted_output_percent": 0.0,
+      "dflash_accepted_output_percent": 83.23532675024964,
+      "direct_target_output_percent": 16.76467324975036,
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": 106.71942370280591,
+      "median_full_decode_interval_tps": 177.2286496054667,
+      "last_full_decode_interval_tps": [
+        106.71942370280591
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
+    },
+    {
+      "profile": "df16",
+      "workload": "copy-code",
+      "repeats": 1,
+      "median_tps": 381.280016256468,
+      "min_tps": 381.280016256468,
+      "max_tps": 381.280016256468,
+      "cached_tokens": [
+        6144
+      ],
+      "prompt_tokens": [
+        9889
+      ],
+      "output_tokens": [
+        22879
+      ],
+      "stops": [
+        "limit"
+      ],
+      "median_prefill_ms": 1301.137344,
+      "median_ttft_ms": 1302.543271,
+      "route_counters": {
+        "radiance:ngram_first_lookups_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_drafted_total": 0.0
+      },
+      "cpu_accepted_output_percent": 0.0,
+      "dflash_accepted_output_percent": 93.10284540408234,
+      "direct_target_output_percent": 6.8971545959176535,
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": 310.546598545798,
+      "median_full_decode_interval_tps": 380.093355602761,
+      "last_full_decode_interval_tps": [
+        358.4414916972801
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
+    },
+    {
+      "profile": "df16",
+      "workload": "copy-json",
+      "repeats": 1,
+      "median_tps": 320.5129807702128,
+      "min_tps": 320.5129807702128,
+      "max_tps": 320.5129807702128,
+      "cached_tokens": [
+        6144
+      ],
+      "prompt_tokens": [
+        9987
+      ],
+      "output_tokens": [
+        22781
+      ],
+      "stops": [
+        "limit"
+      ],
+      "median_prefill_ms": 1324.102085,
+      "median_ttft_ms": 1325.269315,
+      "route_counters": {
+        "radiance:ngram_first_lookups_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_drafted_total": 0.0
+      },
+      "cpu_accepted_output_percent": 0.0,
+      "dflash_accepted_output_percent": 91.81335323295728,
+      "direct_target_output_percent": 8.186646767042712,
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": 266.12131519890005,
+      "median_full_decode_interval_tps": 319.8552580990573,
+      "last_full_decode_interval_tps": [
+        308.7282970686953
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
+    },
+    {
+      "profile": "df16",
+      "workload": "reason-schedule",
+      "repeats": 1,
+      "median_tps": 170.07413364452685,
+      "min_tps": 170.07413364452685,
+      "max_tps": 170.07413364452685,
+      "cached_tokens": [
+        6144
+      ],
+      "prompt_tokens": [
+        9965
+      ],
+      "output_tokens": [
+        6488
+      ],
+      "stops": [
+        "eos"
+      ],
+      "median_prefill_ms": 1295.308793,
+      "median_ttft_ms": 1296.52064,
+      "route_counters": {
+        "radiance:ngram_first_lookups_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_drafted_total": 0.0
+      },
+      "cpu_accepted_output_percent": 0.0,
+      "dflash_accepted_output_percent": 83.73921085080148,
+      "direct_target_output_percent": 16.26078914919852,
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": 125.29155599463493,
+      "median_full_decode_interval_tps": 181.0959014420335,
+      "last_full_decode_interval_tps": [
+        265.256207504709
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
+    },
+    {
       "profile": "df8",
       "workload": "code-cache",
       "repeats": 1,
@@ -24,16 +184,22 @@
       "median_ttft_ms": 950.684577,
       "route_counters": {
         "radiance:ngram_first_lookups_total": 0.0,
-        "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_selected_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_gpu_rows_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_selected_total": 0.0,
         "radiance:ngram_first_drafted_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 81.10484780157836,
       "direct_target_output_percent": 18.895152198421645,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": 110.92038933016313,
+      "median_full_decode_interval_tps": 177.35312322393958,
+      "last_full_decode_interval_tps": [
+        110.92038933016313
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8",
@@ -58,16 +224,22 @@
       "median_ttft_ms": 1290.319239,
       "route_counters": {
         "radiance:ngram_first_lookups_total": 0.0,
-        "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_selected_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_gpu_rows_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_selected_total": 0.0,
         "radiance:ngram_first_drafted_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 87.51256610865859,
       "direct_target_output_percent": 12.487433891341405,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": 233.5223235320413,
+      "median_full_decode_interval_tps": 244.7649048721148,
+      "last_full_decode_interval_tps": [
+        239.38613998919212
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8",
@@ -92,16 +264,22 @@
       "median_ttft_ms": 1325.189078,
       "route_counters": {
         "radiance:ngram_first_lookups_total": 0.0,
-        "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_selected_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_gpu_rows_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_selected_total": 0.0,
         "radiance:ngram_first_drafted_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 87.45884728501822,
       "direct_target_output_percent": 12.541152714981783,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": 222.6378621785855,
+      "median_full_decode_interval_tps": 244.45697987794674,
+      "last_full_decode_interval_tps": [
+        228.90298717173943
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8",
@@ -126,16 +304,22 @@
       "median_ttft_ms": 1298.907387,
       "route_counters": {
         "radiance:ngram_first_lookups_total": 0.0,
-        "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_selected_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_gpu_rows_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_selected_total": 0.0,
         "radiance:ngram_first_drafted_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 79.4020618556701,
       "direct_target_output_percent": 20.5979381443299,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": 124.16182048259657,
+      "median_full_decode_interval_tps": 149.57667276780717,
+      "last_full_decode_interval_tps": [
+        216.58408545836969
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16",
@@ -160,16 +344,22 @@
       "median_ttft_ms": 948.096217,
       "route_counters": {
         "radiance:ngram_first_lookups_total": 1256.0,
-        "radiance:ngram_first_verifies_total": 73.0,
-        "radiance:ngram_first_selected_total": 73.0,
-        "radiance:ngram_first_accepted_total": 401.0,
         "radiance:ngram_first_gpu_rows_total": 1183.0,
+        "radiance:ngram_first_verifies_total": 73.0,
+        "radiance:ngram_first_accepted_total": 401.0,
+        "radiance:ngram_first_selected_total": 73.0,
         "radiance:ngram_first_drafted_total": 890.0
       },
       "cpu_accepted_output_percent": 6.065648162153986,
       "dflash_accepted_output_percent": 74.92058690062018,
       "direct_target_output_percent": 19.013764937225837,
-      "dflash_query_round_percent": 94.18789808917198
+      "dflash_query_round_percent": 94.18789808917198,
+      "minimum_full_decode_interval_tps": 146.06189560620177,
+      "median_full_decode_interval_tps": 162.17399675319086,
+      "last_full_decode_interval_tps": [
+        161.2216061196377
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16",
@@ -194,16 +384,22 @@
       "median_ttft_ms": 1297.618332,
       "route_counters": {
         "radiance:ngram_first_lookups_total": 1760.0,
-        "radiance:ngram_first_verifies_total": 1707.0,
-        "radiance:ngram_first_selected_total": 1707.0,
-        "radiance:ngram_first_accepted_total": 20747.0,
         "radiance:ngram_first_gpu_rows_total": 53.0,
+        "radiance:ngram_first_verifies_total": 1707.0,
+        "radiance:ngram_first_accepted_total": 20747.0,
+        "radiance:ngram_first_selected_total": 1707.0,
         "radiance:ngram_first_drafted_total": 20747.0
       },
       "cpu_accepted_output_percent": 90.68141090082608,
       "dflash_accepted_output_percent": 1.621574369509157,
       "direct_target_output_percent": 7.697014729664758,
-      "dflash_query_round_percent": 3.0113636363636362
+      "dflash_query_round_percent": 3.0113636363636362,
+      "minimum_full_decode_interval_tps": 364.7227249005393,
+      "median_full_decode_interval_tps": 385.01398712529686,
+      "last_full_decode_interval_tps": [
+        364.7227249005393
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16",
@@ -228,16 +424,22 @@
       "median_ttft_ms": 1327.24771,
       "route_counters": {
         "radiance:ngram_first_lookups_total": 1502.0,
-        "radiance:ngram_first_verifies_total": 1469.0,
-        "radiance:ngram_first_selected_total": 1469.0,
-        "radiance:ngram_first_accepted_total": 21047.0,
         "radiance:ngram_first_gpu_rows_total": 33.0,
+        "radiance:ngram_first_verifies_total": 1469.0,
+        "radiance:ngram_first_accepted_total": 21047.0,
+        "radiance:ngram_first_selected_total": 1469.0,
         "radiance:ngram_first_drafted_total": 21047.0
       },
       "cpu_accepted_output_percent": 92.3883938369694,
       "dflash_accepted_output_percent": 1.0140028971511348,
       "direct_target_output_percent": 6.597603265879461,
-      "dflash_query_round_percent": 2.1970705725699067
+      "dflash_query_round_percent": 2.1970705725699067,
+      "minimum_full_decode_interval_tps": 414.05175897197256,
+      "median_full_decode_interval_tps": 431.1456748884381,
+      "last_full_decode_interval_tps": [
+        414.2390193656282
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16",
@@ -262,19 +464,189 @@
       "median_ttft_ms": 1299.07373,
       "route_counters": {
         "radiance:ngram_first_lookups_total": 893.0,
-        "radiance:ngram_first_verifies_total": 23.0,
-        "radiance:ngram_first_selected_total": 23.0,
-        "radiance:ngram_first_accepted_total": 96.0,
         "radiance:ngram_first_gpu_rows_total": 870.0,
+        "radiance:ngram_first_verifies_total": 23.0,
+        "radiance:ngram_first_accepted_total": 96.0,
+        "radiance:ngram_first_selected_total": 23.0,
         "radiance:ngram_first_drafted_total": 333.0
       },
       "cpu_accepted_output_percent": 2.2196531791907512,
       "dflash_accepted_output_percent": 77.10982658959537,
       "direct_target_output_percent": 20.670520231213874,
-      "dflash_query_round_percent": 97.42441209406495
+      "dflash_query_round_percent": 97.42441209406495,
+      "minimum_full_decode_interval_tps": 115.69561550396264,
+      "median_full_decode_interval_tps": 165.25740786425288,
+      "last_full_decode_interval_tps": [
+        179.9394776705335
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
+    },
+    {
+      "profile": "ngram16-df16",
+      "workload": "code-cache",
+      "repeats": 1,
+      "median_tps": 147.63091162875386,
+      "min_tps": 147.63091162875386,
+      "max_tps": 147.63091162875386,
+      "cached_tokens": [
+        7168
+      ],
+      "prompt_tokens": [
+        9980
+      ],
+      "output_tokens": [
+        7793
+      ],
+      "stops": [
+        "eos"
+      ],
+      "median_prefill_ms": 949.142176,
+      "median_ttft_ms": 950.278774,
+      "route_counters": {
+        "radiance:ngram_first_lookups_total": 1440.0,
+        "radiance:ngram_first_gpu_rows_total": 1383.0,
+        "radiance:ngram_first_verifies_total": 57.0,
+        "radiance:ngram_first_accepted_total": 343.0,
+        "radiance:ngram_first_selected_total": 57.0,
+        "radiance:ngram_first_drafted_total": 717.0
+      },
+      "cpu_accepted_output_percent": 4.401385859104324,
+      "dflash_accepted_output_percent": 77.10766072116002,
+      "direct_target_output_percent": 18.49095341973566,
+      "dflash_query_round_percent": 96.04166666666667,
+      "minimum_full_decode_interval_tps": 98.83884251125494,
+      "median_full_decode_interval_tps": 166.99483600447232,
+      "last_full_decode_interval_tps": [
+        98.83884251125494
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
+    },
+    {
+      "profile": "ngram16-df16",
+      "workload": "copy-code",
+      "repeats": 1,
+      "median_tps": 384.5191052599043,
+      "min_tps": 384.5191052599043,
+      "max_tps": 384.5191052599043,
+      "cached_tokens": [
+        6144
+      ],
+      "prompt_tokens": [
+        9889
+      ],
+      "output_tokens": [
+        22879
+      ],
+      "stops": [
+        "limit"
+      ],
+      "median_prefill_ms": 1300.3862339999998,
+      "median_ttft_ms": 1301.48646,
+      "route_counters": {
+        "radiance:ngram_first_lookups_total": 1760.0,
+        "radiance:ngram_first_gpu_rows_total": 27.0,
+        "radiance:ngram_first_verifies_total": 1733.0,
+        "radiance:ngram_first_accepted_total": 20719.0,
+        "radiance:ngram_first_selected_total": 1733.0,
+        "radiance:ngram_first_drafted_total": 20719.0
+      },
+      "cpu_accepted_output_percent": 90.55902792954238,
+      "dflash_accepted_output_percent": 1.7439573407928668,
+      "direct_target_output_percent": 7.697014729664758,
+      "dflash_query_round_percent": 1.5340909090909092,
+      "minimum_full_decode_interval_tps": 366.229195154184,
+      "median_full_decode_interval_tps": 383.72170472283767,
+      "last_full_decode_interval_tps": [
+        366.229195154184
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
+    },
+    {
+      "profile": "ngram16-df16",
+      "workload": "copy-json",
+      "repeats": 1,
+      "median_tps": 433.5474474667846,
+      "min_tps": 433.5474474667846,
+      "max_tps": 433.5474474667846,
+      "cached_tokens": [
+        6144
+      ],
+      "prompt_tokens": [
+        9987
+      ],
+      "output_tokens": [
+        22781
+      ],
+      "stops": [
+        "limit"
+      ],
+      "median_prefill_ms": 1331.40366,
+      "median_ttft_ms": 1332.821877,
+      "route_counters": {
+        "radiance:ngram_first_lookups_total": 1499.0,
+        "radiance:ngram_first_gpu_rows_total": 3.0,
+        "radiance:ngram_first_verifies_total": 1496.0,
+        "radiance:ngram_first_accepted_total": 21248.0,
+        "radiance:ngram_first_selected_total": 1496.0,
+        "radiance:ngram_first_drafted_total": 21248.0
+      },
+      "cpu_accepted_output_percent": 93.27070804617884,
+      "dflash_accepted_output_percent": 0.14485755673587639,
+      "direct_target_output_percent": 6.584434397085291,
+      "dflash_query_round_percent": 0.200133422281521,
+      "minimum_full_decode_interval_tps": 415.2642852459216,
+      "median_full_decode_interval_tps": 432.5552653411068,
+      "last_full_decode_interval_tps": [
+        415.2642852459216
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
+    },
+    {
+      "profile": "ngram16-df16",
+      "workload": "reason-schedule",
+      "repeats": 1,
+      "median_tps": 143.79401285271518,
+      "min_tps": 143.79401285271518,
+      "max_tps": 143.79401285271518,
+      "cached_tokens": [
+        6144
+      ],
+      "prompt_tokens": [
+        9965
+      ],
+      "output_tokens": [
+        3542
+      ],
+      "stops": [
+        "eos"
+      ],
+      "median_prefill_ms": 1308.930523,
+      "median_ttft_ms": 1310.16377,
+      "route_counters": {
+        "radiance:ngram_first_lookups_total": 679.0,
+        "radiance:ngram_first_gpu_rows_total": 665.0,
+        "radiance:ngram_first_verifies_total": 14.0,
+        "radiance:ngram_first_accepted_total": 38.0,
+        "radiance:ngram_first_selected_total": 14.0,
+        "radiance:ngram_first_drafted_total": 192.0
+      },
+      "cpu_accepted_output_percent": 1.072840203274986,
+      "dflash_accepted_output_percent": 79.72896668548843,
+      "direct_target_output_percent": 19.198193111236588,
+      "dflash_query_round_percent": 97.9381443298969,
+      "minimum_full_decode_interval_tps": 115.0989236623235,
+      "median_full_decode_interval_tps": 140.16424260712034,
+      "last_full_decode_interval_tps": [
+        195.8709626730398
+      ],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     }
   ],
   "scores_vs_df8": {
+    "df16": {
+      "geomean_change_percent": 22.91938456337739,
+      "worst_workload_change_percent": -0.5226573555879188
+    },
     "df8": {
       "geomean_change_percent": 0.0,
       "worst_workload_change_percent": 0.0
@@ -282,6 +654,10 @@
     "ngram16": {
       "geomean_change_percent": 27.50297422787755,
       "worst_workload_change_percent": -2.602952314358875
+    },
+    "ngram16-df16": {
+      "geomean_change_percent": 24.117067746794763,
+      "worst_workload_change_percent": -10.33947700266642
     }
   },
   "parity_vs_df8": [
@@ -300,6 +676,20 @@
       "first_difference": 242
     },
     {
+      "workload": "code-cache",
+      "repeat": 0,
+      "profile": "df16",
+      "exact": false,
+      "first_difference": 38
+    },
+    {
+      "workload": "code-cache",
+      "repeat": 0,
+      "profile": "ngram16-df16",
+      "exact": false,
+      "first_difference": 38
+    },
+    {
       "workload": "copy-code",
       "repeat": 0,
       "profile": "df8",
@@ -314,6 +704,20 @@
       "first_difference": null
     },
     {
+      "workload": "copy-code",
+      "repeat": 0,
+      "profile": "df16",
+      "exact": true,
+      "first_difference": null
+    },
+    {
+      "workload": "copy-code",
+      "repeat": 0,
+      "profile": "ngram16-df16",
+      "exact": true,
+      "first_difference": null
+    },
+    {
       "workload": "copy-json",
       "repeat": 0,
       "profile": "df8",
@@ -324,6 +728,20 @@
       "workload": "copy-json",
       "repeat": 0,
       "profile": "ngram16",
+      "exact": true,
+      "first_difference": null
+    },
+    {
+      "workload": "copy-json",
+      "repeat": 0,
+      "profile": "df16",
+      "exact": true,
+      "first_difference": null
+    },
+    {
+      "workload": "copy-json",
+      "repeat": 0,
+      "profile": "ngram16-df16",
       "exact": true,
       "first_difference": null
     },
@@ -340,6 +758,20 @@
       "profile": "ngram16",
       "exact": false,
       "first_difference": 592
+    },
+    {
+      "workload": "reason-schedule",
+      "repeat": 0,
+      "profile": "df16",
+      "exact": false,
+      "first_difference": 308
+    },
+    {
+      "workload": "reason-schedule",
+      "repeat": 0,
+      "profile": "ngram16-df16",
+      "exact": false,
+      "first_difference": 308
     }
   ]
 }

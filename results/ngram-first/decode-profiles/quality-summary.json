@@ -1,0 +1,73 @@
+{
+  "frozen_review_sha256": "9390cd83e2f4f05d99c2c0bb8eeb57f809b1e06c924ca4efa51eb782fcdab07a",
+  "scope": "Six blinded pair comparisons of complete natural-EOS answers. Shared checks rerun by coordinator; all candidates retain correctness defects. No distributional equivalence claim.",
+  "cases": [
+    {
+      "case": "101",
+      "task": "coding",
+      "preferred_mode": "ngram16",
+      "preference": "limited",
+      "materiality": "Material",
+      "assessment": "A settles callers in a deterministic pre-start-close race where B leaves a caller pending. Both violate the in-flight bound under cancellation and redundantly reload queued same-key requests. Neither is production-ready; A also violates the deterministic-test instruction."
+    },
+    {
+      "case": "102",
+      "task": "reasoning",
+      "preferred_mode": "baseline",
+      "preference": "limited",
+      "materiality": "Material",
+      "assessment": "A eventually supplies a valid greedy-failure example; B's claimed greedy-failure schedules violate resources and its claimed SPT loss disappears under resource-aware SPT. Both core algorithms and optimality arguments are incorrect."
+    },
+    {
+      "case": "103",
+      "task": "code-cache",
+      "preferred_mode": "baseline",
+      "preference": "limited",
+      "materiality": "Material",
+      "assessment": "A introduces ordinary successful-coalescing deadlock and zombie admission states, while correcting semaphore ownership. B remains incorrect on other contracts."
+    },
+    {
+      "case": "104",
+      "task": "reason-schedule",
+      "preferred_mode": "baseline",
+      "preference": "limited",
+      "materiality": "Material",
+      "assessment": "A adds reversed availability conditions and has no valid final greedy-failure example; B's valid final example is better, despite its incorrect exact solver."
+    },
+    {
+      "case": "105",
+      "task": "code-cache",
+      "preferred_mode": "cascade-df16",
+      "preference": "limited",
+      "materiality": "Material; opposing defects",
+      "assessment": "A improves admission, coalescing and pre-start close; it still retains historical values, returns from close early and corrupts replacement loads."
+    },
+    {
+      "case": "106",
+      "task": "reason-schedule",
+      "preferred_mode": "baseline",
+      "preference": "limited",
+      "materiality": "Material",
+      "assessment": "A's claimed optimum11 violates an exclusive resource with load20. B's final greedy-failure example is valid, though its solver derivation is not."
+    }
+  ],
+  "own_suite_results": {
+    "baseline": {
+      "passed": 21,
+      "failed": 11
+    },
+    "ngram16": {
+      "passed": 18,
+      "failed": 1
+    },
+    "df16": {
+      "passed": 7,
+      "failed": 9
+    },
+    "ngram16-df16": {
+      "passed": 9,
+      "failed": 6
+    }
+  },
+  "own_suite_limit": "Each continuation wrote different tests, including defective tests. These counts are not a common quality score."
+}

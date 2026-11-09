@@ -30,7 +30,7 @@
 | ngram8 | reason-schedule | 138.69 | 138.66–139.39 | [2048, 2560] |
 {
   "df16": {
-    "geomean_change_percent": 27.495083272739016,
+    "geomean_change_percent": 27.495083272738995,
     "worst_workload_change_percent": -0.9845332461600131
   },
   "df16-serialized": {

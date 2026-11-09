@@ -1,0 +1,40 @@
+{
+  "interval_note": "Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings.",
+  "passed": false,
+  "samples": [
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 147.63091162875386,
+      "id": "ngram16-df16-code-cache-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 143.79401285271518,
+      "id": "ngram16-df16-reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 433.5474474667846,
+      "id": "ngram16-df16-copy-json-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 384.5191052599043,
+      "id": "ngram16-df16-copy-code-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    }
+  ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
+  "target_tps": 150
+}

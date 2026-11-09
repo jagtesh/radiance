@@ -31,6 +31,8 @@ away from the checkpoint's trained eight rows.
 | df8-serialized | 15 | disabled per request | 8, trained | host-first serialized |
 | ngram8 | 15 | 7 | 8, trained | host-first serialized |
 | ngram16 | 15 | 15 | 8, trained | host-first serialized |
+| df16-serialized | 15 | disabled per request | 16, experimental | host-first serialized |
+| ngram16-df16 | 15 | 15 | 16, experimental | host-first serialized |
 | ngram32 | 31 | 31 | 8, trained | rejected: corrupted smoke output |
 
 The three viable host-first profiles share one process and prefix cache. The ordinary controls need
@@ -83,7 +85,7 @@ these measurements justify a choice.
 
 ## Status
 
-Implementation and validation in progress. No speedup established by this record.
+Complete: 84 cached short-screen requests and 16 uncapped 10K-context confirmations. Detailed measured tables, routing, interval behavior and independent quality findings are in `results/ngram-first/decode-profiles/README.md`. Gains are workload dependent; code/reasoning token parity and generated-answer correctness do not qualify a universal default.
 
 ### First GPU finding
 
@@ -119,7 +121,7 @@ kernel dispatch and unsafe-capacity refusal checks. Validation receipts are unde
 
 The ordinary eight-row control completed three repeats for all four workloads.
 Its cache hits were 2,048 tokens; the remaining prompt includes DFlash2 refill.
-The viable cascade and sixteen-row neural screens are in progress. Confirmation
+At this checkpoint the viable cascade and sixteen-row neural screens were in progress. Confirmation
 manifests retain the same four tasks at approximately 10,000 prompt tokens,
 `n_predict=-1`, EOS enabled, one repetition, and a 32,768-token server context.
 These runs will distinguish natural stopping from context exhaustion and retain
@@ -136,5 +138,5 @@ reasoning changed materially and are under independent blinded review.
 
 The 16-row neural head is also a survivor: the screen gives a 27.50% workload
 geomean increase over trained DF8 (versus 26.03% for CPU16/trained-head). A combined
-CPU16/neural16 configuration is being screened and the neural survivor is queued
-for the same natural-stop confirmation. None is promoted to a default.
+CPU16/neural16 configuration was then screened and both neural survivors completed
+the same natural-stop confirmation. None is promoted to a default.

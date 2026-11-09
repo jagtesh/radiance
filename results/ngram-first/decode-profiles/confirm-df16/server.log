@@ -229,3 +229,17 @@ I recorded pass: draft pass 1 at 16 token(s) -- 141 records, 22 of the 141 dispa
 I recorded pass: draft pass 0 at 16 token(s) -- 832 records, 38 of the 640 dispatches unordered behind the one before; 0 host op(s), 0 table refresh point(s) and 0 routing report(s) between the played stretches
 I req cmpl-1baf37cf802082c5df521339 done from 127.0.0.1:42618 finish=length prompt=9980 (cache 0) gen=32 ttft=3.28s 109.2 tok/s 3.56s
 I req cmpl-deedd49326d12554efb8afd9 completion stream from 127.0.0.1:48538 model=radiance-swift prompts=1 prompt=9980 tok n=1 max_tokens=22788
+I req cmpl-deedd49326d12554efb8afd9 done from 127.0.0.1:48538 finish=stop prompt=9980 (cache 7168) gen=9013 ttft=0.95s 163.8 tok/s 55.97s
+I req cmpl-401b6be90e0716a11ba6753f completion from 127.0.0.1:50526 model=radiance-swift prompts=1 prompt=9965 tok n=1 max_tokens=32
+I req cmpl-401b6be90e0716a11ba6753f done from 127.0.0.1:50526 finish=length prompt=9965 (cache 0) gen=32 ttft=3.25s 144.6 tok/s 3.46s
+I req cmpl-af4a8177dc05d51cd78a9e85 completion stream from 127.0.0.1:33814 model=radiance-swift prompts=1 prompt=9965 tok n=1 max_tokens=22803
+I req cmpl-af4a8177dc05d51cd78a9e85 done from 127.0.0.1:33814 finish=stop prompt=9965 (cache 6144) gen=6488 ttft=1.30s 170.1 tok/s 39.44s
+I req cmpl-a891d7445a7fe1e3c1764e07 completion from 127.0.0.1:57920 model=radiance-swift prompts=1 prompt=9987 tok n=1 max_tokens=32
+I req cmpl-a891d7445a7fe1e3c1764e07 done from 127.0.0.1:57920 finish=length prompt=9987 (cache 0) gen=32 ttft=3.31s 216.1 tok/s 3.45s
+I req cmpl-c3837e9e3de8eebe8d813d3e completion stream from 127.0.0.1:57934 model=radiance-swift prompts=1 prompt=9987 tok n=1 max_tokens=22781
+I req cmpl-c3837e9e3de8eebe8d813d3e done from 127.0.0.1:57934 finish=length prompt=9987 (cache 6144) gen=22781 ttft=1.32s 320.5 tok/s 72.40s
+I req cmpl-562007cd20a89b673eb73cff completion from 127.0.0.1:46284 model=radiance-swift prompts=1 prompt=9889 tok n=1 max_tokens=32
+I req cmpl-562007cd20a89b673eb73cff done from 127.0.0.1:46284 finish=length prompt=9889 (cache 0) gen=32 ttft=3.25s 287.8 tok/s 3.35s
+I req cmpl-72acf80822894ff02b182ae6 completion stream from 127.0.0.1:46310 model=radiance-swift prompts=1 prompt=9889 tok n=1 max_tokens=22879
+I req cmpl-72acf80822894ff02b182ae6 done from 127.0.0.1:46310 finish=length prompt=9889 (cache 6144) gen=22879 ttft=1.30s 381.3 tok/s 61.31s
+I stopping: draining in-flight requests

@@ -24,16 +24,20 @@
       "median_ttft_ms": 942.114319,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 78.90625,
       "direct_target_output_percent": 21.09375,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df16",
@@ -58,16 +62,20 @@
       "median_ttft_ms": 937.355261,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 94.921875,
       "direct_target_output_percent": 5.078125,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df16",
@@ -92,16 +100,20 @@
       "median_ttft_ms": 938.952622,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 92.7734375,
       "direct_target_output_percent": 7.2265625,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df16",
@@ -126,16 +138,20 @@
       "median_ttft_ms": 939.560265,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 80.859375,
       "direct_target_output_percent": 19.140625,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df16-serialized",
@@ -161,16 +177,20 @@
       "median_ttft_ms": 936.843122,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 324.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 324.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 79.4921875,
       "direct_target_output_percent": 20.5078125,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df16-serialized",
@@ -196,16 +216,20 @@
       "median_ttft_ms": 944.364896,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 105.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 105.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 95.8984375,
       "direct_target_output_percent": 4.1015625,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df16-serialized",
@@ -231,16 +255,20 @@
       "median_ttft_ms": 940.930673,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 117.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 117.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 93.1640625,
       "direct_target_output_percent": 6.8359375,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df16-serialized",
@@ -266,16 +294,20 @@
       "median_ttft_ms": 937.340352,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 300.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 300.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 82.03125,
       "direct_target_output_percent": 17.96875,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8",
@@ -300,16 +332,20 @@
       "median_ttft_ms": 928.67055,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 77.34375,
       "direct_target_output_percent": 22.65625,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8",
@@ -334,16 +370,20 @@
       "median_ttft_ms": 926.110842,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 87.43489583333333,
       "direct_target_output_percent": 12.565104166666666,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8",
@@ -368,16 +408,20 @@
       "median_ttft_ms": 927.073106,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 88.02083333333333,
       "direct_target_output_percent": 11.979166666666666,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8",
@@ -402,16 +446,20 @@
       "median_ttft_ms": 926.135281,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 0.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 0.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 77.27864583333333,
       "direct_target_output_percent": 22.721354166666668,
-      "dflash_query_round_percent": null
+      "dflash_query_round_percent": null,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8-serialized",
@@ -437,16 +485,20 @@
       "median_ttft_ms": 791.894341,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 351.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 351.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 77.9296875,
       "direct_target_output_percent": 22.0703125,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8-serialized",
@@ -472,16 +524,20 @@
       "median_ttft_ms": 789.868539,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 195.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 195.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 87.890625,
       "direct_target_output_percent": 12.109375,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8-serialized",
@@ -507,16 +563,20 @@
       "median_ttft_ms": 783.301672,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 195.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 195.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 88.4765625,
       "direct_target_output_percent": 11.5234375,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "df8-serialized",
@@ -542,16 +602,20 @@
       "median_ttft_ms": 780.467756,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 0.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 342.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 342.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 78.515625,
       "direct_target_output_percent": 21.484375,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16",
@@ -577,16 +641,20 @@
       "median_ttft_ms": 781.930461,
       "route_counters": {
         "radiance:ngram_first_selected_total": 6.0,
+        "radiance:ngram_first_accepted_total": 6.0,
         "radiance:ngram_first_lookups_total": 357.0,
         "radiance:ngram_first_verifies_total": 6.0,
-        "radiance:ngram_first_gpu_rows_total": 351.0,
-        "radiance:ngram_first_accepted_total": 6.0,
-        "radiance:ngram_first_drafted_total": 81.0
+        "radiance:ngram_first_drafted_total": 81.0,
+        "radiance:ngram_first_gpu_rows_total": 351.0
       },
       "cpu_accepted_output_percent": 0.390625,
       "dflash_accepted_output_percent": 76.5625,
       "direct_target_output_percent": 23.046875,
-      "dflash_query_round_percent": 98.31932773109244
+      "dflash_query_round_percent": 98.31932773109244,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16",
@@ -612,16 +680,20 @@
       "median_ttft_ms": 783.02775,
       "route_counters": {
         "radiance:ngram_first_selected_total": 105.0,
+        "radiance:ngram_first_accepted_total": 1284.0,
         "radiance:ngram_first_lookups_total": 123.0,
         "radiance:ngram_first_verifies_total": 105.0,
-        "radiance:ngram_first_gpu_rows_total": 18.0,
-        "radiance:ngram_first_accepted_total": 1284.0,
-        "radiance:ngram_first_drafted_total": 1284.0
+        "radiance:ngram_first_drafted_total": 1284.0,
+        "radiance:ngram_first_gpu_rows_total": 18.0
       },
       "cpu_accepted_output_percent": 83.59375,
       "dflash_accepted_output_percent": 8.203125,
       "direct_target_output_percent": 8.203125,
-      "dflash_query_round_percent": 14.634146341463415
+      "dflash_query_round_percent": 14.634146341463415,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16",
@@ -647,16 +719,20 @@
       "median_ttft_ms": 783.967954,
       "route_counters": {
         "radiance:ngram_first_selected_total": 99.0,
+        "radiance:ngram_first_accepted_total": 1314.0,
         "radiance:ngram_first_lookups_total": 114.0,
         "radiance:ngram_first_verifies_total": 99.0,
-        "radiance:ngram_first_gpu_rows_total": 15.0,
-        "radiance:ngram_first_accepted_total": 1314.0,
-        "radiance:ngram_first_drafted_total": 1314.0
+        "radiance:ngram_first_drafted_total": 1314.0,
+        "radiance:ngram_first_gpu_rows_total": 15.0
       },
       "cpu_accepted_output_percent": 85.546875,
       "dflash_accepted_output_percent": 6.8359375,
       "direct_target_output_percent": 7.6171875,
-      "dflash_query_round_percent": 13.157894736842104
+      "dflash_query_round_percent": 13.157894736842104,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16",
@@ -682,16 +758,20 @@
       "median_ttft_ms": 780.303344,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 342.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 342.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 342.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 78.515625,
       "direct_target_output_percent": 21.484375,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16-df16",
@@ -717,16 +797,20 @@
       "median_ttft_ms": 784.724947,
       "route_counters": {
         "radiance:ngram_first_selected_total": 6.0,
+        "radiance:ngram_first_accepted_total": 3.0,
         "radiance:ngram_first_lookups_total": 330.0,
         "radiance:ngram_first_verifies_total": 6.0,
-        "radiance:ngram_first_gpu_rows_total": 324.0,
-        "radiance:ngram_first_accepted_total": 3.0,
-        "radiance:ngram_first_drafted_total": 81.0
+        "radiance:ngram_first_drafted_total": 81.0,
+        "radiance:ngram_first_gpu_rows_total": 324.0
       },
       "cpu_accepted_output_percent": 0.1953125,
       "dflash_accepted_output_percent": 78.90625,
       "direct_target_output_percent": 20.8984375,
-      "dflash_query_round_percent": 98.18181818181819
+      "dflash_query_round_percent": 98.18181818181819,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16-df16",
@@ -752,16 +836,20 @@
       "median_ttft_ms": 784.574411,
       "route_counters": {
         "radiance:ngram_first_selected_total": 108.0,
+        "radiance:ngram_first_accepted_total": 1254.0,
         "radiance:ngram_first_lookups_total": 120.0,
         "radiance:ngram_first_verifies_total": 108.0,
-        "radiance:ngram_first_gpu_rows_total": 12.0,
-        "radiance:ngram_first_accepted_total": 1254.0,
-        "radiance:ngram_first_drafted_total": 1254.0
+        "radiance:ngram_first_drafted_total": 1254.0,
+        "radiance:ngram_first_gpu_rows_total": 12.0
       },
       "cpu_accepted_output_percent": 81.640625,
       "dflash_accepted_output_percent": 11.1328125,
       "direct_target_output_percent": 7.2265625,
-      "dflash_query_round_percent": 10.0
+      "dflash_query_round_percent": 10.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16-df16",
@@ -787,16 +875,20 @@
       "median_ttft_ms": 783.459213,
       "route_counters": {
         "radiance:ngram_first_selected_total": 105.0,
+        "radiance:ngram_first_accepted_total": 1392.0,
         "radiance:ngram_first_lookups_total": 108.0,
         "radiance:ngram_first_verifies_total": 105.0,
-        "radiance:ngram_first_gpu_rows_total": 3.0,
-        "radiance:ngram_first_accepted_total": 1392.0,
-        "radiance:ngram_first_drafted_total": 1392.0
+        "radiance:ngram_first_drafted_total": 1392.0,
+        "radiance:ngram_first_gpu_rows_total": 3.0
       },
       "cpu_accepted_output_percent": 90.625,
       "dflash_accepted_output_percent": 2.1484375,
       "direct_target_output_percent": 7.2265625,
-      "dflash_query_round_percent": 2.7777777777777777
+      "dflash_query_round_percent": 2.7777777777777777,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram16-df16",
@@ -822,16 +914,20 @@
       "median_ttft_ms": 781.91673,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 300.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 300.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 300.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 82.03125,
       "direct_target_output_percent": 17.96875,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram8",
@@ -857,16 +953,20 @@
       "median_ttft_ms": 794.216558,
       "route_counters": {
         "radiance:ngram_first_selected_total": 3.0,
+        "radiance:ngram_first_accepted_total": 3.0,
         "radiance:ngram_first_lookups_total": 366.0,
         "radiance:ngram_first_verifies_total": 3.0,
-        "radiance:ngram_first_gpu_rows_total": 363.0,
-        "radiance:ngram_first_accepted_total": 3.0,
-        "radiance:ngram_first_drafted_total": 21.0
+        "radiance:ngram_first_drafted_total": 21.0,
+        "radiance:ngram_first_gpu_rows_total": 363.0
       },
       "cpu_accepted_output_percent": 0.1953125,
       "dflash_accepted_output_percent": 76.171875,
       "direct_target_output_percent": 23.6328125,
-      "dflash_query_round_percent": 99.18032786885246
+      "dflash_query_round_percent": 99.18032786885246,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram8",
@@ -892,16 +992,20 @@
       "median_ttft_ms": 781.758762,
       "route_counters": {
         "radiance:ngram_first_selected_total": 165.0,
+        "radiance:ngram_first_accepted_total": 1104.0,
         "radiance:ngram_first_lookups_total": 198.0,
         "radiance:ngram_first_verifies_total": 165.0,
-        "radiance:ngram_first_gpu_rows_total": 33.0,
-        "radiance:ngram_first_accepted_total": 1104.0,
-        "radiance:ngram_first_drafted_total": 1104.0
+        "radiance:ngram_first_drafted_total": 1104.0,
+        "radiance:ngram_first_gpu_rows_total": 33.0
       },
       "cpu_accepted_output_percent": 71.875,
       "dflash_accepted_output_percent": 15.0390625,
       "direct_target_output_percent": 13.0859375,
-      "dflash_query_round_percent": 16.666666666666668
+      "dflash_query_round_percent": 16.666666666666668,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram8",
@@ -927,16 +1031,20 @@
       "median_ttft_ms": 784.319353,
       "route_counters": {
         "radiance:ngram_first_selected_total": 183.0,
+        "radiance:ngram_first_accepted_total": 1230.0,
         "radiance:ngram_first_lookups_total": 198.0,
         "radiance:ngram_first_verifies_total": 183.0,
-        "radiance:ngram_first_gpu_rows_total": 15.0,
-        "radiance:ngram_first_accepted_total": 1230.0,
-        "radiance:ngram_first_drafted_total": 1230.0
+        "radiance:ngram_first_drafted_total": 1230.0,
+        "radiance:ngram_first_gpu_rows_total": 15.0
       },
       "cpu_accepted_output_percent": 80.078125,
       "dflash_accepted_output_percent": 6.8359375,
       "direct_target_output_percent": 13.0859375,
-      "dflash_query_round_percent": 7.575757575757576
+      "dflash_query_round_percent": 7.575757575757576,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     },
     {
       "profile": "ngram8",
@@ -962,21 +1070,25 @@
       "median_ttft_ms": 780.073835,
       "route_counters": {
         "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_accepted_total": 0.0,
         "radiance:ngram_first_lookups_total": 342.0,
         "radiance:ngram_first_verifies_total": 0.0,
-        "radiance:ngram_first_gpu_rows_total": 342.0,
-        "radiance:ngram_first_accepted_total": 0.0,
-        "radiance:ngram_first_drafted_total": 0.0
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 342.0
       },
       "cpu_accepted_output_percent": 0.0,
       "dflash_accepted_output_percent": 78.515625,
       "direct_target_output_percent": 21.484375,
-      "dflash_query_round_percent": 100.0
+      "dflash_query_round_percent": 100.0,
+      "minimum_full_decode_interval_tps": null,
+      "median_full_decode_interval_tps": null,
+      "last_full_decode_interval_tps": [],
+      "interval_scope": "Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded."
     }
   ],
   "scores_vs_df8": {
     "df16": {
-      "geomean_change_percent": 27.495083272739016,
+      "geomean_change_percent": 27.495083272738995,
       "worst_workload_change_percent": -0.9845332461600131
     },
     "df16-serialized": {

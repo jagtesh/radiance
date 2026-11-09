@@ -1,5 +1,9 @@
 | Profile | Workload | Decode tok/s (median) | Range | Cached tokens |
 |---|---|---:|---:|---:|
+| df16 | code-cache | 163.79 | 163.79–163.79 | [7168] |
+| df16 | copy-code | 381.28 | 381.28–381.28 | [6144] |
+| df16 | copy-json | 320.51 | 320.51–320.51 | [6144] |
+| df16 | reason-schedule | 170.07 | 170.07–170.07 | [6144] |
 | df8 | code-cache | 164.66 | 164.66–164.66 | [7168] |
 | df8 | copy-code | 244.70 | 244.70–244.70 | [6144] |
 | df8 | copy-json | 243.76 | 243.76–243.76 | [6144] |
@@ -8,7 +12,15 @@
 | ngram16 | copy-code | 383.99 | 383.99–383.99 | [6144] |
 | ngram16 | copy-json | 432.32 | 432.32–432.32 | [6144] |
 | ngram16 | reason-schedule | 147.89 | 147.89–147.89 | [6144] |
+| ngram16-df16 | code-cache | 147.63 | 147.63–147.63 | [7168] |
+| ngram16-df16 | copy-code | 384.52 | 384.52–384.52 | [6144] |
+| ngram16-df16 | copy-json | 433.55 | 433.55–433.55 | [6144] |
+| ngram16-df16 | reason-schedule | 143.79 | 143.79–143.79 | [6144] |
 {
+  "df16": {
+    "geomean_change_percent": 22.91938456337739,
+    "worst_workload_change_percent": -0.5226573555879188
+  },
   "df8": {
     "geomean_change_percent": 0.0,
     "worst_workload_change_percent": 0.0
@@ -16,5 +28,9 @@
   "ngram16": {
     "geomean_change_percent": 27.50297422787755,
     "worst_workload_change_percent": -2.602952314358875
+  },
+  "ngram16-df16": {
+    "geomean_change_percent": 24.117067746794763,
+    "worst_workload_change_percent": -10.33947700266642
   }
 }

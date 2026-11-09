@@ -1,0 +1,8 @@
+{
+  "verified_utc": "2026-11-09T19:29:32.040041+00:00",
+  "radiance_pids": [],
+  "gpu_experiment_lock_free": true,
+  "benchmark_port_listeners": [],
+  "vram_used_bytes": 59912192,
+  "vram_total_bytes": 34208743424
+}

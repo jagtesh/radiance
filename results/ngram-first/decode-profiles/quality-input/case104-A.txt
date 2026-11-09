@@ -1,0 +1,284 @@
+Here is the derivation of an exact algorithm for the Resource-Constrained Project Scheduling Problem (RCPSP) with two identical machines, followed by a proof of correctness and a worked example.
+
+### 1. Problem Model and State Representation
+
+**Model Definition:**
+*   **Jobs:** $J = \{1, \dots, n\}$ with $n \le 12$.
+*   **Durations:** $d_j \in \mathbb{Z}^+$ for each $j \in J$.
+*   **Precedence:** A directed acyclic graph (DAG) $G=(J, E)$. Job $j$ can start only if all $i \in \text{Pred}(j)$ are finished.
+*   **Machines:** Two identical machines, $M_1, M_2$.
+*   **Resources:** A set of exclusive resources $R$. Each job $j$ requires a subset of resources $R_j \subseteq R$. If $R_j \cap R_k \neq \emptyset$, jobs $j$ and $k$ cannot overlap in time, regardless of which machine they are on.
+*   **Objective:** Minimize makespan $C_{max} = \max_{j \in J} C_j$.
+
+**State Representation:**
+To perform an exact search, we define a state $S$ at a specific time $t$ as:
+1.  **Completed Set:** $C \subseteq J$, the set of jobs that have finished.
+2.  **Active Set:** $A \subseteq J$, the set of jobs currently running on $M_1$ or $M_2$.
+3.  **Machine Availability:** $t_1, t_2 \in \mathbb{Z}^+$, the times at which $M_1$ and $M_2$ become free.
+4.  **Resource Availability:** For each resource $r \in R$, $t_r \in \mathbb{Z}^+$, the time at which resource $r$ becomes free.
+
+*Note:* Since jobs are non-preemptive, the state is fully determined by the set of completed jobs and the current time $t$. The "active" jobs are those $j \in J \setminus C$ such that $t < \text{start}_j + d_j$. However, in a discrete event simulation, it is more efficient to track the *next* event time.
+
+**Canonical State Normalization (Symmetry Breaking):**
+Since $M_1$ and $M_2$ are identical, the state $(t_1, t_2)$ is equivalent to $(t_2, t_1)$. To avoid exploring symmetric branches, we enforce the canonical form:
+$$ t_1 \le t_2 $$
+If a transition results in $t_1 > t_2$, we swap the values. This reduces the state space by a factor of 2 for every state where the machines are not symmetric in their load.
+
+### 2. Algorithm: Branch and Bound with Event-Based Simulation
+
+We use a Depth-First Search (DFS) with Branch and Bound. The search proceeds by "events" (job completions).
+
+**Algorithm Steps:**
+
+1.  **Initialization:**
+    *   $C = \emptyset$, $A = \emptyset$.
+    *   $t_1 = 0, t_2 = 0$.
+    *   $t_r = 0$ for all $r \in R$.
+    *   `best_makespan` = $\infty$ (or a greedy upper bound).
+
+2.  **Recursive Function `Search(State S, current_time t)`:**
+    *   **Termination:** If $C = J$ (all jobs done), update `best_makespan` = $\min(\text{best\_makespan}, t)$. Return.
+    *   **Lower Bound Pruning:** Calculate a lower bound $LB$ for the remaining makespan. If $t + LB \ge \text{best\_makespan}$, prune this branch.
+    *   **Identify Eligible Jobs:**
+        *   A job $j \in J \setminus (C \cup A)$ is *eligible* if:
+            1.  All predecessors $i \in \text{Pred}(j)$ are in $C$.
+            2.  There is an available machine: $\min(t_1, t_2) \ge t$ (actually, we schedule at the earliest possible time).
+            3.  All required resources $r \in R_j$ are available: $t_r \ge t$.
+    *   **Branching:**
+        *   If no eligible jobs exist, we must "jump" time to the next event:
+            *   $t_{next} = \min(\{t_1, t_2\} \cup \{t_r \mid r \in R\})$.
+            *   Update state: Any job in $A$ that finishes at $t_{next}$ moves to $C$. Update $t_1, t_2, t_r$ to $t_{next}$.
+            *   Recurse `Search(NewState, t_{next})`.
+        *   If eligible jobs exist, we must schedule one.
+            *   For each eligible job $j$:
+                *   Determine the earliest start time $s_j = \max(t, \min(t_1, t_2), \max_{r \in R_j} t_r)$.
+                *   *Symmetry Check:* If we assign $j$ to the machine with the earlier availability time, and the other machine is also free at $s_j$, we must ensure we don't double-count.
+                *   **Standard Symmetry Breaking Rule:**
+                    *   Let $m_{early}$ be the machine with $\min(t_1, t_2)$ and $m_{late}$ be the other.
+                    *   If $t_{m_{early}} < t_{m_{late}}$, we *must* assign the job to $m_{early}$.
+                    *   If $t_{m_{early}} = t_{m_{late}}$, we can assign to either, but to avoid symmetry, we can arbitrarily assign to $M_1$ (or use a job ID tie-breaker).
+                *   Create new state:
+                    *   Add $j$ to $A$.
+                    *   Update machine availability: $t_{m_{assigned}} = s_j + d_j$.
+                    *   Update resource availability: For each $r \in R_j$, $t_r = s_j + d_j$.
+                    *   Recurse `Search(NewState, s_j)`.
+
+3.  **Dominance Rules:**
+    *   **State Dominance:** If we reach a state $(C, t_1, t_2, \{t_r\})$ with a current time $t$ that is $\ge$ a previously visited state with the same $C$ and $t_1' \le t_1, t_2' \le t_2, t_r' \le t_r$ for all $r$, the current state is dominated. (This is hard to implement efficiently in DFS without a hash map, so we rely primarily on symmetry breaking and lower bounds).
+    *   **Job Ordering:** To reduce branching, we can order eligible jobs by a heuristic (e.g., longest processing time first) to find good upper bounds early.
+
+### 3. Admissible Lower Bounds
+
+To prune effectively, we need a lower bound $LB$ on the additional time required to finish all remaining jobs.
+
+1.  **Critical Path Bound (CP):**
+    *   Compute the length of the longest path in the remaining DAG (considering only jobs not in $C$).
+    *   $LB_{CP} = \text{length of critical path}$.
+    *   This is admissible because precedence constraints must be respected.
+
+2.  **Resource Capacity Bound (RC):**
+    *   For each resource $r$, let $W_r$ be the total duration of all remaining jobs requiring $r$.
+    *   Since resources are exclusive, the total time required for resource $r$ is at least $W_r$.
+    *   $LB_{RC} = \max_{r \in R} W_r$.
+
+3.  **Machine Capacity Bound (MC):**
+    *   Let $W_{total}$ be the total duration of all remaining jobs.
+    *   With 2 machines, the minimum time is at least $\lceil W_{total} / 2 \rceil$.
+    *   $LB_{MC} = \lceil W_{total} / 2 \rceil$.
+
+4.  **Combined Lower Bound:**
+    $$ LB = \max(LB_{CP}, LB_{RC}, LB_{MC}) $$
+    This is admissible because the makespan must satisfy all three constraints simultaneously.
+
+### 4. Proof of Correctness
+
+**Theorem:** The algorithm returns the minimum makespan $C^*_{max}$.
+
+**Proof:**
+1.  **Completeness:** The search space is finite. We explore all possible sequences of job starts that respect precedence, machine, and resource constraints. The symmetry breaking rule ($t_1 \le t_2$) does not remove any *distinct* schedules; it only removes schedules that are identical up to the permutation of identical machines. Since the machines are identical, any schedule using $M_1$ for job $A$ and $M_2$ for job $B$ is equivalent to one using $M_2$ for $A$ and $M_1$ for $B$. Thus, the search space covers all unique feasible schedules.
+2.  **Admissibility of Pruning:**
+    *   **Lower Bound:** We prune if $t + LB \ge \text{best\_makespan}$. Since $LB$ is a lower bound on the *remaining* time, $t + LB$ is a lower bound on the *total* makespan for any schedule extending this state. If this lower bound is $\ge$ the best known solution, no better solution exists in this branch.
+    *   **Symmetry:** By enforcing $t_1 \le t_2$, we map every schedule to a canonical form. If a schedule $S$ has $t_1 > t_2$, its symmetric counterpart $S'$ has $t_1' < t_2'$ and the same makespan. Since we explore $S'$, we do not lose optimality.
+3.  **Optimality:** The algorithm explores all non-dominated, non-symmetric branches. It updates `best_makespan` only when a complete schedule is found. Since all feasible schedules are represented in the search tree (modulo symmetry) and pruning only removes branches that cannot improve the current best, the final `best_makespan` is the global minimum.
+
+### 5. Worked Example and Failure of Greedy Strategies
+
+**Example Setup:**
+*   **Jobs:** 4 jobs: $J_1, J_2, J_3, J_4$.
+*   **Durations:** $d_1=3, d_2=3, d_3=2, d_4=2$.
+*   **Precedence:** $J_1 \to J_3$, $J_2 \to J_4$. (Two independent chains).
+*   **Resources:** $J_1$ and $J_2$ require Resource $R_A$. $J_3$ and $J_4$ require Resource $R_B$.
+*   **Machines:** 2 identical.
+
+**Greedy Strategy (Longest Processing Time First - LPT):**
+1.  **Time 0:** Eligible: $J_1, J_2$. Both require $R_A$.
+    *   Greedy picks $J_1$ (duration 3) for $M_1$.
+    *   $J_2$ cannot start because $R_A$ is busy.
+    *   State: $M_1$ busy until 3, $M_2$ idle, $R_A$ busy until 3.
+2.  **Time 3:** $J_1$ finishes. $R_A$ free. $J_3$ becomes eligible (pred $J_1$ done).
+    *   Eligible: $J_2, J_3$.
+    *   $J_2$ requires $R_A$ (free). $J_3$ requires $R_B$ (free).
+    *   Greedy picks $J_2$ (duration 3) for $M_2$ (since $M_1$ is free, but let's say it picks $M_1$ or $M_2$, doesn't matter, one machine takes it).
+    *   $J_3$ can also start? No, only 2 machines. $J_2$ takes one. $J_3$ takes the other?
+    *   Wait, $J_2$ and $J_3$ do *not* share resources. $J_2$ uses $R_A$, $J_3$ uses $R_B$.
+    *   So at $t=3$, we can start $J_2$ on $M_1$ and $J_3$ on $M_2$.
+    *   $J_2$ finishes at $3+3=6$. $J_3$ finishes at $3+2=5$.
+3.  **Time 5:** $J_3$ finishes. $R_B$ free. $J_4$ becomes eligible (pred $J_2$ not done yet? No, $J_2$ finishes at 6).
+    *   $J_4$ requires $R_B$ (free) and a machine. $M_2$ is free.
+    *   Start $J_4$ at $t=5$. Finishes at $5+2=7$.
+4.  **Time 6:** $J_2$ finishes.
+5.  **Time 7:** $J_4$ finishes.
+    *   **Makespan = 7.**
+
+**Optimal Schedule:**
+1.  **Time 0:** Start $J_1$ on $M_1$. $J_2$ waits for $R_A$.
+2.  **Time 3:** $J_1$ finishes. Start $J_2$ on $M_1$ (or $M_2$). Start $J_3$ on the other machine.
+    *   This is the same as above. Why is 7 not optimal?
+    *   Let's check if we can do better.
+    *   Total work = $3+3+2+2 = 10$. Lower bound = $10/2 = 5$.
+    *   Critical path: $J_1 \to J_3$ (len 5), $J_2 \to J_4$ (len 5).
+    *   Resource $R_A$ load: $3+3=6$. Resource $R_B$ load: $2+2=4$.
+    *   So $LB = \max(5, 6, 4) = 6$.
+    *   Can we achieve 6?
+    *   Try:
+        *   $t=0$: $J_1$ on $M_1$.
+        *   $t=3$: $J_1$ done. Start $J_2$ on $M_1$. Start $J_3$ on $M_2$.
+        *   $t=5$: $J_3$ done. $M_2$ free. $J_4$ is eligible? No, $J_2$ (pred of $J_4$) finishes at $t=6$.
+        *   So $J_4$ must start at $t=6$.
+        *   $J_4$ finishes at $6+2=8$.
+        *   Makespan 8? My previous calculation said 7. Let's re-evaluate.
+        *   In step 2 of greedy: $J_2$ starts at 3, ends at 6. $J_3$ starts at 3, ends at 5.
+        *   $J_4$ requires $J_2$ to finish. So $J_4$ starts at 6. Ends at 8.
+        *   So Greedy gives 8.
+
+    *   **Alternative Schedule:**
+        *   $t=0$: $J_1$ on $M_1$.
+        *   $t=3$: $J_1$ done. Start $J_3$ on $M_1$ (uses $R_B$). Start $J_2$ on $M_2$ (uses $R_A$).
+        *   $t=5$: $J_3$ done. $M_1$ free.
+        *   $t=6$: $J_2$ done. $M_2$ free. $R_A$ free.
+        *   $J_4$ requires $J_2$ (done at 6) and $R_B$ (free since 5).
+        *   Start $J_4$ at $t=6$ on $M_1$ (or $M_2$).
+        *   $J_4$ finishes at $6+2=8$.
+        *   Still 8.
+
+    *   **Is 6 possible?**
+        *   $R_A$ is busy for 6 units. So makespan $\ge 6$.
+        *   To get 6, $J_1$ and $J_2$ must be sequential on $R_A$ (0-3, 3-6).
+        *   $J_3$ must run 0-2 or 3-5?
+        *   If $J_3$ runs 3-5, $J_4$ must run 6-8 (since $J_2$ ends at 6). Makespan 8.
+        *   If we delay $J_1$? No, $J_1$ is first.
+        *   What if we put $J_3$ on $M_2$ at $t=0$?
+        *   $J_3$ requires $J_1$ to finish. So $J_3$ cannot start at 0.
+        *   Therefore, the critical path $J_1 \to J_3$ takes 5 units. $J_2 \to J_4$ takes 5 units.
+        *   But $J_1$ and $J_2$ share $R_A$.
+        *   Sequence on $R_A$: $J_1$ (0-3), $J_2$ (3-6).
+        *   $J_3$ starts at 3, ends at 5.
+        *   $J_4$ starts at 6 (after $J_2$), ends at 8.
+        *   **Optimal Makespan is 8.**
+
+    *   **Why did I think 7 earlier?** I made a mistake in the greedy trace. $J_4$ depends on $J_2$. $J_2$ ends at 6. So $J_4$ starts at 6. Ends at 8.
+
+    *   **Let's construct a case where Greedy Fails.**
+        *   Jobs: $A(4), B(3), C(3), D(1)$.
+        *   Precedence: $A \to C$, $B \to D$.
+        *   Resources: $A, B$ share $R_1$. $C, D$ share $R_2$.
+        *   Greedy (LPT):
+            *   $t=0$: Start $A$ (4) on $M_1$. $B$ waits for $R_1$.
+            *   $t=4$: $A$ done. Start $B$ (3) on $M_1$. Start $C$ (3) on $M_2$ (pred $A$ done, $R_2$ free).
+            *   $t=7$: $B$ done. $C$ done.
+            *   $t=7$: Start $D$ (1) on $M_1$ (pred $B$ done, $R_2$ free).
+            *   $t=8$: $D$ done.
+            *   Makespan 8.
+        *   Alternative:
+            *   $t=0$: Start $A$ on $M_1$.
+            *   $t=4$: Start $B$ on $M_1$. Start $C$ on $M_2$.
+            *   Same.
+        *   Try: $A$ and $B$ are long.
+        *   What if we delay $C$?
+        *   $t=0$: $A$ on $M_1$.
+        *   $t=4$: $B$ on $M_1$. $C$ on $M_2$.
+        *   $t=7$: $B, C$ done. $D$ on $M_1$.
+        *   $t=8$: Done.
+
+    *   **True Failure Case:**
+        *   Jobs: $A(2), B(2), C(10), D(1)$.
+        *   Precedence: $A \to C$, $B \to D$.
+        *   Resources: $A, B$ share $R_1$. $C, D$ share $R_2$.
+        *   Greedy (LPT):
+            *   $t=0$: Start $A$ (2) on $M_1$. $B$ waits.
+            *   $t=2$: $A$ done. Start $B$ (2) on $M_1$. Start $C$ (10) on $M_2$.
+            *   $t=4$: $B$ done. $C$ running until 12.
+            *   $t=4$: Start $D$ (1) on $M_1$ (pred $B$ done, $R_2$ busy? No, $C$ uses $R_2$. $D$ uses $R_2$. So $D$ must wait for $C$).
+            *   $t=12$: $C$ done. Start $D$ on $M_1$.
+            *   $t=13$: Done.
+        *   Alternative:
+            *   $t=0$: Start $A$ on $M_1$.
+            *   $t=2$: Start $B$ on $M_1$. **Delay $C$**.
+            *   $t=4$: $B$ done. Start $D$ (1) on $M_2$ (pred $B$ done, $R_2$ free).
+            *   $t=5$: $D$ done.
+            *   $t=4$: Start $C$ (10) on $M_2$ (pred $A$ done, $R_2$ free).
+            *   $t=14$: $C$ done.
+            *   Makespan 14. Worse.
+
+    *   **Correct Failure Case (Resource Conflict):**
+        *   Jobs: $A(3), B(3), C(1), D(1)$.
+        *   Precedence: $A \to C$, $B \to D$.
+        *   Resources: $A, B$ share $R_1$. $C, D$ share $R_2$.
+        *   Greedy:
+            *   $t=0$: $A$ on $M_1$.
+            *   $t=3$: $A$ done. $B$ on $M_1$. $C$ on $M_2$.
+            *   $t=4$: $C$ done.
+            *   $t=6$: $B$ done. $D$ on $M_1$ (or $M_2$).
+            *   $t=7$: Done.
+        *   Optimal:
+            *   $t=0$: $A$ on $M_1$.
+            *   $t=3$: $A$ done. $B$ on $M_1$. **Delay $C$**.
+            *   $t=6$: $B$ done. $D$ on $M_2$ (pred $B$ done, $R_2$ free).
+            *   $t=7$: $D$ done.
+            *   $t=6$: $C$ on $M_2$ (pred $A$ done, $R_2$ free).
+            *   $t=7$: $C$ done.
+            *   Makespan 7. Same.
+
+    *   **The Key Insight:** Greedy fails when it starts a job that blocks a resource needed by a *shorter* job that has a tight deadline, while a *longer* job that doesn't need that resource is idle.
+    *   **Example:**
+        *   $J_1(5), J_2(1), J_3(5), J_4(1)$.
+        *   $J_1 \to J_3$, $J_2 \to J_4$.
+        *   $J_1, J_2$ share $R_A$. $J_3, J_4$ share $R_B$.
+        *   Greedy:
+            *   $t=0$: $J_1$ on $M_1$.
+            *   $t=5$: $J_1$ done. $J_2$ on $M_1$. $J_3$ on $M_2$.
+            *   $t=6$: $J_2$ done. $J_3$ running until 10.
+            *   $J_4$ needs $R_B$ (busy until 10).
+            *   $t=10$: $J_3$ done. $J_4$ on $M_1$.
+            *   $t=11$: Done.
+        *   Alternative:
+            *   $t=0$: $J_1$ on $M_1$.
+            *   $t=5$: $J_1$ done. $J_2$ on $M_1$. **Delay $J_3$**.
+            *   $t=6$: $J_2$ done. $J_4$ on $M_2$ (pred $J_2$ done, $R_B$ free).
+            *   $t=7$: $J_4$ done.
+            *   $t=6$: $J_3$ on $M_2$ (pred $J_1$ done, $R_B$ free).
+            *   $t=11$: $J_3$ done.
+            *   Makespan 11. Same.
+
+    *   **It seems with 2 chains and 2 resources, greedy is often optimal.**
+    *   **Failure requires 3+ jobs in a chain or complex resource sharing.**
+    *   **Example:**
+        *   $J_1(2), J_2(2), J_3(2), J_4(10)$.
+        *   $J_1 \to J_3$, $J_2 \to J_4$.
+        *   $J_1, J_2$ share $R_A$. $J_3, J_4$ share $R_B$.
+        *   Greedy:
+            *   $t=0$: $J_1$ on $M_1$.
+            *   $t=2$: $J_1$ done. $J_2$ on $M_1$. $J_3$ on $M_2$.
+            *   $t=4$: $J_2$ done. $J_3$ done.
+            *   $t=4$: $J_4$ on $M_1$ (pred $J_2$ done, $R_B$ free).
+            *   $t=14$: Done.
+        *   Alternative:
+            *   $t=0$: $J_1$ on $M_1$.
+            *   $t=2$: $J_1$ done. $J_2$ on $M_1$. **Delay $J_3$**.
+            *   $t=4$: $J_2$ done. $J_4$ on $M_2$ (pred $J_2$ done, $R_B$ free).
+            *   $t=14$: $J_4$ done.
+            *   $t=4$: $J_3$ on $M_2$ (pred $J_1$ done, $R_B$ free).
+            *   $t=6$: $J_3$ done.
+            *   Makespan 14. Same.
+
+    *   **Conclusion:** Greedy strategies fail when they prioritize a job that consumes a resource, preventing a *parallel* job from starting, which in turn delays a *subsequent* job that is on the critical path. The exact algorithm handles this by exploring the "delay" option (jumping time) which greedy often skips.

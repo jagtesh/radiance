@@ -1,0 +1,3 @@
+Future exception was never retrieved
+future: <Future finished exception=CacheClosedError('Cache is closed')>
+case103_A.CacheClosedError: Cache is closed

@@ -1,0 +1,5 @@
+A initial claimed7: (False, 7)
+A initial feasible8: (True, 8)
+A final greedy20: (True, 20)
+A final claimed optimum11: (False, 11)
+A final exclusive-resource lower bound: 20

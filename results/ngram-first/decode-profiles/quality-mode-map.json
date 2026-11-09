@@ -8,5 +8,29 @@
     "task": "reasoning",
     "A": "baseline",
     "B": "ngram16"
+  },
+  "case103": {
+    "task": "code-cache",
+    "A": "df16",
+    "B": "baseline",
+    "candidate_exact_text_equivalent_to": []
+  },
+  "case104": {
+    "task": "reason-schedule",
+    "A": "df16",
+    "B": "baseline",
+    "candidate_exact_text_equivalent_to": []
+  },
+  "case105": {
+    "task": "code-cache",
+    "A": "cascade-df16",
+    "B": "baseline",
+    "candidate_exact_text_equivalent_to": []
+  },
+  "case106": {
+    "task": "reason-schedule",
+    "A": "cascade-df16",
+    "B": "baseline",
+    "candidate_exact_text_equivalent_to": []
   }
 }

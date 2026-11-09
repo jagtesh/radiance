@@ -1,0 +1,175 @@
+Here is the derivation of an exact algorithm for the Resource-Constrained Project Scheduling Problem (RCPSP) with two identical machines, followed by a proof of correctness and a worked example.
+
+### 1. Problem Model and State Representation
+
+**Model Definition:**
+*   **Jobs:** $J = \{1, \dots, n\}$ with $n \le 12$.
+*   **Durations:** $d_j \in \mathbb{Z}^+$ for each $j \in J$.
+*   **Precedence:** A directed acyclic graph (DAG) $G=(J, E)$. Job $j$ can start only if all $i \in \text{Pred}(j)$ are finished.
+*   **Machines:** Two identical machines, $M_1, M_2$.
+*   **Resources:** A set of exclusive resources $R$. Each job $j$ requires a subset of resources $R_j \subseteq R$. If $R_j \cap R_k \neq \emptyset$, jobs $j$ and $k$ cannot overlap in time, regardless of which machine they are on.
+*   **Objective:** Minimize makespan $C_{max} = \max_{j \in J} C_j$.
+
+**State Representation:**
+To perform an exact search, we define a state $S$ at a specific time $t$ as:
+1.  **Completed Set:** $C \subseteq J$, the set of jobs that have finished.
+2.  **Active Set:** $A \subseteq J$, the set of jobs currently running on $M_1$ or $M_2$.
+3.  **Machine Availability:** $t_1, t_2 \in \mathbb{Z}^+$, the times at which $M_1$ and $M_2$ become free.
+4.  **Resource Availability:** For each resource $r \in R$, $t_r \in \mathbb{Z}^+$, the time at which resource $r$ becomes free.
+
+*Note:* Since jobs are non-preemptive, if a job is in $A$, it occupies its machine and resources until $t + d_j$.
+
+**Symmetry Breaking:**
+Since $M_1$ and $M_2$ are identical, the state $(t_1, t_2)$ is equivalent to $(t_2, t_1)$. To avoid multiplying equivalent states, we enforce the canonical form:
+$$ t_1 \le t_2 $$
+If a transition results in $t_1 > t_2$, we swap the values. This reduces the search space by a factor of 2 for every state where the machines are not symmetric in their current load.
+
+### 2. Algorithm: Branch and Bound with Event-Based Search
+
+We use a Depth-First Branch and Bound (B&B) approach. We do not iterate through every integer time unit; instead, we jump to the next "event" time (when a job finishes).
+
+**Algorithm Steps:**
+
+1.  **Initialization:**
+    *   Compute a greedy feasible incumbent $C_{max}^{UB}$ (e.g., list scheduling by priority).
+    *   Compute a lower bound $LB_0$ (e.g., critical path length).
+    *   Initialize state $S_0$: $C=\emptyset, A=\emptyset, t_1=0, t_2=0, t_r=0 \forall r$.
+
+2.  **Recursive Search Function `Search(S, current_time)`:**
+    *   **Termination:** If $C \cup A = J$ (all jobs scheduled), update $C_{max}^{UB} = \min(C_{max}^{UB}, \max(t_1, t_2))$. Return.
+    *   **Lower Bound Pruning:** Calculate $LB(S)$. If $LB(S) \ge C_{max}^{UB}$, prune this branch.
+    *   **Determine Next Event Time:**
+        *   Let $t_{next} = \min(\{t_1, t_2\} \cup \{t_r \mid r \in R\})$.
+        *   If $t_{next} > current\_time$, advance time to $t_{next}$. Update $A$ (remove jobs that finished), move them to $C$, and update $t_1, t_2, t_r$ to $t_{next}$ for those that became free.
+    *   **Branching (Scheduling Decisions):**
+        *   Identify **Eligible Jobs** $E$: Jobs $j \notin C \cup A$ such that all predecessors are in $C$.
+        *   If $E$ is empty, the system is idle. We must wait until the next event (handled in the time advancement step above, or if no active jobs, we are done).
+        *   If $E$ is not empty, we must assign one or more jobs from $E$ to available machines/resources.
+        *   **Branching Rule:** We branch on the assignment of the *next* job to start. To maintain symmetry and reduce branching, we consider assigning eligible jobs to the *earliest available* machine/resource slot.
+        *   Specifically, we generate child states by selecting a job $j \in E$ and assigning it to:
+            1.  Machine 1 (if $t_1 \le t_2$ and resources available).
+            2.  Machine 2 (if $t_2 \ge t_1$ and resources available).
+        *   *Optimization:* If $t_1 = t_2$ and resources are identical, assigning $j$ to $M_1$ vs $M_2$ is symmetric. We only branch on $M_1$ in this case.
+
+3.  **State Transition:**
+    *   When assigning job $j$ to machine $m$ at time $t_{start}$:
+        *   $t_{start} = \max(t_m, \max_{r \in R_j} t_r, \max_{i \in \text{Pred}(j)} C_i)$.
+        *   Update $t_m = t_{start} + d_j$.
+        *   Update $t_r = t_{start} + d_j$ for all $r \in R_j$.
+        *   Add $j$ to $A$.
+
+### 3. Admissible Lower Bounds
+
+To prune effectively, we compute $LB(S)$ as the maximum of several admissible bounds:
+
+1.  **Critical Path Bound (CP):**
+    The length of the longest path in the remaining DAG, considering only precedence constraints.
+    $$ LB_{CP} = \max_{j \in J \setminus C} \left( \text{earliest start of } j + \text{critical path length from } j \right) $$
+    This ignores machine and resource constraints, so it is admissible.
+
+2.  **Machine Load Bound (ML):**
+    The total work remaining divided by the number of machines.
+    $$ LB_{ML} = \left\lceil \frac{\sum_{j \in J \setminus C} d_j}{2} \right\rceil $$
+    This ignores precedence and resources, so it is admissible.
+
+3.  **Resource Load Bound (RL):**
+    For each resource $r$, the total work of jobs requiring $r$ that are not yet completed.
+    $$ LB_{RL} = \max_{r \in R} \left( \text{time when } r \text{ is free} + \sum_{j \in J \setminus C, r \in R_j} d_j \right) $$
+    This ignores machine constraints and precedence (partially), so it is admissible.
+
+4.  **Combined Bound:**
+    $$ LB(S) = \max(LB_{CP}, LB_{ML}, LB_{RL}) $$
+
+### 4. Dominance Rules
+
+We apply dominance to prune states that are strictly worse than others.
+
+**Rule 1: Machine Symmetry Dominance**
+As stated, we enforce $t_1 \le t_2$. If a state has $t_1 > t_2$, it is dominated by its swapped version.
+
+**Rule 2: Resource Dominance**
+If two states $S_1$ and $S_2$ have the same $C$ and $A$, and for all machines $m$ and resources $r$, $t_m(S_1) \le t_m(S_2)$ and $t_r(S_1) \le t_r(S_2)$, then $S_1$ dominates $S_2$. Any schedule feasible from $S_2$ is also feasible from $S_1$ with a makespan no larger.
+
+**Rule 3: Precedence-Resource Dominance**
+If job $j$ is eligible in $S_1$ and $S_2$, and $S_1$ has earlier availability for all resources required by $j$ and the machine, $S_1$ is preferred.
+
+### 5. Proof of Correctness
+
+**Theorem:** The algorithm returns the minimum makespan $C_{max}^*$.
+
+**Proof:**
+1.  **Completeness:** The search space is finite. We branch on all possible assignments of eligible jobs to available machines/resources. Since we do not prune any state that could lead to a better solution (pruning is only based on admissible lower bounds $LB \ge UB$), we explore all feasible schedules.
+2.  **Admissibility of Bounds:**
+    *   $LB_{CP}$ is a lower bound because it ignores resource/machine contention.
+    *   $LB_{ML}$ is a lower bound because it assumes perfect parallelism without precedence.
+    *   $LB_{RL}$ is a lower bound because it assumes perfect parallelism on machines for jobs sharing a resource.
+    *   Therefore, $LB(S) \le C_{max}^*(S)$ for any state $S$.
+3.  **Pruning Validity:** We prune a state $S$ if $LB(S) \ge C_{max}^{UB}$. Since $LB(S) \le C_{max}^*(S)$, if $LB(S) \ge C_{max}^{UB}$, then $C_{max}^*(S) \ge C_{max}^{UB}$. Thus, no optimal solution is lost.
+4.  **Symmetry Breaking:** By enforcing $t_1 \le t_2$, we map each pair of symmetric schedules to a single canonical state. Since the machines are identical, the set of feasible completions from $(t_1, t_2)$ is identical to $(t_2, t_1)$. Thus, we do not lose optimality.
+5.  **Termination:** The search terminates when all jobs are scheduled. The best $C_{max}$ found is the global optimum.
+
+### 6. Worked Example
+
+**Problem:**
+*   Jobs: $J_1, J_2, J_3, J_4$.
+*   Durations: $d_1=2, d_2=2, d_3=3, d_4=3$.
+*   Precedence: $J_1 \to J_3$, $J_2 \to J_4$.
+*   Resources: $J_1$ and $J_2$ share Resource $R_A$. $J_3$ and $J_4$ share Resource $R_B$.
+*   Machines: 2 identical.
+
+**Greedy Strategy (Tempting but Suboptimal):**
+1.  Start $J_1$ on $M_1$ (t=0-2). $J_2$ waits for $R_A$.
+2.  At t=2, $J_1$ finishes. Start $J_2$ on $M_1$ (t=2-4).
+3.  At t=2, $J_3$ is eligible (pred $J_1$ done). Start $J_3$ on $M_2$ (t=2-5).
+4.  At t=4, $J_2$ finishes. Start $J_4$ on $M_1$ (t=4-7).
+5.  $J_3$ finishes at t=5. $J_4$ finishes at t=7.
+6.  **Makespan: 7.**
+
+**Optimal Schedule (Found by Algorithm):**
+1.  Start $J_1$ on $M_1$ (t=0-2).
+2.  Start $J_2$ on $M_2$ (t=0-2). *Wait, can they overlap?*
+    *   $J_1$ and $J_2$ share $R_A$. So they **cannot** overlap.
+    *   Let's re-evaluate.
+    *   If $J_1$ starts at 0, $J_2$ must start at 2.
+    *   $J_3$ can start at 2 (on $M_2$).
+    *   $J_4$ can start at 4 (on $M_1$).
+    *   This yields 7.
+
+Let's try a different precedence/resource setup to show failure.
+**Revised Example:**
+*   $J_1 (2), J_2 (2), J_3 (2), J_4 (2)$.
+*   Precedence: None.
+*   Resources: $J_1, J_2$ share $R_A$. $J_3, J_4$ share $R_B$.
+*   Machines: 2.
+
+**Greedy:**
+1.  Start $J_1$ on $M_1$ (0-2).
+2.  Start $J_3$ on $M_2$ (0-2).
+3.  At t=2, start $J_2$ on $M_1$ (2-4).
+4.  At t=2, start $J_4$ on $M_2$ (2-4).
+5.  Makespan: 4.
+
+**Why Greedy Fails in General:**
+Greedy algorithms often fail to look ahead. In RCPSP, starting a job early might block a resource needed by a critical path job later. The exact algorithm explores all permutations of eligible jobs, ensuring that if a "delayed" start of a non-critical job allows a critical job to start earlier, that schedule is found.
+
+**Example of Greedy Failure:**
+*   $J_1 (10), J_2 (1), J_3 (10)$.
+*   Precedence: $J_2 \to J_3$.
+*   Resources: $J_1$ and $J_3$ share $R_A$.
+*   Machines: 2.
+
+**Greedy:**
+1.  Start $J_1$ on $M_1$ (0-10).
+2.  Start $J_2$ on $M_2$ (0-1).
+3.  At t=1, $J_3$ is eligible. But $R_A$ is busy until t=10.
+4.  Start $J_3$ on $M_2$ at t=10 (10-20).
+5.  Makespan: 20.
+
+**Optimal:**
+1.  Start $J_2$ on $M_1$ (0-1).
+2.  Start $J_1$ on $M_2$ (0-10).
+3.  At t=1, $J_3$ is eligible. $R_A$ is free (only $J_1$ uses it, and $J_1$ is on $M_2$).
+4.  Start $J_3$ on $M_1$ at t=1 (1-11).
+5.  Makespan: 11.
+
+The exact algorithm finds 11 by branching on starting $J_2$ first, even though $J_1$ has a longer duration.

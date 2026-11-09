@@ -1,0 +1,55 @@
+{
+  "verified_utc": "2026-11-09T19:29:06.172330+00:00",
+  "runs": [
+    {
+      "run": "screen-df8",
+      "measured_requests": 12,
+      "child_returncode": 0
+    },
+    {
+      "run": "screen-cascade16",
+      "measured_requests": 36,
+      "child_returncode": 0
+    },
+    {
+      "run": "screen-df16",
+      "measured_requests": 12,
+      "child_returncode": 0
+    },
+    {
+      "run": "screen-cascade-df16",
+      "measured_requests": 24,
+      "child_returncode": 0
+    },
+    {
+      "run": "confirm-baseline",
+      "measured_requests": 4,
+      "child_returncode": 0
+    },
+    {
+      "run": "confirm-ngram16",
+      "measured_requests": 4,
+      "child_returncode": 0
+    },
+    {
+      "run": "confirm-df16",
+      "measured_requests": 4,
+      "child_returncode": 0
+    },
+    {
+      "run": "confirm-cascade-df16",
+      "measured_requests": 4,
+      "child_returncode": 0
+    }
+  ],
+  "same_engine_executable_sha256": [
+    "4f54732ee08ca5ffb4e28f7ee7f99f0b94cb5cd525866dcc486f39a039bf1d8e"
+  ],
+  "same_runner_sha256": [
+    "34a5a5a8821dbe6bead601fd451c560640a0a7b6bd223a14fea5f400480177d1"
+  ],
+  "same_model_sha256": [
+    "0bf10ce1a924083b6e3db1006e1ea2788c86ce07ae11ddd9c793a4687f59a72d"
+  ],
+  "note": "Architecture plugin pins are per-run. An added fail-fast guard for unsupported >16-row target history changes startup only on rejected cases."
+}

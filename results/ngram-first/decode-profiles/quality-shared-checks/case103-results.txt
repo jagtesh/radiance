@@ -1,0 +1,2 @@
+A {"coalesced_callers_both_done_after_loader_returns": false, "close_done_with_coalesced_waiter": false, "peak_after_only_waiter_cancelled": 1, "prestart_close_caller_done": true, "cancelled_admission_leaves_state_without_loader": true}
+B {"coalesced_callers_both_done_after_loader_returns": true, "close_done_with_coalesced_waiter": true, "peak_after_only_waiter_cancelled": 2, "prestart_close_caller_done": false, "cancelled_admission_leaves_state_without_loader": false}

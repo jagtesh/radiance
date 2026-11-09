@@ -1,0 +1,4 @@
+A initial greedy7: (False, 7)
+A corrected initial8: (True, 8)
+A Correct Failure alternative7: (False, 7)
+A final alternative14: (False, 14)

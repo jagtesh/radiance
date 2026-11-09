@@ -1,0 +1,319 @@
+......FFF..F.FF                                                          [100%]
+=================================== FAILURES ===================================
+____________________________ test_capacity_eviction ____________________________
+
+cache = <test_generated_cache.AsyncBoundedCache object at 0x783f75660f30>
+
+    async def test_capacity_eviction(cache: AsyncBoundedCache[str, int]) -> None:
+        """LRU eviction when capacity is exceeded."""
+        async def loader(key: str) -> int:
+            return int(key)
+    
+        # Fill the cache (capacity=4)
+        for i in range(4):
+>           await cache.get(f"k{i}", loader)
+
+test_generated_cache.py:686: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_generated_cache.py:274: in get
+    result = await fut
+             ^^^^^^^^^
+test_generated_cache.py:381: in _do_load
+    value = await loader(key)
+            ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+key = 'k0'
+
+    async def loader(key: str) -> int:
+>       return int(key)
+               ^^^^^^^^
+E       ValueError: invalid literal for int() with base 10: 'k0'
+
+test_generated_cache.py:682: ValueError
+___________________________ test_inflight_semaphore ____________________________
+
+cache = <test_generated_cache.AsyncBoundedCache object at 0x783f75661150>
+
+    async def test_inflight_semaphore(cache: AsyncBoundedCache[str, int]) -> None:
+        """
+        The inflight semaphore bounds concurrent loads.
+        With max_inflight=2, only 2 loads can run concurrently.
+        """
+        active_loads = 0
+        max_active = 0
+        load_started = asyncio.Event()
+    
+        async def loader(key: str) -> int:
+            nonlocal active_loads, max_active
+            active_loads += 1
+            max_active = max(max_active, active_loads)
+            load_started.set()
+            await asyncio.sleep(0.05)
+            active_loads -= 1
+            return int(key)
+    
+        # Launch 4 concurrent loads for different keys
+        tasks = [
+            asyncio.ensure_future(cache.get(f"k{i}", loader))
+            for i in range(4)
+        ]
+>       results = await asyncio.gather(*tasks)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generated_cache.py:719: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_generated_cache.py:274: in get
+    result = await fut
+             ^^^^^^^^^
+test_generated_cache.py:381: in _do_load
+    value = await loader(key)
+            ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+key = 'k0'
+
+    async def loader(key: str) -> int:
+        nonlocal active_loads, max_active
+        active_loads += 1
+        max_active = max(max_active, active_loads)
+        load_started.set()
+        await asyncio.sleep(0.05)
+        active_loads -= 1
+>       return int(key)
+               ^^^^^^^^
+E       ValueError: invalid literal for int() with base 10: 'k0'
+
+test_generated_cache.py:712: ValueError
+________________ test_close_cancels_tasks_and_rejects_new_work _________________
+
+cache = <test_generated_cache.AsyncBoundedCache object at 0x783f7578e150>
+
+    async def test_close_cancels_tasks_and_rejects_new_work(
+        cache: AsyncBoundedCache[str, int],
+    ) -> None:
+        """Closing the cache cancels owned tasks and rejects new work."""
+        load_started = asyncio.Event()
+    
+        async def loader(key: str) -> int:
+            load_started.set()
+            await asyncio.sleep(1.0)
+            return 42
+    
+        # Start a load
+        fut = asyncio.ensure_future(cache.get("k", loader))
+        await load_started.wait()
+    
+        # Close the cache
+        await cache.close()
+    
+        # The in-flight load should be cancelled
+        with pytest.raises(asyncio.CancelledError):
+>           await fut
+
+test_generated_cache.py:745: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_generated_cache.AsyncBoundedCache object at 0x783f7578e150>
+key = 'k'
+loader = <function test_close_cancels_tasks_and_rejects_new_work.<locals>.loader at 0x783f75752b90>
+ttl = 10.0, timeout = None
+
+    async def get(
+        self,
+        key: K,
+        loader: Callable[[K], Awaitable[T]],
+        ttl: Optional[float] = None,
+        timeout: Optional[float] = None,
+    ) -> T:
+        """
+        Get a value for the given key, loading it if necessary.
+    
+        - If the key is in the cache and not expired, return the cached value.
+        - If the key is in-flight, coalesce onto the existing load.
+        - Otherwise, start a new load (bounded by the inflight semaphore).
+    
+        Parameters
+        ----------
+        key : K
+            The cache key.
+        loader : Callable[[K], Awaitable[T]]
+            Async callable that loads the value for the key.
+        ttl : Optional[float]
+            Time-to-live in seconds. Defaults to self._default_ttl.
+        timeout : Optional[float]
+            Optional deadline (seconds from now) after which the request
+            raises CacheTimeoutError. The shared load continues for other
+            waiters.
+    
+        Returns
+        -------
+        T
+            The loaded value.
+    
+        Raises
+        ------
+        CacheClosedError
+            If the cache has been closed.
+        CacheTimeoutError
+            If the request exceeds its deadline.
+        """
+        if self._closed:
+            raise CacheClosedError("Cache is closed")
+    
+        ttl = ttl if ttl is not None else self._default_ttl
+    
+        # Fast path: check cache (synchronous, under lock)
+        async with self._lock:
+            if self._closed:
+                raise CacheClosedError("Cache is closed")
+    
+            cached = self._cache.get(key)
+            if cached is not None:
+                if self._clock() < cached.expires_at:
+                    # Move to end (most recently used)
+                    self._cache.move_to_end(key)
+                    return cached.value
+                else:
+                    # Expired: remove and fall through to load
+                    del self._cache[key]
+    
+            # Check if there is an in-flight load for this key
+            state = self._inflight.get(key)
+            if state is not None and not state.cancelled:
+                # Coalesce: create a future and attach to the existing load
+                fut = self._create_future()
+                state.add_waiter(fut)
+                # Release lock before awaiting
+                # (we do NOT await while holding the lock)
+            else:
+                # No in-flight load: create one
+                state = _LoadState()
+                self._inflight[key] = state
+                fut = self._create_future()
+                state.add_waiter(fut)
+                # We will start the load after releasing the lock
+                # (handled below)
+    
+        # At this point we have a future `fut` and a state `state`.
+        # If this is a new load (state.task is None), we need to start it.
+        # We must not hold the lock while awaiting.
+    
+        if state.task is None and not state.cancelled:
+            # Start the load task
+            task = asyncio.ensure_future(self._do_load(key, loader, ttl, state))
+            state.task = task
+            self._owned_tasks.add(task)
+            task.add_done_callback(self._on_task_done)
+    
+        # Await the future (with optional timeout)
+        try:
+            if timeout is not None:
+                result = await asyncio.wait_for(fut, timeout)
+            else:
+>               result = await fut
+                         ^^^^^^^^^
+E               test_generated_cache.CacheClosedError: Cache is closed
+
+test_generated_cache.py:274: CacheClosedError
+____________________________ test_immutable_values _____________________________
+
+cache = <test_generated_cache.AsyncBoundedCache object at 0x783f7582ed50>
+
+    async def test_immutable_values(cache: AsyncBoundedCache[str, int]) -> None:
+        """Cached values are wrapped in immutable CachedValue objects."""
+        async def loader(key: str) -> int:
+            return 42
+    
+        await cache.get("k", loader)
+    
+        # The internal cache stores CachedValue objects
+        entry = cache._cache["k"]
+        assert isinstance(entry, CachedValue)
+        assert entry.value == 42
+    
+        # Frozen dataclass: attempting to modify raises
+>       with pytest.raises(dataclasses.FrozenInstanceError):
+                           ^^^^^^^^^^^
+E       NameError: name 'dataclasses' is not defined. Did you forget to import 'dataclasses'?
+
+test_generated_cache.py:820: NameError
+________________________ test_concurrent_different_keys ________________________
+
+cache = <test_generated_cache.AsyncBoundedCache object at 0x783f75755d30>
+
+    async def test_concurrent_different_keys(cache: AsyncBoundedCache[str, int]) -> None:
+        """Concurrent requests for different keys are independent."""
+        async def loader(key: str) -> int:
+            await asyncio.sleep(0.01)
+            return int(key)
+    
+        tasks = [
+            asyncio.ensure_future(cache.get(f"k{i}", loader))
+            for i in range(5)
+        ]
+>       results = await asyncio.gather(*tasks)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generated_cache.py:873: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_generated_cache.py:274: in get
+    result = await fut
+             ^^^^^^^^^
+test_generated_cache.py:381: in _do_load
+    value = await loader(key)
+            ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+key = 'k0'
+
+    async def loader(key: str) -> int:
+        await asyncio.sleep(0.01)
+>       return int(key)
+               ^^^^^^^^
+E       ValueError: invalid literal for int() with base 10: 'k0'
+
+test_generated_cache.py:867: ValueError
+________________________________ test_get_many _________________________________
+
+cache = <test_generated_cache.AsyncBoundedCache object at 0x783f75644120>
+
+    async def test_get_many(cache: AsyncBoundedCache[str, int]) -> None:
+        """get_many loads multiple keys concurrently."""
+        async def loader(key: str) -> int:
+            await asyncio.sleep(0.01)
+            return int(key)
+    
+>       results = await cache.get_many(["a", "b", "c"], loader)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+test_generated_cache.py:883: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_generated_cache.py:305: in get_many
+    results = await asyncio.gather(*tasks)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+test_generated_cache.py:274: in get
+    result = await fut
+             ^^^^^^^^^
+test_generated_cache.py:381: in _do_load
+    value = await loader(key)
+            ^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+key = 'a'
+
+    async def loader(key: str) -> int:
+        await asyncio.sleep(0.01)
+>       return int(key)
+               ^^^^^^^^
+E       ValueError: invalid literal for int() with base 10: 'a'
+
+test_generated_cache.py:881: ValueError
+=========================== short test summary info ============================
+FAILED test_generated_cache.py::test_capacity_eviction - ValueError: invalid ...
+FAILED test_generated_cache.py::test_inflight_semaphore - ValueError: invalid...
+FAILED test_generated_cache.py::test_close_cancels_tasks_and_rejects_new_work
+FAILED test_generated_cache.py::test_immutable_values - NameError: name 'data...
+FAILED test_generated_cache.py::test_concurrent_different_keys - ValueError: ...
+FAILED test_generated_cache.py::test_get_many - ValueError: invalid literal f...
+6 failed, 9 passed in 0.49s

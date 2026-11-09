@@ -1,0 +1,34 @@
+[
+  {
+    "script": "case101-contract-check.py",
+    "returncode": 0
+  },
+  {
+    "script": "case102-example-check.py",
+    "returncode": 0
+  },
+  {
+    "script": "case103-contract-check.py",
+    "returncode": 0
+  },
+  {
+    "script": "case104-example-check.py",
+    "returncode": 0
+  },
+  {
+    "script": "case105-contract-check.py",
+    "returncode": 0
+  },
+  {
+    "script": "case105-original-contract-check.py",
+    "returncode": 0
+  },
+  {
+    "script": "case105-replacement-check.py",
+    "returncode": 0
+  },
+  {
+    "script": "case106-example-check.py",
+    "returncode": 0
+  }
+]
