@@ -758,7 +758,7 @@ typedef enum {
 typedef struct RadDrafterDecl {
     const char* name;            /* "mtp", "dflash2" -- for messages and the graph dump */
     int         kind;            /* RAD_DRAFT_* */
-    int         depth;           /* tokens proposed a step; must equal RadBuildCtx::max_spec */
+    int         depth;           /* tokens proposed; block heads may be below max_spec, serial must equal it */
 
     /* Where a pass leaves its proposal. 0 = the sampler's token buffer. */
     rad_buf     proposal;
@@ -1601,8 +1601,10 @@ int rad_arch_serves_imports(void);
  * fixed before rad_arch_declare runs, yet only the plugin reads the drafter's configuration. 0
  * means the container carries no drafter.
  *
- * --num-speculative-tokens overrides the answer, and the plugin sees the result in
- * RadBuildCtx::max_spec; a plugin whose checkpoint cannot serve that depth refuses in declare. */
+ * --num-speculative-tokens overrides the answer. RadBuildCtx::max_spec bounds target
+ * verification: a serial head declares that depth, while a block head may declare a shallower
+ * query. Extra target capacity can verify CPU lookup without enlarging the neural query.
+ * A plugin that cannot serve its requested query depth refuses in declare. */
 typedef struct RadArchProbe {
     int draft_depth;
 

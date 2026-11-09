@@ -1,0 +1,6 @@
+A final greedy: (True, 10)
+A final optimum: (True, 7)
+B LPT claimed: (False, 7)
+B modified SPT claimed: (False, 21)
+B modified resource-aware SPT: (True, 20)
+Residual-bound counterexample: active duration10 job started0, other duration9 job finishes at t9; actual10; CP19, ML14, resource19

@@ -1,0 +1,2 @@
+A {"peak_loaders_after_one_of_two_a_waiters_cancelled": 2, "prestart_close_caller_done": true, "calls_for_queued_same_key": 2}
+B {"peak_loaders_after_one_of_two_a_waiters_cancelled": 2, "prestart_close_caller_done": false, "calls_for_queued_same_key": 2}

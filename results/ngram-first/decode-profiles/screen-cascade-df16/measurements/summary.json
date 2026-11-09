@@ -1,0 +1,200 @@
+{
+  "interval_note": "Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings.",
+  "passed": false,
+  "samples": [
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 135.78263246794126,
+      "id": "df16-serialized-code-cache-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 133.25422041567353,
+      "id": "ngram16-df16-code-cache-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 146.23845115386726,
+      "id": "df16-serialized-reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 146.0220998189986,
+      "id": "ngram16-df16-reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 373.2126144922998,
+      "id": "df16-serialized-copy-json-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 447.591100783165,
+      "id": "ngram16-df16-copy-json-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 415.4104740644169,
+      "id": "df16-serialized-copy-code-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 407.7770130695286,
+      "id": "ngram16-df16-copy-code-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 133.02332259283588,
+      "id": "ngram16-df16-code-cache-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 135.40699323148033,
+      "id": "df16-serialized-code-cache-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 146.1002435096217,
+      "id": "ngram16-df16-reason-schedule-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 145.96086267982758,
+      "id": "df16-serialized-reason-schedule-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 449.5551373912728,
+      "id": "ngram16-df16-copy-json-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 371.3942507789137,
+      "id": "df16-serialized-copy-json-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 408.0816649450186,
+      "id": "ngram16-df16-copy-code-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 415.6745980937485,
+      "id": "df16-serialized-copy-code-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 135.45154017548796,
+      "id": "df16-serialized-code-cache-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 132.859380675997,
+      "id": "ngram16-df16-code-cache-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 146.006636919404,
+      "id": "df16-serialized-reason-schedule-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 146.08457800378855,
+      "id": "ngram16-df16-reason-schedule-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 371.89727838228345,
+      "id": "df16-serialized-copy-json-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 449.32611129393626,
+      "id": "ngram16-df16-copy-json-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 414.6279686004463,
+      "id": "df16-serialized-copy-code-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 408.32772912847656,
+      "id": "ngram16-df16-copy-code-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    }
+  ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
+  "target_tps": 150
+}

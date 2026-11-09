@@ -121,5 +121,8 @@
     "/opt/radiance/build/rebased-gpu/radiance_home/vectors/qwen4exp-control-vector.gguf": "ef0724c5b79297e481017be85769832bc26eb220c984ecba2b0e1b0c8426312b",
     "/opt/radiance/build/rebased-gpu/radiance_home/vectors/qwen4exp-control-vector.json": "d4a3dd842506a6fb82fa889fddde134a332ad4c7905107ae942144b1c6473a40"
   },
-  "passed": false
+  "passed": true,
+  "child_pid": 4097078,
+  "runner_returncode": 0,
+  "child_returncode": 0
 }

@@ -1,0 +1,50 @@
+[
+  {
+    "mode": "baseline",
+    "task": "copy-json",
+    "tokens": 22781,
+    "stop": "limit",
+    "expected_chars": 74240,
+    "actual_chars": 85252,
+    "first_difference_in_shared_prefix": null,
+    "excess_chars": 11012,
+    "matches_expected_shared_prefix": true,
+    "exact_two_copies": false
+  },
+  {
+    "mode": "baseline",
+    "task": "copy-code",
+    "tokens": 22879,
+    "stop": "limit",
+    "expected_chars": 71946,
+    "actual_chars": 83746,
+    "first_difference_in_shared_prefix": null,
+    "excess_chars": 11800,
+    "matches_expected_shared_prefix": true,
+    "exact_two_copies": false
+  },
+  {
+    "mode": "ngram16",
+    "task": "copy-json",
+    "tokens": 22781,
+    "stop": "limit",
+    "expected_chars": 74240,
+    "actual_chars": 85252,
+    "first_difference_in_shared_prefix": null,
+    "excess_chars": 11012,
+    "matches_expected_shared_prefix": true,
+    "exact_two_copies": false
+  },
+  {
+    "mode": "ngram16",
+    "task": "copy-code",
+    "tokens": 22879,
+    "stop": "limit",
+    "expected_chars": 71946,
+    "actual_chars": 83746,
+    "first_difference_in_shared_prefix": null,
+    "excess_chars": 11800,
+    "matches_expected_shared_prefix": true,
+    "exact_two_copies": false
+  }
+]

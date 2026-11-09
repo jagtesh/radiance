@@ -54,7 +54,7 @@ Configuration/API:
 - `--draft-ngram-first on --draft-ngram-max 15 --num-speculative-tokens 7`
   allocates target history for 15 drafts while preserving a seven-draft neural head.
   The experimental extra CPU capacity requires the fixed draft-window policy.
-- Request `draft_ngram_tokens`: -1 inherits deployment, 0 selects neural only,
+- Completions/chat request `draft_ngram_tokens`: -1 inherits deployment, 0 selects neural only,
   3 through startup capacity bounds the CPU proposal. Out-of-capacity values fail
   validation. This changes routing, not cached target weights or committed KV.
 - Runner `decode_profiles` is a list of `{name, draft_ngram_tokens}`.
@@ -124,3 +124,17 @@ manifests retain the same four tasks at approximately 10,000 prompt tokens,
 `n_predict=-1`, EOS enabled, one repetition, and a 32,768-token server context.
 These runs will distinguish natural stopping from context exhaustion and retain
 full generated text for review.
+
+### First confirmation
+
+The trained control and trained-head/16-row CPU cascade completed all four 10K
+requests with no user output cap. Coding and reasoning ended at EOS; both copy
+tasks exhausted the 32K context. The CPU route retained exact token parity on
+those long copies, but both modes continued past the requested two copies. These
+are sustained decode measurements, not completed-copy quality successes. Code and
+reasoning changed materially and are under independent blinded review.
+
+The 16-row neural head is also a survivor: the screen gives a 27.50% workload
+geomean increase over trained DF8 (versus 26.03% for CPU16/trained-head). A combined
+CPU16/neural16 configuration is being screened and the neural survivor is queued
+for the same natural-stop confirmation. None is promoted to a default.

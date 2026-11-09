@@ -1,0 +1,377 @@
+.....FF.FFF.FF.....F.F...FF.....                                         [100%]
+=================================== FAILURES ===================================
+________________ TestExpiration.test_expiration_during_inflight ________________
+
+self = <test_generated_cache.TestExpiration object at 0x7163b6821220>
+
+    @pytest.mark.asyncio
+    async def test_expiration_during_inflight(self):
+        """If an entry expires while a load is in flight, the new load
+        should produce a fresh entry."""
+        cache, clock = make_cache(ttl=5.0)
+        calls = []
+        gate = asyncio.Event()
+    
+        async def loader(key):
+            calls.append(key)
+            await gate.wait()
+            return f"v{len(calls)}"
+    
+        # Start first load
+        task1 = asyncio.ensure_future(cache.get("a", loader))
+        await asyncio.sleep(0)  # Let task1 start
+>       assert len(calls) == 1
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+test_generated_cache.py:505: AssertionError
+_________ TestRequestCoalescing.test_concurrent_same_key_single_loader _________
+
+self = <test_generated_cache.TestRequestCoalescing object at 0x7163b6a46fd0>
+
+    @pytest.mark.asyncio
+    async def test_concurrent_same_key_single_loader(self):
+        cache, clock = make_cache(max_inflight=5)
+        call_count = 0
+        gate = asyncio.Event()
+    
+        async def loader(key):
+            nonlocal call_count
+            call_count += 1
+            await gate.wait()
+            return "shared"
+    
+        # Launch 5 concurrent requests for the same key
+        tasks = [asyncio.ensure_future(cache.get("a", loader)) for _ in range(5)]
+        await asyncio.sleep(0)  # Let all tasks start
+    
+>       assert call_count == 1, f"Expected 1 loader call, got {call_count}"
+E       AssertionError: Expected 1 loader call, got 0
+E       assert 0 == 1
+
+test_generated_cache.py:542: AssertionError
+____________ TestRequestCoalescing.test_sequential_after_coalesced _____________
+
+self = <test_generated_cache.TestRequestCoalescing object at 0x7163b6821480>
+
+    @pytest.mark.asyncio
+    async def test_sequential_after_coalesced(self):
+        cache, clock = make_cache(max_inflight=5)
+        call_count = 0
+        gate = asyncio.Event()
+    
+        async def loader(key):
+            nonlocal call_count
+            call_count += 1
+            await gate.wait()
+            return "v"
+    
+        # Two concurrent
+        t1 = asyncio.ensure_future(cache.get("a", loader))
+        t2 = asyncio.ensure_future(cache.get("a", loader))
+        await asyncio.sleep(0)
+>       assert call_count == 1
+E       assert 0 == 1
+
+test_generated_cache.py:579: AssertionError
+____________ TestCancellation.test_cancel_one_waiter_load_continues ____________
+
+self = <test_generated_cache.TestCancellation object at 0x7163b6a479d0>
+
+    @pytest.mark.asyncio
+    async def test_cancel_one_waiter_load_continues(self):
+        cache, clock = make_cache(max_inflight=5)
+        call_count = 0
+        gate = asyncio.Event()
+    
+        async def loader(key):
+            nonlocal call_count
+            call_count += 1
+            await gate.wait()
+            return "result"
+    
+        # Two concurrent waiters
+        t1 = asyncio.ensure_future(cache.get("a", loader))
+        t2 = asyncio.ensure_future(cache.get("a", loader))
+        await asyncio.sleep(0)
+>       assert call_count == 1
+E       assert 0 == 1
+
+test_generated_cache.py:611: AssertionError
+__________ TestCancellation.test_cancel_all_waiters_load_may_complete __________
+
+self = <test_generated_cache.TestCancellation object at 0x7163b6a47b10>
+
+    @pytest.mark.asyncio
+    async def test_cancel_all_waiters_load_may_complete(self):
+        """If all waiters cancel, the load task may still complete
+        (it's owned by the cache). The result is stored in the cache."""
+        cache, clock = make_cache(max_inflight=5)
+        call_count = 0
+        gate = asyncio.Event()
+    
+        async def loader(key):
+            nonlocal call_count
+            call_count += 1
+            await gate.wait()
+            return "orphan"
+    
+        t1 = asyncio.ensure_future(cache.get("a", loader))
+        t2 = asyncio.ensure_future(cache.get("a", loader))
+        await asyncio.sleep(0)
+>       assert call_count == 1
+E       assert 0 == 1
+
+test_generated_cache.py:647: AssertionError
+______________ TestFailure.test_loader_failure_wakes_all_waiters _______________
+
+self = <test_generated_cache.TestFailure object at 0x7163b6a47c50>
+
+    @pytest.mark.asyncio
+    async def test_loader_failure_wakes_all_waiters(self):
+        cache, clock = make_cache(max_inflight=5)
+        call_count = 0
+    
+        async def loader(key):
+            nonlocal call_count
+            call_count += 1
+            raise ValueError("boom")
+    
+        tasks = [asyncio.ensure_future(cache.get("a", loader)) for _ in range(3)]
+        await asyncio.sleep(0)
+>       assert call_count == 1
+E       assert 0 == 1
+
+test_generated_cache.py:712: AssertionError
+__________________ TestFailure.test_failure_releases_capacity __________________
+
+self = <test_generated_cache.TestFailure object at 0x7163b6a47d90>
+
+    @pytest.mark.asyncio
+    async def test_failure_releases_capacity(self):
+        cache, clock = make_cache(capacity=2, max_inflight=5)
+    
+        async def good_loader(key):
+            return "ok"
+    
+        async def bad_loader(key):
+            raise RuntimeError("fail")
+    
+        # Fill cache with 2 entries
+        await cache.get("a", good_loader)
+        await cache.get("b", good_loader)
+        assert cache.entry_count == 2
+    
+        # Now a failing load for a new key
+        with pytest.raises(RuntimeError):
+            await cache.get("c", bad_loader)
+    
+        # Capacity should be released: we can still add entries
+        await cache.get("d", good_loader)
+>       assert cache.entry_count == 3  # a, b, d (c was evicted or not stored)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 2 == 3
+E        +  where 2 = <test_generated_cache.AsyncBoundedCache object at 0x7163b685bd90>.entry_count
+
+test_generated_cache.py:750: AssertionError
+____________________ TestClose.test_close_cancels_inflight _____________________
+
+self = <Coroutine test_close_cancels_inflight>
+
+    def runtest(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        runner = self._request.getfixturevalue(runner_fixture_id)
+        context = contextvars.copy_context()
+        synchronized_obj = _synchronize_coroutine(
+            getattr(*self._synchronization_target_attr), runner, context
+        )
+        with MonkeyPatch.context() as c:
+            c.setattr(*self._synchronization_target_attr, synchronized_obj)
+>           super().runtest()
+
+/tmp/radiance-decode-quality-venv/lib/python3.14/site-packages/pytest_asyncio/plugin.py:570: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/radiance-decode-quality-venv/lib/python3.14/site-packages/pytest_asyncio/plugin.py:906: in inner
+    runner.run(coro, context=context)
+/usr/lib/python3.14/asyncio/runners.py:127: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.14/asyncio/base_events.py:706: in run_until_complete
+    self.run_forever()
+/usr/lib/python3.14/asyncio/base_events.py:677: in run_forever
+    self._run_once()
+/usr/lib/python3.14/asyncio/base_events.py:2019: in _run_once
+    event_list = self._selector.select(timeout)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <selectors.EpollSelector object at 0x7163b67fbf70>, timeout = -1
+
+    def select(self, timeout=None):
+        if timeout is None:
+            timeout = -1
+        elif timeout <= 0:
+            timeout = 0
+        else:
+            # epoll_wait() has a resolution of 1 millisecond, round away
+            # from zero to wait *at least* timeout seconds.
+            timeout = math.ceil(timeout * 1e3) * 1e-3
+    
+        # epoll_wait() expects `maxevents` to be greater than zero;
+        # we want to make sure that `select()` can be called when no
+        # FD is registered.
+        max_ev = len(self._fd_to_key) or 1
+    
+        ready = []
+        try:
+>           fd_event_list = self._selector.poll(timeout, max_ev)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: Timeout (>3.0s) from pytest-timeout.
+
+/usr/lib/python3.14/selectors.py:452: Failed
+______________________ TestClose.test_close_no_task_leaks ______________________
+
+self = <Coroutine test_close_no_task_leaks>
+
+    def runtest(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        runner = self._request.getfixturevalue(runner_fixture_id)
+        context = contextvars.copy_context()
+        synchronized_obj = _synchronize_coroutine(
+            getattr(*self._synchronization_target_attr), runner, context
+        )
+        with MonkeyPatch.context() as c:
+            c.setattr(*self._synchronization_target_attr, synchronized_obj)
+>           super().runtest()
+
+/tmp/radiance-decode-quality-venv/lib/python3.14/site-packages/pytest_asyncio/plugin.py:570: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/radiance-decode-quality-venv/lib/python3.14/site-packages/pytest_asyncio/plugin.py:906: in inner
+    runner.run(coro, context=context)
+/usr/lib/python3.14/asyncio/runners.py:127: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.14/asyncio/base_events.py:706: in run_until_complete
+    self.run_forever()
+/usr/lib/python3.14/asyncio/base_events.py:677: in run_forever
+    self._run_once()
+/usr/lib/python3.14/asyncio/base_events.py:2019: in _run_once
+    event_list = self._selector.select(timeout)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <selectors.EpollSelector object at 0x7163b6826690>, timeout = -1
+
+    def select(self, timeout=None):
+        if timeout is None:
+            timeout = -1
+        elif timeout <= 0:
+            timeout = 0
+        else:
+            # epoll_wait() has a resolution of 1 millisecond, round away
+            # from zero to wait *at least* timeout seconds.
+            timeout = math.ceil(timeout * 1e3) * 1e-3
+    
+        # epoll_wait() expects `maxevents` to be greater than zero;
+        # we want to make sure that `select()` can be called when no
+        # FD is registered.
+        max_ev = len(self._fd_to_key) or 1
+    
+        ready = []
+        try:
+>           fd_event_list = self._selector.poll(timeout, max_ev)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: Timeout (>3.0s) from pytest-timeout.
+
+/usr/lib/python3.14/selectors.py:452: Failed
+________________ TestTaskLeakDetection.test_no_leak_after_close ________________
+
+self = <Coroutine test_no_leak_after_close>
+
+    def runtest(self) -> None:
+        runner_fixture_id = f"_{self._loop_scope}_scoped_runner"
+        runner = self._request.getfixturevalue(runner_fixture_id)
+        context = contextvars.copy_context()
+        synchronized_obj = _synchronize_coroutine(
+            getattr(*self._synchronization_target_attr), runner, context
+        )
+        with MonkeyPatch.context() as c:
+            c.setattr(*self._synchronization_target_attr, synchronized_obj)
+>           super().runtest()
+
+/tmp/radiance-decode-quality-venv/lib/python3.14/site-packages/pytest_asyncio/plugin.py:570: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/tmp/radiance-decode-quality-venv/lib/python3.14/site-packages/pytest_asyncio/plugin.py:906: in inner
+    runner.run(coro, context=context)
+/usr/lib/python3.14/asyncio/runners.py:127: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.14/asyncio/base_events.py:706: in run_until_complete
+    self.run_forever()
+/usr/lib/python3.14/asyncio/base_events.py:677: in run_forever
+    self._run_once()
+/usr/lib/python3.14/asyncio/base_events.py:2019: in _run_once
+    event_list = self._selector.select(timeout)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <selectors.EpollSelector object at 0x7163b689b0e0>, timeout = -1
+
+    def select(self, timeout=None):
+        if timeout is None:
+            timeout = -1
+        elif timeout <= 0:
+            timeout = 0
+        else:
+            # epoll_wait() has a resolution of 1 millisecond, round away
+            # from zero to wait *at least* timeout seconds.
+            timeout = math.ceil(timeout * 1e3) * 1e-3
+    
+        # epoll_wait() expects `maxevents` to be greater than zero;
+        # we want to make sure that `select()` can be called when no
+        # FD is registered.
+        max_ev = len(self._fd_to_key) or 1
+    
+        ready = []
+        try:
+>           fd_event_list = self._selector.poll(timeout, max_ev)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           Failed: Timeout (>3.0s) from pytest-timeout.
+
+/usr/lib/python3.14/selectors.py:452: Failed
+___________________ TestImmutability.test_value_is_immutable ___________________
+
+self = <test_generated_cache.TestImmutability object at 0x7163b68547d0>
+
+    @pytest.mark.asyncio
+    async def test_value_is_immutable(self):
+        cache, clock = make_cache()
+    
+        async def loader(key):
+            return [1, 2, 3]  # Mutable value
+    
+        r = await cache.get("a", loader)
+        assert r == [1, 2, 3]
+    
+        # The CacheValue wrapper is frozen
+        entry = cache.get_entry("a")
+        assert entry is not None
+        # Frozen dataclass: setting attributes raises
+>       with pytest.raises(dataclasses.FrozenInstanceError):
+                           ^^^^^^^^^^^
+E       NameError: name 'dataclasses' is not defined. Did you forget to import 'dataclasses'?
+
+test_generated_cache.py:1001: NameError
+=========================== short test summary info ============================
+FAILED test_generated_cache.py::TestExpiration::test_expiration_during_inflight
+FAILED test_generated_cache.py::TestRequestCoalescing::test_concurrent_same_key_single_loader
+FAILED test_generated_cache.py::TestRequestCoalescing::test_sequential_after_coalesced
+FAILED test_generated_cache.py::TestCancellation::test_cancel_one_waiter_load_continues
+FAILED test_generated_cache.py::TestCancellation::test_cancel_all_waiters_load_may_complete
+FAILED test_generated_cache.py::TestFailure::test_loader_failure_wakes_all_waiters
+FAILED test_generated_cache.py::TestFailure::test_failure_releases_capacity
+FAILED test_generated_cache.py::TestClose::test_close_cancels_inflight - Fail...
+FAILED test_generated_cache.py::TestClose::test_close_no_task_leaks - Failed:...
+FAILED test_generated_cache.py::TestTaskLeakDetection::test_no_leak_after_close
+FAILED test_generated_cache.py::TestImmutability::test_value_is_immutable - N...
+11 failed, 21 passed in 9.23s

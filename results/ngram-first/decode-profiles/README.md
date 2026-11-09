@@ -1,6 +1,6 @@
 # Decode profile experiments
 
-Status: first 60-request screen complete; longer-context natural-stop confirmation and combined CPU/neural 16-row profile pending. Defaults unchanged.
+Status: 84-request screen complete; trained baseline and CPU16/trained-head natural-stop runs complete; neural16 and combined confirmations in progress. Defaults unchanged.
 
 Screen: three repetitions per task, roughly 5,000 input tokens, 512 outputs, greedy seed 42/43/44. All measurements verified prefix hits; the DFlash2 window requires partial refill. Rates below are server decode-only medians, not client wall rates.
 
@@ -9,8 +9,10 @@ Screen: three repetitions per task, roughly 5,000 input tokens, 512 outputs, gre
 | df8 | 139.19 | 142.78 | 249.64 | 249.69 | +0.00% |
 | df16 | 137.82 | 148.62 | 378.83 | 421.81 | +27.50% |
 | df8-serialized | 135.39 | 138.78 | 242.60 | 243.23 | -2.73% |
+| df16-serialized | 135.45 | 146.01 | 371.90 | 415.41 | +25.32% |
 | ngram8 | 129.97 | 138.69 | 262.13 | 259.91 | -0.22% |
 | ngram16 | 133.43 | 138.68 | 425.14 | 397.28 | +26.03% |
+| ngram16-df16 | 133.02 | 146.08 | 449.33 | 408.08 | +30.23% |
 
 The 16-row CPU route improves copying substantially and loses a few percent on code/reasoning. The 16-row neural route is competitive and also survives. The 8-row CPU route is inferior to 16-row CPU on coding and copying, with reasoning tied within variation, so it is not repeated in the long confirmation. The serialized control exposes the overhead of the host-first pipeline and larger GDN history.
 

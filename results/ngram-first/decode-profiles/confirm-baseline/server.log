@@ -237,3 +237,9 @@ I req cmpl-00c11df78956a8603f9a0cbb done from 127.0.0.1:52324 finish=stop prompt
 I req cmpl-908b53840d25e8664c5d1926 completion from 127.0.0.1:37570 model=radiance-swift prompts=1 prompt=9987 tok n=1 max_tokens=32
 I req cmpl-908b53840d25e8664c5d1926 done from 127.0.0.1:37570 finish=length prompt=9987 (cache 0) gen=32 ttft=3.27s 192.7 tok/s 3.43s
 I req cmpl-a87088cd4bde80a87a11cfd6 completion stream from 127.0.0.1:50564 model=radiance-swift prompts=1 prompt=9987 tok n=1 max_tokens=22781
+I req cmpl-a87088cd4bde80a87a11cfd6 done from 127.0.0.1:50564 finish=length prompt=9987 (cache 6144) gen=22781 ttft=1.32s 243.8 tok/s 94.78s
+I req cmpl-045565a3cac4f0efaa1e38e5 completion from 127.0.0.1:33210 model=radiance-swift prompts=1 prompt=9889 tok n=1 max_tokens=32
+I req cmpl-045565a3cac4f0efaa1e38e5 done from 127.0.0.1:33210 finish=length prompt=9889 (cache 0) gen=32 ttft=3.24s 241.3 tok/s 3.37s
+I req cmpl-9f7819628710e81bb020d79e completion stream from 127.0.0.1:33238 model=radiance-swift prompts=1 prompt=9889 tok n=1 max_tokens=22879
+I req cmpl-9f7819628710e81bb020d79e done from 127.0.0.1:33238 finish=length prompt=9889 (cache 6144) gen=22879 ttft=1.29s 244.7 tok/s 94.79s
+I stopping: draining in-flight requests

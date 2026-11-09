@@ -1,0 +1,20 @@
+| Profile | Workload | Decode tok/s (median) | Range | Cached tokens |
+|---|---|---:|---:|---:|
+| df8 | code-cache | 164.66 | 164.66–164.66 | [7168] |
+| df8 | copy-code | 244.70 | 244.70–244.70 | [6144] |
+| df8 | copy-json | 243.76 | 243.76–243.76 | [6144] |
+| df8 | reason-schedule | 151.84 | 151.84–151.84 | [6144] |
+| ngram16 | code-cache | 160.54 | 160.54–160.54 | [7168] |
+| ngram16 | copy-code | 383.99 | 383.99–383.99 | [6144] |
+| ngram16 | copy-json | 432.32 | 432.32–432.32 | [6144] |
+| ngram16 | reason-schedule | 147.89 | 147.89–147.89 | [6144] |
+{
+  "df8": {
+    "geomean_change_percent": 0.0,
+    "worst_workload_change_percent": 0.0
+  },
+  "ngram16": {
+    "geomean_change_percent": 27.50297422787755,
+    "worst_workload_change_percent": -2.602952314358875
+  }
+}

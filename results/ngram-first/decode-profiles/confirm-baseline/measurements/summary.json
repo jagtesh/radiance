@@ -17,7 +17,24 @@
       "id": "reason-schedule-greedy-0",
       "ok": true,
       "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 243.75672189911114,
+      "id": "copy-json-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 244.69557599729717,
+      "id": "copy-code-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
     }
   ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
   "target_tps": 150
 }

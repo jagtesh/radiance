@@ -1,0 +1,26 @@
+..................F                                                      [100%]
+=================================== FAILURES ===================================
+___________________ TestImmutability.test_entry_is_immutable ___________________
+
+self = <test_generated_cache.TestImmutability object at 0x79a597088910>
+
+    @pytest.mark.asyncio
+    async def test_entry_is_immutable(self):
+        cache, clock = make_cache()
+    
+        async def loader(key):
+            return "immutable-value"
+    
+        await cache.get("x", loader)
+        entry = cache.get_entry("x")
+        assert entry is not None
+    
+        # Frozen dataclass: setting attributes raises
+>       with pytest.raises(dataclasses.FrozenInstanceError):
+                           ^^^^^^^^^^^
+E       NameError: name 'dataclasses' is not defined. Did you forget to import 'dataclasses'?
+
+test_generated_cache.py:858: NameError
+=========================== short test summary info ============================
+FAILED test_generated_cache.py::TestImmutability::test_entry_is_immutable - N...
+1 failed, 18 passed in 0.40s

@@ -4,6 +4,10 @@
 | df16 | copy-code | 421.81 | 421.65–422.24 | [2048] |
 | df16 | copy-json | 378.83 | 378.83–379.40 | [2048] |
 | df16 | reason-schedule | 148.62 | 148.56–149.02 | [2048] |
+| df16-serialized | code-cache | 135.45 | 135.41–135.78 | [2048, 2560] |
+| df16-serialized | copy-code | 415.41 | 414.63–415.67 | [2048, 2560] |
+| df16-serialized | copy-json | 371.90 | 371.39–373.21 | [2048, 2560] |
+| df16-serialized | reason-schedule | 146.01 | 145.96–146.24 | [2048, 2560] |
 | df8 | code-cache | 139.19 | 139.03–139.41 | [2048] |
 | df8 | copy-code | 249.69 | 249.50–249.86 | [2048] |
 | df8 | copy-json | 249.64 | 249.20–249.76 | [2048] |
@@ -16,6 +20,10 @@
 | ngram16 | copy-code | 397.28 | 395.46–398.70 | [2048, 2560] |
 | ngram16 | copy-json | 425.14 | 425.10–426.39 | [2048, 2560] |
 | ngram16 | reason-schedule | 138.68 | 138.55–138.99 | [2048, 2560] |
+| ngram16-df16 | code-cache | 133.02 | 132.86–133.25 | [2048, 2560] |
+| ngram16-df16 | copy-code | 408.08 | 407.78–408.33 | [2048, 2560] |
+| ngram16-df16 | copy-json | 449.33 | 447.59–449.56 | [2048, 2560] |
+| ngram16-df16 | reason-schedule | 146.08 | 146.02–146.10 | [2048, 2560] |
 | ngram8 | code-cache | 129.97 | 129.84–130.33 | [2048, 2560] |
 | ngram8 | copy-code | 259.91 | 259.45–259.95 | [2048, 2560] |
 | ngram8 | copy-json | 262.13 | 261.25–262.84 | [2048, 2560] |
@@ -24,6 +32,10 @@
   "df16": {
     "geomean_change_percent": 27.495083272739016,
     "worst_workload_change_percent": -0.9845332461600131
+  },
+  "df16-serialized": {
+    "geomean_change_percent": 25.318956459134846,
+    "worst_workload_change_percent": -2.6856696274664693
   },
   "df8": {
     "geomean_change_percent": 0.0,
@@ -36,6 +48,10 @@
   "ngram16": {
     "geomean_change_percent": 26.03217788211909,
     "worst_workload_change_percent": -4.135451190734852
+  },
+  "ngram16-df16": {
+    "geomean_change_percent": 30.230512037842526,
+    "worst_workload_change_percent": -4.430207694353372
   },
   "ngram8": {
     "geomean_change_percent": -0.21514326915170745,

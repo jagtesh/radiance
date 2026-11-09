@@ -1,0 +1,12 @@
+{
+  "case101": {
+    "task": "coding",
+    "A": "ngram16",
+    "B": "baseline"
+  },
+  "case102": {
+    "task": "reasoning",
+    "A": "baseline",
+    "B": "ngram16"
+  }
+}
