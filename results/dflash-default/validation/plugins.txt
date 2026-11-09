@@ -1,0 +1,11 @@
+plugins on /opt/radiance/build/releases/dflash-df16-abi37-20261109/radiance_home
+   0 libr4d           0.5.0    kernels        610 kernel(s), 285 schema(s), built for gfx1201
+     /opt/radiance/build/releases/dflash-df16-abi37-20261109/radiance_home/kernels/libr4d.so
+   1 spechub          0.1.0    kernels          6 kernel(s),   3 schema(s), built for gfx1201
+     /opt/radiance/build/releases/dflash-df16-abi37-20261109/radiance_home/kernels/spechub.so
+   2 libref           0.1.0    kernels        245 kernel(s), 245 schema(s), built for host, a reference implementation
+     /opt/radiance/build/releases/dflash-df16-abi37-20261109/radiance_home/kernels/libref.so
+   3 muse_glimmer     0.1.0    architecture  muse-glimmer @ (unquantised)
+     /opt/radiance/build/releases/dflash-df16-abi37-20261109/radiance_home/architectures/muse_glimmer.so
+   4 qwen35_fp8       0.1.0    architecture  qwen35 @ fp8_e4m3
+     /opt/radiance/build/releases/dflash-df16-abi37-20261109/radiance_home/architectures/qwen35_fp8.so

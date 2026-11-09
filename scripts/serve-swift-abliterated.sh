@@ -5,7 +5,7 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 MAX_MODEL_LEN=0
 GPU_HEADROOM_MIB=6144
 DRAFT_MODE=df16
-RADIANCE_BUILD=build/releases/swift-df16-abi37-20261109
+RADIANCE_BUILD=build/releases/dflash-df16-abi37-20261109
 CONFIG=$ROOT/deploy/swift-abliterated.conf
 if [ -f "$CONFIG" ]; then . "$CONFIG"; fi
 DRAFT_MODE=${RADIANCE_DRAFT_MODE:-$DRAFT_MODE}

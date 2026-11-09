@@ -18,10 +18,13 @@ def main():
     ap.add_argument('--build', type=Path, default=ROOT / 'build/native-main')
     ap.add_argument('--release', type=Path, required=True)
     ap.add_argument('--draft-mode', choices=MODES, default=DEFAULT_MODE)
+    ap.add_argument('--architecture', action='append', default=[],
+                    help='additional architecture plugin to freeze with the matched build')
     args = ap.parse_args()
     build, release = args.build.resolve(), args.release.resolve()
     relative = release.relative_to(ROOT)
     files = [Path('bin/radiance'), Path('radiance_home/architectures/qwen35_fp8.so')]
+    files += [Path('radiance_home/architectures') / (name + '.so') for name in args.architecture]
     files += [Path('radiance_home/kernels') / (name + '.so')
               for name in ('libr4d', 'spechub', 'libref')]
     files += [p.relative_to(build) for p in (build / 'radiance_home').glob('*.rkb')]

@@ -1,6 +1,7 @@
 # Unified local inference
 
-Swift decode default: **neural DF16**. See [mode switching](../../docs/SWIFT_DECODE_MODES.md)
+Downloaded DFlash models default to **neural DF16**. See [model coverage](../../docs/DFLASH_DEFAULTS.md)
+and [Swift mode switching](../../docs/SWIFT_DECODE_MODES.md)
 for the persistent selector, matched bundle and next-load behavior.
 
 llama-swap remains the public router on port **8000**. Radiance serves LLM
