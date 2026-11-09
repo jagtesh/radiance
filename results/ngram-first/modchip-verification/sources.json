@@ -1,0 +1,49 @@
+{
+  "modchip_commit": "a9635a566f8b205487d67f695bc57654507f41ab",
+  "radiance_commit_inspected": "124a7526d8e209e0ddf9fe3a5b3be7fa2c6bac35",
+  "scope": "Source inspection only. No modchip performance reproduced; proposed Radiance changes are pending/not tested.",
+  "sources": [
+    {
+      "path": "patches/deepseek-v4-flash-fractal-256k.patch",
+      "url": "https://github.com/synchopate/llama-modchip/blob/a9635a566f8b205487d67f695bc57654507f41ab/patches/deepseek-v4-flash-fractal-256k.patch",
+      "sha256_of_inspected_utf8_copy": "7b9ef61742b04b6a17bb67a6a45b93a6ebd3ac93d3ef68c5d5e421ed23242908",
+      "bytes": 413503
+    },
+    {
+      "path": "speculative/cpp/ngram-map.cpp",
+      "url": "https://github.com/synchopate/llama-modchip/blob/a9635a566f8b205487d67f695bc57654507f41ab/speculative/cpp/ngram-map.cpp",
+      "sha256_of_inspected_utf8_copy": "7e8064a36f6353aa0d227264279b5a64f29e6de7171b4bc639cf2bf6a7a914e4",
+      "bytes": 41339
+    },
+    {
+      "path": "speculative/cpp/rc_stockfish.h",
+      "url": "https://github.com/synchopate/llama-modchip/blob/a9635a566f8b205487d67f695bc57654507f41ab/speculative/cpp/rc_stockfish.h",
+      "sha256_of_inspected_utf8_copy": "0e9b71d9e905b462d76805f71236e3a17fb7d9773aea203263fa700796de9a6f",
+      "bytes": 5886
+    },
+    {
+      "path": "speculative/ROUTECRACK_TECHNIQUES.md",
+      "url": "https://github.com/synchopate/llama-modchip/blob/a9635a566f8b205487d67f695bc57654507f41ab/speculative/ROUTECRACK_TECHNIQUES.md",
+      "sha256_of_inspected_utf8_copy": "9abb12f5b860c8fa63b6c87bcb8f1ed5934b3b58b3cbecb8a73f5fbfb9192595",
+      "bytes": 17721
+    },
+    {
+      "path": "docs/DEEPSEEK_V4_OPTIMIZATIONS.md",
+      "url": "https://github.com/synchopate/llama-modchip/blob/a9635a566f8b205487d67f695bc57654507f41ab/docs/DEEPSEEK_V4_OPTIMIZATIONS.md",
+      "sha256_of_inspected_utf8_copy": "8d7df41165c8648254d3cc0589b83852025938322ce751880a6a4c69e4ae5d7e",
+      "bytes": 21126
+    },
+    {
+      "path": "docs/NEMOTRON_OPTIMIZATIONS.md",
+      "url": "https://github.com/synchopate/llama-modchip/blob/a9635a566f8b205487d67f695bc57654507f41ab/docs/NEMOTRON_OPTIMIZATIONS.md",
+      "sha256_of_inspected_utf8_copy": "2bb3713c1fa138b050c0c3cb61a9dd48028b43e4fdab146b9c86f2cf40b74f10",
+      "bytes": 7043
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "url": "https://github.com/synchopate/llama-modchip/blob/a9635a566f8b205487d67f695bc57654507f41ab/ARCHITECTURE.md",
+      "sha256_of_inspected_utf8_copy": "3e09fafd6b8571de8e75621b189f85fa1ffc1cdc0dd7cf7495fdfedde029bf3e",
+      "bytes": 82556
+    }
+  ]
+}
