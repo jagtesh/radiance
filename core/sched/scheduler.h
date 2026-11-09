@@ -15,6 +15,7 @@
 #include "batch.h"
 #include "draft.h"
 #include "lookup.h"
+#include "ngram_first.h"
 #include "metrics.h"
 #include "ngram.h"
 
@@ -79,6 +80,8 @@ struct SchedReq {
      * per request with speculation on. */
     void drafter_reset() {
         n_draft      = 0;
+        draft_ngram = false;
+        draft_tree = false;
         draft_next   = 0;
         conv_cursor  = 0;
         draft_filled = 0;
@@ -98,6 +101,7 @@ struct SchedReq {
     /* Prompt lookup's record on this text for the verify gate (lookup.h): it describes the text,
      * so preemption keeps it; a new request starts it over. */
     LookupSeq  look;
+    NgramFirst ngram_first;
 
     int32_t  sched_tokens = 0;   /* tokens given to this request in the current step */
     int32_t  entry = -1;         /* its index in the current StepPlan, or -1 */
@@ -422,8 +426,9 @@ public:
      * acceptance could leave, and the reservation covers that far.
      *
      * With `on_card` false, block_begin runs after commit() instead and stages the query pass
-     * from the committed sequence. The engine does not use it; it is the reference the
-     * scheduler's tests hold the card's staging to.
+     * from the committed sequence. The CPU-first cascade uses this mode: a gated prompt
+     * lookup publishes its proposal and excludes that sequence from the query pass while
+     * retaining its context row. Tests also hold the card's staging to this reference.
      */
     struct BlockRow {
         uint64_t seq = 0;

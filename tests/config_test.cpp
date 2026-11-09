@@ -1623,4 +1623,16 @@ TEST(rope_scaling_takes_yarn_with_a_factor_above_one_or_none) {
     CHECK(d.rope_scaling.empty());
 }
 
+TEST(ngram_first_is_explicit_and_strict) {
+    Config c;
+    CHECK_OK(parse({}, &c));
+    CHECK(!c.draft_ngram_first);
+    CHECK_OK(parse({"--draft-ngram-first", "on"}, &c));
+    CHECK(c.draft_ngram_first);
+    CHECK_OK(parse({"--draft-ngram-first", "off"}, &c));
+    CHECK(!c.draft_ngram_first);
+    CHECK(parse_fresh({"--draft-ngram-first", "yes"}) < 0);
+    CHECK(parse_fresh({"--draft-ngram-first"}) < 0);
+}
+
 RAD_TEST_MAIN()

@@ -104,6 +104,8 @@ struct SchedMetrics {
     /* The exact pair the ratio is computed from. */
     int64_t draft_tokens = 0;
     int64_t draft_accepted = 0;
+    int64_t ngram_first_lookups = 0, ngram_first_selected = 0, ngram_first_gpu_rows = 0;
+    int64_t ngram_first_verifies = 0, ngram_first_drafted = 0, ngram_first_accepted = 0;
     /* Prefix hits ended early for a windowed block drafter, and the tokens they gave back. */
     int64_t draft_refills = 0;
     int64_t draft_refill_tokens = 0;

@@ -132,6 +132,10 @@ struct SchedMetrics {
     /* Speculation (§10). */
     int64_t draft_tokens = 0;
     int64_t draft_accepted = 0;
+    /* CPU-first cascade: selections count lookup wins, GPU rows count actual query rows.
+     * Outcomes count completed target verifies, rather than merely proposed lookup tokens. */
+    int64_t ngram_first_lookups = 0, ngram_first_selected = 0, ngram_first_gpu_rows = 0;
+    int64_t ngram_first_verifies = 0, ngram_first_drafted = 0, ngram_first_accepted = 0;
     /* Prefix hits ended early so a windowed block drafter has context (Scheduler::draft_refill_),
      * and the reusable tokens they gave back to be recomputed. */
     int64_t draft_refills = 0;

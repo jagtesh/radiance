@@ -886,6 +886,7 @@ int Engine::step_loop() {
      * pass issued ahead would overwrite them. */
     pipelining_ = !cfg_.kld() && !cfg_.calib() && !embedding_ &&
                   (serial_drafting() || block_drafting() || cfg_.n_spec <= 0);
+    if (cfg_.draft_ngram_first) pipelining_ = false;
     early_ids_ = !cfg_.kld() && !embedding_;
     /* A tree's acceptance moves K and V on the card behind the step issued ahead. The KL mode
      * drafts nothing and an embedding model declares no drafter, so no server reaches this today;
@@ -1157,8 +1158,10 @@ int Engine::step_loop() {
         /* Queue the drafter's passes behind the step before waiting: the card computes acceptance
          * itself and every pass reads it there (sched/advance.h), so one wait covers the whole
          * step. */
-        st = block_drafting() ? issue_block_drafter(b->step, so)
-                              : issue_serial_drafter(b->step, so);
+        st = RAD_OK;
+        if (!cfg_.draft_ngram_first)
+            st = block_drafting() ? issue_block_drafter(b->step, so)
+                                  : issue_serial_drafter(b->step, so);
         if (st < 0) return fail_loop(st);
         /* Behind the step's last resolve and before its end event, so collect_step's wait covers it. */
         st = stream_probe_issue(b);
@@ -1249,9 +1252,27 @@ int Engine::step_loop() {
             so.early = false;
         }
 
-        /* The drafter for the next step already ran on the card; what remains is to check its
-         * acceptance against the host's and publish its proposals. Each driver returns
-         * immediately for a kind that is not its own. */
+        /* Normally the next drafter already ran on the card. The CPU-first cascade instead
+         * selects from the committed suffix here, then runs context and fallback queries.
+         * Both paths check the card's acceptance and publish proposals through the same driver. */
+        if (cfg_.draft_ngram_first) {
+            // Host-first routing needs the committed suffix. Issue-ahead is disabled:
+            // no verification is queued until CPU or neural proposals are published.
+            st = issue_block_drafter(b->step, so);
+            if (st < 0) return fail_loop(st);
+            for (auto& rk : ranks_) {
+                if (ranks_.size() > 1) {
+                    st = rad_dev_set(rk->device);
+                    if (st < 0) return fail_loop(st);
+                }
+                st = rad_stream_sync(rk->ctx.stream());
+                if (st < 0) return fail_loop(st);
+            }
+            if (ranks_.size() > 1) {
+                st = rad_dev_set(ranks_[0]->device);
+                if (st < 0) return fail_loop(st);
+            }
+        }
         st = block_drafting() ? finish_block_drafter(so) : finish_serial_drafter(so);
         if (st < 0) return fail_loop(st);
         /* The step ends here, after its draft rounds, so step timing includes them
@@ -2492,6 +2513,7 @@ std::string Engine::engine_info() const {
     e["n_vocab"]     = meta_.n_vocab;
     e["n_ctx_train"] = meta_.n_ctx_train;
     e["container"]   = cfg_.model;
+    e["draft_ngram_first"] = cfg_.draft_ngram_first;
 
     e["tensor_parallel"]        = cfg_.tp;
     e["tp_wire"]                = cfg_.tp > 1 ? (cfg_.tp_wire_exact ? "exact" : "wht6") : "n/a";

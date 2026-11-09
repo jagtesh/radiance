@@ -1023,6 +1023,7 @@ struct Config {
     int     spec_ngram_min = 2;
     int     spec_ngram_max = 4;
     DraftWindow draft_window = kDraftWindowDefault;   /* --draft-window */
+    bool draft_ngram_first = false;    /* --draft-ngram-first on|off; CPU lookup before block head */
     /* A block drafter's short block (rad_drafter_short_block) from this many decoding sequences in
      * the step just run; 0 never. -1, auto: never for a chain, and from two for a tree
      * (rad_drafter_tree), whose nodes are verify rows every drafting sequence pays for. Ignored

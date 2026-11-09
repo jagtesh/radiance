@@ -1,0 +1,71 @@
+# CPU prompt lookup before the block drafter
+
+`--draft-ngram-first on` enables an experimental sequential cascade for a linear block
+head such as DFlash2. It is off by default. It requires at least three speculative
+tokens in both the configured window and the declared head. Serial MTP heads and
+forest mode are refused rather than silently serving another policy.
+
+The target stays on its configured device. After its output has been read back and
+committed, the scheduler searches the committed prompt and output on CPU. A selected
+lookup supplies the next target verification's tokens and skips that sequence's
+neural query. Other sequences in the batch use the ordinary block query. Every row
+still runs the block head's context projection, including CPU-selected rows, so
+falling back later does not encounter a hole in DFlash2's context cache.
+
+## Routing policy
+
+The lookup uses an exact eight-token suffix and scans at most 4,096 earlier starting
+positions in the same request, most recent first. It needs at least three proposed
+tokens. Conflicting matches shorten the proposal to their common continuation; fewer
+than three tokens falls back to the head. Work is bounded and lookup allocates no
+storage or neural weights. There is no external corpus, cross-request history,
+Stockfish search, learned selector, or claim of parity with llama-modchip's drafter.
+
+A per-request acceptance estimate starts at 0.8 and moves one quarter of the way toward
+accepted/drafted after each CPU proposal is verified. Selection requires length times
+that estimate to reach two. An acceptance below three tokens, or an estimate below
+0.6, backs off for eight eligible lookup opportunities; afterward the prior resets
+so a new matching continuation can be probed. These are conservative routing
+heuristics, not a calibrated probability model or a measured optimal cost policy.
+
+Lookup proposals retain their provenance through planning and commit. Their outcomes
+feed the CPU policy, not the adaptive neural-depth estimates. The permissive legacy
+prompt-lookup fallback is disabled in this mode so it cannot bypass the CPU gate.
+Lookup and neural tokens both pass the existing target verifier. Old DFlash2 coupling
+receipts are cleared before the next proposal is bound: CPU tokens have no neural Q,
+while fallback rows receive freshly bound neural receipts. Normal request eligibility,
+context limits and output limits still apply.
+
+## Pipeline cost and validation boundary
+
+The existing block path enqueues drafting and potentially the next target step before
+the current step commits. CPU-first routing deliberately disables issue-ahead and
+waits for the committed suffix before drafting. It also waits for the drafter before
+publishing proposals. A lookup miss therefore pays the host gap as well as normal
+neural drafting. This initial implementation favors a clear correctness boundary;
+fewer neural queries alone do not demonstrate a throughput improvement.
+
+The option is exposed in `/server_info` as `draft_ngram_first`. Prometheus counters:
+
+- `radiance:ngram_first_lookups_total`: eligible CPU lookup attempts, including cooldown.
+- `radiance:ngram_first_selected_total`: CPU proposals selected, not completed verifies.
+- `radiance:ngram_first_gpu_rows_total`: fallback neural query rows selected (host tests
+  also count these logically selected rows).
+- `radiance:ngram_first_verifies_total`: target verifies of CPU proposals that committed.
+- `radiance:ngram_first_drafted_total` and `radiance:ngram_first_accepted_total`: proposed
+  and accepted CPU tokens from those verifies.
+
+For a staged launch, add `--draft-ngram-first on` to an otherwise identical linear
+DFlash2 launch. Keep the default `off` launch as the baseline. Do not change an active
+service to run this experiment. Compare identical model/quantization, context, token
+budget, sampling and concurrency on repetitive code/JSON, copying, novel prose, and
+mixed requests. Measure emitted tokens over full wall time, plus decode time, route
+counts and CPU proposal acceptance. At greedy temperature compare output token IDs;
+for sampling compare distributions rather than requiring identical seeded text across
+coupled and uncoupled proposal laws. GPU numerical differences between batch shapes
+must be investigated separately from routing correctness.
+
+Host policy, scheduling, coupling-transition and configuration tests are included.
+Actual GPU execution of this cascade, output parity, co-residency and serving speedup
+remain **pending / not tested** until an isolated device run establishes them. This
+change does not restart, unload or reconfigure a running service.
