@@ -1,5 +1,14 @@
 # Native Swift production release
 
+## Current decode selection — 2026-11-09
+
+The user selected **neural DF16** as Swift's saved deployment default. The
+matched ABI37 bundle is `build/releases/swift-df16-abi37-20261109`; standalone,
+router templates and existing generated Swift profiles select fifteen proposals
+and disable CPU-first routing. See [the switching guide](SWIFT_DECODE_MODES.md).
+This applies on the next backend load; no router restart or resident KV discard
+was performed. The earlier deployment/promotion account below is historical.
+
 On 2026-10-31 the user authorized promotion and restarting llama-swap for real-world
 testing. The active profile is `deploy/llama-swap/profiles/radiance-swift-with-critic.json`.
 It selects `build/releases/swift-native-main-084bc574-20261031`, built from main

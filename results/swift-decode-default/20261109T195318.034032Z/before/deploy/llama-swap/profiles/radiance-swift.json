@@ -1,0 +1,50 @@
+{
+  "id": "radiance-swift",
+  "kind": "radiance",
+  "command": [
+    "{root}/build/dflash2-production/bin/radiance",
+    "--model",
+    "{root}/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--tp",
+    "1",
+    "--kernels",
+    "libr4d,spechub,libref",
+    "--served-model-name",
+    "radiance-swift",
+    "--max-model-len",
+    "150000",
+    "--gpu-headroom-mib",
+    "9648",
+    "--kv-cache-dtype",
+    "fp8",
+    "--max-num-seqs",
+    "1",
+    "--max-num-batched-tokens",
+    "2048",
+    "--max-n",
+    "1",
+    "--max-queued-requests",
+    "5",
+    "--reasoning-effort",
+    "medium",
+    "--checkpoint-slots",
+    "8",
+    "--checkpoint-interval",
+    "2048",
+    "--prefix-cache-ttl",
+    "0",
+    "--tool-strict-level",
+    "function"
+  ],
+  "environment": {
+    "RADIANCE_HOME": "{root}/build/dflash2-production/radiance_home"
+  },
+  "shared_gpu_memory": {
+    "device": "/sys/bus/pci/devices/0000:03:00.0",
+    "minimum_headroom_mib": 128
+  }
+}

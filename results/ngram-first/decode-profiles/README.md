@@ -1,5 +1,9 @@
 # Decode profile experiments
 
+After these benchmarks, the user selected neural DF16 as the saved Swift default.
+See [mode switching](../../../docs/SWIFT_DECODE_MODES.md). Statements below about
+unchanged defaults describe the benchmark phase.
+
 Complete: 84 short-screen requests and 16 longer-context confirmations. Every measured request had a verified prefix-cache hit. All eight successful isolated server processes exited normally. Production defaults are unchanged. The rejected 32-row smoke is preserved separately.
 
 ## Short screen: approximately 5K input, 512 output

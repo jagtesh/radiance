@@ -1,0 +1,72 @@
+[
+  {
+    "mode": "df8",
+    "launcher_help_exit": 0,
+    "resolved_flags": [
+      "--num-speculative-tokens",
+      "7",
+      "--draft-ngram-first",
+      "off",
+      "--draft-ngram-max",
+      "0",
+      "--draft-window",
+      "fixed"
+    ]
+  },
+  {
+    "mode": "df16",
+    "launcher_help_exit": 0,
+    "resolved_flags": [
+      "--num-speculative-tokens",
+      "15",
+      "--draft-ngram-first",
+      "off",
+      "--draft-ngram-max",
+      "0",
+      "--draft-window",
+      "fixed"
+    ]
+  },
+  {
+    "mode": "ngram8",
+    "launcher_help_exit": 0,
+    "resolved_flags": [
+      "--num-speculative-tokens",
+      "7",
+      "--draft-ngram-first",
+      "on",
+      "--draft-ngram-max",
+      "7",
+      "--draft-window",
+      "fixed"
+    ]
+  },
+  {
+    "mode": "ngram16",
+    "launcher_help_exit": 0,
+    "resolved_flags": [
+      "--num-speculative-tokens",
+      "7",
+      "--draft-ngram-first",
+      "on",
+      "--draft-ngram-max",
+      "15",
+      "--draft-window",
+      "fixed"
+    ]
+  },
+  {
+    "mode": "ngram16-df16",
+    "launcher_help_exit": 0,
+    "resolved_flags": [
+      "--num-speculative-tokens",
+      "15",
+      "--draft-ngram-first",
+      "on",
+      "--draft-ngram-max",
+      "15",
+      "--draft-window",
+      "fixed"
+    ]
+  }
+]

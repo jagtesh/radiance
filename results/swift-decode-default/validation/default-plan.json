@@ -1,0 +1,28 @@
+{
+  "mode": "df16",
+  "runtime": "build/releases/swift-df16-abi37-20261109",
+  "flags": [
+    "--num-speculative-tokens",
+    "15",
+    "--draft-ngram-first",
+    "off",
+    "--draft-ngram-max",
+    "0",
+    "--draft-window",
+    "fixed"
+  ],
+  "paths": [
+    "deploy/llama-swap/profiles/radiance-swift-dynamic.json",
+    "deploy/llama-swap/profiles/radiance-swift-with-critic.json",
+    "deploy/llama-swap/profiles/radiance-swift.json",
+    "build/llama-swap/modes/shared/c8/radiance-swift.json",
+    "build/llama-swap/modes/shared/cauto/radiance-swift.json",
+    "build/llama-swap/modes/shared/radiance-swift.json",
+    "build/llama-swap/modes/text/c12/radiance-swift.json",
+    "build/llama-swap/modes/text/c16/radiance-swift.json",
+    "build/llama-swap/modes/text/c32/radiance-swift.json",
+    "build/llama-swap/modes/text/cauto/radiance-swift.json",
+    "deploy/swift-abliterated.conf"
+  ],
+  "effect": "next backend load; no process restart"
+}

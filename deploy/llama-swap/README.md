@@ -1,5 +1,8 @@
 # Unified local inference
 
+Swift decode default: **neural DF16**. See [mode switching](../../docs/SWIFT_DECODE_MODES.md)
+for the persistent selector, matched bundle and next-load behavior.
+
 llama-swap remains the public router on port **8000**. Radiance serves LLM
 requests; thin Python workflow services serve images, edits, camera transforms,
 upscaling and audio/video. Each service owns its own bounded queue. There is no

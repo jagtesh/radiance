@@ -1,0 +1,29 @@
+{
+  "base_url": "http://127.0.0.1:18260",
+  "cache_prompt": true,
+  "enable_thinking": false,
+  "gpu_sysfs": "/sys/class/drm/card5/device",
+  "ignore_eos": true,
+  "output_tokens": 128,
+  "prompt_tokens": 5000,
+  "prompts": [
+    {
+      "category": "copying",
+      "context": "{\"event\":\"checkpoint_saved\",\"sequence\":0,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-000.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":1,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-001.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":2,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-002.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":3,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-003.bin\",\"verified\":true}",
+      "id": "copy-json",
+      "instruction": "Begin copying now. Preserve every key, value and punctuation mark, and repeat the reference block twice.",
+      "task": "Copy the reference JSON lines exactly, twice in sequence. Output only those lines, without commentary or code fences. Do not summarize or shorten the records."
+    }
+  ],
+  "repeats": 1,
+  "require_cache_hit": true,
+  "sampling": [
+    {
+      "name": "greedy",
+      "temperature": 0,
+      "top_k": 20,
+      "top_p": 0.95
+    }
+  ],
+  "warmup_tokens": 32
+}

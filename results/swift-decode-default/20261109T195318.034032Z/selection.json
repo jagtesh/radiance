@@ -1,0 +1,15 @@
+{
+  "mode": "df16",
+  "runtime": "build/releases/swift-df16-abi37-20261109",
+  "flags": [
+    "--num-speculative-tokens",
+    "15",
+    "--draft-ngram-first",
+    "off",
+    "--draft-ngram-max",
+    "0",
+    "--draft-window",
+    "fixed"
+  ],
+  "restarts": false
+}

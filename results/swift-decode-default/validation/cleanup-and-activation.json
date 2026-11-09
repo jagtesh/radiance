@@ -1,0 +1,7 @@
+{
+  "radiance_pids": [],
+  "vram_used_bytes": 59912192,
+  "public_router_probe": "127.0.0.1:8000 connection refused",
+  "services_started_or_restarted": false,
+  "default_effect": "next ordinary backend load"
+}

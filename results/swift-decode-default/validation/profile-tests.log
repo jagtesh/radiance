@@ -1,0 +1,7 @@
+test_all_deployed_profiles_load_and_have_distinct_engine_ports (test_services.ConfigTests.test_all_deployed_profiles_load_and_have_distinct_engine_ports) ... ok
+test_radiance_queue_must_accommodate_choice_limit (test_services.ConfigTests.test_radiance_queue_must_accommodate_choice_limit) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.004s
+
+OK

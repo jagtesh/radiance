@@ -16,6 +16,11 @@ slowly than a card.
 
 To support the development of radiance: [Patreon](https://patreon.com/StillDeadCode).
 
+## Swift decode defaults
+
+The local Swift deployment uses **DF16**. See [switching decode modes](docs/SWIFT_DECODE_MODES.md)
+for DF8, n-gram cascades, request-level limits, and the measured results.
+
 ## Models
 
 | model | container | get it | compose file |
