@@ -1,0 +1,470 @@
+{
+  "measured_requests": 72,
+  "generated_tokens": 144000,
+  "tokens_per_request": 2000,
+  "checked_end_token_ids": [
+    248044,
+    248046
+  ],
+  "no_end_tokens_emitted": true,
+  "distinct_token_sequences_per_mode_workload_length": {
+    "baseline:code-cache-p10000": 1,
+    "baseline:code-cache-p2000": 1,
+    "baseline:code-cache-p5000": 1,
+    "baseline:copy-code-p10000": 1,
+    "baseline:copy-code-p2000": 1,
+    "baseline:copy-code-p5000": 1,
+    "baseline:copy-json-p10000": 1,
+    "baseline:copy-json-p2000": 1,
+    "baseline:copy-json-p5000": 1,
+    "baseline:reason-schedule-p10000": 1,
+    "baseline:reason-schedule-p2000": 1,
+    "baseline:reason-schedule-p5000": 1,
+    "cascade:code-cache-p10000": 1,
+    "cascade:code-cache-p2000": 1,
+    "cascade:code-cache-p5000": 1,
+    "cascade:copy-code-p10000": 1,
+    "cascade:copy-code-p2000": 1,
+    "cascade:copy-code-p5000": 1,
+    "cascade:copy-json-p10000": 1,
+    "cascade:copy-json-p2000": 1,
+    "cascade:copy-json-p5000": 1,
+    "cascade:reason-schedule-p10000": 1,
+    "cascade:reason-schedule-p2000": 1,
+    "cascade:reason-schedule-p5000": 1
+  },
+  "requests": [
+    {
+      "mode": "baseline",
+      "id": "code-cache-p10000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "code-cache-p10000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "code-cache-p10000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "code-cache-p2000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "code-cache-p2000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "code-cache-p2000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "code-cache-p5000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "code-cache-p5000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "code-cache-p5000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p10000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p10000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p10000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p2000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p2000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p2000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p5000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p5000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-code-p5000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p10000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p10000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p10000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p2000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p2000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p2000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p5000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p5000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "copy-json-p5000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p10000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p10000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p10000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p2000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p2000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p2000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p5000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p5000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "baseline",
+      "id": "reason-schedule-p5000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p10000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p10000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p10000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p2000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p2000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p2000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p5000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p5000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "code-cache-p5000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p10000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p10000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p10000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p2000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p2000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p2000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p5000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p5000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-code-p5000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p10000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p10000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p10000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p2000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p2000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p2000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p5000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p5000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "copy-json-p5000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p10000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p10000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p10000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p2000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p2000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p2000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p5000-greedy-0",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p5000-greedy-1",
+      "first_end_token": null,
+      "tokens": 2000
+    },
+    {
+      "mode": "cascade",
+      "id": "reason-schedule-p5000-greedy-2",
+      "first_end_token": null,
+      "tokens": 2000
+    }
+  ]
+}

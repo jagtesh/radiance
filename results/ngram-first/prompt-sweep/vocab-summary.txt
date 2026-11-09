@@ -1,0 +1,48 @@
+
+vocab
+  kind          bpe
+  tokens        248077
+  merges        247587
+  specials      bos=-1 eos=248046 eot=248046 pad=248044 unk=-1 sep=-1  add_bos=0 add_eos=0
+  chat template 8952 bytes
+  chain (4 steps, in order)
+       0  norm.NFC             flags=0x0
+       1  pre.Split            flags=0x0  arg0="(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?[\p{L}\p{M}]+..."  i=1
+       2  pre.ByteLevel        flags=0x0
+       3  dec.ByteLevel        flags=0x0
+  token types   normal=248044 unknown=0 control=21 user=12 byte=0
+  control/user  (the tokens a turn can end on; eos/eot marked)
+      248044   control  "<|endoftext|>"
+      248045   control  "<|im_start|>"
+      248046   control  "<|im_end|>" <- eos
+      248047   control  "<|object_ref_start|>"
+      248048   control  "<|object_ref_end|>"
+      248049   control  "<|box_start|>"
+      248050   control  "<|box_end|>"
+      248051   control  "<|quad_start|>"
+      248052   control  "<|quad_end|>"
+      248053   control  "<|vision_start|>"
+      248054   control  "<|vision_end|>"
+      248055   control  "<|vision_pad|>"
+      248056   control  "<|image_pad|>"
+      248057   control  "<|video_pad|>"
+      248058   user     "<tool_call>"
+      248059   user     "</tool_call>"
+      248060   user     "<|fim_prefix|>"
+      248061   user     "<|fim_middle|>"
+      248062   user     "<|fim_suffix|>"
+      248063   user     "<|fim_pad|>"
+      248064   user     "<|repo_name|>"
+      248065   user     "<|file_sep|>"
+      248066   user     "<tool_response>"
+      248067   user     "</tool_response>"
+      248068   user     "<think>"
+      248069   user     "</think>"
+      248070   control  "<|audio_start|>"
+      248071   control  "<|audio_end|>"
+      248072   control  "<tts_pad>"
+      248073   control  "<tts_text_bos>"
+      248074   control  "<tts_text_eod>"
+      248075   control  "<tts_text_bos_single>"
+      248076   control  "<|audio_pad|>"
+  first 8       "!" """ "#" "$" "%" "&" "'" "("

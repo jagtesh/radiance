@@ -1,0 +1,26 @@
+{
+  "code-cache-p2000": {
+    "A": "cascade",
+    "B": "baseline"
+  },
+  "reason-schedule-p2000": {
+    "A": "cascade",
+    "B": "baseline"
+  },
+  "code-cache-p5000": {
+    "A": "cascade",
+    "B": "baseline"
+  },
+  "reason-schedule-p5000": {
+    "A": "baseline",
+    "B": "cascade"
+  },
+  "code-cache-p10000": {
+    "A": "cascade",
+    "B": "baseline"
+  },
+  "reason-schedule-p10000": {
+    "A": "cascade",
+    "B": "baseline"
+  }
+}

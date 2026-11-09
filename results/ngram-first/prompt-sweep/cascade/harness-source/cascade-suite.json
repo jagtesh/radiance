@@ -1,0 +1,116 @@
+{
+  "base_url": "http://127.0.0.1:18262",
+  "gpu_sysfs": "/sys/class/drm/card5/device",
+  "prompt_tokens": 2048,
+  "output_tokens": 2000,
+  "repeats": 3,
+  "sampling": [
+    {
+      "name": "greedy",
+      "temperature": 0,
+      "top_k": 20,
+      "top_p": 0.95
+    }
+  ],
+  "prompts": [
+    {
+      "id": "code-cache-p2000",
+      "category": "coding",
+      "task": "Implement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.",
+      "context": "Design notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.",
+      "instruction": "Provide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks.",
+      "prompt_tokens": 2000
+    },
+    {
+      "id": "reason-schedule-p2000",
+      "category": "reasoning",
+      "task": "Derive an exact algorithm for resource-constrained project scheduling and prove its correctness on the stated model.",
+      "context": "Model: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.",
+      "instruction": "Develop a state representation, branching rules, admissible lower bounds and dominance rules. Prove that pruning preserves an optimal schedule. Work a nontrivial example and explain why tempting greedy strategies fail.",
+      "prompt_tokens": 2000
+    },
+    {
+      "id": "copy-json-p2000",
+      "category": "copying",
+      "task": "Copy the reference JSON lines exactly, twice in sequence. Output only those lines, without commentary or code fences. Do not summarize or shorten the records.",
+      "context": "{\"event\":\"checkpoint_saved\",\"sequence\":0,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-000.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":1,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-001.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":2,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-002.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":3,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-003.bin\",\"verified\":true}",
+      "instruction": "Begin copying now. Preserve every key, value and punctuation mark, and repeat the reference block twice.",
+      "prompt_tokens": 2000
+    },
+    {
+      "id": "copy-code-p2000",
+      "category": "copying",
+      "task": "Copy the reference Python source verbatim, twice in sequence. Output only source code, without commentary or code fences. Preserve function names and bodies.",
+      "context": "def transform_record_00(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 0\n    return payload\n\ndef transform_record_01(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 1\n    return payload\n\ndef transform_record_02(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 2\n    return payload\n\ndef transform_record_03(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 3\n    return payload",
+      "instruction": "Begin the exact source copy now, and repeat the reference source block twice.",
+      "prompt_tokens": 2000
+    },
+    {
+      "id": "code-cache-p5000",
+      "category": "coding",
+      "task": "Implement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.",
+      "context": "Design notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.",
+      "instruction": "Provide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks.",
+      "prompt_tokens": 5000
+    },
+    {
+      "id": "reason-schedule-p5000",
+      "category": "reasoning",
+      "task": "Derive an exact algorithm for resource-constrained project scheduling and prove its correctness on the stated model.",
+      "context": "Model: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.",
+      "instruction": "Develop a state representation, branching rules, admissible lower bounds and dominance rules. Prove that pruning preserves an optimal schedule. Work a nontrivial example and explain why tempting greedy strategies fail.",
+      "prompt_tokens": 5000
+    },
+    {
+      "id": "copy-json-p5000",
+      "category": "copying",
+      "task": "Copy the reference JSON lines exactly, twice in sequence. Output only those lines, without commentary or code fences. Do not summarize or shorten the records.",
+      "context": "{\"event\":\"checkpoint_saved\",\"sequence\":0,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-000.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":1,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-001.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":2,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-002.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":3,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-003.bin\",\"verified\":true}",
+      "instruction": "Begin copying now. Preserve every key, value and punctuation mark, and repeat the reference block twice.",
+      "prompt_tokens": 5000
+    },
+    {
+      "id": "copy-code-p5000",
+      "category": "copying",
+      "task": "Copy the reference Python source verbatim, twice in sequence. Output only source code, without commentary or code fences. Preserve function names and bodies.",
+      "context": "def transform_record_00(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 0\n    return payload\n\ndef transform_record_01(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 1\n    return payload\n\ndef transform_record_02(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 2\n    return payload\n\ndef transform_record_03(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 3\n    return payload",
+      "instruction": "Begin the exact source copy now, and repeat the reference source block twice.",
+      "prompt_tokens": 5000
+    },
+    {
+      "id": "code-cache-p10000",
+      "category": "coding",
+      "task": "Implement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.",
+      "context": "Design notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.",
+      "instruction": "Provide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks.",
+      "prompt_tokens": 10000
+    },
+    {
+      "id": "reason-schedule-p10000",
+      "category": "reasoning",
+      "task": "Derive an exact algorithm for resource-constrained project scheduling and prove its correctness on the stated model.",
+      "context": "Model: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.",
+      "instruction": "Develop a state representation, branching rules, admissible lower bounds and dominance rules. Prove that pruning preserves an optimal schedule. Work a nontrivial example and explain why tempting greedy strategies fail.",
+      "prompt_tokens": 10000
+    },
+    {
+      "id": "copy-json-p10000",
+      "category": "copying",
+      "task": "Copy the reference JSON lines exactly, twice in sequence. Output only those lines, without commentary or code fences. Do not summarize or shorten the records.",
+      "context": "{\"event\":\"checkpoint_saved\",\"sequence\":0,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-000.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":1,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-001.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":2,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-002.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":3,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-003.bin\",\"verified\":true}",
+      "instruction": "Begin copying now. Preserve every key, value and punctuation mark, and repeat the reference block twice.",
+      "prompt_tokens": 10000
+    },
+    {
+      "id": "copy-code-p10000",
+      "category": "copying",
+      "task": "Copy the reference Python source verbatim, twice in sequence. Output only source code, without commentary or code fences. Preserve function names and bodies.",
+      "context": "def transform_record_00(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 0\n    return payload\n\ndef transform_record_01(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 1\n    return payload\n\ndef transform_record_02(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 2\n    return payload\n\ndef transform_record_03(record):\n    payload = dict(record)\n    payload[\"stage\"] = \"validated\"\n    payload[\"sequence\"] = 3\n    return payload",
+      "instruction": "Begin the exact source copy now, and repeat the reference source block twice.",
+      "prompt_tokens": 10000
+    }
+  ],
+  "warmup_tokens": 128,
+  "enable_thinking": false,
+  "ignore_eos": true
+}

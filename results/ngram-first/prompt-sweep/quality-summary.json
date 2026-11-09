@@ -1,0 +1,44 @@
+{
+  "reviewer": "independent subagent /tmp/quality_review",
+  "blind_report_frozen_before_unblinding": true,
+  "blind_report_sha256": "7a1c962efe649a777a60d0ff7235b7fa3054c6615db25cf4835fda45d252580b",
+  "blinding_seed": 941726,
+  "distinct_task_families": 2,
+  "prompt_lengths": 3,
+  "pairs": 6,
+  "repeat_selection": 0,
+  "repeats_are_identical_within_each_mode": true,
+  "results": [
+    {
+      "case": "code-cache-p2000",
+      "blind_preference": "A",
+      "preferred_mode": "cascade"
+    },
+    {
+      "case": "reason-schedule-p2000",
+      "blind_preference": "B",
+      "preferred_mode": "baseline"
+    },
+    {
+      "case": "code-cache-p5000",
+      "blind_preference": "A",
+      "preferred_mode": "cascade"
+    },
+    {
+      "case": "reason-schedule-p5000",
+      "blind_preference": "B",
+      "preferred_mode": "cascade"
+    },
+    {
+      "case": "code-cache-p10000",
+      "blind_preference": null,
+      "preferred_mode": "inconclusive"
+    },
+    {
+      "case": "reason-schedule-p10000",
+      "blind_preference": null,
+      "preferred_mode": "inconclusive"
+    }
+  ],
+  "limitations": "Visible 2000-token prefixes only; all outputs truncated, no EOS emitted. Small deterministic sample, not statistical quality equivalence or production correctness."
+}

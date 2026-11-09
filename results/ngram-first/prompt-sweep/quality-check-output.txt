@@ -1,0 +1,3 @@
+idle counterexample optimum: 12 non-delay optimum: 21
+remaining-work bound at t=9: 19 actual completion: 10
+Task.set_result: RuntimeError Task does not support set_result operation
