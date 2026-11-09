@@ -1,0 +1,26 @@
+{
+  "base_url": "http://127.0.0.1:18241",
+  "enable_thinking": false,
+  "gpu_sysfs": "/sys/class/drm/card5/device",
+  "output_tokens": 64,
+  "prompt_tokens": 2048,
+  "prompts": [
+    {
+      "category": "coding",
+      "context": "Design notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.",
+      "id": "code-cache",
+      "instruction": "Provide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks.",
+      "task": "Implement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite."
+    }
+  ],
+  "repeats": 1,
+  "sampling": [
+    {
+      "name": "greedy",
+      "temperature": 0,
+      "top_k": 20,
+      "top_p": 0.95
+    }
+  ],
+  "warmup_tokens": 0
+}

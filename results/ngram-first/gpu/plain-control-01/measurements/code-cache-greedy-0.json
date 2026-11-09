@@ -1,0 +1,3946 @@
+{
+  "category": "coding",
+  "client_total_ms": 14045.561276,
+  "client_ttft_ms": 578.015299,
+  "early_stop": false,
+  "events": [
+    {
+      "at_ms": 578.015299,
+      "cumulative_tokens": 1,
+      "tokens": 1
+    },
+    {
+      "at_ms": 604.537462,
+      "cumulative_tokens": 2,
+      "tokens": 1
+    },
+    {
+      "at_ms": 630.712478,
+      "cumulative_tokens": 3,
+      "tokens": 1
+    },
+    {
+      "at_ms": 657.23112,
+      "cumulative_tokens": 4,
+      "tokens": 1
+    },
+    {
+      "at_ms": 683.506891,
+      "cumulative_tokens": 5,
+      "tokens": 1
+    },
+    {
+      "at_ms": 709.771538,
+      "cumulative_tokens": 6,
+      "tokens": 1
+    },
+    {
+      "at_ms": 735.794834,
+      "cumulative_tokens": 7,
+      "tokens": 1
+    },
+    {
+      "at_ms": 762.21848,
+      "cumulative_tokens": 8,
+      "tokens": 1
+    },
+    {
+      "at_ms": 788.519886,
+      "cumulative_tokens": 9,
+      "tokens": 1
+    },
+    {
+      "at_ms": 814.882329,
+      "cumulative_tokens": 10,
+      "tokens": 1
+    },
+    {
+      "at_ms": 841.103593,
+      "cumulative_tokens": 11,
+      "tokens": 1
+    },
+    {
+      "at_ms": 867.448764,
+      "cumulative_tokens": 12,
+      "tokens": 1
+    },
+    {
+      "at_ms": 893.926893,
+      "cumulative_tokens": 13,
+      "tokens": 1
+    },
+    {
+      "at_ms": 920.207889,
+      "cumulative_tokens": 14,
+      "tokens": 1
+    },
+    {
+      "at_ms": 946.64238,
+      "cumulative_tokens": 15,
+      "tokens": 1
+    },
+    {
+      "at_ms": 972.882001,
+      "cumulative_tokens": 16,
+      "tokens": 1
+    },
+    {
+      "at_ms": 999.32288,
+      "cumulative_tokens": 17,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1025.554198,
+      "cumulative_tokens": 18,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1051.809675,
+      "cumulative_tokens": 19,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1078.055238,
+      "cumulative_tokens": 20,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1104.375836,
+      "cumulative_tokens": 21,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1130.734639,
+      "cumulative_tokens": 22,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1157.365967,
+      "cumulative_tokens": 23,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1183.473351,
+      "cumulative_tokens": 24,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1209.805289,
+      "cumulative_tokens": 25,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1236.019827,
+      "cumulative_tokens": 26,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1262.268998,
+      "cumulative_tokens": 27,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1288.714616,
+      "cumulative_tokens": 28,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1314.877803,
+      "cumulative_tokens": 29,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1341.169614,
+      "cumulative_tokens": 30,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1367.402159,
+      "cumulative_tokens": 31,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1393.807121,
+      "cumulative_tokens": 32,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1420.092901,
+      "cumulative_tokens": 33,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1446.286194,
+      "cumulative_tokens": 34,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1472.497567,
+      "cumulative_tokens": 35,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1498.7504,
+      "cumulative_tokens": 36,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1525.072222,
+      "cumulative_tokens": 37,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1551.49599,
+      "cumulative_tokens": 38,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1577.698829,
+      "cumulative_tokens": 39,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1603.98584,
+      "cumulative_tokens": 40,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1630.194858,
+      "cumulative_tokens": 41,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1656.533987,
+      "cumulative_tokens": 42,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1682.828063,
+      "cumulative_tokens": 43,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1709.086046,
+      "cumulative_tokens": 44,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1735.37882,
+      "cumulative_tokens": 45,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1761.583703,
+      "cumulative_tokens": 46,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1787.856589,
+      "cumulative_tokens": 47,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1814.014217,
+      "cumulative_tokens": 48,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1840.424337,
+      "cumulative_tokens": 49,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1866.759252,
+      "cumulative_tokens": 50,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1893.075318,
+      "cumulative_tokens": 51,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1919.253802,
+      "cumulative_tokens": 52,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1945.633404,
+      "cumulative_tokens": 53,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1971.793592,
+      "cumulative_tokens": 54,
+      "tokens": 1
+    },
+    {
+      "at_ms": 1998.154974,
+      "cumulative_tokens": 55,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2024.439636,
+      "cumulative_tokens": 56,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2050.631089,
+      "cumulative_tokens": 57,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2076.839998,
+      "cumulative_tokens": 58,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2103.096842,
+      "cumulative_tokens": 59,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2129.432561,
+      "cumulative_tokens": 60,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2155.759757,
+      "cumulative_tokens": 61,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2181.920363,
+      "cumulative_tokens": 62,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2208.116955,
+      "cumulative_tokens": 63,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2234.611228,
+      "cumulative_tokens": 64,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2260.699665,
+      "cumulative_tokens": 65,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2287.097664,
+      "cumulative_tokens": 66,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2313.252316,
+      "cumulative_tokens": 67,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2339.631792,
+      "cumulative_tokens": 68,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2365.9642,
+      "cumulative_tokens": 69,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2392.160506,
+      "cumulative_tokens": 70,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2418.415096,
+      "cumulative_tokens": 71,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2444.868527,
+      "cumulative_tokens": 72,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2471.032257,
+      "cumulative_tokens": 73,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2497.384043,
+      "cumulative_tokens": 74,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2523.523858,
+      "cumulative_tokens": 75,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2549.854029,
+      "cumulative_tokens": 76,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2575.997008,
+      "cumulative_tokens": 77,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2602.349603,
+      "cumulative_tokens": 78,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2628.595574,
+      "cumulative_tokens": 79,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2654.963301,
+      "cumulative_tokens": 80,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2681.241473,
+      "cumulative_tokens": 81,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2707.109219,
+      "cumulative_tokens": 82,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2733.433761,
+      "cumulative_tokens": 83,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2759.763465,
+      "cumulative_tokens": 84,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2786.203541,
+      "cumulative_tokens": 85,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2812.358753,
+      "cumulative_tokens": 86,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2838.664107,
+      "cumulative_tokens": 87,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2864.757392,
+      "cumulative_tokens": 88,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2891.03167,
+      "cumulative_tokens": 89,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2917.331218,
+      "cumulative_tokens": 90,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2943.618326,
+      "cumulative_tokens": 91,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2970.169484,
+      "cumulative_tokens": 92,
+      "tokens": 1
+    },
+    {
+      "at_ms": 2996.386677,
+      "cumulative_tokens": 93,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3022.672188,
+      "cumulative_tokens": 94,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3048.940525,
+      "cumulative_tokens": 95,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3075.152328,
+      "cumulative_tokens": 96,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3101.411888,
+      "cumulative_tokens": 97,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3127.845098,
+      "cumulative_tokens": 98,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3154.192667,
+      "cumulative_tokens": 99,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3180.35507,
+      "cumulative_tokens": 100,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3206.597809,
+      "cumulative_tokens": 101,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3232.956008,
+      "cumulative_tokens": 102,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3259.124084,
+      "cumulative_tokens": 103,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3285.503381,
+      "cumulative_tokens": 104,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3311.770668,
+      "cumulative_tokens": 105,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3338.152945,
+      "cumulative_tokens": 106,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3364.526089,
+      "cumulative_tokens": 107,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3390.758781,
+      "cumulative_tokens": 108,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3417.11043,
+      "cumulative_tokens": 109,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3443.358242,
+      "cumulative_tokens": 110,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3469.614321,
+      "cumulative_tokens": 111,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3495.940558,
+      "cumulative_tokens": 112,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3522.291613,
+      "cumulative_tokens": 113,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3548.586684,
+      "cumulative_tokens": 114,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3574.82876,
+      "cumulative_tokens": 115,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3601.26216,
+      "cumulative_tokens": 116,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3627.438749,
+      "cumulative_tokens": 117,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3653.741913,
+      "cumulative_tokens": 118,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3680.170555,
+      "cumulative_tokens": 119,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3706.516186,
+      "cumulative_tokens": 120,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3732.780382,
+      "cumulative_tokens": 121,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3759.091305,
+      "cumulative_tokens": 122,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3785.368728,
+      "cumulative_tokens": 123,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3811.685947,
+      "cumulative_tokens": 124,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3837.976444,
+      "cumulative_tokens": 125,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3864.40978,
+      "cumulative_tokens": 126,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3890.731524,
+      "cumulative_tokens": 127,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3916.91128,
+      "cumulative_tokens": 128,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3943.160171,
+      "cumulative_tokens": 129,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3969.501939,
+      "cumulative_tokens": 130,
+      "tokens": 1
+    },
+    {
+      "at_ms": 3995.95663,
+      "cumulative_tokens": 131,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4022.233397,
+      "cumulative_tokens": 132,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4048.386834,
+      "cumulative_tokens": 133,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4074.660071,
+      "cumulative_tokens": 134,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4100.965161,
+      "cumulative_tokens": 135,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4127.380564,
+      "cumulative_tokens": 136,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4153.573184,
+      "cumulative_tokens": 137,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4179.78415,
+      "cumulative_tokens": 138,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4206.351647,
+      "cumulative_tokens": 139,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4232.427929,
+      "cumulative_tokens": 140,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4258.78421,
+      "cumulative_tokens": 141,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4284.970005,
+      "cumulative_tokens": 142,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4311.491292,
+      "cumulative_tokens": 143,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4337.806298,
+      "cumulative_tokens": 144,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4364.197264,
+      "cumulative_tokens": 145,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4390.691463,
+      "cumulative_tokens": 146,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4416.724493,
+      "cumulative_tokens": 147,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4442.982723,
+      "cumulative_tokens": 148,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4469.268689,
+      "cumulative_tokens": 149,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4495.628336,
+      "cumulative_tokens": 150,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4522.330415,
+      "cumulative_tokens": 151,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4548.613035,
+      "cumulative_tokens": 152,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4575.046824,
+      "cumulative_tokens": 153,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4601.270325,
+      "cumulative_tokens": 154,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4627.654523,
+      "cumulative_tokens": 155,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4653.965035,
+      "cumulative_tokens": 156,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4680.312752,
+      "cumulative_tokens": 157,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4706.971264,
+      "cumulative_tokens": 158,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4733.545393,
+      "cumulative_tokens": 159,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4759.735881,
+      "cumulative_tokens": 160,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4786.045106,
+      "cumulative_tokens": 161,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4812.595474,
+      "cumulative_tokens": 162,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4838.584258,
+      "cumulative_tokens": 163,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4864.746456,
+      "cumulative_tokens": 164,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4891.237715,
+      "cumulative_tokens": 165,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4917.811373,
+      "cumulative_tokens": 166,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4944.398766,
+      "cumulative_tokens": 167,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4970.519186,
+      "cumulative_tokens": 168,
+      "tokens": 1
+    },
+    {
+      "at_ms": 4996.845953,
+      "cumulative_tokens": 169,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5023.187447,
+      "cumulative_tokens": 170,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5049.622823,
+      "cumulative_tokens": 171,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5075.904087,
+      "cumulative_tokens": 172,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5102.245119,
+      "cumulative_tokens": 173,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5128.515434,
+      "cumulative_tokens": 174,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5154.882693,
+      "cumulative_tokens": 175,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5181.207952,
+      "cumulative_tokens": 176,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5207.53528,
+      "cumulative_tokens": 177,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5233.75936,
+      "cumulative_tokens": 178,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5259.699507,
+      "cumulative_tokens": 179,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5286.218902,
+      "cumulative_tokens": 180,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5312.568728,
+      "cumulative_tokens": 181,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5338.933998,
+      "cumulative_tokens": 182,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5365.429194,
+      "cumulative_tokens": 183,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5392.03863,
+      "cumulative_tokens": 184,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5418.701101,
+      "cumulative_tokens": 185,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5445.023098,
+      "cumulative_tokens": 186,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5471.791914,
+      "cumulative_tokens": 187,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5498.37644,
+      "cumulative_tokens": 188,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5524.88985,
+      "cumulative_tokens": 189,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5551.198839,
+      "cumulative_tokens": 190,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5577.46079,
+      "cumulative_tokens": 191,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5603.854312,
+      "cumulative_tokens": 192,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5630.182306,
+      "cumulative_tokens": 193,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5656.287202,
+      "cumulative_tokens": 194,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5683.023937,
+      "cumulative_tokens": 195,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5709.270678,
+      "cumulative_tokens": 196,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5735.810668,
+      "cumulative_tokens": 197,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5761.829124,
+      "cumulative_tokens": 198,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5788.067706,
+      "cumulative_tokens": 199,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5814.512297,
+      "cumulative_tokens": 200,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5840.840176,
+      "cumulative_tokens": 201,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5867.12769,
+      "cumulative_tokens": 202,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5893.471548,
+      "cumulative_tokens": 203,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5919.859862,
+      "cumulative_tokens": 204,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5946.576511,
+      "cumulative_tokens": 205,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5972.925151,
+      "cumulative_tokens": 206,
+      "tokens": 1
+    },
+    {
+      "at_ms": 5999.507803,
+      "cumulative_tokens": 207,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6025.919649,
+      "cumulative_tokens": 208,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6052.339714,
+      "cumulative_tokens": 209,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6078.566666,
+      "cumulative_tokens": 210,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6104.799877,
+      "cumulative_tokens": 211,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6131.089652,
+      "cumulative_tokens": 212,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6157.737304,
+      "cumulative_tokens": 213,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6184.368205,
+      "cumulative_tokens": 214,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6210.678435,
+      "cumulative_tokens": 215,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6236.919805,
+      "cumulative_tokens": 216,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6263.225401,
+      "cumulative_tokens": 217,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6289.538098,
+      "cumulative_tokens": 218,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6315.908377,
+      "cumulative_tokens": 219,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6342.474403,
+      "cumulative_tokens": 220,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6368.930169,
+      "cumulative_tokens": 221,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6395.815149,
+      "cumulative_tokens": 222,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6422.376777,
+      "cumulative_tokens": 223,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6448.760979,
+      "cumulative_tokens": 224,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6475.038627,
+      "cumulative_tokens": 225,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6501.314373,
+      "cumulative_tokens": 226,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6527.572629,
+      "cumulative_tokens": 227,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6554.030164,
+      "cumulative_tokens": 228,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6580.564436,
+      "cumulative_tokens": 229,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6607.122437,
+      "cumulative_tokens": 230,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6633.388661,
+      "cumulative_tokens": 231,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6659.811701,
+      "cumulative_tokens": 232,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6686.412206,
+      "cumulative_tokens": 233,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6713.012596,
+      "cumulative_tokens": 234,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6739.330931,
+      "cumulative_tokens": 235,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6765.614636,
+      "cumulative_tokens": 236,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6792.024239,
+      "cumulative_tokens": 237,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6818.261755,
+      "cumulative_tokens": 238,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6844.43058,
+      "cumulative_tokens": 239,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6870.94573,
+      "cumulative_tokens": 240,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6897.476136,
+      "cumulative_tokens": 241,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6923.881184,
+      "cumulative_tokens": 242,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6950.348144,
+      "cumulative_tokens": 243,
+      "tokens": 1
+    },
+    {
+      "at_ms": 6976.721361,
+      "cumulative_tokens": 244,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7003.30002,
+      "cumulative_tokens": 245,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7029.798225,
+      "cumulative_tokens": 246,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7056.102778,
+      "cumulative_tokens": 247,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7082.356848,
+      "cumulative_tokens": 248,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7108.842616,
+      "cumulative_tokens": 249,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7135.184566,
+      "cumulative_tokens": 250,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7161.606079,
+      "cumulative_tokens": 251,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7187.824114,
+      "cumulative_tokens": 252,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7214.301386,
+      "cumulative_tokens": 253,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7240.555643,
+      "cumulative_tokens": 254,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7266.705445,
+      "cumulative_tokens": 255,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7293.100822,
+      "cumulative_tokens": 256,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7319.448502,
+      "cumulative_tokens": 257,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7345.736576,
+      "cumulative_tokens": 258,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7371.945913,
+      "cumulative_tokens": 259,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7398.544269,
+      "cumulative_tokens": 260,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7425.108886,
+      "cumulative_tokens": 261,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7451.610437,
+      "cumulative_tokens": 262,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7477.998887,
+      "cumulative_tokens": 263,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7504.75773,
+      "cumulative_tokens": 264,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7531.444604,
+      "cumulative_tokens": 265,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7557.781712,
+      "cumulative_tokens": 266,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7584.27783,
+      "cumulative_tokens": 267,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7610.548521,
+      "cumulative_tokens": 268,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7636.62212,
+      "cumulative_tokens": 269,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7663.167751,
+      "cumulative_tokens": 270,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7689.484749,
+      "cumulative_tokens": 271,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7715.798924,
+      "cumulative_tokens": 272,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7742.121765,
+      "cumulative_tokens": 273,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7768.28959,
+      "cumulative_tokens": 274,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7794.60068,
+      "cumulative_tokens": 275,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7820.947484,
+      "cumulative_tokens": 276,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7847.274309,
+      "cumulative_tokens": 277,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7873.562887,
+      "cumulative_tokens": 278,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7900.000627,
+      "cumulative_tokens": 279,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7925.967984,
+      "cumulative_tokens": 280,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7952.35211,
+      "cumulative_tokens": 281,
+      "tokens": 1
+    },
+    {
+      "at_ms": 7978.715297,
+      "cumulative_tokens": 282,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8004.938425,
+      "cumulative_tokens": 283,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8031.285146,
+      "cumulative_tokens": 284,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8057.500676,
+      "cumulative_tokens": 285,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8083.689606,
+      "cumulative_tokens": 286,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8110.088697,
+      "cumulative_tokens": 287,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8136.572378,
+      "cumulative_tokens": 288,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8162.859146,
+      "cumulative_tokens": 289,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8189.182753,
+      "cumulative_tokens": 290,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8215.45281,
+      "cumulative_tokens": 291,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8241.754902,
+      "cumulative_tokens": 292,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8268.080967,
+      "cumulative_tokens": 293,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8294.75069,
+      "cumulative_tokens": 294,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8321.11279,
+      "cumulative_tokens": 295,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8347.60651,
+      "cumulative_tokens": 296,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8373.910523,
+      "cumulative_tokens": 297,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8400.737967,
+      "cumulative_tokens": 298,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8427.339598,
+      "cumulative_tokens": 299,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8453.643367,
+      "cumulative_tokens": 300,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8480.168174,
+      "cumulative_tokens": 301,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8506.79196,
+      "cumulative_tokens": 302,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8533.429401,
+      "cumulative_tokens": 303,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8559.781331,
+      "cumulative_tokens": 304,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8586.555401,
+      "cumulative_tokens": 305,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8613.169597,
+      "cumulative_tokens": 306,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8639.744156,
+      "cumulative_tokens": 307,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8665.874066,
+      "cumulative_tokens": 308,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8692.252148,
+      "cumulative_tokens": 309,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8718.744872,
+      "cumulative_tokens": 310,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8745.366545,
+      "cumulative_tokens": 311,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8771.532946,
+      "cumulative_tokens": 312,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8798.264809,
+      "cumulative_tokens": 313,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8824.683974,
+      "cumulative_tokens": 314,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8850.988266,
+      "cumulative_tokens": 315,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8877.611155,
+      "cumulative_tokens": 316,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8904.396088,
+      "cumulative_tokens": 317,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8930.750044,
+      "cumulative_tokens": 318,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8957.412214,
+      "cumulative_tokens": 319,
+      "tokens": 1
+    },
+    {
+      "at_ms": 8983.5618,
+      "cumulative_tokens": 320,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9010.090748,
+      "cumulative_tokens": 321,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9036.865615,
+      "cumulative_tokens": 322,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9063.200228,
+      "cumulative_tokens": 323,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9089.556592,
+      "cumulative_tokens": 324,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9115.89313,
+      "cumulative_tokens": 325,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9141.92237,
+      "cumulative_tokens": 326,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9168.411094,
+      "cumulative_tokens": 327,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9194.69413,
+      "cumulative_tokens": 328,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9221.076525,
+      "cumulative_tokens": 329,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9247.337771,
+      "cumulative_tokens": 330,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9273.60948,
+      "cumulative_tokens": 331,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9299.880965,
+      "cumulative_tokens": 332,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9326.21527,
+      "cumulative_tokens": 333,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9352.36029,
+      "cumulative_tokens": 334,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9379.002242,
+      "cumulative_tokens": 335,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9405.586019,
+      "cumulative_tokens": 336,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9431.99855,
+      "cumulative_tokens": 337,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9458.217762,
+      "cumulative_tokens": 338,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9484.812822,
+      "cumulative_tokens": 339,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9511.296344,
+      "cumulative_tokens": 340,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9537.611215,
+      "cumulative_tokens": 341,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9563.8417,
+      "cumulative_tokens": 342,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9590.185094,
+      "cumulative_tokens": 343,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9616.598408,
+      "cumulative_tokens": 344,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9642.882241,
+      "cumulative_tokens": 345,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9669.223836,
+      "cumulative_tokens": 346,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9695.735374,
+      "cumulative_tokens": 347,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9722.232101,
+      "cumulative_tokens": 348,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9748.73184,
+      "cumulative_tokens": 349,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9775.020824,
+      "cumulative_tokens": 350,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9801.366461,
+      "cumulative_tokens": 351,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9827.642952,
+      "cumulative_tokens": 352,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9853.951623,
+      "cumulative_tokens": 353,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9880.342223,
+      "cumulative_tokens": 354,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9906.635289,
+      "cumulative_tokens": 355,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9932.919713,
+      "cumulative_tokens": 356,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9959.2524,
+      "cumulative_tokens": 357,
+      "tokens": 1
+    },
+    {
+      "at_ms": 9985.478655,
+      "cumulative_tokens": 358,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10011.786713,
+      "cumulative_tokens": 359,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10038.225018,
+      "cumulative_tokens": 360,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10064.479845,
+      "cumulative_tokens": 361,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10090.996444,
+      "cumulative_tokens": 362,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10117.215716,
+      "cumulative_tokens": 363,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10143.541778,
+      "cumulative_tokens": 364,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10169.792307,
+      "cumulative_tokens": 365,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10196.160752,
+      "cumulative_tokens": 366,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10222.568883,
+      "cumulative_tokens": 367,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10248.942967,
+      "cumulative_tokens": 368,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10275.146988,
+      "cumulative_tokens": 369,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10301.55482,
+      "cumulative_tokens": 370,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10327.818253,
+      "cumulative_tokens": 371,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10354.362189,
+      "cumulative_tokens": 372,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10380.25696,
+      "cumulative_tokens": 373,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10406.613609,
+      "cumulative_tokens": 374,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10433.1756,
+      "cumulative_tokens": 375,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10459.59786,
+      "cumulative_tokens": 376,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10486.085781,
+      "cumulative_tokens": 377,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10512.678609,
+      "cumulative_tokens": 378,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10539.297239,
+      "cumulative_tokens": 379,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10565.430997,
+      "cumulative_tokens": 380,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10591.794342,
+      "cumulative_tokens": 381,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10618.144513,
+      "cumulative_tokens": 382,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10644.391264,
+      "cumulative_tokens": 383,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10670.856292,
+      "cumulative_tokens": 384,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10697.377841,
+      "cumulative_tokens": 385,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10724.119224,
+      "cumulative_tokens": 386,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10750.675312,
+      "cumulative_tokens": 387,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10776.863783,
+      "cumulative_tokens": 388,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10803.105186,
+      "cumulative_tokens": 389,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10829.528246,
+      "cumulative_tokens": 390,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10855.909215,
+      "cumulative_tokens": 391,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10882.092696,
+      "cumulative_tokens": 392,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10908.409851,
+      "cumulative_tokens": 393,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10934.645223,
+      "cumulative_tokens": 394,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10960.928039,
+      "cumulative_tokens": 395,
+      "tokens": 1
+    },
+    {
+      "at_ms": 10987.273748,
+      "cumulative_tokens": 396,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11013.562962,
+      "cumulative_tokens": 397,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11039.875509,
+      "cumulative_tokens": 398,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11066.233023,
+      "cumulative_tokens": 399,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11092.451455,
+      "cumulative_tokens": 400,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11118.837658,
+      "cumulative_tokens": 401,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11145.165194,
+      "cumulative_tokens": 402,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11171.474962,
+      "cumulative_tokens": 403,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11197.794089,
+      "cumulative_tokens": 404,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11224.052507,
+      "cumulative_tokens": 405,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11250.413987,
+      "cumulative_tokens": 406,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11276.691078,
+      "cumulative_tokens": 407,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11303.017966,
+      "cumulative_tokens": 408,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11329.484711,
+      "cumulative_tokens": 409,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11355.615437,
+      "cumulative_tokens": 410,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11382.036455,
+      "cumulative_tokens": 411,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11408.524181,
+      "cumulative_tokens": 412,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11434.892654,
+      "cumulative_tokens": 413,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11461.63581,
+      "cumulative_tokens": 414,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11487.775063,
+      "cumulative_tokens": 415,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11514.127069,
+      "cumulative_tokens": 416,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11540.391227,
+      "cumulative_tokens": 417,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11566.736209,
+      "cumulative_tokens": 418,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11593.174668,
+      "cumulative_tokens": 419,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11619.397009,
+      "cumulative_tokens": 420,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11645.673326,
+      "cumulative_tokens": 421,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11672.042263,
+      "cumulative_tokens": 422,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11698.443079,
+      "cumulative_tokens": 423,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11725.050911,
+      "cumulative_tokens": 424,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11751.501729,
+      "cumulative_tokens": 425,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11777.655065,
+      "cumulative_tokens": 426,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11804.036333,
+      "cumulative_tokens": 427,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11830.33374,
+      "cumulative_tokens": 428,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11856.518022,
+      "cumulative_tokens": 429,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11883.036996,
+      "cumulative_tokens": 430,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11909.501705,
+      "cumulative_tokens": 431,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11936.113971,
+      "cumulative_tokens": 432,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11962.368157,
+      "cumulative_tokens": 433,
+      "tokens": 1
+    },
+    {
+      "at_ms": 11988.698468,
+      "cumulative_tokens": 434,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12014.979564,
+      "cumulative_tokens": 435,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12041.182177,
+      "cumulative_tokens": 436,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12067.550273,
+      "cumulative_tokens": 437,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12093.899394,
+      "cumulative_tokens": 438,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12120.090059,
+      "cumulative_tokens": 439,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12146.57618,
+      "cumulative_tokens": 440,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12172.769277,
+      "cumulative_tokens": 441,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12199.187482,
+      "cumulative_tokens": 442,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12225.555073,
+      "cumulative_tokens": 443,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12251.799146,
+      "cumulative_tokens": 444,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12278.09234,
+      "cumulative_tokens": 445,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12304.61377,
+      "cumulative_tokens": 446,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12330.8648,
+      "cumulative_tokens": 447,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12357.227466,
+      "cumulative_tokens": 448,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12383.603544,
+      "cumulative_tokens": 449,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12409.725281,
+      "cumulative_tokens": 450,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12436.211511,
+      "cumulative_tokens": 451,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12462.412135,
+      "cumulative_tokens": 452,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12488.67709,
+      "cumulative_tokens": 453,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12514.886774,
+      "cumulative_tokens": 454,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12541.346138,
+      "cumulative_tokens": 455,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12567.580089,
+      "cumulative_tokens": 456,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12593.901099,
+      "cumulative_tokens": 457,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12620.328875,
+      "cumulative_tokens": 458,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12646.69085,
+      "cumulative_tokens": 459,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12673.092538,
+      "cumulative_tokens": 460,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12699.496581,
+      "cumulative_tokens": 461,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12725.641034,
+      "cumulative_tokens": 462,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12752.051156,
+      "cumulative_tokens": 463,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12778.433688,
+      "cumulative_tokens": 464,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12804.658877,
+      "cumulative_tokens": 465,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12831.011324,
+      "cumulative_tokens": 466,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12857.31369,
+      "cumulative_tokens": 467,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12883.781822,
+      "cumulative_tokens": 468,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12910.038934,
+      "cumulative_tokens": 469,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12936.461316,
+      "cumulative_tokens": 470,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12962.569176,
+      "cumulative_tokens": 471,
+      "tokens": 1
+    },
+    {
+      "at_ms": 12988.990637,
+      "cumulative_tokens": 472,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13015.326537,
+      "cumulative_tokens": 473,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13041.549822,
+      "cumulative_tokens": 474,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13067.8778,
+      "cumulative_tokens": 475,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13094.445915,
+      "cumulative_tokens": 476,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13120.647863,
+      "cumulative_tokens": 477,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13147.059371,
+      "cumulative_tokens": 478,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13173.429175,
+      "cumulative_tokens": 479,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13199.739723,
+      "cumulative_tokens": 480,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13226.273614,
+      "cumulative_tokens": 481,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13252.528604,
+      "cumulative_tokens": 482,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13278.807253,
+      "cumulative_tokens": 483,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13305.243648,
+      "cumulative_tokens": 484,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13331.818646,
+      "cumulative_tokens": 485,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13358.43378,
+      "cumulative_tokens": 486,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13385.163966,
+      "cumulative_tokens": 487,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13411.774375,
+      "cumulative_tokens": 488,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13438.125039,
+      "cumulative_tokens": 489,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13464.3791,
+      "cumulative_tokens": 490,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13490.795146,
+      "cumulative_tokens": 491,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13517.483287,
+      "cumulative_tokens": 492,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13544.081177,
+      "cumulative_tokens": 493,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13570.458955,
+      "cumulative_tokens": 494,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13597.031952,
+      "cumulative_tokens": 495,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13623.437772,
+      "cumulative_tokens": 496,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13649.695914,
+      "cumulative_tokens": 497,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13676.107666,
+      "cumulative_tokens": 498,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13702.460555,
+      "cumulative_tokens": 499,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13728.796682,
+      "cumulative_tokens": 500,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13755.395976,
+      "cumulative_tokens": 501,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13781.813889,
+      "cumulative_tokens": 502,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13807.952837,
+      "cumulative_tokens": 503,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13834.529984,
+      "cumulative_tokens": 504,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13860.856566,
+      "cumulative_tokens": 505,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13887.171428,
+      "cumulative_tokens": 506,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13913.487474,
+      "cumulative_tokens": 507,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13939.766476,
+      "cumulative_tokens": 508,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13965.929817,
+      "cumulative_tokens": 509,
+      "tokens": 1
+    },
+    {
+      "at_ms": 13992.446436,
+      "cumulative_tokens": 510,
+      "tokens": 1
+    },
+    {
+      "at_ms": 14018.738613,
+      "cumulative_tokens": 511,
+      "tokens": 1
+    },
+    {
+      "at_ms": 14045.262406,
+      "cumulative_tokens": 512,
+      "tokens": 1
+    }
+  ],
+  "final": {
+    "content": "",
+    "generation_settings": {
+      "dry_allowed_length": 2,
+      "dry_base": 1.75,
+      "dry_multiplier": 0.0,
+      "dry_penalty_last_n": -1,
+      "dry_sequence_breakers": [
+        "\n",
+        ":",
+        "\"",
+        "*"
+      ],
+      "frequency_penalty": 0.0,
+      "grammar": "",
+      "ignore_eos": false,
+      "max_tokens": 512,
+      "min_p": 0.0,
+      "mirostat": 0,
+      "n_predict": 512,
+      "n_probs": 0,
+      "post_sampling_probs": false,
+      "presence_penalty": 0.0,
+      "repeat_last_n": 64,
+      "repeat_penalty": 1.0,
+      "samplers": [
+        "penalties",
+        "dry",
+        "temperature",
+        "top_k",
+        "top_p",
+        "min_p",
+        "typ_p",
+        "xtc"
+      ],
+      "seed": 42,
+      "stop": [],
+      "stream": true,
+      "temperature": 0.0,
+      "top_k": 20,
+      "top_p": 0.949999988079071,
+      "typical_p": 1.0,
+      "xtc_probability": 0.0,
+      "xtc_threshold": 0.10000000149011612
+    },
+    "has_new_line": true,
+    "id_slot": 0,
+    "index": 0,
+    "model": "radiance-swift",
+    "prompt": "<|im_start|>user\nImplement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.\n\nReference material:\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\n\nProvide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "stop": true,
+    "stop_type": "limit",
+    "stopping_word": "",
+    "timings": {
+      "cache_n": 0,
+      "predicted_ms": 13467.084879999999,
+      "predicted_n": 512,
+      "predicted_per_second": 37.94436617525797,
+      "predicted_per_token_ms": 26.35437354207436,
+      "prompt_ms": 553.1024699999999,
+      "prompt_n": 1950,
+      "prompt_per_second": 3525.56733293923,
+      "prompt_per_token_ms": 0.2836422923076923,
+      "total_ms": 14044.26809,
+      "ttft_ms": 577.1832099999999
+    },
+    "tokens": [
+      71093,
+      12305,
+      198,
+      12237,
+      198,
+      43467,
+      21408,
+      37715,
+      59056,
+      6297,
+      440,
+      1622,
+      1027,
+      3703,
+      5933,
+      11,
+      198,
+      61494,
+      11,
+      34647,
+      11,
+      321,
+      264,
+      69892,
+      1228,
+      15705,
+      13,
+      271,
+      19846,
+      303,
+      52778,
+      25,
+      198,
+      16,
+      13,
+      5952,
+      1027,
+      3703,
+      5933,
+      25,
+      32907,
+      7154,
+      364,
+      279,
+      1788,
+      1328,
+      4191,
+      264,
+      3074,
+      198,
+      256,
+      15574,
+      27757,
+      13,
+      198,
+      17,
+      13,
+      351,
+      47567,
+      29310,
+      25,
+      93571,
+      799,
+      64901,
+      1503,
+      524,
+      8848,
+      279,
+      5904,
+      198,
+      256,
+      2706,
+      1345,
+      975,
+      3655,
+      382,
+      6922,
+      13,
+      198,
+      18,
+      13,
+      1326,
+      27549,
+      25,
+      5533,
+      264,
+      74574,
+      13609,
+      8598,
+      16713,
+      539,
+      279,
+      19260,
+      13,
+      198,
+      19,
+      13,
+      31196,
+      51842,
+      25,
+      26946,
+      4722,
+      8390,
+      321,
+      14714,
+      1396,
+      64901,
+      13,
+      198,
+      20,
+      13,
+      2285,
+      6767,
+      2803,
+      25,
+      19954,
+      2663,
+      513,
+      11421,
+      430,
+      49835,
+      318,
+      2083,
+      25532,
+      1238,
+      198,
+      256,
+      34736,
+      553,
+      198,
+      21,
+      13,
+      38778,
+      25,
+      13854,
+      7888,
+      10379,
+      318,
+      19504,
+      52,
+      75555,
+      553,
+      198,
+      22,
+      13,
+      733,
+      73595,
+      6608,
+      25,
+      264,
+      8387,
+      54044,
+      13854,
+      32907,
+      303,
+      73595,
+      20269,
+      13,
+      198,
+      23,
+      13,
+      2233,
+      5128,
+      5467,
+      1345,
+      42532,
+      1156,
+      1970,
+      13,
+      198,
+      24,
+      13,
+      59054,
+      25,
+      60210,
+      1943,
+      12567,
+      8806,
+      321,
+      57409,
+      491,
+      944,
+      13,
+      198,
+      16,
+      15,
+      13,
+      19537,
+      25,
+      5471,
+      17856,
+      41403,
+      68967,
+      26,
+      27228,
+      3274,
+      35479,
+      13,
+      198,
+      12237,
+      271,
+      1445,
+      1259,
+      20409,
+      548,
+      1120,
+      31144,
+      271,
+      464,
+      43424,
+      198,
+      464,
+      14856,
+      198,
+      464,
+      7376,
+      198,
+      464,
+      854,
+      198,
+      1445,
+      795,
+      8588,
+      1120,
+      795,
+      1005,
+      11,
+      2002,
+      198,
+      1445,
+      18904,
+      1120,
+      318,
+      198,
+      262,
+      5586,
+      11,
+      198,
+      262,
+      94809,
+      470,
+      11,
+      198,
+      262,
+      51338,
+      11,
+      198,
+      262,
+      28173,
+      11,
+      198,
+      262,
+      20627,
+      11,
+      198,
+      262,
+      6328,
+      470,
+      11,
+      198,
+      262,
+      11906,
+      11,
+      198,
+      262,
+      2488,
+      11,
+      198,
+      262,
+      3856,
+      3829,
+      11,
+      198,
+      8,
+      271,
+      42,
+      283,
+      3856,
+      3829,
+      437,
+      42,
+      487,
+      6608,
+      28,
+      6169,
+      470,
+      8,
+      198,
+      53,
+      283,
+      3856,
+      3829,
+      437,
+      53,
+      871,
+      1358,
+      1005,
+      18887,
+      1349,
+      62364,
+      41799,
+      1590,
+      198,
+      262,
+      28864,
+      283,
+      328,
+      2428,
+      1,
+      198,
+      262,
+      351,
+      36314,
+      1658,
+      283,
+      328,
+      82816,
+      1,
+      198,
+      262,
+      93956,
+      283,
+      328,
+      32958,
+      1,
+      1358,
+      1005,
+      18887,
+      26022,
+      1401,
+      16321,
+      1590,
+      198,
+      262,
+      4071,
+      91636,
+      948,
+      264,
+      491,
+      1622,
+      369,
+      1801,
+      1238,
+      279,
+      6297,
+      369,
+      7629,
+      71483,
+      1358,
+      1005,
+      18887,
+      32983,
+      12404,
+      1401,
+      16321,
+      1590,
+      198,
+      262,
+      4071,
+      91636,
+      948,
+      264,
+      869,
+      369,
+      3514,
+      12404,
+      1518,
+      264,
+      64901,
+      628,
+      16672,
+      424,
+      71483,
+      1358,
+      31,
+      673,
+      1005,
+      198,
+      1005,
+      696,
+      5692,
+      25,
+      198,
+      262,
+      4071,
+      32,
+      3074,
+      19954,
+      4202,
+      71483,
+      198,
+      262,
+      1328,
+      25,
+      710,
+      198,
+      262,
+      869,
+      25,
+      629,
+      198,
+      262,
+      26996,
+      3625,
+      25,
+      2153,
+      220,
+      653,
+      74574,
+      13609,
+      11112,
+      198,
+      262,
+      696,
+      1062,
+      3079,
+      25,
+      514,
+      283,
+      220,
+      16,
+      220,
+      653,
+      1324,
+      314,
+      3655,
+      382,
+      9668,
+      264,
+      5604,
+      1358,
+      1005,
+      696,
+      5697,
+      1349,
+      25,
+      198,
+      262,
+      4071,
+      51145,
+      279,
+      1528,
+      314,
+      449,
+      303,
+      73595,
+      2706,
+      364,
+      264,
+      1328,
+      71483,
+      271,
+      262,
+      687,
+      1259,
+      2251,
+      3676,
+      701,
+      11,
+      1328,
+      25,
+      710,
+      1590,
+      198,
+      285,
+      638,
+      4582,
+      283,
+      1328,
+      198,
+      285,
+      638,
+      94321,
+      25,
+      43424,
+      73743,
+      283,
+      43424,
+      652,
+      6536,
+      16691,
+      973,
+      3081,
+      57724,
+      363,
+      198,
+      285,
+      638,
+      15815,
+      382,
+      25,
+      2488,
+      58,
+      7449,
+      789,
+      27341,
+      60,
+      283,
+      716,
+      363,
+      198,
+      285,
+      638,
+      21562,
+      806,
+      3584,
+      5527,
+      25,
+      1744,
+      283,
+      3439,
+      271
+    ],
+    "tokens_cached": 2462,
+    "tokens_evaluated": 1950,
+    "tokens_predicted": 512,
+    "truncated": false
+  },
+  "generation_tps": 37.94436617525797,
+  "id": "code-cache-greedy-0",
+  "intervals": [
+    {
+      "elapsed_ms": 14045.262406,
+      "from_token": 0,
+      "to_token": 512,
+      "tps": 36.45357311240255
+    }
+  ],
+  "memory_after": {
+    "mem_info_vram_total": 34208743424,
+    "mem_info_vram_used": 17211080704
+  },
+  "memory_before": {
+    "mem_info_vram_total": 34208743424,
+    "mem_info_vram_used": 17211080704
+  },
+  "metrics_delta": {
+    "radiance:attn_cached_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:client_disconnect_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:decode_rows_unspeculated_total{model_name=\"radiance-swift\",engine=\"0\"}": 512.0,
+    "radiance:decode_step_seconds_best{model_name=\"radiance-swift\",engine=\"0\"}": -1.5228000000002545e-05,
+    "radiance:decode_step_seconds_recent{model_name=\"radiance-swift\",engine=\"0\"}": -8.959999999999871e-05,
+    "radiance:decode_tokens_per_second{model_name=\"radiance-swift\",engine=\"0\"}": 0.8605117797851563,
+    "radiance:decode_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 511.0,
+    "radiance:draft_acceptance_ratio{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:draft_accepted_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:draft_refill_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:draft_refills_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:draft_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:engine_prefill_chunks_capped_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:engine_step_seconds_decode_total{model_name=\"radiance-swift\",engine=\"0\"}": 13.490817209000001,
+    "radiance:engine_step_seconds_total{model_name=\"radiance-swift\",engine=\"0\"}": 14.043919887000001,
+    "radiance:engine_steps_ahead_total{model_name=\"radiance-swift\",engine=\"0\"}": 512.0,
+    "radiance:engine_steps_decode_total{model_name=\"radiance-swift\",engine=\"0\"}": 512.0,
+    "radiance:engine_steps_held_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:engine_steps_mixed_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:engine_steps_prefill_total{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "radiance:engine_steps_total{model_name=\"radiance-swift\",engine=\"0\"}": 513.0,
+    "radiance:forest_alternate_commits_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:forest_fallback_steps_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:forest_steps_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:http_admission_rejected_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:http_queue_depth{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:http_responses_total{model_name=\"radiance-swift\",engine=\"0\",class=\"2xx\"}": 1.0,
+    "radiance:http_responses_total{model_name=\"radiance-swift\",engine=\"0\",class=\"4xx\"}": 0.0,
+    "radiance:http_responses_total{model_name=\"radiance-swift\",engine=\"0\",class=\"5xx\"}": 0.0,
+    "radiance:kv_cache_max_bytes{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:kv_cache_max_tokens{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:linear_cached_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:linear_checkpoints_written_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:linear_prefix_cache_hit_rate{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:ngram_first_accepted_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:ngram_first_drafted_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:ngram_first_gpu_rows_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:ngram_first_lookups_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:ngram_first_selected_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:ngram_first_verifies_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:num_requests_preempted{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:prefill_tokens_per_second{model_name=\"radiance-swift\",engine=\"0\"}": -68.38818359375,
+    "radiance:prefill_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 1950.0,
+    "radiance:prefix_cache_ckpt_evictions_by_reason_total{model_name=\"radiance-swift\",engine=\"0\",reason=\"retention\"}": 0.0,
+    "radiance:prefix_cache_ckpt_evictions_by_reason_total{model_name=\"radiance-swift\",engine=\"0\",reason=\"store_full\"}": 0.0,
+    "radiance:prefix_cache_ckpt_evictions_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:prefix_cache_ckpt_expired_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:prefix_cache_ckpt_refused_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:prefix_cache_evictions_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:prefix_cache_expired_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:prefix_cache_released_total{model_name=\"radiance-swift\",engine=\"0\",what=\"entries\"}": 0.0,
+    "radiance:prefix_cache_released_total{model_name=\"radiance-swift\",engine=\"0\",what=\"snapshots\"}": 0.0,
+    "radiance:prefix_hit_cut_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:prefix_hit_cuts_total{model_name=\"radiance-swift\",engine=\"0\",reason=\"adopt_failed\"}": 0.0,
+    "radiance:prefix_hit_cuts_total{model_name=\"radiance-swift\",engine=\"0\",reason=\"no_snapshot\"}": 0.0,
+    "radiance:prefix_hit_cuts_total{model_name=\"radiance-swift\",engine=\"0\",reason=\"resumed_below\"}": 0.0,
+    "radiance:prefix_hit_cuts_total{model_name=\"radiance-swift\",engine=\"0\",reason=\"windowed_group\"}": 0.0,
+    "radiance:prefix_restore_cuts_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "radiance:stream_overflow_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.29999999999999999\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.5\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.80000000000000004\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1.5\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"120\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"15\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1920\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2.5\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"240\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"30\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"40\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"480\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 0.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"50\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"60\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"7680\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"960\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:e2e_request_latency_seconds_sum{model_name=\"radiance-swift\",engine=\"0\"}": 14.044365234999999,
+    "vllm:generation_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 512.0,
+    "vllm:gpu_cache_usage_perc{model_name=\"radiance-swift\",engine=\"0\"}": 0.0234375,
+    "vllm:gpu_prefix_cache_hit_rate{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.01\"}": 0.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.025000000000000001\"}": 0.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.050000000000000003\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.074999999999999997\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.10000000000000001\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.14999999999999999\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.20000000000000001\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.29999999999999999\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.40000000000000002\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.5\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.75\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2.5\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"40\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"7.5\"}": 1.0,
+    "vllm:inter_token_latency_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"80\"}": 1.0,
+    "vllm:inter_token_latency_seconds_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:inter_token_latency_seconds_sum{model_name=\"radiance-swift\",engine=\"0\"}": 0.02635437354207437,
+    "vllm:kv_cache_usage_perc{model_name=\"radiance-swift\",engine=\"0\"}": 0.0234375,
+    "vllm:num_preemptions_total{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "vllm:num_requests_running{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "vllm:num_requests_waiting{model_name=\"radiance-swift\",engine=\"0\"}": 0.0,
+    "vllm:prompt_tokens_total{model_name=\"radiance-swift\",engine=\"0\"}": 1950.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.29999999999999999\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.5\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.80000000000000004\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1.5\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"120\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"15\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1920\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2.5\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"240\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"30\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"40\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"480\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 0.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"50\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"60\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"7680\"}": 1.0,
+    "vllm:request_decode_time_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"960\"}": 1.0,
+    "vllm:request_decode_time_seconds_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:request_decode_time_seconds_sum{model_name=\"radiance-swift\",engine=\"0\"}": 13.46708488,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"100\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1000\"}": 1.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"200\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2000\"}": 1.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"50\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"500\"}": 0.0,
+    "vllm:request_generation_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5000\"}": 1.0,
+    "vllm:request_generation_tokens_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:request_generation_tokens_sum{model_name=\"radiance-swift\",engine=\"0\"}": 512.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"100\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1000\"}": 1.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"200\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2000\"}": 1.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"50\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"500\"}": 0.0,
+    "vllm:request_params_max_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5000\"}": 1.0,
+    "vllm:request_params_max_tokens_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:request_params_max_tokens_sum{model_name=\"radiance-swift\",engine=\"0\"}": 512.0,
+    "vllm:request_params_n_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:request_params_n_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 1.0,
+    "vllm:request_params_n_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 1.0,
+    "vllm:request_params_n_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2\"}": 1.0,
+    "vllm:request_params_n_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 1.0,
+    "vllm:request_params_n_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 1.0,
+    "vllm:request_params_n_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:request_params_n_sum{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"100\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1000\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"200\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2000\"}": 1.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"50\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"500\"}": 0.0,
+    "vllm:request_prompt_tokens_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5000\"}": 1.0,
+    "vllm:request_prompt_tokens_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:request_prompt_tokens_sum{model_name=\"radiance-swift\",engine=\"0\"}": 1950.0,
+    "vllm:request_success_total{model_name=\"radiance-swift\",engine=\"0\",finished_reason=\"abort\"}": 0.0,
+    "vllm:request_success_total{model_name=\"radiance-swift\",engine=\"0\",finished_reason=\"error\"}": 0.0,
+    "vllm:request_success_total{model_name=\"radiance-swift\",engine=\"0\",finished_reason=\"length\"}": 1.0,
+    "vllm:request_success_total{model_name=\"radiance-swift\",engine=\"0\",finished_reason=\"stop\"}": 0.0,
+    "vllm:request_success_total{model_name=\"radiance-swift\",engine=\"0\",finished_reason=\"tool_calls\"}": 0.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.01\"}": 0.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.025000000000000001\"}": 0.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.050000000000000003\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.074999999999999997\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.10000000000000001\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.14999999999999999\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.20000000000000001\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.29999999999999999\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.40000000000000002\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.5\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.75\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2.5\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"40\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"7.5\"}": 1.0,
+    "vllm:time_per_output_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"80\"}": 1.0,
+    "vllm:time_per_output_token_seconds_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:time_per_output_token_seconds_sum{model_name=\"radiance-swift\",engine=\"0\"}": 0.02635437354207437,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"+Inf\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.001\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.0050000000000000001\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.01\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.02\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.040000000000000001\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.059999999999999998\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.080000000000000002\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.10000000000000001\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.25\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.5\"}": 0.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"0.75\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"1\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"10\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"160\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2.5\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"20\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"2560\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"40\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"5\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"640\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"7.5\"}": 1.0,
+    "vllm:time_to_first_token_seconds_bucket{model_name=\"radiance-swift\",engine=\"0\",le=\"80\"}": 1.0,
+    "vllm:time_to_first_token_seconds_count{model_name=\"radiance-swift\",engine=\"0\"}": 1.0,
+    "vllm:time_to_first_token_seconds_sum{model_name=\"radiance-swift\",engine=\"0\"}": 0.5770487
+  },
+  "ok": true,
+  "output_sha256": "ff2a97346656a2542bf50d1177ea9ce4afb6a781fca117695ff50198ead0d95c",
+  "output_text": "```python\n\"\"\"\nProduction-quality asynchronous bounded cache with request coalescing,\nexpiration, cancellation, and a deterministic test suite.\n\nDesign invariants:\n1. Request coalescing: concurrent requests for the same key share a single\n   loader invocation.\n2. Cancellation isolation: cancelling one waiter does not cancel the shared\n   load while other waiters remain.\n3. Expiration: uses a monotonic clock supplied by the caller.\n4. Failure propagation: failures release capacity and wake every waiter.\n5. Immutability: cached values are treated as immutable (no mutation after\n   insertion).\n6. Capacity: bounds completed entries (LRU eviction).\n7. In-flight bound: a separate semaphore bounds concurrent in-flight loads.\n8. No lock held while awaiting user code.\n9. Closing: cancels owned tasks and rejects new work.\n10. Tests: avoid timing-dependent sleeps; expose task leaks.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport asyncio\nimport collections\nimport enum\nimport time\nfrom dataclasses import dataclass, field\nfrom typing import (\n    Any,\n    Awaitable,\n    Callable,\n    Dict,\n    Generic,\n    Hashable,\n    Optional,\n    Set,\n    TypeVar,\n)\n\nK = TypeVar(\"K\", bound=Hashable)\nV = TypeVar(\"V\")\n\n\nclass CacheState(enum.Enum):\n    OPEN = \"open\"\n    CLOSING = \"closing\"\n    CLOSED = \"closed\"\n\n\nclass CacheClosedError(Exception):\n    \"\"\"Raised when a new request is made after the cache is closed.\"\"\"\n\n\nclass CacheEvictedError(Exception):\n    \"\"\"Raised when a value is evicted before a waiter can retrieve it.\"\"\"\n\n\n@dataclass\nclass _Entry:\n    \"\"\"A single cached entry.\"\"\"\n    key: K\n    value: V\n    expires_at: float  # monotonic timestamp\n    _ref_count: int = 1  # number of waiters holding a reference\n\n\nclass _LoadState:\n    \"\"\"Tracks the state of an in-flight load for a key.\"\"\"\n\n    def __init__(self, key: K):\n        self.key = key\n        self.future: asyncio.Future = asyncio.get_event_loop().create_future()\n        self.waiters: Set[asyncio.Task] = set()\n        self.cancelled_by_all: bool = False\n\n",
+  "prompt_sha256": "f99141ebdca28a7239533f7b512d2ccbe06bbb693190b64c34752631e8f78da2",
+  "repeat": 0,
+  "request": {
+    "cache_prompt": false,
+    "n_predict": 512,
+    "prompt": "<|im_start|>user\nImplement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.\n\nReference material:\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\n\nProvide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+    "return_tokens": true,
+    "seed": 42,
+    "stream": true,
+    "temperature": 0,
+    "top_k": 20,
+    "top_p": 0.95
+  },
+  "sampling": "greedy",
+  "tokens": [
+    71093,
+    12305,
+    198,
+    12237,
+    198,
+    43467,
+    21408,
+    37715,
+    59056,
+    6297,
+    440,
+    1622,
+    1027,
+    3703,
+    5933,
+    11,
+    198,
+    61494,
+    11,
+    34647,
+    11,
+    321,
+    264,
+    69892,
+    1228,
+    15705,
+    13,
+    271,
+    19846,
+    303,
+    52778,
+    25,
+    198,
+    16,
+    13,
+    5952,
+    1027,
+    3703,
+    5933,
+    25,
+    32907,
+    7154,
+    364,
+    279,
+    1788,
+    1328,
+    4191,
+    264,
+    3074,
+    198,
+    256,
+    15574,
+    27757,
+    13,
+    198,
+    17,
+    13,
+    351,
+    47567,
+    29310,
+    25,
+    93571,
+    799,
+    64901,
+    1503,
+    524,
+    8848,
+    279,
+    5904,
+    198,
+    256,
+    2706,
+    1345,
+    975,
+    3655,
+    382,
+    6922,
+    13,
+    198,
+    18,
+    13,
+    1326,
+    27549,
+    25,
+    5533,
+    264,
+    74574,
+    13609,
+    8598,
+    16713,
+    539,
+    279,
+    19260,
+    13,
+    198,
+    19,
+    13,
+    31196,
+    51842,
+    25,
+    26946,
+    4722,
+    8390,
+    321,
+    14714,
+    1396,
+    64901,
+    13,
+    198,
+    20,
+    13,
+    2285,
+    6767,
+    2803,
+    25,
+    19954,
+    2663,
+    513,
+    11421,
+    430,
+    49835,
+    318,
+    2083,
+    25532,
+    1238,
+    198,
+    256,
+    34736,
+    553,
+    198,
+    21,
+    13,
+    38778,
+    25,
+    13854,
+    7888,
+    10379,
+    318,
+    19504,
+    52,
+    75555,
+    553,
+    198,
+    22,
+    13,
+    733,
+    73595,
+    6608,
+    25,
+    264,
+    8387,
+    54044,
+    13854,
+    32907,
+    303,
+    73595,
+    20269,
+    13,
+    198,
+    23,
+    13,
+    2233,
+    5128,
+    5467,
+    1345,
+    42532,
+    1156,
+    1970,
+    13,
+    198,
+    24,
+    13,
+    59054,
+    25,
+    60210,
+    1943,
+    12567,
+    8806,
+    321,
+    57409,
+    491,
+    944,
+    13,
+    198,
+    16,
+    15,
+    13,
+    19537,
+    25,
+    5471,
+    17856,
+    41403,
+    68967,
+    26,
+    27228,
+    3274,
+    35479,
+    13,
+    198,
+    12237,
+    271,
+    1445,
+    1259,
+    20409,
+    548,
+    1120,
+    31144,
+    271,
+    464,
+    43424,
+    198,
+    464,
+    14856,
+    198,
+    464,
+    7376,
+    198,
+    464,
+    854,
+    198,
+    1445,
+    795,
+    8588,
+    1120,
+    795,
+    1005,
+    11,
+    2002,
+    198,
+    1445,
+    18904,
+    1120,
+    318,
+    198,
+    262,
+    5586,
+    11,
+    198,
+    262,
+    94809,
+    470,
+    11,
+    198,
+    262,
+    51338,
+    11,
+    198,
+    262,
+    28173,
+    11,
+    198,
+    262,
+    20627,
+    11,
+    198,
+    262,
+    6328,
+    470,
+    11,
+    198,
+    262,
+    11906,
+    11,
+    198,
+    262,
+    2488,
+    11,
+    198,
+    262,
+    3856,
+    3829,
+    11,
+    198,
+    8,
+    271,
+    42,
+    283,
+    3856,
+    3829,
+    437,
+    42,
+    487,
+    6608,
+    28,
+    6169,
+    470,
+    8,
+    198,
+    53,
+    283,
+    3856,
+    3829,
+    437,
+    53,
+    871,
+    1358,
+    1005,
+    18887,
+    1349,
+    62364,
+    41799,
+    1590,
+    198,
+    262,
+    28864,
+    283,
+    328,
+    2428,
+    1,
+    198,
+    262,
+    351,
+    36314,
+    1658,
+    283,
+    328,
+    82816,
+    1,
+    198,
+    262,
+    93956,
+    283,
+    328,
+    32958,
+    1,
+    1358,
+    1005,
+    18887,
+    26022,
+    1401,
+    16321,
+    1590,
+    198,
+    262,
+    4071,
+    91636,
+    948,
+    264,
+    491,
+    1622,
+    369,
+    1801,
+    1238,
+    279,
+    6297,
+    369,
+    7629,
+    71483,
+    1358,
+    1005,
+    18887,
+    32983,
+    12404,
+    1401,
+    16321,
+    1590,
+    198,
+    262,
+    4071,
+    91636,
+    948,
+    264,
+    869,
+    369,
+    3514,
+    12404,
+    1518,
+    264,
+    64901,
+    628,
+    16672,
+    424,
+    71483,
+    1358,
+    31,
+    673,
+    1005,
+    198,
+    1005,
+    696,
+    5692,
+    25,
+    198,
+    262,
+    4071,
+    32,
+    3074,
+    19954,
+    4202,
+    71483,
+    198,
+    262,
+    1328,
+    25,
+    710,
+    198,
+    262,
+    869,
+    25,
+    629,
+    198,
+    262,
+    26996,
+    3625,
+    25,
+    2153,
+    220,
+    653,
+    74574,
+    13609,
+    11112,
+    198,
+    262,
+    696,
+    1062,
+    3079,
+    25,
+    514,
+    283,
+    220,
+    16,
+    220,
+    653,
+    1324,
+    314,
+    3655,
+    382,
+    9668,
+    264,
+    5604,
+    1358,
+    1005,
+    696,
+    5697,
+    1349,
+    25,
+    198,
+    262,
+    4071,
+    51145,
+    279,
+    1528,
+    314,
+    449,
+    303,
+    73595,
+    2706,
+    364,
+    264,
+    1328,
+    71483,
+    271,
+    262,
+    687,
+    1259,
+    2251,
+    3676,
+    701,
+    11,
+    1328,
+    25,
+    710,
+    1590,
+    198,
+    285,
+    638,
+    4582,
+    283,
+    1328,
+    198,
+    285,
+    638,
+    94321,
+    25,
+    43424,
+    73743,
+    283,
+    43424,
+    652,
+    6536,
+    16691,
+    973,
+    3081,
+    57724,
+    363,
+    198,
+    285,
+    638,
+    15815,
+    382,
+    25,
+    2488,
+    58,
+    7449,
+    789,
+    27341,
+    60,
+    283,
+    716,
+    363,
+    198,
+    285,
+    638,
+    21562,
+    806,
+    3584,
+    5527,
+    25,
+    1744,
+    283,
+    3439,
+    271
+  ]
+}

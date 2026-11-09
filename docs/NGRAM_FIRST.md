@@ -66,6 +66,10 @@ coupled and uncoupled proposal laws. GPU numerical differences between batch sha
 must be investigated separately from routing correctness.
 
 Host policy, scheduling, coupling-transition and configuration tests are included.
-Actual GPU execution of this cascade, output parity, co-residency and serving speedup
-remain **pending / not tested** until an isolated device run establishes them. This
-change does not restart, unload or reconfigure a running service.
+An exclusive R9700 screen is recorded in [the GPU receipts](../results/ngram-first/gpu/README.md):
+copy tasks improved about 4%, while code/reasoning slowed about 2%. Exact greedy
+parity failed on the code task, including between the existing baseline and plain
+decoding, so GPU parity remains unqualified. These are pre-rebase, short single-stream
+results; sampled behavior, sustained performance and co-residency remain pending.
+The feature stays off by default. No Radiance production service was restarted;
+the idle speech-test GPU holder was stopped with authorization for exclusive use.

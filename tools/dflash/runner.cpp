@@ -59,9 +59,18 @@ int main(int argc,char** argv) try {
             for(int i=0;i<repeats;++i) content+=spec.at("context").get<std::string>()+"\n";
             content+="\n"+spec.at("instruction").get<std::string>();
             return post(client,"/apply-template",{{"messages",J::array({{{"role","user"},{"content",content}}})},
-                {"reasoning_effort","medium"},{"chat_template_kwargs",{{"enable_thinking",true}}}}).at("prompt").get<std::string>();
+                {"reasoning_effort",job.value("enable_thinking",true)?"medium":"none"},
+                {"chat_template_kwargs",{{"enable_thinking",job.value("enable_thinking",true)}}}}).at("prompt").get<std::string>();
         };
-        int lo=0,hi=256;const int target=job.value("prompt_tokens",2048);
+        int lo=0,hi=1;const int target=job.value("prompt_tokens",2048);
+        // Grow from a small prompt: starting the search at 128 context copies can
+        // exceed a deliberately bounded server context before reaching the target.
+        while(hi<256) {
+            auto p=render(hi);
+            int n=post(client,"/tokenize",{{"content",p},{"add_special",true}}).at("tokens").size();
+            if(n>target)break;
+            lo=hi;hi*=2;
+        }
         while(lo<hi) {int mid=(lo+hi+1)/2;auto p=render(mid);
             int n=post(client,"/tokenize",{{"content",p},{"add_special",true}}).at("tokens").size();
             if(n<=target)lo=mid;else hi=mid-1;

@@ -1,0 +1,10 @@
+{
+  "baseline": {
+    "matches_plain": false,
+    "first_different_token": 124
+  },
+  "cascade": {
+    "matches_plain": false,
+    "first_different_token": 256
+  }
+}

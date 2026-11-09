@@ -1,0 +1,1575 @@
+644ce1824000-644ce1c73000 r--p 00000000 00:39 2208583                    /opt/radiance/build/bin/radiance
+644ce1c73000-644ce24e0000 r-xp 0044e000 00:39 2208583                    /opt/radiance/build/bin/radiance
+644ce24e0000-644ce24f1000 r--p 00cba000 00:39 2208583                    /opt/radiance/build/bin/radiance
+644ce24f1000-644ce24f5000 rw-p 00cca000 00:39 2208583                    /opt/radiance/build/bin/radiance
+644ce24f5000-644ce2503000 rw-p 00000000 00:00 0 
+644cf65a4000-644cfb615000 rw-p 00000000 00:00 0                          [heap]
+7a686c000000-7a686c021000 rw-p 00000000 00:00 0 
+7a686c021000-7a6870000000 ---p 00000000 00:00 0 
+7a6880000000-7a6882605000 rw-p 00000000 00:00 0 
+7a6882605000-7a6884000000 ---p 00000000 00:00 0 
+7a6884000000-7a6884021000 rw-p 00000000 00:00 0 
+7a6884021000-7a6888000000 ---p 00000000 00:00 0 
+7a6888000000-7a6888021000 rw-p 00000000 00:00 0 
+7a6888021000-7a688c000000 ---p 00000000 00:00 0 
+7a68a0000000-7a68a0021000 rw-p 00000000 00:00 0 
+7a68a0021000-7a68a4000000 ---p 00000000 00:00 0 
+7a68a4000000-7a68a4021000 rw-p 00000000 00:00 0 
+7a68a4021000-7a68a8000000 ---p 00000000 00:00 0 
+7a68a8000000-7a68a8554000 rw-p 00000000 00:00 0 
+7a68a8554000-7a68ac000000 ---p 00000000 00:00 0 
+7a68ac000000-7a68ac021000 rw-p 00000000 00:00 0 
+7a68ac021000-7a68b0000000 ---p 00000000 00:00 0 
+7a68b0000000-7a68b0021000 rw-p 00000000 00:00 0 
+7a68b0021000-7a68b4000000 ---p 00000000 00:00 0 
+7a68b4000000-7a68b4021000 rw-p 00000000 00:00 0 
+7a68b4021000-7a68b8000000 ---p 00000000 00:00 0 
+7a68b8000000-7a68b8021000 rw-p 00000000 00:00 0 
+7a68b8021000-7a68bc000000 ---p 00000000 00:00 0 
+7a68bc000000-7a68bc021000 rw-p 00000000 00:00 0 
+7a68bc021000-7a68c0000000 ---p 00000000 00:00 0 
+7a68c0000000-7a68c0021000 rw-p 00000000 00:00 0 
+7a68c0021000-7a68c4000000 ---p 00000000 00:00 0 
+7a68c4000000-7a68c4021000 rw-p 00000000 00:00 0 
+7a68c4021000-7a68c8000000 ---p 00000000 00:00 0 
+7a68c8000000-7a68c8021000 rw-p 00000000 00:00 0 
+7a68c8021000-7a68cc000000 ---p 00000000 00:00 0 
+7a68ea3f1000-7a68ec3f5000 rw-p 00000000 00:00 0 
+7a69ad7ee000-7a69b6800000 rw-p 00000000 00:00 0 
+7a69b6800000-7a69b6805000 rw-p 00000000 00:00 0 
+7a69b6a00000-7a69b6a40000 rw-p 00000000 00:00 0 
+7a69b6c00000-7a69b9c00000 rw-p 00000000 00:00 0 
+7a69b9e00000-7a69bb200000 rw-p 00000000 00:00 0 
+7a69bb400000-7a69be400000 rw-s 576c49000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a69be600000-7a69bfa00000 rw-s 575849000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a69bfc00000-7a69bfc8f000 rw-p 00000000 00:00 0 
+7a69bfe00000-7a69bfe01000 rw-p 00000000 00:00 0 
+7a69c0000000-7a69c0001000 rw-p 00000000 00:00 0 
+7a69c0200000-7a69c0201000 rw-p 00000000 00:00 0 
+7a69c0400000-7a69c0600000 rw-s 575649000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a69c0800000-7a69ef200000 rw-s 546c49000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a69ef400000-7a69efc00000 rw-s 00000000 00:01 18330446                   /dev/zero (deleted)
+7a69efe00000-7a69f1b57000 rw-p 00000000 00:00 0 
+7a69f1c00000-7a69f2400000 rw-s 00000000 00:01 18318586                   /dev/zero (deleted)
+7a69f2600000-7a69f4357000 rw-p 00000000 00:00 0 
+7a69f4400000-7a6a8bd00000 rw-p 00000000 00:00 0 
+7a6a8be00000-7a6a8c000000 ---s 4faf45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8c000000-7a6a8c200000 ---s 4fb145000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8c200000-7a6a8c400000 ---s 4fb345000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8c400000-7a6a8c600000 ---s 4fb545000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8c600000-7a6a8c800000 ---s 4fb745000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8c800000-7a6a8ca00000 ---s 4fb945000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8ca00000-7a6a8cc00000 ---s 4fbb45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8cc00000-7a6a8ce00000 ---s 4fbd45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8ce00000-7a6a8d000000 ---s 4fbf45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8d000000-7a6a8d200000 ---s 4fc145000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8d200000-7a6a8d400000 ---s 4fc345000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8d400000-7a6a8d600000 ---s 4fc545000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8d600000-7a6a8d800000 ---s 4fc745000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8d800000-7a6a8da00000 ---s 4fc945000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8da00000-7a6a8dc00000 ---s 4fcb45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8dc00000-7a6a8de00000 ---s 4fcd45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8de00000-7a6a8e000000 ---s 4fcf45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8e000000-7a6a8e200000 ---s 4fd145000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8e200000-7a6a8e400000 ---s 4fd345000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8e400000-7a6a8e600000 ---s 4fd545000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8e600000-7a6a8e800000 ---s 4fd745000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8e800000-7a6a8ea00000 ---s 4fdaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8ea00000-7a6a8ec00000 ---s 4fdcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8ec00000-7a6a8ee00000 ---s 4fdef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8ee00000-7a6a8f000000 ---s 4fe0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8f000000-7a6a8f200000 ---s 4fe2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8f200000-7a6a8f400000 ---s 4fe4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8f400000-7a6a8f600000 ---s 4fe6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8f600000-7a6a8f800000 ---s 4fe8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8f800000-7a6a8fa00000 ---s 4feaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8fa00000-7a6a8fc00000 ---s 4fecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8fc00000-7a6a8fe00000 ---s 4feef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a8fe00000-7a6a90000000 ---s 4ff0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a90000000-7a6a90200000 ---s 4ff2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a90200000-7a6a90400000 ---s 4ff4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a90400000-7a6a90600000 ---s 4ff6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a90600000-7a6a90800000 ---s 4ff8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a90800000-7a6a90a00000 ---s 4ffaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a90a00000-7a6a90c00000 ---s 4ffcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a90c00000-7a6a90e00000 ---s 4ffef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a90e00000-7a6a91000000 ---s 5000f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a91000000-7a6a91200000 ---s 5002f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a91200000-7a6a91400000 ---s 5004f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a91400000-7a6a91600000 ---s 5006f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a91600000-7a6a91800000 ---s 5008f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a91800000-7a6a91a00000 ---s 500af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a91a00000-7a6a91c00000 ---s 500cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a91c00000-7a6a91e00000 ---s 500ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a91e00000-7a6a92000000 ---s 5010f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a92000000-7a6a92200000 ---s 5012f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a92200000-7a6a92400000 ---s 5014f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a92400000-7a6a92600000 ---s 5016f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a92600000-7a6a92800000 ---s 5018f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a92800000-7a6a92a00000 ---s 501af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a92a00000-7a6a92c00000 ---s 501cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a92c00000-7a6a92e00000 ---s 501ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a92e00000-7a6a93000000 ---s 5020f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a93000000-7a6a93200000 ---s 5022f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a93200000-7a6a93400000 ---s 5024f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a93400000-7a6a93600000 ---s 5026f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a93600000-7a6a93800000 ---s 5028f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a93800000-7a6a93a00000 ---s 502af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a93a00000-7a6a93c00000 ---s 502cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a93c00000-7a6a93e00000 ---s 502ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a93e00000-7a6a94000000 ---s 5030f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a94000000-7a6a94200000 ---s 5032f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a94200000-7a6a94400000 ---s 5034f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a94400000-7a6a94600000 ---s 5036f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a94600000-7a6a94800000 ---s 5038f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a94800000-7a6a94a00000 ---s 503af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a94a00000-7a6a94c00000 ---s 503cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a94c00000-7a6a94e00000 ---s 503ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a94e00000-7a6a95000000 ---s 5040f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a95000000-7a6a95200000 ---s 5042f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a95200000-7a6a95400000 ---s 5044f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a95400000-7a6a95600000 ---s 5046f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a95600000-7a6a95800000 ---s 5048f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a95800000-7a6a95a00000 ---s 504af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a95a00000-7a6a95c00000 ---s 504cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a95c00000-7a6a95e00000 ---s 504ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a95e00000-7a6a96000000 ---s 5050f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a96000000-7a6a96200000 ---s 5052f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a96200000-7a6a96400000 ---s 5054f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a96400000-7a6a96600000 ---s 5056f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a96600000-7a6a96800000 ---s 5058f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a96800000-7a6a96a00000 ---s 505af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a96a00000-7a6a96c00000 ---s 505cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a96c00000-7a6a96e00000 ---s 505ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a96e00000-7a6a97000000 ---s 5060f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a97000000-7a6a97200000 ---s 5062f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a97200000-7a6a97400000 ---s 5064f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a97400000-7a6a97600000 ---s 5066f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a97600000-7a6a97800000 ---s 5068f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a97800000-7a6a97a00000 ---s 506af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a97a00000-7a6a97c00000 ---s 506cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a97c00000-7a6a97e00000 ---s 506ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a97e00000-7a6a98000000 ---s 5070f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a98000000-7a6a98200000 ---s 5072f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a98200000-7a6a98400000 ---s 5074f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a98400000-7a6a98600000 ---s 5076f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a98600000-7a6a98800000 ---s 5078f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a98800000-7a6a98a00000 ---s 507af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a98a00000-7a6a98c00000 ---s 507cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a98c00000-7a6a98e00000 ---s 507ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a98e00000-7a6a99000000 ---s 5080f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a99000000-7a6a99200000 ---s 5082f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a99200000-7a6a99400000 ---s 5084f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a99400000-7a6a99600000 ---s 5086f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a99600000-7a6a99800000 ---s 5088f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a99800000-7a6a99a00000 ---s 508af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a99a00000-7a6a99c00000 ---s 508cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a99c00000-7a6a99e00000 ---s 508ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a99e00000-7a6a9a000000 ---s 5090f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9a000000-7a6a9a200000 ---s 5092f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9a200000-7a6a9a400000 ---s 5094f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9a400000-7a6a9a600000 ---s 5096f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9a600000-7a6a9a800000 ---s 5098f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9a800000-7a6a9aa00000 ---s 509af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9aa00000-7a6a9ac00000 ---s 509cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9ac00000-7a6a9ae00000 ---s 509ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9ae00000-7a6a9b000000 ---s 50a0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9b000000-7a6a9b200000 ---s 50a2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9b200000-7a6a9b400000 ---s 50a4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9b400000-7a6a9b600000 ---s 50a6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9b600000-7a6a9b800000 ---s 50a8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9b800000-7a6a9ba00000 ---s 50aaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9ba00000-7a6a9bc00000 ---s 50acf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9bc00000-7a6a9be00000 ---s 50aef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9be00000-7a6a9c000000 ---s 50b0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9c000000-7a6a9c200000 ---s 50b2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9c200000-7a6a9c400000 ---s 50b4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9c400000-7a6a9c600000 ---s 50b6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9c600000-7a6a9c800000 ---s 50b8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9c800000-7a6a9ca00000 ---s 50baf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9ca00000-7a6a9cc00000 ---s 50bcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9cc00000-7a6a9ce00000 ---s 50bef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9ce00000-7a6a9d000000 ---s 50c0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9d000000-7a6a9d200000 ---s 50c2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9d200000-7a6a9d400000 ---s 50c4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9d400000-7a6a9d600000 ---s 50c6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9d600000-7a6a9d800000 ---s 50c8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9d800000-7a6a9da00000 ---s 50caf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9da00000-7a6a9dc00000 ---s 50ccf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9dc00000-7a6a9de00000 ---s 50cef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9de00000-7a6a9e000000 ---s 50d0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9e000000-7a6a9e200000 ---s 50d2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9e200000-7a6a9e400000 ---s 50d4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9e400000-7a6a9e600000 ---s 50d6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9e600000-7a6a9e800000 ---s 50d8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9e800000-7a6a9ea00000 ---s 50daf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9ea00000-7a6a9ec00000 ---s 50dcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9ec00000-7a6a9ee00000 ---s 50def2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9ee00000-7a6a9f000000 ---s 50e0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9f000000-7a6a9f200000 ---s 50e2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9f200000-7a6a9f400000 ---s 50e4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9f400000-7a6a9f600000 ---s 50e6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9f600000-7a6a9f800000 ---s 50e8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9f800000-7a6a9fa00000 ---s 50eaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9fa00000-7a6a9fc00000 ---s 50ecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9fc00000-7a6a9fe00000 ---s 50eef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6a9fe00000-7a6aa0000000 ---s 50f0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa0000000-7a6aa0200000 ---s 50f2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa0200000-7a6aa0400000 ---s 50f4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa0400000-7a6aa0600000 ---s 50f6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa0600000-7a6aa0800000 ---s 50f8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa0800000-7a6aa0a00000 ---s 50faf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa0a00000-7a6aa0c00000 ---s 50fcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa0c00000-7a6aa0e00000 ---s 50fef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa0e00000-7a6aa1000000 ---s 5100f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa1000000-7a6aa1200000 ---s 5102f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa1200000-7a6aa1400000 ---s 5104f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa1400000-7a6aa1600000 ---s 5106f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa1600000-7a6aa1800000 ---s 5108f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa1800000-7a6aa1a00000 ---s 510af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa1a00000-7a6aa1c00000 ---s 510cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa1c00000-7a6aa1e00000 ---s 510ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa1e00000-7a6aa2000000 ---s 5110f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa2000000-7a6aa2200000 ---s 5112f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa2200000-7a6aa2400000 ---s 5114f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa2400000-7a6aa2600000 ---s 5116f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa2600000-7a6aa2800000 ---s 5118f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa2800000-7a6aa2a00000 ---s 511af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa2a00000-7a6aa2c00000 ---s 511cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa2c00000-7a6aa2e00000 ---s 511ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa2e00000-7a6aa3000000 ---s 5120f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa3000000-7a6aa3200000 ---s 5122f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa3200000-7a6aa3400000 ---s 5124f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa3400000-7a6aa3600000 ---s 5126f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa3600000-7a6aa3800000 ---s 5128f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa3800000-7a6aa3a00000 ---s 512af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa3a00000-7a6aa3c00000 ---s 512cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa3c00000-7a6aa3e00000 ---s 512ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa3e00000-7a6aa4000000 ---s 5130f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa4000000-7a6aa4200000 ---s 5132f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa4200000-7a6aa4400000 ---s 5134f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa4400000-7a6aa4600000 ---s 5136f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa4600000-7a6aa4800000 ---s 5138f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa4800000-7a6aa4a00000 ---s 513af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa4a00000-7a6aa4c00000 ---s 513cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa4c00000-7a6aa4e00000 ---s 513ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa4e00000-7a6aa5000000 ---s 5140f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa5000000-7a6aa5200000 ---s 5142f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa5200000-7a6aa5400000 ---s 5144f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa5400000-7a6aa5600000 ---s 5146f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa5600000-7a6aa5800000 ---s 5148f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa5800000-7a6aa5a00000 ---s 514af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa5a00000-7a6aa5c00000 ---s 514cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa5c00000-7a6aa5e00000 ---s 514ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa5e00000-7a6aa6000000 ---s 5150f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa6000000-7a6aa6200000 ---s 5152f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa6200000-7a6aa6400000 ---s 5154f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa6400000-7a6aa6600000 ---s 5156f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa6600000-7a6aa6800000 ---s 5158f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa6800000-7a6aa6a00000 ---s 515af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa6a00000-7a6aa6c00000 ---s 515cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa6c00000-7a6aa6e00000 ---s 515ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa6e00000-7a6aa7000000 ---s 5160f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa7000000-7a6aa7200000 ---s 5162f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa7200000-7a6aa7400000 ---s 5164f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa7400000-7a6aa7600000 ---s 5166f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa7600000-7a6aa7800000 ---s 5168f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa7800000-7a6aa7a00000 ---s 516af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa7a00000-7a6aa7c00000 ---s 516cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa7c00000-7a6aa7e00000 ---s 516ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa7e00000-7a6aa8000000 ---s 5170f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa8000000-7a6aa8200000 ---s 5172f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa8200000-7a6aa8400000 ---s 5174f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa8400000-7a6aa8600000 ---s 5176f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa8600000-7a6aa8800000 ---s 5178f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa8800000-7a6aa8a00000 ---s 517af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa8a00000-7a6aa8c00000 ---s 517cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa8c00000-7a6aa8e00000 ---s 517ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa8e00000-7a6aa9000000 ---s 5180f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa9000000-7a6aa9200000 ---s 5182f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa9200000-7a6aa9400000 ---s 5184f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa9400000-7a6aa9600000 ---s 5186f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa9600000-7a6aa9800000 ---s 5188f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa9800000-7a6aa9a00000 ---s 518af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa9a00000-7a6aa9c00000 ---s 518cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa9c00000-7a6aa9e00000 ---s 518ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aa9e00000-7a6aaa000000 ---s 5190f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaa000000-7a6aaa200000 ---s 5192f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaa200000-7a6aaa400000 ---s 5194f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaa400000-7a6aaa600000 ---s 5196f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaa600000-7a6aaa800000 ---s 5198f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaa800000-7a6aaaa00000 ---s 519af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaaa00000-7a6aaac00000 ---s 519cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaac00000-7a6aaae00000 ---s 519ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaae00000-7a6aab000000 ---s 51a0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aab000000-7a6aab200000 ---s 51a2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aab200000-7a6aab400000 ---s 51a4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aab400000-7a6aab600000 ---s 51a6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aab600000-7a6aab800000 ---s 51a8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aab800000-7a6aaba00000 ---s 51aaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaba00000-7a6aabc00000 ---s 51acf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aabc00000-7a6aabe00000 ---s 51aef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aabe00000-7a6aac000000 ---s 51b0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aac000000-7a6aac200000 ---s 51b2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aac200000-7a6aac400000 ---s 51b4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aac400000-7a6aac600000 ---s 51b6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aac600000-7a6aac800000 ---s 51b8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aac800000-7a6aaca00000 ---s 51baf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaca00000-7a6aacc00000 ---s 51bcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aacc00000-7a6aace00000 ---s 51bef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aace00000-7a6aad000000 ---s 51c0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aad000000-7a6aad200000 ---s 51c2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aad200000-7a6aad400000 ---s 51c4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aad400000-7a6aad600000 ---s 51c6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aad600000-7a6aad800000 ---s 51c8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aad800000-7a6aada00000 ---s 51caf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aada00000-7a6aadc00000 ---s 51ccf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aadc00000-7a6aade00000 ---s 51cef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aade00000-7a6aae000000 ---s 51d0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aae000000-7a6aae200000 ---s 51d2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aae200000-7a6aae400000 ---s 51d4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aae400000-7a6aae600000 ---s 51d6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aae600000-7a6aae800000 ---s 51d8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aae800000-7a6aaea00000 ---s 51daf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaea00000-7a6aaec00000 ---s 51dcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaec00000-7a6aaee00000 ---s 51def2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaee00000-7a6aaf000000 ---s 51e0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaf000000-7a6aaf200000 ---s 51e2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaf200000-7a6aaf400000 ---s 51e4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaf400000-7a6aaf600000 ---s 51e6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaf600000-7a6aaf800000 ---s 51e8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aaf800000-7a6aafa00000 ---s 51eaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aafa00000-7a6aafc00000 ---s 51ecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aafc00000-7a6aafe00000 ---s 51eef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aafe00000-7a6ab0000000 ---s 51f0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab0000000-7a6ab0200000 ---s 51f2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab0200000-7a6ab0400000 ---s 51f4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab0400000-7a6ab0600000 ---s 51f6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab0600000-7a6ab0800000 ---s 51f8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab0800000-7a6ab0a00000 ---s 51faf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab0a00000-7a6ab0c00000 ---s 51fcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab0c00000-7a6ab0e00000 ---s 51fef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab0e00000-7a6ab1000000 ---s 5200f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab1000000-7a6ab1200000 ---s 5202f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab1200000-7a6ab1400000 ---s 5204f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab1400000-7a6ab1600000 ---s 5206f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab1600000-7a6ab1800000 ---s 5208f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab1800000-7a6ab1a00000 ---s 520af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab1a00000-7a6ab1c00000 ---s 520cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab1c00000-7a6ab1e00000 ---s 520ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab1e00000-7a6ab2000000 ---s 5210f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab2000000-7a6ab2200000 ---s 5212f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab2200000-7a6ab2400000 ---s 5214f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab2400000-7a6ab2600000 ---s 5216f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab2600000-7a6ab2800000 ---s 5218f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab2800000-7a6ab2a00000 ---s 521af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab2a00000-7a6ab2c00000 ---s 521cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab2c00000-7a6ab2e00000 ---s 521ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab2e00000-7a6ab3000000 ---s 5220f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab3000000-7a6ab3200000 ---s 5222f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab3200000-7a6ab3400000 ---s 5224f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab3400000-7a6ab3600000 ---s 5226f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab3600000-7a6ab3800000 ---s 5228f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab3800000-7a6ab3a00000 ---s 522af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab3a00000-7a6ab3c00000 ---s 522cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab3c00000-7a6ab3e00000 ---s 522ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab3e00000-7a6ab4000000 ---s 5230f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab4000000-7a6ab4200000 ---s 5232f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab4200000-7a6ab4400000 ---s 5234f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab4400000-7a6ab4600000 ---s 5236f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab4600000-7a6ab4800000 ---s 5238f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab4800000-7a6ab4a00000 ---s 523af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab4a00000-7a6ab4c00000 ---s 523cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab4c00000-7a6ab4e00000 ---s 523ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab4e00000-7a6ab5000000 ---s 5240f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab5000000-7a6ab5200000 ---s 5242f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab5200000-7a6ab5400000 ---s 5244f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab5400000-7a6ab5600000 ---s 5246f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab5600000-7a6ab5800000 ---s 5248f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab5800000-7a6ab5a00000 ---s 524af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab5a00000-7a6ab5c00000 ---s 524cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab5c00000-7a6ab5e00000 ---s 524ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab5e00000-7a6ab6000000 ---s 5250f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab6000000-7a6ab6200000 ---s 5252f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab6200000-7a6ab6400000 ---s 5254f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab6400000-7a6ab6600000 ---s 5256f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab6600000-7a6ab6800000 ---s 5258f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab6800000-7a6ab6a00000 ---s 525af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab6a00000-7a6ab6c00000 ---s 525cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab6c00000-7a6ab6e00000 ---s 525ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab6e00000-7a6ab7000000 ---s 5260f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab7000000-7a6ab7200000 ---s 5262f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab7200000-7a6ab7400000 ---s 5264f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab7400000-7a6ab7600000 ---s 5266f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab7600000-7a6ab7800000 ---s 5268f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab7800000-7a6ab7a00000 ---s 526af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab7a00000-7a6ab7c00000 ---s 526cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab7c00000-7a6ab7e00000 ---s 526ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab7e00000-7a6ab8000000 ---s 5270f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab8000000-7a6ab8200000 ---s 5272f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab8200000-7a6ab8400000 ---s 5274f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab8400000-7a6ab8600000 ---s 5276f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab8600000-7a6ab8800000 ---s 5278f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab8800000-7a6ab8a00000 ---s 527af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab8a00000-7a6ab8c00000 ---s 527cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab8c00000-7a6ab8e00000 ---s 527ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab8e00000-7a6ab9000000 ---s 5280f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab9000000-7a6ab9200000 ---s 5282f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab9200000-7a6ab9400000 ---s 5284f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab9400000-7a6ab9600000 ---s 5286f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab9600000-7a6ab9800000 ---s 5288f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab9800000-7a6ab9a00000 ---s 528af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab9a00000-7a6ab9c00000 ---s 528cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab9c00000-7a6ab9e00000 ---s 528ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ab9e00000-7a6aba000000 ---s 5290f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aba000000-7a6aba200000 ---s 5292f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aba200000-7a6aba400000 ---s 5294f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aba400000-7a6aba600000 ---s 5296f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aba600000-7a6aba800000 ---s 5298f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aba800000-7a6abaa00000 ---s 529af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abaa00000-7a6abac00000 ---s 529cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abac00000-7a6abae00000 ---s 529ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abae00000-7a6abb000000 ---s 52a0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abb000000-7a6abb200000 ---s 52a2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abb200000-7a6abb400000 ---s 52a4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abb400000-7a6abb600000 ---s 52a6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abb600000-7a6abb800000 ---s 52a8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abb800000-7a6abba00000 ---s 52aaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abba00000-7a6abbc00000 ---s 52acf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abbc00000-7a6abbe00000 ---s 52aef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abbe00000-7a6abc000000 ---s 52b0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abc000000-7a6abc200000 ---s 52b2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abc200000-7a6abc400000 ---s 52b4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abc400000-7a6abc600000 ---s 52b6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abc600000-7a6abc800000 ---s 52b8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abc800000-7a6abca00000 ---s 52baf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abca00000-7a6abcc00000 ---s 52bcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abcc00000-7a6abce00000 ---s 52bef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abce00000-7a6abd000000 ---s 52c0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abd000000-7a6abd200000 ---s 52c2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abd200000-7a6abd400000 ---s 52c4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abd400000-7a6abd600000 ---s 52c6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abd600000-7a6abd800000 ---s 52c8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abd800000-7a6abda00000 ---s 52caf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abda00000-7a6abdc00000 ---s 52ccf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abdc00000-7a6abde00000 ---s 52cef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abde00000-7a6abe000000 ---s 52d0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abe000000-7a6abe200000 ---s 52d2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abe200000-7a6abe400000 ---s 52d4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abe400000-7a6abe600000 ---s 52d6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abe600000-7a6abe800000 ---s 52d8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abe800000-7a6abea00000 ---s 52daf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abea00000-7a6abec00000 ---s 52dcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abec00000-7a6abee00000 ---s 52def2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abee00000-7a6abf000000 ---s 52e0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abf000000-7a6abf200000 ---s 52e2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abf200000-7a6abf400000 ---s 52e4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abf400000-7a6abf600000 ---s 52e6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abf600000-7a6abf800000 ---s 52e8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abf800000-7a6abfa00000 ---s 52eaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abfa00000-7a6abfc00000 ---s 52ecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abfc00000-7a6abfe00000 ---s 52eef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6abfe00000-7a6ac0000000 ---s 52f0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac0000000-7a6ac0200000 ---s 52f2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac0200000-7a6ac0400000 ---s 52f4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac0400000-7a6ac0600000 ---s 52f6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac0600000-7a6ac0800000 ---s 52f8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac0800000-7a6ac0a00000 ---s 52faf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac0a00000-7a6ac0c00000 ---s 52fcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac0c00000-7a6ac0e00000 ---s 52fef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac0e00000-7a6ac1000000 ---s 5300f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac1000000-7a6ac1200000 ---s 5302f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac1200000-7a6ac1400000 ---s 5304f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac1400000-7a6ac1600000 ---s 5306f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac1600000-7a6ac1800000 ---s 5308f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac1800000-7a6ac1a00000 ---s 530af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac1a00000-7a6ac1c00000 ---s 530cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac1c00000-7a6ac1e00000 ---s 530ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac1e00000-7a6ac2000000 ---s 5310f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac2000000-7a6ac2200000 ---s 5312f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac2200000-7a6ac2400000 ---s 5314f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac2400000-7a6ac2600000 ---s 5316f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac2600000-7a6ac2800000 ---s 5318f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac2800000-7a6ac2a00000 ---s 531af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac2a00000-7a6ac2c00000 ---s 531cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac2c00000-7a6ac2e00000 ---s 531ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac2e00000-7a6ac3000000 ---s 5320f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac3000000-7a6ac3200000 ---s 5322f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac3200000-7a6ac3400000 ---s 5324f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac3400000-7a6ac3600000 ---s 5326f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac3600000-7a6ac3800000 ---s 5328f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac3800000-7a6ac3a00000 ---s 532af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac3a00000-7a6ac3c00000 ---s 532cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac3c00000-7a6ac3e00000 ---s 532ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac3e00000-7a6ac4000000 ---s 5330f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac4000000-7a6ac4200000 ---s 5332f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac4200000-7a6ac4400000 ---s 5334f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac4400000-7a6ac4600000 ---s 5336f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac4600000-7a6ac4800000 ---s 5338f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac4800000-7a6ac4a00000 ---s 533af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac4a00000-7a6ac4c00000 ---s 533cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac4c00000-7a6ac4e00000 ---s 533ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac4e00000-7a6ac5000000 ---s 5340f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac5000000-7a6ac5200000 ---s 5342f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac5200000-7a6ac5400000 ---s 5344f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac5400000-7a6ac5600000 ---s 5346f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac5600000-7a6ac5800000 ---s 5348f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac5800000-7a6ac5a00000 ---s 534af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac5a00000-7a6ac5c00000 ---s 534cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac5c00000-7a6ac5e00000 ---s 534ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac5e00000-7a6ac6000000 ---s 5350f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac6000000-7a6ac6200000 ---s 5352f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac6200000-7a6ac6400000 ---s 5354f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac6400000-7a6ac6600000 ---s 5356f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac6600000-7a6ac6800000 ---s 5358f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac6800000-7a6ac6a00000 ---s 535af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac6a00000-7a6ac6c00000 ---s 535cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac6c00000-7a6ac6e00000 ---s 535ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac6e00000-7a6ac7000000 ---s 5360f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac7000000-7a6ac7200000 ---s 5362f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac7200000-7a6ac7400000 ---s 5364f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac7400000-7a6ac7600000 ---s 5366f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac7600000-7a6ac7800000 ---s 5368f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac7800000-7a6ac7a00000 ---s 536af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac7a00000-7a6ac7c00000 ---s 536cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac7c00000-7a6ac7e00000 ---s 536ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac7e00000-7a6ac8000000 ---s 5370f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac8000000-7a6ac8200000 ---s 5372f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac8200000-7a6ac8400000 ---s 5374f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac8400000-7a6ac8600000 ---s 5376f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac8600000-7a6ac8800000 ---s 5378f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac8800000-7a6ac8a00000 ---s 537af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac8a00000-7a6ac8c00000 ---s 537cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac8c00000-7a6ac8e00000 ---s 537ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac8e00000-7a6ac9000000 ---s 5380f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac9000000-7a6ac9200000 ---s 5382f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac9200000-7a6ac9400000 ---s 5384f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac9400000-7a6ac9600000 ---s 5386f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac9600000-7a6ac9800000 ---s 5388f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac9800000-7a6ac9a00000 ---s 538af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac9a00000-7a6ac9c00000 ---s 538cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac9c00000-7a6ac9e00000 ---s 538ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ac9e00000-7a6aca000000 ---s 5390f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aca000000-7a6aca200000 ---s 5392f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aca200000-7a6aca400000 ---s 5394f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aca400000-7a6aca600000 ---s 5396f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aca600000-7a6aca800000 ---s 5398f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6aca800000-7a6acaa00000 ---s 539af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acaa00000-7a6acac00000 ---s 539cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acac00000-7a6acae00000 ---s 539ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acae00000-7a6acb000000 ---s 53a0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acb000000-7a6acb200000 ---s 53a2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acb200000-7a6acb400000 ---s 53a4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acb400000-7a6acb600000 ---s 53a6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acb600000-7a6acb800000 ---s 53a8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acb800000-7a6acba00000 ---s 53aaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acba00000-7a6acbc00000 ---s 53acf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acbc00000-7a6acbe00000 ---s 53aef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acbe00000-7a6acc000000 ---s 53b0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acc000000-7a6acc200000 ---s 53b2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acc200000-7a6acc400000 ---s 53b4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acc400000-7a6acc600000 ---s 53b6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acc600000-7a6acc800000 ---s 53b8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acc800000-7a6acca00000 ---s 53baf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acca00000-7a6accc00000 ---s 53bcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6accc00000-7a6acce00000 ---s 53bef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acce00000-7a6acd000000 ---s 53c0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acd000000-7a6acd200000 ---s 53c2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acd200000-7a6acd400000 ---s 53c4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acd400000-7a6acd600000 ---s 53c6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acd600000-7a6acd800000 ---s 53c8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acd800000-7a6acda00000 ---s 53caf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acda00000-7a6acdc00000 ---s 53ccf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acdc00000-7a6acde00000 ---s 53cef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acde00000-7a6ace000000 ---s 53d0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ace000000-7a6ace200000 ---s 53d2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ace200000-7a6ace400000 ---s 53d4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ace400000-7a6ace600000 ---s 53d6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ace600000-7a6ace800000 ---s 53d8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ace800000-7a6acea00000 ---s 53daf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acea00000-7a6acec00000 ---s 53dcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acec00000-7a6acee00000 ---s 53def2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acee00000-7a6acf000000 ---s 53e0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acf000000-7a6acf200000 ---s 53e2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acf200000-7a6acf400000 ---s 53e4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acf400000-7a6acf600000 ---s 53e6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acf600000-7a6acf800000 ---s 53e8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acf800000-7a6acfa00000 ---s 53eaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acfa00000-7a6acfc00000 ---s 53ecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acfc00000-7a6acfe00000 ---s 53eef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6acfe00000-7a6ad0000000 ---s 53f0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad0000000-7a6ad0200000 ---s 53f2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad0200000-7a6ad0400000 ---s 53f4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad0400000-7a6ad0600000 ---s 53f6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad0600000-7a6ad0800000 ---s 53f8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad0800000-7a6ad0a00000 ---s 53faf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad0a00000-7a6ad0c00000 ---s 53fcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad0c00000-7a6ad0e00000 ---s 53fef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad0e00000-7a6ad1000000 ---s 5400f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad1000000-7a6ad1200000 ---s 5402f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad1200000-7a6ad1400000 ---s 5404f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad1400000-7a6ad1600000 ---s 5406f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad1600000-7a6ad1800000 ---s 5408f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad1800000-7a6ad1a00000 ---s 540af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad1a00000-7a6ad1c00000 ---s 540cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad1c00000-7a6ad1e00000 ---s 540ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad1e00000-7a6ad2000000 ---s 5410f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad2000000-7a6ad2200000 ---s 5412f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad2200000-7a6ad2400000 ---s 5414f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad2400000-7a6ad2600000 ---s 5416f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad2600000-7a6ad2800000 ---s 5418f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad2800000-7a6ad2a00000 ---s 541af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad2a00000-7a6ad2c00000 ---s 541cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad2c00000-7a6ad2e00000 ---s 541ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad2e00000-7a6ad3000000 ---s 5420f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad3000000-7a6ad3200000 ---s 5422f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad3200000-7a6ad3400000 ---s 5424f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad3400000-7a6ad3600000 ---s 5426f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad3600000-7a6ad3800000 ---s 5428f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad3800000-7a6ad3a00000 ---s 542af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad3a00000-7a6ad3c00000 ---s 542cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad3c00000-7a6ad3e00000 ---s 542ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad3e00000-7a6ad4000000 ---s 5430f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad4000000-7a6ad4200000 ---s 5432f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad4200000-7a6ad4400000 ---s 5434f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad4400000-7a6ad4600000 ---s 5436f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad4600000-7a6ad4800000 ---s 5438f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad4800000-7a6ad4a00000 ---s 543af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad4a00000-7a6ad4c00000 ---s 543cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad4c00000-7a6ad4e00000 ---s 543ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ad5000000-7a6ec2000000 rw-s 10b3aa000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ec2200000-7a6ec3f57000 rw-p 00000000 00:00 0 
+7a6ec4000000-7a6ec63aa000 rw-p 00000000 00:00 0 
+7a6ec63aa000-7a6ec8000000 ---p 00000000 00:00 0 
+7a6ec8200000-7a6ec8800000 rw-s 4fa145000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ec8a00000-7a6ec8bff000 rw-s 10b1aa000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a6ec8c00000-7a6ec8c10000 rw-p 00000000 00:00 0 
+7a6ec8e00000-7a6ec8e10000 rw-p 00000000 00:00 0 
+7a6ec9000000-7a6ec9001000 rw-p 00000000 00:00 0 
+7a6ec9200000-7a6ec9201000 rw-p 00000000 00:00 0 
+7a6ec9400000-7a6ec947a000 rw-p 00000000 00:00 0 
+7a6ec9600000-7a6ec967a000 rw-p 00000000 00:00 0 
+7a6ec9800000-7a6ec9801000 rw-p 00000000 00:00 0 
+7a6ec9a00000-7a6ec9a08000 rw-p 00000000 00:00 0 
+7a6ec9c00000-7a6ec9c20000 rw-p 00000000 00:00 0 
+7a6ec9e00000-7a6ec9e01000 rw-p 00000000 00:00 0 
+7a6eca000000-7a6eca001000 rw-p 00000000 00:00 0 
+7a6eca201000-7a6eccb3e000 r--p 00000000 00:39 1360798                    /opt/radiance/build/native-main/radiance_home/kernels/libr4d.so
+7a6eccb3e000-7a6ecce44000 r-xp 0293c000 00:39 1360798                    /opt/radiance/build/native-main/radiance_home/kernels/libr4d.so
+7a6ecce44000-7a6ecce82000 r--p 02c41000 00:39 1360798                    /opt/radiance/build/native-main/radiance_home/kernels/libr4d.so
+7a6ecce82000-7a6ecce87000 rw-p 02c7e000 00:39 1360798                    /opt/radiance/build/native-main/radiance_home/kernels/libr4d.so
+7a6ecce87000-7a6ecce8a000 rw-p 00000000 00:00 0 
+7a6ecce8a000-7a734fe00000 r--p 00000000 00:39 1396610                    /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad
+7a734fe00000-7a7358a00000 ---s 1025aa000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a7358a00000-7a754fe00000 ---p 00000000 00:00 0 
+7a7550000000-7a7550021000 rw-p 00000000 00:00 0 
+7a7550021000-7a7554000000 ---p 00000000 00:00 0 
+7a7554200000-7a7554201000 rw-p 00000000 00:00 0 
+7a7554400000-7a7554a00000 rw-s 545e49000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a7554a56000-7a7554a7b000 r--p 00000000 00:39 2054730                    /opt/radiance/build/native-main/radiance_home/kernels/libref.so
+7a7554a7b000-7a7554c7f000 r-xp 00025000 00:39 2054730                    /opt/radiance/build/native-main/radiance_home/kernels/libref.so
+7a7554c7f000-7a7554cbe000 r--p 00229000 00:39 2054730                    /opt/radiance/build/native-main/radiance_home/kernels/libref.so
+7a7554cbe000-7a7554cd5000 r--p 00268000 00:39 2054730                    /opt/radiance/build/native-main/radiance_home/kernels/libref.so
+7a7554cd5000-7a7554cd6000 rw-p 0027f000 00:39 2054730                    /opt/radiance/build/native-main/radiance_home/kernels/libref.so
+7a7554cd6000-7a7556099000 rw-p 00000000 00:00 0 
+7a7556140000-7a7556180000 rw-s 00000000 00:01 18330444                   /dev/zero (deleted)
+7a75561c0000-7a7556200000 rw-s 00000000 00:01 18318584                   /dev/zero (deleted)
+7a7556207000-7a755620b000 r--p 00000000 00:39 1354308                    /opt/radiance/build/native-main/radiance_home/architectures/qwen35_fp8.so
+7a755620b000-7a755625a000 r-xp 00004000 00:39 1354308                    /opt/radiance/build/native-main/radiance_home/architectures/qwen35_fp8.so
+7a755625a000-7a7556262000 r--p 00053000 00:39 1354308                    /opt/radiance/build/native-main/radiance_home/architectures/qwen35_fp8.so
+7a7556262000-7a7556263000 r--p 0005b000 00:39 1354308                    /opt/radiance/build/native-main/radiance_home/architectures/qwen35_fp8.so
+7a7556263000-7a7556264000 rw-p 0005c000 00:39 1354308                    /opt/radiance/build/native-main/radiance_home/architectures/qwen35_fp8.so
+7a7556264000-7a7557a00000 rw-p 00000000 00:00 0 
+7a7557a00000-7a7557e00000 rw-s 00000000 00:01 18318574                   /dev/zero (deleted)
+7a7557e1c000-7a7558021000 rw-p 00000000 00:00 0 
+7a7558021000-7a755c000000 ---p 00000000 00:00 0 
+7a755c00c000-7a755c0ff000 rw-p 00000000 00:00 0 
+7a755c0ff000-7a755c900000 rw-p 00000000 00:00 0 
+7a755c900000-7a755caff000 rw-s 10024c000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755cb38000-7a755cb73000 r--p 00000000 00:39 41171                      /opt/rocm/core-10.0/lib/libhsa-amd-aqlprofile64.so
+7a755cb73000-7a755cbf6000 r-xp 0003a000 00:39 41171                      /opt/rocm/core-10.0/lib/libhsa-amd-aqlprofile64.so
+7a755cbf6000-7a755cbfb000 r--p 000bc000 00:39 41171                      /opt/rocm/core-10.0/lib/libhsa-amd-aqlprofile64.so
+7a755cbfb000-7a755cbfd000 rw-p 000c0000 00:39 41171                      /opt/rocm/core-10.0/lib/libhsa-amd-aqlprofile64.so
+7a755cbfd000-7a755cbfe000 rw-p 00000000 00:00 0 
+7a755cbfe000-7a755dc00000 rw-p 00000000 00:00 0 
+7a755dc00000-7a755de00000 rw-s 100044000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755de65000-7a755dee6000 rw-p 00000000 00:00 0 
+7a755def8000-7a755df01000 rw-s 00000000 00:01 18330443                   /dev/zero (deleted)
+7a755df08000-7a755df11000 rw-s 4fdae0000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df18000-7a755df19000 rw-s 00000000 00:01 18330445                   /dev/zero (deleted)
+7a755df1a000-7a755df1b000 ---s 4fd987000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df1c000-7a755df1d000 rw-s 4fd986000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df1e000-7a755df1f000 rw-s 4fd945000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df20000-7a755df21000 rw-s 00000000 00:01 18318585                   /dev/zero (deleted)
+7a755df22000-7a755df23000 ---s 4f83ec000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df24000-7a755df25000 rw-s 4f83eb000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df26000-7a755df27000 rw-s 4f83aa000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df28000-7a755df29000 rw-s 00000000 00:01 18318577                   /dev/zero (deleted)
+7a755df2a000-7a755df2c000 rw-s dfb0000000000000 00:41 6                  /dev/kfd
+7a755df2e000-7a755df2f000 ---s 100850000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df30000-7a755df40000 r--p 00000000 00:39 2061796                    /opt/radiance/build/native-main/radiance_home/kernels/spechub.so
+7a755df40000-7a755df45000 r-xp 0000f000 00:39 2061796                    /opt/radiance/build/native-main/radiance_home/kernels/spechub.so
+7a755df45000-7a755df47000 r--p 00013000 00:39 2061796                    /opt/radiance/build/native-main/radiance_home/kernels/spechub.so
+7a755df47000-7a755df48000 rw-p 00014000 00:39 2061796                    /opt/radiance/build/native-main/radiance_home/kernels/spechub.so
+7a755df48000-7a755df50000 rw-s 100244000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a755df52000-7a755df97000 rw-p 00000000 00:00 0 
+7a755df97000-7a755e798000 rw-p 00000000 00:00 0 
+7a755e798000-7a755e7d1000 rw-p 00000000 00:00 0 
+7a755e7d1000-7a755e7d3000 r--p 00000000 00:39 622025                     /usr/lib/x86_64-linux-gnu/libdatrie.so.1.4.1
+7a755e7d3000-7a755e7d7000 r-xp 00002000 00:39 622025                     /usr/lib/x86_64-linux-gnu/libdatrie.so.1.4.1
+7a755e7d7000-7a755e7d8000 r--p 00006000 00:39 622025                     /usr/lib/x86_64-linux-gnu/libdatrie.so.1.4.1
+7a755e7d8000-7a755e7d9000 r--p 00006000 00:39 622025                     /usr/lib/x86_64-linux-gnu/libdatrie.so.1.4.1
+7a755e7d9000-7a755e7da000 rw-p 00007000 00:39 622025                     /usr/lib/x86_64-linux-gnu/libdatrie.so.1.4.1
+7a755e7da000-7a755e7dd000 r--p 00000000 00:39 623128                     /usr/lib/x86_64-linux-gnu/libgraphite2.so.3.2.1
+7a755e7dd000-7a755e7fa000 r-xp 00003000 00:39 623128                     /usr/lib/x86_64-linux-gnu/libgraphite2.so.3.2.1
+7a755e7fa000-7a755e7fd000 r--p 00020000 00:39 623128                     /usr/lib/x86_64-linux-gnu/libgraphite2.so.3.2.1
+7a755e7fd000-7a755e7ff000 r--p 00022000 00:39 623128                     /usr/lib/x86_64-linux-gnu/libgraphite2.so.3.2.1
+7a755e7ff000-7a755e800000 rw-p 00024000 00:39 623128                     /usr/lib/x86_64-linux-gnu/libgraphite2.so.3.2.1
+7a755e800000-7a755e802000 rw-p 00000000 00:00 0 
+7a755e802000-7a755e805000 r--p 00000000 00:39 603325                     /usr/lib/x86_64-linux-gnu/libseccomp.so.2.6.0
+7a755e805000-7a755e815000 r-xp 00003000 00:39 603325                     /usr/lib/x86_64-linux-gnu/libseccomp.so.2.6.0
+7a755e815000-7a755e82e000 r--p 00013000 00:39 603325                     /usr/lib/x86_64-linux-gnu/libseccomp.so.2.6.0
+7a755e82e000-7a755e82f000 r--p 0002c000 00:39 603325                     /usr/lib/x86_64-linux-gnu/libseccomp.so.2.6.0
+7a755e82f000-7a755e830000 rw-p 0002d000 00:39 603325                     /usr/lib/x86_64-linux-gnu/libseccomp.so.2.6.0
+7a755e830000-7a755e837000 r--p 00000000 00:39 621976                     /usr/lib/x86_64-linux-gnu/libblkid.so.1.1.0
+7a755e837000-7a755e85c000 r-xp 00007000 00:39 621976                     /usr/lib/x86_64-linux-gnu/libblkid.so.1.1.0
+7a755e85c000-7a755e865000 r--p 0002c000 00:39 621976                     /usr/lib/x86_64-linux-gnu/libblkid.so.1.1.0
+7a755e865000-7a755e86b000 r--p 00034000 00:39 621976                     /usr/lib/x86_64-linux-gnu/libblkid.so.1.1.0
+7a755e86b000-7a755e86c000 rw-p 0003a000 00:39 621976                     /usr/lib/x86_64-linux-gnu/libblkid.so.1.1.0
+7a755e86c000-7a755e86f000 r--p 00000000 00:39 623216                     /usr/lib/x86_64-linux-gnu/libresolv.so.2
+7a755e86f000-7a755e879000 r-xp 00003000 00:39 623216                     /usr/lib/x86_64-linux-gnu/libresolv.so.2
+7a755e879000-7a755e87b000 r--p 0000d000 00:39 623216                     /usr/lib/x86_64-linux-gnu/libresolv.so.2
+7a755e87b000-7a755e87c000 r--p 0000f000 00:39 623216                     /usr/lib/x86_64-linux-gnu/libresolv.so.2
+7a755e87c000-7a755e87d000 rw-p 00010000 00:39 623216                     /usr/lib/x86_64-linux-gnu/libresolv.so.2
+7a755e87d000-7a755e87f000 rw-p 00000000 00:00 0 
+7a755e87f000-7a755e881000 r--p 00000000 00:39 614770                     /usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10
+7a755e881000-7a755e883000 r-xp 00002000 00:39 614770                     /usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10
+7a755e883000-7a755e884000 r--p 00004000 00:39 614770                     /usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10
+7a755e884000-7a755e885000 r--p 00004000 00:39 614770                     /usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10
+7a755e885000-7a755e886000 rw-p 00005000 00:39 614770                     /usr/lib/x86_64-linux-gnu/libkeyutils.so.1.10
+7a755e886000-7a755e888000 rw-p 00000000 00:00 0 
+7a755e888000-7a755e889000 r--p 00000000 00:39 1982379                    /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.2.0
+7a755e889000-7a755e88a000 r-xp 00001000 00:39 1982379                    /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.2.0
+7a755e88a000-7a755e8a9000 r--p 00002000 00:39 1982379                    /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.2.0
+7a755e8a9000-7a755e8aa000 r--p 00021000 00:39 1982379                    /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.2.0
+7a755e8aa000-7a755e8ab000 rw-p 00022000 00:39 1982379                    /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.2.0
+7a755e8ab000-7a755e8b5000 r--p 00000000 00:39 623157                     /usr/lib/x86_64-linux-gnu/liblcms2.so.2.0.17
+7a755e8b5000-7a755e8f9000 r-xp 0000a000 00:39 623157                     /usr/lib/x86_64-linux-gnu/liblcms2.so.2.0.17
+7a755e8f9000-7a755e90c000 r--p 0004e000 00:39 623157                     /usr/lib/x86_64-linux-gnu/liblcms2.so.2.0.17
+7a755e90c000-7a755e90e000 r--p 00061000 00:39 623157                     /usr/lib/x86_64-linux-gnu/liblcms2.so.2.0.17
+7a755e90e000-7a755e911000 rw-p 00063000 00:39 623157                     /usr/lib/x86_64-linux-gnu/liblcms2.so.2.0.17
+7a755e911000-7a755e912000 rw-p 00000000 00:00 0 
+7a755e912000-7a755e914000 r--p 00000000 00:39 622812                     /usr/lib/x86_64-linux-gnu/libXdmcp.so.6.0.0
+7a755e914000-7a755e916000 r-xp 00002000 00:39 622812                     /usr/lib/x86_64-linux-gnu/libXdmcp.so.6.0.0
+7a755e916000-7a755e918000 r--p 00004000 00:39 622812                     /usr/lib/x86_64-linux-gnu/libXdmcp.so.6.0.0
+7a755e918000-7a755e919000 r--p 00005000 00:39 622812                     /usr/lib/x86_64-linux-gnu/libXdmcp.so.6.0.0
+7a755e919000-7a755e91a000 rw-p 00006000 00:39 622812                     /usr/lib/x86_64-linux-gnu/libXdmcp.so.6.0.0
+7a755e91a000-7a755e91b000 r--p 00000000 00:39 622806                     /usr/lib/x86_64-linux-gnu/libXau.so.6.0.0
+7a755e91b000-7a755e91d000 r-xp 00001000 00:39 622806                     /usr/lib/x86_64-linux-gnu/libXau.so.6.0.0
+7a755e91d000-7a755e91e000 r--p 00003000 00:39 622806                     /usr/lib/x86_64-linux-gnu/libXau.so.6.0.0
+7a755e91e000-7a755e91f000 r--p 00003000 00:39 622806                     /usr/lib/x86_64-linux-gnu/libXau.so.6.0.0
+7a755e91f000-7a755e920000 rw-p 00004000 00:39 622806                     /usr/lib/x86_64-linux-gnu/libXau.so.6.0.0
+7a755e920000-7a755e922000 r--p 00000000 00:39 603378                     /usr/lib/x86_64-linux-gnu/libthai.so.0.3.2
+7a755e922000-7a755e927000 r-xp 00002000 00:39 603378                     /usr/lib/x86_64-linux-gnu/libthai.so.0.3.2
+7a755e927000-7a755e92a000 r--p 00007000 00:39 603378                     /usr/lib/x86_64-linux-gnu/libthai.so.0.3.2
+7a755e92a000-7a755e92b000 r--p 00009000 00:39 603378                     /usr/lib/x86_64-linux-gnu/libthai.so.0.3.2
+7a755e92b000-7a755e92c000 rw-p 0000a000 00:39 603378                     /usr/lib/x86_64-linux-gnu/libthai.so.0.3.2
+7a755e92c000-7a755e92e000 rw-p 00000000 00:00 0 
+7a755e92e000-7a755e930000 r--p 00000000 00:39 622068                     /usr/lib/x86_64-linux-gnu/libfribidi.so.0.4.0
+7a755e930000-7a755e934000 r-xp 00002000 00:39 622068                     /usr/lib/x86_64-linux-gnu/libfribidi.so.0.4.0
+7a755e934000-7a755e94b000 r--p 00006000 00:39 622068                     /usr/lib/x86_64-linux-gnu/libfribidi.so.0.4.0
+7a755e94b000-7a755e94c000 r--p 0001c000 00:39 622068                     /usr/lib/x86_64-linux-gnu/libfribidi.so.0.4.0
+7a755e94c000-7a755e94d000 rw-p 0001d000 00:39 622068                     /usr/lib/x86_64-linux-gnu/libfribidi.so.0.4.0
+7a755e94d000-7a755e959000 r--p 00000000 00:39 623144                     /usr/lib/x86_64-linux-gnu/libharfbuzz.so.0.61232.0
+7a755e959000-7a755ea45000 r-xp 0000c000 00:39 623144                     /usr/lib/x86_64-linux-gnu/libharfbuzz.so.0.61232.0
+7a755ea45000-7a755ea76000 r--p 000f8000 00:39 623144                     /usr/lib/x86_64-linux-gnu/libharfbuzz.so.0.61232.0
+7a755ea76000-7a755ea77000 r--p 00128000 00:39 623144                     /usr/lib/x86_64-linux-gnu/libharfbuzz.so.0.61232.0
+7a755ea77000-7a755ea78000 rw-p 00129000 00:39 623144                     /usr/lib/x86_64-linux-gnu/libharfbuzz.so.0.61232.0
+7a755ea78000-7a755ea80000 r--p 00000000 00:39 623309                     /usr/lib/x86_64-linux-gnu/libpangoft2-1.0.so.0.5700.0
+7a755ea80000-7a755ea91000 r-xp 00008000 00:39 623309                     /usr/lib/x86_64-linux-gnu/libpangoft2-1.0.so.0.5700.0
+7a755ea91000-7a755ea96000 r--p 00019000 00:39 623309                     /usr/lib/x86_64-linux-gnu/libpangoft2-1.0.so.0.5700.0
+7a755ea96000-7a755ea97000 r--p 0001e000 00:39 623309                     /usr/lib/x86_64-linux-gnu/libpangoft2-1.0.so.0.5700.0
+7a755ea97000-7a755ea98000 rw-p 0001f000 00:39 623309                     /usr/lib/x86_64-linux-gnu/libpangoft2-1.0.so.0.5700.0
+7a755ea98000-7a755eabf000 r--p 00000000 00:39 622076                     /usr/lib/x86_64-linux-gnu/libglycin-2.so.0
+7a755eabf000-7a755edd5000 r-xp 00027000 00:39 622076                     /usr/lib/x86_64-linux-gnu/libglycin-2.so.0
+7a755edd5000-7a755ee70000 r--p 0033d000 00:39 622076                     /usr/lib/x86_64-linux-gnu/libglycin-2.so.0
+7a755ee70000-7a755ee89000 r--p 003d7000 00:39 622076                     /usr/lib/x86_64-linux-gnu/libglycin-2.so.0
+7a755ee89000-7a755ee8c000 rw-p 003f0000 00:39 622076                     /usr/lib/x86_64-linux-gnu/libglycin-2.so.0
+7a755ee8c000-7a755ee93000 r--p 00000000 00:39 603327                     /usr/lib/x86_64-linux-gnu/libselinux.so.1
+7a755ee93000-7a755eeb4000 r-xp 00007000 00:39 603327                     /usr/lib/x86_64-linux-gnu/libselinux.so.1
+7a755eeb4000-7a755eebb000 r--p 00028000 00:39 603327                     /usr/lib/x86_64-linux-gnu/libselinux.so.1
+7a755eebb000-7a755eebc000 r--p 0002f000 00:39 603327                     /usr/lib/x86_64-linux-gnu/libselinux.so.1
+7a755eebc000-7a755eebd000 rw-p 00030000 00:39 603327                     /usr/lib/x86_64-linux-gnu/libselinux.so.1
+7a755eebd000-7a755eec1000 rw-p 00000000 00:00 0 
+7a755eec1000-7a755eecb000 r--p 00000000 00:39 623253                     /usr/lib/x86_64-linux-gnu/libmount.so.1.1.0
+7a755eecb000-7a755ef03000 r-xp 0000a000 00:39 623253                     /usr/lib/x86_64-linux-gnu/libmount.so.1.1.0
+7a755ef03000-7a755ef11000 r--p 00042000 00:39 623253                     /usr/lib/x86_64-linux-gnu/libmount.so.1.1.0
+7a755ef11000-7a755ef13000 r--p 00050000 00:39 623253                     /usr/lib/x86_64-linux-gnu/libmount.so.1.1.0
+7a755ef13000-7a755ef14000 rw-p 00052000 00:39 623253                     /usr/lib/x86_64-linux-gnu/libmount.so.1.1.0
+7a755ef14000-7a755ef16000 r--p 00000000 00:39 623109                     /usr/lib/x86_64-linux-gnu/libgmodule-2.0.so.0.8800.0
+7a755ef16000-7a755ef18000 r-xp 00002000 00:39 623109                     /usr/lib/x86_64-linux-gnu/libgmodule-2.0.so.0.8800.0
+7a755ef18000-7a755ef19000 r--p 00004000 00:39 623109                     /usr/lib/x86_64-linux-gnu/libgmodule-2.0.so.0.8800.0
+7a755ef19000-7a755ef1a000 r--p 00004000 00:39 623109                     /usr/lib/x86_64-linux-gnu/libgmodule-2.0.so.0.8800.0
+7a755ef1a000-7a755ef1b000 rw-p 00005000 00:39 623109                     /usr/lib/x86_64-linux-gnu/libgmodule-2.0.so.0.8800.0
+7a755ef1b000-7a755ef1d000 r--p 00000000 00:39 623197                     /usr/lib/x86_64-linux-gnu/libmd.so.0.1.0
+7a755ef1d000-7a755ef26000 r-xp 00002000 00:39 623197                     /usr/lib/x86_64-linux-gnu/libmd.so.0.1.0
+7a755ef26000-7a755ef28000 r--p 0000b000 00:39 623197                     /usr/lib/x86_64-linux-gnu/libmd.so.0.1.0
+7a755ef28000-7a755ef29000 r--p 0000c000 00:39 623197                     /usr/lib/x86_64-linux-gnu/libmd.so.0.1.0
+7a755ef29000-7a755ef2a000 rw-p 0000d000 00:39 623197                     /usr/lib/x86_64-linux-gnu/libmd.so.0.1.0
+7a755ef2a000-7a755ef2d000 r--p 00000000 00:39 614773                     /usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1
+7a755ef2d000-7a755ef33000 r-xp 00003000 00:39 614773                     /usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1
+7a755ef33000-7a755ef35000 r--p 00009000 00:39 614773                     /usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1
+7a755ef35000-7a755ef36000 r--p 0000b000 00:39 614773                     /usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1
+7a755ef36000-7a755ef37000 rw-p 0000c000 00:39 614773                     /usr/lib/x86_64-linux-gnu/libkrb5support.so.0.1
+7a755ef37000-7a755ef39000 r--p 00000000 00:39 622008                     /usr/lib/x86_64-linux-gnu/libcom_err.so.2.1
+7a755ef39000-7a755ef3a000 r-xp 00002000 00:39 622008                     /usr/lib/x86_64-linux-gnu/libcom_err.so.2.1
+7a755ef3a000-7a755ef3b000 r--p 00003000 00:39 622008                     /usr/lib/x86_64-linux-gnu/libcom_err.so.2.1
+7a755ef3b000-7a755ef3c000 r--p 00003000 00:39 622008                     /usr/lib/x86_64-linux-gnu/libcom_err.so.2.1
+7a755ef3c000-7a755ef3d000 rw-p 00004000 00:39 622008                     /usr/lib/x86_64-linux-gnu/libcom_err.so.2.1
+7a755ef3d000-7a755ef3f000 rw-p 00000000 00:00 0 
+7a755ef3f000-7a755ef43000 r--p 00000000 00:39 614766                     /usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1
+7a755ef43000-7a755ef5e000 r-xp 00004000 00:39 614766                     /usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1
+7a755ef5e000-7a755ef69000 r--p 0001f000 00:39 614766                     /usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1
+7a755ef69000-7a755ef6a000 r--p 0002a000 00:39 614766                     /usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1
+7a755ef6a000-7a755ef6b000 rw-p 0002b000 00:39 614766                     /usr/lib/x86_64-linux-gnu/libk5crypto.so.3.1
+7a755ef6b000-7a755ef8b000 r--p 00000000 00:39 614772                     /usr/lib/x86_64-linux-gnu/libkrb5.so.3.3
+7a755ef8b000-7a755efee000 r-xp 00020000 00:39 614772                     /usr/lib/x86_64-linux-gnu/libkrb5.so.3.3
+7a755efee000-7a755f028000 r--p 00083000 00:39 614772                     /usr/lib/x86_64-linux-gnu/libkrb5.so.3.3
+7a755f028000-7a755f035000 r--p 000bc000 00:39 614772                     /usr/lib/x86_64-linux-gnu/libkrb5.so.3.3
+7a755f035000-7a755f037000 rw-p 000c9000 00:39 614772                     /usr/lib/x86_64-linux-gnu/libkrb5.so.3.3
+7a755f037000-7a755f03b000 r--p 00000000 00:39 622885                     /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7
+7a755f03b000-7a755f0eb000 r-xp 00004000 00:39 622885                     /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7
+7a755f0eb000-7a755f0f8000 r--p 000b4000 00:39 622885                     /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7
+7a755f0f8000-7a755f0f9000 r--p 000c1000 00:39 622885                     /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7
+7a755f0f9000-7a755f0fa000 rw-p 000c2000 00:39 622885                     /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7
+7a755f0fa000-7a755f0fe000 r--p 00000000 00:39 1378055                    /usr/lib/x86_64-linux-gnu/libexpat.so.1.11.2
+7a755f0fe000-7a755f11d000 r-xp 00004000 00:39 1378055                    /usr/lib/x86_64-linux-gnu/libexpat.so.1.11.2
+7a755f11d000-7a755f125000 r--p 00023000 00:39 1378055                    /usr/lib/x86_64-linux-gnu/libexpat.so.1.11.2
+7a755f125000-7a755f127000 r--p 0002b000 00:39 1378055                    /usr/lib/x86_64-linux-gnu/libexpat.so.1.11.2
+7a755f127000-7a755f128000 rw-p 0002d000 00:39 1378055                    /usr/lib/x86_64-linux-gnu/libexpat.so.1.11.2
+7a755f128000-7a755f12a000 r--p 00000000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+7a755f12a000-7a755f13d000 r-xp 00002000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+7a755f13d000-7a755f13f000 r--p 00015000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+7a755f13f000-7a755f140000 r--p 00016000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+7a755f140000-7a755f141000 rw-p 00017000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+7a755f141000-7a755f143000 rw-p 00000000 00:00 0 
+7a755f143000-7a755f147000 r--p 00000000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+7a755f147000-7a755f165000 r-xp 00004000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+7a755f165000-7a755f172000 r--p 00022000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+7a755f172000-7a755f173000 r--p 0002e000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+7a755f173000-7a755f174000 rw-p 0002f000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+7a755f174000-7a755f177000 r--p 00000000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+7a755f177000-7a755f18a000 r-xp 00003000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+7a755f18a000-7a755f190000 r--p 00016000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+7a755f190000-7a755f191000 r--p 0001c000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+7a755f191000-7a755f192000 rw-p 0001d000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+7a755f192000-7a755f812000 r--p 00000000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+7a755f812000-7a756376a000 r-xp 00680000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+7a756376a000-7a7565f80000 r--p 045d8000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+7a7565f80000-7a756609b000 r--p 06dee000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+7a756609b000-7a75660a0000 rw-p 06f09000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+7a75660a0000-7a756614c000 rw-p 00000000 00:00 0 
+7a756614c000-7a7566a45000 r--p 00000000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+7a7566a45000-7a7569c83000 r-xp 008f9000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+7a7569c83000-7a756a6e8000 r--p 03b37000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+7a756a6e8000-7a756a8f7000 r--p 0459b000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+7a756a8f7000-7a756a906000 rw-p 047aa000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+7a756a906000-7a756a918000 rw-p 00000000 00:00 0 
+7a756a918000-7a756a91c000 r--p 00000000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+7a756a91c000-7a756a9d5000 r-xp 00004000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+7a756a9d5000-7a756a9e5000 r--p 000bd000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+7a756a9e5000-7a756a9e6000 r--p 000cc000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+7a756a9e6000-7a756a9e7000 rw-p 000cd000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+7a756a9e7000-7a756a9e9000 rw-p 00000000 00:00 0 
+7a756a9e9000-7a756a9eb000 r--p 00000000 00:39 614780                     /usr/lib/x86_64-linux-gnu/libxcb-dri3.so.0.1.0
+7a756a9eb000-7a756a9ed000 r-xp 00002000 00:39 614780                     /usr/lib/x86_64-linux-gnu/libxcb-dri3.so.0.1.0
+7a756a9ed000-7a756a9ee000 r--p 00004000 00:39 614780                     /usr/lib/x86_64-linux-gnu/libxcb-dri3.so.0.1.0
+7a756a9ee000-7a756a9ef000 r--p 00004000 00:39 614780                     /usr/lib/x86_64-linux-gnu/libxcb-dri3.so.0.1.0
+7a756a9ef000-7a756a9f0000 rw-p 00005000 00:39 614780                     /usr/lib/x86_64-linux-gnu/libxcb-dri3.so.0.1.0
+7a756a9f0000-7a756a9f1000 r--p 00000000 00:39 1683120                    /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1.0.0
+7a756a9f1000-7a756a9f2000 r-xp 00001000 00:39 1683120                    /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1.0.0
+7a756a9f2000-7a756a9f3000 r--p 00002000 00:39 1683120                    /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1.0.0
+7a756a9f3000-7a756a9f4000 r--p 00002000 00:39 1683120                    /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1.0.0
+7a756a9f4000-7a756a9f5000 rw-p 00003000 00:39 1683120                    /usr/lib/x86_64-linux-gnu/libX11-xcb.so.1.0.0
+7a756a9f5000-7a756a9f7000 r--p 00000000 00:39 622814                     /usr/lib/x86_64-linux-gnu/libXfixes.so.3.1.0
+7a756a9f7000-7a756a9fa000 r-xp 00002000 00:39 622814                     /usr/lib/x86_64-linux-gnu/libXfixes.so.3.1.0
+7a756a9fa000-7a756a9fb000 r--p 00005000 00:39 622814                     /usr/lib/x86_64-linux-gnu/libXfixes.so.3.1.0
+7a756a9fb000-7a756a9fc000 r--p 00005000 00:39 622814                     /usr/lib/x86_64-linux-gnu/libXfixes.so.3.1.0
+7a756a9fc000-7a756a9fd000 rw-p 00006000 00:39 622814                     /usr/lib/x86_64-linux-gnu/libXfixes.so.3.1.0
+7a756a9fd000-7a756aa08000 r--p 00000000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+7a756aa08000-7a756aa4a000 r-xp 0000b000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+7a756aa4a000-7a756aa5a000 r--p 0004d000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+7a756aa5a000-7a756aa5b000 r--p 0005c000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+7a756aa5b000-7a756aa5c000 rw-p 0005d000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+7a756aa5c000-7a756aa5f000 r--p 00000000 00:39 615049                     /usr/lib/x86_64-linux-gnu/libnuma.so.1.0.0
+7a756aa5f000-7a756aa66000 r-xp 00003000 00:39 615049                     /usr/lib/x86_64-linux-gnu/libnuma.so.1.0.0
+7a756aa66000-7a756aa68000 r--p 0000a000 00:39 615049                     /usr/lib/x86_64-linux-gnu/libnuma.so.1.0.0
+7a756aa68000-7a756aa69000 r--p 0000b000 00:39 615049                     /usr/lib/x86_64-linux-gnu/libnuma.so.1.0.0
+7a756aa69000-7a756aa6a000 rw-p 0000c000 00:39 615049                     /usr/lib/x86_64-linux-gnu/libnuma.so.1.0.0
+7a756aa6a000-7a756aa6c000 rw-p 00000000 00:00 0 
+7a756aa6c000-7a756aa6d000 r--p 00000000 00:39 603333                     /usr/lib/x86_64-linux-gnu/libsharpyuv.so.0.1.1
+7a756aa6d000-7a756aa71000 r-xp 00001000 00:39 603333                     /usr/lib/x86_64-linux-gnu/libsharpyuv.so.0.1.1
+7a756aa71000-7a756aa72000 r--p 00005000 00:39 603333                     /usr/lib/x86_64-linux-gnu/libsharpyuv.so.0.1.1
+7a756aa72000-7a756aa73000 r--p 00005000 00:39 603333                     /usr/lib/x86_64-linux-gnu/libsharpyuv.so.0.1.1
+7a756aa73000-7a756aa74000 rw-p 00006000 00:39 603333                     /usr/lib/x86_64-linux-gnu/libsharpyuv.so.0.1.1
+7a756aa74000-7a756aa75000 rw-p 00000000 00:00 0 
+7a756aa75000-7a756aa7b000 r--p 00000000 00:39 623273                     /usr/lib/x86_64-linux-gnu/libmvec.so.1
+7a756aa7b000-7a756aa9e000 r-xp 00006000 00:39 623273                     /usr/lib/x86_64-linux-gnu/libmvec.so.1
+7a756aa9e000-7a756ab6e000 r--p 00029000 00:39 623273                     /usr/lib/x86_64-linux-gnu/libmvec.so.1
+7a756ab6e000-7a756ab6f000 r--p 000f8000 00:39 623273                     /usr/lib/x86_64-linux-gnu/libmvec.so.1
+7a756ab6f000-7a756ab70000 rw-p 000f9000 00:39 623273                     /usr/lib/x86_64-linux-gnu/libmvec.so.1
+7a756ab70000-7a756ab72000 r--p 00000000 00:39 615050                     /usr/lib/x86_64-linux-gnu/libogg.so.0.8.6
+7a756ab72000-7a756ab75000 r-xp 00002000 00:39 615050                     /usr/lib/x86_64-linux-gnu/libogg.so.0.8.6
+7a756ab75000-7a756ab78000 r--p 00005000 00:39 615050                     /usr/lib/x86_64-linux-gnu/libogg.so.0.8.6
+7a756ab78000-7a756ab79000 r--p 00008000 00:39 615050                     /usr/lib/x86_64-linux-gnu/libogg.so.0.8.6
+7a756ab79000-7a756ab7a000 rw-p 00009000 00:39 615050                     /usr/lib/x86_64-linux-gnu/libogg.so.0.8.6
+7a756ab7a000-7a756ab7b000 r--p 00000000 00:39 1982381                    /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.2.0
+7a756ab7b000-7a756abd1000 r-xp 00001000 00:39 1982381                    /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.2.0
+7a756abd1000-7a756ac21000 r--p 00057000 00:39 1982381                    /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.2.0
+7a756ac21000-7a756ac22000 r--p 000a6000 00:39 1982381                    /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.2.0
+7a756ac22000-7a756ac23000 rw-p 000a7000 00:39 1982381                    /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.2.0
+7a756ac23000-7a756ac24000 r--p 00000000 00:39 1982380                    /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.2.0
+7a756ac24000-7a756ac2d000 r-xp 00001000 00:39 1982380                    /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.2.0
+7a756ac2d000-7a756ac30000 r--p 0000a000 00:39 1982380                    /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.2.0
+7a756ac30000-7a756ac31000 r--p 0000c000 00:39 1982380                    /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.2.0
+7a756ac31000-7a756ac32000 rw-p 0000d000 00:39 1982380                    /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.2.0
+7a756ac32000-7a756ac34000 rw-p 00000000 00:00 0 
+7a756ac34000-7a756ac36000 r--p 00000000 00:39 623237                     /usr/lib/x86_64-linux-gnu/libhwy.so.1.3.0
+7a756ac36000-7a756ac3e000 r-xp 00002000 00:39 623237                     /usr/lib/x86_64-linux-gnu/libhwy.so.1.3.0
+7a756ac3e000-7a756ac40000 r--p 0000a000 00:39 623237                     /usr/lib/x86_64-linux-gnu/libhwy.so.1.3.0
+7a756ac40000-7a756ac41000 r--p 0000c000 00:39 623237                     /usr/lib/x86_64-linux-gnu/libhwy.so.1.3.0
+7a756ac41000-7a756ac42000 rw-p 0000d000 00:39 623237                     /usr/lib/x86_64-linux-gnu/libhwy.so.1.3.0
+7a756ac42000-7a756ac44000 r--p 00000000 00:39 614763                     /usr/lib/x86_64-linux-gnu/libjxl_cms.so.0.11.1
+7a756ac44000-7a756ac54000 r-xp 00002000 00:39 614763                     /usr/lib/x86_64-linux-gnu/libjxl_cms.so.0.11.1
+7a756ac54000-7a756ac58000 r--p 00012000 00:39 614763                     /usr/lib/x86_64-linux-gnu/libjxl_cms.so.0.11.1
+7a756ac58000-7a756ac59000 r--p 00016000 00:39 614763                     /usr/lib/x86_64-linux-gnu/libjxl_cms.so.0.11.1
+7a756ac59000-7a756ac5a000 rw-p 00017000 00:39 614763                     /usr/lib/x86_64-linux-gnu/libjxl_cms.so.0.11.1
+7a756ac5a000-7a756ac5d000 r--p 00000000 00:39 2154293                    /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0
+7a756ac5d000-7a756acd9000 r-xp 00003000 00:39 2154293                    /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0
+7a756acd9000-7a756ad04000 r--p 0007f000 00:39 2154293                    /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0
+7a756ad04000-7a756ad05000 r--p 000a9000 00:39 2154293                    /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0
+7a756ad05000-7a756ad06000 rw-p 000aa000 00:39 2154293                    /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0.14.0
+7a756ad06000-7a756ad08000 r--p 00000000 00:39 623066                     /usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0
+7a756ad08000-7a756ad0c000 r-xp 00002000 00:39 623066                     /usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0
+7a756ad0c000-7a756ad0e000 r--p 00006000 00:39 623066                     /usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0
+7a756ad0e000-7a756ad0f000 r--p 00007000 00:39 623066                     /usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0
+7a756ad0f000-7a756ad10000 rw-p 00008000 00:39 623066                     /usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0
+7a756ad10000-7a756ad11000 rw-p 00000000 00:00 0 
+7a756ad11000-7a756ad13000 r--p 00000000 00:39 623077                     /usr/lib/x86_64-linux-gnu/libffi.so.8.2.0
+7a756ad13000-7a756ad1e000 r-xp 00002000 00:39 623077                     /usr/lib/x86_64-linux-gnu/libffi.so.8.2.0
+7a756ad1e000-7a756ad20000 r--p 0000d000 00:39 623077                     /usr/lib/x86_64-linux-gnu/libffi.so.8.2.0
+7a756ad20000-7a756ad21000 r--p 0000e000 00:39 623077                     /usr/lib/x86_64-linux-gnu/libffi.so.8.2.0
+7a756ad21000-7a756ad22000 rw-p 0000f000 00:39 623077                     /usr/lib/x86_64-linux-gnu/libffi.so.8.2.0
+7a756ad22000-7a756ad24000 rw-p 00000000 00:00 0 
+7a756ad24000-7a756ad30000 r--p 00000000 00:39 603278                     /usr/lib/x86_64-linux-gnu/libpixman-1.so.0.46.4
+7a756ad30000-7a756adc2000 r-xp 0000c000 00:39 603278                     /usr/lib/x86_64-linux-gnu/libpixman-1.so.0.46.4
+7a756adc2000-7a756add2000 r--p 0009e000 00:39 603278                     /usr/lib/x86_64-linux-gnu/libpixman-1.so.0.46.4
+7a756add2000-7a756adda000 r--p 000ae000 00:39 603278                     /usr/lib/x86_64-linux-gnu/libpixman-1.so.0.46.4
+7a756adda000-7a756addb000 rw-p 000b6000 00:39 603278                     /usr/lib/x86_64-linux-gnu/libpixman-1.so.0.46.4
+7a756addb000-7a756addc000 r--p 00000000 00:39 623619                     /usr/lib/x86_64-linux-gnu/libxcb-shm.so.0.0.0
+7a756addc000-7a756addd000 r-xp 00001000 00:39 623619                     /usr/lib/x86_64-linux-gnu/libxcb-shm.so.0.0.0
+7a756addd000-7a756adde000 r--p 00002000 00:39 623619                     /usr/lib/x86_64-linux-gnu/libxcb-shm.so.0.0.0
+7a756adde000-7a756addf000 r--p 00002000 00:39 623619                     /usr/lib/x86_64-linux-gnu/libxcb-shm.so.0.0.0
+7a756addf000-7a756ade0000 rw-p 00003000 00:39 623619                     /usr/lib/x86_64-linux-gnu/libxcb-shm.so.0.0.0
+7a756ade0000-7a756ade5000 r--p 00000000 00:39 623618                     /usr/lib/x86_64-linux-gnu/libxcb-render.so.0.0.0
+7a756ade5000-7a756adea000 r-xp 00005000 00:39 623618                     /usr/lib/x86_64-linux-gnu/libxcb-render.so.0.0.0
+7a756adea000-7a756aded000 r--p 0000a000 00:39 623618                     /usr/lib/x86_64-linux-gnu/libxcb-render.so.0.0.0
+7a756aded000-7a756adee000 r--p 0000c000 00:39 623618                     /usr/lib/x86_64-linux-gnu/libxcb-render.so.0.0.0
+7a756adee000-7a756adef000 rw-p 0000d000 00:39 623618                     /usr/lib/x86_64-linux-gnu/libxcb-render.so.0.0.0
+7a756adef000-7a756adfb000 r--p 00000000 00:39 623624                     /usr/lib/x86_64-linux-gnu/libxcb.so.1.1.0
+7a756adfb000-7a756ae0f000 r-xp 0000c000 00:39 623624                     /usr/lib/x86_64-linux-gnu/libxcb.so.1.1.0
+7a756ae0f000-7a756ae18000 r--p 00020000 00:39 623624                     /usr/lib/x86_64-linux-gnu/libxcb.so.1.1.0
+7a756ae18000-7a756ae19000 r--p 00028000 00:39 623624                     /usr/lib/x86_64-linux-gnu/libxcb.so.1.1.0
+7a756ae19000-7a756ae1a000 rw-p 00029000 00:39 623624                     /usr/lib/x86_64-linux-gnu/libxcb.so.1.1.0
+7a756ae1a000-7a756ae1c000 r--p 00000000 00:39 622825                     /usr/lib/x86_64-linux-gnu/libXrender.so.1.3.0
+7a756ae1c000-7a756ae23000 r-xp 00002000 00:39 622825                     /usr/lib/x86_64-linux-gnu/libXrender.so.1.3.0
+7a756ae23000-7a756ae24000 r--p 00009000 00:39 622825                     /usr/lib/x86_64-linux-gnu/libXrender.so.1.3.0
+7a756ae24000-7a756ae25000 r--p 00009000 00:39 622825                     /usr/lib/x86_64-linux-gnu/libXrender.so.1.3.0
+7a756ae25000-7a756ae26000 rw-p 0000a000 00:39 622825                     /usr/lib/x86_64-linux-gnu/libXrender.so.1.3.0
+7a756ae26000-7a756ae2a000 r--p 00000000 00:39 622813                     /usr/lib/x86_64-linux-gnu/libXext.so.6.4.0
+7a756ae2a000-7a756ae35000 r-xp 00004000 00:39 622813                     /usr/lib/x86_64-linux-gnu/libXext.so.6.4.0
+7a756ae35000-7a756ae38000 r--p 0000f000 00:39 622813                     /usr/lib/x86_64-linux-gnu/libXext.so.6.4.0
+7a756ae38000-7a756ae39000 r--p 00011000 00:39 622813                     /usr/lib/x86_64-linux-gnu/libXext.so.6.4.0
+7a756ae39000-7a756ae3a000 rw-p 00012000 00:39 622813                     /usr/lib/x86_64-linux-gnu/libXext.so.6.4.0
+7a756ae3a000-7a756ae3c000 rw-p 00000000 00:00 0 
+7a756ae3c000-7a756ae41000 r--p 00000000 00:39 901981                     /usr/lib/x86_64-linux-gnu/libpng16.so.16.57.0
+7a756ae41000-7a756ae6b000 r-xp 00005000 00:39 901981                     /usr/lib/x86_64-linux-gnu/libpng16.so.16.57.0
+7a756ae6b000-7a756ae74000 r--p 0002f000 00:39 901981                     /usr/lib/x86_64-linux-gnu/libpng16.so.16.57.0
+7a756ae74000-7a756ae75000 r--p 00037000 00:39 901981                     /usr/lib/x86_64-linux-gnu/libpng16.so.16.57.0
+7a756ae75000-7a756ae76000 rw-p 00038000 00:39 901981                     /usr/lib/x86_64-linux-gnu/libpng16.so.16.57.0
+7a756ae76000-7a756ae89000 r--p 00000000 00:39 614777                     /usr/lib/x86_64-linux-gnu/libpango-1.0.so.0.5700.0
+7a756ae89000-7a756aec8000 r-xp 00013000 00:39 614777                     /usr/lib/x86_64-linux-gnu/libpango-1.0.so.0.5700.0
+7a756aec8000-7a756aee2000 r--p 00052000 00:39 614777                     /usr/lib/x86_64-linux-gnu/libpango-1.0.so.0.5700.0
+7a756aee2000-7a756aee6000 r--p 0006b000 00:39 614777                     /usr/lib/x86_64-linux-gnu/libpango-1.0.so.0.5700.0
+7a756aee6000-7a756aee7000 rw-p 0006f000 00:39 614777                     /usr/lib/x86_64-linux-gnu/libpango-1.0.so.0.5700.0
+7a756aee7000-7a756aeec000 r--p 00000000 00:39 614778                     /usr/lib/x86_64-linux-gnu/libpangocairo-1.0.so.0.5700.0
+7a756aeec000-7a756aef4000 r-xp 00005000 00:39 614778                     /usr/lib/x86_64-linux-gnu/libpangocairo-1.0.so.0.5700.0
+7a756aef4000-7a756aef6000 r--p 0000d000 00:39 614778                     /usr/lib/x86_64-linux-gnu/libpangocairo-1.0.so.0.5700.0
+7a756aef6000-7a756aef7000 r--p 0000f000 00:39 614778                     /usr/lib/x86_64-linux-gnu/libpangocairo-1.0.so.0.5700.0
+7a756aef7000-7a756aef8000 rw-p 00010000 00:39 614778                     /usr/lib/x86_64-linux-gnu/libpangocairo-1.0.so.0.5700.0
+7a756aef8000-7a756aefc000 r--p 00000000 00:39 621998                     /usr/lib/x86_64-linux-gnu/libcairo-gobject.so.2.11804.4
+7a756aefc000-7a756aefe000 r-xp 00004000 00:39 621998                     /usr/lib/x86_64-linux-gnu/libcairo-gobject.so.2.11804.4
+7a756aefe000-7a756af01000 r--p 00006000 00:39 621998                     /usr/lib/x86_64-linux-gnu/libcairo-gobject.so.2.11804.4
+7a756af01000-7a756af03000 r--p 00008000 00:39 621998                     /usr/lib/x86_64-linux-gnu/libcairo-gobject.so.2.11804.4
+7a756af03000-7a756af04000 rw-p 0000a000 00:39 621998                     /usr/lib/x86_64-linux-gnu/libcairo-gobject.so.2.11804.4
+7a756af04000-7a756af0d000 r--p 00000000 00:39 623097                     /usr/lib/x86_64-linux-gnu/libgdk_pixbuf-2.0.so.0.4400.5
+7a756af0d000-7a756af2b000 r-xp 00009000 00:39 623097                     /usr/lib/x86_64-linux-gnu/libgdk_pixbuf-2.0.so.0.4400.5
+7a756af2b000-7a756af37000 r--p 00027000 00:39 623097                     /usr/lib/x86_64-linux-gnu/libgdk_pixbuf-2.0.so.0.4400.5
+7a756af37000-7a756af39000 r--p 00032000 00:39 623097                     /usr/lib/x86_64-linux-gnu/libgdk_pixbuf-2.0.so.0.4400.5
+7a756af39000-7a756af3a000 rw-p 00034000 00:39 623097                     /usr/lib/x86_64-linux-gnu/libgdk_pixbuf-2.0.so.0.4400.5
+7a756af3a000-7a756af3c000 rw-p 00000000 00:00 0 
+7a756af3c000-7a756af79000 r--p 00000000 00:39 623101                     /usr/lib/x86_64-linux-gnu/libgio-2.0.so.0.8800.0
+7a756af79000-7a756b097000 r-xp 0003d000 00:39 623101                     /usr/lib/x86_64-linux-gnu/libgio-2.0.so.0.8800.0
+7a756b097000-7a756b10d000 r--p 0015b000 00:39 623101                     /usr/lib/x86_64-linux-gnu/libgio-2.0.so.0.8800.0
+7a756b10d000-7a756b116000 r--p 001d0000 00:39 623101                     /usr/lib/x86_64-linux-gnu/libgio-2.0.so.0.8800.0
+7a756b116000-7a756b117000 rw-p 001d9000 00:39 623101                     /usr/lib/x86_64-linux-gnu/libgio-2.0.so.0.8800.0
+7a756b117000-7a756b119000 rw-p 00000000 00:00 0 
+7a756b119000-7a756b122000 r--p 00000000 00:39 1714870                    /usr/lib/x86_64-linux-gnu/libnorm.so.1
+7a756b122000-7a756b168000 r-xp 00009000 00:39 1714870                    /usr/lib/x86_64-linux-gnu/libnorm.so.1
+7a756b168000-7a756b173000 r--p 0004f000 00:39 1714870                    /usr/lib/x86_64-linux-gnu/libnorm.so.1
+7a756b173000-7a756b176000 r--p 00059000 00:39 1714870                    /usr/lib/x86_64-linux-gnu/libnorm.so.1
+7a756b176000-7a756b177000 rw-p 0005c000 00:39 1714870                    /usr/lib/x86_64-linux-gnu/libnorm.so.1
+7a756b177000-7a756b227000 rw-p 00000000 00:00 0 
+7a756b227000-7a756b22b000 r--p 00000000 00:39 1713119                    /usr/lib/x86_64-linux-gnu/libpgm-5.3.so.0.0.128
+7a756b22b000-7a756b254000 r-xp 00004000 00:39 1713119                    /usr/lib/x86_64-linux-gnu/libpgm-5.3.so.0.0.128
+7a756b254000-7a756b26d000 r--p 0002d000 00:39 1713119                    /usr/lib/x86_64-linux-gnu/libpgm-5.3.so.0.0.128
+7a756b26d000-7a756b26e000 r--p 00045000 00:39 1713119                    /usr/lib/x86_64-linux-gnu/libpgm-5.3.so.0.0.128
+7a756b26e000-7a756b26f000 rw-p 00046000 00:39 1713119                    /usr/lib/x86_64-linux-gnu/libpgm-5.3.so.0.0.128
+7a756b26f000-7a756b273000 rw-p 00000000 00:00 0 
+7a756b273000-7a756b27f000 r--p 00000000 00:39 603345                     /usr/lib/x86_64-linux-gnu/libsodium.so.23.3.0
+7a756b27f000-7a756b2bb000 r-xp 0000c000 00:39 603345                     /usr/lib/x86_64-linux-gnu/libsodium.so.23.3.0
+7a756b2bb000-7a756b2cb000 r--p 00048000 00:39 603345                     /usr/lib/x86_64-linux-gnu/libsodium.so.23.3.0
+7a756b2cb000-7a756b2cc000 r--p 00058000 00:39 603345                     /usr/lib/x86_64-linux-gnu/libsodium.so.23.3.0
+7a756b2cc000-7a756b2cd000 rw-p 00059000 00:39 603345                     /usr/lib/x86_64-linux-gnu/libsodium.so.23.3.0
+7a756b2cd000-7a756b2d1000 r--p 00000000 00:39 621990                     /usr/lib/x86_64-linux-gnu/libbsd.so.0.12.2
+7a756b2d1000-7a756b2dd000 r-xp 00004000 00:39 621990                     /usr/lib/x86_64-linux-gnu/libbsd.so.0.12.2
+7a756b2dd000-7a756b2e0000 r--p 00010000 00:39 621990                     /usr/lib/x86_64-linux-gnu/libbsd.so.0.12.2
+7a756b2e0000-7a756b2e1000 r--p 00012000 00:39 621990                     /usr/lib/x86_64-linux-gnu/libbsd.so.0.12.2
+7a756b2e1000-7a756b2e2000 rw-p 00013000 00:39 621990                     /usr/lib/x86_64-linux-gnu/libbsd.so.0.12.2
+7a756b2e2000-7a756b2e5000 rw-p 00000000 00:00 0 
+7a756b2e5000-7a756b2f1000 r--p 00000000 00:39 623132                     /usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2
+7a756b2f1000-7a756b32e000 r-xp 0000c000 00:39 623132                     /usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2
+7a756b32e000-7a756b339000 r--p 00049000 00:39 623132                     /usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2
+7a756b339000-7a756b33b000 r--p 00053000 00:39 623132                     /usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2
+7a756b33b000-7a756b33d000 rw-p 00055000 00:39 623132                     /usr/lib/x86_64-linux-gnu/libgssapi_krb5.so.2.2
+7a756b33d000-7a756b33f000 r--p 00000000 00:39 1714847                    /usr/lib/x86_64-linux-gnu/libcjson.so.1.7.19
+7a756b33f000-7a756b343000 r-xp 00002000 00:39 1714847                    /usr/lib/x86_64-linux-gnu/libcjson.so.1.7.19
+7a756b343000-7a756b345000 r--p 00006000 00:39 1714847                    /usr/lib/x86_64-linux-gnu/libcjson.so.1.7.19
+7a756b345000-7a756b346000 r--p 00007000 00:39 1714847                    /usr/lib/x86_64-linux-gnu/libcjson.so.1.7.19
+7a756b346000-7a756b347000 rw-p 00008000 00:39 1714847                    /usr/lib/x86_64-linux-gnu/libcjson.so.1.7.19
+7a756b347000-7a756b35c000 r--p 00000000 00:39 1714858                    /usr/lib/x86_64-linux-gnu/libmbedcrypto.so.3.6.5
+7a756b35c000-7a756b3af000 r-xp 00015000 00:39 1714858                    /usr/lib/x86_64-linux-gnu/libmbedcrypto.so.3.6.5
+7a756b3af000-7a756b3d1000 r--p 00068000 00:39 1714858                    /usr/lib/x86_64-linux-gnu/libmbedcrypto.so.3.6.5
+7a756b3d1000-7a756b3d7000 r--p 0008a000 00:39 1714858                    /usr/lib/x86_64-linux-gnu/libmbedcrypto.so.3.6.5
+7a756b3d7000-7a756b3d8000 rw-p 00090000 00:39 1714858                    /usr/lib/x86_64-linux-gnu/libmbedcrypto.so.3.6.5
+7a756b3d8000-7a756b3da000 rw-p 00000000 00:00 0 
+7a756b3da000-7a756b4be000 r--p 00000000 00:39 1640676                    /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+7a756b4be000-7a756b852000 r-xp 000e4000 00:39 1640676                    /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+7a756b852000-7a756b971000 r--p 00478000 00:39 1640676                    /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+7a756b971000-7a756b9ee000 r--p 00597000 00:39 1640676                    /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+7a756b9ee000-7a756b9f1000 rw-p 00614000 00:39 1640676                    /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+7a756b9f1000-7a756b9f4000 rw-p 00000000 00:00 0 
+7a756b9f4000-7a756ba16000 r--p 00000000 00:39 1639720                    /usr/lib/x86_64-linux-gnu/libssl.so.3
+7a756ba16000-7a756bac9000 r-xp 00022000 00:39 1639720                    /usr/lib/x86_64-linux-gnu/libssl.so.3
+7a756bac9000-7a756baf7000 r--p 000d5000 00:39 1639720                    /usr/lib/x86_64-linux-gnu/libssl.so.3
+7a756baf7000-7a756bb01000 r--p 00102000 00:39 1639720                    /usr/lib/x86_64-linux-gnu/libssl.so.3
+7a756bb01000-7a756bb05000 rw-p 0010c000 00:39 1639720                    /usr/lib/x86_64-linux-gnu/libssl.so.3
+7a756bb05000-7a756bb07000 rw-p 00000000 00:00 0 
+7a756bb07000-7a756bb11000 r--p 00000000 00:39 623111                     /usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0
+7a756bb11000-7a756bb76000 r-xp 0000a000 00:39 623111                     /usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0
+7a756bb76000-7a756bb8b000 r--p 0006f000 00:39 623111                     /usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0
+7a756bb8b000-7a756bb8c000 r--p 00083000 00:39 623111                     /usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0
+7a756bb8c000-7a756bb8d000 rw-p 00084000 00:39 623111                     /usr/lib/x86_64-linux-gnu/libgmp.so.10.5.0
+7a756bb8d000-7a756bb99000 r--p 00000000 00:39 623293                     /usr/lib/x86_64-linux-gnu/libnettle.so.8.11
+7a756bb99000-7a756bbc9000 r-xp 0000c000 00:39 623293                     /usr/lib/x86_64-linux-gnu/libnettle.so.8.11
+7a756bbc9000-7a756bbe1000 r--p 0003c000 00:39 623293                     /usr/lib/x86_64-linux-gnu/libnettle.so.8.11
+7a756bbe1000-7a756bbe3000 r--p 00054000 00:39 623293                     /usr/lib/x86_64-linux-gnu/libnettle.so.8.11
+7a756bbe3000-7a756bbe4000 rw-p 00056000 00:39 623293                     /usr/lib/x86_64-linux-gnu/libnettle.so.8.11
+7a756bbe4000-7a756bbed000 r--p 00000000 00:39 614761                     /usr/lib/x86_64-linux-gnu/libhogweed.so.6.11
+7a756bbed000-7a756bc02000 r-xp 00009000 00:39 614761                     /usr/lib/x86_64-linux-gnu/libhogweed.so.6.11
+7a756bc02000-7a756bc2c000 r--p 0001e000 00:39 614761                     /usr/lib/x86_64-linux-gnu/libhogweed.so.6.11
+7a756bc2c000-7a756bc2e000 r--p 00047000 00:39 614761                     /usr/lib/x86_64-linux-gnu/libhogweed.so.6.11
+7a756bc2e000-7a756bc2f000 rw-p 00049000 00:39 614761                     /usr/lib/x86_64-linux-gnu/libhogweed.so.6.11
+7a756bc2f000-7a756bc32000 r--p 00000000 00:39 603370                     /usr/lib/x86_64-linux-gnu/libtasn1.so.6.6.5
+7a756bc32000-7a756bc41000 r-xp 00003000 00:39 603370                     /usr/lib/x86_64-linux-gnu/libtasn1.so.6.6.5
+7a756bc41000-7a756bc44000 r--p 00012000 00:39 603370                     /usr/lib/x86_64-linux-gnu/libtasn1.so.6.6.5
+7a756bc44000-7a756bc45000 r--p 00015000 00:39 603370                     /usr/lib/x86_64-linux-gnu/libtasn1.so.6.6.5
+7a756bc45000-7a756bc46000 rw-p 00016000 00:39 603370                     /usr/lib/x86_64-linux-gnu/libtasn1.so.6.6.5
+7a756bc46000-7a756bc58000 r--p 00000000 00:39 623504                     /usr/lib/x86_64-linux-gnu/libunistring.so.5.2.0
+7a756bc58000-7a756bc9c000 r-xp 00012000 00:39 623504                     /usr/lib/x86_64-linux-gnu/libunistring.so.5.2.0
+7a756bc9c000-7a756be28000 r--p 00056000 00:39 623504                     /usr/lib/x86_64-linux-gnu/libunistring.so.5.2.0
+7a756be28000-7a756be2c000 r--p 001e1000 00:39 623504                     /usr/lib/x86_64-linux-gnu/libunistring.so.5.2.0
+7a756be2c000-7a756be2d000 rw-p 001e5000 00:39 623504                     /usr/lib/x86_64-linux-gnu/libunistring.so.5.2.0
+7a756be2d000-7a756be2f000 rw-p 00000000 00:00 0 
+7a756be2f000-7a756be31000 r--p 00000000 00:39 573608                     /usr/lib/x86_64-linux-gnu/libidn2.so.0.4.0
+7a756be31000-7a756be35000 r-xp 00002000 00:39 573608                     /usr/lib/x86_64-linux-gnu/libidn2.so.0.4.0
+7a756be35000-7a756be4f000 r--p 00006000 00:39 573608                     /usr/lib/x86_64-linux-gnu/libidn2.so.0.4.0
+7a756be4f000-7a756be50000 r--p 0001f000 00:39 573608                     /usr/lib/x86_64-linux-gnu/libidn2.so.0.4.0
+7a756be50000-7a756be51000 rw-p 00020000 00:39 573608                     /usr/lib/x86_64-linux-gnu/libidn2.so.0.4.0
+7a756be51000-7a756be93000 r--p 00000000 00:39 623308                     /usr/lib/x86_64-linux-gnu/libp11-kit.so.0.4.8
+7a756be93000-7a756bf77000 r-xp 00042000 00:39 623308                     /usr/lib/x86_64-linux-gnu/libp11-kit.so.0.4.8
+7a756bf77000-7a756c00a000 r--p 00126000 00:39 623308                     /usr/lib/x86_64-linux-gnu/libp11-kit.so.0.4.8
+7a756c00a000-7a756c01c000 r--p 001b8000 00:39 623308                     /usr/lib/x86_64-linux-gnu/libp11-kit.so.0.4.8
+7a756c01c000-7a756c02b000 rw-p 001ca000 00:39 623308                     /usr/lib/x86_64-linux-gnu/libp11-kit.so.0.4.8
+7a756c02b000-7a756c02c000 rw-p 00000000 00:00 0 
+7a756c02c000-7a756c02d000 r--p 00000000 00:39 1714444                    /usr/lib/x86_64-linux-gnu/libudfread.so.3.0.0
+7a756c02d000-7a756c032000 r-xp 00001000 00:39 1714444                    /usr/lib/x86_64-linux-gnu/libudfread.so.3.0.0
+7a756c032000-7a756c034000 r--p 00006000 00:39 1714444                    /usr/lib/x86_64-linux-gnu/libudfread.so.3.0.0
+7a756c034000-7a756c035000 r--p 00008000 00:39 1714444                    /usr/lib/x86_64-linux-gnu/libudfread.so.3.0.0
+7a756c035000-7a756c036000 rw-p 00009000 00:39 1714444                    /usr/lib/x86_64-linux-gnu/libudfread.so.3.0.0
+7a756c036000-7a756c043000 r--p 00000000 00:39 898243                     /usr/lib/x86_64-linux-gnu/libfreetype.so.6.20.5
+7a756c043000-7a756c0da000 r-xp 0000d000 00:39 898243                     /usr/lib/x86_64-linux-gnu/libfreetype.so.6.20.5
+7a756c0da000-7a756c102000 r--p 000a4000 00:39 898243                     /usr/lib/x86_64-linux-gnu/libfreetype.so.6.20.5
+7a756c102000-7a756c10a000 r--p 000cc000 00:39 898243                     /usr/lib/x86_64-linux-gnu/libfreetype.so.6.20.5
+7a756c10a000-7a756c10b000 rw-p 000d4000 00:39 898243                     /usr/lib/x86_64-linux-gnu/libfreetype.so.6.20.5
+7a756c10b000-7a756c113000 r--p 00000000 00:39 623088                     /usr/lib/x86_64-linux-gnu/libfontconfig.so.1.16.1
+7a756c113000-7a756c144000 r-xp 00008000 00:39 623088                     /usr/lib/x86_64-linux-gnu/libfontconfig.so.1.16.1
+7a756c144000-7a756c15b000 r--p 00039000 00:39 623088                     /usr/lib/x86_64-linux-gnu/libfontconfig.so.1.16.1
+7a756c15b000-7a756c15d000 r--p 00050000 00:39 623088                     /usr/lib/x86_64-linux-gnu/libfontconfig.so.1.16.1
+7a756c15d000-7a756c15e000 rw-p 00052000 00:39 623088                     /usr/lib/x86_64-linux-gnu/libfontconfig.so.1.16.1
+7a756c15e000-7a756c160000 rw-p 00000000 00:00 0 
+7a756c160000-7a756c162000 r--p 00000000 00:39 1714648                    /usr/lib/x86_64-linux-gnu/libvorbisfile.so.3.3.8
+7a756c162000-7a756c168000 r-xp 00002000 00:39 1714648                    /usr/lib/x86_64-linux-gnu/libvorbisfile.so.3.3.8
+7a756c168000-7a756c169000 r--p 00008000 00:39 1714648                    /usr/lib/x86_64-linux-gnu/libvorbisfile.so.3.3.8
+7a756c169000-7a756c16a000 r--p 00008000 00:39 1714648                    /usr/lib/x86_64-linux-gnu/libvorbisfile.so.3.3.8
+7a756c16a000-7a756c16b000 rw-p 00009000 00:39 1714648                    /usr/lib/x86_64-linux-gnu/libvorbisfile.so.3.3.8
+7a756c16b000-7a756c170000 r--p 00000000 00:39 623257                     /usr/lib/x86_64-linux-gnu/libmpg123.so.0.49.4
+7a756c170000-7a756c1ae000 r-xp 00005000 00:39 623257                     /usr/lib/x86_64-linux-gnu/libmpg123.so.0.49.4
+7a756c1ae000-7a756c1c8000 r--p 00043000 00:39 623257                     /usr/lib/x86_64-linux-gnu/libmpg123.so.0.49.4
+7a756c1c8000-7a756c1c9000 r--p 0005d000 00:39 623257                     /usr/lib/x86_64-linux-gnu/libmpg123.so.0.49.4
+7a756c1c9000-7a756c1ca000 rw-p 0005e000 00:39 623257                     /usr/lib/x86_64-linux-gnu/libmpg123.so.0.49.4
+7a756c1ca000-7a756c1ce000 r--p 00000000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+7a756c1ce000-7a756c1d4000 r-xp 00004000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+7a756c1d4000-7a756c1d7000 r--p 0000a000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+7a756c1d7000-7a756c1d8000 r--p 0000c000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+7a756c1d8000-7a756c1d9000 rw-p 0000d000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+7a756c1d9000-7a756c1e0000 r--p 00000000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+7a756c1e0000-7a756c1e5000 r-xp 00007000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+7a756c1e5000-7a756c1e9000 r--p 0000c000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+7a756c1e9000-7a756c1ed000 r--p 0000f000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+7a756c1ed000-7a756c1ee000 rw-p 00013000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+7a756c1ee000-7a756c1f3000 r--p 00000000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+7a756c1f3000-7a756c1fd000 r-xp 00005000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+7a756c1fd000-7a756c201000 r--p 0000f000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+7a756c201000-7a756c202000 r--p 00013000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+7a756c202000-7a756c203000 rw-p 00014000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+7a756c203000-7a756c205000 rw-p 00000000 00:00 0 
+7a756c205000-7a756c209000 r--p 00000000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+7a756c209000-7a756c21a000 r-xp 00004000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+7a756c21a000-7a756c21f000 r--p 00015000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+7a756c21f000-7a756c220000 r--p 00019000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+7a756c220000-7a756c221000 rw-p 0001a000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+7a756c221000-7a756c222000 r--p 00000000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7a756c222000-7a756c223000 r-xp 00001000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7a756c223000-7a756c224000 r--p 00002000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7a756c224000-7a756c225000 r--p 00002000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7a756c225000-7a756c226000 rw-p 00003000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+7a756c226000-7a756c2e8000 r--p 00000000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+7a756c2e8000-7a756c90f000 r-xp 000c2000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+7a756c90f000-7a756ce72000 r--p 006e9000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+7a756ce72000-7a756ceb2000 r--p 00c4b000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+7a756ceb2000-7a756ceb9000 rw-p 00c8b000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+7a756ceb9000-7a756cec1000 rw-p 00000000 00:00 0 
+7a756cec1000-7a756cec2000 r--p 00000000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+7a756cec2000-7a756cec3000 r-xp 00001000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+7a756cec3000-7a756cec4000 r--p 00002000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+7a756cec4000-7a756cec5000 r--p 00002000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+7a756cec5000-7a756cec6000 rw-p 00003000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+7a756cec6000-7a756cee0000 r--p 00000000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+7a756cee0000-7a756cf65000 r-xp 0001a000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+7a756cf65000-7a756cf83000 r--p 0009f000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+7a756cf83000-7a756cf85000 r--p 000bc000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+7a756cf85000-7a756cf87000 rw-p 000be000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+7a756cf87000-7a756cfa4000 rw-p 00000000 00:00 0 
+7a756cfa4000-7a756cfae000 r--p 00000000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+7a756cfae000-7a756cfdb000 r-xp 0000a000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+7a756cfdb000-7a756cfe6000 r--p 00037000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+7a756cfe6000-7a756cfe7000 r--p 00041000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+7a756cfe7000-7a756cfe8000 rw-p 00042000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+7a756cfe8000-7a756cfe9000 r--p 00000000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+7a756cfe9000-7a756cfea000 r-xp 00001000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+7a756cfea000-7a756cfeb000 r--p 00002000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+7a756cfeb000-7a756cfec000 r--p 00002000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+7a756cfec000-7a756cfed000 rw-p 00003000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+7a756cfed000-7a756cff3000 r--p 00000000 00:39 622794                     /usr/lib/x86_64-linux-gnu/libOpenCL.so.1.0.0
+7a756cff3000-7a756cffd000 r-xp 00006000 00:39 622794                     /usr/lib/x86_64-linux-gnu/libOpenCL.so.1.0.0
+7a756cffd000-7a756d002000 r--p 00010000 00:39 622794                     /usr/lib/x86_64-linux-gnu/libOpenCL.so.1.0.0
+7a756d002000-7a756d003000 r--p 00014000 00:39 622794                     /usr/lib/x86_64-linux-gnu/libOpenCL.so.1.0.0
+7a756d003000-7a756d004000 rw-p 00015000 00:39 622794                     /usr/lib/x86_64-linux-gnu/libOpenCL.so.1.0.0
+7a756d004000-7a756d009000 r--p 00000000 00:39 622038                     /usr/lib/x86_64-linux-gnu/libdrm.so.2.131.0
+7a756d009000-7a756d015000 r-xp 00005000 00:39 622038                     /usr/lib/x86_64-linux-gnu/libdrm.so.2.131.0
+7a756d015000-7a756d019000 r--p 00011000 00:39 622038                     /usr/lib/x86_64-linux-gnu/libdrm.so.2.131.0
+7a756d019000-7a756d01a000 r--p 00015000 00:39 622038                     /usr/lib/x86_64-linux-gnu/libdrm.so.2.131.0
+7a756d01a000-7a756d01b000 rw-p 00016000 00:39 622038                     /usr/lib/x86_64-linux-gnu/libdrm.so.2.131.0
+7a756d01b000-7a756d034000 r--p 00000000 00:39 1684669                    /usr/lib/x86_64-linux-gnu/libX11.so.6.4.0
+7a756d034000-7a756d0c9000 r-xp 00019000 00:39 1684669                    /usr/lib/x86_64-linux-gnu/libX11.so.6.4.0
+7a756d0c9000-7a756d158000 r--p 000ae000 00:39 1684669                    /usr/lib/x86_64-linux-gnu/libX11.so.6.4.0
+7a756d158000-7a756d159000 r--p 0013d000 00:39 1684669                    /usr/lib/x86_64-linux-gnu/libX11.so.6.4.0
+7a756d159000-7a756d15d000 rw-p 0013e000 00:39 1684669                    /usr/lib/x86_64-linux-gnu/libX11.so.6.4.0
+7a756d15d000-7a756d15f000 rw-p 00000000 00:00 0 
+7a756d15f000-7a756d160000 r--p 00000000 00:39 623319                     /usr/lib/x86_64-linux-gnu/libvdpau.so.1.0.0
+7a756d160000-7a756d162000 r-xp 00001000 00:39 623319                     /usr/lib/x86_64-linux-gnu/libvdpau.so.1.0.0
+7a756d162000-7a756d163000 r--p 00003000 00:39 623319                     /usr/lib/x86_64-linux-gnu/libvdpau.so.1.0.0
+7a756d163000-7a756d164000 r--p 00003000 00:39 623319                     /usr/lib/x86_64-linux-gnu/libvdpau.so.1.0.0
+7a756d164000-7a756d165000 rw-p 00004000 00:39 623319                     /usr/lib/x86_64-linux-gnu/libvdpau.so.1.0.0
+7a756d165000-7a756d167000 r--p 00000000 00:39 623317                     /usr/lib/x86_64-linux-gnu/libva-x11.so.2.2300.0
+7a756d167000-7a756d16a000 r-xp 00002000 00:39 623317                     /usr/lib/x86_64-linux-gnu/libva-x11.so.2.2300.0
+7a756d16a000-7a756d16b000 r--p 00005000 00:39 623317                     /usr/lib/x86_64-linux-gnu/libva-x11.so.2.2300.0
+7a756d16b000-7a756d16c000 r--p 00005000 00:39 623317                     /usr/lib/x86_64-linux-gnu/libva-x11.so.2.2300.0
+7a756d16c000-7a756d16d000 rw-p 00006000 00:39 623317                     /usr/lib/x86_64-linux-gnu/libva-x11.so.2.2300.0
+7a756d16d000-7a756d16e000 r--p 00000000 00:39 623316                     /usr/lib/x86_64-linux-gnu/libva-drm.so.2.2300.0
+7a756d16e000-7a756d16f000 r-xp 00001000 00:39 623316                     /usr/lib/x86_64-linux-gnu/libva-drm.so.2.2300.0
+7a756d16f000-7a756d170000 r--p 00002000 00:39 623316                     /usr/lib/x86_64-linux-gnu/libva-drm.so.2.2300.0
+7a756d170000-7a756d171000 r--p 00002000 00:39 623316                     /usr/lib/x86_64-linux-gnu/libva-drm.so.2.2300.0
+7a756d171000-7a756d172000 rw-p 00003000 00:39 623316                     /usr/lib/x86_64-linux-gnu/libva-drm.so.2.2300.0
+7a756d172000-7a756d176000 r--p 00000000 00:39 603350                     /usr/lib/x86_64-linux-gnu/libsoxr.so.0.1.2
+7a756d176000-7a756d19d000 r-xp 00004000 00:39 603350                     /usr/lib/x86_64-linux-gnu/libsoxr.so.0.1.2
+7a756d19d000-7a756d1a2000 r--p 0002b000 00:39 603350                     /usr/lib/x86_64-linux-gnu/libsoxr.so.0.1.2
+7a756d1a2000-7a756d1a4000 r--p 0002f000 00:39 603350                     /usr/lib/x86_64-linux-gnu/libsoxr.so.0.1.2
+7a756d1a4000-7a756d1a5000 rw-p 00031000 00:39 603350                     /usr/lib/x86_64-linux-gnu/libsoxr.so.0.1.2
+7a756d1a5000-7a756d1da000 rw-p 00000000 00:00 0 
+7a756d1da000-7a756d1e1000 r--p 00000000 00:39 623322                     /usr/lib/x86_64-linux-gnu/libvpl.so.2.16
+7a756d1e1000-7a756d22b000 r-xp 00007000 00:39 623322                     /usr/lib/x86_64-linux-gnu/libvpl.so.2.16
+7a756d22b000-7a756d239000 r--p 00051000 00:39 623322                     /usr/lib/x86_64-linux-gnu/libvpl.so.2.16
+7a756d239000-7a756d23b000 r--p 0005f000 00:39 623322                     /usr/lib/x86_64-linux-gnu/libvpl.so.2.16
+7a756d23b000-7a756d23c000 rw-p 00061000 00:39 623322                     /usr/lib/x86_64-linux-gnu/libvpl.so.2.16
+7a756d23c000-7a756d23f000 rw-p 00000000 00:00 0 
+7a756d23f000-7a756d242000 r--p 00000000 00:39 623318                     /usr/lib/x86_64-linux-gnu/libva.so.2.2300.0
+7a756d242000-7a756d263000 r-xp 00003000 00:39 623318                     /usr/lib/x86_64-linux-gnu/libva.so.2.2300.0
+7a756d263000-7a756d275000 r--p 00024000 00:39 623318                     /usr/lib/x86_64-linux-gnu/libva.so.2.2300.0
+7a756d275000-7a756d276000 r--p 00036000 00:39 623318                     /usr/lib/x86_64-linux-gnu/libva.so.2.2300.0
+7a756d276000-7a756d277000 rw-p 00037000 00:39 623318                     /usr/lib/x86_64-linux-gnu/libva.so.2.2300.0
+7a756d277000-7a756d279000 r--p 00000000 00:39 623633                     /usr/lib/x86_64-linux-gnu/libxvidcore.so.4.3
+7a756d279000-7a756d301000 r-xp 00002000 00:39 623633                     /usr/lib/x86_64-linux-gnu/libxvidcore.so.4.3
+7a756d301000-7a756d30f000 r--p 0008a000 00:39 623633                     /usr/lib/x86_64-linux-gnu/libxvidcore.so.4.3
+7a756d30f000-7a756d310000 r--p 00098000 00:39 623633                     /usr/lib/x86_64-linux-gnu/libxvidcore.so.4.3
+7a756d310000-7a756d31a000 rw-p 00099000 00:39 623633                     /usr/lib/x86_64-linux-gnu/libxvidcore.so.4.3
+7a756d31a000-7a756d383000 rw-p 00000000 00:00 0 
+7a756d383000-7a756d416000 r--p 00000000 00:39 623536                     /usr/lib/x86_64-linux-gnu/libx265.so.215
+7a756d416000-7a756e311000 r-xp 00093000 00:39 623536                     /usr/lib/x86_64-linux-gnu/libx265.so.215
+7a756e311000-7a756e386000 r--p 00f8e000 00:39 623536                     /usr/lib/x86_64-linux-gnu/libx265.so.215
+7a756e386000-7a756e39a000 r--p 01002000 00:39 623536                     /usr/lib/x86_64-linux-gnu/libx265.so.215
+7a756e39a000-7a756e39d000 rw-p 01016000 00:39 623536                     /usr/lib/x86_64-linux-gnu/libx265.so.215
+7a756e39d000-7a756e3ab000 rw-p 00000000 00:00 0 
+7a756e3ab000-7a756e3b0000 r--p 00000000 00:39 623535                     /usr/lib/x86_64-linux-gnu/libx264.so.165
+7a756e3b0000-7a756e543000 r-xp 00005000 00:39 623535                     /usr/lib/x86_64-linux-gnu/libx264.so.165
+7a756e543000-7a756e57c000 r--p 00198000 00:39 623535                     /usr/lib/x86_64-linux-gnu/libx264.so.165
+7a756e57c000-7a756e57e000 r--p 001d0000 00:39 623535                     /usr/lib/x86_64-linux-gnu/libx264.so.165
+7a756e57e000-7a756e57f000 rw-p 001d2000 00:39 623535                     /usr/lib/x86_64-linux-gnu/libx264.so.165
+7a756e57f000-7a756e678000 rw-p 00000000 00:00 0 
+7a756e678000-7a756e67b000 r--p 00000000 00:39 623527                     /usr/lib/x86_64-linux-gnu/libwebp.so.7.1.10
+7a756e67b000-7a756e6f1000 r-xp 00003000 00:39 623527                     /usr/lib/x86_64-linux-gnu/libwebp.so.7.1.10
+7a756e6f1000-7a756e708000 r--p 00079000 00:39 623527                     /usr/lib/x86_64-linux-gnu/libwebp.so.7.1.10
+7a756e708000-7a756e709000 r--p 0008f000 00:39 623527                     /usr/lib/x86_64-linux-gnu/libwebp.so.7.1.10
+7a756e709000-7a756e70a000 rw-p 00090000 00:39 623527                     /usr/lib/x86_64-linux-gnu/libwebp.so.7.1.10
+7a756e70a000-7a756e70b000 rw-p 00000000 00:00 0 
+7a756e70b000-7a756e71f000 r--p 00000000 00:39 623321                     /usr/lib/x86_64-linux-gnu/libvorbisenc.so.2.0.12
+7a756e71f000-7a756e722000 r-xp 00014000 00:39 623321                     /usr/lib/x86_64-linux-gnu/libvorbisenc.so.2.0.12
+7a756e722000-7a756e799000 r--p 00017000 00:39 623321                     /usr/lib/x86_64-linux-gnu/libvorbisenc.so.2.0.12
+7a756e799000-7a756e7b5000 r--p 0008d000 00:39 623321                     /usr/lib/x86_64-linux-gnu/libvorbisenc.so.2.0.12
+7a756e7b5000-7a756e7b6000 rw-p 000a9000 00:39 623321                     /usr/lib/x86_64-linux-gnu/libvorbisenc.so.2.0.12
+7a756e7b6000-7a756e7b8000 rw-p 00000000 00:00 0 
+7a756e7b8000-7a756e7bb000 r--p 00000000 00:39 623320                     /usr/lib/x86_64-linux-gnu/libvorbis.so.0.4.9
+7a756e7bb000-7a756e7d4000 r-xp 00003000 00:39 623320                     /usr/lib/x86_64-linux-gnu/libvorbis.so.0.4.9
+7a756e7d4000-7a756e7e5000 r--p 0001c000 00:39 623320                     /usr/lib/x86_64-linux-gnu/libvorbis.so.0.4.9
+7a756e7e5000-7a756e7e6000 r--p 0002c000 00:39 623320                     /usr/lib/x86_64-linux-gnu/libvorbis.so.0.4.9
+7a756e7e6000-7a756e7e7000 rw-p 0002d000 00:39 623320                     /usr/lib/x86_64-linux-gnu/libvorbis.so.0.4.9
+7a756e7e7000-7a756e7e9000 r--p 00000000 00:39 623498                     /usr/lib/x86_64-linux-gnu/libtwolame.so.0.0.0
+7a756e7e9000-7a756e7f8000 r-xp 00002000 00:39 623498                     /usr/lib/x86_64-linux-gnu/libtwolame.so.0.0.0
+7a756e7f8000-7a756e807000 r--p 00011000 00:39 623498                     /usr/lib/x86_64-linux-gnu/libtwolame.so.0.0.0
+7a756e807000-7a756e808000 r--p 0001f000 00:39 623498                     /usr/lib/x86_64-linux-gnu/libtwolame.so.0.0.0
+7a756e808000-7a756e809000 rw-p 00020000 00:39 623498                     /usr/lib/x86_64-linux-gnu/libtwolame.so.0.0.0
+7a756e809000-7a756e80d000 rw-p 00000000 00:00 0 
+7a756e80d000-7a756e80f000 r--p 00000000 00:39 603379                     /usr/lib/x86_64-linux-gnu/libtheoradec.so.2.1.1
+7a756e80f000-7a756e824000 r-xp 00002000 00:39 603379                     /usr/lib/x86_64-linux-gnu/libtheoradec.so.2.1.1
+7a756e824000-7a756e826000 r--p 00017000 00:39 603379                     /usr/lib/x86_64-linux-gnu/libtheoradec.so.2.1.1
+7a756e826000-7a756e827000 r--p 00018000 00:39 603379                     /usr/lib/x86_64-linux-gnu/libtheoradec.so.2.1.1
+7a756e827000-7a756e828000 rw-p 00019000 00:39 603379                     /usr/lib/x86_64-linux-gnu/libtheoradec.so.2.1.1
+7a756e828000-7a756e82a000 r--p 00000000 00:39 603380                     /usr/lib/x86_64-linux-gnu/libtheoraenc.so.2.2.1
+7a756e82a000-7a756e84f000 r-xp 00002000 00:39 603380                     /usr/lib/x86_64-linux-gnu/libtheoraenc.so.2.2.1
+7a756e84f000-7a756e85b000 r--p 00027000 00:39 603380                     /usr/lib/x86_64-linux-gnu/libtheoraenc.so.2.2.1
+7a756e85b000-7a756e85c000 r--p 00032000 00:39 603380                     /usr/lib/x86_64-linux-gnu/libtheoraenc.so.2.2.1
+7a756e85c000-7a756e85d000 rw-p 00033000 00:39 603380                     /usr/lib/x86_64-linux-gnu/libtheoraenc.so.2.2.1
+7a756e85d000-7a756e87a000 r--p 00000000 00:39 622799                     /usr/lib/x86_64-linux-gnu/libSvtAv1Enc.so.2.3.0
+7a756e87a000-7a756ef0d000 r-xp 0001d000 00:39 622799                     /usr/lib/x86_64-linux-gnu/libSvtAv1Enc.so.2.3.0
+7a756ef0d000-7a756eff3000 r--p 006b0000 00:39 622799                     /usr/lib/x86_64-linux-gnu/libSvtAv1Enc.so.2.3.0
+7a756eff3000-7a756effd000 r--p 00795000 00:39 622799                     /usr/lib/x86_64-linux-gnu/libSvtAv1Enc.so.2.3.0
+7a756effd000-7a756f003000 rw-p 0079f000 00:39 622799                     /usr/lib/x86_64-linux-gnu/libSvtAv1Enc.so.2.3.0
+7a756f003000-7a756f14a000 rw-p 00000000 00:00 0 
+7a756f14a000-7a756f14d000 r--p 00000000 00:39 603351                     /usr/lib/x86_64-linux-gnu/libspeex.so.1.5.2
+7a756f14d000-7a756f163000 r-xp 00003000 00:39 603351                     /usr/lib/x86_64-linux-gnu/libspeex.so.1.5.2
+7a756f163000-7a756f168000 r--p 00019000 00:39 603351                     /usr/lib/x86_64-linux-gnu/libspeex.so.1.5.2
+7a756f168000-7a756f169000 r--p 0001e000 00:39 603351                     /usr/lib/x86_64-linux-gnu/libspeex.so.1.5.2
+7a756f169000-7a756f16a000 rw-p 0001f000 00:39 603351                     /usr/lib/x86_64-linux-gnu/libspeex.so.1.5.2
+7a756f16a000-7a756f16c000 rw-p 00000000 00:00 0 
+7a756f16c000-7a756f16d000 r--p 00000000 00:39 603334                     /usr/lib/x86_64-linux-gnu/libshine.so.3.0.1
+7a756f16d000-7a756f173000 r-xp 00001000 00:39 603334                     /usr/lib/x86_64-linux-gnu/libshine.so.3.0.1
+7a756f173000-7a756f176000 r--p 00007000 00:39 603334                     /usr/lib/x86_64-linux-gnu/libshine.so.3.0.1
+7a756f176000-7a756f177000 r--p 00009000 00:39 603334                     /usr/lib/x86_64-linux-gnu/libshine.so.3.0.1
+7a756f177000-7a756f178000 rw-p 0000a000 00:39 603334                     /usr/lib/x86_64-linux-gnu/libshine.so.3.0.1
+7a756f178000-7a756f19d000 r--p 00000000 00:39 603313                     /usr/lib/x86_64-linux-gnu/librav1e.so.0.8.1
+7a756f19d000-7a756f417000 r-xp 00025000 00:39 603313                     /usr/lib/x86_64-linux-gnu/librav1e.so.0.8.1
+7a756f417000-7a756f480000 r--p 0029f000 00:39 603313                     /usr/lib/x86_64-linux-gnu/librav1e.so.0.8.1
+7a756f480000-7a756f4a4000 r--p 00308000 00:39 603313                     /usr/lib/x86_64-linux-gnu/librav1e.so.0.8.1
+7a756f4a4000-7a756f4a5000 rw-p 0032c000 00:39 603313                     /usr/lib/x86_64-linux-gnu/librav1e.so.0.8.1
+7a756f4a5000-7a756f4ac000 r--p 00000000 00:39 615053                     /usr/lib/x86_64-linux-gnu/libopus.so.0.11.1
+7a756f4ac000-7a756f51e000 r-xp 00007000 00:39 615053                     /usr/lib/x86_64-linux-gnu/libopus.so.0.11.1
+7a756f51e000-7a756f8b7000 r--p 00079000 00:39 615053                     /usr/lib/x86_64-linux-gnu/libopus.so.0.11.1
+7a756f8b7000-7a756f8ba000 r--p 00412000 00:39 615053                     /usr/lib/x86_64-linux-gnu/libopus.so.0.11.1
+7a756f8ba000-7a756f8bb000 rw-p 00415000 00:39 615053                     /usr/lib/x86_64-linux-gnu/libopus.so.0.11.1
+7a756f8bb000-7a756f8bf000 r--p 00000000 00:39 615052                     /usr/lib/x86_64-linux-gnu/libopenjp2.so.2.5.4
+7a756f8bf000-7a756f918000 r-xp 00004000 00:39 615052                     /usr/lib/x86_64-linux-gnu/libopenjp2.so.2.5.4
+7a756f918000-7a756f929000 r--p 0005d000 00:39 615052                     /usr/lib/x86_64-linux-gnu/libopenjp2.so.2.5.4
+7a756f929000-7a756f92a000 r--p 0006e000 00:39 615052                     /usr/lib/x86_64-linux-gnu/libopenjp2.so.2.5.4
+7a756f92a000-7a756f92b000 rw-p 0006f000 00:39 615052                     /usr/lib/x86_64-linux-gnu/libopenjp2.so.2.5.4
+7a756f92b000-7a756f931000 r--p 00000000 00:39 623254                     /usr/lib/x86_64-linux-gnu/libmp3lame.so.0.0.0
+7a756f931000-7a756f95a000 r-xp 00006000 00:39 623254                     /usr/lib/x86_64-linux-gnu/libmp3lame.so.0.0.0
+7a756f95a000-7a756f967000 r--p 0002f000 00:39 623254                     /usr/lib/x86_64-linux-gnu/libmp3lame.so.0.0.0
+7a756f967000-7a756f968000 r--p 0003b000 00:39 623254                     /usr/lib/x86_64-linux-gnu/libmp3lame.so.0.0.0
+7a756f968000-7a756f969000 rw-p 0003c000 00:39 623254                     /usr/lib/x86_64-linux-gnu/libmp3lame.so.0.0.0
+7a756f969000-7a756f97a000 rw-p 00000000 00:00 0 
+7a756f97a000-7a756f97b000 r--p 00000000 00:39 614764                     /usr/lib/x86_64-linux-gnu/libjxl_threads.so.0.11.1
+7a756f97b000-7a756f97d000 r-xp 00001000 00:39 614764                     /usr/lib/x86_64-linux-gnu/libjxl_threads.so.0.11.1
+7a756f97d000-7a756f97e000 r--p 00003000 00:39 614764                     /usr/lib/x86_64-linux-gnu/libjxl_threads.so.0.11.1
+7a756f97e000-7a756f97f000 r--p 00003000 00:39 614764                     /usr/lib/x86_64-linux-gnu/libjxl_threads.so.0.11.1
+7a756f97f000-7a756f980000 rw-p 00004000 00:39 614764                     /usr/lib/x86_64-linux-gnu/libjxl_threads.so.0.11.1
+7a756f980000-7a756f982000 rw-p 00000000 00:00 0 
+7a756f982000-7a756f994000 r--p 00000000 00:39 623248                     /usr/lib/x86_64-linux-gnu/libjxl.so.0.11.1
+7a756f994000-7a756fcf2000 r-xp 00012000 00:39 623248                     /usr/lib/x86_64-linux-gnu/libjxl.so.0.11.1
+7a756fcf2000-7a756fd57000 r--p 00370000 00:39 623248                     /usr/lib/x86_64-linux-gnu/libjxl.so.0.11.1
+7a756fd57000-7a756fd5f000 r--p 003d4000 00:39 623248                     /usr/lib/x86_64-linux-gnu/libjxl.so.0.11.1
+7a756fd5f000-7a756fd60000 rw-p 003dc000 00:39 623248                     /usr/lib/x86_64-linux-gnu/libjxl.so.0.11.1
+7a756fd60000-7a756fd62000 rw-p 00000000 00:00 0 
+7a756fd62000-7a756fd63000 r--p 00000000 00:39 623131                     /usr/lib/x86_64-linux-gnu/libgsm.so.1.0.19
+7a756fd63000-7a756fd6f000 r-xp 00001000 00:39 623131                     /usr/lib/x86_64-linux-gnu/libgsm.so.1.0.19
+7a756fd6f000-7a756fd70000 r--p 0000d000 00:39 623131                     /usr/lib/x86_64-linux-gnu/libgsm.so.1.0.19
+7a756fd70000-7a756fd71000 r--p 0000e000 00:39 623131                     /usr/lib/x86_64-linux-gnu/libgsm.so.1.0.19
+7a756fd71000-7a756fd72000 rw-p 0000f000 00:39 623131                     /usr/lib/x86_64-linux-gnu/libgsm.so.1.0.19
+7a756fd72000-7a756fd7d000 r--p 00000000 00:39 622005                     /usr/lib/x86_64-linux-gnu/libcodec2.so.1.2
+7a756fd7d000-7a756fdc1000 r-xp 0000b000 00:39 622005                     /usr/lib/x86_64-linux-gnu/libcodec2.so.1.2
+7a756fdc1000-7a756fe9d000 r--p 0004f000 00:39 622005                     /usr/lib/x86_64-linux-gnu/libcodec2.so.1.2
+7a756fe9d000-7a756fe9e000 r--p 0012b000 00:39 622005                     /usr/lib/x86_64-linux-gnu/libcodec2.so.1.2
+7a756fe9e000-7a7570d8c000 rw-p 0012c000 00:39 622005                     /usr/lib/x86_64-linux-gnu/libcodec2.so.1.2
+7a7570d8c000-7a7570da3000 r--p 00000000 00:39 623053                     /usr/lib/x86_64-linux-gnu/libaom.so.3.13.1
+7a7570da3000-7a75711cb000 r-xp 00017000 00:39 623053                     /usr/lib/x86_64-linux-gnu/libaom.so.3.13.1
+7a75711cb000-7a75712c0000 r--p 0043f000 00:39 623053                     /usr/lib/x86_64-linux-gnu/libaom.so.3.13.1
+7a75712c0000-7a75712d1000 r--p 00533000 00:39 623053                     /usr/lib/x86_64-linux-gnu/libaom.so.3.13.1
+7a75712d1000-7a75712d3000 rw-p 00544000 00:39 623053                     /usr/lib/x86_64-linux-gnu/libaom.so.3.13.1
+7a75712d3000-7a757131f000 rw-p 00000000 00:00 0 
+7a757131f000-7a7571322000 r--p 00000000 00:39 603342                     /usr/lib/x86_64-linux-gnu/libsnappy.so.1.2.2
+7a7571322000-7a7571328000 r-xp 00003000 00:39 603342                     /usr/lib/x86_64-linux-gnu/libsnappy.so.1.2.2
+7a7571328000-7a757132a000 r--p 00009000 00:39 603342                     /usr/lib/x86_64-linux-gnu/libsnappy.so.1.2.2
+7a757132a000-7a757132b000 r--p 0000a000 00:39 603342                     /usr/lib/x86_64-linux-gnu/libsnappy.so.1.2.2
+7a757132b000-7a757132c000 rw-p 0000b000 00:39 603342                     /usr/lib/x86_64-linux-gnu/libsnappy.so.1.2.2
+7a757132c000-7a7571343000 r--p 00000000 00:39 622887                     /usr/lib/x86_64-linux-gnu/libzvbi.so.0.13.2
+7a7571343000-7a7571390000 r-xp 00017000 00:39 622887                     /usr/lib/x86_64-linux-gnu/libzvbi.so.0.13.2
+7a7571390000-7a75713a8000 r--p 00064000 00:39 622887                     /usr/lib/x86_64-linux-gnu/libzvbi.so.0.13.2
+7a75713a8000-7a75713b1000 r--p 0007c000 00:39 622887                     /usr/lib/x86_64-linux-gnu/libzvbi.so.0.13.2
+7a75713b1000-7a75713bd000 rw-p 00085000 00:39 622887                     /usr/lib/x86_64-linux-gnu/libzvbi.so.0.13.2
+7a75713bd000-7a75713bf000 rw-p 00000000 00:00 0 
+7a75713bf000-7a75713de000 r--p 00000000 00:39 623106                     /usr/lib/x86_64-linux-gnu/libglib-2.0.so.0.8800.0
+7a75713de000-7a7571484000 r-xp 0001f000 00:39 623106                     /usr/lib/x86_64-linux-gnu/libglib-2.0.so.0.8800.0
+7a7571484000-7a7571514000 r--p 000c5000 00:39 623106                     /usr/lib/x86_64-linux-gnu/libglib-2.0.so.0.8800.0
+7a7571514000-7a7571515000 r--p 00155000 00:39 623106                     /usr/lib/x86_64-linux-gnu/libglib-2.0.so.0.8800.0
+7a7571515000-7a7571516000 rw-p 00156000 00:39 623106                     /usr/lib/x86_64-linux-gnu/libglib-2.0.so.0.8800.0
+7a7571516000-7a7571517000 rw-p 00000000 00:00 0 
+7a7571517000-7a7571527000 r--p 00000000 00:39 623121                     /usr/lib/x86_64-linux-gnu/libgobject-2.0.so.0.8800.0
+7a7571527000-7a757155e000 r-xp 00010000 00:39 623121                     /usr/lib/x86_64-linux-gnu/libgobject-2.0.so.0.8800.0
+7a757155e000-7a7571577000 r--p 00047000 00:39 623121                     /usr/lib/x86_64-linux-gnu/libgobject-2.0.so.0.8800.0
+7a7571577000-7a757157a000 r--p 0005f000 00:39 623121                     /usr/lib/x86_64-linux-gnu/libgobject-2.0.so.0.8800.0
+7a757157a000-7a757157b000 rw-p 00062000 00:39 623121                     /usr/lib/x86_64-linux-gnu/libgobject-2.0.so.0.8800.0
+7a757157b000-7a757158f000 r--p 00000000 00:39 621999                     /usr/lib/x86_64-linux-gnu/libcairo.so.2.11804.4
+7a757158f000-7a7571686000 r-xp 00014000 00:39 621999                     /usr/lib/x86_64-linux-gnu/libcairo.so.2.11804.4
+7a7571686000-7a75716c3000 r--p 0010b000 00:39 621999                     /usr/lib/x86_64-linux-gnu/libcairo.so.2.11804.4
+7a75716c3000-7a75716c7000 r--p 00148000 00:39 621999                     /usr/lib/x86_64-linux-gnu/libcairo.so.2.11804.4
+7a75716c7000-7a75716c9000 rw-p 0014c000 00:39 621999                     /usr/lib/x86_64-linux-gnu/libcairo.so.2.11804.4
+7a75716c9000-7a75716ca000 rw-p 00000000 00:00 0 
+7a75716ca000-7a757176d000 r--p 00000000 00:39 898039                     /usr/lib/x86_64-linux-gnu/librsvg-2.so.2.61.3
+7a757176d000-7a7571a6d000 r-xp 000a3000 00:39 898039                     /usr/lib/x86_64-linux-gnu/librsvg-2.so.2.61.3
+7a7571a6d000-7a7571ba0000 r--p 003a3000 00:39 898039                     /usr/lib/x86_64-linux-gnu/librsvg-2.so.2.61.3
+7a7571ba0000-7a7571c2c000 r--p 004d5000 00:39 898039                     /usr/lib/x86_64-linux-gnu/librsvg-2.so.2.61.3
+7a7571c2c000-7a7571c2d000 rw-p 00561000 00:39 898039                     /usr/lib/x86_64-linux-gnu/librsvg-2.so.2.61.3
+7a7571c2d000-7a7571c39000 r--p 00000000 00:39 622880                     /usr/lib/x86_64-linux-gnu/libdav1d.so.7.0.0
+7a7571c39000-7a7571db4000 r-xp 0000c000 00:39 622880                     /usr/lib/x86_64-linux-gnu/libdav1d.so.7.0.0
+7a7571db4000-7a7571dda000 r--p 00187000 00:39 622880                     /usr/lib/x86_64-linux-gnu/libdav1d.so.7.0.0
+7a7571dda000-7a7571dde000 r--p 001ad000 00:39 622880                     /usr/lib/x86_64-linux-gnu/libdav1d.so.7.0.0
+7a7571dde000-7a7571ddf000 rw-p 001b1000 00:39 622880                     /usr/lib/x86_64-linux-gnu/libdav1d.so.7.0.0
+7a7571ddf000-7a7571e18000 rw-p 00000000 00:00 0 
+7a7571e18000-7a7571e1c000 r--p 00000000 00:39 1417160                    /usr/lib/x86_64-linux-gnu/liblzma.so.5.8.3
+7a7571e1c000-7a7571e40000 r-xp 00004000 00:39 1417160                    /usr/lib/x86_64-linux-gnu/liblzma.so.5.8.3
+7a7571e40000-7a7571e4b000 r--p 00028000 00:39 1417160                    /usr/lib/x86_64-linux-gnu/liblzma.so.5.8.3
+7a7571e4b000-7a7571e4c000 r--p 00033000 00:39 1417160                    /usr/lib/x86_64-linux-gnu/liblzma.so.5.8.3
+7a7571e4c000-7a7571e4d000 rw-p 00034000 00:39 1417160                    /usr/lib/x86_64-linux-gnu/liblzma.so.5.8.3
+7a7571e4d000-7a7571e4f000 rw-p 00000000 00:00 0 
+7a7571e4f000-7a7571e51000 r--p 00000000 00:39 623530                     /usr/lib/x86_64-linux-gnu/libwebpmux.so.3.1.1
+7a7571e51000-7a7571e59000 r-xp 00002000 00:39 623530                     /usr/lib/x86_64-linux-gnu/libwebpmux.so.3.1.1
+7a7571e59000-7a7571e5c000 r--p 0000a000 00:39 623530                     /usr/lib/x86_64-linux-gnu/libwebpmux.so.3.1.1
+7a7571e5c000-7a7571e5d000 r--p 0000c000 00:39 623530                     /usr/lib/x86_64-linux-gnu/libwebpmux.so.3.1.1
+7a7571e5d000-7a7571e5e000 rw-p 0000d000 00:39 623530                     /usr/lib/x86_64-linux-gnu/libwebpmux.so.3.1.1
+7a7571e5e000-7a7571e65000 r--p 00000000 00:39 623524                     /usr/lib/x86_64-linux-gnu/libvpx.so.12.0.0
+7a7571e65000-7a75721d2000 r-xp 00007000 00:39 623524                     /usr/lib/x86_64-linux-gnu/libvpx.so.12.0.0
+7a75721d2000-7a7572212000 r--p 00374000 00:39 623524                     /usr/lib/x86_64-linux-gnu/libvpx.so.12.0.0
+7a7572212000-7a7572215000 r--p 003b4000 00:39 623524                     /usr/lib/x86_64-linux-gnu/libvpx.so.12.0.0
+7a7572215000-7a7572216000 rw-p 003b7000 00:39 623524                     /usr/lib/x86_64-linux-gnu/libvpx.so.12.0.0
+7a7572216000-7a757221d000 rw-p 00000000 00:00 0 
+7a757221d000-7a7572236000 r--p 00000000 00:39 1714670                    /usr/lib/x86_64-linux-gnu/libzmq.so.5.2.5
+7a7572236000-7a757229f000 r-xp 00019000 00:39 1714670                    /usr/lib/x86_64-linux-gnu/libzmq.so.5.2.5
+7a757229f000-7a75722b7000 r--p 00082000 00:39 1714670                    /usr/lib/x86_64-linux-gnu/libzmq.so.5.2.5
+7a75722b7000-7a75722bf000 r--p 0009a000 00:39 1714670                    /usr/lib/x86_64-linux-gnu/libzmq.so.5.2.5
+7a75722bf000-7a75722c0000 rw-p 000a2000 00:39 1714670                    /usr/lib/x86_64-linux-gnu/libzmq.so.5.2.5
+7a75722c0000-7a75722ce000 r--p 00000000 00:39 1692498                    /usr/lib/x86_64-linux-gnu/libssh.so.4.10.3
+7a75722ce000-7a757231f000 r-xp 0000e000 00:39 1692498                    /usr/lib/x86_64-linux-gnu/libssh.so.4.10.3
+7a757231f000-7a7572339000 r--p 0005f000 00:39 1692498                    /usr/lib/x86_64-linux-gnu/libssh.so.4.10.3
+7a7572339000-7a757233b000 r--p 00079000 00:39 1692498                    /usr/lib/x86_64-linux-gnu/libssh.so.4.10.3
+7a757233b000-7a757233d000 rw-p 0007b000 00:39 1692498                    /usr/lib/x86_64-linux-gnu/libssh.so.4.10.3
+7a757233d000-7a7572355000 r--p 00000000 00:39 1694672                    /usr/lib/x86_64-linux-gnu/libsrt-gnutls.so.1.5.4
+7a7572355000-7a75723ed000 r-xp 00018000 00:39 1694672                    /usr/lib/x86_64-linux-gnu/libsrt-gnutls.so.1.5.4
+7a75723ed000-7a7572409000 r--p 000b0000 00:39 1694672                    /usr/lib/x86_64-linux-gnu/libsrt-gnutls.so.1.5.4
+7a7572409000-7a757240b000 r--p 000cb000 00:39 1694672                    /usr/lib/x86_64-linux-gnu/libsrt-gnutls.so.1.5.4
+7a757240b000-7a757240c000 rw-p 000cd000 00:39 1694672                    /usr/lib/x86_64-linux-gnu/libsrt-gnutls.so.1.5.4
+7a757240c000-7a7572413000 rw-p 00000000 00:00 0 
+7a7572413000-7a7572417000 r--p 00000000 00:39 1714453                    /usr/lib/x86_64-linux-gnu/librist.so.4.4.0
+7a7572417000-7a7572433000 r-xp 00004000 00:39 1714453                    /usr/lib/x86_64-linux-gnu/librist.so.4.4.0
+7a7572433000-7a757243c000 r--p 00020000 00:39 1714453                    /usr/lib/x86_64-linux-gnu/librist.so.4.4.0
+7a757243c000-7a757243d000 r--p 00028000 00:39 1714453                    /usr/lib/x86_64-linux-gnu/librist.so.4.4.0
+7a757243d000-7a757243e000 rw-p 00029000 00:39 1714453                    /usr/lib/x86_64-linux-gnu/librist.so.4.4.0
+7a757243e000-7a7572442000 r--p 00000000 00:39 1692398                    /usr/lib/x86_64-linux-gnu/librabbitmq.so.0.15.0
+7a7572442000-7a757244f000 r-xp 00004000 00:39 1692398                    /usr/lib/x86_64-linux-gnu/librabbitmq.so.0.15.0
+7a757244f000-7a7572454000 r--p 00011000 00:39 1692398                    /usr/lib/x86_64-linux-gnu/librabbitmq.so.0.15.0
+7a7572454000-7a7572455000 r--p 00015000 00:39 1692398                    /usr/lib/x86_64-linux-gnu/librabbitmq.so.0.15.0
+7a7572455000-7a7572456000 rw-p 00016000 00:39 1692398                    /usr/lib/x86_64-linux-gnu/librabbitmq.so.0.15.0
+7a7572456000-7a757248a000 r--p 00000000 00:39 623119                     /usr/lib/x86_64-linux-gnu/libgnutls.so.30.41.1
+7a757248a000-7a75725d5000 r-xp 00034000 00:39 623119                     /usr/lib/x86_64-linux-gnu/libgnutls.so.30.41.1
+7a75725d5000-7a7572650000 r--p 0017f000 00:39 623119                     /usr/lib/x86_64-linux-gnu/libgnutls.so.30.41.1
+7a7572650000-7a7572661000 r--p 001f9000 00:39 623119                     /usr/lib/x86_64-linux-gnu/libgnutls.so.30.41.1
+7a7572661000-7a7572663000 rw-p 0020a000 00:39 623119                     /usr/lib/x86_64-linux-gnu/libgnutls.so.30.41.1
+7a7572663000-7a7572667000 rw-p 00000000 00:00 0 
+7a7572667000-7a757266a000 r--p 00000000 00:39 1420400                    /usr/lib/x86_64-linux-gnu/libz.so.1.3.1
+7a757266a000-7a757267d000 r-xp 00003000 00:39 1420400                    /usr/lib/x86_64-linux-gnu/libz.so.1.3.1
+7a757267d000-7a7572683000 r--p 00016000 00:39 1420400                    /usr/lib/x86_64-linux-gnu/libz.so.1.3.1
+7a7572683000-7a7572684000 r--p 0001c000 00:39 1420400                    /usr/lib/x86_64-linux-gnu/libz.so.1.3.1
+7a7572684000-7a7572685000 rw-p 0001d000 00:39 1420400                    /usr/lib/x86_64-linux-gnu/libz.so.1.3.1
+7a7572685000-7a757268a000 r--p 00000000 00:39 1714179                    /usr/lib/x86_64-linux-gnu/libbluray.so.3.1.0
+7a757268a000-7a75726ba000 r-xp 00005000 00:39 1714179                    /usr/lib/x86_64-linux-gnu/libbluray.so.3.1.0
+7a75726ba000-7a75726c8000 r--p 00035000 00:39 1714179                    /usr/lib/x86_64-linux-gnu/libbluray.so.3.1.0
+7a75726c8000-7a75726ca000 r--p 00043000 00:39 1714179                    /usr/lib/x86_64-linux-gnu/libbluray.so.3.1.0
+7a75726ca000-7a75726cb000 rw-p 00045000 00:39 1714179                    /usr/lib/x86_64-linux-gnu/libbluray.so.3.1.0
+7a75726cb000-7a75726cd000 r--p 00000000 00:39 1714180                    /usr/lib/x86_64-linux-gnu/libchromaprint.so.1.6.0
+7a75726cd000-7a75726d7000 r-xp 00002000 00:39 1714180                    /usr/lib/x86_64-linux-gnu/libchromaprint.so.1.6.0
+7a75726d7000-7a75726da000 r--p 0000c000 00:39 1714180                    /usr/lib/x86_64-linux-gnu/libchromaprint.so.1.6.0
+7a75726da000-7a75726db000 r--p 0000f000 00:39 1714180                    /usr/lib/x86_64-linux-gnu/libchromaprint.so.1.6.0
+7a75726db000-7a75726dc000 rw-p 00010000 00:39 1714180                    /usr/lib/x86_64-linux-gnu/libchromaprint.so.1.6.0
+7a75726dc000-7a75726de000 rw-p 00000000 00:00 0 
+7a75726de000-7a75726f2000 r--p 00000000 00:39 1714834                    /usr/lib/x86_64-linux-gnu/libopenmpt.so.0.5.5
+7a75726f2000-7a7572858000 r-xp 00014000 00:39 1714834                    /usr/lib/x86_64-linux-gnu/libopenmpt.so.0.5.5
+7a7572858000-7a7572893000 r--p 0017a000 00:39 1714834                    /usr/lib/x86_64-linux-gnu/libopenmpt.so.0.5.5
+7a7572893000-7a7572898000 r--p 001b5000 00:39 1714834                    /usr/lib/x86_64-linux-gnu/libopenmpt.so.0.5.5
+7a7572898000-7a7572899000 rw-p 001ba000 00:39 1714834                    /usr/lib/x86_64-linux-gnu/libopenmpt.so.0.5.5
+7a7572899000-7a75728f3000 rw-p 00000000 00:00 0 
+7a75728f3000-7a75728fa000 r--p 00000000 00:39 1714647                    /usr/lib/x86_64-linux-gnu/libgme.so.0.6.4
+7a75728fa000-7a7572933000 r-xp 00007000 00:39 1714647                    /usr/lib/x86_64-linux-gnu/libgme.so.0.6.4
+7a7572933000-7a7572941000 r--p 00040000 00:39 1714647                    /usr/lib/x86_64-linux-gnu/libgme.so.0.6.4
+7a7572941000-7a7572943000 r--p 0004e000 00:39 1714647                    /usr/lib/x86_64-linux-gnu/libgme.so.0.6.4
+7a7572943000-7a7572944000 rw-p 00050000 00:39 1714647                    /usr/lib/x86_64-linux-gnu/libgme.so.0.6.4
+7a7572944000-7a75729a6000 rw-p 00000000 00:00 0 
+7a75729a6000-7a75729a8000 r--p 00000000 00:39 1714638                    /usr/lib/x86_64-linux-gnu/libdvdread.so.8.1.0
+7a75729a8000-7a75729c1000 r-xp 00002000 00:39 1714638                    /usr/lib/x86_64-linux-gnu/libdvdread.so.8.1.0
+7a75729c1000-7a75729c9000 r--p 0001b000 00:39 1714638                    /usr/lib/x86_64-linux-gnu/libdvdread.so.8.1.0
+7a75729c9000-7a75729ca000 r--p 00023000 00:39 1714638                    /usr/lib/x86_64-linux-gnu/libdvdread.so.8.1.0
+7a75729ca000-7a75729cb000 rw-p 00024000 00:39 1714638                    /usr/lib/x86_64-linux-gnu/libdvdread.so.8.1.0
+7a75729cb000-7a75729ce000 r--p 00000000 00:39 1694671                    /usr/lib/x86_64-linux-gnu/libdvdnav.so.4.4.0
+7a75729ce000-7a75729dd000 r-xp 00003000 00:39 1694671                    /usr/lib/x86_64-linux-gnu/libdvdnav.so.4.4.0
+7a75729dd000-7a75729e1000 r--p 00012000 00:39 1694671                    /usr/lib/x86_64-linux-gnu/libdvdnav.so.4.4.0
+7a75729e1000-7a75729e2000 r--p 00015000 00:39 1694671                    /usr/lib/x86_64-linux-gnu/libdvdnav.so.4.4.0
+7a75729e2000-7a75729e3000 rw-p 00016000 00:39 1694671                    /usr/lib/x86_64-linux-gnu/libdvdnav.so.4.4.0
+7a75729e3000-7a75729e5000 r--p 00000000 00:39 621992                     /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+7a75729e5000-7a75729f4000 r-xp 00002000 00:39 621992                     /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+7a75729f4000-7a75729f6000 r--p 00011000 00:39 621992                     /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+7a75729f6000-7a75729f7000 r--p 00012000 00:39 621992                     /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+7a75729f7000-7a75729f8000 rw-p 00013000 00:39 621992                     /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+7a75729f8000-7a7572a19000 r--p 00000000 00:39 903072                     /usr/lib/x86_64-linux-gnu/libxml2.so.16.1.2
+7a7572a19000-7a7572b14000 r-xp 00021000 00:39 903072                     /usr/lib/x86_64-linux-gnu/libxml2.so.16.1.2
+7a7572b14000-7a7572b51000 r--p 0011c000 00:39 903072                     /usr/lib/x86_64-linux-gnu/libxml2.so.16.1.2
+7a7572b51000-7a7572b59000 r--p 00159000 00:39 903072                     /usr/lib/x86_64-linux-gnu/libxml2.so.16.1.2
+7a7572b59000-7a7572b5a000 rw-p 00161000 00:39 903072                     /usr/lib/x86_64-linux-gnu/libxml2.so.16.1.2
+7a7572b5a000-7a7572b5d000 rw-p 00000000 00:00 0 
+7a7572b5d000-7a7572b85000 r--p 00000000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7a7572b85000-7a7572d1d000 r-xp 00028000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7a7572d1d000-7a7572d6b000 r--p 001c0000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7a7572d6b000-7a7572d6f000 r--p 0020e000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7a7572d6f000-7a7572d71000 rw-p 00212000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+7a7572d71000-7a7572d7e000 rw-p 00000000 00:00 0 
+7a7572d7e000-7a7572d82000 r--p 00000000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+7a7572d82000-7a7572da6000 r-xp 00004000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+7a7572da6000-7a7572daa000 r--p 00028000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+7a7572daa000-7a7572dab000 r--p 0002c000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+7a7572dab000-7a7572dac000 rw-p 0002d000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+7a7572dac000-7a7572dbe000 r--p 00000000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7a7572dbe000-7a7572e5e000 r-xp 00012000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7a7572e5e000-7a7572ed0000 r--p 000b2000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7a7572ed0000-7a7572ed1000 r--p 00123000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7a7572ed1000-7a7572ed2000 rw-p 00124000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+7a7572ed2000-7a7572f75000 r--p 00000000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+7a7572f75000-7a75730d0000 r-xp 000a3000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+7a75730d0000-7a757315c000 r--p 001fe000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+7a757315c000-7a757316b000 r--p 0028a000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+7a757316b000-7a757316e000 rw-p 00299000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+7a757316e000-7a7573172000 rw-p 00000000 00:00 0 
+7a7573172000-7a7573214000 r--p 00000000 00:39 41173                      /opt/rocm/core-10.0/lib/libhsa-runtime64.so.1.21.0
+7a7573214000-7a7573365000 r-xp 000a1000 00:39 41173                      /opt/rocm/core-10.0/lib/libhsa-runtime64.so.1.21.0
+7a7573365000-7a757336f000 r--p 001f1000 00:39 41173                      /opt/rocm/core-10.0/lib/libhsa-runtime64.so.1.21.0
+7a757336f000-7a757359c000 rw-p 001fa000 00:39 41173                      /opt/rocm/core-10.0/lib/libhsa-runtime64.so.1.21.0
+7a757359c000-7a757359f000 rw-p 00000000 00:00 0 
+7a757359f000-7a75736c2000 r--p 00000000 00:39 46083                      /opt/rocm/core-10.0/lib/libamdhip64.so.7.15.26333-0000000
+7a75736c2000-7a7573bd8000 r-xp 00122000 00:39 46083                      /opt/rocm/core-10.0/lib/libamdhip64.so.7.15.26333-0000000
+7a7573bd8000-7a7573be2000 r--p 00637000 00:39 46083                      /opt/rocm/core-10.0/lib/libamdhip64.so.7.15.26333-0000000
+7a7573be2000-7a757508b000 rw-p 00640000 00:39 46083                      /opt/rocm/core-10.0/lib/libamdhip64.so.7.15.26333-0000000
+7a757508b000-7a75750f8000 rw-p 00000000 00:00 0 
+7a75750f8000-7a7575112000 r--p 00000000 00:39 621968                     /usr/lib/x86_64-linux-gnu/libavutil.so.60.8.100
+7a7575112000-7a75751e2000 r-xp 0001a000 00:39 621968                     /usr/lib/x86_64-linux-gnu/libavutil.so.60.8.100
+7a75751e2000-7a757520e000 r--p 000ea000 00:39 621968                     /usr/lib/x86_64-linux-gnu/libavutil.so.60.8.100
+7a757520e000-7a7575225000 r--p 00116000 00:39 621968                     /usr/lib/x86_64-linux-gnu/libavutil.so.60.8.100
+7a7575225000-7a7575226000 rw-p 0012d000 00:39 621968                     /usr/lib/x86_64-linux-gnu/libavutil.so.60.8.100
+7a7575226000-7a7576235000 rw-p 00000000 00:00 0 
+7a7576235000-7a7576238000 r--p 00000000 00:39 603365                     /usr/lib/x86_64-linux-gnu/libswresample.so.6.1.100
+7a7576238000-7a757625a000 r-xp 00003000 00:39 603365                     /usr/lib/x86_64-linux-gnu/libswresample.so.6.1.100
+7a757625a000-7a757625f000 r--p 00025000 00:39 603365                     /usr/lib/x86_64-linux-gnu/libswresample.so.6.1.100
+7a757625f000-7a7576261000 r--p 0002a000 00:39 603365                     /usr/lib/x86_64-linux-gnu/libswresample.so.6.1.100
+7a7576261000-7a7576262000 rw-p 0002c000 00:39 603365                     /usr/lib/x86_64-linux-gnu/libswresample.so.6.1.100
+7a7576262000-7a7576265000 r--p 00000000 00:39 1692410                    /usr/lib/x86_64-linux-gnu/libswscale.so.9.1.100
+7a7576265000-7a757638a000 r-xp 00003000 00:39 1692410                    /usr/lib/x86_64-linux-gnu/libswscale.so.9.1.100
+7a757638a000-7a75763a1000 r--p 00128000 00:39 1692410                    /usr/lib/x86_64-linux-gnu/libswscale.so.9.1.100
+7a75763a1000-7a75763a3000 r--p 0013e000 00:39 1692410                    /usr/lib/x86_64-linux-gnu/libswscale.so.9.1.100
+7a75763a3000-7a75763a4000 rw-p 00140000 00:39 1692410                    /usr/lib/x86_64-linux-gnu/libswscale.so.9.1.100
+7a75763a4000-7a75763e8000 rw-p 00000000 00:00 0 
+7a75763e8000-7a75764ca000 r--p 00000000 00:39 621967                     /usr/lib/x86_64-linux-gnu/libavcodec.so.62.11.100
+7a75764ca000-7a7577987000 r-xp 000e2000 00:39 621967                     /usr/lib/x86_64-linux-gnu/libavcodec.so.62.11.100
+7a7577987000-7a7577e3e000 r--p 0159f000 00:39 621967                     /usr/lib/x86_64-linux-gnu/libavcodec.so.62.11.100
+7a7577e3e000-7a7577ed9000 r--p 01a55000 00:39 621967                     /usr/lib/x86_64-linux-gnu/libavcodec.so.62.11.100
+7a7577ed9000-7a7577edc000 rw-p 01af0000 00:39 621967                     /usr/lib/x86_64-linux-gnu/libavcodec.so.62.11.100
+7a7577edc000-7a7578508000 rw-p 00000000 00:00 0 
+7a7578508000-7a7578549000 r--p 00000000 00:39 1714187                    /usr/lib/x86_64-linux-gnu/libavformat.so.62.3.100
+7a7578549000-7a757874f000 r-xp 00041000 00:39 1714187                    /usr/lib/x86_64-linux-gnu/libavformat.so.62.3.100
+7a757874f000-7a75787d7000 r--p 00247000 00:39 1714187                    /usr/lib/x86_64-linux-gnu/libavformat.so.62.3.100
+7a75787d7000-7a757880f000 r--p 002cf000 00:39 1714187                    /usr/lib/x86_64-linux-gnu/libavformat.so.62.3.100
+7a757880f000-7a7578810000 rw-p 00307000 00:39 1714187                    /usr/lib/x86_64-linux-gnu/libavformat.so.62.3.100
+7a7578812000-7a7578813000 rw-s 10084f000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a7578814000-7a7578815000 rw-s 00000000 00:01 18318576                   /dev/zero (deleted)
+7a7578816000-7a7578817000 rw-s 10084d000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+7a7578818000-7a7578819000 rw-s 00000000 00:01 18318575                   /dev/zero (deleted)
+7a757881a000-7a757881b000 rw-s 00000000 00:01 18318573                   /dev/zero (deleted)
+7a757881c000-7a757881d000 rw-s 1fb0000000000000 00:41 6                  /dev/kfd
+7a757881e000-7a757881f000 rw-p 00000000 00:00 0 
+7a757881f000-7a7578820000 rw-p 00000000 00:00 0 
+7a7578820000-7a7578822000 rw-p 00000000 00:00 0 
+7a7578822000-7a7578826000 r--p 00000000 00:00 0                          [vvar]
+7a7578826000-7a7578828000 r--p 00000000 00:00 0                          [vvar_vclock]
+7a7578828000-7a757882a000 r-xp 00000000 00:00 0                          [vdso]
+7a757882a000-7a757882b000 r--p 00000000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7a757882b000-7a757885a000 r-xp 00001000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7a757885a000-7a7578865000 r--p 00030000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7a7578865000-7a7578867000 r--p 0003b000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7a7578867000-7a7578868000 rw-p 0003d000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7a7578868000-7a7578869000 rw-p 00000000 00:00 0 
+7ffee12a0000-7ffee12c2000 rw-p 00000000 00:00 0                          [stack]
+ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]
