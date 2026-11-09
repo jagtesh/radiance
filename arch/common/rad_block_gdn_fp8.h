@@ -335,9 +335,10 @@ inline int GdnFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, const Con
         const rad_buf oq[2] = { w.o.cq(), w.o.cs() };
         RAD_ARCH_TRY(rad_op_writes(b, op_recur, oq, 2));
     }
-    /* The conv + recurrent fold. Its window is a register preload, so the band stops at eight
-     * tokens per sequence. Optional (no RAD_ARCH_TRY): without it the pair runs. */
-    {
+    /* The conv + recurrent fold preloads the deployment's whole convolution window, not
+     * just this step's rows. Its fixed eight-token storage cannot serve even a one-token
+     * step when target history is wider. Use the separate pair for that deployment. */
+    if (g.max_spec < 8) {
         const int64_t hi = g.max_tok < 8 ? g.max_tok : 8;
         op_cr = rw(b, RAD_OP(b, w.o.q8_rot ? "gdn_conv_recurrent_update_had" : "gdn_conv_recurrent_update",
                        RAD_PARAMS(RAD_RANGE("q_len", 1, hi), RAD_INT("head_k", cfg.head_k),

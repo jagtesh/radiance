@@ -2514,6 +2514,7 @@ std::string Engine::engine_info() const {
     e["n_ctx_train"] = meta_.n_ctx_train;
     e["container"]   = cfg_.model;
     e["draft_ngram_first"] = cfg_.draft_ngram_first;
+    e["draft_ngram_max"] = cfg_.draft_ngram_max;
 
     e["tensor_parallel"]        = cfg_.tp;
     e["tp_wire"]                = cfg_.tp > 1 ? (cfg_.tp_wire_exact ? "exact" : "wht6") : "n/a";
@@ -3073,6 +3074,8 @@ int Engine::run_server() {
     o.supports_logprobs = !embedding_ && ranks_[0]->sampler.has_logprobs();
     /* -1 keeps ServerOptions' default, `auto` (0), resolved per request against the context, so
      * it needs a known context. */
+    o.draft_ngram_max = cfg_.draft_ngram_first
+        ? (cfg_.draft_ngram_max > 0 ? cfg_.draft_ngram_max : drafter_.depth) : 0;
     if (cfg_.default_max_tokens >= 0) o.default_max_tokens = cfg_.default_max_tokens;
     if (o.default_max_tokens == 0 && o.max_ctx <= 0) {
         RAD_ERR("a request that names no max_tokens gets what the context leaves after its prompt "

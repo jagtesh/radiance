@@ -3314,9 +3314,12 @@ int Scheduler::block_begin(int block, int depth, int window, int32_t mask, Block
         // The opt-in cascade runs after commit, so lookup sees only verified tokens.
         // Keep every context row below, but omit a successful CPU row from the query pass.
         bool lookup = false;
-        if (cfg_.draft_ngram_first && !on_card && may_draft && have_tok) {
+        if (cfg_.draft_ngram_first && !on_card && may_draft && have_tok && r.draft_ngram_tokens != 0) {
             ++m_.ngram_first_lookups;
-            int cap = std::min(depth, draft_.step_window());
+            int cap = cfg_.draft_ngram_max > 0 ? cfg_.draft_ngram_max
+                                                  : std::min(depth, draft_.step_window());
+            cap = std::min(cap, cfg_.n_spec);
+            if (r.draft_ngram_tokens > 0) cap = std::min(cap, r.draft_ngram_tokens);
             if (r.max_tokens > 0)
                 cap = (int)std::min<int64_t>(cap, std::max<int64_t>(0,
                     r.max_tokens - (int64_t)r.output.size() - 1));

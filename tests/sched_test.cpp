@@ -7857,6 +7857,53 @@ TEST(ngram_first_bounds_work_rejects_ambiguity_and_recovers_after_cooldown) {
         [&](int64_t i) { return matching[(size_t)i]; }, out), 0);
 }
 
+
+TEST(wide_cpu_proposals_keep_the_neural_query_short_and_restore_rejected_pages) {
+    for (int accepted : {0,2,15,31}) {
+        Fixture f; lookup_config(f); f.cfg.n_spec = 31; f.cfg.draft_ngram_max = 31;
+        CHECK_OK(f.start());
+        auto r = f.request(0,100);
+        r->prompt = {1,2,3,4,5,6,7,8};
+        for (int i = 0; i < 31; ++i) r->prompt.push_back(100+i);
+        r->prompt.insert(r->prompt.end(),{200,1,2,3,4,5,6,7});
+        const auto id=f.add(std::move(r));
+        REQUIRE(f.sch.step()!=nullptr); CHECK_OK(f.commit(8));
+        Scheduler::BlockRow rows[4];
+        CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4),0);
+        CHECK_EQ(f.sch.find(id)->n_draft,31);
+        CHECK_EQ(f.sch.find(id)->draft[30],130);
+        REQUIRE(f.sch.block_context(1)!=nullptr); f.sch.block_end();
+        REQUIRE(f.sch.step()!=nullptr);
+        CHECK_EQ(f.sch.plan().e[0].n_spec,31);
+        CHECK_OK(f.commit(8,0,[accepted](const StepEntry&){return accepted;}));
+        CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4),1);
+        const auto cb=f.sch.block_context(2); REQUIRE(cb!=nullptr);
+        CHECK_EQ(cb->n_tok,32);
+        for(int i=0;i<cb->n_tok;++i) CHECK(cb->kv[0].slot_mapping[i]>=0);
+        const auto qb=f.sch.block_query(2); REQUIRE(qb!=nullptr);
+        CHECK_EQ(qb->n_tok,8); f.sch.block_end();
+        const int32_t neural[]={301,302,303,304,305,306,307};
+        CHECK_OK(f.sch.set_draft(id,neural,7));
+        REQUIRE(f.sch.step()!=nullptr); CHECK_EQ(f.sch.plan().e[0].n_spec,7);
+    }
+}
+
+TEST(request_ngram_profiles_bound_cpu_width_without_changing_the_neural_head) {
+    for(int width : {0,7,15,31}) {
+        Fixture f; lookup_config(f); f.cfg.n_spec=31; f.cfg.draft_ngram_max=31;
+        CHECK_OK(f.start()); auto r=f.request(0,100); r->draft_ngram_tokens=width;
+        r->prompt={1,2,3,4,5,6,7,8};
+        for(int i=0;i<31;++i) r->prompt.push_back(100+i);
+        r->prompt.insert(r->prompt.end(),{200,1,2,3,4,5,6,7});
+        const auto id=f.add(std::move(r));
+        REQUIRE(f.sch.step()!=nullptr); CHECK_OK(f.commit(8));
+        Scheduler::BlockRow rows[4];
+        CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4),width==0?1:0);
+        CHECK_EQ(f.sch.find(id)->n_draft,width);
+        f.sch.block_end();
+    }
+}
+
 RAD_TEST_MAIN()
 
 /* ================================================================== the plan without a span */

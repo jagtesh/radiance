@@ -44,3 +44,19 @@ have no dependency on an experimental plugin overlay.
 `profiles/native-forest-nine.json` selects the nine-active-row forest using
 `--dflash-tree-nodes 16` kernel capacity. The trained drafter remains seven tokens.
 This is an experimental capacity option, not a demonstrated throughput improvement.
+
+For decode-only configuration screening, `decode-screen.json` uses roughly 5K
+input tokens, 512 output tokens and verified prefix-cache hits. The runner warms
+each exact prompt and records the remaining prefill separately. The cascade suite
+switches request-level `draft_ngram_tokens` between 0, 7 and 15 in one resident
+process; profile order rotates across repetitions. Its startup profile is
+`profiles/decode-cascade16.json`. Ordinary DFlash2 controls are `decode-df8.json`
+and `decode-df16.json`; their distinct neural graphs warm separate caches.
+`decode-df32.json` is a retained rejected candidate: the current Qwen35 GDN replay
+layout cannot safely verify 32 rows, and startup refuses it.
+
+Use `decode_profile_summary.py --run LABEL=MEASUREMENTS --out REPORT.json` (repeat
+`--run` for each completed run) for a table of medians, ranges and cache hits.
+For confirmation, set `output_tokens: -1`, `ignore_eos: false`, and a higher
+`prompt_tokens`; natural EOS and context-limit stops are recorded distinctly.
+See `docs/DECODE_PROFILE_EXPERIMENTS.md` for controls and rejection criteria.

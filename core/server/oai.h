@@ -103,6 +103,7 @@ struct OaiRequest {
      * Input counts include the rendered template and expanded media tokens. */
     int64_t         max_prompt_tokens = 0;
     int64_t         max_tokens_cap = 0;
+    int draft_ngram_tokens = -1;
     bool            cache_prompt = true;
     bool            critic = false;
     std::vector<std::string> stop;
@@ -190,6 +191,7 @@ struct OaiLimits {
      * "whatever the context leaves", resolved against the prompt and max_ctx in
      * clamp_max_tokens. A small fixed default ends a reasoning model's answer inside its
      * reasoning with finish_reason "length", which chat clients do not show. */
+    int draft_ngram_max = 0;
     int64_t     default_max_tokens = 0;
     /* The most any request may generate; a larger max_tokens is clamped, not refused. 0 = none. */
     int64_t     max_tokens_cap = 0;

@@ -315,6 +315,12 @@ static int check_format(const RadModelMeta* meta) {
  * acceptance (spec §17). */
 static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx,
                            Model& m, int base_layer) {
+    // The native GDN anchor replay stores at most sixteen tokens in one factor slot.
+    // Wider verifies overlap its shift marker and can corrupt the following state.
+    if (ctx->max_spec > 15) {
+        fprintf(stderr,"radiance: DFlash2 target verification above 16 rows needs a wider GDN replay-factor layout; refusing unsafe history\n");
+        return RAD_E_UNSUPPORTED;
+    }
     Names& nm = m.nm;
     Geom   dg{};
     /* Plain RMS norm: the drafter uses the ordinary norm where the trunk uses GemmaRMSNorm
@@ -325,7 +331,13 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     dc.short_block = 1;   /* rad_drafter_short_block below */
     dc.prefetch    = kPrefetchBytes;   /* reads beside the drafter's all-reduces (at tp > 1) */
     dc.n_taps   = m.n_taps;
-    dc.block    = ctx->max_spec + 1;
+    const int64_t query_block = rad_meta_geti(meta, "radiance.dflash2.query_block", -1);
+    dc.block = query_block < 0 ? ctx->max_spec + 1 : query_block > 0 ? query_block
+        : rad_meta_geti(meta, "draft.dflash_config.block_size", 0);
+    if (dc.block < 2 || dc.block > ctx->max_spec + 1) {
+        fprintf(stderr, "radiance: DFlash2 query block exceeds target capacity or is absent\n");
+        return RAD_E_INVAL;
+    }
     dc.taps     = rad_meta_geti(meta, "draft.dflash_config.conv_kernel_size", 2);
     dc.group    = rad_meta_geti(meta, "draft.dflash_config.conv_group_size", 16);
     dc.sel_rank = rad_meta_geti(meta, "draft.dflash_config.selector_rank", 0);
@@ -489,7 +501,7 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     RadDrafterDecl drf{};
     drf.name           = "dflash2";
     drf.kind           = RAD_DRAFT_BLOCK;
-    drf.depth          = ctx->max_spec;
+    drf.depth          = (int)dc.steps();
     /* The anchor row predicts nothing here, so the block is one row longer than the depth and the
      * head runs over rows 1..depth (rad_builder.h, RadDrafterDecl::block). */
     drf.block          = dc.block;
