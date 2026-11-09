@@ -87,3 +87,11 @@ their old interface was replaced by upstream's native tree tests.
 
 The original throughput figures do not establish performance of the rebased binary.
 Post-rebase validation is recorded separately under `results/ngram-first/rebase/`.
+
+The fresh ABI37 GPU rerun is recorded in
+[the rebase validation receipts](../results/ngram-first/rebase/README.md).
+JSON/source copying gained 4.27%/4.92% in generation rate, reasoning slowed 2.23%,
+and code slowed 5.20% with different continuations after token 343. Copying and
+reasoning matched all token IDs; code parity remains unresolved. A separate
+sampled-coupling smoke check exercised CPU/neural handoff with the device verifier.
+The rebased host suites passed 932 cases / 1,804,246 checks plus 36 Python tests.
