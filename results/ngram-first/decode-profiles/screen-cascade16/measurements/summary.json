@@ -33,7 +33,264 @@
       "id": "df8-serialized-reason-schedule-greedy-0",
       "ok": true,
       "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 139.39357025847153,
+      "id": "ngram8-reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 138.98818800098914,
+      "id": "ngram16-reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 242.61575276497624,
+      "id": "df8-serialized-copy-json-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 262.83990555601537,
+      "id": "ngram8-copy-json-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 425.09847445675814,
+      "id": "ngram16-copy-json-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 243.22858508999417,
+      "id": "df8-serialized-copy-code-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 259.90885125777874,
+      "id": "ngram8-copy-code-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 398.70237809068544,
+      "id": "ngram16-copy-code-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 129.9725670616205,
+      "id": "ngram8-code-cache-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 133.43359333342497,
+      "id": "ngram16-code-cache-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 135.38748887166838,
+      "id": "df8-serialized-code-cache-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 138.69374796917307,
+      "id": "ngram8-reason-schedule-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 138.55048512826045,
+      "id": "ngram16-reason-schedule-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 138.78357670308182,
+      "id": "df8-serialized-reason-schedule-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 262.13125708798304,
+      "id": "ngram8-copy-json-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 426.38510017009673,
+      "id": "ngram16-copy-json-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 242.60213673156505,
+      "id": "df8-serialized-copy-json-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 259.45412786993495,
+      "id": "ngram8-copy-code-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 397.2758257082413,
+      "id": "ngram16-copy-code-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 241.815954112043,
+      "id": "df8-serialized-copy-code-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 132.6589328405679,
+      "id": "ngram16-code-cache-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 134.43590588132443,
+      "id": "df8-serialized-code-cache-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 129.8400939001933,
+      "id": "ngram8-code-cache-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 138.6831112638261,
+      "id": "ngram16-reason-schedule-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 138.74492308093602,
+      "id": "df8-serialized-reason-schedule-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 138.66010702368837,
+      "id": "ngram8-reason-schedule-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 425.1427488121584,
+      "id": "ngram16-copy-json-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 241.88983306296007,
+      "id": "df8-serialized-copy-json-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 261.2469291490706,
+      "id": "ngram8-copy-json-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 395.4550856225538,
+      "id": "ngram16-copy-code-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 243.56172429371142,
+      "id": "df8-serialized-copy-code-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 259.9527524019478,
+      "id": "ngram8-copy-code-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
     }
   ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
   "target_tps": 150
 }

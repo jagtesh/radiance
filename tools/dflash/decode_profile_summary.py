@@ -49,7 +49,14 @@ def summarize(runs):
                    'prefill_ms': timing['prompt_ms'], 'ttft_ms': sample['client_ttft_ms'],
                    'stop': sample['final']['stop_type']}
             counters = {k.split('{')[0]: v for k, v in sample['metrics_delta'].items()}
-            # Metric spelling is preserved in raw receipts. Locate the route counts by suffix.
+            cpu = counters.get('radiance:ngram_first_accepted_total', 0)
+            accepted = counters.get('radiance:draft_accepted_total', 0)
+            if not 0 <= cpu <= accepted <= count:
+                raise ValueError(f'invalid route accounting: {path}')
+            row['cpu_accepted_tokens'] = cpu
+            row['dflash_accepted_tokens'] = accepted - cpu
+            row['direct_target_tokens'] = count - accepted
+            # Preserve original metric names with the measured route counts.
             row['route_counters'] = {k: v for k, v in counters.items() if 'ngram_first_' in k}
             groups[(name, workload)].append(row)
             pairs[(workload, sample['sampling'], sample['repeat'], sample['prompt_sha256'])][name] = sample['tokens']
@@ -76,6 +83,8 @@ def summarize(runs):
         selected = counters.get('radiance:ngram_first_selected_total', 0)
         neural = counters.get('radiance:ngram_first_gpu_rows_total', 0)
         row['cpu_accepted_output_percent'] = 100*cpu/total
+        row['dflash_accepted_output_percent'] = 100*sum(r['dflash_accepted_tokens'] for r in source_rows)/total
+        row['direct_target_output_percent'] = 100*sum(r['direct_target_tokens'] for r in source_rows)/total
         row['dflash_query_round_percent'] = 100*neural/(selected+neural) if selected+neural else None
     medians = {(r['profile'], r['workload']): r['median_tps'] for r in table}
     workloads = {r['workload'] for r in table}

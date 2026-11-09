@@ -1,0 +1,11 @@
+Test project /opt/radiance/build/rebased-validation
+    Start 7: arch_test
+1/1 Test #7: arch_test ........................   Passed    2.35 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+fast    =   2.35 sec*proc (1 test)
+unit    =   2.35 sec*proc (1 test)
+
+Total Test time (real) =   2.45 sec

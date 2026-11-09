@@ -242,3 +242,87 @@ I req cmpl-3f153d6e5b8ce5ed59939f02 done from 127.0.0.1:38674 finish=length prom
 I req cmpl-a0e83b0ececf6e23c3b2d3c3 completion stream from 127.0.0.1:38694 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
 I req cmpl-a0e83b0ececf6e23c3b2d3c3 done from 127.0.0.1:38694 finish=length prompt=4905 (cache 2048) gen=512 ttft=0.93s 139.3 tok/s 4.60s
 I req cmpl-5f5ea9348290cee8d5a865c0 completion stream from 127.0.0.1:33596 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
+I req cmpl-5f5ea9348290cee8d5a865c0 done from 127.0.0.1:33596 finish=length prompt=4905 (cache 2560) gen=512 ttft=0.77s 139.4 tok/s 4.44s
+I req cmpl-b6afad2bb44db190c5e233e0 completion stream from 127.0.0.1:33644 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
+I req cmpl-b6afad2bb44db190c5e233e0 done from 127.0.0.1:33644 finish=length prompt=4905 (cache 2560) gen=512 ttft=0.77s 139.0 tok/s 4.45s
+I req cmpl-0b9af9121faa459a0fbae5dc completion from 127.0.0.1:33660 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=32
+I req cmpl-0b9af9121faa459a0fbae5dc done from 127.0.0.1:33660 finish=length prompt=4903 (cache 0) gen=32 ttft=1.56s 328.8 tok/s 1.65s
+I req cmpl-874fab45b17b80c9473c3c95 completion stream from 127.0.0.1:60496 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-874fab45b17b80c9473c3c95 done from 127.0.0.1:60496 finish=length prompt=4903 (cache 2048) gen=512 ttft=0.93s 242.6 tok/s 3.04s
+I req cmpl-055bd361c757da7c547f2b08 completion stream from 127.0.0.1:60534 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-055bd361c757da7c547f2b08 done from 127.0.0.1:60534 finish=length prompt=4903 (cache 2560) gen=512 ttft=0.77s 262.8 tok/s 2.72s
+I req cmpl-8f62937c8711957189e30311 completion stream from 127.0.0.1:60564 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-8f62937c8711957189e30311 done from 127.0.0.1:60564 finish=length prompt=4903 (cache 2560) gen=512 ttft=0.78s 425.1 tok/s 1.98s
+I req cmpl-96ee1a09cb4e443b21a90e7a completion from 127.0.0.1:60586 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=32
+I req cmpl-96ee1a09cb4e443b21a90e7a done from 127.0.0.1:60586 finish=length prompt=4897 (cache 0) gen=32 ttft=1.57s 327.4 tok/s 1.66s
+I req cmpl-40a760f3d8ca853476ab2331 completion stream from 127.0.0.1:57150 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-40a760f3d8ca853476ab2331 done from 127.0.0.1:57150 finish=length prompt=4897 (cache 2048) gen=512 ttft=0.94s 243.2 tok/s 3.04s
+I req cmpl-7c901ecbc551ddbefb0240d0 completion stream from 127.0.0.1:57178 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-7c901ecbc551ddbefb0240d0 done from 127.0.0.1:57178 finish=length prompt=4897 (cache 2560) gen=512 ttft=0.77s 259.9 tok/s 2.74s
+I req cmpl-0e808ca0baec9e8f9d168657 completion stream from 127.0.0.1:57204 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-0e808ca0baec9e8f9d168657 done from 127.0.0.1:57204 finish=length prompt=4897 (cache 2560) gen=512 ttft=0.78s 398.7 tok/s 2.06s
+I req cmpl-6d4704dfbe2a3af081261976 completion from 127.0.0.1:57230 model=radiance-swift prompts=1 prompt=4920 tok n=1 max_tokens=32
+I req cmpl-6d4704dfbe2a3af081261976 done from 127.0.0.1:57230 finish=length prompt=4920 (cache 0) gen=32 ttft=1.57s 119.7 tok/s 1.83s
+I req cmpl-b8da7a39efae53aa170e6ad4 completion stream from 127.0.0.1:57252 model=radiance-swift prompts=1 prompt=4920 tok n=1 max_tokens=512
+I req cmpl-b8da7a39efae53aa170e6ad4 done from 127.0.0.1:57252 finish=length prompt=4920 (cache 2048) gen=512 ttft=0.94s 130.0 tok/s 4.87s
+I req cmpl-17a25ec66bffba5fa4483eaa completion stream from 127.0.0.1:41652 model=radiance-swift prompts=1 prompt=4920 tok n=1 max_tokens=512
+I req cmpl-17a25ec66bffba5fa4483eaa done from 127.0.0.1:41652 finish=length prompt=4920 (cache 2560) gen=512 ttft=0.78s 133.4 tok/s 4.61s
+I req cmpl-a8d0afd8f42fd3cb436129c4 completion stream from 127.0.0.1:41686 model=radiance-swift prompts=1 prompt=4920 tok n=1 max_tokens=512
+I req cmpl-a8d0afd8f42fd3cb436129c4 done from 127.0.0.1:41686 finish=length prompt=4920 (cache 2560) gen=512 ttft=0.79s 135.4 tok/s 4.56s
+I req cmpl-f7bcaafa45051c070bddf666 completion from 127.0.0.1:41994 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=32
+I req cmpl-f7bcaafa45051c070bddf666 done from 127.0.0.1:41994 finish=length prompt=4905 (cache 0) gen=32 ttft=1.57s 136.8 tok/s 1.79s
+I req cmpl-53e270d6af45576e587b75e7 completion stream from 127.0.0.1:42008 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
+I req cmpl-53e270d6af45576e587b75e7 done from 127.0.0.1:42008 finish=length prompt=4905 (cache 2048) gen=512 ttft=0.94s 138.7 tok/s 4.63s
+I req cmpl-4498574a06230ec251a75314 completion stream from 127.0.0.1:47818 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
+I req cmpl-4498574a06230ec251a75314 done from 127.0.0.1:47818 finish=length prompt=4905 (cache 2560) gen=512 ttft=0.78s 138.6 tok/s 4.47s
+I req cmpl-f56e41b32d13536680d6e357 completion stream from 127.0.0.1:47856 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
+I req cmpl-f56e41b32d13536680d6e357 done from 127.0.0.1:47856 finish=length prompt=4905 (cache 2560) gen=512 ttft=0.78s 138.8 tok/s 4.46s
+I req cmpl-46b8cbb6513049e3f8ac2ad0 completion from 127.0.0.1:47874 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=32
+I req cmpl-46b8cbb6513049e3f8ac2ad0 done from 127.0.0.1:47874 finish=length prompt=4903 (cache 0) gen=32 ttft=1.57s 327.6 tok/s 1.67s
+I req cmpl-71bbfa14a9d37284f80e1fc5 completion stream from 127.0.0.1:45128 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-71bbfa14a9d37284f80e1fc5 done from 127.0.0.1:45128 finish=length prompt=4903 (cache 2048) gen=512 ttft=0.95s 262.1 tok/s 2.90s
+I req cmpl-206009cfc6564584d3312ba0 completion stream from 127.0.0.1:45158 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-206009cfc6564584d3312ba0 done from 127.0.0.1:45158 finish=length prompt=4903 (cache 2560) gen=512 ttft=0.78s 426.4 tok/s 1.98s
+I req cmpl-7488bba28d545a748d963576 completion stream from 127.0.0.1:45188 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-7488bba28d545a748d963576 done from 127.0.0.1:45188 finish=length prompt=4903 (cache 2560) gen=512 ttft=0.78s 242.6 tok/s 2.89s
+I req cmpl-289b6857fa3f01a999bb7944 completion from 127.0.0.1:45206 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=32
+I req cmpl-289b6857fa3f01a999bb7944 done from 127.0.0.1:45206 finish=length prompt=4897 (cache 0) gen=32 ttft=1.58s 324.9 tok/s 1.67s
+I req cmpl-49ed02b4095a0a46821f901e completion stream from 127.0.0.1:43570 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-49ed02b4095a0a46821f901e done from 127.0.0.1:43570 finish=length prompt=4897 (cache 2048) gen=512 ttft=0.94s 259.5 tok/s 2.91s
+I req cmpl-9b75875533fdb86ca08b2b27 completion stream from 127.0.0.1:43588 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-9b75875533fdb86ca08b2b27 done from 127.0.0.1:43588 finish=length prompt=4897 (cache 2560) gen=512 ttft=0.78s 397.3 tok/s 2.07s
+I req cmpl-9ad9725e5540a1f486150da5 completion stream from 127.0.0.1:43612 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-9ad9725e5540a1f486150da5 done from 127.0.0.1:43612 finish=length prompt=4897 (cache 2560) gen=512 ttft=0.78s 241.8 tok/s 2.90s
+I req cmpl-f65da42c4dafb19495a82668 completion from 127.0.0.1:43626 model=radiance-swift prompts=1 prompt=4920 tok n=1 max_tokens=32
+I req cmpl-f65da42c4dafb19495a82668 done from 127.0.0.1:43626 finish=length prompt=4920 (cache 0) gen=32 ttft=1.58s 119.4 tok/s 1.84s
+I req cmpl-4b4f02adf48e0fefc1779e81 completion stream from 127.0.0.1:57484 model=radiance-swift prompts=1 prompt=4920 tok n=1 max_tokens=512
+I req cmpl-4b4f02adf48e0fefc1779e81 done from 127.0.0.1:57484 finish=length prompt=4920 (cache 2048) gen=512 ttft=0.95s 132.7 tok/s 4.80s
+I req cmpl-8db11fddc146ec9d63cf0ea5 completion stream from 127.0.0.1:57514 model=radiance-swift prompts=1 prompt=4920 tok n=1 max_tokens=512
+I req cmpl-8db11fddc146ec9d63cf0ea5 done from 127.0.0.1:57514 finish=length prompt=4920 (cache 2560) gen=512 ttft=0.79s 134.4 tok/s 4.59s
+I req cmpl-aea156377d1da073f1e4a88a completion stream from 127.0.0.1:57542 model=radiance-swift prompts=1 prompt=4920 tok n=1 max_tokens=512
+I req cmpl-aea156377d1da073f1e4a88a done from 127.0.0.1:57542 finish=length prompt=4920 (cache 2560) gen=512 ttft=0.79s 129.8 tok/s 4.73s
+I req cmpl-d608f35ab1258c08065c6f56 completion from 127.0.0.1:49030 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=32
+I req cmpl-d608f35ab1258c08065c6f56 done from 127.0.0.1:49030 finish=length prompt=4905 (cache 0) gen=32 ttft=1.57s 135.5 tok/s 1.80s
+I req cmpl-a324b03d5a9ba107a5fbb109 completion stream from 127.0.0.1:49058 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
+I req cmpl-a324b03d5a9ba107a5fbb109 done from 127.0.0.1:49058 finish=length prompt=4905 (cache 2048) gen=512 ttft=0.94s 138.7 tok/s 4.63s
+I req cmpl-532b8d3c12a0e37d6509ca81 completion stream from 127.0.0.1:54206 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
+I req cmpl-532b8d3c12a0e37d6509ca81 done from 127.0.0.1:54206 finish=length prompt=4905 (cache 2560) gen=512 ttft=0.78s 138.7 tok/s 4.46s
+I req cmpl-35dcfe6fbffdfc34fd25cd2f completion stream from 127.0.0.1:54240 model=radiance-swift prompts=1 prompt=4905 tok n=1 max_tokens=512
+I req cmpl-35dcfe6fbffdfc34fd25cd2f done from 127.0.0.1:54240 finish=length prompt=4905 (cache 2560) gen=512 ttft=0.78s 138.7 tok/s 4.46s
+I req cmpl-caef43f10f0073f9cdac3d93 completion from 127.0.0.1:54258 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=32
+I req cmpl-caef43f10f0073f9cdac3d93 done from 127.0.0.1:54258 finish=length prompt=4903 (cache 0) gen=32 ttft=1.58s 327.1 tok/s 1.67s
+I req cmpl-ce4dfd8b2fdc4a4e0a872bef completion stream from 127.0.0.1:34732 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-ce4dfd8b2fdc4a4e0a872bef done from 127.0.0.1:34732 finish=length prompt=4903 (cache 2048) gen=512 ttft=0.94s 425.1 tok/s 2.14s
+I req cmpl-8c8476c9b3d0496778883b6b completion stream from 127.0.0.1:34754 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-8c8476c9b3d0496778883b6b done from 127.0.0.1:34754 finish=length prompt=4903 (cache 2560) gen=512 ttft=0.78s 241.9 tok/s 2.89s
+I req cmpl-799dba68d0cbc2f6d7bc404f completion stream from 127.0.0.1:34794 model=radiance-swift prompts=1 prompt=4903 tok n=1 max_tokens=512
+I req cmpl-799dba68d0cbc2f6d7bc404f done from 127.0.0.1:34794 finish=length prompt=4903 (cache 2560) gen=512 ttft=0.78s 261.2 tok/s 2.74s
+I req cmpl-e55c3424aff807fa7ff0d98d completion from 127.0.0.1:34808 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=32
+I req cmpl-e55c3424aff807fa7ff0d98d done from 127.0.0.1:34808 finish=length prompt=4897 (cache 0) gen=32 ttft=1.58s 324.8 tok/s 1.68s
+I req cmpl-8fdd79d6cd485c59057c849b completion stream from 127.0.0.1:59974 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-8fdd79d6cd485c59057c849b done from 127.0.0.1:59974 finish=length prompt=4897 (cache 2048) gen=512 ttft=0.95s 395.5 tok/s 2.24s
+I req cmpl-2293386af0dbada3787efe00 completion stream from 127.0.0.1:60012 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-2293386af0dbada3787efe00 done from 127.0.0.1:60012 finish=length prompt=4897 (cache 2560) gen=512 ttft=0.79s 243.6 tok/s 2.89s
+I req cmpl-932a64991e564d72bc318c4f completion stream from 127.0.0.1:60048 model=radiance-swift prompts=1 prompt=4897 tok n=1 max_tokens=512
+I req cmpl-932a64991e564d72bc318c4f done from 127.0.0.1:60048 finish=length prompt=4897 (cache 2560) gen=512 ttft=0.78s 260.0 tok/s 2.75s
+I stopping: draining in-flight requests
