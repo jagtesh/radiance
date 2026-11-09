@@ -56,6 +56,9 @@ def summarize(runs):
             row['cpu_accepted_tokens'] = cpu
             row['dflash_accepted_tokens'] = accepted - cpu
             row['direct_target_tokens'] = count - accepted
+            intervals = [v for v in sample.get('intervals', [])
+                         if v['from_token'] > 0 and not v.get('partial', False)]
+            row['full_decode_interval_tps'] = [v['tps'] for v in intervals]
             # Preserve original metric names with the measured route counts.
             row['route_counters'] = {k: v for k, v in counters.items() if 'ngram_first_' in k}
             groups[(name, workload)].append(row)
@@ -86,6 +89,12 @@ def summarize(runs):
         row['dflash_accepted_output_percent'] = 100*sum(r['dflash_accepted_tokens'] for r in source_rows)/total
         row['direct_target_output_percent'] = 100*sum(r['direct_target_tokens'] for r in source_rows)/total
         row['dflash_query_round_percent'] = 100*neural/(selected+neural) if selected+neural else None
+        intervals = [v for r in source_rows for v in r['full_decode_interval_tps']]
+        row['minimum_full_decode_interval_tps'] = min(intervals) if intervals else None
+        row['median_full_decode_interval_tps'] = statistics.median(intervals) if intervals else None
+        row['last_full_decode_interval_tps'] = [r['full_decode_interval_tps'][-1]
+                                               for r in source_rows if r['full_decode_interval_tps']]
+        row['interval_scope'] = 'Burst-aligned client arrival rates near 512 tokens; prefill interval and partial tails excluded.'
     medians = {(r['profile'], r['workload']): r['median_tps'] for r in table}
     workloads = {r['workload'] for r in table}
     scores = {}
