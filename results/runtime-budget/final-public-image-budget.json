@@ -1,0 +1,80 @@
+{
+  "native": {
+    "supported": true,
+    "kv_committed_bytes": 4806672384,
+    "kv_max_bytes": 15007219712,
+    "kv_max_tokens": 335312,
+    "kv_capacity_tokens": 23008,
+    "context_limit": 22992,
+    "model_context_limit": 262144,
+    "reserved_tokens": 19200,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "public": {
+    "id": "radiance-swift",
+    "object": "model",
+    "created": 1793645826,
+    "owned_by": "llama-swap",
+    "architecture": {
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "modality": "text+image+video->text",
+      "output_modalities": [
+        "text"
+      ]
+    },
+    "capabilities": {
+      "audio_input": false,
+      "function_calling": true,
+      "logprobs": true,
+      "parallel_tool_calls": true,
+      "reasoning": true,
+      "reasoning_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "structured_output": true,
+      "video_input": true,
+      "vision": true
+    },
+    "supported_parameters": [
+      "tools",
+      "tool_choice",
+      "reasoning_effort",
+      "response_format",
+      "parallel_tool_calls",
+      "logprobs"
+    ],
+    "context_length": 22992,
+    "context_window": 22992,
+    "limits": {
+      "context_tokens": 22992,
+      "max_input_tokens": 22991,
+      "max_output_tokens": 22991,
+      "output_tokens_cap": null,
+      "input_output_share_context": true,
+      "max_concurrent_requests": 12
+    },
+    "max_input_tokens": 22991,
+    "max_output_tokens": 22991,
+    "meta": {
+      "llamaswap": {
+        "aliases": [
+          "swift-abliterated"
+        ],
+        "type": "model"
+      },
+      "n_ctx": 22992
+    },
+    "status": {
+      "value": "loaded"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "model": "moss",
+  "baseline_no_lora": true,
+  "required_loras_removed_for_baseline": true,
+  "measurement_reservation_mib": 16384,
+  "measurement_allocator_cap_gib": 7.5,
+  "sampling_interval_target_ms": 10,
+  "workloads": [
+    {
+      "size": "1536x1536",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        1536,
+        1536
+      ],
+      "elapsed_seconds": 18.63996563758701,
+      "sampled_private_peak_bytes": 7443296256
+    }
+  ],
+  "sampled_private_peak_bytes": 7443296256,
+  "samples": 2283,
+  "maximum_sampling_gap_ms": 17.96938292682171,
+  "torch_peak_records": [
+    {
+      "allocated_bytes": 6717451776,
+      "reserved_bytes": 7113539584,
+      "lora_profile": null,
+      "width": 1536,
+      "height": 1536
+    }
+  ]
+}

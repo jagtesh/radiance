@@ -1,0 +1,15 @@
+{
+  "revision": "f803258d1c538d3374827d436f2ca90ddcd85d9e",
+  "patch_sha256": "930e148e9392b48ec0dd58b7fdbc21ed9a026b2957213f379c093b3f8347e8ce",
+  "binary_sha256": "7814e4fa784bc22daff147e1b503cbf9dbdfadc3499e5d00e77cba934ea33d9e",
+  "source": "build/llama-swap-next/f803258d1c53-930e148e9392",
+  "tests": [
+    "test-dev",
+    "test-all"
+  ],
+  "version": "main+f803258+radiance-dynamic-kv",
+  "built_at": "2026-11-02T18:46:05.620418+00:00",
+  "installed": true,
+  "services_restarted": false,
+  "rollback": "build/llama-swap-next/rollback-380ebef1046d95cb"
+}

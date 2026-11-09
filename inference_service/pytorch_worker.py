@@ -16,6 +16,20 @@ def main():
     parser.add_argument("--config", required=True)
     args = parser.parse_args()
     config = load(args.config)
+    if config.get('dynamic_gpu_policy'):
+        from .image_budget import reservation, idle_config, IDLE_PROFILE
+        policy = json.loads(open(config['dynamic_gpu_policy']).read())
+        selected = os.environ.get('RADIANCE_LORA_PROFILE', config['worker'].get('default_lora_profile'))
+        if selected == IDLE_PROFILE:
+            config = idle_config(config)
+        pixels = int(os.environ['RADIANCE_IMAGE_PIXELS']) if 'RADIANCE_IMAGE_PIXELS' in os.environ else None
+        details = reservation(policy, config, selected, pixels)
+        acquired = int(os.environ['RADIANCE_GPU_BUDGET_MIB'])
+        if acquired < details['reservation_mib']:
+            raise ValueError('worker reservation was not acquired before loading')
+        config['worker']['max_torch_vram_gib'] = details.get('allocator_cap_mib', acquired - 512) / 1024
+        if selected is not None:
+            config['worker']['default_lora_profile'] = selected
     if not config.get("enabled", True):
         raise SystemExit("worker profile is disabled")
     # Reserve the protocol pipe, then send Python AND native stdout diagnostics
@@ -37,9 +51,18 @@ def main():
         for line in sys.stdin:
             body = json.loads(line)
             request_type = getattr(module, "Request", ImageRequest)
+            import torch
+            cuda = torch.cuda.is_available()
+            if cuda:
+                torch.cuda.reset_peak_memory_stats()
             result = workflow.generate(request_type(**body))
+            metrics = {'allocated_bytes': torch.cuda.max_memory_allocated() if cuda else None,
+                'reserved_bytes': torch.cuda.max_memory_reserved() if cuda else None, 'lora_profile': body.get('lora_profile'),
+                'width': body.get('width'), 'height': body.get('height')}
+            print('GPU_WORKLOAD_PEAK ' + json.dumps(metrics), file=sys.stderr, flush=True)
             if isinstance(result, str):
                 result = {"b64_json": result}
+            result['_gpu_peak'] = metrics
             protocol.write(json.dumps(result) + "\n")
     except Exception:
         traceback.print_exc()

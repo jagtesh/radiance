@@ -51,6 +51,8 @@ struct Deps {
      * (liveview.h), so the terminal and the web page agree. Absent, the dashboard shows only the
      * scheduler's metrics and omits the cards. */
     LiveView::Source  live;
+    std::function<std::string(const std::string&)> memory_control;
+    std::function<int64_t()> memory_context;
 
     /* How long the device has been stuck, in ms (dev_stuck_ms): a hung queue or a faulted one.
      * Past a minute (kStuckMs, admin.cpp) /health answers 503, so a supervisor can restart a server
@@ -370,6 +372,15 @@ private:
     HttpResponse handle_detokenize(const HttpRequest& req);
     HttpResponse handle_tokenizer_info(const HttpRequest& req);
     HttpResponse handle_server_info(const HttpRequest& req);
+    int64_t current_context_limit() const {
+        return deps_.memory_context ? deps_.memory_context() : opt_.max_ctx;
+    }
+    OaiLimits runtime_limits() const {
+        OaiLimits limits = lim_;
+        limits.max_ctx = current_context_limit();
+        return limits;
+    }
+    HttpResponse handle_memory(const HttpRequest& req);
     HttpResponse handle_diagnostics(const HttpRequest& req);
     HttpResponse handle_lora_admin(const HttpRequest& req, bool load);
     /* What this deployment can do (chat, tools, reasoning, grammar, media, logprobs, reasoning

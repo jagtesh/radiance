@@ -1,0 +1,20 @@
+{
+  "models": [
+    "radiance-qwen-amd",
+    "radiance-swift"
+  ],
+  "concurrency": {
+    "radiance-qwen-amd": 12,
+    "radiance-swift": 12
+  },
+  "routing_matrix": {
+    "evict_costs": {
+      "radiance-swift": 100,
+      "radiance-qwen-amd": 100
+    },
+    "sets": {
+      "text-only": "radiance-swift | radiance-qwen-amd"
+    }
+  },
+  "validation": "generated profiles load successfully; only text catalog; renderer structural check"
+}

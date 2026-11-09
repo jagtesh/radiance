@@ -139,6 +139,13 @@ private:
     uint64_t              startup_begin_ns_ = 0;
     std::vector<std::thread>           rank_threads_;
 
+    std::string memory_control(const std::string& body);
+    std::string memory_control_now(const std::string& body);
+    void memory_control_tick();
+    std::mutex memory_mu_;
+    std::function<void()> memory_work_;
+    std::atomic<bool> memory_pending_{false};
+    std::atomic<int64_t> memory_context_limit_{0};
     Config cfg_;
     /* The VRAM split each rank actually takes, filled by Engine::plan. Equal to cfg_ on every
      * rank whose cache costs as much per token as the dearest rank's. A cheaper rank (an

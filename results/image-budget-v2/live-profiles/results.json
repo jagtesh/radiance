@@ -1,0 +1,481 @@
+{
+  "results": [
+    {
+      "model": "kreation",
+      "lora_profile": "base",
+      "size": "512x512",
+      "steps": 8,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 15007219712,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 335312,
+        "context_limit": 262144,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 27.761875548865646,
+      "sampled_private_peak_bytes": 1325260800,
+      "maximum_reservation_mib_during_request": 4456,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "e946b42e198845a787391d1a76e02632",
+          "pid": 2887392,
+          "identity": "325146908",
+          "model": "kreation",
+          "kind": "image",
+          "port": 18506,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 3576,
+            "baseline_peak_mib": 2040,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 3064,
+            "workload_max_pixels": 262144,
+            "lora_profile": "base",
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 3576,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 3576
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 11257511936,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 219808,
+        "context_limit": 219792,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 1325260800,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "kreation",
+      "lora_profile": "darkbrush",
+      "size": "512x512",
+      "steps": 8,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 11257511936,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 219808,
+        "context_limit": 219792,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 26.467284003738314,
+      "sampled_private_peak_bytes": 2089308160,
+      "maximum_reservation_mib_during_request": 4536,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "e946b42e198845a787391d1a76e02632",
+          "pid": 2887392,
+          "identity": "325146908",
+          "model": "kreation",
+          "kind": "image",
+          "port": 18506,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 4536,
+            "baseline_peak_mib": 2040,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 4024,
+            "workload_max_pixels": 262144,
+            "lora_profile": "darkbrush",
+            "enabled_loras": [
+              "krea2_darkbrush.safetensors"
+            ],
+            "lora_tensors_mib": 447.4859619140625,
+            "lora_allowance_mib": 959.4859619140625,
+            "lora_estimates": [
+              {
+                "filename": "krea2_darkbrush.safetensors",
+                "bytes": 469223040,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "F32"
+                ],
+                "loaded_precision": "stored"
+              }
+            ],
+            "calculated_mib": 4535.4859619140625,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 4536
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 10250878976,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 189088,
+        "context_limit": 189072,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 2089308160,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "kreation",
+      "lora_profile": "default",
+      "size": "512x512",
+      "steps": 8,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 10250878976,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 189088,
+        "context_limit": 189072,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 32.39757295465097,
+      "sampled_private_peak_bytes": 5237366784,
+      "maximum_reservation_mib_during_request": 7540,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "e946b42e198845a787391d1a76e02632",
+          "pid": 2887392,
+          "identity": "325146908",
+          "model": "kreation",
+          "kind": "image",
+          "port": 18506,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 7540,
+            "baseline_peak_mib": 2040,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 7028,
+            "workload_max_pixels": 262144,
+            "lora_profile": "default",
+            "enabled_loras": [
+              "PornKrea2_epoch_10.safetensors",
+              "krea2_identity_edit_v1_2.safetensors",
+              "realism_engine_krea2_v3.1.safetensors"
+            ],
+            "lora_tensors_mib": 3451.38330078125,
+            "lora_allowance_mib": 3963.38330078125,
+            "lora_estimates": [
+              {
+                "filename": "PornKrea2_epoch_10.safetensors",
+                "bytes": 228524032,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "BF16"
+                ],
+                "loaded_precision": "stored"
+              },
+              {
+                "filename": "krea2_identity_edit_v1_2.safetensors",
+                "bytes": 1828192256,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "F16"
+                ],
+                "loaded_precision": "stored"
+              },
+              {
+                "filename": "realism_engine_krea2_v3.1.safetensors",
+                "bytes": 1562321408,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "BF16"
+                ],
+                "loaded_precision": "stored"
+              }
+            ],
+            "calculated_mib": 7539.38330078125,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 7540
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 7100956672,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 93008,
+        "context_limit": 92992,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 5237366784,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "kreation",
+      "lora_profile": "skye",
+      "size": "1024x1024",
+      "steps": 8,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 7100956672,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 93008,
+        "context_limit": 92992,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        1024,
+        1024
+      ],
+      "elapsed_seconds": 37.999246227089316,
+      "sampled_private_peak_bytes": 4441051136,
+      "maximum_reservation_mib_during_request": 7540,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "e946b42e198845a787391d1a76e02632",
+          "pid": 2887392,
+          "identity": "325146908",
+          "model": "kreation",
+          "kind": "image",
+          "port": 18506,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6894,
+            "baseline_peak_mib": 2920,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 6382,
+            "workload_max_pixels": 1048576,
+            "lora_profile": "skye",
+            "enabled_loras": [
+              "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+              "PornKrea2_epoch_10.safetensors",
+              "realism_engine_krea2_v3.1.safetensors"
+            ],
+            "lora_tensors_mib": 1925.82080078125,
+            "lora_allowance_mib": 2437.82080078125,
+            "lora_estimates": [
+              {
+                "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+                "bytes": 228524032,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "BF16"
+                ],
+                "loaded_precision": "stored"
+              },
+              {
+                "filename": "PornKrea2_epoch_10.safetensors",
+                "bytes": 228524032,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "BF16"
+                ],
+                "loaded_precision": "stored"
+              },
+              {
+                "filename": "realism_engine_krea2_v3.1.safetensors",
+                "bytes": 1562321408,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "BF16"
+                ],
+                "loaded_precision": "stored"
+              }
+            ],
+            "calculated_mib": 6893.82080078125,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 6894
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 7778336768,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 113680,
+        "context_limit": 113664,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 4441051136,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "kreation",
+      "lora_profile": "base",
+      "size": "512x512",
+      "steps": 8,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 7778336768,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 113680,
+        "context_limit": 113664,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 16.99490076676011,
+      "sampled_private_peak_bytes": 1325268992,
+      "maximum_reservation_mib_during_request": 6894,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "e946b42e198845a787391d1a76e02632",
+          "pid": 2887392,
+          "identity": "325146908",
+          "model": "kreation",
+          "kind": "image",
+          "port": 18506,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 3576,
+            "baseline_peak_mib": 2040,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 3064,
+            "workload_max_pixels": 262144,
+            "lora_profile": "base",
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 3576,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 3576
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 11257511936,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 219808,
+        "context_limit": 219792,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 1325268992,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    }
+  ],
+  "harness_note": "All five Krea requests succeeded. Harness stopped after successful unload because that endpoint returns plain text; remaining models tested in live-edits-and-resolutions. Samples preserved."
+}

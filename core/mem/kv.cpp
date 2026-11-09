@@ -412,6 +412,7 @@ int KVManager::carve(Pool& kv_pool) {
 }
 
 void KVManager::forget() {
+    runtime_tokens_ = 0;
     plans_.clear(); free_blocks_.clear(); refcount_.clear(); free_states_.clear();
     live_.clear(); free_usable_.clear(); bucket_blocks_.clear(); held_hist_.clear();
     chunk_blocks_.clear(); short_peak_.clear();
@@ -859,6 +860,7 @@ int KVManager::grow_for(int32_t g, int64_t blocks) {
     if ((size_t)g < short_peak_.size() && short_by > short_peak_[(size_t)g])
         short_peak_[(size_t)g] = short_by;
 
+    if (runtime_tokens_ > 0) return RAD_E_FULL;
     if (!lendable(g) || loan_ <= 0 || live_[(size_t)g] >= p.n_blocks) return RAD_E_FULL;
     int64_t live = live_[(size_t)g] + short_by + buf_blocks((size_t)g);
     if (live > p.n_blocks) live = p.n_blocks;
@@ -896,6 +898,7 @@ int64_t KVManager::spare_tokens() {
 }
 
 int KVManager::set_loan(int64_t tokens) {
+    if (runtime_tokens_ > 0 && tokens != loan_) return RAD_E_STATE;
     if (tokens < 0) tokens = 0;
     /* Check every group before moving any, so a refused loan changes nothing. */
     for (size_t i = 0; i < plans_.size(); ++i) {
@@ -982,7 +985,67 @@ int64_t KVManager::blocks_for(int32_t g, int64_t n_tokens) const {
     return n;
 }
 
+/* Whole granules only are released: a layer boundary can retain a partial page.
+ * Report the physical upper bound, rather than promising the logical byte count. */
+int64_t KVManager::bytes_for_tokens(int64_t tokens) const {
+    const int64_t gran = std::max<int64_t>(VMem::granularity(), 1);
+    int64_t released = 0;
+    for (const auto& p : plans_) {
+        if (p.kind != RAD_KV_FULL || p.zero) continue;
+        const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
+        for (int64_t layer = 0; layer < p.n_layers; ++layer) {
+            const int64_t lo = p.pool_offset + layer * p.layer_stride() + keep * p.layer_bytes_per_block();
+            const int64_t hi = p.pool_offset + (layer + 1) * p.layer_stride();
+            released += std::max<int64_t>(0, hi / gran * gran - align_up(lo, gran));
+        }
+    }
+    return pool_ ? align_up(pool_->used(), gran) - released : 0;
+}
+
+int KVManager::resize_tokens(int64_t tokens) {
+    if (!pool_ || !pool_->elastic()) return RAD_E_UNSUPPORTED;
+    if (tokens <= 0 || loan_ != 0) return RAD_E_INVAL;
+    // Refuse before changing mappings if any active/cache reference is above the cap.
+    for (size_t i = 0; i < plans_.size(); ++i) {
+        const auto& p = plans_[i];
+        if (p.kind != RAD_KV_FULL) continue;
+        const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
+        for (int64_t b = keep; b < p.n_blocks; ++b)
+            if (refcount_[i][b]) return RAD_E_FULL;
+    }
+    // Map all growth before raising any free-list limit. A failed commit leaves the
+    // previous limits valid (some extra unused physical pages may remain mapped).
+    for (const auto& p : plans_) {
+        if (p.kind != RAD_KV_FULL || p.zero) continue;
+        const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
+        for (int64_t layer = 0; layer < p.n_layers; ++layer) {
+            const int64_t off = p.pool_offset + layer * p.layer_stride();
+            RAD_TRY(pool_->commit(off, keep * p.layer_bytes_per_block()));
+        }
+    }
+    // Lower logical limits before unmapping; an unmap failure remains safe and is
+    // reported, so the external scheduler never spends unconfirmed free memory.
+    for (size_t i = 0; i < plans_.size(); ++i) {
+        const auto& p = plans_[i];
+        if (p.kind != RAD_KV_FULL) continue;
+        const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
+        free_usable_[i] += keep - live_[i];
+        live_[i] = keep;
+    }
+    runtime_tokens_ = tokens;
+    for (const auto& p : plans_) {
+        if (p.kind != RAD_KV_FULL || p.zero) continue;
+        const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
+        for (int64_t layer = 0; layer < p.n_layers; ++layer) {
+            const int64_t off = p.pool_offset + layer * p.layer_stride() + keep * p.layer_bytes_per_block();
+            RAD_TRY(pool_->decommit(off, (p.n_blocks - keep) * p.layer_bytes_per_block()));
+        }
+    }
+    return RAD_OK;
+}
+
 bool KVManager::can_ever_fit(int64_t n_tokens) const {
+    if (runtime_tokens_ > 0 && n_tokens > runtime_tokens_) return false;
     for (const auto& p : plans_) {
         /* Both kinds are tested explicitly: the null group at handle 0 is neither and holds no
          * states, so a bare `else` would refuse every sequence. */

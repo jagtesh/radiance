@@ -1,0 +1,52 @@
+[
+  {
+    "monotonic": 3247262.35328297,
+    "models": [
+      {
+        "model": "radiance-swift",
+        "peak_mib": null
+      },
+      {
+        "model": "qwen-edit",
+        "peak_mib": 9728
+      }
+    ],
+    "text": {
+      "supported": true,
+      "kv_committed_bytes": 4806672384,
+      "kv_max_bytes": 15007219712,
+      "kv_max_tokens": 335312,
+      "kv_capacity_tokens": 23008,
+      "context_limit": 22992,
+      "model_context_limit": 262144,
+      "reserved_tokens": 0,
+      "draining": false,
+      "block_tokens": 16
+    }
+  },
+  {
+    "monotonic": 3247317.887796407,
+    "models": [
+      {
+        "model": "radiance-swift",
+        "peak_mib": null
+      },
+      {
+        "model": "z-image",
+        "peak_mib": 6656
+      }
+    ],
+    "text": {
+      "supported": true,
+      "kv_committed_bytes": 8027897856,
+      "kv_max_bytes": 15007219712,
+      "kv_max_tokens": 335312,
+      "kv_capacity_tokens": 121312,
+      "context_limit": 121296,
+      "model_context_limit": 262144,
+      "reserved_tokens": 0,
+      "draining": false,
+      "block_tokens": 16
+    }
+  }
+]

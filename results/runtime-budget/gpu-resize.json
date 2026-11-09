@@ -1,0 +1,137 @@
+{
+  "before": {
+    "supported": true,
+    "kv_committed_bytes": 14967373824,
+    "kv_max_bytes": 15020589056,
+    "kv_max_tokens": 417088,
+    "kv_capacity_tokens": 417088,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "device_before": 33069703168,
+  "generation_before": {
+    "id": "chatcmpl-8f4f33e23577dbb8b67f58de",
+    "object": "chat.completion",
+    "created": 1793642175,
+    "model": "radiance-swift",
+    "system_fingerprint": "radiance-1.12.0",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "reasoning_content": "The user wants a numbered list of 12 useful Unix commands with short descriptions. Let me pick 12 genuinely useful and commonly used commands that cover a good range of functionality. I'll aim for a mix of file management, text processing, system info, and networking commands.\n\nLet me select:\n1. ls - list directory contents\n2. cd - change directory\n3. grep - search text\n4. awk - text processing\n5. sed - stream editor\n6. find - locate files\n7. chmod - change permissions\n8. ps - list processes\n9. kill - terminate processes\n1"
+        },
+        "logprobs": null,
+        "finish_reason": "length"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 26,
+      "completion_tokens": 128,
+      "total_tokens": 154,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 128
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 26,
+      "prompt_ms": 49.342107,
+      "prompt_per_token_ms": 1.8977733461538462,
+      "prompt_per_second": 526.9333147852807,
+      "predicted_n": 128,
+      "predicted_ms": 1078.460148,
+      "predicted_per_token_ms": 8.491812188976377,
+      "predicted_per_second": 117.76049419676842,
+      "ttft_ms": 51.774685,
+      "total_ms": 1130.234833,
+      "draft_n": 231,
+      "draft_n_accepted": 99
+    }
+  },
+  "shrink": {
+    "supported": true,
+    "kv_committed_bytes": 6291456000,
+    "kv_max_bytes": 15020589056,
+    "kv_max_tokens": 417088,
+    "kv_capacity_tokens": 151360,
+    "context_limit": 32768,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16,
+    "released_bytes": 8675917824,
+    "evicted_entries": 9
+  },
+  "device_after_shrink": 30474129408,
+  "generation_after": {
+    "id": "chatcmpl-6afe0a17ebc6c765eea8d715",
+    "object": "chat.completion",
+    "created": 1793642176,
+    "model": "radiance-swift",
+    "system_fingerprint": "radiance-1.12.0",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "reasoning_content": "The user wants a numbered list of 12 useful Unix commands with short descriptions. Let me pick 12 genuinely useful and commonly used commands that cover a good range of functionality. I'll aim for a mix of file management, text processing, system info, and networking commands.\n\nLet me select:\n1. ls - list directory contents\n2. cd - change directory\n3. grep - search text\n4. awk - text processing\n5. sed - stream editor\n6. find - locate files\n7. chmod - change permissions\n8. ps - list processes\n9. kill - terminate processes\n1"
+        },
+        "logprobs": null,
+        "finish_reason": "length"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 26,
+      "completion_tokens": 128,
+      "total_tokens": 154,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 128
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 26,
+      "prompt_ms": 36.355869999999996,
+      "prompt_per_token_ms": 1.3983026923076922,
+      "prompt_per_second": 715.1527387461778,
+      "predicted_n": 128,
+      "predicted_ms": 1037.7799129999999,
+      "predicted_per_token_ms": 8.171495377952755,
+      "predicted_per_second": 122.37662187242587,
+      "ttft_ms": 37.60427,
+      "total_ms": 1075.384183,
+      "draft_n": 231,
+      "draft_n_accepted": 99
+    }
+  },
+  "grow": {
+    "supported": true,
+    "kv_committed_bytes": 14967373824,
+    "kv_max_bytes": 15020589056,
+    "kv_max_tokens": 417088,
+    "kv_capacity_tokens": 417088,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16,
+    "released_bytes": -8675917824,
+    "evicted_entries": 0
+  },
+  "device_after_grow": 33194135552,
+  "validation_status": "preliminary, superseded before preserving the full per-worker drafter window pool",
+  "exclude_from_final_performance_conclusions": true
+}

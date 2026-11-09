@@ -1,0 +1,1170 @@
+[
+  {
+    "model": "kreation",
+    "reservation_mib": 7540,
+    "baseline_peak_mib": 2040,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7028,
+    "workload_max_pixels": 262144,
+    "lora_profile": "default",
+    "enabled_loras": [
+      "PornKrea2_epoch_10.safetensors",
+      "krea2_identity_edit_v1_2.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3451.38330078125,
+    "lora_allowance_mib": 3963.38330078125,
+    "lora_estimates": [
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 7539.38330078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 7858,
+    "baseline_peak_mib": 2358,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7346,
+    "workload_max_pixels": 589824,
+    "lora_profile": "default",
+    "enabled_loras": [
+      "PornKrea2_epoch_10.safetensors",
+      "krea2_identity_edit_v1_2.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3451.38330078125,
+    "lora_allowance_mib": 3963.38330078125,
+    "lora_estimates": [
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 7857.38330078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 8420,
+    "baseline_peak_mib": 2920,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7908,
+    "workload_max_pixels": 1048576,
+    "lora_profile": "default",
+    "enabled_loras": [
+      "PornKrea2_epoch_10.safetensors",
+      "krea2_identity_edit_v1_2.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3451.38330078125,
+    "lora_allowance_mib": 3963.38330078125,
+    "lora_estimates": [
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 8419.38330078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 6014,
+    "baseline_peak_mib": 2040,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 5502,
+    "workload_max_pixels": 262144,
+    "lora_profile": "skye",
+    "enabled_loras": [
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 1925.82080078125,
+    "lora_allowance_mib": 2437.82080078125,
+    "lora_estimates": [
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 6013.82080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 6332,
+    "baseline_peak_mib": 2358,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 5820,
+    "workload_max_pixels": 589824,
+    "lora_profile": "skye",
+    "enabled_loras": [
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 1925.82080078125,
+    "lora_allowance_mib": 2437.82080078125,
+    "lora_estimates": [
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 6331.82080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 6894,
+    "baseline_peak_mib": 2920,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 6382,
+    "workload_max_pixels": 1048576,
+    "lora_profile": "skye",
+    "enabled_loras": [
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 1925.82080078125,
+    "lora_allowance_mib": 2437.82080078125,
+    "lora_estimates": [
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 6893.82080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 3576,
+    "baseline_peak_mib": 2040,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 3064,
+    "workload_max_pixels": 262144,
+    "lora_profile": "base",
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 3576,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 3894,
+    "baseline_peak_mib": 2358,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 3382,
+    "workload_max_pixels": 589824,
+    "lora_profile": "base",
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 3894,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 4456,
+    "baseline_peak_mib": 2920,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 3944,
+    "workload_max_pixels": 1048576,
+    "lora_profile": "base",
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 4456,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 6014,
+    "baseline_peak_mib": 2040,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 5502,
+    "workload_max_pixels": 262144,
+    "lora_profile": "anygles",
+    "enabled_loras": [
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 1925.82080078125,
+    "lora_allowance_mib": 2437.82080078125,
+    "lora_estimates": [
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 6013.82080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 6332,
+    "baseline_peak_mib": 2358,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 5820,
+    "workload_max_pixels": 589824,
+    "lora_profile": "anygles",
+    "enabled_loras": [
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 1925.82080078125,
+    "lora_allowance_mib": 2437.82080078125,
+    "lora_estimates": [
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 6331.82080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 6894,
+    "baseline_peak_mib": 2920,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 6382,
+    "workload_max_pixels": 1048576,
+    "lora_profile": "anygles",
+    "enabled_loras": [
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 1925.82080078125,
+    "lora_allowance_mib": 2437.82080078125,
+    "lora_estimates": [
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 6893.82080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 4536,
+    "baseline_peak_mib": 2040,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 4024,
+    "workload_max_pixels": 262144,
+    "lora_profile": "darkbrush",
+    "enabled_loras": [
+      "krea2_darkbrush.safetensors"
+    ],
+    "lora_tensors_mib": 447.4859619140625,
+    "lora_allowance_mib": 959.4859619140625,
+    "lora_estimates": [
+      {
+        "filename": "krea2_darkbrush.safetensors",
+        "bytes": 469223040,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F32"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 4535.4859619140625,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 4854,
+    "baseline_peak_mib": 2358,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 4342,
+    "workload_max_pixels": 589824,
+    "lora_profile": "darkbrush",
+    "enabled_loras": [
+      "krea2_darkbrush.safetensors"
+    ],
+    "lora_tensors_mib": 447.4859619140625,
+    "lora_allowance_mib": 959.4859619140625,
+    "lora_estimates": [
+      {
+        "filename": "krea2_darkbrush.safetensors",
+        "bytes": 469223040,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F32"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 4853.4859619140625,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "kreation",
+    "reservation_mib": 5416,
+    "baseline_peak_mib": 2920,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 4904,
+    "workload_max_pixels": 1048576,
+    "lora_profile": "darkbrush",
+    "enabled_loras": [
+      "krea2_darkbrush.safetensors"
+    ],
+    "lora_tensors_mib": 447.4859619140625,
+    "lora_allowance_mib": 959.4859619140625,
+    "lora_estimates": [
+      {
+        "filename": "krea2_darkbrush.safetensors",
+        "bytes": 469223040,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F32"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 5415.4859619140625,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 7976,
+    "baseline_peak_mib": 2476,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7464,
+    "workload_max_pixels": 262144,
+    "lora_profile": "default",
+    "enabled_loras": [
+      "PornKrea2_epoch_10.safetensors",
+      "krea2_identity_edit_v1_2.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3451.38330078125,
+    "lora_allowance_mib": 3963.38330078125,
+    "lora_estimates": [
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 7975.38330078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 9874,
+    "baseline_peak_mib": 4374,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 9084,
+    "workload_max_pixels": 1055040,
+    "lora_profile": "default",
+    "enabled_loras": [
+      "PornKrea2_epoch_10.safetensors",
+      "krea2_identity_edit_v1_2.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3451.38330078125,
+    "lora_allowance_mib": 3963.38330078125,
+    "lora_estimates": [
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 9873.38330078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 8194,
+    "baseline_peak_mib": 2476,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7682,
+    "workload_max_pixels": 262144,
+    "lora_profile": "skye",
+    "enabled_loras": [
+      "krea2_identity_edit_v1_2.safetensors",
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3669.32080078125,
+    "lora_allowance_mib": 4181.32080078125,
+    "lora_estimates": [
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 8193.32080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 10092,
+    "baseline_peak_mib": 4374,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 9302,
+    "workload_max_pixels": 1055040,
+    "lora_profile": "skye",
+    "enabled_loras": [
+      "krea2_identity_edit_v1_2.safetensors",
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3669.32080078125,
+    "lora_allowance_mib": 4181.32080078125,
+    "lora_estimates": [
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 10091.32080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 6268,
+    "baseline_peak_mib": 2476,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 5756,
+    "workload_max_pixels": 262144,
+    "lora_profile": "base",
+    "enabled_loras": [
+      "krea2_identity_edit_v1_2.safetensors"
+    ],
+    "lora_tensors_mib": 1743.5,
+    "lora_allowance_mib": 2255.5,
+    "lora_estimates": [
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 6267.5,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 8166,
+    "baseline_peak_mib": 4374,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7376,
+    "workload_max_pixels": 1055040,
+    "lora_profile": "base",
+    "enabled_loras": [
+      "krea2_identity_edit_v1_2.safetensors"
+    ],
+    "lora_tensors_mib": 1743.5,
+    "lora_allowance_mib": 2255.5,
+    "lora_estimates": [
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 8165.5,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 8194,
+    "baseline_peak_mib": 2476,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7682,
+    "workload_max_pixels": 262144,
+    "lora_profile": "anygles",
+    "enabled_loras": [
+      "krea2_identity_edit_v1_2.safetensors",
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3669.32080078125,
+    "lora_allowance_mib": 4181.32080078125,
+    "lora_estimates": [
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 8193.32080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 10092,
+    "baseline_peak_mib": 4374,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 9302,
+    "workload_max_pixels": 1055040,
+    "lora_profile": "anygles",
+    "enabled_loras": [
+      "krea2_identity_edit_v1_2.safetensors",
+      "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "PornKrea2_epoch_10.safetensors",
+      "realism_engine_krea2_v3.1.safetensors"
+    ],
+    "lora_tensors_mib": 3669.32080078125,
+    "lora_allowance_mib": 4181.32080078125,
+    "lora_estimates": [
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "PornKrea2_epoch_10.safetensors",
+        "bytes": 228524032,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "realism_engine_krea2_v3.1.safetensors",
+        "bytes": 1562321408,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "BF16"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 10091.32080078125,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 6715,
+    "baseline_peak_mib": 2476,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 6203,
+    "workload_max_pixels": 262144,
+    "lora_profile": "darkbrush",
+    "enabled_loras": [
+      "krea2_identity_edit_v1_2.safetensors",
+      "krea2_darkbrush.safetensors"
+    ],
+    "lora_tensors_mib": 2190.9859619140625,
+    "lora_allowance_mib": 2702.9859619140625,
+    "lora_estimates": [
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "krea2_darkbrush.safetensors",
+        "bytes": 469223040,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F32"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 6714.9859619140625,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "krea2-edit",
+    "reservation_mib": 8613,
+    "baseline_peak_mib": 4374,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7823,
+    "workload_max_pixels": 1055040,
+    "lora_profile": "darkbrush",
+    "enabled_loras": [
+      "krea2_identity_edit_v1_2.safetensors",
+      "krea2_darkbrush.safetensors"
+    ],
+    "lora_tensors_mib": 2190.9859619140625,
+    "lora_allowance_mib": 2702.9859619140625,
+    "lora_estimates": [
+      {
+        "filename": "krea2_identity_edit_v1_2.safetensors",
+        "bytes": 1828192256,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F16"
+        ],
+        "loaded_precision": "stored"
+      },
+      {
+        "filename": "krea2_darkbrush.safetensors",
+        "bytes": 469223040,
+        "method": "tensor-shapes",
+        "stored_dtypes": [
+          "F32"
+        ],
+        "loaded_precision": "stored"
+      }
+    ],
+    "calculated_mib": 8612.985961914062,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "moss",
+    "reservation_mib": 6067,
+    "baseline_peak_mib": 4531,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 5120,
+    "workload_max_pixels": 262144,
+    "lora_profile": null,
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 6067,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "moss",
+    "reservation_mib": 6417,
+    "baseline_peak_mib": 4881,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 5120,
+    "workload_max_pixels": 1048576,
+    "lora_profile": null,
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 6417,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "moss",
+    "reservation_mib": 8635,
+    "baseline_peak_mib": 7099,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 7680,
+    "workload_max_pixels": 2359296,
+    "lora_profile": null,
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 8635,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "qwen-image",
+    "reservation_mib": 3924,
+    "baseline_peak_mib": 2388,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 3412,
+    "workload_max_pixels": 262144,
+    "lora_profile": null,
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 3924,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "qwen-image",
+    "reservation_mib": 4500,
+    "baseline_peak_mib": 2964,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 3988,
+    "workload_max_pixels": 1048576,
+    "lora_profile": null,
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 4500,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "qwen-image",
+    "reservation_mib": 5690,
+    "baseline_peak_mib": 4154,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 5178,
+    "workload_max_pixels": 2359296,
+    "lora_profile": null,
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 5690,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  },
+  {
+    "model": "qwen-edit",
+    "reservation_mib": 4722,
+    "baseline_peak_mib": 3186,
+    "headroom_mib": 1536,
+    "allocator_cap_mib": 4210,
+    "workload_max_pixels": null,
+    "lora_profile": null,
+    "enabled_loras": [],
+    "lora_tensors_mib": 0,
+    "lora_allowance_mib": 0,
+    "lora_estimates": [],
+    "calculated_mib": 4722,
+    "override_mib": null,
+    "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+    "method": "baseline-plus-headroom-plus-loras"
+  }
+]

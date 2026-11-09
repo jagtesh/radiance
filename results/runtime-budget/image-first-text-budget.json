@@ -1,0 +1,12 @@
+{
+  "supported": true,
+  "kv_committed_bytes": 4750049280,
+  "kv_max_bytes": 4750049280,
+  "kv_max_tokens": 62944,
+  "kv_capacity_tokens": 62944,
+  "context_limit": 62928,
+  "model_context_limit": 262144,
+  "reserved_tokens": 0,
+  "draining": false,
+  "block_tokens": 16
+}

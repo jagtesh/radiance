@@ -1,0 +1,3 @@
+{"index": 0, "entries": 2700, "usage": {"prompt_tokens": 25191, "completion_tokens": 1, "total_tokens": 25192, "prompt_tokens_details": {"cached_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 1}}}
+{"index": 1, "entries": 480, "usage": {"prompt_tokens": 7950, "completion_tokens": 1, "total_tokens": 7951, "prompt_tokens_details": {"cached_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 1}}}
+{"index": 11, "entries": 480, "usage": {"prompt_tokens": 8431, "completion_tokens": 1, "total_tokens": 8432, "prompt_tokens_details": {"cached_tokens": 0}, "completion_tokens_details": {"reasoning_tokens": 1}}}

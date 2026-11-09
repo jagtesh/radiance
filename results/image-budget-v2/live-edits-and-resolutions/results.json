@@ -1,0 +1,1122 @@
+{
+  "results": [
+    {
+      "model": "krea2-edit",
+      "lora_profile": "base",
+      "size": "512x512",
+      "steps": 10,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 15007219712,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 335312,
+        "context_limit": 262144,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 42.33048091689125,
+      "sampled_private_peak_bytes": 3630432256,
+      "maximum_reservation_mib_during_request": 6268,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "5d4f32ac0fdb43c3902ee47124124208",
+          "pid": 2891572,
+          "identity": "325168193",
+          "model": "krea2-edit",
+          "kind": "image",
+          "port": 18505,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6268,
+            "baseline_peak_mib": 2476,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 5756,
+            "workload_max_pixels": 262144,
+            "lora_profile": "base",
+            "enabled_loras": [
+              "krea2_identity_edit_v1_2.safetensors"
+            ],
+            "lora_tensors_mib": 1743.5,
+            "lora_allowance_mib": 2255.5,
+            "lora_estimates": [
+              {
+                "filename": "krea2_identity_edit_v1_2.safetensors",
+                "bytes": 1828192256,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "F16"
+                ],
+                "loaded_precision": "stored"
+              }
+            ],
+            "calculated_mib": 6267.5,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 6268
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 8434745344,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 133696,
+        "context_limit": 133680,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 3630432256,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "krea2-edit",
+      "lora_profile": "default",
+      "size": "840x1256",
+      "steps": 10,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 8434745344,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 133696,
+        "context_limit": 133680,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        840,
+        1256
+      ],
+      "elapsed_seconds": 48.02578642917797,
+      "sampled_private_peak_bytes": 8131379200,
+      "maximum_reservation_mib_during_request": 9874,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "5d4f32ac0fdb43c3902ee47124124208",
+          "pid": 2891572,
+          "identity": "325168193",
+          "model": "krea2-edit",
+          "kind": "image",
+          "port": 18505,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 9874,
+            "baseline_peak_mib": 4374,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 9084,
+            "workload_max_pixels": 1055040,
+            "lora_profile": "default",
+            "enabled_loras": [
+              "PornKrea2_epoch_10.safetensors",
+              "krea2_identity_edit_v1_2.safetensors",
+              "realism_engine_krea2_v3.1.safetensors"
+            ],
+            "lora_tensors_mib": 3451.38330078125,
+            "lora_allowance_mib": 3963.38330078125,
+            "lora_estimates": [
+              {
+                "filename": "PornKrea2_epoch_10.safetensors",
+                "bytes": 228524032,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "BF16"
+                ],
+                "loaded_precision": "stored"
+              },
+              {
+                "filename": "krea2_identity_edit_v1_2.safetensors",
+                "bytes": 1828192256,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "F16"
+                ],
+                "loaded_precision": "stored"
+              },
+              {
+                "filename": "realism_engine_krea2_v3.1.safetensors",
+                "bytes": 1562321408,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "BF16"
+                ],
+                "loaded_precision": "stored"
+              }
+            ],
+            "calculated_mib": 9873.38330078125,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 9874
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 4653580288,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 18352,
+        "context_limit": 18336,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 8131379200,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "krea2-edit",
+      "lora_profile": "darkbrush",
+      "size": "512x512",
+      "steps": 10,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 4653580288,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 18352,
+        "context_limit": 18336,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 36.61423759628087,
+      "sampled_private_peak_bytes": 8131379200,
+      "maximum_reservation_mib_during_request": 9874,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "5d4f32ac0fdb43c3902ee47124124208",
+          "pid": 2891572,
+          "identity": "325168193",
+          "model": "krea2-edit",
+          "kind": "image",
+          "port": 18505,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6715,
+            "baseline_peak_mib": 2476,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 6203,
+            "workload_max_pixels": 262144,
+            "lora_profile": "darkbrush",
+            "enabled_loras": [
+              "krea2_identity_edit_v1_2.safetensors",
+              "krea2_darkbrush.safetensors"
+            ],
+            "lora_tensors_mib": 2190.9859619140625,
+            "lora_allowance_mib": 2702.9859619140625,
+            "lora_estimates": [
+              {
+                "filename": "krea2_identity_edit_v1_2.safetensors",
+                "bytes": 1828192256,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "F16"
+                ],
+                "loaded_precision": "stored"
+              },
+              {
+                "filename": "krea2_darkbrush.safetensors",
+                "bytes": 469223040,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "F32"
+                ],
+                "loaded_precision": "stored"
+              }
+            ],
+            "calculated_mib": 6714.9859619140625,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 6715
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 7964983296,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 119360,
+        "context_limit": 119344,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 8131379200,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "krea2-edit",
+      "lora_profile": "base",
+      "size": "512x512",
+      "steps": 10,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 7964983296,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 119360,
+        "context_limit": 119344,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 32.318184055387974,
+      "sampled_private_peak_bytes": 4188913664,
+      "maximum_reservation_mib_during_request": 6715,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "5d4f32ac0fdb43c3902ee47124124208",
+          "pid": 2891572,
+          "identity": "325168193",
+          "model": "krea2-edit",
+          "kind": "image",
+          "port": 18505,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6268,
+            "baseline_peak_mib": 2476,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 5756,
+            "workload_max_pixels": 262144,
+            "lora_profile": "base",
+            "enabled_loras": [
+              "krea2_identity_edit_v1_2.safetensors"
+            ],
+            "lora_tensors_mib": 1743.5,
+            "lora_allowance_mib": 2255.5,
+            "lora_estimates": [
+              {
+                "filename": "krea2_identity_edit_v1_2.safetensors",
+                "bytes": 1828192256,
+                "method": "tensor-shapes",
+                "stored_dtypes": [
+                  "F16"
+                ],
+                "loaded_precision": "stored"
+              }
+            ],
+            "calculated_mib": 6267.5,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 6268
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 8434745344,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 133696,
+        "context_limit": 133680,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 4188913664,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "moss",
+      "lora_profile": null,
+      "size": "1024x1024",
+      "steps": 30,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 15007219712,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 335312,
+        "context_limit": 262144,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        1024,
+        1024
+      ],
+      "elapsed_seconds": 60.57154380297288,
+      "sampled_private_peak_bytes": 5203873792,
+      "maximum_reservation_mib_during_request": 8635,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "0cb714210cbd43feb0f0ff6ca1a4b394",
+          "pid": 2894516,
+          "identity": "325184215",
+          "model": "moss",
+          "kind": "image",
+          "port": 18513,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6417,
+            "baseline_peak_mib": 4881,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 5120,
+            "workload_max_pixels": 1048576,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 6417,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 6417
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 8277458944,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 128944,
+        "context_limit": 128928,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 5203873792,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "moss",
+      "lora_profile": null,
+      "size": "1536x1536",
+      "steps": 30,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 8277458944,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 128944,
+        "context_limit": 128928,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        1536,
+        1536
+      ],
+      "elapsed_seconds": 96.8208028790541,
+      "sampled_private_peak_bytes": 7443177472,
+      "maximum_reservation_mib_during_request": 8635,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "0cb714210cbd43feb0f0ff6ca1a4b394",
+          "pid": 2894516,
+          "identity": "325184215",
+          "model": "moss",
+          "kind": "image",
+          "port": 18513,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 8635,
+            "baseline_peak_mib": 7099,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 7680,
+            "workload_max_pixels": 2359296,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 8635,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 8635
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 5951717376,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 57920,
+        "context_limit": 57904,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 7443177472,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "moss",
+      "lora_profile": null,
+      "size": "512x512",
+      "steps": 8,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 5951717376,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 57920,
+        "context_limit": 57904,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 14.048918089829385,
+      "sampled_private_peak_bytes": 4750884864,
+      "maximum_reservation_mib_during_request": 8635,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "0cb714210cbd43feb0f0ff6ca1a4b394",
+          "pid": 2894516,
+          "identity": "325184215",
+          "model": "moss",
+          "kind": "image",
+          "port": 18513,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6067,
+            "baseline_peak_mib": 4531,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 5120,
+            "workload_max_pixels": 262144,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 6067,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 6067
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 8644460544,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 140112,
+        "context_limit": 140096,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 4750884864,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "qwen-image",
+      "lora_profile": null,
+      "size": "512x512",
+      "steps": 25,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 15007219712,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 335312,
+        "context_limit": 262144,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 32.58822370134294,
+      "sampled_private_peak_bytes": 920023040,
+      "maximum_reservation_mib_during_request": 5690,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "8bc10c7d797c42509d7e6cd9a8aeaaa8",
+          "pid": 2896170,
+          "identity": "325201445",
+          "model": "qwen-image",
+          "kind": "image",
+          "port": 18515,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 3924,
+            "baseline_peak_mib": 2388,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 3412,
+            "workload_max_pixels": 262144,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 3924,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 3924
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 10892607488,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 208720,
+        "context_limit": 208704,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 920023040,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "qwen-image",
+      "lora_profile": null,
+      "size": "1024x1024",
+      "steps": 25,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 10892607488,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 208720,
+        "context_limit": 208704,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        1024,
+        1024
+      ],
+      "elapsed_seconds": 30.690176670905203,
+      "sampled_private_peak_bytes": 1484144640,
+      "maximum_reservation_mib_during_request": 4500,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "8bc10c7d797c42509d7e6cd9a8aeaaa8",
+          "pid": 2896170,
+          "identity": "325201445",
+          "model": "qwen-image",
+          "kind": "image",
+          "port": 18515,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 4500,
+            "baseline_peak_mib": 2964,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 3988,
+            "workload_max_pixels": 1048576,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 4500,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 4500
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 10288627712,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 190288,
+        "context_limit": 190272,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 1484144640,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "qwen-image",
+      "lora_profile": null,
+      "size": "1536x1536",
+      "steps": 25,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 10288627712,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 190288,
+        "context_limit": 190272,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        1536,
+        1536
+      ],
+      "elapsed_seconds": 54.384941624011844,
+      "sampled_private_peak_bytes": 3650539520,
+      "maximum_reservation_mib_during_request": 5690,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "8bc10c7d797c42509d7e6cd9a8aeaaa8",
+          "pid": 2896170,
+          "identity": "325201445",
+          "model": "qwen-image",
+          "kind": "image",
+          "port": 18515,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 5690,
+            "baseline_peak_mib": 4154,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 5178,
+            "workload_max_pixels": 2359296,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 5690,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 5690
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 9040822272,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 152208,
+        "context_limit": 152192,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 3650539520,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "qwen-image",
+      "lora_profile": null,
+      "size": "512x512",
+      "steps": 8,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 9040822272,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 152208,
+        "context_limit": 152192,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 15.468758821953088,
+      "sampled_private_peak_bytes": 920031232,
+      "maximum_reservation_mib_during_request": 5690,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "8bc10c7d797c42509d7e6cd9a8aeaaa8",
+          "pid": 2896170,
+          "identity": "325201445",
+          "model": "qwen-image",
+          "kind": "image",
+          "port": 18515,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 3924,
+            "baseline_peak_mib": 2388,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 3412,
+            "workload_max_pixels": 262144,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 3924,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 3924
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 10892607488,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 208720,
+        "context_limit": 208704,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 920031232,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "qwen-edit",
+      "lora_profile": null,
+      "size": "512x512",
+      "steps": 25,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 15007219712,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 335312,
+        "context_limit": 262144,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 21.004619252867997,
+      "sampled_private_peak_bytes": 1670799360,
+      "maximum_reservation_mib_during_request": 4722,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "eb1257aed8b04e81b62a97a68d3d5476",
+          "pid": 2898598,
+          "identity": "325214826",
+          "model": "qwen-edit",
+          "kind": "image",
+          "port": 18514,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 4722,
+            "baseline_peak_mib": 3186,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 4210,
+            "workload_max_pixels": null,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 4722,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 4722
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 10055843840,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 183216,
+        "context_limit": 183200,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 1670799360,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    },
+    {
+      "model": "qwen-edit",
+      "lora_profile": null,
+      "size": "1024x512",
+      "steps": 25,
+      "memory_before": {
+        "supported": true,
+        "kv_committed_bytes": 10055843840,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 183216,
+        "context_limit": 183200,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "ok": true,
+      "output_dimensions": [
+        736,
+        352
+      ],
+      "elapsed_seconds": 9.162961574271321,
+      "sampled_private_peak_bytes": 1670877184,
+      "maximum_reservation_mib_during_request": 4722,
+      "leases_after": [
+        {
+          "token": "d6a1994ea23041838e14d548cc72dc92",
+          "pid": 2884824,
+          "identity": "325131755",
+          "model": "radiance-swift",
+          "kind": "text",
+          "port": 18518,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "initial_images_mib": 0,
+          "ready": true,
+          "max_kv_mib": 14312
+        },
+        {
+          "token": "eb1257aed8b04e81b62a97a68d3d5476",
+          "pid": 2898598,
+          "identity": "325214826",
+          "model": "qwen-edit",
+          "kind": "image",
+          "port": 18514,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 4722,
+            "baseline_peak_mib": 3186,
+            "headroom_mib": 1536,
+            "allocator_cap_mib": 4210,
+            "workload_max_pixels": null,
+            "lora_profile": null,
+            "enabled_loras": [],
+            "lora_tensors_mib": 0,
+            "lora_allowance_mib": 0,
+            "lora_estimates": [],
+            "calculated_mib": 4722,
+            "override_mib": null,
+            "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+            "method": "baseline-plus-headroom-plus-loras"
+          },
+          "peak_mib": 4722
+        }
+      ],
+      "memory_after": {
+        "supported": true,
+        "kv_committed_bytes": 10055843840,
+        "kv_max_bytes": 15007219712,
+        "kv_max_tokens": 335312,
+        "kv_capacity_tokens": 183216,
+        "context_limit": 183200,
+        "model_context_limit": 262144,
+        "reserved_tokens": 0,
+        "draining": false,
+        "block_tokens": 16
+      },
+      "sampled_transition_private_peak_bytes": 1670877184,
+      "peak_scope": "entire transition including retained previous worker; not isolated selected-profile consumption"
+    }
+  ]
+}

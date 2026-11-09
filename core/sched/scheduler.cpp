@@ -55,6 +55,9 @@ int Scheduler::init(Program& prog, const Config& cfg, IKVManager* kv, IPrefixCac
     if (!kv || !pc) return RAD_E_INVAL;
     prog_ = &prog;
     cfg_ = cfg;
+    runtime_context_ = runtime_capacity_ = 0;
+    runtime_granularity_ = 1;
+    runtime_draining_ = false;
     kv_ = kv;
     pc_ = pc;
 
@@ -308,6 +311,28 @@ void Scheduler::add_all(std::unique_ptr<Request>* rs, size_t n, int* rc) {
     for (size_t i = 0; i < n; ++i) rc[i] = add_locked(std::move(rs[i]));
 }
 
+int64_t Scheduler::runtime_reserved() const {
+    int64_t total = 0;
+    for (const auto& s : reqs_) {
+        if (!s || !s->req) continue;
+        const auto& r = *s->req;
+        if (r.state != ReqState::Waiting && r.state != ReqState::Running && r.state != ReqState::Preempted) continue;
+        const int64_t length = (int64_t)r.prompt.size() + std::max<int64_t>(r.max_tokens, 1) + cfg_.n_spec + 1;
+        total += align_up(length, runtime_granularity_);
+    }
+    return total;
+}
+int64_t Scheduler::runtime_longest() const {
+    int64_t longest = 0;
+    for (const auto& s : reqs_) {
+        if (!s || !s->req) continue;
+        const auto& r = *s->req;
+        if (r.state == ReqState::Waiting || r.state == ReqState::Running || r.state == ReqState::Preempted)
+            longest = std::max(longest, (int64_t)r.prompt.size() + std::max<int64_t>(r.max_tokens, 1));
+    }
+    return longest;
+}
+
 int Scheduler::add_locked(std::unique_ptr<Request> r) {
     if (!r) return RAD_E_INVAL;
     if (r->prompt.empty()) return RAD_E_INVAL;
@@ -317,6 +342,18 @@ int Scheduler::add_locked(std::unique_ptr<Request> r) {
             return RAD_E_INVAL;
         r->cache_prompt = false;
         r->max_tokens = r->max_tokens > 0 ? std::min(r->max_tokens, 128) : 128;
+    }
+    if (runtime_context_ > 0) {
+        const int64_t length = (int64_t)r->prompt.size() + std::max<int64_t>(r->max_tokens, 1);
+        if (length > runtime_context_) {
+            server::sink_fail(r->sink, RAD_E_FULL, "prompt plus requested output exceeds the current runtime context limit");
+            return RAD_E_FULL;
+        }
+        const int64_t reserve = align_up(length + cfg_.n_spec + 1, runtime_granularity_);
+        if (runtime_draining_ || reserve > runtime_capacity_ - runtime_reserved()) {
+            server::sink_fail(r->sink, RAD_E_STATE, "runtime GPU capacity unavailable");
+            return RAD_E_STATE;
+        }
     }
     /* An embedding input runs in one step or not at all (Request::embed); one longer than a step
      * could never be admitted. */

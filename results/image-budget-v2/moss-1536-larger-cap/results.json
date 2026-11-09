@@ -1,0 +1,23 @@
+{
+  "model": "moss",
+  "baseline_no_lora": true,
+  "required_loras_removed_for_baseline": true,
+  "measurement_reservation_mib": 16384,
+  "measurement_allocator_cap_gib": 6.5,
+  "sampling_interval_target_ms": 10,
+  "workloads": [
+    {
+      "size": "1536x1536",
+      "steps": 4,
+      "no_lora": true,
+      "ok": false,
+      "error": "HTTP Error 502: Bad Gateway",
+      "elapsed_seconds": 6.0426985789090395,
+      "sampled_private_peak_bytes": 7288213504
+    }
+  ],
+  "sampled_private_peak_bytes": 7288213504,
+  "samples": 1078,
+  "maximum_sampling_gap_ms": 11.80273899808526,
+  "torch_peak_records": []
+}

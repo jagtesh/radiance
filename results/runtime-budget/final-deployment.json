@@ -1,0 +1,114 @@
+{
+  "verified_at_utc": "2026-11-02T19:18:02Z",
+  "services": {
+    "llama-swap": "active",
+    "radiance-mcp": "active"
+  },
+  "mcp_health": {
+    "4206": {
+      "status": "ok",
+      "backend": "llama-swap"
+    },
+    "4209": {
+      "status": "ok",
+      "backend": "llama-swap"
+    }
+  },
+  "running": {
+    "running": [
+      {
+        "model": "radiance-swift",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/build/llama-swap/modes/shared/cauto/radiance-swift.json --port 18518",
+        "proxy": "http://localhost:18518",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      }
+    ]
+  },
+  "native_memory": {
+    "supported": true,
+    "kv_committed_bytes": 15011414016,
+    "kv_max_bytes": 15011414016,
+    "kv_max_tokens": 376128,
+    "kv_capacity_tokens": 376128,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "public_swift": {
+    "id": "radiance-swift",
+    "object": "model",
+    "created": 1793647082,
+    "owned_by": "llama-swap",
+    "architecture": {
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "modality": "text+image+video->text",
+      "output_modalities": [
+        "text"
+      ]
+    },
+    "capabilities": {
+      "audio_input": false,
+      "function_calling": true,
+      "logprobs": true,
+      "parallel_tool_calls": true,
+      "reasoning": true,
+      "reasoning_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "structured_output": true,
+      "video_input": true,
+      "vision": true
+    },
+    "supported_parameters": [
+      "tools",
+      "tool_choice",
+      "reasoning_effort",
+      "response_format",
+      "parallel_tool_calls",
+      "logprobs"
+    ],
+    "context_length": 262144,
+    "context_window": 262144,
+    "limits": {
+      "context_tokens": 262144,
+      "max_input_tokens": 262143,
+      "max_output_tokens": 262143,
+      "output_tokens_cap": null,
+      "input_output_share_context": true,
+      "max_concurrent_requests": 8
+    },
+    "max_input_tokens": 262143,
+    "max_output_tokens": 262143,
+    "meta": {
+      "llamaswap": {
+        "aliases": [
+          "swift-abliterated"
+        ],
+        "type": "model"
+      },
+      "n_ctx": 262144
+    },
+    "status": {
+      "value": "loaded"
+    }
+  },
+  "live_router_sha256": "7814e4fa784bc22daff147e1b503cbf9dbdfadc3499e5d00e77cba934ea33d9e",
+  "native_binary_sha256": "5a88dee05ab3c2c267ac43c7fdd440cb96875791b23ba47332b78a99c4d76022",
+  "native_processes": "2860731 /opt/radiance/build/releases/runtime-budget-20261102/bin/radiance --model /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad --host 127.0.0.1 --port 18518 --tp 1 --kernels libr4d,spechub,libref --served-model-name radiance-swift --max-model-len 262144 --gpu-headroom-mib 1024 --kv-cache-dtype fp8 --max-num-seqs 8 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests 16 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048 --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 0 --critic-queue-depth 8 --dflash-mode linear --dflash-tree-nodes 8 --default-max-tokens 2048 --busy-prefill-chunk 256 --prefill-interleave 4\n2861747 /bin/bash -c systemctl start radiance-mcp.service python3 - <<'PY' import hashlib,json,subprocess,time,urllib.request from pathlib import Path  def get(url,auth=False):  r=urllib.request.Request(url,headers={'Authorization':'Bearer local'} if auth else {})  return json.load(urllib.request.urlopen(r,timeout=10)) for attempt in range(30):  try:   health={str(p):get(f'http://127.0.0.1:{p}/health') for p in [4206,4209]};break  except Exception:   if attempt==29:raise   time.sleep(1) state=get('http://127.0.0.1:18518/admin/memory') assert state['context_limit']==262144 and not state['draining'] and state['reserved_tokens']==0 assert state['kv_committed_bytes']==state['kv_max_bytes'] models=get('http://127.0.0.1:8000/v1/models',True) row=next(m for m in models['data'] if m['id']=='radiance-swift') pid=subprocess.check_output(['systemctl','show','llama-swap','--property=MainPID','--value'],text=True).strip() router_hash=hashlib.sha256(Path(f'/proc/{pid}/exe').read_bytes()).hexdigest() assert router_hash==json.loads(Path('results/runtime-budget/router-release.json').read_text())['binary_sha256'] cmds=subprocess.check_output(['pgrep','-af','/build/releases/runtime-budget-20261102/bin/radiance'],text=True) native_hash=hashlib.sha256(Path('build/releases/runtime-budget-20261102/bin/radiance').read_bytes()).hexdigest() assert native_hash==json.loads(Path('results/runtime-budget/release-manifest.json').read_text())['binary_sha256'] result={'verified_at_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'services':{s:subprocess.check_output(['systemctl','is-active',s],text=True).strip() for s in ['llama-swap','radiance-mcp']},'mcp_health':health,'running':get('http://127.0.0.1:8000/running',True),'native_memory':state,'public_swift':row,'live_router_sha256':router_hash,'native_binary_sha256':native_hash,'native_processes':cmds,'active_mode':'shared','text_concurrency':8,'prefill_interleave':4} Path('results/runtime-budget/final-deployment.json').write_text(json.dumps(result,indent=2)+'\\n') print(json.dumps({k:v for k,v in result.items() if k not in ['public_swift','native_processes']},indent=2)) PY\n",
+  "active_mode": "shared",
+  "text_concurrency": 8,
+  "prefill_interleave": 4
+}

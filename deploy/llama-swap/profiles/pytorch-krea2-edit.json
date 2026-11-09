@@ -51,7 +51,8 @@
         "filename": "krea2_identity_edit_v1_2.safetensors",
         "strength": 1.0
       }
-    ]
+    ],
+    "max_torch_vram_gib": 9
   },
   "queue": {
     "max_waiting": 4,

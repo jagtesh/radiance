@@ -1,0 +1,290 @@
+{
+  "before_text_memory": {
+    "supported": true,
+    "kv_committed_bytes": 4806672384,
+    "kv_max_bytes": 15007219712,
+    "kv_max_tokens": 335312,
+    "kv_capacity_tokens": 23008,
+    "context_limit": 22992,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "after_text_memory": {
+    "supported": true,
+    "kv_committed_bytes": 4806672384,
+    "kv_max_bytes": 15007219712,
+    "kv_max_tokens": 335312,
+    "kv_capacity_tokens": 23008,
+    "context_limit": 22992,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "peak_image_private_bytes": 4882370560,
+  "model": "qwen-image",
+  "elapsed_seconds": 2.3175154007039964,
+  "proxy_control": {
+    "error_status": 403,
+    "error_body": "{\"error\":\"memory control requires a direct loopback connection\"}"
+  },
+  "peak_device_bytes": 27992895488,
+  "samples": [
+    {
+      "t": 3248793.070491579,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.121677517,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.172457383,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.223233829,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.273917477,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.324680336,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.37541861,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.426572964,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.477299104,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.527969654,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.57866444,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.629416445,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.680176876,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.730926414,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.78161891,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.832278652,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.883087641,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.933834882,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248793.984596901,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.035306769,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.086067497,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.136826758,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.187633748,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.238386236,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.289147777,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.339898312,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.390644012,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.441350093,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.492114481,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.542850399,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.593601184,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.644352128,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.695114457,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.745875181,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.796621685,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.847415669,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.898167429,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.948917587,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248794.999678134,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248795.05042789,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248795.101200473,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248795.151866407,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248795.202609172,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248795.253371657,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    },
+    {
+      "t": 3248795.304134645,
+      "bytes": 27992895488,
+      "image_private_bytes": 4882370560
+    }
+  ],
+  "success": true,
+  "image_bytes": 617085,
+  "response": {
+    "created": 1793645822,
+    "model": "qwen-image",
+    "seed": 42
+  },
+  "leases": [
+    {
+      "token": "6fa0df894ed34c4eb5cbdaa1ce9454fd",
+      "pid": 2825484,
+      "identity": "324839293",
+      "model": "radiance-swift",
+      "kind": "text",
+      "port": 18518,
+      "initial_images_mib": 0,
+      "ready": true,
+      "max_kv_mib": 14312
+    },
+    {
+      "token": "fdb56dd68299433abb830ca77da0ff2c",
+      "pid": 2827374,
+      "identity": "324864621",
+      "model": "qwen-image",
+      "kind": "image",
+      "port": 18515,
+      "peak_mib": 9728
+    }
+  ]
+}

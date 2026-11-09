@@ -1,0 +1,191 @@
+{
+  "verified_at_utc": "2026-11-02T20:09:00Z",
+  "active_mode": "shared",
+  "text_concurrency_limit": 12,
+  "policy_units": "MiB; GiB = 1024 MiB",
+  "services": {
+    "llama-swap": "active",
+    "radiance-mcp": "active"
+  },
+  "mcp_health": {
+    "4206": {
+      "status": "ok",
+      "backend": "llama-swap"
+    },
+    "4209": {
+      "status": "ok",
+      "backend": "llama-swap"
+    }
+  },
+  "running": {
+    "running": [
+      {
+        "model": "radiance-swift",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/build/llama-swap/modes/shared/cauto/radiance-swift.json --port 18518",
+        "proxy": "http://localhost:18518",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      }
+    ]
+  },
+  "native_memory": {
+    "supported": true,
+    "kv_committed_bytes": 15007219712,
+    "kv_max_bytes": 15007219712,
+    "kv_max_tokens": 335312,
+    "kv_capacity_tokens": 335312,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "public_swift": {
+    "id": "radiance-swift",
+    "object": "model",
+    "created": 1793650140,
+    "owned_by": "llama-swap",
+    "architecture": {
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "modality": "text+image+video->text",
+      "output_modalities": [
+        "text"
+      ]
+    },
+    "capabilities": {
+      "audio_input": false,
+      "function_calling": true,
+      "logprobs": true,
+      "parallel_tool_calls": true,
+      "reasoning": true,
+      "reasoning_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "structured_output": true,
+      "video_input": true,
+      "vision": true
+    },
+    "supported_parameters": [
+      "tools",
+      "tool_choice",
+      "reasoning_effort",
+      "response_format",
+      "parallel_tool_calls",
+      "logprobs"
+    ],
+    "context_length": 262144,
+    "context_window": 262144,
+    "limits": {
+      "context_tokens": 262144,
+      "max_input_tokens": 262143,
+      "max_output_tokens": 262143,
+      "output_tokens_cap": null,
+      "input_output_share_context": true,
+      "max_concurrent_requests": 12
+    },
+    "max_input_tokens": 262143,
+    "max_output_tokens": 262143,
+    "meta": {
+      "llamaswap": {
+        "aliases": [
+          "swift-abliterated"
+        ],
+        "type": "model"
+      },
+      "n_ctx": 262144
+    },
+    "status": {
+      "value": "loaded"
+    }
+  },
+  "native_argv": [
+    "/opt/radiance/build/releases/runtime-budget-20261102/bin/radiance",
+    "--model",
+    "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "18518",
+    "--tp",
+    "1",
+    "--kernels",
+    "libr4d,spechub,libref",
+    "--served-model-name",
+    "radiance-swift",
+    "--max-model-len",
+    "262144",
+    "--gpu-headroom-mib",
+    "1024",
+    "--kv-cache-dtype",
+    "fp8",
+    "--max-num-seqs",
+    "12",
+    "--max-num-batched-tokens",
+    "2048",
+    "--max-n",
+    "1",
+    "--max-queued-requests",
+    "24",
+    "--reasoning-effort",
+    "medium",
+    "--checkpoint-slots",
+    "8",
+    "--checkpoint-interval",
+    "2048",
+    "--prefix-cache-ttl",
+    "0",
+    "--tool-strict-level",
+    "function",
+    "--critic-concurrency",
+    "0",
+    "--critic-queue-depth",
+    "8",
+    "--dflash-mode",
+    "linear",
+    "--dflash-tree-nodes",
+    "8",
+    "--default-max-tokens",
+    "2048",
+    "--busy-prefill-chunk",
+    "256",
+    "--prefill-interleave",
+    "16"
+  ],
+  "live_native_sha256": "5a88dee05ab3c2c267ac43c7fdd440cb96875791b23ba47332b78a99c4d76022",
+  "live_router_sha256": "7814e4fa784bc22daff147e1b503cbf9dbdfadc3499e5d00e77cba934ea33d9e",
+  "source_sha256": {
+    "inference_service/dynamic_budget.py": "39984875e0270399b64dcf4e1abb534b54d6ec7c660743b2d7aa756baf5caf81",
+    "inference_service/image_budget.py": "5e76634954a2549fa6804c81e3c8ec9be1ba21e25176b43a2d97525133c79ef7",
+    "inference_service/pytorch.py": "935748627a1c2e32849d58de415b4e3feee1bd5a2cda72f9684c2d38f8584422",
+    "inference_service/pytorch_worker.py": "613fabce0a3da1c626d00fb6723d4b7e92b48f6135198f0e01414dd0afaa8dd7",
+    "inference_service/config.py": "2ee5c458817170ee68760fce048c2ecb152666c726d035693badaef7db64083a",
+    "inference_service/lora_profiles.py": "3010f220b493203f6c27b27b32b4422d4aa93633653bfa27a6f34f1aee130cca",
+    "inference_service/__main__.py": "e707dbad5b22c702abd00165ee4c9719bb01c9beab73e18862430c49d6b87650",
+    "deploy/llama-swap/gpu-policy.json": "096b08c8b069d2d79ceee85a03e6674adecfd06f90df3aeaa3d83f4b1675d972",
+    "scripts/inference-mode.py": "60eee463b434144b4be8c5bfe2f0db92f765163cb3fac2d44d0449c283e8a9b3"
+  },
+  "leases": [
+    {
+      "token": "395716203d3e49c08bd662e8514eb8a1",
+      "pid": 2909756,
+      "identity": "325278918",
+      "model": "radiance-swift",
+      "kind": "text",
+      "port": 18518,
+      "device": "/sys/bus/pci/devices/0000:03:00.0",
+      "initial_images_mib": 0,
+      "ready": true,
+      "max_kv_mib": 14312
+    }
+  ]
+}

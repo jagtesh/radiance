@@ -1,0 +1,15 @@
+Test project /opt/radiance/build/native-main
+    Start 70: server_test
+    Start 51: mem_test
+    Start 69: sched_test
+1/3 Test #69: sched_test .......................   Passed    0.08 sec
+2/3 Test #51: mem_test .........................   Passed    0.51 sec
+3/3 Test #70: server_test ......................   Passed    2.97 sec
+
+100% tests passed, 0 tests failed out of 3
+
+Label Time Summary:
+fast    =   3.55 sec*proc (3 tests)
+unit    =   3.55 sec*proc (3 tests)
+
+Total Test time (real) =   3.05 sec

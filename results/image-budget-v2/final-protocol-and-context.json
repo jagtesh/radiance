@@ -1,0 +1,123 @@
+{
+  "generation_ok": true,
+  "public_response_excludes_private_metrics": true,
+  "worker_health": {
+    "ready": true,
+    "model": "qwen-image",
+    "gpu_reservation": {
+      "reservation_mib": 3924,
+      "baseline_peak_mib": 2388,
+      "headroom_mib": 1536,
+      "allocator_cap_mib": 3412,
+      "workload_max_pixels": 262144,
+      "lora_profile": null,
+      "enabled_loras": [],
+      "lora_tensors_mib": 0,
+      "lora_allowance_mib": 0,
+      "lora_estimates": [],
+      "calculated_mib": 3924,
+      "override_mib": null,
+      "baseline_status": "sampled no-LoRA 4-step workloads; provisional buffers; bounded allocator policy",
+      "method": "baseline-plus-headroom-plus-loras"
+    },
+    "last_gpu_peak": {
+      "allocated_bytes": 437917184,
+      "reserved_bytes": 522190848,
+      "lora_profile": null,
+      "width": 512,
+      "height": 512
+    },
+    "active": false,
+    "waiting": 0
+  },
+  "native_memory_with_image": {
+    "supported": true,
+    "kv_committed_bytes": 10892607488,
+    "kv_max_bytes": 15007219712,
+    "kv_max_tokens": 335312,
+    "kv_capacity_tokens": 208720,
+    "context_limit": 208704,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "public_swift_with_image": {
+    "id": "radiance-swift",
+    "object": "model",
+    "created": 1793649945,
+    "owned_by": "llama-swap",
+    "architecture": {
+      "input_modalities": [
+        "text",
+        "image",
+        "video"
+      ],
+      "modality": "text+image+video->text",
+      "output_modalities": [
+        "text"
+      ]
+    },
+    "capabilities": {
+      "audio_input": false,
+      "function_calling": true,
+      "logprobs": true,
+      "parallel_tool_calls": true,
+      "reasoning": true,
+      "reasoning_efforts": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "xhigh"
+      ],
+      "structured_output": true,
+      "video_input": true,
+      "vision": true
+    },
+    "supported_parameters": [
+      "tools",
+      "tool_choice",
+      "reasoning_effort",
+      "response_format",
+      "parallel_tool_calls",
+      "logprobs"
+    ],
+    "context_length": 208704,
+    "context_window": 208704,
+    "limits": {
+      "context_tokens": 208704,
+      "max_input_tokens": 208703,
+      "max_output_tokens": 208703,
+      "output_tokens_cap": null,
+      "input_output_share_context": true,
+      "max_concurrent_requests": 12
+    },
+    "max_input_tokens": 208703,
+    "max_output_tokens": 208703,
+    "meta": {
+      "llamaswap": {
+        "aliases": [
+          "swift-abliterated"
+        ],
+        "type": "model"
+      },
+      "n_ctx": 208704
+    },
+    "status": {
+      "value": "loaded"
+    }
+  },
+  "native_memory_after_release": {
+    "supported": true,
+    "kv_committed_bytes": 15007219712,
+    "kv_max_bytes": 15007219712,
+    "kv_max_tokens": 335312,
+    "kv_capacity_tokens": 335312,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  }
+}

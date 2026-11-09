@@ -1,0 +1,114 @@
+{
+  "catalog": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": "radiance-qwen-amd",
+          "object": "model",
+          "created": 1793643612,
+          "owned_by": "llama-swap",
+          "meta": {
+            "llamaswap": {
+              "aliases": [
+                "qwen-amd",
+                "qwen3.8-27b"
+              ],
+              "type": "model"
+            }
+          },
+          "status": {
+            "value": "unloaded"
+          }
+        },
+        {
+          "id": "radiance-swift",
+          "object": "model",
+          "created": 1793643612,
+          "owned_by": "llama-swap",
+          "architecture": {
+            "input_modalities": [
+              "text",
+              "image",
+              "video"
+            ],
+            "modality": "text+image+video->text",
+            "output_modalities": [
+              "text"
+            ]
+          },
+          "capabilities": {
+            "audio_input": false,
+            "function_calling": true,
+            "logprobs": true,
+            "parallel_tool_calls": true,
+            "reasoning": true,
+            "reasoning_efforts": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "xhigh"
+            ],
+            "structured_output": true,
+            "video_input": true,
+            "vision": true
+          },
+          "supported_parameters": [
+            "tools",
+            "tool_choice",
+            "reasoning_effort",
+            "response_format",
+            "parallel_tool_calls",
+            "logprobs"
+          ],
+          "context_length": 262144,
+          "context_window": 262144,
+          "limits": {
+            "context_tokens": 262144,
+            "max_input_tokens": 262143,
+            "max_output_tokens": 262143,
+            "output_tokens_cap": null,
+            "input_output_share_context": true,
+            "max_concurrent_requests": 16
+          },
+          "max_input_tokens": 262143,
+          "max_output_tokens": 262143,
+          "meta": {
+            "llamaswap": {
+              "aliases": [
+                "swift-abliterated"
+              ],
+              "type": "model"
+            },
+            "n_ctx": 262144
+          },
+          "status": {
+            "value": "loaded"
+          }
+        }
+      ],
+      "object": "list"
+    }
+  },
+  "image_attempt": {
+    "status": 404,
+    "body": "{\"src\":\"llama-swap\",\"error\":{\"message\":\"no router for requested model\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"not_found\"}}"
+  },
+  "running": {
+    "status": 200,
+    "body": {
+      "running": [
+        {
+          "model": "radiance-swift",
+          "state": "ready",
+          "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/build/llama-swap/modes/text/c16/radiance-swift.json --port 18501",
+          "proxy": "http://localhost:18501",
+          "ttl": 0,
+          "name": "",
+          "description": ""
+        }
+      ]
+    }
+  }
+}

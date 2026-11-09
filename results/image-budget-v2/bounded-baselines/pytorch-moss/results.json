@@ -1,0 +1,62 @@
+{
+  "model": "moss",
+  "baseline_no_lora": true,
+  "required_loras_removed_for_baseline": true,
+  "measurement_reservation_mib": 16384,
+  "measurement_allocator_cap_gib": 5.0,
+  "sampling_interval_target_ms": 10,
+  "workloads": [
+    {
+      "size": "512x512",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 6.90910340519622,
+      "sampled_private_peak_bytes": 4750860288
+    },
+    {
+      "size": "1024x1024",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        1024,
+        1024
+      ],
+      "elapsed_seconds": 7.610243592876941,
+      "sampled_private_peak_bytes": 5117861888
+    },
+    {
+      "size": "1536x1536",
+      "steps": 4,
+      "no_lora": true,
+      "ok": false,
+      "error": "HTTP Error 502: Bad Gateway",
+      "elapsed_seconds": 3.3514698813669384,
+      "sampled_private_peak_bytes": 5774741504
+    }
+  ],
+  "sampled_private_peak_bytes": 5774741504,
+  "samples": 2197,
+  "maximum_sampling_gap_ms": 12.69475370645523,
+  "torch_peak_records": [
+    {
+      "allocated_bytes": 4304471040,
+      "reserved_bytes": 4414504960,
+      "lora_profile": null,
+      "width": 512,
+      "height": 512
+    },
+    {
+      "allocated_bytes": 4579550208,
+      "reserved_bytes": 4699717632,
+      "lora_profile": null,
+      "width": 1024,
+      "height": 1024
+    }
+  ]
+}

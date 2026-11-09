@@ -1,0 +1,6 @@
+=== RUN   TestProxy_RadianceContextTracksLiveBudgetWithoutReload
+--- PASS: TestProxy_RadianceContextTracksLiveBudgetWithoutReload (0.00s)
+=== RUN   TestProxy_RadianceContextKeepsCachedBoundsWhenUpstreamUnavailable
+--- PASS: TestProxy_RadianceContextKeepsCachedBoundsWhenUpstreamUnavailable (0.00s)
+PASS
+ok  	github.com/mostlygeek/llama-swap/internal/server	0.017s

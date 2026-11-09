@@ -1,0 +1,218 @@
+{
+  "before": {
+    "supported": true,
+    "kv_committed_bytes": 15011414016,
+    "kv_max_bytes": 15011414016,
+    "kv_max_tokens": 376128,
+    "kv_capacity_tokens": 376128,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "active_status": {
+    "status": 200,
+    "value": {
+      "supported": true,
+      "kv_committed_bytes": 15011414016,
+      "kv_max_bytes": 15011414016,
+      "kv_max_tokens": 376128,
+      "kv_capacity_tokens": 376128,
+      "context_limit": 262144,
+      "model_context_limit": 262144,
+      "reserved_tokens": 1584,
+      "draining": false,
+      "block_tokens": 16
+    },
+    "retry": null
+  },
+  "refuse_active_context_shrink": {
+    "status": 409,
+    "value": {
+      "supported": true,
+      "kv_committed_bytes": 15011414016,
+      "kv_max_bytes": 15011414016,
+      "kv_max_tokens": 376128,
+      "kv_capacity_tokens": 376128,
+      "context_limit": 262144,
+      "model_context_limit": 262144,
+      "reserved_tokens": 1584,
+      "draining": false,
+      "block_tokens": 16,
+      "http_status": 409,
+      "error": "active request reservations prevent resize; retry after they finish"
+    },
+    "retry": null
+  },
+  "drain_active_context_shrink": {
+    "status": 409,
+    "value": {
+      "supported": true,
+      "kv_committed_bytes": 15011414016,
+      "kv_max_bytes": 15011414016,
+      "kv_max_tokens": 376128,
+      "kv_capacity_tokens": 376128,
+      "context_limit": 262144,
+      "model_context_limit": 262144,
+      "reserved_tokens": 1584,
+      "draining": true,
+      "block_tokens": 16,
+      "http_status": 409,
+      "error": "active request reservations prevent resize; retry after they finish"
+    },
+    "retry": null
+  },
+  "new_request_during_drain": {
+    "status": 429,
+    "value": {
+      "error": {
+        "message": "runtime GPU budget is draining or has insufficient unreserved context capacity",
+        "type": "rate_limit_error",
+        "param": null,
+        "code": "server_overloaded"
+      }
+    },
+    "retry": "1"
+  },
+  "active_result": {
+    "status": 200,
+    "value": {
+      "id": "chatcmpl-b41bb90a2ac8324f57fedf8c",
+      "object": "chat.completion",
+      "created": 1793642768,
+      "model": "radiance-swift",
+      "system_fingerprint": "radiance-1.12.0",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "# Unix Pipes and Process Scheduling: A Comprehensive Examination\n\n## Introduction\n\nThe Unix operating system, born in the Bell Labs research environment of the late 1960s and early 1970s, introduced a set of design principles that have profoundly shaped the landscape of modern computing. Among its most enduring and influential contributions are the pipe mechanism for inter-process communication and the process scheduling subsystem that determines how the finite resource of CPU time is allocated among competing processes. These two subsystems, while operating at different layers of the operating system, are deeply intertwined in practice: a process blocked on a pipe read is a process whose scheduling state is directly influenced by the pipe's internal state, and the efficiency of pipe-based data transfer is inextricably linked to how the scheduler manages the processes that produce and consume that data. Understanding both systems in depth, and understanding their interaction, is essential for anyone seeking to comprehend the inner workings of modern Unix-like operating systems, from the original Unix through to contemporary Linux, FreeBSD, and macOS.\n\nThis essay provides a detailed examination of both Unix pipes and process scheduling, tracing their historical development, exploring their kernel-level implementation, analyzing their semantic behavior, and examining the points at which they intersect. The discussion will draw primarily on the Linux kernel as a concrete reference implementation, while noting where other Unix-like systems diverge, and will address both the classical design and the modern extensions that have been added in response to the demands of multi-core, multi-threaded, and containerized computing environments.\n\n## The Unix Pipe: History, Motivation, and Design Philosophy\n\nThe pipe was introduced in the first edition of Unix, released in 1971, by Ken Thompson and Dennis Ritchie. The motivation was straightforward: the Unix philosophy emphasized the construction of small, single-purpose programs that could be combined to perform complex tasks. Before pipes, inter-process communication was limited to shared files on disk, which were slow, required explicit naming, and introduced unnecessary I/O overhead. The pipe provided a lightweight, in-memory channel through which one process could write data and another could read it, without the need for a named file, a disk write, or a shared memory segment.\n\nThe design was deliberately minimal. A pipe is an unidirectional, in-memory byte stream. One end is for writing, the other for reading. There is no seeking, no random access, no message framing. Data written to the pipe is consumed in the order it was written, following first-in-first-out semantics. This simplicity is a hallmark of the Unix design philosophy: provide a small, well-defined primitive, and let the user compose it with other primitives to build complex systems. The shell's `|` operator, which connects the standard output of one command to the standard input of another, is the most visible manifestation of this design, and it has become so ubiquitous that it is difficult to imagine a command-line environment without it.\n\nThe pipe was a radical departure from the dominant inter-process communication mechanisms of the era. In the mainframe world, communication between processes typically involved shared memory segments, message queues managed by the operating system, or file-based exchange. The Unix pipe was none of these. It was a kernel-allocated buffer, accessible only through the standard `read()` and `write()` system calls, with no special API beyond what was already available for file descriptors. This uniformity\u2014treting a pipe exactly like a file, a socket, or a terminal\u2014was a profound design decision that simplified the programming model and made pipes composable in ways that other IPC mechanisms were not.\n\n## Kernel-Level Implementation of Pipes\n\nIn the Linux kernel, a pipe is represented by the `struct pipe`, which contains a fixed-size ring buffer of `struct pipe_buffer` entries. The default pipe capacity is 16 pages (64 KiB on a system with 4 KiB pages), though this can be increased up to a maximum of 1 MiB using the `fcntl()` system call with the `F_SETPIPE_SZ` command. The ring buffer is implemented as a circular array of `pipe_buffer` structures, each of which points to a page (or a portion of a page) in kernel memory.\n\nThe `pipe()` system call allocates a `struct pipe` and two file descriptors: one for the read end and one for the write end. The `struct pipe` contains, among other fields, a pointer to the ring buffer, the number of buffer slots, the current read and write indices, a wait queue for readers, a wait queue for writers, and a reference count. The read and write indices are managed atomically using `cmpxchg` operations, allowing multiple readers and multiple writers to access the pipe concurrently without a global lock, though a spinlock is used for certain operations such as buffer allocation and deallocation.\n\nWhen a process calls `write()` on a pipe file descriptor, the kernel's `pipe_write()` function is invoked. This function acquires the pipe's spinlock, checks whether the ring buffer has space, and if so, copies data from the user-space buffer into kernel pages (or, in the case of `splice()` and `vmsplice()`, maps user pages directly into the pipe buffer without copying). If the buffer is full and the pipe is in blocking mode, the writing process is placed to sleep on the writer wait queue and the function returns `-EAGAIN` if non-blocking. When a reader consumes data and frees buffer slots, the kernel wakes up sleeping writers via `wake_up_interruptible()`.\n\nThe `read()` path is symmetric. `pipe_read()` acquires the spinlock, checks for available data, and if data is present, copies it from the kernel buffer into the user-space buffer (or, again",
+            "reasoning_content": "The user wants a detailed essay about Unix pipes and process scheduling. They want me to continue until the output limit, so I should write as much as I can in a comprehensive, well-structured essay. Let me plan the structure:\n\n1. Introduction - connecting the two topics\n2. Unix Pipes\n   - History and motivation\n   - How pipes work at the kernel level\n   - The pipe() system call\n   - Kernel implementation (pipe buffer, pipe_buffer struct)\n   - Named pipes (FIFOs)\n   - Pipe semantics (blocking, non-blocking)\n   - Signal handling (SIGPIPE)\n   - Pipe capacity and backpressure\n   - Practical examples\n   - Performance considerations\n3. Process Scheduling\n   - History and evolution\n   - Scheduling policies (CFS, RT, idle, batch)\n   - The scheduler in the Linux kernel\n   - CFS (Completely Fair Scheduler) - red-black trees\n   - Real-time scheduling (SCHED_FIFO, SCHED_RR)\n   - Scheduling classes\n   - Context switching\n   - CPU affinity\n   - Load balancing\n   - Nice values and priorities\n   - Multithreading and scheduling\n   - Scheduling on multi-core systems\n4. The intersection - how pipes interact with scheduling\n   - Blocking on pipe read/write\n   - Wakeup mechanisms\n   - How pipe operations affect scheduling decisions\n   - I/O scheduling vs CPU scheduling\n5. Modern developments\n   - io_uring and its impact\n   - eBPF and scheduling\n   - Container scheduling\n6. Conclusion\n\nLet me write this as a thorough, detailed essay. I'll aim for maximum length while maintaining quality and coherence.\n"
+          },
+          "logprobs": null,
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 27,
+        "completion_tokens": 1536,
+        "total_tokens": 1563,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 359
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 27,
+        "prompt_ms": 41.894427,
+        "prompt_per_token_ms": 1.5516454444444445,
+        "prompt_per_second": 644.4771281870021,
+        "predicted_n": 1536,
+        "predicted_ms": 17356.350920999997,
+        "predicted_per_token_ms": 11.307069003908794,
+        "predicted_per_second": 88.44024916221042,
+        "ttft_ms": 43.629200999999995,
+        "total_ms": 17399.980122,
+        "draft_n": 3850,
+        "draft_n_accepted": 985
+      }
+    },
+    "retry": null
+  },
+  "apply_context_after_drain": {
+    "status": 200,
+    "value": {
+      "supported": true,
+      "kv_committed_bytes": 15011414016,
+      "kv_max_bytes": 15011414016,
+      "kv_max_tokens": 376128,
+      "kv_capacity_tokens": 376128,
+      "context_limit": 128,
+      "model_context_limit": 262144,
+      "reserved_tokens": 0,
+      "draining": false,
+      "block_tokens": 16,
+      "released_bytes": 0,
+      "evicted_entries": 1
+    },
+    "retry": null
+  },
+  "reject_long_prompt": {
+    "status": 400,
+    "value": {
+      "error": {
+        "message": "This model's maximum context length is 128 tokens: the request (310 tokens) exceeds the available context size (128 tokens) and leaves nothing to generate into; shorten the prompt by at least 183 tokens",
+        "type": "invalid_request_error",
+        "param": "messages",
+        "code": "context_length_exceeded",
+        "n_prompt_tokens": 310,
+        "n_ctx": 128
+      }
+    },
+    "retry": null
+  },
+  "models_after_context_shrink": {
+    "status": 200,
+    "value": {
+      "object": "list",
+      "data": [
+        {
+          "id": "radiance-swift",
+          "object": "model",
+          "created": 1793642751,
+          "owned_by": "radiance",
+          "max_model_len": 128,
+          "root": "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
+          "capabilities": {
+            "chat": true,
+            "tools": true,
+            "reasoning": true,
+            "grammar": true,
+            "tool_strict_level": "function",
+            "tool_schema_constraints": true,
+            "embedding": false,
+            "image": true,
+            "video": true,
+            "audio": false,
+            "logprobs": true,
+            "image_generation": false,
+            "image_edit": false,
+            "audio_generation": false,
+            "video_generation": false,
+            "reasoning_efforts": [
+              "none",
+              "minimal",
+              "low",
+              "medium",
+              "xhigh"
+            ]
+          }
+        }
+      ]
+    },
+    "retry": null
+  },
+  "restore": {
+    "status": 200,
+    "value": {
+      "supported": true,
+      "kv_committed_bytes": 15011414016,
+      "kv_max_bytes": 15011414016,
+      "kv_max_tokens": 376128,
+      "kv_capacity_tokens": 376128,
+      "context_limit": 262144,
+      "model_context_limit": 262144,
+      "reserved_tokens": 0,
+      "draining": false,
+      "block_tokens": 16,
+      "released_bytes": 0,
+      "evicted_entries": 0
+    },
+    "retry": null
+  }
+}

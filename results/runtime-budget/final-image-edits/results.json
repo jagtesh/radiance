@@ -1,0 +1,31 @@
+{
+  "fast": false,
+  "results": [
+    {
+      "model": "krea2-edit",
+      "canonical": "krea2-edit",
+      "iteration": 1,
+      "dimensions": [
+        512,
+        512
+      ],
+      "mode": "RGB",
+      "media_bytes": 365323,
+      "output": "krea2-edit.png",
+      "response_model": "krea2-edit",
+      "overrides": {
+        "steps": 4
+      },
+      "ok": true,
+      "elapsed_seconds": 36.094
+    },
+    {
+      "model": "qwen-edit",
+      "canonical": "qwen-edit",
+      "iteration": 1,
+      "ok": false,
+      "status": 400,
+      "body": "{\"error\": {\"code\": \"unsupported_parameter\", \"message\": \"Qwen edit derives its size from the reference image\"}}"
+    }
+  ]
+}

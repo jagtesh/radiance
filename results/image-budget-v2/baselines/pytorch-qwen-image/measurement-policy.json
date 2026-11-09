@@ -1,0 +1,66 @@
+{
+  "device": "/sys/bus/pci/devices/0000:03:00.0",
+  "state_directory": "build/llama-swap/gpu-budget",
+  "safety_mib": 512,
+  "minimum_kv_mib": 1024,
+  "admission_timeout_seconds": 120,
+  "text_concurrency_limits": {
+    "radiance-swift": 12,
+    "radiance-qwen-amd": 12
+  },
+  "image_workflows": {
+    "kreation": {
+      "baseline_peak_mib": null,
+      "baseline_no_lora": false,
+      "baseline_status": "pending no-LoRA measurement",
+      "headroom_mib": 1536,
+      "lora_loaded_precision": "stored",
+      "lora_profiles": {},
+      "reservation_mib_override": 6656
+    },
+    "krea2-edit": {
+      "baseline_peak_mib": null,
+      "baseline_no_lora": false,
+      "baseline_status": "pending no-LoRA measurement",
+      "headroom_mib": 1536,
+      "lora_loaded_precision": "stored",
+      "lora_profiles": {},
+      "reservation_mib_override": 6656
+    },
+    "moss": {
+      "baseline_peak_mib": null,
+      "baseline_no_lora": false,
+      "baseline_status": "pending no-LoRA measurement",
+      "headroom_mib": 1536,
+      "lora_loaded_precision": "stored",
+      "lora_profiles": {},
+      "reservation_mib_override": 7680
+    },
+    "qwen-image": {
+      "baseline_peak_mib": null,
+      "baseline_no_lora": false,
+      "baseline_status": "provisional: prior sampled Qwen Image 512px peak; editing not yet independently measured",
+      "headroom_mib": 1536,
+      "lora_loaded_precision": "stored",
+      "lora_profiles": {},
+      "reservation_mib_override": 16384
+    },
+    "qwen-edit": {
+      "baseline_peak_mib": 4660,
+      "baseline_no_lora": true,
+      "baseline_status": "provisional: prior sampled Qwen Image 512px peak; editing not yet independently measured",
+      "headroom_mib": 1536,
+      "lora_loaded_precision": "stored",
+      "lora_profiles": {}
+    },
+    "z-image": {
+      "baseline_peak_mib": null,
+      "baseline_no_lora": false,
+      "baseline_status": "pending no-LoRA measurement",
+      "headroom_mib": 1536,
+      "lora_loaded_precision": "stored",
+      "lora_profiles": {},
+      "reservation_mib_override": 6656
+    }
+  }
+}

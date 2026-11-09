@@ -1,0 +1,1 @@
+{"concurrency": 12, "repeat": 0, "zero_cache_verified": true, "input_tokens_min": 7950, "input_tokens_max": 29991, "aggregate_tps": 100.95683529355458, "slowest_decode_tps": 31.79200432734895, "all_completed": true}

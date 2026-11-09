@@ -1,0 +1,8 @@
+{
+  "base_commit": "26ec9cad338edcb5d0d5358598c90c129d1f8aa3",
+  "binary_sha256": "5a88dee05ab3c2c267ac43c7fdd440cb96875791b23ba47332b78a99c4d76022",
+  "plugins": "build/releases/swift-native-main-084bc574-20261031/radiance_home",
+  "changes": "runtime KV physical budget and shared context admission; working tree implementation",
+  "native_test_log": "results/runtime-budget/native-tests.log",
+  "source_diff_sha256": "0d66f7f58b07a409982d9a31aa485e7f4756954aa3facba7d777feccaf3d693e"
+}

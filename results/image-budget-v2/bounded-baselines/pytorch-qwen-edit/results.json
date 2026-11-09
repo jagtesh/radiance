@@ -1,0 +1,53 @@
+{
+  "model": "qwen-edit",
+  "baseline_no_lora": true,
+  "required_loras_removed_for_baseline": true,
+  "measurement_reservation_mib": 16384,
+  "measurement_allocator_cap_gib": 5.5,
+  "sampling_interval_target_ms": 10,
+  "workloads": [
+    {
+      "size": "512x512",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 7.175336022861302,
+      "sampled_private_peak_bytes": 3340132352
+    },
+    {
+      "size": "1024x1024",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 4.454954574350268,
+      "sampled_private_peak_bytes": 3340132352
+    }
+  ],
+  "sampled_private_peak_bytes": 3340132352,
+  "samples": 1971,
+  "maximum_sampling_gap_ms": 12.41597207263112,
+  "torch_peak_records": [
+    {
+      "allocated_bytes": 2574025216,
+      "reserved_bytes": 2944401408,
+      "lora_profile": null,
+      "width": 512,
+      "height": 512
+    },
+    {
+      "allocated_bytes": 2550956032,
+      "reserved_bytes": 2944401408,
+      "lora_profile": null,
+      "width": 512,
+      "height": 512
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "before": {
+    "supported": true,
+    "kv_committed_bytes": 6958350336,
+    "kv_max_bytes": 15011414016,
+    "kv_max_tokens": 376128,
+    "kv_capacity_tokens": 129408,
+    "context_limit": 129392,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "active": {
+    "status": 200,
+    "value": {
+      "supported": true,
+      "kv_committed_bytes": 6958350336,
+      "kv_max_bytes": 15011414016,
+      "kv_max_tokens": 376128,
+      "kv_capacity_tokens": 129408,
+      "context_limit": 129392,
+      "model_context_limit": 262144,
+      "reserved_tokens": 1584,
+      "draining": false,
+      "block_tokens": 16
+    }
+  },
+  "shrink": {
+    "status": 200,
+    "value": {
+      "supported": true,
+      "kv_committed_bytes": 5242880000,
+      "kv_max_bytes": 15011414016,
+      "kv_max_tokens": 376128,
+      "kv_capacity_tokens": 77056,
+      "context_limit": 77040,
+      "model_context_limit": 262144,
+      "reserved_tokens": 1584,
+      "draining": false,
+      "block_tokens": 16,
+      "released_bytes": 1715470336,
+      "evicted_entries": 0
+    }
+  },
+  "generation": {
+    "status": 200,
+    "value": {
+      "id": "chatcmpl-fa57966fafd710cb328819d7",
+      "object": "chat.completion",
+      "created": 1793642974,
+      "model": "radiance-swift",
+      "system_fingerprint": "radiance-1.12.0",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "# Practical Engineering of Reliable Message Queues\n\n## 1. The Problem Space\n\nMessage queues sit at the intersection of distributed systems, storage engineering, and network programming. The core challenge is that a message queue must guarantee that a message, once accepted, will be delivered to a consumer exactly as many times as the application requires\u2014despite hardware failures, network partitions, software bugs, and operator errors. This is not a single problem but a constellation of interlocking problems: durability, ordering, idempotency, backpressure, partitioning, and operational observability. Each of these has trade-offs that must be made explicit in the design.\n\nA \"reliable\" message queue is not a single product. It is a set of engineering decisions made at multiple layers: the storage layer, the network layer, the protocol layer, the consumer layer, and the operational layer. Getting any one of these layers wrong can silently corrupt the delivery guarantees of the entire system.\n\n---\n\n## 2. Delivery Semantics: The Taxonomy\n\nBefore engineering anything, you must pin down which delivery guarantee you are building toward. The three canonical levels are:\n\n**At-most-once (fire-and-forget):** The producer sends, the broker accepts, the consumer receives. If the broker crashes between accept and delivery, the message is lost. This is the cheapest to implement and is appropriate for telemetry, metrics, and other data where a single lost point is tolerable.\n\n**At-least-once:** The broker does not acknowledge the producer until the message is durably persisted. The consumer does not acknowledge the broker until it has processed the message. If the consumer crashes after processing but before acknowledging, the message is redelivered. This is the most common production guarantee. The cost is that consumers must be idempotent.\n\n**Exactly-once (in the strict sense):** The message is delivered to the consumer exactly one time. In practice, true exactly-once across a network boundary is impossible without a two-phase commit or a transactional protocol. What systems like Kafka actually provide is *exactly-once within a single broker-to-consumer-group pipeline* using idempotent producers, transactional producers, and consumer-side offset management. The practical engineering is to make the *end-to-end* pipeline exactly-once by combining at-least-once transport with idempotent consumers and transactional offset commits.\n\nThe engineering implication: you cannot get exactly-once for free. You must design the consumer to be idempotent, or you must implement a transactional protocol that spans the producer, broker, and consumer. Most production systems target at-least-once with idempotent consumers, because it is the best ratio of reliability to complexity.\n\n---\n\n## 3. Persistence and Durability\n\n### 3.1 The Write Path\n\nThe single most important decision in a message queue is: **when is a message considered \"accepted\" by the broker?**\n\nThe naive answer is \"when it is in memory.\" This is fast but fragile. A power loss, a kernel panic, or a process crash will lose every message that has not been flushed to disk. For a reliable queue, the acceptance point must be after the message has been written to durable storage.\n\nThe practical write path in a production system looks like this:\n\n1. The producer sends a message over the network to the broker.\n2. The broker appends the message to an in-memory buffer (a page cache, a write-ahead log buffer, or a segment file in memory).\n3. The broker flushes the buffer to the operating system's page cache (a `write()` or `fsync()` call).\n4. The broker issues a `fsync()` (or `fdatasync()`) to force the data from the OS page cache to the physical storage device.\n5. Only after the `fsync()` returns successfully does the broker send an acknowledgment back to the producer.\n\nStep 4 is the expensive one. On a spinning disk, a single `fsync()` can take 5\u201320 ms. On an NVMe SSD, it is 0.1\u20131 ms. The engineering trade-off is between latency and durability.\n\n### 3.2 Group Commit and Batching\n\nIssuing a `fsync()` per message is prohibitively expensive. The standard technique is **group commit**: the broker accumulates messages in a buffer and issues a single `fsync()` that flushes all buffered messages at once. The broker can be configured with a `flush_interval` (e.g., 100 ms) and a `flush_size` (e.g., 4 MB). Whichever threshold is hit first triggers the flush.\n\nThis means that in the worst case, a crash can lose up to `flush_interval` worth of messages. For a 100 ms flush interval at 10,000 messages/second, that is up to 1,000 messages. The engineering decision is to set the flush interval based on the acceptable RPO (Recovery Point Objective). If you can tolerate losing 100 ms of data, a 100 ms flush interval is fine. If you need sub-millisecond RPO, you must flush per message and accept the latency cost.\n\n### 3.3 Write-Ahead Logs (WAL)\n\nA more robust pattern is to use a **write-ahead log** as the primary storage structure. The WAL is an append-only file (or set of files) where every message is written sequentially before it is made available to consumers. This has several engineering advantages:\n\n- **Sequential I/O is fast.** Appending to a file is the fastest I/O pattern on any storage medium. You avoid random reads and writes entirely.\n- **The WAL is the source of truth.** The in-memory index (which maps message offsets to file positions) is a cache. If the broker crashes, it can rebuild the index by scanning the WAL.\n- **Compaction and retention are separate concerns.** The WAL grows monotonically. A background process can compact the WAL (removing messages that all consumers have acknowledged) or truncate it based on a retention policy (time-based or size-based).\n\nKafka's log-structured storage is the canonical example. Each partition is a directory of segment files. Each segment file contains a batch of messages with a base offset and a base timestamp. The index file (a sparse index mapping offsets to byte positions",
+            "reasoning_content": "The user wants a detailed explanation of the practical engineering of reliable message queues. They want me to continue until the output limit, so I should be as thorough and detailed as possible. Let me organize my thoughts on this topic:\n\n1. Fundamentals of message queues and why reliability matters\n2. Delivery semantics (at-most-once, at-least-once, exactly-once)\n3. Persistence and durability\n4. Replication and fault tolerance\n5. Acknowledgment mechanisms\n6. Dead letter queues\n7. Ordering guarantees\n8. Backpressure and flow control\n9. Idempotency\n10. Monitoring and observability\n11. Specific implementations (Kafka, RabbitMQ, AWS SQS, etc.)\n12. Practical patterns and trade-offs\n13. Failure modes and recovery\n14. Performance considerations\n15. Security\n16. Operational concerns\n\nLet me write a comprehensive, detailed engineering document on this topic.\n"
+          },
+          "logprobs": null,
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 28,
+        "completion_tokens": 1536,
+        "total_tokens": 1564,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 202
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 28,
+        "prompt_ms": 42.46151,
+        "prompt_per_token_ms": 1.5164825,
+        "prompt_per_second": 659.4207318580993,
+        "predicted_n": 1536,
+        "predicted_ms": 16625.110166,
+        "predicted_per_token_ms": 10.83069066188925,
+        "predicted_per_second": 92.33021523906815,
+        "ttft_ms": 44.198834999999995,
+        "total_ms": 16669.309000999998,
+        "draft_n": 3479,
+        "draft_n_accepted": 1038
+      }
+    }
+  },
+  "restore": {
+    "status": 200,
+    "value": {
+      "supported": true,
+      "kv_committed_bytes": 6958350336,
+      "kv_max_bytes": 15011414016,
+      "kv_max_tokens": 376128,
+      "kv_capacity_tokens": 129408,
+      "context_limit": 129392,
+      "model_context_limit": 262144,
+      "reserved_tokens": 0,
+      "draining": false,
+      "block_tokens": 16,
+      "released_bytes": -1715470336,
+      "evicted_entries": 0
+    }
+  }
+}

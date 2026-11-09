@@ -63,6 +63,11 @@ class Service(QueuedService):
         self.stop_lock = asyncio.Lock()
         self.load_lock = asyncio.Lock()
         self.memory_error = None
+        self.lora_profile = config['worker'].get('default_lora_profile')
+        self.gpu_lease = config.get('_dynamic_gpu_lease')
+        self.last_gpu_peak = None
+        if self.gpu_lease and self.gpu_lease.get('budget', {}).get('lora_profile'):
+            self.lora_profile = self.gpu_lease['budget']['lora_profile']
 
     async def receive(self):
         try:
@@ -93,6 +98,13 @@ class Service(QueuedService):
         command = resolve(worker["command"], port=0, config_path=self.config["config_path"])
         python_paths = [str(ROOT), *worker.get("python_paths", [])]
         environment = {**os.environ, **worker.get("environment", {}), "PYTHONPATH": os.pathsep.join(python_paths)}
+        if self.gpu_lease:
+            environment['RADIANCE_GPU_BUDGET_MIB'] = str(self.gpu_lease['peak_mib'])
+            if self.lora_profile is not None:
+                environment['RADIANCE_LORA_PROFILE'] = self.lora_profile
+            tier = self.gpu_lease.get('budget', {}).get('workload_max_pixels')
+            if tier:
+                environment['RADIANCE_IMAGE_PIXELS'] = str(tier)
         try:
             self.process = await asyncio.create_subprocess_exec(
                 sys.executable, "-m", "inference_service.engine_guard", str(os.getpid()), *command,
@@ -103,6 +115,10 @@ class Service(QueuedService):
                 if result != {"ready": True}:
                     raise RuntimeError("worker did not confirm readiness")
             self.ready = True
+            self.last_gpu_peak = None
+            if self.gpu_lease:
+                LOG.info('GPU worker ready pid=%s profile=%s reservation_mib=%s',
+                         self.process.pid, self.lora_profile, self.gpu_lease['peak_mib'])
         except BaseException:
             await self.stop_engine()
             raise
@@ -112,6 +128,10 @@ class Service(QueuedService):
         async with self.stop_lock:
             if self.process is None:
                 return
+            owners = None
+            if self.gpu_lease:
+                from .dynamic_budget import descendants
+                owners = descendants(self.process.pid)
             try:
                 os.killpg(self.process.pid, signal.SIGTERM)
             except ProcessLookupError:
@@ -126,6 +146,18 @@ class Service(QueuedService):
                 except ProcessLookupError:
                     pass
                 await self.process.wait()
+            if owners:
+                # Process exit precedes some driver accounting updates. Keep the old
+                # reservation until its tensor owner's private allocations disappear.
+                from .gpu_budget import resident_client_memory
+                device = Path(self.gpu_lease.get('device', '0000:03:00.0')).name
+                deadline = time.monotonic() + 10
+                while await asyncio.to_thread(resident_client_memory, device, pids=owners):
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError('old image worker VRAM has not been released')
+                    await asyncio.sleep(0.05)
+                LOG.info('GPU worker reaped pid=%s profile=%s private_vram_bytes=0; old reservation_mib=%s',
+                         self.process.pid, self.lora_profile, self.gpu_lease['peak_mib'])
 
     async def abort_job(self):
         # Python cannot safely cancel an arbitrary GPU kernel or encoder HTTP call.
@@ -157,6 +189,8 @@ class Service(QueuedService):
                                       "status": "insufficient_memory", "error": self.memory_error.message})
         healthy = self.ready and not self.closing and self.process and self.process.returncode is None
         return web.json_response({"ready": bool(healthy), "model": self.config["id"],
+                                  "gpu_reservation": self.gpu_lease.get('budget') if self.gpu_lease else None,
+                                  "last_gpu_peak": self.last_gpu_peak,
                                   "active": self.active, "waiting": self.pending - int(self.active)},
                                  status=200 if healthy else 503)
 
@@ -233,12 +267,41 @@ class Service(QueuedService):
         return options, options.seed, None
 
     async def execute(self, options, seed, image):
+        selected = options.lora_profile or self.config['worker'].get('default_lora_profile')
+        pixels = options.width * options.height
+        current_tier = self.gpu_lease.get('budget', {}).get('workload_max_pixels') if self.gpu_lease else None
+        target_tier = current_tier
+        policy_changed = False
+        if self.gpu_lease and self.config.get('dynamic_gpu_policy') and selected == self.lora_profile:
+            from .image_budget import reservation
+            policy = json.loads(Path(self.config['dynamic_gpu_policy']).read_text())
+            try:
+                target = reservation(policy, self.config, selected, pixels)
+            except ValueError as exc:
+                raise APIError(503, 'gpu_budget_unavailable', str(exc)) from exc
+            target_tier = target.get('workload_max_pixels')
+            policy_changed = (target['reservation_mib'] != self.gpu_lease['peak_mib'] or
+                target.get('allocator_cap_mib') != self.gpu_lease.get('budget', {}).get('allocator_cap_mib'))
+        if self.gpu_lease and (selected != self.lora_profile or target_tier != current_tier or policy_changed):
+            # QueuedService serializes execute: no active generation is interrupted.
+            # Reap the tensor owner, including cached old clones, before releasing bytes.
+            await self.stop_engine()
+            from .dynamic_budget import Budget
+            try:
+                details = await asyncio.to_thread(Budget(self.config['dynamic_gpu_policy']).switch_image,
+                    self.gpu_lease['token'], self.config, selected, pixels)
+            except (OSError, ValueError, RuntimeError) as exc:
+                raise APIError(503, 'gpu_budget_unavailable', str(exc)) from exc
+            self.gpu_lease.update(peak_mib=details['reservation_mib'], budget=details)
+            self.lora_profile = selected
+            await self.start(None)
         try:
             self.process.stdin.write((json.dumps(asdict(options)) + "\n").encode())
             await self.process.stdin.drain()
         except (BrokenPipeError, ConnectionResetError):
             raise APIError(502, "worker_exited", worker_exit_message(self.config["id"], self.process.returncode)) from None
         result = await self.receive()
+        self.last_gpu_peak = result.pop('_gpu_peak', None)
         if not isinstance(result.get("b64_json"), str) or not result["b64_json"]:
             raise APIError(502, "missing_output", "Inference returned no image")
         return {"created": int(time.time()), "data": [result],

@@ -50,5 +50,9 @@
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/releases/swift-native-main-084bc574-20261031/radiance_home"
+  },
+  "shared_gpu_memory": {
+    "device": "/sys/bus/pci/devices/0000:03:00.0",
+    "minimum_headroom_mib": 128
   }
 }

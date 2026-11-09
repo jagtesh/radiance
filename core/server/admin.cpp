@@ -58,6 +58,20 @@ bool get_bool_or(const json& b, const char* key, bool def) {
 
 }  /* namespace */
 
+/* Local engine control. Never expose mutations through the public router upstream. */
+HttpResponse Server::handle_memory(const HttpRequest& req) {
+    if (!req.peer_is_loopback() || !req.header("X-Forwarded-For").empty() ||
+        !req.header("Forwarded").empty())
+        return HttpResponse::json_body(403, R"({"error":"memory control requires a direct loopback connection"})");
+    if (!deps_.memory_control)
+        return HttpResponse::json_body(501, R"({"error":"runtime memory control unavailable"})");
+    if (req.body.size() > 4096)
+        return HttpResponse::json_body(413, R"({"error":"memory control body too large"})");
+    const std::string result = deps_.memory_control(req.method == "GET" ? "" : req.body);
+    const auto value = json::parse(result);
+    return HttpResponse::json_body(value.value("http_status", 200), result);
+}
+
 /* ================================================================== /version */
 /* vLLM's {"version": "..."}, which compatibility checks read, plus the engine name and kernel ABI
  * version so a client need not fetch the whole /server_info for them. */
@@ -159,7 +173,7 @@ HttpResponse Server::handle_tokenize(const HttpRequest& req) {
         json o;
         o["tokens"]        = std::move(arr);
         o["count"]         = (int64_t)toks.size();
-        o["max_model_len"] = opt_.max_ctx;
+        o["max_model_len"] = current_context_limit();
         metrics_.observe_http(200);
         return HttpResponse::json_body(200, json_dump(o));
     }
@@ -204,7 +218,7 @@ HttpResponse Server::handle_tokenize(const HttpRequest& req) {
 
     json o;
     o["count"]         = (int64_t)toks.size();
-    o["max_model_len"] = opt_.max_ctx;
+    o["max_model_len"] = current_context_limit();
     o["tokens"]        = toks;
     if (want_strs) {
         json strs = json::array();
@@ -320,7 +334,7 @@ HttpResponse Server::handle_props(const HttpRequest&) {
     params["lora"]                = json::array();
 
     json gen;
-    if (opt_.max_ctx > 0) gen["n_ctx"] = opt_.max_ctx;
+    if (current_context_limit() > 0) gen["n_ctx"] = current_context_limit();
     gen["params"] = std::move(params);
 
     json modal;
@@ -375,7 +389,7 @@ HttpResponse Server::handle_tokenizer_info(const HttpRequest& req) {
     json o;
     o["tokenizer_class"]      = v.kind;
     o["vocab_size"]           = v.n_tokens;
-    o["model_max_length"]     = opt_.max_ctx;
+    o["model_max_length"]     = current_context_limit();
     o["bos_token_id"]         = v.bos >= 0 ? json(v.bos) : json(nullptr);
     o["eos_token_id"]         = v.eos >= 0 ? json(v.eos) : json(nullptr);
     o["eot_token_id"]         = v.eot >= 0 ? json(v.eot) : json(nullptr);
@@ -442,7 +456,7 @@ HttpResponse Server::handle_server_info(const HttpRequest&) {
     json srv;
     srv["model"]              = opt_.model_id;
     srv["version"]            = opt_.version;
-    srv["max_model_len"]      = opt_.max_ctx;
+    srv["max_model_len"]      = current_context_limit();
     srv["max_num_seqs"]       = opt_.max_seqs;
     srv["normal_concurrency"] = opt_.max_seqs - opt_.critic_concurrency;
     srv["critic"] = {{"concurrency", opt_.critic_concurrency},

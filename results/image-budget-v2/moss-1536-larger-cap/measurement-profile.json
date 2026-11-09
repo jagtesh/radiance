@@ -1,0 +1,35 @@
+{
+  "id": "moss",
+  "kind": "pytorch",
+  "workflow": "inference_service.workflows.moss_image",
+  "worker": {
+    "command": [
+      "/code/ComfyUI/.venv/bin/python",
+      "-m",
+      "inference_service.pytorch_worker",
+      "--config",
+      "{config_path}"
+    ],
+    "cwd": "/opt/radiance",
+    "library_path": "/code/ComfyUI",
+    "comfy_args": [
+      "--use-ck-attention",
+      "--fast-disk",
+      "--disable-pinned-memory"
+    ],
+    "environment": {
+      "HSA_ENABLE_SDMA": "1"
+    },
+    "startup_timeout": 240,
+    "stop_timeout": 10,
+    "max_torch_vram_gib": 6.5
+  },
+  "queue": {
+    "max_waiting": 4,
+    "wait_timeout": 120,
+    "execution_timeout": 900,
+    "cancel_timeout": 15,
+    "body_timeout": 15
+  },
+  "dynamic_gpu_policy": "/opt/radiance/results/image-budget-v2/moss-1536-larger-cap/measurement-policy.json"
+}

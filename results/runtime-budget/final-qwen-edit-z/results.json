@@ -1,0 +1,31 @@
+{
+  "fast": false,
+  "results": [
+    {
+      "model": "qwen-edit",
+      "canonical": "qwen-edit",
+      "iteration": 1,
+      "dimensions": [
+        512,
+        512
+      ],
+      "mode": "RGBA",
+      "media_bytes": 429889,
+      "output": "qwen-edit.png",
+      "response_model": "qwen-edit",
+      "overrides": {
+        "steps": 4
+      },
+      "ok": true,
+      "elapsed_seconds": 10.842
+    },
+    {
+      "model": "z-image",
+      "canonical": "z-image",
+      "iteration": 1,
+      "ok": false,
+      "status": 502,
+      "body": "{\"error\": {\"code\": \"generation_failed\", \"message\": \"Inference failed; inspect service logs\"}}"
+    }
+  ]
+}

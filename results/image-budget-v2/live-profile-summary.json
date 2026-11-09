@@ -1,0 +1,146 @@
+[
+  {
+    "folder": "live-profiles",
+    "requests": 5,
+    "all_passed": true,
+    "selected_lease_groups": [
+      {
+        "model": "kreation",
+        "profile": "__budget_idle__",
+        "workload_max_pixels": null,
+        "reservation_mib": 4456,
+        "sampled_selected_lease_peak_bytes": 156364800
+      },
+      {
+        "model": "kreation",
+        "profile": "base",
+        "workload_max_pixels": 262144,
+        "reservation_mib": 3576,
+        "sampled_selected_lease_peak_bytes": 1325268992
+      },
+      {
+        "model": "kreation",
+        "profile": "darkbrush",
+        "workload_max_pixels": 262144,
+        "reservation_mib": 4536,
+        "sampled_selected_lease_peak_bytes": 2089308160
+      },
+      {
+        "model": "kreation",
+        "profile": "default",
+        "workload_max_pixels": 262144,
+        "reservation_mib": 7540,
+        "sampled_selected_lease_peak_bytes": 5237366784
+      },
+      {
+        "model": "kreation",
+        "profile": "skye",
+        "workload_max_pixels": 1048576,
+        "reservation_mib": 6894,
+        "sampled_selected_lease_peak_bytes": 4441051136
+      }
+    ],
+    "sampled_reservation_violations": [],
+    "note": "Selected-lease grouping separates prior worker transitions; samples can miss short spikes."
+  },
+  {
+    "folder": "live-edits-and-resolutions",
+    "requests": 13,
+    "all_passed": true,
+    "selected_lease_groups": [
+      {
+        "model": "krea2-edit",
+        "profile": "__budget_idle__",
+        "workload_max_pixels": null,
+        "reservation_mib": 5910,
+        "sampled_selected_lease_peak_bytes": 156352512
+      },
+      {
+        "model": "krea2-edit",
+        "profile": "base",
+        "workload_max_pixels": 262144,
+        "reservation_mib": 6268,
+        "sampled_selected_lease_peak_bytes": 3630452736
+      },
+      {
+        "model": "krea2-edit",
+        "profile": "default",
+        "workload_max_pixels": 1055040,
+        "reservation_mib": 9874,
+        "sampled_selected_lease_peak_bytes": 8131379200
+      },
+      {
+        "model": "krea2-edit",
+        "profile": "darkbrush",
+        "workload_max_pixels": 262144,
+        "reservation_mib": 6715,
+        "sampled_selected_lease_peak_bytes": 4188913664
+      },
+      {
+        "model": "moss",
+        "profile": null,
+        "workload_max_pixels": null,
+        "reservation_mib": 8635,
+        "sampled_selected_lease_peak_bytes": 156348416
+      },
+      {
+        "model": "moss",
+        "profile": null,
+        "workload_max_pixels": 1048576,
+        "reservation_mib": 6417,
+        "sampled_selected_lease_peak_bytes": 5203873792
+      },
+      {
+        "model": "moss",
+        "profile": null,
+        "workload_max_pixels": 2359296,
+        "reservation_mib": 8635,
+        "sampled_selected_lease_peak_bytes": 7443177472
+      },
+      {
+        "model": "moss",
+        "profile": null,
+        "workload_max_pixels": 262144,
+        "reservation_mib": 6067,
+        "sampled_selected_lease_peak_bytes": 4750884864
+      },
+      {
+        "model": "qwen-image",
+        "profile": null,
+        "workload_max_pixels": null,
+        "reservation_mib": 5690,
+        "sampled_selected_lease_peak_bytes": 156344320
+      },
+      {
+        "model": "qwen-image",
+        "profile": null,
+        "workload_max_pixels": 262144,
+        "reservation_mib": 3924,
+        "sampled_selected_lease_peak_bytes": 920031232
+      },
+      {
+        "model": "qwen-image",
+        "profile": null,
+        "workload_max_pixels": 1048576,
+        "reservation_mib": 4500,
+        "sampled_selected_lease_peak_bytes": 1484144640
+      },
+      {
+        "model": "qwen-image",
+        "profile": null,
+        "workload_max_pixels": 2359296,
+        "reservation_mib": 5690,
+        "sampled_selected_lease_peak_bytes": 3650539520
+      },
+      {
+        "model": "qwen-edit",
+        "profile": null,
+        "workload_max_pixels": null,
+        "reservation_mib": 4722,
+        "sampled_selected_lease_peak_bytes": 1670877184
+      }
+    ],
+    "sampled_reservation_violations": [],
+    "note": "Selected-lease grouping separates prior worker transitions; samples can miss short spikes."
+  }
+]

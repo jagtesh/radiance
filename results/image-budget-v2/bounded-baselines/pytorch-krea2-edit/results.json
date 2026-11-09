@@ -1,0 +1,53 @@
+{
+  "model": "krea2-edit",
+  "baseline_no_lora": true,
+  "required_loras_removed_for_baseline": true,
+  "measurement_reservation_mib": 16384,
+  "measurement_allocator_cap_gib": 5.0,
+  "sampling_interval_target_ms": 10,
+  "workloads": [
+    {
+      "size": "512x512",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 8.649731628131121,
+      "sampled_private_peak_bytes": 2595758080
+    },
+    {
+      "size": "840x1256",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        840,
+        1256
+      ],
+      "elapsed_seconds": 14.17025065002963,
+      "sampled_private_peak_bytes": 4586164224
+    }
+  ],
+  "sampled_private_peak_bytes": 4586164224,
+  "samples": 3026,
+  "maximum_sampling_gap_ms": 12.76309508830309,
+  "torch_peak_records": [
+    {
+      "allocated_bytes": 1702881280,
+      "reserved_bytes": 2222981120,
+      "lora_profile": null,
+      "width": 512,
+      "height": 512
+    },
+    {
+      "allocated_bytes": 2725536256,
+      "reserved_bytes": 4213178368,
+      "lora_profile": null,
+      "width": 840,
+      "height": 1256
+    }
+  ]
+}

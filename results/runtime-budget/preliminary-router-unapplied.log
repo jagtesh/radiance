@@ -1,0 +1,178 @@
+
+added 228 packages in 2s
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+
+> ui@0.0.0 build
+> vite build --emptyOutDir
+
+[
+  '/opt/radiance/build/llama-swap-next/f803258d1c53-a01ccbdbb3ce/internal/server/ui_dist'
+]
+vite v8.1.0 building client environment for production...
+[2Ktransforming...✓ 1032 modules transformed.
+rendering chunks...
+computing gzip size...
+../internal/server/ui_dist/assets/playground-models-D_1jw1GS.css.br           0.55 kB
+../internal/server/ui_dist/assets/modelUtils-w3_rUJ2n.js.br                   0.67 kB
+../internal/server/ui_dist/assets/card-17zvuVpX.js.br                         0.73 kB
+../internal/server/ui_dist/assets/format-DM-2e_cY.js.br                       0.76 kB
+../internal/server/ui_dist/assets/label-CvNgvOSk.js.br                        0.81 kB
+../internal/server/ui_dist/index.html                                         0.97 kB │ gzip:   0.44 kB
+../internal/server/ui_dist/assets/Settings-DNghyBEm.js.br                     1.34 kB
+../internal/server/ui_dist/assets/dialog-D5XgWNFq.js.br                       1.45 kB
+../internal/server/ui_dist/assets/Tag-CeQl8owK.js.br                          1.67 kB
+../internal/server/ui_dist/assets/switch-6jA30Dm4.js.br                       1.84 kB
+../internal/server/ui_dist/assets/LogViewer-DmmBHxQT.js.br                    2.02 kB
+../internal/server/ui_dist/assets/Tailcat-DT2Lrccu.js.br                      2.32 kB
+../internal/server/ui_dist/assets/tabs-BfgtcpbJ.js.br                         2.46 kB
+../internal/server/ui_dist/assets/Hardware-Di5_Ajyj.js.br                     2.58 kB
+../internal/server/ui_dist/assets/LogPanel-C1Vz_N6y.js.br                     2.59 kB
+../internal/server/ui_dist/assets/Activity-euv86GmV.js.br                     2.75 kB
+../internal/server/ui_dist/assets/ModelsDash-DQjY7fsK.js.br                   3.58 kB
+../internal/server/ui_dist/assets/ModelDetail-TYfnHZpR.js.br                  3.67 kB
+../internal/server/ui_dist/assets/KaTeX_Size4-Regular-Dl5lxZxV.woff2          4.92 kB
+../internal/server/ui_dist/assets/noop-C1b8wQZb.js.br                         5.06 kB
+../internal/server/ui_dist/assets/KaTeX_Size2-Regular-Dy4dx90m.woff2          5.20 kB
+../internal/server/ui_dist/assets/KaTeX_Size1-Regular-mCD8mA8B.woff2          5.46 kB
+../internal/server/ui_dist/assets/markdown-DSkIpgXv.css.br                    6.43 kB
+../internal/server/ui_dist/assets/KaTeX_Caligraphic-Regular-Di6jR-x-.woff2    6.90 kB
+../internal/server/ui_dist/assets/KaTeX_Caligraphic-Bold-Dq_IR9rO.woff2       6.91 kB
+../internal/server/ui_dist/assets/Help-_9t0KyGD.js.br                         7.11 kB
+../internal/server/ui_dist/assets/KaTeX_Script-Regular-D3wIWfF6.woff2         9.64 kB
+../internal/server/ui_dist/assets/KaTeX_SansSerif-Regular-DDBCnlJ7.woff2     10.34 kB
+../internal/server/ui_dist/assets/KaTeX_Fraktur-Regular-CTYiF6lA.woff2       11.31 kB
+../internal/server/ui_dist/assets/KaTeX_Fraktur-Bold-CL6g_b3V.woff2          11.34 kB
+../internal/server/ui_dist/assets/KaTeX_SansSerif-Italic-C3H0VqGB.woff2      12.02 kB
+../internal/server/ui_dist/assets/KaTeX_SansSerif-Bold-D1sUS0GD.woff2        12.21 kB
+../internal/server/ui_dist/assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2    13.56 kB
+../internal/server/ui_dist/assets/KaTeX_Math-BoldItalic-CZnvNsCZ.woff2       16.40 kB
+../internal/server/ui_dist/assets/KaTeX_Math-Italic-t53AETM-.woff2           16.44 kB
+../internal/server/ui_dist/assets/index-BZPVGEjL.css.br                      16.75 kB
+../internal/server/ui_dist/assets/KaTeX_Main-BoldItalic-DxDJ3AOS.woff2       16.78 kB
+../internal/server/ui_dist/assets/KaTeX_Main-Italic-NWA7e6Wa.woff2           16.98 kB
+../internal/server/ui_dist/assets/playground-models.svelte-Bgxjr7X7.js.br    18.01 kB
+../internal/server/ui_dist/assets/Playground-BvPOp6Cy.js.br                  20.92 kB
+../internal/server/ui_dist/assets/ActivityTable-CBSFQ3pz.js.br               23.30 kB
+../internal/server/ui_dist/assets/KaTeX_Main-Bold-Cx986IdX.woff2             25.32 kB
+../internal/server/ui_dist/assets/KaTeX_Main-Regular-B22Nviop.woff2          26.27 kB
+../internal/server/ui_dist/assets/KaTeX_AMS-Regular-BQhdFMY1.woff2           28.07 kB
+../internal/server/ui_dist/assets/apiPath-CLLyzyHF.js.br                     28.72 kB
+../internal/server/ui_dist/assets/Performance-gJJrHbcw.js.br                 52.63 kB
+../internal/server/ui_dist/assets/index-CDrj-qF5.js.br                       53.66 kB
+../internal/server/ui_dist/assets/markdown-C8uKVqOv.js.br                   143.02 kB
+../internal/server/ui_dist/assets/ActivityTable-PU-5GHuE.css                  0.43 kB │ gzip:   0.23 kB
+../internal/server/ui_dist/assets/playground-models-D_1jw1GS.css              2.09 kB │ gzip:   0.66 kB
+../internal/server/ui_dist/assets/markdown-DSkIpgXv.css                      26.17 kB │ gzip:   7.46 kB
+../internal/server/ui_dist/assets/index-BZPVGEjL.css                        124.95 kB │ gzip:  20.57 kB
+../internal/server/ui_dist/assets/generationStats-BFl4o8K_.js                 0.08 kB │ gzip:   0.10 kB
+../internal/server/ui_dist/assets/arrow-up-BV-3o_Fw.js                        0.24 kB │ gzip:   0.22 kB
+../internal/server/ui_dist/assets/circle-x-BGKXUCNQ.js                        0.28 kB │ gzip:   0.23 kB
+../internal/server/ui_dist/assets/copy-Cww2x-Th.js                            0.32 kB │ gzip:   0.26 kB
+../internal/server/ui_dist/assets/refresh-cw-BE8trgJY.js                      0.38 kB │ gzip:   0.27 kB
+../internal/server/ui_dist/assets/hidden-input-ZJikILM8.js                    0.87 kB │ gzip:   0.53 kB
+../internal/server/ui_dist/assets/modelUtils-w3_rUJ2n.js                      1.58 kB │ gzip:   0.74 kB
+../internal/server/ui_dist/assets/label-CvNgvOSk.js                           1.65 kB │ gzip:   0.90 kB
+../internal/server/ui_dist/assets/format-DM-2e_cY.js                          1.73 kB │ gzip:   0.89 kB
+../internal/server/ui_dist/assets/card-17zvuVpX.js                            2.48 kB │ gzip:   0.84 kB
+../internal/server/ui_dist/assets/Tag-CeQl8owK.js                             4.23 kB │ gzip:   1.90 kB
+../internal/server/ui_dist/assets/dialog-D5XgWNFq.js                          4.42 kB │ gzip:   1.65 kB
+../internal/server/ui_dist/assets/Settings-DNghyBEm.js                        4.95 kB │ gzip:   1.61 kB
+../internal/server/ui_dist/assets/LogViewer-DmmBHxQT.js                       5.67 kB │ gzip:   2.28 kB
+../internal/server/ui_dist/assets/switch-6jA30Dm4.js                          5.73 kB │ gzip:   2.07 kB
+../internal/server/ui_dist/assets/Tailcat-DT2Lrccu.js                         6.75 kB │ gzip:   2.71 kB
+../internal/server/ui_dist/assets/LogPanel-C1Vz_N6y.js                        6.82 kB │ gzip:   2.88 kB
+../internal/server/ui_dist/assets/Activity-euv86GmV.js                        7.83 kB │ gzip:   3.15 kB
+../internal/server/ui_dist/assets/Hardware-Di5_Ajyj.js                        8.36 kB │ gzip:   3.02 kB
+../internal/server/ui_dist/assets/tabs-BfgtcpbJ.js                            9.95 kB │ gzip:   2.77 kB
+../internal/server/ui_dist/assets/ModelDetail-TYfnHZpR.js                    10.33 kB │ gzip:   4.24 kB
+../internal/server/ui_dist/assets/ModelsDash-DQjY7fsK.js                     12.18 kB │ gzip:   4.13 kB
+../internal/server/ui_dist/assets/noop-C1b8wQZb.js                           14.31 kB │ gzip:   5.66 kB
+../internal/server/ui_dist/assets/Help-_9t0KyGD.js                           20.11 kB │ gzip:   8.03 kB
+../internal/server/ui_dist/assets/playground-models.svelte-Bgxjr7X7.js       65.68 kB │ gzip:  20.79 kB
+../internal/server/ui_dist/assets/Playground-BvPOp6Cy.js                     83.19 kB │ gzip:  24.49 kB
+../internal/server/ui_dist/assets/apiPath-CLLyzyHF.js                        89.65 kB │ gzip:  32.35 kB
+../internal/server/ui_dist/assets/ActivityTable-CBSFQ3pz.js                  96.98 kB │ gzip:  26.95 kB
+../internal/server/ui_dist/assets/Performance-gJJrHbcw.js                   174.13 kB │ gzip:  60.56 kB
+../internal/server/ui_dist/assets/index-CDrj-qF5.js                         244.81 kB │ gzip:  64.51 kB
+../internal/server/ui_dist/assets/markdown-C8uKVqOv.js                      581.10 kB │ gzip: 177.46 kB
+
+../internal/server/ui_dist/favicon.svg.br                           27.13 kB
+✓ built in 2.91s
+
+go test -short ./...
+ok  	github.com/mostlygeek/llama-swap	0.012s
+?   	github.com/mostlygeek/llama-swap/cmd/fake-model	[no test files]
+ok  	github.com/mostlygeek/llama-swap/cmd/kubeswap	2.725s
+?   	github.com/mostlygeek/llama-swap/cmd/misc/benchmark-chatcompletion	[no test files]
+?   	github.com/mostlygeek/llama-swap/cmd/misc/process-cmd-test	[no test files]
+?   	github.com/mostlygeek/llama-swap/cmd/monitor-test	[no test files]
+?   	github.com/mostlygeek/llama-swap/cmd/simple-responder	[no test files]
+?   	github.com/mostlygeek/llama-swap/cmd/test-concurrency	[no test files]
+ok  	github.com/mostlygeek/llama-swap/cmd/vllm-wrapper	4.013s
+ok  	github.com/mostlygeek/llama-swap/cmd/wol-proxy	0.003s
+?   	github.com/mostlygeek/llama-swap/docs	[no test files]
+ok  	github.com/mostlygeek/llama-swap/internal/cache	0.002s
+ok  	github.com/mostlygeek/llama-swap/internal/capcompat	0.023s
+ok  	github.com/mostlygeek/llama-swap/internal/chain	0.003s
+ok  	github.com/mostlygeek/llama-swap/internal/config	0.830s
+ok  	github.com/mostlygeek/llama-swap/internal/docagent	0.032s
+ok  	github.com/mostlygeek/llama-swap/internal/event	0.346s
+ok  	github.com/mostlygeek/llama-swap/internal/hw	0.036s
+ok  	github.com/mostlygeek/llama-swap/internal/logmon	0.013s
+ok  	github.com/mostlygeek/llama-swap/internal/matrix	0.003s
+ok  	github.com/mostlygeek/llama-swap/internal/mcptools	0.005s
+ok  	github.com/mostlygeek/llama-swap/internal/mcptools/sourcecode	0.007s
+ok  	github.com/mostlygeek/llama-swap/internal/perf	0.293s
+ok  	github.com/mostlygeek/llama-swap/internal/process	0.624s
+ok  	github.com/mostlygeek/llama-swap/internal/ring	0.003s
+ok  	github.com/mostlygeek/llama-swap/internal/router	6.820s
+ok  	github.com/mostlygeek/llama-swap/internal/router/scheduler	0.009s
+ok  	github.com/mostlygeek/llama-swap/internal/server	2.707s
+ok  	github.com/mostlygeek/llama-swap/internal/store	0.001s
+ok  	github.com/mostlygeek/llama-swap/internal/store/sqlite	0.047s
+ok  	github.com/mostlygeek/llama-swap/internal/swaputil	0.009s
+ok  	github.com/mostlygeek/llama-swap/internal/tailcat	12.189s
+ok  	github.com/mostlygeek/llama-swap/internal/watcher	1.478s
+staticcheck ./... || true
+/bin/sh: 1: staticcheck: not found
+go test -race -count=1 ./internal/...
+ok  	github.com/mostlygeek/llama-swap/internal/cache	1.020s
+ok  	github.com/mostlygeek/llama-swap/internal/capcompat	1.071s
+ok  	github.com/mostlygeek/llama-swap/internal/chain	1.012s
+ok  	github.com/mostlygeek/llama-swap/internal/config	18.028s
+ok  	github.com/mostlygeek/llama-swap/internal/docagent	1.186s
+ok  	github.com/mostlygeek/llama-swap/internal/event	2.843s
+ok  	github.com/mostlygeek/llama-swap/internal/hw	1.052s
+ok  	github.com/mostlygeek/llama-swap/internal/logmon	1.025s
+ok  	github.com/mostlygeek/llama-swap/internal/matrix	1.013s
+ok  	github.com/mostlygeek/llama-swap/internal/mcptools	1.016s
+ok  	github.com/mostlygeek/llama-swap/internal/mcptools/sourcecode	1.058s
+ok  	github.com/mostlygeek/llama-swap/internal/perf	1.772s
+ok  	github.com/mostlygeek/llama-swap/internal/process	1.642s
+ok  	github.com/mostlygeek/llama-swap/internal/ring	1.014s
+ok  	github.com/mostlygeek/llama-swap/internal/router	8.399s
+ok  	github.com/mostlygeek/llama-swap/internal/router/scheduler	1.033s
+ok  	github.com/mostlygeek/llama-swap/internal/server	12.147s
+ok  	github.com/mostlygeek/llama-swap/internal/store	1.010s
+ok  	github.com/mostlygeek/llama-swap/internal/store/sqlite	1.759s
+ok  	github.com/mostlygeek/llama-swap/internal/swaputil	1.033s
+ok  	github.com/mostlygeek/llama-swap/internal/tailcat	9.372s
+ok  	github.com/mostlygeek/llama-swap/internal/watcher	2.402s
+config is valid: 21 model(s), 0 peer(s)
+{
+  "revision": "f803258d1c538d3374827d436f2ca90ddcd85d9e",
+  "patch_sha256": "a01ccbdbb3ce2e924f0b4a4a6598f4ace601b0b24402f7ac41dc9e3f03dfbfab",
+  "binary_sha256": "380ebef1046d95cb76c0e3e8d682590e3d78d01c3e469ee93ffd045ab3c12847",
+  "source": "build/llama-swap-next/f803258d1c53-a01ccbdbb3ce",
+  "tests": [
+    "test-dev",
+    "test-all"
+  ],
+  "built_at": "2026-11-02T18:40:57.707005+00:00",
+  "installed": true,
+  "services_restarted": false,
+  "rollback": "build/llama-swap-next/rollback-c3582cb2e5ae7d2d"
+}

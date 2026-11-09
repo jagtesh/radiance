@@ -1,0 +1,23 @@
+{
+  "model": "moss",
+  "baseline_no_lora": true,
+  "required_loras_removed_for_baseline": true,
+  "measurement_reservation_mib": 16384,
+  "measurement_allocator_cap_gib": 7.5,
+  "sampling_interval_target_ms": 10,
+  "workloads": [
+    {
+      "size": "1536x1536",
+      "steps": 4,
+      "no_lora": true,
+      "ok": false,
+      "error": "HTTP Error 503: Service Unavailable",
+      "elapsed_seconds": 0.2190254582092166,
+      "sampled_private_peak_bytes": 0
+    }
+  ],
+  "sampled_private_peak_bytes": 156356608,
+  "samples": 527,
+  "maximum_sampling_gap_ms": 13.543331995606422,
+  "torch_peak_records": []
+}

@@ -1,0 +1,28 @@
+{
+  "leases": [
+    {
+      "token": "d6a1994ea23041838e14d548cc72dc92",
+      "pid": 2884824,
+      "identity": "325131755",
+      "model": "radiance-swift",
+      "kind": "text",
+      "port": 18518,
+      "device": "/sys/bus/pci/devices/0000:03:00.0",
+      "initial_images_mib": 0,
+      "ready": true,
+      "max_kv_mib": 14312
+    }
+  ],
+  "memory": {
+    "supported": true,
+    "kv_committed_bytes": 15007219712,
+    "kv_max_bytes": 15007219712,
+    "kv_max_tokens": 335312,
+    "kv_capacity_tokens": 335312,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  }
+}

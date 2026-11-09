@@ -237,6 +237,8 @@ void Server::register_routes() {
     router_.get ("/version",             [this](const HttpRequest& q) { return handle_version(q); });
     router_.get ("/server_info",         [this](const HttpRequest& q) { return handle_server_info(q); });
     router_.get ("/props",               [this](const HttpRequest& q) { return handle_props(q); });
+    router_.get ("/admin/memory", [this](const HttpRequest& q) { return handle_memory(q); });
+    router_.post("/admin/memory", [this](const HttpRequest& q) { return handle_memory(q); });
     router_.get ("/diagnostics",         [this](const HttpRequest& q) { return handle_diagnostics(q); });
 
     router_.post("/tokenize",            [this](const HttpRequest& q) { return handle_tokenize(q); });
@@ -384,7 +386,7 @@ std::string Server::check_thinking_budget() const {
                              std::to_string(lim_.default_thinking_budget) + "}";
     OaiRequest r;
     ApiError e;
-    return parse_chat_request(body, odeps_, lim_, &r, &e) < 0 ? e.message : std::string();
+    return parse_chat_request(body, odeps_, runtime_limits(), &r, &e) < 0 ? e.message : std::string();
 }
 
 void Server::stop() {
@@ -613,6 +615,13 @@ int Server::submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiEr
         err->code = "context_length_exceeded";
         err->n_prompt_tokens = (int64_t)r.prompts[(size_t)g.prompt_index].tokens.size();
         return RAD_E_FULL;
+    }
+    for (size_t i = 0; i < ids.size(); ++i) {
+        if (ids[i] != 0 || !(*gens)[first + i].sink->why() ||
+            std::string((*gens)[first + i].sink->why()) != "runtime GPU capacity unavailable") continue;
+        cancel_all(*gens, false);
+        *err = err_overloaded("runtime GPU budget is draining or has insufficient unreserved context capacity");
+        return RAD_E_STATE;
     }
     return RAD_OK;
 }
@@ -1477,7 +1486,7 @@ HttpResponse Server::handle_chat(const HttpRequest& req) {
     if (auto no = refuse_text(req.peer)) return *no;
     OaiRequest r;
     ApiError err;
-    if (parse_chat_request(req.body, odeps_, lim_, &r, &err) < 0)
+    if (parse_chat_request(req.body, odeps_, runtime_limits(), &r, &err) < 0)
         return error_response(err, req.peer);
     return serve(req, r);
 }
@@ -1491,7 +1500,7 @@ HttpResponse Server::handle_apply_template(const HttpRequest& req) {
                                                   "this model was loaded without one"), req.peer);
     OaiRequest r;
     ApiError err;
-    if (parse_chat_request(req.body, odeps_, lim_, &r, &err) < 0)
+    if (parse_chat_request(req.body, odeps_, runtime_limits(), &r, &err) < 0)
         return error_response(err, req.peer);
     json o;
     o["prompt"] = r.prompts.empty() ? std::string() : r.prompts[0].text;
@@ -1512,7 +1521,7 @@ HttpResponse Server::count_tokens(const HttpRequest& req, ToChat to_chat, ApiSha
     ApiError err;
     OaiRequest r;
     if ((to_chat && to_chat(req.body, lim_, &chat, nullptr, &err) < 0) ||
-        parse_chat_request(to_chat ? chat : req.body, odeps_, lim_, &r, &err) < 0)
+        parse_chat_request(to_chat ? chat : req.body, odeps_, runtime_limits(), &r, &err) < 0)
         return error_response(err, req.peer, shape);
     json o;
     if (object) o["object"] = object;
@@ -1531,7 +1540,7 @@ HttpResponse Server::handle_messages(const HttpRequest& req) {
     ApiError err;
     OaiRequest r;
     if (anthropic_to_chat(req.body, lim_, &chat, &label, &err, &cm) < 0 ||
-        parse_chat_request(chat, odeps_, lim_, &r, &err) < 0)
+        parse_chat_request(chat, odeps_, runtime_limits(), &r, &err) < 0)
         return error_response(err, req.peer, ApiShape::Anthropic);
     r.shape = ApiShape::Anthropic;
     r.context_management = cm;
@@ -1556,7 +1565,7 @@ HttpResponse Server::handle_native_completion(const HttpRequest& req) {
     if (auto no = refuse_text(req.peer)) return *no;
     OaiRequest r;
     ApiError err;
-    if (parse_completion_request(req.body, odeps_, lim_, &r, &err, /*native=*/true) < 0)
+    if (parse_completion_request(req.body, odeps_, runtime_limits(), &r, &err, /*native=*/true) < 0)
         return error_response(err, req.peer);
     r.shape = ApiShape::LlamaNative;
     return serve(req, r);
@@ -1682,8 +1691,9 @@ HttpResponse Server::handle_infill(const HttpRequest& req) {
     const ITokenizer::VocabInfo vi = tok.vocab_info();
     const int64_t fixed = (int64_t)(prefix.size() + prompt.size() + suffix.size()) + 3 +
                           (vi.add_bos && vi.bos >= 0 ? 1 : 0);
-    if (opt_.max_ctx > 0) {
-        const int64_t room = std::max<int64_t>(opt_.max_ctx - fixed - reserve, 0);
+    const int64_t context = current_context_limit();
+    if (context > 0) {
+        const int64_t room = std::max<int64_t>(context - fixed - reserve, 0);
         if ((int64_t)extra.size() > room) extra.erase(extra.begin(), extra.end() - room);
     }
     std::vector<int32_t> ids;
@@ -1699,7 +1709,7 @@ HttpResponse Server::handle_infill(const HttpRequest& req) {
     for (const char* k : { "input_prefix", "input_suffix", "input_extra", "prompt" }) b.erase(k);
     b["prompt"] = ids;
     OaiRequest r;
-    if (parse_completion_request(b.dump(), odeps_, lim_, &r, &err, /*native=*/true) < 0)
+    if (parse_completion_request(b.dump(), odeps_, runtime_limits(), &r, &err, /*native=*/true) < 0)
         return error_response(err, req.peer);
     r.shape = ApiShape::LlamaNative;
     return serve(req, r);
@@ -1714,7 +1724,7 @@ HttpResponse Server::handle_responses(const HttpRequest& req) {
     OaiRequest r;
     std::map<std::string, std::pair<std::string, std::string>> ns;
     if (responses_to_chat(req.body, lim_, &chat, &echo, &err, &ns) < 0 ||
-        parse_chat_request(chat, odeps_, lim_, &r, &err) < 0)
+        parse_chat_request(chat, odeps_, runtime_limits(), &r, &err) < 0)
         return error_response(err, req.peer);
     r.shape = ApiShape::Responses;
     r.tool_namespace = std::move(ns);
@@ -1727,7 +1737,7 @@ HttpResponse Server::handle_completion(const HttpRequest& req) {
     if (auto no = refuse_text(req.peer)) return *no;
     OaiRequest r;
     ApiError err;
-    if (parse_completion_request(req.body, odeps_, lim_, &r, &err) < 0)
+    if (parse_completion_request(req.body, odeps_, runtime_limits(), &r, &err) < 0)
         return error_response(err, req.peer);
     return serve(req, r);
 }
@@ -1762,8 +1772,8 @@ HttpResponse Server::serve_pooled(const HttpRequest& req, bool rerank) {
 
     OaiRequest r;
     ApiError err;
-    const int parsed = rerank ? parse_rerank_request(req.body, odeps_, lim_, &r, &err)
-                              : parse_embeddings_request(req.body, odeps_, lim_, &r, &err);
+    const int parsed = rerank ? parse_rerank_request(req.body, odeps_, runtime_limits(), &r, &err)
+                              : parse_embeddings_request(req.body, odeps_, runtime_limits(), &r, &err);
     if (parsed < 0)
         return error_response(err, req.peer);
     r.peer = req.peer;
@@ -1903,7 +1913,7 @@ HttpResponse Server::handle_systemone(const HttpRequest& req) {
 
     DecisionRequest r;
     ApiError err;
-    if (parse_decision_request(req.body, odeps_, lim_, opt_.model_id, &r, &err) < 0)
+    if (parse_decision_request(req.body, odeps_, runtime_limits(), opt_.model_id, &r, &err) < 0)
         return error_response(err, req.peer);
 
     const int n = (int)r.questions.size();
@@ -2312,7 +2322,7 @@ HttpResponse Server::handle_models(const HttpRequest& req) {
     ModelCard c;
     c.id = opt_.model_id;
     c.created = started_at_;
-    c.max_model_len = opt_.max_ctx;
+    c.max_model_len = current_context_limit();
     /* `root` is a path on this machine -- the one field of the card that describes the server's
      * filesystem, and /v1/models is the first route a keyless scanner reaches. Keyless, it
      * belongs to the operator alone, the rule /diagnostics and the LoRA admin follow; with a

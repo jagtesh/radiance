@@ -1,0 +1,72 @@
+{
+  "model": "kreation",
+  "baseline_no_lora": true,
+  "required_loras_removed_for_baseline": true,
+  "measurement_reservation_mib": 16384,
+  "measurement_allocator_cap_gib": 5.0,
+  "sampling_interval_target_ms": 10,
+  "workloads": [
+    {
+      "size": "512x512",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        512,
+        512
+      ],
+      "elapsed_seconds": 6.197858947794884,
+      "sampled_private_peak_bytes": 2138103808
+    },
+    {
+      "size": "768x768",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        768,
+        768
+      ],
+      "elapsed_seconds": 3.9614533092826605,
+      "sampled_private_peak_bytes": 2471632896
+    },
+    {
+      "size": "1024x1024",
+      "steps": 4,
+      "no_lora": true,
+      "ok": true,
+      "output_dimensions": [
+        1024,
+        1024
+      ],
+      "elapsed_seconds": 6.120757834985852,
+      "sampled_private_peak_bytes": 3060936704
+    }
+  ],
+  "sampled_private_peak_bytes": 3060936704,
+  "samples": 2414,
+  "maximum_sampling_gap_ms": 12.36199401319027,
+  "torch_peak_records": [
+    {
+      "allocated_bytes": 1498574848,
+      "reserved_bytes": 1769996288,
+      "lora_profile": null,
+      "width": 512,
+      "height": 512
+    },
+    {
+      "allocated_bytes": 1608684032,
+      "reserved_bytes": 2103443456,
+      "lora_profile": null,
+      "width": 768,
+      "height": 768
+    },
+    {
+      "allocated_bytes": 1839662080,
+      "reserved_bytes": 2692743168,
+      "lora_profile": null,
+      "width": 1024,
+      "height": 1024
+    }
+  ]
+}

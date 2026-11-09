@@ -324,9 +324,43 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
             response = await self.post(seed=42)
             self.assertEqual(response.status, 200)
             body = await response.json()
+            self.assertNotIn('_gpu_peak', body['data'][0])
+            health = await (await self.client.get('/health')).json()
+            self.assertEqual(health['last_gpu_peak']['allocated_bytes'], 1048576)
             payload = base64.b64decode(body["data"][0]["b64_json"])[8:]
             self.assertEqual(json.loads(payload)["steps"], 8)
             self.assertEqual(self.service.process.pid, pid)
+
+    async def test_dynamic_profile_switch_reaps_old_worker_before_reserving_and_loading(self):
+        previous = self.service.process
+        self.service.config['dynamic_gpu_policy'] = '/tmp/fake-policy.json'
+        self.service.gpu_lease = {'token': 'image', 'peak_mib': 7000}
+        def acquire(token, config, profile, pixels):
+            self.assertIsNotNone(previous.returncode)
+            self.assertGreaterEqual(released.call_count, 2)
+            self.assertEqual(profile, 'base')
+            self.assertEqual(token, 'image')
+            return {'reservation_mib': 6000, 'lora_profile': 'base'}
+        with patch('inference_service.gpu_budget.resident_client_memory', side_effect=[1024**2, 0]) as released, \
+             patch('inference_service.dynamic_budget.Budget') as budget:
+            budget.return_value.switch_image.side_effect = acquire
+            response = await self.post(lora_profile='base')
+            self.assertEqual(response.status, 200)
+        self.assertNotEqual(previous.pid, self.service.process.pid)
+        self.assertEqual(self.service.gpu_lease['peak_mib'], 6000)
+        self.assertEqual(self.service.lora_profile, 'base')
+
+    async def test_failed_dynamic_switch_does_not_load_unreserved_profile(self):
+        previous = self.service.process
+        self.service.config['dynamic_gpu_policy'] = '/tmp/fake-policy.json'
+        self.service.gpu_lease = {'token': 'image', 'peak_mib': 7000}
+        with patch('inference_service.dynamic_budget.Budget') as budget:
+            budget.return_value.switch_image.side_effect = RuntimeError('active text prevented shrink')
+            response = await self.post(lora_profile='base')
+            self.assertEqual(response.status, 503)
+        self.assertIsNotNone(previous.returncode)
+        self.assertEqual(self.service.process.pid, previous.pid)
+        self.assertEqual(self.service.gpu_lease['peak_mib'], 7000)
 
     async def test_named_stack_reaches_worker_and_bad_names_do_not_kill_it(self):
         pid = self.service.process.pid
