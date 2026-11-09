@@ -134,3 +134,39 @@ The [unblinding map](quality-mode-map.json), frozen blind report, original A/B
 inputs, and [structured verdicts](quality-summary.json) are retained. Quality
 screening does not repair the unresolved token-parity differences, so CPU-first
 routing remains experimental and off by default.
+
+## CPU-first routing and token provenance
+
+The policy tries bounded CPU lookup first. It runs the DFlash2 query when lookup
+is declined (no usable match, insufficient expected yield, cooldown or budget).
+A selected CPU proposal is target-verified. Rejection emits the target correction;
+it does not rerun DFlash2 for the same round. Later rounds may use neural fallback.
+The target still runs on GPU for every proposal, and the DFlash2 context pass is
+retained even when its neural query is skipped.
+
+These are measured cascade counters, summed over three requests (6,000 output
+tokens per row). Accepted DFlash2 tokens = total accepted drafts minus accepted
+CPU drafts. Direct target tokens = all output minus both accepted-draft counts;
+these include the initial token, corrections and bonus tokens. DFlash2 query share
+is neural query selections / (neural + CPU selections), not a token percentage or
+a GPU-time percentage. All counters exclude warmup via per-request metric deltas.
+
+| Prompt target | Workload | N-gram output | DFlash2 output | Direct target output | DFlash2 query share |
+|---|---|---:|---:|---:|---:|
+| ~2000 | code-cache | 0.85% | 78.05% | 21.10% | 97.64% |
+| ~2000 | reason-schedule | 0.30% | 74.80% | 24.90% | 99.60% |
+| ~2000 | copy-json | 81.10% | 5.95% | 12.95% | 6.59% |
+| ~2000 | copy-code | 73.15% | 14.00% | 12.85% | 15.62% |
+| ~5000 | code-cache | 1.20% | 78.10% | 20.70% | 97.12% |
+| ~5000 | reason-schedule | 0.15% | 76.95% | 22.90% | 99.34% |
+| ~5000 | copy-json | 81.10% | 5.95% | 12.95% | 6.59% |
+| ~5000 | copy-code | 73.15% | 14.00% | 12.85% | 15.62% |
+| ~10000 | code-cache | 2.30% | 77.60% | 20.10% | 97.27% |
+| ~10000 | reason-schedule | 0.90% | 77.35% | 21.75% | 97.47% |
+| ~10000 | copy-json | 81.10% | 5.95% | 12.95% | 6.59% |
+| ~10000 | copy-code | 73.15% | 14.00% | 12.85% | 15.62% |
+
+Copy route shares are identical across lengths: JSON accepts 1,622 CPU, 119 neural
+and 259 direct-target tokens per request; source accepts 1,463 CPU, 280 neural and 257
+direct-target tokens. Every CPU draft token in these copy cases was accepted.
+See `route-shares.json` for counts and unrounded percentages.
