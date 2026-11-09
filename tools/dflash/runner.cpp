@@ -97,7 +97,7 @@ int main(int argc,char** argv) try {
     for(int repeat=0;repeat<repeats;++repeat) for(const auto& p:prompts) for(const auto& mode:job.at("sampling")) {
         std::string id=p.at("id").get<std::string>()+"-"+mode.at("name").get<std::string>()+"-"+std::to_string(repeat);
         J body={{"prompt",p.at("prompt")},{"n_predict",cap},{"stream",true},{"return_tokens",true},
-            {"cache_prompt",false},{"seed",job.value("seed",42)+repeat},{"temperature",mode.at("temperature")},
+            {"cache_prompt",false},{"ignore_eos",job.value("ignore_eos",false)},{"seed",job.value("seed",42)+repeat},{"temperature",mode.at("temperature")},
             {"top_k",mode.at("top_k")},{"top_p",mode.at("top_p")}};
         J sample={{"id",id},{"category",p.at("category")},{"sampling",mode.at("name")},{"repeat",repeat},
             {"prompt_sha256",p.at("prompt_sha256")},{"request",body},{"ok",false}};

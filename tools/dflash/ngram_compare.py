@@ -28,7 +28,11 @@ def compare(baseline, cascade):
                'cascade_generation_tps': b['generation_tps'],
                'baseline_client_tps': na * 1000 / a['client_total_ms'],
                'cascade_client_tps': nb * 1000 / b['client_total_ms'],
-               'tokens': na, 'exact_token_parity': mismatch is None, 'first_different_token': mismatch,
+               'tokens': na, 'prompt_tokens': a['final']['timings']['prompt_n'],
+               'baseline_ttft_ms': a['client_ttft_ms'], 'cascade_ttft_ms': b['client_ttft_ms'],
+               'baseline_prompt_ms': a['final']['timings']['prompt_ms'],
+               'cascade_prompt_ms': b['final']['timings']['prompt_ms'],
+               'exact_token_parity': mismatch is None, 'first_different_token': mismatch,
                'cascade_route_counters': counters}
         pairs.append(row)
         groups.setdefault(a['id'].rsplit('-greedy-', 1)[0], []).append(row)
@@ -43,6 +47,11 @@ def compare(baseline, cascade):
             for k, value in r['cascade_route_counters'].items():
                 sums[k] = sums.get(k, 0) + value
         report.append({'workload': workload, 'repeats': len(rows),
+                       'prompt_tokens': sorted({r['prompt_tokens'] for r in rows}),
+                       'baseline_ttft_ms': statistics.median(r['baseline_ttft_ms'] for r in rows),
+                       'cascade_ttft_ms': statistics.median(r['cascade_ttft_ms'] for r in rows),
+                       'baseline_prompt_ms': statistics.median(r['baseline_prompt_ms'] for r in rows),
+                       'cascade_prompt_ms': statistics.median(r['cascade_prompt_ms'] for r in rows),
                        'baseline_generation_tps': a, 'cascade_generation_tps': b,
                        'generation_change_percent': 100 * (b / a - 1),
                        'baseline_client_tps': x, 'cascade_client_tps': y,

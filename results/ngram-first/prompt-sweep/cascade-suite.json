@@ -2,7 +2,7 @@
   "base_url": "http://127.0.0.1:18262",
   "gpu_sysfs": "/sys/class/drm/card5/device",
   "prompt_tokens": 2048,
-  "output_tokens": 512,
+  "output_tokens": 2000,
   "repeats": 3,
   "sampling": [
     {
@@ -111,5 +111,6 @@
     }
   ],
   "warmup_tokens": 128,
-  "enable_thinking": false
+  "enable_thinking": false,
+  "ignore_eos": true
 }
