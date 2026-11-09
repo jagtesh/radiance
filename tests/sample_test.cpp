@@ -3462,6 +3462,15 @@ TEST(the_coupled_state_is_staged_only_at_the_row_it_was_bound_for) {
     }
     CHECK_EQ(ch.s.staged_couple(3).round, 0);   /* the bonus row carries no law */
 
+    /* CPU lookup carries no proposal law: clear every old neural receipt before routing it. */
+    CHECK_OK(ch.s.set_mtp_couple(r.id, nullptr, 0));
+    CHECK_OK(ch.s.build_step(reqs));
+    CHECK(!ch.s.staged_any_couple());
+    for (int k = 0; k < 4; ++k) CHECK_EQ(ch.s.staged_couple(k).round, 0);
+    CHECK_OK(ch.s.set_mtp_couple(r.id, bound, 3));
+    CHECK_OK(ch.s.build_step(reqs));
+    CHECK(ch.s.staged_any_couple());
+
     /* A position one ahead of the row: every row is refused, so the batch issues no verify. */
     RadMtpCoupleState ahead[3];
     states_at(rad_mtp_couple_verify_pos(n_out, 1) + 1, ahead);
