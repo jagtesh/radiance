@@ -6628,9 +6628,12 @@ TEST(runtime_memory_control_is_local_and_context_metadata_changes_without_restar
     }});
     CHECK_EQ(f.get("/admin/memory").status, 200);
     CHECK_EQ(f.post("/admin/memory", R"({"max_context_tokens":256})").status, 200);
-    auto req = HttpRequest{}; req.path = "/admin/memory"; req.peer = "192.0.2.1:1234";
+    auto req = HttpRequest{}; req.path = "/admin/memory";
+    req.peer = req.raw_peer = "192.0.2.1:1234";
     CHECK_EQ(f.srv->router().dispatch(req).status, 403);
-    req.peer = "127.0.0.1:1234"; req.headers["X-Forwarded-For"] = "192.0.2.1";
+    req.peer = "127.0.0.1:1234"; // Attributed peer cannot override the socket peer.
+    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
+    req.raw_peer = req.peer; req.headers["X-Forwarded-For"] = "192.0.2.1";
     CHECK_EQ(f.srv->router().dispatch(req).status, 403);
     CHECK(f.get("/server_info").body.find("256") != std::string::npos);
 }
