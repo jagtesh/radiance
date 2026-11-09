@@ -62,7 +62,7 @@ int main(int argc,char** argv) try {
                 {"reasoning_effort",job.value("enable_thinking",true)?"medium":"none"},
                 {"chat_template_kwargs",{{"enable_thinking",job.value("enable_thinking",true)}}}}).at("prompt").get<std::string>();
         };
-        int lo=0,hi=1;const int target=job.value("prompt_tokens",2048);
+        int lo=0,hi=1;const int target=spec.value("prompt_tokens",job.value("prompt_tokens",2048));
         // Grow from a small prompt: starting the search at 128 context copies can
         // exceed a deliberately bounded server context before reaching the target.
         while(hi<256) {
