@@ -121,6 +121,12 @@ inline SchedMetrics bridge_metrics(const rad::SchedMetrics& m) {
     o.draft_acceptance = m.draft_acceptance;
     o.prefill_tokens = m.prefill_tokens;   o.decode_tokens = m.decode_tokens;
     o.draft_tokens = m.draft_tokens;       o.draft_accepted = m.draft_accepted;
+    o.ngram_first_lookups = m.ngram_first_lookups;
+    o.ngram_first_selected = m.ngram_first_selected;
+    o.ngram_first_gpu_rows = m.ngram_first_gpu_rows;
+    o.ngram_first_verifies = m.ngram_first_verifies;
+    o.ngram_first_drafted = m.ngram_first_drafted;
+    o.ngram_first_accepted = m.ngram_first_accepted;
     o.draft_refills = m.draft_refills;     o.draft_refill_tokens = m.draft_refill_tokens;
     o.lookup_proposals = m.lookup_proposals;     o.lookup_held = m.lookup_held;
     o.lookup_held_drafts = m.lookup_held_drafts; o.lookup_held_hits = m.lookup_held_hits;

@@ -2523,6 +2523,27 @@ TEST(concurrent_scrapes_count_each_total_once) {
     CHECK_EQ(value("radiance:prefill_tokens_total"), 5000.0);
 }
 
+TEST(ngram_first_metrics_report_routes_and_completed_verifies) {
+    Metrics m("m", 1024);
+    server::SchedMetrics s;
+    s.ngram_first_lookups = 12; s.ngram_first_selected = 5; s.ngram_first_gpu_rows = 7;
+    s.ngram_first_verifies = 4; s.ngram_first_drafted = 28; s.ngram_first_accepted = 19;
+    m.sample(s); m.sample(s);
+    const auto d = parse_prom(m.render());
+    CHECK(d.errors.empty());
+    const std::pair<const char*, double> expected[] = {
+        {"lookups",12}, {"selected",5}, {"gpu_rows",7}, {"verifies",4}, {"drafted",28}, {"accepted",19}
+    };
+    for (const auto& [suffix, value] : expected) {
+        const auto name = std::string("radiance:ngram_first_") + suffix + "_total";
+        CHECK_EQ(d.type.at(name), std::string("counter"));
+        bool found = false;
+        for (const auto& [sample, actual] : d.samples)
+            if (sample.rfind(name + "{", 0) == 0) { CHECK_EQ(actual, value); found = true; }
+        CHECK(found);
+    }
+}
+
 /* Why snapshots went and why prefix hits reused nothing are counters labelled by reason, so a
  * hybrid server that prefills long prompts again says why. */
 TEST(snapshot_evictions_and_cut_hits_are_counted_by_reason) {

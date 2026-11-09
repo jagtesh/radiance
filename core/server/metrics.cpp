@@ -181,6 +181,12 @@ void Metrics::sample(const SchedMetrics& m) {
     c_decode_tokens_.advance_to(m.decode_tokens);
     c_draft_tokens_.advance_to(m.draft_tokens);
     c_draft_accepted_.advance_to(m.draft_accepted);
+    c_ngram_lookups_.advance_to(m.ngram_first_lookups);
+    c_ngram_selected_.advance_to(m.ngram_first_selected);
+    c_ngram_gpu_rows_.advance_to(m.ngram_first_gpu_rows);
+    c_ngram_verifies_.advance_to(m.ngram_first_verifies);
+    c_ngram_drafted_.advance_to(m.ngram_first_drafted);
+    c_ngram_accepted_.advance_to(m.ngram_first_accepted);
     c_draft_refills_.advance_to(m.draft_refills);
     c_draft_refill_tokens_.advance_to(m.draft_refill_tokens);
     c_lookup_proposals_.advance_to(m.lookup_proposals);
@@ -415,6 +421,12 @@ std::string Metrics::render() const {
               "than when the request finishes.", L, c_decode_tokens_.get());
     w.counter("radiance:draft_tokens_total",
               "Speculative tokens proposed.", L, c_draft_tokens_.get());
+    w.counter("radiance:ngram_first_lookups_total", "CPU-first lookup attempts.", L, c_ngram_lookups_.get());
+    w.counter("radiance:ngram_first_selected_total", "CPU proposals selected instead of block queries.", L, c_ngram_selected_.get());
+    w.counter("radiance:ngram_first_gpu_rows_total", "Fallback block query rows selected.", L, c_ngram_gpu_rows_.get());
+    w.counter("radiance:ngram_first_verifies_total", "Completed CPU proposal verifies.", L, c_ngram_verifies_.get());
+    w.counter("radiance:ngram_first_drafted_total", "CPU proposal tokens verified.", L, c_ngram_drafted_.get());
+    w.counter("radiance:ngram_first_accepted_total", "CPU proposal tokens accepted.", L, c_ngram_accepted_.get());
     w.counter("radiance:draft_accepted_total",
               "Speculative tokens accepted; the pair the acceptance ratio is computed from.",
               L, c_draft_accepted_.get());

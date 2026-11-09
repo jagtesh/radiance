@@ -55,6 +55,13 @@ int Scheduler::init(Program& prog, const Config& cfg, IKVManager* kv, IPrefixCac
     if (!kv || !pc) return RAD_E_INVAL;
     prog_ = &prog;
     cfg_ = cfg;
+    if (cfg.draft_ngram_first && (prog.drafter.kind != RAD_DRAFT_BLOCK ||
+        prog.drafter.depth < NgramFirst::kMinDraft || cfg.n_spec < NgramFirst::kMinDraft ||
+        prog.drafter_tree || cfg.spec_ngram > 0)) {
+        RAD_ERR("--draft-ngram-first on requires a linear block drafter and at least %d speculative tokens",
+                NgramFirst::kMinDraft);
+        return RAD_E_INVAL;
+    }
     runtime_context_ = runtime_capacity_ = 0;
     runtime_granularity_ = 1;
     runtime_draining_ = false;
@@ -438,6 +445,8 @@ int Scheduler::add_locked(std::unique_ptr<Request> r) {
     s.adapt.depth = 0;
     s.adapt.held  = 0;
     s.look.started = false;
+    s.ngram_first = NgramFirst{};
+    s.draft_ngram = false;
     s.sched_tokens = 0;
     s.entry = -1;
     s.entry_next = -1;
@@ -506,6 +515,7 @@ int Scheduler::set_draft(uint64_t id, const int32_t* tokens, int n, const int32_
     if (parents)
         for (int i = 0; i < n && i < RAD_SCHED_MAX_SPEC; ++i) s.draft_par[i] = parents[i];
     s.req->draft_parent = parents ? s.draft_par : nullptr;
+    s.draft_ngram = false;
 
     /* The step issued ahead already verifies these: it was planned with the drafter's count and
      * the card has the tokens. The host copy is what its commit emits accepted tokens from, so it
@@ -1990,9 +2000,9 @@ const RadBatch* Scheduler::step() {
              * n-gram fallback, so the fallback is held to the step's window, as deep as the head
              * drafts this step and no deeper. */
             const int cap = draft_.adaptive() ? draft_cap(s) : depth;
-            bool ngram = false;
+            bool ngram = s.draft_ngram && s.n_draft > 0;
             if (!r.may_speculate) s.n_draft = 0;
-            else if (s.n_draft == 0) {
+            else if (s.n_draft == 0 && !cfg_.draft_ngram_first) {
                 /* As the only drafter under the adaptive window, the lookup is the head: its
                  * proposal is cut to the sequence's own window. */
                 int match = -1;
@@ -2794,6 +2804,12 @@ int Scheduler::commit(StepResult& res) {
 
             if (e.n_spec > 0) {
                 draft_.observe(e.n_spec, a);
+                if (e.ngram && cfg_.draft_ngram_first) {
+                    s.ngram_first.observe(e.n_spec, a);
+                    ++m_.ngram_first_verifies;
+                    m_.ngram_first_drafted += e.n_spec;
+                    m_.ngram_first_accepted += a;
+                }
                 /* And this sequence's own estimate under the adaptive window, only when the head
                  * drafted: a prompt-lookup proposal is accepted on different text by a different
                  * rule. A move takes effect at the next draft; this step's drafter already ran. */
@@ -2819,6 +2835,7 @@ int Scheduler::commit(StepResult& res) {
             }
         }
         s.n_draft = 0;
+        s.draft_ngram = false;
         r.n_draft = 0;
         s.entry = -1;
 
@@ -3277,8 +3294,8 @@ int Scheduler::block_begin(int block, int depth, int window, int32_t mask, Block
          * end is draft_lo, non-zero only after a prefix-cache hit that left a hole. On the card
          * the anchor is the card's, and a request that may not speculate is left out here rather
          * than at set_draft, since the step issued ahead verifies what this pass proposes. */
-        const bool have_tok = on_card ? e.produces_token && r.may_speculate
-                                      : e.produces_token && !r.output.empty() && r.n_computed >= 1;
+        const bool have_tok = e.produces_token && r.may_speculate &&
+                              (on_card || (!r.output.empty() && r.n_computed >= 1));
         /* Where this sequence's draft cache starts once the context pass has run: its own floor,
          * or for a sequence that never had one, this step's first row (0 for an ordinary prefill,
          * the hit length after a prefix-cache hit). The binding query row is the lowest, at
@@ -3287,6 +3304,29 @@ int Scheduler::block_begin(int block, int depth, int window, int32_t mask, Block
         const bool reach = lo <= 0 ? true
                                    : (window > 0 && next_lo - window + 1 >= lo);
 
+        // The opt-in cascade runs after commit, so lookup sees only verified tokens.
+        // Keep every context row below, but omit a successful CPU row from the query pass.
+        bool lookup = false;
+        if (cfg_.draft_ngram_first && !on_card && may_draft && have_tok) {
+            ++m_.ngram_first_lookups;
+            int cap = std::min(depth, draft_.step_window());
+            if (r.max_tokens > 0)
+                cap = (int)std::min<int64_t>(cap, std::max<int64_t>(0,
+                    r.max_tokens - (int64_t)r.output.size() - 1));
+            if (ctx_limit_ > 0)
+                cap = (int)std::min<int64_t>(cap, std::max<int64_t>(0, ctx_limit_ - 1 - r.n_computed));
+            const int64_t np = (int64_t)r.prompt.size();
+            const int count = s.ngram_first.propose(s.seq_len(), cap, [&](int64_t pos) {
+                return pos < np ? r.prompt[(size_t)pos] : r.output[(size_t)(pos - np)];
+            }, s.draft);
+            if (count > 0) {
+                s.n_draft = r.n_draft = count;
+                r.draft = s.draft;
+                s.draft_ngram = lookup = true;
+                ++m_.ngram_first_selected;
+            }
+        }
+
         /* RADIANCE_DEBUG_DRAFT counts which gate declined. A drafter that silently stops
          * proposing looks like collapsed acceptance downstream (accept% is conditional on
          * drafting), and no other counter tells the five gates apart. */
@@ -3294,7 +3334,7 @@ int Scheduler::block_begin(int block, int depth, int window, int32_t mask, Block
         /* The query block writes positions n_computed .. n_computed + block - 1, and none of them
          * may be at or past the end of the context. */
         const bool ok_ctx  = ctx_limit_ <= 0 || next_hi + block <= ctx_limit_;
-        const bool ok_kv   = ok_room && ok_ctx &&
+        const bool ok_kv   = !lookup && ok_room && ok_ctx &&
                              kv_->ensure_from(r.id, next_hi + block, r.n_computed) >= 0;
         static const bool dbg = [] { const char* v = std::getenv("RADIANCE_DEBUG_DRAFT");
                                      return v && *v && *v != '0'; }();
@@ -3315,6 +3355,7 @@ int Scheduler::block_begin(int block, int depth, int window, int32_t mask, Block
                          window, (long long)lo, (long long)e.ctx_len);
         }
         if (may_draft && have_tok && reach && ok_kv) {
+            if (cfg_.draft_ngram_first) ++m_.ngram_first_gpu_rows;
             d.can_draft = true;
             out[n_draft_rows].seq  = d.seq;
             out[n_draft_rows].slot = d.slot;
@@ -3429,7 +3470,10 @@ const RadBatch* Scheduler::block_query(int step) {
         e.hidden_n   = depth;
         /* On the card the anchor, its position and every mask come from the card (ADV_BLOCK),
          * which reads the mask id here; the host staged them at the furthest position. */
-        if (d.dev) {
+        if (d.dev || cfg_.draft_ngram_first) {
+            // The cascade sizes from the committed prefix, but still uses the device
+            // anchor and ADV_BTAKE publication. A host-owned query would make BTAKE
+            // skip this row and leave stale proposals in StepSlot::tok[1..].
             e.dev     = true;
             e.dev_out = -1;
             e.dev_aux = block_mask_.empty() ? 0 : block_mask_[0];

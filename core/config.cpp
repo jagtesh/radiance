@@ -208,6 +208,8 @@ static const Flag g_flags[] = {
     { "--spec-ngram-max",     "N",      "longest pattern prompt lookup matches, tried first\n"
                                         "(default 4, at most 15)" },
     { "--draft-window",       "MODE",   g_draft_window_help.c_str() },
+    { "--draft-ngram-first",  "on|off", "CPU prompt lookup before the linear block drafter (default off);\n"
+                                         "                                    serializes commit, lookup and drafting; experimental" },
     { "--draft-short-from",   "N",      "a block drafter that also serves a shorter block runs it\n"
                                         "from N decoding sequences on (0 never): the long block pays\n"
                                         "at one sequence, the short one at many. auto (the default):\n"
@@ -836,6 +838,12 @@ int config_parse(int argc, char** argv, Config* c) {
                 return RAD_E_INVAL;
             }
         }
+        else if (S("--draft-ngram-first")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if      (!std::strcmp(v, "on"))  c->draft_ngram_first = true;
+            else if (!std::strcmp(v, "off")) c->draft_ngram_first = false;
+            else { RAD_ERR("--draft-ngram-first takes on or off, not '%s'", v); return RAD_E_INVAL; }
+        }
         else if (S("--draft-short-from")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!std::strcmp(v, "auto")) c->draft_short_from = -1;
@@ -1452,6 +1460,7 @@ const ShowRow kShow[] = {
     { "--spec-ngram-min",     [](const Config& c) { return num(c.spec_ngram_min); } },
     { "--spec-ngram-max",     [](const Config& c) { return num(c.spec_ngram_max); } },
     { "--draft-window",       [](const Config& c) { return std::string(draft_window_name(c.draft_window)); } },
+    { "--draft-ngram-first",  [](const Config& c) { return onoff(c.draft_ngram_first); } },
     { "--draft-short-from",   [](const Config& c) {
           return c.draft_short_from < 0 ? std::string("auto")
                : c.draft_short_from > 0 ? num(c.draft_short_from) : std::string("0 (never)"); } },

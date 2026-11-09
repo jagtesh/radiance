@@ -7658,6 +7658,163 @@ TEST(runtime_context_admission_reserves_output_and_shares_capacity) {
     CHECK(f.add(f.request(1, 1)) == 0);
 }
 
+/* CPU-first lookup must exclude only its query row, retaining all context rows. */
+static std::unique_ptr<Request> lookup_request(Fixture& f, int max_tokens = 64) {
+    auto r = f.request(0, max_tokens);
+    r->prompt = {1,2,3,4,5,6,7,8,100,101,102,103,104,105,106,200,1,2,3,4,5,6,7};
+    return r;
+}
+
+static void lookup_config(Fixture& f) {
+    f.build();
+    f.cfg.n_spec = 7;
+    f.cfg.draft_ngram_first = true;
+    f.prog.drafter.kind = RAD_DRAFT_BLOCK;
+    f.prog.drafter.depth = 7;
+    f.prog.drafter.block = 8;
+}
+
+TEST(ngram_first_routes_mixed_rows_and_preserves_context_and_provenance) {
+    Fixture f; lookup_config(f);
+    CHECK_OK(f.start());
+    const auto cpu = f.add(lookup_request(f));
+    const auto gpu = f.submit(32);
+    REQUIRE(f.sch.step() != nullptr);
+    std::vector<StepSlot> slots((size_t)f.cfg.max_seqs);
+    const int32_t sampled[] = {8, 8};
+    auto advance = f.sch.advance_args(0);
+    advance.mode = ADV_ACCEPT; advance.st = slots.data(); advance.src = sampled;
+    for (int i = 0; i < advance.n_seq; ++i) adv_row(advance, i);
+    CHECK_OK(f.commit(8));
+    Scheduler::BlockRow rows[4];
+    CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4), 1);
+    CHECK_EQ(rows[0].seq, gpu);
+    const auto cb = f.sch.block_context(1);
+    REQUIRE(cb != nullptr);
+    CHECK_EQ(cb->n_seq, 2);
+    CHECK_EQ(cb->n_tok, 55);
+    const auto qb = f.sch.block_query(1);
+    REQUIRE(qb != nullptr);
+    CHECK_EQ(qb->n_seq, 1);
+    advance = f.sch.advance_args(0);
+    advance.mode = ADV_BLOCK; advance.st = slots.data();
+    for (int i = 0; i < advance.n_seq; ++i) adv_row(advance, i);
+    CHECK_EQ(qb->token_ids[0], 8);
+    CHECK_EQ(qb->token_ids[1], 99);
+    CHECK_EQ(qb->positions[0], 32);
+    const int32_t neural[] = {301,302,303,304,305,306,307};
+    advance.mode = ADV_BTAKE; advance.round = 7;
+    advance.src = neural; advance.src_pitch = 7;
+    for (int i = 0; i < advance.n_seq; ++i) adv_row(advance, i);
+    for (int j = 0; j < 7; ++j) CHECK_EQ(slots[(size_t)rows[0].card].tok[j+1], neural[j]);
+    CHECK_EQ(f.sch.find(cpu)->n_draft, 7);
+    CHECK_EQ(f.sch.find(cpu)->draft[0], 100);
+    CHECK_EQ(f.sch.find(cpu)->draft[6], 106);
+    f.sch.block_end();
+    CHECK_OK(f.sch.set_draft(gpu, neural, 7));
+    REQUIRE(f.sch.step() != nullptr);
+    for (const auto& e : f.sch.plan().e) {
+        CHECK_EQ(e.n_spec, 7);
+        CHECK_EQ(e.ngram, e.seq == cpu);
+    }
+    CHECK_OK(f.commit(300, 0, [cpu](const StepEntry& e) { return e.seq == cpu ? e.n_spec : 0; }));
+    const auto m = f.sch.metrics();
+    CHECK_EQ(m.ngram_first_lookups, 2);
+    CHECK_EQ(m.ngram_first_selected, 1);
+    CHECK_EQ(m.ngram_first_gpu_rows, 1);
+    CHECK_EQ(m.ngram_first_verifies, 1);
+    CHECK_EQ(m.ngram_first_drafted, 7);
+    CHECK_EQ(m.ngram_first_accepted, 7);
+    CHECK_EQ(f.sch.find(cpu)->output.size(), (size_t)9);
+    CHECK_EQ(f.sch.find(cpu)->output[1], 100);
+    CHECK_EQ(f.sch.find(cpu)->output[7], 106);
+    CHECK_EQ(f.sch.find(cpu)->output[8], 300);
+}
+
+TEST(ngram_first_rejection_backs_off_to_neural_and_disables_ungated_fallback) {
+    Fixture f; lookup_config(f); CHECK_OK(f.start());
+    const auto id = f.add(lookup_request(f));
+    REQUIRE(f.sch.step() != nullptr); CHECK_OK(f.commit(8));
+    Scheduler::BlockRow rows[4];
+    CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4), 0);
+    REQUIRE(f.sch.block_context(1) != nullptr);
+    CHECK(f.sch.block_query(1) == nullptr);
+    f.sch.block_end();
+    REQUIRE(f.sch.step() != nullptr);
+    CHECK(f.sch.plan().e[0].ngram);
+    CHECK_OK(f.commit(8)); // reject at the first draft, leaving the matching suffix unchanged
+    CHECK_EQ(f.sch.metrics().ngram_first_accepted, 0);
+    CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4), 1);
+    CHECK_EQ(rows[0].seq, id);
+    f.sch.block_end();
+    // If a head cannot propose, the old permissive lookup must not bypass the gate.
+    REQUIRE(f.sch.step() != nullptr);
+    CHECK_EQ(f.sch.plan().e[0].n_spec, 0);
+}
+
+TEST(ngram_first_respects_eligibility_and_output_budget) {
+    for (int mode = 0; mode < 3; ++mode) {
+        Fixture f; lookup_config(f); CHECK_OK(f.start());
+        auto r = lookup_request(f, mode == 0 ? 1 : mode == 1 ? 3 : 64);
+        if (mode == 2) r->may_speculate = false;
+        const auto id = f.add(std::move(r));
+        REQUIRE(f.sch.step() != nullptr); CHECK_OK(f.commit(8));
+        Scheduler::BlockRow rows[4];
+        f.sch.block_begin(8,7,0,99,rows,4);
+        CHECK_EQ(f.sch.metrics().ngram_first_selected, 0);
+        if (mode == 2) CHECK_EQ(f.sch.metrics().ngram_first_gpu_rows, 0);
+        f.sch.block_end();
+        if (mode == 0) CHECK(f.sch.find(id)->state == ReqState::Finished);
+    }
+}
+
+TEST(ngram_first_feedback_is_reset_when_a_request_slot_is_recycled) {
+    Fixture f; lookup_config(f); CHECK_OK(f.start());
+    auto id = f.add(lookup_request(f));
+    REQUIRE(f.sch.step() != nullptr); CHECK_OK(f.commit(8));
+    Scheduler::BlockRow rows[4];
+    CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4), 0); f.sch.block_end();
+    REQUIRE(f.sch.step() != nullptr); CHECK_OK(f.commit(8)); // rejected CPU proposal
+    CHECK_OK(f.sch.cancel(id)); CHECK_OK(f.sch.reap(id));
+    id = f.add(lookup_request(f));
+    REQUIRE(f.sch.step() != nullptr); CHECK_OK(f.commit(8));
+    CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4), 0);
+    CHECK_EQ(f.sch.find(id)->n_draft, 7); // prior request's cooldown cannot suppress lookup
+    f.sch.block_end();
+}
+
+TEST(ngram_first_rejects_incompatible_drafters) {
+    Fixture f; f.build(); f.cfg.n_spec = 7; f.cfg.draft_ngram_first = true;
+    CHECK(f.start() < 0);
+    f.prog.drafter.kind = RAD_DRAFT_SERIAL; f.prog.drafter.depth = 7;
+    CHECK(f.start() < 0);
+    f.prog.drafter.kind = RAD_DRAFT_BLOCK; f.cfg.dflash_mode = "forest";
+    CHECK(f.start() < 0);
+    f.cfg.dflash_mode = "linear"; f.cfg.n_spec = 2;
+    CHECK(f.start() < 0);
+}
+
+TEST(ngram_first_bounds_work_rejects_ambiguity_and_recovers_after_cooldown) {
+    NgramFirst policy;
+    int32_t out[7]{};
+    const std::vector<int32_t> matching = {1,2,3,4,5,6,7,8,100,101,102,103,104,105,106,200,1,2,3,4,5,6,7,8};
+    auto propose = [&] { return policy.propose(matching.size(), 7,
+        [&](int64_t i) { return matching[(size_t)i]; }, out); };
+    CHECK_EQ(propose(), 7);
+    policy.observe(7, 0);
+    for (int i = 0; i < NgramFirst::kCooldown; ++i) CHECK_EQ(propose(), 0);
+    CHECK_EQ(propose(), 7);
+    auto ambiguous = matching;
+    ambiguous.insert(ambiguous.end(), {9,10,11,12,13,14,15,200,1,2,3,4,5,6,7,8});
+    CHECK_EQ(policy.propose(ambiguous.size(), 7,
+        [&](int64_t i) { return ambiguous[(size_t)i]; }, out), 0);
+    int calls = 0;
+    CHECK_EQ(policy.propose(1000000, 7, [&](int64_t i) { ++calls; return (int32_t)i; }, out), 0);
+    CHECK(calls <= 2 * NgramFirst::kScan);
+    CHECK_EQ(policy.propose(matching.size(), 2,
+        [&](int64_t i) { return matching[(size_t)i]; }, out), 0);
+}
+
 RAD_TEST_MAIN()
 
 /* ================================================================== the plan without a span */

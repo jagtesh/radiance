@@ -26,6 +26,9 @@ namespace rad {
 /* Every rank's zeroed StepSlots and sorted end-of-generation ids, and the pinned host copy of rank
  * 0's slots the step reads back. Allocated once at start, so the step path never allocates. */
 int Engine::step_state_init() {
+    if (cfg_.draft_ngram_first)
+        RAD_INFO("CPU-first block drafting enabled: committed prompt lookup, neural fallback; "
+                 "issue-ahead disabled, context updates retained (experimental)");
     std::vector<int32_t> eog;
     if (vocab_) eog = vocab_->eog();
     std::sort(eog.begin(), eog.end());
@@ -567,7 +570,7 @@ int Engine::issue_block_drafter(int step, StepOut& so) {
      * just accepted), before any later pass reads it. */
     if (tree_) RAD_TRY(tree_compact(-1));
     /* The sampled ids before either pass, as the serial driver reads them. */
-    RAD_TRY(collect_issue(so, /*fence=*/true));
+    if (!cfg_.draft_ngram_first) RAD_TRY(collect_issue(so, /*fence=*/true));
 
     /* The short block too (block_shape): its query pass is a shorter batch the card positions
      * the same way, its proposals the front of each row at the drafter's pitch (ADV_BTAKE), and
@@ -580,7 +583,7 @@ int Engine::issue_block_drafter(int step, StepOut& so) {
      * anchor predicts nothing) reads all block - 1 of them whatever its node count. */
     const int head = tree_ ? block - 1 : steps;
     const int n = sched_.block_begin(block, head, (int)drafter_.window, drafter_.mask_token,
-                                     block_row_.data(), (int)block_row_.size(), /*on_card=*/true);
+                                     block_row_.data(), (int)block_row_.size(), /*on_card=*/!cfg_.draft_ngram_first);
 
     /* --draft-coupling: the draws before the query pass reads them (stage_couple_draws). */
     if (mtp_couple_ && n > 0) RAD_TRY(stage_couple_draws(block_row_.data(), n));
@@ -639,6 +642,15 @@ int Engine::finish_block_drafter(const StepOut& so) {
         }
     }
     sched_.block_end();
+    if (cfg_.draft_ngram_first && mtp_couple_) {
+        // Lookup tokens have no neural proposal distribution Q. Never retain a previous
+        // round's coupling receipt; neural rows are rebound below after this clear.
+        for (const auto& e : sched_.plan().e)
+            for (auto& rk : ranks_) {
+                const int rc = rk->sampler.set_mtp_couple(e.seq, nullptr, 0);
+                if (rc < 0 && rc != RAD_E_NOTFOUND) return rc;
+            }
+    }
     if (block_rows_ <= 0) return RAD_OK;
 
     Rank& r0 = *ranks_[0];
