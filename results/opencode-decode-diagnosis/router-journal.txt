@@ -1,0 +1,6 @@
+Nov 09 21:34:51 LinuxMacan llama-swap[4157645]: [INFO] matrix: model=radiance-qwen-amd set=llm-and-one-image dsl="(radiance-swift | radiance-qwen-amd) & (kreation | krea2-edit | moss | qwen-image | qwen-edit | z-image)" evict=[radiance-swift] target=[kreation radiance-qwen-amd] cost=100
+Nov 09 21:35:10 LinuxMacan llama-swap[4157645]: [INFO] <radiance-qwen-amd> Health check passed on http://localhost:18517/health
+Nov 09 21:35:10 LinuxMacan llama-swap[4157645]: [WARN] non-200 response, recording partial metrics: status=400, path=/v1/chat/completions
+Nov 09 21:39:31 LinuxMacan llama-swap[4157645]: [WARN] non-200 response, recording partial metrics: status=400, path=/v1/chat/completions
+Nov 09 21:51:30 LinuxMacan llama-swap[4157645]: [INFO] matrix: model=radiance-swift set=llm-and-one-image dsl="(radiance-swift | radiance-qwen-amd) & (kreation | krea2-edit | moss | qwen-image | qwen-edit | z-image)" evict=[radiance-qwen-amd] target=[kreation radiance-swift] cost=100
+Nov 09 21:51:48 LinuxMacan llama-swap[4157645]: [INFO] <radiance-swift> Health check passed on http://localhost:18518/health
