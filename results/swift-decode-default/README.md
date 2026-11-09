@@ -36,3 +36,34 @@ or restarted, and no resident KV was discarded. The saved choice applies on the
 next ordinary backend start. The prior benchmark/quality findings are unchanged;
 DF16 is the user's selected operating default, not a universal performance or
 quality claim.
+
+## Router enabled and parallel serving verified (2026-11-09 20:31 UTC)
+
+At the user's request, started the installed `llama-swap.service`, listening on
+`0.0.0.0:8000`. All conflicting units were inactive. Swift loaded through the
+router's actual shared/cauto profile using the matched ABI37 DF16 release,
+15 proposals, CPU-first off, and normal concurrency 12. Left both services running.
+
+After one 32-token warmup, four distinct chat requests were submitted together
+through `/v1/chat/completions`, temperature zero, reasoning none, 512 output tokens
+each. All succeeded. Native timing fields separate decode from prefill:
+
+| Topic | Output tokens | Decode tok/s | Client TTFT ms |
+| --- | ---: | ---: | ---: |
+| Bread baking | 512 | 59.60 | 40.6 |
+| Mathematics | 512 | 61.75 | 119.8 |
+| Bicycles | 512 | 59.61 | 119.6 |
+| Fiction | 512 | 59.15 | 119.5 |
+
+All four emitted chunks during a common 8.275-second decode interval (174–175
+chunks per stream within it), confirming concurrent generation rather than only
+overlapping queued HTTP requests. Aggregate completion throughput was 233.76 tok/s
+over the full concurrent client wall time, including prefill. Each input was 37
+tokens with zero cached tokens. This is a short-prompt concurrency smoke check,
+not a long-context, 12-stream, prefix-reuse or image-coexistence benchmark.
+
+Raw outputs, chunk arrival times and native timings: `router-parallel/receipt.json`.
+Reproduce with `/opt/context-spanning/.venv/bin/python
+results/swift-decode-default/router-parallel/check.py` (requires aiohttp and PyYAML).
+The adjacent server-info, backend command, unit state and journal record the actual
+running deployment. The check sends requests without restarting or stopping it.

@@ -1,0 +1,7 @@
+Nov 09 20:30:01 LinuxMacan systemd[1]: Started llama-swap.service - Local inference routing and model service lifecycle.
+Nov 09 20:30:02 LinuxMacan llama-swap[4157645]: [INFO] using rocm-smi for GPU monitoring
+Nov 09 20:30:02 LinuxMacan llama-swap[4157645]: [INFO] matrix: synthesized set "auto:orphans" = (esrgan-upscale | firered-edit | flux2 | krea2-anygles | krea2-anygles-loras | kreation-full | kroma | kroma-031 | kroma-enhance | ltx-image-video | ltx-text-video | radiance-glimmer | spaceship)
+Nov 09 20:30:02 LinuxMacan llama-swap[4157645]: [INFO] llama-swap is reachable by all hosts on the network, use -listen localhost:8000 to restrict to loopback only
+Nov 09 20:30:02 LinuxMacan llama-swap[4157645]: [INFO] llama-swap listening on http://0.0.0.0:8000
+Nov 09 20:30:56 LinuxMacan llama-swap[4157645]: [INFO] matrix: model=radiance-swift starting (no models running)
+Nov 09 20:31:15 LinuxMacan llama-swap[4157645]: [INFO] <radiance-swift> Health check passed on http://localhost:18518/health

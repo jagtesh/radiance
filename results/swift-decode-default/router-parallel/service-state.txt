@@ -1,0 +1,4 @@
+ActiveState=active
+SubState=running
+ActiveEnterTimestamp=Mon 2026-11-09 20:30:01 UTC
+MainPID=4157645
