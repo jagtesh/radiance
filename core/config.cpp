@@ -208,7 +208,7 @@ static const Flag g_flags[] = {
     { "--spec-ngram-max",     "N",      "longest pattern prompt lookup matches, tried first\n"
                                         "(default 4, at most 15)" },
     { "--draft-window",       "MODE",   g_draft_window_help.c_str() },
-    { "--draft-ngram-first",  "on|off", "CPU prompt lookup before the linear block drafter (default off);\n"
+    { "--draft-ngram-first",  "MODE",   "CPU prompt lookup before the linear block drafter: on | off (default);\n"
                                          "                                    serializes commit, lookup and drafting; experimental" },
     { "--draft-short-from",   "N",      "a block drafter that also serves a shorter block runs it\n"
                                         "from N decoding sequences on (0 never): the long block pays\n"

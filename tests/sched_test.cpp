@@ -7731,6 +7731,48 @@ TEST(ngram_first_routes_mixed_rows_and_preserves_context_and_provenance) {
     CHECK_EQ(f.sch.find(cpu)->output[8], 300);
 }
 
+TEST(ngram_first_restores_context_pages_released_by_neural_rejection) {
+    Fixture f; lookup_config(f); CHECK_OK(f.start());
+    auto r = f.request(0, 64);
+    r->prompt = {1,2,3,4,5,6,7,8,100,101,102,103,104,105,106,200};
+    r->prompt.insert(r->prompt.end(), 8, 201);
+    r->prompt.insert(r->prompt.end(), {1,2,3,4,5,6});
+    const auto id = f.add(std::move(r));
+    REQUIRE(f.sch.step() != nullptr); CHECK_OK(f.commit(7));
+    Scheduler::BlockRow rows[4];
+    CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4), 1);
+    f.sch.block_end();
+    const int32_t neural[] = {301,302,303,304,305,306,307};
+    CHECK_OK(f.sch.set_draft(id, neural, 7));
+    REQUIRE(f.sch.step() != nullptr);
+    CHECK_OK(f.commit(8)); // rejects neural drafts; the committed suffix now matches lookup
+    CHECK_EQ(f.sch.block_begin(8,7,0,99,rows,4), 0);
+    REQUIRE(f.sch.find(id)->n_draft >= 3);
+    const auto cb = f.sch.block_context(2);
+    REQUIRE(cb != nullptr);
+    CHECK_EQ(cb->n_tok, 8);
+    for (int i = 0; i < cb->n_tok; ++i) CHECK(cb->kv[0].slot_mapping[i] >= 0);
+    f.sch.block_end();
+}
+
+TEST(ngram_first_short_fallback_retains_the_full_rejected_context_span) {
+    Fixture f; lookup_config(f);
+    f.cfg.n_spec = 15; f.prog.drafter.depth = 15; f.prog.drafter.block = 16;
+    CHECK_OK(f.start());
+    const auto id = f.submit(24);
+    REQUIRE(f.sch.step() != nullptr); CHECK_OK(f.commit(7));
+    Scheduler::BlockRow rows[4];
+    CHECK_EQ(f.sch.block_begin(16,15,0,99,rows,4), 1); f.sch.block_end();
+    int32_t neural[15]; for (int i = 0; i < 15; ++i) neural[i] = 300 + i;
+    CHECK_OK(f.sch.set_draft(id, neural, 15));
+    REQUIRE(f.sch.step() != nullptr); CHECK_OK(f.commit(8));
+    CHECK_EQ(f.sch.block_begin(4,3,0,99,rows,4), 1);
+    const auto cb = f.sch.block_context(2);
+    REQUIRE(cb != nullptr); CHECK_EQ(cb->n_tok, 16);
+    for (int i = 0; i < cb->n_tok; ++i) CHECK(cb->kv[0].slot_mapping[i] >= 0);
+    f.sch.block_end();
+}
+
 TEST(ngram_first_rejection_backs_off_to_neural_and_disables_ungated_fallback) {
     Fixture f; lookup_config(f); CHECK_OK(f.start());
     const auto id = f.add(lookup_request(f));

@@ -3282,6 +3282,13 @@ int Scheduler::block_begin(int block, int depth, int window, int32_t mask, Block
         SchedReq& s = *sp;
         Request& r = *s.req;
         if (on_card && e.dev) d.ctx_len = (int32_t)r.n_computed;
+        if (cfg_.draft_ngram_first && !on_card) {
+            // commit can release rejected target rows. Context still mirrors the
+            // full tapped span, even on CPU hits or a shorter fallback query.
+            const int rc = kv_->ensure_from(r.id, (int64_t)d.ctx_len + d.n_tokens,
+                                            r.n_computed);
+            if (rc < 0) return rc;
+        }
         /* The anchor's position, the sequence's committed end: lowest and highest it can be. */
         const int64_t next_lo = on_card ? (int64_t)d.ctx_len + e.n_tokens - e.n_spec : r.n_computed;
         const int64_t next_hi = on_card ? (int64_t)d.ctx_len + e.n_tokens : r.n_computed;
