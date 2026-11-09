@@ -108,3 +108,19 @@ are not evidence that this native state representation supports wider target row
 Prefix reuse is partial by design: this checkpoint's DFlash2 window is not in the
 state snapshot, so the scheduler recomputes the last 2,048 prompt tokens. Cache hits
 are recorded, not described as zero-prefill runs. Decode timing excludes that refill.
+
+### Implementation checkpoint
+
+`d30fe8c3` adds independent CPU verification capacity, request profiles and the
+cached-prefix/natural-stop runner. Four core host suites passed (config, builder,
+scheduler and server); the architecture suite also passed with the wider-history
+kernel dispatch and unsafe-capacity refusal checks. Validation receipts are under
+`results/ngram-first/decode-profiles/validation/`.
+
+The ordinary eight-row control completed three repeats for all four workloads.
+Its cache hits were 2,048 tokens; the remaining prompt includes DFlash2 refill.
+The viable cascade and sixteen-row neural screens are in progress. Confirmation
+manifests retain the same four tasks at approximately 10,000 prompt tokens,
+`n_predict=-1`, EOS enabled, one repetition, and a 32,768-token server context.
+These runs will distinguish natural stopping from context exhaustion and retain
+full generated text for review.
