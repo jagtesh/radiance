@@ -1,0 +1,73 @@
+Starting off-5000
+Pinned artifacts; launching isolated server
+{"category":"coding","early_stop":false,"generation_tps":124.14359242126903,"id":"code-cache-greedy-0","ok":true,"sampling":"greedy"}
+{"category":"coding","early_stop":false,"generation_tps":119.45856463640123,"id":"code-cache-sampled-0","ok":true,"sampling":"sampled"}
+{"category":"reasoning","early_stop":false,"generation_tps":157.74395594386033,"id":"reason-schedule-greedy-0","ok":true,"sampling":"greedy"}
+{"category":"reasoning","early_stop":false,"generation_tps":112.07253774335557,"id":"reason-schedule-sampled-0","ok":true,"sampling":"sampled"}
+{"category":"coding","early_stop":false,"generation_tps":123.76149558409539,"id":"code-cache-greedy-1","ok":true,"sampling":"greedy"}
+{"category":"coding","early_stop":false,"generation_tps":130.55112514387358,"id":"code-cache-sampled-1","ok":true,"sampling":"sampled"}
+{"category":"reasoning","early_stop":false,"generation_tps":157.20227735795163,"id":"reason-schedule-greedy-1","ok":true,"sampling":"greedy"}
+{"category":"reasoning","early_stop":false,"generation_tps":99.16178538929343,"id":"reason-schedule-sampled-1","ok":true,"sampling":"sampled"}
+{"category":"coding","early_stop":false,"generation_tps":123.41666383001555,"id":"code-cache-greedy-2","ok":true,"sampling":"greedy"}
+{"category":"coding","early_stop":false,"generation_tps":170.60215854731655,"id":"code-cache-sampled-2","ok":true,"sampling":"sampled"}
+{"category":"reasoning","early_stop":false,"generation_tps":156.9038470785703,"id":"reason-schedule-greedy-2","ok":true,"sampling":"greedy"}
+{"category":"reasoning","early_stop":false,"generation_tps":132.4412714432452,"id":"reason-schedule-sampled-2","ok":true,"sampling":"sampled"}
+Starting off-70000
+Traceback (most recent call last):
+  File "/opt/radiance/tools/dflash/launch.py", line 134, in <module>
+    main()
+  File "/opt/radiance/tools/dflash/launch.py", line 43, in main
+    probe.bind((endpoint.hostname, endpoint.port))
+OSError: [Errno 98] Address already in use
+Router and Swift restored
+Traceback (most recent call last):
+  File "/opt/radiance/tools/dflash/coupling_batch.py", line 76, in <module>
+    main()
+  File "/opt/radiance/tools/dflash/coupling_batch.py", line 45, in main
+    raise RuntimeError(name+' failed; router will be restored')
+RuntimeError: off-70000 failed; router will be restored
+Starting off-70000
+Pinned artifacts; launching isolated server
+/apply-template: {"error":{"message":"This model's maximum context length is 98304 tokens: the request (112720 tokens) exceeds the available context size (98304 tokens) and leaves nothing to generate into; shorten the prompt by at least 14417 tokens","type":"invalid_request_error","param":"messages","code":"context_length_exceeded","n_prompt_tokens":112720,"n_ctx":98304}}
+Traceback (most recent call last):
+  File "/opt/radiance/tools/dflash/launch.py", line 134, in <module>
+    main()
+  File "/opt/radiance/tools/dflash/launch.py", line 117, in main
+    raise RuntimeError('benchmark failed; receipts preserved')
+RuntimeError: benchmark failed; receipts preserved
+Router and Swift restored
+Traceback (most recent call last):
+  File "/opt/radiance/tools/dflash/coupling_batch.py", line 94, in <module>
+    main()
+  File "/opt/radiance/tools/dflash/coupling_batch.py", line 63, in main
+    raise RuntimeError(name+' failed; router will be restored')
+RuntimeError: off-70000 failed; router will be restored
+Starting off-70000
+Pinned artifacts; launching isolated server
+{"category":"coding","early_stop":false,"generation_tps":99.74511977291603,"id":"code-cache-greedy-0","ok":true,"sampling":"greedy"}
+{"category":"coding","early_stop":false,"generation_tps":75.32208500722659,"id":"code-cache-sampled-0","ok":true,"sampling":"sampled"}
+{"category":"reasoning","early_stop":false,"generation_tps":96.27092802548172,"id":"reason-schedule-greedy-0","ok":true,"sampling":"greedy"}
+{"category":"reasoning","early_stop":false,"generation_tps":101.28871922913453,"id":"reason-schedule-sampled-0","ok":true,"sampling":"sampled"}
+Three tool/continuation API checks passed
+Starting on-5000
+Pinned artifacts; launching isolated server
+{"category":"coding","early_stop":false,"generation_tps":123.26145358150833,"id":"code-cache-greedy-0","ok":true,"sampling":"greedy"}
+{"category":"coding","early_stop":false,"generation_tps":120.25701128887206,"id":"code-cache-sampled-0","ok":true,"sampling":"sampled"}
+{"category":"reasoning","early_stop":false,"generation_tps":156.48435057872325,"id":"reason-schedule-greedy-0","ok":true,"sampling":"greedy"}
+{"category":"reasoning","early_stop":false,"generation_tps":118.20847204722585,"id":"reason-schedule-sampled-0","ok":true,"sampling":"sampled"}
+{"category":"coding","early_stop":false,"generation_tps":122.91368538390248,"id":"code-cache-greedy-1","ok":true,"sampling":"greedy"}
+{"category":"coding","early_stop":false,"generation_tps":128.30159563125545,"id":"code-cache-sampled-1","ok":true,"sampling":"sampled"}
+{"category":"reasoning","early_stop":false,"generation_tps":156.29396393790955,"id":"reason-schedule-greedy-1","ok":true,"sampling":"greedy"}
+{"category":"reasoning","early_stop":false,"generation_tps":147.42867335507665,"id":"reason-schedule-sampled-1","ok":true,"sampling":"sampled"}
+{"category":"coding","early_stop":false,"generation_tps":122.84089644904343,"id":"code-cache-greedy-2","ok":true,"sampling":"greedy"}
+{"category":"coding","early_stop":false,"generation_tps":95.83798378709916,"id":"code-cache-sampled-2","ok":true,"sampling":"sampled"}
+{"category":"reasoning","early_stop":false,"generation_tps":156.2668904803232,"id":"reason-schedule-greedy-2","ok":true,"sampling":"greedy"}
+{"category":"reasoning","early_stop":false,"generation_tps":116.0094331279326,"id":"reason-schedule-sampled-2","ok":true,"sampling":"sampled"}
+Starting on-70000
+Pinned artifacts; launching isolated server
+{"category":"coding","early_stop":false,"generation_tps":98.57369034103317,"id":"code-cache-greedy-0","ok":true,"sampling":"greedy"}
+{"category":"coding","early_stop":false,"generation_tps":70.42275345173188,"id":"code-cache-sampled-0","ok":true,"sampling":"sampled"}
+{"category":"reasoning","early_stop":false,"generation_tps":95.68073731511764,"id":"reason-schedule-greedy-0","ok":true,"sampling":"greedy"}
+{"category":"reasoning","early_stop":false,"generation_tps":85.84732293383925,"id":"reason-schedule-sampled-0","ok":true,"sampling":"sampled"}
+Three tool/continuation API checks passed
+Router and Swift restored

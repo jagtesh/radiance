@@ -1,0 +1,40 @@
+{
+  "interval_note": "Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings.",
+  "passed": false,
+  "samples": [
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 98.57369034103317,
+      "id": "code-cache-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 70.42275345173188,
+      "id": "code-cache-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 95.68073731511764,
+      "id": "reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 85.84732293383925,
+      "id": "reason-schedule-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    }
+  ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
+  "target_tps": 150
+}

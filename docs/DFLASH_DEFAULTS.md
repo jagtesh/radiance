@@ -13,6 +13,7 @@ libraries and registries. Never mix the new engine with an older plugin home.
 
 DF16 explicitly selects `--num-speculative-tokens 15 --draft-ngram-first off
 --draft-ngram-max 0 --draft-window fixed`: an anchor plus fifteen proposals.
+Coupling is a separate choice; see [coupling implementations](DFLASH_COUPLING.md).
 This does not change checkpoint metadata or promise higher throughput for every
 context and sampling distribution. Swift and Qwen run beyond their trained block
 length; Glimmer's native checkpoint is already block16.

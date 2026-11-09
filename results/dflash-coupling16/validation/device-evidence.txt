@@ -1,0 +1,2 @@
+results/dflash-coupling16/on-70000/server.log:I MTP coupled verify completed: step 154, 15 bound row(s) over request(s) [3], kernel spechub_mtp_couple_verify, domain device
+results/dflash-coupling16/on-5000/server.log:I MTP coupled verify completed: step 136, 15 bound row(s) over request(s) [3], kernel spechub_mtp_couple_verify, domain device

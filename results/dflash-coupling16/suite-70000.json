@@ -39,5 +39,6 @@
   "purpose": "Matched DF16 coupling off/on, greedy control and sampled decode; cached prefill excluded.",
   "cache_prompt": true,
   "require_cache_hit": true,
-  "enable_thinking": false
+  "enable_thinking": false,
+  "coupling_postchecks": true
 }

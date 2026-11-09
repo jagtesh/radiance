@@ -1,0 +1,104 @@
+{
+  "interval_note": "Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings.",
+  "passed": false,
+  "samples": [
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 124.14359242126903,
+      "id": "code-cache-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 119.45856463640123,
+      "id": "code-cache-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 157.74395594386033,
+      "id": "reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 112.07253774335557,
+      "id": "reason-schedule-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 123.76149558409539,
+      "id": "code-cache-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 130.55112514387358,
+      "id": "code-cache-sampled-1",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 157.20227735795163,
+      "id": "reason-schedule-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 99.16178538929343,
+      "id": "reason-schedule-sampled-1",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 123.41666383001555,
+      "id": "code-cache-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 170.60215854731655,
+      "id": "code-cache-sampled-2",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 156.9038470785703,
+      "id": "reason-schedule-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 132.4412714432452,
+      "id": "reason-schedule-sampled-2",
+      "ok": true,
+      "sampling": "sampled"
+    }
+  ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
+  "target_tps": 150
+}

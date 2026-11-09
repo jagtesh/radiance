@@ -1,0 +1,7 @@
+  ok   dflash_top8_coupling_keeps_the_target_distribution
+  ok   dflash_equal_laws_accept_every_draw_and_zero_target_mass_rejects
+  ok   dflash_binding_rejects_stale_state_and_uses_post_commit_positions
+  ok   dflash_df16_binds_every_proposal_and_rejects_a_stale_last_round
+  ok   dflash_conditional_blocks_preserve_a_markov_target_sequence_law (0.12 s)
+1093059 check(s) over 5 case(s) in 0.22 s, 0.22 s of CPU
+slowest: dflash_conditional_blocks_preserve_a_markov_target_sequence_law 0.12 s

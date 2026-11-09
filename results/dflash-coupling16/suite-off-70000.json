@@ -1,0 +1,44 @@
+{
+  "base_url": "http://127.0.0.1:46409",
+  "gpu_sysfs": "/sys/class/drm/card5/device",
+  "prompt_tokens": 70000,
+  "output_tokens": 512,
+  "repeats": 1,
+  "sampling": [
+    {
+      "name": "greedy",
+      "temperature": 0,
+      "top_k": 20,
+      "top_p": 0.95
+    },
+    {
+      "name": "sampled",
+      "temperature": 1,
+      "top_k": 20,
+      "top_p": 0.95
+    }
+  ],
+  "prompts": [
+    {
+      "id": "code-cache",
+      "category": "coding",
+      "task": "Implement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.",
+      "context": "Design notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.",
+      "instruction": "Provide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks."
+    },
+    {
+      "id": "reason-schedule",
+      "category": "reasoning",
+      "task": "Derive an exact algorithm for resource-constrained project scheduling and prove its correctness on the stated model.",
+      "context": "Model: jobs form a finite directed acyclic graph and have positive integer durations. Two identical machines execute nonpreemptive jobs. A job starts only after all predecessors finish. Some pairs of jobs additionally require the same exclusive resource and cannot overlap even on different machines. The objective is minimum makespan. Jobs cannot be split. You may assume at most twelve jobs for the exact solver. There is no uncertainty in durations. A feasible incumbent can be built greedily, but optimality requires a complete search with justified pruning. Symmetric machine assignments should not multiply equivalent states.",
+      "instruction": "Develop a state representation, branching rules, admissible lower bounds and dominance rules. Prove that pruning preserves an optimal schedule. Work a nontrivial example and explain why tempting greedy strategies fail."
+    }
+  ],
+  "seed": 42,
+  "warmup_tokens": 32,
+  "purpose": "Matched DF16 coupling off/on, greedy control and sampled decode; cached prefill excluded.",
+  "cache_prompt": true,
+  "require_cache_hit": true,
+  "enable_thinking": false,
+  "coupling_postchecks": true
+}

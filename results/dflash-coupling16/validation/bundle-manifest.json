@@ -1,8 +1,8 @@
 {
-  "source_commit": "678e5223f826aa6a793539b2186754bc8f2124fc",
+  "source_commit": "7729deaf28c8fa201063a6ed00f90613454848ca",
   "build": "build/rebased-gpu",
   "mode": "df16",
-  "note": "Matched native engine and plugins; explicit Swift decode preset",
+  "note": "Matched experimental DF16 coupling build; implementation worktree subsequently committed as source_commit; production profiles unchanged.",
   "sha256": {
     "bin/radiance": "9b12563cbfbff9dc53350be3bd556b93845b15a45df388443b06734d36791b75",
     "radiance_home/architectures/qwen35_fp8.so": "a38529e0676f025306a787191577eb463f8d6698c5c5caf708b677a1273c4794",
@@ -14,5 +14,6 @@
     "radiance_home/vectors/qwen4exp-control-vector.gguf": "ef0724c5b79297e481017be85769832bc26eb220c984ecba2b0e1b0c8426312b",
     "radiance_home/vectors/qwen4exp-control-vector.json": "d4a3dd842506a6fb82fa889fddde134a332ad4c7905107ae942144b1c6473a40",
     "profile.json": "9b182c6ea5e909f1f331486637aa447965d9bdf326a5c825cc10c70d2b4c4204"
-  }
+  },
+  "head_at_packaging": "678e5223f826aa6a793539b2186754bc8f2124fc"
 }
