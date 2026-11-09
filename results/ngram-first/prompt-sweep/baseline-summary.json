@@ -1,0 +1,91 @@
+{
+  "passed": true,
+  "requests": 36,
+  "output_tokens": 72000,
+  "workloads": [
+    {
+      "id": "code-cache-p10000",
+      "prompt_tokens": 9980,
+      "generation_tps": 161.3123352235399,
+      "ttft_ms": 2988.68913,
+      "repeats": 3
+    },
+    {
+      "id": "code-cache-p2000",
+      "prompt_tokens": 1950,
+      "generation_tps": 147.59404319848093,
+      "ttft_ms": 560.673058,
+      "repeats": 3
+    },
+    {
+      "id": "code-cache-p5000",
+      "prompt_tokens": 4920,
+      "generation_tps": 159.3148999480699,
+      "ttft_ms": 1444.994802,
+      "repeats": 3
+    },
+    {
+      "id": "copy-code-p10000",
+      "prompt_tokens": 9889,
+      "generation_tps": 249.77591093004511,
+      "ttft_ms": 2978.249503,
+      "repeats": 3
+    },
+    {
+      "id": "copy-code-p2000",
+      "prompt_tokens": 1933,
+      "generation_tps": 253.4387417288362,
+      "ttft_ms": 560.611561,
+      "repeats": 3
+    },
+    {
+      "id": "copy-code-p5000",
+      "prompt_tokens": 4897,
+      "generation_tps": 252.10306053575812,
+      "ttft_ms": 1440.746766,
+      "repeats": 3
+    },
+    {
+      "id": "copy-json-p10000",
+      "prompt_tokens": 9987,
+      "generation_tps": 249.68871134112104,
+      "ttft_ms": 2981.206592,
+      "repeats": 3
+    },
+    {
+      "id": "copy-json-p2000",
+      "prompt_tokens": 1927,
+      "generation_tps": 254.49571447435102,
+      "ttft_ms": 559.256197,
+      "repeats": 3
+    },
+    {
+      "id": "copy-json-p5000",
+      "prompt_tokens": 4903,
+      "generation_tps": 253.0689836425527,
+      "ttft_ms": 1441.117821,
+      "repeats": 3
+    },
+    {
+      "id": "reason-schedule-p10000",
+      "prompt_tokens": 9965,
+      "generation_tps": 131.9277847810023,
+      "ttft_ms": 2984.438773,
+      "repeats": 3
+    },
+    {
+      "id": "reason-schedule-p2000",
+      "prompt_tokens": 1915,
+      "generation_tps": 131.48971967919124,
+      "ttft_ms": 558.031374,
+      "repeats": 3
+    },
+    {
+      "id": "reason-schedule-p5000",
+      "prompt_tokens": 4905,
+      "generation_tps": 140.2883402428491,
+      "ttft_ms": 1442.205191,
+      "repeats": 3
+    }
+  ]
+}
