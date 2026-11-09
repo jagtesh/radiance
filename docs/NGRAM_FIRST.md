@@ -95,3 +95,13 @@ and code slowed 5.20% with different continuations after token 343. Copying and
 reasoning matched all token IDs; code parity remains unresolved. A separate
 sampled-coupling smoke check exercised CPU/neural handoff with the device verifier.
 The rebased host suites passed 932 cases / 1,804,246 checks plus 36 Python tests.
+
+A follow-up [2K–10K prompt / 2,000-output-token sweep](../results/ngram-first/prompt-sweep/README.md)
+completed 72 requests (144,000 generated tokens), three repeats per workload/length.
+Copy tasks retained exact parity and gained 4.30–4.90% in generation throughput.
+Code and reasoning differed at every length; longer output exposed reasoning
+mismatches beyond the earlier 512-token screen. An independent blinded review of
+the six distinct divergent pairs found material, mixed quality changes: three
+cascade preferences, one baseline preference and two inconclusive comparisons,
+with serious correctness defects or incomplete evidence in both modes. These
+small, truncated samples do not establish quality equivalence or a general winner.
