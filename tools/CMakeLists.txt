@@ -119,3 +119,12 @@ target_link_libraries(rad-native-mxfp4 PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,rad
 set_target_properties(rad-native-mxfp4 PROPERTIES
   ENABLE_EXPORTS ON RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 endif()
+
+# Compiled single-stream serving validation; no experimental source or plugin.
+find_package(OpenSSL QUIET COMPONENTS Crypto)
+if(OpenSSL_FOUND)
+  add_executable(rad-dflash-bench dflash/runner.cpp)
+  target_include_directories(rad-dflash-bench PRIVATE ${CMAKE_SOURCE_DIR}/vendor)
+  target_link_libraries(rad-dflash-bench PRIVATE rad_vendor_httplib OpenSSL::Crypto Threads::Threads)
+  set_target_properties(rad-dflash-bench PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+endif()

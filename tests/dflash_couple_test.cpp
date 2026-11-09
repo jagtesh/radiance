@@ -6,8 +6,8 @@
 #include <random>
 
 namespace {
-RadDflashCoupleState proposal(int predecessor, double u) {
-    RadDflashCoupleState s{};
+RadMtpCoupleState proposal(int predecessor, double u) {
+    RadMtpCoupleState s{};
     int32_t ids[16];
     float scores[16];
     for (int i = 0; i < 16; ++i) {
@@ -54,7 +54,7 @@ TEST(dflash_top16_coupling_keeps_the_target_distribution) {
 TEST(dflash_equal_laws_accept_every_draw_and_zero_target_mass_rejects) {
     int32_t ids[16];
     float scores[16]{};
-    RadDflashCoupleState s{};
+    RadMtpCoupleState s{};
     for (int i = 0; i < 16; ++i) ids[i] = i;
     REQUIRE(rad_mtp_couple_build_q(ids, scores, 17, &s));
     for (int i = 0; i < 16; ++i) {
@@ -76,7 +76,7 @@ TEST(dflash_binding_rejects_stale_state_and_uses_post_commit_positions) {
     rad::StepSlot slot{};
     slot.tok[1] = s.x;
     rad::MtpCoupleBindPoint bp{true, true, 43};
-    RadDflashCoupleState bound[1]{};
+    RadMtpCoupleState bound[1]{};
     int n = 0;
     std::string why;
     REQUIRE(rad::mtp_couple_bind_rounds(bp, s.draw, &s, 1, 1, slot, 16, bound, &n, &why) == RAD_OK);
@@ -108,7 +108,7 @@ TEST(dflash_conditional_blocks_preserve_a_markov_target_sequence_law) {
     for (int trial = 0; trial < trials; ++trial) {
         int prev = 0, emitted = 0, key = 0;
         while (emitted < length) {
-            RadDflashCoupleState states[3]{};
+            RadMtpCoupleState states[3]{};
             int dp = prev;
             for (auto& s : states) {
                 int32_t ids[16]; float scores[16];

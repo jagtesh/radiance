@@ -3,7 +3,7 @@
 `--draft-ngram-first on` enables an experimental sequential cascade for a linear block
 head such as DFlash2. It is off by default. It requires at least three speculative
 tokens in both the configured window and the declared head. Serial MTP heads and
-forest mode are refused rather than silently serving another policy.
+tree heads and standalone `--spec-ngram` are refused rather than silently serving another policy.
 
 The target stays on its configured device. After its output has been read back and
 committed, the scheduler searches the committed prompt and output on CPU. A selected
@@ -73,3 +73,17 @@ decoding, so GPU parity remains unqualified. These are pre-rebase, short single-
 results; sampled behavior, sustained performance and co-residency remain pending.
 The feature stays off by default. No Radiance production service was restarted;
 the idle speech-test GPU holder was stopped with authorization for exclusive use.
+
+## Upstream rebase
+
+The pre-rebase GPU measurements use ABI 30. The branch was subsequently rebased onto
+`451b136874084650992668bed9e8662deb58de88` (Radiance 1.17.0, ABI 37).
+The original tip is retained at `backup/ngram-first-pre-rebase-20261109`.
+The CPU cascade uses upstream's unified `set_mtp_couple` state; clearing and rebinding
+follows the same CPU/neural provenance rule. Upstream's indexed standalone lookup and
+native tree implementation are retained. The cascade currently accepts linear block
+heads only. Historical forest scheduler tests are archived under experiments because
+their old interface was replaced by upstream's native tree tests.
+
+The original throughput figures do not establish performance of the rebased binary.
+Post-rebase validation is recorded separately under `results/ngram-first/rebase/`.
