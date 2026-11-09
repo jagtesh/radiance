@@ -65,9 +65,14 @@ output. `mcagent.sh` and `mcdecl.sh` start their own MiniCPM5-2B server through 
 
 ### Swift context and GPU cache
 
-The active llama-swap deployment reads `deploy/llama-swap/profiles/radiance-swift.json`;
-its settings apply on the next backend load. The `.conf` instructions below are
-for the preserved standalone launchers, not that active profile.
+Swift defaults to neural DF16. [Decode mode switching](../docs/SWIFT_DECODE_MODES.md)
+explains `python3 scripts/swift-decode-mode.py MODE`, the matched runtime, and
+when a saved mode takes effect.
+
+The active llama-swap deployment reads a generated Swift profile under
+`build/llama-swap/modes/`; templates live in `deploy/llama-swap/profiles/`.
+The decode-mode helper updates both; settings apply on the next backend load. The `.conf` instructions below are
+for the standalone launchers, not the generated active profile.
 
 Edit `deploy/swift-abliterated.conf` to set `MAX_MODEL_LEN` (tokens; `0` uses
 model metadata) and `GPU_HEADROOM_MIB` (MiB kept free on the GPU). The cache
