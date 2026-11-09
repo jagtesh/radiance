@@ -40,7 +40,9 @@ typedef struct RadMtpCoupleState {
 } RadMtpCoupleState;
 #define RAD_MTP_COUPLE_DRAW_WORDS  (sizeof(RadMtpCoupleDraw) / 4)
 #define RAD_MTP_COUPLE_STATE_WORDS (sizeof(RadMtpCoupleState) / 4)
-#define RAD_MTP_COUPLE_MAX_ROUNDS 8
+/* DF16 couples fifteen proposals. This is a temporal bound, independent of the
+ * eight candidates in each state; draw/state row layouts remain unchanged. */
+#define RAD_MTP_COUPLE_MAX_ROUNDS 16
 /* Draft stream of round r: seed ^ (KEY_DRAFT + r) at coordinate `base`. Acceptance and the
  * residual draw use RAD_SAMPLE_KEY_ACCEPT / RAD_SAMPLE_KEY_RESID at the verify position. */
 #define RAD_MTP_COUPLE_KEY_DRAFT 0x4d5450434f55504cull
