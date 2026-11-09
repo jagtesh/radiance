@@ -1,0 +1,30 @@
+{
+  "runtime": "build/releases/dflash-df16-coupling16-abi37-20261109",
+  "profiles": [
+    "off",
+    "on"
+  ],
+  "screens": [
+    {
+      "context": 5000,
+      "output": 512,
+      "repeats": 3
+    },
+    {
+      "context": 70000,
+      "output": 512,
+      "repeats": 1
+    }
+  ],
+  "tasks": [
+    "code-cache",
+    "reason-schedule"
+  ],
+  "temperatures": [
+    0,
+    1
+  ],
+  "service_action_required": "Stop router once, run isolated children serially, restore router and Swift in finally.",
+  "cache_impact": "Resident Swift KV is lost on unload; test prefixes reuse only within each child.",
+  "defaults_changed": false
+}

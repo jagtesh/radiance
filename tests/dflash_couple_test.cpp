@@ -93,6 +93,43 @@ TEST(dflash_binding_rejects_stale_state_and_uses_post_commit_positions) {
     CHECK_EQ(n, 0);
 }
 
+TEST(dflash_df16_binds_every_proposal_and_rejects_a_stale_last_round) {
+    constexpr int rounds = 15;
+    static_assert(RAD_MTP_COUPLE_MAX_ROUNDS >= rounds);
+    constexpr int stride = 2;
+    std::array<RadMtpCoupleState, rounds * stride> states{};
+    std::array<RadMtpCoupleState, rounds + 1> bound{};
+    rad::StepSlot slot{};
+    RadMtpCoupleDraw draw{123, 38, 7, 1, 1};
+    for (int r = 1; r <= rounds; ++r) {
+        auto s = proposal(r % 8, .71);
+        s.draw = draw;
+        s.round = r;
+        states[(r - 1) * stride] = s;
+        slot.tok[r] = s.x;
+        REQUIRE(rad_mtp_couple_state_valid(s, 8));
+    }
+    bound.back().status = -991; // guard the output plane's final row
+    rad::MtpCoupleBindPoint bp{true, true, 43};
+    int n = -1;
+    std::string why;
+    REQUIRE(rad::mtp_couple_bind_rounds(bp, draw, states.data(), stride, rounds, slot,
+                                       8, bound.data(), &n, &why) == RAD_OK);
+    CHECK_EQ(n, rounds);
+    CHECK_EQ(bound.back().status, -991);
+    for (int r = 1; r <= rounds; ++r) {
+        CHECK_EQ(bound[r - 1].pos, uint64_t(43 + r - 1));
+        CHECK(rad_mtp_couple_binds(bound[r - 1], draw.seq, draw.seed, 43, r - 1,
+                                   slot.tok[r], 8));
+    }
+    ++states[(rounds - 1) * stride].draw.base;
+    CHECK(rad::mtp_couple_bind_rounds(bp, draw, states.data(), stride, rounds, slot,
+                                     8, bound.data(), &n, &why) == RAD_E_STATE);
+    auto invalid = proposal(0, .4);
+    invalid.round = RAD_MTP_COUPLE_MAX_ROUNDS + 1;
+    CHECK(!rad_mtp_couple_state_valid(invalid, 8));
+}
+
 /* Full blocks are proposed before verification. Each proposal law depends on its selected
  * predecessor; only an accepted prefix may contribute subsequent target rows. */
 TEST(dflash_conditional_blocks_preserve_a_markov_target_sequence_law) {
