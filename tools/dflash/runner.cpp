@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 using J = nlohmann::json;
@@ -63,16 +64,26 @@ int main(int argc,char** argv) try {
                 {"chat_template_kwargs",{{"enable_thinking",job.value("enable_thinking",true)}}}}).at("prompt").get<std::string>();
         };
         int lo=0,hi=1;const int target=spec.value("prompt_tokens",job.value("prompt_tokens",2048));
+        auto count=[&](int repeats) {
+            try {
+                auto p=render(repeats);
+                return int(post(client,"/tokenize",{{"content",p},{"add_special",true}}).at("tokens").size());
+            } catch(const std::exception& e) {
+                // A growth probe may exceed admission even though the requested target fits.
+                if(std::string(e.what()).find("maximum context length")!=std::string::npos)
+                    return std::numeric_limits<int>::max();
+                throw;
+            }
+        };
         // Grow from a small prompt: starting the search at 128 context copies can
         // exceed a deliberately bounded server context before reaching the target.
         while(hi<4096) {
-            auto p=render(hi);
-            int n=post(client,"/tokenize",{{"content",p},{"add_special",true}}).at("tokens").size();
+            int n=count(hi);
             if(n>target)break;
             lo=hi;hi*=2;
         }
-        while(lo<hi) {int mid=(lo+hi+1)/2;auto p=render(mid);
-            int n=post(client,"/tokenize",{{"content",p},{"add_special",true}}).at("tokens").size();
+        while(lo<hi) {int mid=(lo+hi+1)/2;
+            int n=count(mid);
             if(n<=target)lo=mid;else hi=mid-1;
         }
         auto p=render(lo);auto tokens=post(client,"/tokenize",{{"content",p},{"add_special",true}}).at("tokens");

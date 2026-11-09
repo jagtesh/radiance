@@ -10,6 +10,7 @@ import signal
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -115,6 +116,14 @@ def main():
             receipt['passed'] = result.returncode == 0
             if result.returncode:
                 raise RuntimeError('benchmark failed; receipts preserved')
+            if suite.get('coupling_postchecks', False):
+                check = subprocess.run([sys.executable,
+                    str(Path(__file__).with_name('coupling_postcheck.py')),
+                    suite['base_url'], str(args.out/'postchecks.json')], cwd=ROOT)
+                receipt['postcheck_returncode'] = check.returncode
+                receipt['passed'] = check.returncode == 0
+                if check.returncode:
+                    raise RuntimeError('API postchecks failed; receipts preserved')
     finally:
         if child is not None and child.poll() is None:
             child.send_signal(signal.SIGTERM)

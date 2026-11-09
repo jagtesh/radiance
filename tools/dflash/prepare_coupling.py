@@ -29,7 +29,7 @@ def main():
                 purpose='Matched DF16 coupling off/on, greedy control and sampled decode; cached prefill excluded.')
     for context, repeats in ((5000, 3), (70000, 1)):
         suite = copy.deepcopy(base)
-        suite.update(prompt_tokens=context, repeats=repeats)
+        suite.update(prompt_tokens=context, repeats=repeats, coupling_postchecks=context == 70000)
         (OUT/f'suite-{context}.json').write_text(json.dumps(suite, indent=2)+'\n')
     plan = {'runtime': RUNTIME, 'profiles': ['off', 'on'],
             'screens': [{'context': 5000, 'output': 512, 'repeats': 3},
