@@ -1,0 +1,33 @@
+{
+  "base_url": "http://127.0.0.1:18253",
+  "gpu_sysfs": "/sys/class/drm/card5/device",
+  "prompt_tokens": 2048,
+  "output_tokens": 512,
+  "repeats": 1,
+  "sampling": [
+    {
+      "name": "sampled",
+      "temperature": 0.7,
+      "top_k": 20,
+      "top_p": 0.95
+    }
+  ],
+  "prompts": [
+    {
+      "id": "code-cache",
+      "category": "coding",
+      "task": "Implement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.",
+      "context": "Design notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.",
+      "instruction": "Provide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks."
+    },
+    {
+      "id": "copy-json",
+      "category": "copying",
+      "task": "Copy the reference JSON lines exactly, twice in sequence. Output only those lines, without commentary or code fences. Do not summarize or shorten the records.",
+      "context": "{\"event\":\"checkpoint_saved\",\"sequence\":0,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-000.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":1,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-001.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":2,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-002.bin\",\"verified\":true}\n{\"event\":\"checkpoint_saved\",\"sequence\":3,\"state\":\"ready\",\"path\":\"/srv/checkpoints/session-003.bin\",\"verified\":true}",
+      "instruction": "Begin copying now. Preserve every key, value and punctuation mark, and repeat the reference block twice."
+    }
+  ],
+  "warmup_tokens": 128,
+  "enable_thinking": false
+}

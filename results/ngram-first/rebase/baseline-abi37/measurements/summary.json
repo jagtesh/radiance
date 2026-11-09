@@ -1,0 +1,104 @@
+{
+  "interval_note": "Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings.",
+  "passed": false,
+  "samples": [
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 178.19014966087104,
+      "id": "code-cache-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 159.31220167488615,
+      "id": "reason-schedule-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 255.74406922459247,
+      "id": "copy-json-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 251.8230336743379,
+      "id": "copy-code-greedy-0",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 178.09336364823002,
+      "id": "code-cache-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 159.1977975750475,
+      "id": "reason-schedule-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 254.87799586632684,
+      "id": "copy-json-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 251.20585113269803,
+      "id": "copy-code-greedy-1",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 177.77933051536164,
+      "id": "code-cache-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "reasoning",
+      "early_stop": false,
+      "generation_tps": 158.9011451086949,
+      "id": "reason-schedule-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 255.2490187448486,
+      "id": "copy-json-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 251.19712920004864,
+      "id": "copy-code-greedy-2",
+      "ok": true,
+      "sampling": "greedy"
+    }
+  ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
+  "target_tps": 150
+}

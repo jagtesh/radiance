@@ -1,0 +1,32 @@
+{
+  "scope": "Functional CPU/neural handoff only; not a distribution or throughput qualification",
+  "gpu_coupled_verify_confirmed": true,
+  "requests": [
+    {
+      "id": "code-cache-sampled-0",
+      "ok": true,
+      "tokens": 512,
+      "route_counters": {
+        "radiance:ngram_first_accepted_total": 0.0,
+        "radiance:ngram_first_drafted_total": 0.0,
+        "radiance:ngram_first_gpu_rows_total": 120.0,
+        "radiance:ngram_first_lookups_total": 120.0,
+        "radiance:ngram_first_selected_total": 0.0,
+        "radiance:ngram_first_verifies_total": 0.0
+      }
+    },
+    {
+      "id": "copy-json-sampled-0",
+      "ok": true,
+      "tokens": 512,
+      "route_counters": {
+        "radiance:ngram_first_accepted_total": 410.0,
+        "radiance:ngram_first_drafted_total": 410.0,
+        "radiance:ngram_first_gpu_rows_total": 5.0,
+        "radiance:ngram_first_lookups_total": 66.0,
+        "radiance:ngram_first_selected_total": 61.0,
+        "radiance:ngram_first_verifies_total": 61.0
+      }
+    }
+  ]
+}

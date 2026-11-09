@@ -1,0 +1,855 @@
+618cfe48f000-618cfe8a3000 r--p 00000000 00:39 2216425                    /opt/radiance/build/rebased-gpu/bin/radiance
+618cfe8a3000-618cff359000 r-xp 00413000 00:39 2216425                    /opt/radiance/build/rebased-gpu/bin/radiance
+618cff359000-618cff36c000 r--p 00ec8000 00:39 2216425                    /opt/radiance/build/rebased-gpu/bin/radiance
+618cff36c000-618cff370000 rw-p 00eda000 00:39 2216425                    /opt/radiance/build/rebased-gpu/bin/radiance
+618cff370000-618cff383000 rw-p 00000000 00:00 0 
+618d3369f000-618d3938e000 rw-p 00000000 00:00 0                          [heap]
+70d9e4000000-70d9e4021000 rw-p 00000000 00:00 0 
+70d9e4021000-70d9e8000000 ---p 00000000 00:00 0 
+70d9e8000000-70d9e9452000 rw-p 00000000 00:00 0 
+70d9e9452000-70d9ec000000 ---p 00000000 00:00 0 
+70d9ec000000-70d9ec553000 rw-p 00000000 00:00 0 
+70d9ec553000-70d9f0000000 ---p 00000000 00:00 0 
+70da00000000-70da00021000 rw-p 00000000 00:00 0 
+70da00021000-70da04000000 ---p 00000000 00:00 0 
+70da04000000-70da04f03000 rw-p 00000000 00:00 0 
+70da04f03000-70da08000000 ---p 00000000 00:00 0 
+70da08000000-70da08f02000 rw-p 00000000 00:00 0 
+70da08f02000-70da0c000000 ---p 00000000 00:00 0 
+70da20000000-70da20021000 rw-p 00000000 00:00 0 
+70da20021000-70da24000000 ---p 00000000 00:00 0 
+70da24000000-70da24f02000 rw-p 00000000 00:00 0 
+70da24f02000-70da28000000 ---p 00000000 00:00 0 
+70da28000000-70da28552000 rw-p 00000000 00:00 0 
+70da28552000-70da2c000000 ---p 00000000 00:00 0 
+70da2c000000-70da2c021000 rw-p 00000000 00:00 0 
+70da2c021000-70da30000000 ---p 00000000 00:00 0 
+70da30000000-70da30021000 rw-p 00000000 00:00 0 
+70da30021000-70da34000000 ---p 00000000 00:00 0 
+70da34000000-70da34f04000 rw-p 00000000 00:00 0 
+70da34f04000-70da38000000 ---p 00000000 00:00 0 
+70da38000000-70da38021000 rw-p 00000000 00:00 0 
+70da38021000-70da3c000000 ---p 00000000 00:00 0 
+70da3c000000-70da3c021000 rw-p 00000000 00:00 0 
+70da3c021000-70da40000000 ---p 00000000 00:00 0 
+70da40000000-70da40021000 rw-p 00000000 00:00 0 
+70da40021000-70da44000000 ---p 00000000 00:00 0 
+70da62df1000-70da64df5000 rw-p 00000000 00:00 0 
+70db25fed000-70db2f800000 rw-p 00000000 00:00 0 
+70db2f800000-70db2f805000 rw-p 00000000 00:00 0 
+70db2fa00000-70db2fa40000 rw-p 00000000 00:00 0 
+70db2fc00000-70db32c00000 rw-p 00000000 00:00 0 
+70db32e00000-70db34200000 rw-p 00000000 00:00 0 
+70db34400000-70db37400000 rw-s 576c49000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70db37600000-70db38a00000 rw-s 575849000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70db38c00000-70db38c95000 rw-p 00000000 00:00 0 
+70db38e00000-70db39000000 rw-s 575649000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70db39200000-70db67c00000 rw-s 546c49000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70db67e00000-70db68600000 rw-s 00000000 00:01 18386131                   /dev/zero (deleted)
+70db68800000-70db6a557000 rw-p 00000000 00:00 0 
+70db6a600000-70db6c357000 rw-p 00000000 00:00 0 
+70db6c400000-70dc03d00000 rw-p 00000000 00:00 0 
+70dc03e00000-70dc04000000 ---s 4faf45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc04000000-70dc04200000 ---s 4fb145000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc04200000-70dc04400000 ---s 4fb345000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc04400000-70dc04600000 ---s 4fb545000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc04600000-70dc04800000 ---s 4fb745000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc04800000-70dc04a00000 ---s 4fb945000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc04a00000-70dc04c00000 ---s 4fbb45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc04c00000-70dc04e00000 ---s 4fbd45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc04e00000-70dc05000000 ---s 4fbf45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc05000000-70dc05200000 ---s 4fc145000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc05200000-70dc05400000 ---s 4fc345000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc05400000-70dc05600000 ---s 4fc545000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc05600000-70dc05800000 ---s 4fc745000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc05800000-70dc05a00000 ---s 4fc945000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc05a00000-70dc05c00000 ---s 4fcb45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc05c00000-70dc05e00000 ---s 4fcd45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc05e00000-70dc06000000 ---s 4fcf45000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc06000000-70dc06200000 ---s 4fd145000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc06200000-70dc06400000 ---s 4fd345000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc06400000-70dc06600000 ---s 4fd545000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc06600000-70dc06800000 ---s 4fd745000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc06800000-70dc06a00000 ---s 4fdaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc06a00000-70dc06c00000 ---s 4fdcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc06c00000-70dc06e00000 ---s 4fdef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc06e00000-70dc07000000 ---s 4fe0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc07000000-70dc07200000 ---s 4fe2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc07200000-70dc07400000 ---s 4fe4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc07400000-70dc07600000 ---s 4fe6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc07600000-70dc07800000 ---s 4fe8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc07800000-70dc07a00000 ---s 4feaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc07a00000-70dc07c00000 ---s 4fecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc07c00000-70dc07e00000 ---s 4feef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc07e00000-70dc08000000 ---s 4ff0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc08000000-70dc08200000 ---s 4ff2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc08200000-70dc08400000 ---s 4ff4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc08400000-70dc08600000 ---s 4ff6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc08600000-70dc08800000 ---s 4ff8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc08800000-70dc08a00000 ---s 4ffaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc08a00000-70dc08c00000 ---s 4ffcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc08c00000-70dc08e00000 ---s 4ffef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc08e00000-70dc09000000 ---s 5000f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc09000000-70dc09200000 ---s 5002f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc09200000-70dc09400000 ---s 5004f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc09400000-70dc09600000 ---s 5006f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc09600000-70dc09800000 ---s 5008f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc09800000-70dc09a00000 ---s 500af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc09a00000-70dc09c00000 ---s 500cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc09c00000-70dc09e00000 ---s 500ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc09e00000-70dc0a000000 ---s 5010f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0a000000-70dc0a200000 ---s 5012f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0a200000-70dc0a400000 ---s 5014f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0a400000-70dc0a600000 ---s 5016f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0a600000-70dc0a800000 ---s 5018f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0a800000-70dc0aa00000 ---s 501af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0aa00000-70dc0ac00000 ---s 501cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0ac00000-70dc0ae00000 ---s 501ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0ae00000-70dc0b000000 ---s 5020f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0b000000-70dc0b200000 ---s 5022f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0b200000-70dc0b400000 ---s 5024f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0b400000-70dc0b600000 ---s 5026f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0b600000-70dc0b800000 ---s 5028f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0b800000-70dc0ba00000 ---s 502af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0ba00000-70dc0bc00000 ---s 502cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0bc00000-70dc0be00000 ---s 502ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0be00000-70dc0c000000 ---s 5030f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0c000000-70dc0c200000 ---s 5032f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0c200000-70dc0c400000 ---s 5034f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0c400000-70dc0c600000 ---s 5036f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0c600000-70dc0c800000 ---s 5038f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0c800000-70dc0ca00000 ---s 503af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0ca00000-70dc0cc00000 ---s 503cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0cc00000-70dc0ce00000 ---s 503ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0ce00000-70dc0d000000 ---s 5040f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0d000000-70dc0d200000 ---s 5042f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0d200000-70dc0d400000 ---s 5044f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0d400000-70dc0d600000 ---s 5046f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0d600000-70dc0d800000 ---s 5048f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0d800000-70dc0da00000 ---s 504af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0da00000-70dc0dc00000 ---s 504cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0dc00000-70dc0de00000 ---s 504ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0de00000-70dc0e000000 ---s 5050f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0e000000-70dc0e200000 ---s 5052f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0e200000-70dc0e400000 ---s 5054f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0e400000-70dc0e600000 ---s 5056f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0e600000-70dc0e800000 ---s 5058f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0e800000-70dc0ea00000 ---s 505af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0ea00000-70dc0ec00000 ---s 505cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0ec00000-70dc0ee00000 ---s 505ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0ee00000-70dc0f000000 ---s 5060f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0f000000-70dc0f200000 ---s 5062f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0f200000-70dc0f400000 ---s 5064f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0f400000-70dc0f600000 ---s 5066f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0f600000-70dc0f800000 ---s 5068f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0f800000-70dc0fa00000 ---s 506af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0fa00000-70dc0fc00000 ---s 506cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0fc00000-70dc0fe00000 ---s 506ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc0fe00000-70dc10000000 ---s 5070f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc10000000-70dc10200000 ---s 5072f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc10200000-70dc10400000 ---s 5074f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc10400000-70dc10600000 ---s 5076f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc10600000-70dc10800000 ---s 5078f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc10800000-70dc10a00000 ---s 507af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc10a00000-70dc10c00000 ---s 507cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc10c00000-70dc10e00000 ---s 507ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc10e00000-70dc11000000 ---s 5080f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc11000000-70dc11200000 ---s 5082f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc11200000-70dc11400000 ---s 5084f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc11400000-70dc11600000 ---s 5086f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc11600000-70dc11800000 ---s 5088f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc11800000-70dc11a00000 ---s 508af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc11a00000-70dc11c00000 ---s 508cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc11c00000-70dc11e00000 ---s 508ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc11e00000-70dc12000000 ---s 5090f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc12000000-70dc12200000 ---s 5092f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc12200000-70dc12400000 ---s 5094f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc12400000-70dc12600000 ---s 5096f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc12600000-70dc12800000 ---s 5098f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc12800000-70dc12a00000 ---s 509af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc12a00000-70dc12c00000 ---s 509cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc12c00000-70dc12e00000 ---s 509ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc12e00000-70dc13000000 ---s 50a0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc13000000-70dc13200000 ---s 50a2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc13200000-70dc13400000 ---s 50a4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc13400000-70dc13600000 ---s 50a6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc13600000-70dc13800000 ---s 50a8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc13800000-70dc13a00000 ---s 50aaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc13a00000-70dc13c00000 ---s 50acf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc13c00000-70dc13e00000 ---s 50aef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc13e00000-70dc14000000 ---s 50b0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc14000000-70dc14200000 ---s 50b2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc14200000-70dc14400000 ---s 50b4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc14400000-70dc14600000 ---s 50b6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc14600000-70dc14800000 ---s 50b8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc14800000-70dc14a00000 ---s 50baf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc14a00000-70dc14c00000 ---s 50bcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc14c00000-70dc14e00000 ---s 50bef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc14e00000-70dc15000000 ---s 50c0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc15000000-70dc15200000 ---s 50c2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc15200000-70dc15400000 ---s 50c4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc15400000-70dc15600000 ---s 50c6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc15600000-70dc15800000 ---s 50c8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc15800000-70dc15a00000 ---s 50caf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc15a00000-70dc15c00000 ---s 50ccf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc15c00000-70dc15e00000 ---s 50cef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc15e00000-70dc16000000 ---s 50d0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc16000000-70dc16200000 ---s 50d2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc16200000-70dc16400000 ---s 50d4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc16400000-70dc16600000 ---s 50d6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc16600000-70dc16800000 ---s 50d8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc16800000-70dc16a00000 ---s 50daf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc16a00000-70dc16c00000 ---s 50dcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc16c00000-70dc16e00000 ---s 50def2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc16e00000-70dc17000000 ---s 50e0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc17000000-70dc17200000 ---s 50e2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc17200000-70dc17400000 ---s 50e4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc17400000-70dc17600000 ---s 50e6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc17600000-70dc17800000 ---s 50e8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc17800000-70dc17a00000 ---s 50eaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc17a00000-70dc17c00000 ---s 50ecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc17c00000-70dc17e00000 ---s 50eef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc17e00000-70dc18000000 ---s 50f0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc18000000-70dc18200000 ---s 50f2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc18200000-70dc18400000 ---s 50f4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc18400000-70dc18600000 ---s 50f6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc18600000-70dc18800000 ---s 50f8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc18800000-70dc18a00000 ---s 50faf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc18a00000-70dc18c00000 ---s 50fcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc18c00000-70dc18e00000 ---s 50fef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc18e00000-70dc19000000 ---s 5100f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc19000000-70dc19200000 ---s 5102f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc19200000-70dc19400000 ---s 5104f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc19400000-70dc19600000 ---s 5106f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc19600000-70dc19800000 ---s 5108f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc19800000-70dc19a00000 ---s 510af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc19a00000-70dc19c00000 ---s 510cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc19c00000-70dc19e00000 ---s 510ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc19e00000-70dc1a000000 ---s 5110f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1a000000-70dc1a200000 ---s 5112f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1a200000-70dc1a400000 ---s 5114f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1a400000-70dc1a600000 ---s 5116f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1a600000-70dc1a800000 ---s 5118f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1a800000-70dc1aa00000 ---s 511af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1aa00000-70dc1ac00000 ---s 511cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1ac00000-70dc1ae00000 ---s 511ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1ae00000-70dc1b000000 ---s 5120f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1b000000-70dc1b200000 ---s 5122f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1b200000-70dc1b400000 ---s 5124f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1b400000-70dc1b600000 ---s 5126f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1b600000-70dc1b800000 ---s 5128f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1b800000-70dc1ba00000 ---s 512af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1ba00000-70dc1bc00000 ---s 512cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1bc00000-70dc1be00000 ---s 512ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1be00000-70dc1c000000 ---s 5130f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1c000000-70dc1c200000 ---s 5132f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1c200000-70dc1c400000 ---s 5134f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1c400000-70dc1c600000 ---s 5136f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1c600000-70dc1c800000 ---s 5138f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1c800000-70dc1ca00000 ---s 513af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1ca00000-70dc1cc00000 ---s 513cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1cc00000-70dc1ce00000 ---s 513ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1ce00000-70dc1d000000 ---s 5140f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1d000000-70dc1d200000 ---s 5142f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1d200000-70dc1d400000 ---s 5144f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1d400000-70dc1d600000 ---s 5146f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1d600000-70dc1d800000 ---s 5148f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1d800000-70dc1da00000 ---s 514af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1da00000-70dc1dc00000 ---s 514cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1dc00000-70dc1de00000 ---s 514ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1de00000-70dc1e000000 ---s 5150f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1e000000-70dc1e200000 ---s 5152f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1e200000-70dc1e400000 ---s 5154f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1e400000-70dc1e600000 ---s 5156f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1e600000-70dc1e800000 ---s 5158f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1e800000-70dc1ea00000 ---s 515af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1ea00000-70dc1ec00000 ---s 515cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1ec00000-70dc1ee00000 ---s 515ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1ee00000-70dc1f000000 ---s 5160f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1f000000-70dc1f200000 ---s 5162f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1f200000-70dc1f400000 ---s 5164f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1f400000-70dc1f600000 ---s 5166f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1f600000-70dc1f800000 ---s 5168f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1f800000-70dc1fa00000 ---s 516af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1fa00000-70dc1fc00000 ---s 516cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1fc00000-70dc1fe00000 ---s 516ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc1fe00000-70dc20000000 ---s 5170f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc20000000-70dc20200000 ---s 5172f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc20200000-70dc20400000 ---s 5174f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc20400000-70dc20600000 ---s 5176f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc20600000-70dc20800000 ---s 5178f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc20800000-70dc20a00000 ---s 517af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc20a00000-70dc20c00000 ---s 517cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc20c00000-70dc20e00000 ---s 517ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc20e00000-70dc21000000 ---s 5180f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc21000000-70dc21200000 ---s 5182f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc21200000-70dc21400000 ---s 5184f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc21400000-70dc21600000 ---s 5186f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc21600000-70dc21800000 ---s 5188f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc21800000-70dc21a00000 ---s 518af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc21a00000-70dc21c00000 ---s 518cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc21c00000-70dc21e00000 ---s 518ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc21e00000-70dc22000000 ---s 5190f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc22000000-70dc22200000 ---s 5192f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc22200000-70dc22400000 ---s 5194f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc22400000-70dc22600000 ---s 5196f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc22600000-70dc22800000 ---s 5198f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc22800000-70dc22a00000 ---s 519af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc22a00000-70dc22c00000 ---s 519cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc22c00000-70dc22e00000 ---s 519ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc22e00000-70dc23000000 ---s 51a0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc23000000-70dc23200000 ---s 51a2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc23200000-70dc23400000 ---s 51a4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc23400000-70dc23600000 ---s 51a6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc23600000-70dc23800000 ---s 51a8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc23800000-70dc23a00000 ---s 51aaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc23a00000-70dc23c00000 ---s 51acf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc23c00000-70dc23e00000 ---s 51aef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc23e00000-70dc24000000 ---s 51b0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc24000000-70dc24200000 ---s 51b2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc24200000-70dc24400000 ---s 51b4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc24400000-70dc24600000 ---s 51b6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc24600000-70dc24800000 ---s 51b8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc24800000-70dc24a00000 ---s 51baf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc24a00000-70dc24c00000 ---s 51bcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc24c00000-70dc24e00000 ---s 51bef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc24e00000-70dc25000000 ---s 51c0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc25000000-70dc25200000 ---s 51c2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc25200000-70dc25400000 ---s 51c4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc25400000-70dc25600000 ---s 51c6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc25600000-70dc25800000 ---s 51c8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc25800000-70dc25a00000 ---s 51caf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc25a00000-70dc25c00000 ---s 51ccf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc25c00000-70dc25e00000 ---s 51cef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc25e00000-70dc26000000 ---s 51d0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc26000000-70dc26200000 ---s 51d2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc26200000-70dc26400000 ---s 51d4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc26400000-70dc26600000 ---s 51d6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc26600000-70dc26800000 ---s 51d8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc26800000-70dc26a00000 ---s 51daf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc26a00000-70dc26c00000 ---s 51dcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc26c00000-70dc26e00000 ---s 51def2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc26e00000-70dc27000000 ---s 51e0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc27000000-70dc27200000 ---s 51e2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc27200000-70dc27400000 ---s 51e4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc27400000-70dc27600000 ---s 51e6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc27600000-70dc27800000 ---s 51e8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc27800000-70dc27a00000 ---s 51eaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc27a00000-70dc27c00000 ---s 51ecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc27c00000-70dc27e00000 ---s 51eef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc27e00000-70dc28000000 ---s 51f0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc28000000-70dc28200000 ---s 51f2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc28200000-70dc28400000 ---s 51f4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc28400000-70dc28600000 ---s 51f6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc28600000-70dc28800000 ---s 51f8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc28800000-70dc28a00000 ---s 51faf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc28a00000-70dc28c00000 ---s 51fcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc28c00000-70dc28e00000 ---s 51fef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc28e00000-70dc29000000 ---s 5200f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc29000000-70dc29200000 ---s 5202f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc29200000-70dc29400000 ---s 5204f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc29400000-70dc29600000 ---s 5206f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc29600000-70dc29800000 ---s 5208f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc29800000-70dc29a00000 ---s 520af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc29a00000-70dc29c00000 ---s 520cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc29c00000-70dc29e00000 ---s 520ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc29e00000-70dc2a000000 ---s 5210f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2a000000-70dc2a200000 ---s 5212f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2a200000-70dc2a400000 ---s 5214f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2a400000-70dc2a600000 ---s 5216f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2a600000-70dc2a800000 ---s 5218f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2a800000-70dc2aa00000 ---s 521af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2aa00000-70dc2ac00000 ---s 521cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2ac00000-70dc2ae00000 ---s 521ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2ae00000-70dc2b000000 ---s 5220f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2b000000-70dc2b200000 ---s 5222f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2b200000-70dc2b400000 ---s 5224f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2b400000-70dc2b600000 ---s 5226f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2b600000-70dc2b800000 ---s 5228f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2b800000-70dc2ba00000 ---s 522af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2ba00000-70dc2bc00000 ---s 522cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2bc00000-70dc2be00000 ---s 522ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2be00000-70dc2c000000 ---s 5230f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2c000000-70dc2c200000 ---s 5232f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2c200000-70dc2c400000 ---s 5234f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2c400000-70dc2c600000 ---s 5236f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2c600000-70dc2c800000 ---s 5238f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2c800000-70dc2ca00000 ---s 523af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2ca00000-70dc2cc00000 ---s 523cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2cc00000-70dc2ce00000 ---s 523ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2ce00000-70dc2d000000 ---s 5240f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2d000000-70dc2d200000 ---s 5242f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2d200000-70dc2d400000 ---s 5244f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2d400000-70dc2d600000 ---s 5246f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2d600000-70dc2d800000 ---s 5248f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2d800000-70dc2da00000 ---s 524af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2da00000-70dc2dc00000 ---s 524cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2dc00000-70dc2de00000 ---s 524ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2de00000-70dc2e000000 ---s 5250f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2e000000-70dc2e200000 ---s 5252f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2e200000-70dc2e400000 ---s 5254f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2e400000-70dc2e600000 ---s 5256f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2e600000-70dc2e800000 ---s 5258f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2e800000-70dc2ea00000 ---s 525af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2ea00000-70dc2ec00000 ---s 525cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2ec00000-70dc2ee00000 ---s 525ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2ee00000-70dc2f000000 ---s 5260f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2f000000-70dc2f200000 ---s 5262f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2f200000-70dc2f400000 ---s 5264f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2f400000-70dc2f600000 ---s 5266f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2f600000-70dc2f800000 ---s 5268f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2f800000-70dc2fa00000 ---s 526af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2fa00000-70dc2fc00000 ---s 526cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2fc00000-70dc2fe00000 ---s 526ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc2fe00000-70dc30000000 ---s 5270f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc30000000-70dc30200000 ---s 5272f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc30200000-70dc30400000 ---s 5274f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc30400000-70dc30600000 ---s 5276f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc30600000-70dc30800000 ---s 5278f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc30800000-70dc30a00000 ---s 527af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc30a00000-70dc30c00000 ---s 527cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc30c00000-70dc30e00000 ---s 527ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc30e00000-70dc31000000 ---s 5280f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc31000000-70dc31200000 ---s 5282f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc31200000-70dc31400000 ---s 5284f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc31400000-70dc31600000 ---s 5286f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc31600000-70dc31800000 ---s 5288f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc31800000-70dc31a00000 ---s 528af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc31a00000-70dc31c00000 ---s 528cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc31c00000-70dc31e00000 ---s 528ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc31e00000-70dc32000000 ---s 5290f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc32000000-70dc32200000 ---s 5292f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc32200000-70dc32400000 ---s 5294f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc32400000-70dc32600000 ---s 5296f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc32600000-70dc32800000 ---s 5298f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc32800000-70dc32a00000 ---s 529af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc32a00000-70dc32c00000 ---s 529cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc32c00000-70dc32e00000 ---s 529ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc32e00000-70dc33000000 ---s 52a0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc33000000-70dc33200000 ---s 52a2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc33200000-70dc33400000 ---s 52a4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc33400000-70dc33600000 ---s 52a6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc33600000-70dc33800000 ---s 52a8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc33800000-70dc33a00000 ---s 52aaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc33a00000-70dc33c00000 ---s 52acf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc33c00000-70dc33e00000 ---s 52aef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc33e00000-70dc34000000 ---s 52b0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc34000000-70dc34200000 ---s 52b2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc34200000-70dc34400000 ---s 52b4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc34400000-70dc34600000 ---s 52b6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc34600000-70dc34800000 ---s 52b8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc34800000-70dc34a00000 ---s 52baf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc34a00000-70dc34c00000 ---s 52bcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc34c00000-70dc34e00000 ---s 52bef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc34e00000-70dc35000000 ---s 52c0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc35000000-70dc35200000 ---s 52c2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc35200000-70dc35400000 ---s 52c4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc35400000-70dc35600000 ---s 52c6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc35600000-70dc35800000 ---s 52c8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc35800000-70dc35a00000 ---s 52caf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc35a00000-70dc35c00000 ---s 52ccf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc35c00000-70dc35e00000 ---s 52cef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc35e00000-70dc36000000 ---s 52d0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc36000000-70dc36200000 ---s 52d2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc36200000-70dc36400000 ---s 52d4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc36400000-70dc36600000 ---s 52d6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc36600000-70dc36800000 ---s 52d8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc36800000-70dc36a00000 ---s 52daf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc36a00000-70dc36c00000 ---s 52dcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc36c00000-70dc36e00000 ---s 52def2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc36e00000-70dc37000000 ---s 52e0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc37000000-70dc37200000 ---s 52e2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc37200000-70dc37400000 ---s 52e4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc37400000-70dc37600000 ---s 52e6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc37600000-70dc37800000 ---s 52e8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc37800000-70dc37a00000 ---s 52eaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc37a00000-70dc37c00000 ---s 52ecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc37c00000-70dc37e00000 ---s 52eef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc37e00000-70dc38000000 ---s 52f0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc38000000-70dc38200000 ---s 52f2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc38200000-70dc38400000 ---s 52f4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc38400000-70dc38600000 ---s 52f6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc38600000-70dc38800000 ---s 52f8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc38800000-70dc38a00000 ---s 52faf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc38a00000-70dc38c00000 ---s 52fcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc38c00000-70dc38e00000 ---s 52fef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc38e00000-70dc39000000 ---s 5300f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc39000000-70dc39200000 ---s 5302f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc39200000-70dc39400000 ---s 5304f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc39400000-70dc39600000 ---s 5306f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc39600000-70dc39800000 ---s 5308f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc39800000-70dc39a00000 ---s 530af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc39a00000-70dc39c00000 ---s 530cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc39c00000-70dc39e00000 ---s 530ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc39e00000-70dc3a000000 ---s 5310f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3a000000-70dc3a200000 ---s 5312f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3a200000-70dc3a400000 ---s 5314f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3a400000-70dc3a600000 ---s 5316f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3a600000-70dc3a800000 ---s 5318f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3a800000-70dc3aa00000 ---s 531af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3aa00000-70dc3ac00000 ---s 531cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3ac00000-70dc3ae00000 ---s 531ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3ae00000-70dc3b000000 ---s 5320f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3b000000-70dc3b200000 ---s 5322f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3b200000-70dc3b400000 ---s 5324f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3b400000-70dc3b600000 ---s 5326f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3b600000-70dc3b800000 ---s 5328f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3b800000-70dc3ba00000 ---s 532af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3ba00000-70dc3bc00000 ---s 532cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3bc00000-70dc3be00000 ---s 532ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3be00000-70dc3c000000 ---s 5330f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3c000000-70dc3c200000 ---s 5332f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3c200000-70dc3c400000 ---s 5334f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3c400000-70dc3c600000 ---s 5336f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3c600000-70dc3c800000 ---s 5338f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3c800000-70dc3ca00000 ---s 533af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3ca00000-70dc3cc00000 ---s 533cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3cc00000-70dc3ce00000 ---s 533ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3ce00000-70dc3d000000 ---s 5340f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3d000000-70dc3d200000 ---s 5342f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3d200000-70dc3d400000 ---s 5344f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3d400000-70dc3d600000 ---s 5346f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3d600000-70dc3d800000 ---s 5348f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3d800000-70dc3da00000 ---s 534af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3da00000-70dc3dc00000 ---s 534cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3dc00000-70dc3de00000 ---s 534ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3de00000-70dc3e000000 ---s 5350f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3e000000-70dc3e200000 ---s 5352f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3e200000-70dc3e400000 ---s 5354f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3e400000-70dc3e600000 ---s 5356f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3e600000-70dc3e800000 ---s 5358f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3e800000-70dc3ea00000 ---s 535af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3ea00000-70dc3ec00000 ---s 535cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3ec00000-70dc3ee00000 ---s 535ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3ee00000-70dc3f000000 ---s 5360f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3f000000-70dc3f200000 ---s 5362f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3f200000-70dc3f400000 ---s 5364f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3f400000-70dc3f600000 ---s 5366f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3f600000-70dc3f800000 ---s 5368f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3f800000-70dc3fa00000 ---s 536af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3fa00000-70dc3fc00000 ---s 536cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3fc00000-70dc3fe00000 ---s 536ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc3fe00000-70dc40000000 ---s 5370f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc40000000-70dc40200000 ---s 5372f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc40200000-70dc40400000 ---s 5374f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc40400000-70dc40600000 ---s 5376f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc40600000-70dc40800000 ---s 5378f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc40800000-70dc40a00000 ---s 537af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc40a00000-70dc40c00000 ---s 537cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc40c00000-70dc40e00000 ---s 537ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc40e00000-70dc41000000 ---s 5380f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc41000000-70dc41200000 ---s 5382f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc41200000-70dc41400000 ---s 5384f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc41400000-70dc41600000 ---s 5386f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc41600000-70dc41800000 ---s 5388f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc41800000-70dc41a00000 ---s 538af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc41a00000-70dc41c00000 ---s 538cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc41c00000-70dc41e00000 ---s 538ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc41e00000-70dc42000000 ---s 5390f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc42000000-70dc42200000 ---s 5392f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc42200000-70dc42400000 ---s 5394f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc42400000-70dc42600000 ---s 5396f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc42600000-70dc42800000 ---s 5398f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc42800000-70dc42a00000 ---s 539af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc42a00000-70dc42c00000 ---s 539cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc42c00000-70dc42e00000 ---s 539ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc42e00000-70dc43000000 ---s 53a0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc43000000-70dc43200000 ---s 53a2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc43200000-70dc43400000 ---s 53a4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc43400000-70dc43600000 ---s 53a6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc43600000-70dc43800000 ---s 53a8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc43800000-70dc43a00000 ---s 53aaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc43a00000-70dc43c00000 ---s 53acf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc43c00000-70dc43e00000 ---s 53aef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc43e00000-70dc44000000 ---s 53b0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc44000000-70dc44200000 ---s 53b2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc44200000-70dc44400000 ---s 53b4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc44400000-70dc44600000 ---s 53b6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc44600000-70dc44800000 ---s 53b8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc44800000-70dc44a00000 ---s 53baf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc44a00000-70dc44c00000 ---s 53bcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc44c00000-70dc44e00000 ---s 53bef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc44e00000-70dc45000000 ---s 53c0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc45000000-70dc45200000 ---s 53c2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc45200000-70dc45400000 ---s 53c4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc45400000-70dc45600000 ---s 53c6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc45600000-70dc45800000 ---s 53c8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc45800000-70dc45a00000 ---s 53caf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc45a00000-70dc45c00000 ---s 53ccf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc45c00000-70dc45e00000 ---s 53cef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc45e00000-70dc46000000 ---s 53d0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc46000000-70dc46200000 ---s 53d2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc46200000-70dc46400000 ---s 53d4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc46400000-70dc46600000 ---s 53d6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc46600000-70dc46800000 ---s 53d8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc46800000-70dc46a00000 ---s 53daf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc46a00000-70dc46c00000 ---s 53dcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc46c00000-70dc46e00000 ---s 53def2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc46e00000-70dc47000000 ---s 53e0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc47000000-70dc47200000 ---s 53e2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc47200000-70dc47400000 ---s 53e4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc47400000-70dc47600000 ---s 53e6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc47600000-70dc47800000 ---s 53e8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc47800000-70dc47a00000 ---s 53eaf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc47a00000-70dc47c00000 ---s 53ecf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc47c00000-70dc47e00000 ---s 53eef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc47e00000-70dc48000000 ---s 53f0f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc48000000-70dc48200000 ---s 53f2f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc48200000-70dc48400000 ---s 53f4f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc48400000-70dc48600000 ---s 53f6f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc48600000-70dc48800000 ---s 53f8f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc48800000-70dc48a00000 ---s 53faf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc48a00000-70dc48c00000 ---s 53fcf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc48c00000-70dc48e00000 ---s 53fef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc48e00000-70dc49000000 ---s 5400f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc49000000-70dc49200000 ---s 5402f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc49200000-70dc49400000 ---s 5404f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc49400000-70dc49600000 ---s 5406f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc49600000-70dc49800000 ---s 5408f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc49800000-70dc49a00000 ---s 540af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc49a00000-70dc49c00000 ---s 540cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc49c00000-70dc49e00000 ---s 540ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc49e00000-70dc4a000000 ---s 5410f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4a000000-70dc4a200000 ---s 5412f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4a200000-70dc4a400000 ---s 5414f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4a400000-70dc4a600000 ---s 5416f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4a600000-70dc4a800000 ---s 5418f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4a800000-70dc4aa00000 ---s 541af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4aa00000-70dc4ac00000 ---s 541cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4ac00000-70dc4ae00000 ---s 541ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4ae00000-70dc4b000000 ---s 5420f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4b000000-70dc4b200000 ---s 5422f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4b200000-70dc4b400000 ---s 5424f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4b400000-70dc4b600000 ---s 5426f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4b600000-70dc4b800000 ---s 5428f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4b800000-70dc4ba00000 ---s 542af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4ba00000-70dc4bc00000 ---s 542cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4bc00000-70dc4be00000 ---s 542ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4be00000-70dc4c000000 ---s 5430f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4c000000-70dc4c200000 ---s 5432f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4c200000-70dc4c400000 ---s 5434f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4c400000-70dc4c600000 ---s 5436f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4c600000-70dc4c800000 ---s 5438f2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4c800000-70dc4ca00000 ---s 543af2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4ca00000-70dc4cc00000 ---s 543cf2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4cc00000-70dc4ce00000 ---s 543ef2000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70dc4d000000-70e03a000000 rw-s 10b3aa000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e03a200000-70e03bf57000 rw-p 00000000 00:00 0 
+70e03c000000-70e03cfb3000 rw-p 00000000 00:00 0 
+70e03cfb3000-70e040000000 ---p 00000000 00:00 0 
+70e040200000-70e040201000 rw-p 00000000 00:00 0 
+70e040400000-70e040c00000 rw-s 00000000 00:01 18318661                   /dev/zero (deleted)
+70e040e00000-70e041400000 rw-s 4fa145000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e041600000-70e0417ff000 rw-s 10b1aa000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e041800000-70e041810000 rw-p 00000000 00:00 0 
+70e041a00000-70e041a10000 rw-p 00000000 00:00 0 
+70e041c00000-70e041c01000 rw-p 00000000 00:00 0 
+70e041e00000-70e041e7a000 rw-p 00000000 00:00 0 
+70e042000000-70e04207a000 rw-p 00000000 00:00 0 
+70e042200000-70e042201000 rw-p 00000000 00:00 0 
+70e042400000-70e042a00000 rw-s 545e49000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e042b32000-70e048155000 r--p 00000000 00:39 2242388                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libr4d.so
+70e048155000-70e04862a000 r-xp 05622000 00:39 2242388                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libr4d.so
+70e04862a000-70e04867a000 r--p 05af6000 00:39 2242388                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libr4d.so
+70e04867a000-70e04867f000 rw-p 05b45000 00:39 2242388                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libr4d.so
+70e04867f000-70e048e8a000 rw-p 00000000 00:00 0 
+70e048e8a000-70e4cbe00000 r--p 00000000 00:39 1396610                    /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad
+70e4cbe00000-70e4d4a00000 ---s 1025aa000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e4d4a00000-70e6cbe00000 ---p 00000000 00:00 0 
+70e6cc000000-70e6cc021000 rw-p 00000000 00:00 0 
+70e6cc021000-70e6d0000000 ---p 00000000 00:00 0 
+70e6d0200000-70e6d0208000 rw-p 00000000 00:00 0 
+70e6d0400000-70e6d0420000 rw-p 00000000 00:00 0 
+70e6d0600000-70e6d0601000 rw-p 00000000 00:00 0 
+70e6d06b7000-70e6d1a7a000 rw-p 00000000 00:00 0 
+70e6d1c00000-70e6d1c01000 rw-p 00000000 00:00 0 
+70e6d1e00000-70e6d1e01000 rw-p 00000000 00:00 0 
+70e6d1fb1000-70e6d1fdd000 r--p 00000000 00:39 2216426                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libref.so
+70e6d1fdd000-70e6d2215000 r-xp 0002c000 00:39 2216426                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libref.so
+70e6d2215000-70e6d225d000 r--p 00264000 00:39 2216426                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libref.so
+70e6d225d000-70e6d2279000 r--p 002ac000 00:39 2216426                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libref.so
+70e6d2279000-70e6d227a000 rw-p 002c8000 00:39 2216426                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/libref.so
+70e6d227a000-70e6d3200000 rw-p 00000000 00:00 0 
+70e6d3200000-70e6d3600000 rw-s 00000000 00:01 18318649                   /dev/zero (deleted)
+70e6d37ff000-70e6d4000000 rw-p 00000000 00:00 0 
+70e6d4000000-70e6d4021000 rw-p 00000000 00:00 0 
+70e6d4021000-70e6d8000000 ---p 00000000 00:00 0 
+70e6d80c0000-70e6d8100000 rw-s 00000000 00:01 18386129                   /dev/zero (deleted)
+70e6d8140000-70e6d8180000 rw-s 00000000 00:01 18318659                   /dev/zero (deleted)
+70e6d8190000-70e6d8199000 rw-s 00000000 00:01 18367448                   /dev/zero (deleted)
+70e6d81a0000-70e6d81a9000 rw-s 4fdae0000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d81ac000-70e6d81b1000 r--p 00000000 00:39 2241223                    /opt/radiance/build/rebased-gpu/radiance_home/architectures/qwen35_fp8.so
+70e6d81b1000-70e6d820e000 r-xp 00005000 00:39 2241223                    /opt/radiance/build/rebased-gpu/radiance_home/architectures/qwen35_fp8.so
+70e6d820e000-70e6d8217000 r--p 00062000 00:39 2241223                    /opt/radiance/build/rebased-gpu/radiance_home/architectures/qwen35_fp8.so
+70e6d8217000-70e6d8218000 r--p 0006b000 00:39 2241223                    /opt/radiance/build/rebased-gpu/radiance_home/architectures/qwen35_fp8.so
+70e6d8218000-70e6d8219000 rw-p 0006c000 00:39 2241223                    /opt/radiance/build/rebased-gpu/radiance_home/architectures/qwen35_fp8.so
+70e6d8219000-70e6d8500000 rw-p 00000000 00:00 0 
+70e6d8500000-70e6d86ff000 rw-s 10024c000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d8702000-70e6d8713000 r--p 00000000 00:39 2242438                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/spechub.so
+70e6d8713000-70e6d871b000 r-xp 00010000 00:39 2242438                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/spechub.so
+70e6d871b000-70e6d871c000 r--p 00017000 00:39 2242438                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/spechub.so
+70e6d871c000-70e6d871d000 rw-p 00017000 00:39 2242438                    /opt/radiance/build/rebased-gpu/radiance_home/kernels/spechub.so
+70e6d871d000-70e6d871e000 rw-p 00000000 00:00 0 
+70e6d871e000-70e6d8729000 r--p 00000000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+70e6d8729000-70e6d876b000 r-xp 0000b000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+70e6d876b000-70e6d877b000 r--p 0004d000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+70e6d877b000-70e6d877c000 r--p 0005c000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+70e6d877c000-70e6d877d000 rw-p 0005d000 00:39 623122                     /usr/lib/x86_64-linux-gnu/libgomp.so.1.0.0
+70e6d877d000-70e6d87fe000 rw-p 00000000 00:00 0 
+70e6d87fe000-70e6d9800000 rw-p 00000000 00:00 0 
+70e6d9800000-70e6d9a00000 rw-s 100044000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d9a04000-70e6d9a05000 rw-s 00000000 00:01 18386130                   /dev/zero (deleted)
+70e6d9a06000-70e6d9a07000 ---s 4fd987000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d9a08000-70e6d9a09000 rw-s 4fd986000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d9a0a000-70e6d9a0b000 rw-s 4fd945000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d9a0c000-70e6d9a0d000 rw-s 00000000 00:01 18318660                   /dev/zero (deleted)
+70e6d9a0e000-70e6d9a0f000 ---s 4f83ec000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d9a10000-70e6d9a11000 rw-s 4f83eb000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d9a12000-70e6d9a13000 rw-s 4f83aa000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d9a14000-70e6d9a15000 rw-s 00000000 00:01 18318652                   /dev/zero (deleted)
+70e6d9a16000-70e6d9a18000 rw-s dfb0000000000000 00:41 6                  /dev/kfd
+70e6d9a1a000-70e6d9a55000 r--p 00000000 00:39 41171                      /opt/rocm/core-10.0/lib/libhsa-amd-aqlprofile64.so
+70e6d9a55000-70e6d9ad8000 r-xp 0003a000 00:39 41171                      /opt/rocm/core-10.0/lib/libhsa-amd-aqlprofile64.so
+70e6d9ad8000-70e6d9add000 r--p 000bc000 00:39 41171                      /opt/rocm/core-10.0/lib/libhsa-amd-aqlprofile64.so
+70e6d9add000-70e6d9adf000 rw-p 000c0000 00:39 41171                      /opt/rocm/core-10.0/lib/libhsa-amd-aqlprofile64.so
+70e6d9adf000-70e6d9ae0000 rw-p 00000000 00:00 0 
+70e6d9ae0000-70e6d9ae8000 rw-s 100244000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6d9aea000-70e6d9b2f000 rw-p 00000000 00:00 0 
+70e6d9b2f000-70e6da330000 rw-p 00000000 00:00 0 
+70e6da330000-70e6da357000 rw-p 00000000 00:00 0 
+70e6da357000-70e6da359000 r--p 00000000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+70e6da359000-70e6da36c000 r-xp 00002000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+70e6da36c000-70e6da36e000 r--p 00015000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+70e6da36e000-70e6da36f000 r--p 00016000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+70e6da36f000-70e6da370000 rw-p 00017000 00:39 56630                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so
+70e6da370000-70e6da374000 r--p 00000000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+70e6da374000-70e6da392000 r-xp 00004000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+70e6da392000-70e6da39f000 r--p 00022000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+70e6da39f000-70e6da3a0000 r--p 0002e000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+70e6da3a0000-70e6da3a1000 rw-p 0002f000 00:39 57711                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5.8.1
+70e6da3a1000-70e6da3a3000 rw-p 00000000 00:00 0 
+70e6da3a3000-70e6da3a6000 r--p 00000000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+70e6da3a6000-70e6da3b9000 r-xp 00003000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+70e6da3b9000-70e6da3bf000 r--p 00016000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+70e6da3bf000-70e6da3c0000 r--p 0001c000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+70e6da3c0000-70e6da3c1000 rw-p 0001d000 00:39 57444                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1.3.2
+70e6da3c1000-70e6daa41000 r--p 00000000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+70e6daa41000-70e6de999000 r-xp 00680000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+70e6de999000-70e6e11af000 r--p 045d8000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+70e6e11af000-70e6e12ca000 r--p 06dee000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+70e6e12ca000-70e6e12cf000 rw-p 06f09000 00:39 37496                      /opt/rocm/core-10.0/lib/llvm/lib/libLLVM.so.23.0git
+70e6e12cf000-70e6e137b000 rw-p 00000000 00:00 0 
+70e6e137b000-70e6e1c74000 r--p 00000000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+70e6e1c74000-70e6e4eb2000 r-xp 008f9000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+70e6e4eb2000-70e6e5917000 r--p 03b37000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+70e6e5917000-70e6e5b26000 r--p 0459b000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+70e6e5b26000-70e6e5b35000 rw-p 047aa000 00:39 56321                      /opt/rocm/core-10.0/lib/llvm/lib/libclang-cpp.so.23.0git
+70e6e5b35000-70e6e5b47000 rw-p 00000000 00:00 0 
+70e6e5b47000-70e6e5b4b000 r--p 00000000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+70e6e5b4b000-70e6e5c04000 r-xp 00004000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+70e6e5c04000-70e6e5c14000 r--p 000bd000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+70e6e5c14000-70e6e5c15000 r--p 000cc000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+70e6e5c15000-70e6e5c16000 rw-p 000cd000 00:39 57445                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1.5.7
+70e6e5c16000-70e6e5c1a000 r--p 00000000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+70e6e5c1a000-70e6e5c20000 r-xp 00004000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+70e6e5c20000-70e6e5c23000 r--p 0000a000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+70e6e5c23000-70e6e5c24000 r--p 0000c000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+70e6e5c24000-70e6e5c25000 rw-p 0000d000 00:39 57437                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1
+70e6e5c25000-70e6e5c27000 rw-p 00000000 00:00 0 
+70e6e5c27000-70e6e5c2e000 r--p 00000000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+70e6e5c2e000-70e6e5c33000 r-xp 00007000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+70e6e5c33000-70e6e5c37000 r--p 0000c000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+70e6e5c37000-70e6e5c3b000 r--p 0000f000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+70e6e5c3b000-70e6e5c3c000 rw-p 00013000 00:39 57703                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1
+70e6e5c3c000-70e6e5c41000 r--p 00000000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+70e6e5c41000-70e6e5c4b000 r-xp 00005000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+70e6e5c4b000-70e6e5c4f000 r--p 0000f000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+70e6e5c4f000-70e6e5c50000 r--p 00013000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+70e6e5c50000-70e6e5c51000 rw-p 00014000 00:39 57702                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2
+70e6e5c51000-70e6e5c55000 r--p 00000000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+70e6e5c55000-70e6e5c66000 r-xp 00004000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+70e6e5c66000-70e6e5c6b000 r--p 00015000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+70e6e5c6b000-70e6e5c6c000 r--p 00019000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+70e6e5c6c000-70e6e5c6d000 rw-p 0001a000 00:39 57705                      /opt/rocm/core-10.0/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1
+70e6e5c6d000-70e6e5c6e000 r--p 00000000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+70e6e5c6e000-70e6e5c6f000 r-xp 00001000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+70e6e5c6f000-70e6e5c70000 r--p 00002000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+70e6e5c70000-70e6e5c71000 r--p 00002000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+70e6e5c71000-70e6e5c72000 rw-p 00003000 00:39 603302                     /usr/lib/x86_64-linux-gnu/libpthread.so.0
+70e6e5c72000-70e6e5d34000 r--p 00000000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+70e6e5d34000-70e6e635b000 r-xp 000c2000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+70e6e635b000-70e6e68be000 r--p 006e9000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+70e6e68be000-70e6e68fe000 r--p 00c4b000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+70e6e68fe000-70e6e6905000 rw-p 00c8b000 00:39 37488                      /opt/rocm/core-10.0/lib/libamd_comgr.so.3.3.0
+70e6e6905000-70e6e690f000 rw-p 00000000 00:00 0 
+70e6e690f000-70e6e6910000 r--p 00000000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+70e6e6910000-70e6e6911000 r-xp 00001000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+70e6e6911000-70e6e6912000 r--p 00002000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+70e6e6912000-70e6e6913000 r--p 00002000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+70e6e6913000-70e6e6914000 rw-p 00003000 00:39 603317                     /usr/lib/x86_64-linux-gnu/librt.so.1
+70e6e6914000-70e6e692e000 r--p 00000000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+70e6e692e000-70e6e69b3000 r-xp 0001a000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+70e6e69b3000-70e6e69d1000 r--p 0009f000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+70e6e69d1000-70e6e69d3000 r--p 000bc000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+70e6e69d3000-70e6e69d5000 rw-p 000be000 00:39 41187                      /opt/rocm/core-10.0/lib/librocprofiler-register.so.0.6.0
+70e6e69d5000-70e6e69f0000 rw-p 00000000 00:00 0 
+70e6e69f0000-70e6e69fa000 r--p 00000000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+70e6e69fa000-70e6e6a27000 r-xp 0000a000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+70e6e6a27000-70e6e6a32000 r--p 00037000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+70e6e6a32000-70e6e6a33000 r--p 00041000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+70e6e6a33000-70e6e6a34000 rw-p 00042000 00:39 41184                      /opt/rocm/core-10.0/lib/librocm_kpack.so.0.1.0
+70e6e6a34000-70e6e6a35000 r--p 00000000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+70e6e6a35000-70e6e6a36000 r-xp 00001000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+70e6e6a36000-70e6e6a37000 r--p 00002000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+70e6e6a37000-70e6e6a38000 r--p 00002000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+70e6e6a38000-70e6e6a39000 rw-p 00003000 00:39 622036                     /usr/lib/x86_64-linux-gnu/libdl.so.2
+70e6e6a39000-70e6e6a61000 r--p 00000000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+70e6e6a61000-70e6e6bf9000 r-xp 00028000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+70e6e6bf9000-70e6e6c47000 r--p 001c0000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+70e6e6c47000-70e6e6c4b000 r--p 0020e000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+70e6e6c4b000-70e6e6c4d000 rw-p 00212000 00:39 621995                     /usr/lib/x86_64-linux-gnu/libc.so.6
+70e6e6c4d000-70e6e6c5c000 rw-p 00000000 00:00 0 
+70e6e6c5c000-70e6e6c60000 r--p 00000000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+70e6e6c60000-70e6e6c84000 r-xp 00004000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+70e6e6c84000-70e6e6c88000 r--p 00028000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+70e6e6c88000-70e6e6c89000 r--p 0002c000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+70e6e6c89000-70e6e6c8a000 rw-p 0002d000 00:39 622074                     /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+70e6e6c8a000-70e6e6c9c000 r--p 00000000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+70e6e6c9c000-70e6e6d3c000 r-xp 00012000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+70e6e6d3c000-70e6e6dae000 r--p 000b2000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+70e6e6dae000-70e6e6daf000 r--p 00123000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+70e6e6daf000-70e6e6db0000 rw-p 00124000 00:39 623184                     /usr/lib/x86_64-linux-gnu/libm.so.6
+70e6e6db0000-70e6e6e53000 r--p 00000000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+70e6e6e53000-70e6e6fae000 r-xp 000a3000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+70e6e6fae000-70e6e703a000 r--p 001fe000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+70e6e703a000-70e6e7049000 r--p 0028a000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+70e6e7049000-70e6e704c000 rw-p 00299000 00:39 603361                     /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.35
+70e6e704c000-70e6e7050000 rw-p 00000000 00:00 0 
+70e6e7052000-70e6e7053000 ---s 100850000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6e7054000-70e6e7055000 rw-s 10084f000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6e7056000-70e6e7057000 rw-s 00000000 00:01 18318651                   /dev/zero (deleted)
+70e6e7058000-70e6e7059000 rw-s 10084d000 00:41 5                         /dev/dri/by-path/pci-0000:03:00.0-render
+70e6e705a000-70e6e705b000 rw-s 00000000 00:01 18318650                   /dev/zero (deleted)
+70e6e705c000-70e6e705d000 rw-s 00000000 00:01 18318648                   /dev/zero (deleted)
+70e6e705e000-70e6e705f000 rw-s 1fb0000000000000 00:41 6                  /dev/kfd
+70e6e7060000-70e6e7102000 r--p 00000000 00:39 41173                      /opt/rocm/core-10.0/lib/libhsa-runtime64.so.1.21.0
+70e6e7102000-70e6e7253000 r-xp 000a1000 00:39 41173                      /opt/rocm/core-10.0/lib/libhsa-runtime64.so.1.21.0
+70e6e7253000-70e6e725d000 r--p 001f1000 00:39 41173                      /opt/rocm/core-10.0/lib/libhsa-runtime64.so.1.21.0
+70e6e725d000-70e6e748a000 rw-p 001fa000 00:39 41173                      /opt/rocm/core-10.0/lib/libhsa-runtime64.so.1.21.0
+70e6e748a000-70e6e748d000 rw-p 00000000 00:00 0 
+70e6e748d000-70e6e75b0000 r--p 00000000 00:39 46083                      /opt/rocm/core-10.0/lib/libamdhip64.so.7.15.26333-0000000
+70e6e75b0000-70e6e7ac6000 r-xp 00122000 00:39 46083                      /opt/rocm/core-10.0/lib/libamdhip64.so.7.15.26333-0000000
+70e6e7ac6000-70e6e7ad0000 r--p 00637000 00:39 46083                      /opt/rocm/core-10.0/lib/libamdhip64.so.7.15.26333-0000000
+70e6e7ad0000-70e6e8f79000 rw-p 00640000 00:39 46083                      /opt/rocm/core-10.0/lib/libamdhip64.so.7.15.26333-0000000
+70e6e8f79000-70e6e8fe6000 rw-p 00000000 00:00 0 
+70e6e8fe6000-70e6e8fea000 r--p 00000000 00:00 0                          [vvar]
+70e6e8fea000-70e6e8fec000 r--p 00000000 00:00 0                          [vvar_vclock]
+70e6e8fec000-70e6e8fee000 r-xp 00000000 00:00 0                          [vdso]
+70e6e8fee000-70e6e8fef000 r--p 00000000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+70e6e8fef000-70e6e901e000 r-xp 00001000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+70e6e901e000-70e6e9029000 r--p 00030000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+70e6e9029000-70e6e902b000 r--p 0003b000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+70e6e902b000-70e6e902c000 rw-p 0003d000 00:39 622778                     /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+70e6e902c000-70e6e902d000 rw-p 00000000 00:00 0 
+7ffd3d0de000-7ffd3d130000 rw-p 00000000 00:00 0                          [stack]
+ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]

@@ -1,0 +1,29 @@
+-- The C compiler identification is GNU 15.2.0
+-- The CXX compiler identification is GNU 15.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- radiance: HIP backend ON, targets gfx1201
+-- The HIP compiler identification is Clang 23.0.0
+-- Detecting HIP compiler ABI info
+-- Detecting HIP compiler ABI info - done
+-- Check for working HIP compiler: /opt/rocm/core-10.0/llvm/bin/clang++ - skipped
+-- Detecting HIP compile features
+-- Detecting HIP compile features - done
+-- radiance: HIP Release flags '-O3 -DNDEBUG'
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- libr3d: RDNA3 (gfx11xx) only, and this build targets gfx1201 -- not built
+-- libhalo: Strix Halo (gfx1151) only, and this build targets gfx1201 -- not built
+-- arch: 'hyv3_common' has no CMakeLists.txt -- not an architecture plugin, skipped
+-- Configuring done (4.8s)
+-- Generating done (0.9s)
+-- Build files have been written to: /opt/radiance/build/rebased-gpu

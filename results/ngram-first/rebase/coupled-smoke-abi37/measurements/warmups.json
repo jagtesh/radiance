@@ -1,0 +1,79 @@
+[
+  {
+    "response": {
+      "content": "```python\n\"\"\"\nProduction-quality asynchronous bounded cache with request coalescing, expiration,\ncancellation semantics, and a deterministic test suite.\n\nDesign invariants:\n  1. Only one loader invocation runs per key at a time (request coalescing).\n  2. Cancelling one waiter does NOT cancel the shared load if other waiters remain.\n  3. Expiration uses a caller-supplied monotonic clock.\n  4. Failures release capacity and wake every waiter with the exception.\n  5. Values are immutable (frozen dataclass wrapper).\n  6",
+      "generation_settings": {
+        "dry_allowed_length": 2,
+        "dry_base": 1.75,
+        "dry_multiplier": 0.0,
+        "dry_penalty_last_n": -1,
+        "dry_sequence_breakers": [
+          "\n",
+          ":",
+          "\"",
+          "*"
+        ],
+        "frequency_penalty": 0.0,
+        "grammar": "",
+        "ignore_eos": false,
+        "max_tokens": 128,
+        "min_p": 0.0,
+        "mirostat": 0,
+        "n_predict": 128,
+        "n_probs": 0,
+        "post_sampling_probs": false,
+        "presence_penalty": 0.0,
+        "repeat_last_n": 64,
+        "repeat_penalty": 1.0,
+        "samplers": [
+          "penalties",
+          "dry",
+          "temperature",
+          "top_k",
+          "top_p",
+          "min_p",
+          "typ_p",
+          "xtc"
+        ],
+        "seed": 41,
+        "stop": [],
+        "stream": false,
+        "temperature": 0.699999988079071,
+        "top_k": 20,
+        "top_p": 0.949999988079071,
+        "typical_p": 1.0,
+        "xtc_probability": 0.0,
+        "xtc_threshold": 0.10000000149011612
+      },
+      "has_new_line": true,
+      "id_slot": 0,
+      "index": 0,
+      "model": "radiance-swift",
+      "prompt": "<|im_start|>user\nImplement a production-quality Python asynchronous bounded cache with request coalescing, expiration, cancellation and a deterministic test suite.\n\nReference material:\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\nDesign notes: callers may request the same key concurrently. Only one loader invocation may run for a key. Cancelling one waiter must not cancel the shared load while other waiters remain. Expiration uses a monotonic clock supplied by the caller. Failures must release capacity and wake every waiter. Values are immutable. The capacity bounds completed entries, while a separate semaphore bounds in-flight loads. Avoid holding locks while awaiting user code. Closing the cache cancels owned tasks and rejects new work. Tests must avoid timing-dependent sleeps and expose task leaks.\n\nProvide the complete implementation and executable tests. Explain invariants, exceptional paths and complexity. Do not omit methods or use placeholders. The repeated design notes reinforce the same requirements; they are not separate tasks.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+      "stop": true,
+      "stop_type": "limit",
+      "stopping_word": "",
+      "timings": {
+        "cache_n": 0,
+        "draft_n": 189,
+        "draft_n_accepted": 103,
+        "predicted_ms": 891.4033919999999,
+        "predicted_n": 128,
+        "predicted_per_second": 142.47197300321693,
+        "predicted_per_token_ms": 7.018924346456693,
+        "prompt_ms": 648.689126,
+        "prompt_n": 1950,
+        "prompt_per_second": 3006.062413939709,
+        "prompt_per_token_ms": 0.3326610902564103,
+        "total_ms": 1540.892629,
+        "ttft_ms": 649.489237
+      },
+      "tokens": [],
+      "tokens_cached": 2078,
+      "tokens_evaluated": 1950,
+      "tokens_predicted": 128,
+      "truncated": false
+    },
+    "sampling": "sampled"
+  }
+]

@@ -1,0 +1,24 @@
+{
+  "interval_note": "Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings.",
+  "passed": false,
+  "samples": [
+    {
+      "category": "coding",
+      "early_stop": false,
+      "generation_tps": 132.67781980964952,
+      "id": "code-cache-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    },
+    {
+      "category": "copying",
+      "early_stop": false,
+      "generation_tps": 263.83089177118313,
+      "id": "copy-json-sampled-0",
+      "ok": true,
+      "sampling": "sampled"
+    }
+  ],
+  "status": "measurements complete; acceptance requires soak and completed-answer checks",
+  "target_tps": 150
+}

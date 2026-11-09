@@ -8,5 +8,5 @@
   "upstream": "451b136874084650992668bed9e8662deb58de88",
   "host_build": "build/rebased-validation",
   "hip": false,
-  "gpu_validation": "pending separate ABI37 run"
+  "gpu_validation": "separate ABI37 matched screen in comparison.json; code parity remains unqualified"
 }

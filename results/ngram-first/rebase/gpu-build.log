@@ -1,0 +1,636 @@
+[0/2] Re-checking globbed directories...
+[1/2] Re-running CMake...
+-- radiance: HIP backend ON, targets gfx1201
+-- radiance: HIP Release flags '-O3 -DNDEBUG'
+-- libr3d: RDNA3 (gfx11xx) only, and this build targets gfx1201 -- not built
+-- libhalo: Strix Halo (gfx1151) only, and this build targets gfx1201 -- not built
+-- arch: 'hyv3_common' has no CMakeLists.txt -- not an architecture plugin, skipped
+-- Configuring done (0.6s)
+-- Generating done (0.9s)
+-- Build files have been written to: /opt/radiance/build/rebased-gpu
+[0/4] Re-checking globbed directories...
+[1/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/unicode.cpp.o
+[2/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/src/unicode-data.cpp.o
+[3/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/string.cpp.o
+[4/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/shim/llama_shim.cpp.o
+[5/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/lexer.cpp.o
+[6/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/parser.cpp.o
+[7/337] Building CXX object core/CMakeFiles/rad_core.dir/util/rad_util.cpp.o
+[8/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-auto-parser-helpers.cpp.o
+[9/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/runtime.cpp.o
+[10/337] Building CXX object core/CMakeFiles/rad_core.dir/util/stallwatch.cpp.o
+[11/337] Building CXX object core/CMakeFiles/rad_core.dir/device/directio.cpp.o
+[12/337] Building CXX object core/CMakeFiles/rad_core.dir/device/aql_code.cpp.o
+[13/337] Building CXX object core/CMakeFiles/rad_core.dir/device/hip.cpp.o
+[14/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-auto-parser-generator.cpp.o
+[15/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/caps.cpp.o
+[16/337] Building CXX object core/CMakeFiles/rad_core.dir/device/dispatch.cpp.o
+[17/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/regex-partial.cpp.o
+[18/337] Building CXX object core/CMakeFiles/rad_core.dir/device/host.cpp.o
+[19/337] Building CXX object core/CMakeFiles/rad_core.dir/plugin/bands.cpp.o
+[20/337] Building CXX object core/CMakeFiles/rad_core.dir/plugin/schema.cpp.o
+[21/337] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_bufplan.cpp.o
+[22/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/value.cpp.o
+[23/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/json-partial.cpp.o
+[24/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-diff-analyzer.cpp.o
+[25/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/src/unicode.cpp.o
+[26/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/arena.cpp.o
+[27/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-peg-parser.cpp.o
+[28/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/rank_barrier.cpp.o
+[29/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/kvbind.cpp.o
+[30/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/wtab.cpp.o
+[31/337] Building CXX object core/CMakeFiles/rad_core.dir/mem/hostarena.cpp.o
+[32/337] Building CXX object core/CMakeFiles/rad_core.dir/plugin/loader.cpp.o
+[33/337] Building CXX object core/CMakeFiles/rad_core.dir/plugin/select.cpp.o
+[34/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/oracle.cpp.o
+[35/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/tierexec.cpp.o
+[36/337] Building CXX object core/CMakeFiles/rad_core.dir/device/aql.cpp.o
+[37/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/ctx.cpp.o
+[38/337] Building CXX object core/CMakeFiles/rad_core.dir/build/startup.cpp.o
+[39/337] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_builder.cpp.o
+[40/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/xprefetch.cpp.o
+[41/337] Building CXX object core/CMakeFiles/rad_core.dir/sched/advance.cpp.o
+[42/337] Building CXX object core/CMakeFiles/rad_core.dir/sched/derive.cpp.o
+[43/337] Building CXX object core/CMakeFiles/rad_core.dir/mem/pools.cpp.o
+[44/337] Building CXX object core/CMakeFiles/rad_core.dir/runtime/issue.cpp.o
+[45/337] Building CXX object core/CMakeFiles/rad_core.dir/sched/ngram.cpp.o
+[46/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/json-schema-to-grammar.cpp.o
+[47/337] Building CXX object core/CMakeFiles/rad_core.dir/mem/vram_budget.cpp.o
+[48/337] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_graph.cpp.o
+[49/337] Building CXX object core/CMakeFiles/rad_core.dir/sched/geometry.cpp.o
+[50/337] Building CXX object core/CMakeFiles/rad_core.dir/sched/draft.cpp.o
+[51/337] Building CXX object core/CMakeFiles/rad_core.dir/sched/lookup.cpp.o
+[52/337] Building CXX object core/CMakeFiles/rad_core.dir/sample/accept.cpp.o
+[53/337] Building CXX object core/CMakeFiles/rad_core.dir/place/heat.cpp.o
+[54/337] Building CXX object core/CMakeFiles/rad_core.dir/mem/kv.cpp.o
+[55/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat.cpp.o
+[56/337] Building CXX object core/CMakeFiles/rad_core.dir/mem/kvtier.cpp.o
+[57/337] Building CXX object core/CMakeFiles/rad_core.dir/mem/prefix.cpp.o
+[58/337] Building CXX object core/CMakeFiles/rad_core.dir/sample/word_scan.cpp.o
+[59/337] Building CXX object core/CMakeFiles/rad_core.dir/place/stager.cpp.o
+[60/337] Building CXX object core/CMakeFiles/rad_core.dir/sched/batch.cpp.o
+In file included from /usr/include/c++/15/string:53,
+                 from /opt/radiance/core/rad_internal.h:13,
+                 from /opt/radiance/core/rad_core.h:8,
+                 from /opt/radiance/core/sched/draft.h:37,
+                 from /opt/radiance/core/sched/advance.h:26,
+                 from /opt/radiance/core/sched/batch.h:11,
+                 from /opt/radiance/core/sched/batch.cpp:3:
+In function ‘constexpr _OutIter std::__copy_move_a2(_InIter, _Sent, _OutIter) [with bool _IsMove = false; _InIter = const RadKVGroupBatch*; _Sent = const RadKVGroupBatch*; _OutIter = RadKVGroupBatch*]’,
+    inlined from ‘constexpr _OI std::__copy_move_a1(_II, _II, _OI) [with bool _IsMove = false; _II = const RadKVGroupBatch*; _OI = RadKVGroupBatch*]’ at /usr/include/c++/15/bits/stl_algobase.h:492:42,
+    inlined from ‘constexpr _OI std::__copy_move_a(_II, _II, _OI) [with bool _IsMove = false; _II = __gnu_cxx::__normal_iterator<const RadKVGroupBatch*, vector<RadKVGroupBatch> >; _OI = __gnu_cxx::__normal_iterator<RadKVGroupBatch*, vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_algobase.h:500:31,
+    inlined from ‘constexpr _OI std::copy(_II, _II, _OI) [with _II = __gnu_cxx::__normal_iterator<const RadKVGroupBatch*, vector<RadKVGroupBatch> >; _OI = __gnu_cxx::__normal_iterator<RadKVGroupBatch*, vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_algobase.h:642:7,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>& std::vector<_Tp, _Alloc>::operator=(const std::vector<_Tp, _Alloc>&) [with _Tp = RadKVGroupBatch; _Alloc = std::allocator<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/vector.tcc:250:21,
+    inlined from ‘constexpr void std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = vector<RadKVGroupBatch>*; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:925:11,
+    inlined from ‘constexpr void std::__fill_a1(__gnu_cxx::__normal_iterator<_Iterator, _Container>, __gnu_cxx::__normal_iterator<_Iterator, _Container>, const _Tp&) [with _Ite = vector<RadKVGroupBatch>*; _Cont = vector<vector<RadKVGroupBatch> >; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:961:21,
+    inlined from ‘constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = __gnu_cxx::__normal_iterator<vector<RadKVGroupBatch>*, vector<vector<RadKVGroupBatch> > >; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:979:21,
+    inlined from ‘constexpr void std::fill(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = __gnu_cxx::__normal_iterator<vector<RadKVGroupBatch>*, vector<vector<RadKVGroupBatch> > >; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:1011:20,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_fill_assign(std::size_t, const value_type&) [with _Tp = std::vector<RadKVGroupBatch>; _Alloc = std::allocator<std::vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/vector.tcc:283:13,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::assign(size_type, const value_type&) [with _Tp = std::vector<RadKVGroupBatch>; _Alloc = std::allocator<std::vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_vector.h:876:23,
+    inlined from ‘int rad::BatchBuilder::alloc_set(Set&, const std::vector<rad::KVGroupInfo>&)’ at /opt/radiance/core/sched/batch.cpp:247:20:
+/usr/include/c++/15/bits/stl_algobase.h:426:32: warning: ‘void* __builtin_memcpy(void*, const void*, long unsigned int)’ forming offset [8454757700450211128, 9223372036854775800] is out of the bounds [0, 8454757700450211128] [-Warray-bounds=]
+  426 |               __builtin_memmove(_GLIBCXX_TO_ADDR(__result),
+      |               ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  427 |                                 _GLIBCXX_TO_ADDR(__first),
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+  428 |                                 __n * sizeof(*__first));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~
+In function ‘constexpr _OutIter std::__copy_move_a2(_InIter, _Sent, _OutIter) [with bool _IsMove = false; _InIter = const RadKVGroupBatch*; _Sent = const RadKVGroupBatch*; _OutIter = RadKVGroupBatch*]’,
+    inlined from ‘constexpr _OI std::__copy_move_a1(_II, _II, _OI) [with bool _IsMove = false; _II = const RadKVGroupBatch*; _OI = RadKVGroupBatch*]’ at /usr/include/c++/15/bits/stl_algobase.h:492:42,
+    inlined from ‘constexpr _OI std::__copy_move_a(_II, _II, _OI) [with bool _IsMove = false; _II = __gnu_cxx::__normal_iterator<const RadKVGroupBatch*, vector<RadKVGroupBatch> >; _OI = __gnu_cxx::__normal_iterator<RadKVGroupBatch*, vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_algobase.h:500:31,
+    inlined from ‘constexpr _OI std::copy(_II, _II, _OI) [with _II = __gnu_cxx::__normal_iterator<const RadKVGroupBatch*, vector<RadKVGroupBatch> >; _OI = __gnu_cxx::__normal_iterator<RadKVGroupBatch*, vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_algobase.h:642:7,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>& std::vector<_Tp, _Alloc>::operator=(const std::vector<_Tp, _Alloc>&) [with _Tp = RadKVGroupBatch; _Alloc = std::allocator<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/vector.tcc:250:21,
+    inlined from ‘constexpr void std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = vector<RadKVGroupBatch>*; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:925:11,
+    inlined from ‘constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = vector<RadKVGroupBatch>*; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:979:21,
+    inlined from ‘constexpr _OutputIterator std::__fill_n_a(_OutputIterator, _Size, const _Tp&, random_access_iterator_tag) [with _OutputIterator = vector<RadKVGroupBatch>*; _Size = long unsigned int; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:1148:20,
+    inlined from ‘constexpr _OI std::fill_n(_OI, _Size, const _Tp&) [with _OI = vector<RadKVGroupBatch>*; _Size = long unsigned int; _Tp = vector<RadKVGroupBatch>]’ at /usr/include/c++/15/bits/stl_algobase.h:1178:29,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_fill_assign(std::size_t, const value_type&) [with _Tp = std::vector<RadKVGroupBatch>; _Alloc = std::allocator<std::vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/vector.tcc:292:24,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::assign(size_type, const value_type&) [with _Tp = std::vector<RadKVGroupBatch>; _Alloc = std::allocator<std::vector<RadKVGroupBatch> >]’ at /usr/include/c++/15/bits/stl_vector.h:876:23,
+    inlined from ‘int rad::BatchBuilder::alloc_set(Set&, const std::vector<rad::KVGroupInfo>&)’ at /opt/radiance/core/sched/batch.cpp:247:20:
+/usr/include/c++/15/bits/stl_algobase.h:426:32: warning: ‘void* __builtin_memcpy(void*, const void*, long unsigned int)’ forming offset [8454757700450211128, 9223372036854775800] is out of the bounds [0, 8454757700450211128] [-Warray-bounds=]
+  426 |               __builtin_memmove(_GLIBCXX_TO_ADDR(__result),
+      |               ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  427 |                                 _GLIBCXX_TO_ADDR(__first),
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+  428 |                                 __n * sizeof(*__first));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~
+In function ‘constexpr _OutIter std::__copy_move_a2(_InIter, _Sent, _OutIter) [with bool _IsMove = false; _InIter = const RadKVStream*; _Sent = const RadKVStream*; _OutIter = RadKVStream*]’,
+    inlined from ‘constexpr _OI std::__copy_move_a1(_II, _II, _OI) [with bool _IsMove = false; _II = const RadKVStream*; _OI = RadKVStream*]’ at /usr/include/c++/15/bits/stl_algobase.h:492:42,
+    inlined from ‘constexpr _OI std::__copy_move_a(_II, _II, _OI) [with bool _IsMove = false; _II = __gnu_cxx::__normal_iterator<const RadKVStream*, vector<RadKVStream> >; _OI = __gnu_cxx::__normal_iterator<RadKVStream*, vector<RadKVStream> >]’ at /usr/include/c++/15/bits/stl_algobase.h:500:31,
+    inlined from ‘constexpr _OI std::copy(_II, _II, _OI) [with _II = __gnu_cxx::__normal_iterator<const RadKVStream*, vector<RadKVStream> >; _OI = __gnu_cxx::__normal_iterator<RadKVStream*, vector<RadKVStream> >]’ at /usr/include/c++/15/bits/stl_algobase.h:642:7,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>& std::vector<_Tp, _Alloc>::operator=(const std::vector<_Tp, _Alloc>&) [with _Tp = RadKVStream; _Alloc = std::allocator<RadKVStream>]’ at /usr/include/c++/15/bits/vector.tcc:250:21,
+    inlined from ‘constexpr void std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = vector<RadKVStream>*; _Tp = vector<RadKVStream>]’ at /usr/include/c++/15/bits/stl_algobase.h:925:11,
+    inlined from ‘constexpr void std::__fill_a1(__gnu_cxx::__normal_iterator<_Iterator, _Container>, __gnu_cxx::__normal_iterator<_Iterator, _Container>, const _Tp&) [with _Ite = vector<RadKVStream>*; _Cont = vector<vector<RadKVStream> >; _Tp = vector<RadKVStream>]’ at /usr/include/c++/15/bits/stl_algobase.h:961:21,
+    inlined from ‘constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = __gnu_cxx::__normal_iterator<vector<RadKVStream>*, vector<vector<RadKVStream> > >; _Tp = vector<RadKVStream>]’ at /usr/include/c++/15/bits/stl_algobase.h:979:21,
+    inlined from ‘constexpr void std::fill(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = __gnu_cxx::__normal_iterator<vector<RadKVStream>*, vector<vector<RadKVStream> > >; _Tp = vector<RadKVStream>]’ at /usr/include/c++/15/bits/stl_algobase.h:1011:20,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_fill_assign(std::size_t, const value_type&) [with _Tp = std::vector<RadKVStream>; _Alloc = std::allocator<std::vector<RadKVStream> >]’ at /usr/include/c++/15/bits/vector.tcc:283:13,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::assign(size_type, const value_type&) [with _Tp = std::vector<RadKVStream>; _Alloc = std::allocator<std::vector<RadKVStream> >]’ at /usr/include/c++/15/bits/stl_vector.h:876:23,
+    inlined from ‘int rad::BatchBuilder::alloc_set(Set&, const std::vector<rad::KVGroupInfo>&)’ at /opt/radiance/core/sched/batch.cpp:248:24:
+/usr/include/c++/15/bits/stl_algobase.h:426:32: warning: ‘void* __builtin_memcpy(void*, const void*, long unsigned int)’ forming offset [6917529027641081832, 9223372036854775800] is out of the bounds [0, 6917529027641081832] [-Warray-bounds=]
+  426 |               __builtin_memmove(_GLIBCXX_TO_ADDR(__result),
+      |               ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  427 |                                 _GLIBCXX_TO_ADDR(__first),
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+  428 |                                 __n * sizeof(*__first));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~
+In function ‘constexpr _OutIter std::__copy_move_a2(_InIter, _Sent, _OutIter) [with bool _IsMove = false; _InIter = const RadKVStream*; _Sent = const RadKVStream*; _OutIter = RadKVStream*]’,
+    inlined from ‘constexpr _OI std::__copy_move_a1(_II, _II, _OI) [with bool _IsMove = false; _II = const RadKVStream*; _OI = RadKVStream*]’ at /usr/include/c++/15/bits/stl_algobase.h:492:42,
+    inlined from ‘constexpr _OI std::__copy_move_a(_II, _II, _OI) [with bool _IsMove = false; _II = __gnu_cxx::__normal_iterator<const RadKVStream*, vector<RadKVStream> >; _OI = __gnu_cxx::__normal_iterator<RadKVStream*, vector<RadKVStream> >]’ at /usr/include/c++/15/bits/stl_algobase.h:500:31,
+    inlined from ‘constexpr _OI std::copy(_II, _II, _OI) [with _II = __gnu_cxx::__normal_iterator<const RadKVStream*, vector<RadKVStream> >; _OI = __gnu_cxx::__normal_iterator<RadKVStream*, vector<RadKVStream> >]’ at /usr/include/c++/15/bits/stl_algobase.h:642:7,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>& std::vector<_Tp, _Alloc>::operator=(const std::vector<_Tp, _Alloc>&) [with _Tp = RadKVStream; _Alloc = std::allocator<RadKVStream>]’ at /usr/include/c++/15/bits/vector.tcc:250:21,
+    inlined from ‘constexpr void std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = vector<RadKVStream>*; _Tp = vector<RadKVStream>]’ at /usr/include/c++/15/bits/stl_algobase.h:925:11,
+    inlined from ‘constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = vector<RadKVStream>*; _Tp = vector<RadKVStream>]’ at /usr/include/c++/15/bits/stl_algobase.h:979:21,
+    inlined from ‘constexpr _OutputIterator std::__fill_n_a(_OutputIterator, _Size, const _Tp&, random_access_iterator_tag) [with _OutputIterator = vector<RadKVStream>*; _Size = long unsigned int; _Tp = vector<RadKVStream>]’ at /usr/include/c++/15/bits/stl_algobase.h:1148:20,
+    inlined from ‘constexpr _OI std::fill_n(_OI, _Size, const _Tp&) [with _OI = vector<RadKVStream>*; _Size = long unsigned int; _Tp = vector<RadKVStream>]’ at /usr/include/c++/15/bits/stl_algobase.h:1178:29,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_fill_assign(std::size_t, const value_type&) [with _Tp = std::vector<RadKVStream>; _Alloc = std::allocator<std::vector<RadKVStream> >]’ at /usr/include/c++/15/bits/vector.tcc:292:24,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::assign(size_type, const value_type&) [with _Tp = std::vector<RadKVStream>; _Alloc = std::allocator<std::vector<RadKVStream> >]’ at /usr/include/c++/15/bits/stl_vector.h:876:23,
+    inlined from ‘int rad::BatchBuilder::alloc_set(Set&, const std::vector<rad::KVGroupInfo>&)’ at /opt/radiance/core/sched/batch.cpp:248:24:
+/usr/include/c++/15/bits/stl_algobase.h:426:32: warning: ‘void* __builtin_memcpy(void*, const void*, long unsigned int)’ forming offset [6917529027641081832, 9223372036854775800] is out of the bounds [0, 6917529027641081832] [-Warray-bounds=]
+  426 |               __builtin_memmove(_GLIBCXX_TO_ADDR(__result),
+      |               ~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  427 |                                 _GLIBCXX_TO_ADDR(__first),
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~
+  428 |                                 __n * sizeof(*__first));
+      |                                 ~~~~~~~~~~~~~~~~~~~~~~~
+[61/337] Building CXX object core/CMakeFiles/rad_core.dir/text/gguf.cpp.o
+[62/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_bpe.cpp.o
+[63/337] Building CXX object core/CMakeFiles/rad_core.dir/sample/host_ref.cpp.o
+[64/337] Building CXX object core/CMakeFiles/rad_core.dir/sched/scheduler.cpp.o
+[65/337] Building CXX object core/CMakeFiles/rad_core.dir/place/planner.cpp.o
+[66/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_grapheme_ucd.cpp.o
+[67/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_grapheme.cpp.o
+[68/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_ucd.cpp.o
+[69/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_nfc.cpp.o
+[70/337] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/peg-parser.cpp.o
+[71/337] Building CXX object core/CMakeFiles/rad_core.dir/sample/grammar.cpp.o
+[72/337] Linking CXX static library vendor/librad_vendor_llama.a
+[73/337] Building CXX object core/CMakeFiles/rad_core.dir/place/mover.cpp.o
+[74/337] Building CXX object core/CMakeFiles/rad_core.dir/text/unicode_norm.cpp.o
+[75/337] Building CXX object core/CMakeFiles/rad_core.dir/text/unicode_norm_data.cpp.o
+[76/337] Building CXX object core/CMakeFiles/rad_core.dir/sample/gbnf.cpp.o
+[77/337] Building CXX object core/CMakeFiles/rad_core.dir/text/chat.cpp.o
+[78/337] Building CXX object core/CMakeFiles/rad_core.dir/sample/gbnf_mask.cpp.o
+[79/337] Building CXX object core/CMakeFiles/rad_core.dir/sample/sampler.cpp.o
+[80/337] Building CXX object core/CMakeFiles/rad_core.dir/server/json_partial.cpp.o
+[81/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer.cpp.o
+[82/337] Building CXX object core/CMakeFiles/rad_core.dir/place/xstats.cpp.o
+[83/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_regex.cpp.o
+[84/337] Building CXX object core/CMakeFiles/rad_core.dir/server/liveview.cpp.o
+[85/337] Building CXX object core/CMakeFiles/rad_core.dir/server/loras.cpp.o
+[86/337] Building CXX object core/CMakeFiles/rad_core.dir/text/chatparse.cpp.o
+[87/337] Building CXX object core/CMakeFiles/rad_core.dir/server/metrics.cpp.o
+[88/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tool_schema.cpp.o
+[89/337] Building CXX object core/CMakeFiles/rad_core.dir/server/audio_gen.cpp.o
+[90/337] Building CXX object core/CMakeFiles/rad_core.dir/server/laya.cpp.o
+[91/337] Building CXX object vendor/CMakeFiles/rad_vendor_httplib.dir/cpp-httplib/httplib.cpp.o
+In file included from /opt/radiance/vendor/cpp-httplib/httplib.cpp:1:
+/opt/radiance/vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[92/337] Linking CXX static library vendor/librad_vendor_httplib.a
+[93/337] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_json.cpp.o
+[94/337] Building CXX object core/CMakeFiles/rad_core.dir/server/http.cpp.o
+In file included from /opt/radiance/core/server/http.cpp:6:
+/opt/radiance/vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[95/337] Building CXX object core/CMakeFiles/rad_core.dir/server/sink.cpp.o
+[96/337] Building CXX object core/CMakeFiles/rad_core.dir/server/admin.cpp.o
+[97/337] Building CXX object core/CMakeFiles/rad_core.dir/server/text_split.cpp.o
+[98/337] Building CXX object core/CMakeFiles/rad_core.dir/server/clef.cpp.o
+/opt/radiance/core/server/clef.cpp: In function ‘int rad::server::parse_clef_request(const std::string&, const OaiDeps&, const OaiLimits&, const std::string&, ClefRequest*, ApiError*)’:
+/opt/radiance/core/server/clef.cpp:171:78: warning: enumerated and non-enumerated type in conditional expression [-Wextra]
+  171 |     const int64_t cap = lim.max_ctx > 0 && lim.max_ctx < RAD_CLEF_MAX_PROMPT ? lim.max_ctx
+      |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~
+  172 |                                                                              : RAD_CLEF_MAX_PROMPT;
+      |                                                                              ~~~~~~~~~~~~~~~~~~~~~
+[99/337] Building CXX object core/CMakeFiles/rad_core.dir/server/nemotron35.cpp.o
+[100/337] Building CXX object core/CMakeFiles/rad_core.dir/text/chatfmt.cpp.o
+[101/337] Building CXX object core/CMakeFiles/rad_core.dir/server/dashboard.cpp.o
+[102/337] Building CXX object core/CMakeFiles/rad_core.dir/format/machine_key.cpp.o
+[103/337] Building CXX object core/CMakeFiles/rad_core.dir/format/quantise.cpp.o
+[104/337] Building CXX object core/CMakeFiles/rad_core.dir/format/imatrix.cpp.o
+[105/337] Building CXX object core/CMakeFiles/rad_core.dir/server/images.cpp.o
+[106/337] Building CXX object core/CMakeFiles/rad_core.dir/format/radfile.cpp.o
+[107/337] Building CXX object core/CMakeFiles/rad_core.dir/format/safetensors.cpp.o
+[108/337] Building CXX object core/CMakeFiles/rad_core.dir/format/share.cpp.o
+[109/337] Building CXX object core/CMakeFiles/rad_core.dir/format/table_share.cpp.o
+[110/337] Building CXX object core/CMakeFiles/rad_core.dir/format/table_copy.cpp.o
+[111/337] Building CXX object core/CMakeFiles/rad_core.dir/server/shapes.cpp.o
+[112/337] Building CXX object core/CMakeFiles/rad_core.dir/server/mica.cpp.o
+[113/337] Building CXX object core/CMakeFiles/rad_core.dir/mm/media.cpp.o
+[114/337] Building CXX object core/CMakeFiles/rad_core.dir/format/encoding.cpp.o
+[115/337] Building CXX object core/CMakeFiles/rad_core.dir/server/speech_stream.cpp.o
+[116/337] Building CXX object core/CMakeFiles/rad_core.dir/format/recipe.cpp.o
+[117/337] Building CXX object core/CMakeFiles/rad_core.dir/mm/item.cpp.o
+[118/337] Building CXX object core/CMakeFiles/rad_core.dir/mm/mp4.cpp.o
+[119/337] Building CXX object core/CMakeFiles/rad_core.dir/mm/imaging.cpp.o
+[120/337] Building CXX object core/CMakeFiles/rad_core.dir/server/speech.cpp.o
+[121/337] Building CXX object core/CMakeFiles/rad_core.dir/server/realtime.cpp.o
+[122/337] Building CXX object core/CMakeFiles/rad_core.dir/mm/resample.cpp.o
+[123/337] Building CXX object core/CMakeFiles/rad_core.dir/format/torch_zip.cpp.o
+[124/337] Building CXX object core/CMakeFiles/rad_core.dir/server/systemone.cpp.o
+[125/337] Building CXX object core/CMakeFiles/rad_core.dir/format/tunecache.cpp.o
+[126/337] Building CXX object core/CMakeFiles/rad_core.dir/gen/gen.cpp.o
+[127/337] Building CXX object core/CMakeFiles/rad_core.dir/gen/shape_driver.cpp.o
+[128/337] Building CXX object core/CMakeFiles/rad_core.dir/diag/checks.cpp.o
+[129/337] Building CXX object core/CMakeFiles/rad_core.dir/diag/sysinfo.cpp.o
+[130/337] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/bind.cpp.o
+[131/337] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/bringup.cpp.o
+[132/337] Building CXX object core/CMakeFiles/rad_core.dir/lora/declare.cpp.o
+[133/337] Building CXX object core/CMakeFiles/rad_core.dir/diag/report.cpp.o
+[134/337] Building CXX object core/CMakeFiles/rad_core.dir/lora/slots.cpp.o
+[135/337] Building CXX object core/CMakeFiles/rad_core.dir/gen/audio_driver.cpp.o
+[136/337] Building CXX object core/CMakeFiles/rad_core.dir/gen/driver.cpp.o
+[137/337] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/carve.cpp.o
+[138/337] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/plan.cpp.o
+[139/337] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/mirror.cpp.o
+[140/337] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/stage.cpp.o
+[141/337] Building CXX object core/CMakeFiles/rad_core.dir/gen/shape.cpp.o
+[142/337] Building CXX object core/CMakeFiles/rad_core.dir/server/videos.cpp.o
+[143/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_hostmem.cpp.o
+[144/337] Building CXX object core/CMakeFiles/rad_core.dir/gen/video_driver.cpp.o
+[145/337] Building CXX object core/CMakeFiles/rad_core.dir/mm/processor.cpp.o
+[146/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_gen.cpp.o
+[147/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_diag.cpp.o
+[148/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_kld.cpp.o
+[149/337] Building CXX object core/CMakeFiles/rad_core.dir/cvec.cpp.o
+[150/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_draft.cpp.o
+[151/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_mm.cpp.o
+[152/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_probe.cpp.o
+[153/337] Building CXX object core/CMakeFiles/rad_core.dir/server/server.cpp.o
+[154/337] Building CXX object core/CMakeFiles/rad_core.dir/hf_model.cpp.o
+[155/337] Building CXX object core/CMakeFiles/rad_core.dir/lora/adapter.cpp.o
+[156/337] Building CXX object core/CMakeFiles/rad_core.dir/config.cpp.o
+[157/337] Building CXX object core/CMakeFiles/radiance.dir/main.cpp.o
+[158/337] Building CXX object core/CMakeFiles/rad_core.dir/gen_config.cpp.o
+[159/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_lora.cpp.o
+[160/337] Building CXX object libref/CMakeFiles/libref.dir/ref_collective.cpp.o
+[161/337] Building CXX object libref/CMakeFiles/libref.dir/ref_dsa.cpp.o
+[162/337] Building CXX object core/CMakeFiles/rad_core.dir/lora/lora.cpp.o
+[163/337] Building CXX object core/CMakeFiles/rad_core.dir/format/checkpoint.cpp.o
+In file included from /opt/radiance/core/format/checkpoint.cpp:4:
+In function ‘void rad_store_f32(void*, uint32_t, int64_t, float)’,
+    inlined from ‘rad::ckpt_import_form(CkptWeight*, const ImportForm&, std::string*)::<lambda(const rad::SrcTensor&)>’ at /opt/radiance/core/format/checkpoint.cpp:3359:26:
+/opt/radiance/abi/rad_plugin.h:529:33: warning: array subscript ‘int64_t {aka long int}[0]’ is partly outside array bounds of ‘uint8_t [4]’ {aka ‘unsigned char [4]’} [-Warray-bounds=]
+  529 |             ((int64_t*)base)[i] = r >= 9223372036854775808.0 ? INT64_MAX : (int64_t)r;
+      |             ~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/opt/radiance/core/format/checkpoint.cpp: In function ‘rad::ckpt_import_form(CkptWeight*, const ImportForm&, std::string*)::<lambda(const rad::SrcTensor&)>’:
+/opt/radiance/core/format/checkpoint.cpp:3358:21: note: object ‘b’ of size 4
+ 3358 |             uint8_t b[4];
+      |                     ^
+[164/337] Building CXX object libref/CMakeFiles/libref.dir/ref_attn.cpp.o
+[165/337] Building CXX object libref/CMakeFiles/libref.dir/ref_audio.cpp.o
+[166/337] Building CXX object core/CMakeFiles/rad_core.dir/server/oai.cpp.o
+[167/337] Building CXX object libref/CMakeFiles/libref.dir/ref_glm.cpp.o
+[168/337] Building CXX object libref/CMakeFiles/libref.dir/ref_kda.cpp.o
+[169/337] Building CXX object libref/CMakeFiles/libref.dir/ref_kvstream.cpp.o
+[170/337] Building HIP object core/CMakeFiles/rad_core.dir/device/aql_blit.hip.o
+[171/337] Building CXX object libref/CMakeFiles/libref.dir/ref_lora.cpp.o
+[172/337] Building CXX object libref/CMakeFiles/libref.dir/ref_elementwise.cpp.o
+[173/337] Building CXX object libref/CMakeFiles/libref.dir/ref_hc.cpp.o
+[174/337] Building CXX object libref/CMakeFiles/libref.dir/ref_m2xfp4.cpp.o
+[175/337] Building CXX object libref/CMakeFiles/libref.dir/ref_gen.cpp.o
+[176/337] Building CXX object core/CMakeFiles/rad_core.dir/kld.cpp.o
+[177/337] Building CXX object libref/CMakeFiles/libref.dir/ref_lili.cpp.o
+[178/337] Building CXX object libref/CMakeFiles/libref.dir/ref_ngram.cpp.o
+[179/337] Building CXX object libref/CMakeFiles/libref.dir/ref_gdn.cpp.o
+[180/337] Building CXX object libref/CMakeFiles/libref.dir/ref_mhc.cpp.o
+[181/337] Building CXX object libref/CMakeFiles/libref.dir/ref_mla.cpp.o
+[182/337] Building HIP object core/CMakeFiles/rad_core.dir/runtime/wtab.hip.o
+[183/337] Building CXX object libref/CMakeFiles/libref.dir/ref_pixtral.cpp.o
+[184/337] Building CXX object libref/CMakeFiles/libref.dir/ref_sam_attn.cpp.o
+[185/337] Building CXX object libref/CMakeFiles/libref.dir/ref_ssd.cpp.o
+[186/337] Building CXX object libref/CMakeFiles/libref.dir/ref_ple.cpp.o
+[187/337] Building CXX object libref/CMakeFiles/libref.dir/ref_qsa.cpp.o
+[188/337] Building CXX object libref/CMakeFiles/libref.dir/ref_ltx.cpp.o
+[189/337] Building CXX object libref/CMakeFiles/libref.dir/ref_registry.cpp.o
+[190/337] Building HIP object core/CMakeFiles/rad_core.dir/runtime/xprefetch.hip.o
+[191/337] Building CXX object core/CMakeFiles/rad_core.dir/engine_bringup.cpp.o
+[192/337] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_fp8_layout.cpp.o
+[193/337] Building CXX object libref/CMakeFiles/libref.dir/ref_sample.cpp.o
+[194/337] Building CXX object libref/CMakeFiles/libref.dir/ref_shapes.cpp.o
+[195/337] Building CXX object libref/CMakeFiles/libref.dir/ref_video.cpp.o
+[196/337] Building CXX object libref/CMakeFiles/libref.dir/ref_quant.cpp.o
+/opt/radiance/libref/ref_quant.cpp: In function ‘int ref_dequant_w4(const RadArgs*, RadStream)’:
+/opt/radiance/libref/ref_quant.cpp:309:19: warning: unused variable ‘ys’ [-Wunused-variable]
+  309 |     const int64_t ys = y->stride[1];
+      |                   ^~
+[197/337] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_layout.cpp.o
+[198/337] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_fuse.cpp.o
+[199/337] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_rows.cpp.o
+[200/337] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_iqr_layout.cpp.o
+[201/337] Building CXX object libref/CMakeFiles/libref.dir/ref_vsa.cpp.o
+[202/337] Building HIP object core/CMakeFiles/rad_core.dir/sched/advance.hip.o
+[203/337] Building CXX object libref/CMakeFiles/libref.dir/ref_moe.cpp.o
+[204/337] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_shapes.cpp.o
+[205/337] Building CXX object core/CMakeFiles/rad_core.dir/engine.cpp.o
+[206/337] Linking HIP static library core/librad_core.a
+[207/337] Building CXX object libref/CMakeFiles/libref.dir/ref_gemm.cpp.o
+[208/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa1.hip.o
+[209/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa16w.hip.o
+[210/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_vit_h72_bf16.hip.o
+[211/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa2.hip.o
+[212/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa16.hip.o
+[213/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa2w.hip.o
+[214/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_nemotron_bf16.hip.o
+[215/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sam_attn_bf16.hip.o
+[216/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa4.hip.o
+[217/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_dense_bf16.hip.o
+[218/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa4.hip.o
+[219/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ltx.hip.o
+[220/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_vsa.hip.o
+[221/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_video.hip.o
+[222/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_gqa8.hip.o
+[223/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_gen.hip.o
+[224/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa12.hip.o
+[225/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_gated_rmsnorm_h128_bf16.hip.o
+[226/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gen.hip.o
+[227/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa6.hip.o
+[228/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_chunk_scan_k128_v128_c64_bf16.hip.o
+[229/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_kkt_solve_k128_c64_bf16.hip.o
+[230/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_conv_w4_h128_bf16.hip.o
+[231/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_upscaler.hip.o
+[232/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_encoder_bf16.hip.o
+[233/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ssd.hip.o
+[234/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_kda.hip.o
+[235/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dsa.hip.o
+[236/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_audio.hip.o
+[237/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_mhc.hip.o
+[238/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_f32_nt_bias.hip.o
+[239/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_vit_bf16.hip.o
+[240/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ple_gate_bf16.hip.o
+[241/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa6_bs4.hip.o
+[242/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_glm.hip.o
+[243/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ngram_ids.hip.o
+[244/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_gather_2rank.hip.o
+[245/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_fp8_f32scale.hip.o
+[246/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ple_conv_bf16.hip.o
+[247/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_entry.hip.o
+[248/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_Nrank_exact.hip.o
+[249/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_moe_mxfp4.hip.o
+[250/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_twoshot_Nrank_ti8.hip.o
+[251/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_2rank_wht6.hip.o
+[252/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_m64.hip.o
+[253/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_m16.hip.o
+[254/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_2rank_exact.hip.o
+[255/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_gather_Nrank.hip.o
+[256/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_tiled.hip.o
+[257/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_wpa8i8_tiled.hip.o
+[258/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_givens_dense.hip.o
+[259/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a16_nt_m64.hip.o
+[260/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa2.hip.o
+[261/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w2a8_nt.hip.o
+[262/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_prefill.hip.o
+[263/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a8_tiled.hip.o
+[264/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_tiled.hip.o
+[265/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_m2xfp4a8_tiled.hip.o
+[266/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a16_nt_m64.hip.o
+[267/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w5a16_nt_m64.hip.o
+[268/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_nt_m64.hip.o
+[269/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_iqr_embed.hip.o
+[270/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a8_nt_m64.hip.o
+[271/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_tiled.hip.o
+[272/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_mla.hip.o
+[273/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_quant_act_fp8.hip.o
+[274/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_givens_rotate.hip.o
+[275/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gram_accum_fp8.hip.o
+[276/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_block_key_bf16.hip.o
+[277/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_gemv.hip.o
+[278/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_tail_store_bf16.hip.o
+[279/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_kv_resolve.hip.o
+[280/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_select_bf16.hip.o
+[281/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_work_bf16.hip.o
+[282/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sample_chain_f32.hip.o
+[283/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_twoshot_Nrank_exact.hip.o
+[284/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sample_stages_f32.hip.o
+[285/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sample_ngram_f32.hip.o
+[286/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_quant_act_i8.hip.o
+[287/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_score_bf16.hip.o
+[288/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_kv_len_trim.hip.o
+[289/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_model_bf16.hip.o
+[290/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_fp8a16_nt_m1.hip.o
+[291/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_prefetch.hip.o
+[292/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gelu_mul_quant_i8.hip.o
+[293/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_had_quant_act_i8.hip.o
+[294/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gated_had_quant_i8.hip.o
+[295/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_rmsnorm_had_quant_i8.hip.o
+[296/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qkv_norm_rope.hip.o
+[297/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qk_norm_rope_gate.hip.o
+[298/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_gated_norm_had_quant_i8.hip.o
+[299/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dequant_w4_bf16.hip.o
+[300/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_pair_argmax_f32.hip.o
+[301/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_lili.hip.o
+[302/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_expert_scale_bf16.hip.o
+[303/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_fused_quant_fp8.hip.o
+[304/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_conv_t2_g16_bf16.hip.o
+[305/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_select_bf16.hip.o
+[306/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_norm_join_bf16.hip.o
+[307/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_markov_bf16.hip.o
+[308/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_logits_vocab.hip.o
+/opt/radiance/libr4d/r4d_logits_vocab.hip:365:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_117vocab_tile_kernelILj4ELj8ELb0EEEvNS_4HeadEPKaS3_PKfPfjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+  365 | void vocab_tile_kernel(Head h, const int8_t* __restrict__ XH, const int8_t* __restrict__ XL,
+      |      ^
+1 warning generated when compiling for gfx1201.
+[309/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_rowtopk_bf16.hip.o
+[310/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_tree_bf16.hip.o
+[311/337] Building CXX object plugin/spechub/CMakeFiles/spechub.dir/spechub.cpp.o
+[312/337] Building CXX object plugin/spechub/CMakeFiles/spechub.dir/ref_spechub.cpp.o
+[313/337] Building CXX object plugin/spechub/CMakeFiles/spechub.dir/exports.cpp.o
+[314/337] Linking HIP executable bin/radiance
+[315/337] Linking CXX shared module radiance_home/kernels/libref.so
+[316/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_ln_had_quant_i8.hip.o
+[317/337] Building HIP object plugin/spechub/CMakeFiles/spechub.dir/spechub.hip.o
+[318/337] Linking HIP shared module radiance_home/kernels/spechub.so
+[319/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_decode.hip.o
+[320/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_nt_m64.hip.o
+[321/337] Building CXX object tools/CMakeFiles/rad-dflash-bench.dir/dflash/runner.cpp.o
+In file included from /opt/radiance/tools/dflash/runner.cpp:2:
+/opt/radiance/vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[322/337] Linking CXX executable bin/rad-dflash-bench
+[323/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_m2xfp4a8_decode.hip.o
+[324/337] Building CXX object arch/qwen35_fp8/CMakeFiles/qwen35_fp8.dir/qwen35_fp8.cpp.o
+[325/337] Linking CXX shared module radiance_home/architectures/qwen35_fp8.so
+[326/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_moe.hip.o
+[327/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip.o
+[328/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_window.hip.o
+[329/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_lora_bf16.hip.o
+[330/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_hc_bf16.hip.o
+[331/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_rmsnorm_quant_i8.hip.o
+[332/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_fp8a8.hip.o
+[333/337] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_iqr.hip.o
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj3ELj2ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  460 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj3ELj3ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj3ELj4ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj3ELj5ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj8ELj2ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj8ELj2ELj0ELj0ELj0EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj9ELj2ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj9ELj2ELj0ELj0ELj0EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj10ELj2ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj10ELj2ELj0ELj0ELj0EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:320:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  320 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  460 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj2ELj6ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  129 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:320:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  320 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  460 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  129 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:320:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  320 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  460 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  129 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:320:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  320 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  460 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  129 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:320:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  320 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  460 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  129 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:320:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  320 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  460 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  129 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:129:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:320:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  320 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  460 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj2ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj3ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj4ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj5ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj6ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj7ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj2ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj3ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj4ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj5ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj6ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj7ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj4ELj0ELj16ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj5ELj0ELj16ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj6ELj0ELj16ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj7ELj0ELj16ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj2ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj3ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj4ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj5ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj6ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj7ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+/opt/radiance/libr4d/r4d_gemm_iqr.hip:460:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj2ELj0ELj15ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+129 warnings generated when compiling for gfx1201.
+[334/337] Linking HIP shared module radiance_home/kernels/libr4d.so
