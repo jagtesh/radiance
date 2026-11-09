@@ -585,6 +585,8 @@ int Engine::issue_block_drafter(int step, StepOut& so) {
     const int n = sched_.block_begin(block, head, (int)drafter_.window, drafter_.mask_token,
                                      block_row_.data(), (int)block_row_.size(), /*on_card=*/!cfg_.draft_ngram_first);
 
+    if (n < 0) return n;
+
     /* --draft-coupling: the draws before the query pass reads them (stage_couple_draws). */
     if (mtp_couple_ && n > 0) RAD_TRY(stage_couple_draws(block_row_.data(), n));
 

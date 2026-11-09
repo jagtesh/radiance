@@ -389,7 +389,7 @@ endif()
 # arch_test and nemotronh_test read libref's vocabulary from $RADIANCE_HOME/kernels to check that
 # each architecture declares on it, and glm5next_test the loaded libraries' op schemas, so libref is
 # built before them.
-foreach(t arch_test glm5next_test nemotronh_test)
+foreach(t arch_test glm5next_test nemotronh_test sample_test)
   if(TARGET libref AND TARGET ${t})
     add_dependencies(${t} libref)
   endif()
