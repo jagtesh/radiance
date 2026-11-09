@@ -566,6 +566,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--draft-window", { "fixed" } }, { "--draft-short-from", { "4" } },
         { "--draft-coupling", { "on" } },
         { "--draft-ngram-first", { "on" } },
+        { "--draft-ngram-max", { "0" } },
         { "--host", { "127.0.0.1" } }, { "--port", { "8001" } }, { "--api-key", { "k" } },
         { "--api-key-env", { "RAD_KEY_ENV_INVENTORY" } },
         { "--allow-host", { "box" } },
@@ -1634,6 +1635,20 @@ TEST(ngram_first_is_explicit_and_strict) {
     CHECK(!c.draft_ngram_first);
     CHECK(parse_fresh({"--draft-ngram-first", "yes"}) < 0);
     CHECK(parse_fresh({"--draft-ngram-first"}) < 0);
+}
+
+
+TEST(wide_ngram_capacity_requires_the_fixed_cpu_first_cascade) {
+    Config c;
+    CHECK_OK(parse({"--draft-ngram-first","on","--draft-ngram-max","31"}, &c));
+    CHECK_EQ(c.draft_ngram_max,31);
+    CHECK(parse_fresh({"--draft-ngram-max","31"}) < 0);
+    for (const char* bad : {"2","64","-1","auto"})
+        CHECK(parse_fresh({"--draft-ngram-first","on","--draft-ngram-max",bad}) < 0);
+    CHECK(parse_fresh({"--draft-ngram-first","on","--draft-ngram-max","15",
+                       "--draft-window","adaptive"}) < 0);
+    CHECK(parse_fresh({"--draft-ngram-first","on","--draft-ngram-max","15",
+                       "--num-speculative-tokens","0"}) < 0);
 }
 
 RAD_TEST_MAIN()

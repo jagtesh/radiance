@@ -883,6 +883,11 @@ int Engine::read_metadata() {
             default:         meta_kv_v_.push_back(file_->str(kv.v.s)); break;
         }
     }
+    if (cfg_.draft_ngram_max > 0) {
+        // Runtime-only metadata: preserve the requested neural block while target history grows.
+        meta_kv_k_.push_back("radiance.dflash2.query_block");
+        meta_kv_v_.push_back(std::to_string(cfg_.n_spec < 0 ? 0 : cfg_.n_spec + 1));
+    }
     RAD_TRY(apply_rope_scaling());
     meta_kv_kp_.clear(); meta_kv_vp_.clear();
     for (auto& s : meta_kv_k_) meta_kv_kp_.push_back(s.c_str());
@@ -1277,6 +1282,16 @@ int Engine::declare() {
                cfg_.n_spec > 0 ? "the depth the drafter in this container states as its operating point"
                                : "this container carries no draft head");
     }
+    if (cfg_.draft_ngram_max > 0) {
+        if (cfg_.n_spec <= 0) {
+            RAD_ERR("--draft-ngram-max needs a model with a DFlash2 head");
+            return RAD_E_INVAL;
+        }
+        const int neural = cfg_.n_spec;
+        cfg_.n_spec = std::max(cfg_.n_spec, cfg_.draft_ngram_max);
+        RAD_INFO("CPU-first capacity: %d drafts, neural depth %d, target history %d",
+                 cfg_.draft_ngram_max, neural, cfg_.n_spec);
+    }
     /* Chained launches pay on some speculative steps and cost plain decode (on 4x R9700 the 31B
      * with DFlash2 gained 13%, the 26B-A4B with DFlash 1%, Qwen3.8-27B with DFlash2 nothing, and
      * the 31B without a drafter lost 6.5%), so they are on only where the model's plugin measured a
@@ -1571,6 +1586,17 @@ int Engine::declare() {
     drafter_name_  = p0.drafter_name;
     drafter_.name  = drafter_name_.c_str();
     if (cfg_.n_spec <= 0) drafter_ = RadDrafterDecl{};
+    if (cfg_.draft_ngram_max > 0) {
+        int64_t query = rad_meta_geti(&meta_, "radiance.dflash2.query_block", 0);
+        if (query == 0) query = rad_meta_geti(&meta_, "draft.dflash_config.block_size", 0);
+        if (drafter_name_ != "dflash2" || drafter_.block != query ||
+            drafter_.depth != query - 1 || p0.drafter_tree) {
+            RAD_ERR("--draft-ngram-max needs a linear DFlash2 architecture that preserves "
+                    "the independent query block (requested %lld, declared %lld)",
+                    (long long)query, (long long)drafter_.block);
+            return RAD_E_UNSUPPORTED;
+        }
+    }
     /* A tree drafter (rad_drafter_tree): its parents plane rides with the proposal. */
     tree_         = drafter_.kind == RAD_DRAFT_BLOCK && drafter_.depth > 0 && p0.drafter_tree;
     tree_parents_ = tree_ ? p0.drafter_parents : 0;

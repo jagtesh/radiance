@@ -1,0 +1,12 @@
+| Profile | Workload | Decode tok/s (median) | Range | Cached tokens |
+|---|---|---:|---:|---:|
+| df8 | code-cache | 139.19 | 139.03–139.41 | [2048] |
+| df8 | copy-code | 249.69 | 249.50–249.86 | [2048] |
+| df8 | copy-json | 249.64 | 249.20–249.76 | [2048] |
+| df8 | reason-schedule | 142.78 | 142.61–143.04 | [2048] |
+{
+  "df8": {
+    "geomean_change_percent": 0.0,
+    "worst_workload_change_percent": 0.0
+  }
+}

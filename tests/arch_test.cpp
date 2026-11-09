@@ -12831,3 +12831,26 @@ TEST(krea2_rebalance_scales_each_tap_and_is_off_without_the_option) {
             }
         }
 }
+
+
+TEST(qwen35_wide_target_history_preserves_the_trained_dflash2_query) {
+    for(int capacity : {15}) {
+        MetaKV mk=with_dflash2(q35fp8_meta());
+        mk.set("radiance.dflash2.query_block","0");
+        RadBuilder b; auto ctx=spec_ctx(0,1,capacity);
+        REQUIRE_EQ(qwen35_fp8::declare(&b,mk.meta(),&ctx),RAD_OK);
+        CHECK_EQ(b.drafter.depth,7); CHECK_EQ(b.drafter.block,8);
+        CHECK_EQ(count_op(b,"gdn_conv_recurrent_update"),0);
+        const auto ver=kit(b,{1+capacity},{});
+        const auto cp=context_pass(b,*ver);
+        const auto qp=query_pass(b,1,8,7);
+        const auto v=run_passes(b,qwen35_fp8::step,{ver.get(),cp.get(),qp.get()});
+        CHECK_PASSES(b,v);
+    }
+}
+
+TEST(qwen35_refuses_target_history_that_overlaps_native_gdn_replay_factors) {
+    MetaKV mk=with_dflash2(q35fp8_meta()); mk.set("radiance.dflash2.query_block","0");
+    RadBuilder b; auto ctx=spec_ctx(0,1,31);
+    CHECK_EQ(stderr_of_rc([&]{return qwen35_fp8::declare(&b,mk.meta(),&ctx);}),RAD_E_UNSUPPORTED);
+}

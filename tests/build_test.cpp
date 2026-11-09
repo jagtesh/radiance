@@ -2368,4 +2368,22 @@ TEST(the_architecture_plugin_is_picked_by_id_and_quantisation) {
     rad_tools_registry().close();
 }
 
+
+TEST(block_draft_depth_may_be_below_target_history_but_never_above_it) {
+    for (int mode = 0; mode < 3; ++mode) {
+        Registry reg;
+        auto ctx = make_ctx(); ctx.max_spec = 31;
+        Builder b(reg, make_meta(), ctx);
+        RadDrafterDecl d{}; d.name = "independent-head";
+        d.kind = mode == 1 ? RAD_DRAFT_SERIAL : RAD_DRAFT_BLOCK;
+        d.depth = mode == 2 ? 32 : 7;
+        d.block = mode == 1 ? 0 : d.depth + 1;
+        d.mask_token = 99;
+        RadBufDecl proposal{}; proposal.dtype=RAD_I32; proposal.rank=2;
+        proposal.shape[0]=1; proposal.shape[1]=32;
+        d.proposal=b.decl_buffer("drafts",&proposal);
+        CHECK_EQ(b.declare_drafter(&d), mode == 0 ? RAD_OK : RAD_E_INVAL);
+    }
+}
+
 RAD_TEST_MAIN()

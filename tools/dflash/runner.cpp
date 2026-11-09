@@ -83,24 +83,36 @@ int main(int argc,char** argv) try {
     J summary={{"samples",J::array()},{"target_tps",150},{"passed",false},
         {"interval_note","Client stream arrival rates; bursts crossing a 512-token boundary are kept intact. First interval includes prefill. Not isolated GPU timings."}};
     const int cap=job.value("output_tokens",4096),repeats=job.value("repeats",5);
-    require(cap>0&&repeats>0&&!prompts.empty(),"positive output cap, repetitions and prompts required");
-    if(job.value("warmup_tokens",128)>0) {
-        J warmups=J::array();
-        for(const auto& mode:job.at("sampling")) {
-            auto answer=post(client,"/completion",{{"prompt",prompts[0].at("prompt")},
-                {"n_predict",job.value("warmup_tokens",128)},{"cache_prompt",false},{"seed",41},
-                {"temperature",mode.at("temperature")},{"top_k",mode.at("top_k")},{"top_p",mode.at("top_p")}});
-            warmups.push_back({{"sampling",mode.at("name")},{"response",answer}});
-        }
-        save(out/"warmups.json",warmups);
-    }
+    require((cap>0||cap==-1)&&repeats>0&&!prompts.empty(),
+            "positive output cap or -1 (natural stop), repetitions and prompts required");
+    const bool cached=job.value("cache_prompt",false);
+    require(!job.value("require_cache_hit",false)||cached,"cache-hit check needs cache_prompt");
+    J profiles=job.value("decode_profiles",J::array({{{"name","default"}}}));
+    require(!profiles.empty(),"empty decode profile list");
+    J warmups=J::array();
     for(int repeat=0;repeat<repeats;++repeat) for(const auto& p:prompts) for(const auto& mode:job.at("sampling")) {
+        // Warm this exact prompt immediately before its profile group. All profiles share one
+        // resident model and prefix cache; rotate profile order to reduce systematic drift.
+        if(job.value("warmup_tokens",128)>0) {
+            J warm={{"prompt",p.at("prompt")},{"n_predict",job.value("warmup_tokens",128)},
+                {"cache_prompt",cached},{"ignore_eos",true},{"seed",41},
+                {"temperature",mode.at("temperature")},{"top_k",mode.at("top_k")},{"top_p",mode.at("top_p")}};
+            auto answer=post(client,"/completion",warm);
+            warmups.push_back({{"prompt_id",p.at("id")},{"repeat",repeat},{"sampling",mode.at("name")},
+                               {"request",warm},{"response",answer}});
+            save(out/"warmups.json",warmups);
+        }
+        for(size_t pi=0;pi<profiles.size();++pi) {
+        const auto& profile=profiles[(pi+repeat)%profiles.size()];
         std::string id=p.at("id").get<std::string>()+"-"+mode.at("name").get<std::string>()+"-"+std::to_string(repeat);
+        if(job.contains("decode_profiles")) id=profile.at("name").get<std::string>()+"-"+id;
+        require(id.find('/')==std::string::npos&&id.find('\\')==std::string::npos,"unsafe profile/sample name");
         J body={{"prompt",p.at("prompt")},{"n_predict",cap},{"stream",true},{"return_tokens",true},
-            {"cache_prompt",false},{"ignore_eos",job.value("ignore_eos",false)},{"seed",job.value("seed",42)+repeat},{"temperature",mode.at("temperature")},
+            {"cache_prompt",cached},{"ignore_eos",job.value("ignore_eos",false)},{"seed",job.value("seed",42)+repeat},{"temperature",mode.at("temperature")},
             {"top_k",mode.at("top_k")},{"top_p",mode.at("top_p")}};
+        if(profile.contains("draft_ngram_tokens")) body["draft_ngram_tokens"]=profile.at("draft_ngram_tokens");
         J sample={{"id",id},{"category",p.at("category")},{"sampling",mode.at("name")},{"repeat",repeat},
-            {"prompt_sha256",p.at("prompt_sha256")},{"request",body},{"ok",false}};
+            {"profile",profile.at("name")},{"prompt_sha256",p.at("prompt_sha256")},{"request",body},{"ok",false}};
         J events=J::array(),tokens=J::array(),intervals=J::array(),final;std::string pending,text;
         double first=-1,last_boundary_ms=0;size_t last_boundary_n=0,next_boundary=512;
         auto start=Clock::now();
@@ -130,7 +142,10 @@ int main(int argc,char** argv) try {
             require(response&&response->status==200,"completion HTTP failure");
             require(!final.is_null()&&final.contains("timings"),"missing final timings");
             std::string stop=final.at("stop_type");require(stop=="eos"||stop=="word"||stop=="limit","failed stop: "+stop);
-            sample["final"]=final;sample["early_stop"]=final.at("timings").at("predicted_n").get<int>()<cap;
+            sample["final"]=final;sample["early_stop"]=cap>0&&final.at("timings").at("predicted_n").get<int>()<cap;
+            sample["cache_n"]=final.at("timings").value("cache_n",0);
+            if(job.value("require_cache_hit",false))
+                require(sample["cache_n"].get<int64_t>()>0,"measured request missed prefix cache");
             sample["generation_tps"]=final.at("timings").at("predicted_per_second");
             const double rate=sample["generation_tps"];
             require(std::isfinite(rate)&&rate>0&&!tokens.empty(),"invalid generation rate or missing native token IDs");
@@ -153,6 +168,7 @@ int main(int argc,char** argv) try {
         summary["samples"].push_back(brief);save(out/"summary.json",summary);std::cout<<brief.dump()<<std::endl;
         require(sample.at("ok").get<bool>(),"benchmark stopped after failed sample; receipt preserved");
     }
+        } // decode profiles
     // Acceptance needs five repeats, sustained outputs and an independent soak/quality gate.
     summary["status"]="measurements complete; acceptance requires soak and completed-answer checks";
     save(out/"summary.json",summary);return 0;

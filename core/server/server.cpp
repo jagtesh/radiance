@@ -31,6 +31,7 @@ Server::Server(const Deps& d, const ServerOptions& o)
     lim_.tool_strict_level = opt_.tool_strict_level;
     lim_.version = opt_.version;
     lim_.max_ctx = opt_.max_ctx;
+    lim_.draft_ngram_max = opt_.draft_ngram_max;
     lim_.default_max_tokens = opt_.default_max_tokens;
     lim_.max_tokens_cap = opt_.max_tokens_cap;
     lim_.max_n = opt_.max_n;
@@ -577,6 +578,7 @@ int Server::submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiEr
              * sampler's stream is seeded, not chained. */
             rq.sp.seed = r.sp.seed + (uint64_t)k;
             rq.max_tokens = r.max_tokens;
+            rq.draft_ngram_tokens = r.draft_ngram_tokens;
             rq.cache_prompt = r.cache_prompt;
             rq.critic = r.critic;
             /* With stop strings deferred past the reasoning block, the scheduler (which cannot

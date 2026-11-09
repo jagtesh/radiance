@@ -718,6 +718,7 @@ struct Request {
     bool                 stream = false;
     /* One-shot work can bypass prefix lookup, snapshots and publication without
      * changing the resident model or other requests' conversation cache. */
+    int                  draft_ngram_tokens = -1; /* -1 deployment default; 0 neural only */
     bool                 cache_prompt = true;
     bool                 critic = false;  /* reserved lane; never borrows a normal slot */
 
@@ -1023,6 +1024,7 @@ struct Config {
     int     spec_ngram_min = 2;
     int     spec_ngram_max = 4;
     DraftWindow draft_window = kDraftWindowDefault;   /* --draft-window */
+    int draft_ngram_max = 0;          /* optional CPU capacity, independent of neural depth */
     bool draft_ngram_first = false;    /* --draft-ngram-first on|off; CPU lookup before block head */
     /* A block drafter's short block (rad_drafter_short_block) from this many decoding sequences in
      * the step just run; 0 never. -1, auto: never for a chain, and from two for a tree

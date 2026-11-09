@@ -1,0 +1,17 @@
+Test project /opt/radiance/build/rebased-validation
+    Start  9: build_test
+1/4 Test  #9: build_test .......................   Passed    0.14 sec
+    Start 16: config_test
+2/4 Test #16: config_test ......................   Passed    0.01 sec
+    Start 81: sched_test
+3/4 Test #81: sched_test .......................   Passed    0.09 sec
+    Start 82: server_test
+4/4 Test #82: server_test ......................   Passed    2.80 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Label Time Summary:
+fast    =   3.04 sec*proc (4 tests)
+unit    =   3.04 sec*proc (4 tests)
+
+Total Test time (real) =   3.14 sec

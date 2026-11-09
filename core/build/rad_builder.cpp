@@ -2024,8 +2024,8 @@ int Builder::declare_shape_generator(const RadShapeGenDecl* d) {
 }
 
 /* Validates the draft head at declare rather than at the first draft pass, where a bad decl would
- * only show as zero acceptance. `depth` must equal RadBuildCtx::max_spec, which the plugin sized
- * its buffers with. */
+ * only show as zero acceptance. A block head may be shallower than target capacity: CPU
+ * lookup can use the extra verification rows without changing the neural query shape. */
 int Builder::declare_drafter(const RadDrafterDecl* d) {
     if (finished_) {
         err(RAD_E_STATE, "declare_drafter after declare finished");
@@ -2052,10 +2052,11 @@ int Builder::declare_drafter(const RadDrafterDecl* d) {
                          "declared at all -- leave the call out.", nm, d->depth);
         return RAD_E_INVAL;
     }
-    if (prog_.ctx.max_spec > 0 && d->depth != prog_.ctx.max_spec) {
+    if (prog_.ctx.max_spec > 0 && (d->depth > prog_.ctx.max_spec ||
+        (d->kind != RAD_DRAFT_BLOCK && d->depth != prog_.ctx.max_spec))) {
         err(RAD_E_INVAL, "declare_drafter '%s': depth %d, but this program was declared with "
                          "max_spec %d. The plugin sized its own buffers with max_spec and the "
-                         "engine drives this depth; they cannot differ.",
+                         "engine cannot drive this depth (only a shallower block head is allowed).",
             nm, d->depth, prog_.ctx.max_spec);
         return RAD_E_INVAL;
     }

@@ -5195,7 +5195,7 @@ TEST(every_request_key_is_served_refused_or_ignored_as_its_list_says) {
         /* Accepted by every text endpoint; the refusal on a deployment with no vector happens at
          * submission, not parsing, so a parse test sees 200 here. */
         { "control_vector", { true, none } },
-        { "cache_prompt", { false, none } }, { "max_prompt_tokens", { 2048, none } },
+        { "draft_ngram_tokens", { 0, none } }, { "cache_prompt", { false, none } }, { "max_prompt_tokens", { 2048, none } },
         { "max_tokens_cap", { 128, none } }, { "request_class", { "normal", none } },
     };
     /* logprobs is spelled per endpoint: true on chat, a count on completions. */
@@ -6636,6 +6636,24 @@ TEST(runtime_memory_control_is_local_and_context_metadata_changes_without_restar
     req.raw_peer = req.peer; req.headers["X-Forwarded-For"] = "192.0.2.1";
     CHECK_EQ(f.srv->router().dispatch(req).status, 403);
     CHECK(f.get("/server_info").body.find("256") != std::string::npos);
+}
+
+
+TEST(decode_profile_width_is_validated_against_startup_capacity) {
+    Fixture f; OaiLimits lim=f.limits(); lim.draft_ngram_max=31;
+    for(int width : {-1,0,3,7,15,31}) {
+        const auto r=chat_with(f,lim,"\"draft_ngram_tokens\":"+std::to_string(width));
+        CHECK_EQ(r.draft_ngram_tokens,width);
+    }
+    for(const char* bad : {"-2","1","2","32","1.5","true","\"15\""}) {
+        OaiRequest r; ApiError err;
+        const std::string body=R"({"messages":[{"role":"user","content":"hi"}],"draft_ngram_tokens":)"+std::string(bad)+"}";
+        CHECK_EQ(parse_chat_request(body,f.odeps(),lim,&r,&err),RAD_E_INVAL);
+    }
+    lim.draft_ngram_max=0;
+    OaiRequest r; ApiError err;
+    CHECK_EQ(parse_chat_request(R"({"messages":[{"role":"user","content":"hi"}],"draft_ngram_tokens":7})",
+                               f.odeps(),lim,&r,&err),RAD_E_INVAL);
 }
 
 RAD_TEST_MAIN()

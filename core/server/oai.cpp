@@ -255,7 +255,7 @@ const char* kAcceptedCommon[] = {
     "grammar", "json_schema", "priority", "logprobs", "ignore_eos",
     "timings_per_token", "return_progress", "session_id", "n_probs",
     "control_vector",
-    "cache_prompt", "max_prompt_tokens", "max_tokens_cap",
+    "draft_ngram_tokens", "cache_prompt", "max_prompt_tokens", "max_tokens_cap",
     "request_class",
     "ngram_ban_n", "ngram_window", "ngram_whitelist", "no_repeat_ngram_whitelist",
 };
@@ -862,6 +862,14 @@ static int parse_sampling(const json& b, const OaiLimits& lim, OaiRequest* r, Ap
     if (mt_named && mt == 0) { *err = err_bad("max_tokens", "must be >= 1, or -1 for no limit"); return RAD_E_INVAL; }
     r->max_tokens = (int32_t)(mt > 0 ? mt : mt < 0 ? 0 : lim.default_max_tokens);
 
+    int64_t ngram = -1;
+    if (!get_int(b, "draft_ngram_tokens", &ngram, err)) return RAD_E_INVAL;
+    if (ngram < -1 || ngram > lim.draft_ngram_max || (ngram > 0 && ngram < 3)) {
+        *err = err_bad("draft_ngram_tokens", "use -1 for default, 0 for neural only, or 3.." +
+                       std::to_string(lim.draft_ngram_max) + " within startup capacity");
+        return RAD_E_INVAL;
+    }
+    r->draft_ngram_tokens = (int)ngram;
     r->cache_prompt = true;
     r->max_prompt_tokens = r->max_tokens_cap = 0;
     if (!get_bool(b, "cache_prompt", &r->cache_prompt, err) ||

@@ -210,6 +210,8 @@ static const Flag g_flags[] = {
     { "--draft-window",       "MODE",   g_draft_window_help.c_str() },
     { "--draft-ngram-first",  "MODE",   "CPU prompt lookup before the linear block drafter: on | off (default);\n"
                                          "                                    serializes commit, lookup and drafting; experimental" },
+    { "--draft-ngram-max",    "N",      "CPU-first draft capacity (3..63); 0 follows neural depth.\n"
+                                         "                                    Target history grows; DFlash2 query length stays unchanged" },
     { "--draft-short-from",   "N",      "a block drafter that also serves a shorter block runs it\n"
                                         "from N decoding sequences on (0 never): the long block pays\n"
                                         "at one sequence, the short one at many. auto (the default):\n"
@@ -844,6 +846,7 @@ int config_parse(int argc, char** argv, Config* c) {
             else if (!std::strcmp(v, "off")) c->draft_ngram_first = false;
             else { RAD_ERR("--draft-ngram-first takes on or off, not '%s'", v); return RAD_E_INVAL; }
         }
+        else if (S("--draft-ngram-max")) { if (!num(0, 63, &c->draft_ngram_max)) return RAD_E_INVAL; }
         else if (S("--draft-short-from")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!std::strcmp(v, "auto")) c->draft_short_from = -1;
@@ -1194,6 +1197,13 @@ int config_parse(int argc, char** argv, Config* c) {
         return RAD_E_INVAL;
     }
 
+    if (c->draft_ngram_max && (!c->draft_ngram_first || c->draft_ngram_max < 3 ||
+        c->n_spec == 0 || c->spec_ngram > 0 || c->draft_window != DraftWindow::Fixed)) {
+        RAD_ERR("--draft-ngram-max requires --draft-ngram-first on, capacity 3..63, "
+                "a neural head and --draft-window fixed");
+        return RAD_E_INVAL;
+    }
+
     /* Prompt lookup alone: the window is its K, stated once. */
     if (c->spec_ngram_min > c->spec_ngram_max) {
         RAD_ERR("--spec-ngram-min %d is longer than --spec-ngram-max %d", c->spec_ngram_min,
@@ -1460,6 +1470,7 @@ const ShowRow kShow[] = {
     { "--spec-ngram-min",     [](const Config& c) { return num(c.spec_ngram_min); } },
     { "--spec-ngram-max",     [](const Config& c) { return num(c.spec_ngram_max); } },
     { "--draft-window",       [](const Config& c) { return std::string(draft_window_name(c.draft_window)); } },
+    { "--draft-ngram-max",    [](const Config& c) { return num(c.draft_ngram_max); } },
     { "--draft-ngram-first",  [](const Config& c) { return onoff(c.draft_ngram_first); } },
     { "--draft-short-from",   [](const Config& c) {
           return c.draft_short_from < 0 ? std::string("auto")
