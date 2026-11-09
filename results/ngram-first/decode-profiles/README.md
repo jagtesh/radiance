@@ -88,3 +88,5 @@ All six differences are material, with opposing defects. Every generated cache i
 - No production service was restarted. Only isolated benchmark children were launched; cleanup and remote/rebase receipts are retained separately.
 
 Reproduction manifests: `tools/dflash/decode-screen*.json`, `decode-confirm*.json` and `profiles/decode-*.json`; launch with `tools/dflash/launch.py` and `build/rebased-gpu/bin/rad-dflash-bench`. The source/request hashes and full outputs are in each run. Use `decode_profile_summary.py --run LABEL=MEASUREMENTS ... --out REPORT.json` to regenerate tables, `quality-copy-check.py` for task-length checks and `quality-shared-checks/README.md` for shared counterexamples. Original request, settings and design rationale: `docs/DECODE_PROFILE_EXPERIMENTS.md`.
+
+Post-benchmark `git fetch origin` and `git rebase origin/main` verified that main already contains the latest remote commit `451b136874084650992668bed9e8662deb58de88`; rebase was a no-op. The GPU returned to 59,912,192 bytes used, with no Radiance processes, benchmark listeners or held experiment lease. Receipts: `validation/rebase.json` and `validation/cleanup.json`.

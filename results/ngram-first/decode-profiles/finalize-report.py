@@ -73,3 +73,9 @@ lines+=['','Direct target output includes anchor/correction/bonus tokens. Every 
  '- No production service was restarted. Only isolated benchmark children were launched; cleanup and remote/rebase receipts are retained separately.','',
  'Reproduction manifests: `tools/dflash/decode-screen*.json`, `decode-confirm*.json` and `profiles/decode-*.json`; launch with `tools/dflash/launch.py` and `build/rebased-gpu/bin/rad-dflash-bench`. The source/request hashes and full outputs are in each run. Use `decode_profile_summary.py --run LABEL=MEASUREMENTS ... --out REPORT.json` to regenerate tables, `quality-copy-check.py` for task-length checks and `quality-shared-checks/README.md` for shared counterexamples. Original request, settings and design rationale: `docs/DECODE_PROFILE_EXPERIMENTS.md`.']
 (root/'README.md').write_text('\n'.join(lines)+'\n')
+
+# Preserve the post-benchmark remote/cleanup receipt paragraph on regeneration.
+if (root/"validation/rebase.json").exists():
+    j=json.loads((root/"validation/rebase.json").read_text())
+    with (root/"README.md").open("a") as f:
+        f.write("\nPost-benchmark fetch/rebase check: main contains latest remote `"+j["upstream_sha"]+"`; rebase was a no-op. Cleanup and remote receipts: `validation/cleanup.json`, `validation/rebase.json`.\n")
