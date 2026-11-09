@@ -18,7 +18,8 @@ To support the development of radiance: [Patreon](https://patreon.com/StillDeadC
 
 ## Swift decode defaults
 
-The local Swift deployment uses **DF16**. See [switching decode modes](docs/SWIFT_DECODE_MODES.md)
+Downloaded DFlash models use **DF16**. See [deployment defaults](docs/DFLASH_DEFAULTS.md)
+and [switching Swift decode modes](docs/SWIFT_DECODE_MODES.md)
 for DF8, n-gram cascades, request-level limits, and the measured results.
 
 ## Models

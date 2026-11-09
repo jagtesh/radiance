@@ -6,9 +6,14 @@ n-gram cascade off. This is a deployment setting for Swift, explicitly passing
 The checkpoint was trained at eight rows; DF16 is the tested alternative operating
 point, not a different set of model weights.
 
-The matched runtime is `build/releases/swift-df16-abi37-20261109`. Always change the
+The matched runtime is `build/releases/dflash-df16-abi37-20261109`. Always change the
 engine and `RADIANCE_HOME` together. Old bundles lack the wider-history GDN fix;
 adding a depth flag to an old executable is insufficient.
+
+All downloaded DFlash models now have the same DF16 deployment selection:
+Swift, Qwen AMD and Glimmer. See [DFlash defaults](DFLASH_DEFAULTS.md) for the
+inventory, shared migration command and validation boundaries. The Swift-only
+helper below remains available for choosing a different mode for Swift alone.
 
 ## Persistent switch
 

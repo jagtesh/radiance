@@ -2,7 +2,7 @@
   "id": "radiance-glimmer",
   "kind": "radiance",
   "command": [
-    "{root}/build/tool-strict-pinned/bin/radiance",
+    "{root}/build/releases/dflash-df16-abi37-20261109/bin/radiance",
     "--model",
     "{root}/models/glimmer/glimmer-q5-m2xfp4-df2.rad",
     "--host",
@@ -44,10 +44,20 @@
     "--top-k",
     "64",
     "--tool-strict-level",
-    "function"
+    "function",
+    "--num-speculative-tokens",
+    "15",
+    "--draft-ngram-first",
+    "off",
+    "--draft-ngram-max",
+    "0",
+    "--draft-window",
+    "fixed",
+    "--kernels",
+    "libr4d,spechub,libref"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/glimmer-pinned/radiance_home"
+    "RADIANCE_HOME": "{root}/build/releases/dflash-df16-abi37-20261109/radiance_home"
   },
   "enabled": true
 }

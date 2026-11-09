@@ -65,7 +65,8 @@ output. `mcagent.sh` and `mcdecl.sh` start their own MiniCPM5-2B server through 
 
 ### Swift context and GPU cache
 
-Swift defaults to neural DF16. [Decode mode switching](../docs/SWIFT_DECODE_MODES.md)
+Downloaded DFlash models default to neural DF16. [Shared deployment migration](../docs/DFLASH_DEFAULTS.md)
+and [Swift decode mode switching](../docs/SWIFT_DECODE_MODES.md)
 explains `python3 scripts/swift-decode-mode.py MODE`, the matched runtime, and
 when a saved mode takes effect.
 

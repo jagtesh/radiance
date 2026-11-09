@@ -1,4 +1,4 @@
-"""Explicit Swift deployment modes; defaults do not change model metadata."""
+"""Explicit DFlash deployment modes; defaults do not change model metadata."""
 DEFAULT_MODE = 'df16'
 MODES = {
     'df8': (7, False, 0),
