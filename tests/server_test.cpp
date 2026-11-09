@@ -6595,4 +6595,23 @@ TEST(critic_http_queue_stays_available_when_the_normal_queue_is_full) {
     CHECK_EQ(f.srv->in_flight(),0);
 }
 
+TEST(runtime_memory_control_is_local_and_context_metadata_changes_without_restart) {
+    int64_t context = 128;
+    Fixture f(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
+        o.max_ctx = 4096;
+        d.memory_context = [&] { return context; };
+        d.memory_control = [&](const std::string& body) {
+            if (!body.empty()) context = json::parse(body).value("max_context_tokens", context);
+            return json({{"context_limit", context}}).dump();
+        };
+    }});
+    CHECK_EQ(f.get("/admin/memory").status, 200);
+    CHECK_EQ(f.post("/admin/memory", R"({"max_context_tokens":256})").status, 200);
+    auto req = HttpRequest{}; req.path = "/admin/memory"; req.peer = "192.0.2.1:1234";
+    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
+    req.peer = "127.0.0.1:1234"; req.headers["X-Forwarded-For"] = "192.0.2.1";
+    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
+    CHECK(f.get("/server_info").body.find("256") != std::string::npos);
+}
+
 RAD_TEST_MAIN()

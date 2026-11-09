@@ -19,4 +19,4 @@ for line in sys.stdin:
         print("not JSON", flush=True)
         continue
     data = base64.b64encode(b"\x89PNG\r\n\x1a\n" + json.dumps(options).encode()).decode()
-    print(json.dumps({"b64_json": data}), flush=True)
+    print(json.dumps({"b64_json": data, '_gpu_peak': {'allocated_bytes': 1048576, 'reserved_bytes': 2097152}}), flush=True)

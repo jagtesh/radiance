@@ -291,6 +291,13 @@ public:
     int32_t n_groups() const { return (int32_t)plans_.size(); }
     std::string report() const;
 
+    /* Runtime cap preserves the carve/strides. Call between GPU steps under the
+     * scheduler lock, after evicting idle prefixes. No expert loans may be live. */
+    int resize_tokens(int64_t tokens);
+    int64_t runtime_tokens() const { return runtime_tokens_; }
+    int64_t committed_bytes() const { return pool_ ? pool_->committed() : 0; }
+    int64_t bytes_for_tokens(int64_t tokens) const;
+
     /* ---------------- sequences ---------------- */
     int  add_sequence(uint64_t seq);
     bool has_sequence(uint64_t seq) const;
@@ -622,6 +629,7 @@ public:
     void*   state_ptr(int32_t group, int32_t layer, int32_t slot) const;
 
 private:
+    int64_t runtime_tokens_ = 0;
     /* carve() wraps carve_into() and calls forget() on failure, so a carve that stops part way
      * cannot leave plans_ passing guards for block state that was never sized. plan_groups() also
      * starts from forget(). */

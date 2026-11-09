@@ -3,7 +3,10 @@
 set -euo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 [[ $EUID == 0 ]] || { echo 'Run with sudo.' >&2; exit 1; }
-"$ROOT/build/llama-swap/llama-swap" -config "$ROOT/deploy/llama-swap/config.yaml" -validate
+if [[ ! -s "$ROOT/build/llama-swap/active.yaml" ]]; then
+    /usr/bin/python3 "$ROOT/scripts/inference-mode.py" shared
+fi
+"$ROOT/build/llama-swap/llama-swap" -config "$ROOT/build/llama-swap/active.yaml" -validate
 [[ -x "$ROOT/build/llama-swap/venv/bin/python" ]]
 legacy=(lucebox.service radiance-swift.service radiance-swift-abliterated.service
         comfyui.service vllm-pflash-proxy.service vllm-swift-gguf.service vllm-swift-int4.service)

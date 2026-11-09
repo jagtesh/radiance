@@ -45,7 +45,8 @@
       "vae_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
     },
     "lora_profiles_file": "../lora-profiles/krea2.json",
-    "default_lora_profile": "default"
+    "default_lora_profile": "default",
+    "max_torch_vram_gib": 9
   },
   "queue": {
     "max_waiting": 4,

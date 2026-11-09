@@ -430,7 +430,7 @@
  will be detected as, ask it directly:
  
  ```bash
-@@ -195,3 +195,31 @@
+@@ -195,3 +195,37 @@
  template can do, not what the model was trained for. A template that renders a
  tool list is advertised as supporting tools even if the model is bad at using
  them.
@@ -462,6 +462,12 @@
 +
 +Configured capability fields still override discovery. Remove stale text-only
 +modality lists or context values if they hide the loaded server's capabilities.
++
++A loaded Radiance model can change its KV budget and affordable context without
++reloading. The model listing reads the current context from that ready local
++backend, with a bounded probe. Context and shared input/output limits change
++together; unloaded or unreachable models retain their last discovered bounds.
++This probe never starts a model or sends an inference request.
 --- /dev/null
 +++ b/internal/capcompat/testdata/radiance/swift_server_info.json
 @@ -0,0 +1,29 @@
@@ -521,4 +527,129 @@
 +      "max_model_len": 262144
 +    }
 +  ]
++}
+--- a/internal/server/capabilities.go
++++ b/internal/server/capabilities.go
+@@ -86,2 +86,2 @@
+-	return caps.Merge(auto)
++	return caps.Merge(s.liveRadianceContext(ctx, modelID, mc, auto))
+ }
+--- /dev/null
++++ b/internal/server/runtime_context.go
+@@ -0,0 +1,59 @@
++package server
++
++import (
++	"context"
++	"net/url"
++	"strings"
++	"time"
++
++	"github.com/mostlygeek/llama-swap/internal/capcompat"
++	"github.com/mostlygeek/llama-swap/internal/config"
++	"github.com/mostlygeek/llama-swap/internal/process"
++)
++
++// Radiance can change its affordable context without a model-state transition.
++// Read only a ready local server, never route a request or start a model. Copy
++// cached structs before overlaying the result; other callers share those pointers.
++func (s *Server) liveRadianceContext(ctx context.Context, modelID string, mc config.ModelConfig, auto config.ModelCapConfig) config.ModelCapConfig {
++	if auto.Runtime == nil || auto.Runtime.Limits == nil || !auto.Runtime.Limits.SharedContext {
++		return auto
++	}
++	if state, ok := s.local.RunningModels()[modelID]; !ok || state != process.StateReady {
++		return auto
++	}
++	base, err := url.Parse(mc.Proxy)
++	if err != nil {
++		return auto
++	}
++	probeCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
++	defer cancel()
++	var models struct {
++		Data []struct {
++			ID      string `json:"id"`
++			Owner   string `json:"owned_by"`
++			Context int    `json:"max_model_len"`
++		} `json:"data"`
++	}
++	if err := capcompat.NewClient(base, mc.Timeouts).GetJSON(probeCtx, "/v1/models", &models); err != nil {
++		return auto
++	}
++	name := capcompat.UpstreamModelName(modelID, mc)
++	for _, model := range models.Data {
++		if model.ID != name || !strings.EqualFold(model.Owner, "radiance") || model.Context <= 1 {
++			continue
++		}
++		runtime := *auto.Runtime
++		limits := *runtime.Limits
++		limits.Context = model.Context
++		limits.MaxInput = model.Context - 1
++		limits.MaxOutput = model.Context - 1
++		if limits.OutputCap != nil && *limits.OutputCap < limits.MaxOutput {
++			limits.MaxOutput = *limits.OutputCap
++		}
++		runtime.Limits = &limits
++		auto.Runtime = &runtime
++		auto.Context = model.Context
++		return auto
++	}
++	return auto
++}
+--- /dev/null
++++ b/internal/server/runtime_context_test.go
+@@ -0,0 +1,54 @@
++package server
++
++import (
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"sync/atomic"
++	"testing"
++
++	"github.com/mostlygeek/llama-swap/internal/config"
++	"github.com/mostlygeek/llama-swap/internal/process"
++	"github.com/stretchr/testify/require"
++)
++
++func TestProxy_RadianceContextTracksLiveBudgetWithoutReload(t *testing.T) {
++	var current atomic.Int64
++	current.Store(4096)
++	var calls atomic.Int64
++	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		calls.Add(1)
++		json.NewEncoder(w).Encode(map[string]any{"data": []any{map[string]any{"id": "m", "owned_by": "radiance", "max_model_len": current.Load()}}})
++	}))
++	defer upstream.Close()
++	mc := config.ModelConfig{Cmd: "radiance", Proxy: upstream.URL}
++	s := capServer(t, "m", mc)
++	s.local.(*stubRouter).running = map[string]process.ProcessState{"m": process.StateReady}
++	cap := 1024
++	seedCapabilities(t, s, "m", mc, config.ModelCapConfig{Context: 262144, Runtime: &config.ModelRuntime{Limits: &config.ModelLimits{Context: 262144, MaxInput: 262143, MaxOutput: 1024, OutputCap: &cap, SharedContext: true}}})
++	first := listModel(t, s)
++	require.Equal(t, 4096, first.ContextLength)
++	require.Equal(t, 4096, first.Limits.Context)
++	require.Equal(t, 4095, first.Limits.MaxInput)
++	require.Equal(t, 1024, first.Limits.MaxOutput)
++	current.Store(8192)
++	second := listModel(t, s)
++	require.Equal(t, 8192, second.ContextLength)
++	require.Equal(t, 8192, second.Limits.Context)
++	// The returned overlay must not overwrite the retained discovery record.
++	s.local.(*stubRouter).running = nil
++	count := calls.Load()
++	unloaded := listModel(t, s)
++	require.Equal(t, 262144, unloaded.ContextLength)
++	require.Equal(t, count, calls.Load())
++}
++
++func TestProxy_RadianceContextKeepsCachedBoundsWhenUpstreamUnavailable(t *testing.T) {
++	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) }))
++	defer upstream.Close()
++	mc := config.ModelConfig{Cmd: "radiance", Proxy: upstream.URL}
++	s := capServer(t, "m", mc)
++	s.local.(*stubRouter).running = map[string]process.ProcessState{"m": process.StateReady}
++	seedCapabilities(t, s, "m", mc, config.ModelCapConfig{Context: 262144, Runtime: &config.ModelRuntime{Limits: &config.ModelLimits{Context: 262144, SharedContext: true}}})
++	require.Equal(t, 262144, listModel(t, s).ContextLength)
 +}

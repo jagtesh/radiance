@@ -65,8 +65,11 @@ def main():
                     if member.name.startswith(prefix) and member.name != prefix:
                         member.name = member.name[len(prefix):]
                         bundle.extract(member, prepared, filter='data')
-            subprocess.run(['git', 'apply', '--check', str(patch)], cwd=prepared, check=True)
-            subprocess.run(['git', 'apply', str(patch)], cwd=prepared, check=True)
+            # A stage inside this repository must not inherit the outer Git
+            # prefix: git-format patches can otherwise be silently skipped.
+            patch_env = {**os.environ, 'GIT_CEILING_DIRECTORIES': str(prepared.parent)}
+            subprocess.run(['git', 'apply', '--check', str(patch)], cwd=prepared, env=patch_env, check=True)
+            subprocess.run(['git', 'apply', str(patch)], cwd=prepared, env=patch_env, check=True)
             files = {str(p.relative_to(prepared)): digest(p) for p in prepared.rglob('*') if p.is_file()}
             (prepared / stamp.name).write_text(json.dumps(files, indent=2) + '\n')
             prepared.rename(source)
@@ -106,14 +109,14 @@ def main():
         subprocess.run(['make', target], cwd=source, env=env, check=True)
     binary = stage / 'llama-swap.next'
     date = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    version = 'main+' + cfg['revision'][:7] + '+radiance'
+    version = 'main+' + cfg['revision'][:7] + '+' + cfg.get('version_suffix', 'radiance')
     subprocess.run(['go', 'build', '-trimpath', '-tags', 'embed_ui,embed_src',
                     '-ldflags', f'-X main.commit={cfg["revision"]} -X main.version={version} -X main.date={date}',
                     '-o', str(binary), '.'], cwd=source, env=env, check=True)
     subprocess.run([str(binary), '-config', str(ROOT / cfg['router_config']), '-validate'], check=True)
     receipt = {'revision': cfg['revision'], 'patch_sha256': cfg['patch_sha256'],
                'binary_sha256': digest(binary), 'source': str(source.relative_to(ROOT)),
-               'tests': cfg['test_targets'], 'built_at': date, 'installed': args.install,
+               'tests': cfg['test_targets'], 'version': version, 'built_at': date, 'installed': args.install,
                'services_restarted': False}
     if args.install:
         installed = ROOT / cfg['install_path']

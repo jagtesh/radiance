@@ -21,7 +21,8 @@
       "HSA_ENABLE_SDMA": "1"
     },
     "startup_timeout": 240,
-    "stop_timeout": 10
+    "stop_timeout": 10,
+    "max_torch_vram_gib": 9
   },
   "queue": {
     "max_waiting": 4,

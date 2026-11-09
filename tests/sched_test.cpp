@@ -7644,6 +7644,20 @@ TEST(a_wider_state_index_row_is_the_managers_row_on_every_build) {
     CHECK(checked > 100);
 }
 
+TEST(runtime_context_admission_reserves_output_and_shares_capacity) {
+    Fixture f; f.build(); CHECK_OK(f.start());
+    { const auto lock = f.sch.hold(); f.sch.runtime_policy(256, 384, 16, false); }
+    const auto a = f.add(f.request(64, 128));
+    CHECK(a != 0);
+    CHECK(f.add(f.request(64, 128)) == 0); // 2 x rounded 193 > 384
+    CHECK(f.add(f.request(64, 32)) != 0);
+    CHECK(f.add(f.request(200, 100)) == 0); // context overflow
+    f.sch.cancel(a);
+    CHECK(f.add(f.request(64, 128)) != 0); // cancelled reservation is returned
+    { const auto lock = f.sch.hold(); f.sch.runtime_policy(256, 384, 16, true); }
+    CHECK(f.add(f.request(1, 1)) == 0);
+}
+
 RAD_TEST_MAIN()
 
 /* ================================================================== the plan without a span */

@@ -8183,6 +8183,74 @@ TEST(an_entry_with_a_streamed_group_is_never_demoted) {
     f.pc.set_tiers(nullptr);
 }
 
+TEST(runtime_kv_shrink_releases_backing_and_grow_preserves_live_bytes) {
+    Fixture f;
+    f.cfg.vram_kv_mib = 32;
+    CHECK_OK(f.build(false));
+    CHECK(f.pools.kv().elastic());
+    const auto* plan = f.kv.plan(G_FULL);
+    const auto* base = plan->base;
+    const int64_t original = f.kv.committed_bytes();
+    CHECK_OK(f.kv.add_sequence(123));
+    CHECK_OK(f.kv.ensure(123, 16));
+    std::memset(plan->base, 0x5a, 64);
+    CHECK_OK(f.kv.resize_tokens(128));
+    CHECK(f.kv.committed_bytes() < original);
+    CHECK_EQ(f.kv.bytes_for_tokens(128), f.kv.committed_bytes());
+    CHECK_EQ(f.kv.plan(G_FULL)->base, base);
+    CHECK_EQ(static_cast<unsigned char*>(plan->base)[0], 0x5a);
+    CHECK(!f.kv.can_ever_fit(129));
+    CHECK(f.kv.ensure(123, 256) < 0);
+    const int64_t maximum = plan->n_blocks * plan->block_size;
+    CHECK_OK(f.kv.resize_tokens(maximum));
+    CHECK_EQ(f.kv.committed_bytes(), original);
+    CHECK_EQ(static_cast<unsigned char*>(plan->base)[0], 0x5a);
+    CHECK_OK(f.kv.ensure(123, 256));
+}
+
+TEST(runtime_kv_shrink_requires_prefix_eviction_and_preserves_active_references) {
+    Fixture f;
+    f.cfg.vram_kv_mib = 32;
+    CHECK_OK(f.build(false));
+    publish(f, 1, tok_run(17, 4096), 4096);
+    const int64_t original = f.kv.committed_bytes();
+    CHECK_EQ(f.kv.resize_tokens(128), RAD_E_FULL);
+    CHECK_EQ(f.kv.committed_bytes(), original);
+    f.pc.clear();
+    CHECK_EQ(f.kv.resize_tokens(128), RAD_E_FULL); // still an active sequence
+    f.kv.free_sequence(1);
+    CHECK_OK(f.kv.resize_tokens(128));
+    CHECK(f.kv.committed_bytes() < original);
+}
+
+TEST(runtime_kv_resize_preserves_window_pool_capacity_for_all_workers) {
+    Fixture f; f.cfg.vram_kv_mib = 32;
+    auto groups = hybrid_groups(false);
+    groups.push_back(paged_group("window", RAD_KV_WINDOW, 2, 16, {2}, 64));
+    CHECK_OK(f.build_groups(groups));
+    const int32_t window = (int32_t)groups.size() - 1;
+    const int64_t before = f.kv.live_blocks(window);
+    CHECK_OK(f.kv.resize_tokens(128));
+    CHECK_EQ(f.kv.bytes_for_tokens(128), f.kv.committed_bytes());
+    CHECK_EQ(f.kv.live_blocks(window), before);
+    CHECK_EQ(f.kv.free_blocks(window), before);
+}
+
+TEST(runtime_kv_resize_preserves_live_recurrent_state) {
+    Fixture f; f.cfg.vram_kv_mib = 32;
+    CHECK_OK(f.build(true));
+    CHECK_OK(f.kv.add_sequence(1)); CHECK_OK(f.kv.ensure(1, 16));
+    const int32_t slot = f.kv.state_slot(1, G_GDN);
+    void* state = f.kv.state_ptr(G_GDN, 0, slot);
+    CHECK(state != nullptr);
+    std::memset(state, 0xa5, 64);
+    CHECK_OK(f.kv.resize_tokens(128));
+    CHECK_EQ(static_cast<unsigned char*>(state)[0], 0xa5);
+    CHECK_EQ(f.kv.state_ptr(G_GDN, 0, slot), state);
+    CHECK_OK(f.kv.resize_tokens(1024));
+    CHECK_EQ(static_cast<unsigned char*>(state)[0], 0xa5);
+}
+
 RAD_TEST_MAIN()
 
 /* A streamed-only op exists only when the architecture's capability table says it can stream AND

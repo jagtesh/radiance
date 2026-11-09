@@ -223,6 +223,18 @@ public:
     void     take_completed(std::vector<uint64_t>* out);
     int      reap(uint64_t id);
 
+    // Runtime memory admission. Engine calls these only while holding hold().
+    int64_t runtime_reserved() const;
+    int64_t runtime_longest() const;
+    void runtime_policy(int64_t context, int64_t tokens, int64_t granularity, bool draining) {
+        runtime_context_ = context; runtime_capacity_ = tokens;
+        runtime_granularity_ = granularity; runtime_draining_ = draining;
+    }
+    int64_t runtime_context() const { return runtime_context_; }
+    int64_t runtime_capacity() const { return runtime_capacity_; }
+    int64_t runtime_granularity() const { return runtime_granularity_; }
+    bool runtime_draining() const { return runtime_draining_; }
+
     /* ---------------------------------------------------------- the lock, for the engine
      *
      * Every mutation of the KV manager and the prefix cache happens under this lock; neither has
@@ -683,6 +695,8 @@ private:
     /* The longest sequence (prompt plus output) this deployment can address. The batch builder's
      * block tables and the rotary tables are sized for it, so no position at or past it may be
      * scheduled, whatever max_tokens a request carries. */
+    int64_t runtime_context_ = 0, runtime_capacity_ = 0, runtime_granularity_ = 1;
+    bool runtime_draining_ = false;
     int64_t  ctx_limit_ = 0;
     /* The longest sequence the KV pool can ever hold alone, when that is less than ctx_limit_,
      * else -1; and the refusal a longer prompt gets, naming it (a sink keeps the pointer, so it

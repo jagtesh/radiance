@@ -27,6 +27,7 @@
 #include "util/stallwatch.h"
 
 #include <atomic>
+#include <future>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -719,7 +720,7 @@ int Engine::prepare_release(const RadBatch* b) {
 
 int Engine::issue_ahead(const RadBatch** out) {
     *out = nullptr;
-    if (!pipelining_) return RAD_OK;
+    if (!pipelining_ || memory_pending_.load()) return RAD_OK;
     for (int i = 0; i < serial_rows_ && serial_done_ > 0; ++i)
         sched_.expect_draft(serial_row_[(size_t)i].seq, serial_done_);
     for (int i = 0; i < block_rows_; ++i)
@@ -768,6 +769,111 @@ int Engine::fail_loop(int st) {
     return st;
 }
 
+std::string Engine::memory_control(const std::string& body) {
+    auto promise = std::make_shared<std::promise<std::string>>();
+    auto future = promise->get_future();
+    {
+        std::lock_guard<std::mutex> guard(memory_mu_);
+        if (memory_pending_.load()) return R"({"http_status":409,"error":"memory control already pending"})";
+        memory_work_ = [this, body, promise] {
+            try { promise->set_value(memory_control_now(body)); }
+            catch (const std::exception& e) {
+                nlohmann::ordered_json error = {{"http_status", 400}, {"error", e.what()}};
+                promise->set_value(error.dump());
+            }
+        };
+        memory_pending_.store(true);
+    }
+    while (future.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) {
+        if (stopping_.load()) return R"({"http_status":503,"error":"engine stopping"})";
+    }
+    return future.get();
+}
+void Engine::memory_control_tick() {
+    if (!memory_pending_.load()) return;
+    std::lock_guard<std::mutex> guard(memory_mu_);
+    if (memory_work_) { memory_work_(); memory_work_ = {}; }
+    memory_pending_.store(false);
+}
+
+std::string Engine::memory_control_now(const std::string& body) {
+    using J = nlohmann::ordered_json;
+    const auto guard = sched_.hold();
+    auto& rank = *ranks_[0];
+    auto& kv = rank.kv;
+    auto& pool = rank.pools.kv();
+    const int64_t model_context = cfg_.max_ctx > 0 ? cfg_.max_ctx : meta_.n_ctx_train;
+    int64_t maximum = INT64_MAX, granularity = 1;
+    for (const auto& p : kv.plans()) {
+        if (p.kind == RAD_KV_FULL && !p.zero) maximum = std::min(maximum, p.n_blocks * p.block_size);
+        if (p.paged()) granularity = std::max(granularity, p.block_size);
+    }
+    const bool supported = ranks_.size() == 1 && pool.elastic() && !lending_ && cfg_.prefix_cache_mib == 0 && maximum != INT64_MAX;
+    auto snapshot = [&] {
+        return J{{"supported", supported}, {"kv_committed_bytes", kv.committed_bytes()},
+                 {"kv_max_bytes", align_up(pool.used(), std::max<int64_t>(VMem::granularity(), 1))}, {"kv_max_tokens", maximum},
+                 {"kv_capacity_tokens", sched_.runtime_capacity() > 0 ? sched_.runtime_capacity() : maximum},
+                 {"context_limit", sched_.runtime_context() > 0 ? sched_.runtime_context() : model_context},
+                 {"model_context_limit", model_context}, {"reserved_tokens", sched_.runtime_reserved()},
+                 {"draining", sched_.runtime_draining()}, {"block_tokens", granularity}};
+    };
+    if (body.empty()) return snapshot().dump();
+    if (!supported) { auto out = snapshot(); out["http_status"] = 501; out["error"] = "requires single-rank elastic KV, no expert loan, and no host prefix tier"; return out.dump(); }
+    const auto request = J::parse(body);
+    if (!request.is_object()) throw std::invalid_argument("expected an object");
+    for (auto it = request.begin(); it != request.end(); ++it)
+        if (it.key() != "kv_budget_mib" && it.key() != "max_context_tokens" && it.key() != "evict_idle" && it.key() != "drain")
+            throw std::invalid_argument("unknown memory control field: " + it.key());
+    int64_t capacity = sched_.runtime_capacity() > 0 ? sched_.runtime_capacity() : maximum;
+    if (request.contains("kv_budget_mib")) {
+        if (!request["kv_budget_mib"].is_number_integer()) throw std::invalid_argument("kv_budget_mib must be an integer");
+        const int64_t mib = request["kv_budget_mib"].get<int64_t>();
+        if (mib <= 0 || mib > (align_up(pool.used(), std::max<int64_t>(VMem::granularity(), 1)) + 1048575) / 1048576) throw std::invalid_argument("kv_budget_mib outside initial pool bounds");
+        const int64_t budget = mib * 1048576;
+        int64_t lo = 0, hi = maximum / granularity;
+        while (lo < hi) {
+            const int64_t mid = lo + (hi - lo + 1) / 2;
+            if (kv.bytes_for_tokens(mid * granularity) <= budget) lo = mid; else hi = mid - 1;
+        }
+        capacity = lo * granularity;
+        if (capacity < granularity || kv.bytes_for_tokens(capacity) > budget) throw std::invalid_argument("budget cannot hold fixed state and one cache block");
+    }
+    if (request.contains("max_context_tokens") && !request["max_context_tokens"].is_number_integer())
+        throw std::invalid_argument("max_context_tokens must be an integer");
+    const int64_t context = request.value("max_context_tokens", std::min<int64_t>(model_context, capacity - granularity));
+    if (context <= 0 || context > model_context || context > capacity - granularity)
+        throw std::invalid_argument("context limit exceeds model or shared cache capacity");
+    const bool drain = request.value("drain", false);
+    if (sched_.runtime_reserved() > capacity || sched_.runtime_longest() > context) {
+        if (drain) sched_.runtime_policy(sched_.runtime_context() > 0 ? sched_.runtime_context() : model_context,
+                                        sched_.runtime_capacity() > 0 ? sched_.runtime_capacity() : maximum, granularity, true);
+        auto out = snapshot(); out["http_status"] = 409; out["error"] = "active request reservations prevent resize; retry after they finish"; return out.dump();
+    }
+    const int sync = rad_stream_sync(rank.ctx.stream());
+    if (sync < 0) throw std::runtime_error("compute stream failed to synchronize");
+    int64_t evicted = 0;
+    if (request.value("evict_idle", false)) {
+        evicted = rank.prefix.size();
+        rank.prefix.clear();
+    }
+    const int64_t before = kv.committed_bytes();
+    const int result = kv.resize_tokens(capacity);
+    if (result < 0) {
+        auto out = snapshot(); out["http_status"] = 409; out["error"] = rad_strerror(result);
+        out["evicted_entries"] = evicted;
+        // If an unmap failed after lowering logical limits, publish the smaller
+        // admission policy too. Never advertise a larger cap than the allocator.
+        if (kv.runtime_tokens() > 0)
+            sched_.runtime_policy(std::min<int64_t>(context, kv.runtime_tokens() - granularity), kv.runtime_tokens(), granularity, drain);
+        memory_context_limit_.store(sched_.runtime_context());
+        return out.dump();
+    }
+    sched_.runtime_policy(context, capacity, granularity, false);
+    memory_context_limit_.store(context);
+    auto out = snapshot(); out["released_bytes"] = before - kv.committed_bytes(); out["evicted_entries"] = evicted;
+    return out.dump();
+}
+
 int Engine::step_loop() {
     /* The batch is built on rank 0's stream into rank 0's memory, so this thread binds rank 0's
      * device; the backend's current device is thread-local and starts at device 0. */
@@ -807,6 +913,7 @@ int Engine::step_loop() {
     rad::StallWatch step_watch("step", 20000);
     while (!stopping_.load(std::memory_order_acquire)) {
         step_watch.progress();
+        if (!ahead) memory_control_tick();
         lora_epoch_.fetch_add(1, std::memory_order_acq_rel);
         phase_t_ = std::chrono::steady_clock::now();
         /* Encode media for waiting requests while nothing is in flight. The scheduler issues no
@@ -2775,6 +2882,18 @@ int Engine::run_server() {
         }
     };
 
+    // Establish shared admission before opening the listener. In particular, a
+    // model loaded beside an image may have less context than its configured
+    // maximum; the first proxied request must see the affordable ceiling too.
+    if (!gen_ && !aud_gen_ && !vid_gen_ && !embedding_ && ranks_.size() == 1 &&
+        ranks_[0]->pools.kv().elastic() && !lending_ && cfg_.prefix_cache_mib == 0) {
+        const auto initial = nlohmann::ordered_json::parse(memory_control("{}"));
+        const int status = initial.value("http_status", 200);
+        if (status >= 400 && status != 501) {
+            RAD_ERR("initial runtime memory admission failed: %s", initial.dump().c_str());
+            return RAD_E_STATE;
+        }
+    }
     server::Deps d{};
     d.sched = &sched_bridge;
     d.tok   = &tok_bridge;
@@ -2784,6 +2903,11 @@ int Engine::run_server() {
     /* The control vector, when one was found. The admin endpoint flips the
      * default through this; nothing rebuilds a graph, so a toggle takes effect on the next request
      * and leaves the running ones alone. */
+    d.memory_context = [this] {
+        const int64_t runtime = memory_context_limit_.load();
+        return runtime > 0 ? runtime : (cfg_.max_ctx > 0 ? cfg_.max_ctx : meta_.n_ctx_train);
+    };
+    d.memory_control = [this](const std::string& body) { return memory_control(body); };
     if (cvec_.loaded()) {
         d.control_vector.available  = [this] { return cvec_loaded(); };
         d.control_vector.get_default = [this] { return cvec_default_on(); };

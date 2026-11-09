@@ -22,6 +22,36 @@ def load(path):
     command = config.get("command") if config["kind"] == "radiance" else config.get(engine_key, {}).get("command")
     if not isinstance(command, list) or not command or any(not isinstance(x, str) for x in command):
         raise ValueError("command must be a nonempty argument array")
+    dynamic = config.get("dynamic_gpu_policy")
+    if dynamic is not None:
+        if not isinstance(dynamic, str) or not Path(dynamic).is_absolute():
+            raise ValueError("dynamic_gpu_policy must be an absolute policy path")
+        policy = json.loads(Path(dynamic).read_text())
+        if config["kind"] != "radiance" and config["id"] not in policy.get('image_workflows', policy.get('image_peak_mib', {})):
+            raise ValueError("image model has no explicit peak VRAM reservation")
+        for key in ("safety_mib", "minimum_kv_mib", "admission_timeout_seconds"):
+            if type(policy[key]) is not int or policy[key] <= 0:
+                raise ValueError(f"dynamic GPU {key} must be positive")
+        if config["kind"] == "pytorch" and 'image_workflows' not in policy:
+            cap = config["worker"].get("max_torch_vram_gib")
+            if type(cap) not in (int, float) or not math.isfinite(cap) or cap <= 0 or cap * 1024 + 512 > policy["image_peak_mib"][config["id"]]:
+                raise ValueError("worker allocator cap exceeds its dynamic GPU envelope; regenerate the mode")
+        for value in policy.get("image_peak_mib", {}).values():
+            if type(value) is not int or value <= policy["safety_mib"]:
+                raise ValueError("image peak must exceed the safety margin")
+    shared = config.get("shared_gpu_memory")
+    if shared is not None:
+        if config["kind"] != "radiance" or not isinstance(shared, dict):
+            raise ValueError("shared_gpu_memory requires a Radiance profile")
+        if not isinstance(shared.get("device"), str) or not Path(shared["device"]).is_absolute():
+            raise ValueError("shared_gpu_memory device must be an absolute sysfs path")
+        minimum = shared.get("minimum_headroom_mib")
+        if type(minimum) is not int or minimum <= 0:
+            raise ValueError("shared_gpu_memory minimum_headroom_mib must be positive")
+        if "--gpu-headroom-mib" not in command or "--tp" not in command or command[command.index("--tp") + 1] != "1":
+            raise ValueError("shared_gpu_memory requires single-GPU headroom configuration")
+        if minimum > int(command[command.index("--gpu-headroom-mib") + 1]):
+            raise ValueError("shared GPU minimum exceeds its reservation")
     if config["kind"] == "radiance" and "--max-queued-requests" in command:
         def argument(name, default):
             return int(command[command.index(name) + 1]) if name in command else default
@@ -58,6 +88,11 @@ def load(path):
             raise ValueError("worker oom_score_adj must be an integer in 0..1000")
         if not config.get("workflow", "").startswith("inference_service.workflows."):
             raise ValueError("workflow must be a Python module in inference_service.workflows")
+        if dynamic and 'image_workflows' in policy:
+            from .image_budget import reservation
+            details = reservation(policy, config)
+            if details['reservation_mib'] <= policy['safety_mib']:
+                raise ValueError('image reservation must exceed safety margin')
     if config["kind"] == "comfyui":
         if type(engine["port"]) is not int or not 1024 <= engine["port"] <= 65535:
             raise ValueError("private engine port must be between 1024 and 65535")

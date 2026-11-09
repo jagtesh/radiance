@@ -8,6 +8,30 @@ but its GPU coexistence is not yet validated. See [the engine update](RADIANCE-E
 
 User requested Krea edit concurrency after MXFP4 diffusion and Mac auxiliary migration. `krea2-edit` is now an alternative image worker alongside either LLM; in the image-only set it is an alternative to `kreation`. This prevents duplicate Krea workers in that set. CPU transitions passed against the actual router. A supported SIGHUP applied the policy and Swift was loaded afterward. A real default-target 840x1256, ten-step Krea edit then passed with Swift resident and healthy, using Mac MLX Q4 conditioning and MPS FP16 VAE. This is a bounded coexistence check, not full-context simultaneous prefill qualification. Anygles remains exclusive and unqualified; its local encoder/SAM path is not migrated. The older engine/context/quantization measurements below are historical.
 
+## Shared GPU budget (2026-11-02)
+
+Concurrent PyTorch image profiles cap the caching allocator at 9 GiB using
+`worker.max_torch_vram_gib`. ComfyUI's free-memory estimate now also respects
+that allocator limit, so its existing offload policy can act before allocator
+OOM. This cap excludes driver/context memory and non-PyTorch allocations.
+
+Shared single-GPU Radiance profiles use `shared_gpu_memory` with the explicit
+AMD sysfs device. The launcher subtracts private resident VRAM of live DRM clients from the configured
+image reservation, keeping at least 128 MiB of new headroom. Device-wide used memory is not
+credited: it can include retired allocations awaiting driver cleanup. Radiance still
+measures actual device usage itself. Thus resident image memory is counted once,
+and the remainder stays reserved for image growth. The native engine and routing
+matrix are unchanged. Missing/invalid device accounting fails the launch.
+
+Budget arithmetic, allocator-aware free memory, profile validation and actual
+router matrix regressions pass. Live Swift/Krea-edit checks passed in both orders with 150000 context; the same
+Krea worker stayed resident when Swift joined it and completed a warm
+840x1256/10-step edit in 24.15s. Swift-first Krea completed in 50.72s including
+a new load. Swift was left ready, Krea unloaded. A small actual ROCm allocator
+probe also rejected an over-cap allocation. Other capped image profiles have
+not all been GPU-tested again. Receipts: `/code/ComfyUI/experiments/mac_mlx/results/shared-budget-*.json`.
+Routing permission does not guarantee arbitrary request peaks or sufficient host RAM.
+
 ## Active policy
 
 llama-swap's matrix router allows Swift Radiance plus one light image
@@ -98,3 +122,21 @@ Our engines and workflows are tracked under `inference_service/models/` and
 ComfyUI inference libraries, custom model loaders and kernels. Removing that
 external dependency is deferred; no new inference implementation was placed in
 ComfyUI's tree during this change.
+
+### Corrected live-client accounting
+
+The initial device-wide accounting let a Swift-first reload start with 128 MiB
+headroom and grow attention KV to about 300k tokens. Earlier load-order success
+proved requests completed, but did not verify the intended KV allocation. This
+was a correctness gap in the first validation and caused severe Krea offloading.
+The corrected launcher deduplicates live DRM client IDs, counts private resident
+VRAM on the configured PCI device, and ignores retired allocations. Tests cover
+dead allocations, shared buffers, duplicate fds, other devices and unitless zero
+counters. Fresh Swift-first validation restores 9776 MiB headroom and 158352
+attention KV tokens at a 150000 serving limit. Krea retains about 5.1 GB of weights
+and the warm 840x1256/10-step request takes 24.58s (about 20.3s sampling), compared
+with 36–37s sampling under the erroneous allocation. Mac conditioning remains
+MLX Q4 GPU (~0.93s) and VAE remains MPS FP16 (~1.36s decode).
+
+The corrected Krea-first warm request also passed in 25.36s, with 153648
+attention KV tokens. Both workers are left ready.

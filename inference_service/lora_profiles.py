@@ -22,6 +22,8 @@ def load_profiles(path):
     if not isinstance(profiles, dict) or not profiles:
         raise ValueError("LoRA profiles must be a nonempty object of named stacks")
     for name, stack in profiles.items():
+        if name == '__budget_idle__':
+            raise ValueError('reserved internal LoRA profile name')
         if not name.strip() or len(name) > 64:
             raise ValueError("LoRA profile names must contain 1–64 characters")
         validate_stack(stack)
