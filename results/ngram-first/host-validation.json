@@ -1,0 +1,38 @@
+{
+  "source_commit": "aa68dbf44025ac90f38c046db37393e81d24dd6c",
+  "date_utc": "2026-11-09T04:04:02.336814+00:00",
+  "command": "ctest --test-dir build --output-on-failure -R '^(config_test|sched_test|server_test|sample_test|dflash_couple_test)$' -j 2",
+  "result": "passed",
+  "host_backend": true,
+  "gpu_visible_for_tests": false,
+  "abi_version": 30,
+  "reference_plugin_rebuilt": true,
+  "suites": {
+    "config_test": {
+      "cases": 59,
+      "checks": 2475
+    },
+    "sched_test": {
+      "cases": 159,
+      "checks": 41261
+    },
+    "sample_test": {
+      "cases": 126,
+      "checks": 9697
+    },
+    "dflash_couple_test": {
+      "cases": 5,
+      "checks": 1093046
+    },
+    "server_test": {
+      "cases": 184,
+      "checks": 536091
+    }
+  },
+  "total_cases": 533,
+  "total_checks": 1682570,
+  "gpu_cascade_execution": "pending / not tested",
+  "gpu_output_parity": "pending / not tested",
+  "serving_speedup": "pending / not tested",
+  "service_restarted": false
+}

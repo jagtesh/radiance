@@ -1,0 +1,63 @@
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 226.71 KiB pinned staging ring + 73.00 KiB device slab a rank (32.75 KiB of it block tables), 3 KV group(s), 3 derived buffer(s)
+  ok   ngram_first_routes_mixed_rows_and_preserves_context_and_provenance
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 226.71 KiB pinned staging ring + 73.00 KiB device slab a rank (32.75 KiB of it block tables), 3 KV group(s), 3 derived buffer(s)
+  FAIL ngram_first_restores_context_pages_released_by_neural_rejection
+    /opt/radiance/tests/sched_test.cpp:5838: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_restores_context_pages_released_by_neural_rejection
+    /opt/radiance/tests/sched_test.cpp:5838: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_restores_context_pages_released_by_neural_rejection
+    /opt/radiance/tests/sched_test.cpp:5838: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_restores_context_pages_released_by_neural_rejection
+    /opt/radiance/tests/sched_test.cpp:5838: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_restores_context_pages_released_by_neural_rejection
+    /opt/radiance/tests/sched_test.cpp:5838: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_restores_context_pages_released_by_neural_rejection
+    /opt/radiance/tests/sched_test.cpp:5838: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 226.71 KiB pinned staging ring + 73.00 KiB device slab a rank (32.75 KiB of it block tables), 3 KV group(s), 3 derived buffer(s)
+  FAIL ngram_first_short_fallback_retains_the_full_rejected_context_span
+    /opt/radiance/tests/sched_test.cpp:5856: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_short_fallback_retains_the_full_rejected_context_span
+    /opt/radiance/tests/sched_test.cpp:5856: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_short_fallback_retains_the_full_rejected_context_span
+    /opt/radiance/tests/sched_test.cpp:5856: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_short_fallback_retains_the_full_rejected_context_span
+    /opt/radiance/tests/sched_test.cpp:5856: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_short_fallback_retains_the_full_rejected_context_span
+    /opt/radiance/tests/sched_test.cpp:5856: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_short_fallback_retains_the_full_rejected_context_span
+    /opt/radiance/tests/sched_test.cpp:5856: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_short_fallback_retains_the_full_rejected_context_span
+    /opt/radiance/tests/sched_test.cpp:5856: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+  FAIL ngram_first_short_fallback_retains_the_full_rejected_context_span
+    /opt/radiance/tests/sched_test.cpp:5856: CHECK(cb->kv[0].slot_mapping[i] >= 0)
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 226.71 KiB pinned staging ring + 73.00 KiB device slab a rank (32.75 KiB of it block tables), 3 KV group(s), 3 derived buffer(s)
+  ok   ngram_first_rejection_backs_off_to_neural_and_disables_ungated_fallback
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 226.71 KiB pinned staging ring + 73.00 KiB device slab a rank (32.75 KiB of it block tables), 3 KV group(s), 3 derived buffer(s)
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 226.71 KiB pinned staging ring + 73.00 KiB device slab a rank (32.75 KiB of it block tables), 3 KV group(s), 3 derived buffer(s)
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 226.71 KiB pinned staging ring + 73.00 KiB device slab a rank (32.75 KiB of it block tables), 3 KV group(s), 3 derived buffer(s)
+  ok   ngram_first_respects_eligibility_and_output_budget
+I chunk geometry: quantum 64 (attn block 16, state chunk 64), checkpoint interval 256, max_tok 512 -> prefill chunks of at most 256 (the checkpoint interval, not the budget)
+I draft floor: 1 paged group(s), 1 prefix-cached -> a hit leaves no hole
+I step batch: 226.71 KiB pinned staging ring + 73.00 KiB device slab a rank (32.75 KiB of it block tables), 3 KV group(s), 3 derived buffer(s)
+  ok   ngram_first_feedback_is_reset_when_a_request_slot_is_recycled
+E --draft-ngram-first on requires a linear block drafter and at least 3 speculative tokens
+E --draft-ngram-first on requires a linear block drafter and at least 3 speculative tokens
+E --draft-ngram-first on requires a linear block drafter and at least 3 speculative tokens
+E --draft-ngram-first on requires a linear block drafter and at least 3 speculative tokens
+  ok   ngram_first_rejects_incompatible_drafters
+  ok   ngram_first_bounds_work_rejects_ambiguity_and_recovers_after_cooldown
+14 failure(s)

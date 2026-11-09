@@ -1,0 +1,19 @@
+Test project /opt/radiance/build
+    Start 70: server_test
+    Start 68: sample_test
+1/5 Test #68: sample_test ......................   Passed    0.92 sec
+    Start 19: dflash_couple_test
+2/5 Test #19: dflash_couple_test ...............   Passed    0.16 sec
+    Start 69: sched_test
+3/5 Test #69: sched_test .......................   Passed    0.08 sec
+    Start 14: config_test
+4/5 Test #14: config_test ......................   Passed    0.06 sec
+5/5 Test #70: server_test ......................   Passed    3.06 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Label Time Summary:
+fast    =   4.27 sec*proc (5 tests)
+unit    =   4.27 sec*proc (5 tests)
+
+Total Test time (real) =   3.14 sec
