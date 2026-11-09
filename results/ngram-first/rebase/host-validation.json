@@ -1,0 +1,12 @@
+{
+  "checks": 1804246,
+  "cases": 932,
+  "binaries": 11,
+  "ctest_passed": true,
+  "python_unittests": 36,
+  "source_commit": "20c5b5fabc209e8d122b380932b96d7f5fdd2336",
+  "upstream": "451b136874084650992668bed9e8662deb58de88",
+  "host_build": "build/rebased-validation",
+  "hip": false,
+  "gpu_validation": "pending separate ABI37 run"
+}
