@@ -1,0 +1,75 @@
+{
+  "groups": [
+    {
+      "model": "radiance-qwen-amd",
+      "requests": 38,
+      "context_min": 490,
+      "context_max": 39056,
+      "decode_tps_min": 78.90622908425819,
+      "decode_tps_max": 173.89185777959665,
+      "decode_tps_median": 101.74296574595837,
+      "weighted_decode_tps": 98.06566868660235,
+      "summed_decode_s": 171.018055805,
+      "acceptance_fraction": 0.37640101554275807,
+      "estimated_round_ms": 37.0650316005635,
+      "tokens_per_round": 3.6348071087993064,
+      "requests_overlapping_gt_1s": 20
+    },
+    {
+      "model": "radiance-swift",
+      "requests": 12,
+      "context_min": 40414,
+      "context_max": 91556,
+      "decode_tps_min": 50.22431173293488,
+      "decode_tps_max": 173.32777642390988,
+      "decode_tps_median": 71.73431032900973,
+      "weighted_decode_tps": 61.71235325406462,
+      "summed_decode_s": 234.89624419799998,
+      "acceptance_fraction": 0.14058188576738867,
+      "estimated_round_ms": 50.374489426978336,
+      "tokens_per_round": 3.10872828651083,
+      "requests_overlapping_gt_1s": 0
+    }
+  ],
+  "earlier_greedy_df16": [
+    {
+      "workload": "code-cache",
+      "context_tokens": 9980,
+      "decode_tps": 163.7948373492893,
+      "acceptance_fraction": 0.3301629238221048,
+      "tokens_per_round": 5.9485148514851485,
+      "round_ms": 36.332269970297034
+    },
+    {
+      "workload": "reason-schedule",
+      "context_tokens": 9965,
+      "decode_tps": 170.07413364452685,
+      "acceptance_fraction": 0.3420919974795211,
+      "tokens_per_round": 6.131379962192817,
+      "round_ms": 36.04290757655954
+    },
+    {
+      "workload": "copy-json",
+      "context_tokens": 9987,
+      "decode_tps": 320.5129807702128,
+      "acceptance_fraction": 0.7557483731019523,
+      "tokens_per_round": 12.136387852956846,
+      "round_ms": 37.87425708897175
+    },
+    {
+      "workload": "copy-code",
+      "context_tokens": 9889,
+      "decode_tps": 381.280016256468,
+      "acceptance_fraction": 0.9108830446867651,
+      "tokens_per_round": 14.49809885931559,
+      "round_ms": 38.01407353358682
+    }
+  ],
+  "caveats": [
+    "Context includes cached tokens; router input_tokens is uncached prompt_n.",
+    "Historical client identity and sampling are unavailable: captureBuffer is zero.",
+    "Round estimates divide proposal count by configured depth; clipping and termination can affect tails.",
+    "Request overlap includes prefill and queue time, not proof of simultaneous GPU decode.",
+    "Cross-model and cross-workload rows are observational, not controlled A/B tests."
+  ]
+}

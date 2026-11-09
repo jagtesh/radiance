@@ -1,0 +1,194 @@
+{
+  "model": "radiance-swift",
+  "version": "1.17.0",
+  "uptime_s": 1368,
+  "started_at": 1794261108,
+  "startup_s": 18,
+  "in_flight": 0,
+  "queue_cap": 24,
+  "now_ms": 1794262476000,
+  "running": 0,
+  "waiting": 0,
+  "preempted": 0,
+  "kv_util": 0.2893325090408325,
+  "kv_tokens_used": 95776,
+  "kv_tokens_total": 331024,
+  "kv_tokens_cached": 95776,
+  "kv_bytes_used": 3138387968.0,
+  "kv_bytes_total": 14959771648.0,
+  "kv_bytes_carved": 14959771648.0,
+  "kv_tokens_max": 331024,
+  "prefix_hit_rate": 0.7636135816574097,
+  "prefix_evictions": 0.0,
+  "linear_hit_rate": 0.7401301860809326,
+  "linear_cached_tokens": 735232.0,
+  "checkpoints_written": 46.0,
+  "ckpt_evictions": {
+    "retention": 36,
+    "store_full": 0
+  },
+  "ckpt_refused": 0,
+  "released": {
+    "entries": 0,
+    "snapshots": 0
+  },
+  "hit_cuts": {
+    "no_snapshot": 0,
+    "windowed_group": 0,
+    "adopt_failed": 0,
+    "resumed_below": 6
+  },
+  "hit_cut_tokens": 23328.0,
+  "prefill_tps": 0.5174569487571716,
+  "decode_tps": 88.03004455566406,
+  "draft_accept": 0.14594733715057373,
+  "preemptions": 0,
+  "total_requests": 16,
+  "steps": 5326,
+  "steps_prefill": 134,
+  "steps_mixed": 0,
+  "prefill_chunks_capped": 0,
+  "steps_decode": 5192,
+  "steps_held": 0,
+  "step_ns": 365695832670,
+  "step_ns_decode": 256749800463,
+  "step_ns_decode_best": 34013688,
+  "step_ns_decode_recent": 48355528,
+  "rows_unspec": 0,
+  "draft_positions": [
+    {
+      "reached": 5190,
+      "accepted": 3471,
+      "rate": 0.6687861271676301
+    },
+    {
+      "reached": 3471,
+      "accepted": 2258,
+      "rate": 0.6505329876116392
+    },
+    {
+      "reached": 2258,
+      "accepted": 1498,
+      "rate": 0.6634189548272807
+    },
+    {
+      "reached": 1498,
+      "accepted": 1081,
+      "rate": 0.7216288384512684
+    },
+    {
+      "reached": 1081,
+      "accepted": 778,
+      "rate": 0.7197039777983348
+    },
+    {
+      "reached": 778,
+      "accepted": 580,
+      "rate": 0.7455012853470437
+    },
+    {
+      "reached": 580,
+      "accepted": 435,
+      "rate": 0.75
+    },
+    {
+      "reached": 435,
+      "accepted": 359,
+      "rate": 0.825287356321839
+    },
+    {
+      "reached": 359,
+      "accepted": 272,
+      "rate": 0.7576601671309192
+    },
+    {
+      "reached": 272,
+      "accepted": 207,
+      "rate": 0.7610294117647058
+    },
+    {
+      "reached": 207,
+      "accepted": 156,
+      "rate": 0.7536231884057971
+    },
+    {
+      "reached": 156,
+      "accepted": 109,
+      "rate": 0.6987179487179487
+    },
+    {
+      "reached": 109,
+      "accepted": 72,
+      "rate": 0.6605504587155964
+    },
+    {
+      "reached": 72,
+      "accepted": 50,
+      "rate": 0.6944444444444444
+    },
+    {
+      "reached": 50,
+      "accepted": 36,
+      "rate": 0.72
+    }
+  ],
+  "requests": [
+    {
+      "id": 16,
+      "state": "done",
+      "prompt": 70040,
+      "computed": 70555,
+      "cached": 0,
+      "output": 512,
+      "max": 512,
+      "ctx": 70552,
+      "kv_tokens": 0,
+      "kv_blocks": 0,
+      "draft": 15,
+      "slot": 0,
+      "age_s": 34.736048,
+      "ttft_s": 27.912938,
+      "prefill_s": 27.912822,
+      "tps": 75.03909507541283
+    }
+  ],
+  "cards": [
+    {
+      "index": 0,
+      "name": "AMD Radeon AI PRO R9700",
+      "vram_used": 33173635072,
+      "vram_total": 34208743424
+    }
+  ],
+  "link": {
+    "world": 1,
+    "ar_calls": 0,
+    "ar_bytes": 0,
+    "h2d_bytes": 0,
+    "d2h_bytes": 0,
+    "ssd_reads": 0,
+    "ssd_bytes": 0,
+    "ssd_staging_bytes": 0,
+    "ssd_promoted_bytes": 0,
+    "ssd_deposits": 0,
+    "ssd_deposit_bytes": 0,
+    "pool_evictions": 0,
+    "prefetched": 0,
+    "prefetch_bytes": 0,
+    "staged_bytes": 0,
+    "stream_bytes": 0,
+    "kv_stream_bytes": 0,
+    "kv_streaming": false,
+    "kv_stream_active": false
+  },
+  "passes": {
+    "played": 15479,
+    "recorded": 186,
+    "audited": 59,
+    "issued_unkeyed": 134,
+    "issued_refused": 0,
+    "issued_first": 0,
+    "dispatched": 4181988,
+    "unordered": 340502
+  }
+}

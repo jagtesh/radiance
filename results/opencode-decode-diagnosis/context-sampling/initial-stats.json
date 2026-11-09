@@ -1,0 +1,175 @@
+{
+  "model": "radiance-swift",
+  "version": "1.17.0",
+  "uptime_s": 1288,
+  "started_at": 1794261108,
+  "startup_s": 18,
+  "in_flight": 0,
+  "queue_cap": 24,
+  "now_ms": 1794262396000,
+  "running": 0,
+  "waiting": 0,
+  "preempted": 0,
+  "kv_util": 0.2893325090408325,
+  "kv_tokens_used": 95776,
+  "kv_tokens_total": 331024,
+  "kv_tokens_cached": 95776,
+  "kv_bytes_used": 3138387968.0,
+  "kv_bytes_total": 14959771648.0,
+  "kv_bytes_carved": 14959771648.0,
+  "kv_tokens_max": 331024,
+  "prefix_hit_rate": 0.8995757102966309,
+  "prefix_evictions": 0.0,
+  "linear_hit_rate": 0.8719110488891602,
+  "linear_cached_tokens": 735232.0,
+  "checkpoints_written": 46.0,
+  "ckpt_evictions": {
+    "retention": 36,
+    "store_full": 0
+  },
+  "ckpt_refused": 0,
+  "released": {
+    "entries": 0,
+    "snapshots": 0
+  },
+  "hit_cuts": {
+    "no_snapshot": 0,
+    "windowed_group": 0,
+    "adopt_failed": 0,
+    "resumed_below": 6
+  },
+  "hit_cut_tokens": 23328.0,
+  "prefill_tps": 0.0,
+  "decode_tps": 0.0,
+  "draft_accept": 0.1405818909406662,
+  "preemptions": 0,
+  "total_requests": 12,
+  "steps": 4723,
+  "steps_prefill": 58,
+  "steps_mixed": 0,
+  "prefill_chunks_capped": 0,
+  "steps_decode": 4665,
+  "steps_held": 0,
+  "step_ns": 285296727066,
+  "step_ns_decode": 234916351155,
+  "step_ns_decode_best": 41652868,
+  "step_ns_decode_recent": 52814722,
+  "rows_unspec": 0,
+  "draft_positions": [
+    {
+      "reached": 4663,
+      "accepted": 3056,
+      "rate": 0.6553720780613339
+    },
+    {
+      "reached": 3056,
+      "accepted": 1932,
+      "rate": 0.6321989528795812
+    },
+    {
+      "reached": 1932,
+      "accepted": 1263,
+      "rate": 0.6537267080745341
+    },
+    {
+      "reached": 1263,
+      "accepted": 908,
+      "rate": 0.718923198733175
+    },
+    {
+      "reached": 908,
+      "accepted": 649,
+      "rate": 0.7147577092511013
+    },
+    {
+      "reached": 649,
+      "accepted": 486,
+      "rate": 0.74884437596302
+    },
+    {
+      "reached": 486,
+      "accepted": 380,
+      "rate": 0.7818930041152263
+    },
+    {
+      "reached": 380,
+      "accepted": 318,
+      "rate": 0.8368421052631579
+    },
+    {
+      "reached": 318,
+      "accepted": 248,
+      "rate": 0.779874213836478
+    },
+    {
+      "reached": 248,
+      "accepted": 188,
+      "rate": 0.7580645161290323
+    },
+    {
+      "reached": 188,
+      "accepted": 145,
+      "rate": 0.7712765957446809
+    },
+    {
+      "reached": 145,
+      "accepted": 103,
+      "rate": 0.7103448275862069
+    },
+    {
+      "reached": 103,
+      "accepted": 71,
+      "rate": 0.6893203883495146
+    },
+    {
+      "reached": 71,
+      "accepted": 50,
+      "rate": 0.704225352112676
+    },
+    {
+      "reached": 50,
+      "accepted": 36,
+      "rate": 0.72
+    }
+  ],
+  "requests": [],
+  "cards": [
+    {
+      "index": 0,
+      "name": "AMD Radeon AI PRO R9700",
+      "vram_used": 33173635072,
+      "vram_total": 34208743424
+    }
+  ],
+  "link": {
+    "world": 1,
+    "ar_calls": 0,
+    "ar_bytes": 0,
+    "h2d_bytes": 0,
+    "d2h_bytes": 0,
+    "ssd_reads": 0,
+    "ssd_bytes": 0,
+    "ssd_staging_bytes": 0,
+    "ssd_promoted_bytes": 0,
+    "ssd_deposits": 0,
+    "ssd_deposit_bytes": 0,
+    "pool_evictions": 0,
+    "prefetched": 0,
+    "prefetch_bytes": 0,
+    "staged_bytes": 0,
+    "stream_bytes": 0,
+    "kv_stream_bytes": 0,
+    "kv_streaming": false,
+    "kv_stream_active": false
+  },
+  "passes": {
+    "played": 13916,
+    "recorded": 103,
+    "audited": 44,
+    "issued_unkeyed": 58,
+    "issued_refused": 0,
+    "issued_first": 0,
+    "dispatched": 3760435,
+    "unordered": 306140
+  }
+}
