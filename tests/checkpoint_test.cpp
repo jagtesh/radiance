@@ -2642,7 +2642,9 @@ TEST(gguf_kquants_match_independent_upstream_numpy_reference_blocks) {
 }
 
 TEST(a_gguf_target_merges_a_safetensors_draft_without_losing_target_metadata) {
-    const std::string dir = write_checkpoint({ bf16("fc.weight", {2,2}, 5.0f) }, kConfig);
+    // Plain BF16 drafter: the generic FP8 fixture now correctly requires a supported import form.
+    const std::string dir = write_checkpoint({ bf16("fc.weight", {2,2}, 5.0f) },
+        R"({"architectures":["DFlashDraftModel"],"hidden_size":256,"num_hidden_layers":1})");
     const std::string path=dir+"/target.gguf";
     write_gguf(path, llama_kvs(0), {});
     Checkpoint ck;

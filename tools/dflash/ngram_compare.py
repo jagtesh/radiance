@@ -49,7 +49,7 @@ def compare(baseline, cascade):
                        'client_change_percent': 100 * (y / x - 1),
                        'exact_token_parity': all(r['exact_token_parity'] for r in rows),
                        'cascade_route_counters': sums})
-    return {'scope': 'Pre-rebase GPU screen: 512 output tokens, greedy, three repeats; no sustained or sampled qualification.',
+    return {'scope': 'Matched greedy GPU screen; token caps and repeats are checked per request. No sustained or sampled qualification.',
             'all_exact_token_parity': all(r['exact_token_parity'] for r in pairs),
             'workloads': report, 'pairs': pairs}
 
