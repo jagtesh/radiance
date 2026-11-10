@@ -244,6 +244,7 @@ static const Flag g_flags[] = {
       "                              arena with them, are sized for it; larger requests are refused" },
     { "--image-gen-max-refs", "N",      "the reference pictures an image generator takes a request. Default: the\n"
       "                              model's; its conditioning buffers are sized for them" },
+    { "--image-aux-config", "PATH", "Qwen Image 2.1 HTTP conditioning/VAE configuration; no local auxiliary fallback" },
     { "--generation-config",  "PATH",   "a generation_config.json whose sampler settings become the default\n"
     "                                    for requests that send none. Without it a <model>.generation.json\n"
     "                                    beside the container is used, then the container's own\n"
@@ -929,6 +930,10 @@ int config_parse(int argc, char** argv, Config* c) {
             if (!(v = need(i)) || !parse_int(a.c_str(), v, 256, INT64_MAX, &c->image_gen_max_pixels))
                 return RAD_E_INVAL;
         }
+        else if (S("--image-aux-config")) {
+            if (!(v = need(i)) || !*v) return RAD_E_INVAL;
+            c->image_aux_config = v;
+        }
         else if (S("--image-gen-max-refs")) {
             if (!(v = need(i)) || !parse_int(a.c_str(), v, 1, INT64_MAX, &c->image_gen_max_refs))
                 return RAD_E_INVAL;
@@ -1514,6 +1519,7 @@ const ShowRow kShow[] = {
     { "--served-model-name",  [](const Config& c) { return or_none(c.served_model_name, "the container's name"); } },
     { "--mm-max-patches",     [](const Config& c) { return c.mm_max_patches < 0 ? std::string("auto") : num(c.mm_max_patches); } },
     { "--image-gen-max-pixels", [](const Config& c) { return c.image_gen_max_pixels > 0 ? num(c.image_gen_max_pixels) : std::string("the model's"); } },
+    { "--image-aux-config", [](const Config& c) { return or_none(c.image_aux_config, "local auxiliaries"); } },
     { "--image-gen-max-refs", [](const Config& c) { return c.image_gen_max_refs > 0 ? num(c.image_gen_max_refs) : std::string("the model's"); } },
     { "--generation-config",  [](const Config& c) { return or_none(c.generation_config, "none"); } },
     { "--override-chat-template", [](const Config& c) { return or_none(c.override_chat_template, "none (the container's)"); } },

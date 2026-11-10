@@ -1,7 +1,10 @@
 #include "rad_test.h"
 #include "gen/qwen_pipeline.h"
+#include "rad_plugin.h"
+#include <cpp-httplib/httplib.h>
 #include <cstring>
 #include <stdexcept>
+#include <thread>
 
 using namespace rad::gen::qwen;
 using json = nlohmann::json;
@@ -71,6 +74,12 @@ TEST(qwen_adapter_configuration_is_explicit_bounded_and_rejects_fallback) {
     CHECK_EQ(s.reference_resolution, 768);
     CHECK_EQ(s.max_references, 4);
     CHECK_EQ(s.vae.expected_sha256, std::string(64, 'a'));
+    j["transport"]["api_key_env"] = "RAD_TEST_REMOTE_KEY";
+    const auto authenticated = parse_settings(j.dump());
+    CHECK_EQ(authenticated.conditioning.api_key_env, std::string("RAD_TEST_REMOTE_KEY"));
+    CHECK_EQ(authenticated.vae.http.api_key_env, std::string("RAD_TEST_REMOTE_KEY"));
+    j["transport"]["api_key_env"] = "INVALID-NAME";
+    rejects([&] { parse_settings(j.dump()); });
     for (const json& v : {json(0), json(true), json(1.5), json(uint64_t(-1))}) {
         auto bad = config(); bad["schema_version"] = v;
         rejects([&] { parse_settings(bad.dump()); });
@@ -94,6 +103,64 @@ TEST(qwen_adapter_configuration_is_explicit_bounded_and_rejects_fallback) {
         CHECK_EQ(deployed.vae.http.path, std::string("/vae"));
         CHECK_EQ(deployed.max_references, 16);
     }
+}
+
+TEST(qwen_live_http_auxiliaries_use_native_tensor_contract) {
+    const char* path = std::getenv("RAD_TEST_QWEN_LIVE_CONFIG");
+    if (!path) return;
+    AuxiliaryPipeline pipeline(load_settings(path));
+    std::atomic<bool> cancel{false};
+    std::vector<rad::mm::Frame> refs{{64, 64, std::vector<uint8_t>(64*64*3, 127)}};
+    const auto prepared = pipeline.prepare("Describe this image", "", refs, Canvas{64, 64}, false, cancel);
+    REQUIRE(prepared.reference_latents.size() == 1);
+    const auto canvas = latent_canvas(prepared.reference_latents[0]);
+    CHECK_EQ(canvas.width, 4);
+    CHECK_EQ(canvas.height, 4);
+    const auto conditioning = conditioning_rows(prepared, "positive", 65536);
+    CHECK(conditioning.count > 0);
+    const auto rows = vae_rows_bf16(prepared.reference_latents[0]);
+    const auto decoded = pipeline.decode(vae_bchw_bf16(rows.data(), 4, 4), cancel);
+    CHECK_EQ(decoded.w, 64);
+    CHECK_EQ(decoded.h, 64);
+    CHECK_EQ(decoded.rgba.size(), size_t(64*64*4));
+}
+
+TEST(qwen_http_bearer_key_is_taken_from_the_named_environment) {
+    auto j = config();
+    j["transport"] = {{"api_key_env", "RAD_TEST_REMOTE_AUX_KEY"}};
+    auto s = parse_settings(j.dump());
+    unsetenv("RAD_TEST_REMOTE_AUX_KEY");
+    rejects([&] { rad::gen::provider::HttpClient c(s.conditioning); });
+    setenv("RAD_TEST_REMOTE_AUX_KEY", "fixture\r\ninvalid", 1);
+    rejects([&] { rad::gen::provider::HttpClient c(s.conditioning); });
+    setenv("RAD_TEST_REMOTE_AUX_KEY", "fixture-key", 1);
+    rad::gen::provider::HttpClient c(s.conditioning);
+    unsetenv("RAD_TEST_REMOTE_AUX_KEY");
+}
+
+TEST(qwen_http_client_sends_bearer_credentials) {
+    if (!std::getenv("RAD_TEST_HTTP_LOOPBACK")) return;
+    httplib::Server server;
+    std::string authorization;
+    server.Post("/encode", [&](const httplib::Request& req, httplib::Response& res) {
+        authorization = req.get_header_value("Authorization");
+        auto payload = rad::gen::provider::pack({});
+        res.set_content(reinterpret_cast<const char*>(payload.data()), payload.size(), "application/octet-stream");
+    });
+    const int port = server.bind_to_any_port("127.0.0.1");
+    REQUIRE(port > 0);
+    std::thread worker([&] { server.listen_after_bind(); });
+    setenv("RAD_TEST_REMOTE_AUX_KEY", "fixture-key", 1);
+    rad::gen::provider::HttpSettings settings;
+    settings.origin = "http://127.0.0.1:" + std::to_string(port);
+    settings.api_key_env = "RAD_TEST_REMOTE_AUX_KEY";
+    rad::gen::provider::HttpClient client(settings);
+    std::atomic<bool> cancel{false};
+    try { client.call({}, cancel); } catch (...) {
+        server.stop(); worker.join(); unsetenv("RAD_TEST_REMOTE_AUX_KEY"); throw;
+    }
+    server.stop(); worker.join(); unsetenv("RAD_TEST_REMOTE_AUX_KEY");
+    CHECK_EQ(authorization, std::string("Bearer fixture-key"));
 }
 
 TEST(qwen_reference_grid_and_letterbox_match_python_geometry) {
@@ -176,5 +243,54 @@ TEST(qwen_native_decode_preserves_clipping_truncation_and_rgb_alpha) {
     request.initial_latent.data.pop_back();
     rejects([&] { p.pipeline.decode(request.initial_latent, cancel); });
     CHECK_EQ(p.vae->decodes, 1);
+}
+
+TEST(qwen_external_conditioning_uses_remote_rows_and_image_insertion_metadata) {
+    Prepared p;
+    p.conditioning.metadata = {{"positive", {{"image_slots", {1}}}}};
+    Tensor t{"F32", {1,3,4096}, std::vector<uint8_t>(3*4096*4)};
+    const float tag = 0.5f;
+    std::memcpy(t.data.data()+4096*4,&tag,4);
+    p.conditioning.tensors["positive.cond"] = t;
+    p.reference_latents.push_back({"F32", {1,64,2,2}, std::vector<uint8_t>(64*4*4)});
+    const auto branch = conditioning_rows(p,"positive",16);
+    CHECK_EQ(branch.count,int64_t(3));
+    CHECK_EQ(branch.width,int64_t(4096));
+    CHECK(branch.layout.seg == std::vector<int32_t>({0,1,5,7}));
+    CHECK_EQ(rad_bf16_to_f32(branch.bf16[4096]),0.5f);
+    rejects([&] { conditioning_rows(p,"negative",16); });
+    rejects([&] { conditioning_rows(p,"positive",6); });
+    p.conditioning.metadata["positive"]["image_slots"] = {4};
+    rejects([&] { conditioning_rows(p,"positive",16); });
+    p.conditioning.metadata["positive"]["image_slots"] = {1};
+    p.conditioning.tensors["positive.attention_mask"] = {"BOOL",{1,3},{1,0,1}};
+    rejects([&] { conditioning_rows(p,"positive",16); });
+}
+
+TEST(qwen_vae_layout_conversion_preserves_every_channel_and_spatial_row) {
+    Tensor t{"F32",{1,64,2,4},std::vector<uint8_t>(64*8*4)};
+    for (size_t i = 0; i < 64*8; ++i) {
+        const float v = float(i)/128;
+        std::memcpy(t.data.data()+i*4,&v,4);
+    }
+    const auto rows = vae_rows_bf16(t);
+    REQUIRE(rows.size() == 64*8);
+    for (size_t c = 0; c < 64; ++c)
+        for (size_t r = 0; r < 8; ++r)
+            CHECK_EQ(rows[r*64+c],rad_f32_to_bf16(float(c*8+r)/128));
+    const auto bchw = vae_bchw_bf16(rows.data(),2,4);
+    CHECK(bchw.shape == std::vector<uint64_t>({1,64,1,2,4}));
+    for (size_t i = 0; i < 64*8; ++i) {
+        uint16_t v;
+        std::memcpy(&v,bchw.data.data()+i*2,2);
+        CHECK_EQ(v,rad_f32_to_bf16(float(i)/128));
+    }
+    rejects([&] { vae_bchw_bf16(nullptr,2,4); });
+    CHECK(vae_rows_bf16(bchw) == rows);
+    auto invalid = bchw;
+    invalid.shape[2] = 2;
+    rejects([&] { vae_rows_bf16(invalid); });
+    t.shape[1] = 16;
+    rejects([&] { vae_rows_bf16(t); });
 }
 RAD_TEST_MAIN()

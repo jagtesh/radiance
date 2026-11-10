@@ -34,6 +34,7 @@
 namespace rad {
 struct IKVManager;
 namespace gen {
+namespace qwen { struct AuxiliaryRequest; }
 
 /* A picture as the generator's own encoder reads it: RGBA (or `ch` channels), row-major, each value
  * bf16 in [-1, 1]. */
@@ -97,6 +98,7 @@ private:
 };
 
 struct Request {
+    std::shared_ptr<qwen::AuxiliaryRequest> auxiliary;
     Branch   pos, neg;
     bool     has_neg = false;
     float    cfg = 1.0f;
@@ -175,6 +177,11 @@ struct Layout {
  * prompt does not start with its drop prefix or a picture's slots do not tile its latent grid. */
 int build_layout(const Branch& b, int64_t slot_rows, const std::vector<std::pair<int32_t, int32_t>>& ref_hw,
                  Layout* out, std::string* why);
+// External encoders have already removed template/vision rows. image_slots are
+// insertion points in the returned embedding sequence, not placeholder tokens.
+int build_embedded_layout(int64_t text_rows, const std::vector<int32_t>& image_slots,
+                         const std::vector<std::pair<int32_t, int32_t>>& ref_hw,
+                         int64_t max_rows, Layout* out, std::string* why);
 /* The rotary positions of an h x w image at frame `pos`: [3, h * w] component-major. */
 void image_rope(int32_t pos, int32_t h, int32_t w, int32_t* planes, int64_t n_total);
 

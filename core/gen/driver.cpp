@@ -195,6 +195,8 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
 }
 
 void Driver::fini() {
+    auxiliary_.reset(); uploads_.clear();
+    external_cond_ = external_refs_ = external_decode_ = 0;
     for (size_t r = 0; r < dev_.size(); ++r)
         if (dev_[r]) {
             if (r < ranks_.size()) rad_dev_set(ranks_[r].device);
@@ -208,6 +210,78 @@ void Driver::fini() {
     img_host_ = nullptr;
 }
 
+int Driver::enable_auxiliary(const Program& p, std::unique_ptr<qwen::AuxiliaryPipeline> pipeline) {
+    if (!pipeline || joint() || decl_.latent_channels != 64 || decl_.latent_scale != 16 ||
+        decl_.pixel_channels != 4) return RAD_E_UNSUPPORTED;
+    auto find = [&](const char* name, int64_t width, int64_t rows) -> rad_buf {
+        for (size_t i = 1; i < p.buffers.size(); ++i) {
+            const auto& b = p.buffers[i];
+            if (b.name == name && b.decl.dtype == RAD_BF16 && b.decl.rank == 2 &&
+                b.decl.shape[1] == width && b.decl.shape[0] >= rows) return rad_buf(i);
+        }
+        return 0;
+    };
+    external_cond_ = find("te.x",4096,max_tok_);
+    external_refs_ = find("ref_lat",64,1);
+    external_decode_ = find("vdec.lat",64,decl_.max_tokens);
+    if (!external_cond_ || !external_refs_ || !external_decode_) return RAD_E_UNSUPPORTED;
+    external_ref_rows_ = p.buffers[external_refs_].decl.shape[0];
+    external_decoded_.resize(size_t(decl_.max_tokens) * 64);
+    auxiliary_ = std::move(pipeline);
+    return RAD_OK;
+}
+
+int Driver::prepare_external(Job& j) {
+    auto& r = *j.req;
+    if (!r.auxiliary || r.auxiliary->prepared) return RAD_OK;
+    if (!auxiliary_) return RAD_E_STATE;
+    try {
+        auto& a = *r.auxiliary;
+        if (!j.external_preparing.valid()) {
+            auto pipeline = auxiliary_;
+            auto input = r.auxiliary;
+            auto ticket = r.ticket;
+            const auto canvas = a.size_explicit || a.references.empty()
+                ? std::optional<qwen::Canvas>(qwen::Canvas{r.width,r.height}) : std::nullopt;
+            const bool negative = r.has_neg;
+            j.external_preparing = std::async(std::launch::async,[pipeline,input,ticket,canvas,negative] {
+                return pipeline->prepare(input->prompt,input->negative,input->references,canvas,
+                                         negative,ticket->cancel);
+            });
+            return 1;
+        }
+        if (j.external_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return 1;
+        auto prepared = j.external_preparing.get();
+        if (prepared.canvas.width != r.width || prepared.canvas.height != r.height)
+            throw std::invalid_argument("prepared canvas disagrees with the admitted size");
+        j.external[0] = qwen::conditioning_rows(prepared,"positive",max_rows_);
+        if (j.external[0].count > max_tok_) throw std::invalid_argument("external text exceeds the pass bound");
+        if (r.has_neg) {
+            j.external[1] = qwen::conditioning_rows(prepared,"negative",max_rows_);
+            if (j.external[1].count > max_tok_) throw std::invalid_argument("external negative text exceeds the pass bound");
+        }
+        for (const auto& t : prepared.reference_latents) {
+            auto rows = qwen::vae_rows_bf16(t);
+            if (int64_t(j.external_refs.size()/64 + rows.size()/64) > external_ref_rows_)
+                throw std::invalid_argument("reference latents exceed the native buffer capacity");
+            j.external_refs.insert(j.external_refs.end(),rows.begin(),rows.end());
+            Pixels p;
+            const auto canvas = qwen::latent_canvas(t);
+            p.w = canvas.width; p.h = canvas.height;
+            r.refs.push_back(std::move(p));
+        }
+        r.pos.tokens.assign(size_t(j.external[0].count),0);
+        if (r.has_neg) r.neg.tokens.assign(size_t(j.external[1].count),0);
+        a.references.clear();
+        a.prepared = std::move(prepared);
+    } catch (const std::invalid_argument& e) {
+        fail_locked(j,RAD_E_INVAL,e.what()); return RAD_E_INVAL;
+    } catch (const std::exception& e) {
+        fail_locked(j,r.ticket->cancel.load() ? RAD_E_CANCELLED : RAD_E_IO,e.what()); return RAD_E_IO;
+    }
+    return RAD_OK;
+}
+
 /* ================================================================== requests */
 int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
     if (!r || !r->ticket) return RAD_E_INVAL;
@@ -216,6 +290,10 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
         if (why) *why = w;
         return RAD_E_INVAL;
     };
+    if (bool(r->auxiliary) != bool(auxiliary_)) return no("request auxiliary mode disagrees with the model");
+    if (r->auxiliary && (r->inpaint || !r->refs.empty() ||
+        int64_t(r->auxiliary->references.size()) > d.max_refs))
+        return no("external auxiliaries require raw references, within the model bound, without a mask");
     if (r->width <= 0 || r->height <= 0 || r->width % d.size_multiple || r->height % d.size_multiple)
         return no("the size must be whole multiples of " + std::to_string(d.size_multiple) +
                   " pixels");
@@ -343,6 +421,11 @@ int Driver::admit_locked() {
         if (j.admitted || j.failed) continue;
         Request& r = *j.req;
         if ((int64_t)free_lanes_.size() < r.n) break;
+        if (r.auxiliary) {
+            const int status = prepare_external(j);
+            if (status > 0) break;
+            if (status < 0) continue;
+        }
         /* Build the layouts once; their length sizes the KV. */
         if (j.cond[0].lay.rows == 0) {
             j.ref_hw.clear();
@@ -352,7 +435,8 @@ int Driver::admit_locked() {
             int64_t step_rows = 0;
             for (int b = 0; b < j.n_branch; ++b) {
                 std::string why;
-                const int s = joint()
+                const int s = r.auxiliary
+                    ? (j.cond[b].lay = j.external[b].layout, RAD_OK) : joint()
                     ? build_joint_layout(b ? r.neg : r.pos, decl_.pad_multiple,
                                          decl_.rope_hw_scale, decl_.rope_text_l != 0, j.ref_hw,
                                          &j.cond[b].lay, &why)
@@ -545,14 +629,24 @@ void Driver::finish_batches(int64_t n_tok, int64_t n_seq, int32_t max_q, int ste
 const RadBatch* Driver::next(int step) {
     std::lock_guard<std::mutex> lk(mu_);
     pass_ = Pass{};
+    uploads_.clear();
     dec_bytes_ = 0;
     rb_.clear();
     if (closed_) return nullptr;
+    poll_external_decodes();
     /* Retire finished, failed and cancelled jobs, returning their KV and lanes before admitting.
      * Safe because next() runs between passes, with nothing in flight. */
     for (auto it = jobs_.begin(); it != jobs_.end();) {
         Job& j = **it;
         const bool cancelled = j.req->ticket->cancel.load(std::memory_order_acquire);
+        if (cancelled && j.external_preparing.valid() &&
+            j.external_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++it; // Keep ownership/admission until the remote operation actually settles.
+            continue;
+        }
+        bool decoding = false;
+        for (int32_t l : j.lanes) decoding |= lanes_[size_t(l)].external_decoding.valid();
+        if (decoding && (cancelled || j.failed)) { ++it; continue; }
         const bool gone = j.failed || cancelled || (j.admitted && j.images_done >= j.req->n);
         if (!gone) { ++it; continue; }
         if (cancelled && !j.failed && j.images_done < j.req->n)
@@ -565,7 +659,7 @@ const RadBatch* Driver::next(int step) {
     /* 1. A decode an image is owed. */
     for (int32_t l = 0; l < (int32_t)lanes_.size(); ++l) {
         Lane& ln = lanes_[(size_t)l];
-        if (!ln.busy || ln.finished) continue;
+        if (!ln.busy || ln.finished || ln.external_decoding.valid()) continue;
         if (ln.preview_due) return build_decode(l, true, step);
         if (ln.final_due) return build_decode(l, false, step);
     }
@@ -591,7 +685,7 @@ const RadBatch* Driver::next(int step) {
         const int32_t n_steps = (int32_t)j.sigmas.size() - 1;
         for (int32_t l : j.lanes) {
             const Lane& ln = lanes_[(size_t)l];
-            if (ln.finished || ln.final_due || ln.preview_due || ln.step >= n_steps) continue;
+            if (ln.finished || ln.external_decoding.valid() || ln.final_due || ln.preview_due || ln.step >= n_steps) continue;
             int64_t need = 0;
             for (int b = 0; b < j.n_branch; ++b) need += entry_rows(j, b);
             if (rows + need > max_tok_ || entries + j.n_branch > max_seqs_) break;
@@ -705,7 +799,8 @@ const RadBatch* Driver::build_cond(Job& j, int branch, int step) {
     std::vector<int32_t> pxh;
     int64_t at = 0;
     for (const Pixels& p : r.refs) {
-        std::memcpy(px + at * ch, p.bf16.data(), (size_t)((int64_t)p.w * p.h * ch) * 2);
+        if (!r.auxiliary)
+            std::memcpy(px + at * ch, p.bf16.data(), (size_t)((int64_t)p.w * p.h * ch) * 2);
         pxh.insert(pxh.end(), { (int32_t)at, p.h, p.w });
         at += (int64_t)p.w * p.h;
     }
@@ -718,7 +813,7 @@ const RadBatch* Driver::build_cond(Job& j, int branch, int step) {
         std::memcpy(hptr<float>(R_MASK), r.inp_mask.data(), r.inp_mask.size() * 4);
         reg_[R_MASK].used = (int64_t)r.inp_mask.size() * 4;
     }
-    reg_[R_PX].used = at * ch * 2;
+    reg_[R_PX].used = r.auxiliary ? 0 : at * ch * 2;
     /* Each picture's latent tokens as a cu pair, after the segments' arrays. */
     const int64_t npx = (int64_t)pxh.size() / 3;
     int32_t* pxcu = hptr<int32_t>(R_SEG) + 4 * nsg + 1;
@@ -811,6 +906,12 @@ const RadBatch* Driver::build_cond(Job& j, int branch, int step) {
         }
     }
     pass_.kind = RAD_GEN_PASS_COND;
+    if (r.auxiliary) {
+        const auto& embedding = j.external[branch].bf16;
+        uploads_.push_back({external_cond_,0,int64_t(embedding.size()*2),embedding.data()});
+        if (!j.external_refs.empty())
+            uploads_.push_back({external_refs_,0,int64_t(j.external_refs.size()*2),j.external_refs.data()});
+    }
     pass_.job = j.id;
     pass_.lora_slot = j.req->lora_slot;
     pass_.branch = branch;
@@ -1065,6 +1166,8 @@ const RadBatch* Driver::build_decode(int32_t l, bool preview, int step) {
     }
     dec_bytes_ = (int64_t)j->req->width * j->req->height * decl_.pixel_channels;
     rb_.assign(1, Readback{ decl_.image_out, dec_bytes_, img_host_ });
+    if (j->req->auxiliary)
+        rb_.assign(1, Readback{external_decode_,j->tokens*64*2,external_decoded_.data()});
     pass_.kind = RAD_GEN_PASS_DECODE;
     pass_.job = j->id;
     pass_.lane = l;
@@ -1111,22 +1214,20 @@ int Driver::done() {
         im.h = j->req->height;
         im.ch = (int32_t)decl_.pixel_channels;
         im.seed = ln.seed;
-        im.px.assign((const uint8_t*)img_host_, (const uint8_t*)img_host_ + dec_bytes_);
-        if (pass_.preview) {
-            im.preview = true;
-            im.preview_no = ln.previews_done;
-            ln.preview_due = false;
-            ++ln.previews_done;
-        } else {
-            ln.final_due = false;
-            ln.finished = true;
-            ++j->images_done;
-        }
-        j->req->ticket->push(std::move(im));
-        if (j->images_done >= j->req->n) {
-            j->req->ticket->t_done_ns = (int64_t)now;
-            j->req->ticket->finish(RAD_OK);
-        }
+        if (j->req->auxiliary) {
+            try {
+                auto raw = qwen::vae_bchw_bf16(external_decoded_.data(),j->h_lat,j->w_lat);
+                auto pipeline = auxiliary_;
+                auto ticket = j->req->ticket;
+                ln.external_preview = pass_.preview;
+                ln.external_decoding = std::async(std::launch::async,
+                    [pipeline,ticket,raw=std::move(raw)] { return pipeline->decode(raw,ticket->cancel); }).share();
+            } catch (const std::exception& e) {
+                fail_locked(*j,j->req->ticket->cancel.load() ? RAD_E_CANCELLED : RAD_E_IO,e.what());
+            }
+            break;
+        } else im.px.assign((const uint8_t*)img_host_, (const uint8_t*)img_host_ + dec_bytes_);
+        publish_image(*j,ln,std::move(im),pass_.preview);
         break;
     }
     default:
@@ -1135,7 +1236,45 @@ int Driver::done() {
     pass_ = Pass{};
     dec_bytes_ = 0;
     rb_.clear();
+    uploads_.clear();
     return RAD_OK;
+}
+
+void Driver::publish_image(Job& j, Lane& ln, Image&& im, bool preview) {
+    if (preview) {
+        im.preview = true;
+        im.preview_no = ln.previews_done++;
+        ln.preview_due = false;
+    } else {
+        ln.final_due = false;
+        ln.finished = true;
+        ++j.images_done;
+    }
+    j.req->ticket->push(std::move(im));
+    if (j.images_done >= j.req->n) {
+        j.req->ticket->t_done_ns = int64_t(rad_mono_ns());
+        j.req->ticket->finish(RAD_OK);
+    }
+}
+
+void Driver::poll_external_decodes() {
+    for (auto& ln : lanes_) {
+        if (!ln.external_decoding.valid() ||
+            ln.external_decoding.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+        Job* j = job_locked(ln.job_id);
+        try {
+            const auto& pixels = ln.external_decoding.get();
+            if (j && !j->failed && !j->req->ticket->cancel.load()) {
+                Image im;
+                im.index = ln.index; im.w = pixels.w; im.h = pixels.h; im.ch = 4; im.seed = ln.seed;
+                im.px = pixels.rgba;
+                publish_image(*j,ln,std::move(im),ln.external_preview);
+            }
+        } catch (const std::exception& e) {
+            if (j) fail_locked(*j,j->req->ticket->cancel.load() ? RAD_E_CANCELLED : RAD_E_IO,e.what());
+        }
+        ln.external_decoding = {};
+    }
 }
 
 }  /* namespace gen */

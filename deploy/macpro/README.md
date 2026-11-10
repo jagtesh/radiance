@@ -19,18 +19,11 @@ Install `requirements-http.txt` in the existing Mac MLX environment before runni
 /path/to/code/user/comfyui-mlx/.venv-qwen/bin/python qwen_aux_http.py --port 8203
 ```
 
-The user reports an existing HTTP `/vae` endpoint as of 2026-11-10. Use its
-explicit origin directly; SSH is no longer required. The reference application
-above defaults to loopback and is not evidence of the deployed service's address.
-`qwen-adapters.json` still contains the older staging addresses until the current
-service URL is confirmed. Native `load_settings()` reads its typed configuration;
-CLI and generator-driver wiring remain pending. The client makes no SSH or Python
-subprocess calls and has no fallback transport.
-
-The existing port-8199 encoder was the previous warm MLX service. Its current
-placement and the deployed `/vae` runtime must be verified from the new service,
-rather than inferred from this reference application's staging status. No service
-was started or stopped and the production router is unchanged by this migration.
+Clients send binary VAE requests to `http://192.0.2.191:8000/vae` using
+the llama-swap API key. Use the checkpoint digest from `native-routes.json`.
+The router forwards requests to the native Mac registry on port 8199.
+The internal Qwen adapter settings use the direct Mac backend.
+All five VAEs passed live direct and tiled encode and decode probes.
 
 ## Remaining migration work
 

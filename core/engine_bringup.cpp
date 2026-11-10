@@ -9,6 +9,7 @@
 #include "engine_hostmem.h"
 #include "kld.h"
 #include "gen/driver.h"
+#include "gen/qwen_pipeline.h"
 #include "gen/audio_driver.h"
 #include "gen/video_driver.h"
 #include "gen/shape_driver.h"
@@ -828,7 +829,38 @@ WeightSourceFn Engine::sources() const {
 }
 
 int Engine::read_metadata() {
-    if (!is_container(cfg_.model)) return read_checkpoint_metadata();
+    RAD_TRY(is_container(cfg_.model) ? read_container_metadata() : read_checkpoint_metadata());
+    bool declared_external = rad_meta_geti(&meta_, "pipeline.external_auxiliary", 0) != 0;
+    if (cfg_.image_aux_config.empty()) {
+        if (declared_external) {
+            RAD_ERR("this model requires --image-aux-config; local auxiliary fallback is forbidden");
+            return RAD_E_INVAL;
+        }
+        return RAD_OK;
+    }
+    if (!meta_.arch_id || std::strcmp(meta_.arch_id, "qwenimage21")) {
+        RAD_ERR("--image-aux-config currently requires the qwenimage21 architecture");
+        return RAD_E_UNSUPPORTED;
+    }
+    try { (void)gen::qwen::load_settings(cfg_.image_aux_config); }
+    catch (const std::exception& e) { RAD_ERR("--image-aux-config: %s", e.what()); return RAD_E_INVAL; }
+    // Own every metadata string before overriding either container or checkpoint pointers.
+    std::vector<std::string> keys, values;
+    for (int i = 0; i < meta_.n_kv; ++i) {
+        if (!std::strcmp(meta_.kv_key[i], "pipeline.external_auxiliary")) continue;
+        keys.emplace_back(meta_.kv_key[i]); values.emplace_back(meta_.kv_val[i]);
+    }
+    keys.emplace_back("pipeline.external_auxiliary"); values.emplace_back("1");
+    meta_kv_k_ = std::move(keys); meta_kv_v_ = std::move(values);
+    meta_kv_kp_.clear(); meta_kv_vp_.clear();
+    for (auto& key : meta_kv_k_) meta_kv_kp_.push_back(key.c_str());
+    for (auto& value : meta_kv_v_) meta_kv_vp_.push_back(value.c_str());
+    meta_.n_kv = int(meta_kv_kp_.size());
+    meta_.kv_key = meta_kv_kp_.data(); meta_.kv_val = meta_kv_vp_.data();
+    return RAD_OK;
+}
+
+int Engine::read_container_metadata() {
     file_ = std::make_unique<RadFile>();
     RAD_TRY(file_->open(cfg_.model.c_str()));
 

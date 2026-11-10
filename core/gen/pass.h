@@ -15,6 +15,13 @@ namespace rad {
 namespace gen {
 
 struct IPassDriver {
+    // Host-owned pass inputs copied to each rank's declared model buffers before
+    // execution. Storage remains valid through done(); offsets are byte offsets.
+    struct Upload {
+        rad_buf buf = RAD_NULL_HANDLE;
+        int64_t offset = 0, bytes = 0;
+        const void* host = nullptr;
+    };
     /* A device buffer the staged pass leaves for the host: `bytes` from the start of `buf` on
      * rank 0, copied to `host` behind the pass. Every rank holds the same values. */
     struct Readback {
@@ -33,6 +40,10 @@ struct IPassDriver {
     virtual int32_t lora_slot() const { return -1; }
     /* What the staged pass's results are, valid until done(). */
     virtual const std::vector<Readback>& readbacks() const = 0;
+    virtual const std::vector<Upload>& uploads() const {
+        static const std::vector<Upload> empty;
+        return empty;
+    }
     /* The pass has run on every rank, its streams are drained and the readbacks have landed. */
     virtual int  done() = 0;
     /* Fail every request queued or in flight, and refuse new ones. */

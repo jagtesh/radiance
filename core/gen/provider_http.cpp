@@ -1,6 +1,7 @@
 #include "provider_http.h"
 #include <cpp-httplib/httplib.h>
 #include <chrono>
+#include <cstdlib>
 #include <mutex>
 #include <stdexcept>
 
@@ -20,6 +21,12 @@ struct HttpClient::Impl {
         client.set_max_timeout(std::chrono::milliseconds(settings.operation_ms));
         client.set_keep_alive(true);
         client.set_follow_location(false);
+        if (!settings.api_key_env.empty()) {
+            const char* key = std::getenv(settings.api_key_env.c_str());
+            if (!key || !*key || std::string(key).find_first_of("\r\n") != std::string::npos)
+                throw std::invalid_argument("provider: API key environment variable is unset, empty or invalid");
+            client.set_bearer_token_auth(key);
+        }
     }
 };
 HttpClient::HttpClient(HttpSettings s) : impl_(new Impl(std::move(s))) {}

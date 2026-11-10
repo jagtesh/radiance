@@ -11,8 +11,33 @@ using namespace sched_fake;
 #include <cmath>
 #include <string>
 #include <vector>
+#include <thread>
 
 using namespace rad;
+
+TEST(external_conditioning_inserts_reference_grids_at_encoder_slots) {
+    gen::Layout layout;
+    std::string why;
+    REQUIRE_EQ(gen::build_embedded_layout(5, {1,3}, {{2,2},{2,4}}, 32, &layout, &why), RAD_OK);
+    CHECK_EQ(layout.rows, int64_t(17));
+    CHECK(layout.seg == std::vector<int32_t>({0,1,5,7,15,17}));
+    CHECK(layout.bidi == std::vector<int32_t>({0,1,0,1,0}));
+    CHECK(layout.src == std::vector<int32_t>({0,-1,-2,-3,-4,1,2,-5,-6,-7,-8,-9,-10,-11,-12,3,4}));
+    CHECK_EQ(layout.next_pos, 11);
+    CHECK_EQ(layout.rope[7], 5); // Reference 2's frame follows text rows 1 and 2.
+    CHECK_EQ(layout.rope[size_t(layout.rows)+7], -1);
+    CHECK_EQ(layout.rope[size_t(layout.rows)*2+7], -2);
+    REQUIRE_EQ(gen::build_embedded_layout(2, {}, {{2,2},{2,2}}, 16, &layout, &why), RAD_OK);
+    CHECK(layout.seg == std::vector<int32_t>({0,2,6,10}));
+    CHECK(layout.bidi == std::vector<int32_t>({0,1,1}));
+    REQUIRE_EQ(gen::build_embedded_layout(2, {0,0}, {{2,2},{2,2}}, 16, &layout, &why), RAD_OK);
+    CHECK(layout.seg == std::vector<int32_t>({0,4,8,10}));
+    for (auto slots : {std::vector<int32_t>{-1}, {3}, {1,0}, {0,0,0}})
+        CHECK_EQ(gen::build_embedded_layout(2, slots, {{2,2},{2,2}}, 16, &layout, &why), RAD_E_INVAL);
+    CHECK_EQ(gen::build_embedded_layout(2, {}, {{INT32_MAX,INT32_MAX}}, 16, &layout, &why), RAD_E_INVAL);
+    CHECK_EQ(gen::build_embedded_layout(2, {}, {{0,2}}, 16, &layout, &why), RAD_E_INVAL);
+    CHECK_EQ(gen::build_embedded_layout(2, {}, {{2,2}}, 5, &layout, &why), RAD_E_INVAL);
+}
 
 namespace {
 
@@ -369,7 +394,123 @@ struct GenFixture {
         return r;
     }
 };
+
+struct HttpEncoderFake final : gen::qwen::ConditioningAdapter {
+    std::promise<void> entered, release;
+    bool block = false;
+    gen::provider::Message encode(const gen::qwen::ConditioningInput&,const std::atomic<bool>&) override {
+        entered.set_value();
+        if (block) release.get_future().wait();
+        gen::provider::Message m;
+        m.metadata = {{"positive",nlohmann::json::object()}};
+        m.tensors["positive.cond"] = {"F32",{1,4,4096},std::vector<uint8_t>(4*4096*4)};
+        return m;
+    }
+};
+struct HttpVaeFake final : gen::qwen::VaeAdapter {
+    gen::provider::Tensor encode(const gen::provider::Tensor&,const std::atomic<bool>&) override {
+        throw std::runtime_error("not an edit fixture");
+    }
+    gen::provider::Tensor decode(const gen::provider::Tensor& t,const std::atomic<bool>&) override {
+        const auto h = t.shape[t.shape.size()-2]*16, w = t.shape.back()*16;
+        gen::provider::Tensor pixels{"F32",{1,h,w,4},std::vector<uint8_t>(h*w*4*4)};
+        for (size_t i = 0; i < h*w; ++i) {
+            const float rgba[]{0.25f,0.5f,0.75f,1.0f};
+            std::memcpy(pixels.data.data()+i*16,rgba,16);
+        }
+        return pixels;
+    }
+};
+std::unique_ptr<gen::qwen::AuxiliaryPipeline> http_pipeline(GenFixture& f,HttpEncoderFake* encoder) {
+    f.prog.generator.latent_channels = 64;
+    f.prog.buffers.resize(1);
+    for (auto spec : {std::pair{"te.x",4096}, {"ref_lat",64}, {"vdec.lat",64}}) {
+        BufferInfo b;
+        b.name = spec.first; b.decl.dtype = RAD_BF16; b.decl.rank = 2;
+        b.decl.kind = RAD_BUF_PERSIST;
+        b.decl.shape[0] = std::max(f.prog.ctx.max_tok,f.prog.generator.max_tokens);
+        b.decl.shape[1] = spec.second;
+        b.bytes = b.decl.shape[0]*b.decl.shape[1]*2;
+        f.prog.buffers.push_back(b);
+    }
+    return std::make_unique<gen::qwen::AuxiliaryPipeline>(gen::qwen::Settings{},
+        std::unique_ptr<HttpEncoderFake>(encoder),std::make_unique<HttpVaeFake>());
+}
 }  /* namespace */
+
+TEST(native_image_driver_routes_external_conditioning_and_decode_without_a_python_worker) {
+    GenFixture f; f.build(128);
+    auto* encoder = new HttpEncoderFake;
+    auto pipeline = http_pipeline(f,encoder);
+    CHECK_OK(f.start());
+    CHECK_OK(f.drv.enable_auxiliary(f.prog,std::move(pipeline)));
+    auto request = f.req(64,64);
+    request->steps = 1; request->seed = 42;
+    request->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+    request->auxiliary->prompt = "fixture"; request->auxiliary->size_explicit = true;
+    auto ticket = request->ticket;
+    std::string why;
+    CHECK_OK(f.drv.submit(std::move(request),&why));
+    int cond = 0, denoise = 0, decode = 0;
+    const auto until = std::chrono::steady_clock::now()+std::chrono::seconds(2);
+    while (!ticket->finished() && std::chrono::steady_clock::now() < until) {
+        const auto* pass = f.drv.next(0);
+        if (pass && pass->gen == RAD_GEN_PASS_COND) {
+            ++cond;
+            REQUIRE(f.drv.uploads().size() == 1);
+            CHECK_EQ(f.drv.uploads()[0].bytes,int64_t(4*4096*2));
+            CHECK_EQ(pass->n_tok,int64_t(4));
+        }
+        if (pass && pass->gen == RAD_GEN_PASS_DENOISE) ++denoise;
+        if (pass && pass->gen == RAD_GEN_PASS_DECODE) {
+            ++decode;
+            REQUIRE(f.drv.readbacks().size() == 1);
+            const auto& r = f.drv.readbacks()[0];
+            CHECK_EQ(r.bytes,int64_t(16*64*2));
+            std::memset(r.host,0,size_t(r.bytes));
+        }
+        if (pass) CHECK_OK(f.drv.done());
+        gen::Image image;
+        bool timed_out = false;
+        if (ticket->next(&image,0,&timed_out)) {
+            CHECK_EQ(image.px[0],63); CHECK_EQ(image.px[1],127);
+            CHECK_EQ(image.px[2],191); CHECK_EQ(image.px[3],255);
+            CHECK_EQ(image.seed,uint64_t(42));
+        }
+        if (!pass) std::this_thread::yield();
+    }
+    CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_OK);
+    CHECK_EQ(cond,1); CHECK_EQ(denoise,1); CHECK_EQ(decode,1);
+}
+
+TEST(cancelled_external_preparation_keeps_ownership_until_the_http_operation_settles) {
+    GenFixture f; f.build(128);
+    auto* encoder = new HttpEncoderFake;
+    encoder->block = true;
+    auto entered = encoder->entered.get_future();
+    auto pipeline = http_pipeline(f,encoder);
+    CHECK_OK(f.start()); CHECK_OK(f.drv.enable_auxiliary(f.prog,std::move(pipeline)));
+    auto request = f.req(64,64);
+    request->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+    request->auxiliary->size_explicit = true;
+    auto ticket = request->ticket;
+    std::string why;
+    CHECK_OK(f.drv.submit(std::move(request),&why));
+    CHECK(f.drv.next(0) == nullptr);
+    const bool started = entered.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+    CHECK(started);
+    ticket->cancel = true;
+    CHECK(f.drv.next(0) == nullptr);
+    CHECK_EQ(f.drv.queued(),int64_t(1));
+    CHECK(!ticket->finished());
+    encoder->release.set_value();
+    const auto until = std::chrono::steady_clock::now()+std::chrono::seconds(2);
+    while (!ticket->finished() && std::chrono::steady_clock::now() < until) {
+        f.drv.next(0); std::this_thread::yield();
+    }
+    CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_E_CANCELLED);
+    CHECK_EQ(f.drv.queued(),int64_t(0));
+}
 
 /* A request that can never run is refused at submission, naming the field: the size multiple,
  * the largest image, the rows a step with guidance would need, n, the picture count, the prompt's
