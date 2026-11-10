@@ -99,6 +99,7 @@ struct OaiRequest {
      * stock model, 1 the loaded control vector. A deployment with no vector refuses 1. */
     int             control_vector = -1;
     int32_t         max_tokens = 0;
+    bool            max_tokens_auto = false; // Resolve against current context again after capacity waiting.
     /* Per-request limits, used by router aliases sharing one resident model.
      * Input counts include the rendered template and expanded media tokens. */
     int64_t         max_prompt_tokens = 0;

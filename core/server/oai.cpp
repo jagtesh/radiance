@@ -1725,6 +1725,7 @@ static int clamp_max_tokens(size_t n_prompt, const OaiLimits& lim, const char* f
         err->n_ctx = out->max_prompt_tokens;
         return RAD_E_INVAL;
     }
+    out->max_tokens_auto = out->max_tokens <= 0 && out->max_tokens_cap <= 0 && lim.max_tokens_cap <= 0;
     if (out->max_tokens_cap > 0 &&
         (out->max_tokens <= 0 || out->max_tokens > out->max_tokens_cap))
         out->max_tokens = (int32_t)out->max_tokens_cap;

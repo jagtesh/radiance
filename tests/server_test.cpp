@@ -77,6 +77,18 @@ TEST(oai_parses_a_full_chat_request_into_sampling_params) {
     CHECK(!r.prompts[0].tokens.empty());
 }
 
+TEST(automatic_output_is_distinguished_from_explicit_client_and_policy_caps) {
+    Fixture f; auto lim=f.limits(); lim.default_max_tokens=0; lim.max_ctx=512;
+    for (const char* body : {R"({"prompt":"hi"})",R"({"prompt":"hi","max_tokens":-1})"}) {
+        OaiRequest r; ApiError e;
+        CHECK_OK(parse_completion_request(body,f.odeps(),lim,&r,&e)); CHECK(r.max_tokens_auto);
+    }
+    for (const char* body : {R"({"prompt":"hi","max_tokens":32})",R"({"prompt":"hi","max_tokens_cap":64})"}) {
+        OaiRequest r; ApiError e;
+        CHECK_OK(parse_completion_request(body,f.odeps(),lim,&r,&e)); CHECK(!r.max_tokens_auto);
+    }
+}
+
 TEST(oai_parses_a_minimal_chat_request_with_defaults) {
     Fixture f;
     OaiRequest r;

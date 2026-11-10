@@ -591,6 +591,7 @@ int Server::submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiEr
              * sampler's stream is seeded, not chained. */
             rq.sp.seed = r.sp.seed + (uint64_t)k;
             rq.max_tokens = r.max_tokens;
+            rq.max_tokens_auto = r.max_tokens_auto && !r.critic;
             rq.draft_ngram_tokens = r.draft_ngram_tokens;
             rq.cache_prompt = r.cache_prompt;
             rq.critic = r.critic;

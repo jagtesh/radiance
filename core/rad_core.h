@@ -714,6 +714,7 @@ struct Request {
     std::vector<int32_t> output;
     SamplingParams       sp;
     int32_t              max_tokens = 0;
+    bool                 max_tokens_auto = false; /* re-resolve before capacity admission, never mid-generation */
     std::vector<std::string> stop;
     /* Generate past the end-of-text token, up to max_tokens, so the output length is fixed (for
      * example in a steady-state decode measurement). Only the EOS token is ignored: `stop` strings
