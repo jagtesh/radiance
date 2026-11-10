@@ -1,0 +1,50 @@
+{
+  "http_status": 200,
+  "seconds": 17.4123714286834,
+  "fixture": "tests/data/media/red.png",
+  "transport": "base64 PNG data URL via production router",
+  "response": {
+    "id": "chatcmpl-98460ebcdc5985b8ba0ab169",
+    "object": "chat.completion",
+    "created": 1794331708,
+    "model": "radiance-swift",
+    "system_fingerprint": "radiance-1.17.0",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Red"
+        },
+        "logprobs": null,
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 95,
+      "completion_tokens": 2,
+      "total_tokens": 97,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 95,
+      "prompt_ms": 71.002496,
+      "prompt_per_token_ms": 0.7473946947368421,
+      "prompt_per_second": 1337.9811323815998,
+      "predicted_n": 2,
+      "predicted_ms": 44.032771,
+      "predicted_per_token_ms": 44.032771,
+      "predicted_per_second": 22.71035815574723,
+      "ttft_ms": 89.40484699999999,
+      "total_ms": 133.437618,
+      "draft_n": 15,
+      "draft_n_accepted": 0
+    }
+  }
+}

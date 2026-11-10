@@ -1,0 +1,51 @@
+{
+  "model": "radiance-swift",
+  "kind": "video",
+  "fixture": "red-h264.mp4",
+  "http_status": 200,
+  "seconds": 0.10456314217299223,
+  "response": {
+    "id": "chatcmpl-9de3eea70e3ebd8b1a2b86f5",
+    "object": "chat.completion",
+    "created": 1794331818,
+    "model": "radiance-swift",
+    "system_fingerprint": "radiance-1.17.0",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Red"
+        },
+        "logprobs": null,
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 51,
+      "completion_tokens": 2,
+      "total_tokens": 53,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 51,
+      "prompt_ms": 49.363251,
+      "prompt_per_token_ms": 0.9679068823529411,
+      "prompt_per_second": 1033.1572367468261,
+      "predicted_n": 2,
+      "predicted_ms": 35.262409999999996,
+      "predicted_per_token_ms": 35.262409999999996,
+      "predicted_per_second": 28.3588104159642,
+      "ttft_ms": 63.130852,
+      "total_ms": 98.393262,
+      "draft_n": 15,
+      "draft_n_accepted": 0
+    }
+  }
+}

@@ -1,0 +1,182 @@
+  ok   smart_resize_is_the_references_for_pictures
+  ok   smart_resize_is_the_references_for_video
+  ok   the_frames_a_video_keeps_are_the_references
+  ok   a_picture_patchifies_as_the_reference_does
+  ok   a_clip_patchifies_and_is_stamped_as_the_reference_does
+  ok   the_rotary_layout_is_get_rope_index
+[mjpeg @ 0x5d842d66c700] EOI missing, emulating
+[swscaler @ 0x5d842d67ca40] deprecated pixel format used, make sure you did set range correctly
+  ok   every_admitted_picture_format_decodes
+[mjpeg @ 0x5d842d66d440] EOI missing, emulating
+[swscaler @ 0x5d842d6767c0] deprecated pixel format used, make sure you did set range correctly
+[mjpeg @ 0x5d842d66c700] EOI missing, emulating
+[swscaler @ 0x5d842d6767c0] deprecated pixel format used, make sure you did set range correctly
+[mjpeg @ 0x5d842d66d440] EOI missing, emulating
+[swscaler @ 0x5d842d6767c0] deprecated pixel format used, make sure you did set range correctly
+[mjpeg @ 0x5d842d66c700] EOI missing, emulating
+[swscaler @ 0x5d842d6767c0] deprecated pixel format used, make sure you did set range correctly
+[mjpeg @ 0x5d842d66d440] EOI missing, emulating
+[swscaler @ 0x5d842d6767c0] deprecated pixel format used, make sure you did set range correctly
+[mjpeg @ 0x5d842d66c700] EOI missing, emulating
+[swscaler @ 0x5d842d6767c0] deprecated pixel format used, make sure you did set range correctly
+[mjpeg @ 0x5d842d66d440] EOI missing, emulating
+[swscaler @ 0x5d842d6767c0] deprecated pixel format used, make sure you did set range correctly
+[mjpeg @ 0x5d842d66c700] EOI missing, emulating
+[swscaler @ 0x5d842d6767c0] deprecated pixel format used, make sure you did set range correctly
+  ok   a_picture_of_an_awkward_width_converts_inside_its_buffer
+  ok   every_admitted_video_format_decodes
+  ok   a_media_configuration_with_an_empty_band_names_it
+  ok   the_audio_front_end_is_the_references
+  ok   lfm2_sizes_and_tiles_are_the_references
+  ok   lfm2_pictures_are_the_references (0.21 s)
+  ok   radio_sizes_are_the_references
+  ok   radio_resize_is_torchs_antialiased_bicubic_on_floats
+  ok   gemma4_sizes_are_the_references
+  ok   gemma4_pictures_patchify_as_the_reference_does
+  ok   gemma4_resized_pictures_are_the_references_to_a_resampling_tolerance
+  ok   a_gemma4_clip_patchifies_as_the_reference_does
+  ok   gemma4_frames_are_sampled_as_the_reference_does
+  ok   gemma4_unified_sizes_are_the_references
+  ok   gemma4_unified_pictures_patchify_as_the_reference_does
+  ok   a_gemma4_unified_clip_patchifies_as_the_reference_does
+  ok   a_gemma4_unified_clip_of_audio_is_its_samples_in_frames
+  ok   gemma4_unified_vision_config_from_the_container
+  ok   glm5_canvases_are_the_references
+  ok   glm5_pictures_are_the_references (0.48 s)
+  ok   glm5_budget_is_one_pass_and_pictures_only
+  ok   glm5_reads_its_processor_from_the_container
+  ok   the_lanczos_resize_is_pillows_bit_for_bit
+  ok   the_white_composite_is_pillows_paste
+[IMGUTILS @ 0x7ffec52e21b0] Picture size 60000x60000 is invalid
+[png @ 0x5d842d66d440] [IMGUTILS @ 0x7ffec52e1ab0] Picture size 60000x60000 is invalid
+[png @ 0x5d842d66d440] Invalid image size
+[png_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: png, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+  ok   a_picture_over_the_pixel_limit_is_refused_from_its_header (0.11 s)
+  ok   a_video_over_the_pixel_limit_is_refused_before_a_frame_is_decoded
+[png_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: png, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[png_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: png, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[png @ 0x5d842d66d440] chunk too big
+[png_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: png, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[png @ 0x5d842d66c700] chunk too big
+[png_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: png, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[png @ 0x5d842d66d440] chunk too big
+[png_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: png, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[png @ 0x5d842d66c700] chunk too big
+[png @ 0x5d842d737040] chunk too big
+[jpeg_pipe @ 0x5d842d66b840] Format jpeg_pipe detected only with low score of 7, misdetection possible!
+[mjpeg @ 0x5d842d66d440] unable to decode APP fields: Invalid data found when processing input
+[mjpeg @ 0x5d842d66d440] No JPEG data found in image
+[jpeg_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: mjpeg, none(bt470bg/unknown/unknown)): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[jpeg_pipe @ 0x5d842d66b840] Format jpeg_pipe detected only with low score of 7, misdetection possible!
+[mjpeg @ 0x5d842d66c700] No JPEG data found in image
+[jpeg_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: mjpeg, none(bt470bg/unknown/unknown)): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[jpeg_pipe @ 0x5d842d66b840] Format jpeg_pipe detected only with low score of 7, misdetection possible!
+[mjpeg @ 0x5d842d66d440] dqt: len 65 is too large
+[jpeg_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: mjpeg, none(bt470bg/unknown/unknown)): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[jpeg_pipe @ 0x5d842d66b840] Format jpeg_pipe detected only with low score of 7, misdetection possible!
+[mjpeg @ 0x5d842d66c700] No JPEG data found in image
+[jpeg_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: mjpeg, none(bt470bg/unknown/unknown)): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[jpeg_pipe @ 0x5d842d66b840] Format jpeg_pipe detected only with low score of 7, misdetection possible!
+[mjpeg @ 0x5d842d66d440] No JPEG data found in image
+[jpeg_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: mjpeg, none(bt470bg/unknown/unknown)): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[mjpeg @ 0x5d842d66c700] EOI missing, emulating
+[mjpeg @ 0x5d842d66c700] EOI missing, emulating
+[swscaler @ 0x5d842d74e240] deprecated pixel format used, make sure you did set range correctly
+[webp_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: webp, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[webp_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: webp, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[webp_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: webp, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[webp_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: webp, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[webp_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: webp, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[bmp @ 0x5d842d66d440] not enough data (33 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66d440] Declared file size is less than header size (33 < 54)
+[bmp_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: bmp, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[bmp @ 0x5d842d66c700] not enough data (781 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66c700] not enough data (727 < 3072)
+[bmp @ 0x5d842d66c700] not enough data (781 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66c700] not enough data (727 < 3072)
+[bmp @ 0x5d842d66d440] not enough data (1563 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66d440] not enough data (1509 < 3072)
+[bmp @ 0x5d842d66d440] not enough data (1563 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66d440] not enough data (1509 < 3072)
+[bmp @ 0x5d842d66c700] not enough data (2344 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66c700] not enough data (2290 < 3072)
+[bmp @ 0x5d842d66c700] not enough data (2344 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66c700] not enough data (2290 < 3072)
+[bmp @ 0x5d842d66d440] not enough data (3125 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66d440] not enough data (3071 < 3072)
+[bmp @ 0x5d842d66d440] not enough data (3125 < 3126), trying to decode anyway
+[bmp @ 0x5d842d66d440] not enough data (3071 < 3072)
+[tiff @ 0x5d842d66c700] IFD offset is greater than image size
+[tiff_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: tiff, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[tiff @ 0x5d842d737040] IFD offset is greater than image size
+[tiff_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: tiff, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[tiff @ 0x5d842d672c80] IFD offset is greater than image size
+[tiff_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: tiff, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[tiff @ 0x5d842d66d440] IFD offset is greater than image size
+[tiff_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: tiff, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[tiff @ 0x5d842d66c700] IFD offset is greater than image size
+[tiff_pipe @ 0x5d842d66b840] Could not find codec parameters for stream 0 (Video: tiff, none): unspecified size
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+[mov,mp4,m4a,3gp,3g2,mj2 @ 0x5d842d66b840] moov atom not found
+[mov,mp4,m4a,3gp,3g2,mj2 @ 0x5d842d66b840] moov atom not found
+[mov,mp4,m4a,3gp,3g2,mj2 @ 0x5d842d66b840] Invalid mvhd time scale 0, defaulting to 1
+[mov,mp4,m4a,3gp,3g2,mj2 @ 0x5d842d66b840] reached eof, corrupted STSD atom
+[mov,mp4,m4a,3gp,3g2,mj2 @ 0x5d842d66b840] error reading header
+[wav @ 0x5d842d66b840] Format not on whitelist 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,flv,ogg,gif,apng,image2pipe,png_pipe,jpeg_pipe,jpegls_pipe,jpegxl_pipe,webp_pipe,bmp_pipe,tiff_pipe,qoi_pipe,pgm_pipe,ppm_pipe,pbm_pipe,pam_pipe,gif_pipe,avif,heif'
+[png_pipe @ 0x5d842d66b840] Format not on whitelist 'wav,w64,mp3,flac,ogg,mov,mp4,m4a,matroska,webm,aac,aiff'
+  ok   damaged_and_foreign_bytes_are_refused_with_a_reason
+[swscaler @ 0x5d842d74e240] deprecated pixel format used, make sure you did set range correctly
+  ok   pictures_decode_the_right_way_up_and_the_right_way_round
+  ok   the_rgba_decode_keeps_alpha_and_the_rgb_decode_drops_it_uncomposited
+    note: this FFmpeg's VP8L decoder refuses the libwebp stream (external; libwebp decodes it)
+[swscaler @ 0x5d842d74e240] deprecated pixel format used, make sure you did set range correctly
+[swscaler @ 0x5d842d74e240] deprecated pixel format used, make sure you did set range correctly
+  ok   lossless_encodes_decode_back_to_the_same_pixels
+  ok   stereo_audio_is_averaged_to_mono_and_resampled
+  ok   mono_audio_at_the_rate_passes_through_and_truncates_exactly
+  ok   the_qwen3_asr_front_end_is_the_references
+  ok   each_audio_front_end_runs_its_fft_at_any_length_it_takes
+  ok   gemma4_audio_settings_come_from_either_processor_file
+  ok   a_chunk_keeps_the_rows_three_convolutions_leave
+  ok   a_resampled_stream_is_its_tone_whether_pushed_whole_or_in_pieces
+  ok   unlimitedocr_configures_itself_from_the_container
+  ok   unlimitedocr_tie_order_is_the_references
+  ok   unlimitedocr_wide_lines_are_chunked_whole_tiles (0.19 s)
+  ok   unlimitedocr_tile_grids_are_the_references
+  ok   unlimitedocr_pictures_are_the_references (1.07 s)
+  ok   pillow_bicubic_resizes_in_the_references_pass_order
+  ok   several_pictures_pick_a_mode_only_where_the_processor_has_two (0.15 s)
+  ok   unlimitedocr_runs_follow_the_reference_layout
+    64x64 -> 40x40: max abs 1.19e-06, max rel 0.00196
+    24x24 -> 20x20: max abs 1.67e-06, max rel 0.000818
+    8x8 -> 5x5: max abs 4.77e-07, max rel 1.02e-06
+    16x16 -> 10x10: max abs 1.04e-06, max rel 4.03e-05
+    16x20 -> 10x13: max abs 1.07e-06, max rel 0.000124
+    synthetic fp32: worst abs 1.67e-06, worst rel 0.00196 (target < 1e-4)
+    sam 64->40 bf16: 111/1228800 bf16 mismatches, max abs 0.00195
+    clip 16->10 bf16: 12/102400 bf16 mismatches, max abs 1.91e-06
+  ok   unlimitedocr_bicubic_antialias_resample_is_the_reference
+  ok   avx2_preprocessing_is_bit_identical_to_scalar (0.25 s)
+545340 check(s) over 54 case(s) in 2.92 s, 4.25 s of CPU
+slowest: unlimitedocr_pictures_are_the_references 1.07 s, glm5_pictures_are_the_references 0.48 s, avx2_preprocessing_is_bit_identical_to_scalar 0.25 s

@@ -1,0 +1,51 @@
+{
+  "model": "radiance-qwen-amd",
+  "kind": "image",
+  "fixture": "red.png",
+  "http_status": 200,
+  "seconds": 19.47470487188548,
+  "response": {
+    "id": "chatcmpl-7ed44f9bc712d0b1ecfaee73",
+    "object": "chat.completion",
+    "created": 1794331838,
+    "model": "radiance-qwen-amd",
+    "system_fingerprint": "radiance-1.17.0",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "Red"
+        },
+        "logprobs": null,
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 93,
+      "completion_tokens": 2,
+      "total_tokens": 95,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 93,
+      "prompt_ms": 85.012199,
+      "prompt_per_token_ms": 0.9141096666666666,
+      "prompt_per_second": 1093.9606444011642,
+      "predicted_n": 2,
+      "predicted_ms": 31.246322,
+      "predicted_per_token_ms": 31.246322,
+      "predicted_per_second": 32.00376671532733,
+      "ttft_ms": 104.360312,
+      "total_ms": 135.60663399999999,
+      "draft_n": 15,
+      "draft_n_accepted": 0
+    }
+  }
+}

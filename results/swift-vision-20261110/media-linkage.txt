@@ -1,0 +1,5 @@
+	libavformat.so.62 => /usr/lib/x86_64-linux-gnu/libavformat.so.62 (0x000073b4261f3000)
+	libavcodec.so.62 => /usr/lib/x86_64-linux-gnu/libavcodec.so.62 (0x000073b4240d3000)
+	libswscale.so.9 => /usr/lib/x86_64-linux-gnu/libswscale.so.9 (0x000073b423f4d000)
+	libswresample.so.6 => /usr/lib/x86_64-linux-gnu/libswresample.so.6 (0x000073b423f20000)
+	libavutil.so.60 => /usr/lib/x86_64-linux-gnu/libavutil.so.60 (0x000073b422de3000)
