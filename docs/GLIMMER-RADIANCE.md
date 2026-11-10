@@ -1,6 +1,75 @@
 # Muse Glimmer native Radiance archive
 
-## Decision and current state
+## Native vision work paused by user — 2026-11-10
+
+**Status: paused at the user's explicit request.** Swift and AMD Qwen image/video
+serving is fixed and deployed; Glimmer image support remains unimplemented and
+must continue to advertise `image=false`. Audio was explicitly dropped when no
+native trained encoder was available; do not substitute transcription or captions.
+The uncommitted transcription prototype, isolated environment and speech weights
+were removed. No audio bridge was deployed.
+
+The current shared runtime is `build/releases/media-abi37-20261110`, frozen from
+source commit `2e368b4d` with FFmpeg decoding enabled. Native Glimmer text/DFlash
+still uses `models/glimmer/glimmer-q5-m2xfp4-df2.rad`, whose metadata declares
+`radiance.vision_enabled=0`. The separate compatible perception checkpoint already
+exists at `models/glimmer/source/mmproj-kquant.gguf` (publisher hash and revision in
+`deploy/radiance-update/glimmer/inputs.json`). Enabling FFmpeg alone does not add
+those missing model weights or the missing architecture graph.
+
+**Findings for the next implementation:**
+
+- Projector GGUF: 50 ViT blocks, width1536,16heads/head width96, MLP width8960,
+ 14x14patches,32x32learned position table, spatial merge2, projected width6656.
+ Weights include separate q/k/v with biases, pre/post LayerNorm, patch convolution
+ without bias, three bias-free adapter matrices `mm.0/1/2.weight` with
+ 6144→4096→4096→6656dimensions. The GGUF patch tensor has3channels; its conversion
+ has already folded the original temporal dimension. Do not duplicate frames into
+ this3-channel tensor.
+- Preserve learned position interpolation, one-based axial2Drotary positions,
+ sparse32x32patch windows (three layers per four), global every fourth and final
+ layer, exact-erf GELU, channel-outer pixel shuffle, and the model's perception
+ normalization. Normalization/scattering must match the existing text embedding
+ RMS normalization; arbitrary visual embeddings are not compatible.
+- Native implementation points: `arch/muse_glimmer/muse_glimmer.cpp` currently has
+ no encoder or `MediaRows` scatter. Reuse the architecture patterns in
+ `arch/common/rad_block_vit.h`, `core/mm/processor.{h,cpp}`, and
+ `core/engine_mm.cpp` where semantics match. The existing AMD dense attention has
+ head64/72/80/128/etc. but no declared head96arm; add and numerically verify it.
+ Existing `attn_dense` segment boundaries can express sparse windows once patches
+ are grouped; avoid approximating rectangular edge-window lengths.
+- Importing the separate GGUF remains to implement. `Checkpoint::add_file`
+ currently merges safetensors only into a safetensors target; `--add` cannot
+ directly merge this GGUF projector into the GGUF target. An explicit mixed-source
+ import or a staged dequantized companion can reuse existing target/draft planes;
+ preserve the original archive and hashes until a new one validates.
+- Implement model-specific resize/normalization and image token insertion. The
+ reference uses Lanczos resize with aspect-ratio selection under a configurable
+4096merged-token default, `<|image_start|>`, `<|patch|>` placeholders and
+ `<|image_end|>`. Verify actual vocabulary IDs from the pinned tokenizer. Do not
+ enable video for Glimmer merely because another family supports it.
+- Require processor reference fixtures, architecture declaration/step tests,
+ reference-vs-native projection comparisons, GPU encoder checks, actual router
+ base64 image requests, and retained text/DFlash/tool behavior before enabling
+ vision in catalog metadata.
+
+Primary references already inspected: local llama.cpp source at
+`/code/lucebox-benchmarks/orcarouter/llama.cpp/tools/mtmd/models/muse-glimmer.cpp`,
+its `clip.cpp` and `mtmd-image.cpp`; and the upstream Transformers
+[model](https://github.com/huggingface/transformers/blob/main/src/transformers/models/muse_glimmer/modeling_muse_glimmer.py),
+[image processor](https://github.com/huggingface/transformers/blob/main/src/transformers/models/muse_glimmer/image_processing_muse_glimmer.py),
+[shared vision helpers](https://github.com/huggingface/transformers/blob/main/src/transformers/vision_utils.py).
+Temporary inspected copies are in `build/glimmer-vision-reference/` (ignored).
+The references have interpolation differences: pin the selected implementation,
+match the actual checkpoint convention, and establish numerical evidence rather
+than silently choosing one. No native Glimmer vision code was changed before the
+pause, no archive was modified, and no Glimmer vision test passed.
+
+The completed media repair and live receipts are in
+[results/swift-vision-20261110](../results/swift-vision-20261110/README.md).
+The remainder of this document records the earlier text-only migration history.
+
+## Decision and initial state
 
 `radiance-glimmer` is deployed through llama-swap, with aliases `glimmer`,
 `muse-glimmer-30b` and `glimmer-dflash2`. Radiance serves our native archive made
@@ -113,7 +182,7 @@ Qwen, unused Chroma encoder and Kroma Q3 removals, 51.22 GiB was available befor
 staging; inputs fit within this conservative budget. No service was restarted.
 
 The initial Glimmer archive is validated for text and draft inference.
-The active profile is `deploy/llama-swap/profiles/radiance-glimmer.json`; it uses
+The initial profile was `deploy/llama-swap/profiles/radiance-glimmer.json`; it used
 the isolated `build/glimmer-pinned` bundle, full 131072-token training context, FP8
 KV, one sequence, bounded admission and the published sampling defaults.
 The template override changes only the reasoning variable bridge; the original
