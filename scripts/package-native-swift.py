@@ -23,6 +23,15 @@ def main():
     args = ap.parse_args()
     build, release = args.build.resolve(), args.release.resolve()
     relative = release.relative_to(ROOT)
+    # Swift bundles retain their vision tower. A text-only build silently strips
+    # all media capability even though the encoder weights remain present.
+    cache = (build / 'CMakeCache.txt').read_text()
+    if 'RAD_WITH_FFMPEG:STRING=OFF' in cache:
+        raise RuntimeError('Swift requires media decoding: configure -DRAD_WITH_FFMPEG=ON and rebuild')
+    linkage = subprocess.check_output(['ldd', str(build / 'bin/radiance')], text=True)
+    media_libs = ('libavformat.so', 'libavcodec.so', 'libavutil.so', 'libswscale.so', 'libswresample.so')
+    if 'not found' in linkage or not all(lib in linkage for lib in media_libs):
+        raise RuntimeError('Swift runtime lacks resolved FFmpeg libraries; rebuild with -DRAD_WITH_FFMPEG=ON')
     files = [Path('bin/radiance'), Path('radiance_home/architectures/qwen35_fp8.so')]
     files += [Path('radiance_home/architectures') / (name + '.so') for name in args.architecture]
     files += [Path('radiance_home/kernels') / (name + '.so')
@@ -49,6 +58,7 @@ def main():
         'source_commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         'build': str(build.relative_to(ROOT)),
         'mode': args.draft_mode,
+        'media_decoder': 'FFmpeg (dynamic libraries resolved at packaging)',
         'note': 'Matched native engine and plugins; explicit Swift decode preset',
         'sha256': hashes,
     }
