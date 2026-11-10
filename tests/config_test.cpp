@@ -63,6 +63,33 @@ TEST(tool_strict_level_is_configurable_and_rejects_unknown_levels) {
     CHECK(parse_fresh({"--tool-strict-level","relaxed"}) < 0);
 }
 
+/* Reminder cadence is configurable without creating an implicit reasoning budget. */
+TEST(thinking_reminder_defaults_are_off_with_an_eight_thousand_token_start) {
+    Config c;
+    CHECK(!c.thinking_wrapup);
+    CHECK_EQ(c.thinking_wrapup_start, 8000);
+    CHECK_EQ(c.thinking_wrapup_interval, 1000);
+    CHECK_OK(parse({"--thinking-wrapup", "on", "--thinking-wrapup-start", "3",
+                    "--thinking-wrapup-interval", "5"}, &c));
+    CHECK(c.thinking_wrapup);
+    CHECK_EQ(c.thinking_wrapup_start, 3);
+    CHECK_EQ(c.thinking_wrapup_interval, 5);
+    CHECK_OK(parse({"--thinking-wrapup", "off", "--thinking-wrapup-start", "1",
+                    "--thinking-wrapup-interval", "1"}, &c));
+    CHECK(!c.thinking_wrapup);
+    CHECK_EQ(c.thinking_wrapup_start, 1);
+    CHECK_EQ(c.thinking_wrapup_interval, 1);
+}
+
+TEST(thinking_reminder_cadence_rejects_nonpositive_or_noninteger_cli_values) {
+    for (const char* flag : {"--thinking-wrapup-start", "--thinking-wrapup-interval"}) {
+        for (const char* value : {"0", "-1", "1.5", "oops", "2147483648"})
+            CHECK(parse_fresh({flag, value}) < 0);
+        CHECK(parse_fresh({flag}) < 0);
+    }
+    CHECK(parse_fresh({"--thinking-wrapup", "sometimes"}) < 0);
+}
+
 /* ================================================================== the shape of the call */
 
 TEST(help_is_reported_separately_from_an_error) {
@@ -575,6 +602,8 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--control-vector", { "off" } },
         { "--generation-config", { "/g.json" } }, { "--override-chat-template", { "/t.jinja" } },
         { "--temp", { "0.7" } }, { "--top-k", { "40" } }, { "--top-p", { "0.9" } },
+        { "--thinking-wrapup", { "on" } }, { "--thinking-wrapup-start", { "3" } },
+        { "--thinking-wrapup-interval", { "5" } },
         { "--min-p", { "0.05" } }, { "--reasoning-effort", { "low" } },
         { "--reasoning-effort-map", { "high=xhigh" } }, { "--thinking-token-budget", { "128" } },
         { "--typical-p", { "0.9" } }, { "--presence-penalty", { "0.5" } },

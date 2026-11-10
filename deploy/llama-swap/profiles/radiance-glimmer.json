@@ -2,7 +2,7 @@
   "id": "radiance-glimmer",
   "kind": "radiance",
   "command": [
-    "{root}/build/releases/dflash-df16-abi37-20261109/bin/radiance",
+    "{root}/build/releases/unbounded-reasoning-abi37-20261110/bin/radiance",
     "--model",
     "{root}/models/glimmer/glimmer-q5-m2xfp4-df2.rad",
     "--host",
@@ -45,6 +45,8 @@
     "64",
     "--tool-strict-level",
     "function",
+    "--kernels",
+    "libr4d,spechub,libref",
     "--num-speculative-tokens",
     "15",
     "--draft-ngram-first",
@@ -53,11 +55,19 @@
     "0",
     "--draft-window",
     "fixed",
-    "--kernels",
-    "libr4d,spechub,libref"
+    "--default-max-tokens",
+    "auto",
+    "--max-tokens-cap",
+    "0",
+    "--thinking-wrapup",
+    "on",
+    "--thinking-wrapup-start",
+    "8000",
+    "--thinking-wrapup-interval",
+    "1000"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/releases/dflash-df16-abi37-20261109/radiance_home"
+    "RADIANCE_HOME": "{root}/build/releases/unbounded-reasoning-abi37-20261110/radiance_home"
   },
   "enabled": true
 }

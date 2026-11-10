@@ -2329,6 +2329,125 @@ TEST(a_thinking_budget_forces_the_close_only_where_the_grammar_admits_it) {
     CHECK_EQ(tok[0], 0);
 }
 
+/* The reminder spends ordinary reasoning-body tokens. It repeats on the configured body
+ * counts, including its own tokens, and never substitutes a forced closing token. */
+TEST(thinking_reminders_repeat_in_full_without_forcing_the_reasoning_block_closed) {
+    HostChain ch(8, 1, 0);
+    NEED_CHAIN(ch)
+    SamplingParams sp = greedy_params();
+    sp.reasoning.close = 5;
+    sp.reasoning.starts_open = true;
+    sp.thinking_nudge_at = 3;
+    sp.thinking_nudge_interval = 5;
+    sp.thinking_nudge = {6, 7};
+    Request r = make_req(1, {3}, sp);
+    std::vector<float> lg(8, 0.0f);
+    lg[1] = 9.0f;
+    std::vector<int32_t> tok;
+    for (int body = 0; body < 23; ++body) {
+        CHECK_OK(ch.step({&r}, lg, &tok));
+        const int offset = body >= 3 ? (body - 3) % 5 : -1;
+        const int expected = offset == 0 ? 6 : offset == 1 ? 7 : 1;
+        CHECK_EQ(tok[0], expected);
+        CHECK(tok[0] != 5);
+        r.output.push_back(tok[0]);
+    }
+}
+
+TEST(thinking_reminders_count_body_not_prompt_or_opener_and_stop_after_natural_close) {
+    HostChain ch(8, 1, 0);
+    NEED_CHAIN(ch)
+    SamplingParams sp = greedy_params();
+    sp.reasoning.open = 4;
+    sp.reasoning.close = 5;
+    sp.thinking_nudge_at = 3;
+    sp.thinking_nudge_interval = 5;
+    sp.thinking_nudge = {6, 7};
+    Request r = make_req(1, std::vector<int32_t>(20, 1), sp);
+    std::vector<float> lg(8, 0.0f);
+    lg[1] = 9.0f;
+    std::vector<int32_t> tok;
+    r.output = {4, 1, 1};
+    CHECK_OK(ch.step({&r}, lg, &tok));
+    CHECK_EQ(tok[0], 1);  /* two body tokens, despite the opener and long prompt */
+    r.output.push_back(1);
+    CHECK_OK(ch.step({&r}, lg, &tok));
+    CHECK_EQ(tok[0], 6);
+    r.output.push_back(6);
+    CHECK_OK(ch.step({&r}, lg, &tok));
+    CHECK_EQ(tok[0], 7);
+    r.output.push_back(7);
+    /* The model can naturally close between reminders; no later cadence reopens it. */
+    lg[5] = 10.0f;
+    CHECK_OK(ch.step({&r}, lg, &tok));
+    CHECK_EQ(tok[0], 5);
+    r.output.push_back(5);
+    lg[5] = 0.0f;
+    r.output.insert(r.output.end(), 10, 1);
+    CHECK_OK(ch.step({&r}, lg, &tok));
+    CHECK_EQ(tok[0], 1);
+}
+
+TEST(thinking_reminders_follow_each_speculative_path_and_do_not_resume_a_wrong_prefix) {
+    HostChain ch(8, 1, 2);
+    NEED_CHAIN(ch)
+    SamplingParams sp = greedy_params();
+    sp.reasoning.close = 5;
+    sp.reasoning.starts_open = true;
+    sp.thinking_nudge_at = 3;
+    sp.thinking_nudge_interval = 5;
+    sp.thinking_nudge = {6, 7};
+    std::vector<float> lg(3 * 8, 0.0f);
+    for (int row = 0; row < 3; ++row) lg[row * 8 + 1] = 9.0f;
+    std::vector<int32_t> tok;
+    Request first = make_req(1, {3}, sp);
+    first.output = {1, 1};
+    int32_t right[2] = {1, 6};
+    first.n_draft = 2;
+    first.draft = right;
+    CHECK_OK(ch.step({&first}, lg, &tok));
+    CHECK(tok == std::vector<int32_t>({1, 6, 7}));
+    Request wrong = make_req(2, {3}, sp);
+    wrong.output = {1, 1};
+    int32_t mismatch[2] = {1, 2};
+    wrong.n_draft = 2;
+    wrong.draft = mismatch;
+    CHECK_OK(ch.step({&wrong}, lg, &tok));
+    CHECK(tok == std::vector<int32_t>({1, 6, 1}));
+    Request repeated = make_req(3, {3}, sp);
+    repeated.output = {1, 1, 1, 6, 7, 1, 1};
+    repeated.n_draft = 2;
+    repeated.draft = right;
+    CHECK_OK(ch.step({&repeated}, lg, &tok));
+    CHECK(tok == std::vector<int32_t>({1, 6, 7}));
+    Request closed = make_req(4, {3}, sp);
+    closed.output = {1, 1};
+    int32_t closes[2] = {5, 1};
+    closed.n_draft = 2;
+    closed.draft = closes;
+    CHECK_OK(ch.step({&closed}, lg, &tok));
+    CHECK(tok == std::vector<int32_t>({1, 1, 1}));
+}
+
+TEST(explicit_thinking_budget_retains_authority_over_a_reminder) {
+    HostChain ch(8, 1, 0);
+    NEED_CHAIN(ch)
+    SamplingParams sp = greedy_params();
+    sp.reasoning.close = 5;
+    sp.reasoning.starts_open = true;
+    sp.thinking_budget = 3;
+    sp.thinking_nudge_at = 3;
+    sp.thinking_nudge_interval = 5;
+    sp.thinking_nudge = {6, 7};
+    Request r = make_req(1, {3}, sp);
+    r.output = {1, 1, 1};
+    std::vector<float> lg(8, 0.0f);
+    lg[1] = 9.0f;
+    std::vector<int32_t> tok;
+    CHECK_OK(ch.step({&r}, lg, &tok));
+    CHECK_EQ(tok[0], 5);
+}
+
 /* The count a budget is held against and the count usage reports are one definition. */
 TEST(reasoning_count_follows_the_parser_s_reading_of_the_block) {
     ReasoningSpan s;
