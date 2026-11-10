@@ -1,0 +1,28 @@
+{
+  "status": 200,
+  "model": "flux2",
+  "input_sizes": [
+    [
+      320,
+      160
+    ],
+    [
+      160,
+      320
+    ]
+  ],
+  "requested_size": "768x512",
+  "actual_size": [
+    768,
+    512
+  ],
+  "elapsed_seconds": 21.603862311225384,
+  "response": {
+    "created": 1794338972,
+    "data": [
+      {}
+    ],
+    "model": "flux2",
+    "seed": 42
+  }
+}

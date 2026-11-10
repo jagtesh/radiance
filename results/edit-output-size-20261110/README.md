@@ -64,3 +64,11 @@ identical to the installed Qwen Edit Plus reference. The changed image transform
 preserve aspect ratio and pad black; the conditioning slots and reference-latent
 list are retained. Model-generated content itself may change according to the edit
 instruction; this receipt verifies the input geometry and exact output canvas.
+
+The updated Flux2 reference path also passed a live edit with 320x160 and 160x320
+reference images, returning HTTP 200 at the exact requested 768x512 output size.
+See `flux2-reference-result.json`. Final `swift-restored.json` confirms the public
+Swift route returned HTTP 200 `READY` with admission policy `wait` after the image
+workers were exercised. No whole-router restart was needed for these Python
+workflow changes: their workers were reloaded and subsequent cold loads use the
+committed implementation.
