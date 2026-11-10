@@ -343,6 +343,20 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status,400)
         self.assertEqual((await response.json())["error"]["code"],"too_many_images")
 
+    async def test_firered_and_flux_multi_reference_edit_contracts(self):
+        refs=["data:image/png;base64,"+base64.b64encode(b"\x89PNG\r\n\x1a\n"+bytes([i])).decode() for i in range(4)]
+        for workflow,count in (("firered_edit",3),("flux2_klein",4)):
+            self.service.workflow=importlib.import_module("inference_service.workflows."+workflow)
+            response=await self.client.post("/v1/images/edits",json={"prompt":"combine","images":refs[:count]})
+            self.assertEqual(response.status,200,await response.text())
+            echoed=json.loads(base64.b64decode((await response.json())["data"][0]["b64_json"])[8:])
+            self.assertEqual(len(echoed["images_b64"]),count)
+            if workflow=="firered_edit":
+                rejected=await self.client.post("/v1/images/edits",json={"prompt":"combine","images":refs})
+                self.assertEqual(rejected.status,400)
+            else:
+                self.assertEqual((await self.post()).status,200)
+
     async def test_requests_park_while_an_existing_job_reloads_its_worker(self):
         self.service.config["queue"].update(overflow_policy="wait",wait_timeout=0)
         entered,resume=asyncio.Event(),asyncio.Event()
@@ -667,6 +681,27 @@ class KreaMXFP4Tests(unittest.TestCase):
             self.assertEqual(error.exception.status, 503)
             engine.return_value.load_clip.assert_not_called()
             engine.return_value.sample.assert_not_called()
+
+
+class MultiReferenceConditioningTests(unittest.TestCase):
+    def test_firered_passes_all_images_to_encoder_in_order(self):
+        from inference_service.models.firered import FireRed
+        node=MagicMock(); node.execute.return_value=("conditioned",)
+        engine=object.__new__(FireRed); engine.clip="clip"; engine.vae="vae"
+        module=SimpleNamespace(TextEncodeQwenImageEditPlus=node)
+        with patch.dict(sys.modules,{"comfy_extras.nodes_qwen":module}):
+            self.assertEqual(engine.encode_edit("combine",["a","b","c"]),"conditioned")
+        node.execute.assert_called_once_with("clip","combine","vae",image1="a",image2="b",image3="c")
+
+    def test_flux_appends_each_encoded_reference_to_conditioning(self):
+        from inference_service.models.flux2 import Flux2
+        scale=MagicMock(); scale.execute.side_effect=[("a-scaled",),("b-scaled",)]
+        reference=MagicMock(); reference.execute.side_effect=[("with-a",),("with-a-b",)]
+        engine=object.__new__(Flux2); engine.encode_image=MagicMock(side_effect=["latent-a","latent-b"])
+        with patch.dict(sys.modules,{"comfy_extras.nodes_flux":SimpleNamespace(FluxKontextImageScale=scale),
+                                   "comfy_extras.nodes_edit_model":SimpleNamespace(ReferenceLatent=reference)}):
+            self.assertEqual(engine.add_references("text",["a","b"]),"with-a-b")
+        self.assertEqual(reference.execute.call_args_list, [unittest.mock.call("text","latent-a"),unittest.mock.call("with-a","latent-b")])
 
 
 class QwenMXFP4Tests(unittest.TestCase):

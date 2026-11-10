@@ -53,6 +53,13 @@ been short. This is a conservative reservation policy distinct from the physical
 capacity. It is intentionally retained; changing it safely would require incremental
 admission/growth and defined handling of capacity exhaustion, not a hidden output cap.
 
+**2026-11-10 admission update:** the conservative KV reservation remains, but native
+HTTP defaults to `--admission-policy wait`: slot exhaustion and transient shared-KV
+contention/draining now park the request before any sequence starts. An impossible
+batch still fails. Router and workflow queues also wait by default. The table below
+is the original audit snapshot; see [current policy](API_REFERENCES_AND_WAITING.md)
+for the changed defaults and remaining transport/websocket constraints.
+
 Classification: **policy** = operator-selected/default behavior; **safety** = resource or
 untrusted-input guard; **structural** = ABI, architecture, kernel or model geometry;
 **client** = explicit request contract; **optimization** = bounded cache/heuristic that

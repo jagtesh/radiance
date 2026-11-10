@@ -106,7 +106,7 @@ async def read_edit_request(request, *, max_images=1):
             if field.name in IMAGE_FIELDS:
                 image_type(data)
                 images.append(bytes(data))
-                if len(images) > max_images:
+                if max_images is not None and len(images) > max_images:
                     raise APIError(400, 'too_many_images', f'This workflow supports at most {max_images} reference images')
             else:
                 if field.name in fields:
@@ -140,7 +140,7 @@ async def read_edit_request(request, *, max_images=1):
             values = values if isinstance(values, list) else [values]
             for value in values:
                 images.append(decode_reference(value))
-                if len(images) > max_images:
+                if max_images is not None and len(images) > max_images:
                     raise APIError(400, 'too_many_images', f'This workflow supports at most {max_images} reference images')
     else:
         raise APIError(415, 'unsupported_media_type', 'Edits require multipart/form-data or application/json')

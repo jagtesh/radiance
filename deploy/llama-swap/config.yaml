@@ -51,6 +51,7 @@ models:
     capabilities:
       in:
       - text
+      - image
       out:
       - image
     aliases:

@@ -1,0 +1,15 @@
+{
+  "revision": "f803258d1c538d3374827d436f2ca90ddcd85d9e",
+  "patch_sha256": "8326838d3d727fe07e7ad2127217a363120694a92c1b8191078e8e8a276fffa8",
+  "binary_sha256": "6b16fed217558c37f6b28fb78c64974c79bb4709b50b5b9e11ef293aec21b09c",
+  "source": "build/llama-swap-next/f803258d1c53-8326838d3d72",
+  "tests": [
+    "test-dev",
+    "test-all"
+  ],
+  "version": "main+f803258+radiance-capacity-wait",
+  "built_at": "2026-11-10T18:50:13.009531+00:00",
+  "installed": true,
+  "services_restarted": false,
+  "rollback": "build/llama-swap-next/rollback-7814e4fa784bc22d"
+}

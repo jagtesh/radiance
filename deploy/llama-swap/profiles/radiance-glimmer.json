@@ -2,7 +2,7 @@
   "id": "radiance-glimmer",
   "kind": "radiance",
   "command": [
-    "{root}/build/releases/media-abi37-20261110/bin/radiance",
+    "{root}/build/releases/request-wait-abi37-20261110/bin/radiance",
     "--model",
     "{root}/models/glimmer/glimmer-q5-m2xfp4-df2.rad",
     "--host",
@@ -64,10 +64,12 @@
     "--thinking-wrapup-start",
     "8000",
     "--thinking-wrapup-interval",
-    "1000"
+    "1000",
+    "--admission-policy",
+    "wait"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/releases/media-abi37-20261110/radiance_home"
+    "RADIANCE_HOME": "{root}/build/releases/request-wait-abi37-20261110/radiance_home"
   },
   "enabled": true
 }

@@ -147,6 +147,11 @@ streaming. Image generation uses `/v1/images/generations` with JSON `model`,
 Only `n=1` is supported. Quality accepts `auto`/`standard`; unknown fields are
 rejected. Defaults and meaningful overrides are defined by each Python workflow.
 
+Multiple references and transient-capacity waiting are documented in
+[API_REFERENCES_AND_WAITING.md](../../docs/API_REFERENCES_AND_WAITING.md), including
+OpenAI-compatible `image[]` multipart uploads, JSON `images`, supported workflows,
+configuration switches, cancellation behavior, and remaining resource constraints.
+
 Edits/camera/upscale use `/v1/images/edits` with multipart `model`, `image` and
 `prompt` (optional for camera/upscale). Image uploads accept PNG/JPEG/WebP.
 Reference-derived edit sizes reject arbitrary size overrides. Anygles accepts
