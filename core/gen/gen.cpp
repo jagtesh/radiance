@@ -299,6 +299,62 @@ int build_joint_layout(const Branch& b, int32_t pad_multiple, double hw_scale, b
     return RAD_OK;
 }
 
+int build_embedded_layout(int64_t text_rows, const std::vector<int32_t>& image_slots,
+                         const std::vector<std::pair<int32_t, int32_t>>& ref_hw,
+                         int64_t max_rows, Layout* out, std::string* why) {
+    *out = Layout{};
+    auto no = [&](const char* message) {
+        if (why) *why = message;
+        return RAD_E_INVAL;
+    };
+    if (text_rows < 1 || max_rows < 1 || max_rows > INT32_MAX || text_rows > max_rows ||
+        image_slots.size() > ref_hw.size()) return no("invalid external conditioning row/slot count");
+    int64_t rows = text_rows;
+    int32_t previous = 0;
+    for (auto slot : image_slots) {
+        if (slot < previous || slot > text_rows) return no("external image slots are not ordered within the text");
+        previous = slot;
+    }
+    for (const auto& hw : ref_hw) {
+        if (hw.first < 1 || hw.second < 1 || int64_t(hw.first) * hw.second > max_rows - rows)
+            return no("external reference rows exceed the conditioning bound");
+        rows += int64_t(hw.first) * hw.second;
+    }
+    out->rows = rows;
+    out->src.resize(size_t(rows));
+    out->rope.resize(size_t(rows) * 3);
+    out->seg.push_back(0);
+    int64_t row = 0, text_at = 0, ref_at = 0;
+    int32_t pos = 0;
+    for (size_t i = 0; i <= ref_hw.size(); ++i) {
+        const int64_t end = i < image_slots.size() ? image_slots[i] : text_rows;
+        if (end > text_at) {
+            for (int64_t t = text_at; t < end; ++t, ++row, ++pos) {
+                out->src[size_t(row)] = int32_t(t);
+                for (int c = 0; c < 3; ++c) out->rope[size_t(c * rows + row)] = pos;
+            }
+            out->seg.push_back(int32_t(row));
+            out->bidi.push_back(0);
+            text_at = end;
+        }
+        if (i == ref_hw.size()) break;
+        const auto [h, w] = ref_hw[i];
+        const int64_t n = int64_t(h) * w;
+        std::vector<int32_t> rope(size_t(n) * 3);
+        image_rope(pos, h, w, rope.data(), n);
+        for (int64_t k = 0; k < n; ++k) out->src[size_t(row + k)] = -int32_t(1 + ref_at + k);
+        for (int c = 0; c < 3; ++c)
+            std::copy_n(rope.data() + c * n, size_t(n), out->rope.data() + c * rows + row);
+        row += n;
+        ref_at += n;
+        pos += std::max(h, w);
+        out->seg.push_back(int32_t(row));
+        out->bidi.push_back(1);
+    }
+    out->next_pos = pos;
+    return RAD_OK;
+}
+
 int build_layout(const Branch& b, int64_t slot_rows,
                  const std::vector<std::pair<int32_t, int32_t>>& ref_hw, Layout* out,
                  std::string* why) {

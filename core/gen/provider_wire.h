@@ -1,5 +1,5 @@
-/* Native codec for qwen_remote_encoder/wire.py. All tensor storage is owned.
- * The SSH VAE adds an outer uint64 frame; HTTP carries this payload directly. */
+/* Native codec for the Mac auxiliary tensor protocol. All tensor storage is
+ * owned; HTTP carries this payload directly. */
 #pragma once
 #include <nlohmann/json.hpp>
 #include <cstdint>

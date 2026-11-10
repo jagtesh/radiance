@@ -1,5 +1,6 @@
 #pragma once
 #include "qwen_adapters.h"
+#include "gen.h"
 #include "mm/media.h"
 #include <optional>
 
@@ -22,6 +23,24 @@ struct Prepared {
     Tensor initial_latent;               // F32 BCHW zeros; noise belongs to the sampler
     Canvas canvas;
 };
+
+struct AuxiliaryRequest {
+    std::string prompt, negative;
+    std::vector<mm::Frame> references;
+    bool size_explicit = false;
+    std::optional<Prepared> prepared;
+};
+
+struct ConditioningRows {
+    int64_t count = 0, width = 0;
+    std::vector<uint16_t> bf16;
+    Layout layout;
+};
+ConditioningRows conditioning_rows(const Prepared&, const char* branch, int64_t max_rows);
+// Raw VAE BCHW / BC1HW <-> DiT row-major [H*W,64], without the latent affine.
+Canvas latent_canvas(const Tensor&);
+std::vector<uint16_t> vae_rows_bf16(const Tensor&);
+Tensor vae_bchw_bf16(const uint16_t* rows, int32_t latent_height, int32_t latent_width);
 
 // Native replacements for qwen_edit's letterboxing and the Qwen image/VAE auxiliary
 // stages. Does not load model weights. The pass driver owns denoising and admission.

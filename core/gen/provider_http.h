@@ -7,6 +7,7 @@ namespace rad::gen::provider {
 struct HttpSettings {
     std::string origin; // Explicit http://host:port; direct HTTP, no SSH transport.
     std::string path = "/encode";
+    std::string api_key_env; // Optional environment variable containing the Bearer key.
     int64_t connect_ms = 10000, operation_ms = 600000, idle_ms = 600000;
     Limits limits;
 };

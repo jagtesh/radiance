@@ -119,7 +119,7 @@ struct Model {
     Names nm{""};
     Geom  gt{}, gd{};          /* the language model's and the DiT's geometry, per rank */
     int64_t max_ref_rows = 0;  /* every reference picture's latent tokens together */
-    bool  media = false;
+    bool  media = false, external_aux = false;
     VisionTower vit{};
     rad_kvgroup kv = 0;
 
@@ -244,14 +244,16 @@ static int declare_te(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     Names& nm = m.nm;
     const int64_t T = g.max_tok;
     const int64_t q_dim = g.q_dim(), kv_dim = g.kv_dim();
+    m.b_tx = decl_b(b, nm.f("te.x"), RAD_BF16, { T, g.n_embd },
+                    m.external_aux ? RAD_BUF_PERSIST : 0);
 
+    if (!m.external_aux) {
     /* The embedding is replicated: each rank looks up every token itself, so no collective sums
      * it, and the vision tower's rows overwrite it identically on every rank. */
     RAD_ARCH_TRY(map_copy(b, nm.f("te.token_embd.weight"),
                           nm.ckpt("model.language_model.embed_tokens.weight")));
     m.w_tok = decl_w(b, nm.f("te.token_embd.weight"), RAD_BF16, { g.n_vocab_all, g.n_embd },
                      RAD_ACCESS_VOCAB, RAD_SHARD_NONE, grp_model());
-    m.b_tx   = decl_b(b, nm.f("te.x"), RAD_BF16, { T, g.n_embd });
     m.a_th.x = decl_b(b, nm.f("te.h"), RAD_BF16, { T, g.n_embd });
     RAD_ARCH_TRY(m.a_th.declare_qs(b, nm, g, "te.h", g.n_embd));
     m.b_tkv  = decl_b(b, nm.f("te.qkv"), RAD_BF16, { T, q_dim + 2 * kv_dim });
@@ -378,6 +380,7 @@ static int declare_te(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                        { m.b_tx, m.b_th2 }, { m.b_tx });
     }
 
+    }
     /* ---- txt_in, over every prompt row. Its output must survive across the conditioning's
      * segments, each of which runs the DiT's blocks over the same buffers, so it is PERSIST. */
     const int gti = kGrpTxtIn;
@@ -815,6 +818,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     if (ctx->rank < 0 || ctx->rank >= MAX_RANKS) return RAD_E_INVAL;
     Model& m = g_model[ctx->rank];
     m = Model{};
+    m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
     m.nm = Names(ctx->scope);
     RAD_ARCH_TRY(check_format(meta));
     RAD_ARCH_TRY(geom_from(m.gt, meta, ctx, "bf16", RAD_BF16));
@@ -902,14 +906,16 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     m.b_prev  = decl_b(b, nm.f("lat_preview"), RAD_BF16, { lane_rows, C }, RAD_BUF_PERSIST);
     m.b_inp   = decl_b(b, nm.f("lat_repaint"), RAD_BF16, { lane_rows, C }, RAD_BUF_PERSIST);
     m.b_mask  = decl_b(b, nm.f("lat_mask"), RAD_F32, { lane_rows, 1 }, RAD_BUF_PERSIST);
-    m.max_ref_rows = (int64_t)kMaxRefs * ref_tokens_max();
+    m.max_ref_rows = (int64_t)(m.external_aux ? 16 : kMaxRefs) * ref_tokens_max();
     m.b_reflat = decl_b(b, nm.f("ref_lat"), RAD_BF16, { m.max_ref_rows, C }, RAD_BUF_PERSIST);
     m.b_encz   = decl_b(b, nm.f("enc_lat"), RAD_BF16, { (int64_t)kMaxImageTokens, C });
     m.C = C;
 
     /* ---- in issue order: the tower, the language model, the encoder, the DiT, the decoder.
      * (Vae says why the order matters.) */
-    m.media = VisionTower::present(meta) && ctx->max_enc_patches > 0;
+    m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
+    if (m.external_aux && (m.gt.n_embd != 4096 || C != 64)) return RAD_E_UNSUPPORTED;
+    m.media = !m.external_aux && VisionTower::present(meta) && ctx->max_enc_patches > 0;
     if (m.media) RAD_ARCH_TRY(m.vit.declare(b, meta, ctx, nm, m.gt.n_embd, kGrpVision, true));
     /* ---- adapter key names. The DiT's LoRA files use the checkpoint's own names, or
      * ComfyUI's, which join the SwiGLU's gate and up projections as `img_mlp.gate_up` [gate; up]
@@ -923,9 +929,28 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                                     "transformer_blocks.#.img_mlp.proj", F, 2 * F, 0 } }));
     }
     RAD_ARCH_TRY(declare_te(b, meta, m));
-    RAD_ARCH_TRY(declare_encoder(b, meta, m));
+    if (!m.external_aux) RAD_ARCH_TRY(declare_encoder(b, meta, m));
+    else {
+        m.op_enc_aff = rw(b, RAD_OP(b, "chan_affine",
+            RAD_PARAMS(RAD_RANGE("M", 1, m.max_ref_rows), RAD_INT("n", C),
+                       RAD_STR("mul", m.lat_std.c_str()), RAD_STR("add", m.lat_mean.c_str()),
+                       RAD_STR("mode", "inv"), RAD_STR("dtype", "bf16")), RAD_NOWEIGHTS),
+            { m.b_reflat }, { m.b_reflat });
+        if (!m.op_enc_aff) return RAD_E_INVAL;
+    }
     RAD_ARCH_TRY(declare_dit(b, meta, m));
-    RAD_ARCH_TRY(declare_decoder(b, meta, m));
+    if (!m.external_aux) RAD_ARCH_TRY(declare_decoder(b, meta, m));
+    else {
+        m.b_decin = decl_b(b, nm.f("vdec.lat"), RAD_BF16, { (int64_t)kMaxImageTokens, C });
+        m.op_dec_aff = rw(b, RAD_OP(b, "chan_affine",
+            RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)kMaxImageTokens), RAD_INT("n", C),
+                       RAD_STR("mul", m.lat_std.c_str()), RAD_STR("add", m.lat_mean.c_str()),
+                       RAD_STR("mode", "fma"), RAD_STR("dtype", "bf16")), RAD_NOWEIGHTS),
+            { m.b_state, m.b_prev }, { m.b_decin });
+        m.b_img = decl_b(b, nm.f("image.out"), RAD_U8,
+                         { (int64_t)kMaxImageTokens * 256, rad_meta_geti(meta, "vae.out_channels", 4) });
+        if (!m.op_dec_aff) return RAD_E_INVAL;
+    }
 
     /* ---- what the core drives */
     if (!ctx->shape_probe) {
@@ -951,11 +976,11 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                              "channel and the background is transparent.";
         d.latent_channels = C;
         d.latent_scale = 16;
-        d.size_multiple = 32;
+        d.size_multiple = m.external_aux ? 16 : 32;
         d.pixel_channels = rad_meta_geti(meta, "vae.out_channels", 4);
         d.slot_rows = 4;
         d.max_tokens = kMaxImageTokens;
-        d.max_refs = kMaxRefs;
+        d.max_refs = m.external_aux ? 16 : kMaxRefs;
         d.ref_area = kRefArea;
         d.default_width = 2048;
         d.default_height = 2048;
@@ -972,7 +997,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         d.max_seq = rad_meta_geti(meta, "scheduler.max_image_seq_len", 4096);
         d.shift_terminal = rad_meta_getf(meta, "scheduler.shift_terminal", 0.0);
         d.default_cfg = 1.0;
-        d.max_lanes = kMaxLanes;
+        d.max_lanes = m.external_aux ? 1 : kMaxLanes;
         d.image_out = m.b_img;
         RAD_ARCH_TRY(rad_declare_generator(b, &d));
     }
@@ -993,6 +1018,7 @@ static void step_te(RadCtx* c, const RadBatch* batch, const Model& m) {
     const Geom& g = m.gt;
     const int64_t T = batch->n_tok;
     const int64_t q_dim = g.q_dim(), kv_dim = g.kv_dim();
+    if (!m.external_aux) {
     RAD_ISSUE(c, m.op_embed, praw(batch->token_ids, RAD_I32, T), RAD_W(m.w_tok), brows(m.b_tx, T));
     const int64_t nmm = batch->n_mm_rows;
     if (m.media && nmm > 0)
@@ -1023,6 +1049,7 @@ static void step_te(RadCtx* c, const RadBatch* batch, const Model& m) {
         if (m.media && nmm > 0 && l < m.vit.n_ds)
             RAD_ISSUE_N(c, m.op_ds[l], nmm, brows(m.vit.b_ds[l], nmm),
                         praw(batch->mm_rows, RAD_I32, nmm), brows(m.b_tx, T));
+    }
     }
     RAD_ISSUE(c, m.op_txn, brows(m.b_tx, T), RAD_W(m.w_txn), brows(m.b_txa, T));
     RAD_ISSUE(c, m.op_tx1, brows(m.b_txa, T), RAD_W(m.w_tx1), brows(m.b_txb, T));
@@ -1188,21 +1215,31 @@ static void step(RadCtx* c, const RadBatch* batch) {
          * order, and a repainted picture into its images' lanes with its mask. */
         int64_t lat_row = 0;
         const int64_t n_ref = G->n_px - (G->inpaint ? 1 : 0);
+        if (m.external_aux && G->inpaint) {
+            rad_step_fail(c, "external Qwen auxiliaries do not accept inpainting");
+            return;
+        }
         for (int64_t i = 0; i < G->n_px; ++i) {
             const int32_t off = G->px_h[3 * i], ph = G->px_h[3 * i + 1], pw = G->px_h[3 * i + 2];
-            const uint16_t* px = (const uint16_t*)G->px + (int64_t)off * m.enc_in.ch;
             const int64_t n = (int64_t)(ph / 16) * (pw / 16);
-            const RadOperand pcu = praw(G->px_cu + 2 * i, RAD_I32, 2);
-            if (i < n_ref) {
-                step_encode(c, m, px, ph, pw, pcu, m.b_reflat, lat_row);
+            if (m.external_aux) {
+                RAD_ISSUE_N(c, m.op_enc_aff, n, brow_slice(m.b_reflat, lat_row, n, C),
+                            brow_slice(m.b_reflat, lat_row, n, C));
                 lat_row += n;
             } else {
-                step_encode(c, m, px, ph, pw, pcu, m.b_encz, 0);
-                RAD_ISSUE_N(c, m.op_lstore_lat, n, brows(m.b_encz, n),
-                            praw(G->lane, RAD_I32, G->n_lane), brows(m.b_inp, kMaxLanes * (int64_t)kMaxImageTokens));
-                RAD_ISSUE_N(c, m.op_lstore_mask, n, praw2(G->inp_mask, RAD_F32, n, 1),
-                            praw(G->lane, RAD_I32, G->n_lane),
-                            brows(m.b_mask, kMaxLanes * (int64_t)kMaxImageTokens));
+                const uint16_t* px = (const uint16_t*)G->px + (int64_t)off * m.enc_in.ch;
+                const RadOperand pcu = praw(G->px_cu + 2 * i, RAD_I32, 2);
+                if (i < n_ref) {
+                    step_encode(c, m, px, ph, pw, pcu, m.b_reflat, lat_row);
+                    lat_row += n;
+                } else {
+                    step_encode(c, m, px, ph, pw, pcu, m.b_encz, 0);
+                    RAD_ISSUE_N(c, m.op_lstore_lat, n, brows(m.b_encz, n),
+                                praw(G->lane, RAD_I32, G->n_lane), brows(m.b_inp, kMaxLanes * (int64_t)kMaxImageTokens));
+                    RAD_ISSUE_N(c, m.op_lstore_mask, n, praw2(G->inp_mask, RAD_F32, n, 1),
+                                praw(G->lane, RAD_I32, G->n_lane),
+                                brows(m.b_mask, kMaxLanes * (int64_t)kMaxImageTokens));
+                }
             }
         }
         /* 4. the modulation at t = 0, which every conditioning row reads */
@@ -1256,6 +1293,7 @@ static void step(RadCtx* c, const RadBatch* batch) {
         const rad_buf src = G->dec_preview ? m.b_prev : m.b_state;
         RAD_ISSUE_N(c, m.op_dec_aff, n, brow_slice(src, (int64_t)G->dec_lane * kMaxImageTokens, n, C),
                     brows(m.b_decin, n));
+        if (m.external_aux) return; // The driver reads raw VAE-space rows for HTTP /vae.
         const RadOperand cu = praw(batch->cu_seqlens, RAD_I32, 2);
         const int64_t npx = (int64_t)G->dec_height * G->dec_width, ch = m.dec_out.ch;
         const int world = m.gt.world, rank = m.gt.rank;

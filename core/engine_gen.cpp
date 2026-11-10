@@ -62,6 +62,24 @@ int Engine::gen_loop() {
         /* A hybrid model's recurrent state: the slots a newly admitted request was granted. */
         clear_fresh_states();
         if (const int ps = prepare_release(b); ps < 0) return stop(ps);
+        // External conditioning/latents enter declared buffers on the rank's
+        // own stream. Check against the declaration before resolving pointers.
+        if (!gen_->uploads().empty()) for (auto& rk : ranks_) {
+            if (const int ds = rad_dev_set(rk->device); ds < 0) return stop(ds);
+            for (const auto& u : gen_->uploads()) {
+                if (u.bytes == 0) continue;
+                if (!u.buf || u.buf >= rk->program.buffers.size() || !u.host ||
+                    u.offset < 0 || u.bytes < 0) return stop(RAD_E_INVAL);
+                const auto& buffer = rk->program.buffers[u.buf];
+                if (u.offset > buffer.bytes || u.bytes > buffer.bytes - u.offset)
+                    return stop(RAD_E_SHAPE);
+                auto* dst = static_cast<char*>(rk->ctx.buf_ptr(u.buf));
+                if (!dst) return stop(RAD_E_STATE);
+                if (const int us = rad_memcpy_async(dst + u.offset, u.host, u.bytes, rk->ctx.stream()); us < 0)
+                    return stop(us);
+            }
+        }
+        if (const int ds = rad_dev_set(ranks_[0]->device); ds < 0) return stop(ds);
         for (auto& rk : ranks_) rk->ctx.set_gen_lora_slot(gen_->lora_slot());
         issue_what_.store(kIssueModel, std::memory_order_release);
         step_batch_.store(b, std::memory_order_release);

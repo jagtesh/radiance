@@ -25,6 +25,7 @@
 #include "oai.h"
 
 #include "gen/gen.h"
+#include "gen/qwen_pipeline.h"
 #include "mm/imaging.h"
 #include "mm/media.h"
 #include "mm/processor.h"
@@ -543,6 +544,14 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             return error_response(err_bad("size", "expected \"WxH\" or \"auto\""), req.peer);
         r.w = a;
         r.h = b;
+    } else if (edit && info.external_auxiliary) {
+        try {
+            const auto& first = r.images.front();
+            const auto c = gen::qwen::reference_canvas(first.w,first.h,512);
+            r.w = c.width; r.h = c.height;
+        } catch (const std::exception& e) {
+            return error_response(err_bad("image",e.what()),req.peer);
+        }
     } else if (edit) {
         const mm::FrameRGBA& last = r.images.back();
         dims_for((double)info.default_width * info.default_height,
@@ -551,11 +560,18 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         r.w = (int32_t)info.default_width;
         r.h = (int32_t)info.default_height;
     }
+    if (info.external_auxiliary && (r.w < 64 || r.h < 64 || r.w%mult || r.h%mult ||
+        (edit && (r.w%32 || r.h%32))))
+        return error_response(err_bad("size","external Qwen sizes must match the workflow grid, at least 64 per side"),req.peer);
     r.w = r.w / mult * mult;
     r.h = r.h / mult * mult;
     if (r.w <= 0 || r.h <= 0)
         return error_response(err_bad("size", "each side at least " + std::to_string(mult) +
                                                   " pixels"), req.peer);
+    if (info.external_auxiliary && (r.has_mask || int64_t(r.w)*r.h > 1536ll*1536 ||
+        ((size != "auto" || bw > 0) && (r.w > 1536 || r.h > 1536))))
+        return error_response(err_bad(r.has_mask ? "mask" : "size",
+            "external Qwen auxiliaries require an unmasked canvas within the workflow size/grid bounds"),req.peer);
     const int64_t ls = info.latent_scale;
     if ((r.w / ls) * (r.h / ls) > info.max_tokens)
         return error_response(err_bad("size", std::to_string(r.w) + "x" + std::to_string(r.h) +
@@ -585,10 +601,27 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     g->cfg = (float)(info.cfg_original ? r.cfg + 1.0 : r.cfg);
     g->has_neg = r.has_neg;
     g->ticket = std::make_shared<gen::Ticket>();
+    if (info.external_auxiliary) {
+        auto a = std::make_shared<gen::qwen::AuxiliaryRequest>();
+        a->prompt = r.background == "transparent" && !info.tmpl_transparent.empty()
+            ? replace_all(info.tmpl_transparent,"{prompt}",r.prompt) : r.prompt;
+        a->negative = r.negative;
+        a->size_explicit = size != "auto" || bw > 0;
+        for (const auto& image : r.images) {
+            // Match the Python workflow's RGB conversion: drop alpha, do not
+            // composite it over white before reference/canvas preparation.
+            mm::Frame rgb{image.w,image.h,std::vector<uint8_t>(size_t(image.w)*image.h*3)};
+            for (size_t i = 0; i < size_t(image.w)*image.h; ++i)
+                std::copy_n(image.rgba.data()+i*4,3,rgb.rgb.data()+i*3);
+            a->references.push_back(std::move(rgb));
+        }
+        g->auxiliary = std::move(a);
+    }
 
     std::vector<std::shared_ptr<mm::Item>> items;
     const int pch = (int)info.pixel_channels;
     for (const mm::FrameRGBA& f : r.images) {
+        if (info.external_auxiliary) break;
         int32_t rw = 0, rh = 0;
         mm::FrameRGBA rs;
         if (info.ref_shrink_only) {
@@ -755,8 +788,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     };
     {
         ApiError err;
-        if (render(r.prompt, "prompt", &g->pos, &err) < 0) return error_response(err, req.peer);
-        if (r.has_neg && render(r.negative, "negative_prompt", &g->neg, &err) < 0)
+        if (!info.external_auxiliary && render(r.prompt, "prompt", &g->pos, &err) < 0) return error_response(err, req.peer);
+        if (!info.external_auxiliary && r.has_neg && render(r.negative, "negative_prompt", &g->neg, &err) < 0)
             return error_response(err, req.peer);
     }
 

@@ -374,6 +374,9 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
 - [ ] Replace all local Python image inference/generation with Radiance C++;
   keep Mac text/vision and VAE auxiliaries over HTTP. Migration contract and
   catalog: [NATIVE-IMAGE-MIGRATION.md](docs/NATIVE-IMAGE-MIGRATION.md).
+  - [ ] Verify the consolidated Mac Pro port 8000, Bearer authentication and
+    model selection for every text encoder and VAE after the service move. Route
+    configuration is staged; the new endpoint has not yet accepted a connection.
   - [x] Implement native reading of the deployed Quark diffusion manifests and
     `_mxfp4_scale` planes. Read-only source checks passed for Qwen/Krea/Kroma:
     912 packed weights, 2,736 sampled code/exponent rows; no GPU parity claim.
@@ -383,6 +386,8 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
   - [ ] Wire explicit native adapter configuration, reference/canvas preparation,
     remote conditioning/reference latents, denoising and remote decoding into
     the Qwen generator; omit unused local encoder/VAE weights, with no fallback.
+    Initial driver and architecture wiring passes host tests; GPU generation,
+    real reference conditioning and end-to-end serving are not yet qualified.
   - [ ] Qualify the exact Qwen Image 2.1 Quark MXFP4 checkpoint and preserve
     generation/edit defaults, ordered references, seed, scheduler and LoRAs.
   - [ ] Implement native Krea/Kroma variants (`kreation`, `kreation-full`,

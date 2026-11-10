@@ -29,6 +29,7 @@
 
 using namespace rad;
 
+
 namespace {
 
 /* Parse with a --model prepended, so the required-argument check does not trip every case. */
@@ -565,6 +566,7 @@ std::vector<std::pair<std::string, std::string>> usage_options() {
 const std::map<std::string, std::vector<std::string>>& legal_values() {
     static const std::map<std::string, std::vector<std::string>> v = {
         { "--model", { "/m/y.rad" } }, { "--download-dir", { "/d" } },
+        { "--image-aux-config", { "/config/qwen-http.json" } },
         { "--model-revision", { "v1.2" } },
         { "--radiance-home", { "/h1:/h2" } }, { "--kernels", { "libref" } },
         { "--tp", { "2" } }, { "--tp-wire", { "wht6" } }, { "--tp-wire-min-kb", { "64" } },
@@ -1680,4 +1682,11 @@ TEST(wide_ngram_capacity_requires_the_fixed_cpu_first_cascade) {
                        "--num-speculative-tokens","0"}) < 0);
 }
 
+TEST(image_http_auxiliary_configuration_is_an_explicit_native_flag) {
+    Config c;
+    CHECK_OK(parse({"--image-aux-config","/config/qwen-http.json"},&c));
+    CHECK_EQ(c.image_aux_config,std::string("/config/qwen-http.json"));
+    CHECK(parse_fresh({"--image-aux-config"}) < 0);
+    CHECK(parse_fresh({"--image-aux-config",""}) < 0);
+}
 RAD_TEST_MAIN()

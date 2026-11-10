@@ -25,9 +25,11 @@
 #include "gen.h"
 #include "pass.h"
 #include "device/device.h"
+#include "qwen_pipeline.h"
 
 #include <mutex>
 #include <unordered_map>
+#include <future>
 
 namespace rad {
 namespace gen {
@@ -41,6 +43,7 @@ public:
 
     /* `kv` is rank 0's KV manager: one block table serves every rank. */
     int  init(const Program& prog, IKVManager* kv, const std::vector<RankIO>& ranks);
+    int enable_auxiliary(const Program&, std::unique_ptr<qwen::AuxiliaryPipeline>);
     void fini();
     ~Driver() { fini(); }
 
@@ -63,6 +66,7 @@ public:
     int32_t lora_slot() const override { return pass_.lora_slot; }
     /* A decode pass's pixels: `image_out` into the pinned image buffer. */
     const std::vector<Readback>& readbacks() const override { return rb_; }
+    const std::vector<Upload>& uploads() const override { return uploads_; }
     int  done() override;
     bool busy() const;
 
@@ -93,6 +97,9 @@ private:
         int32_t  images_done = 0;
         bool     admitted = false;
         bool     failed = false;
+        qwen::ConditioningRows external[2];
+        std::vector<uint16_t> external_refs;
+        std::future<qwen::Prepared> external_preparing;
     };
     struct Lane {
         bool     busy = false;      /* held by request job_id */
@@ -105,6 +112,8 @@ private:
         bool     preview_due = false;
         bool     final_due = false;
         bool     finished = false;
+        std::shared_future<mm::FrameRGBA> external_decoding;
+        bool external_preview = false;
     };
     /* The pass in flight, for done(). */
     struct Pass {
@@ -133,6 +142,9 @@ private:
     void finish_batches(int64_t n_tok, int64_t n_seq, int32_t max_q, int step);
 
     int  admit_locked();
+    int prepare_external(Job&);
+    void poll_external_decodes();
+    void publish_image(Job&, Lane&, Image&&, bool preview);
     void release_kv_locked(Job& j);
     void release_locked(Job& j);
     void fail_locked(Job& j, int status, const std::string& why);
@@ -170,6 +182,11 @@ private:
     int64_t               img_bytes_ = 0;
     int64_t               dec_bytes_ = 0;
     std::vector<Readback> rb_;
+    std::vector<Upload> uploads_;
+    std::shared_ptr<qwen::AuxiliaryPipeline> auxiliary_;
+    rad_buf external_cond_ = 0, external_refs_ = 0, external_decode_ = 0;
+    int64_t external_ref_rows_ = 0;
+    std::vector<uint16_t> external_decoded_;
 
     std::vector<RadBatch>        out_;     /* one per rank */
     std::vector<RadGenBatch>     gout_;

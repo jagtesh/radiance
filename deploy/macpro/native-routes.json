@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "listen_address": "0.0.0.0",
+  "lan_host": "192.168.2.249",
+  "tailscale_host": "100.117.152.39",
+  "authentication": {"scheme": "bearer", "api_key_env": "RADIANCE_API_KEY"},
+  "encoders": {
+    "qwen_image": {
+      "port": 8199,
+      "path": "/encode"
+    },
+    "flux2": {
+      "port": 8200,
+      "path": "/encode"
+    },
+    "krea2": {
+      "port": 8201,
+      "path": "/encode"
+    },
+    "moss": {
+      "port": 8202,
+      "path": "/encode"
+    }
+  },
+  "vaes": {
+    "qwen_image_2.1_vae_bf16.safetensors": {
+      "path": "/vae",
+      "latent_channels": 64,
+      "spatial_scale": 16,
+      "expected_vae_sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+    },
+    "qwen_image_vae.safetensors": {
+      "path": "/vae",
+      "latent_channels": 16,
+      "spatial_scale": 8,
+      "expected_vae_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+    },
+    "flux2-vae.safetensors": {
+      "path": "/vae",
+      "latent_channels": 128,
+      "spatial_scale": 16,
+      "expected_vae_sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
+    },
+    "ae.safetensors": {
+      "path": "/vae",
+      "latent_channels": 16,
+      "spatial_scale": 8,
+      "expected_vae_sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+    },
+    "moss_image_vae_bf16.safetensors": {
+      "path": "/vae",
+      "latent_channels": 128,
+      "spatial_scale": 16,
+      "expected_vae_sha256": "81a27c7135775f149648fa35a58eec6d78a3e6a9bb9273885b51895cbc212d5d"
+    }
+  },
+  "vae_origin": "http://192.168.2.191:8000"
+}

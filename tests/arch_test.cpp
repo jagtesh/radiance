@@ -11096,6 +11096,39 @@ TEST(qwenimage21_declares_a_generator_with_one_shared_modulation) {
     CHECK_EQ(bt.generator.default_steps, 8);
 }
 
+TEST(qwenimage21_http_auxiliaries_omit_local_encoder_and_vae_weights) {
+    MetaKV mk = qimg_meta();
+    mk.m.n_embd = 4096; mk.m.n_head = 32;
+    mk.set("transformer.context_in_dim","4096").set("pipeline.external_auxiliary","1");
+    RadBuilder b;
+    auto ctx = qimg_ctx(0,1);
+    REQUIRE_EQ(qwenimage21::declare(&b,mk.meta(),&ctx),RAD_OK);
+    CHECK_EQ(b.generator.max_refs,int64_t(16));
+    CHECK_EQ(b.generator.max_lanes,int64_t(1));
+    CHECK_EQ(b.encoder.modalities,0u);
+    bool text_projection = false, denoiser = false;
+    for (const auto& weight : b.weights) {
+        CHECK(weight.name.rfind("te.",0) != 0);
+        CHECK(weight.name.rfind("venc.",0) != 0);
+        CHECK(weight.name.rfind("vdec.",0) != 0);
+        text_projection |= weight.name == "txt.in.weight";
+        denoiser |= weight.name.rfind("dit.blk.",0) == 0;
+    }
+    CHECK(text_projection && denoiser);
+    CHECK(buf_named(b,"te.x") > 0);
+    CHECK(buf_named(b,"ref_lat") > 0);
+    CHECK(buf_named(b,"vdec.lat") > 0);
+    for (const auto& pass : {gen_pass(b,RAD_GEN_PASS_COND,12),
+                            gen_pass(b,RAD_GEN_PASS_DENOISE,16),
+                            gen_pass(b,RAD_GEN_PASS_DECODE,0)}) {
+        RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+        qwenimage21::step(&c,&pass->b);
+        CHECK(c.step_fail.empty());
+        CHECK(!c.issues.empty());
+        CHECK_LINT(b,&c);
+    }
+}
+
 /* Every collective follows --tp-wire: exact unless the lossy wire was accepted, and the floor
  * under which a message stays exact is the deployment's. */
 /* The DiT's adapter names: one root before any GEMM, and every alias lands on a checkpoint tensor

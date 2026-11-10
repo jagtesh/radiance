@@ -2401,6 +2401,15 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
         for (auto& rk : ranks_) gio.push_back({ rk->device, rk->ctx.stream() });
         auto d = std::make_unique<gen::Driver>();
         RAD_TRY(d->init(ranks_[0]->program, kv_iface_.get(), gio));
+        if (!cfg_.image_aux_config.empty()) {
+            try {
+                auto pipeline = std::make_unique<gen::qwen::AuxiliaryPipeline>(
+                    gen::qwen::load_settings(cfg_.image_aux_config));
+                RAD_TRY(d->enable_auxiliary(ranks_[0]->program,std::move(pipeline)));
+            } catch (const std::exception& e) {
+                RAD_ERR("image auxiliaries: %s",e.what()); return RAD_E_INVAL;
+            }
+        }
         img_gen_ = d.get();
         gen_ = std::move(d);
         RAD_TRY(rad_dev_set(ranks_[0]->device));
@@ -3451,6 +3460,7 @@ int Engine::run_server() {
         const Program& pg = ranks_[0]->program;
         const RadGeneratorDecl& gd = pg.generator;
         server::ImageGenInfo& in = image_bridge.inf;
+        in.external_auxiliary = !cfg_.image_aux_config.empty();
         /* The bounds are the plugin's to apply: one that keeps fixed buffers is named. */
         const int64_t px = gd.max_tokens * gd.latent_scale * gd.latent_scale;
         if (cfg_.image_gen_max_pixels > 0 && px > cfg_.image_gen_max_pixels)
@@ -3475,7 +3485,7 @@ int Engine::run_server() {
         /* Edits need the conditioning network to read pictures, unless only the generator's
          * own encoder reads them. */
         in.refs_encoder_only = gd.layout == RAD_GEN_LAYOUT_JOINT_STEP;
-        in.max_refs = mm_proc || in.refs_encoder_only ? gd.max_refs : 0;
+        in.max_refs = in.external_auxiliary || mm_proc || in.refs_encoder_only ? gd.max_refs : 0;
         in.ref_shrink_only = gd.ref_shrink_only != 0;
         in.ref_area = gd.ref_area;
         in.default_width = gd.default_width;
@@ -3484,6 +3494,9 @@ int Engine::run_server() {
         in.max_lanes = gd.max_lanes;
         in.max_cond_tokens = img_gen_->max_cond_tokens();
         in.fixed_schedule = !pg.gen_str.sigmas.empty();
+        if (in.external_auxiliary && !in.fixed_schedule) {
+            in.default_width = 1024; in.default_height = 1024; in.default_steps = 25;
+        }
         in.fixed_steps = (int64_t)pg.gen_str.sigmas.size();
         in.default_cfg = gd.default_cfg;
         in.cfg_original = gd.cfg_original != 0;

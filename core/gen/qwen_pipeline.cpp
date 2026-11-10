@@ -35,9 +35,9 @@ std::string string(const json& j, const char* field) {
         bad(std::string("missing/non-string configuration field: ") + field);
     return j.at(field).get<std::string>();
 }
-void canvas_ok(Canvas c) {
+void canvas_ok(Canvas c, int multiple = 32) {
     if (c.width < 32 || c.height < 32 || c.width > 16384 || c.height > 16384 ||
-        c.width % 32 || c.height % 32 || uint64_t(c.width) * c.height > kMaxPixels)
+        c.width % multiple || c.height % multiple || uint64_t(c.width) * c.height > kMaxPixels)
         bad("canvas must use multiples of 32 and fit the image pixel budget");
 }
 int32_t round_even(double x) {
@@ -62,8 +62,9 @@ void storage_ok(const Tensor& t) {
     if (bytes != t.data.size()) bad("auxiliary tensor storage does not match shape");
 }
 void latent_ok(const Tensor& t, Canvas c) {
-    const std::vector<uint64_t> expected{1, 64, uint64_t(c.height / 16), uint64_t(c.width / 16)};
-    if (t.shape != expected) bad("VAE latent must be BCHW at 64 channels and 16x compression");
+    const auto actual = latent_canvas(t);
+    if (actual.width != c.width || actual.height != c.height)
+        bad("VAE latent must be BCHW or BC1HW at 64 channels and 16x compression");
     storage_ok(t);
 }
 float value(const Tensor& t, size_t i) {
@@ -110,7 +111,13 @@ Settings parse_settings(const std::string& text) {
     provider::HttpSettings http;
     if (j.contains("transport")) {
         const auto& t = j.at("transport");
-        keys(t, {"connect_ms", "operation_ms", "idle_ms", "payload_bytes", "header_bytes"});
+        keys(t, {"connect_ms", "operation_ms", "idle_ms", "payload_bytes", "header_bytes", "api_key_env"});
+        if (t.contains("api_key_env")) {
+            http.api_key_env = string(t, "api_key_env");
+            if (http.api_key_env.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos ||
+                http.api_key_env.find_first_of("0123456789") == 0)
+                bad("api_key_env must name an environment variable");
+        }
         auto set = [&](const char* key, int64_t def, int64_t low, int64_t high) {
             return t.contains(key) ? integer(t.at(key), low, high, key) : def;
         };
@@ -204,7 +211,7 @@ Prepared AuxiliaryPipeline::prepare(const std::string& prompt, const std::string
     if (prompt.size() > 80000 || negative.size() > 80000) bad("conditioning prompt exceeds text budget");
     if (references.size() > size_t(settings_.max_references)) bad("too many reference images");
     if (canvas) {
-        canvas_ok(*canvas);
+        canvas_ok(*canvas,references.empty() ? 16 : 32);
         if (canvas->width > 1536 || canvas->height > 1536) bad("explicit canvas exceeds 1536 per side");
     }
     Prepared out;
@@ -254,10 +261,8 @@ Prepared AuxiliaryPipeline::prepare(const std::string& prompt, const std::string
 
 mm::FrameRGBA AuxiliaryPipeline::decode(const Tensor& latent, const std::atomic<bool>& cancel) {
     cancelled(cancel);
-    if (latent.shape.size() != 4 || latent.shape[0] != 1 || latent.shape[1] != 64 ||
-        latent.shape[2] > 1024 || latent.shape[3] > 1024) bad("invalid decode latent geometry");
-    Canvas c{int32_t(latent.shape[3] * 16), int32_t(latent.shape[2] * 16)};
-    canvas_ok(c);
+    Canvas c = latent_canvas(latent);
+    canvas_ok(c,16);
     latent_ok(latent, c);
     auto decoded = vae_->decode(latent, cancel);
     cancelled(cancel);
@@ -273,6 +278,83 @@ mm::FrameRGBA AuxiliaryPipeline::decode(const Tensor& latent, const std::atomic<
             // Match Python png_base64: clip, then truncate (not round) to uint8.
             out.rgba[i * 4 + k] = uint8_t(std::clamp(v * 255.0f, 0.0f, 255.0f));
         }
+    return out;
+}
+
+ConditioningRows conditioning_rows(const Prepared& in, const char* branch, int64_t max_rows) {
+    const auto& m = in.conditioning;
+    const auto tensor_name = std::string(branch) + ".cond";
+    const auto it = m.tensors.find(tensor_name);
+    if (!m.metadata.contains(branch) || !m.metadata.at(branch).is_object() || it == m.tensors.end())
+        bad("missing external conditioning branch");
+    const auto& t = it->second;
+    if (t.shape.size() != 3 || t.shape[0] != 1 || t.shape[1] < 1 ||
+        t.shape[1] > uint64_t(std::max<int64_t>(0, max_rows)) || t.shape[2] != 4096)
+        bad("external conditioning must be [1,T,4096] within the pass bound");
+    storage_ok(t);
+    const auto& extra = m.metadata.at(branch);
+    // The production encoder removes all-true masks. A nontrivial mask needs
+    // explicit masked-prefix support; silently discarding one changes attention.
+    if (extra.contains("attention_mask") || m.tensors.count(std::string(branch) + ".attention_mask"))
+        bad("masked external conditioning is not supported by the block-causal driver");
+    ConditioningRows out;
+    out.count = int64_t(t.shape[1]);
+    out.width = int64_t(t.shape[2]);
+    std::vector<int32_t> slots;
+    if (extra.contains("image_slots")) {
+        if (!extra.at("image_slots").is_array()) bad("image_slots must be an ordered array");
+        for (const auto& slot : extra.at("image_slots"))
+            slots.push_back(int32_t(integer(slot, 0, out.count, "image_slots")));
+    }
+    std::vector<std::pair<int32_t,int32_t>> grids;
+    for (const auto& ref : in.reference_latents) {
+        const auto canvas = latent_canvas(ref);
+        grids.emplace_back(canvas.height / 16,canvas.width / 16);
+    }
+    std::string why;
+    if (build_embedded_layout(out.count, slots, grids, max_rows, &out.layout, &why) < 0) bad(why);
+    out.bf16.resize(size_t(out.count * out.width));
+    for (size_t i = 0; i < out.bf16.size(); ++i) {
+        const float v = value(t, i);
+        if (!std::isfinite(v)) bad("nonfinite external conditioning");
+        out.bf16[i] = rad_f32_to_bf16(v);
+        if (!std::isfinite(rad_bf16_to_f32(out.bf16[i]))) bad("external conditioning overflows BF16");
+    }
+    return out;
+}
+
+Canvas latent_canvas(const Tensor& t) {
+    if ((t.shape.size() != 4 && t.shape.size() != 5) || t.shape[0] != 1 || t.shape[1] != 64 ||
+        (t.shape.size() == 5 && t.shape[2] != 1)) bad("invalid raw VAE latent geometry");
+    const auto h = t.shape[t.shape.size()-2], w = t.shape.back();
+    if (!h || !w || h > 1024 || w > 1024 || h * w > kMaxPixels/256)
+        bad("invalid raw VAE latent geometry");
+    return {int32_t(w*16),int32_t(h*16)};
+}
+
+std::vector<uint16_t> vae_rows_bf16(const Tensor& t) {
+    const auto c = latent_canvas(t);
+    storage_ok(t);
+    const size_t n = size_t(c.height / 16) * (c.width / 16);
+    std::vector<uint16_t> out(n * 64);
+    for (size_t c = 0; c < 64; ++c)
+        for (size_t row = 0; row < n; ++row) {
+            const float v = value(t, c * n + row);
+            if (!std::isfinite(v)) bad("nonfinite VAE latent");
+            out[row * 64 + c] = rad_f32_to_bf16(v);
+            if (!std::isfinite(rad_bf16_to_f32(out[row * 64 + c]))) bad("VAE latent overflows BF16");
+        }
+    return out;
+}
+
+Tensor vae_bchw_bf16(const uint16_t* rows, int32_t h, int32_t w) {
+    if (!rows || h < 1 || w < 1 || int64_t(h)*w > int64_t(kMaxPixels/256))
+        bad("invalid decoded latent geometry");
+    const size_t n = size_t(h) * w;
+    Tensor out{"BF16", {1,64,1,uint64_t(h),uint64_t(w)}, std::vector<uint8_t>(n*64*2)};
+    for (size_t c = 0; c < 64; ++c)
+        for (size_t row = 0; row < n; ++row)
+            std::memcpy(out.data.data() + (c*n + row)*2, rows + row*64 + c, 2);
     return out;
 }
 } // namespace rad::gen::qwen
