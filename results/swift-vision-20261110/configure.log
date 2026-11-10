@@ -1,0 +1,9 @@
+-- radiance: HIP backend ON, targets gfx1201
+-- radiance: HIP Release flags '-O3 -DNDEBUG'
+-- radiance: media decoding via libavformat 62.3.100
+-- libr3d: RDNA3 (gfx11xx) only, and this build targets gfx1201 -- not built
+-- libhalo: Strix Halo (gfx1151) only, and this build targets gfx1201 -- not built
+-- arch: 'hyv3_common' has no CMakeLists.txt -- not an architecture plugin, skipped
+-- Configuring done (0.2s)
+-- Generating done (0.3s)
+-- Build files have been written to: /opt/radiance/build/rebased-gpu

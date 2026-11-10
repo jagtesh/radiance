@@ -1460,10 +1460,16 @@ static int read_media_part(const json& part, const std::string& type, const std:
         *kind = is_image ? MediaKind::Image : MediaKind::Video;
         const char* what = is_image ? "image" : "video";
         const bool allowed = is_image ? lim.allow_image : lim.allow_video;
-        if (!allowed || !d.mm || !d.mm->accepts(*kind)) {
+        if (!allowed || !d.mm) {
             *err = err_not_implemented(
                 std::string(what) + " input requires a vision encoder; this "
                 "model was loaded without one");
+            return RAD_E_UNSUPPORTED;
+        }
+        if (!d.mm->accepts(*kind)) {
+            *err = err_not_implemented(std::string(what) +
+                " input is unavailable: the media decoder or processor does not support it; "
+                "check that this runtime was built with RAD_WITH_FFMPEG=ON");
             return RAD_E_UNSUPPORTED;
         }
         return from_url(is_image ? "image_url" : "video_url");

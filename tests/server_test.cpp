@@ -5467,6 +5467,17 @@ TEST(a_media_part_that_cannot_be_served_is_refused_by_name) {
     }
     const json ok_image = image("data:image/png;base64,AAAA");
     {
+        // An attached vision pipeline with unavailable decoding is not a missing encoder.
+        ApiError e;
+        mm.accept_image = false;
+        CHECK_EQ(parse(ok_image, d, lim, &e), RAD_E_UNSUPPORTED);
+        CHECK_EQ(e.status, 501);
+        CHECK(has(e.message, "media decoder or processor"));
+        CHECK(has(e.message, "RAD_WITH_FFMPEG=ON"));
+        CHECK(!has(e.message, "loaded without one"));
+        mm.accept_image = true;
+    }
+    {
         ApiError e;
         OaiLimits off = lim;
         off.allow_image = false;

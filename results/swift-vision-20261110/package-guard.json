@@ -1,0 +1,6 @@
+{
+  "test": "packaging rejects text-only Swift build before creating release",
+  "pass": true,
+  "returncode": 1,
+  "diagnostic": "RuntimeError: Swift requires media decoding: configure -DRAD_WITH_FFMPEG=ON and rebuild"
+}

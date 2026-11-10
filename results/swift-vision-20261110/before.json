@@ -1,0 +1,14 @@
+{
+  "http_status": 501,
+  "seconds": 0.00870115589350462,
+  "fixture": "tests/data/media/red.png",
+  "transport": "base64 PNG data URL via production router",
+  "response": {
+    "error": {
+      "message": "image input requires a vision encoder; this model was loaded without one",
+      "type": "not_implemented_error",
+      "param": null,
+      "code": null
+    }
+  }
+}
