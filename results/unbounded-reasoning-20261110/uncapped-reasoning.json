@@ -1,0 +1,7 @@
+{
+  "test": "uncapped-reasoning",
+  "status": "cancelled_by_test_operator",
+  "reason": "Optional natural-stop xhigh validation exceeded the quick functional-check duration; released serving capacity after core requested checks passed. No engine reasoning or output limit was added.",
+  "natural_stop_or_quality_result": "not established",
+  "at_utc": "2026-11-10T16:41:57Z"
+}

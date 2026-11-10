@@ -1,0 +1,7 @@
+{
+  "engine_health": 200,
+  "request_metrics": [
+    "vllm:num_requests_running{model_name=\"radiance-swift\",engine=\"0\"} 0",
+    "vllm:num_requests_waiting{model_name=\"radiance-swift\",engine=\"0\"} 0"
+  ]
+}

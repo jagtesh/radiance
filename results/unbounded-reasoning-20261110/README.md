@@ -40,3 +40,5 @@ Edit the profile's `command` options, then perform an authorized model reload/re
 > By the way, I did not say that the boundary needs to be 2048. So just know that it is a configurable number. Also, the grace is a configurable number. Make the boundary for insertion of the guideline as 8000 tokens (configurable) and after that, at every 1000 additinal tokens, just reiterate. No hard limits.
 
 > Hurry up a bit and please restart when implemented, keep the other work going on in a parallel thread (as a subagent to do it not yourself)
+
+The optional default-cadence uncapped`xhigh` natural-stop run was cancelled by the test operator after it remained active beyond the quick functional-check window; its natural-stop/quality outcome is **not established**. This cancelled only our client request and released serving capacity; no engine limit was added. See [receipt](uncapped-reasoning.json).
