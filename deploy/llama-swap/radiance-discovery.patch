@@ -1123,6 +1123,46 @@
 +		t.Fatal("request did not execute exactly once")
 +	}
  }
+--- a/internal/server/contenttype.go
++++ b/internal/server/contenttype.go
+@@ -28,6 +28,11 @@
+ // bodyKindForPath returns the body format a model-dispatched POST endpoint
+ // expects: multipart for the form routes, JSON for everything else.
+ func bodyKindForPath(path string) bodyKind {
++	// Image edits accept JSON reference arrays as well as multipart uploads.
++	// bodyJSON's normalizer already preserves multipart bodies unchanged.
++	if path == "/v1/images/edits" {
++		return bodyJSON
++	}
+ 	if slices.Contains(modelPostFormRoutes, path) {
+ 		return bodyMultipart
+ 	}
+--- a/internal/server/contenttype_test.go
++++ b/internal/server/contenttype_test.go
+@@ -192,3 +192,23 @@
+ type zeroReader struct{}
+ 
+ func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
++
++func TestServer_ImageEditsAcceptJSONReferenceArrays(t *testing.T) {
++	for _, key := range []string{"images", "images[]"} {
++		body := `{"model":"m","` + key + `":[{"image_url":"data:image/png;base64,first"},{"image_url":"data:image/png;base64,second"}],"prompt":"combine"}`
++		upstream := newStubRouter([]string{"m"}, "")
++		upstream.serveHTTP = func(w http.ResponseWriter, r *http.Request) {
++			got, err := io.ReadAll(r.Body)
++			require.NoError(t, err)
++			assert.Equal(t, body, string(got))
++			assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
++			w.WriteHeader(200)
++		}
++		s := newTestServer(upstream, newStubRouter(nil, ""))
++		req := httptest.NewRequest(http.MethodPost, "/v1/images/edits", strings.NewReader(body))
++		req.Header.Set("Content-Type", "application/json")
++		w := httptest.NewRecorder()
++		s.ServeHTTP(w, req)
++		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
++	}
++}
 --- /dev/null
 +++ b/internal/server/radiance_test.go
 @@ -0,0 +1,33 @@
