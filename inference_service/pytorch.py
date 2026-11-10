@@ -199,7 +199,8 @@ class Service(QueuedService):
             {"id": self.config["id"], "object": "model", "owned_by": "radiance"}]})
 
     async def parse(self, request):
-        is_edit = getattr(self.workflow, "INPUT_KIND", None) == "image"
+        is_edit = (getattr(self.workflow, "INPUT_KIND", None) == "image" or
+                   (getattr(self.workflow, "SUPPORTS_EDIT", False) and request.path == "/v1/images/edits"))
         is_video = getattr(self.workflow, "OUTPUT_KIND", None) == "video"
         expected = "/v1/videos" if is_video else "/v1/images/edits" if is_edit else "/v1/images/generations"
         if request.path != expected:

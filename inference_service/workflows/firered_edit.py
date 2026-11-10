@@ -5,6 +5,7 @@ from ..models.firered import FireRed
 from ..torch_runtime import png_base64, image_tensor
 
 INPUT_KIND = "image"
+MAX_REFERENCE_IMAGES = 3
 
 
 def parse_request(body, service_id):
@@ -23,8 +24,9 @@ class Workflow:
 
     def generate(self, request):
         with self.engine.inference_mode():
-            pixels = self.engine.scale_reference(image_tensor(request.image_b64))
-            latent = self.engine.encode_image(pixels)
+            references = request.images_b64 or (request.image_b64,)
+            pixels = [self.engine.scale_reference(image_tensor(image)) for image in references]
+            latent = self.engine.encode_image(pixels[0])
             positive = self.engine.encode_edit(request.prompt, pixels)
             negative = self.engine.encode_edit("", pixels)
             samples = self.engine.sample(latent, positive, negative, seed=request.seed,

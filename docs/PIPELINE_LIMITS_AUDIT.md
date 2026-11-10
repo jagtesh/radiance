@@ -156,3 +156,12 @@ A current client could set `max_tokens`, `max_completion_tokens`, model `limit.o
 The normal-chat2048 default was removed and the configurable 8,000/1,000 reasoning-token reminder cadence is live for Swift. The reminder preserves the model's ability to continue thinking; explicit finite client limits remain honored. The pipeline's other arbitrary limits should remain explicit in configuration where practical: media/transport budgets and deadlines protect resources, while model context/alignment/protocol invariants should be distinguished from optional policy. In particular, investigate the image-tool resolution-description mismatch and consider configuration for the600-token auxiliary expansion, router documentation16KiB text result, and image prompt20000-character limits if they affect a real workload. No recommendation here is an authorization to change/restart additional services.
 
 Initial reviewer validation: source inspection, installed unit-file inspection, generated-vs-template comparison, and conventional client-file metadata/type inspection. No inference/performance tests were run by the pipeline reviewer. The later live-status update above was checked against the parent task's saved startup/capability/request receipts, rather than inferred from edited files. Pre-change table rows remain labeled historical evidence.
+
+## 2026-11-10 request-waiting update
+
+The audit above is a static snapshot. Workflow profiles now set
+`queue.overflow_policy=wait` and `queue.wait_timeout=0`; the parsed queue remains
+bounded while excess callers park before body parsing. Router concurrency gates
+park rather than reject. Native `--admission-policy wait` preserves full KV
+reservation while waiting for capacity. See [current API and policy](API_REFERENCES_AND_WAITING.md)
+for model-specific multiple-reference support and unchanged resource constraints.

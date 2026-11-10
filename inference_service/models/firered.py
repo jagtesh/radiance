@@ -23,4 +23,8 @@ class FireRed(Diffusion):
 
     def encode_edit(self, prompt, pixels):
         from comfy_extras.nodes_qwen import TextEncodeQwenImageEditPlus
-        return TextEncodeQwenImageEditPlus.execute(self.clip, prompt, self.vae, image1=pixels)[0]
+        references = pixels if isinstance(pixels, list) else [pixels]
+        if not 1 <= len(references) <= 3:
+            raise ValueError("FireRed supports one to three reference images")
+        return TextEncodeQwenImageEditPlus.execute(self.clip, prompt, self.vae,
+            **{f"image{i+1}": image for i, image in enumerate(references)})[0]

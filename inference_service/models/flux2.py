@@ -12,6 +12,15 @@ class Flux2(Diffusion):
     def encode(self, prompt, *, port):
         return encode_remote_text(prompt, port=port, wire=self.wire)
 
+    def add_references(self, positive, images):
+        from comfy_extras.nodes_edit_model import ReferenceLatent
+        from comfy_extras.nodes_flux import FluxKontextImageScale
+        for image in images:
+            pixels = FluxKontextImageScale.execute(image)[0]
+            reference = self.encode_image(pixels)
+            positive = ReferenceLatent.execute(positive, reference)[0]
+        return positive
+
     def sample_flux(self, latent, positive, *, seed, steps, width, height, sampler):
         from comfy_extras.nodes_custom_sampler import BasicGuider, RandomNoise, KSamplerSelect, SamplerCustomAdvanced
         from comfy_extras.nodes_flux import Flux2Scheduler
