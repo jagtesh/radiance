@@ -1,5 +1,5 @@
 
-added 228 packages in 3s
+added 228 packages in 2s
 npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
 npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
 npm warn install-scripts
@@ -9,7 +9,7 @@ npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install
 > vite build --emptyOutDir
 
 [
-  '/opt/radiance/build/llama-swap-next/f803258d1c53-8326838d3d72/internal/server/ui_dist'
+  '/opt/radiance/build/llama-swap-next/f803258d1c53-ec4b7908259a/internal/server/ui_dist'
 ]
 vite v8.1.0 building client environment for production...
 [2Ktransforming...✓ 1032 modules transformed.
@@ -99,81 +99,87 @@ computing gzip size...
 ../internal/server/ui_dist/assets/index-CDrj-qF5.js                         244.81 kB │ gzip:  64.51 kB
 ../internal/server/ui_dist/assets/markdown-C8uKVqOv.js                      581.10 kB │ gzip: 177.46 kB
 
+[33m[PLUGIN_TIMINGS] [0mYour build spent significant time in plugins. Here is a breakdown:
+  - vite-plugin-svelte:load-custom (36%)
+  - strip-katex-font-fallbacks (36%)
+  - vite-plugin-svelte:compile (16%)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+
 ../internal/server/ui_dist/favicon.svg.br                           27.13 kB
-✓ built in 2.99s
+✓ built in 3.10s
 
 go test -short ./...
 ok  	github.com/mostlygeek/llama-swap	0.006s
 ?   	github.com/mostlygeek/llama-swap/cmd/fake-model	[no test files]
-ok  	github.com/mostlygeek/llama-swap/cmd/kubeswap	2.733s
+ok  	github.com/mostlygeek/llama-swap/cmd/kubeswap	2.622s
 ?   	github.com/mostlygeek/llama-swap/cmd/misc/benchmark-chatcompletion	[no test files]
 ?   	github.com/mostlygeek/llama-swap/cmd/misc/process-cmd-test	[no test files]
 ?   	github.com/mostlygeek/llama-swap/cmd/monitor-test	[no test files]
 ?   	github.com/mostlygeek/llama-swap/cmd/simple-responder	[no test files]
 ?   	github.com/mostlygeek/llama-swap/cmd/test-concurrency	[no test files]
 ok  	github.com/mostlygeek/llama-swap/cmd/vllm-wrapper	4.008s
-ok  	github.com/mostlygeek/llama-swap/cmd/wol-proxy	0.004s
+ok  	github.com/mostlygeek/llama-swap/cmd/wol-proxy	0.003s
 ?   	github.com/mostlygeek/llama-swap/docs	[no test files]
 ok  	github.com/mostlygeek/llama-swap/internal/cache	0.004s
 ok  	github.com/mostlygeek/llama-swap/internal/capcompat	0.023s
-ok  	github.com/mostlygeek/llama-swap/internal/chain	0.003s
-ok  	github.com/mostlygeek/llama-swap/internal/config	0.916s
-ok  	github.com/mostlygeek/llama-swap/internal/docagent	0.027s
-ok  	github.com/mostlygeek/llama-swap/internal/event	0.371s
+ok  	github.com/mostlygeek/llama-swap/internal/chain	0.004s
+ok  	github.com/mostlygeek/llama-swap/internal/config	0.859s
+ok  	github.com/mostlygeek/llama-swap/internal/docagent	0.031s
+ok  	github.com/mostlygeek/llama-swap/internal/event	0.338s
 ok  	github.com/mostlygeek/llama-swap/internal/hw	0.027s
-ok  	github.com/mostlygeek/llama-swap/internal/logmon	0.013s
+ok  	github.com/mostlygeek/llama-swap/internal/logmon	0.012s
 ok  	github.com/mostlygeek/llama-swap/internal/matrix	0.003s
-ok  	github.com/mostlygeek/llama-swap/internal/mcptools	0.006s
+ok  	github.com/mostlygeek/llama-swap/internal/mcptools	0.002s
 ok  	github.com/mostlygeek/llama-swap/internal/mcptools/sourcecode	0.009s
-ok  	github.com/mostlygeek/llama-swap/internal/perf	0.289s
-ok  	github.com/mostlygeek/llama-swap/internal/process	0.621s
-ok  	github.com/mostlygeek/llama-swap/internal/ring	0.002s
-ok  	github.com/mostlygeek/llama-swap/internal/router	6.902s
+ok  	github.com/mostlygeek/llama-swap/internal/perf	0.297s
+ok  	github.com/mostlygeek/llama-swap/internal/process	0.619s
+ok  	github.com/mostlygeek/llama-swap/internal/ring	0.003s
+ok  	github.com/mostlygeek/llama-swap/internal/router	6.858s
 ok  	github.com/mostlygeek/llama-swap/internal/router/scheduler	0.005s
-ok  	github.com/mostlygeek/llama-swap/internal/server	2.778s
+ok  	github.com/mostlygeek/llama-swap/internal/server	2.803s
 ok  	github.com/mostlygeek/llama-swap/internal/store	0.001s
-ok  	github.com/mostlygeek/llama-swap/internal/store/sqlite	0.043s
+ok  	github.com/mostlygeek/llama-swap/internal/store/sqlite	0.042s
 ok  	github.com/mostlygeek/llama-swap/internal/swaputil	0.006s
-ok  	github.com/mostlygeek/llama-swap/internal/tailcat	7.246s
-ok  	github.com/mostlygeek/llama-swap/internal/watcher	1.441s
+ok  	github.com/mostlygeek/llama-swap/internal/tailcat	7.245s
+ok  	github.com/mostlygeek/llama-swap/internal/watcher	1.412s
 staticcheck ./... || true
 /bin/sh: 1: staticcheck: not found
 go test -race -count=1 ./internal/...
-ok  	github.com/mostlygeek/llama-swap/internal/cache	1.012s
-ok  	github.com/mostlygeek/llama-swap/internal/capcompat	1.081s
-ok  	github.com/mostlygeek/llama-swap/internal/chain	1.013s
-ok  	github.com/mostlygeek/llama-swap/internal/config	15.887s
-ok  	github.com/mostlygeek/llama-swap/internal/docagent	1.181s
-ok  	github.com/mostlygeek/llama-swap/internal/event	2.784s
-ok  	github.com/mostlygeek/llama-swap/internal/hw	1.046s
-ok  	github.com/mostlygeek/llama-swap/internal/logmon	1.029s
+ok  	github.com/mostlygeek/llama-swap/internal/cache	1.014s
+ok  	github.com/mostlygeek/llama-swap/internal/capcompat	1.078s
+ok  	github.com/mostlygeek/llama-swap/internal/chain	1.012s
+ok  	github.com/mostlygeek/llama-swap/internal/config	9.222s
+ok  	github.com/mostlygeek/llama-swap/internal/docagent	1.193s
+ok  	github.com/mostlygeek/llama-swap/internal/event	3.172s
+ok  	github.com/mostlygeek/llama-swap/internal/hw	1.059s
+ok  	github.com/mostlygeek/llama-swap/internal/logmon	1.027s
 ok  	github.com/mostlygeek/llama-swap/internal/matrix	1.014s
-ok  	github.com/mostlygeek/llama-swap/internal/mcptools	1.014s
-ok  	github.com/mostlygeek/llama-swap/internal/mcptools/sourcecode	1.052s
-ok  	github.com/mostlygeek/llama-swap/internal/perf	1.759s
-ok  	github.com/mostlygeek/llama-swap/internal/process	1.637s
-ok  	github.com/mostlygeek/llama-swap/internal/ring	1.012s
-ok  	github.com/mostlygeek/llama-swap/internal/router	8.386s
-ok  	github.com/mostlygeek/llama-swap/internal/router/scheduler	1.021s
-ok  	github.com/mostlygeek/llama-swap/internal/server	12.431s
-ok  	github.com/mostlygeek/llama-swap/internal/store	1.009s
-ok  	github.com/mostlygeek/llama-swap/internal/store/sqlite	1.762s
-ok  	github.com/mostlygeek/llama-swap/internal/swaputil	1.038s
-ok  	github.com/mostlygeek/llama-swap/internal/tailcat	9.369s
-ok  	github.com/mostlygeek/llama-swap/internal/watcher	2.385s
+ok  	github.com/mostlygeek/llama-swap/internal/mcptools	1.013s
+ok  	github.com/mostlygeek/llama-swap/internal/mcptools/sourcecode	1.057s
+ok  	github.com/mostlygeek/llama-swap/internal/perf	1.767s
+ok  	github.com/mostlygeek/llama-swap/internal/process	1.642s
+ok  	github.com/mostlygeek/llama-swap/internal/ring	1.009s
+ok  	github.com/mostlygeek/llama-swap/internal/router	8.381s
+ok  	github.com/mostlygeek/llama-swap/internal/router/scheduler	1.019s
+ok  	github.com/mostlygeek/llama-swap/internal/server	13.108s
+ok  	github.com/mostlygeek/llama-swap/internal/store	1.010s
+ok  	github.com/mostlygeek/llama-swap/internal/store/sqlite	2.530s
+ok  	github.com/mostlygeek/llama-swap/internal/swaputil	1.024s
+ok  	github.com/mostlygeek/llama-swap/internal/tailcat	9.372s
+ok  	github.com/mostlygeek/llama-swap/internal/watcher	2.381s
 config is valid: 21 model(s), 0 peer(s)
 {
   "revision": "f803258d1c538d3374827d436f2ca90ddcd85d9e",
-  "patch_sha256": "8326838d3d727fe07e7ad2127217a363120694a92c1b8191078e8e8a276fffa8",
-  "binary_sha256": "6b16fed217558c37f6b28fb78c64974c79bb4709b50b5b9e11ef293aec21b09c",
-  "source": "build/llama-swap-next/f803258d1c53-8326838d3d72",
+  "patch_sha256": "ec4b7908259a90131cbcb000eea4fc7533a53e18594740363de9028335a56652",
+  "binary_sha256": "f93cb7f813d9ad0bfeae9ed354ca10fc36379d8b08e86ef36c24eae2c227643f",
+  "source": "build/llama-swap-next/f803258d1c53-ec4b7908259a",
   "tests": [
     "test-dev",
     "test-all"
   ],
   "version": "main+f803258+radiance-capacity-wait",
-  "built_at": "2026-11-10T18:50:13.009531+00:00",
+  "built_at": "2026-11-10T19:00:35.982634+00:00",
   "installed": true,
   "services_restarted": false,
-  "rollback": "build/llama-swap-next/rollback-7814e4fa784bc22d"
+  "rollback": "build/llama-swap-next/rollback-6b16fed217558c37"
 }

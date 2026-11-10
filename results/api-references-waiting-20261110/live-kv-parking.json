@@ -1,0 +1,103 @@
+{
+  "first_status": 200,
+  "first_stream_received": true,
+  "second_omitted_max_tokens": true,
+  "second_parked_for_seconds": 2,
+  "parked": true,
+  "second": {
+    "status": 200,
+    "body": {
+      "id": "chatcmpl-929773fed998a5e6960183d8",
+      "object": "chat.completion",
+      "created": 1794336995,
+      "model": "radiance-swift",
+      "system_fingerprint": "radiance-1.17.0",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "WAIT_OK"
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 17,
+        "completion_tokens": 3,
+        "total_tokens": 20,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 17,
+        "prompt_ms": 31.249541999999998,
+        "prompt_per_token_ms": 1.8382083529411763,
+        "prompt_per_second": 544.0079729808521,
+        "predicted_n": 3,
+        "predicted_ms": 32.989092,
+        "predicted_per_token_ms": 16.494546,
+        "predicted_per_second": 60.626100287937604,
+        "ttft_ms": 2152.00304,
+        "total_ms": 2184.992132,
+        "draft_n": 15,
+        "draft_n_accepted": 1
+      }
+    }
+  },
+  "elapsed_seconds": 2.2767488402314484,
+  "before": {
+    "supported": true,
+    "kv_committed_bytes": 14961082368,
+    "kv_max_bytes": 14961082368,
+    "kv_max_tokens": 331024,
+    "kv_capacity_tokens": 331024,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "first_reservation": {
+    "supported": true,
+    "kv_committed_bytes": 14961082368,
+    "kv_max_bytes": 14961082368,
+    "kv_max_tokens": 331024,
+    "kv_capacity_tokens": 331024,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 120064,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "while_parked": {
+    "supported": true,
+    "kv_committed_bytes": 14961082368,
+    "kv_max_bytes": 14961082368,
+    "kv_max_tokens": 331024,
+    "kv_capacity_tokens": 331024,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 120064,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "after": {
+    "supported": true,
+    "kv_committed_bytes": 14961082368,
+    "kv_max_bytes": 14961082368,
+    "kv_max_tokens": 331024,
+    "kv_capacity_tokens": 331024,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  }
+}
