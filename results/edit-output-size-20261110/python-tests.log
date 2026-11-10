@@ -2,19 +2,19 @@ WARNING:inference_service.pytorch:kreation was not loaded: requires at least 16 
 WARNING:inference_service.pytorch:kreation was not loaded: requires at least 16 GiB available RAM, but only 8.00 GiB is available. Free memory or choose a smaller model.
 ERROR:inference_service.pytorch:Inference worker exited with code -15
 ERROR:inference_service.pytorch:Inference worker exited with code 1
-======== Running on http://127.0.0.1:43571 ========
+======== Running on http://127.0.0.1:60549 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:33447 ========
+======== Running on http://127.0.0.1:55097 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:44047 ========
+======== Running on http://127.0.0.1:47509 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:41639 ========
+======== Running on http://127.0.0.1:57137 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:51911 ========
+======== Running on http://127.0.0.1:42553 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:53417 ========
+======== Running on http://127.0.0.1:57959 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:44469 ========
+======== Running on http://127.0.0.1:43231 ========
 (Press CTRL+C to quit)
 ERROR:inference_service.comfy:private engine did not settle; stopping it
 Traceback (most recent call last):
@@ -25,18 +25,18 @@ Traceback (most recent call last):
     raise ClientResponseError(
     ...<5 lines>...
     )
-aiohttp.client_exceptions.ClientResponseError: 500, message='Internal Server Error', url='http://127.0.0.1:50705/interrupt'
-======== Running on http://127.0.0.1:50705 ========
+aiohttp.client_exceptions.ClientResponseError: 500, message='Internal Server Error', url='http://127.0.0.1:55793/interrupt'
+======== Running on http://127.0.0.1:55793 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:57397 ========
+======== Running on http://127.0.0.1:52781 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:44415 ========
+======== Running on http://127.0.0.1:33153 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:36697 ========
+======== Running on http://127.0.0.1:33861 ========
 (Press CTRL+C to quit)
-======== Running on http://127.0.0.1:40403 ========
+======== Running on http://127.0.0.1:54459 ========
 (Press CTRL+C to quit)
 ----------------------------------------------------------------------
-Ran 102 tests in 18.507s
+Ran 102 tests in 18.561s
 
 OK

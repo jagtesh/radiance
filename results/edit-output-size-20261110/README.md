@@ -8,6 +8,7 @@ remains available by omitting size or choosing `auto`.
   on its native 32-pixel grid, then disables the encoder's further resizing.
 - FireRed creates its requested sampling canvas independently of conditioning
   resolution. Its vision and VAE conditioning preserve all reference images.
+- Flux2 reference preparation also uses this shared letterboxing path rather than its previous center-crop scaler.
 - All preparation uses uniform resizing and **black letterboxing**. No center crop
   or independent horizontal/vertical stretch is used. Integer pixel dimensions
   necessarily round by up to a pixel.
@@ -48,3 +49,18 @@ sizes in one worker; restarting between requests would hide the original failure
 `live-before-black-band-update.json` and `live-before-encoder-reload-fix.json`
 retain the earlier failures. They are historical diagnostics, superseded by the
 final live results. Worker logs may also retain the original trace in their history.
+
+Final Qwen/FireRed live results (two references each, HTTP 200):
+
+| Model | Requested | Actual | Worker reuse |
+| --- | --- | --- | --- |
+| Qwen edit | 768x512 | 768x512 | First call |
+| Qwen edit | 512x768 | 512x768 | Same worker, second call |
+| FireRed | 768x512 | 768x512 | First call |
+| FireRed | 512x768 | 512x768 | Same worker, second call |
+
+`firered-conditioning-parity.json` confirms its text-conditioning template is byte
+identical to the installed Qwen Edit Plus reference. The changed image transforms
+preserve aspect ratio and pad black; the conditioning slots and reference-latent
+list are retained. Model-generated content itself may change according to the edit
+instruction; this receipt verifies the input geometry and exact output canvas.

@@ -1,6 +1,6 @@
 """Flux2 latent layout, text conditioning and resolution-aware sampling."""
 from .diffusion import Diffusion
-from ..torch_runtime import encode_remote_text
+from ..torch_runtime import encode_remote_text, fit_reference_tensor
 
 
 class Flux2(Diffusion):
@@ -14,9 +14,8 @@ class Flux2(Diffusion):
 
     def add_references(self, positive, images):
         from comfy_extras.nodes_edit_model import ReferenceLatent
-        from comfy_extras.nodes_flux import FluxKontextImageScale
         for image in images:
-            pixels = FluxKontextImageScale.execute(image)[0]
+            pixels = fit_reference_tensor(image, 1024, 16, method="lanczos")
             reference = self.encode_image(pixels)
             positive = ReferenceLatent.execute(positive, reference)[0]
         return positive

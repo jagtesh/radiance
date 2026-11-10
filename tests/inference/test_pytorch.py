@@ -748,15 +748,15 @@ class MultiReferenceConditioningTests(unittest.TestCase):
         helper.conditioning_set_values.assert_called_once_with(engine.clip.encode_from_tokens_scheduled.return_value,
             {"reference_latents":["latent-a","latent-b","latent-c"]},append=True)
 
-    def test_flux_appends_each_encoded_reference_to_conditioning(self):
-        from inference_service.models.flux2 import Flux2
-        scale=MagicMock(); scale.execute.side_effect=[("a-scaled",),("b-scaled",)]
+    def test_flux_appends_each_letterboxed_reference_to_conditioning(self):
+        from inference_service.models import flux2 as module
         reference=MagicMock(); reference.execute.side_effect=[("with-a",),("with-a-b",)]
-        engine=object.__new__(Flux2); engine.encode_image=MagicMock(side_effect=["latent-a","latent-b"])
-        with patch.dict(sys.modules,{"comfy_extras.nodes_flux":SimpleNamespace(FluxKontextImageScale=scale),
-                                   "comfy_extras.nodes_edit_model":SimpleNamespace(ReferenceLatent=reference)}):
+        engine=object.__new__(module.Flux2); engine.encode_image=MagicMock(side_effect=["latent-a","latent-b"])
+        with patch.object(module,"fit_reference_tensor",side_effect=["a-fitted","b-fitted"]) as fit,patch.dict(sys.modules,{
+                "comfy_extras.nodes_edit_model":SimpleNamespace(ReferenceLatent=reference)}):
             self.assertEqual(engine.add_references("text",["a","b"]),"with-a-b")
-        self.assertEqual(reference.execute.call_args_list, [unittest.mock.call("text","latent-a"),unittest.mock.call("with-a","latent-b")])
+        self.assertEqual(fit.call_args_list,[unittest.mock.call("a",1024,16,method="lanczos"),unittest.mock.call("b",1024,16,method="lanczos")])
+        self.assertEqual(reference.execute.call_args_list,[unittest.mock.call("text","latent-a"),unittest.mock.call("with-a","latent-b")])
 
 
 class QwenMXFP4Tests(unittest.TestCase):

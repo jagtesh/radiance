@@ -1,0 +1,4 @@
+{
+  "conditioning_template_matches_installed_reference": true,
+  "reference_class": "TextEncodeQwenImageEditPlus"
+}
