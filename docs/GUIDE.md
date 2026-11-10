@@ -1825,6 +1825,19 @@ generate; a larger `max_tokens` is cut to it, not refused, and the reply ends wi
 radiance --model m.rad --default-max-tokens auto --max-tokens-cap 32768
 ```
 
+**Long-reasoning reminders.** `--thinking-wrapup on --thinking-wrapup-start 8000
+--thinking-wrapup-interval 1000` inserts guidance after8000 reasoning tokens, then every1000
+additional reasoning tokens. All values are configurable; reminders never force `</think>` or
+terminate generation. Reasoning token counts include the reminders. An interval shorter than
+one reminder is extended to its token length so reminders cannot overlap. Request fields
+`thinking_wrapup`, `thinking_wrapup_start`, and `thinking_wrapup_interval` override deployment
+settings. Caller grammar and token suppression retain authority; guidance is skipped for a
+non-lazy constrained reply or an unknown reasoning span. Use `--default-max-tokens auto
+--max-tokens-cap 0` and leave `--thinking-token-budget` unset for uncapped output and
+reasoning. Explicit client token budgets, natural end tokens and the model context still apply.
+Uncapped requests reserve their remaining context in KV admission; simultaneous uncapped
+requests may be refused for capacity even when their eventual replies would be short.
+
 **Chat template variables.** `--chat-template-kwargs` passes variables to the chat template on every
 chat request, as a request's `chat_template_kwargs` does:
 

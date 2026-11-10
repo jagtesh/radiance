@@ -269,6 +269,10 @@ static const Flag g_flags[] = {
     "                                    N reasoning tokens the reasoning block is closed and the answer follows,\n"
     "                                    so a client's max_tokens is not spent on reasoning alone. Unset is no\n"
     "                                    limit. Needs a reasoning block that ends in one token, as </think> is" },
+    { "--thinking-wrapup", "MODE", "on | off (default): periodically remind long reasoning to wrap up;\n"
+    "                                    never forces the reasoning block closed or caps output" },
+    { "--thinking-wrapup-start", "N", "reasoning tokens before the first reminder (default 8000)" },
+    { "--thinking-wrapup-interval", "N", "additional reasoning tokens between reminders (default 1000)" },
     { "--typical-p",          "F",      "default typical_p, (0, 1]. This flag and the eleven below set the default\n"
     "                                    for requests that do not name the field; a request that names it wins" },
     { "--presence-penalty",   "F",      "default presence_penalty, [-2, 2]" },
@@ -953,6 +957,14 @@ int config_parse(int argc, char** argv, Config* c) {
             }
         }
         else if (S("--thinking-token-budget")) { if (!num(0, INT32_MAX, &c->thinking_token_budget)) return RAD_E_INVAL; }
+        else if (S("--thinking-wrapup")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (!std::strcmp(v, "on")) c->thinking_wrapup = true;
+            else if (!std::strcmp(v, "off")) c->thinking_wrapup = false;
+            else { RAD_ERR("--thinking-wrapup takes on or off"); return RAD_E_INVAL; }
+        }
+        else if (S("--thinking-wrapup-start")) { if (!num(1, INT32_MAX, &c->thinking_wrapup_start)) return RAD_E_INVAL; }
+        else if (S("--thinking-wrapup-interval")) { if (!num(1, INT32_MAX, &c->thinking_wrapup_interval)) return RAD_E_INVAL; }
         else if (S("--generation-config"))     { if (!(v = need(i))) return RAD_E_INVAL;
                                                  c->generation_config = v; }
         else if (S("--override-chat-template")) { if (!(v = need(i))) return RAD_E_INVAL;
@@ -1505,6 +1517,9 @@ const ShowRow kShow[] = {
     { "--reasoning-effort-map", [](const Config& c) { return joined(c.reasoning_effort_map, "="); } },
     { "--thinking-token-budget", [](const Config& c) {
           return c.thinking_token_budget < 0 ? std::string("none") : num(c.thinking_token_budget); } },
+    { "--thinking-wrapup", [](const Config& c) { return onoff(c.thinking_wrapup); } },
+    { "--thinking-wrapup-start", [](const Config& c) { return num(c.thinking_wrapup_start); } },
+    { "--thinking-wrapup-interval", [](const Config& c) { return num(c.thinking_wrapup_interval); } },
     { "--typical-p",          [](const Config& c) { return opt(c.sample_typical_p, "the request default"); } },
     { "--presence-penalty",   [](const Config& c) { return opt(c.sample_pres_penalty, "the request default"); } },
     { "--frequency-penalty",  [](const Config& c) { return opt(c.sample_freq_penalty, "the request default"); } },

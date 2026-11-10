@@ -265,6 +265,7 @@ const char* kAcceptedChat[] = {
     "parallel_tool_calls", "add_generation_prompt", "max_completion_tokens",
     "chat_template_kwargs", "reasoning_effort", "enable_thinking", "preserve_thinking",
     "thinking_token_budget", "thinking_budget", "thinking_budget_tokens",
+    "thinking_wrapup", "thinking_wrapup_start", "thinking_wrapup_interval",
     "reasoning_budget_tokens", "reasoning_format", "continue_final_message",
     "functions", "function_call",
     /* Unlimited-OCR's picture modes: which of the checkpoint's two a request's pictures get. */
@@ -1838,6 +1839,46 @@ static int parse_thinking_budget(const json& b, const OaiDeps& d, const OaiLimit
     return RAD_OK;
 }
 
+/* Guidance only: cadence counts reasoning tokens, including reminders. */
+static int parse_thinking_wrapup(const json& b, const OaiDeps& d, const OaiLimits& lim,
+                                 OaiRequest* out, ApiError* err) {
+    bool enabled = lim.thinking_wrapup;
+    if (!get_bool(b, "thinking_wrapup", &enabled, err)) return RAD_E_INVAL;
+    int64_t start = lim.thinking_wrapup_start, interval = lim.thinking_wrapup_interval;
+    if (!get_int(b, "thinking_wrapup_start", &start, err) ||
+        !get_int(b, "thinking_wrapup_interval", &interval, err)) return RAD_E_INVAL;
+    if (start < 1 || interval < 1 || start > INT32_MAX || interval > INT32_MAX) {
+        *err = err_bad(start < 1 || start > INT32_MAX ? "thinking_wrapup_start" : "thinking_wrapup_interval",
+                       "must be between 1 and 2147483647");
+        return RAD_E_INVAL;
+    }
+    if (!enabled) return RAD_OK;
+    auto& sp = out->sp;
+    if (!sp.reasoning.known()) {
+        if (b.contains("thinking_wrapup") && b["thinking_wrapup"] == true) {
+            *err = err_unsupported("thinking_wrapup", "the reasoning span is unknown");
+            return RAD_E_UNSUPPORTED;
+        }
+        return RAD_OK;
+    }
+    static const std::string reminder =
+        "\n\nI need to wrap up now. Finish the essential reasoning, then give the final answer "
+        "or tool call. Anything unresolved can be handled in the next iteration; briefly "
+        "note it in the final response.\n\n";
+    // Caller grammar and token suppression retain authority over guidance.
+    if (!d.tok || (!sp.grammar.empty() && !sp.grammar_lazy)) return RAD_OK;
+    auto tokens = d.tok->encode(reminder, false, false);
+    if (tokens.empty()) return RAD_OK;
+    for (int32_t token : tokens)
+        if (std::find(sp.suppress_tokens.begin(), sp.suppress_tokens.end(), token) != sp.suppress_tokens.end())
+            return RAD_OK;
+    sp.thinking_nudge_at = (int32_t)start;
+    // Finish each reminder before another can begin, even for tiny configured intervals.
+    sp.thinking_nudge_interval = (int32_t)std::max<int64_t>(interval, tokens.size());
+    sp.thinking_nudge = std::move(tokens);
+    return RAD_OK;
+}
+
 /* Logprobs, in each endpoint's spelling, into one count.
  *
  *   chat         `logprobs` true, with `top_logprobs` alternatives (0 when absent, OpenAI's default)
@@ -2290,6 +2331,7 @@ int parse_chat_request(const std::string& body, const OaiDeps& d, const OaiLimit
         return RAD_E_INVAL;
     }
     RAD_TRY(clamp_max_tokens(p.tokens.size(), lim, "messages", out, err));
+    RAD_TRY(parse_thinking_wrapup(b, d, lim, out, err));
     out->prompts.push_back(std::move(p));
     return RAD_OK;
 }

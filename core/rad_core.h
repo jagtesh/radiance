@@ -642,6 +642,11 @@ struct SamplingParams {
      * `thinking_token_budget`). A budget needs a known span; the server refuses one otherwise. */
     ReasoningSpan reasoning;
     int32_t       thinking_budget = -1;
+    /* A reminder near the effective output/context boundary, not an independent
+     * reasoning cap. Ordinary sampled tokens/KV carry the injected text. */
+    int32_t thinking_nudge_at = -1;   /* reasoning body tokens before first reminder */
+    int32_t thinking_nudge_interval = 1000; /* additional body tokens between reminders */
+    std::vector<int32_t> thinking_nudge;
 
     /* A lazy grammar constrains nothing until a trigger fires. That is the only way to enforce a
      * tool-calling template: free prose until the model starts a call, grammar-shaped after. Treat
@@ -1088,6 +1093,9 @@ struct Config {
     std::map<std::string, std::string> reasoning_effort_map;
     /* --thinking-token-budget: the chat endpoint's default `thinking_token_budget`, -1 for none. */
     int64_t     thinking_token_budget = -1;
+    bool        thinking_wrapup = false;
+    int64_t     thinking_wrapup_start = 8000;
+    int64_t     thinking_wrapup_interval = 1000;
     int         port = 8000;
     /* --api-key: the bearer key every request but the probes and the dashboard page must carry.
      * Empty serves without one. */
