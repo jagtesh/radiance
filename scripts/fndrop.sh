@@ -30,7 +30,7 @@ GEN="${GEN:-3000}"                     # tokens of generation, so decode is a lo
 want=$((LONG * BPT + 8192))
 touch "$C"
 [ "$(wc -c < "$C")" -ge "$want" ] || { : > "$C"
-    while [ "$(wc -c < "$C")" -lt "$want" ]; do cat "$ROOT"/spec.md "$ROOT"/docs/*.md >> "$C" 2>/dev/null || exit 1; done; }
+    while [ "$(wc -c < "$C")" -lt "$want" ]; do cat "$ROOT"/README.md "$ROOT"/TASKS.md "$ROOT"/docs/*.md >> "$C" 2>/dev/null || exit 1; done; }
 
 alive()   { pgrep -f "bin/radianc[e]" >/dev/null && echo ALIVE || echo DEAD; }
 healthy() { curl -s -m 5 "$URL/health" >/dev/null 2>&1 && echo ok || echo unreachable; }

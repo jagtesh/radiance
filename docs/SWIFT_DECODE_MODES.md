@@ -91,7 +91,7 @@ matched release's executable and architecture/kernel plugins. Use a private port
 for isolated checks; do not start a second owner on the router's public port.
 
 Results and quality boundaries are recorded in
-[the full benchmark report](../results/ngram-first/decode-profiles/README.md).
+[the benchmark history](../TASKS.md#2026-11-09).
 The 84-request screen and 16 long confirmations do not establish a universal winner:
 DF16 helped reasoning and copying; CPU16 helped long copying more. Code/reasoning
 outputs changed materially and every reviewed answer retained correctness defects.

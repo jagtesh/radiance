@@ -19,15 +19,18 @@ Install `requirements-http.txt` in the existing Mac MLX environment before runni
 /Volumes/Dev/code/jagtesh/comfyui-mlx/.venv-qwen/bin/python qwen_aux_http.py --port 8203
 ```
 
-The application binds to loopback. Forward local port 8203 to Mac loopback 8203
-with the existing SSH tunnel infrastructure. SSH carries HTTP only; no per-request
-SSH command or Python subprocess is launched by Radiance. `qwen-adapters.json`
-records the intended native adapter settings and the current VAE fingerprint.
-The current native factories accept typed settings; CLI/file wiring is pending.
+The user reports an existing HTTP `/vae` endpoint as of 2026-11-10. Use its
+explicit origin directly; SSH is no longer required. The reference application
+above defaults to loopback and is not evidence of the deployed service's address.
+`qwen-adapters.json` still contains the older staging addresses until the current
+service URL is confirmed. Native `load_settings()` reads its typed configuration;
+CLI and generator-driver wiring remain pending. The client makes no SSH or Python
+subprocess calls and has no fallback transport.
 
-The existing port-8199 encoder already keeps its MLX model warm. It has not been
-replaced or stopped by these changes. The new combined application has not yet
-been installed or started on the Mac, and the production router is unchanged.
+The existing port-8199 encoder was the previous warm MLX service. Its current
+placement and the deployed `/vae` runtime must be verified from the new service,
+rather than inferred from this reference application's staging status. No service
+was started or stopped and the production router is unchanged by this migration.
 
 ## Remaining migration work
 

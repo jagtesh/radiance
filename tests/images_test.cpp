@@ -145,6 +145,69 @@ TEST(the_generator_gets_rounded_sizes_quality_steps_and_a_readable_seed) {
     }
 }
 
+TEST(llama_swap_steps_alias_preserves_sampling_and_rejects_conflicts) {
+    if (!mm::decoder_available()) return;
+    Images s;
+    s.gen({{"prompt", "x"}, {"steps", 7}, {"quality", "low"}});
+    CHECK_EQ(s.last().steps, 7);
+    s.gen({{"prompt", "x"}, {"steps", 8}, {"num_inference_steps", 8}});
+    CHECK_EQ(s.last().steps, 8);
+    s.gen({{"prompt", "x"}, {"steps", 9}, {"num_inference_steps", nullptr}});
+    CHECK_EQ(s.last().steps, 9);
+    const size_t submitted = s.img.got.size();
+    for (const json& value : {json(0), json(101), json(-1), json(true), json(1.5), json("7")}) {
+        auto e = s.gen({{"prompt", "x"}, {"steps", value}}, 400);
+        CHECK_EQ(str_at(e["error"], "param"), std::string("steps"));
+    }
+    auto e = s.gen({{"prompt", "x"}, {"steps", 7}, {"num_inference_steps", 8}}, 400);
+    CHECK_EQ(str_at(e["error"], "param"), std::string("steps"));
+    s.img.inf.fixed_schedule = true;
+    s.img.inf.fixed_steps = 8;
+    e = s.gen({{"prompt", "x"}, {"steps", 7}}, 400);
+    CHECK_EQ(str_at(e["error"], "param"), std::string("steps"));
+    CHECK_EQ(s.img.got.size(), submitted);
+    s.gen({{"prompt", "x"}, {"steps", 8}});
+    CHECK_EQ(s.last().steps, 0); // The driver uses the model's fixed schedule.
+}
+
+TEST(llama_swap_multipart_steps_reaches_native_image_driver) {
+    if (!mm::decoder_available()) return;
+    Images s;
+    const std::string pic = png(40, 20, 255, 255);
+    REQUIRE(!pic.empty());
+    HttpRequest q;
+    q.method = "POST";
+    q.path = "/v1/images/edits";
+    q.form = {FormPart{"prompt", "", "", "a cat"},
+              FormPart{"steps", "", "", "7"},
+              FormPart{"image", "a.png", "image/png", pic}};
+    auto reply = s.f->srv->router().dispatch(q);
+    CHECK_EQ(reply.status, 200);
+    REQUIRE(!s.img.got.empty());
+    CHECK_EQ(s.last().steps, 7);
+    const size_t submitted = s.img.got.size();
+    q.form.push_back(FormPart{"steps", "", "", "8"});
+    auto duplicate = s.f->srv->router().dispatch(q);
+    CHECK_EQ(duplicate.status, 400);
+    CHECK_EQ(str_at(json::parse(duplicate.body)["error"], "param"), std::string("steps"));
+    CHECK_EQ(s.img.got.size(), submitted);
+}
+
+TEST(native_image_multipart_rejects_duplicate_masks_and_scalar_fields_before_submit) {
+    Images s;
+    for (const char* field : {"mask", "prompt", "seed", "model"}) {
+        HttpRequest q;
+        q.method = "POST";
+        q.path = "/v1/images/edits";
+        q.form = {FormPart{field, "", "", "first"},
+                  FormPart{field, "", "", "second"}};
+        const auto reply = s.f->srv->router().dispatch(q);
+        CHECK_EQ(reply.status, 400);
+        CHECK_EQ(str_at(json::parse(reply.body)["error"], "param"), std::string(field));
+        CHECK(s.img.got.empty());
+    }
+}
+
 /* Usage counts the pictures' token runs as image tokens, once in each branch that carries them:
  * twice with guidance (the negative prompt is a second conditioning). An edit's pictures are
  * resized to the model's reference area at their own aspect before the encoder sees them. */

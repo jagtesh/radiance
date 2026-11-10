@@ -9,7 +9,7 @@ tools and the build are C++, CMake and shell; nothing needs Python.
 | get something running | this file, in order |
 | see every flag of one tool | [TOOLS.md](TOOLS.md) |
 | write a kernel library for your card | [PLUGIN.md](PLUGIN.md) |
-| know why it is built this way | `../spec.md`, the binding design |
+| find completed and unfinished work | [History](../TASKS.md) and [open work](OPEN_WORK.md) |
 
 ---
 
@@ -425,7 +425,7 @@ rad-convert /srv/models/ukisai/Swift-1.5-Qwen3.8-27b -o swift-27b-fp8.rad \
     --set "quantization_config.weight_block_size=128 128" --set quantization_config.activation_scheme=dynamic
 
 # gemma-4-26B-A4B-it with z-lab's DFlash drafter, the routed experts' gate_up as block fp8 (served by
-# arch/gemma4; docs/ARCHITECTURES.md says why down stays bf16 unless the experts were padded to 768)
+# arch/gemma4; down stays bf16 unless the experts were padded to 768)
 rad-convert /srv/models/google/gemma-4-26B-A4B-it -o gemma4-26b-a4b-df.rad \
     --draft-model /srv/models/z-lab/gemma-4-26B-A4B-it-DFlash --recipe data/recipes/gemma4-26b-a4b-df.recipe
 
@@ -574,8 +574,8 @@ rad-convert /srv/models/Launch80/Qwen3.8-27B-PARO-int5 --draft-model /srv/models
     --recipe data/recipes/q38-27b-paro-mxfp4-df2.recipe -o q38-27b-paro-int5-df2.rad
 
 # TranslateGemma 27B from Google's bf16 checkpoint: an int8 container to calibrate in, its Grams
-# (serve it with RADIANCE_CALIB_DIR set and push translation prompts through prefill, see
-# docs/ARCHITECTURES.md), then MXFP4 + GPTQ; with a DFlash2 drafter, the -df2 recipe and --draft-model
+# (serve it with RADIANCE_CALIB_DIR set and push translation prompts through prefill),
+# then MXFP4 + GPTQ; with a DFlash2 drafter, the -df2 recipe and --draft-model
 rad-convert /srv/models/google/translategemma-27b-it \
     --recipe data/recipes/translategemma-27b-i8a8.recipe -o translategemma-27b-i8a8.rad
 CALIB=/srv/calib/translategemma rad-convert /srv/models/google/translategemma-27b-it \
@@ -583,7 +583,7 @@ CALIB=/srv/calib/translategemma rad-convert /srv/models/google/translategemma-27
 
 # GLM-5.3-Flash from AMD's Quark export: MXFP4 experts and block-FP8 attention kept as stored,
 # the latent attention's kv_b decoded to bf16, the vision tower bf16 as it ships.
-# 172 GiB, served on eight 32 GB cards (docs/ARCHITECTURES.md). A container converted without the
+# 172 GiB, served on eight 32 GB cards. A container converted without the
 # tower gains it with --reuse <old container> (1.05 GiB written; --in-place extends the old one)
 rad-convert /srv/models/amd/GLM-5.3-Flash-Quark-MXFP4 \
     --recipe data/recipes/glm53-mxfp4.recipe -o glm53-flash-mxfp4.rad
@@ -755,7 +755,7 @@ and the difference goes to its weights, up to all of them resident, with or with
 The log names the rank and both sizes (`kv: rank N's cache costs ...`), or says on the same line why
 a cheaper rank kept the common split. At `--tp 2` and `--tp 4` every rank costs the same and nothing
 is re-split. Every rank still allocates its whole `--host-pool-mib`; a re-split rank whose weights
-all fit on the card logs that its pinned host pool holds no weights ([`TP3.md`](TP3.md) §1).
+all fit on the card logs that its pinned host pool holds no weights (see [work history](../TASKS.md#2026-10-05)).
 
 **Cache size and multi-turn.** Prefix caching holds a finished sequence's blocks for the next turn.
 When the pool cannot hold the live sessions, it drops prefixes the next turn wanted and that turn
@@ -1107,7 +1107,7 @@ group's context streams nothing and gives byte-identical completions to the same
 flag. `scripts/kv-stage-parity-64k.sh` checks the streaming case: with the ring at 32 768 tokens and
 a ~64k document, every prefill chunk is staged layer by layer and the completions are
 byte-identical to streaming off. Both need the cards and the toolchain container. The design is in
-[KV-STREAMING.md](KV-STREAMING.md).
+[the KV streaming work record](../TASKS.md#2026-10-24).
 
 ### 4.5 Prefill chunk size
 
@@ -1317,7 +1317,7 @@ PIPE_TABLE
 - **Memory.** The buffers the second lane touches leave the arena's sharing pool across the
   architecture's second-lane window ([PLUGIN.md](PLUGIN.md) §11), so the drafter's and the heads'
   buffers still share their bytes; the second lane's scratch region holds only what its ops ask
-  for ([IMPLEMENTATION.md](IMPLEMENTATION.md)). The second lane's hardware queue (33 MiB, §4.3)
+  for ([the historical work record](../TASKS.md)). The second lane's hardware queue (33 MiB, §4.3)
   remains.
 
 **Sharing a step** (`--busy-prefill-chunk`, default `auto`). When other work is pending, a prefill
@@ -1519,7 +1519,7 @@ step's rows with every head, and an `all_gather` of the runs replaces the all-re
 attention dominates a prefill that is faster, but every card then holds the attention's projections
 at full width, and the result is not bit-identical to the default `heads` split. Only a plugin that
 declares the row split takes it (GLM-5.3: +18 to 21 % prefill at eight ranks for 1.29 GiB a card, a
-mean KL of 0.038 against `heads`, docs/ARCHITECTURES.md); elsewhere, and at `--tp 1`, the flag stops
+mean KL of 0.038 against `heads` in the historical comparison); elsewhere, and at `--tp 1`, the flag stops
 the start by name.
 
 At three and four ranks `wht6` selects tiered int8 over a two-shot all-reduce, both hops quantised
@@ -1681,7 +1681,7 @@ radiance --model m.rad --prefix-cache-mib 8192 --prefix-cache-ttl 3600
   it happens (`/sessions` `moved.held_back`).
   While a KV group streams (`--kv-resident`), the tier is off and its MiB are not reserved: a
   cached conversation holds the streamed group, whose rows are its pinned mirror at the
-  conversation's block ids and cannot move to a host slot (`docs/KV-STREAMING.md` §3.8).
+  conversation's block ids and cannot move to a host slot (see the streaming/tiering constraints above).
 - `--prefix-cache-ttl S`: seconds an unused conversation is kept (default 3600); `0` keeps it until
   the memory is wanted.
 
@@ -2119,7 +2119,7 @@ by 0.002-0.003 nats.
 | `--state-cache-dtype T` | f32 | `f32` or `f16`: the recurrent (delta-net) state cache; f16 halves the state memory and is lossy, `qwen35` plugins only (§4.4) |
 | `--attn-prefill-fp8 MODE` | off | `off`, `qk`, `pv` or `both`: the prefill attention's Q·Kᵀ, P·V or both in E4M3 over an `fp8`, `fp8_v4` or `k6_v4` cache; lossy, Qwen3.8-27B (§4.4) |
 | `--host-pool-mib N` | 0 | pinned host tier (weights) |
-| `--kv-resident N` | 0 (off) | stream the sparse attention group's KV from pinned host memory, keeping a ring of N tokens on the card. Raised to 32 768 and to one decode step's selection; a ring that covers the context streams nothing. Ignored with a warning on an architecture that cannot stream (§4.4.1, [KV-STREAMING.md](KV-STREAMING.md)) |
+| `--kv-resident N` | 0 (off) | stream the sparse attention group's KV from pinned host memory, keeping a ring of N tokens on the card. Raised to 32 768 and to one decode step's selection; a ring that covers the context streams nothing. Ignored with a warning on an architecture that cannot stream (§4.4.1, [the KV streaming work record](../TASKS.md#2026-10-24)) |
 | `--host-headroom-mib N` | 4096 | host RAM left free for the system when startup pins host memory — kept for the unpooled allocations, staging and page cache (§4.3). A snapshot store's floor takes back the shortfall from it, down to 1 GiB, rather than come up with none (`--checkpoint-slots`, §4.8) |
 | `--embedding-placement WHERE` | ram | `ram` or `vram`: the token embedding pinned in host memory beside `--host-pool-mib` and read in place, or on the card (§4.3) |
 | `--ngram-placement WHERE` | auto | `auto`, `vram`, `ram` or `disk`: an n-gram table on the card, as a copy in RAM made at load and read by the card, or read from the container (§4.3); `ram=DIR` shares the RAM copy between engines, `disk=DIR` reads the table from its own file in `DIR` |
@@ -2511,9 +2511,8 @@ one step; requests arriving during an active forward wait for the next step. Con
 size the arenas, so raising a budget reserves more memory even for smaller requests. The BF16
 GEMMs use bounded row launches and rebased pointers for tall combined batches, preserving whole
 attention sequences and existing arithmetic; unsupported multi-launch chains are refused.
-`--mm-max-patches 6400` covers the default 1120-square image in one encoder pass. See
-[ARCHITECTURES.md](ARCHITECTURES.md#nemotron35_embed-embedding-models) for geometry, numerical
-contracts and validation limits.
+`--mm-max-patches 6400` covers the default 1120-square image in one encoder pass. Model geometry and numerical contracts are defined by the selected architecture
+plugin; use matching model-specific tests when qualifying a new conversion.
 
 **Nemotron 3.5 Rerank 8B BF16** uses the same architecture plugin with its own native
 checkpoint and learned scalar head. Serve it with `--max-model-len 32768` and enough
@@ -2667,7 +2666,7 @@ It is under the CircleStone Labs non-commercial license (the pictures may be use
 On one R9700 a 1024x1024 picture takes 8.5 s from the Aesthetic or Base fp8 container (30 guided
 steps) and 12.0 s from bf16; Turbo takes 1.6 s (fp8) and 2.2 s (bf16); 1536x1536 takes 24.8 s (fp8).
 The fp8 pictures look the same as bf16's; against ComfyUI from the same noise bf16 is 33 to 39 dB,
-fp8 26 to 29 dB (docs/ARCHITECTURES.md).
+fp8 26 to 29 dB (../TASKS.md).
 
 **Stable Diffusion XL** and its finetunes (Illustrious, NoobAI, Pony: any single-file SDXL
 checkpoint, §3.2) take the same fields and two more, `sampler` and `scheduler`, by ComfyUI's names:
@@ -3329,7 +3328,7 @@ EOF
 - **Sampling** is SGLang-Omni's: temperature 1.0 and top-p 0.9 (Fish Audio's model card), the
   first code uncapped and each later code at top-k 30, with fish-speech's repetition-aware redraw
   of the first code. fish-speech's server samples at 0.7, 0.7 and 30, where the model often falls
-  silent after a tag or a speaker's line and runs to its length (docs/ARCHITECTURES.md has the
+  silent after a tag or a speaker's line and runs to its length (../TASKS.md has the
   counts). A take can still end before its last line; another `seed` usually speaks it all.
 - **`seed`**, **`response_format`**, **`speed`** and **`voice`** are read as for music below.
 
@@ -3529,7 +3528,7 @@ curl -s http://localhost:8000/v1/videos -H 'Content-Type: application/json' -d '
 
 On two R9700s (`--tp 2`, 300 W) a 5.17 s clip at 1344x768 takes about 68 s with FastH3 and about
 8.8 minutes with MiniMax-H3's default 50 steps. Both attentions run their scores in int8 and
-P.V in fp8 (docs/ARCHITECTURES.md); a step's cost grows with the square of the rows, so a longer
+P.V in fp8 (../TASKS.md); a step's cost grows with the square of the rows, so a longer
 clip or a larger frame costs more than in proportion. The text encoder and the modulation
 projections (17.9 GiB a rank) and the token embedding (1.5 GiB a rank) are read from pinned host
 memory, about 39 GiB of it in all, which `--vision-tower-placement ram` requires at two ranks.
@@ -3773,7 +3772,7 @@ later improves. `/stats` carries the raw values as `step_ns_decode_best` and
 `step_ns_decode_recent` (nanoseconds; 0 until the first window completes), plus
 `startup_s` — how long bringup took on this machine, which is the real cost of a
 restart if one is decided on. The estimator is `rad::DecodeFloor` in
-`core/sched/metrics.h`; `docs/DEVLOG-decode-floor.md` is the log of how these
+`core/sched/metrics.h`; `../TASKS.md` is the log of how these
 figures came to be shown without a verdict attached.
 
 The decode, prefill, requests-in-flight and draft-acceptance tiles carry a line of the same shape,
@@ -4162,8 +4161,8 @@ TranslateGemma 18.3 ms a step, against 19.8-20.5.
 | `RADIANCE_TUNE` | pin a kernel's tunable axes instead of reading the tune cache: `op:key=value[,key=value][;op:...]`. For comparing tunings, not for deployment |
 | `RADIANCE_CALIB_DIR` | where an engine run writes calibration data for a recipe's `gptq calib=DIR` |
 | `RADIANCE_CALIB_TOKENS` | with `RADIANCE_CALIB_DIR`, the tokens the calibration tap accumulates before it writes and switches itself off (default 65536) |
-| `RADIANCE_G3_CALIB_LAYERS` | `lo:hi`: `arch/gemma3`'s calibration tap over layers lo to hi - 1 only, to take a large model's Grams in passes (docs/ARCHITECTURES.md) |
-| `RADIANCE_G4_CALIB_LAYERS` | `lo:hi`: the same for `arch/gemma4`'s tap, which takes the Gemma 4 31B's Grams from its bf16 checkpoint (docs/GEMMA4-31B-GPTQ.md) |
+| `RADIANCE_G3_CALIB_LAYERS` | `lo:hi`: `arch/gemma3`'s calibration tap over layers lo to hi - 1 only, to take a large model's Grams in passes (../TASKS.md) |
+| `RADIANCE_G4_CALIB_LAYERS` | `lo:hi`: the same for `arch/gemma4`'s tap, which takes the Gemma 4 31B's Grams from its bf16 checkpoint (../TASKS.md) |
 | `RADIANCE_PROFILE_EVERY` | with `--profile-ops`, dump the per-op table every N steps (default 32) |
 | `RADIANCE_AQL_STAMP`, `RADIANCE_AQL_STAMP_OUT` | `N`: time every dispatch of one recorded pass in N on card 0, each with a completion signal of its own, without changing its barriers or chains (`--profile-ops` plays no recorded pass). One CSV line a dispatch (pass, record, queue, kernel, ordered, chained, start and end in ns) goes to `RADIANCE_AQL_STAMP_OUT` (default `/tmp/radiance-stamps-<pid>.csv`); `scripts/stampgaps.py` summarises it per kind of pass. AQL backend only |
 | `RADIANCE_LOG_STEPS` | log one line per step: its phase, sequences, and each one's token count and context (§4.5) |
@@ -4180,11 +4179,11 @@ name in the source and read the comment beside it.
 
 | | |
 |---|---|
-| `spec.md` | the design, and it is binding. Start here for why |
+| `../TASKS.md` | the design, and it is binding. Start here for why |
 | [TOOLS.md](TOOLS.md) | every flag of every tool, and the shell harnesses |
 | [PLUGIN.md](PLUGIN.md) | writing a kernel plugin: exports, constraints, hooks, out-of-tree build |
 | [OPS.md](OPS.md) | the conventional op vocabulary, held to the registries by `ctest -R ops_doc` |
-| [ARCHITECTURES.md](ARCHITECTURES.md) | per-architecture geometry, and the mistakes that stay plausible when they are wrong |
-| [IMPLEMENTATION.md](IMPLEMENTATION.md) | layout, build and conventions for working on the engine |
-| [KERNELS.md](KERNELS.md) | what `rad-kbench` last measured |
-| [QSA.md](QSA.md), [MOE-W4.md](MOE-W4.md) | the sparse-attention indexer; the four-bit expert format |
+| [ARCHITECTURES.md](../TASKS.md) | per-architecture geometry, and the mistakes that stay plausible when they are wrong |
+| [the historical work record](../TASKS.md) | layout, build and conventions for working on the engine |
+| [KERNELS.md](../TASKS.md) | what `rad-kbench` last measured |
+| [QSA.md](../TASKS.md), [MOE-W4.md](MOE-W4.md) | the sparse-attention indexer; the four-bit expert format |

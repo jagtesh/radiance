@@ -39,7 +39,7 @@ process loses it. The current matrix policy keeps Radiance alongside one selecte
 backend; heavy workflows or manual unload can evict it. Router reload can retire
 backends. Keeping llama-swap running does
 not preserve a stopped backend's KV cache. Persistent KV restoration remains unvalidated; representative Radiance/Qwen
-coexistence passed. See [allowed combinations](../../docs/COEXISTENCE.md).
+coexistence passed. See [allowed combinations](../../docs/ROUTING-AND-CONFIG.md#residency-and-admission).
 
 ## Model catalog
 
@@ -78,19 +78,18 @@ are absent from the router catalog. Current Qwen 2.1 uses the installed
 `qwen-image-2.1-UC-Q4_0.gguf`; both Q4 workflows remain enabled.
 
 The matrix policy allows Radiance plus one of Qwen Image (generation or editing),
-Kreation Q4, Moss SFT, or Z-Image. Without Radiance, those light image backends can
+Kreation, Krea Edit, Moss SFT, or Z-Image. Without Radiance, those light image backends can
 coexist; Qwen generation/editing remain alternatives. All other workflows run
-alone. See [the exact combinations and manual unload controls](../../docs/COEXISTENCE.md).
+alone. See [the residency and admission rules](../../docs/ROUTING-AND-CONFIG.md#residency-and-admission).
 Idle unloading and automatic config watching remain disabled. Each service still
 owns its inference queue; coexistence does not add a shared inference scheduler.
 
 ## Boundaries and settings
 
-The validated 1.12 + M2XFP4/local engine is selected for the next Radiance load.
-The earlier 1.3 process was retired by the authorized catalog reload. Build pins, preserved features and rollback
-are documented in [the engine runbook](../../docs/RADIANCE-ENGINE-UPDATE.md) and
-[rebase audit](../../docs/RADIANCE-REBASE.md). The new profile pins checkpoint
-slots and disables idle prefix-cache expiry explicitly.
+Runtime/profile selection is config-driven. Inspect the active generated profiles
+and loaded bundle identity; older 1.3/1.12 deployments are historical. Use matched
+engine/architecture/kernel bundles. [Current configuration sources](../../docs/ROUTING-AND-CONFIG.md)
+and [decode selection](../../docs/SWIFT_DECODE_MODES.md) are the operating guides.
 
 - `config.yaml`: public model IDs, aliases, readiness paths, GPU grouping and API keys.
 - `profiles/radiance-swift.json` and `profiles/radiance-glimmer.json`: native weights, context/headroom, queue bound,
@@ -114,12 +113,14 @@ An already resident worker keeps its loaded code/settings until unloaded. The
 standalone `deploy/swift-abliterated.conf` is not read by the Radiance profile;
 change context/headroom in `profiles/radiance-swift.json`.
 
-Radiance admits five unfinished requests, executes one sequence and allows one
-response choice. Its native scheduler owns queuing. Python services default to
-one active plus four waiting, 120-second queue wait and 15-second upload limit.
-Execution limits are 900 seconds for ordinary images, 1800 for camera/spaceship,
-and 3600 for video. These are per-service settings; the router's higher admission
-limit lets each service return its own queue-full response.
+Radiance concurrency/unfinished-request limits come from the active text profile
+and current `/server_info`; shared modes target twelve concurrent requests,
+subject to KV reservations. Python services normally allow one active job plus
+four parsed waiting jobs, with overflow waiting before parsing. Production queue
+wait time is unlimited (`wait_timeout: 0`); body/execution deadlines remain
+separate profile settings. Native/router capacity waits by default; explicit
+rejection modes and impossible/invalid requests can still return errors. See the
+[waiting contract](../../docs/API_REFERENCES_AND_WAITING.md).
 
 Active disconnect, execution timeout or inference/protocol failure stops the
 private worker before releasing admission, then fails service readiness. A queued
@@ -269,26 +270,6 @@ legacy memory behavior. See the configuration audit in
 [the workflow record](../../docs/PYTORCH-WORKFLOWS.md) for evidence and the pending
 GPU confirmation of this correction.
 
-## Authorized restart and legacy autostart cleanup (2026-10-24)
-
-At the operator's explicit request, `llama-swap.service` was restarted after the
-architecture documentation update. Health and catalog checks passed (18 canonical
-models); backend residency was empty immediately afterward. The restart discarded
-the previously resident Radiance KV cache. The new router PID at verification was
-2055398. Evidence: `build/pytorch-validation/authorized-restart.json`.
-
-`comfyui.service`, `radiance-swift.service`,
-`radiance-swift-abliterated.service` and `lucebox.service` are disabled and inactive.
-The legacy Comfy-MCP stack used Podman containers. Its replacement thin adapter
-is now `radiance-mcp.service`; the old containers stay disabled. Containers
-`comfy-mcp`, `comfy-mcp-proxy`, `comfy-simplegen-v046` and
-`comfy-simplegen-concurrent` remain stopped, with restart policies explicitly set
-to `no` (previously `unless-stopped`). Containers and model data are retained.
-The Mac encoder tunnel remains available as a dependency of the current stack.
-
-Direct router URL: `http://192.168.2.191:8000`; OpenAI API base URL:
-`http://192.168.2.191:8000/v1`. Use the configured API key for authenticated routes.
-
 ## GPU monitoring
 
 Open the Performance tab in the llama-swap app for GPU utilization, VRAM,
@@ -318,5 +299,5 @@ Glimmer stays outside shared matrix sets, so `+auto:orphans` gives it standalone
 residency. Swift retains its existing engine/profile and shared-image policy.
 The deleted Qwen alternative is absent from the catalog and its old profile is
 disabled. The Glimmer cutover preserved router PID and credentials. See
-[the runbook](../../docs/GLIMMER-RADIANCE.md) and
+[the runbook](../../TASKS.md) and
 [validation receipt](../../docs/glimmer-validation.json).

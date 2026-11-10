@@ -1,0 +1,413 @@
+# Work history
+
+Backfilled on 2026-11-10 from repository history, dated work records, and saved
+validation receipts. Dates identify the recorded work, not a fresh deployment
+check. Early upstream changes and local integration work are both included;
+related commits are grouped rather than reproduced as a commit log. Completed
+implementation does not imply deployment, GPU qualification, quality, or speed.
+
+Current operation and API contracts live in [docs](docs/README.md). Open and
+paused work is collected at the end of this file. Historical Markdown reports
+and architecture narratives were removed after consolidation. Their complete
+text remains in Git; `results/documentation-cleanup-20261110/removed.json` records
+paths and recovery commits. Raw measurements, manifests, source and test logs
+remain in place. Exclusion notices remain beside invalid/superseded artifacts.
+
+## 2026-10-04
+
+- Established the initial Radiance 1.0 releases and AMD inference server.
+- Implemented four-rank Flash-Next expert-width splitting, uneven BF16 expert
+  slices, fused gate rows, and exact in-place/small-message all-reduces. Added
+  three-rank collective and vocabulary-edge handling. Representative commits:
+  `7cf4c005`, `10f3d687`, `ee2ba240`, `b60e329d`.
+
+## 2026-10-05
+
+- Added pinned host embeddings, resident RAM n-gram tables, quantized grouped
+  MoE GEMMs, and four-class expert routing. Added request logging and Grafana.
+- Generalized tensor parallelism to uneven worlds: explicit zero shares,
+  attention-free ranks, per-rank recurrent state, and equal usable KV tokens.
+- Added adaptive draft windows and MoE prefill experiments. Some budget handling
+  was reverted and corrected on subsequent days; individual commits are not all
+  current defaults. Evidence: `bb4dddc4`, `bc2e6ba6`, `45963012`, `41c0d252`.
+
+## 2026-10-06
+
+- Added static YaRN with independent CPU/ROCm vectors, extended rotary support
+  to Qwen4, and exposed serving-time rope scaling. Corrected uneven-rank budgets.
+- Optimized router/top-k dispatch, HC prefill, quantized MoE decoding, and
+  multi-row verification. Kept serial and block draft-window semantics distinct.
+  Evidence: `2af7fa40`, `59d36ae9`, `33778b2b`, `1936bc88`.
+
+## 2026-10-07
+
+- Improved llama-server compatibility through `/props`, model detail, runtime
+  context/capability metadata, and Hugging Face model fetching.
+- Added ParoQuant MXFP4 imports, Givens rotation operations and Qwen execution;
+  added acceptance-by-position metrics, card-clock diagnostics and three-rank
+  collective tuning. Evidence: `7fd2cd7f`, `86128c2e`, `3402acf8`, `5681da47`.
+
+## 2026-10-08
+
+- Extended ParoQuant to asymmetric 4/5-bit weights and integer prefill. Replaced
+  sequential rotate-and-quantize with precomposed dense transforms; checked
+  pairing, layouts and zero points. Evidence: `e45bb596`, `60910399`, `c17f5fdc`.
+
+## 2026-10-09
+
+- Added busy-prefill chunking and corrected prefix reuse for windowed trunks.
+- Implemented Gemma 4 BF16/CT-INT4 support, proportional RoPE, embedding scaling,
+  required attention kernels and host-only operation binding. Hardened container
+  fetching. Evidence: `04405089`, `f1d9afad`, `3259b4a8`.
+
+## 2026-10-10
+
+- Corrected sliding-window KV retention, attention windows, proportional RoPE,
+  Gemma post-norm collective order, EOS handling and tool/reasoning framing.
+- Added Gemma's assistant-head serial drafter. Evidence: `921b02b6`, `b9229091`,
+  `2c9ffc28`, `8bde9f9c`.
+
+## 2026-10-11
+
+- Added fused Gemma norm/quantization and projection joins, vision, MoE routing,
+  DFlash integration, recipes, and host-emulated kernel checks.
+- Fixed tool-string termination and Gemma stop tokens; extended adaptive draft
+  windows to block drafters. Evidence: `0895588b`, `c2bd41fe`, `846e5214`.
+
+## 2026-10-12
+
+- Integrated Gemma and ParoQuant series into Radiance 1.4; added sliding-window
+  snapshots so cached prefixes restore compatible state.
+- Added two-lane prefill overlap and fused feed-forward joins. Evidence:
+  `7c7f7559`, `f6a9467c`, `e35052ab`, `34ee08ea`.
+
+## 2026-10-13 to 2026-10-14
+
+- Recorded Radiance 1.5 and 1.6 releases (`b93b531f`, `b0681903`). The backfill
+  does not infer additional validation from release subjects alone.
+
+## 2026-10-16
+
+- Added runtime LoRA loading/routing, adapter-specific prefix identities,
+  per-request adapter holds, drain-aware unloads and KLD evaluation.
+- Implemented tiled GPU LoRA operations and CPU/emulated/device checks; extended
+  batch ABI for adapter slots. Evidence: `ba406ace`, `383544f0`, `91127395`.
+
+## 2026-10-17
+
+- Added rotated-int8 Qwen trunks, Hadamard activation paths and recipes; fixed
+  decode launch shapes and fused normalization behavior. Evidence: `83856506`,
+  `5d11c7c2`, `dffec0b7`.
+
+## 2026-10-18
+
+- Added host-headroom configuration, eight-rank collective tuning, GPTQ/LAPACK
+  acceleration, TranslateGemma, and FP8/K6 KV formats.
+- Revised dashboard decode-floor reporting after invalid/overinterpreted timing
+  heuristics; figures describe measured windows rather than a performance verdict.
+- Removed Heretic from the local catalog. Evidence: `f10c8521`, `c94a0e6c`,
+  `a91a2837`, `1823ccd5`, `5dfa6137`, `e70cea54`.
+
+## 2026-10-19
+
+- Added GLM-5.3-Flash, Unlimited-OCR, expanded reply/tool formats, and calibrated
+  memory accounting. Built reference-conditioned MiniMax video/audio paths.
+- Diagnosed reference encoder parity errors: audio pre-block normalization and
+  video shortcut input. Added endpoint keyframes and full-path parity diagnostics.
+  Evidence: `fba4ee01`, `fad4ba7f`, `658f7b72`, `39602c1c`, `40e4e3c2`.
+
+## 2026-10-20
+
+- Enabled validated local RDNA4 optimizations and preserved DeepInfer-inspired
+  experiments. Snapshot, proposal transport, sampler and projection candidates
+  were measured separately; component improvements did not establish broad
+  end-to-end gains. Later ordered investigations retained neutral/worse results.
+  Evidence: `a8dfbabf`, `b4112675`, `06294308`; `experiments/deepinfer/results/`.
+- Added Fish Audio drama-3, quantized MiniMax paths, control-vector configuration,
+  checkpoint imports, dashboard fixes and request-history metrics. WebM output
+  was introduced experimentally and removed on October 22; it is not a current
+  API promise. Evidence: `a01d1c1c`, `cbbab031`, `6f26cdb5`, `6131e596`.
+
+## 2026-10-21
+
+- Added voice cloning/reference audio and GLM vision, distributed sparse-index
+  work, safer KV-tier restoration, and reference-video diagnostic instrumentation.
+- Recorded the local M2XFP4 quantizer, GPU/host paths, DFlash wiring, packer and
+  AQL stability work. The earlier fine-tuning resume runbook became obsolete
+  after later completed checkpoints. Evidence: `871aa7dd`, `2387a23e`,
+  `4be0a347`, `7ffc28c3`.
+
+## 2026-10-22
+
+- Added coupled MTP verification, FP16 GDN state, interval window checkpoints,
+  two-lane prefill refinements and model-specific attention corrections.
+- Investigated the MiniMax “fried” output. Initial gate-half attribution was
+  reversed after a failed conversion; the later mapping/modulation-table fixes
+  supersede that diagnosis. Evidence: `d912c694`, `4d68a01a`, `192fe102`,
+  `f7cc1b3a`, `2477456b`, `4ca02f18`.
+
+## 2026-10-23
+
+- Added load-dependent short block drafting; extended small Gemma/Nemotron
+  variants, per-layer embeddings and vision handling.
+- Verified ParoQuant packer planes and fused row joins. Recorded fine-tuned
+  SEED1 quality (KL 0.02107; GSM8K 94.0%) in that historical evaluation; these
+  are not current serving measurements. Evidence: `877e8e44`, `eeeeea3c`,
+  `386228c5`.
+
+## 2026-10-24
+
+- Established config-driven model services behind pinned llama-swap, cancellation,
+  exclusive model swapping, reversible host deployment and full Swift context.
+- Migrated the image catalog onto shared Python service infrastructure and
+  reusable model engines: Krea, Qwen, Flux, Moss, camera edits, upscale and
+  two-stage LTX. Added lazy stage loading, release-before-decode, OOM containment
+  and Comfy DynamicVRAM setup. Historical workflow smokes do not prove today's
+  weights/dependencies still work. Evidence: `b2167179`, `1d63b5c9`, `46f463f4`,
+  `942c9e2c`, `2b21e941`, `b30c8908`.
+- Enabled limited LLM/light-image coexistence, telemetry and legacy-client MCP
+  endpoints. Preserved separate router, workflow and native KV queue ownership.
+  Evidence: `05f6be27`, `7cf7e0b1`, `d1642b53`.
+- Paused LTX Mac encoder migration after disk-space and MPS integer-operation
+  blockers. No permission to resume is implied by this backfill (`f1073384`).
+- Added host-authoritative KV streaming and its tests/harness, with explicit
+  model/layout limitations; also added ComfyUI's remote MiniMax node.
+  Evidence: `a9e627b7`, `c2219fcc`, `5b415b2e`, `1438aad2`.
+
+## 2026-10-25
+
+- Rebased local production work onto Radiance 1.12/M2XFP4 while keeping old
+  experiments out of default builds and preserving rollback histories. Staged
+  profiles before authorized activation. Evidence: `ffb26f7e`, `fd782c03`,
+  `25df58be`, `1caaa0d1`.
+- Built native Glimmer text/DFlash imports, graph, recipient/tool framing,
+  rotary fixes and independent tokenizer checks. Activated only after isolated
+  GPU checks; vision remained separately staged. Downloaded/activated the
+  alternative Qwen archive, subsequently retired. Evidence: `2ff4dcc9`,
+  `121d6192`, `d2dbd25e`, `148193d8`, `94c31943`.
+- Added API-driven router metadata discovery and disabled request/response
+  captures. Continued HYV3, M2XFP4, Gemma audio, keyframe and streaming correctness
+  work. Evidence: `4f2ea1ad`, `6c9a1fa7`, `e3eab050`, `a323b76b`.
+
+## 2026-10-26
+
+- Applied the authorized router restart for metadata discovery (`f4aa1737`).
+- Improved conversion/import diagnostics, typed tool arguments, chat parsing,
+  host narrowing semantics and expert-statistics instrumentation. Evidence:
+  `731a23a6`, `d947d713`, `72a58d0c`.
+
+## 2026-10-27
+
+- Added schema-constrained tool calls and staged tested profiles; public strict
+  decoding is configurable, with schema/grammar limitations documented in the
+  current tool guide. Evidence: `0c326e5e`, `dd8b5e06`.
+- Added/optimized DFlash coupling, shared-prefix snapshots, W4A8 tail checks,
+  ISA analysis and scored/decision request paths. Evidence: `cb0abe9a`,
+  `74e701ea`, `9d37941a`, `82c114e8`.
+- Developed preview-guided generation and a Mac-hosted critic. Image-review
+  tooling was experimental; anatomy detection misses and unassessed cases
+  prevent treating it as a production quality gate. Evidence:
+  `experiments/previewdiff/`, later critic-lane integration `64ac8969`.
+
+## 2026-10-28
+
+- Added Clef/Laya decision plugins, DeepSeek direct conversion, RDNA3 kernel
+  support and additional GLM/attention/cache work. Evidence: `a96bfe82`,
+  `9c605a10`, `73bee2dc`, `6cb98269`.
+- Strix Halo record: ported/tuned gfx1151 operations against shared layouts and
+  reference arithmetic, profiled real rows, and built an offline toolchain.
+  Preserve original task scope: node2/node3 only; node1 untouched. Undated early
+  port rounds are grouped here rather than assigned invented completion dates.
+
+## 2026-10-29
+
+- Added the isolated resident visual-critic lane (`64ac8969`), plus Mica and
+  request validation, memory and scheduler safeguards.
+- Strix Halo: ran Flash-Next end to end and tuned expert prefill, int8 GEMV,
+  HC decode and QSA page-union prefill. Earlier zero-stub/full-selftest records
+  cover their tested revision, not all subsequent tuning patches.
+- Started MegaCapybara baseline/route audits. Later recovered-code corrections
+  supersede documentation-derived experimental winner claims. Raw reports stay
+  under `experiments/megacapybara/results/`; invalid evidence remains excluded.
+
+## 2026-10-30
+
+- Recovered/called MegaCapybara selectors and built matched DFlash yardsticks,
+  reconstructed sampling and block verification. Reset documentation-inferred
+  E1–E5 verdicts to pending instead of reusing unsupported forecasts.
+  Evidence: `0d7cbc81`, `2666568d`, `f8222a43`, `78e806f2`.
+- Strix Halo: recorded EmbeddingGemma, OCR and Qwen Image model gates and upstream
+  1.14 integration. The final six-lane kernel pass was recorded as merged outside
+  this checkout but unverified; do not mistake earlier success for its completion.
+- Added Spark support and further scheduler, transport/authentication and expert
+  placement hardening upstream. Evidence: `e56d9488`, `ec53bce5`, `9efdd00c`.
+
+## 2026-10-31
+
+- Preserved native HIP/PTX recovery, original-host translator controls, FP6 and
+  target/DFlash/forest component experiments. Native versus reconstructed versus
+  original-code evidence remains distinct. Bounded arithmetic, launch or short
+  inference success does not establish complete-engine parity.
+- Added native eight-row greedy forest and sampled adaptive experiments,
+  selected-path commit, cancellation/state ownership checks and sustained
+  benchmark tooling. Identity-copy elimination improved one bounded screen;
+  broader forest results did not qualify it for production. Evidence:
+  `1f577aed`, `a0b5b15c`, `7ebf826f`, `68da9583`, `15334b61`, `2b42e625`.
+- Studied genuine 4,096-token successful runs: five greedy `reason-quorum`
+  repeats had median 160.721 tok/s, but other tasks/modes did not meet the full
+  sustained target. Fixed-leaf branching sacrificed primary-chain yield; this
+  failure does not disprove adaptive trees. Evidence: `abf1cd6e` and
+  `experiments/megacapybara/results/20261031-successful-serving-study-v1/receipt.json`.
+- Promoted proven native block kernels and deployed the native main Swift chain;
+  experimental forest throughput was not promoted. Evidence: `923f8bcf`,
+  `40a9c50d`. Added further RDNA3, Ling and Nemotron work upstream.
+
+## 2026-11-01
+
+- Updated deployed models, migrated Krea conditioning/VAE to Mac auxiliaries,
+  and configured ordered LoRA stacks. Krea-edit/Swift bounded coexistence passed;
+  full-context concurrent prefill was not established by that check.
+- Corrected shared-VRAM startup accounting to deduplicate live DRM clients and
+  count private resident bytes, excluding retired allocations. Added host-RAM
+  pre-load refusal. Initial apparent load-order success had overgrown KV and
+  caused extra Krea offloading; corrected tests supersede it.
+  Evidence: `1650d085`, `8d173298`, `ae0c6e3c`; `results/runtime-budget/`.
+- Continued Spark IQ8R/DSpark, Gemma, dashboard and memory correctness work.
+
+## 2026-11-02
+
+- Reused named LoRA stacks across workflows/MCP and applied an authorized reload.
+  Evidence: `24f5f730`, `4572a85a`, `8644b755`, `6f8a99fd`.
+- Implemented/refined dynamic shared KV budgets, model/profile/resolution image
+  envelopes and LoRA allowances. Final representative 12-agent qualification
+  used busy prefill 256/interleave 16; image-overlap stream floors passed the
+  tested cases with maximum TTFT around 51–56 seconds. Earlier interleave 1/4/8
+  failures remain failures, not final qualification. Recorded on this date and
+  checkpointed November 9 in `ae0c6e3c`.
+- Baseline samples (GiB peak → calculated reservation): Qwen Image 512²
+  2.33→3.83, Qwen Image 1536² 4.06→5.56, Qwen Edit 3.11→4.61,
+  Moss 1536² 6.93→8.43. These bounded-policy samples are not minimum memory
+  requirements; Moss required a 7.5 GiB allocator cap. Z-Image failed for its
+  missing Qwen3 encoder. Evidence: `results/image-budget-v2/`,
+  `results/runtime-budget/` and `deploy/llama-swap/gpu-policy.json`.
+
+## 2026-11-03 to 2026-11-05
+
+- Integrated upstream dashboard/device checks, Radiance 1.17, geometry-keyed
+  recordings, RDNA3 operation coverage and scheduler fairness fixes.
+- Added measured automatic prefill interleaving and burst simulation. Explicit
+  deployment overrides remain separate from upstream defaults. Evidence:
+  `19d4e8fe`, `7f5218ee`, `87c60437`, `f87d03d3`, `a5830463`.
+
+## 2026-11-09
+
+- Added opt-in CPU n-gram-first drafting, preserved context on fallback, rebased
+  onto ABI37, and ran host/integration/GPU screens. GPU parity caveats remained
+  explicit. Evidence: `595f9249`, `255ba3de`, `b7cfa6ae`, `d8d97d21`.
+- Ran matched prompt sweeps, request-scoped cached decode profiles and natural-stop
+  confirmation with blinded quality review. CPU drafting strongly helped literal
+  copying but gave no universal code/reasoning improvement; copying often ran
+  past the requested repetition count. DF32/CPU32 were rejected on safety/output
+  grounds. Evidence: `0180921f`, `d30fe8c3`, `a1ea851d`;
+  `results/ngram-first/decode-profiles/` and `results/ngram-first/prompt-sweep/`.
+- Selected neural DF16 for downloaded DFlash models and verified four concurrent
+  Swift streams. This is a user-selected operating block, not retraining of the
+  eight-row Swift/Qwen drafter. Evidence: `a84e6f3a`, `385e6b74`, `e65d35db`.
+- Diagnosed long-context decode and tested current upstream coupling after
+  extending temporal round capacity for DF16. Kept production coupling off:
+  sampled 70K cases regressed in the bounded screen; greedy paired tokens matched.
+  Evidence: `678e5223`, `7729deaf`, `d1a8d7a9`;
+  `results/opencode-decode-diagnosis/`, `results/dflash-coupling16/`.
+
+## 2026-11-10
+
+- Removed forced output/reasoning cutoffs and added optional recurring reasoning
+  guidance. Audited engine/client/pipeline limits. Guidance quality remains
+  unqualified; it is not a forced stopping mechanism. Evidence: `66c13077`,
+  `a6c6332a`, `45d289fa`; `results/unbounded-reasoning-20261110/`.
+- Required media-enabled runtime bundles and restored Swift/AMD Qwen image/video
+  chat input. Verified public base64-image inference; paused native Glimmer
+  vision, retaining `image=false`, and dropped the untrained audio bridge.
+  Evidence: `2e368b4d`, `da2a6217`, `49949521`, `dca1a7ff`;
+  `results/swift-vision-20261110/`.
+- Audited integration history on main. Deleted no branches because the six
+  historical tips retained non-equivalent/unmerged patches. No backup history
+  was force-deleted. Evidence: `8e36b929`;
+  `results/branch-cleanup-20261110/inventory.json`.
+- Implemented ordered repeated/JSON edit references, native/router/workflow
+  capacity waiting and cancellation. Corrected JSON router handling and automatic
+  output reservations after queued context resize. Public probes demonstrated
+  parking, spare-capacity overlap, multi-reference edits and resize recovery.
+  Six to eight simultaneously running LLM calls beside an image remain unqualified.
+  Evidence: `da2acd43`, `92179809`, `49d630ae`, `2219b683`, `f9d16ae4`;
+  `results/api-references-waiting-20261110/`.
+- Added explicit Qwen/FireRed edit canvases and aspect-preserving black letterboxes;
+  fixed repeated-request shape reuse and Flux2 reference preparation. Recorded
+  successful consecutive requested-size edits and restored Swift.
+  Evidence: `60dd2b01`, `072d44e0`, `b82b114e`;
+  `results/edit-output-size-20261110/`.
+- Staged native Qwen C++ HTTP adapters and the persistent Mac auxiliary app.
+  Production Qwen still uses Python workflows; native full-path and concurrent
+  Mac runtime qualification remain pending. Evidence: `2367de42`;
+  [current migration gates](docs/OPEN_WORK.md).
+- Audited the client's ten pipeline reports, recorded existing fixes and remaining
+  gaps, and added a source-derived parameter reference. Found the missing Z-Image
+  encoder in the saved traceback and current inventory. No new GPU qualification
+  was performed for that audit. See [pipeline feedback](docs/PIPELINE_API_FEEDBACK.md).
+- Consolidated historical documentation into this file, deleted obsolete Markdown,
+  trimmed overlapping operating guides, and repaired surviving links/corpus scripts.
+  This documentation cleanup changes no service, model, runtime or residency.
+
+## Open and paused work
+
+These are remaining tasks, not previously completed work or permission to restart
+services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
+
+- [ ] Qualify 6–8 concurrent LLM calls while an image model is resident; preserve
+  safe waiting and existing contexts. Qualify draft + refine + LLM residency
+  before expanding routing permissions.
+- [ ] Reproduce Kreation seed behavior across identical warm and cold requests;
+  test vision prefix reuse/throughput and public capacity/header propagation.
+- [ ] Restore a compatible Z-Image text encoder and qualify real generation.
+- [ ] Complete native Qwen adapters/driver integration and full API parity, plus
+  real concurrent Mac MLX/MPS qualification. Current Python serving remains live.
+- [ ] Replace all local Python image inference/generation with Radiance C++;
+  keep Mac text/vision and VAE auxiliaries over HTTP. Migration contract and
+  catalog: [NATIVE-IMAGE-MIGRATION.md](docs/NATIVE-IMAGE-MIGRATION.md).
+  - [x] Implement native reading of the deployed Quark diffusion manifests and
+    `_mxfp4_scale` planes. Read-only source checks passed for Qwen/Krea/Kroma:
+    912 packed weights, 2,736 sampled code/exponent rows; no GPU parity claim.
+  - [x] Implement standalone C++ Qwen auxiliary configuration, reference/canvas
+    preparation, HTTP conditioning/VAE orchestration and decoded-pixel conversion.
+    Component tests pass; these stages are not yet connected to serving/denoising.
+  - [ ] Wire explicit native adapter configuration, reference/canvas preparation,
+    remote conditioning/reference latents, denoising and remote decoding into
+    the Qwen generator; omit unused local encoder/VAE weights, with no fallback.
+  - [ ] Qualify the exact Qwen Image 2.1 Quark MXFP4 checkpoint and preserve
+    generation/edit defaults, ordered references, seed, scheduler and LoRAs.
+  - [ ] Implement native Krea/Kroma variants (`kreation`, `kreation-full`,
+    `spaceship`, `krea2-edit`, `kroma`, `kroma-031`, `kroma-enhance`), including
+    remote taps/VAE, configured LoRA stacks, style controls and denoise 0.25.
+  - [ ] Implement native `krea2-anygles` and `krea2-anygles-loras` geometry,
+    camera parameters, spatial conditioning and adapter composition.
+  - [ ] Implement exact native FLUX.2 Klein Q4_K_M generation/reference editing;
+    bundled FLUX.3 is not a replacement.
+  - [ ] Implement exact native FireRed INT8 ConvRot/Lightning LoRA editing,
+    MOSS INT8 ConvRot/skip-layer guidance, and Z-Image INT8 ConvRot/encoder/AE.
+  - [ ] Implement native ESRGAN checkpoint loading, tiled 4x inference and
+    alpha preservation without sampling-step or canvas overrides.
+  - [ ] Replace Python HTTP workers and local inference launch/supervision paths
+    with native serving and GPU admission, preserving aliases and queue ownership.
+  - [ ] Validate source tensors/components and full public llama-swap requests:
+    reference order, auto/explicit sizes, defaults/overrides, LoRAs, warm/cold
+    seed reproducibility, disconnect/cancellation, admission and failure recovery.
+  - [ ] Measure VRAM and LLM coexistence for every replacement before changing
+    residency rules; qualify concurrent Mac MLX/MPS state independently.
+  - [ ] Switch each qualified workflow only with live-switch authorization;
+    remove its Python inference dependency and prove no hidden Python fallback.
+    Track `/v1/videos` separately; do not resume paused LTX Mac encoder work.
+- [ ] Glimmer native vision: paused by user. LTX Mac encoders: paused by user.
+- [ ] Forest research: no broadly qualified sustained 150 tok/s claim. Revalidate
+  old components against the current ABI before further integration or promotion.
+- [ ] Strix Halo: reconcile final external tuning patches with this tree and
+  requalify the relevant revision; preserve node2/node3-only scope.

@@ -14,7 +14,7 @@ import time
 MAX_PAYLOAD = 256 * 1024 * 1024
 
 
-def create_app(vae, encoder, identity, pack, unpack, pack_images, unpack_images):
+def create_app(vae, encoder, identity, pack, unpack, pack_images, unpack_images, *, encoder_factory=None):
     from aiohttp import web
     import asyncio
     import copy
@@ -30,13 +30,15 @@ def create_app(vae, encoder, identity, pack, unpack, pack_images, unpack_images)
                 raise ValueError('VAE weight identity mismatch')
             if metadata.get('options', {}) != {}:
                 raise ValueError('Unsupported options')
-            context = copy.copy(vae)
             started = time.perf_counter()
-            output = getattr(context, operation)(tensors['input']).detach().cpu().contiguous()
+            output = vae.call(operation, tensors['input']).detach().cpu().contiguous()
             return pack({'operation': operation, **identity,
                          'operation_seconds': time.perf_counter() - started}, {'output': output})
-        context = copy.copy(encoder)
-        context.tokenizer = copy.deepcopy(encoder.tokenizer)
+        if encoder_factory is None:
+            context = copy.copy(encoder)
+            context.tokenizer = copy.deepcopy(encoder.tokenizer)
+        else:
+            context = encoder_factory(encoder)
         images = unpack_images(metadata['images'], tensors)
         if len(images) > 16:
             raise ValueError('At most 16 references')
@@ -59,6 +61,13 @@ def create_app(vae, encoder, identity, pack, unpack, pack_images, unpack_images)
         # Grad mode is thread-local; configuring it in startup is insufficient.
         import torch
         with torch.inference_mode():
+            if path != '/vae' and encoder_factory is not None:
+                import mlx.core as mx
+                stream = mx.new_stream(mx.gpu)
+                with mx.stream(stream):
+                    result = execute_inner(path, metadata, tensors)
+                    mx.synchronize(stream)
+                    return result
             return execute_inner(path, metadata, tensors)
 
     async def health(request):
@@ -78,7 +87,11 @@ def create_app(vae, encoder, identity, pack, unpack, pack_images, unpack_images)
         # Hold task ownership until execution settles, including disconnects.
         task = asyncio.create_task(asyncio.to_thread(execute, request.path, metadata, tensors))
         request.app['inflight'].add(task)
-        task.add_done_callback(request.app['inflight'].discard)
+        def settled(done):
+            request.app['inflight'].discard(done)
+            if not done.cancelled():
+                done.exception()  # Retrieve abandoned failures without leaking request data.
+        task.add_done_callback(settled)
         try:
             body = await asyncio.shield(task)
         except ValueError:
@@ -135,7 +148,12 @@ def main():
                 'spacial_compression_decode': vae.spacial_compression_decode(),
                 'temporal_compression_decode': vae.temporal_compression_decode()}
     from aiohttp import web
-    app = create_app(vae, encoder, identity, pack, unpack, pack_images, unpack_images)
+    import mlx.core as mx
+    from qwen_request_runtime import ResidentVae, encoder_context
+    encoder.model.eval()
+    resident_vae = ResidentVae(vae)
+    app = create_app(resident_vae, encoder, identity, pack, unpack, pack_images, unpack_images,
+                     encoder_factory=lambda value: encoder_context(value, mx))
     print(json.dumps({'event': 'ready', **identity}), flush=True)
     web.run_app(app, host=settings.host, port=settings.port)
 

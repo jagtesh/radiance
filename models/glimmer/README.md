@@ -15,7 +15,7 @@ advertise vision from the source model's capabilities alone.
 
 The archive passed target-only and DFlash2 GPU validation and is deployed as
 `radiance-glimmer` (alias `glimmer`). llama-swap loads it automatically and gives
-it standalone residency. See [the implementation and validation record](../../docs/GLIMMER-RADIANCE.md)
+it standalone residency. See [the implementation and validation record](../../TASKS.md)
 for build pins, tokenizer verification, lifecycle ownership and progress.
 
 Large inputs and generated artifacts are ignored by Git. The manifest, recipe,
