@@ -28,20 +28,24 @@ service does not fetch remote URLs or resolve OpenAI file IDs. Example:
 
 | Workflow | Reference handling |
 | --- | --- |
-| `qwen-edit` | Up to 16; every image reaches both Qwen vision conditioning and reference latents; output geometry derives from the first reference. |
-| `firered-edit` | Up to 3; the three native Qwen Edit Plus image inputs carry all references; output geometry derives from the first reference. |
+| `qwen-edit` | Up to 16; every image reaches both Qwen vision conditioning and reference latents; explicit `size` sets the output canvas; automatic sizing follows the first reference. |
+| `firered-edit` | Up to 3; the three native Qwen Edit Plus image inputs carry all references; explicit `size` sets the output canvas; automatic sizing follows the first reference. |
 | `flux2` | Both generation and editing endpoints; each image adds its own VAE reference latent, in order. No model count cap is imposed by this adapter; upload and memory budgets still apply. |
 | Krea identity edit, camera controls, ESRGAN, image-to-video | One source image. Multiple inputs return a clear 400 rather than silently ignoring extras. |
 | Native image engine | Accepts all four aliases and enforces the loaded plugin's `max_refs`. |
 
-Requested output geometry is workflow-specific. `flux2` honors explicit `size`
-within its configured dimension/pixel budget. Qwen edit currently uses reference
-preprocessing at about `512 * 512` pixels and FireRed at about `1024 * 1024`,
-preserving aspect ratio (with model rounding). Both adapters reject explicit
-`size` overrides with 400 `unsupported_parameter`; they never silently replace a
-requested canvas with 512x512. These are current workflow restrictions, not a
-claim that the underlying models inherently require those sizes. The square
-512x512 live Qwen/Flux2 results are test outputs, not a universal API resolution.
+`qwen-edit`, `firered-edit`, and `flux2` honor explicit `size: "WIDTHxHEIGHT"`
+within the configured dimension/pixel budget. Qwen dimensions follow its native
+32-pixel grid; FireRed follows its 16-pixel grid. Qwen aligns its first reference
+with the requested canvas before conditioning; FireRed sizes its sampling canvas
+independently from the reference-conditioning frames. All references retain their
+aspect ratio: uniform resizing and **black letterboxing** replace stretching or
+cropping, including the intermediate Qwen/FireRed vision and VAE preparation.
+
+Omitting `size` or using `auto` preserves automatic reference-aspect sizing
+(about 512² pixels for Qwen, about 1024² for FireRed, rounded to the model grid).
+Those defaults do not prevent requesting another output canvas. See the
+[explicit-size and black-band validation](../results/edit-output-size-20261110/README.md).
 
 The Python service retains its **32 MiB + 128 KiB total request body budget**,
 shared across references. This is a deployment upload budget, not a per-reference

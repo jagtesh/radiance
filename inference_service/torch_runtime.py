@@ -82,7 +82,7 @@ def png_base64(image):
     return base64.b64encode(output.getvalue()).decode("ascii")
 
 
-def image_tensor(encoded, *, preserve_alpha=False):
+def image_tensor(encoded, *, preserve_alpha=False, canvas_size=None):
     """Decode one uploaded image with the same EXIF orientation as LoadImage."""
     import numpy as np
     import torch
@@ -93,5 +93,30 @@ def image_tensor(encoded, *, preserve_alpha=False):
         image = ImageOps.exif_transpose(image)
         mode = "RGBA" if preserve_alpha and ("A" in image.getbands() or "transparency" in image.info) else "RGB"
         image = image.convert(mode)
+        if canvas_size is not None:
+            # Keep the source aspect ratio while aligning the first reference to
+            # an explicitly requested canvas. Black fills uncovered regions.
+            fill = (0, 0, 0, 255) if mode == "RGBA" else (0, 0, 0)
+            image = ImageOps.pad(image, canvas_size, method=Image.Resampling.LANCZOS, color=fill)
         pixels = np.asarray(image).astype(np.float32) / 255.0
     return torch.from_numpy(pixels)[None, ...]
+
+
+def fit_reference_tensor(pixels, resolution, multiple, *, method="area"):
+    """Uniformly resize then black-pad a BHWC reference onto the model grid."""
+    import math
+    import torch.nn.functional as functional
+    import comfy.utils
+    height, width = pixels.shape[1:3]
+    target_width = max(multiple, round(math.sqrt(resolution**2 * width / height) / multiple) * multiple)
+    target_height = max(multiple, round(math.sqrt(resolution**2 * height / width) / multiple) * multiple)
+    scale = min(target_width / width, target_height / height)
+    fitted_width = max(1, min(target_width, round(width * scale)))
+    fitted_height = max(1, min(target_height, round(height * scale)))
+    channels_first = pixels.movedim(-1, 1)
+    if (fitted_width, fitted_height) != (width, height):
+        channels_first = comfy.utils.common_upscale(channels_first, fitted_width, fitted_height, method, "disabled")
+    left = (target_width - fitted_width) // 2
+    top = (target_height - fitted_height) // 2
+    return functional.pad(channels_first, (left, target_width-fitted_width-left,
+                                          top, target_height-fitted_height-top)).movedim(1, -1)

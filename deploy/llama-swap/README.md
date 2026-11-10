@@ -154,7 +154,7 @@ configuration switches, cancellation behavior, and remaining resource constraint
 
 Edits/camera/upscale use `/v1/images/edits` with multipart `model`, `image` and
 `prompt` (optional for camera/upscale). Image uploads accept PNG/JPEG/WebP.
-Reference-derived edit sizes reject arbitrary size overrides. Anygles accepts
+Qwen and FireRed edits honor explicit `size` and use black bands to preserve reference aspect ratios; `auto` retains reference-derived sizing. Camera/upscale retain their workflow-specific sizing. Anygles accepts
 `yaw`, `elevation`, `distance`. Spaceship JSON accepts booleans `darkbrush` and
 `expand_prompt`. ESRGAN has fixed 4x scaling and no sampling-step override.
 Multipart booleans, where applicable, are strings `true`/`false`.

@@ -1,5 +1,4 @@
 """FireRed 1.1 eight-step editing workflow."""
-from ..common import APIError
 from ..image_requests import parse_image_request
 from ..models.firered import FireRed
 from ..torch_runtime import png_base64, image_tensor
@@ -9,8 +8,6 @@ MAX_REFERENCE_IMAGES = 3
 
 
 def parse_request(body, service_id):
-    if body.get("size", "auto") != "auto":
-        raise APIError(400, "unsupported_parameter", "FireRed derives size from the reference aspect ratio")
     return parse_image_request(body, service_id, width=1024, height=1024, steps=8, max_pixels=1536**2)
 
 
@@ -26,7 +23,9 @@ class Workflow:
         with self.engine.inference_mode():
             references = request.images_b64 or (request.image_b64,)
             pixels = [self.engine.scale_reference(image_tensor(image)) for image in references]
-            latent = self.engine.encode_image(pixels[0])
+            canvas = (image_tensor(references[0], canvas_size=(request.width, request.height))
+                      if request.size_explicit else pixels[0])
+            latent = self.engine.encode_image(canvas)
             positive = self.engine.encode_edit(request.prompt, pixels)
             negative = self.engine.encode_edit("", pixels)
             samples = self.engine.sample(latent, positive, negative, seed=request.seed,
