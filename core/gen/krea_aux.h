@@ -1,5 +1,7 @@
 #pragma once
 #include "provider_http.h"
+#include "mm/media.h"
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -11,6 +13,7 @@ struct ConditioningRows {
     std::vector<uint16_t> bf16;
 };
 ConditioningRows conditioning_rows(const provider::Message&, int64_t max_tokens);
+void rebalance(ConditioningRows&, int32_t options);
 // The denoiser packs each 2x2 VAE patch as [channel, y, x] within a row.
 // Input is already denormalized; output is raw VAE-space BC1HW BF16.
 provider::Tensor unpack_vae_latent(const uint16_t* rows, int32_t height, int32_t width);
@@ -24,5 +27,22 @@ public:
                             const std::atomic<bool>& cancel);
 private:
     provider::HttpClient client_;
+};
+struct Settings {
+    provider::HttpSettings conditioning, vae;
+    std::string vae_sha256;
+};
+class Pipeline {
+public:
+    explicit Pipeline(Settings);
+    virtual ~Pipeline() = default;
+    virtual std::array<ConditioningRows, 2> prepare(const std::string& prompt, const std::string& negative,
+                                            bool has_negative, int64_t max_tokens,
+                                            const std::atomic<bool>& cancel);
+    virtual mm::FrameRGBA decode(const uint16_t* denormalized_rows, int32_t height, int32_t width,
+                         const std::atomic<bool>& cancel);
+private:
+    Encoder encoder_;
+    provider::VaeClient vae_;
 };
 }

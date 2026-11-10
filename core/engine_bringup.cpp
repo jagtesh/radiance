@@ -838,8 +838,9 @@ int Engine::read_metadata() {
         }
         return RAD_OK;
     }
-    if (!meta_.arch_id || std::strcmp(meta_.arch_id, "qwenimage21")) {
-        RAD_ERR("--image-aux-config currently requires the qwenimage21 architecture");
+    if (!meta_.arch_id || (std::strcmp(meta_.arch_id, "qwenimage21") &&
+                           std::strcmp(meta_.arch_id, "krea2"))) {
+        RAD_ERR("--image-aux-config currently requires the qwenimage21 or krea2 architecture");
         return RAD_E_UNSUPPORTED;
     }
     try { (void)gen::qwen::load_settings(cfg_.image_aux_config); }

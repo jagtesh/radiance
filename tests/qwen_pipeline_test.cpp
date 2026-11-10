@@ -125,6 +125,22 @@ TEST(qwen_live_http_auxiliaries_use_native_tensor_contract) {
     CHECK_EQ(decoded.rgba.size(), size_t(64*64*4));
 }
 
+TEST(qwen_live_http_vae_uses_native_tensor_contract) {
+    const char* path = std::getenv("RAD_TEST_QWEN_LIVE_VAE_CONFIG");
+    if (!path) return;
+    auto settings = load_settings(path);
+    rad::gen::provider::VaeClient vae(settings.vae.http, settings.vae.expected_sha256);
+    std::atomic<bool> cancel{false};
+    Tensor pixels{"F32", {1,64,64,3}, std::vector<uint8_t>(64*64*3*4)};
+    const auto latent = vae.encode(pixels, cancel);
+    const auto canvas = latent_canvas(latent);
+    CHECK_EQ(canvas.width, 64);
+    CHECK_EQ(canvas.height, 64);
+    const auto rows = vae_rows_bf16(latent);
+    const auto decoded = vae.decode(vae_bchw_bf16(rows.data(), 4, 4), cancel);
+    CHECK(decoded.shape == std::vector<uint64_t>({1,64,64,4}));
+}
+
 TEST(qwen_http_bearer_key_is_taken_from_the_named_environment) {
     auto j = config();
     j["transport"] = {{"api_key_env", "RAD_TEST_REMOTE_AUX_KEY"}};
@@ -142,8 +158,10 @@ TEST(qwen_http_client_sends_bearer_credentials) {
     if (!std::getenv("RAD_TEST_HTTP_LOOPBACK")) return;
     httplib::Server server;
     std::string authorization;
+    bool has_expectation = false;
     server.Post("/encode", [&](const httplib::Request& req, httplib::Response& res) {
         authorization = req.get_header_value("Authorization");
+        has_expectation = req.has_header("Expect");
         auto payload = rad::gen::provider::pack({});
         res.set_content(reinterpret_cast<const char*>(payload.data()), payload.size(), "application/octet-stream");
     });
@@ -156,11 +174,14 @@ TEST(qwen_http_client_sends_bearer_credentials) {
     settings.api_key_env = "RAD_TEST_REMOTE_AUX_KEY";
     rad::gen::provider::HttpClient client(settings);
     std::atomic<bool> cancel{false};
-    try { client.call({}, cancel); } catch (...) {
+    rad::gen::provider::Message request;
+    request.tensors["large"] = {"U8", {2048}, std::vector<uint8_t>(2048)};
+    try { client.call(request, cancel); } catch (...) {
         server.stop(); worker.join(); unsetenv("RAD_TEST_REMOTE_AUX_KEY"); throw;
     }
     server.stop(); worker.join(); unsetenv("RAD_TEST_REMOTE_AUX_KEY");
     CHECK_EQ(authorization, std::string("Bearer fixture-key"));
+    CHECK(!has_expectation);
 }
 
 TEST(qwen_reference_grid_and_letterbox_match_python_geometry) {

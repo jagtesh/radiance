@@ -26,6 +26,7 @@
 #include "pass.h"
 #include "device/device.h"
 #include "qwen_pipeline.h"
+#include "krea_aux.h"
 
 #include <mutex>
 #include <unordered_map>
@@ -44,6 +45,7 @@ public:
     /* `kv` is rank 0's KV manager: one block table serves every rank. */
     int  init(const Program& prog, IKVManager* kv, const std::vector<RankIO>& ranks);
     int enable_auxiliary(const Program&, std::unique_ptr<qwen::AuxiliaryPipeline>);
+    int enable_krea_auxiliary(const Program&, std::unique_ptr<krea::Pipeline>);
     void fini();
     ~Driver() { fini(); }
 
@@ -100,6 +102,8 @@ private:
         qwen::ConditioningRows external[2];
         std::vector<uint16_t> external_refs;
         std::future<qwen::Prepared> external_preparing;
+        std::future<std::array<krea::ConditioningRows, 2>> krea_preparing;
+        bool krea_ready = false;
     };
     struct Lane {
         bool     busy = false;      /* held by request job_id */
@@ -184,6 +188,7 @@ private:
     std::vector<Readback> rb_;
     std::vector<Upload> uploads_;
     std::shared_ptr<qwen::AuxiliaryPipeline> auxiliary_;
+    std::shared_ptr<krea::Pipeline> krea_auxiliary_;
     rad_buf external_cond_ = 0, external_refs_ = 0, external_decode_ = 0;
     int64_t external_ref_rows_ = 0;
     std::vector<uint16_t> external_decoded_;

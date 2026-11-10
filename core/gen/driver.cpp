@@ -195,7 +195,7 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
 }
 
 void Driver::fini() {
-    auxiliary_.reset(); uploads_.clear();
+    auxiliary_.reset(); krea_auxiliary_.reset(); uploads_.clear();
     external_cond_ = external_refs_ = external_decode_ = 0;
     for (size_t r = 0; r < dev_.size(); ++r)
         if (dev_[r]) {
@@ -231,8 +231,61 @@ int Driver::enable_auxiliary(const Program& p, std::unique_ptr<qwen::AuxiliaryPi
     return RAD_OK;
 }
 
+int Driver::enable_krea_auxiliary(const Program& p, std::unique_ptr<krea::Pipeline> pipeline) {
+    if (!pipeline || !joint() || auxiliary_ || decl_.latent_channels != 64 ||
+        decl_.latent_scale != 16 || decl_.pixel_channels != 3 || decl_.cond_rows <= 0)
+        return RAD_E_UNSUPPORTED;
+    auto find = [&](const char* name, int64_t width, int64_t rows) -> rad_buf {
+        for (size_t i = 1; i < p.buffers.size(); ++i) {
+            const auto& b = p.buffers[i];
+            if (b.name == name && b.decl.dtype == RAD_BF16 && b.decl.rank == 2 &&
+                b.decl.shape[1] == width && b.decl.shape[0] >= rows) return rad_buf(i);
+        }
+        return 0;
+    };
+    external_cond_ = find("te.taps", 2560, decl_.cond_rows * 12);
+    external_decode_ = find("vdec.lat2", 64, decl_.max_tokens);
+    if (!external_cond_ || !external_decode_) return RAD_E_UNSUPPORTED;
+    external_decoded_.resize(size_t(decl_.max_tokens) * 64);
+    krea_auxiliary_ = std::move(pipeline);
+    return RAD_OK;
+}
+
 int Driver::prepare_external(Job& j) {
     auto& r = *j.req;
+    if (krea_auxiliary_) {
+        if (!r.auxiliary || j.krea_ready) return RAD_OK;
+        try {
+            if (!j.krea_preparing.valid()) {
+                auto pipeline = krea_auxiliary_;
+                auto input = r.auxiliary;
+                auto ticket = r.ticket;
+                const bool has_negative = r.has_neg;
+                const int64_t bound = std::min<int64_t>(decl_.cond_rows, max_tok_);
+                j.krea_preparing = std::async(std::launch::async,
+                    [pipeline,input,ticket,has_negative,bound] {
+                        return pipeline->prepare(input->prompt,input->negative,has_negative,
+                                                 bound,ticket->cancel);
+                    });
+                return 1;
+            }
+            if (j.krea_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return 1;
+            auto prepared = j.krea_preparing.get();
+            for (int i = 0; i < (r.has_neg ? 2 : 1); ++i) {
+                krea::rebalance(prepared[i], r.cond_opts);
+                j.external[i].count = prepared[i].tokens;
+                j.external[i].bf16 = std::move(prepared[i].bf16);
+            }
+            r.pos.tokens.assign(size_t(j.external[0].count), 0);
+            if (r.has_neg) r.neg.tokens.assign(size_t(j.external[1].count), 0);
+            j.krea_ready = true;
+        } catch (const std::invalid_argument& e) {
+            fail_locked(j,RAD_E_INVAL,e.what()); return RAD_E_INVAL;
+        } catch (const std::exception& e) {
+            fail_locked(j,r.ticket->cancel.load() ? RAD_E_CANCELLED : RAD_E_IO,e.what()); return RAD_E_IO;
+        }
+        return RAD_OK;
+    }
     if (!r.auxiliary || r.auxiliary->prepared) return RAD_OK;
     if (!auxiliary_) return RAD_E_STATE;
     try {
@@ -290,7 +343,7 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
         if (why) *why = w;
         return RAD_E_INVAL;
     };
-    if (bool(r->auxiliary) != bool(auxiliary_)) return no("request auxiliary mode disagrees with the model");
+    if (bool(r->auxiliary) != bool(auxiliary_ || krea_auxiliary_)) return no("request auxiliary mode disagrees with the model");
     if (r->auxiliary && (r->inpaint || !r->refs.empty() ||
         int64_t(r->auxiliary->references.size()) > d.max_refs))
         return no("external auxiliaries require raw references, within the model bound, without a mask");
@@ -435,7 +488,7 @@ int Driver::admit_locked() {
             int64_t step_rows = 0;
             for (int b = 0; b < j.n_branch; ++b) {
                 std::string why;
-                const int s = r.auxiliary
+                const int s = r.auxiliary && !joint()
                     ? (j.cond[b].lay = j.external[b].layout, RAD_OK) : joint()
                     ? build_joint_layout(b ? r.neg : r.pos, decl_.pad_multiple,
                                          decl_.rope_hw_scale, decl_.rope_text_l != 0, j.ref_hw,
@@ -642,6 +695,11 @@ const RadBatch* Driver::next(int step) {
         if (cancelled && j.external_preparing.valid() &&
             j.external_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
             ++it; // Keep ownership/admission until the remote operation actually settles.
+            continue;
+        }
+        if (cancelled && j.krea_preparing.valid() &&
+            j.krea_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++it;
             continue;
         }
         bool decoding = false;
@@ -1216,12 +1274,23 @@ int Driver::done() {
         im.seed = ln.seed;
         if (j->req->auxiliary) {
             try {
-                auto raw = qwen::vae_bchw_bf16(external_decoded_.data(),j->h_lat,j->w_lat);
-                auto pipeline = auxiliary_;
                 auto ticket = j->req->ticket;
                 ln.external_preview = pass_.preview;
-                ln.external_decoding = std::async(std::launch::async,
-                    [pipeline,ticket,raw=std::move(raw)] { return pipeline->decode(raw,ticket->cancel); }).share();
+                if (krea_auxiliary_) {
+                    auto pipeline = krea_auxiliary_;
+                    std::vector<uint16_t> rows(external_decoded_.begin(),
+                                               external_decoded_.begin() + j->tokens * 64);
+                    const int32_t h = j->h_lat, w = j->w_lat;
+                    ln.external_decoding = std::async(std::launch::async,
+                        [pipeline,ticket,rows=std::move(rows),h,w] {
+                            return pipeline->decode(rows.data(),h,w,ticket->cancel);
+                        }).share();
+                } else {
+                    auto raw = qwen::vae_bchw_bf16(external_decoded_.data(),j->h_lat,j->w_lat);
+                    auto pipeline = auxiliary_;
+                    ln.external_decoding = std::async(std::launch::async,
+                        [pipeline,ticket,raw=std::move(raw)] { return pipeline->decode(raw,ticket->cancel); }).share();
+                }
             } catch (const std::exception& e) {
                 fail_locked(*j,j->req->ticket->cancel.load() ? RAD_E_CANCELLED : RAD_E_IO,e.what());
             }

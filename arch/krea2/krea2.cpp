@@ -45,6 +45,7 @@
  * by rows after its mid-block, as Qwen-Image 2.1's does (rad_vae2d.h).
  */
 #include <arch/rad_arch.h>
+#include "rad_krea_rebalance.h"
 #include <arch/rad_fp8.h>
 #include <arch/rad_vae2d.h>
 
@@ -85,18 +86,7 @@ enum { kNTaps = 12 };
  *             (scripts/krea2_rebalance_calib.py), and per prompt s stayed within 1.7 % of it.
  * A preset row the plugin does not know scales nothing: the plain model. */
 enum { kNPresets = 4 };
-static const double kRebalance[kNPresets][kNTaps] = {
-    { 4, 4, 4, 4, 4, 4, 4, 10, 20, 4.4, 16, 4 },
-    /* balanced: 1, 1, 1, 1, 1, 1, 1, 2.5, 5, 1.1, 4, 1 at s 0.44109 */
-    { 0.44109, 0.44109, 0.44109, 0.44109, 0.44109, 0.44109, 0.44109, 1.1027, 2.2055, 0.4852,
-      1.7644, 0.44109 },
-    /* detail: 0.8, 0.8, 0.9, 0.9, 1, 1, 1.2, 3, 6, 1.5, 5, 1.2 at s 0.35702 */
-    { 0.28562, 0.28562, 0.32132, 0.32132, 0.35702, 0.35702, 0.42842, 1.0711, 2.1421, 0.53553,
-      1.7851, 0.42842 },
-    /* subtle: 1, 1, 1, 1, 1, 1, 1, 1.5, 2, 1, 1.5, 1 at s 0.84759 */
-    { 0.84759, 0.84759, 0.84759, 0.84759, 0.84759, 0.84759, 0.84759, 1.2714, 1.6952, 0.84759,
-      1.2714, 0.84759 },
-};
+static constexpr auto& kRebalance = RAD_KREA_REBALANCE;
 
 static const char* kSysPrompt =
     "Describe the image by detailing the color, shape, size, texture, quantity, text, spatial "
@@ -148,7 +138,7 @@ enum : int {
 struct Model {
     Names nm{""};
     Geom  gt{}, gf{}, gd{};    /* the language model's, the text fusion's and the DiT's geometry */
-    bool  turbo = false;
+    bool  turbo = false, external_aux = false;
     std::string te_pre;        /* the language model's tensor prefix */
 
     /* ---- the language model */
@@ -862,7 +852,7 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                     RAD_PARAMS(RAD_RANGE("M", 1, S), RAD_INT("n", 6 * D),
                                                RAD_INT("L", 1), RAD_STR("dtype", "bf16")),
                                     RAD_WEIGHTS(B.w_tab)),
-                          { m.b_tmod, m.b_mods }, { m.b_mods });
+                          { m.b_tmod }, { m.b_mods });
             if (!B.w_tab || !B.op_tab) return RAD_E_INVAL;
         }
         B.op_n1 = mod_norm(B.w_n1, l > 0);
@@ -988,7 +978,8 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     }
     const int64_t NT = kMaxImageTokens;
     m.b_dl  = decl_b(b, nm.f("vdec.lat"), RAD_BF16, { NT, 4 * zd });
-    m.b_dl2 = decl_b(b, nm.f("vdec.lat2"), RAD_BF16, { NT, 4 * zd });
+    m.b_dl2 = decl_b(b, nm.f("vdec.lat2"), RAD_BF16, { NT, 4 * zd },
+                     m.external_aux ? RAD_BUF_PERSIST : 0);
     m.b_decin = decl_b(b, nm.f("vdec.in"), RAD_BF16, { 4 * NT, zd });
     m.b_cu4 = decl_b(b, nm.f("vdec.cu"), RAD_I32, { 2 });
     m.op_dinv = rw(b, RAD_OP(b, "chan_affine",
@@ -1005,6 +996,11 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                         RAD_STR("dtype", "bf16")),
                              RAD_NOWEIGHTS),
                    { m.b_dl }, { m.b_dl2 });
+    if (m.external_aux) {
+        const int64_t px = (int64_t)kMaxImageTokens * 256;
+        m.b_img = decl_b(b, nm.f("image_out"), RAD_U8, { px * 3 }, RAD_BUF_PERSIST);
+        return m.op_dinv && m.op_dadd && m.b_img ? RAD_OK : RAD_E_INVAL;
+    }
     m.op_dzero = rw(b, RAD_OP(b, "fill",
                               RAD_PARAMS(RAD_RANGE("M", 1, 4 * NT), RAD_INT("n", zd),
                                          RAD_STR("dtype", "bf16"), RAD_F64("value", 0.0)),
@@ -1094,6 +1090,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     Model& m = g_model[ctx->rank];
     m = Model{};
     m.nm = Names(ctx->scope);
+    m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
     RAD_ARCH_TRY(check_format(meta));
     RAD_ARCH_TRY(geom_from(m.gt, meta, ctx, "bf16", RAD_BF16));
     Names& nm = m.nm;
@@ -1163,7 +1160,12 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     m.b_store = decl_b(b, nm.f("cond_store"), RAD_BF16,
                        { 2 * (int64_t)kMaxLanes * kCondRows, gd.n_embd }, RAD_BUF_PERSIST);
     RAD_ARCH_TRY(declare_lora_names(b));
-    RAD_ARCH_TRY(declare_te(b, meta, m));
+    if (m.external_aux) {
+        if (m.gt.n_embd != gf.n_embd) return RAD_E_UNSUPPORTED;
+        m.b_taps = decl_b(b, nm.f("te.taps"), RAD_BF16,
+                          { (int64_t)kTeRows * kNTaps, gf.n_embd }, RAD_BUF_PERSIST);
+        if (!m.b_taps) return RAD_E_INVAL;
+    } else RAD_ARCH_TRY(declare_te(b, meta, m));
     RAD_ARCH_TRY(declare_fusion(b, meta, m));
     RAD_ARCH_TRY(declare_dit(b, meta, m));
     RAD_ARCH_TRY(declare_decoder(b, meta, m));
@@ -1309,9 +1311,9 @@ static void step_fuse(RadCtx* c, const Model& m, const FuseBlock& F, int64_t r0,
  * tokens), txt_in, and the rows into every lane's store at this branch. */
 static void step_cond(RadCtx* c, const RadBatch* batch, const Model& m) {
     const RadGenBatch* G = batch->gen_b;
-    const int64_t P = G->rows, drop = batch->n_tok - P;
+    const int64_t P = G->rows, drop = m.external_aux ? 0 : batch->n_tok - P;
     const int64_t D = m.gf.n_embd, Dd = m.gd.n_embd, RL = P * kNTaps;
-    step_te(c, batch, m);
+    if (!m.external_aux) step_te(c, batch, m);
     RAD_ISSUE_N(c, m.op_fcu, P + 1, brows(m.b_fcu, P + 1));
     for (const FuseBlock& F : m.lw) step_fuse(c, m, F, drop * kNTaps, RL, brows(m.b_fcu, P + 1));
     RAD_ISSUE_N(c, m.op_mix, P, brow_slice(m.b_taps, drop * kNTaps, RL, D), RAD_W(m.w_mix),
@@ -1437,6 +1439,7 @@ static void step_decode(RadCtx* c, const RadBatch* batch, const Model& m) {
     RAD_ISSUE_N(c, m.op_dinv, n, brow_slice(src, (int64_t)G->dec_lane * kMaxImageTokens, n, C),
                 brows(m.b_dl, n));
     RAD_ISSUE_N(c, m.op_dadd, n, brows(m.b_dl, n), brows(m.b_dl2, n));
+    if (m.external_aux) return; // The driver reads denormalized packed rows for the HTTP VAE.
     const int64_t zd = C / 4, H0 = 2 * H, W0 = 2 * W;
     RAD_ISSUE_N(c, m.op_dzero, H0 * W0, brows(m.b_decin, H0 * W0));
     RAD_ISSUE_N(c, m.op_unpack, H0 * W0,

@@ -2403,9 +2403,17 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
         RAD_TRY(d->init(ranks_[0]->program, kv_iface_.get(), gio));
         if (!cfg_.image_aux_config.empty()) {
             try {
-                auto pipeline = std::make_unique<gen::qwen::AuxiliaryPipeline>(
-                    gen::qwen::load_settings(cfg_.image_aux_config));
-                RAD_TRY(d->enable_auxiliary(ranks_[0]->program,std::move(pipeline)));
+                auto settings = gen::qwen::load_settings(cfg_.image_aux_config);
+                if (meta_.arch_id && !std::strcmp(meta_.arch_id, "krea2")) {
+                    gen::krea::Settings krea{std::move(settings.conditioning),
+                                            std::move(settings.vae.http),
+                                            std::move(settings.vae.expected_sha256)};
+                    RAD_TRY(d->enable_krea_auxiliary(ranks_[0]->program,
+                                                    std::make_unique<gen::krea::Pipeline>(std::move(krea))));
+                } else {
+                    auto pipeline = std::make_unique<gen::qwen::AuxiliaryPipeline>(std::move(settings));
+                    RAD_TRY(d->enable_auxiliary(ranks_[0]->program,std::move(pipeline)));
+                }
             } catch (const std::exception& e) {
                 RAD_ERR("image auxiliaries: %s",e.what()); return RAD_E_INVAL;
             }
@@ -3461,6 +3469,7 @@ int Engine::run_server() {
         const RadGeneratorDecl& gd = pg.generator;
         server::ImageGenInfo& in = image_bridge.inf;
         in.external_auxiliary = !cfg_.image_aux_config.empty();
+        in.external_krea = in.external_auxiliary && meta_.arch_id && !std::strcmp(meta_.arch_id, "krea2");
         /* The bounds are the plugin's to apply: one that keeps fixed buffers is named. */
         const int64_t px = gd.max_tokens * gd.latent_scale * gd.latent_scale;
         if (cfg_.image_gen_max_pixels > 0 && px > cfg_.image_gen_max_pixels)
@@ -3494,7 +3503,7 @@ int Engine::run_server() {
         in.max_lanes = gd.max_lanes;
         in.max_cond_tokens = img_gen_->max_cond_tokens();
         in.fixed_schedule = !pg.gen_str.sigmas.empty();
-        if (in.external_auxiliary && !in.fixed_schedule) {
+        if (in.external_auxiliary && !in.external_krea && !in.fixed_schedule) {
             in.default_width = 1024; in.default_height = 1024; in.default_steps = 25;
         }
         in.fixed_steps = (int64_t)pg.gen_str.sigmas.size();

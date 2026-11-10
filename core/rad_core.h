@@ -1080,7 +1080,7 @@ struct Config {
      * shrinks the buffers the generator sizes for it, the activation arena with them. */
     int64_t image_gen_max_pixels = 0;
     int64_t image_gen_max_refs = 0;
-    std::string image_aux_config; // Explicit native HTTP auxiliary configuration, Qwen Image 2.1.
+    std::string image_aux_config; // Explicit native HTTP image auxiliary configuration.
     /* The audio encoder's pass in frames, resolved at bring-up from the plugin's probe when the
      * container carries an audio encoder; --mm-max-patches 0 (text only) turns it off too. */
     int64_t mm_audio_frames = -1;

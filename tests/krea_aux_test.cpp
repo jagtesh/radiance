@@ -1,6 +1,8 @@
 #include "rad_test.h"
 #include "gen/krea_aux.h"
+#include "gen/qwen_pipeline.h"
 #include "rad_plugin.h"
+#include "rad_runtime.h"
 #include <cpp-httplib/httplib.h>
 #include <cstring>
 #include <limits>
@@ -8,6 +10,40 @@
 #include <thread>
 
 using namespace rad::gen;
+
+TEST(krea_live_http_vae_uses_native_tensor_contract) {
+    const char* path = std::getenv("RAD_TEST_KREA_LIVE_VAE_CONFIG");
+    if (!path) return;
+    auto settings = qwen::load_settings(path);
+    provider::VaeClient vae(settings.vae.http, settings.vae.expected_sha256);
+    std::atomic<bool> cancel{false};
+    provider::Tensor pixels{"F32", {1,64,64,3}, std::vector<uint8_t>(64*64*3*4)};
+    const auto latent = vae.encode(pixels, cancel);
+    const auto rows = krea::pack_vae_latent(latent);
+    CHECK_EQ(rows.size(), size_t(4*4*64));
+    const auto decoded = vae.decode(krea::unpack_vae_latent(rows.data(), 4, 4), cancel);
+    REQUIRE_EQ(decoded.shape.size(), size_t(4));
+    CHECK_EQ(decoded.shape[1], uint64_t(64));
+    CHECK_EQ(decoded.shape[2], uint64_t(64));
+    CHECK(decoded.shape[3] == 3 || decoded.shape[3] == 4);
+}
+
+TEST(mac_live_http_vae_model_identity_and_geometry) {
+    const char* sha = std::getenv("RAD_TEST_MAC_VAE_HASH");
+    const char* path = std::getenv("RAD_TEST_KREA_LIVE_VAE_CONFIG");
+    if (!sha || !path) return;
+    auto settings = qwen::load_settings(path);
+    provider::VaeClient vae(settings.vae.http, sha);
+    std::atomic<bool> cancel{false};
+    provider::Tensor pixels{"F32", {1,64,64,3}, std::vector<uint8_t>(64*64*3*4)};
+    const auto latent = vae.encode(pixels, cancel);
+    CHECK(!latent.data.empty());
+    const auto decoded = vae.decode(latent, cancel);
+    REQUIRE_EQ(decoded.shape.size(), size_t(4));
+    CHECK_EQ(decoded.shape[1], uint64_t(64));
+    CHECK_EQ(decoded.shape[2], uint64_t(64));
+    CHECK(decoded.shape[3] == 3 || decoded.shape[3] == 4);
+}
 
 TEST(krea_mac_conditioning_preserves_token_and_tap_order) {
     provider::Message m;
@@ -52,6 +88,26 @@ TEST(krea_mac_conditioning_rejects_masks_bad_shape_and_nonfinite_values) {
     const float nan = std::numeric_limits<float>::quiet_NaN();
     std::memcpy(m.tensors["positive.cond"].data.data(), &nan, 4);
     rejects();
+}
+
+TEST(krea_remote_tap_rebalance_uses_the_native_preset_gains) {
+    krea::ConditioningRows base;
+    base.tokens = 1;
+    base.bf16.assign(12 * 2560, rad_f32_to_bf16(1.0f));
+    const float gains[4][4] = {{4,10,20,16}, {0.44109f,1.1027f,2.2055f,1.7644f},
+                               {0.28562f,1.0711f,2.1421f,1.7851f},
+                               {0.84759f,1.2714f,1.6952f,1.2714f}};
+    const size_t taps[4] = {0,7,8,10};
+    for (int preset = 0; preset < 4; ++preset) {
+        auto rows = base;
+        krea::rebalance(rows, RAD_GEN_COND_REBALANCE |
+            (preset << RAD_GEN_COND_REBALANCE_PRESET_SHIFT));
+        for (size_t i = 0; i < 4; ++i)
+            CHECK_EQ(rows.bf16[taps[i] * 2560], rad_f32_to_bf16(gains[preset][i]));
+    }
+    auto unchanged = base;
+    krea::rebalance(unchanged, 0);
+    CHECK(unchanged.bf16 == base.bf16);
 }
 
 TEST(krea_remote_encoder_transports_prompt_and_taps) {
@@ -149,6 +205,59 @@ TEST(shared_vae_http_client_checks_operation_and_model_identity) {
     CHECK(matched);
     CHECK(rejected);
     CHECK(requested_identity.load());
+}
+
+TEST(krea_text_to_image_auxiliary_pipeline_uses_remote_encoder_and_vae) {
+    if (!std::getenv("RAD_TEST_HTTP_LOOPBACK")) return;
+    httplib::Server server;
+    const std::string sha(64, 'a');
+    std::vector<std::string> prompts;
+    server.Post("/encode", [&](const httplib::Request& req, httplib::Response& res) {
+        const auto request = provider::unpack(std::vector<uint8_t>(req.body.begin(), req.body.end()));
+        prompts.push_back(request.metadata.at("prompt").get<std::string>());
+        provider::Message response;
+        response.metadata = {{"positive", nlohmann::json::object()}};
+        response.tensors["positive.cond"] = {"BF16", {1, 1, 12 * 2560}, std::vector<uint8_t>(12 * 2560 * 2)};
+        const auto packed = provider::pack(response);
+        res.set_content(reinterpret_cast<const char*>(packed.data()), packed.size(), "application/octet-stream");
+    });
+    server.Post("/vae", [&](const httplib::Request& req, httplib::Response& res) {
+        const auto request = provider::unpack(std::vector<uint8_t>(req.body.begin(), req.body.end()));
+        provider::Message response;
+        response.metadata = {{"operation", "decode"}, {"vae_sha256", sha}};
+        const auto& shape = request.tensors.at("input").shape;
+        const uint64_t h = shape[shape.size()-2] * 8, w = shape.back() * 8;
+        response.tensors["output"] = {"F32", {1, h, w, 3}, std::vector<uint8_t>(size_t(h*w*3*4))};
+        const float pixel = 0.5f;
+        for (size_t i = 0; i < size_t(h*w*3); ++i)
+            std::memcpy(response.tensors["output"].data.data() + i*4, &pixel, 4);
+        const auto packed = provider::pack(response);
+        res.set_content(reinterpret_cast<const char*>(packed.data()), packed.size(), "application/octet-stream");
+    });
+    const int port = server.bind_to_any_port("127.0.0.1");
+    REQUIRE(port > 0);
+    std::thread worker([&] { server.listen_after_bind(); });
+    krea::Settings settings;
+    settings.conditioning.origin = settings.vae.origin = "http://127.0.0.1:" + std::to_string(port);
+    settings.vae.path = "/vae";
+    settings.vae_sha256 = sha;
+    krea::Pipeline pipeline(std::move(settings));
+    std::atomic<bool> cancel{false};
+    std::array<krea::ConditioningRows, 2> condition;
+    rad::mm::FrameRGBA pixels;
+    try {
+        condition = pipeline.prepare("positive", "negative", true, 512, cancel);
+        const std::vector<uint16_t> rows(2 * 3 * 64);
+        pixels = pipeline.decode(rows.data(), 2, 3, cancel);
+    } catch (...) { server.stop(); worker.join(); throw; }
+    server.stop(); worker.join();
+    CHECK(prompts == std::vector<std::string>({"positive", "negative"}));
+    CHECK_EQ(condition[0].tokens, 1);
+    CHECK_EQ(condition[1].tokens, 1);
+    CHECK_EQ(pixels.w, 48);
+    CHECK_EQ(pixels.h, 32);
+    CHECK_EQ(pixels.rgba[0], 127);
+    CHECK_EQ(pixels.rgba[3], 255);
 }
 
 RAD_TEST_MAIN()
