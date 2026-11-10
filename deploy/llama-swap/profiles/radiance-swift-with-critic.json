@@ -2,7 +2,7 @@
   "id": "radiance-swift",
   "kind": "radiance",
   "command": [
-    "{root}/build/releases/unbounded-reasoning-abi37-20261110/bin/radiance",
+    "{root}/build/releases/media-abi37-20261110/bin/radiance",
     "--model",
     "{root}/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
     "--host",
@@ -63,7 +63,7 @@
     "1000"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/releases/unbounded-reasoning-abi37-20261110/radiance_home"
+    "RADIANCE_HOME": "{root}/build/releases/media-abi37-20261110/radiance_home"
   },
   "shared_gpu_memory": {
     "device": "/sys/bus/pci/devices/0000:03:00.0",
