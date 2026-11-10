@@ -13,4 +13,4 @@ The fixtures are repository-owned solid-red files in tests/data/media. These che
 
 Audio: the Swift/AMD Qwen archives contain no trained audio encoder; native audio is unavailable with these weights. The user explicitly rejected transcription as a substitute and instructed dropping audio when native support cannot be implemented. The uncommitted transcription prototype, its isolated environment and its downloaded weights were removed; nothing was deployed.
 
-Glimmer: the original text/DFlash archive omitted its separately downloaded perception encoder. This is separate from FFmpeg decoding. Native image integration is ongoing; no Glimmer vision claim is established by these receipts.
+Glimmer: the original text/DFlash archive omitted its separately downloaded perception encoder. This is separate from FFmpeg decoding. Native image integration was paused by explicit user request; [the handoff](../../docs/GLIMMER-RADIANCE.md) records findings and remaining work. No Glimmer vision claim is established by these receipts.
