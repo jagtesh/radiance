@@ -1997,6 +1997,65 @@ TEST(the_deployment_s_thinking_budget_is_a_default_a_request_can_override) {
     CHECK(s.check_thinking_budget().empty());
 }
 
+/* Reminders are a reasoning-body cadence, independent of output/context budgets. */
+TEST(thinking_reminders_reach_sampling_with_deployment_defaults_and_request_overrides) {
+    CHECK(!OaiLimits{}.thinking_wrapup);
+    CHECK_EQ(OaiLimits{}.thinking_wrapup_start, 8000);
+    CHECK_EQ(OaiLimits{}.thinking_wrapup_interval, 1000);
+    Fixture f;
+    f.tmpl.think_close = "|";
+    f.tmpl.think_starts_open = true;
+    OaiLimits lim = f.limits();
+    CHECK(chat_with(f, lim, "").sp.thinking_nudge.empty());
+    lim.thinking_wrapup = true;
+    auto defaults = chat_with(f, lim, "");
+    CHECK(!defaults.sp.thinking_nudge.empty());
+    CHECK_EQ(defaults.sp.thinking_nudge_at, 8000);
+    CHECK_EQ(defaults.sp.thinking_nudge_interval, 1000);
+    CHECK_EQ(defaults.sp.thinking_budget, -1);
+    CHECK_EQ(defaults.max_tokens, 32);
+
+    lim.thinking_wrapup_start = 7;
+    lim.thinking_wrapup_interval = 2000;
+    auto inherited = chat_with(f, lim, "");
+    CHECK_EQ(inherited.sp.thinking_nudge_at, 7);
+    CHECK_EQ(inherited.sp.thinking_nudge_interval, 2000);
+    auto overridden = chat_with(f, lim,
+        R"("thinking_wrapup_start":3,"thinking_wrapup_interval":5000,"max_tokens":8)");
+    CHECK_EQ(overridden.sp.thinking_nudge_at, 3);
+    CHECK_EQ(overridden.sp.thinking_nudge_interval, 5000);
+    auto tiny_interval = chat_with(f, lim, R"("thinking_wrapup_interval":1)");
+    CHECK_EQ(tiny_interval.sp.thinking_nudge_interval,
+             (int32_t)tiny_interval.sp.thinking_nudge.size());
+    CHECK_EQ(overridden.max_tokens, 8);
+    CHECK_EQ(overridden.sp.thinking_budget, -1);
+    CHECK(overridden.sp.thinking_nudge == defaults.sp.thinking_nudge);
+    CHECK(chat_with(f, lim, R"("thinking_wrapup":false)").sp.thinking_nudge.empty());
+    CHECK(!chat_with(f, f.limits(), R"("thinking_wrapup":true)").sp.thinking_nudge.empty());
+    CHECK_EQ(chat_with(f, lim, R"("thinking_token_budget":9)").sp.thinking_budget, 9);
+}
+
+TEST(thinking_reminder_api_rejects_bad_cadence_without_silently_clamping_it) {
+    Fixture f;
+    f.tmpl.think_close = "|";
+    f.tmpl.think_starts_open = true;
+    struct Case { const char* extra; const char* field; };
+    for (const auto& c : {
+        Case{R"("thinking_wrapup_start":0)", "thinking_wrapup_start"},
+        Case{R"("thinking_wrapup_start":-1)", "thinking_wrapup_start"},
+        Case{R"("thinking_wrapup_start":1.5)", "thinking_wrapup_start"},
+        Case{R"("thinking_wrapup_start":"3")", "thinking_wrapup_start"},
+        Case{R"("thinking_wrapup_interval":0)", "thinking_wrapup_interval"},
+        Case{R"("thinking_wrapup_interval":-2)", "thinking_wrapup_interval"},
+        Case{R"("thinking_wrapup_interval":true)", "thinking_wrapup_interval"},
+        Case{R"("thinking_wrapup":"on")", "thinking_wrapup"}}) {
+        auto r = f.post("/v1/chat/completions",
+            std::string(R"({"messages":[{"role":"user","content":"hi"}],)") + c.extra + "}");
+        CHECK_EQ(r.status, 400);
+        CHECK_EQ(json::parse(r.body)["error"]["param"].get<std::string>(), std::string(c.field));
+    }
+}
+
 /* ================================================================== timings */
 
 /* Where the request's time went, in llama.cpp's shape, on every path a client can take: the
@@ -5181,6 +5240,9 @@ TEST(every_request_key_is_served_refused_or_ignored_as_its_list_says) {
         { "max_completion_tokens", { 4, none } },
         { "chat_template_kwargs", { json::parse(R"({"x":"y"})"), none } },
         { "reasoning_effort", { "low", none } }, { "enable_thinking", { false, none } },
+        { "thinking_wrapup", { false, none } },
+        { "thinking_wrapup_start", { 8000, none } },
+        { "thinking_wrapup_interval", { 1000, none } },
         { "preserve_thinking", { true, none } }, { "thinking_token_budget", { -1, none } },
         { "thinking_budget", { -1, none } }, { "thinking_budget_tokens", { -1, none } },
         { "reasoning_budget_tokens", { -1, none } }, { "reasoning_format", { "none", none } },

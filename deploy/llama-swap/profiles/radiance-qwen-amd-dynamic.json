@@ -2,7 +2,7 @@
   "id": "radiance-qwen-amd",
   "kind": "radiance",
   "command": [
-    "{root}/build/releases/dflash-df16-abi37-20261109/bin/radiance",
+    "{root}/build/releases/unbounded-reasoning-abi37-20261110/bin/radiance",
     "--model",
     "{root}/models/qwen3.8-27b-amd-mxfp4/qwen3.8-27b-mxfp4.rad",
     "--host",
@@ -43,8 +43,6 @@
     "0",
     "--critic-queue-depth",
     "8",
-    "--default-max-tokens",
-    "2048",
     "--busy-prefill-chunk",
     "256",
     "--prefill-interleave",
@@ -56,10 +54,20 @@
     "--draft-ngram-max",
     "0",
     "--draft-window",
-    "fixed"
+    "fixed",
+    "--default-max-tokens",
+    "auto",
+    "--max-tokens-cap",
+    "0",
+    "--thinking-wrapup",
+    "on",
+    "--thinking-wrapup-start",
+    "8000",
+    "--thinking-wrapup-interval",
+    "1000"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/releases/dflash-df16-abi37-20261109/radiance_home"
+    "RADIANCE_HOME": "{root}/build/releases/unbounded-reasoning-abi37-20261110/radiance_home"
   },
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"
 }

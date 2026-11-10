@@ -1,0 +1,282 @@
+  ok   temp_divides_logits
+  ok   temp_zero_collapses_to_argmax
+  ok   temp_zero_breaks_a_tie_by_id_in_any_set_order
+  ok   softmax_normalises
+  ok   top_k_keeps_k_highest
+  ok   top_k_zero_is_off
+  ok   top_k_ties_break_on_lowest_id
+  ok   top_p_cuts_at_the_nucleus
+  ok   top_p_boundary_is_the_float_sum
+  ok   top_p_single_dominant_token
+  ok   top_p_flat_distribution_and_ties
+  ok   top_p_min_keep_holds_the_floor
+  ok   min_p_is_a_floor_relative_to_the_mode
+  ok   min_p_single_dominant_token
+  ok   min_p_flat_distribution_keeps_everything
+  ok   typical_on_a_uniform_distribution
+  ok   typical_keeps_every_candidate_tied_at_its_cut
+  ok   typical_min_keep_holds_the_floor
+  ok   a_zero_top_p_typical_p_or_xtc_threshold_is_off
+  ok   typical_prefers_the_expected_surprisal
+  ok   penalties_over_a_history_window
+  ok   penalties_respect_the_window_length
+  ok   penalties_window_of_minus_one_counts_the_whole_history
+  ok   penalties_identity_is_a_no_op
+  ok   dry_penalises_the_token_that_extends_a_repeat
+  ok   dry_runs_in_the_chain_without_breakers
+  ok   dry_off_when_multiplier_is_zero
+  ok   xtc_drops_the_obvious_continuations
+  ok   dry_breakers_cap_the_repeat_and_exempt_themselves_in_the_reference
+  ok   dry_penalty_exponent_is_clamped_below_overflow
+  ok   xtc_zero_probability_never_fires
+  ok   mask_takes_forbidden_logits_to_negative_infinity
+  ok   rng_is_a_pure_function_of_its_coordinates
+  ok   pick_is_reproducible_from_seed_and_position
+  ok   pick_returns_the_only_token_when_one_dominates
+  ok   pick_visits_both_halves_of_a_fair_coin
+  ok   pick_refuses_a_fully_masked_distribution
+  ok   greedy_chain_masks_before_it_picks
+  ok   chain_with_top_k_one_is_greedy
+  ok   chain_order_temperature_before_the_cuts_is_observable
+  ok   temp_last_draws_only_from_the_untempered_nucleus
+I gbnf: compiled a grammar of 1 rules in 0.1 ms: 3 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_admits_exactly_the_right_tokens_at_each_position
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_multi_character_token_is_admitted_whole
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_char_class_and_repetition
+I gbnf: compiled a grammar of 71 rules in 0.9 ms: 105 mask keys (5 dense, 1 deep at most), 1292 remainder nodes, 0.1 MiB
+  ok   gbnf_mask_agrees_with_the_oracle_on_a_json_tool_call (0.16 s)
+  ok   gbnf_rejects_a_malformed_grammar
+  ok   gbnf_rejects_left_recursion_by_name
+  ok   gbnf_missing_root_is_named
+I gbnf: compiled a grammar of 3 rules in 0.0 ms: 5 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_refuses_a_repetition_whose_minimum_is_above_its_maximum
+I gbnf: compiled a grammar of 1 rules in 4.6 ms: 3 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 1.1 MiB
+  ok   gbnf_refuses_a_repetition_that_expands_past_its_budget
+I gbnf: compiled a grammar of 201 rules in 0.2 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_refuses_parentheses_nested_past_the_limit
+I gbnf: compiled a grammar of 100002 rules in 156.3 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 2.7 MiB
+I gbnf: compiled a grammar of 62 rules in 0.1 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   gbnf_left_recursion_check_does_not_recurse_per_rule (0.17 s)
+  ok   gbnf_refuses_left_recursion_through_an_indirectly_nullable_rule
+I gbnf: compiled a grammar of 4 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 2 remainder nodes, 0.0 MiB
+  ok   gbnf_a_cycle_in_tail_position_is_not_left_recursion
+  ok   gbnf_a_closure_whose_paths_multiply_is_refused
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 5 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+W gbnf: token 0 cannot be accepted: the grammar's parse forks into more than 16384 stacks or 262144 stack elements at one position; the request cannot be continued
+E gbnf: the grammar has no live parse left; the request cannot be continued
+  ok   gbnf_a_parse_that_doubles_per_token_fails_its_request
+I gbnf: compiled a grammar of 3 rules in 3.6 ms: 1 mask keys (0 dense, 1 deep at most), 2 remainder nodes, 0.4 MiB
+  ok   gbnf_stacks_that_converge_are_expanded_once
+  ok   json_schema_refuses_a_schema_nested_past_its_limit
+I gbnf: compiled a grammar of 4 rules in 0.1 ms: 2 mask keys (0 dense, 1 deep at most), 5 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 3 rules in 0.1 ms: 5 mask keys (2 dense, 1 deep at most), 14 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 5 mask keys (2 dense, 1 deep at most), 3 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 4 mask keys (1 dense, 1 deep at most), 9 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 7 rules in 0.0 ms: 6 mask keys (4 dense, 1 deep at most), 5 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 7 rules in 0.0 ms: 5 mask keys (2 dense, 1 deep at most), 9 remainder nodes, 0.0 MiB
+  ok   gbnf_bounded_shapes_agree_with_the_oracle (0.40 s)
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   grammar_create_builds_a_constraining_backend
+  ok   json_schema_compiles_to_a_usable_grammar
+  ok   json_schema_rejects_malformed_input
+  ok   json_schema_refuses_what_it_cannot_actually_enforce
+  ok   greedy_acceptance_stops_at_the_first_disagreement
+  ok   greedy_acceptance_takes_the_bonus_when_everything_agrees
+  ok   greedy_acceptance_with_no_draft_is_an_ordinary_step
+  ok   admission_refuses_a_sampling_parameter_outside_its_range
+  ok   admission_refuses_a_top_k_wider_than_the_candidate_buffers
+  ok   admission_refuses_values_the_chain_would_reinterpret
+  ok   admission_names_the_sampler_that_has_no_kernel
+  ok   a_grammar_before_the_vocabulary_is_a_named_refusal
+  ok   dry_sequence_breakers_need_a_vocabulary_to_resolve_against
+  ok   request_state_begins_and_ends_with_the_request
+  ok   accepting_a_token_against_no_grammar_is_not_an_error
+  ok   speculation_is_allowed_for_a_request_with_no_grammar
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 2 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   a_grammar_request_carries_state_that_advances_and_can_rewind
+  ok   the_failed_list_is_taken_once_and_is_empty_on_a_quiet_step
+  ok   host_rng_is_the_specified_draw
+W dry: 17 sequence breakers, more than the 16 the breaker scan accepts
+  ok   dry_breakers_are_bounded_the_way_upstream_bounds_them
+  ok   admission_refuses_more_dry_breakers_than_the_scan_takes
+I device: built with HIP but no device is visible -- using the host backend
+I device: host backend, 1 device(s) [0:host]
+I sampler: 4-token vocabulary (4 this rank), 2 rows, 1 mask words (4 B per row)
+I arena: 3.50 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   every_sampled_row_is_penalised_against_its_own_history
+I sampler: 4-token vocabulary (4 this rank), 2 rows, 1 mask words (4 B per row)
+I arena: 3.50 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_draft_position_is_penalised_against_the_drafts_before_it
+I sampler: 4-token vocabulary (4 this rank), 2 rows, 1 mask words (4 B per row)
+I arena: 3.50 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_greedy_row_keeps_its_argmax_beside_a_sampled_row
+I sampler: 16-token vocabulary (16 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+I sampler: 16-token vocabulary (16 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+I sampler: 16-token vocabulary (16 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+I sampler: 16-token vocabulary (16 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   the_temperature_stage_runs_only_where_a_row_is_scaled
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_top_k_of_zero_samples_this_steps_candidates
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   logprobs_are_the_raw_distributions
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_chosen_token_outside_the_summary_has_its_raw_logprob
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_negative_penalised_logit_has_its_raw_logprob
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_logprob_counts_only_the_penalty_window_back
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_temperature_last_row_has_its_raw_logprob
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+W sampler: row 0 has no finite logit; its logprobs cannot be computed
+  ok   a_row_with_no_finite_logit_has_no_logprobs
+  ok   split_vocabulary_logprob_summaries_merge_across_ranks
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_dry_penalised_token_has_its_raw_logprob
+  ok   admission_refuses_more_than_twenty_logprobs
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_penalty_window_of_zero_leaves_the_logits_alone
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   dry_runs_without_sequence_breakers
+I sampler: 5-token vocabulary (5 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   dry_sequence_breakers_cap_the_repeat_and_exempt_themselves
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   the_host_reference_and_the_chain_draw_the_same_token
+I sampler: 64-token vocabulary (32 this rank), 2 rows, 1 mask words (4 B per row)
+  ok   a_greedy_row_over_a_split_vocabulary_is_staged_as_a_chain_row
+I sampler: 4096-token vocabulary (2048 this rank), 2 rows, 64 mask words (256 B per row)
+I sampler: 8192-token vocabulary (2048 this rank), 2 rows, 64 mask words (256 B per row)
+I sampler: candidate width 1024 a rank -> 512: the merge of 8 ranks' candidate sets holds 4096 pairs at most (top_k above 512 is refused per request)
+I sampler: 16384-token vocabulary (2048 this rank), 2 rows, 64 mask words (256 B per row)
+  ok   the_candidate_width_over_a_split_vocabulary_is_what_the_merge_holds
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   admission_resolves_grammar_triggers_and_refuses_a_regular_expression
+I sampler: 8-token vocabulary (8 this rank), 3 rows, 1 mask words (4 B per row)
+I arena: 4.50 KiB device + 0 B scratch = 8.00 KiB, charged to the VRAM budget before it was split
+  ok   a_thinking_budget_forces_the_close_from_the_position_that_spends_it
+I sampler: 8-token vocabulary (8 this rank), 2 rows, 1 mask words (4 B per row)
+I arena: 3.50 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_thinking_budget_counts_the_reply_across_steps_and_only_inside_the_block
+I sampler: 4-token vocabulary (4 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+I gbnf: compiled a grammar of 3 rules in 0.1 ms: 5 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   a_thinking_budget_forces_the_close_only_where_the_grammar_admits_it
+I sampler: 8-token vocabulary (8 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   thinking_reminders_repeat_in_full_without_forcing_the_reasoning_block_closed
+I sampler: 8-token vocabulary (8 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   thinking_reminders_count_body_not_prompt_or_opener_and_stop_after_natural_close
+I sampler: 8-token vocabulary (8 this rank), 3 rows, 1 mask words (4 B per row)
+I arena: 4.50 KiB device + 0 B scratch = 8.00 KiB, charged to the VRAM budget before it was split
+  ok   thinking_reminders_follow_each_speculative_path_and_do_not_resume_a_wrong_prefix
+I sampler: 8-token vocabulary (8 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   explicit_thinking_budget_retains_authority_over_a_reminder
+  ok   reasoning_count_follows_the_parser_s_reading_of_the_block
+  ok   the_mask_width_covers_the_whole_vocabulary_and_no_more
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   a_second_vocabulary_is_not_served_the_first_ones_decoding
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 1 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   two_live_vocabularies_each_get_their_own_mask
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   one_grammar_text_compiles_to_a_program_per_vocabulary
+  ok   a_gbnf_parse_error_quotes_a_short_well_formed_excerpt
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I sampler: 3-token vocabulary (3 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_lazy_grammar_without_a_trigger_is_refused
+I sampler: 3-token vocabulary (3 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 4 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+E gbnf: the string "<q>" is not admitted by the grammar
+  ok   an_eager_grammar_replays_the_generation_prompt_and_a_lazy_one_does_not
+I sampler: 24-token vocabulary (24 this rank), 16 rows, 1 mask words (4 B per row)
+I arena: 17.25 KiB device + 0 B scratch = 20.00 KiB, charged to the VRAM budget before it was split
+    640 rows compared, 0 skipped at a rounding boundary
+  ok   the_chain_matches_the_host_reference_on_random_rows
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   top_k_zero_samples_the_candidate_width
+I sampler: 16-token vocabulary (16 this rank), 32 rows, 1 mask words (4 B per row)
+I arena: 28.50 KiB device + 0 B scratch = 32.00 KiB, charged to the VRAM budget before it was split
+I gbnf: compiled a grammar of 5 rules in 0.1 ms: 5 mask keys (2 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+    19 steps, 255 drafts accepted
+  ok   speculation_emits_the_tokens_a_token_at_a_time_run_emits
+I sampler: 6-token vocabulary (6 this rank), 4 rows, 1 mask words (4 B per row)
+I arena: 4.75 KiB device + 0 B scratch = 8.00 KiB, charged to the VRAM budget before it was split
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 8 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   a_grammar_masks_each_draft_position_against_the_drafts_before_it
+I sampler: 6-token vocabulary (6 this rank), 5 rows, 1 mask words (4 B per row)
+I arena: 5.50 KiB device + 0 B scratch = 8.00 KiB, charged to the VRAM budget before it was split
+I gbnf: compiled a grammar of 2 rules in 0.0 ms: 4 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   a_grammar_masks_each_tree_row_against_its_ancestors
+  ok   accept_tree_follows_the_lowest_child_the_target_agrees_with
+I sampler: 2-token vocabulary (2 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 1 mask keys (0 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+W sampler: request 9 has no admissible token under its grammar; failing that request
+  ok   a_dead_grammar_fails_its_request_once_and_not_the_step
+I sampler: 80-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I sampler: 80-token vocabulary (48 this rank), 1 rows, 2 mask words (8 B per row)
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 6 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 6 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I sampler: 80-token vocabulary (37 this rank), 1 rows, 2 mask words (8 B per row)
+I sampler: 80-token vocabulary (43 this rank), 1 rows, 2 mask words (8 B per row)
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 3 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 6 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+I gbnf: compiled a grammar of 1 rules in 0.0 ms: 6 mask keys (1 dense, 1 deep at most), 0 remainder nodes, 0.0 MiB
+  ok   each_rank_stages_its_window_of_the_grammar_mask
+  ok   the_split_vocabulary_merge_equals_top_k_over_the_whole_row
+I sampler: 32-token vocabulary (32 this rank), 1 rows, 1 mask words (4 B per row)
+I arena: 3.00 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_dry_row_with_breakers_has_its_raw_logprob
+I sampler: 64-token vocabulary (64 this rank), 8 rows, 2 mask words (8 B per row)
+I arena: 10.25 KiB device + 0 B scratch = 12.00 KiB, charged to the VRAM budget before it was split
+  ok   the_coupled_state_is_staged_only_at_the_row_it_was_bound_for
+I sampler: 64-token vocabulary (64 this rank), 8 rows, 2 mask words (8 B per row)
+I arena: 10.25 KiB device + 0 B scratch = 12.00 KiB, charged to the VRAM budget before it was split
+  ok   the_coupled_evidence_survives_the_drafters_greedy_build
+I sampler: 16-token vocabulary (16 this rank), 8 rows (the step's token bound), 1 mask words (4 B per row)
+E sampler: 9 sampled positions exceeds the 8 the arena was sized for
+I sampler: 16-token vocabulary (16 this rank), 4 rows (the step's token bound), 1 mask words (4 B per row)
+E sampler: 5 greedy rows exceeds the 4 the arena was sized for
+  ok   the_sampler_rows_are_bounded_by_the_steps_tokens
+I sampler: 16-token vocabulary (16 this rank), 2 rows, 1 mask words (4 B per row)
+I arena: 3.50 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_drafters_greedy_build_leaves_the_steps_ngram_pairs_to_its_upload
+I sampler: 32-token vocabulary (32 this rank), 2 rows, 1 mask words (4 B per row)
+I arena: 3.50 KiB device + 0 B scratch = 4.00 KiB, charged to the VRAM budget before it was split
+  ok   a_top1_row_issues_no_candidate_cut
+9718 check(s) over 131 case(s) in 0.86 s, 0.88 s of CPU
+slowest: gbnf_bounded_shapes_agree_with_the_oracle 0.40 s, gbnf_left_recursion_check_does_not_recurse_per_rule 0.17 s, gbnf_mask_agrees_with_the_oracle_on_a_json_tool_call 0.16 s

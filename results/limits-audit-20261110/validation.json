@@ -1,0 +1,42 @@
+{
+  "source_base_commit": "66c130777b3ae401d73a32e3b87763bbe88b7acb",
+  "observations": 273266,
+  "files_scanned": 2580,
+  "source_lines_scanned": 1003186,
+  "csv_json_html_exact_row_parity": "PASS",
+  "html_module_node_syntax": "PASS",
+  "all_covered_source_hashes_still_match": "PASS",
+  "credential_prompt_redaction_probes": "PASS",
+  "numeric_token_limit_preserved_in_redaction_probes": "PASS",
+  "df16_profiles_verified": 20,
+  "expected_deployment_flags": {
+    "--default-max-tokens": "auto",
+    "--max-tokens-cap": "0",
+    "--thinking-wrapup": "on",
+    "--thinking-wrapup-start": "8000",
+    "--thinking-wrapup-interval": "1000"
+  },
+  "df16_profile_paths": [
+    "build/llama-swap/modes/shared/c8/radiance-qwen-amd.json",
+    "build/llama-swap/modes/shared/c8/radiance-swift.json",
+    "build/llama-swap/modes/shared/cauto/radiance-qwen-amd.json",
+    "build/llama-swap/modes/shared/cauto/radiance-swift.json",
+    "build/llama-swap/modes/shared/radiance-qwen-amd.json",
+    "build/llama-swap/modes/shared/radiance-swift.json",
+    "build/llama-swap/modes/text/c12/radiance-qwen-amd.json",
+    "build/llama-swap/modes/text/c12/radiance-swift.json",
+    "build/llama-swap/modes/text/c16/radiance-qwen-amd.json",
+    "build/llama-swap/modes/text/c16/radiance-swift.json",
+    "build/llama-swap/modes/text/c32/radiance-qwen-amd.json",
+    "build/llama-swap/modes/text/c32/radiance-swift.json",
+    "build/llama-swap/modes/text/cauto/radiance-qwen-amd.json",
+    "build/llama-swap/modes/text/cauto/radiance-swift.json",
+    "deploy/llama-swap/profiles/radiance-glimmer.json",
+    "deploy/llama-swap/profiles/radiance-qwen-amd-dynamic.json",
+    "deploy/llama-swap/profiles/radiance-qwen-amd.json",
+    "deploy/llama-swap/profiles/radiance-swift-dynamic.json",
+    "deploy/llama-swap/profiles/radiance-swift-with-critic.json",
+    "deploy/llama-swap/profiles/radiance-swift.json"
+  ],
+  "live_serving_validation": "Owned by parent task; this inventory does not assert live state."
+}

@@ -1,0 +1,60 @@
+{
+  "seconds": 1.3308087731711566,
+  "request": {
+    "model": "radiance-swift",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Explain mutexes and deadlocks in five concise sentences."
+      }
+    ],
+    "reasoning_effort": "none",
+    "max_tokens": 160,
+    "temperature": 0
+  },
+  "response": {
+    "id": "chatcmpl-951af12bb878f7a53a3997a3",
+    "object": "chat.completion",
+    "created": 1794328664,
+    "model": "radiance-swift",
+    "system_fingerprint": "radiance-1.17.0",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "A mutex is a synchronization primitive that ensures only one thread can access a shared resource at a time by locking it. Deadlocks occur when two or more threads are each waiting for a resource held by another, creating a circular dependency. This situation typically arises when threads acquire locks in inconsistent orders, preventing any of them from proceeding. To prevent deadlocks, developers must establish a consistent global order for acquiring locks or use timeout mechanisms. Properly managing mutexes and lock ordering is essential for maintaining the stability and performance of concurrent applications."
+        },
+        "logprobs": null,
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 106,
+      "total_tokens": 130,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 0
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 24,
+      "prompt_ms": 37.449276999999995,
+      "prompt_per_token_ms": 1.5603865416666665,
+      "prompt_per_second": 640.8668450394917,
+      "predicted_n": 106,
+      "predicted_ms": 1249.3462809999999,
+      "predicted_per_token_ms": 11.898536009523808,
+      "predicted_per_second": 84.04395290307829,
+      "ttft_ms": 74.818553,
+      "total_ms": 1324.164834,
+      "draft_n": 510,
+      "draft_n_accepted": 71
+    }
+  },
+  "reminders": 0
+}

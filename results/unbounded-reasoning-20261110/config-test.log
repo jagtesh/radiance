@@ -1,0 +1,316 @@
+E --tool-strict-level takes off, function, or parameter
+  ok   tool_strict_level_is_configurable_and_rejects_unknown_levels
+  ok   thinking_reminder_defaults_are_off_with_an_eight_thousand_token_start
+E --thinking-wrapup-start must be >= 1, not 0
+E --thinking-wrapup-start must be >= 1, not -1
+E --thinking-wrapup-start takes a whole number, not '1.5'
+E --thinking-wrapup-start takes a whole number, not 'oops'
+E --thinking-wrapup-start must be >= 1, not 2147483648
+E --thinking-wrapup-start needs an argument
+E --thinking-wrapup-interval must be >= 1, not 0
+E --thinking-wrapup-interval must be >= 1, not -1
+E --thinking-wrapup-interval takes a whole number, not '1.5'
+E --thinking-wrapup-interval takes a whole number, not 'oops'
+E --thinking-wrapup-interval must be >= 1, not 2147483648
+E --thinking-wrapup-interval needs an argument
+E --thinking-wrapup takes on or off
+  ok   thinking_reminder_cadence_rejects_nonpositive_or_noninteger_cli_values
+  ok   help_is_reported_separately_from_an_error
+E critic reservation exceeds sequence capacity or its own queue depth
+  ok   critic_capacity_is_added_to_the_normal_sequence_limit
+E unknown option '--not-a-flag'
+E unknown option '--max-num-seq'
+E unknown option '-x'
+E unknown option 'positional'
+  ok   an_unknown_option_is_refused
+E unknown option '--kv-flex-mib'
+E unknown option '--vram-headroom-mib'
+E unknown option '--kv-idle-to-host'
+E unknown option '--kv-idle-to-disk'
+E unknown option '--kv-host-cache-mib'
+  ok   a_retired_flag_is_refused
+E --api-key takes a non-empty key; an empty value guards nothing
+  ok   an_empty_api_key_is_refused
+E --api-key-env: RAD_TEST_KEY_ENV is unset or empty; refusing to serve keyless under a guarded-looking command line
+E --api-key-env takes the name of an environment variable
+  ok   an_api_key_env_that_is_unset_is_refused_and_one_that_is_set_is_the_key
+E --allow-host takes a non-empty name
+  ok   allow_host_repeats_and_refuses_the_empty_name
+E --trusted-proxy takes a numeric network with a prefix length, like 127.0.0.0/8 or ::1/128 (no brackets, no bare address), got '127.0.0.1'
+E --trusted-proxy takes a numeric network with a prefix length, like 127.0.0.0/8 or ::1/128 (no brackets, no bare address), got '127.0.0.0/33'
+E --trusted-proxy takes a numeric network with a prefix length, like 127.0.0.0/8 or ::1/128 (no brackets, no bare address), got '::1/129'
+E --trusted-proxy takes a numeric network with a prefix length, like 127.0.0.0/8 or ::1/128 (no brackets, no bare address), got 'proxy.internal/32'
+E --trusted-proxy takes a numeric network with a prefix length, like 127.0.0.0/8 or ::1/128 (no brackets, no bare address), got '[::1]/128'
+  ok   trusted_proxy_repeats_and_refuses_anything_but_a_cidr
+E --tp needs an argument
+E --port needs an argument
+E --kv-cache-dtype needs an argument
+E --model needs an argument
+  ok   a_flag_missing_its_argument_is_refused_rather_than_read_past
+E --draft-short-from must be >= 0, not -2
+E --draft-short-from takes a whole number, not 'some'
+  ok   draft_short_from_takes_a_count_never_or_auto
+E --kld-record writes a reference and --kld-ref scores against one; give one
+E --kld-record writes a reference and --kld-ref scores against one; give one
+E --kld-record writes a reference and --kld-ref scores against one; give one
+E --kld-record writes a reference and --kld-ref scores against one; give one
+E --kld-ref needs an argument
+E --kld-record writes a reference and --kld-ref scores against one; give one
+E --kld-top must be in [0, 8192], not 9000
+E --kld-top must be in [0, 8192], not -1
+  ok   the_kl_mode_records_or_scores_and_says_which_input_it_lacks
+  ok   the_lora_flags_reach_their_fields_and_refuse_what_serves_no_adapter
+E --model is required
+  ok   the_model_is_required_and_nothing_else_is
+E --vram-weights-mib was removed: the card is split between the weights and the cache from what the model needs. --gpu-headroom-mib or --gpu-memory-mib take card space away, --max-model-len and --max-num-seqs bound the cache, and --host-pool-mib decides which experts stay on the card
+E --vram-kv-mib was removed: the card is split between the weights and the cache from what the model needs. --gpu-headroom-mib or --gpu-memory-mib take card space away, --max-model-len and --max-num-seqs bound the cache, and --host-pool-mib decides which experts stay on the card
+  ok   the_pool_size_flags_are_gone_and_say_what_replaced_them
+E --prefix-cache-host-mib was renamed: use --prefix-cache-mib
+E --prefix-cache-disk-mib was removed: the prefix cache is kept in VRAM and host memory only (--prefix-cache-mib), and --prefix-cache-ttl says how long
+E --prefix-cache-dir was removed: the prefix cache is kept in VRAM and host memory only (--prefix-cache-mib), and --prefix-cache-ttl says how long
+E --prefix-cache-ttl must be >= 0, not -1
+E --prefix-cache-ttl takes a whole number, not '1h'
+  ok   the_prefix_cache_disk_flags_are_gone_and_the_host_size_was_renamed
+  ok   the_sizes_and_counts_reach_the_fields_they_name
+  ok   the_paths_and_names_reach_their_fields
+E --thinking-token-budget must be >= 0, not -1
+E --thinking-token-budget takes a whole number, not 'lots'
+  ok   thinking_token_budget_takes_a_count_and_defaults_to_none
+  ok   the_boolean_flags_are_off_until_they_are_given
+  ok   debug_graph_turns_the_selection_table_on_too
+  ok   the_verbosity_flags_move_the_log_level
+E --tp must be >= 1, not 0
+E --tp must be >= 1, not -1
+E --tp takes a whole number, not 'notanumber'
+  ok   tp_below_one_is_refused
+E --prefill-span must be >= 1, not 0
+E --prefill-span must be >= 1, not -2
+E --prefill-span takes a whole number, not '2x'
+  ok   a_prefill_span_below_one_interval_is_refused
+E --max-num-seqs takes a whole number, not '8x'
+E --max-num-batched-tokens takes a whole number, not '4k'
+E --host-pool-mib must be >= 0, not -1
+E --checkpoint-interval takes a whole number, not ''
+E --port must be in [0, 65535], not 70000
+E --num-speculative-tokens takes a whole number, not 'three'
+E --num-speculative-tokens must be >= 0, not -1
+  ok   a_numeric_flag_refuses_what_is_not_a_number
+E --prefill-interleave must be in [0, 64], not 65
+E --prefill-interleave must be in [0, 64], not -1
+E --prefill-interleave takes a whole number, not 'automatic'
+E --prefill-interleave auto:0: auto:SHARE takes a share in (0, 4]
+E --prefill-interleave auto:5: auto:SHARE takes a share in (0, 4]
+E --prefill-interleave auto:x: auto:SHARE takes a share in (0, 4]
+  ok   prefill_interleave_takes_a_step_count_up_to_64
+  ok   every_listed_option_parses_and_is_reported_as_given
+    58 whole-number and 13 number option(s)
+  ok   every_numeric_option_refuses_what_is_not_its_kind
+  ok   every_default_the_help_states_is_the_one_reported
+  ok   the_placement_is_one_of_the_planners_four
+  ok   the_control_vector_flag_is_off_on_or_disabled
+E --tp-wire takes exact or wht6, not 'wht8'
+E --tp-wire takes exact or wht6, not ''
+E --tp-wire takes exact or wht6, not 'EXACT'
+  ok   the_wire_mode_is_one_of_two_names
+E --tp-attn-split takes heads or rows, not '1'
+E --tp-attn-split takes heads or rows, not ''
+E --tp-attn-split takes heads or rows, not 'ROWS'
+  ok   the_attention_split_is_one_of_two_names
+E --weight-prefetch takes on or off, not '0'
+E --weight-prefetch takes on or off, not ''
+  ok   weight_prefetch_is_on_or_off
+E --attn-prefill-fp8 takes off, qk, pv or both, not '3'
+E --attn-prefill-fp8 takes off, qk, pv or both, not ''
+E --attn-prefill-fp8 takes off, qk, pv or both, not 'QK'
+  ok   the_attention_fp8_mode_is_one_of_four_names
+E --p2p takes auto, on or off, not 'yes'
+E --p2p takes auto, on or off, not ''
+E --p2p takes auto, on or off, not 'OFF'
+  ok   the_p2p_mode_is_one_of_three_names
+E --state-cache-dtype takes f32 or f16, not 'bf16'
+E --state-cache-dtype takes f32 or f16, not '1'
+E --state-cache-dtype needs an argument
+  ok   the_state_cache_dtype_is_f32_or_f16
+E --kv-cache-dtype takes bf16, fp8, fp8_v4 or k6_v4, not 'auto'
+E --kv-cache-dtype takes bf16, fp8, fp8_v4 or k6_v4, not 'fp16'
+E --kv-cache-dtype takes bf16, fp8, fp8_v4 or k6_v4, not 'v4'
+  ok   the_kv_cache_dtype_is_one_of_four_names
+E --kv-resident must be >= 0, not -1
+  ok   kv_resident_is_the_whole_switch_and_its_ring_is_whole_tokens
+E --embedding-placement auto was removed: ram, the default, holds the table in pinned host memory, and vram keeps it on the card
+E --embedding-placement takes ram or vram, not 'disk'
+E --embedding-placement takes ram or vram, not 'RAM'
+E --ngram-placement takes auto, vram, ram, ram=DIR, disk or disk=DIR, not 'RAM'
+E --embedding-placement takes ram or vram, not 'memory'
+E --ngram-placement takes auto, vram, ram, ram=DIR, disk or disk=DIR, not 'memory'
+E --embedding-placement takes ram or vram, not 'host'
+E --ngram-placement takes auto, vram, ram, ram=DIR, disk or disk=DIR, not 'host'
+E --embedding-placement takes ram or vram, not ''
+E --ngram-placement takes auto, vram, ram, ram=DIR, disk or disk=DIR, not ''
+E --ngram-placement needs an argument
+  ok   the_embedding_is_ram_or_vram_and_the_ngram_table_takes_four
+E --ngram-placement ram= needs a directory: ram=DIR, the tmpfs that holds the shared table
+E --ngram-placement disk= needs a directory: disk=DIR, where the table is read from its own file
+E --ngram-placement takes auto, vram, ram, ram=DIR, disk or disk=DIR, not 'vram=/tmp/x'
+E --ngram-placement takes auto, vram, ram, ram=DIR, disk or disk=DIR, not 'auto=/tmp/x'
+E --embedding-placement takes ram or vram, not 'ram=/tmp/x'
+E --embedding-placement takes ram or vram, not 'disk=/tmp/x'
+  ok   the_ngram_table_takes_a_directory_for_a_shared_ram_copy
+  ok   the_ngram_table_takes_a_directory_for_its_own_file_on_disk
+E --draft-window takes fixed or adaptive, not 'Adaptive'
+E --draft-window takes fixed or adaptive, not 'auto'
+E --draft-window takes fixed or adaptive, not 'dynamic'
+E --draft-window takes fixed or adaptive, not '1'
+E --draft-window takes fixed or adaptive, not ''
+E --draft-window needs an argument
+  ok   the_draft_window_is_fixed_or_adaptive
+E --draft-coupling takes off or on, not 'On'
+E --draft-coupling takes off or on, not '1'
+E --draft-coupling takes off or on, not 'yes'
+E --draft-coupling takes off or on, not 'true'
+E --draft-coupling takes off or on, not ''
+E --draft-coupling needs an argument
+  ok   the_draft_coupling_is_off_or_on
+E --checkpoint-policy 'lru' is not one of geometric-backoff, tip-only, keep-all
+E --checkpoint-policy 'geometric_backoff' is not one of geometric-backoff, tip-only, keep-all
+  ok   the_checkpoint_policy_is_one_of_the_three_that_exist
+E --expert-stats needs an argument
+  ok   expert_stats_is_off_until_it_names_a_file
+E --prefix-resume 'deepest' is not one of exact, nearest
+  ok   prefix_resume_is_exact_unless_nearest_is_asked_for
+  ok   the_checkpoint_slots_are_auto_or_a_count
+E --temp 2.1: temperature must be in [0, 2], got 2.1
+E --top-p 0: top_p must be in (0, 1]
+E --top-p 1.5: top_p must be in (0, 1]
+E --min-p 1.5: min_p must be in [0, 1], got 1.5
+E --temp -0.5: temperature must be in [0, 2], got -0.5
+E --top-k -5: top_k must be >= 0 (0 samples from the 1024 most likely tokens, the sampler's candidate width)
+E --top-p -0.5: top_p must be in (0, 1]
+E --min-p -0.5: min_p must be in [0, 1], got -0.5
+E --temp takes a number, not 'nan'
+  ok   the_sampler_defaults_are_range_checked_at_startup
+E --temp takes a number, not 'high'
+E --temp takes a number, not '0.7x'
+E --temp takes a number, not ''
+E --top-k takes a whole number, not '20.5'
+E --top-p takes a number, not 'inf'
+E --presence-penalty takes a number, not 'nan'
+  ok   a_sampler_default_that_is_not_a_number_is_refused
+  ok   the_request_defaults_and_bounds_are_unset_until_given
+  ok   the_request_defaults_reach_their_fields
+E --typical-p 0: typical_p must be in (0, 1]
+E --typical-p 1.5: typical_p must be in (0, 1]
+E --presence-penalty 2.5: presence_penalty must be in [-2, 2], got 2.5
+E --frequency-penalty -3: frequency_penalty must be in [-2, 2], got -3
+E --repetition-penalty 0: repetition_penalty must be > 0
+E --repeat-last-n -2: repeat_last_n must be >= -1
+E --dry-base 0.5: dry_base must be >= 1
+E --dry-penalty-last-n -2: dry_penalty_last_n must be >= -1
+E --xtc-probability 1.5: xtc_probability must be in [0, 1], got 1.5
+E --xtc-threshold -0.1: xtc_threshold must be in [0, 1], got -0.1
+E --dry-allowed-length takes a whole number, not '3.5'
+E --dry-allowed-length 0: dry_allowed_length must be >= 1
+E --dry-allowed-length -1: dry_allowed_length must be >= 1
+E --dry-sequence-breakers takes a JSON array of strings, such as '["\n", ":"]', not '"\n"'
+E --dry-sequence-breakers takes a JSON array of strings, such as '["\n", ":"]', not '[1]'
+E --dry-sequence-breakers holds 17 strings; the sampler takes at most 16
+E --default-max-tokens must be >= 1, not 0
+E --default-max-tokens takes a token count >= 1, or auto
+E --default-max-tokens must be >= 1, not -1
+E --default-max-tokens takes a token count >= 1, or auto
+E --default-max-tokens takes a whole number, not 'AUTO'
+E --default-max-tokens takes a token count >= 1, or auto
+E --default-max-tokens must be >= 1, not 4294967296
+E --default-max-tokens takes a token count >= 1, or auto
+E --max-tokens-cap must be >= 0, not -1
+E --max-n must be >= 1, not 0
+E --max-queued-requests must be >= 1, not 0
+E --max-stop-strings must be >= 1, not 0
+E --max-stop-bytes must be >= 1, not 0
+E --reasoning-format takes auto or none, not 'deepseek'
+E --reasoning-format takes auto or none, not ''
+  ok   the_request_defaults_are_range_checked_like_a_request
+E --default-max-tokens 4096 is above --max-tokens-cap 1024, so no request could be served at the default
+E --max-n 65 is above the 64 requests the queue admits (--max-queued-requests), so a request asking for it could never be admitted
+E --max-n 17 is above the 16 requests the queue admits (--max-queued-requests), so a request asking for it could never be admitted
+E --max-n 256 is above the 4 requests the queue admits (--max-queued-requests), so a request asking for it could never be admitted
+  ok   request_bounds_that_contradict_each_other_are_refused
+E --chat-template-kwargs @/tmp/radtest-config_test-EMSswf/kwargs.json: cannot read /tmp/radtest-config_test-EMSswf/kwargs.json
+  ok   the_template_variables_merge_key_by_key_and_later_wins
+E --chat-template-kwargs takes a JSON object, such as '{"enable_thinking": false}'
+E --chat-template-kwargs takes a JSON object, such as '{"enable_thinking": false}'
+E --chat-template-kwargs takes a JSON object, such as '{"enable_thinking": false}'
+E --chat-template-kwargs: enable_thinking takes true or false
+E --chat-template-kwargs: 'messages' is set by the server for every request and cannot be a template variable
+E --chat-template-kwargs: 'tools' is set by the server for every request and cannot be a template variable
+E --chat-template-kwargs: 'bos_token' is set by the server for every request and cannot be a template variable
+E --chat-template-kwargs: 'eos_token' is set by the server for every request and cannot be a template variable
+E --chat-template-kwargs: 'add_generation_prompt' is set by the server for every request and cannot be a template variable
+E --reasoning-effort and a reasoning_effort or enable_thinking key in --chat-template-kwargs both set the default for thinking; give one
+E --reasoning-effort and a reasoning_effort or enable_thinking key in --chat-template-kwargs both set the default for thinking; give one
+  ok   a_template_variable_the_server_owns_or_cannot_read_is_refused
+E --http-threads must be >= 4, not 2
+E --read-timeout must be >= 1, not 0
+E --write-timeout must be >= 1, not -1
+E --keep-alive-timeout takes a whole number, not 'x'
+E --max-body-mib must be in [1, 1048576], not 0
+E --retry-after must be >= 0, not -1
+  ok   the_transport_flags_reach_their_fields_and_hold_their_floors
+E --image-min-pixels is above --image-max-pixels
+E --image-min-pixels is above --image-max-pixels
+E --image-min-pixels is above --image-max-pixels
+E --image-max-pixels must be >= 1, not 0
+E --video-fps must be > 0, not '0'
+E --video-fps must be > 0, not '-1'
+E --video-min-frames must be >= 1, not 0
+E --video-max-frame-tokens must be >= 0, not -1
+E --max-source-pixels must be >= 1, not 0
+  ok   the_media_flags_reach_their_fields_and_refuse_an_empty_band
+E --draft-model is not implemented. This engine loads its drafter from the model container, not from a second one: merge it at conversion time with `rad-convert --draft-model DIR` and pass the container to --model. An MTP head that ships inside the target checkpoint needs neither flag.
+E --draft-model needs an argument
+  ok   draft_model_is_refused_by_name_rather_than_ignored
+E --num-speculative-tokens must be >= 0, not -3
+E --num-speculative-tokens must be >= 0, not -1
+  ok   auto_speculation_is_negative_one_and_not_zero
+E --spec-ngram 5 sets the speculative window to 5, and --num-speculative-tokens asks for 3; give one
+E --spec-ngram 5 sets the speculative window to 5, and --num-speculative-tokens asks for auto; give one
+E --spec-ngram-min 5 is longer than --spec-ngram-max 3
+E --spec-ngram-max must be in [1, 15], not 16
+E --spec-ngram must be in [0, 64], not 65
+  ok   spec_ngram_sets_the_window_and_refuses_another
+  ok   gpu_headroom_parses_under_both_spellings
+E --gpu-memory-mib must be >= 1, not 0
+E --gpu-memory-mib must be >= 1, not -1
+E --gpu-memory-mib takes a whole number, not '8x'
+E --gpu-memory-mib claims the card and --gpu-headroom-mib leaves it unclaimed; give one
+E --gpu-memory-mib claims the card and --gpu-headroom-mib leaves it unclaimed; give one
+  ok   gpu_memory_mib_parses_and_excludes_headroom
+  ok   the_kernel_hierarchy_is_separated_by_commas_or_colons_and_ordered
+  ok   an_unnamed_hierarchy_stays_empty_for_the_loader_to_order
+  ok   the_environment_supplies_what_the_line_left_unsaid
+  ok   the_download_dir_is_taken_and_left_empty_until_given
+E --tp-wire takes exact or wht6, not 'nope'
+  ok   a_repeated_flag_takes_the_last_one
+  ok   usage_names_every_flag_it_documents
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'yarn:1'
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'yarn:0.5'
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'yarn:4x'
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'yarn:'
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'yarn:4:'
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'yarn:4:0'
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'yarn:4:12k'
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'linear:2'
+E --rope-scaling takes yarn:FACTOR (above 1) with an optional :ORIG trained length, or none -- got 'yarn'
+  ok   rope_scaling_takes_yarn_with_a_factor_above_one_or_none
+E --draft-ngram-first takes on or off, not 'yes'
+E --draft-ngram-first needs an argument
+  ok   ngram_first_is_explicit_and_strict
+E --draft-ngram-max requires --draft-ngram-first on, capacity 3..63, a neural head and --draft-window fixed
+E --draft-ngram-max requires --draft-ngram-first on, capacity 3..63, a neural head and --draft-window fixed
+E --draft-ngram-max must be in [0, 63], not 64
+E --draft-ngram-max must be in [0, 63], not -1
+E --draft-ngram-max takes a whole number, not 'auto'
+E --draft-ngram-max requires --draft-ngram-first on, capacity 3..63, a neural head and --draft-window fixed
+E --draft-ngram-max requires --draft-ngram-first on, capacity 3..63, a neural head and --draft-window fixed
+  ok   wide_ngram_capacity_requires_the_fixed_cpu_first_cascade
+2962 check(s) over 74 case(s) in 0.01 s, 0.03 s of CPU

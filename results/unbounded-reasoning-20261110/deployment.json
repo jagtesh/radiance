@@ -1,0 +1,53 @@
+{
+  "at_utc": "2026-11-10T16:38:41Z",
+  "service": "active",
+  "router_pid": 156090,
+  "engine_pid": 157738,
+  "live_binary": "/opt/radiance/build/releases/unbounded-reasoning-abi37-20261110/bin/radiance",
+  "sha256": "5b038064d4f47d795de8b960b47be19e3205249c8d94954d03730c8f0fe01275",
+  "manifest_matches": true,
+  "policy": {
+    "runtime": "build/releases/unbounded-reasoning-abi37-20261110",
+    "default_max_tokens": "auto",
+    "max_tokens_cap": 0,
+    "thinking_token_budget": -1,
+    "reminder_start": 8000,
+    "reminder_interval": 1000,
+    "profiles": [
+      "deploy/llama-swap/profiles/radiance-glimmer.json",
+      "deploy/llama-swap/profiles/radiance-qwen-amd-dynamic.json",
+      "deploy/llama-swap/profiles/radiance-qwen-amd.json",
+      "deploy/llama-swap/profiles/radiance-swift-dynamic.json",
+      "deploy/llama-swap/profiles/radiance-swift-with-critic.json",
+      "deploy/llama-swap/profiles/radiance-swift.json",
+      "build/llama-swap/modes/shared/c8/radiance-qwen-amd.json",
+      "build/llama-swap/modes/shared/c8/radiance-swift.json",
+      "build/llama-swap/modes/shared/cauto/radiance-qwen-amd.json",
+      "build/llama-swap/modes/shared/cauto/radiance-swift.json",
+      "build/llama-swap/modes/shared/radiance-qwen-amd.json",
+      "build/llama-swap/modes/shared/radiance-swift.json",
+      "build/llama-swap/modes/text/c12/radiance-qwen-amd.json",
+      "build/llama-swap/modes/text/c12/radiance-swift.json",
+      "build/llama-swap/modes/text/c16/radiance-qwen-amd.json",
+      "build/llama-swap/modes/text/c16/radiance-swift.json",
+      "build/llama-swap/modes/text/c32/radiance-qwen-amd.json",
+      "build/llama-swap/modes/text/c32/radiance-swift.json",
+      "build/llama-swap/modes/text/cauto/radiance-qwen-amd.json",
+      "build/llama-swap/modes/text/cauto/radiance-swift.json"
+    ]
+  },
+  "tests": {
+    "config": {
+      "checks": 2962,
+      "cases": 74
+    },
+    "sampler": {
+      "checks": 9718,
+      "cases": 131
+    },
+    "server": {
+      "checks": 536354,
+      "cases": 196
+    }
+  }
+}
