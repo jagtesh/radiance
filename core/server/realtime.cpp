@@ -241,7 +241,7 @@ void Server::handle_realtime(const HttpRequest& req, WsConn& ws) {
     } count{ realtime_sessions_ };
     /* One admission place for the session's whole life, which its passes run in, so a session
      * counts against the queue (and the HTTP workers sized from it) like any request. */
-    if (admit(1, req.peer))
+    if (admit(1, req.peer, ApiShape::OpenAI, "n", false, &req))
         return refuse("server_error", "rate_limit_exceeded",
                       "the admission queue is full; try again later", 1013);
     struct Place {

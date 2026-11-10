@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <numeric>
 #include <string>
+#include <thread>
 
 namespace rad {
 
@@ -315,6 +316,47 @@ int Scheduler::add(std::unique_ptr<Request> r) {
  * tie-level rounding) would vary between identical runs. */
 void Scheduler::add_all(std::unique_ptr<Request>* rs, size_t n, int* rc) {
     std::lock_guard<std::mutex> lk(mu_);
+    for (size_t i = 0; i < n; ++i) rc[i] = add_locked(std::move(rs[i]));
+}
+
+/* HTTP-side parking. No request or KV reservation is published until the whole
+ * batch fits under the same scheduler lock. Existing generations keep running. */
+void Scheduler::add_all_wait(std::unique_ptr<Request>* rs, size_t n, int* rc,
+                             const std::function<bool()>& closed) {
+    std::unique_lock<std::mutex> lk(mu_);
+    for (;;) {
+        if (closed && closed()) {
+            for (size_t i = 0; i < n; ++i) {
+                rc[i] = RAD_E_STATE;
+                server::sink_fail(rs[i]->sink, RAD_E_STATE, "request cancelled while waiting for capacity");
+            }
+            return;
+        }
+        if (runtime_context_ <= 0) break;
+        int64_t reserve = 0;
+        bool fits_context = true;
+        for (size_t i = 0; i < n; ++i) {
+            if (!rs[i]) continue;
+            const int64_t length = (int64_t)rs[i]->prompt.size() + std::max<int64_t>(rs[i]->max_tokens, 1);
+            fits_context = fits_context && length <= runtime_context_;
+            reserve += align_up(length + cfg_.n_spec + 1, runtime_granularity_);
+        }
+        const int64_t held = runtime_reserved();
+        if (!runtime_draining_ && fits_context && reserve <= runtime_capacity_ - held) break;
+        // A batch that cannot fit an idle, non-draining engine is not transient
+        // contention. Refuse it before any sequence starts, with the existing
+        // context-capacity error rather than waiting forever.
+        if (!runtime_draining_ && held == 0 && (!fits_context || reserve > runtime_capacity_)) {
+            for (size_t i = 0; i < n; ++i) {
+                rc[i] = RAD_E_FULL;
+                server::sink_fail(rs[i]->sink, RAD_E_FULL, "request batch exceeds the current runtime context capacity");
+            }
+            return;
+        }
+        lk.unlock();
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        lk.lock();
+    }
     for (size_t i = 0; i < n; ++i) rc[i] = add_locked(std::move(rs[i]));
 }
 

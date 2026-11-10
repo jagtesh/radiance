@@ -1,68 +1,61 @@
---- a/internal/config/model_config.go
-+++ b/internal/config/model_config.go
-@@ -37,15 +37,38 @@
- 	"decisions": {},
- }
+--- a/docs/kb/guides/model-runtime/capabilities-and-model-listings.md
++++ b/docs/kb/guides/model-runtime/capabilities-and-model-listings.md
+@@ -4,7 +4,7 @@
+ category: guides
+ tags: [capabilities, voices, speech, models, tools, vision, context, autodetect, llama-server, vllm, halogen, playground, decisions]
+ config_keys: [models.*.capabilities, models.*.capabilities.disableAuto, models.*.capabilities.voices, store.path]
+-updated: 2026-10-10
++updated: 2026-10-25
+ ---
  
-+// ModelRuntime contains deployment facts discovered from an inference server.
-+// It is cached with capabilities, but is not a second YAML configuration surface.
-+type ModelRuntime struct {
-+	Reasoning         *bool        `json:"reasoning,omitempty"`
-+	Grammar           *bool        `json:"grammar,omitempty"`
-+	ParallelToolCalls *bool        `json:"parallel_tool_calls,omitempty"`
-+	Logprobs          *bool        `json:"logprobs,omitempty"`
-+	ReasoningEfforts  []string     `json:"reasoning_efforts,omitempty"`
-+	Limits            *ModelLimits `json:"limits,omitempty"`
-+}
+ # Model capabilities and model listings
+@@ -67,7 +67,7 @@
+ by hand on vLLM models.
+ 
+ llama-swap picks the right reader from the `owned_by` field in the server's
+-own `/v1/models`: `llamacpp`, `vllm` or `halogen`. To check what a server
++own `/v1/models`: `llamacpp`, `vllm`, `halogen` or `radiance`. To check what a server
+ will be detected as, ask it directly:
+ 
+ ```bash
+@@ -195,3 +195,37 @@
+ template can do, not what the model was trained for. A template that renders a
+ tool list is advertised as supporting tools even if the model is bad at using
+ them.
 +
-+// ModelLimits describes generation bounds, not independent input/output quotas.
-+// Both maxima are upper bounds; the prompt and output share Context tokens.
-+type ModelLimits struct {
-+	Context       int  `json:"context_tokens"`
-+	MaxInput      int  `json:"max_input_tokens"`
-+	MaxOutput     int  `json:"max_output_tokens"`
-+	OutputCap     *int `json:"output_tokens_cap"`
-+	SharedContext bool `json:"input_output_share_context"`
-+	Concurrency   int  `json:"max_concurrent_requests"`
-+}
++## Radiance
 +
- // ModelCapConfig defines what modalities and features a model supports.
- // Used in /v1/models to inform clients. An empty block (all zero values) is
- // treated as not configured.
- type ModelCapConfig struct {
--	In       []string `yaml:"in" json:"in,omitempty"`
--	Out      []string `yaml:"out" json:"out,omitempty"`
--	Tools    bool     `yaml:"tools" json:"tools,omitempty"`
--	Reranker bool     `yaml:"reranker" json:"reranker,omitempty"`
--	Context  int      `yaml:"context" json:"context,omitempty"`
-+	Runtime  *ModelRuntime `yaml:"-" json:"runtime,omitempty"`
-+	In       []string      `yaml:"in" json:"in,omitempty"`
-+	Out      []string      `yaml:"out" json:"out,omitempty"`
-+	Tools    bool          `yaml:"tools" json:"tools,omitempty"`
-+	Reranker bool          `yaml:"reranker" json:"reranker,omitempty"`
-+	Context  int           `yaml:"context" json:"context,omitempty"`
- 
- 	// Voices, when set, is returned as the response to
- 	// GET /v1/audio/voices?model={id} instead of asking the upstream. It is
-@@ -63,7 +86,7 @@
- // DisableAuto is deliberately excluded: a block that only turns discovery off
- // still advertises nothing, so it must render as if it were absent.
- func (c ModelCapConfig) Empty() bool {
--	return len(c.In) == 0 && len(c.Out) == 0 && !c.Tools && !c.Reranker && c.Context == 0
-+	return len(c.In) == 0 && len(c.Out) == 0 && !c.Tools && !c.Reranker && c.Context == 0 && c.Runtime == nil
- }
- 
- // Merge returns c with every field left at its zero value filled in from
-@@ -77,6 +100,9 @@
- // DisableAuto is carried over from c unchanged; auto never sets it.
- func (c ModelCapConfig) Merge(auto ModelCapConfig) ModelCapConfig {
- 	merged := c
-+	if merged.Runtime == nil {
-+		merged.Runtime = auto.Runtime
-+	}
- 	if len(merged.In) == 0 {
- 		merged.In = auto.In
- 	}
++Radiance (`owned_by: radiance`) is discovered from `/server_info` and `/props`
++when a backend becomes ready. Leave `capabilities` unset to use the loaded
++server's context, input/output modalities and tools. No inference requests are
++sent or rewritten. The discovery cache retains these facts after unloading;
++before the first successful probe an unloaded model has no discovered facts.
++
++The model listing also carries reasoning, structured-output, logprobs and
++parallel-tool flags, plus `max_input_tokens`, `max_output_tokens` and `limits`.
++The input and output maxima are upper bounds in one shared context, not two
++independent quotas. Actual output is limited by the requested token budget,
++`limits.output_tokens_cap` (null means no separate server cap), and context
++remaining after the fully rendered input, including media and tool schemas.
++Reasoning tokens consume the output budget. Video input support is independent
++of video generation. Parallel tools require both template support and server
++concurrency greater than one.
++
++```yaml
++models:
++  radiance:
++    cmd: radiance --model /models/model.rad --port ${PORT}
++    checkEndpoint: /health
++```
++
++Configured capability fields still override discovery. Remove stale text-only
++modality lists or context values if they hide the loaded server's capabilities.
++
++A loaded Radiance model can change its KV budget and affordable context without
++reloading. The model listing reads the current context from that ready local
++backend, with a bounded probe. Context and shared input/output limits change
++together; unloaded or unreachable models retain their last discovered bounds.
++This probe never starts a model or sends an inference request.
 --- a/internal/capcompat/capcompat.go
 +++ b/internal/capcompat/capcompat.go
 @@ -168,7 +168,7 @@
@@ -283,6 +276,597 @@
 +	assert.False(t, *info.Capabilities.Runtime.ParallelToolCalls)
 +	assert.Nil(t, info.Capabilities.Runtime.Limits.OutputCap)
 +}
+--- /dev/null
++++ b/internal/capcompat/testdata/radiance/swift_models.json
+@@ -0,0 +1,10 @@
++{
++  "data": [
++    {
++      "id": "radiance-swift",
++      "object": "model",
++      "owned_by": "radiance",
++      "max_model_len": 262144
++    }
++  ]
++}
+--- /dev/null
++++ b/internal/capcompat/testdata/radiance/swift_props.json
+@@ -0,0 +1,12 @@
++{
++  "chat_template_caps": {
++    "supports_tools": true,
++    "supports_tool_calls": true,
++    "supports_system_role": true,
++    "supports_parallel_tool_calls": true,
++    "supports_preserve_reasoning": true,
++    "supports_string_content": true,
++    "supports_typed_content": false,
++    "supports_object_arguments": true
++  }
++}
+--- /dev/null
++++ b/internal/capcompat/testdata/radiance/swift_server_info.json
+@@ -0,0 +1,29 @@
++{
++  "server": {
++    "max_model_len": 262144,
++    "max_num_seqs": 1,
++    "max_tokens_cap": null
++  },
++  "capabilities": {
++    "chat": true,
++    "tools": true,
++    "reasoning": true,
++    "grammar": true,
++    "embedding": false,
++    "image": true,
++    "video": true,
++    "audio": false,
++    "logprobs": true,
++    "image_generation": false,
++    "image_edit": false,
++    "audio_generation": false,
++    "video_generation": false,
++    "reasoning_efforts": [
++      "none",
++      "minimal",
++      "low",
++      "medium",
++      "xhigh"
++    ]
++  }
++}
+--- a/internal/config/model_config.go
++++ b/internal/config/model_config.go
+@@ -37,15 +37,38 @@
+ 	"decisions": {},
+ }
+ 
++// ModelRuntime contains deployment facts discovered from an inference server.
++// It is cached with capabilities, but is not a second YAML configuration surface.
++type ModelRuntime struct {
++	Reasoning         *bool        `json:"reasoning,omitempty"`
++	Grammar           *bool        `json:"grammar,omitempty"`
++	ParallelToolCalls *bool        `json:"parallel_tool_calls,omitempty"`
++	Logprobs          *bool        `json:"logprobs,omitempty"`
++	ReasoningEfforts  []string     `json:"reasoning_efforts,omitempty"`
++	Limits            *ModelLimits `json:"limits,omitempty"`
++}
++
++// ModelLimits describes generation bounds, not independent input/output quotas.
++// Both maxima are upper bounds; the prompt and output share Context tokens.
++type ModelLimits struct {
++	Context       int  `json:"context_tokens"`
++	MaxInput      int  `json:"max_input_tokens"`
++	MaxOutput     int  `json:"max_output_tokens"`
++	OutputCap     *int `json:"output_tokens_cap"`
++	SharedContext bool `json:"input_output_share_context"`
++	Concurrency   int  `json:"max_concurrent_requests"`
++}
++
+ // ModelCapConfig defines what modalities and features a model supports.
+ // Used in /v1/models to inform clients. An empty block (all zero values) is
+ // treated as not configured.
+ type ModelCapConfig struct {
+-	In       []string `yaml:"in" json:"in,omitempty"`
+-	Out      []string `yaml:"out" json:"out,omitempty"`
+-	Tools    bool     `yaml:"tools" json:"tools,omitempty"`
+-	Reranker bool     `yaml:"reranker" json:"reranker,omitempty"`
+-	Context  int      `yaml:"context" json:"context,omitempty"`
++	Runtime  *ModelRuntime `yaml:"-" json:"runtime,omitempty"`
++	In       []string      `yaml:"in" json:"in,omitempty"`
++	Out      []string      `yaml:"out" json:"out,omitempty"`
++	Tools    bool          `yaml:"tools" json:"tools,omitempty"`
++	Reranker bool          `yaml:"reranker" json:"reranker,omitempty"`
++	Context  int           `yaml:"context" json:"context,omitempty"`
+ 
+ 	// Voices, when set, is returned as the response to
+ 	// GET /v1/audio/voices?model={id} instead of asking the upstream. It is
+@@ -63,7 +86,7 @@
+ // DisableAuto is deliberately excluded: a block that only turns discovery off
+ // still advertises nothing, so it must render as if it were absent.
+ func (c ModelCapConfig) Empty() bool {
+-	return len(c.In) == 0 && len(c.Out) == 0 && !c.Tools && !c.Reranker && c.Context == 0
++	return len(c.In) == 0 && len(c.Out) == 0 && !c.Tools && !c.Reranker && c.Context == 0 && c.Runtime == nil
+ }
+ 
+ // Merge returns c with every field left at its zero value filled in from
+@@ -77,6 +100,9 @@
+ // DisableAuto is carried over from c unchanged; auto never sets it.
+ func (c ModelCapConfig) Merge(auto ModelCapConfig) ModelCapConfig {
+ 	merged := c
++	if merged.Runtime == nil {
++		merged.Runtime = auto.Runtime
++	}
+ 	if len(merged.In) == 0 {
+ 		merged.In = auto.In
+ 	}
+--- a/internal/router/base_test.go
++++ b/internal/router/base_test.go
+@@ -2,7 +2,6 @@
+ 
+ import (
+ 	"context"
+-	"encoding/json"
+ 	"fmt"
+ 	"io"
+ 	"net/http"
+@@ -17,7 +16,6 @@
+ 	"github.com/mostlygeek/llama-swap/internal/logmon"
+ 	"github.com/mostlygeek/llama-swap/internal/process"
+ 	"github.com/mostlygeek/llama-swap/internal/router/scheduler"
+-	"github.com/mostlygeek/llama-swap/internal/swaputil"
+ )
+ 
+ // These tests cover baseRouter's own machinery — the run loop, process
+@@ -657,7 +655,7 @@
+ 	}
+ }
+ 
+-func TestBaseRouter_ConcurrencyLimitRejectsBeforeLoadingStream(t *testing.T) {
++func TestBaseRouter_ConcurrencyLimitParksBeforeLoadingStream(t *testing.T) {
+ 	sendLoading := true
+ 	conf := config.Config{
+ 		HealthCheckTimeout: 5,
+@@ -697,28 +695,17 @@
+ 	waitProcessed(t, b.testProcessed, 2)
+ 
+ 	w := httptest.NewRecorder()
+-	b.ServeHTTP(w, newStreamRequest("a"))
+-	if w.Code != http.StatusTooManyRequests {
+-		t.Fatalf("status=%d want 429 body=%q", w.Code, w.Body.String())
+-	}
+-	if got := w.Header().Get("Content-Type"); got != "application/json" {
+-		t.Fatalf("Content-Type=%q want application/json", got)
+-	}
+-	if strings.Contains(w.Body.String(), "llama-swap loading model") {
+-		t.Fatalf("429 body contains loading stream: %q", w.Body.String())
+-	}
+-	// OpenAI clients read body["error"]["message"], so "error" must decode as
+-	// an object rather than a bare string.
+-	var envelope swaputil.ErrorEnvelope
+-	if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil {
+-		t.Fatalf("429 body is not an OpenAI error envelope: %v, body=%q", err, w.Body.String())
+-	}
+-	if envelope.Error.Message == "" || envelope.Error.Type != swaputil.ErrorTypeRateLimit {
+-		t.Fatalf("429 error=%+v, want a rate_limit_error with a message", envelope.Error)
++	aDone3 := make(chan struct{})
++	go func() { b.ServeHTTP(w, newStreamRequest("a")); close(aDone3) }()
++	waitProcessed(t, b.testProcessed, 1)
++	select {
++	case <-aDone3:
++		t.Fatal("capacity waiter finished before capacity returned")
++	default:
+ 	}
+ 
+ 	close(bProc.serveBlock)
+-	for name, ch := range map[string]chan struct{}{"b": bDone, "a1": aDone1, "a2": aDone2} {
++	for name, ch := range map[string]chan struct{}{"b": bDone, "a1": aDone1, "a2": aDone2, "a3": aDone3} {
+ 		waitSignal(t, ch, name+" request finish")
+ 	}
+ }
+--- a/internal/router/scheduler/fifo.go
++++ b/internal/router/scheduler/fifo.go
+@@ -12,7 +12,7 @@
+ 	"github.com/mostlygeek/llama-swap/internal/swaputil"
+ )
+ 
+-// defaultConcurrencyLimit caps simultaneous in-flight requests per model when
++// defaultConcurrencyLimit caps admitted requests per model when
+ // the model config leaves concurrencyLimit unset.
+ const defaultConcurrencyLimit = 10
+ 
+@@ -41,11 +41,12 @@
+ 	cfg     config.FifoConfig
+ 	effects Effects
+ 
+-	limits   map[string]int
+-	active   map[string]*activeSwap
+-	reserved map[string]int
+-	inFlight map[string]int
+-	queued   []HandlerReq
++	limits           map[string]int
++	active           map[string]*activeSwap
++	reserved         map[string]int
++	inFlight         map[string]int
++	queued           []HandlerReq
++	admissionWaiters []HandlerReq
+ 
+ 	nextGeneration uint64
+ }
+@@ -150,6 +151,14 @@
+ // will find no waiters and simply clean up. This prevents drainQueue from ever
+ // starting a model load for a caller that is no longer there.
+ func (s *FIFO) OnCancel(req HandlerReq) {
++	defer s.drainAdmission()
++	kept := s.admissionWaiters[:0]
++	for _, w := range s.admissionWaiters {
++		if w.Respond != req.Respond {
++			kept = append(kept, w)
++		}
++	}
++	s.admissionWaiters = kept
+ 	removed := false
+ 
+ 	// Prune from the queue.
+@@ -191,6 +200,7 @@
+ // that no longer collide with the remaining active set. FIFO order is preserved:
+ // items still blocked stay in place.
+ func (s *FIFO) OnSwapDone(ev SwapDone) {
++	defer s.drainAdmission()
+ 	sw, ok := s.active[ev.ModelID]
+ 	if !ok || sw.generation != ev.Generation {
+ 		return
+@@ -213,6 +223,7 @@
+ // zero, retries the queue: requests whose swap was deferred because they would
+ // have evicted this (now-idle) process can now proceed.
+ func (s *FIFO) OnServeDone(ev ServeDoneEvent) {
++	defer s.drainAdmission()
+ 	s.inFlight[ev.ModelID]--
+ 	s.release(ev.ModelID)
+ 	if s.inFlight[ev.ModelID] <= 0 {
+@@ -225,7 +236,7 @@
+ // Stop (synchronously, via Effects) so callers of Unload remain blocked until
+ // each targeted process has exited, then drains the queue.
+ func (s *FIFO) OnUnload(targets []string, timeout time.Duration) {
+-	unloadErr := fmt.Errorf("%s: model unloaded", s.name)
++	defer s.drainAdmission()
+ 
+ 	targetSet := make(map[string]bool, len(targets))
+ 	for _, id := range targets {
+@@ -241,24 +252,13 @@
+ 		}
+ 		sw.cancel()
+ 		for _, w := range sw.waiters {
+-			s.grantError(w, unloadErr)
++			s.enqueue(w)
+ 		}
+ 		delete(s.active, id)
+ 	}
+ 
+-	// Drop queued requests addressed to unloaded models. Requests for other
+-	// models stay queued and may benefit from drainQueue at the end.
+-	if len(s.queued) > 0 {
+-		kept := s.queued[:0]
+-		for _, w := range s.queued {
+-			if targetSet[w.Model] {
+-				s.grantError(w, unloadErr)
+-				continue
+-			}
+-			kept = append(kept, w)
+-		}
+-		s.queued = kept
+-	}
++	// Keep unserved callers parked across the stop/reload transition. A request
++	// already handed to a process is never replayed after a forced unload.
+ 
+ 	// Stop the targeted processes. Done synchronously so Unload's caller can
+ 	// rely on "after Unload returns, the process is stopped". inFlight is
+@@ -273,6 +273,10 @@
+ 
+ // OnShutdown grants err to every waiter still held by the scheduler.
+ func (s *FIFO) OnShutdown(err error) {
++	for _, w := range s.admissionWaiters {
++		s.rejectAdmission(w, err)
++	}
++	s.admissionWaiters = nil
+ 	for _, sw := range s.active {
+ 		sw.cancel()
+ 		for _, w := range sw.waiters {
+@@ -287,8 +291,7 @@
+ // grantHandler hands the caller a tracked handler for modelID and, only if the
+ // caller was still there to receive it, bumps the in-flight count. Incrementing
+ // when the grant failed would strand the counter and block future evictions.
+-// Concurrency-limit rejection happens earlier in admit, before a request can
+-// start the loading stream.
++// Capacity waiting happens in admit, before a request starts the loading stream.
+ func (s *FIFO) grantHandler(req HandlerReq, modelID string) {
+ 	if err := swaputil.SetReqData(req.Ctx, "fifo_priority", strconv.Itoa(s.cfg.Priority[req.Model])); err != nil {
+ 		s.logger.Debugf("failed to set fifo_priority metadata: %v", err)
+@@ -313,7 +316,7 @@
+ // post-admission error.
+ func (s *FIFO) admit(req HandlerReq) bool {
+ 	if s.reserved[req.Model] >= s.limit(req.Model) {
+-		s.rejectAdmission(req, swaputil.ConcurrencyLimitError{})
++		s.admissionWaiters = append(s.admissionWaiters, req)
+ 		return false
+ 	}
+ 	if !sendAdmission(req, nil) {
+@@ -321,6 +324,21 @@
+ 	}
+ 	s.reserved[req.Model]++
+ 	return true
++}
++
++// Capacity waiters hold no serving reservation and do not start model loads.
++// The event loop retries them after a release, preserving each model's FIFO order.
++func (s *FIFO) drainAdmission() {
++	pending := s.admissionWaiters
++	s.admissionWaiters = nil
++	for _, req := range pending {
++		select {
++		case <-reqDone(req):
++			continue
++		default:
++		}
++		s.OnRequest(req)
++	}
+ }
+ 
+ func (s *FIFO) rejectAdmission(req HandlerReq, err error) {
+--- a/internal/router/scheduler/fifo_test.go
++++ b/internal/router/scheduler/fifo_test.go
+@@ -4,7 +4,6 @@
+ 	"context"
+ 	"errors"
+ 	"io"
+-	"net/http"
+ 	"testing"
+ 	"time"
+ 
+@@ -194,18 +193,12 @@
+ 	}
+ }
+ 
+-func assertAdmission429(t *testing.T, req HandlerReq) {
++func assertAdmissionParked(t *testing.T, req HandlerReq) {
+ 	t.Helper()
+-	var httpErr swaputil.HTTPError
+-	err := admitErr(t, req)
+-	if !errors.As(err, &httpErr) {
+-		t.Fatalf("admission err=%v want HTTPError", err)
+-	}
+-	if httpErr.StatusCode() != http.StatusTooManyRequests {
+-		t.Fatalf("StatusCode()=%d want 429", httpErr.StatusCode())
+-	}
+-	if httpErr.Header().Get("Retry-After") == "" {
+-		t.Fatal("missing Retry-After header")
++	select {
++	case err := <-req.Admit:
++		t.Fatalf("parked admission answered: %v", err)
++	default:
+ 	}
+ }
+ 
+@@ -582,7 +575,7 @@
+ 	}
+ }
+ 
+-func TestFIFO_OnUnload_ReleasesActiveWaiters(t *testing.T) {
++func TestFIFO_OnUnload_PreservesActiveWaiters(t *testing.T) {
+ 	eff := newFakeEffects()
+ 	eff.states["a"] = process.StateStopped
+ 	s := newFIFO(&stubPlanner{}, eff)
+@@ -595,8 +588,8 @@
+ 	if !eff.cancelled[eff.starts[0].generation] {
+ 		t.Error("unload did not cancel the active swap")
+ 	}
+-	if got := eff.errored("a"); got != 2 {
+-		t.Errorf("errored(a)=%d want 2 (active swap waiters released)", got)
++	if got := eff.errored("a"); got != 0 {
++		t.Errorf("errored(a)=%d want 0 (unserved waiters preserved)", got)
+ 	}
+ 	if len(eff.stops) != 1 || len(eff.stops[0].ids) != 1 || eff.stops[0].ids[0] != "a" {
+ 		t.Errorf("StopProcesses=%+v want one call stopping [a]", eff.stops)
+@@ -624,8 +617,8 @@
+ 			s.OnRequest(reqCh("a"))
+ 			oldCompletion := eff.swapDone("a", tc.err)
+ 			s.OnUnload([]string{"a"}, time.Second)
+-			if got := eff.errored("a"); got != 1 {
+-				t.Fatalf("errored(a)=%d want 1 (unloaded request released)", got)
++			if got := eff.errored("a"); got != 0 {
++				t.Fatalf("errored(a)=%d want 0 (unserved request preserved)", got)
+ 			}
+ 
+ 			newRequest := reqCh("a")
+@@ -647,14 +640,14 @@
+ 			}
+ 
+ 			s.OnSwapDone(eff.swapDone("a", nil))
+-			if eff.served("a") != 1 || eff.lastServeReq.Respond != newRequest.Respond {
++			if eff.served("a") != 2 || eff.lastServeReq.Respond != newRequest.Respond {
+ 				t.Error("new swap completion did not serve the newer request")
+ 			}
+ 		})
+ 	}
+ }
+ 
+-func TestFIFO_OnUnload_DropsQueuedRequests(t *testing.T) {
++func TestFIFO_OnUnload_PreservesQueuedRequests(t *testing.T) {
+ 	eff := newFakeEffects()
+ 	eff.states["a"] = process.StateStopped
+ 	eff.states["b"] = process.StateStopped
+@@ -666,8 +659,8 @@
+ 
+ 	s.OnUnload([]string{"b"}, time.Second)
+ 
+-	if got := eff.errored("b"); got != 1 {
+-		t.Errorf("errored(b)=%d want 1 (queued request dropped)", got)
++	if got := eff.errored("b"); got != 0 {
++		t.Errorf("errored(b)=%d want 0 (queued request preserved)", got)
+ 	}
+ 	if got := eff.startsFor("b"); got != 0 {
+ 		t.Errorf("StartSwap(b)=%d want 0 (b should never start)", got)
+@@ -813,10 +806,10 @@
+ 	return s, eff
+ }
+ 
+-// TestFIFO_ConcurrencyLimit_RejectsOverLimit verifies that a request arriving
++// TestFIFO_ConcurrencyLimit_ParksOverLimit verifies that a request arriving
+ // while the model is at capacity gets rejected during admission, before it can
+ // be queued or served, and that a new request succeeds once capacity returns.
+-func TestFIFO_ConcurrencyLimit_RejectsOverLimit(t *testing.T) {
++func TestFIFO_ConcurrencyLimit_ParksOverLimit(t *testing.T) {
+ 	s, eff := newFIFOWithLimit(t, "a", 1)
+ 
+ 	// First request: served (inFlight 0 → 1).
+@@ -827,21 +820,23 @@
+ 		t.Fatalf("served(a)=%d want 1", got)
+ 	}
+ 
+-	// Second request while slot is occupied: rejected at admission with 429.
++	// Second request while slot is occupied: parked before admission.
+ 	r2 := req("a")
+ 	s.OnRequest(r2)
+-	assertAdmission429(t, r2)
++	assertAdmissionParked(t, r2)
+ 	if got := eff.errored("a"); got != 0 {
+ 		t.Fatalf("errored(a)=%d want 0 (over-limit rejects before grant)", got)
+ 	}
+ 
+-	// After the in-flight request finishes, a new request succeeds.
++	// After the in-flight request finishes, the parked request receives the slot.
++	s.OnServeDone(ServeDoneEvent{ModelID: "a"})
++	assertAdmitted(t, r2)
+ 	s.OnServeDone(ServeDoneEvent{ModelID: "a"})
+ 	r3 := req("a")
+ 	s.OnRequest(r3)
+ 	assertAdmitted(t, r3)
+-	if got := eff.served("a"); got != 2 {
+-		t.Fatalf("served(a)=%d want 2 after drain", got)
++	if got := eff.served("a"); got != 3 {
++		t.Fatalf("served(a)=%d want 3 after drain", got)
+ 	}
+ }
+ 
+@@ -862,12 +857,12 @@
+ 		t.Fatalf("served(a)=%d want 10 (default limit)", got)
+ 	}
+ 
+-	// 11th request is rejected.
++	// 11th request is parked.
+ 	r := req("a")
+ 	s.OnRequest(r)
+-	assertAdmission429(t, r)
++	assertAdmissionParked(t, r)
+ 	if got := eff.errored("a"); got != 0 {
+-		t.Fatalf("errored(a)=%d want 0 (over default limit rejects before grant)", got)
++		t.Fatalf("errored(a)=%d want 0 (over default limit waits before grant)", got)
+ 	}
+ }
+ 
+@@ -884,19 +879,19 @@
+ 	s.OnRequest(r3)
+ 	assertAdmitted(t, r1)
+ 	assertAdmitted(t, r2)
+-	assertAdmission429(t, r3)
++	assertAdmissionParked(t, r3)
+ 
+ 	if got := eff.served("a"); got != 2 {
+ 		t.Fatalf("served(a)=%d want 2 (custom limit)", got)
+ 	}
+ 	if got := eff.errored("a"); got != 0 {
+-		t.Fatalf("errored(a)=%d want 0 (over custom limit rejects before grant)", got)
++		t.Fatalf("errored(a)=%d want 0 (over custom limit waits before grant)", got)
+ 	}
+ }
+ 
+ // TestFIFO_ConcurrencyLimit_SwapWaiters verifies that when more swap waiters
+-// exist than the concurrency limit, excess waiters are rejected during
+-// admission rather than after the loading stream has started.
++// exist than the concurrency limit, excess waiters wait before
++// admission without starting a loading stream.
+ func TestFIFO_ConcurrencyLimit_SwapWaiters(t *testing.T) {
+ 	eff := newFakeEffects()
+ 	eff.states["a"] = process.StateStopped
+@@ -914,7 +909,7 @@
+ 	s.OnRequest(r3)
+ 	assertAdmitted(t, r1)
+ 	assertAdmitted(t, r2)
+-	assertAdmission429(t, r3)
++	assertAdmissionParked(t, r3)
+ 
+ 	if got := eff.startsFor("a"); got != 1 {
+ 		t.Fatalf("StartSwap(a)=%d want 1", got)
+@@ -931,7 +926,7 @@
+ 		t.Fatalf("served(a)=%d want 2", got)
+ 	}
+ 	if got := eff.errored("a"); got != 0 {
+-		t.Fatalf("errored(a)=%d want 0 (excess waiter rejected at admission)", got)
++		t.Fatalf("errored(a)=%d want 0 (excess waiter remains parked)", got)
+ 	}
+ }
+ 
+@@ -953,12 +948,12 @@
+ 	s.OnRequest(bReq)  // StartSwap(b)
+ 	s.OnRequest(aReq1) // queued behind b
+ 	s.OnRequest(aReq2) // queued behind b
+-	s.OnRequest(aReq3) // rejected before queueing
++	s.OnRequest(aReq3) // parked before queueing
+ 
+ 	assertAdmitted(t, bReq)
+ 	assertAdmitted(t, aReq1)
+ 	assertAdmitted(t, aReq2)
+-	assertAdmission429(t, aReq3)
++	assertAdmissionParked(t, aReq3)
+ 
+ 	if got := len(s.queued); got != 2 {
+ 		t.Fatalf("queue len=%d want 2", got)
+@@ -1001,9 +996,11 @@
+ 	s.OnRequest(rejectedReq)
+ 	assertAdmitted(t, bReq)
+ 	assertAdmitted(t, cancelledReq)
+-	assertAdmission429(t, rejectedReq)
++	assertAdmissionParked(t, rejectedReq)
+ 
+ 	s.OnCancel(cancelledReq)
++	assertAdmitted(t, rejectedReq)
++	s.OnCancel(rejectedReq)
+ 	s.OnRequest(retryReq)
+ 	assertAdmitted(t, retryReq)
+ 
+@@ -1011,3 +1008,31 @@
+ 		t.Fatalf("queue len=%d want 1 after cancel and retry", got)
+ 	}
+ }
++
++func TestFIFO_ParkedCancellationAndShutdown(t *testing.T) {
++	s, eff := newFIFOWithLimit(t, "a", 1)
++	first := req("a")
++	s.OnRequest(first)
++	assertAdmitted(t, first)
++	ctx, cancel := context.WithCancel(context.Background())
++	gone := reqCh("a")
++	gone.Ctx = ctx
++	s.OnRequest(gone)
++	assertAdmissionParked(t, gone)
++	cancel()
++	s.OnCancel(gone)
++	last := reqCh("a")
++	s.OnRequest(last)
++	assertAdmissionParked(t, last)
++	s.OnServeDone(ServeDoneEvent{ModelID: "a"})
++	assertAdmitted(t, last)
++	if eff.served("a") != 2 {
++		t.Fatal("canceled request executed")
++	}
++	parked := reqCh("a")
++	s.OnRequest(parked)
++	s.OnShutdown(errors.New("shutdown"))
++	if admitErr(t, parked) == nil {
++		t.Fatal("shutdown did not release parked caller")
++	}
++}
 --- a/internal/server/api.go
 +++ b/internal/server/api.go
 @@ -16,19 +16,22 @@
@@ -374,6 +958,171 @@
  		// context_window mirrors context_length for OpenAI-compatible gateways
  		// (e.g. Bifrost) that read the context size from this field name.
  		rec.ContextWindow = rec.ContextLength
+--- a/internal/server/capabilities.go
++++ b/internal/server/capabilities.go
+@@ -83,5 +83,5 @@
+ 	if !found {
+ 		return caps
+ 	}
+-	return caps.Merge(auto)
++	return caps.Merge(s.liveRadianceContext(ctx, modelID, mc, auto))
+ }
+--- a/internal/server/concurrency.go
++++ b/internal/server/concurrency.go
+@@ -4,21 +4,19 @@
+ 	"net/http"
+ 
+ 	"github.com/mostlygeek/llama-swap/internal/chain"
+-	"github.com/mostlygeek/llama-swap/internal/swaputil"
+ 	"golang.org/x/sync/semaphore"
+ )
+ 
+ // CreateConcurrencyLimitMiddleware returns middleware that caps the number of
+ // inference requests served at once across all models, using a weighted
+-// semaphore. A request that cannot acquire a slot is rejected immediately
+-// with a 429 rather than queued (see issue #1086). Callers must not add this
++// semaphore. Requests wait for capacity until their context is canceled.
++// Callers must not add this
+ // middleware when limit <= 0; there is no "no limit" mode here.
+ func CreateConcurrencyLimitMiddleware(limit int) chain.Middleware {
+ 	sem := semaphore.NewWeighted(int64(limit))
+ 	return func(next http.Handler) http.Handler {
+ 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-			if !sem.TryAcquire(1) {
+-				swaputil.SendError(w, r, swaputil.ConcurrencyLimitError{})
++			if err := sem.Acquire(r.Context(), 1); err != nil {
+ 				return
+ 			}
+ 			defer sem.Release(1)
+--- a/internal/server/concurrency_test.go
++++ b/internal/server/concurrency_test.go
+@@ -1,77 +1,58 @@
+ package server
+ 
+ import (
++	"context"
+ 	"net/http"
+ 	"net/http/httptest"
+-	"sync"
++	"sync/atomic"
+ 	"testing"
+-
+-	"github.com/stretchr/testify/assert"
++	"time"
+ )
+ 
+-func TestServer_ConcurrencyLimitMiddleware(t *testing.T) {
+-	t.Run("allows requests up to the limit", func(t *testing.T) {
+-		final := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-			w.WriteHeader(http.StatusOK)
+-		})
+-		mw := CreateConcurrencyLimitMiddleware(2)
+-		handler := mw(final)
+-
+-		for i := 0; i < 2; i++ {
+-			r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+-			w := httptest.NewRecorder()
+-			handler.ServeHTTP(w, r)
+-			assert.Equal(t, http.StatusOK, w.Code)
+-		}
+-	})
+-
+-	t.Run("rejects with 429 once the limit is reached", func(t *testing.T) {
+-		// blocks until released, so the slot stays held while the next request
+-		// is admitted
+-		release := make(chan struct{})
+-		started := make(chan struct{})
+-		final := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-			close(started)
+-			<-release
+-			w.WriteHeader(http.StatusOK)
+-		})
+-		mw := CreateConcurrencyLimitMiddleware(1)
+-		handler := mw(final)
+-
+-		var wg sync.WaitGroup
+-		wg.Add(1)
+-		go func() {
+-			defer wg.Done()
+-			r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+-			w := httptest.NewRecorder()
+-			handler.ServeHTTP(w, r)
+-		}()
+-
+-		<-started
+-
+-		r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+-		w := httptest.NewRecorder()
+-		handler.ServeHTTP(w, r)
+-
+-		assert.Equal(t, http.StatusTooManyRequests, w.Code)
+-		assert.Equal(t, "1", w.Header().Get("Retry-After"))
+-
+-		close(release)
+-		wg.Wait()
+-	})
+-
+-	t.Run("released slot can be reacquired", func(t *testing.T) {
+-		final := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-			w.WriteHeader(http.StatusOK)
+-		})
+-		mw := CreateConcurrencyLimitMiddleware(1)
+-		handler := mw(final)
+-
+-		for i := 0; i < 3; i++ {
+-			r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+-			w := httptest.NewRecorder()
+-			handler.ServeHTTP(w, r)
+-			assert.Equal(t, http.StatusOK, w.Code)
+-		}
+-	})
++func TestConcurrencyWaitsAndHonorsCancellation(t *testing.T) {
++	release := make(chan struct{})
++	started := make(chan struct{}, 3)
++	var executions atomic.Int32
++	handler := CreateConcurrencyLimitMiddleware(1)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		executions.Add(1)
++		started <- struct{}{}
++		<-release
++		w.WriteHeader(200)
++	}))
++	first := make(chan struct{})
++	go func() { handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/", nil)); close(first) }()
++	<-started
++	ctx, cancel := context.WithCancel(context.Background())
++	canceled := make(chan struct{})
++	go func() {
++		handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/", nil).WithContext(ctx))
++		close(canceled)
++	}()
++	cancel()
++	select {
++	case <-canceled:
++	case <-time.After(time.Second):
++		t.Fatal("canceled waiter stuck")
++	}
++	second := make(chan struct{})
++	w := httptest.NewRecorder()
++	go func() { handler.ServeHTTP(w, httptest.NewRequest("POST", "/", nil)); close(second) }()
++	select {
++	case <-second:
++		t.Fatal("busy request rejected instead of parked")
++	case <-time.After(30 * time.Millisecond):
++	}
++	if executions.Load() != 1 {
++		t.Fatal("parked request executed prematurely")
++	}
++	close(release)
++	<-first
++	select {
++	case <-second:
++	case <-time.After(time.Second):
++		t.Fatal("parked request did not resume")
++	}
++	if w.Code != 200 || executions.Load() != 2 {
++		t.Fatal("request did not execute exactly once")
++	}
+ }
 --- /dev/null
 +++ b/internal/server/radiance_test.go
 @@ -0,0 +1,33 @@
@@ -410,130 +1159,6 @@
 +	// Repeated listings consult the cache, never the (nonexistent) upstream.
 +	assert.Equal(t, rec.Limits, listModel(t, s).Limits)
 +}
---- a/docs/kb/guides/model-runtime/capabilities-and-model-listings.md
-+++ b/docs/kb/guides/model-runtime/capabilities-and-model-listings.md
-@@ -4,7 +4,7 @@
- category: guides
- tags: [capabilities, voices, speech, models, tools, vision, context, autodetect, llama-server, vllm, halogen, playground, decisions]
- config_keys: [models.*.capabilities, models.*.capabilities.disableAuto, models.*.capabilities.voices, store.path]
--updated: 2026-10-10
-+updated: 2026-10-25
- ---
- 
- # Model capabilities and model listings
-@@ -67,7 +67,7 @@
- by hand on vLLM models.
- 
- llama-swap picks the right reader from the `owned_by` field in the server's
--own `/v1/models`: `llamacpp`, `vllm` or `halogen`. To check what a server
-+own `/v1/models`: `llamacpp`, `vllm`, `halogen` or `radiance`. To check what a server
- will be detected as, ask it directly:
- 
- ```bash
-@@ -195,3 +195,37 @@
- template can do, not what the model was trained for. A template that renders a
- tool list is advertised as supporting tools even if the model is bad at using
- them.
-+
-+## Radiance
-+
-+Radiance (`owned_by: radiance`) is discovered from `/server_info` and `/props`
-+when a backend becomes ready. Leave `capabilities` unset to use the loaded
-+server's context, input/output modalities and tools. No inference requests are
-+sent or rewritten. The discovery cache retains these facts after unloading;
-+before the first successful probe an unloaded model has no discovered facts.
-+
-+The model listing also carries reasoning, structured-output, logprobs and
-+parallel-tool flags, plus `max_input_tokens`, `max_output_tokens` and `limits`.
-+The input and output maxima are upper bounds in one shared context, not two
-+independent quotas. Actual output is limited by the requested token budget,
-+`limits.output_tokens_cap` (null means no separate server cap), and context
-+remaining after the fully rendered input, including media and tool schemas.
-+Reasoning tokens consume the output budget. Video input support is independent
-+of video generation. Parallel tools require both template support and server
-+concurrency greater than one.
-+
-+```yaml
-+models:
-+  radiance:
-+    cmd: radiance --model /models/model.rad --port ${PORT}
-+    checkEndpoint: /health
-+```
-+
-+Configured capability fields still override discovery. Remove stale text-only
-+modality lists or context values if they hide the loaded server's capabilities.
-+
-+A loaded Radiance model can change its KV budget and affordable context without
-+reloading. The model listing reads the current context from that ready local
-+backend, with a bounded probe. Context and shared input/output limits change
-+together; unloaded or unreachable models retain their last discovered bounds.
-+This probe never starts a model or sends an inference request.
---- /dev/null
-+++ b/internal/capcompat/testdata/radiance/swift_server_info.json
-@@ -0,0 +1,29 @@
-+{
-+  "server": {
-+    "max_model_len": 262144,
-+    "max_num_seqs": 1,
-+    "max_tokens_cap": null
-+  },
-+  "capabilities": {
-+    "chat": true,
-+    "tools": true,
-+    "reasoning": true,
-+    "grammar": true,
-+    "embedding": false,
-+    "image": true,
-+    "video": true,
-+    "audio": false,
-+    "logprobs": true,
-+    "image_generation": false,
-+    "image_edit": false,
-+    "audio_generation": false,
-+    "video_generation": false,
-+    "reasoning_efforts": [
-+      "none",
-+      "minimal",
-+      "low",
-+      "medium",
-+      "xhigh"
-+    ]
-+  }
-+}
---- /dev/null
-+++ b/internal/capcompat/testdata/radiance/swift_props.json
-@@ -0,0 +1,12 @@
-+{
-+  "chat_template_caps": {
-+    "supports_tools": true,
-+    "supports_tool_calls": true,
-+    "supports_system_role": true,
-+    "supports_parallel_tool_calls": true,
-+    "supports_preserve_reasoning": true,
-+    "supports_string_content": true,
-+    "supports_typed_content": false,
-+    "supports_object_arguments": true
-+  }
-+}
---- /dev/null
-+++ b/internal/capcompat/testdata/radiance/swift_models.json
-@@ -0,0 +1,10 @@
-+{
-+  "data": [
-+    {
-+      "id": "radiance-swift",
-+      "object": "model",
-+      "owned_by": "radiance",
-+      "max_model_len": 262144
-+    }
-+  ]
-+}
---- a/internal/server/capabilities.go
-+++ b/internal/server/capabilities.go
-@@ -86,2 +86,2 @@
--	return caps.Merge(auto)
-+	return caps.Merge(s.liveRadianceContext(ctx, modelID, mc, auto))
- }
 --- /dev/null
 +++ b/internal/server/runtime_context.go
 @@ -0,0 +1,59 @@
@@ -653,3 +1278,49 @@
 +	seedCapabilities(t, s, "m", mc, config.ModelCapConfig{Context: 262144, Runtime: &config.ModelRuntime{Limits: &config.ModelLimits{Context: 262144, SharedContext: true}}})
 +	require.Equal(t, 262144, listModel(t, s).ContextLength)
 +}
+--- a/internal/server/server_test.go
++++ b/internal/server/server_test.go
+@@ -293,12 +293,15 @@
+ 		}
+ 	})
+ 
+-	t.Run("rejects requests beyond the configured limit with 429", func(t *testing.T) {
++	t.Run("parks requests beyond the configured limit", func(t *testing.T) {
+ 		release := make(chan struct{})
+-		started := make(chan struct{})
++		started := make(chan struct{}, 1)
+ 		blocking := newStubRouter([]string{"local-model"}, "")
+ 		blocking.serveHTTP = func(w http.ResponseWriter, r *http.Request) {
+-			close(started)
++			select {
++			case started <- struct{}{}:
++			default:
++			}
+ 			<-release
+ 			w.WriteHeader(http.StatusOK)
+ 		}
+@@ -319,13 +322,21 @@
+ 		<-started
+ 
+ 		w := httptest.NewRecorder()
+-		s.ServeHTTP(w, chatRequest("local-model"))
+-		if w.Code != http.StatusTooManyRequests {
+-			t.Fatalf("status=%d body=%q want 429", w.Code, w.Body.String())
++		second := make(chan struct{})
++		go func() { s.ServeHTTP(w, chatRequest("local-model")); close(second) }()
++		select {
++		case <-second:
++			t.Fatal("request rejected while busy")
++		case <-time.After(30 * time.Millisecond):
+ 		}
+ 
+ 		close(release)
+ 		<-done
++		<-second
++		if w.Code != http.StatusOK {
++			t.Fatalf("resumed status=%d", w.Code)
++		}
++
+ 	})
+ }
+ 

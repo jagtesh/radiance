@@ -4,7 +4,7 @@
  * This object owns the HTTP thread pool and the admission queue, never the step loop. Output
  * returns per request through a Sink (sink.h) that `Request::sink` points at.
  *
- * Backpressure is admission control, not buffering: a full queue answers 429 with Retry-After.
+ * Backpressure parks connected callers until admission is available; reject mode is explicit.
  * Accepting everything would turn a load spike into a later out-of-memory kill of every in-flight
  * request instead of refusing the marginal ones.
  *
@@ -127,6 +127,7 @@ struct ServerOptions {
     int64_t     critic_concurrency = 0;
     int64_t     critic_queue_depth = 8;
     int         retry_after_s = 1;
+    bool        admission_wait = true;
 
     int64_t     max_ctx = 0;
     int draft_ngram_max = 0;
@@ -428,14 +429,15 @@ private:
      * request field that multiplied them) naming the bound, not a 429 retried forever. Sweeps the
      * graveyard first. */
     std::optional<HttpResponse> admit(int64_t n, const std::string& peer,
-                                     ApiShape shape = ApiShape::OpenAI, const char* field = "n", bool critic = false);
+                                     ApiShape shape = ApiShape::OpenAI, const char* field = "n", bool critic = false, const HttpRequest* request = nullptr);
     void  release(int64_t n, bool critic = false);
     void  sweep_abandoned();
     /* Wait, bounded, for the scheduler to finish everything it was told to cancel. */
     void  drain_graveyard(int timeout_ms);
 
     /* Turn a parsed request into `n_choices` submitted engine requests. */
-    int   submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiError* err);
+    int   submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiError* err,
+                     const HttpRequest* request = nullptr);
     void  cancel_all(std::vector<Generation>& gens, bool count_disconnect);
     /* While `gens` run: once the client has left (499) or the server is stopping, every
      * generation is cancelled and retired, `n` queue places are released, and the answer is

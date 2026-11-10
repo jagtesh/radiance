@@ -19,7 +19,7 @@ from aiohttp import ClientError, ClientSession, ClientTimeout, web
 from .config import ROOT, resolve
 
 LOG = logging.getLogger(__name__)
-from .image_requests import IMAGE_LIMIT, image_type
+from .image_requests import IMAGE_LIMIT, image_type, read_edit_request
 
 
 from .common import APIError, QueuedService, errors
@@ -111,7 +111,7 @@ class Service(QueuedService):
             except (ClientError, TimeoutError):
                 healthy = False
         return web.json_response({"ready": bool(healthy), "model": self.config["id"],
-                                  "active": self.active, "waiting": self.pending - int(self.active)},
+                                  "active": self.active, "parked": getattr(self, "parked", 0), "waiting": self.pending - int(self.active)},
                                  status=200 if healthy else 503)
 
     async def abort_job(self):
@@ -136,29 +136,8 @@ class Service(QueuedService):
     async def parse(self, request):
         image = None
         if request.path.endswith("/edits"):
-            if not request.content_type.startswith("multipart/"):
-                raise APIError(415, "unsupported_media_type", "Edits require multipart/form-data")
-            fields = {}
-            reader = await request.multipart()
-            total = 0
-            async for field in reader:
-                data = bytearray()
-                while chunk := await field.read_chunk():
-                    data.extend(chunk)
-                    total += len(chunk)
-                    if total > IMAGE_LIMIT + 128 * 1024:
-                        raise APIError(413, "request_too_large", "Edit upload exceeds limit")
-                if field.name in fields:
-                    raise APIError(400, "invalid_request", "Duplicate form field")
-                fields[field.name] = bytes(data)
-            image = fields.pop("image", None)
-            if image is None:
-                raise APIError(400, "invalid_image", "Edits require one image field")
-            image_type(image)
-            args = {key: value.decode("utf-8") for key, value in fields.items()}
-            for key in ("seed", "steps", "n"):
-                if key in args:
-                    args[key] = int(args[key])
+            args, references = await read_edit_request(request, max_images=1)
+            image = references[0]
         else:
             if request.content_type != "application/json":
                 raise APIError(415, "unsupported_media_type", "Expected application/json")

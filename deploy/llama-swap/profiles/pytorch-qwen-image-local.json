@@ -47,10 +47,11 @@
   },
   "queue": {
     "max_waiting": 4,
-    "wait_timeout": 120,
+    "wait_timeout": 0,
     "execution_timeout": 900,
     "cancel_timeout": 15,
-    "body_timeout": 15
+    "body_timeout": 15,
+    "overflow_policy": "wait"
   },
   "enabled": false,
   "disabled_reason": "Retired local-auxiliary alias; use the Mac-only MXFP4 qwen-image or qwen-edit workflow"

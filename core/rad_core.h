@@ -1167,6 +1167,7 @@ struct Config {
     int     http_keep_alive_timeout_s = 5;
     int64_t http_max_body_mib = 512;
     int     retry_after_s = 1;
+    bool    admission_wait = true;
     bool    cors = true;
 
     /* ---------------- MEDIA PREPROCESSING ----------------

@@ -301,7 +301,7 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
         config = load(ROOT / "deploy/llama-swap/profiles/pytorch-krea2.json")
         config["worker"]["command"] = [sys.executable, str(ROOT / "tests/inference/fake_torch_worker.py")]
         config["worker"]["stop_timeout"] = 0.5
-        config["queue"].update(max_waiting=1, wait_timeout=0.1, execution_timeout=2)
+        config["queue"].update(max_waiting=1, overflow_policy="reject", wait_timeout=0.1, execution_timeout=2)
         self.app = create_app(config)
         self.client = TestClient(TestServer(self.app, handler_cancellation=True))
         await self.client.start_server()
@@ -317,6 +317,50 @@ class PyTorchServiceTests(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(3):
             while not self.service.active:
                 await asyncio.sleep(0.01)
+
+    async def test_multiple_edit_references_reach_worker_in_order(self):
+        self.service.workflow = importlib.import_module("inference_service.workflows.qwen_edit")
+        references = [b"\x89PNG\r\n\x1a\nfirst", b"\x89PNG\r\n\x1a\nsecond"]
+        for key in ("image", "image[]", "images", "images[]"):
+            form = FormData()
+            form.add_field("prompt", "combine")
+            for data in references:
+                form.add_field(key, data, filename="ref.png", content_type="image/png")
+            response = await self.client.post("/v1/images/edits", data=form)
+            self.assertEqual(response.status, 200, await response.text())
+            echoed = json.loads(base64.b64decode((await response.json())["data"][0]["b64_json"])[8:])
+            self.assertEqual([base64.b64decode(x) for x in echoed["images_b64"]], references)
+        urls = ["data:image/png;base64," + base64.b64encode(x).decode() for x in references]
+        for key in ("images", "images[]"):
+            response = await self.client.post("/v1/images/edits", json={"prompt":"combine",key:[{"image_url":x} for x in urls]})
+            self.assertEqual(response.status,200,await response.text())
+            echoed=json.loads(base64.b64decode((await response.json())["data"][0]["b64_json"])[8:])
+            self.assertEqual([base64.b64decode(x) for x in echoed["images_b64"]],references)
+        response=await self.client.post("/v1/images/edits",json={"prompt":"combine","images":urls*9})
+        self.assertEqual(response.status,400)
+        self.service.workflow=importlib.import_module("inference_service.workflows.krea2_edit")
+        response=await self.client.post("/v1/images/edits",json={"prompt":"combine","images":urls})
+        self.assertEqual(response.status,400)
+        self.assertEqual((await response.json())["error"]["code"],"too_many_images")
+
+    async def test_requests_park_while_an_existing_job_reloads_its_worker(self):
+        self.service.config["queue"].update(overflow_policy="wait",wait_timeout=0)
+        entered,resume=asyncio.Event(),asyncio.Event()
+        execute=self.service.execute
+        async def reload_then_execute(options,seed,image):
+            if options.prompt=="reload":
+                self.service.ready=False; entered.set()
+                await resume.wait(); self.service.ready=True
+            return await execute(options,seed,image)
+        with patch.object(self.service,"execute",reload_then_execute):
+            first=asyncio.create_task(self.post("reload")); await entered.wait()
+            second=asyncio.create_task(self.post("next"))
+            async with asyncio.timeout(2):
+                while self.service.pending<2: await asyncio.sleep(.01)
+            self.assertFalse(second.done())
+            resume.set()
+            responses=await asyncio.gather(first,second)
+            self.assertEqual([r.status for r in responses],[200,200])
 
     async def test_persistent_worker_and_request_defaults(self):
         pid = self.service.process.pid
@@ -626,6 +670,15 @@ class KreaMXFP4Tests(unittest.TestCase):
 
 
 class QwenMXFP4Tests(unittest.TestCase):
+    def test_multiple_references_reach_both_conditioning_and_latents(self):
+        from inference_service.models.qwen_image_2_1 import QwenImage2_1
+        engine=object.__new__(QwenImage2_1); engine.vae=object(); engine.remote=MagicMock()
+        engine.remote.TextEncodeQwenImage21Remote.execute.return_value=("positive","negative","latent")
+        self.assertEqual(engine.encode("combine",images=["first","second"],resolution=512),("positive","negative","latent"))
+        engine.remote.TextEncodeQwenImage21Remote.execute.assert_called_once_with("combine","",vae=engine.vae,
+            resolution=512,images={"image_1":"first","image_2":"second"})
+
+
     def test_model_and_vae_load_without_local_auxiliary_weights(self):
         module = importlib.import_module("inference_service.models.qwen_image_2_1")
         wire = object()

@@ -5,7 +5,7 @@
   "source_url": "https://codeload.github.com/mostlygeek/llama-swap/tar.gz/f803258d1c538d3374827d436f2ca90ddcd85d9e",
   "source_sha256": "37b379b1d15cd519e17a7e71bb2a3dc471bd6fdc0a3a63935f61706de83f9b69",
   "patch": "deploy/llama-swap/radiance-discovery.patch",
-  "patch_sha256": "930e148e9392b48ec0dd58b7fdbc21ed9a026b2957213f379c093b3f8347e8ce",
+  "patch_sha256": "8326838d3d727fe07e7ad2127217a363120694a92c1b8191078e8e8a276fffa8",
   "go_toolchain": "go1.27.3",
   "jobs": 4,
   "package_jobs": 2,
@@ -16,5 +16,5 @@
   "stage_dir": "build/llama-swap-next",
   "install_path": "build/llama-swap/llama-swap",
   "router_config": "deploy/llama-swap/config.yaml",
-  "version_suffix": "radiance-dynamic-kv"
+  "version_suffix": "radiance-capacity-wait"
 }

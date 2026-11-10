@@ -13,10 +13,13 @@ class QwenImage2_1(Diffusion):
         self.vae = MacVAE(self.wire, worker["mac_auxiliary"])
         self.remote = self.extension("radiance_qwen_remote", "qwen_remote_encoder/__init__.py")
 
-    def encode(self, prompt, *, image=None, resolution=1024):
-        images = {"image_1": image} if image is not None else None
+    def encode(self, prompt, *, image=None, images=None, resolution=1024):
+        if image is not None and images is not None:
+            raise ValueError("Pass image or images, not both")
+        references = images if images is not None else ([image] if image is not None else [])
+        images = {f"image_{i + 1}": value for i, value in enumerate(references)} or None
         result = self.remote.TextEncodeQwenImage21Remote.execute(
-            prompt, "", vae=self.vae if image is not None else None,
+            prompt, "", vae=self.vae if images else None,
             resolution=resolution, images=images)
         return result[0], result[1], result[2]
 

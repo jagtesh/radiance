@@ -269,6 +269,8 @@ static const Flag g_flags[] = {
     "                                    N reasoning tokens the reasoning block is closed and the answer follows,\n"
     "                                    so a client's max_tokens is not spent on reasoning alone. Unset is no\n"
     "                                    limit. Needs a reasoning block that ends in one token, as </think> is" },
+    { "--admission-policy", "MODE", "wait (default) | reject: park requests while admission or GPU capacity\n"
+    "                                    is temporarily unavailable, or return the legacy 429" },
     { "--thinking-wrapup", "MODE", "on | off (default): periodically remind long reasoning to wrap up;\n"
     "                                    never forces the reasoning block closed or caps output" },
     { "--thinking-wrapup-start", "N", "reasoning tokens before the first reminder (default 8000)" },
@@ -957,6 +959,12 @@ int config_parse(int argc, char** argv, Config* c) {
             }
         }
         else if (S("--thinking-token-budget")) { if (!num(0, INT32_MAX, &c->thinking_token_budget)) return RAD_E_INVAL; }
+        else if (S("--admission-policy")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (!std::strcmp(v, "wait")) c->admission_wait = true;
+            else if (!std::strcmp(v, "reject")) c->admission_wait = false;
+            else { RAD_ERR("--admission-policy takes wait or reject"); return RAD_E_INVAL; }
+        }
         else if (S("--thinking-wrapup")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!std::strcmp(v, "on")) c->thinking_wrapup = true;
@@ -1517,6 +1525,7 @@ const ShowRow kShow[] = {
     { "--reasoning-effort-map", [](const Config& c) { return joined(c.reasoning_effort_map, "="); } },
     { "--thinking-token-budget", [](const Config& c) {
           return c.thinking_token_budget < 0 ? std::string("none") : num(c.thinking_token_budget); } },
+    { "--admission-policy", [](const Config& c) { return std::string(c.admission_wait ? "wait" : "reject"); } },
     { "--thinking-wrapup", [](const Config& c) { return onoff(c.thinking_wrapup); } },
     { "--thinking-wrapup-start", [](const Config& c) { return num(c.thinking_wrapup_start); } },
     { "--thinking-wrapup-interval", [](const Config& c) { return num(c.thinking_wrapup_interval); } },

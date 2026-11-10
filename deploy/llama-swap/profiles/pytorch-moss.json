@@ -26,9 +26,10 @@
   },
   "queue": {
     "max_waiting": 4,
-    "wait_timeout": 120,
+    "wait_timeout": 0,
     "execution_timeout": 900,
     "cancel_timeout": 15,
-    "body_timeout": 15
+    "body_timeout": 15,
+    "overflow_policy": "wait"
   }
 }

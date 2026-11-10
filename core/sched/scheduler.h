@@ -205,6 +205,8 @@ public:
     /* `n` requests under one hold of the queue lock, each accepted or refused as add() would, with
      * its result in rc[i]. For the sequences of one API request, which must reach the same step. */
     void     add_all(std::unique_ptr<Request>* rs, size_t n, int* rc);
+    void     add_all_wait(std::unique_ptr<Request>* rs, size_t n, int* rc,
+                          const std::function<bool()>& closed);
     /* Frees blocks immediately rather than at completion (spec §14); otherwise the pool shrinks
      * under exactly the load that cancels. */
     int      cancel(uint64_t id);

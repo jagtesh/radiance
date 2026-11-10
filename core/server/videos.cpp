@@ -955,7 +955,7 @@ HttpResponse Server::handle_video_create(const HttpRequest& req) {
             return error_response(e, req.peer);
         }
     }
-    if (auto no = admit(1, req.peer)) return *no;
+    if (auto no = admit(1, req.peer, ApiShape::OpenAI, "n", false, &req)) return *no;
     auto j = std::make_shared<VideoJob>();
     j->id = new_video_id();
     j->model = opt_.model_id;

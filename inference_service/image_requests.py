@@ -29,6 +29,7 @@ class ImageRequest:
     steps: int
     image_b64: str | None = None
     lora_profile: str | None = None
+    images_b64: tuple[str, ...] = ()
 
 
 def parse_image_request(args, service_id, *, width, height, steps, max_pixels, max_dimension=1536, dimension_multiple=16, prompt_required=True):
@@ -66,3 +67,83 @@ def parse_image_request(args, service_id, *, width, height, steps, max_pixels, m
     if type(steps) is not int or not 1 <= steps <= 100:
         raise APIError(400, "invalid_steps", "steps must be an integer in 1..100")
     return ImageRequest(prompt, seed, width, height, steps)
+
+
+IMAGE_FIELDS = frozenset({'image', 'image[]', 'images', 'images[]'})
+
+
+def decode_reference(value):
+    import base64
+    import binascii
+    if isinstance(value, dict):
+        value = value.get('image_url')
+        if isinstance(value, dict):
+            value = value.get('url')
+    if not isinstance(value, str) or not value.startswith('data:') or ';base64,' not in value:
+        raise APIError(400, 'invalid_image', 'JSON images require base64 data URLs; remote URLs are not fetched')
+    try:
+        data = base64.b64decode(value.split(';base64,', 1)[1], validate=True)
+    except (ValueError, binascii.Error):
+        raise APIError(400, 'invalid_image', 'Invalid base64 image') from None
+    image_type(data)
+    return data
+
+
+async def read_edit_request(request, *, max_images=1):
+    """Read references in request order; repeated image fields are not scalar duplicates."""
+    import json
+    images = []
+    total = 0
+    fields = {}
+    if request.content_type.startswith('multipart/'):
+        async for field in await request.multipart():
+            data = bytearray()
+            while chunk := await field.read_chunk():
+                data.extend(chunk)
+                total += len(chunk)
+                if total > IMAGE_LIMIT + 128 * 1024:
+                    raise APIError(413, 'request_too_large', 'Edit upload exceeds the configured body budget')
+            if field.name in IMAGE_FIELDS:
+                image_type(data)
+                images.append(bytes(data))
+                if len(images) > max_images:
+                    raise APIError(400, 'too_many_images', f'This workflow supports at most {max_images} reference images')
+            else:
+                if field.name in fields:
+                    raise APIError(400, 'invalid_request', 'Duplicate form field: ' + str(field.name))
+                fields[field.name] = bytes(data)
+        if sum(map(len, fields.values())) > 128 * 1024:
+            raise APIError(413, 'request_too_large', 'Request fields exceed 128 KiB')
+        body = {key: value.decode('utf-8') for key, value in fields.items()}
+        for key in ('seed', 'steps', 'n', 'seconds', 'fps'):
+            if key in body:
+                body[key] = int(body[key])
+        for key in ('yaw', 'elevation', 'distance'):
+            if key in body:
+                body[key] = float(body[key])
+        for key in ('darkbrush', 'expand_prompt'):
+            if key in body:
+                if body[key] not in ('true', 'false'):
+                    raise APIError(400, 'invalid_request', f'{key} must be true or false')
+                body[key] = body[key] == 'true'
+    elif request.content_type == 'application/json':
+        raw = await request.read()
+        if len(raw) > IMAGE_LIMIT + 128 * 1024:
+            raise APIError(413, 'request_too_large', 'Edit request exceeds the configured body budget')
+        body = json.loads(raw)
+        if not isinstance(body, dict):
+            raise APIError(400, 'invalid_request', 'Expected a JSON object')
+        for key in list(body):
+            if key not in IMAGE_FIELDS:
+                continue
+            values = body.pop(key)
+            values = values if isinstance(values, list) else [values]
+            for value in values:
+                images.append(decode_reference(value))
+                if len(images) > max_images:
+                    raise APIError(400, 'too_many_images', f'This workflow supports at most {max_images} reference images')
+    else:
+        raise APIError(415, 'unsupported_media_type', 'Edits require multipart/form-data or application/json')
+    if not images:
+        raise APIError(400, 'invalid_image', 'At least one reference image is required')
+    return body, images

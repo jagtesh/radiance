@@ -191,6 +191,14 @@ public:
      * A refused request gets id 0 and a failed sink: it never entered the queue, so nothing
      * else would finish the sink, and the HTTP thread waiting on it would hang. */
     void submit_all(std::vector<Request>& rs, std::vector<uint64_t>* ids) override {
+        submit_batch(rs, ids, {});
+    }
+    void submit_all_wait(std::vector<Request>& rs, std::vector<uint64_t>* ids,
+                         const std::function<bool()>& closed) override {
+        submit_batch(rs, ids, closed);
+    }
+    void submit_batch(std::vector<Request>& rs, std::vector<uint64_t>* ids,
+                       const std::function<bool()>& closed) {
         const size_t n = rs.size();
         std::vector<std::unique_ptr<Request>> ps(n);
         std::vector<void*> sinks(n);
@@ -202,7 +210,8 @@ public:
             (*ids)[i] = ps[i]->id;
             sinks[i] = ps[i]->sink;
         }
-        s_->add_all(ps.data(), n, rc.data());
+        if (closed) s_->add_all_wait(ps.data(), n, rc.data(), closed);
+        else s_->add_all(ps.data(), n, rc.data());
         for (size_t i = 0; i < n; ++i) {
             if (rc[i] >= 0) continue;
             RAD_WARN("server: scheduler refused request %llu: %s",
