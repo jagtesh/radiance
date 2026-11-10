@@ -58,4 +58,28 @@ Message HttpClient::call(const Message& m, const std::atomic<bool>& cancel) {
     if (result->status != 200) throw std::runtime_error("provider: HTTP status " + std::to_string(result->status));
     return unpack(response,p.settings.limits);
 }
+VaeClient::VaeClient(HttpSettings settings, std::string expected_sha256)
+    : expected_sha256_(std::move(expected_sha256)), client_(std::move(settings)) {
+    if (expected_sha256_.size() != 64 ||
+        expected_sha256_.find_first_not_of("0123456789abcdef") != std::string::npos)
+        throw std::invalid_argument("provider VAE: SHA256 weight identity required");
+}
+Tensor VaeClient::call(const char* op, const Tensor& input, const std::atomic<bool>& cancel) {
+    Message request;
+    request.metadata = {{"operation", op}, {"options", nlohmann::json::object()},
+                        {"expected_vae_sha256", expected_sha256_}};
+    request.tensors.emplace("input", input);
+    auto reply = client_.call(request, cancel);
+    if (reply.metadata.value("operation", std::string()) != op ||
+        reply.metadata.value("vae_sha256", std::string()) != expected_sha256_ ||
+        !reply.tensors.count("output"))
+        throw std::runtime_error("provider VAE: incompatible identity or operation response");
+    return std::move(reply.tensors.at("output"));
+}
+Tensor VaeClient::encode(const Tensor& input, const std::atomic<bool>& cancel) {
+    return call("encode", input, cancel);
+}
+Tensor VaeClient::decode(const Tensor& input, const std::atomic<bool>& cancel) {
+    return call("decode", input, cancel);
+}
 }

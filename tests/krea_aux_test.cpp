@@ -84,4 +84,71 @@ TEST(krea_remote_encoder_transports_prompt_and_taps) {
     CHECK_EQ(result.bf16.size(), size_t(12 * 2560));
 }
 
+TEST(krea_vae_unpack_preserves_patch_and_channel_order) {
+    std::vector<uint16_t> rows(2 * 3 * 64);
+    for (size_t i = 0; i < rows.size(); ++i) rows[i] = uint16_t(i);
+    const auto latent = krea::unpack_vae_latent(rows.data(), 2, 3);
+    CHECK(latent.shape == std::vector<uint64_t>({1, 16, 1, 4, 6}));
+    auto at = [&](size_t c, size_t y, size_t x) {
+        uint16_t value;
+        std::memcpy(&value, latent.data.data() + ((c * 4 + y) * 6 + x) * 2, 2);
+        return value;
+    };
+    CHECK_EQ(at(0, 0, 0), 0);
+    CHECK_EQ(at(0, 0, 1), 1);
+    CHECK_EQ(at(0, 1, 0), 2);
+    CHECK_EQ(at(0, 1, 1), 3);
+    CHECK_EQ(at(1, 0, 0), 4);
+    CHECK_EQ(at(0, 0, 2), 64);
+    CHECK_EQ(at(0, 2, 0), 192);
+    CHECK_EQ(at(15, 3, 5), 383);
+    CHECK(krea::pack_vae_latent(latent) == rows);
+    bool rejected = false;
+    try { krea::unpack_vae_latent(nullptr, 1, 1); } catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
+    auto bad = latent;
+    bad.shape.back() = 5;
+    rejected = false;
+    try { krea::pack_vae_latent(bad); } catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
+}
+
+TEST(shared_vae_http_client_checks_operation_and_model_identity) {
+    if (!std::getenv("RAD_TEST_HTTP_LOOPBACK")) return;
+    httplib::Server server;
+    const std::string sha(64, 'a');
+    std::atomic<bool> wrong_identity{false};
+    std::atomic<bool> requested_identity{true};
+    server.Post("/vae", [&](const httplib::Request& req, httplib::Response& res) {
+        std::vector<uint8_t> bytes(req.body.begin(), req.body.end());
+        auto request = provider::unpack(bytes);
+        if (request.metadata.value("expected_vae_sha256", std::string()) != sha) requested_identity = false;
+        provider::Message response;
+        response.metadata = {{"operation", request.metadata.at("operation")},
+                             {"vae_sha256", wrong_identity ? std::string(64, 'b') : sha}};
+        response.tensors["output"] = request.tensors.at("input");
+        const auto packed = provider::pack(response);
+        res.set_content(reinterpret_cast<const char*>(packed.data()), packed.size(), "application/octet-stream");
+    });
+    const int port = server.bind_to_any_port("127.0.0.1");
+    REQUIRE(port > 0);
+    std::thread worker([&] { server.listen_after_bind(); });
+    provider::HttpSettings settings;
+    settings.origin = "http://127.0.0.1:" + std::to_string(port);
+    settings.path = "/vae";
+    provider::VaeClient client(settings, sha);
+    std::atomic<bool> cancel{false};
+    provider::Tensor input{"BF16", {1, 16, 1, 2, 2}, std::vector<uint8_t>(16 * 2 * 2 * 2)};
+    bool matched = false, rejected = false;
+    try {
+        matched = client.decode(input, cancel).shape == input.shape;
+        wrong_identity = true;
+        try { client.encode(input, cancel); } catch (const std::runtime_error&) { rejected = true; }
+    } catch (...) { server.stop(); worker.join(); throw; }
+    server.stop(); worker.join();
+    CHECK(matched);
+    CHECK(rejected);
+    CHECK(requested_identity.load());
+}
+
 RAD_TEST_MAIN()
