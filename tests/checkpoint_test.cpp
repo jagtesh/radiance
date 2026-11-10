@@ -12,6 +12,7 @@
 #include "format/encoding.h"
 #include "rad_plugin.h"
 #include "data/gguf_kquant_reference.h"
+#include <nlohmann/json.hpp>
 
 #include <cmath>
 #include <cstdio>
@@ -44,14 +45,15 @@ std::string fresh_dir() {
 }
 
 /* One safetensors file holding `ts`, in order. */
-void write_shard(const std::string& path, const std::vector<T>& ts) {
+void write_shard(const std::string& path, const std::vector<T>& ts, const std::string& metadata = "") {
     std::string hdr = "{";
+    if (!metadata.empty()) hdr += "\"__metadata__\":" + metadata;
     uint64_t off = 0;
     for (size_t i = 0; i < ts.size(); ++i) {
         std::string shape;
         for (size_t k = 0; k < ts[i].shape.size(); ++k)
             shape += (k ? "," : "") + std::to_string(ts[i].shape[k]);
-        hdr += (i ? "," : "") + std::string("\"") + ts[i].name + "\":{\"dtype\":\"" + ts[i].dtype +
+        hdr += (i || !metadata.empty() ? "," : "") + std::string("\"") + ts[i].name + "\":{\"dtype\":\"" + ts[i].dtype +
                "\",\"shape\":[" + shape + "],\"data_offsets\":[" + std::to_string(off) + "," +
                std::to_string(off + ts[i].bytes.size()) + "]}";
         off += ts[i].bytes.size();
@@ -752,6 +754,103 @@ TEST(a_quark_mxfp4_weight_is_its_codes_and_exponents) {
     /* an excluded layer is a plain tensor */
     REQUIRE_EQ(ckpt_resolve(ck, prog, "n", false, &w, &why), RAD_OK);
     CHECK(w.trivial && rad_enc_is(&w.enc, "plain"));
+}
+
+TEST(deployed_quark_diffusion_manifest_preserves_exact_packed_weights) {
+    using json = nlohmann::json;
+    T weight{"transformer_blocks.0.attn.to_q.weight", "U8", {2,32}, std::vector<uint8_t>(64)};
+    T scale{weight.name + "_mxfp4_scale", "U8", {2,2}, {127,128,126,127}};
+    for (size_t i = 0; i < weight.bytes.size(); ++i) weight.bytes[i] = uint8_t(i*37);
+    auto norm = bf16("norm.weight", {2}, 1.0f);
+    json manifest = json::array({{{"key", weight.name}, {"shape", {2,64}}, {"format", "mxfp4"}},
+                                 {{"key", norm.name}, {"shape", {2}}, {"format", "BF16"}}});
+    auto metadata = [&](const json& layers) {
+        return json{{"experimental_format", "quark_ocp_mxfp4_group32_even"}, {"layers", layers.dump()}}.dump();
+    };
+    auto open = [&](const std::vector<T>& tensors, const json& layers, Checkpoint& ck) {
+        auto dir = fresh_dir();
+        write_file(dir + "/config.json", R"({"model_type":"qwen3_5"})");
+        write_shard(dir + "/model.safetensors", tensors, layers.is_null() ? "" : metadata(layers));
+        return ck.open(dir);
+    };
+    Checkpoint ck;
+    REQUIRE_EQ(open({weight,scale,norm}, manifest, ck), RAD_OK);
+    CHECK(ck.imports() == Checkpoint::Import::QuarkMx);
+    CHECK(ck.imports_at(weight.name) == Checkpoint::Import::QuarkMx);
+    CHECK(ck.imports_at(norm.name) == Checkpoint::Import::None);
+    Program p;
+    p.name_map.push_back(map("q", RAD_MAP_COPY, {weight.name.c_str()}));
+    CkptWeight w;
+    std::string why;
+    REQUIRE_EQ(ckpt_resolve(ck,p,"q",false,&w,&why), RAD_OK);
+    CHECK(w.trivial);
+    CHECK_EQ(w.rows, int64_t(2)); CHECK_EQ(w.cols, int64_t(64));
+    CHECK_EQ(w.enc.plane[0].dtype, uint32_t(RAD_FP4E2M1));
+    CHECK_EQ(w.enc.plane[1].dtype, uint32_t(RAD_E8M0));
+    std::vector<uint8_t> out(64), exponents(4);
+    REQUIRE_EQ(ckpt_plane_rows(w,0,0,2,out.data(),&why), RAD_OK);
+    REQUIRE_EQ(ckpt_plane_rows(w,1,0,2,exponents.data(),&why), RAD_OK);
+    CHECK(out == weight.bytes); CHECK(exponents == scale.bytes);
+    std::vector<float> values(128);
+    REQUIRE_EQ(ckpt_rows_f32(w,0,2,values.data(),&why), RAD_OK);
+    for (size_t i = 0; i < values.size(); ++i) {
+        const uint8_t packed = weight.bytes[i/2];
+        const auto code = uint8_t(i%2 ? packed >> 4 : packed & 15);
+        CHECK_EQ(values[i], rad_fp4e2m1_to_f32(code) * std::ldexp(1.0f, int(scale.bytes[i/32])-127));
+    }
+    for (int failure = 0; failure < 7; ++failure) {
+        auto tensors = std::vector<T>{weight,scale,norm};
+        auto layers = manifest;
+        if (failure == 0) tensors.erase(tensors.begin()+1); // missing exponents
+        if (failure == 1) layers[0]["shape"] = {2,96}; // logical packed shape mismatch
+        if (failure == 2) layers.push_back(layers[0]); // duplicate declaration
+        if (failure == 3) layers[0]["format"] = "int4"; // unknown grid
+        if (failure == 4) tensors[1].bytes[0] = 255; // E8M0 NaN
+        if (failure == 5) layers.erase(layers.begin()+1); // undeclared plain tensor
+        if (failure == 6) layers = nullptr; // stripped manifest must not read as raw U8
+        Checkpoint invalid;
+        CHECK(open(tensors,layers,invalid) != RAD_OK);
+    }
+}
+
+// Opt-in, read-only source test: no model execution or GPU allocation. A small
+// metadata directory describes the architecture; weights always come from the
+// actual artifact named by the caller, never synthetic replacements.
+TEST(deployed_quark_diffusion_source_rows_match_the_native_import) {
+    const char* source = std::getenv("RAD_TEST_QUARK_DIFFUSION_SOURCE");
+    if (!source) return;
+    const char* meta = std::getenv("RAD_TEST_QUARK_DIFFUSION_META");
+    REQUIRE(meta != nullptr);
+    Checkpoint ck;
+    ck.set_meta_dir(meta);
+    REQUIRE_EQ(ck.open(source), RAD_OK);
+    REQUIRE(ck.imports() == Checkpoint::Import::QuarkMx);
+    size_t weights = 0, rows = 0;
+    for (const auto& tensor : ck.tensors()) {
+        if (ck.imports_at(tensor.name) != Checkpoint::Import::QuarkMx) continue;
+        const auto* exponents = ck.find(tensor.name + "_mxfp4_scale");
+        REQUIRE(exponents != nullptr);
+        Program p;
+        p.name_map.push_back(map("weight", RAD_MAP_COPY, {tensor.name.c_str()}));
+        CkptWeight w;
+        std::string why;
+        REQUIRE_EQ(ckpt_resolve(ck,p,"weight",false,&w,&why), RAD_OK);
+        REQUIRE(w.trivial);
+        CHECK_EQ(w.cols, tensor.shape[1]*2);
+        CHECK_EQ(w.rows, tensor.shape[0]);
+        std::vector<uint8_t> codes(size_t(w.cols/2)), scales(size_t(w.cols/32));
+        for (int64_t row : {int64_t(0), w.rows/2, w.rows-1}) {
+            REQUIRE_EQ(ckpt_plane_rows(w,0,row,1,codes.data(),&why), RAD_OK);
+            REQUIRE_EQ(ckpt_plane_rows(w,1,row,1,scales.data(),&why), RAD_OK);
+            CHECK_EQ(std::memcmp(codes.data(),static_cast<const uint8_t*>(tensor.data)+row*codes.size(),codes.size()),0);
+            CHECK_EQ(std::memcmp(scales.data(),static_cast<const uint8_t*>(exponents->data)+row*scales.size(),scales.size()),0);
+            ++rows;
+        }
+        ++weights;
+    }
+    CHECK(weights > 0);
+    std::fprintf(stderr,"native Quark diffusion source: %zu packed weights, %zu sampled rows, exact code/exponent bytes; %s\n",
+                 weights,rows,source);
 }
 
 /* GLM-5.3-Flash's Quark export keeps excluded attention and MTP weights block-FP8, with F32

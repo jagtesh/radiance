@@ -1,8 +1,8 @@
 # The conventional op vocabulary
 
-Op names are free strings (`spec.md` §2.3) and the core never interprets one. `libref` can only
+Op names are free strings (`rad_abi.h`) and the core never interprets one. `libref` can only
 implement ops it knows, so its op list is the conventional vocabulary: an architecture plugin that
-stays inside it can run somewhere, and an op outside it has no fallback (`spec.md` §17).
+stays inside it can run somewhere, and an op outside it has no fallback (`rad_abi.h`).
 
 This file describes that vocabulary for architecture and kernel plugin authors. The schemas
 themselves are the `RadOpSchema` rows the kernel plugins declare (`libref/` for every op it
@@ -99,7 +99,7 @@ are required ([Linear attention](#linear-attention-gated-delta-net)).
 
 `attn_paged.block_size`, `gdn_chunk_scan.chunk`, `gdn_kkt_solve.chunk` and `gdn_conv_prep.chunk`
 (and the `block_size` of `attn_paged_qrow` and `attn_prefix_self`) are supplied by the kernel, not
-the caller (`spec.md` §7.2, `RAD_DERIVED` in `rad_abi.h`). Constraints on them are skipped during
+the caller (`rad_abi.h`, `RAD_DERIVED` in `rad_abi.h`). Constraints on them are skipped during
 matching, and the winning kernel's `RAD_C_EQ` value is written into the resolved geometry
 afterwards. Declared `RAD_REQUIRED` they would be unselectable: a kernel compiled for
 `block_size == 16` could never match the query whose answer is to be read off it.
@@ -122,7 +122,7 @@ kernel rather than the quantised one.
   so a declaration loop over experts produces such a run.
 
 A table, not a base plus a stride, because a layer's experts are separate movement units
-(`spec.md` §4.2): after placement one may be in VRAM, the next streamed over the link and the third
+(`rad_abi.h`): after placement one may be in VRAM, the next streamed over the link and the third
 still on disk. `base + e * stride` describes only the case where nothing was offloaded. The core
 resolves every handle of the run like any weight (residency table, mover event, use note) and
 uploads a pointer array, patching it only when a pointer moves.
@@ -145,7 +145,7 @@ shape, or an issue naming a run other than the declared one, are refused at issu
 ### Weights of several planes
 
 A weight may be declared over several planes of one stored tensor (`RadWeightDecl::planes`,
-`spec.md` §4.3) and still be one operand: an fp8 or int8 lm head (codes and scale), Flash-Next's
+`rad_abi.h`) and still be one operand: an fp8 or int8 lm head (codes and scale), Flash-Next's
 E4M3 mixing and fc rows (codes and f32 group scales), a zero-point grid's `b_scale` (scale and
 zero). A device kernel arranges such a weight in its layout hook. A host kernel reads the joined
 form `abi/rad_planes.h` defines: a header naming each plane by role, then the planes as the
@@ -254,7 +254,7 @@ normalises the value with a bare RMS while the key takes the `k_norm` gain, and 
 no plane to feed `rmsnorm` as a gain.
 
 **`rmsnorm_add`** is the residual add and the next norm in one pass, as every real implementation
-does it. A plugin asks for it first and falls back to `add` + `rmsnorm` (`spec.md` §2.3).
+does it. A plugin asks for it first and falls back to `add` + `rmsnorm` (`rad_abi.h`).
 
 **`gelu_mul`** is `silu_mul` with the tanh GELU: Gemma's gated FFN is trained with
 `gelu_pytorch_tanh`, while the unary `gelu` is the exact erf form. Both split the fused `gate_up`
@@ -333,7 +333,7 @@ axis).
 
 **`fill`** writes `y = value` over the extent (`value` 0 when absent). A rank issues it where it
 computes nothing but a downstream reader still expects a defined buffer: an attention-zero rank's
-block (`docs/TP3.md`) is one `fill` of its output wire before the all-reduce. A wire shared across
+block (`rad_abi.h`) is one `fill` of its output wire before the all-reduce. A wire shared across
 layers cannot be zeroed once a step, and a memset knows neither the row pitch nor the dtype.
 
 **`grid_embed`** adds a learned `side x side` position table resampled to each row's grid. `coord`
@@ -997,7 +997,7 @@ in each sequence is the shared anchor for every query row, with the lower-bound 
 `anchor - key < window`; causal mode additionally masks keys after the anchor. It is a distinct op
 name so an older plugin cannot silently interpret this as per-query `attn_paged`.
 `block_size` is read off the resolved kernel, not chosen: declare the group, declare the op, then
-ask `rad_kv_block_size()` (`spec.md` §7.2).
+ask `rad_kv_block_size()` (`rad_abi.h`).
 
 `prefill_fp8` is the set of products the caller accepts in e4m3 rather than exactly: 1 is
 Q·Kᵀ with the query rounded to e4m3 after the softmax scale, 2 is P·V with the probabilities rounded
@@ -2186,7 +2186,7 @@ the flattened index `token * top_k + slot`. A slot whose expert is outside
 `[expert_base, expert_base + n_expert)` is dropped and the tail filled with -1, which is how expert
 parallelism is expressed. Its output is what `rad_route_report` hands the heat engine; the histogram
 is read back asynchronously and consumed on the next step, so nothing blocks the compute stream
-(`spec.md` §5.5).
+(`rad_abi.h`).
 
 **`protect`** sorts a few experts last. A layer that keeps some experts at a higher precision serves
 them with a second grouped GEMM, and a grouped GEMM takes one contiguous run of the offsets. So
@@ -2435,7 +2435,7 @@ the decay `e^{dt' A}`, `u = dt' x` (`head_dim`) and `B` (`d_state`), as many as 
 `[head_dim, d_state]` block holds and at most 32 (a 64 x 128 head holds 42). The replay applies a
 record with the window's own update, so the committed state is the per-candidate one bit for bit.
 
-**Speculative rollback is part of the schema** (`spec.md` §10). The recurrent state and the conv
+**Speculative rollback is part of the schema** (`rad_abi.h`). The recurrent state and the conv
 window have already absorbed rejected tokens, so the state cache is a rolling window of
 `conv_width-1 + n_spec` entries read at the slot the last accepted token left, and a rejection is a
 change of read offset, not a recompute.
@@ -2633,7 +2633,7 @@ whole form elsewhere (the host mailbox included), which keeps every promise `sp`
 
 `logits_gemm` is separate from `gemm_nt` because `lm_head` is its own access class
 (`RAD_ACCESS_VOCAB`) and because the sampler fuses against it: under the distributed top-k a rank
-never materialises a full logits row (`spec.md` §9, §13). `M` is one row per sampled position,
+never materialises a full logits row (`rad_abi.h`). `M` is one row per sampled position,
 `gather_rows` having run first. A quantised head (block fp8, int8 per row and 128 of K) reaches a
 host kernel joined (Weights of several planes, above).
 
@@ -2882,13 +2882,13 @@ serve both ops from one implementation.
 ## Sampling
 
 Every sampler is a kernel, not a host lift. `rad-kbench` checks the device samplers against a host
-reference that follows llama.cpp's chain (`spec.md` §13).
+reference that follows llama.cpp's chain (`rad_abi.h`).
 
 **Per-request settings are operands, not parameters.** `params` is `[M]` rows of `RadSampleParams`
 (`abi/rad_sample.h`), uploaded once a step, carrying `temp`, `top_k`, `top_p`, `min_p`,
 `typical_p`, the three penalties, the DRY and XTC settings, the seed and position, the history
 window and the grammar's `mask_row`. A parameter is geometry: the selector matches on it and freezes
-it at declare (`spec.md` §2.2), so two requests in one batch with different `top_p` would need two
+it at declare (`rad_abi.h`), so two requests in one batch with different `top_p` would need two
 resolutions of one op. The one exception is `sample_chain` (below).
 
 | op | params | operands |
@@ -3043,8 +3043,7 @@ order, not a slow one.
 | `qsa_work` | `M`(range) `n` `ratio` `ring` `seqs` `work` `dtype` | `k`, `pos`, `cu`, `state`, `sidx`, `bt`, `rope`? → `stage`, `page`, `bpos`, `nc` |
 
 Five ops decompose one indexer, which scores blocks of key history against the query and hands
-`attn_paged` a shorter block table. `docs/QSA.md` describes the decomposition and
-`arch/common/rad_qsa.h` issues all five. libref implements all five (the oracle for libr4d's
+`attn_paged` a shorter block table. `arch/common/rad_qsa.h` issues all five. libref implements all five (the oracle for libr4d's
 kernels), and libavx all five for the host path. `kv_resolve` sits between the last of them and the
 attention when the group's KV streams; it is described below, after `qsa_select`.
 
@@ -3076,7 +3075,7 @@ YaRN, `scale` must be 1.
   libr4d checks the product of the extents rather than the rank, which is the engine's business.
   `qsa_score`'s `bk` is the same object, read the same way.
 - **`page` changes where the answer goes, not what it is.** The block-key store is a paged KV group
-  (`docs/QSA.md`), so consecutive blocks are not consecutive pages. Absent, the write is contiguous
+  (`rad_abi.h`), so consecutive blocks are not consecutive pages. Absent, the write is contiguous
   (a caller with its own scratch, or a test). Present, `M` comes off `page`, not `out`, because
   `out` is then as tall as the pool. A `-1` entry is a block with no page and is skipped.
 - **`pos` turns a launch from a range into a list; `pos0` is the range.** Within one sequence block
@@ -3180,8 +3179,7 @@ associative. Without scratch, or above 32 rows, one workgroup per query walks th
 Turns `qsa_select`'s block ids into the ring slots that hold them, copying a block in from the host
 mirror when it is not resident. `qsa_select` writes pool page ids and `attn_paged` reads each entry
 as a raw pool index, so when a group streams (its pool is `slots` blocks deep over a `blocks`-wide id
-space) this op, between them, is all the sparse path needs; the attention is unchanged. The design
-is docs/KV-STREAMING.md §3.4.
+space) this op, between them, is all the sparse path needs; the attention is unchanged.
 
 The layouts, which the schema cannot state (the op is the same code at every cache layout):
 
@@ -3283,8 +3281,7 @@ block-key kernel with two sources, a per-key source selector and a tail layout.
   block per sequence. `work` is a host bound on how many blocks can complete, not a count of how many
   did (that is device data); slots past the count get `page = -1`, which `qsa_block_key` skips, so
   the bound costs empty workgroups, never a wrong answer.
-- **`bt` is the block-key group's table**, not the attention group's (`docs/QSA.md` explains the
-  two).
+- **`bt` is the block-key group's table**, not the attention group's.
 - **`state` and `sidx` are the tail**, read at row `q % ring` of slot `sidx[s][0]` (see
   `qsa_tail_store`). A sequence with no slot (`sidx[s][0] < 0`) gets `page = -1` on its blocks.
 - **`nc` is complete blocks per sequence**, `(last position + 1) / ratio`, which the scorer and the

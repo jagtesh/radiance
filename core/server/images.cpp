@@ -73,7 +73,7 @@ struct ImgReq {
 
 /* A multipart field's text as the JSON value the same field takes in a JSON body. */
 json form_value(const std::string& key, const std::string& v) {
-    static const char* ints[] = { "n", "seed", "num_inference_steps", "partial_images",
+    static const char* ints[] = { "n", "seed", "steps", "num_inference_steps", "partial_images",
                                   "output_compression", "width", "height" };
     for (const char* k : ints)
         if (key == k) {
@@ -182,9 +182,13 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             if (p.name == "image" || p.name == "image[]" || p.name == "images" || p.name == "images[]") {
                 files.emplace_back(p.data.begin(), p.data.end());
             } else if (p.name == "mask") {
+                if (have_mask)
+                    return error_response(err_bad("mask", "duplicate form field"), req.peer);
                 mask_bytes.assign(p.data.begin(), p.data.end());
                 have_mask = true;
             } else {
+                if (body.contains(p.name))
+                    return error_response(err_bad(p.name.c_str(), "duplicate form field"), req.peer);
                 body[p.name] = form_value(p.name, p.data);
             }
         }
@@ -246,7 +250,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         "output_compression", "response_format", "stream", "partial_images", "moderation",
         "style", "user", "input_fidelity", "seed", "negative_prompt", "true_cfg_scale",
         "guidance_scale",
-        "num_inference_steps", "width", "height", "loras", "lora", "sampler", "scheduler",
+        "steps", "num_inference_steps", "width", "height", "loras", "lora", "sampler", "scheduler",
         "rebalance",
     };
     for (auto it = body.begin(); it != body.end(); ++it) {
@@ -344,12 +348,27 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     }
     /* The step count: the request's, or what its quality asks for, or the model's. */
     int64_t steps = 0;
-    if (num("num_inference_steps", 1, 200, &steps) < 0)
-        return error_response(err_bad("num_inference_steps", "expected an integer in 1..200"),
+    // Existing llama-swap image clients use `steps`. Keep both spellings explicit:
+    // never silently choose one when a client sends conflicting values.
+    const char* step_field = "num_inference_steps";
+    int64_t legacy_steps = 0;
+    const int legacy_present = num("steps", 1, 100, &legacy_steps);
+    if (legacy_present < 0)
+        return error_response(err_bad("steps", "expected an integer in 1..100"), req.peer);
+    const int native_present = num("num_inference_steps", 1, 200, &steps);
+    if (native_present < 0)
+        return error_response(err_bad(step_field, "expected an integer in 1..200"),
                               req.peer);
+    if (legacy_present > 0) {
+        if (native_present > 0 && legacy_steps != steps)
+            return error_response(err_bad("steps", "steps and num_inference_steps must agree"),
+                                  req.peer);
+        steps = legacy_steps;
+        if (native_present == 0) step_field = "steps";
+    }
     if (info.fixed_schedule) {
         if (steps != 0 && steps != info.fixed_steps)
-            return error_response(err_unsupported("num_inference_steps",
+            return error_response(err_unsupported(step_field,
                                                   "this model samples on its own " +
                                                       std::to_string(info.fixed_steps) +
                                                       "-step schedule and takes no other"),

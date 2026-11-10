@@ -504,6 +504,7 @@ int Checkpoint::add_shard(const std::string& p, const std::string& prefix,
                           const std::unordered_map<std::string, std::string>* owner) {
     shards_.push_back(std::make_unique<SafeTensorsFile>());
     RAD_TRY(shards_.back()->open(p));
+    RAD_TRY(read_diffusion_mxfp4(*shards_.back(), prefix));
     const std::string file = p.substr(p.find_last_of('/') + 1);
     for (const auto& t : shards_.back()->tensors()) {
         /* The index decides which shard a tensor is read from: a directory merging two
@@ -532,6 +533,99 @@ int Checkpoint::add_shard(const std::string& p, const std::string& prefix,
         index_shard_.emplace(s.name, shards_.size() - 1);
         index_.emplace(s.name, tensors_.size());
         tensors_.push_back(std::move(s));
+    }
+    return RAD_OK;
+}
+
+int Checkpoint::read_diffusion_mxfp4(const SafeTensorsFile& file, const std::string& prefix) {
+    // This is the deployed local diffusion artifact, not HF's Quark config schema.
+    // Interpret only a manifest that exactly declares its nibble/exponent layout.
+    // Validate the whole file before exposing any packed tensor as a linear weight.
+    using json = nlohmann::json;
+    const auto& text = file.metadata();
+    auto refuse = [&](const std::string& why) {
+        RAD_ERR("%s: Quark diffusion import: %s", file.path().c_str(), why.c_str());
+        return RAD_E_FORMAT;
+    };
+    bool has_local_scales = false;
+    for (const auto& tensor : file.tensors()) {
+        const std::string suffix = "_mxfp4_scale";
+        has_local_scales |= tensor.name.size() >= suffix.size() &&
+            tensor.name.compare(tensor.name.size() - suffix.size(), suffix.size(), suffix) == 0;
+    }
+    if (text.empty()) return has_local_scales ? refuse("missing local Quark manifest") : RAD_OK;
+    try {
+        std::vector<std::vector<std::string>> keys;
+        auto cb = [&](int depth, json::parse_event_t event, json& value) {
+            if (depth > 16) throw std::invalid_argument("metadata nesting exceeds 16");
+            if (event == json::parse_event_t::object_start) keys.emplace_back();
+            if (event == json::parse_event_t::key) {
+                const auto key = value.get<std::string>();
+                if (std::find(keys.back().begin(), keys.back().end(), key) != keys.back().end())
+                    throw std::invalid_argument("duplicate manifest field");
+                keys.back().push_back(key);
+            }
+            if (event == json::parse_event_t::object_end) keys.pop_back();
+            return true;
+        };
+        // Other exporters' metadata is not a declaration of this format.
+        if (text.size() > (8u << 20)) return refuse("metadata exceeds 8 MiB");
+        const auto metadata = json::parse(text, cb);
+        if (!metadata.is_object() || !metadata.contains("experimental_format"))
+            return has_local_scales ? refuse("missing local Quark format declaration") : RAD_OK;
+        if (metadata.at("experimental_format").is_string() &&
+            metadata.at("experimental_format").get<std::string>().rfind("quark_", 0) != 0)
+            return has_local_scales ? refuse("local Quark scales with an unrelated format declaration") : RAD_OK;
+        if (metadata.at("experimental_format") != "quark_ocp_mxfp4_group32_even")
+            return refuse("unsupported experimental_format (no packed-weight fallback)");
+        if (!metadata.contains("layers") || !metadata.at("layers").is_string())
+            return refuse("missing layer manifest");
+        const auto layers = json::parse(metadata.at("layers").get<std::string>(), cb);
+        if (!layers.is_array() || layers.empty()) return refuse("layer manifest must be a nonempty array");
+        std::unordered_map<std::string, bool> expected, packed;
+        for (const auto& layer : layers) {
+            if (!layer.is_object() || !layer.contains("key") || !layer.at("key").is_string() ||
+                !layer.contains("format") || !layer.at("format").is_string() ||
+                !layer.contains("shape") || !layer.at("shape").is_array())
+                return refuse("invalid layer record");
+            const auto name = layer.at("key").get<std::string>();
+            if (!expected.emplace(name, true).second) return refuse("duplicate layer: " + name);
+            const StTensor* weight = file.find(name);
+            if (!weight) return refuse("manifest names an absent tensor: " + name);
+            std::vector<int64_t> shape;
+            for (const auto& dim : layer.at("shape")) {
+                if (!dim.is_number_integer() || (dim.is_number_unsigned() && dim.get<uint64_t>() > INT64_MAX) ||
+                    dim.get<int64_t>() <= 0) return refuse("invalid logical shape: " + name);
+                shape.push_back(dim.get<int64_t>());
+            }
+            const auto format = layer.at("format").get<std::string>();
+            if (format == "mxfp4") {
+                if (shape.size() != 2 || shape[1] % 32 || weight->dtype != RAD_U8 ||
+                    weight->shape != std::vector<int64_t>{shape[0], shape[1] / 2})
+                    return refuse("packed weight is not U8 [N,K/2] with K divisible by 32: " + name);
+                const auto scale_name = name + "_mxfp4_scale";
+                const StTensor* scale = file.find(scale_name);
+                if (!scale || scale->dtype != RAD_U8 ||
+                    scale->shape != std::vector<int64_t>{shape[0], shape[1] / 32})
+                    return refuse("missing or incompatible U8 E8M0 [N,K/32] plane: " + name);
+                if (!expected.emplace(scale_name, true).second) return refuse("duplicate exponent declaration: " + name);
+                // E8M0 255 is NaN, not a large finite scale.
+                if (std::find(scale->data, scale->data + scale->bytes, uint8_t(255)) != scale->data + scale->bytes)
+                    return refuse("nonfinite E8M0 exponent: " + name);
+                packed.emplace(prefix + name, true);
+            } else if ((format != "BF16" && format != "F16" && format != "F32") ||
+                       weight->dtype_str != format || weight->shape != shape) {
+                return refuse("plain layer dtype/shape disagrees with manifest: " + name);
+            }
+        }
+        for (const auto& tensor : file.tensors())
+            if (!expected.count(tensor.name)) return refuse("unmanifested tensor: " + tensor.name);
+        if (packed.empty()) return refuse("manifest contains no MXFP4 layers");
+        for (const auto& [name, unused] : packed)
+            if (diffusion_mxfp4_.count(name)) return refuse("packed tensor already imported: " + name);
+        diffusion_mxfp4_.insert(packed.begin(), packed.end());
+    } catch (const std::exception& e) {
+        return refuse(e.what());
     }
     return RAD_OK;
 }
@@ -1493,7 +1587,7 @@ int Checkpoint::import_piece(const std::string& name, const SrcTensor** codes,
          * import_meta: its bytes are the encoding's third plane as they ship. */
         const bool m2 = im == Import::ParoM2;
         const SrcTensor* w = find(name);
-        const SrcTensor* e = w ? find(name + "_scale") : nullptr;
+        const SrcTensor* e = w ? find(name + (diffusion_mxfp4_.count(name) ? "_mxfp4_scale" : "_scale")) : nullptr;
         if (!w || !e || w->rad_dtype != RAD_U8) return RAD_E_NOTFOUND;
         if (e->rad_dtype != RAD_U8 || w->shape.size() != 2 || e->shape.size() != 2 ||
             e->shape[0] != w->shape[0] || e->shape[1] * 32 != w->shape[1] * 2)

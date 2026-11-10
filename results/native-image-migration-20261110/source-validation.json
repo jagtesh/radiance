@@ -1,0 +1,41 @@
+{
+  "gpu_used": false,
+  "cases": [
+    {
+      "name": "qwen",
+      "path": "/code/ComfyUI/experiments/qwen21_mxfp4/weights/qwen_image_2_1_quark_mxfp4.safetensors",
+      "file_bytes": 3979458224,
+      "exit_code": 0,
+      "packed_weights": 192,
+      "sampled_rows": 576,
+      "scope": "native read-only importer code/exponent byte parity; no GPU/model/quality execution"
+    },
+    {
+      "name": "krea",
+      "path": "/code/ComfyUI/experiments/krea2_mxfp4/weights/krea2_turbo_quark_mxfp4.safetensors",
+      "file_bytes": 8178420456,
+      "exit_code": 0,
+      "packed_weights": 240,
+      "sampled_rows": 720,
+      "scope": "native read-only importer code/exponent byte parity; no GPU/model/quality execution"
+    },
+    {
+      "name": "kroma03",
+      "path": "/code/ComfyUI/experiments/kroma_mxfp4/weights/kroma_v03_turbo_quark_mxfp4.safetensors",
+      "file_bytes": 7535277848,
+      "exit_code": 0,
+      "packed_weights": 240,
+      "sampled_rows": 720,
+      "scope": "native read-only importer code/exponent byte parity; no GPU/model/quality execution"
+    },
+    {
+      "name": "kroma031",
+      "path": "/code/ComfyUI/experiments/kroma_mxfp4/weights/kroma_v031_turbo_quark_mxfp4.safetensors",
+      "file_bytes": 8178420744,
+      "exit_code": 0,
+      "packed_weights": 240,
+      "sampled_rows": 720,
+      "scope": "native read-only importer code/exponent byte parity; no GPU/model/quality execution"
+    }
+  ]
+}

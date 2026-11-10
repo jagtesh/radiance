@@ -5,7 +5,7 @@
 
 namespace rad::gen::provider {
 struct HttpSettings {
-    std::string origin; // Explicit http://host:port; use the existing SSH tunnel for Mac access.
+    std::string origin; // Explicit http://host:port; direct HTTP, no SSH transport.
     std::string path = "/encode";
     int64_t connect_ms = 10000, operation_ms = 600000, idle_ms = 600000;
     Limits limits;

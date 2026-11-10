@@ -1,0 +1,1460 @@
+[
+  {
+    "path": "HANDOFF.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "c79aff5a31ecc6ac159b12258c3afa7f675a3a82",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c79aff5a31ecc6ac159b12258c3afa7f675a3a82",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "MEGACAPYBARA_PTX_HANDOFF.md",
+    "last_commit": "2026-10-30 0d7cbc81",
+    "content_blob": "fd305f1372d4ffdbeaee8eac4f826d2ac75d2ff3",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "fd305f1372d4ffdbeaee8eac4f826d2ac75d2ff3",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "RADIANCE_QWEN_IMAGE.md",
+    "last_commit": "2026-11-10 2367de42",
+    "content_blob": "02027c4f41be7bf648bb7764d800b609670d948d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "02027c4f41be7bf648bb7764d800b609670d948d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "REMAINING.md",
+    "last_commit": "2026-10-21 7ffc28c3",
+    "content_blob": "1e7f67c229347b9422c769691b0a64ea80e29e1e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "1e7f67c229347b9422c769691b0a64ea80e29e1e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "STRIX_HALOD_RADIANCE.md",
+    "last_commit": "2026-10-30 9ed3ef7a",
+    "content_blob": "9dcab2deb5b5aac4cd0106f3a15199a257043996",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "9dcab2deb5b5aac4cd0106f3a15199a257043996",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/ARCHITECTURES.md",
+    "last_commit": "2026-10-28 8c389c02",
+    "content_blob": "cdac69f24e53aa727912147e0c5f78561842607f",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "cdac69f24e53aa727912147e0c5f78561842607f",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/BRANCH_CLEANUP.md",
+    "last_commit": "2026-11-10 8e36b929",
+    "content_blob": "468b77ca64b8bc4ff0c99c1a04362b87b3eb24c6",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "468b77ca64b8bc4ff0c99c1a04362b87b3eb24c6",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/COEXISTENCE.md",
+    "last_commit": "2026-11-09 ae0c6e3c",
+    "content_blob": "d0ae0d8800edca5c07ebf063034e9878d2125c18",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d0ae0d8800edca5c07ebf063034e9878d2125c18",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/DECODE_PROFILE_EXPERIMENTS.md",
+    "last_commit": "2026-11-09 a1ea851d",
+    "content_blob": "29e905614ab5cdec15b39de7b50b9a6591756d21",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "29e905614ab5cdec15b39de7b50b9a6591756d21",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/DEVLOG-decode-floor.md",
+    "last_commit": "2026-10-23 9eaf10da",
+    "content_blob": "2db56fb60950591ea4716f882589cc5c5c4a253a",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "2db56fb60950591ea4716f882589cc5c5c4a253a",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/GEMMA4-31B-GPTQ.md",
+    "last_commit": "2026-10-27 6645337f",
+    "content_blob": "b12a1d683f31382b6220c22cee4dc8d1b7c33c17",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b12a1d683f31382b6220c22cee4dc8d1b7c33c17",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/GLIMMER-RADIANCE.md",
+    "last_commit": "2026-11-10 49949521",
+    "content_blob": "568e277ae335df7c524dbad6282c75db3a444e54",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "568e277ae335df7c524dbad6282c75db3a444e54",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/IMPLEMENTATION.md",
+    "last_commit": "2026-10-24 5a9ce491",
+    "content_blob": "c7185eabc822bfa6419e8cc48e4ba41645b0911d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c7185eabc822bfa6419e8cc48e4ba41645b0911d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/KERNELS.md",
+    "last_commit": "2026-10-31 1a900398",
+    "content_blob": "35f1bd6bd655862213be71ad2f8b075fcf4b39a0",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "35f1bd6bd655862213be71ad2f8b075fcf4b39a0",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/KV-STREAMING.md",
+    "last_commit": "2026-10-30 9ed3ef7a",
+    "content_blob": "dcf67384171c3427421f20bf5c81e4d845bc9a61",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "dcf67384171c3427421f20bf5c81e4d845bc9a61",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/LLAMA-SWAP-INTEGRATION.md",
+    "last_commit": "2026-10-24 ab00a899",
+    "content_blob": "8ae230b59dea34eb57f1382ec9e20f84459b39ca",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "8ae230b59dea34eb57f1382ec9e20f84459b39ca",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/MODCHIP_TARGET_VERIFICATION.md",
+    "last_commit": "2026-11-09 bf85f192",
+    "content_blob": "5afd8eee5f0d363274f4e36dffff2aee737b0c17",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "5afd8eee5f0d363274f4e36dffff2aee737b0c17",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/NGRAM_FIRST.md",
+    "last_commit": "2026-11-09 0180921f",
+    "content_blob": "7825a777b9f63356b080f0ca3f43e4c197a677ee",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "7825a777b9f63356b080f0ca3f43e4c197a677ee",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/QSA.md",
+    "last_commit": "2026-10-29 4a61d729",
+    "content_blob": "fd796c707289f6771f7d954e4ac865c4616962dc",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "fd796c707289f6771f7d954e4ac865c4616962dc",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/RADIANCE-ENGINE-UPDATE.md",
+    "last_commit": "2026-10-25 94c31943",
+    "content_blob": "d04e5681019d167ce69f39b8eac1ba0d48831c29",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d04e5681019d167ce69f39b8eac1ba0d48831c29",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/RADIANCE-REBASE.md",
+    "last_commit": "2026-10-25 1caaa0d1",
+    "content_blob": "088326123b4a07008b12da32c06ff2c92b26378b",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "088326123b4a07008b12da32c06ff2c92b26378b",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/ROUTING-AND-CONFIG-LEGACY.md",
+    "last_commit": "2026-10-24 a698cfc6",
+    "content_blob": "6ef2e873a0e7601ecf252840cb290e1ceb5ac4dc",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "6ef2e873a0e7601ecf252840cb290e1ceb5ac4dc",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/SPARK25-IQ8R.md",
+    "last_commit": "2026-11-01 a4403a1a",
+    "content_blob": "6b68b739b651523ba313ec53d0048fac9d701c12",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "6b68b739b651523ba313ec53d0048fac9d701c12",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/TP3.md",
+    "last_commit": "2026-10-16 1e968f6e",
+    "content_blob": "c67cf822ff1bae9f53587d4a974494d77718fa25",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c67cf822ff1bae9f53587d4a974494d77718fa25",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/TP4.md",
+    "last_commit": "2026-10-29 4a61d729",
+    "content_blob": "6403542b94e318477260e9b8b6ab4ae80692796d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "6403542b94e318477260e9b8b6ab4ae80692796d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/deepinfer-defaults-and-kernel-opportunities.md",
+    "last_commit": "2026-10-25 a1ae8dc4",
+    "content_blob": "46a63a43d62269437fd000e6e07ebeae67958600",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "46a63a43d62269437fd000e6e07ebeae67958600",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/deepinfer-experiment-audit.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "9003653c7b55f6d74f8777175a52acc051e2940e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "9003653c7b55f6d74f8777175a52acc051e2940e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/deepinfer-experiment-results.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "a5acd22ef4e1b9b263b9110b7f70e8b68039af85",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "a5acd22ef4e1b9b263b9110b7f70e8b68039af85",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/deepinfer-followup-results.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "c74c21739a75cd588b9e35514a195367274bccbc",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c74c21739a75cd588b9e35514a195367274bccbc",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/deepinfer-fusion-results.md",
+    "last_commit": "2026-10-25 a1ae8dc4",
+    "content_blob": "85b92aaa9e429b487aa06be64b6217c9ea720a87",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "85b92aaa9e429b487aa06be64b6217c9ea720a87",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/deepinfer-radiance-optimization-plan.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "4d5a4cd7237fac380771cc667f307daed9fc9ada",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "4d5a4cd7237fac380771cc667f307daed9fc9ada",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/deepseek-v4-cpu-hardware-value.md",
+    "last_commit": "2026-11-09 bf85f192",
+    "content_blob": "2a7f486e64de395959e200ed23d03c016c7b9d69",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "2a7f486e64de395959e200ed23d03c016c7b9d69",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/deepseek41-hf-direct.md",
+    "last_commit": "2026-10-29 4a61d729",
+    "content_blob": "39da63c15677a5d6c867d132bda9c1fb04557be9",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "39da63c15677a5d6c867d132bda9c1fb04557be9",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/megacapybara-bandwidth-research.md",
+    "last_commit": "2026-10-30 78e806f2",
+    "content_blob": "9463aaaff6f894467c66bb7fdb005d05e435715f",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "9463aaaff6f894467c66bb7fdb005d05e435715f",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/megacapybara-experiment-plan.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "37783cb1ab4eace0a8c0d3b21fbd4d0a1a35c614",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "37783cb1ab4eace0a8c0d3b21fbd4d0a1a35c614",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/megacapybara-native-hip-results.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "8fbb33e23f41ec860948796d67976afaa1a11084",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "8fbb33e23f41ec860948796d67976afaa1a11084",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/qwen3-8-flash-next-gguf-quant-recipes.md",
+    "last_commit": "2026-10-16 1e968f6e",
+    "content_blob": "1e099a5954239b326c051069542f87776fcddc83",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "1e099a5954239b326c051069542f87776fcddc83",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/radiance-adaptive-forest-plan.md",
+    "last_commit": "2026-10-31 2b42e625",
+    "content_blob": "fe5c74ddf5880d4b512bdf69bd6657ce03d2cc9c",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "fe5c74ddf5880d4b512bdf69bd6657ce03d2cc9c",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/radiance-adaptive-forest-status.md",
+    "last_commit": "2026-10-31 40a9c50d",
+    "content_blob": "b8408044d57eb2ae8f598fd98f7578f15f5fd46e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b8408044d57eb2ae8f598fd98f7578f15f5fd46e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/radiance-amd-qwen-deployment.md",
+    "last_commit": "2026-11-01 1650d085",
+    "content_blob": "16973fda1549b2a26184384972b89ef5eef0a7e2",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "16973fda1549b2a26184384972b89ef5eef0a7e2",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/radiance-forest-retrospective.md",
+    "last_commit": "2026-10-31 abf1cd6e",
+    "content_blob": "c8c4c9c054b7524a0ca1f5faf9b4ad19f765a8b6",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c8c4c9c054b7524a0ca1f5faf9b4ad19f765a8b6",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/radiance-native-block-promotion.md",
+    "last_commit": "2026-10-31 40a9c50d",
+    "content_blob": "0355fd62a8b298d24c296dad5bf45447defe1c66",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "0355fd62a8b298d24c296dad5bf45447defe1c66",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/radiance-native-production.md",
+    "last_commit": "2026-11-09 a84e6f3a",
+    "content_blob": "edb68124c403795fa9523b74ac334327e9c893a1",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "edb68124c403795fa9523b74ac334327e9c893a1",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/radiance-successful-serving-study.md",
+    "last_commit": "2026-10-31 abf1cd6e",
+    "content_blob": "c8c513795f7366763b44da95e1b2329307900364",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c8c513795f7366763b44da95e1b2329307900364",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/radiance-sustained-150.md",
+    "last_commit": "2026-10-31 68da9583",
+    "content_blob": "858a2c80962b331b2546570a34550bc06440b7d2",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "858a2c80962b331b2546570a34550bc06440b7d2",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/rdna4-ordered-kernel-results.md",
+    "last_commit": "2026-10-25 a1ae8dc4",
+    "content_blob": "927ef42cd7e40db3fcccf95dca52ed1b67890b82",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "927ef42cd7e40db3fcccf95dca52ed1b67890b82",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "docs/swift-recipes-audit.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "2e71b0ce6498790e9ecd387ef1c720d1527906fc",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "2e71b0ce6498790e9ecd387ef1c720d1527906fc",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/README.md",
+    "last_commit": "2026-10-25 a1ae8dc4",
+    "content_blob": "2d278b750dcc3d65033f9a6c13cb5cdf9ae7760d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "2d278b750dcc3d65033f9a6c13cb5cdf9ae7760d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/REBASE-NATIVE-EXPERIMENTS.md",
+    "last_commit": "2026-10-25 fd782c03",
+    "content_blob": "b140a226e4671fd718bc273d76452693dc127e41",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b140a226e4671fd718bc273d76452693dc127e41",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/comfy-experiments.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "a8bcc119719e77e952610c9b01a2fa8ec97be594",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "a8bcc119719e77e952610c9b01a2fa8ec97be594",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/device-proposals.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "d70854633d9e9ce4745721ada4f111a415c9aeb7",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d70854633d9e9ce4745721ada4f111a415c9aeb7",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/draft-experiments.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "b5f3fad78fcf44b5382b99a3b6c01a930aeb4ba4",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b5f3fad78fcf44b5382b99a3b6c01a930aeb4ba4",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/draft-snapshot-experiment.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "613e3f3b9388157a11f2e23149d8ad2306ada473",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "613e3f3b9388157a11f2e23149d8ad2306ada473",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/kernel-experiments.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "909bc0de4f47ec81858e2a09fb5fdb497f246957",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "909bc0de4f47ec81858e2a09fb5fdb497f246957",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/native-completion-trace.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "451eb5ddb4716f7860541dfcd243e2065f6bdff9",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "451eb5ddb4716f7860541dfcd243e2065f6bdff9",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/native-mxfp4.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "092ae46bfcf238718ee62ff579d950f6f21a3b77",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "092ae46bfcf238718ee62ff579d950f6f21a3b77",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/native-sampler.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "55397eaef412a67216d5c7906df80f1ca860df5f",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "55397eaef412a67216d5c7906df80f1ca860df5f",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/README.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "0ce75e82eac38cc9ad8ef379f6c916785fc10d25",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "0ce75e82eac38cc9ad8ef379f6c916785fc10d25",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/cumulative-defaults/README.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "23c609ff851b6d2278d78967911983f55cb56e2d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "23c609ff851b6d2278d78967911983f55cb56e2d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/device-proposals/README.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "d8b829de1cd92b7d28b9d5e8eb0e605fcd668cdf",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d8b829de1cd92b7d28b9d5e8eb0e605fcd668cdf",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/device-proposals/kernel-attribution.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "66953072a14b3720496d06f21b663fb24279261c",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "66953072a14b3720496d06f21b663fb24279261c",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/followup/README.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "5c660aafea7d3c325323e1ed90d1ac460f0ccbab",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "5c660aafea7d3c325323e1ed90d1ac460f0ccbab",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/gpu-promotion/README.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "62bb1b37eb1c707d31bce0f3468dbf992640d273",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "62bb1b37eb1c707d31bce0f3468dbf992640d273",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/mxfp4-analysis/README.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "f2239cdf390fccebf85f6a6ef42d2a2b26cfc2cb",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "f2239cdf390fccebf85f6a6ef42d2a2b26cfc2cb",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/mxfp4-expanded-native-pilot/analysis/README.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "bde46452be8b2c7299f8aa248e048d8d25e0d298",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "bde46452be8b2c7299f8aa248e048d8d25e0d298",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/mxfp4-expanded-native/analysis/README.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "a7607d7331491bedd88ec5c3d17555748b9fdf65",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "a7607d7331491bedd88ec5c3d17555748b9fdf65",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/mxfp4-expanded-native/analysis/kernel-resources.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "f3d8564e5197a053e166266bef83eeef45723909",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "f3d8564e5197a053e166266bef83eeef45723909",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/mxfp4-expanded/README.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "0d0eb303ed88c031f0254263d99425643a1735ca",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "0d0eb303ed88c031f0254263d99425643a1735ca",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/mxfp4-production-abi-analysis/README.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "b7c4900aac0c09e00140e277651090e587db2eca",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b7c4900aac0c09e00140e277651090e587db2eca",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/mxfp4-sweep-analysis/README.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "826f5916bb1318e3048b4410d58b6ba3d6f36cb4",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "826f5916bb1318e3048b4410d58b6ba3d6f36cb4",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-01-native/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "c00c26394fe7b35290a88739e847248641aad527",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c00c26394fe7b35290a88739e847248641aad527",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-01-serving/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "f08df4169930ca7bcde32656896a8bd48282fa57",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "f08df4169930ca7bcde32656896a8bd48282fa57",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-01-tile-sweep-native/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "8be0d6e1ff0e64e053fc51cafe57b776f4baf428",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "8be0d6e1ff0e64e053fc51cafe57b776f4baf428",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-02-aligned-serving/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "b614355364607b78261ba72f4326b9da6f773cfa",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b614355364607b78261ba72f4326b9da6f773cfa",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-02-contiguous-native/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "e65b12f94d02f321d67b887c008b31b3eebd64d8",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "e65b12f94d02f321d67b887c008b31b3eebd64d8",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-02-native/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "d36b7e77e5c8b54025fe5da7b447994cc5f11361",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d36b7e77e5c8b54025fe5da7b447994cc5f11361",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-02-route-trace/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "bff78b6cb4da390f98938ba8d8b56a1136cb0471",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "bff78b6cb4da390f98938ba8d8b56a1136cb0471",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-02-serving/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "a9bdfe27f3dccc064704f69b6cfb88f9d85403e8",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "a9bdfe27f3dccc064704f69b6cfb88f9d85403e8",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-03-attribution/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "5bc021e3bb90f3ba9ec5663dc05dbd70e2509332",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "5bc021e3bb90f3ba9ec5663dc05dbd70e2509332",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-03-native/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "0de1ac59926b5e9fa2f9757763b06a9e271ee84e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "0de1ac59926b5e9fa2f9757763b06a9e271ee84e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-03-serving/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "d286b768dd6d95209d3dae67245e8295881b7d16",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d286b768dd6d95209d3dae67245e8295881b7d16",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-04-native/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "c19303e17e8294cc2b7b1427ccf949004365cb10",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c19303e17e8294cc2b7b1427ccf949004365cb10",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-04-serving/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "705b4bb8ebfc6f1b0ee8e712b68f511fda015c91",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "705b4bb8ebfc6f1b0ee8e712b68f511fda015c91",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-05-native/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "c2c3864c8b815596dcd75cc1238670c97d95beac",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c2c3864c8b815596dcd75cc1238670c97d95beac",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-05-routed-serving/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "cf457ae7d8966d6f5d43f3afa50d76fd82af656c",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "cf457ae7d8966d6f5d43f3afa50d76fd82af656c",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-05-serving/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "4ed8be606d96defa67563fb64127bb2a124fbd65",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "4ed8be606d96defa67563fb64127bb2a124fbd65",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/ordered-route-proof/README.md",
+    "last_commit": "2026-10-20 b4112675",
+    "content_blob": "1fb50110c9aeaf5db23dfef72dd2f3dbfce97b8f",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "1fb50110c9aeaf5db23dfef72dd2f3dbfce97b8f",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/sampler-promotion-final/README.md",
+    "last_commit": "2026-10-20 a8dfbabf",
+    "content_blob": "caaa6212f64497c5be69e85c6466709c809fb188",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "caaa6212f64497c5be69e85c6466709c809fb188",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/shared-snapshot-c1/README.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "88f861fff407107cc39f8cf59bfa7603e1bacdb9",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "88f861fff407107cc39f8cf59bfa7603e1bacdb9",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/results/validation/README.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "e88844835d0223620c65acba045ce296ecdbec51",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "e88844835d0223620c65acba045ce296ecdbec51",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/deepinfer/scheduler-experiments.md",
+    "last_commit": "2026-10-20 06294308",
+    "content_blob": "f921048067619ef5e3e97874ea2077a0b318ca68",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "f921048067619ef5e3e97874ea2077a0b318ca68",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/E3-runbook.md",
+    "last_commit": "2026-10-30 a73bcd1a",
+    "content_blob": "23d8a168c2c0cbb1f802fcd46bf5acd2c39a45af",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "23d8a168c2c0cbb1f802fcd46bf5acd2c39a45af",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/E5-runbook.md",
+    "last_commit": "2026-10-30 78e806f2",
+    "content_blob": "161c805cec3c038b025adb8ace1b9eaa3ac9b9bb",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "161c805cec3c038b025adb8ace1b9eaa3ac9b9bb",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/README.md",
+    "last_commit": "2026-10-30 78e806f2",
+    "content_blob": "80bd222c8846f92af4569ef27dfcf85699cefe9a",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "80bd222c8846f92af4569ef27dfcf85699cefe9a",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/binary-inspection.md",
+    "last_commit": "2026-10-30 0d7cbc81",
+    "content_blob": "9ba9a76bb0cb70130f4c4d000e5259ec7a7ea42c",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "9ba9a76bb0cb70130f4c4d000e5259ec7a7ea42c",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/forest-implementation-brief.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "f656b0a0ffa54351a88fcfdd30ad2d69ace3dbc3",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "f656b0a0ffa54351a88fcfdd30ad2d69ace3dbc3",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/host-glue-recovery.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "3fc866f138475adf225630d47ad3e631fb11f7e2",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "3fc866f138475adf225630d47ad3e631fb11f7e2",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/mcproto/README.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "39e5e21b7ad83cc1ed11d2f89ef536399663ee1e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "39e5e21b7ad83cc1ed11d2f89ef536399663ee1e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/mcproto/block-verifier.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "b1f5394520acb54242e54f6d22582c911f908bfd",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b1f5394520acb54242e54f6d22582c911f908bfd",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/mcproto/host-parity-audit.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "f1035f6f7949145428a717e9e489e059f4ce5801",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "f1035f6f7949145428a717e9e489e059f4ce5801",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/mcproto/rrs-verifier.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "53cdeee273aac6aaceb5146acb5a8ce995b8cb9e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "53cdeee273aac6aaceb5146acb5a8ce995b8cb9e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/mcproto/tree-state-components.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "83ded25d15831041eeb61c841f92f32f0fbf3962",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "83ded25d15831041eeb61c841f92f32f0fbf3962",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/native-forest-recovery.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "4693f1e48006c07dddb6b0f5ad5fee32a27a3fb2",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "4693f1e48006c07dddb6b0f5ad5fee32a27a3fb2",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/native-gdn-sequential-contract.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "7ef30df43e3c1ca6d7bf7a38b9ea13d5d2ad8b65",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "7ef30df43e3c1ca6d7bf7a38b9ea13d5d2ad8b65",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/ptx-port/README.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "23e99a872ccab49b988ed8c822598608bb1ee532",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "23e99a872ccab49b988ed8c822598608bb1ee532",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/ptx-port/matrix-lowering.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "546915fd306d04fcb67a849d1010c6012907974d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "546915fd306d04fcb67a849d1010c6012907974d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/recovered-v1.38/README.md",
+    "last_commit": "2026-10-30 0d7cbc81",
+    "content_blob": "71076434de6a3924718ce058a46e3a2c347ad2c8",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "71076434de6a3924718ce058a46e3a2c347ad2c8",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261029-e0-report.md",
+    "last_commit": "2026-10-30 a73bcd1a",
+    "content_blob": "b72090ff9b87efc5f15aca90a192e89e9d1de739",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b72090ff9b87efc5f15aca90a192e89e9d1de739",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261029-e2-report.md",
+    "last_commit": "2026-10-30 78e806f2",
+    "content_blob": "d6844f3354888cb011ba3d40caf040fc19bbdee4",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d6844f3354888cb011ba3d40caf040fc19bbdee4",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261029-e3-preflight.md",
+    "last_commit": "2026-10-30 a73bcd1a",
+    "content_blob": "049bcff52e4a1c175cc34c06287c7a6110c11f89",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "049bcff52e4a1c175cc34c06287c7a6110c11f89",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261029-e3-report.md",
+    "last_commit": "2026-10-30 78e806f2",
+    "content_blob": "3575c76215d1b8fe2a86e4f5d551645ed8955780",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "3575c76215d1b8fe2a86e4f5d551645ed8955780",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261030-e4-report.md",
+    "last_commit": "2026-10-30 78e806f2",
+    "content_blob": "e27a142a0b9cdc8e34e211946a72042fd51f3943",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "e27a142a0b9cdc8e34e211946a72042fd51f3943",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261030-e5-report.md",
+    "last_commit": "2026-10-30 78e806f2",
+    "content_blob": "590c79d3d1c1151c27ad3a4d5f07cfa2a9e8e553",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "590c79d3d1c1151c27ad3a4d5f07cfa2a9e8e553",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261030-radiance-selector-yardstick/README.md",
+    "last_commit": "2026-10-30 0d7cbc81",
+    "content_blob": "44cf1666a778fb79b7a55d82e7918578baa2b451",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "44cf1666a778fb79b7a55d82e7918578baa2b451",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-forest-parity-v1/run-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "1600242b87a0cc29d91cf56cac9945b9f379c71e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "1600242b87a0cc29d91cf56cac9945b9f379c71e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-forest-parity-v2/run-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "85ae28323add9879200d87d0090640879fa7e55e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "85ae28323add9879200d87d0090640879fa7e55e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-guards-v2/run-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "907f67a5144dbafd2d4b239e1d95b26f0709ff74",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "907f67a5144dbafd2d4b239e1d95b26f0709ff74",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-guards-v3/run-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "907f67a5144dbafd2d4b239e1d95b26f0709ff74",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "907f67a5144dbafd2d4b239e1d95b26f0709ff74",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-preparation-v1/run-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "70035145cdcd324f2fbd7c912ab17cdcb5c05e7a",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "70035145cdcd324f2fbd7c912ab17cdcb5c05e7a",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-staged-handoff-v1/handoff-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "9e3fb7eaad68297265a6da49aa4470914f3c1c13",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "9e3fb7eaad68297265a6da49aa4470914f3c1c13",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-staged-handoff-v1/run-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "943115f0b82fa835b6868faa73330538770902d3",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "943115f0b82fa835b6868faa73330538770902d3",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-staged-handoff-v1/warmup-control.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "feacd72050a2fc33d169a396a67cbbef29dc6250",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "feacd72050a2fc33d169a396a67cbbef29dc6250",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-staged-handoff-v2/handoff-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "d413625156664eebcff8ce60144560d0b2cac075",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d413625156664eebcff8ce60144560d0b2cac075",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-staged-handoff-v2/run-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "943115f0b82fa835b6868faa73330538770902d3",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "943115f0b82fa835b6868faa73330538770902d3",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/results/20261031-unchanged-engine-launcher-staged-handoff-v2/warmup-control.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "797a8d3877fa9978892b22ec20a49b496e594c9d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "797a8d3877fa9978892b22ec20a49b496e594c9d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/sustained/README.md",
+    "last_commit": "2026-10-31 a0b5b15c",
+    "content_blob": "fd02677d4363d77f15a0865209302da5e639d86b",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "fd02677d4363d77f15a0865209302da5e639d86b",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/README.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "154e0e9e415f2ee2f6572ac47def39cb9079fa36",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "154e0e9e415f2ee2f6572ac47def39cb9079fa36",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/compatibility-progress.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "009b73690dba38c2f77897f995ff57905fd28cbd",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "009b73690dba38c2f77897f995ff57905fd28cbd",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/dflash-milestone.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "145d1a24b7517e10c22b68e8f093d08d4d9d9997",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "145d1a24b7517e10c22b68e8f093d08d4d9d9997",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/forest-milestone.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "a2084ccf3947222e0a874b9640a21be0764ef984",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "a2084ccf3947222e0a874b9640a21be0764ef984",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/fp6-compatibility.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "fcd83973e79e11610a50f2aef7f262c4ea96ffd2",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "fcd83973e79e11610a50f2aef7f262c4ea96ffd2",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/handoff-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "d413625156664eebcff8ce60144560d0b2cac075",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d413625156664eebcff8ce60144560d0b2cac075",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/live-inference.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "a535b2ef9cce40a8dbe30f54cf8827a532d9a9c0",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "a535b2ef9cce40a8dbe30f54cf8827a532d9a9c0",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/native-deltanet-dispatch.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "af4990713dad5cd73b8144277952b137d61589cf",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "af4990713dad5cd73b8144277952b137d61589cf",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/run-native.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "943115f0b82fa835b6868faa73330538770902d3",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "943115f0b82fa835b6868faa73330538770902d3",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/target-milestone.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "8210ebc7caaecfbcbf642e60011196bac1018aa4",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "8210ebc7caaecfbcbf642e60011196bac1018aa4",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/megacapybara/unchanged-engine-translators/warmup-control.md",
+    "last_commit": "2026-10-31 1f577aed",
+    "content_blob": "797a8d3877fa9978892b22ec20a49b496e594c9d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "797a8d3877fa9978892b22ec20a49b496e594c9d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/previewdiff/ANATOMY_CANDIDATES.md",
+    "last_commit": "2026-10-29 64ac8969",
+    "content_blob": "b7b5ec9dc9b8bca3dacfd366270bdb6508af1fc5",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b7b5ec9dc9b8bca3dacfd366270bdb6508af1fc5",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "experiments/previewdiff/README.md",
+    "last_commit": "2026-10-29 64ac8969",
+    "content_blob": "2c55afd572f86e7c2b7cbf44cbf2d0730ef15c18",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "2c55afd572f86e7c2b7cbf44cbf2d0730ef15c18",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "libhalo/PORTING.md",
+    "last_commit": "2026-10-30 9ed3ef7a",
+    "content_blob": "20d3894d1121f52a144251df2f8ea46c405e675e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "20d3894d1121f52a144251df2f8ea46c405e675e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "models/qwen3.8-27b-dflash2-paro-m2xfp4/README.md",
+    "last_commit": "2026-10-25 ff240441",
+    "content_blob": "44a44e392eebe514e85d63d35dec8585e8f618d4",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "44a44e392eebe514e85d63d35dec8585e8f618d4",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/api-references-waiting-20261110/README.md",
+    "last_commit": "2026-11-10 f9d16ae4",
+    "content_blob": "c76df569d885817e4028dc477785376c9fb7d7a7",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d514f8a4aead777a89aece72a8cc0094b3c453a8",
+    "had_uncommitted_edits": true
+  },
+  {
+    "path": "results/dflash-coupling16/README.md",
+    "last_commit": "2026-11-09 d1a8d7a9",
+    "content_blob": "2bf1bbdbb5019e469092223c3d729dbc5ae20b9a",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "2bf1bbdbb5019e469092223c3d729dbc5ae20b9a",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/dflash-default/README.md",
+    "last_commit": "2026-11-09 e65d35db",
+    "content_blob": "d043ba4150e94f5dd8cda004cdd2ad570b6e672e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "d043ba4150e94f5dd8cda004cdd2ad570b6e672e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/edit-output-size-20261110/README.md",
+    "last_commit": "2026-11-10 b82b114e",
+    "content_blob": "b8617e5830e80ee31f5fc4978a39d3bdf08f1b5f",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b8617e5830e80ee31f5fc4978a39d3bdf08f1b5f",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/image-budget-v2/README.md",
+    "last_commit": "2026-11-09 ae0c6e3c",
+    "content_blob": "56ce30fc191bd491bf1fc0df789561a7bed263a3",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "56ce30fc191bd491bf1fc0df789561a7bed263a3",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/limits-audit-20261110/README.md",
+    "last_commit": "2026-11-10 a6c6332a",
+    "content_blob": "5a75387d23338a15034d70ce7ace5ba36a543b5e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "5a75387d23338a15034d70ce7ace5ba36a543b5e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/ngram-first/README.md",
+    "last_commit": "2026-11-09 ca6276bb",
+    "content_blob": "50dd1270e87c6c99adf76a447af1157e43d4c229",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "50dd1270e87c6c99adf76a447af1157e43d4c229",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/ngram-first/decode-profiles/README.md",
+    "last_commit": "2026-11-09 a84e6f3a",
+    "content_blob": "193fc4827cca3d65ec205def6cf993ef581e8a2f",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "193fc4827cca3d65ec205def6cf993ef581e8a2f",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/ngram-first/decode-profiles/quality-review-blind.md",
+    "last_commit": "2026-11-09 a1ea851d",
+    "content_blob": "6aba50d5eca27ac99bcaaeb3118b70a6c66a24d3",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "6aba50d5eca27ac99bcaaeb3118b70a6c66a24d3",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/ngram-first/decode-profiles/quality-shared-checks/README.md",
+    "last_commit": "2026-11-09 a1ea851d",
+    "content_blob": "6083c7494fbb8fd1742a9dca63a23855bb7a770d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "6083c7494fbb8fd1742a9dca63a23855bb7a770d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/ngram-first/gpu/README.md",
+    "last_commit": "2026-11-09 fe4079e7",
+    "content_blob": "b2a8a87446cb21443c9f1264b9400f989f4bd3ad",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "b2a8a87446cb21443c9f1264b9400f989f4bd3ad",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/ngram-first/prompt-sweep/README.md",
+    "last_commit": "2026-11-09 124a7526",
+    "content_blob": "bfe1fbd1a5c1b64af0275cf369396d6ca9bb867a",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "bfe1fbd1a5c1b64af0275cf369396d6ca9bb867a",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/ngram-first/prompt-sweep/quality-review-blind.md",
+    "last_commit": "2026-11-09 0180921f",
+    "content_blob": "5ea39caa3e3d906a5af55cf2c614fca70a30a3e5",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "5ea39caa3e3d906a5af55cf2c614fca70a30a3e5",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/ngram-first/rebase/README.md",
+    "last_commit": "2026-11-09 d8d97d21",
+    "content_blob": "383e2ac6d9731697972d954f78b850010a13146b",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "383e2ac6d9731697972d954f78b850010a13146b",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/opencode-decode-diagnosis/README.md",
+    "last_commit": "2026-11-09 678e5223",
+    "content_blob": "6cd8d2c029e4d003ccb1e241edbc8064127dc59e",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "6cd8d2c029e4d003ccb1e241edbc8064127dc59e",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/runtime-budget/README.md",
+    "last_commit": "2026-11-09 ae0c6e3c",
+    "content_blob": "7b6753a3189f61008e937ce64e2f3213965a688d",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "7b6753a3189f61008e937ce64e2f3213965a688d",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/swift-decode-default/README.md",
+    "last_commit": "2026-11-09 385e6b74",
+    "content_blob": "c1dc5ce77f481b2e51ab63b54e25716e59fce9b9",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "c1dc5ce77f481b2e51ab63b54e25716e59fce9b9",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/swift-vision-20261110/README.md",
+    "last_commit": "2026-11-10 49949521",
+    "content_blob": "09e8389a1a50bfefa261cc0ff3e425e7301bfcfe",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "09e8389a1a50bfefa261cc0ff3e425e7301bfcfe",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "results/unbounded-reasoning-20261110/README.md",
+    "last_commit": "2026-11-10 45d289fa",
+    "content_blob": "2b52d308abdbb5787fe1681637807770ab4b00b4",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "2b52d308abdbb5787fe1681637807770ab4b00b4",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "spec.md",
+    "last_commit": "2026-11-01 9cb04f62",
+    "content_blob": "8e700b36a0d8fa7c75b74c5537c8519445c06eaf",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "8e700b36a0d8fa7c75b74c5537c8519445c06eaf",
+    "had_uncommitted_edits": false
+  },
+  {
+    "path": "deploy/radiance-update/dflash2/README.md",
+    "last_commit": "2026-10-30 78e806f2",
+    "content_blob": "366ce1dc44f45720690bee98187249ae2b25e52f",
+    "history": "TASKS.md",
+    "recover_from_commit": "2367de424be9523d348f6566219069252b79c497",
+    "committed_blob": "057709b26d9bd0a3ec9d7cb83d10ae8f2f2e888a",
+    "had_uncommitted_edits": true
+  }
+]

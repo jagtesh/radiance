@@ -1,0 +1,17 @@
+Test project /opt/radiance/build
+    Start 13: checkpoint_test
+1/4 Test #13: checkpoint_test ..................   Passed    0.08 sec
+    Start 45: images_test
+2/4 Test #45: images_test ......................   Passed    0.10 sec
+    Start 68: provider_wire_test
+3/4 Test #68: provider_wire_test ...............   Passed    0.05 sec
+    Start 74: qwen_pipeline_test
+4/4 Test #74: qwen_pipeline_test ...............   Passed    0.05 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Label Time Summary:
+fast    =   0.28 sec*proc (4 tests)
+unit    =   0.28 sec*proc (4 tests)
+
+Total Test time (real) =   0.38 sec

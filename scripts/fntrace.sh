@@ -27,7 +27,7 @@ want=$((N * BPT + 4096))
 if [ "$(wc -c < "$CORPUS" 2>/dev/null || echo 0)" -lt "$want" ]; then
     : > "$CORPUS"
     while [ "$(wc -c < "$CORPUS")" -lt "$want" ]; do
-        cat "$ROOT"/spec.md "$ROOT"/docs/*.md >> "$CORPUS" 2>/dev/null || exit 1
+        cat "$ROOT"/README.md "$ROOT"/TASKS.md "$ROOT"/docs/*.md >> "$CORPUS" 2>/dev/null || exit 1
     done
 fi
 

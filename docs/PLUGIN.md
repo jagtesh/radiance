@@ -95,7 +95,7 @@ static const RadKernelInfo k[] = {{
 
 A kernel declares what it can serve. The operators are `RAD_CEQ`, `RAD_CLE`, `RAD_CGE`, `RAD_CDIV`
 and `RAD_CIN`. The engine takes bucket boundaries from the `LE`/`GE`/`EQ` values and resolves once
-per bucket, since a GEMM sees one row at decode and thousands in a prefill chunk (`spec.md` §2.2).
+per bucket, since a GEMM sees one row at decode and thousands in a prefill chunk (`rad_abi.h`).
 `DIV` and `IN` are not intervals, so neither is a band edge.
 
 Declare only the band you serve: the engine believes the claim, and a kernel that claims
@@ -229,7 +229,7 @@ cannot describe itself.
 
 ## 8. Mixed steps in an architecture plugin
 
-An **architecture** plugin with a linear or recurrent block must follow `spec.md` §10 in its
+An **architecture** plugin with a linear or recurrent block must follow `rad_abi.h` in its
 `step()`.
 
 Continuous batching produces many steps that carry a prefill chunk beside decode rows. A block that
@@ -335,7 +335,7 @@ The core assumes nothing about a card's wave size, LDS, fp8 hardware or links. T
 
 ## 11. Architecture plugins
 
-An architecture plugin declares a model in two phases (`spec.md` §3): `rad_arch_declare` names
+An architecture plugin declares a model in two phases (`rad_abi.h`): `rad_arch_declare` names
 every weight, buffer and op once, against the model's metadata, and `rad_arch_step` issues the ops
 for one step. The contract is `abi/rad_builder.h` and `abi/rad_runtime.h`. The helpers the in-tree
 architectures use (weight declarations, the gated-attention and MoE blocks, the MTP and DFlash2
@@ -391,7 +391,7 @@ says so with `RAD_ARCH_SERVES_IMPORTS(0)` (`qwen35_w8a8` does), and imports keep
   embedding's all-reduce to the final norm. On Qwen3.8-27B with its DFlash2 drafter at 64 sequences
   and speculation 7, on two R9700s, the activation arena went from 633.99 to 526.32 MiB a card, as
   without a second lane, and with the second lane's own scratch region
-  ([IMPLEMENTATION.md](IMPLEMENTATION.md)) the KV pool from 86 208 to 93 856 tokens.
+  (historical measurement; see [work history](../TASKS.md)) the KV pool from 86 208 to 93 856 tokens.
   `tests/arch_test.cpp`'s builder applies the window to liveness as the core does, so the pinned
   graphs and steps are the ones the core plans; the runtime (`Ctx::issue`) is what refuses a lane-1
   op outside the window. Both calls are ABI 27 exports; a plugin that does not call them is

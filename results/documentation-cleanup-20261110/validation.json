@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-10",
+  "base_commit": "2367de424be9523d348f6566219069252b79c497",
+  "removed_markdown_files": 162,
+  "operation_table_rows_unchanged": 394,
+  "shell_syntax": "passed for four corpus scripts",
+  "local_markdown_links": "passed; copied third-party cards and fenced examples excluded",
+  "chronology": "31 ordered date sections",
+  "ops_doc_ctest": "skipped: existing build/radiance_home/kernels/libref.so would not dump schemas",
+  "live_services": "not changed",
+  "retained_markdown_files_including_new": 73,
+  "raw_evidence": "preserved; disqualification notices retained"
+}

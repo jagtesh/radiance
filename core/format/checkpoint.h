@@ -186,10 +186,12 @@ public:
      * describe the tool, not a served format. */
     enum class Import { None, Gptq, QuarkMx, CtInt4, ParoMx, ParoM2, ParoI5, ParoI4, Nvfp4, CtFp8,
                         ModelOpt };
-    Import imports() const { return import_; }
+    Import imports() const { return import_ == Import::None && !diffusion_mxfp4_.empty()
+                                        ? Import::QuarkMx : import_; }
     /* The form `name` is read in: a drafter merged by add_draft ships its own quantisation (a
      * ModelOpt NVFP4 drafter beside a bf16 target), so names under its prefix take that one. */
     Import imports_at(const std::string& name) const {
+        if (diffusion_mxfp4_.count(name)) return Import::QuarkMx;
         return draft_import_ != Import::None && name.rfind(draft_prefix_, 0) == 0 ? draft_import_
                                                                                   : import_;
     }
@@ -212,6 +214,7 @@ private:
      * here. */
     int add_shard(const std::string& p, const std::string& prefix = "",
                   const std::unordered_map<std::string, std::string>* owner = nullptr);
+    int read_diffusion_mxfp4(const SafeTensorsFile&, const std::string& prefix);
     int open_safetensors(const std::string& path);
     int open_diffusers();
     int open_sgm();
@@ -237,6 +240,9 @@ private:
     int64_t fp8_br_ = 128, fp8_bc_ = 128;
     Import      import_ = Import::None;
     std::string import_why_;
+    // Locally deployed Quark diffusion exports name their exponent planes
+    // <weight>_mxfp4_scale; keep that identity distinct from standard Quark.
+    std::unordered_map<std::string, bool> diffusion_mxfp4_;
     /* add_draft's drafter, when it ships a quantisation of its own: the form and the prefix. */
     Import      draft_import_ = Import::None;
     std::string draft_prefix_;

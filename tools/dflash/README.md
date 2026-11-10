@@ -23,7 +23,7 @@ python3 tools/dflash/launch.py --profile tools/dflash/profiles/native-forest.jso
 ```
 
 These profiles use `build/native-main`; production uses a frozen native-main
-bundle. See `docs/radiance-native-production.md` for the active release and rollback. The one-case suite fixes
+bundle. See [decode modes](../../docs/SWIFT_DECODE_MODES.md) for release selection. The one-case suite fixes
 `reason-schedule`, seed 44, sampled T1/top-k20/top-p.95 and a 1,024-token cap.
 Use an unused local port if a recent run still occupies its socket.
 
@@ -59,4 +59,4 @@ Use `decode_profile_summary.py --run LABEL=MEASUREMENTS --out REPORT.json` (repe
 `--run` for each completed run) for a table of medians, ranges and cache hits.
 For confirmation, set `output_tokens: -1`, `ignore_eos: false`, and a higher
 `prompt_tokens`; natural EOS and context-limit stops are recorded distinctly.
-See `docs/DECODE_PROFILE_EXPERIMENTS.md` for controls and rejection criteria.
+See [current experiment gates](../../docs/OPEN_WORK.md#decode-and-forest-experiments).

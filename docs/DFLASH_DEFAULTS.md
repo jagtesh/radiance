@@ -41,4 +41,5 @@ Profiles are read on backend startup. Saving them does not restart the router or
 discard resident contexts. Swift already runs DF16; dormant Qwen AMD and Glimmer
 use the new selection on their next ordinary load. Configuration and metadata
 checks do not constitute new live GPU validation for those dormant models.
-See `results/dflash-default/README.md` for actual validation and live status.
+See [recorded validation](../TASKS.md#2026-11-09); inspect current processes
+to establish live status.

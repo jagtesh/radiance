@@ -45,7 +45,7 @@ cropping, including the intermediate Qwen/FireRed vision and VAE preparation.
 Omitting `size` or using `auto` preserves automatic reference-aspect sizing
 (about 512² pixels for Qwen, about 1024² for FireRed, rounded to the model grid).
 Those defaults do not prevent requesting another output canvas. See the
-[explicit-size and black-band validation](../results/edit-output-size-20261110/README.md).
+[explicit-size validation](../results/edit-output-size-20261110/live-results.json).
 
 The Python service retains its **32 MiB + 128 KiB total request body budget**,
 shared across references. This is a deployment upload budget, not a per-reference
@@ -97,4 +97,4 @@ and fingerprinted by `deploy/llama-swap/build.json`. Rebuild with
 Sources: [OpenAI image edits](https://developers.openai.com/api/reference/resources/images/methods/edit),
 [FireRed native reference count](https://github.com/FireRedTeam/FireRed-Image-Edit/blob/main/agent/image_tools.py),
 [Flux2 Klein model card](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B).
-Tests and deployment receipts: [validation table](../results/api-references-waiting-20261110/README.md).
+Tests and deployment receipts: [work history and validation summary](../TASKS.md#2026-11-10).

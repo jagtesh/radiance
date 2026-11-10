@@ -105,7 +105,7 @@ and accepts 0.46 of its drafts on prose against 0.50.
 
 TranslateGemma 27B is converted from Google's bf16 checkpoint in three steps: an int8 container to
 calibrate in, its Gram matrices over translation prompts, then MXFP4 with GPTQ
-(`data/recipes/translategemma-27b-*.recipe`, the steps in docs/ARCHITECTURES.md). On two R9700s it
+(`data/recipes/translategemma-27b-*.recipe`; see the conversion/tool guides). On two R9700s it
 decodes 56 tok/s a stream (205 at four) and scores mean KL 0.042 against the bf16 model on held-out
 translations; with a DFlash2 drafter, 152 a stream. Its chat template takes structured turns
 naming the two languages and refuses the plain turn the server renders at startup, so
@@ -231,7 +231,7 @@ four-rank rows have no compose file. The other models' flags are in their compos
 |---|---|
 | Qwen3.8-Flash-Next | `--tp 2 --tp-wire wht6 --max-num-seqs 8 --max-model-len 200000 --placement expert_tiered --host-pool-mib 12288 --gpu-headroom-mib 96 --kv-cache-dtype fp8 --num-speculative-tokens 3 --max-num-batched-tokens 2048` |
 | Qwen3.8-Flash-Next, four ranks | `--tp 4 --max-num-seqs 8 --max-model-len 200000 --placement expert_tiered --host-pool-mib 12288 --gpu-headroom-mib 96 --kv-cache-dtype fp8 --num-speculative-tokens 3 --max-num-batched-tokens 2048` |
-| Qwen3.8-Flash-Next, three ranks (the shipped container as it is, [`docs/TP3.md`](docs/TP3.md)) | `--tp 3 --max-num-seqs 8 --max-model-len 200000 --placement expert_tiered --host-pool-mib 8192 --gpu-headroom-mib 96 --kv-cache-dtype fp8 --num-speculative-tokens 3 --max-num-batched-tokens 2048` |
+| Qwen3.8-Flash-Next, three ranks (the shipped container as it is, [`TASKS.md`](TASKS.md)) | `--tp 3 --max-num-seqs 8 --max-model-len 200000 --placement expert_tiered --host-pool-mib 8192 --gpu-headroom-mib 96 --kv-cache-dtype fp8 --num-speculative-tokens 3 --max-num-batched-tokens 2048` |
 | Qwen3.8-27B FP8 and MXFP4, Qwen3.6-35B-A3B | `--tp 2 --max-num-seqs 32 --max-model-len 200000 --kv-cache-dtype fp8` |
 | Qwen3.8-27B bf16 | `--tp 2 --max-num-seqs 8 --max-model-len 200000 --kv-cache-dtype fp8` |
 | MiniCPM5-2B FP8 and bf16 | `--tp 2 --max-num-seqs 32 --max-model-len 131072 --kv-cache-dtype fp8 --gpu-headroom-mib 160 --max-num-batched-tokens 512` |
@@ -356,21 +356,15 @@ ctest --test-dir build -L oot              # rebuilds every bundled plugin out o
 
 | | |
 |---|---|
-| [`docs/GUIDE.md`](docs/GUIDE.md) | installing, converting, serving, the HTTP API, operating a server |
-| [`deploy/llama-swap/README.md`](deploy/llama-swap/README.md) | unified inference routing, per-model queues, configuration and deployment |
-| [`docs/LLAMA-SWAP-INTEGRATION.md`](docs/LLAMA-SWAP-INTEGRATION.md) | integration architecture, milestone checklist and validation evidence |
-| [`docs/PYTORCH-WORKFLOWS.md`](docs/PYTORCH-WORKFLOWS.md) | Python model/workflow boundaries, catalog and validation |
-| [`docs/MCP-ADAPTER.md`](docs/MCP-ADAPTER.md) | MCP compatibility on the original ports and credentials, tool/API boundaries, uploads and durable retry behavior |
-| [`docs/ROUTING-AND-CONFIG.md`](docs/ROUTING-AND-CONFIG.md) | current llama-swap/Radiance/Python architecture, coexistence, remote encoders, service ownership, and KV cache configuration |
-| [`docs/RADIANCE-ENGINE-UPDATE.md`](docs/RADIANCE-ENGINE-UPDATE.md) | pinned Radiance 1.12 + M2XFP4 build, preserved optimization branch, validation and rollback |
-| [`docs/TOOLS.md`](docs/TOOLS.md) | every flag of every tool, and the recipe syntax |
-| [`docs/DOCKER.md`](docs/DOCKER.md) | the image and the compose files |
-| [`docs/PREPARING_YOUR_RIG.md`](docs/PREPARING_YOUR_RIG.md) | a two-R9700 machine from firmware setup to a serving model |
-| [`docs/PLUGIN.md`](docs/PLUGIN.md) | writing a kernel library, architecture or quantiser plugin, including one for another AMD card |
-| [`docs/ARCHITECTURES.md`](docs/ARCHITECTURES.md) | the supported model families and their geometry |
-| [`docs/TP3.md`](docs/TP3.md) | any world size: the attention world and uneven delta-net heads; three ranks |
-| [`docs/OPS.md`](docs/OPS.md), [`docs/KERNELS.md`](docs/KERNELS.md) | the op vocabulary, and what `rad-kbench` last measured |
-| [`spec.md`](spec.md) | the design |
+| [Documentation index](docs/README.md) | current guides and contracts |
+| [Work history](TASKS.md) | chronological implementation, validation and decisions |
+| [Open work](docs/OPEN_WORK.md) | remaining gates and user-paused tasks |
+| [User guide](docs/GUIDE.md) | install, convert, serve and use the HTTP APIs |
+| [Routing](docs/ROUTING-AND-CONFIG.md) | configuration sources, service ownership and safe inspection |
+| [Image API and waiting](docs/API_REFERENCES_AND_WAITING.md) | ordered references, output canvases and capacity behavior |
+| [Pipeline feedback](docs/PIPELINE_API_FEEDBACK.md) | integration status and per-model image parameters |
+| [Tools](docs/TOOLS.md), [Docker](docs/DOCKER.md) | command reference and containers |
+| [Plugin API](docs/PLUGIN.md), [operation contracts](docs/OPS.md) | current extension interfaces and tested schemas |
 
 ## License
 
