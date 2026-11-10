@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 TASK_DIR=$(cd -- "$(dirname -- "$0")" && pwd)
-exec /opt/radiance/build/releases/request-wait-abi37-20261110/bin/radiance \
-  --radiance-home /opt/radiance/build/releases/request-wait-abi37-20261110/radiance_home \
+exec /opt/radiance/build/releases/request-wait-final-abi37-20261110/bin/radiance \
+  --radiance-home /opt/radiance/build/releases/request-wait-final-abi37-20261110/radiance_home \
   --model "$TASK_DIR/swift-1.5-abliterated-mxfp4-df2.rad" \
   --max-model-len 262144 --kv-cache-dtype fp8 \
   --max-num-seqs 8 --max-num-batched-tokens 2048 \
