@@ -2,7 +2,7 @@
   "id": "radiance-qwen-amd",
   "kind": "radiance",
   "command": [
-    "{root}/build/releases/request-wait-abi37-20261110/bin/radiance",
+    "{root}/build/releases/request-wait-final-abi37-20261110/bin/radiance",
     "--model",
     "{root}/models/qwen3.8-27b-amd-mxfp4/qwen3.8-27b-mxfp4.rad",
     "--host",
@@ -65,7 +65,7 @@
     "wait"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/releases/request-wait-abi37-20261110/radiance_home"
+    "RADIANCE_HOME": "{root}/build/releases/request-wait-final-abi37-20261110/radiance_home"
   },
   "shared_gpu_memory": {
     "device": "/sys/bus/pci/devices/0000:03:00.0",

@@ -1,0 +1,39 @@
+{
+  "mode": "df16",
+  "runtime": "build/releases/request-wait-final-abi37-20261110",
+  "profiles": [
+    "deploy/llama-swap/profiles/radiance-glimmer.json",
+    "deploy/llama-swap/profiles/radiance-qwen-amd-dynamic.json",
+    "deploy/llama-swap/profiles/radiance-qwen-amd.json",
+    "deploy/llama-swap/profiles/radiance-swift-dynamic.json",
+    "deploy/llama-swap/profiles/radiance-swift-with-critic.json",
+    "deploy/llama-swap/profiles/radiance-swift.json",
+    "build/llama-swap/modes/shared/c8/radiance-qwen-amd.json",
+    "build/llama-swap/modes/shared/c8/radiance-swift.json",
+    "build/llama-swap/modes/shared/cauto/radiance-qwen-amd.json",
+    "build/llama-swap/modes/shared/cauto/radiance-swift.json",
+    "build/llama-swap/modes/shared/radiance-qwen-amd.json",
+    "build/llama-swap/modes/shared/radiance-swift.json",
+    "build/llama-swap/modes/text/c12/radiance-qwen-amd.json",
+    "build/llama-swap/modes/text/c12/radiance-swift.json",
+    "build/llama-swap/modes/text/c16/radiance-qwen-amd.json",
+    "build/llama-swap/modes/text/c16/radiance-swift.json",
+    "build/llama-swap/modes/text/c32/radiance-qwen-amd.json",
+    "build/llama-swap/modes/text/c32/radiance-swift.json",
+    "build/llama-swap/modes/text/cauto/radiance-qwen-amd.json",
+    "build/llama-swap/modes/text/cauto/radiance-swift.json",
+    "deploy/swift-abliterated.conf"
+  ],
+  "skipped": [
+    {
+      "path": "deploy/llama-swap/profiles/radiance-qwen3.8.json",
+      "reason": "disabled or archive absent"
+    }
+  ],
+  "models": [
+    "/opt/radiance/models/glimmer/glimmer-q5-m2xfp4-df2.rad",
+    "/opt/radiance/models/qwen3.8-27b-amd-mxfp4/qwen3.8-27b-mxfp4.rad",
+    "/opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad"
+  ],
+  "restarts": false
+}

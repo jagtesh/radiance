@@ -1,0 +1,104 @@
+{
+  "before": {
+    "supported": true,
+    "kv_committed_bytes": 14961082368,
+    "kv_max_bytes": 14961082368,
+    "kv_max_tokens": 331024,
+    "kv_capacity_tokens": 331024,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16
+  },
+  "draining": {
+    "supported": true,
+    "kv_committed_bytes": 14961082368,
+    "kv_max_bytes": 14961082368,
+    "kv_max_tokens": 331024,
+    "kv_capacity_tokens": 331024,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 120064,
+    "draining": true,
+    "block_tokens": 16,
+    "http_status": 409,
+    "error": "active request reservations prevent resize; retry after they finish"
+  },
+  "parked_during_drain": true,
+  "resized": {
+    "supported": true,
+    "kv_committed_bytes": 14961082368,
+    "kv_max_bytes": 14961082368,
+    "kv_max_tokens": 331024,
+    "kv_capacity_tokens": 331024,
+    "context_limit": 1024,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16,
+    "released_bytes": 0,
+    "evicted_entries": 0
+  },
+  "second": {
+    "status": 200,
+    "body": {
+      "id": "chatcmpl-32a3dca21b9c1ff5f98d151f",
+      "object": "chat.completion",
+      "created": 1794337953,
+      "model": "radiance-swift",
+      "system_fingerprint": "radiance-1.17.0",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "RESIZE_OK"
+          },
+          "logprobs": null,
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 18,
+        "completion_tokens": 4,
+        "total_tokens": 22,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 18,
+        "prompt_ms": 31.922411999999998,
+        "prompt_per_token_ms": 1.7734673333333333,
+        "prompt_per_second": 563.8671664284014,
+        "predicted_n": 4,
+        "predicted_ms": 32.946712,
+        "predicted_per_token_ms": 10.982237333333332,
+        "predicted_per_second": 91.05612723964687,
+        "ttft_ms": 1086.755674,
+        "total_ms": 1119.702386,
+        "draft_n": 15,
+        "draft_n_accepted": 2
+      }
+    }
+  },
+  "restored": {
+    "supported": true,
+    "kv_committed_bytes": 14961082368,
+    "kv_max_bytes": 14961082368,
+    "kv_max_tokens": 331024,
+    "kv_capacity_tokens": 331024,
+    "context_limit": 262144,
+    "model_context_limit": 262144,
+    "reserved_tokens": 0,
+    "draining": false,
+    "block_tokens": 16,
+    "released_bytes": 0,
+    "evicted_entries": 0
+  }
+}

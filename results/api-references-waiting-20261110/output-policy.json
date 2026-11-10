@@ -1,5 +1,5 @@
 {
-  "runtime": "build/releases/request-wait-abi37-20261110",
+  "runtime": "build/releases/request-wait-final-abi37-20261110",
   "default_max_tokens": "auto",
   "max_tokens_cap": 0,
   "thinking_token_budget": -1,

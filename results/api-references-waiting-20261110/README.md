@@ -2,7 +2,9 @@
 
 Implementation: `da2acd43`; additional FireRed/Flux2 wiring and deployment:
 `92179809`; public JSON content-type fix: `49d630ae` (build patch pinned by hash).
-The live source and final router binary are identified in the deployment receipts.
+The live source and final router/native binaries are identified by hash in
+`live-processes-final.json` and the matched build receipts. The final native
+context-resize fix is committed in `2219b683`.
 
 | Check | Result | Evidence |
 | --- | --- | --- |
@@ -59,3 +61,10 @@ Qwen and FireRed currently reject explicit size overrides; their reference-aspec
 canvas preprocessing is an existing adapter restriction documented in the API guide.
 The test suite explicitly checks that supported sizes are honored and unsupported
 ones produce 400 `unsupported_parameter` rather than a silently substituted size.
+
+The final live context-resize probe also passed: it parked an uncapped request
+while draining, changed context to 1,024 after canceling only its own long stream,
+and received HTTP 200 `RESIZE_OK`. It then restored the original 262,144-token
+context with zero outstanding reservations. See `live-resize-wait.json`; the
+reproducible probe restores policy in a `finally` block. No KV entries were
+explicitly evicted. The final Swift endpoint is warmed and ready.
