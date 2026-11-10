@@ -3055,6 +3055,9 @@ int Engine::run_server() {
     o.tool_strict_level = cfg_.tool_strict_level;
     o.reasoning_effort_map = cfg_.reasoning_effort_map;
     o.default_thinking_budget = cfg_.thinking_token_budget;
+    o.thinking_wrapup = cfg_.thinking_wrapup;
+    o.thinking_wrapup_start = cfg_.thinking_wrapup_start;
+    o.thinking_wrapup_interval = cfg_.thinking_wrapup_interval;
     if (!gen_) {
         /* The four sampler defaults a file can state: the served value and, per field, its
          * source. A generator samples by its own rules and serves no text requests. */

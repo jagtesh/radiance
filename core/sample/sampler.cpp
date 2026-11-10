@@ -524,7 +524,7 @@ int Sampler::check_request(const SamplingParams& sp, std::string* why) const {
                                  "sample_temp (over the candidates, for temperature last)");
     if (!missing) missing = need(dry_on(sp), op_dry_, "sample_dry");
     if (!missing) missing = need(ngram_ban_on(sp), op_ngram_ban_, "sample_ngram_ban");
-    if (!missing) missing = need(!sp.grammar.empty() || sp.thinking_budget >= 0, op_mask_,
+    if (!missing) missing = need(!sp.grammar.empty() || sp.thinking_budget >= 0 || !sp.thinking_nudge.empty(), op_mask_,
                                  "sample_mask");
     if (!missing) missing = need(penalties_on(sp), op_penalties_, "sample_penalties");
     if (missing) {
@@ -748,7 +748,7 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
 
         /* The reasoning budget is walked over the window like the grammar: position k is
          * judged by the committed reply plus drafts 0..k-1. */
-        const bool budget = st && sp.thinking_budget >= 0 && sp.reasoning.known();
+        const bool budget = st && (sp.thinking_budget >= 0 || !sp.thinking_nudge.empty()) && sp.reasoning.known();
         ReasoningCount think;
         if (budget) {
             if (st->think_seen > (size_t)n_out) {
@@ -984,8 +984,28 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
             }
             if (pushed) RAD_TRY(gr->rollback());   /* back to the committed state for the next row */
 
-            if (budget && think.inside() && think.body >= sp.thinking_budget)
-                force_close(p, row, sp.reasoning.close);
+            if (budget && think.inside()) {
+                const int64_t pos = n_out + dk;
+                const bool close = sp.thinking_budget >= 0 && think.body >= sp.thinking_budget;
+                int32_t forced = close ? sp.reasoning.close : -1;
+                if (!close && !sp.thinking_nudge.empty() && think.body >= sp.thinking_nudge_at) {
+                    const int64_t index = (think.body - sp.thinking_nudge_at) %
+                                          std::max<int32_t>(1, sp.thinking_nudge_interval);
+                    if (index >= 0 && index < (int64_t)sp.thinking_nudge.size()) {
+                        bool prefix = true;
+                        // Never resume a partial reminder after a grammar/suppression
+                        // constraint refused an earlier token, or on a wrong draft path.
+                        for (int64_t j = 0; prefix && j < index; ++j) {
+                            const int64_t at = pos - index + j;
+                            prefix = at >= 0 && (at < n_out ? r->output[at] : anc[at - n_out]) ==
+                                                                  sp.thinking_nudge[(size_t)j];
+                        }
+                        if (prefix) forced = sp.thinking_nudge[(size_t)index];
+                    }
+                }
+                if (forced >= 0 && std::find(sp.suppress_tokens.begin(), sp.suppress_tokens.end(), forced) == sp.suppress_tokens.end())
+                    force_close(p, row, forced);
+            }
             if (!sp.suppress_tokens.empty()) suppress(p, row, sp.suppress_tokens);
 
             if (want_lp) {

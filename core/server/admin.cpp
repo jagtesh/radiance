@@ -504,6 +504,9 @@ HttpResponse Server::handle_server_info(const HttpRequest&) {
     defs["reasoning_effort_map"] = std::move(emap);
     defs["thinking_token_budget"] = opt_.default_thinking_budget < 0
                                         ? json(nullptr) : json(opt_.default_thinking_budget);
+    defs["thinking_wrapup"] = opt_.thinking_wrapup;
+    defs["thinking_wrapup_start"] = opt_.thinking_wrapup_start;
+    defs["thinking_wrapup_interval"] = opt_.thinking_wrapup_interval;
     json kw = json::object();
     for (const auto& [k, v] : opt_.default_template_kwargs) {
         json parsed = json::parse(v, nullptr, false);

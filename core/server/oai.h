@@ -230,6 +230,9 @@ struct OaiLimits {
      * leaves no answer. Applied only to a request that names no budget, and only where the
      * reply's reasoning block can be counted. */
     int64_t     default_thinking_budget = -1;
+    bool        thinking_wrapup = false;
+    int64_t     thinking_wrapup_start = 8000;
+    int64_t     thinking_wrapup_interval = 1000;
 
     /* The sampler a request that sends no sampler fields is served with, field by field.
      *
