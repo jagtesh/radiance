@@ -27,7 +27,7 @@ def profile(name="test", *, edit=False):
         "port": free_port(), "cwd": str(ROOT),
         "command": [sys.executable, str(ROOT / "tests/inference/fake_comfy.py"), "--port", "{engine_port}"],
         "startup_timeout": 10, "stop_timeout": 1},
-        "queue": {"max_waiting": 1, "wait_timeout": 0.2, "execution_timeout": 2,
+        "queue": {"max_waiting": 1, "overflow_policy": "reject", "wait_timeout": 0.2, "execution_timeout": 2,
                   "cancel_timeout": 1, "body_timeout": 1}, "poll_interval": 0.02,
         "workflow_graph": {"1": {"class_type": "Text", "inputs": {"text": ""}},
                            "2": {"class_type": "Seed", "inputs": {"seed": 0, "image": ""}},
@@ -73,6 +73,36 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         result = await response.json()
         self.assertEqual(result["seed"], 42)
         self.assertTrue(base64.b64decode(result["data"][0]["b64_json"]).startswith(b"\x89PNG"))
+
+    async def test_overflow_parks_without_reading_or_submitting_and_resumes_once(self):
+        self.config["queue"].update(overflow_policy="wait",wait_timeout=0)
+        first=asyncio.create_task(self.post("hold"))
+        await self.wait_submitted()
+        second=asyncio.create_task(self.post("second"))
+        third=asyncio.create_task(self.post("third"))
+        async with asyncio.timeout(2):
+            while self.service.pending<2 or self.service.parked<1: await asyncio.sleep(.01)
+        await asyncio.sleep(.25) # Longer than the former queue expiry.
+        self.assertFalse(second.done()); self.assertFalse(third.done())
+        self.assertEqual((await self.stats())["submissions"],1)
+        await self.engine.post(self.service.base+"/release")
+        responses=await asyncio.gather(first,second,third)
+        self.assertEqual([r.status for r in responses],[200]*3)
+        self.assertEqual((await self.stats())["submissions"],3)
+        self.assertEqual((self.service.pending,self.service.parked),(0,0))
+
+    async def test_capacity_parked_disconnect_is_never_executed(self):
+        self.config["queue"].update(overflow_policy="wait",wait_timeout=0,max_waiting=0)
+        first=asyncio.create_task(self.post("hold")); await self.wait_submitted()
+        session=ClientSession()
+        parked=asyncio.create_task(session.post(self.client.make_url("/v1/images/generations"),json={"prompt":"gone"}))
+        async with asyncio.timeout(2):
+            while not self.service.parked: await asyncio.sleep(.01)
+        await session.close(); parked.cancel(); await asyncio.gather(parked,return_exceptions=True)
+        async with asyncio.timeout(2):
+            while self.service.parked: await asyncio.sleep(.01)
+        await self.engine.post(self.service.base+"/release"); self.assertEqual((await first).status,200)
+        self.assertEqual((await self.stats())["submissions"],1)
 
     async def test_bounded_queue_and_expiry_do_not_submit(self):
         pending = asyncio.create_task(self.post("hold"))

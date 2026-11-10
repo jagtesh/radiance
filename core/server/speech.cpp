@@ -326,7 +326,7 @@ HttpResponse Server::handle_transcription(const HttpRequest& req) {
     /* A wave is at most kWave clips and never more than the admission queue holds. */
     const size_t wave = (size_t)std::max<int64_t>(
         1, std::min<int64_t>({ (int64_t)kWave, (int64_t)job->cuts.size(), queue_depth_ }));
-    if (auto no = admit((int64_t)wave, req.peer)) return *no;
+    if (auto no = admit((int64_t)wave, req.peer, ApiShape::OpenAI, "n", false, &req)) return *no;
     job->places = (int64_t)wave;
 
     sweep_abandoned();

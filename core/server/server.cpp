@@ -404,7 +404,7 @@ void Server::stop() {
 /* ------------------------------------------------------------------ admission */
 
 std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, ApiShape shape,
-                                          const char* field, bool critic) {
+                                          const char* field, bool critic, const HttpRequest* request) {
     sweep_abandoned();
     if (critic && opt_.critic_concurrency <= 0)
         return error_response(err_unsupported("request_class", "the critic lane is disabled"), peer, shape);
@@ -417,13 +417,22 @@ std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, Ap
                                                  " requests at once (--max-queued-requests); "
                                                  "split it"),
                               peer, shape);
-    int64_t cur = lane.fetch_add(n, std::memory_order_acq_rel) + n;
-    if (cur > cap) {
-        lane.fetch_sub(n, std::memory_order_acq_rel);
-        metrics_.observe_rejected();
-        return error_response(err_overloaded("the admission queue is full; retry after " +
-                                             std::to_string(opt_.retry_after_s) + "s"),
-                              peer, shape);
+    for (;;) {
+        if (request && request->peer_gone()) return HttpResponse::text(499, "client closed request\n");
+        if (stopping_.load()) return error_response(err_overloaded("the server is shutting down"), peer, shape);
+        int64_t cur = lane.load(std::memory_order_acquire);
+        if (cur + n <= cap) {
+            if (lane.compare_exchange_weak(cur, cur + n, std::memory_order_acq_rel)) break;
+            continue;
+        }
+        if (!opt_.admission_wait) {
+            metrics_.observe_rejected();
+            return error_response(err_overloaded("the admission queue is full; retry after " +
+                                                 std::to_string(opt_.retry_after_s) + "s"), peer, shape);
+        }
+        if (request && request->peer_gone()) return HttpResponse::text(499, "client closed request\n");
+        if (stopping_.load()) return error_response(err_overloaded("the server is shutting down"), peer, shape);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     metrics_.set_queue_depth(in_flight_.fetch_add(n, std::memory_order_acq_rel) + n);
     return std::nullopt;
@@ -500,7 +509,8 @@ void Server::log_admitted(const OaiRequest& r) const {
 
 /* ------------------------------------------------------------------ submission */
 
-int Server::submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiError* err) {
+int Server::submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiError* err,
+                       const HttpRequest* request) {
     const int n_choices = r.n_choices();
     gens->reserve((size_t)n_choices);
 
@@ -601,7 +611,21 @@ int Server::submit_all(const OaiRequest& r, std::vector<Generation>* gens, ApiEr
         }
     }
     std::vector<uint64_t> ids;
-    deps_.sched->submit_all(rqs, &ids);
+    auto closed = [this, request] { return stopping_.load() || (request && request->peer_gone()); };
+    if (opt_.admission_wait && request) deps_.sched->submit_all_wait(rqs, &ids, closed);
+    else deps_.sched->submit_all(rqs, &ids);
+    if (closed()) {
+        // Retain assigned ids before cancellation, including partial admission
+        // from backends that do not implement atomic waiting.
+        for (size_t i = 0; i < ids.size(); ++i) {
+            (*gens)[first + i].id = ids[i];
+            (*gens)[first + i].sink->id = ids[i];
+        }
+        cancel_all(*gens, request && request->peer_gone());
+        *err = err_overloaded("the server is shutting down");
+        if (request && request->peer_gone()) err->status = 499;
+        return RAD_E_STATE;
+    }
     for (size_t i = 0; i < ids.size(); ++i) {
         Generation& g = (*gens)[first + i];
         g.id = ids[i];
@@ -1002,7 +1026,7 @@ HttpResponse Server::blocking_completion(const HttpRequest& req, OaiRequest& r) 
     r.t_received_ns = req.t_received_ns;
     std::vector<Generation> gens;
     ApiError err;
-    if (submit_all(r, &gens, &err) < 0) {
+    if (submit_all(r, &gens, &err, &req) < 0) {
         retire(gens);
         release(r.n_choices(), r.critic);
         return error_response(err, req.peer, r.shape);
@@ -1250,7 +1274,7 @@ HttpResponse Server::streaming_completion(const HttpRequest& req, OaiRequest& r)
     st->peer_closed = req.closed;
 
     ApiError err;
-    if (submit_all(st->r, &st->gens, &err) < 0) {
+    if (submit_all(st->r, &st->gens, &err, &req) < 0) {
         retire(st->gens);
         release(r.n_choices(), r.critic);
         return error_response(err, req.peer, r.shape);
@@ -1558,7 +1582,7 @@ HttpResponse Server::serve(const HttpRequest& req, OaiRequest& r) {
     r.peer = req.peer;
     if (r.critic && (r.n_choices() != 1 || r.tools_present))
         return error_response(err_bad("request_class", "the critic lane accepts one answer and no tools"), req.peer, r.shape);
-    if (auto no = admit(r.n_choices(), req.peer, r.shape, r.prompts.size() > 1 ? "prompt" : "n", r.critic))
+    if (auto no = admit(r.n_choices(), req.peer, r.shape, r.prompts.size() > 1 ? "prompt" : "n", r.critic, &req))
         return *no;
     log_admitted(r);
     return r.stream ? streaming_completion(req, r) : blocking_completion(req, r);
@@ -1803,7 +1827,7 @@ HttpResponse Server::serve_pooled(const HttpRequest& req, bool rerank) {
     }
 
     const int n_in = (int)r.prompts.size();
-    if (auto no = admit(n_in, req.peer, ApiShape::OpenAI, "input")) return *no;
+    if (auto no = admit(n_in, req.peer, ApiShape::OpenAI, "input", false, &req)) return *no;
     log_admitted(r);
 
     /* Submit every input at once so the scheduler can batch them in one step. */
@@ -1827,7 +1851,9 @@ HttpResponse Server::serve_pooled(const HttpRequest& req, bool rerank) {
         gens.push_back(std::move(g));
     }
     std::vector<uint64_t> ids;
-    deps_.sched->submit_all(rqs, &ids);
+    auto closed = [this, &req] { return stopping_.load() || req.peer_gone(); };
+    if (opt_.admission_wait) deps_.sched->submit_all_wait(rqs, &ids, closed);
+    else deps_.sched->submit_all(rqs, &ids);
     for (size_t i = 0; i < ids.size(); ++i) {
         gens[i].id = ids[i];
         gens[i].sink->id = ids[i];
@@ -1962,7 +1988,7 @@ std::optional<HttpResponse> Server::score_prompts(
     int32_t trunk, const std::shared_ptr<mm::PromptMedia>& media, int64_t input_tokens,
     std::vector<std::vector<float>>* logits) {
     const int n = (int)prompts.size();
-    if (auto no = admit(n, req.peer, ApiShape::OpenAI, "questions")) return *no;
+    if (auto no = admit(n, req.peer, ApiShape::OpenAI, "questions", false, &req)) return *no;
     RAD_INFO("systemone%s admitted%s questions=%d prompt=%lld tok", label, from_peer(req.peer).c_str(),
              n, (long long)input_tokens);
 
@@ -2146,7 +2172,7 @@ HttpResponse Server::handle_clef(const HttpRequest& req) {
         return error_response(err_internal("the loaded plugin takes fewer words a request than "
                                            "this one needs"), req.peer);
     const int64_t n_opt = clef_option_count(r);
-    if (auto no = admit(1, req.peer, ApiShape::OpenAI, "questions")) return *no;
+    if (auto no = admit(1, req.peer, ApiShape::OpenAI, "questions", false, &req)) return *no;
     RAD_INFO("systemone (clef) admitted%s questions=%zu options=%lld prompt=%zu tok",
              from_peer(req.peer).c_str(), r.questions.size(), (long long)n_opt, r.tokens.size());
 
@@ -2236,7 +2262,7 @@ HttpResponse Server::handle_laya(const HttpRequest& req) {
                                           "deployment runs at most " +
                                           std::to_string(deps_.embed->max_input()) +
                                           " a step (--max-num-batched-tokens)"), req.peer);
-    if (auto no = admit(n, req.peer, ApiShape::OpenAI, "questions")) return *no;
+    if (auto no = admit(n, req.peer, ApiShape::OpenAI, "questions", false, &req)) return *no;
     RAD_INFO("systemone (laya) admitted%s questions=%d state=%lld tok",
              from_peer(req.peer).c_str(), n, (long long)r.state_tokens);
 
@@ -2260,7 +2286,9 @@ HttpResponse Server::handle_laya(const HttpRequest& req) {
         gens.push_back(std::move(g));
     }
     std::vector<uint64_t> ids;
-    deps_.sched->submit_all(rqs, &ids);
+    auto closed = [this, &req] { return stopping_.load() || req.peer_gone(); };
+    if (opt_.admission_wait) deps_.sched->submit_all_wait(rqs, &ids, closed);
+    else deps_.sched->submit_all(rqs, &ids);
     for (size_t i = 0; i < ids.size(); ++i) {
         gens[i].id = ids[i];
         gens[i].sink->id = ids[i];

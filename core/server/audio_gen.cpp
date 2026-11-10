@@ -400,7 +400,7 @@ HttpResponse Server::handle_speech(const HttpRequest& req) {
     }
 
     /* ---- admitted and queued */
-    if (auto no = admit(1, req.peer)) return *no;
+    if (auto no = admit(1, req.peer, ApiShape::OpenAI, "n", false, &req)) return *no;
     r->ticket = std::make_shared<gen::AudioTicket>();
     std::shared_ptr<gen::AudioTicket> ticket = r->ticket;
     const int64_t frames_max = r->max_frames;

@@ -423,6 +423,21 @@ TEST(a_multipart_edit_reads_text_fields_and_picture_parts) {
     CHECK_EQ(s.f->srv->router().dispatch(q).status, 400);
 }
 
+TEST(edit_reference_aliases_preserve_every_image_and_enforce_model_capacity) {
+    if (!mm::decoder_available()) return;
+    for (const char* key : {"image", "image[]", "images", "images[]"}) {
+        Images s;
+        const std::string pic = png(40,20,255,255);
+        HttpRequest q; q.method="POST"; q.path="/v1/images/edits";
+        q.form = {FormPart{"prompt","","","combine"}, FormPart{key,"a.png","image/png",pic},
+                  FormPart{key,"b.png","image/png",pic}};
+        CHECK_EQ(s.f->srv->router().dispatch(q).status,200);
+        CHECK_EQ(s.last().refs.size(),(size_t)2);
+        s.img.inf.max_refs=1;
+        CHECK_EQ(s.f->srv->router().dispatch(q).status,400);
+    }
+}
+
 /* A stream sends each preview as a partial_image event numbered from 0, then the image as
  * `completed` with its usage, per image. */
 TEST(a_streamed_generation_sends_previews_then_the_image) {

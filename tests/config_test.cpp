@@ -620,7 +620,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--http-threads", { "4" } },
         { "--read-timeout", { "10" } }, { "--write-timeout", { "10" } },
         { "--keep-alive-timeout", { "2" } }, { "--max-body-mib", { "64" } },
-        { "--retry-after", { "2" } }, { "--image-min-pixels", { "1024" } },
+        { "--admission-policy", { "wait" } }, { "--retry-after", { "2" } }, { "--image-min-pixels", { "1024" } },
         { "--image-max-pixels", { "4096" } }, { "--video-min-pixels", { "1024" } },
         { "--video-max-pixels", { "4096" } }, { "--video-fps", { "2" } },
         { "--video-min-frames", { "2" } }, { "--video-max-frames", { "8" } },

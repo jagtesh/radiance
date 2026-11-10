@@ -3101,6 +3101,7 @@ int Engine::run_server() {
     o.keep_alive_timeout_s = cfg_.http_keep_alive_timeout_s;
     o.max_body_bytes  = (size_t)cfg_.http_max_body_mib << 20;
     o.retry_after_s   = cfg_.retry_after_s;
+    o.admission_wait = cfg_.admission_wait;
     o.cors            = cfg_.cors;
     {
         const std::string moved = request_overrides(cfg_);

@@ -10,6 +10,8 @@
 #include "sched/derive.h"
 #include "server/sink.h"
 
+#include <atomic>
+#include <thread>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -7656,6 +7658,32 @@ TEST(runtime_context_admission_reserves_output_and_shares_capacity) {
     CHECK(f.add(f.request(64, 128)) != 0); // cancelled reservation is returned
     { const auto lock = f.sch.hold(); f.sch.runtime_policy(256, 384, 16, true); }
     CHECK(f.add(f.request(1, 1)) == 0);
+}
+
+TEST(runtime_capacity_parking_reserves_a_batch_only_after_it_fits) {
+    Fixture f; f.build(); CHECK_OK(f.start());
+    { const auto lock=f.sch.hold(); f.sch.runtime_policy(256,256,16,false); }
+    const auto first=f.add(f.request(64,128)); REQUIRE(first!=0);
+    std::unique_ptr<Request> batch[]={f.request(16,64),f.request(16,64)};
+    int rc[]={999,999}; std::atomic<bool> done{false};
+    std::thread waiter([&]{ f.sch.add_all_wait(batch,2,rc,[]{return false;}); done.store(true); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    CHECK(!done.load());
+    { const auto lock=f.sch.hold(); CHECK_EQ(f.sch.runtime_reserved(),208); }
+    f.sch.cancel(first); waiter.join();
+    CHECK_OK(rc[0]); CHECK_OK(rc[1]);
+    { const auto lock=f.sch.hold(); CHECK_EQ(f.sch.runtime_reserved(),192); }
+}
+
+TEST(runtime_capacity_wait_is_cancellable_without_publishing_any_sequence) {
+    Fixture f; f.build(); CHECK_OK(f.start());
+    { const auto lock=f.sch.hold(); f.sch.runtime_policy(256,256,16,true); }
+    std::unique_ptr<Request> batch[]={f.request(16,64)};
+    int rc[]={999}; std::atomic<bool> canceled{false};
+    std::thread waiter([&]{ f.sch.add_all_wait(batch,1,rc,[&]{return canceled.load();}); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    canceled.store(true); waiter.join(); CHECK_EQ(rc[0],RAD_E_STATE);
+    { const auto lock=f.sch.hold(); CHECK_EQ(f.sch.runtime_reserved(),0); }
 }
 
 /* CPU-first lookup must exclude only its query row, retaining all context rows. */

@@ -16,7 +16,7 @@ from aiohttp import web
 from .common import APIError, QueuedService, errors
 from .lora_profiles import resolve_profile
 from .config import ROOT, resolve
-from .image_requests import IMAGE_LIMIT, image_type
+from .image_requests import IMAGE_LIMIT, image_type, read_edit_request
 
 MAX_RESULT = 48 * 1024 * 1024
 LOG = logging.getLogger(__name__)
@@ -191,7 +191,7 @@ class Service(QueuedService):
         return web.json_response({"ready": bool(healthy), "model": self.config["id"],
                                   "gpu_reservation": self.gpu_lease.get('budget') if self.gpu_lease else None,
                                   "last_gpu_peak": self.last_gpu_peak,
-                                  "active": self.active, "waiting": self.pending - int(self.active)},
+                                  "active": self.active, "parked": getattr(self, "parked", 0), "waiting": self.pending - int(self.active)},
                                  status=200 if healthy else 503)
 
     async def models(self, request):
@@ -206,38 +206,9 @@ class Service(QueuedService):
             raise APIError(400, "unsupported_endpoint", f"Use {expected} for this workflow")
         image = None
         if is_edit:
-            if not request.content_type.startswith("multipart/"):
-                raise APIError(415, "unsupported_media_type", "Image input requires multipart/form-data")
-            fields = {}
-            total = 0
-            async for field in await request.multipart():
-                if field.name in fields:
-                    raise APIError(400, "invalid_request", "Duplicate form field")
-                data = bytearray()
-                while chunk := await field.read_chunk():
-                    data.extend(chunk)
-                    total += len(chunk)
-                    if total > IMAGE_LIMIT + 128 * 1024:
-                        raise APIError(413, "request_too_large", "Upload exceeds 32 MiB")
-                fields[field.name] = bytes(data)
-            image = fields.pop("image", None)
-            if image is None:
-                raise APIError(400, "invalid_image", "One image field is required")
-            image_type(image)
-            if sum(len(value) for value in fields.values()) > 128 * 1024:
-                raise APIError(413, "request_too_large", "Request fields exceed 128 KiB")
-            body = {key: value.decode("utf-8") for key, value in fields.items()}
-            for key in ("seed", "steps", "n", "seconds", "fps"):
-                if key in body:
-                    body[key] = int(body[key])
-            for key in ("yaw", "elevation", "distance"):
-                if key in body:
-                    body[key] = float(body[key])
-            for key in ("darkbrush", "expand_prompt"):
-                if key in body:
-                    if body[key] not in ("true", "false"):
-                        raise APIError(400, "invalid_request", f"{key} must be true or false")
-                    body[key] = body[key] == "true"
+            body, references = await read_edit_request(request,
+                max_images=getattr(self.workflow, "MAX_REFERENCE_IMAGES", 1))
+            image = references[0]
         else:
             if request.content_type != "application/json":
                 raise APIError(415, "unsupported_media_type", "Expected application/json")
@@ -264,6 +235,8 @@ class Service(QueuedService):
             options = replace(options, lora_profile=lora_profile)
         if image is not None:
             options = replace(options, image_b64=base64.b64encode(image).decode())
+            if hasattr(options, 'images_b64'):
+                options = replace(options, images_b64=tuple(base64.b64encode(x).decode() for x in references))
         return options, options.seed, None
 
     async def execute(self, options, seed, image):

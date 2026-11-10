@@ -135,7 +135,7 @@ void Server::handle_speech_stream(const HttpRequest& req, WsConn& ws) {
     } count{ speech_sessions_ };
     /* One admission place for the session's whole life, as the realtime transcription session
      * holds one. */
-    if (admit(1, req.peer))
+    if (admit(1, req.peer, ApiShape::OpenAI, "n", false, &req))
         return refuse("the admission queue is full; try again later", 1013, "rate limited");
     struct Place {
         Server& srv;

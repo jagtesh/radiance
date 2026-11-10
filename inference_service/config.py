@@ -62,7 +62,11 @@ def load(path):
         queue = config["queue"]
         if type(queue["max_waiting"]) is not int or queue["max_waiting"] < 0:
             raise ValueError("max_waiting must be a nonnegative integer")
-        for key in ("wait_timeout", "execution_timeout", "cancel_timeout", "body_timeout"):
+        if queue.get("overflow_policy", "wait") not in ("wait", "reject"):
+            raise ValueError("queue overflow_policy must be wait or reject")
+        if type(queue.get("wait_timeout", 0)) not in (int, float) or not math.isfinite(queue.get("wait_timeout", 0)) or queue.get("wait_timeout", 0) < 0:
+            raise ValueError("wait_timeout must be nonnegative (0 waits until cancellation)")
+        for key in ("execution_timeout", "cancel_timeout", "body_timeout"):
             if type(queue[key]) not in (int, float) or queue[key] <= 0:
                 raise ValueError(f"{key} must be positive")
         engine = config[engine_key]

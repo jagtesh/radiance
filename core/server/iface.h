@@ -11,6 +11,7 @@
 #pragma once
 #include "rad_core.h"
 
+#include <functional>
 #include <nlohmann/json_fwd.hpp>
 
 #include <map>
@@ -230,6 +231,13 @@ public:
     virtual void submit_all(std::vector<Request>& rs, std::vector<uint64_t>* ids) {
         ids->clear();
         for (Request& r : rs) ids->push_back(submit(std::move(r)));
+    }
+    /* A backend may park before registering any sequence, preserving atomic
+     * admission and allowing cancellation without ever executing rejected work. */
+    virtual void submit_all_wait(std::vector<Request>& rs, std::vector<uint64_t>* ids,
+                                 const std::function<bool()>& closed) {
+        (void)closed;
+        submit_all(rs, ids);
     }
     virtual void         cancel(uint64_t id) = 0;
     virtual SchedMetrics metrics() const = 0;

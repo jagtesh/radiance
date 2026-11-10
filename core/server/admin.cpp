@@ -504,6 +504,7 @@ HttpResponse Server::handle_server_info(const HttpRequest&) {
     defs["reasoning_effort_map"] = std::move(emap);
     defs["thinking_token_budget"] = opt_.default_thinking_budget < 0
                                         ? json(nullptr) : json(opt_.default_thinking_budget);
+    defs["admission_policy"] = opt_.admission_wait ? "wait" : "reject";
     defs["thinking_wrapup"] = opt_.thinking_wrapup;
     defs["thinking_wrapup_start"] = opt_.thinking_wrapup_start;
     defs["thinking_wrapup_interval"] = opt_.thinking_wrapup_interval;

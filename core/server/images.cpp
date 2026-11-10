@@ -179,7 +179,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     bool have_mask = false;
     if (!req.form.empty()) {
         for (const FormPart& p : req.form) {
-            if (p.name == "image" || p.name == "image[]") {
+            if (p.name == "image" || p.name == "image[]" || p.name == "images" || p.name == "images[]") {
                 files.emplace_back(p.data.begin(), p.data.end());
             } else if (p.name == "mask") {
                 mask_bytes.assign(p.data.begin(), p.data.end());
@@ -207,7 +207,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             }
             return false;
         };
-        for (const char* key : { "images", "image" }) {
+        for (const char* key : { "images", "images[]", "image", "image[]" }) {
             if (!body.contains(key)) continue;
             const json v = body[key];
             body.erase(key);
@@ -755,7 +755,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     }
 
     /* ---- admitted and queued */
-    if (auto no = admit(1, req.peer)) return *no;
+    if (auto no = admit(1, req.peer, ApiShape::OpenAI, "n", false, &req)) return *no;
     std::shared_ptr<gen::Ticket> ticket = g->ticket;
     {
         std::string why;
