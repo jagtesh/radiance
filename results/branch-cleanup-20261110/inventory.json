@@ -1,0 +1,558 @@
+{
+  "checked_at_utc": "2026-11-10T18:18:00.113860+00:00",
+  "integration_branch": "main",
+  "remote_default_branch": "refs/heads/main",
+  "remote_default_verified_with": "git ls-remote --symref origin HEAD refs/heads/*",
+  "remote_heads": [
+    {
+      "name": "main",
+      "tip": "451b136874084650992668bed9e8662deb58de88"
+    }
+  ],
+  "source_main_before_report": "dca1a7ff145e824706867f074a47d9d8e18e8f5a",
+  "origin_main": "451b136874084650992668bed9e8662deb58de88",
+  "origin_is_ancestor": true,
+  "ahead_of_origin_before_report": 125,
+  "local_branches": [
+    {
+      "branch": "backup/ngram-first-pre-rebase-20261109",
+      "tip": "009a2b33dbc5d3391e5471aea40dae986634001f",
+      "merged_into_main": false,
+      "branch_exclusive_commits": 96,
+      "exact_patch_equivalent_commits": [
+        "fda838ad57962fa332655531e2118631b1acfc55",
+        "359d0bf0d6f8963d8d41a6664fc557249d232a50",
+        "6ead57e7b5125c1a632e54754dfb6ab778f43ae6",
+        "5764fd4c9d3619f575e3d04c897c4b296ec57be2",
+        "1c7d6b659c67378ca50be763a9fc051002e95c42",
+        "2d3cf7fc048a5305f96c05fa62d8dbe5ea089711",
+        "7dcdde78f6c09457dad43ca0b7c11236ef7c35c9",
+        "2ea5d7f020a1a40e9eb393e678b845b2e2ffcc07",
+        "9ea0f4bed9557334d0c44fcdf3d6f201c533390a",
+        "9801614ccc8cc31b42f722f568734817b4a01430",
+        "d80df3abbc258f603dcac8390fbceae5be26faf5",
+        "2a2492e5b050d344aa0a909ec426478075c94b2d",
+        "7bd9ccd73ca0a2a35870e67258b6319f4fa075ca",
+        "04ef8a54ad5e884a06ff9835b6eaab1d6a89e5fb",
+        "a787b9aba35b060a58f5286279e4a8ec4b7c7583",
+        "2891f7d62cf7b2977850273db7feb96e2ca5351c",
+        "9d0f88fa9fd6c4c3966753f3d18886d2e50642d4",
+        "630f9e0c820936eb2f8f18c4e83c391d795e2c37",
+        "594b972901f2dc23fb229b8cfdb81e99a52130f3",
+        "8187a18ae295e15537e90176055a66c34e0292db",
+        "77dda10c6fa9eb5d36e36ce08caa70cd7fa34ae9",
+        "870c77ad954ea3393010b5b10dc355478d243a2a",
+        "4b5077139e5d35b718a16fb86209f7d83ec2ccdf",
+        "1ea20f5048e0a72c7f70a7d43eecb79a6f453400",
+        "68c06e45f1b5e082c0db027cd6bdede5827c87e9",
+        "bcb56c146b5159b0256d43020f17dad882f11cb5",
+        "50cf1e3e55d16e605c93a1fde7589e1d004f5be4",
+        "c69633c2e5883d906a711c11fb3621bb43dc8a8e",
+        "2cb6135dcc06ca07b4dd7f2f8174c8299f30437e",
+        "bb7aec645332c1534a12466a20b7970941c1cdda",
+        "c43282e0c7de9dfa2ad87d98498eb7b3eedbc79d",
+        "f3b2676898b144d63a059a5cc504f3a3c3157ccb",
+        "017a66fe67f273f2cd7f1b9d664161c533ac0c92",
+        "ced93465997b28ee86b4c021ca51844bb581cc1b",
+        "2969b37ff41117d68f988be21a0b86985050c602",
+        "89e3bcd44e57df7f3dc2f734ac138d50591ec658",
+        "73e9687569238e06d4a0e14da157a5ba06a42763",
+        "3269286ad1fd4ddc0c506649ef63437780b44bc6",
+        "57c3785b493f38e86dc56e5f93645f6a88667b72",
+        "b021f6b720d8d52b2b96465e243badf0c959bb04",
+        "c220ebb66aed996a96c12ce201d50260c288f5ef",
+        "e63f5aff27c1b4bdf79a08cd984c9e980cb161e8",
+        "b27048162d23ec25cf065fbc69f6c5920ddab18e",
+        "5be4440db7628f34d7a20e3f26fec4520bc23dc2",
+        "bed3526974040f63cefc666449c8fec841f5b788",
+        "430ba741f886e0901447ffe57238c03645e0a39f",
+        "b8f9968858cbb13719f3235913a8249739697a11",
+        "1caed5f125c64c704bcbf107e312b1b3ab8192aa",
+        "ba4bcba3804d6bfa521a69263f62bbedce94c0b1",
+        "c9e420cae6f07ad7a61ae47b5348beeb370fc681",
+        "dc0faf9d2398b5bd7c68547d0c00c2ebde140a08",
+        "ba063a7dc33a1a7e24bf7e89125a4e90222a623d",
+        "88c929fce578a5272d74b0d7197b2dc10ef4b1ff",
+        "f27da85a0b32e8a8fc885db43bd12ad9afa9123d",
+        "3e2121186f7aaae75650ae138774d546475cb4c4",
+        "ccd7ff2982ea2a27f5ceacceaf4454bbd241075d",
+        "d2a7655a37d1dee64eabd586fbcf5095a6b8f792",
+        "ce6875a410ab7bdaf7e09d1dc7201753eb13f935",
+        "b0ce32017947ebcf58a698cd0494812a6b8bcc95",
+        "3b17422353c2c283de5973337ab9a08de7a51eea",
+        "ec548eb5ae00daccf9c8f2a22da4ef9057a1a85e",
+        "20bd8059e48ba3346655c451690c07b9cb9aee97",
+        "af831b5c71797a646101a210ceb012936b914bb5",
+        "882571aab9c0ecd4f51cf42b588604a289b66f8b",
+        "37f80653db6ba79bd5bee7afc0c1664267f4151d",
+        "26ec9cad338edcb5d0d5358598c90c129d1f8aa3",
+        "e8329132b8ee5b891b3b9c0eaad8dd916cfb99bf",
+        "009a2b33dbc5d3391e5471aea40dae986634001f"
+      ],
+      "non_equivalent_commits": [
+        {
+          "commit": "79f3e1667c0d123bb680c0371016b359cc685808",
+          "subject": "M2XFP4 (MXFP4v2): quantiser, gfx1201 WMMA kernels, host rows, df2 wiring, .rad packer (Import::ParoM2), stability fixes (counters-in-scratch x3, aql publish fences), kbench rows, runbook (REMAINING.md)"
+        },
+        {
+          "commit": "83792ebd25a451fbdcf4fd9eb973cc349b643edc",
+          "subject": "Enable validated Radiance RDNA4 optimizations and preserve benchmark evidence"
+        },
+        {
+          "commit": "ed58dac3d65ff33526d0067607b34defa449a453",
+          "subject": "Document llama-swap service boundaries and migration checklist"
+        },
+        {
+          "commit": "da040bdf08c46c27d15dc6e521ab72c446e31c70",
+          "subject": "Configure full Swift context and preserve cache sizing at MiB boundaries"
+        },
+        {
+          "commit": "b8077bf7983a11e37df948687f621619b0397b42",
+          "subject": "Refresh routing operating guide for current llama-swap and Python stack"
+        },
+        {
+          "commit": "e5b85b905a902d818fb205c7cda81b82d8561678",
+          "subject": "Track careful native optimization rebase and baseline validation boundaries"
+        },
+        {
+          "commit": "19893e103a69350bdce96d8b22d83637aaa66b1d",
+          "subject": "Keep historical native experiments out of the default engine build"
+        },
+        {
+          "commit": "4fa8676bf57cdae6f2445c6325d17f5ffeff3699",
+          "subject": "Preserve cache residency defaults and configure schema-test runtime lookup"
+        },
+        {
+          "commit": "d69183a12ef7be8fa5e771dbce7d87328d24ba1d",
+          "subject": "Import Q4_K Q5_K Q6_K weights and merge safetensors drafts into GGUF targets"
+        },
+        {
+          "commit": "e6aed744f2291c3ea979aff601f7efb775d20907",
+          "subject": "Add Glimmer target and DFlash2 graph with validated AMD attention and logit transforms"
+        },
+        {
+          "commit": "614b109fa7e0057bf9db4ba018472bf18b0599d5",
+          "subject": "Pin reproducible Glimmer engine and validate recipient-aware tool and JSON grammars"
+        },
+        {
+          "commit": "ab9bf6dd1166bad682b6c73355fe9dc9ac500cfc",
+          "subject": "Validate Glimmer tokenization against Hugging Face and preserve checkpoint framing"
+        },
+        {
+          "commit": "12ce413a37476de39f2935ec0671ba8167509252",
+          "subject": "Add configurable schema-constrained decoding for tool calls"
+        },
+        {
+          "commit": "7bf98abfec12a025c29d5546d69fcd4e8d462c13",
+          "subject": "Add isolated critic request lane"
+        },
+        {
+          "commit": "4f513adacf99b3cc5c248a04066517922f73d338",
+          "subject": "Promote DFlash2 coupling and add reproducible MegaCapybara inspection"
+        },
+        {
+          "commit": "00c63b6d92411cf45d949cffb5c3177690a742ce",
+          "subject": "Checkpoint MC-derived selector and verifier with source FP32 DFlash probabilities"
+        },
+        {
+          "commit": "359e5f5ce496505e7008e3fc969aacb5f3f73044",
+          "subject": "Integrate the shared reconstructed HIP sampler with source FP32 selector features"
+        },
+        {
+          "commit": "b0105c8f66ac631db909e5a8f0f33260b5744d5b",
+          "subject": "Preserve native AMD MegaCapybara experiments and forest integration groundwork"
+        },
+        {
+          "commit": "d84123dddce743cca0a951c5dd701becc4707030",
+          "subject": "Add native forest correctness groundwork and sustained R9700 benchmark receipts"
+        },
+        {
+          "commit": "45f26c698038cbb4cbf75651638b9b5bc61a09ec",
+          "subject": "Integrate experimental native eight-row greedy forest and preserve validation receipts"
+        },
+        {
+          "commit": "d13f02430fc4b773e74071bf950dd7442e61f447",
+          "subject": "Skip identity forest commits and record lifecycle and matched performance gates"
+        },
+        {
+          "commit": "616a580adfc09007beeeb3d519161115aa97b95f",
+          "subject": "Study successful serving runs and document forest retrospective with fresh rejection ranks"
+        },
+        {
+          "commit": "1517c534635e3644454dede252ccee7354b40d13",
+          "subject": "Promote proven DFlash2 block kernels into native Radiance and preserve full-suite parity"
+        },
+        {
+          "commit": "83ed4edc2ecb70a51c8c34b603be0bb45ca3f3d9",
+          "subject": "Integrate native adaptive forest sampling and consolidate DFlash serving tools"
+        },
+        {
+          "commit": "084bc574f688ebc80ce1f0fdf5d38c8c11bbf2e3",
+          "subject": "Preserve native forest experiments and measure AMD branching opportunity"
+        },
+        {
+          "commit": "0adfbc62d339d0e8ea3750cd8d7d2cbcd9772269",
+          "subject": "Checkpoint dynamic GPU budgets and coexistence validation"
+        },
+        {
+          "commit": "2d9f0d3fa09736012b211a105fab062c068814a9",
+          "subject": "Add opt-in CPU n-gram cascade before block drafting"
+        },
+        {
+          "commit": "aa68dbf44025ac90f38c046db37393e81d24dd6c",
+          "subject": "Preserve context pages across CPU-first rejection and fallback"
+        }
+      ],
+      "contained_in_other_local_branches": [],
+      "worktrees": [],
+      "action": "retain_unmerged"
+    },
+    {
+      "branch": "backup/pre-local-rebase-20261025",
+      "tip": "01b15107840ffe82dd510385652d7a3fd5c48861",
+      "merged_into_main": false,
+      "branch_exclusive_commits": 36,
+      "exact_patch_equivalent_commits": [
+        "68b0215437439f8b12f7b77657ffbe50eee66139",
+        "1df8f9440bdb4bb02533180c55115f6aff9d234e",
+        "fe74ba265e72b5bf72ebc77e4951d4ddb3e6cd42",
+        "435a8fd7a30377b9ead1b189f267499223146345",
+        "dac10ea85fdba0b1aab3b2017b2734fd1e3bc28c",
+        "3afb1a30c6bda5ec5322413088a7bd1e2dd1e3e2",
+        "00dd86458a14cce1895547393d411b50f586554b",
+        "2858ce2404a1feed399511a3e429885ecb596d60",
+        "17c924fb054b4136695e602a6b58e157fa9216c5",
+        "5d576cffdf03b7473362068ab7658185b6702948",
+        "f2c59af96ea2281804045684bcd799514b4c481c",
+        "49037f9e502ee1320173f0d106d17572d8576b1c",
+        "b1d708ae67f44a27144862346cc792a701ea0336",
+        "8d50c2cea3c2d6ab6ab6d0b5fde9aec5de93e710",
+        "e82938ccaa0b8bc7253b6afb1d9092bbc6e7f4b3",
+        "dab4b92e03f1f76fa798f87ab4f926847eaab6ac",
+        "bed5124a973ed89b72d59a4536cad3bf60ca3cb0",
+        "7851ecca6b208ab8fdb41a3a1b77bc8a5f98fa01",
+        "1a703605db80e1329702ef8ad95e58fa9b2af8ea",
+        "341c1178af3af4b26e37c2a051c29bbca16b97fd",
+        "93855efb045ea209883d66c5c4586f89c4113c4f",
+        "2c6fb16b5694ac4435a473c1b8cd1bb63a17df9c",
+        "79372265537071ecab2979efb996d535e8de4bd0",
+        "313043e6a1c422d883a4c1f9f54fdba8ccdfd7f5",
+        "afb142ee454539eb91afaade255f38ca4a3d739b",
+        "1a19bdfcd8b4ad862cdd10d4c9f564749393cb76",
+        "4f7e8a324988913cfb5f474e4ffd19e138691686",
+        "a6d3967ffeabff1aa68cfb78a66fc814edc90350",
+        "a4a398ffd9cec67f8768eacef19d40f7d33acce9"
+      ],
+      "non_equivalent_commits": [
+        {
+          "commit": "8844a3ff016522cf9d61059abf2d417562ff4974",
+          "subject": "Enable validated Radiance RDNA4 optimizations and preserve benchmark evidence"
+        },
+        {
+          "commit": "0d26ab5e63750b6c5fea623ad3421e8a62e9180b",
+          "subject": "Investigate RDNA4 kernel candidates and audit production benchmark fidelity"
+        },
+        {
+          "commit": "a9080bf0a78e1f8ad8d5e78665d2be25f8ed0dbe",
+          "subject": "Save optimization verdict, experiment evidence and deployment setup"
+        },
+        {
+          "commit": "2877713354988ae6f05cee0d7361e2a514e72984",
+          "subject": "Document llama-swap service boundaries and migration checklist"
+        },
+        {
+          "commit": "ffae3946e2ce708797fdd663a8225a86bce52a10",
+          "subject": "Configure full Swift context and preserve cache sizing at MiB boundaries"
+        },
+        {
+          "commit": "cdaab484c1fe5a0f824ded4d948f8391d3891b9e",
+          "subject": "Refresh routing operating guide for current llama-swap and Python stack"
+        },
+        {
+          "commit": "01b15107840ffe82dd510385652d7a3fd5c48861",
+          "subject": "Track careful native optimization rebase and baseline validation boundaries"
+        }
+      ],
+      "contained_in_other_local_branches": [],
+      "worktrees": [],
+      "action": "retain_unmerged"
+    },
+    {
+      "branch": "backup/pre-radiance-update-20261025",
+      "tip": "1a19bdfcd8b4ad862cdd10d4c9f564749393cb76",
+      "merged_into_main": false,
+      "branch_exclusive_commits": 32,
+      "exact_patch_equivalent_commits": [
+        "68b0215437439f8b12f7b77657ffbe50eee66139",
+        "1df8f9440bdb4bb02533180c55115f6aff9d234e",
+        "fe74ba265e72b5bf72ebc77e4951d4ddb3e6cd42",
+        "435a8fd7a30377b9ead1b189f267499223146345",
+        "dac10ea85fdba0b1aab3b2017b2734fd1e3bc28c",
+        "3afb1a30c6bda5ec5322413088a7bd1e2dd1e3e2",
+        "00dd86458a14cce1895547393d411b50f586554b",
+        "2858ce2404a1feed399511a3e429885ecb596d60",
+        "17c924fb054b4136695e602a6b58e157fa9216c5",
+        "5d576cffdf03b7473362068ab7658185b6702948",
+        "f2c59af96ea2281804045684bcd799514b4c481c",
+        "49037f9e502ee1320173f0d106d17572d8576b1c",
+        "b1d708ae67f44a27144862346cc792a701ea0336",
+        "8d50c2cea3c2d6ab6ab6d0b5fde9aec5de93e710",
+        "e82938ccaa0b8bc7253b6afb1d9092bbc6e7f4b3",
+        "dab4b92e03f1f76fa798f87ab4f926847eaab6ac",
+        "bed5124a973ed89b72d59a4536cad3bf60ca3cb0",
+        "7851ecca6b208ab8fdb41a3a1b77bc8a5f98fa01",
+        "1a703605db80e1329702ef8ad95e58fa9b2af8ea",
+        "341c1178af3af4b26e37c2a051c29bbca16b97fd",
+        "93855efb045ea209883d66c5c4586f89c4113c4f",
+        "2c6fb16b5694ac4435a473c1b8cd1bb63a17df9c",
+        "79372265537071ecab2979efb996d535e8de4bd0",
+        "313043e6a1c422d883a4c1f9f54fdba8ccdfd7f5",
+        "afb142ee454539eb91afaade255f38ca4a3d739b",
+        "1a19bdfcd8b4ad862cdd10d4c9f564749393cb76"
+      ],
+      "non_equivalent_commits": [
+        {
+          "commit": "8844a3ff016522cf9d61059abf2d417562ff4974",
+          "subject": "Enable validated Radiance RDNA4 optimizations and preserve benchmark evidence"
+        },
+        {
+          "commit": "0d26ab5e63750b6c5fea623ad3421e8a62e9180b",
+          "subject": "Investigate RDNA4 kernel candidates and audit production benchmark fidelity"
+        },
+        {
+          "commit": "a9080bf0a78e1f8ad8d5e78665d2be25f8ed0dbe",
+          "subject": "Save optimization verdict, experiment evidence and deployment setup"
+        },
+        {
+          "commit": "2877713354988ae6f05cee0d7361e2a514e72984",
+          "subject": "Document llama-swap service boundaries and migration checklist"
+        },
+        {
+          "commit": "ffae3946e2ce708797fdd663a8225a86bce52a10",
+          "subject": "Configure full Swift context and preserve cache sizing at MiB boundaries"
+        },
+        {
+          "commit": "cdaab484c1fe5a0f824ded4d948f8391d3891b9e",
+          "subject": "Refresh routing operating guide for current llama-swap and Python stack"
+        }
+      ],
+      "contained_in_other_local_branches": [
+        "backup/pre-local-rebase-20261025"
+      ],
+      "worktrees": [],
+      "action": "retain_unmerged"
+    },
+    {
+      "branch": "update/glimmer-native",
+      "tip": "0e8ac021fc7439912cdf09d0a45b07c1b5200a1b",
+      "merged_into_main": false,
+      "branch_exclusive_commits": 9,
+      "exact_patch_equivalent_commits": [
+        "fda838ad57962fa332655531e2118631b1acfc55"
+      ],
+      "non_equivalent_commits": [
+        {
+          "commit": "79f3e1667c0d123bb680c0371016b359cc685808",
+          "subject": "M2XFP4 (MXFP4v2): quantiser, gfx1201 WMMA kernels, host rows, df2 wiring, .rad packer (Import::ParoM2), stability fixes (counters-in-scratch x3, aql publish fences), kbench rows, runbook (REMAINING.md)"
+        },
+        {
+          "commit": "c6f0f35c145e0b13a8c0339c43bd847bde457566",
+          "subject": "Adapt local production cache and fusions to upstream asynchronous serving"
+        },
+        {
+          "commit": "76d8024dddd0e01ac832b84f135f256718702070",
+          "subject": "Prefer upstream runtime lookup over legacy global install RPATH"
+        },
+        {
+          "commit": "0e4193afe6041080ee2da362c75a4649d13f512d",
+          "subject": "Add native Muse Glimmer M2XFP4 and DFlash2 support with AMD kernels and chat protocol"
+        },
+        {
+          "commit": "abf2ab1dfa158a897dfdf44e4fd6610f8d72da71",
+          "subject": "Constrain Glimmer tool and JSON output with recipient-aware grammars"
+        },
+        {
+          "commit": "fb518fd387e76e800933640b5f22575ffe15160d",
+          "subject": "Preserve checkpoint framing while using the verified Glimmer tokenizer processing chain"
+        },
+        {
+          "commit": "94341fa5047c65d3a2dd75ae25fb21a3d9fe4cbe",
+          "subject": "Verify OpenAI tool-result history renders with Glimmer ATEM framing"
+        },
+        {
+          "commit": "0e8ac021fc7439912cdf09d0a45b07c1b5200a1b",
+          "subject": "Use consecutive-pair rotary for Glimmer GGUF target while keeping HF draft split-half"
+        }
+      ],
+      "contained_in_other_local_branches": [],
+      "worktrees": [
+        "/opt/radiance/build/glimmer-source"
+      ],
+      "action": "retain_unmerged"
+    },
+    {
+      "branch": "update/local-rebased",
+      "tip": "2969b37ff41117d68f988be21a0b86985050c602",
+      "merged_into_main": false,
+      "branch_exclusive_commits": 43,
+      "exact_patch_equivalent_commits": [
+        "fda838ad57962fa332655531e2118631b1acfc55",
+        "359d0bf0d6f8963d8d41a6664fc557249d232a50",
+        "6ead57e7b5125c1a632e54754dfb6ab778f43ae6",
+        "5764fd4c9d3619f575e3d04c897c4b296ec57be2",
+        "1c7d6b659c67378ca50be763a9fc051002e95c42",
+        "2d3cf7fc048a5305f96c05fa62d8dbe5ea089711",
+        "7dcdde78f6c09457dad43ca0b7c11236ef7c35c9",
+        "2ea5d7f020a1a40e9eb393e678b845b2e2ffcc07",
+        "9ea0f4bed9557334d0c44fcdf3d6f201c533390a",
+        "9801614ccc8cc31b42f722f568734817b4a01430",
+        "d80df3abbc258f603dcac8390fbceae5be26faf5",
+        "2a2492e5b050d344aa0a909ec426478075c94b2d",
+        "7bd9ccd73ca0a2a35870e67258b6319f4fa075ca",
+        "04ef8a54ad5e884a06ff9835b6eaab1d6a89e5fb",
+        "a787b9aba35b060a58f5286279e4a8ec4b7c7583",
+        "2891f7d62cf7b2977850273db7feb96e2ca5351c",
+        "9d0f88fa9fd6c4c3966753f3d18886d2e50642d4",
+        "630f9e0c820936eb2f8f18c4e83c391d795e2c37",
+        "594b972901f2dc23fb229b8cfdb81e99a52130f3",
+        "8187a18ae295e15537e90176055a66c34e0292db",
+        "77dda10c6fa9eb5d36e36ce08caa70cd7fa34ae9",
+        "870c77ad954ea3393010b5b10dc355478d243a2a",
+        "4b5077139e5d35b718a16fb86209f7d83ec2ccdf",
+        "1ea20f5048e0a72c7f70a7d43eecb79a6f453400",
+        "68c06e45f1b5e082c0db027cd6bdede5827c87e9",
+        "bcb56c146b5159b0256d43020f17dad882f11cb5",
+        "50cf1e3e55d16e605c93a1fde7589e1d004f5be4",
+        "c69633c2e5883d906a711c11fb3621bb43dc8a8e",
+        "2cb6135dcc06ca07b4dd7f2f8174c8299f30437e",
+        "bb7aec645332c1534a12466a20b7970941c1cdda",
+        "c43282e0c7de9dfa2ad87d98498eb7b3eedbc79d",
+        "f3b2676898b144d63a059a5cc504f3a3c3157ccb",
+        "017a66fe67f273f2cd7f1b9d664161c533ac0c92",
+        "ced93465997b28ee86b4c021ca51844bb581cc1b",
+        "2969b37ff41117d68f988be21a0b86985050c602"
+      ],
+      "non_equivalent_commits": [
+        {
+          "commit": "79f3e1667c0d123bb680c0371016b359cc685808",
+          "subject": "M2XFP4 (MXFP4v2): quantiser, gfx1201 WMMA kernels, host rows, df2 wiring, .rad packer (Import::ParoM2), stability fixes (counters-in-scratch x3, aql publish fences), kbench rows, runbook (REMAINING.md)"
+        },
+        {
+          "commit": "83792ebd25a451fbdcf4fd9eb973cc349b643edc",
+          "subject": "Enable validated Radiance RDNA4 optimizations and preserve benchmark evidence"
+        },
+        {
+          "commit": "ed58dac3d65ff33526d0067607b34defa449a453",
+          "subject": "Document llama-swap service boundaries and migration checklist"
+        },
+        {
+          "commit": "da040bdf08c46c27d15dc6e521ab72c446e31c70",
+          "subject": "Configure full Swift context and preserve cache sizing at MiB boundaries"
+        },
+        {
+          "commit": "b8077bf7983a11e37df948687f621619b0397b42",
+          "subject": "Refresh routing operating guide for current llama-swap and Python stack"
+        },
+        {
+          "commit": "e5b85b905a902d818fb205c7cda81b82d8561678",
+          "subject": "Track careful native optimization rebase and baseline validation boundaries"
+        },
+        {
+          "commit": "19893e103a69350bdce96d8b22d83637aaa66b1d",
+          "subject": "Keep historical native experiments out of the default engine build"
+        },
+        {
+          "commit": "4fa8676bf57cdae6f2445c6325d17f5ffeff3699",
+          "subject": "Preserve cache residency defaults and configure schema-test runtime lookup"
+        }
+      ],
+      "contained_in_other_local_branches": [
+        "backup/ngram-first-pre-rebase-20261109"
+      ],
+      "worktrees": [
+        "/opt/radiance/build/local-rebase"
+      ],
+      "action": "retain_unmerged"
+    },
+    {
+      "branch": "update/radiance-1.12-m2xfp",
+      "tip": "76d8024dddd0e01ac832b84f135f256718702070",
+      "merged_into_main": false,
+      "branch_exclusive_commits": 4,
+      "exact_patch_equivalent_commits": [
+        "fda838ad57962fa332655531e2118631b1acfc55"
+      ],
+      "non_equivalent_commits": [
+        {
+          "commit": "79f3e1667c0d123bb680c0371016b359cc685808",
+          "subject": "M2XFP4 (MXFP4v2): quantiser, gfx1201 WMMA kernels, host rows, df2 wiring, .rad packer (Import::ParoM2), stability fixes (counters-in-scratch x3, aql publish fences), kbench rows, runbook (REMAINING.md)"
+        },
+        {
+          "commit": "c6f0f35c145e0b13a8c0339c43bd847bde457566",
+          "subject": "Adapt local production cache and fusions to upstream asynchronous serving"
+        },
+        {
+          "commit": "76d8024dddd0e01ac832b84f135f256718702070",
+          "subject": "Prefer upstream runtime lookup over legacy global install RPATH"
+        }
+      ],
+      "contained_in_other_local_branches": [
+        "update/glimmer-native"
+      ],
+      "worktrees": [
+        "/opt/radiance/build/upstream-update"
+      ],
+      "action": "retain_unmerged"
+    }
+  ],
+  "tracking_refs": [
+    {
+      "ref": "refs/remotes/model-source/m2xfp",
+      "tip": "f59dfa8bcd08d3a2bc9ac745a6738e7826ef9ad7",
+      "merged_into_main": false,
+      "branch_exclusive_commits": 8
+    },
+    {
+      "ref": "refs/remotes/origin/main",
+      "tip": "451b136874084650992668bed9e8662deb58de88",
+      "merged_into_main": true,
+      "branch_exclusive_commits": 0
+    }
+  ],
+  "worktrees": [
+    {
+      "worktree": "/opt/radiance",
+      "HEAD": "dca1a7ff145e824706867f074a47d9d8e18e8f5a",
+      "branch": "refs/heads/main",
+      "status": ""
+    },
+    {
+      "worktree": "/opt/radiance/build/glimmer-source",
+      "HEAD": "0e8ac021fc7439912cdf09d0a45b07c1b5200a1b",
+      "branch": "refs/heads/update/glimmer-native",
+      "status": ""
+    },
+    {
+      "worktree": "/opt/radiance/build/local-rebase",
+      "HEAD": "2969b37ff41117d68f988be21a0b86985050c602",
+      "branch": "refs/heads/update/local-rebased",
+      "status": ""
+    },
+    {
+      "worktree": "/opt/radiance/build/tool-strict-source",
+      "HEAD": "bee54701c244c94a4fd28411d8e7d454546567c9",
+      "detached": "",
+      "status": ""
+    },
+    {
+      "worktree": "/opt/radiance/build/upstream-update",
+      "HEAD": "76d8024dddd0e01ac832b84f135f256718702070",
+      "branch": "refs/heads/update/radiance-1.12-m2xfp",
+      "status": ""
+    }
+  ],
+  "deleted_branches": [],
+  "merge_action": "git switch main; git merge --ff-only origin/main: already up to date",
+  "publication": "No push or remote deletion; origin has only main.",
+  "history_policy": "No forced branch deletion, synthetic ours merge, history rewrite or worktree removal."
+}
