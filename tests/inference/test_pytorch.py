@@ -33,17 +33,19 @@ class RequestTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(APIError):
                 parse_request({"prompt": "cup", **extra}, "kreation")
 
-    def test_edit_size_overrides_are_honored_or_explicitly_rejected(self):
-        from inference_service.workflows.flux2_klein import parse_request as flux
+    def test_edit_size_overrides_are_honored_and_auto_remains_reference_derived(self):
+        for workflow, model in (("flux2_klein","flux2"),("qwen_edit","qwen-edit"),("firered_edit","firered-edit")):
+            parse=importlib.import_module("inference_service.workflows."+workflow).parse_request
+            for size in ("768x512","512x768","1024x1024"):
+                with self.subTest(model=model,size=size):
+                    request=parse({"prompt":"combine","size":size},model)
+                    self.assertEqual((request.width,request.height),tuple(map(int,size.split("x"))))
+                    self.assertTrue(request.size_explicit)
+            for value in (None,"auto"):
+                self.assertFalse(parse({"prompt":"combine","size":value},model).size_explicit)
         from inference_service.workflows.qwen_edit import parse_request as qwen
-        from inference_service.workflows.firered_edit import parse_request as firered
-        request=flux({"prompt":"combine","size":"768x512"},"flux2")
-        self.assertEqual((request.width,request.height),(768,512))
-        for parse,model in ((qwen,"qwen-edit"),(firered,"firered-edit")):
-            with self.subTest(model=model),self.assertRaises(APIError) as error:
-                parse({"prompt":"combine","size":"768x512"},model)
-            self.assertEqual(error.exception.status,400)
-            self.assertEqual(error.exception.code,"unsupported_parameter")
+        with self.assertRaises(APIError) as error: qwen({"prompt":"combine","size":"768x528"},"qwen-edit")
+        self.assertEqual(error.exception.code,"invalid_size")
 
     def test_every_python_profile_imports_without_gpu_libraries(self):
         modules = []
@@ -696,14 +698,55 @@ class KreaMXFP4Tests(unittest.TestCase):
 
 
 class MultiReferenceConditioningTests(unittest.TestCase):
-    def test_firered_passes_all_images_to_encoder_in_order(self):
+    def test_qwen_canvas_and_conditioning_area_follow_requested_size(self):
+        module=importlib.import_module("inference_service.workflows.qwen_edit")
+        workflow=object.__new__(module.Workflow); workflow.engine=MagicMock()
+        workflow.engine.encode.return_value=("positive","negative","latent")
+        workflow.engine.decode.return_value=["output"]
+        request=replace(module.parse_request({"prompt":"combine","size":"768x512"},"qwen-edit"),images_b64=("first","second"))
+        with patch.object(module,"image_tensor",side_effect=["canvas","reference"] ) as tensor,patch.object(module,"fit_reference_tensor",return_value="fitted-reference") as fit,patch.object(module,"png_base64",return_value="png"):
+            self.assertEqual(workflow.generate(request),"png")
+        self.assertEqual(tensor.call_args_list,[unittest.mock.call("first",canvas_size=(768,512)),unittest.mock.call("second")])
+        kwargs=workflow.engine.encode.call_args.kwargs
+        self.assertEqual(kwargs['images'],["canvas","fitted-reference"])
+        self.assertEqual(kwargs['resolution'],0)
+        self.assertAlmostEqual(fit.call_args.args[1]**2,768*512)
+        workflow.engine.sample.assert_called_once_with("latent","positive","negative",seed=request.seed,steps=request.steps,
+            cfg=1,sampler="euler",scheduler="simple",denoise=1)
+
+    def test_firered_uses_requested_canvas_without_dropping_references(self):
+        module=importlib.import_module("inference_service.workflows.firered_edit")
+        workflow=object.__new__(module.Workflow); workflow.engine=MagicMock()
+        workflow.engine.inference_mode.return_value=nullcontext()
+        workflow.engine.scale_reference.side_effect=["scaled-first","scaled-second"]
+        workflow.engine.decode.return_value=["output"]
+        request=replace(module.parse_request({"prompt":"combine","size":"512x768"},"firered-edit"),images_b64=("first","second"))
+        with patch.object(module,"image_tensor",side_effect=["first-pixels","second-pixels","canvas"]) as tensor,patch.object(module,"png_base64",return_value="png"):
+            self.assertEqual(workflow.generate(request),"png")
+        self.assertEqual(tensor.call_args_list[-1],unittest.mock.call("first",canvas_size=(512,768)))
+        workflow.engine.encode_image.assert_called_once_with("canvas")
+        self.assertEqual(workflow.engine.encode_edit.call_args_list,[unittest.mock.call("combine",["scaled-first","scaled-second"]),unittest.mock.call("",["scaled-first","scaled-second"])])
+
+
+    def test_firered_keeps_reloadable_quantized_weights_out_of_inference_tensor_mode(self):
         from inference_service.models.firered import FireRed
-        node=MagicMock(); node.execute.return_value=("conditioned",)
-        engine=object.__new__(FireRed); engine.clip="clip"; engine.vae="vae"
-        module=SimpleNamespace(TextEncodeQwenImageEditPlus=node)
-        with patch.dict(sys.modules,{"comfy_extras.nodes_qwen":module}):
+        torch=SimpleNamespace(no_grad=MagicMock(return_value="no-grad"))
+        with patch.dict(sys.modules,{"torch":torch}):
+            self.assertEqual(object.__new__(FireRed).inference_mode(),"no-grad")
+        torch.no_grad.assert_called_once_with()
+
+    def test_firered_passes_all_images_to_encoder_in_order(self):
+        from inference_service.models import firered as module
+        engine=object.__new__(module.FireRed); engine.clip=MagicMock(); engine.vae=MagicMock()
+        engine.vae.encode.side_effect=["latent-a","latent-b","latent-c"]
+        helper=MagicMock(); helper.conditioning_set_values.return_value="conditioned"
+        with patch.object(module,"fit_reference_tensor",side_effect=["vision-a","vision-b","vision-c","vae-a","vae-b","vae-c"]),patch.dict(sys.modules,{"node_helpers":helper}):
             self.assertEqual(engine.encode_edit("combine",["a","b","c"]),"conditioned")
-        node.execute.assert_called_once_with("clip","combine","vae",image1="a",image2="b",image3="c")
+        call=engine.clip.tokenize.call_args
+        self.assertEqual(call.kwargs['images'],["vision-a","vision-b","vision-c"])
+        self.assertTrue(call.args[0].endswith("Picture 3: <|vision_start|><|image_pad|><|vision_end|>combine"))
+        helper.conditioning_set_values.assert_called_once_with(engine.clip.encode_from_tokens_scheduled.return_value,
+            {"reference_latents":["latent-a","latent-b","latent-c"]},append=True)
 
     def test_flux_appends_each_encoded_reference_to_conditioning(self):
         from inference_service.models.flux2 import Flux2

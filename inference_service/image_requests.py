@@ -30,6 +30,7 @@ class ImageRequest:
     image_b64: str | None = None
     lora_profile: str | None = None
     images_b64: tuple[str, ...] = ()
+    size_explicit: bool = False
 
 
 def parse_image_request(args, service_id, *, width, height, steps, max_pixels, max_dimension=1536, dimension_multiple=16, prompt_required=True):
@@ -62,11 +63,11 @@ def parse_image_request(args, service_id, *, width, height, steps, max_pixels, m
         except ValueError:
             raise APIError(400, "invalid_size", "size must be WIDTHxHEIGHT") from None
     if any(n < 64 or n > max_dimension or n % dimension_multiple for n in (width, height)) or width * height > max_pixels:
-        raise APIError(400, "invalid_size", "size exceeds this workflow's limits")
+        raise APIError(400, "invalid_size", f"size sides must be 64..{max_dimension} in multiples of {dimension_multiple}, at most {max_pixels} pixels")
     steps = args.get("steps", steps)
     if type(steps) is not int or not 1 <= steps <= 100:
         raise APIError(400, "invalid_steps", "steps must be an integer in 1..100")
-    return ImageRequest(prompt, seed, width, height, steps)
+    return ImageRequest(prompt, seed, width, height, steps, size_explicit=size not in (None, "auto"))
 
 
 IMAGE_FIELDS = frozenset({'image', 'image[]', 'images', 'images[]'})

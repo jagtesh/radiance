@@ -1,0 +1,82 @@
+[
+  {
+    "case": "requested-landscape",
+    "canvas_wh": [
+      768,
+      512
+    ],
+    "content_wh": [
+      768,
+      404
+    ],
+    "padding_rgb": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "case": "requested-portrait",
+    "canvas_wh": [
+      512,
+      768
+    ],
+    "content_wh": [
+      512,
+      269
+    ],
+    "padding_rgb": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "case": "qwen-grid",
+    "canvas_wh": [
+      704,
+      384
+    ],
+    "content_wh": [
+      704,
+      370
+    ],
+    "padding_rgb": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "case": "firered-grid",
+    "canvas_wh": [
+      1408,
+      736
+    ],
+    "content_wh": [
+      1399,
+      736
+    ],
+    "padding_rgb": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  {
+    "case": "firered-vision",
+    "canvas_wh": [
+      529,
+      279
+    ],
+    "content_wh": [
+      529,
+      278
+    ],
+    "padding_rgb": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  }
+]

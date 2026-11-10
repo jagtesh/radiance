@@ -1,0 +1,42 @@
+WARNING:inference_service.pytorch:kreation was not loaded: requires at least 16 GiB available RAM, but only 8.00 GiB is available. Free memory or choose a smaller model.
+WARNING:inference_service.pytorch:kreation was not loaded: requires at least 16 GiB available RAM, but only 8.00 GiB is available. Free memory or choose a smaller model.
+ERROR:inference_service.pytorch:Inference worker exited with code -15
+ERROR:inference_service.pytorch:Inference worker exited with code 1
+======== Running on http://127.0.0.1:43571 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:33447 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:44047 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:41639 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:51911 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:53417 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:44469 ========
+(Press CTRL+C to quit)
+ERROR:inference_service.comfy:private engine did not settle; stopping it
+Traceback (most recent call last):
+  File "/opt/radiance/inference_service/comfy.py", line 123, in abort_job
+    response.raise_for_status()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/opt/radiance/build/llama-swap/venv/lib/python3.13/site-packages/aiohttp/client_reqrep.py", line 655, in raise_for_status
+    raise ClientResponseError(
+    ...<5 lines>...
+    )
+aiohttp.client_exceptions.ClientResponseError: 500, message='Internal Server Error', url='http://127.0.0.1:50705/interrupt'
+======== Running on http://127.0.0.1:50705 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:57397 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:44415 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:36697 ========
+(Press CTRL+C to quit)
+======== Running on http://127.0.0.1:40403 ========
+(Press CTRL+C to quit)
+----------------------------------------------------------------------
+Ran 102 tests in 18.507s
+
+OK

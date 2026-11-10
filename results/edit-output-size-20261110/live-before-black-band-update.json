@@ -1,0 +1,75 @@
+[
+  {
+    "model": "qwen-edit",
+    "requested_size": "768x512",
+    "references": 2,
+    "status": 200,
+    "elapsed_seconds": 27.384379123803228,
+    "actual_size": [
+      768,
+      512
+    ],
+    "artifact": "qwen-edit-768x512.png",
+    "response": {
+      "created": 1794338331,
+      "data": [
+        {}
+      ],
+      "model": "qwen-edit",
+      "seed": 42
+    }
+  },
+  {
+    "model": "qwen-edit",
+    "requested_size": "512x768",
+    "references": 2,
+    "status": 200,
+    "elapsed_seconds": 8.458800357300788,
+    "actual_size": [
+      512,
+      768
+    ],
+    "artifact": "qwen-edit-512x768.png",
+    "response": {
+      "created": 1794338340,
+      "data": [
+        {}
+      ],
+      "model": "qwen-edit",
+      "seed": 42
+    }
+  },
+  {
+    "model": "firered-edit",
+    "requested_size": "768x512",
+    "references": 2,
+    "status": 200,
+    "elapsed_seconds": 76.02086204197258,
+    "actual_size": [
+      768,
+      512
+    ],
+    "artifact": "firered-edit-768x512.png",
+    "response": {
+      "created": 1794338416,
+      "data": [
+        {}
+      ],
+      "model": "firered-edit",
+      "seed": 42
+    }
+  },
+  {
+    "model": "firered-edit",
+    "requested_size": "512x768",
+    "references": 2,
+    "status": 502,
+    "elapsed_seconds": 44.463654522784054,
+    "error": {
+      "error": {
+        "code": "generation_failed",
+        "message": "Inference failed; inspect service logs"
+      }
+    }
+  }
+]
