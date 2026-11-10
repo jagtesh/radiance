@@ -244,7 +244,7 @@ static const Flag g_flags[] = {
       "                              arena with them, are sized for it; larger requests are refused" },
     { "--image-gen-max-refs", "N",      "the reference pictures an image generator takes a request. Default: the\n"
       "                              model's; its conditioning buffers are sized for them" },
-    { "--image-aux-config", "PATH", "Qwen Image 2.1 HTTP conditioning/VAE configuration; no local auxiliary fallback" },
+    { "--image-aux-config", "PATH", "native image HTTP conditioning/VAE configuration; no local auxiliary fallback" },
     { "--generation-config",  "PATH",   "a generation_config.json whose sampler settings become the default\n"
     "                                    for requests that send none. Without it a <model>.generation.json\n"
     "                                    beside the container is used, then the container's own\n"

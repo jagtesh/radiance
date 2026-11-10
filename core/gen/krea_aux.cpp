@@ -1,10 +1,71 @@
 #include "krea_aux.h"
 #include "rad_plugin.h"
+#include "rad_runtime.h"
+#include "rad_krea_rebalance.h"
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
 
 namespace rad::gen::krea {
+void rebalance(ConditioningRows& rows, int32_t options) {
+    if (!(options & RAD_GEN_COND_REBALANCE)) return;
+    const int preset = (options & RAD_GEN_COND_REBALANCE_PRESET) >> RAD_GEN_COND_REBALANCE_PRESET_SHIFT;
+    if (preset >= 4) return; // Matches the native encoder's handling of unknown preset rows.
+    if (rows.tokens < 1 || rows.bf16.size() != size_t(rows.tokens) * 12 * 2560)
+        throw std::invalid_argument("krea: invalid tap rows for rebalance");
+    for (size_t i = 0; i < rows.bf16.size(); ++i) {
+        const float gain = float(RAD_KREA_REBALANCE[preset][(i / 2560) % 12]);
+        const float value = rad_bf16_to_f32(rows.bf16[i]) * gain;
+        rows.bf16[i] = rad_f32_to_bf16(value);
+        if (!std::isfinite(rad_bf16_to_f32(rows.bf16[i])))
+            throw std::invalid_argument("krea: rebalanced tap overflows BF16");
+    }
+}
+Pipeline::Pipeline(Settings s)
+    : encoder_(std::move(s.conditioning)), vae_(std::move(s.vae), std::move(s.vae_sha256)) {}
+
+std::array<ConditioningRows, 2> Pipeline::prepare(const std::string& prompt,
+                                                   const std::string& negative,
+                                                   bool has_negative, int64_t max_tokens,
+                                                   const std::atomic<bool>& cancel) {
+    std::array<ConditioningRows, 2> out;
+    out[0] = encoder_.encode(prompt, max_tokens, cancel);
+    if (has_negative) out[1] = encoder_.encode(negative, max_tokens, cancel);
+    return out;
+}
+
+mm::FrameRGBA Pipeline::decode(const uint16_t* rows, int32_t height, int32_t width,
+                                const std::atomic<bool>& cancel) {
+    const auto input = unpack_vae_latent(rows, height, width);
+    const auto pixels = vae_.decode(input, cancel);
+    const size_t h = size_t(height) * 16, w = size_t(width) * 16;
+    const size_t element = pixels.dtype == "F32" ? 4 :
+        (pixels.dtype == "BF16" || pixels.dtype == "F16" ? 2 : 0);
+    if (!element || pixels.shape.size() != 4 || pixels.shape[0] != 1 ||
+        pixels.shape[1] != h || pixels.shape[2] != w ||
+        (pixels.shape[3] != 3 && pixels.shape[3] != 4) ||
+        pixels.data.size() != h * w * pixels.shape[3] * element)
+        throw std::runtime_error("krea VAE: invalid decoded BHWC pixels");
+    mm::FrameRGBA out{int32_t(w), int32_t(h), std::vector<uint8_t>(h*w*4)};
+    for (size_t i = 0; i < h*w; ++i)
+        for (size_t c = 0; c < 4; ++c) {
+            float v = 1.0f;
+            if (c < pixels.shape[3]) {
+                const size_t off = (i * pixels.shape[3] + c) * element;
+                if (element == 4) std::memcpy(&v, pixels.data.data() + off, element);
+                else {
+                    uint16_t bits;
+                    std::memcpy(&bits, pixels.data.data() + off, element);
+                    v = pixels.dtype == "BF16" ? rad_bf16_to_f32(bits) : rad_f16_to_f32(bits);
+                }
+            }
+            if (!std::isfinite(v)) throw std::runtime_error("krea VAE: nonfinite decoded pixel");
+            out.rgba[i*4+c] = uint8_t(std::clamp(v * 255.0f, 0.0f, 255.0f));
+        }
+    return out;
+}
+
 std::vector<uint16_t> pack_vae_latent(const provider::Tensor& latent) {
     auto bad = [] { throw std::invalid_argument("krea: invalid raw VAE latent"); };
     const auto& shape = latent.shape;

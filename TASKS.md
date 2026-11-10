@@ -376,7 +376,10 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
   catalog: [NATIVE-IMAGE-MIGRATION.md](docs/NATIVE-IMAGE-MIGRATION.md).
   - [ ] Verify the consolidated Mac Pro port 8000, Bearer authentication and
     model selection for every text encoder and VAE after the service move. Route
-    configuration is staged; the new endpoint has not yet accepted a connection.
+    configuration is staged for the public router at 192.0.2.191:8000, whose
+    health endpoint responded; native authenticated encode and decode passed
+    at 64×64 for all five configured VAE fingerprints. Authenticated `/encode`
+    returned 404; public encoder routing and real end-to-end calls remain pending.
   - [x] Implement native reading of the deployed Quark diffusion manifests and
     `_mxfp4_scale` planes. Read-only source checks passed for Qwen/Krea/Kroma:
     912 packed weights, 2,736 sampled code/exponent rows; no GPU parity claim.
@@ -393,9 +396,10 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
   - [ ] Implement native Krea/Kroma variants (`kreation`, `kreation-full`,
     `spaceship`, `krea2-edit`, `kroma`, `kroma-031`, `kroma-enhance`), including
     remote taps/VAE, configured LoRA stacks, style controls and denoise 0.25.
-    Native Krea HTTP request, twelve-tap row conversion and VAE patch layout
-    conversion pass loopback/host tests; integration with the Krea driver and
-    real service is pending. The shared VAE HTTP client checks the model hash.
+    Native Krea text-to-image driver, twelve-tap conditioning, rebalance presets
+    and VAE patch layouts pass host checks; its VAE passed a small live HTTP
+    encode/decode. Public encoder routing, real GPU generation, model parity,
+    edit variants and configured LoRA stacks remain pending.
   - [ ] Implement native `krea2-anygles` and `krea2-anygles-loras` geometry,
     camera parameters, spatial conditioning and adapter composition.
   - [ ] Implement exact native FLUX.2 Klein Q4_K_M generation/reference editing;

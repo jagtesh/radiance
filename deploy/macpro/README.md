@@ -22,8 +22,12 @@ Install `requirements-http.txt` in the existing Mac MLX environment before runni
 Clients send binary VAE requests to `http://192.0.2.191:8000/vae` using
 the llama-swap API key. Use the checkpoint digest from `native-routes.json`.
 The router forwards requests to the native Mac registry on port 8199.
-The internal Qwen adapter settings use the direct Mac backend.
-All five VAEs passed live direct and tiled encode and decode probes.
+The Qwen and Krea native adapter settings stage both endpoints through that
+router with the key read from `RADIANCE_API_KEY`. Public encoder routing and
+model selection still require verification. The route inventory records the
+Mac's internal backend ports separately. All five VAEs passed live direct and
+tiled encode and decode probes according to the accompanying service record;
+the native client has not yet verified those calls through the router.
 
 ## Remaining migration work
 

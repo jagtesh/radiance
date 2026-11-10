@@ -3,12 +3,12 @@
   "adapters": {
     "conditioning": {
       "provider": "remote",
-      "origin": "http://192.0.2.249:8199",
+      "origin": "http://192.0.2.191:8000",
       "path": "/encode"
     },
     "vae": {
       "provider": "remote",
-      "origin": "http://192.0.2.249:8199",
+      "origin": "http://192.0.2.191:8000",
       "path": "/vae",
       "expected_sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
     }
@@ -25,7 +25,8 @@
     "operation_ms": 600000,
     "idle_ms": 600000,
     "payload_bytes": 268435456,
-    "header_bytes": 1048576
+    "header_bytes": 1048576,
+    "api_key_env": "RADIANCE_API_KEY"
   },
   "reference_images": {
     "resolution": 512,

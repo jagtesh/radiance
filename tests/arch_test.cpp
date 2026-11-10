@@ -12781,6 +12781,34 @@ MetaKV krea2_meta() {
 
 }  /* namespace */
 
+TEST(krea2_external_auxiliaries_omit_local_encoder_and_decoder_weights) {
+    MetaKV mk = krea2_meta();
+    mk.set("pipeline.external_auxiliary", "1");
+    RadBuilder b;
+    const auto ctx = qimg_ctx(0, 1);
+    REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
+    CHECK_EQ(b.generator.cond_opts, (uint32_t)(RAD_GEN_COND_REBALANCE | RAD_GEN_COND_REBALANCE_PRESET));
+    CHECK(buf_named(b, "te.taps") > 0);
+    CHECK(buf_named(b, "vdec.lat2") > 0);
+    bool fusion = false, denoiser = false;
+    for (const auto& weight : b.weights) {
+        CHECK(weight.name.rfind("te.", 0) != 0);
+        CHECK(weight.name.rfind("vdec.", 0) != 0);
+        fusion |= weight.name == "fuse.mix.weight";
+        denoiser |= weight.name.rfind("dit.", 0) == 0;
+    }
+    CHECK(fusion && denoiser);
+    for (const auto& pass : {gen_pass(b, RAD_GEN_PASS_COND, 12),
+                            gen_pass(b, RAD_GEN_PASS_DENOISE, 16),
+                            gen_pass(b, RAD_GEN_PASS_DECODE, 0)}) {
+        RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+        krea2::step(&c, &pass->b);
+        CHECK(c.step_fail.empty());
+        CHECK(!c.issues.empty());
+        CHECK_LINT(b, &c);
+    }
+}
+
 /* `rebalance` (RAD_GEN_COND_REBALANCE, declared in the generator's cond_opts with its presets):
  * each of the twelve taps is scaled into te.h2 by its preset's gain (row 0 ComfyUI's
  * ConditioningKrea2Rebalance at its defaults, multiplier 4 times 1, 1, 1, 1, 1, 1, 1, 2.5, 5, 1.1,

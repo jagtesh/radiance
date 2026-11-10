@@ -544,7 +544,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             return error_response(err_bad("size", "expected \"WxH\" or \"auto\""), req.peer);
         r.w = a;
         r.h = b;
-    } else if (edit && info.external_auxiliary) {
+    } else if (edit && info.external_auxiliary && !info.external_krea) {
         try {
             const auto& first = r.images.front();
             const auto c = gen::qwen::reference_canvas(first.w,first.h,512);
@@ -560,7 +560,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         r.w = (int32_t)info.default_width;
         r.h = (int32_t)info.default_height;
     }
-    if (info.external_auxiliary && (r.w < 64 || r.h < 64 || r.w%mult || r.h%mult ||
+    if (info.external_auxiliary && !info.external_krea && (r.w < 64 || r.h < 64 || r.w%mult || r.h%mult ||
         (edit && (r.w%32 || r.h%32))))
         return error_response(err_bad("size","external Qwen sizes must match the workflow grid, at least 64 per side"),req.peer);
     r.w = r.w / mult * mult;
@@ -568,7 +568,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     if (r.w <= 0 || r.h <= 0)
         return error_response(err_bad("size", "each side at least " + std::to_string(mult) +
                                                   " pixels"), req.peer);
-    if (info.external_auxiliary && (r.has_mask || int64_t(r.w)*r.h > 1536ll*1536 ||
+    if (info.external_auxiliary && !info.external_krea && (r.has_mask || int64_t(r.w)*r.h > 1536ll*1536 ||
         ((size != "auto" || bw > 0) && (r.w > 1536 || r.h > 1536))))
         return error_response(err_bad(r.has_mask ? "mask" : "size",
             "external Qwen auxiliaries require an unmasked canvas within the workflow size/grid bounds"),req.peer);

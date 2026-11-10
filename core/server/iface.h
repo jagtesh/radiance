@@ -680,6 +680,7 @@ struct SpeechFormat {
  * reads the pictures back off its ticket. */
 struct ImageGenInfo {
     bool external_auxiliary = false;
+    bool external_krea = false;
     std::string name, tmpl_text, tmpl_edit, tmpl_image, tmpl_image_sep, drop_prefix,
                 tmpl_transparent;
     int64_t latent_scale = 16, size_multiple = 32, pixel_channels = 4, max_tokens = 0;

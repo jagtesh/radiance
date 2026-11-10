@@ -3,23 +3,26 @@
   "listen_address": "0.0.0.0",
   "lan_host": "192.0.2.249",
   "tailscale_host": "198.51.100.39",
-  "authentication": {"scheme": "bearer", "api_key_env": "RADIANCE_API_KEY"},
+  "authentication": {
+    "scheme": "bearer",
+    "api_key_env": "RADIANCE_API_KEY"
+  },
   "encoders": {
     "qwen_image": {
-      "port": 8199,
-      "path": "/encode"
+      "path": "/encode",
+      "backend_port": 8199
     },
     "flux2": {
-      "port": 8200,
-      "path": "/encode"
+      "path": "/encode",
+      "backend_port": 8200
     },
     "krea2": {
-      "port": 8201,
-      "path": "/encode"
+      "path": "/encode",
+      "backend_port": 8201
     },
     "moss": {
-      "port": 8202,
-      "path": "/encode"
+      "path": "/encode",
+      "backend_port": 8202
     }
   },
   "vaes": {
@@ -54,5 +57,6 @@
       "expected_vae_sha256": "81a27c7135775f149648fa35a58eec6d78a3e6a9bb9273885b51895cbc212d5d"
     }
   },
-  "vae_origin": "http://192.0.2.191:8000"
+  "vae_origin": "http://192.0.2.191:8000",
+  "encoder_origin": "http://192.0.2.191:8000"
 }

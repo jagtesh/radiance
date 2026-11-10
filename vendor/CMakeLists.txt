@@ -61,6 +61,9 @@ target_compile_definitions(rad_vendor_httplib PUBLIC
   # The largest WebSocket message, its fragments together. A realtime client sends audio a few
   # hundred milliseconds a message; a larger message closes the connection.
   CPPHTTPLIB_WEBSOCKET_MAX_PAYLOAD_LENGTH=2097152)
+# The inference router rejects Expect headers. Send large request bodies directly.
+# This setting is used by httplib.cpp's client implementation, not its public ABI.
+target_compile_definitions(rad_vendor_httplib PRIVATE CPPHTTPLIB_EXPECT_100_THRESHOLD=0)
 
 # ---------------------------------------------------------------- the public face
 # Header-only vendors need only a path:
