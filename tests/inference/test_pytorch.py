@@ -33,6 +33,18 @@ class RequestTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(APIError):
                 parse_request({"prompt": "cup", **extra}, "kreation")
 
+    def test_edit_size_overrides_are_honored_or_explicitly_rejected(self):
+        from inference_service.workflows.flux2_klein import parse_request as flux
+        from inference_service.workflows.qwen_edit import parse_request as qwen
+        from inference_service.workflows.firered_edit import parse_request as firered
+        request=flux({"prompt":"combine","size":"768x512"},"flux2")
+        self.assertEqual((request.width,request.height),(768,512))
+        for parse,model in ((qwen,"qwen-edit"),(firered,"firered-edit")):
+            with self.subTest(model=model),self.assertRaises(APIError) as error:
+                parse({"prompt":"combine","size":"768x512"},model)
+            self.assertEqual(error.exception.status,400)
+            self.assertEqual(error.exception.code,"unsupported_parameter")
+
     def test_every_python_profile_imports_without_gpu_libraries(self):
         modules = []
         for path in (ROOT / "deploy/llama-swap/profiles").glob("pytorch-*.json"):

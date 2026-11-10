@@ -34,6 +34,15 @@ service does not fetch remote URLs or resolve OpenAI file IDs. Example:
 | Krea identity edit, camera controls, ESRGAN, image-to-video | One source image. Multiple inputs return a clear 400 rather than silently ignoring extras. |
 | Native image engine | Accepts all four aliases and enforces the loaded plugin's `max_refs`. |
 
+Requested output geometry is workflow-specific. `flux2` honors explicit `size`
+within its configured dimension/pixel budget. Qwen edit currently uses reference
+preprocessing at about `512 * 512` pixels and FireRed at about `1024 * 1024`,
+preserving aspect ratio (with model rounding). Both adapters reject explicit
+`size` overrides with 400 `unsupported_parameter`; they never silently replace a
+requested canvas with 512x512. These are current workflow restrictions, not a
+claim that the underlying models inherently require those sizes. The square
+512x512 live Qwen/Flux2 results are test outputs, not a universal API resolution.
+
 The Python service retains its **32 MiB + 128 KiB total request body budget**,
 shared across references. This is a deployment upload budget, not a per-reference
 allowance. Chat vision continues to use multiple `image_url` parts in message
@@ -50,6 +59,12 @@ allowance. Chat vision continues to use multiple `image_url` parts in message
 | Python worker profile/LoRA reload | Check worker readiness after acquiring the execution lock, so another job's temporary reload does not cause an early 503. |
 | Native HTTP admission | `--admission-policy wait` (default) waits for an unfinished-request slot. |
 | Native text KV capacity | Wait before registering any sequence until the whole request batch fits and draining has ended. Full prompt/output/lookahead reservation is preserved. |
+
+An automatic output allowance is resolved again against current context and
+speculative lookahead at native admission, so a request queued before a cache
+resize does not carry an obsolete reservation. Explicit output/policy caps remain
+upper bounds and are never expanded. Generation already in progress keeps its
+admitted allowance.
 
 Canceling a parked HTTP request removes it without starting inference. No request
 whose inference may have started is automatically replayed. Model load failures,
@@ -78,4 +93,4 @@ and fingerprinted by `deploy/llama-swap/build.json`. Rebuild with
 Sources: [OpenAI image edits](https://developers.openai.com/api/reference/resources/images/methods/edit),
 [FireRed native reference count](https://github.com/FireRedTeam/FireRed-Image-Edit/blob/main/agent/image_tools.py),
 [Flux2 Klein model card](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B).
-Tests and deployment receipts: `results/api-references-waiting-20261110/`.
+Tests and deployment receipts: [validation table](../results/api-references-waiting-20261110/README.md).

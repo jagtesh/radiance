@@ -1,0 +1,21 @@
+{
+  "model": "flux2",
+  "references": 2,
+  "format": "json-images",
+  "requested_size": "768x512",
+  "actual_size": [
+    768,
+    512
+  ],
+  "status": 200,
+  "elapsed_seconds": 6.3861092696897686,
+  "response": {
+    "created": 1794337525,
+    "data": [
+      {}
+    ],
+    "model": "flux2",
+    "seed": 42
+  },
+  "artifact": "flux2-768x512.png"
+}

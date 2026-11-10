@@ -337,6 +337,10 @@ void Scheduler::add_all_wait(std::unique_ptr<Request>* rs, size_t n, int* rc,
         bool fits_context = true;
         for (size_t i = 0; i < n; ++i) {
             if (!rs[i]) continue;
+            if (rs[i]->max_tokens_auto) {
+                const int64_t context = std::min(runtime_context_, runtime_capacity_ - cfg_.n_spec - 1);
+                rs[i]->max_tokens = (int32_t)std::max<int64_t>(1, context - (int64_t)rs[i]->prompt.size());
+            }
             const int64_t length = (int64_t)rs[i]->prompt.size() + std::max<int64_t>(rs[i]->max_tokens, 1);
             fits_context = fits_context && length <= runtime_context_;
             reserve += align_up(length + cfg_.n_spec + 1, runtime_granularity_);

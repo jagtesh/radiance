@@ -3,26 +3,30 @@
     "model": "qwen-edit",
     "references": 2,
     "format": "json-images[]",
-    "status": 400,
-    "elapsed_seconds": 0.0009895525872707367,
-    "error": {
-      "src": "llama-swap",
-      "error": {
-        "message": "no model id could be identified: this endpoint expects multipart/form-data but Content-Type is application/json",
-        "type": "invalid_request_error",
-        "param": null,
-        "code": "bad_request"
-      }
-    }
+    "status": 200,
+    "elapsed_seconds": 19.567018253263086,
+    "response": {
+      "created": 1794337314,
+      "data": [
+        {}
+      ],
+      "model": "qwen-edit",
+      "seed": 42
+    },
+    "artifact": "qwen-edit-json-images[].png",
+    "image_size": [
+      512,
+      512
+    ]
   },
   {
     "model": "qwen-edit",
     "references": 2,
     "format": "multipart-images[]",
     "status": 200,
-    "elapsed_seconds": 20.11016645282507,
+    "elapsed_seconds": 5.888627569656819,
     "response": {
-      "created": 1794337050,
+      "created": 1794337320,
       "data": [
         {}
       ],
@@ -39,26 +43,30 @@
     "model": "firered-edit",
     "references": 3,
     "format": "json-images",
-    "status": 400,
-    "elapsed_seconds": 0.00520078931003809,
-    "error": {
-      "src": "llama-swap",
-      "error": {
-        "message": "no model id could be identified: this endpoint expects multipart/form-data but Content-Type is application/json",
-        "type": "invalid_request_error",
-        "param": null,
-        "code": "bad_request"
-      }
-    }
+    "status": 200,
+    "elapsed_seconds": 112.38412303896621,
+    "response": {
+      "created": 1794337432,
+      "data": [
+        {}
+      ],
+      "model": "firered-edit",
+      "seed": 42
+    },
+    "artifact": "firered-edit-json-images.png",
+    "image_size": [
+      1024,
+      1024
+    ]
   },
   {
     "model": "flux2",
     "references": 2,
     "format": "multipart-image[]",
     "status": 200,
-    "elapsed_seconds": 18.69044056115672,
+    "elapsed_seconds": 21.30038006324321,
     "response": {
-      "created": 1794337068,
+      "created": 1794337454,
       "data": [
         {}
       ],

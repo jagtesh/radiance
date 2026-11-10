@@ -21,86 +21,86 @@ W req refused -> 501 not_implemented_error: this is an image model: it serves /v
 W req refused -> 501 not_implemented_error: this is an image model: it serves /v1/images/generations and /v1/images/edits and generates no text
   ok   an_image_model_names_the_images_endpoints_and_its_capabilities
 I images: generation 288x192 n=2 steps=10 seed=5
-I images: generation 256x128 n=1 steps=15 seed=987666769123453
-I images: generation 256x128 n=1 steps=7 seed=4733963091686573
-I images: generation 256x128 n=1 steps=0 seed=3504057918072235
-I images: generation 256x128 n=1 steps=0 seed=4602109633348058
+I images: generation 256x128 n=1 steps=15 seed=657759015014421
+I images: generation 256x128 n=1 steps=7 seed=2028309927124112
+I images: generation 256x128 n=1 steps=0 seed=2522830714646498
+I images: generation 256x128 n=1 steps=0 seed=1615729324100268
   ok   the_generator_gets_rounded_sizes_quality_steps_and_a_readable_seed
-I images: edit 256x128 n=1 steps=0 seed=6065790103365213
-I images: edit 256x128 n=1 steps=0 seed=985898591951766 guided
+I images: edit 256x128 n=1 steps=0 seed=3511843973134582
+I images: edit 256x128 n=1 steps=0 seed=2869815399255223 guided
   ok   usage_counts_each_pictures_tokens_in_every_branch
-I images: generation 256x128 n=1 steps=0 seed=571297641851167 guided
-I images: generation 256x128 n=1 steps=0 seed=1503191929028223
-I images: generation 256x128 n=1 steps=0 seed=8696420522209041 guided
+I images: generation 256x128 n=1 steps=0 seed=3289287522594358 guided
+I images: generation 256x128 n=1 steps=0 seed=3598474826748277
+I images: generation 256x128 n=1 steps=0 seed=2251746613640530 guided
 I req refused -> 400 invalid_request_error: prompt: the prompt is 5 tokens to this model's second tokenizer, which reads at most 4
   ok   a_second_tokenizer_and_a_minimum_prompt_reach_the_generator
 I req refused -> 400 invalid_request_error: sampler: this model samples with flow-matching Euler on its own schedule
-I images: generation 256x128 n=1 steps=0 seed=178942015508545
-I images: generation 256x128 n=1 steps=0 seed=4125673724854862
-I images: generation 256x128 n=1 steps=0 seed=8916650336938138
+I images: generation 256x128 n=1 steps=0 seed=8902844041516194
+I images: generation 256x128 n=1 steps=0 seed=1824491588645954
+I images: generation 256x128 n=1 steps=0 seed=6554713338307683
 I req refused -> 400 invalid_request_error: sampler: 'euler_ancestral' is not a sampler this model serves
 I req refused -> 400 invalid_request_error: scheduler: 'ddim_uniform' is not a scheduler this model serves
   ok   a_discrete_model_takes_its_sampler_and_reads_the_prompt_in_windows
 I req refused -> 400 invalid_request_error: rebalance: this model has no rebalance
-I images: generation 256x128 n=1 steps=0 seed=3204072303618338
+I images: generation 256x128 n=1 steps=0 seed=7276279326911862
 I req refused -> 400 invalid_request_error: rebalance: expected true, false, "legacy", "balanced", "detail" or "subtle"
 I req refused -> 400 invalid_request_error: rebalance: expected true, false, "legacy", "balanced", "detail" or "subtle"
 I req refused -> 400 invalid_request_error: rebalance: expected true, false, "legacy", "balanced", "detail" or "subtle"
-I images: generation 256x128 n=1 steps=0 seed=7425790146194305
-I images: generation 256x128 n=1 steps=0 seed=6293128247375979
-I images: generation 256x128 n=1 steps=0 seed=7052448323515627
-I images: generation 256x128 n=1 steps=0 seed=5792363840203047
-I images: generation 256x128 n=1 steps=0 seed=3923415083644669
+I images: generation 256x128 n=1 steps=0 seed=732507269875189
+I images: generation 256x128 n=1 steps=0 seed=1549322095299582
+I images: generation 256x128 n=1 steps=0 seed=1800919558693492
+I images: generation 256x128 n=1 steps=0 seed=7514498898285018
+I images: generation 256x128 n=1 steps=0 seed=1741628802180954
 I req refused -> 400 invalid_request_error: rebalance: expected true, false, "legacy", "balanced", "detail" or "subtle"
   ok   rebalance_reaches_a_model_that_declares_it_and_is_refused_by_one_that_does_not
-I images: generation 256x128 n=1 steps=0 seed=2988497956806016
+I images: generation 256x128 n=1 steps=0 seed=8906441117089329
 I req refused -> 400 invalid_request_error: rebalance: this model's rebalance has no presets; use true
 I req refused -> 400 invalid_request_error: rebalance: this model's rebalance has no presets; use true
 I req refused -> 400 invalid_request_error: rebalance: this model's rebalance has no presets; use true
-I images: generation 256x128 n=1 steps=0 seed=384910313702895
-I images: generation 256x128 n=1 steps=0 seed=3837805590093589
-I images: generation 256x128 n=1 steps=0 seed=2980229345353378
-I images: generation 256x128 n=1 steps=0 seed=6056382185683923
-I images: generation 256x128 n=1 steps=0 seed=2263423541369840
+I images: generation 256x128 n=1 steps=0 seed=7632231639375617
+I images: generation 256x128 n=1 steps=0 seed=1515749128190837
+I images: generation 256x128 n=1 steps=0 seed=1149711077159411
+I images: generation 256x128 n=1 steps=0 seed=2917550121179657
+I images: generation 256x128 n=1 steps=0 seed=4271410988302880
 I req refused -> 400 invalid_request_error: rebalance: expected true, false, "legacy", "balanced", "detail" or "subtle"
 I req refused -> 400 invalid_request_error: rebalance: expected true, false, "legacy", "balanced", "detail" or "subtle"
 I req refused -> 400 invalid_request_error: rebalance: expected true, false, "legacy", "balanced", "detail" or "subtle"
-I images: generation 256x128 n=1 steps=0 seed=7093056200490759
+I images: generation 256x128 n=1 steps=0 seed=8963353107795491
 I req refused -> 400 invalid_request_error: rebalance: expected true, false, "legacy", "balanced", "detail" or "subtle"
   ok   rebalance_presets_reach_a_model_that_declares_them
-I images: generation 256x128 n=1 steps=0 seed=4720227923904283 guided
-I images: generation 256x128 n=1 steps=0 seed=1848398508689178 guided
-I images: generation 256x128 n=1 steps=0 seed=5505045213891403
+I images: generation 256x128 n=1 steps=0 seed=6540763126210842 guided
+I images: generation 256x128 n=1 steps=0 seed=5303454679255129 guided
+I images: generation 256x128 n=1 steps=0 seed=1522760375782634
 I req refused -> 400 invalid_request_error: guidance_scale: true_cfg_scale and guidance_scale are the same field; name one
 I req refused -> 400 invalid_request_error: background: this model makes opaque images
   ok   guidance_follows_the_model_cards_terms_and_its_default_negative
-I images: edit 256x128 n=1 steps=0 seed=7467791071463191
-I images: edit 256x128 n=1 steps=0 seed=4296990756625807
-I images: generation 256x128 n=1 steps=0 seed=2048519165416693
+I images: edit 256x128 n=1 steps=0 seed=3999372621153546
+I images: edit 256x128 n=1 steps=0 seed=2535378678797842
+I images: generation 256x128 n=1 steps=0 seed=8352928406381078
 I req refused -> 400 invalid_request_error: mask: the mask must be the first picture's size
   ok   an_auto_background_follows_the_pictures_alpha
 I req refused -> 400 invalid_request_error: too long for the cache
 W req refused -> 503 server_error: too long for the cache
-I images: generation 256x128 n=1 steps=0 seed=5284839908620362
+I images: generation 256x128 n=1 steps=0 seed=7525327167664901
 I req refused -> 400 invalid_request_error: the decoder ran out of memory
-I images: generation 256x128 n=1 steps=0 seed=3434780963956710 streamed
-I images: generation 256x128 n=1 steps=0 seed=5104512646107984
+I images: generation 256x128 n=1 steps=0 seed=7177788757862413 streamed
+I images: generation 256x128 n=1 steps=0 seed=4040569799886292
 W req refused -> 500 server_error: the decoder ran out of memory
-I images: generation 256x128 n=1 steps=0 seed=533996776883416 streamed
+I images: generation 256x128 n=1 steps=0 seed=346467521124789 streamed
 W req refused -> 500 internal_server_error: the prompt does not start with the model's fixed turn
   ok   a_generators_failure_is_a_400_or_a_500_streamed_or_not
-I images: edit 256x128 n=2 steps=0 seed=8938495791458907
+I images: edit 256x128 n=2 steps=0 seed=2895539720575970
 I req refused -> 400 invalid_request_error: n: expected an integer in 1..4
   ok   a_multipart_edit_reads_text_fields_and_picture_parts
-I images: edit 256x128 n=1 steps=0 seed=2593987509455062
+I images: edit 256x128 n=1 steps=0 seed=8687723494416505
 I req refused -> 400 invalid_request_error: image: at most 1 pictures
-I images: edit 256x128 n=1 steps=0 seed=397995520258680
+I images: edit 256x128 n=1 steps=0 seed=1621445527595496
 I req refused -> 400 invalid_request_error: image: at most 1 pictures
-I images: edit 256x128 n=1 steps=0 seed=706782412753955
+I images: edit 256x128 n=1 steps=0 seed=7476799992208285
 I req refused -> 400 invalid_request_error: image: at most 1 pictures
-I images: edit 256x128 n=1 steps=0 seed=5246282838968987
+I images: edit 256x128 n=1 steps=0 seed=7640204431991037
 I req refused -> 400 invalid_request_error: image: at most 1 pictures
   ok   edit_reference_aliases_preserve_every_image_and_enforce_model_capacity
-I images: generation 256x128 n=1 steps=0 seed=5747938536520871 streamed
+I images: generation 256x128 n=1 steps=0 seed=5959495792155230 streamed
   ok   a_streamed_generation_sends_previews_then_the_image
-274 check(s) over 14 case(s) in 0.06 s, 0.10 s of CPU
+274 check(s) over 14 case(s) in 0.04 s, 0.08 s of CPU

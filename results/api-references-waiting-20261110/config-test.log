@@ -235,7 +235,7 @@ E --max-n 65 is above the 64 requests the queue admits (--max-queued-requests), 
 E --max-n 17 is above the 16 requests the queue admits (--max-queued-requests), so a request asking for it could never be admitted
 E --max-n 256 is above the 4 requests the queue admits (--max-queued-requests), so a request asking for it could never be admitted
   ok   request_bounds_that_contradict_each_other_are_refused
-E --chat-template-kwargs @/tmp/radtest-config_test-fdEp3L/kwargs.json: cannot read /tmp/radtest-config_test-fdEp3L/kwargs.json
+E --chat-template-kwargs @/tmp/radtest-config_test-vqKS1r/kwargs.json: cannot read /tmp/radtest-config_test-vqKS1r/kwargs.json
   ok   the_template_variables_merge_key_by_key_and_later_wins
 E --chat-template-kwargs takes a JSON object, such as '{"enable_thinking": false}'
 E --chat-template-kwargs takes a JSON object, such as '{"enable_thinking": false}'

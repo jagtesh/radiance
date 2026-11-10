@@ -6,8 +6,12 @@ async def main():
  cfg=yaml.safe_load((ROOT/'build/llama-swap/active.yaml').read_text())
  headers={'Authorization':'Bearer '+cfg['apiKeys'][0]}
  async with aiohttp.ClientSession(headers=headers,timeout=aiohttp.ClientTimeout(total=180)) as client:
+  async with client.get(BASE+'/running') as response:
+   running=(await response.json())['running']
+  native=next(row['proxy'] for row in running if row['model']=='radiance-swift')
+  native=native.replace('localhost','127.0.0.1')
   async def memory():
-   async with client.get('http://127.0.0.1:18518/admin/memory') as r:return await r.json()
+   async with client.get(native+'/admin/memory') as r:return await r.json()
   before=await memory()
   first={'model':'radiance-swift','messages':[{'role':'user','content':'Count from 1 to 100000, one number per line. Continue counting.'}],
          'max_tokens':120000,'ignore_eos':True,'stream':True,'temperature':0,'chat_template_kwargs':{'enable_thinking':False}}

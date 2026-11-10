@@ -7686,6 +7686,19 @@ TEST(runtime_capacity_wait_is_cancellable_without_publishing_any_sequence) {
     { const auto lock=f.sch.hold(); CHECK_EQ(f.sch.runtime_reserved(),0); }
 }
 
+TEST(auto_output_is_resolved_again_when_a_parked_request_crosses_a_context_resize) {
+    Fixture f; f.build(); CHECK_OK(f.start());
+    { const auto lock=f.sch.hold(); f.sch.runtime_policy(512,512,16,true); }
+    std::unique_ptr<Request> batch[]={f.request(32,480)};
+    batch[0]->max_tokens_auto=true;
+    int rc[]={999}; std::atomic<bool> done{false};
+    std::thread waiter([&]{ f.sch.add_all_wait(batch,1,rc,[]{return false;}); done.store(true); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(80)); CHECK(!done.load());
+    { const auto lock=f.sch.hold(); f.sch.runtime_policy(128,256,16,false); }
+    waiter.join(); CHECK_OK(rc[0]);
+    { const auto lock=f.sch.hold(); CHECK_EQ(f.sch.runtime_reserved(),144); }
+}
+
 /* CPU-first lookup must exclude only its query row, retaining all context rows. */
 static std::unique_ptr<Request> lookup_request(Fixture& f, int max_tokens = 64) {
     auto r = f.request(0, max_tokens);

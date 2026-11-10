@@ -127,7 +127,7 @@ E sequence 1 was to resume from checkpoint slot 3, which the store no longer hol
   ok   prompt_lookup_reports_how_far_its_match_runs_back
   ok   prompt_lookup_alone_holds_back_proposals_that_do_not_pay
   ok   prompt_lookup_index_answers_what_a_scan_answers
-    index 400k tokens: 45.9 ms; 1000 lookups after: 0.247 ms (16.0 MiB)
+    index 400k tokens: 29.0 ms; 1000 lookups after: 0.141 ms (16.0 MiB)
   ok   prompt_lookup_does_not_scan_the_context
   ok   the_adaptive_window_times_its_steps_and_the_next_cycle_reads_them
   ok   the_decode_floor_estimator_does_not_latch_a_degenerate_bracket
@@ -210,6 +210,7 @@ E derived buffer 'conv_idx' runs 'conv_state_index' with 2 RAD_KV_CONV groups de
   ok   runtime_context_admission_reserves_output_and_shares_capacity
   ok   runtime_capacity_parking_reserves_a_batch_only_after_it_fits (0.10 s)
   ok   runtime_capacity_wait_is_cancellable_without_publishing_any_sequence (0.10 s)
+  ok   auto_output_is_resolved_again_when_a_parked_request_crosses_a_context_resize (0.10 s)
   ok   ngram_first_routes_mixed_rows_and_preserves_context_and_provenance
   ok   ngram_first_restores_context_pages_released_by_neural_rejection
   ok   ngram_first_short_fallback_retains_the_full_rejected_context_span
@@ -233,5 +234,5 @@ E --draft-ngram-first on requires a linear block drafter and at least 3 speculat
   ok   without_a_span_the_scheduler_plans_and_stages_the_pinned_steps
   ok   a_recycled_slot_does_not_carry_the_previous_request_s_admission
   ok   sim_burst_of_long_prompts
-63315 check(s) over 207 case(s) in 0.33 s, 0.18 s of CPU
-slowest: runtime_capacity_parking_reserves_a_batch_only_after_it_fits 0.10 s, runtime_capacity_wait_is_cancellable_without_publishing_any_sequence 0.10 s
+63319 check(s) over 208 case(s) in 0.38 s, 0.12 s of CPU
+slowest: runtime_capacity_parking_reserves_a_batch_only_after_it_fits 0.10 s, auto_output_is_resolved_again_when_a_parked_request_crosses_a_context_resize 0.10 s, runtime_capacity_wait_is_cancellable_without_publishing_any_sequence 0.10 s

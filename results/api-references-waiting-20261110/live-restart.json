@@ -1,10 +1,10 @@
 {
   "status": 200,
-  "warmup_seconds": 18.367060027085245,
+  "warmup_seconds": 21.58194843819365,
   "response": {
-    "id": "chatcmpl-bf7e83170a5939a16c0b5d35",
+    "id": "chatcmpl-cf682da343b0f10e5e1fc9e7",
     "object": "chat.completion",
-    "created": 1794336879,
+    "created": 1794337591,
     "model": "radiance-swift",
     "system_fingerprint": "radiance-1.17.0",
     "choices": [
@@ -32,15 +32,15 @@
     "timings": {
       "cache_n": 0,
       "prompt_n": 16,
-      "prompt_ms": 47.089045,
-      "prompt_per_token_ms": 2.9430653125,
-      "prompt_per_second": 339.7817900108189,
+      "prompt_ms": 46.403642999999995,
+      "prompt_per_token_ms": 2.9002276874999997,
+      "prompt_per_second": 344.800514907849,
       "predicted_n": 2,
-      "predicted_ms": 36.539383,
-      "predicted_per_token_ms": 36.539383,
-      "predicted_per_second": 27.367730867267245,
-      "ttft_ms": 48.729786999999995,
-      "total_ms": 85.26917,
+      "predicted_ms": 36.80029,
+      "predicted_per_token_ms": 36.80029,
+      "predicted_per_second": 27.173698902916257,
+      "ttft_ms": 48.130722,
+      "total_ms": 84.931012,
       "draft_n": 15,
       "draft_n_accepted": 0
     }
@@ -244,7 +244,7 @@
           "name": "AMD Radeon AI PRO R9700",
           "arch": "gfx1201",
           "vram_bytes": 34208743424,
-          "vram_free": 1121951744
+          "vram_free": 1122058240
         }
       ],
       "ops": 1450,
@@ -291,6 +291,6 @@
       }
     }
   },
-  "router_pid": 314421,
-  "router_sha256": "6b16fed217558c37f6b28fb78c64974c79bb4709b50b5b9e11ef293aec21b09c"
+  "router_pid": 332166,
+  "router_sha256": "f93cb7f813d9ad0bfeae9ed354ca10fc36379d8b08e86ef36c24eae2c227643f"
 }
