@@ -34,28 +34,12 @@ public:
     }
 };
 class RemoteVae final : public VaeAdapter {
-    RemoteVaeSettings settings_;
-    provider::HttpClient client_;
-    Tensor call(const char* op,const Tensor& t,const std::atomic<bool>& cancel) {
-        Message request;
-        request.metadata = {{"operation",op},{"options",nlohmann::json::object()},
-                            {"expected_vae_sha256",settings_.expected_sha256}};
-        request.tensors.emplace("input",t);
-        auto reply = client_.call(request,cancel);
-        if (reply.metadata.value("operation",std::string()) != op ||
-            reply.metadata.value("vae_sha256",std::string()) != settings_.expected_sha256 ||
-            !reply.tensors.count("output"))
-            throw std::runtime_error("qwen VAE: incompatible provider identity or operation response");
-        return std::move(reply.tensors.at("output"));
-    }
+    provider::VaeClient client_;
 public:
-    explicit RemoteVae(RemoteVaeSettings s) : settings_(std::move(s)), client_(settings_.http) {
-        if (settings_.expected_sha256.size() != 64 ||
-            settings_.expected_sha256.find_first_not_of("0123456789abcdef") != std::string::npos)
-            throw std::invalid_argument("qwen VAE: SHA256 weight identity required");
-    }
-    Tensor encode(const Tensor& t,const std::atomic<bool>& c) override { return call("encode",t,c); }
-    Tensor decode(const Tensor& t,const std::atomic<bool>& c) override { return call("decode",t,c); }
+    explicit RemoteVae(RemoteVaeSettings s)
+        : client_(std::move(s.http), std::move(s.expected_sha256)) {}
+    Tensor encode(const Tensor& t,const std::atomic<bool>& c) override { return client_.encode(t,c); }
+    Tensor decode(const Tensor& t,const std::atomic<bool>& c) override { return client_.decode(t,c); }
 };
 }
 std::unique_ptr<ConditioningAdapter> remote_conditioning(provider::HttpSettings s) {

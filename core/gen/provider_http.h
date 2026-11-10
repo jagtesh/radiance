@@ -22,4 +22,15 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+// Shared VAE wire protocol, independent of model architecture and latent shape.
+class VaeClient {
+public:
+    VaeClient(HttpSettings, std::string expected_sha256);
+    Tensor encode(const Tensor&, const std::atomic<bool>& cancel);
+    Tensor decode(const Tensor&, const std::atomic<bool>& cancel);
+private:
+    Tensor call(const char* operation, const Tensor&, const std::atomic<bool>&);
+    std::string expected_sha256_;
+    HttpClient client_;
+};
 }
