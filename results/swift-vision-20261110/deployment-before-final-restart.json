@@ -1,0 +1,272 @@
+{
+  "at_utc": "2026-11-10T17:43:09Z",
+  "router_status": "active",
+  "running": {
+    "running": [
+      {
+        "model": "radiance-qwen-amd",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/build/llama-swap/modes/shared/cauto/radiance-qwen-amd.json --port 18517",
+        "proxy": "http://localhost:18517",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      }
+    ]
+  },
+  "bundle_hashes_verified": true,
+  "engines": [
+    {
+      "pid": 200668,
+      "model": "radiance-qwen-amd",
+      "port": 18517,
+      "server_info": {
+        "server": {
+          "model": "radiance-qwen-amd",
+          "version": "1.17.0",
+          "max_model_len": 262144,
+          "max_num_seqs": 12,
+          "normal_concurrency": 12,
+          "critic": {
+            "concurrency": 0,
+            "queue_cap": 0,
+            "in_flight": 0,
+            "max_prompt_tokens": 2048,
+            "max_tokens_cap": 128,
+            "cache_prompt": false
+          },
+          "queue_cap": 24,
+          "default_max_tokens": null,
+          "max_tokens_cap": null,
+          "max_n": 1,
+          "max_stop_strings": 64,
+          "max_stop_bytes": 4096,
+          "uptime_s": 752,
+          "in_flight": 0
+        },
+        "request_defaults": {
+          "temperature": 1.0,
+          "top_k": 20,
+          "top_p": 0.949999988079071,
+          "min_p": 0.0,
+          "typical_p": 1.0,
+          "presence_penalty": 0.0,
+          "frequency_penalty": 0.0,
+          "repetition_penalty": 1.0,
+          "repeat_last_n": 64,
+          "dry_multiplier": 0.0,
+          "dry_base": 1.75,
+          "dry_allowed_length": 2,
+          "dry_penalty_last_n": -1,
+          "dry_sequence_breakers": [
+            "\n",
+            ":",
+            "\"",
+            "*"
+          ],
+          "xtc_probability": 0.0,
+          "xtc_threshold": 0.10000000149011612,
+          "max_tokens": null,
+          "reasoning_effort": "medium",
+          "reasoning_effort_map": {},
+          "thinking_token_budget": null,
+          "thinking_wrapup": true,
+          "thinking_wrapup_start": 8000,
+          "thinking_wrapup_interval": 1000,
+          "chat_template_kwargs": {},
+          "reasoning_format": "auto"
+        },
+        "capabilities": {
+          "chat": true,
+          "tools": true,
+          "reasoning": true,
+          "grammar": true,
+          "embedding": false,
+          "tool_strict_level": "function",
+          "tool_schema_constraints": true,
+          "image": true,
+          "video": true,
+          "audio": false,
+          "logprobs": true,
+          "image_generation": false,
+          "image_edit": false,
+          "audio_generation": false,
+          "video_generation": false,
+          "shape_generation": false,
+          "decision": null,
+          "reasoning_efforts": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "xhigh"
+          ]
+        },
+        "endpoints": [
+          "POST /v1/chat/completions",
+          "POST /v1/completions",
+          "POST /v1/embeddings",
+          "POST /rerank",
+          "POST /v1/rerank",
+          "POST /v1/images/generations",
+          "POST /v1/images/edits",
+          "POST /v1/systemone",
+          "POST /v1/decisions",
+          "POST /v1/audio/speech",
+          "POST /v1/videos",
+          "GET /v1/videos",
+          "GET /v1/videos/:id",
+          "DELETE /v1/videos/:id",
+          "GET /v1/videos/:id/content",
+          "POST /generate",
+          "POST /send",
+          "GET /status/:uid",
+          "POST /v1/audio/transcriptions",
+          "GET /v1/realtime",
+          "GET /v1/audio/speech/stream",
+          "GET /v1/models",
+          "GET /v1/loras",
+          "GET /v1/models/*id",
+          "POST /v1/load_lora_adapter",
+          "POST /v1/unload_lora_adapter",
+          "POST /chat/completions",
+          "POST /completion",
+          "POST /completions",
+          "POST /infill",
+          "POST /embeddings",
+          "POST /images/generations",
+          "POST /images/edits",
+          "POST /audio/transcriptions",
+          "POST /audio/speech",
+          "GET /models",
+          "POST /apply-template",
+          "POST /v1/chat/completions/input_tokens",
+          "POST /chat/completions/input_tokens",
+          "POST /v1/messages",
+          "POST /v1/messages/count_tokens",
+          "POST /v1/responses",
+          "POST /responses",
+          "POST /v1/responses/input_tokens",
+          "POST /responses/input_tokens",
+          "GET /metrics",
+          "GET /health",
+          "GET /v1/health",
+          "GET /ping",
+          "POST /ping",
+          "GET /load",
+          "GET /version",
+          "GET /server_info",
+          "GET /props",
+          "GET /admin/memory",
+          "POST /admin/memory",
+          "GET /diagnostics",
+          "POST /tokenize",
+          "POST /detokenize",
+          "GET /get_tokenizer_info",
+          "POST /reset_prefix_cache",
+          "GET /",
+          "GET /dashboard",
+          "GET /stats",
+          "GET /graph",
+          "GET /sessions",
+          "GET /admin/control-vector",
+          "POST /admin/control-vector",
+          "DELETE /sessions/:label",
+          "DELETE /sessions"
+        ],
+        "engine": {
+          "arch": "qwen35",
+          "quant": "fp8_e4m3",
+          "n_layers": 64,
+          "n_embd": 5120,
+          "n_vocab": 248320,
+          "n_ctx_train": 262144,
+          "container": "/opt/radiance/models/qwen3.8-27b-amd-mxfp4/qwen3.8-27b-mxfp4.rad",
+          "draft_ngram_first": false,
+          "draft_ngram_max": 0,
+          "tensor_parallel": 1,
+          "tp_wire": "n/a",
+          "tp_wire_min_kb": 0,
+          "attn_prefill_fp8": "off",
+          "tp_attn_split": "heads",
+          "weight_prefetch": true,
+          "max_num_batched_tokens": 2048,
+          "placement": "auto",
+          "embedding_placement": {
+            "asked": "ram",
+            "resolved": "ram"
+          },
+          "ngram_placement": {
+            "asked": "auto",
+            "resolved": "disk"
+          },
+          "vision_tower_placement": {
+            "asked": "vram",
+            "resolved": "vram"
+          },
+          "prefix_cache": true,
+          "control_vector": {
+            "available": false,
+            "default": false
+          },
+          "checkpoint_slots": 8,
+          "deterministic": false,
+          "devices": [
+            {
+              "rank": 0,
+              "device": 0,
+              "name": "AMD Radeon AI PRO R9700",
+              "arch": "gfx1201",
+              "vram_bytes": 34208743424,
+              "vram_free": 1122140160
+            }
+          ],
+          "ops": 1450,
+          "weights": 1740,
+          "kv_groups": [
+            {
+              "name": "kv_attn",
+              "kind": "full",
+              "n_layers": 16,
+              "bytes": 10846994432,
+              "block_size": 16,
+              "blocks": 20689,
+              "tokens": 331024
+            },
+            {
+              "name": "kv_gdn_state",
+              "kind": "linear",
+              "n_layers": 48,
+              "bytes": 3623878656,
+              "states": 12
+            },
+            {
+              "name": "kv_gdn_conv",
+              "kind": "conv",
+              "n_layers": 48,
+              "bytes": 212336640,
+              "states": 12
+            },
+            {
+              "name": "kv_draft",
+              "kind": "window",
+              "n_layers": 5,
+              "bytes": 276561920,
+              "block_size": 16,
+              "blocks": 1688,
+              "tokens": 27008
+            }
+          ],
+          "speculation": {
+            "enabled": true,
+            "drafter": "dflash2",
+            "kind": "block",
+            "depth": 15
+          }
+        }
+      }
+    }
+  ],
+  "audio_bridge_deployed": false,
+  "glimmer_native_vision": "paused_by_user_unimplemented"
+}
