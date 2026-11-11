@@ -247,7 +247,7 @@ static void m2_store(const M2Weight& m, int N, int K, std::vector<uint8_t>* wq,
     wm->assign((size_t)nblk * N, 0);
     wref->assign(N, 0);
     /* fragment order: slot = ((t * ks + ksi) * 32 + lh * 16 + r) * 4 + bin, element 2j in the low
-     * nibble of byte j (r4d_layout.cpp, mx_slot) */
+     * nibble of byte j (r4d_layout.cpp, mx_codes_to_frag) */
     const int ks16 = K / 16;
     for (int n = 0; n < N; ++n) {
         const int t = n / 16, r = n % 16;

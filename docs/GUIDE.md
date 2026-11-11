@@ -2125,6 +2125,8 @@ by 0.002-0.003 nats.
 | `--ngram-placement WHERE` | auto | `auto`, `vram`, `ram` or `disk`: an n-gram table on the card, as a copy in RAM made at load and read by the card, or read from the container (§4.3); `ram=DIR` shares the RAM copy between engines, `disk=DIR` reads the table from its own file in `DIR` |
 | `--vision-tower-placement WHERE` | vram | `vram` or `ram`: the encoder towers (vision, and audio where a model has one) on the card, or pinned in host memory beside `--host-pool-mib` and read in place once an image (§4.3) |
 | `--weights-disk-tier` | off | read weights that fit neither VRAM nor the host pool from the container (O_DIRECT); routed experts a layer at a time |
+| `--layout-cache WHERE` | disk | `disk`, `disk=DIR`, `ram`, `ram=DIR` or `off`: keep the weights the loader rearranges for their kernels, in their stored form, so a later load of the same container by the same build uploads them instead of rearranging them. `disk` is `$RADIANCE_HOME/cache/layout`, outlives a reboot, and deletes its least recently used files rather than leave the filesystem under 4 GiB free; `ram` is a tmpfs (`/dev/shm/radiance-layout-cache`), faster to load from at the cost of host memory, and gone at a reboot |
+| `--layout-cache-max-gib N` | no cap for `disk`, a quarter of host memory for `ram` | least recently used cache files are deleted to keep the directory under N GiB, and a model over N is not cached; 0 is no cap |
 
 **LoRA adapters** (§4.9.1)
 

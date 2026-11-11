@@ -938,6 +938,16 @@ struct Config {
      * exact prefetch, a routed expert a routed layer at a time). Off by default because disk
      * paces the step, so an accidental spill makes the server orders of magnitude slower. */
     bool    weights_disk_tier = false;
+    /* --layout-cache: the stored form of the weights the loader rearranges, kept between loads
+     * (core/format/layout_cache.h). "disk" keeps it in a directory, so it outlives a reboot; "ram"
+     * in a tmpfs, which is faster to load from and costs host memory; "off" not at all.
+     * `layout_cache_dir` is the =DIR, or empty for the default ($RADIANCE_HOME/cache/layout,
+     * /dev/shm/radiance-layout-cache). --layout-cache-max-gib caps the directory's cache files: -1
+     * is the default (no cap for disk beyond the free space the cache always leaves, a quarter of
+     * the machine's memory for ram), 0 no cap. */
+    std::string layout_cache = "disk";
+    std::string layout_cache_dir;
+    int64_t     layout_cache_max_gib = -1;
 
     std::string placement = "auto";    /* all_vram | layer_offload | expert_tiered | auto */
     /* --embedding-placement and --ngram-placement as given (see TablePlacement), and their

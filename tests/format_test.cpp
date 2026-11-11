@@ -9,6 +9,7 @@
 #include "format/radfile.h"
 #include "format/table_copy.h"
 #include "format/table_share.h"
+#include "format/layout_cache.h"
 #include "format/tunecache.h"
 #include "format/imatrix.h"
 #include "format/safetensors.h"
@@ -517,6 +518,117 @@ TEST(a_table_file_on_another_disk_is_filled_once_and_mapped_in_place_of_the_cont
     CHECK(why.find("does not match") != std::string::npos);
     ::unlink(tab.c_str());
     f.close();
+}
+
+/* --layout-cache: a fill publishes a file a later open maps, entry for entry; anything the key or
+ * the entry table does not match is a miss, never another model's bytes; the cap deletes the least
+ * recently used file, refuses a file over it, and a dead fill's temporary is cleared. */
+TEST(the_layout_cache_serves_only_what_was_stored_and_stays_under_its_cap) {
+    const std::string dir = radtest::tmp_path("layout-cache");
+    const std::string container = write_tmp("layout-container", ramp(8192, 1));
+    const std::string code = write_tmp("layout-code", ramp(4096, 2));
+    REQUIRE(!container.empty() && !code.empty());
+    std::vector<LayoutCacheEntry> ent{ { "blk.0.w", 0, "frag|dtype 3", 10000 },
+                                       { "blk.0.scale", 0, "e8m0", 4096 },
+                                       { "blk.1.w", 0, "frag|dtype 3", 1 } };
+    const std::string key = layout_cache_key(container, { code }, 1, ent);
+    CHECK_EQ(key.size(), (size_t)16);
+    CHECK_EQ(layout_cache_key(container, { code }, 1, ent), key);
+    CHECK(layout_cache_key(container, { code }, 2, ent) != key);
+    CHECK(layout_cache_key(container, { container }, 1, ent) != key);
+    CHECK(layout_cache_key(container, { radtest::tmp_path("layout-absent") }, 1, ent).empty());
+    std::vector<LayoutCacheEntry> other = ent;
+    other[1].form = "e8m0.v2";
+    const std::string key2 = layout_cache_key(container, { code }, 1, other);
+    CHECK(key2 != key);
+
+    std::string why;
+    std::vector<std::vector<uint8_t>> data;
+    for (size_t i = 0; i < ent.size(); ++i) data.push_back(ramp(ent[i].bytes, 7 + (int)i));
+    {
+        LayoutCache miss;
+        CHECK(!miss.open(dir, key, ent, &why));
+    }
+    {
+        /* A fill missing an entry publishes nothing and leaves nothing behind. */
+        LayoutCache part;
+        REQUIRE(part.begin(dir, key, ent, 0, &why));
+        CHECK(part.filling());
+        part.put(0, data[0].data());
+        CHECK(!part.commit(&why));
+        LayoutCache none;
+        CHECK(!none.open(dir, key, ent, &why));
+    }
+    {
+        LayoutCache fill;
+        REQUIRE(fill.begin(dir, key, ent, 0, &why));
+        for (size_t i = 0; i < ent.size(); ++i) fill.put(i, data[i].data());
+        CHECK(fill.commit(&why));
+        CHECK(!fill.filling());
+    }
+    /* Mapped in a tmpfs, read on a drive; the test directory may be either. */
+    auto stored = [&](const LayoutCache& c, size_t i) {
+        std::vector<uint8_t> v((size_t)ent[i].bytes);
+        if (c.data(i)) std::memcpy(v.data(), c.data(i), v.size());
+        else CHECK(c.read(i, 0, v.data(), (int64_t)v.size(), false));
+        return v;
+    };
+    LayoutCache hit;
+    REQUIRE(hit.open(dir, key, ent, &why));
+    for (size_t i = 0; i < ent.size(); ++i) CHECK(stored(hit, i) == data[i]);
+    {
+        /* A direct read of a page-aligned piece, as the loader's pinned slots take it. */
+        void* page = nullptr;
+        REQUIRE_EQ(::posix_memalign(&page, 4096, 8192), 0);
+        CHECK(hit.read(0, 4096, (uint8_t*)page, 5904, true));
+        CHECK(std::memcmp(page, data[0].data() + 4096, 5904) == 0);
+        std::free(page);
+    }
+    const int64_t one = hit.file_bytes();
+
+    /* The same name with other entries is not served. */
+    LayoutCache wrong;
+    CHECK(!wrong.open(dir, key, other, &why));
+
+    /* A stored byte that changed is caught by its sample. */
+    {
+        const int fd = ::open(hit.path().c_str(), O_RDWR);
+        REQUIRE(fd >= 0);
+        struct stat st{};
+        REQUIRE_EQ(::fstat(fd, &st), 0);
+        uint8_t b = 0;
+        REQUIRE_EQ(::pread(fd, &b, 1, st.st_size - 4096), (ssize_t)1);
+        b ^= 0xFF;
+        REQUIRE_EQ(::pwrite(fd, &b, 1, st.st_size - 4096), (ssize_t)1);
+        LayoutCache torn;
+        CHECK(!torn.open(dir, key, ent, &why));
+        b ^= 0xFF;
+        REQUIRE_EQ(::pwrite(fd, &b, 1, st.st_size - 4096), (ssize_t)1);
+        ::close(fd);
+    }
+
+    /* A second model under a cap that holds one: the first file goes, a mapping of it stays
+     * readable, and a file over the cap is refused. A dead writer's temporary is cleared. */
+    const std::string dead = dir + "/layout-0000000000000000.rlc.tmp.999999999";
+    {
+        const int fd = ::open(dead.c_str(), O_WRONLY | O_CREAT, 0600);
+        REQUIRE(fd >= 0);
+        ::close(fd);
+    }
+    {
+        LayoutCache second;
+        REQUIRE(second.begin(dir, key2, other, one + 4096, &why));
+        for (size_t i = 0; i < other.size(); ++i) second.put(i, data[i].data());
+        CHECK(second.commit(&why));
+    }
+    CHECK(::access(dead.c_str(), F_OK) != 0);
+    CHECK(::access(hit.path().c_str(), F_OK) != 0);
+    CHECK(stored(hit, 0) == data[0]);
+    LayoutCache kept;
+    CHECK(kept.open(dir, key2, other, &why));
+    LayoutCache big;
+    CHECK(!big.begin(dir, key, ent, one - 1, &why));
+    CHECK(kept.open(dir, key2, other, &why));
 }
 
 /* --ngram-placement ram=DIR: the first holder to open the file fills it, a later one finds it
