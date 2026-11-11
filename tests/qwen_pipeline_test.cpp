@@ -3,6 +3,8 @@
 #include "rad_plugin.h"
 #include <cpp-httplib/httplib.h>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <thread>
 
@@ -117,6 +119,68 @@ TEST(named_lora_profiles_preserve_defaults_and_explicit_base) {
     j["default_lora_profile"]="default";
     j["lora_profiles"]["default"].push_back(j["lora_profiles"]["default"][0]);
     rejects([&]{parse_settings(j.dump());});
+}
+
+TEST(lora_profile_files_preserve_existing_stacks_and_validate_before_conversion) {
+    const auto dir = std::filesystem::path(radtest::tmp_path("profile-files"));
+    std::filesystem::create_directories(dir / "aux");
+    std::filesystem::create_directories(dir / "profiles");
+    const auto profile_path = dir / "profiles" / "krea2.json";
+    const auto aux_path = dir / "aux" / "adapters.json";
+    auto write = [](const auto& path, const std::string& text) {
+        std::ofstream file(path, std::ios::binary); file << text;
+    };
+    const json profiles = {
+        {"default", {{{"filename", "PornKrea2_epoch_10.safetensors"}, {"strength", 1.3}},
+                     {{"filename", "krea2_identity_edit_v1_2.safetensors"}, {"strength", 1}},
+                     {{"filename", "realism_engine_krea2_v3.1.safetensors"}, {"strength", .8}}}},
+        {"base", json::array()},
+        {"style", {{{"filename", "nested/darkbrush.safetensors"}, {"strength", -.5}}}}
+    };
+    auto j = config();
+    j["lora_profiles_file"] = "../profiles/krea2.json";
+    j["default_lora_profile"] = "default";
+    auto load = [&] { write(aux_path, j.dump()); return load_settings(aux_path.string()); };
+    write(profile_path, profiles.dump());
+    const auto settings = load();
+    CHECK_EQ(settings.default_lora_profile, std::string("default"));
+    CHECK_EQ(settings.lora_profiles.at("default").size(), size_t(3));
+    CHECK_EQ(settings.lora_profiles.at("default")[0].first, std::string("PornKrea2_epoch_10"));
+    CHECK_EQ(settings.lora_profiles.at("default")[0].second, 1.3);
+    CHECK_EQ(settings.lora_profiles.at("default")[2].first, std::string("realism_engine_krea2_v3.1"));
+    CHECK(settings.lora_profiles.at("base").empty());
+    CHECK_EQ(settings.lora_profiles.at("style")[0].first, std::string("nested/darkbrush"));
+    CHECK_EQ(settings.lora_profiles.at("style")[0].second, -.5);
+    j["lora_profiles_file"] = profile_path.string();
+    CHECK_EQ(load().lora_profiles.size(), size_t(3));
+    j["lora_profiles"] = json::object(); rejects([&] { load(); }); j.erase("lora_profiles");
+    j["default_lora_profile"] = "missing"; rejects([&] { load(); }); j["default_lora_profile"] = "default";
+    j["lora_profiles_file"] = "missing.json"; rejects([&] { load(); }); j["lora_profiles_file"] = profile_path.string();
+    for (const std::string& text : {
+        std::string("{\"default\":[],\"default\":[]}"),
+        std::string("{\"default\":[{\"filename\":\"a.safetensors\",\"filename\":\"b.safetensors\",\"strength\":1}]}"),
+        std::string(65537, ' '), std::string("{}")}) {
+        write(profile_path, text); rejects([&] { load(); });
+    }
+    for (const auto& filename : {"/absolute.safetensors", "../escape.safetensors", "nested/../escape.safetensors", "style.bin", ".safetensors"}) {
+        auto invalid = profiles; invalid["default"][0]["filename"] = filename;
+        write(profile_path, invalid.dump()); rejects([&] { load(); });
+    }
+    for (const json& strength : {json(true), json(0), json(17), json("1")}) {
+        auto invalid = profiles; invalid["default"][0]["strength"] = strength;
+        write(profile_path, invalid.dump()); rejects([&] { load(); });
+    }
+    auto invalid = profiles; invalid["default"].push_back(invalid["default"][0]);
+    write(profile_path, invalid.dump()); rejects([&] { load(); });
+    invalid = profiles; invalid["default"] = json::array();
+    for (int i = 0; i < 16; ++i) invalid["default"].push_back({{"filename", std::to_string(i)+".safetensors"}, {"strength", 1}});
+    write(profile_path, invalid.dump()); rejects([&] { load(); });
+    invalid = profiles;
+    for (int i = 0; i < 33; ++i) invalid[std::to_string(i)] = json::array();
+    write(profile_path, invalid.dump()); rejects([&] { load(); });
+    write(profile_path, profiles.dump());
+    j["identity_edit"] = {{"required_lora", {{"name", "krea2_identity_edit_v1_2"}, {"weight", .5}}}};
+    rejects([&] { load(); });
 }
 
 TEST(identity_lora_configuration_is_bounded_and_rejects_conflicts) {
