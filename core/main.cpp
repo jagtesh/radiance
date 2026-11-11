@@ -2,6 +2,7 @@
  * into an exit code.
  */
 #include "engine.h"
+#include "server/disabled.h"
 #include "engine_hostmem.h"
 #include "gen/esrgan_server.h"
 #include "hf_model.h"
@@ -13,6 +14,7 @@ int main(int argc, char** argv) {
     int s = rad::config_parse(argc, argv, &cfg);
     if (s == 1) { rad::config_usage(argv[0]); return 0; }
     if (s < 0)  { rad::config_usage(argv[0]); return 2; }
+    if (!cfg.disabled_model_reason.empty()) return rad::server::serve_disabled_model(cfg) < 0 ? 1 : 0;
     if (cfg.proceed_incompatible) rad::Engine::print_unsupported_banner();
 
     if (cfg.image_min_available_ram_mib > 0) {

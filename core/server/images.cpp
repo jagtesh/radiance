@@ -332,7 +332,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         "output_compression", "response_format", "stream", "partial_images", "moderation",
         "style", "user", "input_fidelity", "seed", "negative_prompt", "true_cfg_scale",
         "guidance_scale",
-        "steps", "num_inference_steps", "width", "height", "loras", "lora", "sampler", "scheduler",
+        "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler",
         "rebalance",
     };
     for (auto it = body.begin(); it != body.end(); ++it) {
@@ -366,6 +366,18 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         std::string field, why;
         if (parse_loras(body, &r.prompt, &loras, &field, &why) < 0)
             return error_response(err_bad(field.c_str(), why), req.peer);
+        const bool explicit_adapters=body.contains("lora") || body.contains("loras") || !loras.empty();
+        if (body.contains("lora_profile")) {
+            if (!body["lora_profile"].is_string() || explicit_adapters)
+                return error_response(err_bad("lora_profile","use a named profile or explicit LoRAs, not both"),req.peer);
+            const auto name=body["lora_profile"].get<std::string>();
+            const auto profile=info.lora_profiles.find(name);
+            if (profile==info.lora_profiles.end())
+                return error_response(err_bad("lora_profile","unknown LoRA profile: "+name),req.peer);
+            loras=profile->second;
+        } else if (!explicit_adapters && !info.default_lora_profile.empty()) {
+            loras=info.lora_profiles.at(info.default_lora_profile);
+        }
         if (identity_edit) {
             const auto& required = info.identity_required_lora;
             if (required.first.empty() || !opt_.gen_lora_acquire) {
@@ -375,7 +387,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
                 e.message = "Krea identity edit requires a configured identity LoRA and adapter engine";
                 return error_response(e, req.peer);
             }
-            if (loras.empty() && !body.contains("lora") && !body.contains("loras"))
+            if (loras.empty() && !body.contains("lora") && !body.contains("loras") &&
+                !body.contains("lora_profile") && info.default_lora_profile.empty())
                 loras = info.identity_default_loras;
             bool found = false;
             for (const auto& entry : loras) if (entry.first == required.first) {

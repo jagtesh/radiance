@@ -2037,6 +2037,22 @@ int Engine::plan() {
                 facts[i].statics -= tower_pin_bytes(wfs[i], cfg_.embedding_resolved);
         VramBudget vb;
         RAD_TRY(vram_budget_resolve(cfg_, facts, &vb));
+        /* The supervisor supplies only the lease envelope, never a free-memory
+         * guess. Keep the ordinary physical split, but reserve a larger address
+         * range which can be backed if those image leases later leave. */
+        if (const char* value = std::getenv("RADIANCE_INITIAL_IMAGE_RESERVATION_MIB")) {
+            char* end = nullptr;
+            const long long image_mib = std::strtoll(value, &end, 10);
+            if (!*value || *end || image_mib <= 0 || image_mib > 1048576 ||
+                ranks_.size() != 1 || !VMem::supported() || cfg_.prefix_cache_mib != 0 ||
+                vb.experts < vb.expert_ceiling || facts[0].unified) {
+                RAD_ERR("image-first elastic KV requires a valid reservation, single-rank discrete VMM, no host prefix tier and no streamed experts");
+                return RAD_E_UNSUPPORTED;
+            }
+            const int64_t ceiling_mib = (facts[0].kv_ceiling + ((1ll << 20) - 1)) >> 20;
+            image_first_kv_virtual_mib_ = std::min<int64_t>(ceiling_mib, cfg_.vram_kv_mib + image_mib);
+            if (image_first_kv_virtual_mib_ <= cfg_.vram_kv_mib) image_first_kv_virtual_mib_ = 0;
+        }
         if (!vb.report.empty()) RAD_INFO("%s", vb.report.c_str());
         decide("vram split",
                fmt("weights %s (experts %s of it), KV cache %s, a card", humanb(vb.weights).c_str(),
@@ -2158,7 +2174,7 @@ int Engine::plan() {
 
         /* Every pool is budgeted explicitly, with no profiling pass or utilisation fraction
          * (spec §6). Pools refuses by name and amount rather than shrinking anything. */
-        int s = r->pools.configure(rc, props.vram_bytes);
+        int s = r->pools.configure(rc, props.vram_bytes, nullptr, nullptr, image_first_kv_virtual_mib_);
         RAD_INFO("pools:\n%s", r->pools.fit_report().c_str());
         if (s < 0) {
             report_pool_refusal(r->index, r->device, r->pools, rc);
@@ -3565,7 +3581,7 @@ int Engine::configure_kv() {
         const KVManager::StreamCost sc = r->kv.stream_cost();
         if (sc.groups > 0)
             RAD_TRY(r->kv.alloc_stream(rad_device_allocator(), r->pools.kv()));
-        RAD_TRY(r->kv.carve(r->pools.kv()));
+        RAD_TRY(r->kv.carve(r->pools.kv(), image_first_kv_virtual_mib_ > 0 ? cfg_.vram_kv_mib * (1ll << 20) : 0));
         if (sc.groups > 0) RAD_TRY(kvstream_fill(r->kv));   /* the maps, after the elastic pool */
         /* Without virtual memory management the cache cannot lend: everything still works, but
          * the expert slab never grows, which no counter shows, so log it once. */

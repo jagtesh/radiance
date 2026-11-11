@@ -2682,6 +2682,11 @@ static const RadOperandSpec oLoraShrink[] = {
     { "lora_a",  RAD_OPD_IN,  0 },
     { "t",       RAD_OPD_OUT, 0 },
 };
+static const RadParamSpec pLokrMix[] = { P_INT("M"), P_INT("A"), P_INT("B"), P_INT("C"), P_INT("S"), P_STR("dtype") };
+static const RadOperandSpec oLokrMix[] = {
+    { "t", RAD_OPD_IN, 0 }, { "slot", RAD_OPD_IN, 0 },
+    { "w1", RAD_OPD_IN, 0 }, { "y", RAD_OPD_INOUT, 0 },
+};
 static const RadParamSpec pLoraExpand[] = {
     P_INT("M"),
     P_INT("N"),
@@ -3981,6 +3986,7 @@ static const RadOpSchema kSchemas[] = {
            "t[m, j] = sum_k x(m, k) * lora_a[s, j, k] for each row m whose s = slot[m] is in "
            "[0, S), f32 accumulate; x(m, k) is the value gemm_nt_q uses for that element of `a`. "
            "A base row's `t` is not written; a row's bytes do not depend on M."),
+    SCHEMA("lokr_mix", pLokrMix, oLokrMix, "y[m,i*C+k] += sum_j w1[slot[m],i,j]*t[m,j*C+k], f32 accumulate, one rounding to y dtype. Invalid slots leave y untouched."),
     SCHEMA("lora_expand", pLoraExpand, oLoraExpand,
            "y[m, n] = y[m, n] + scale[s, n] * sum_j t[m, j] * lora_b[s, n, j] for each row m "
            "whose s = slot[m] is in [0, S), f32 accumulate, one rounding to y's dtype. A base "
@@ -4961,6 +4967,11 @@ static const RadConstraint cExpertScale[] = {
 static const RadConstraint cLoraShrink[] = {
     C_GE("R", 1), C_LE("R", 65536), C_GE("S", 1), C_LE("S", 1048576),
     C_IN("dtype", "bf16 f16 f32 fp8_e4m3 fp8_e5m2 i8"),
+};
+static const RadConstraint cLokrMix[] = {
+    C_GE("A", 1), C_LE("A", 65536), C_GE("B", 1), C_LE("B", 65536),
+    C_GE("C", 1), C_LE("C", 1048576), C_GE("S", 1), C_LE("S", 1048576),
+    C_IN("dtype", "bf16 f16 f32"),
 };
 static const RadConstraint cLoraExpand[] = {
     C_GE("R", 1), C_LE("R", 65536), C_GE("S", 1), C_LE("S", 1048576),
@@ -10282,6 +10293,12 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   RAD_DOMAIN_DEVICE, R4D_PRIO_LORA_SCALAR,
   ROW(cLoraShrink), NOTUNE,
   nullptr, nullptr, r4d_rad_lora_shrink },
+{ "lokr_mix_scalar", "lokr_mix", "gemm",
+  "exact Kronecker W1 mixing over W2 products; invalid slots leave output untouched",
+  "positive A,B,C,S; strided input and output; f32 accumulation in j order",
+  "f32 t and w1; i32 slot; bf16 / f16 / f32 y",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_LORA_SCALAR, ROW(cLokrMix), NOTUNE,
+  nullptr, nullptr, r4d_rad_lokr_mix },
 { "lora_expand_scalar", "lora_expand", "gemm",
   "y += scale * (t B[slot]^T) per row, base rows neither read nor written: one thread an "
   "output, j in order",

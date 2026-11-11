@@ -6753,6 +6753,29 @@ TEST(runtime_memory_control_is_local_and_context_metadata_changes_without_restar
     req.raw_peer = req.peer; req.headers["X-Forwarded-For"] = "192.0.2.1";
     CHECK_EQ(f.srv->router().dispatch(req).status, 403);
     CHECK(f.get("/server_info").body.find("256") != std::string::npos);
+    const auto capacity = json::parse(f.get("/capacity").body);
+    CHECK(capacity["snapshot_only"].get<bool>());
+    CHECK_EQ(capacity["memory"]["context_limit"].get<int64_t>(), 256);
+    CHECK_EQ(f.post("/capacity", "{}").status, 405);
+}
+
+TEST(capacity_reports_effective_image_bounds_without_memory_control) {
+    FakeImageGen images;
+    images.inf.max_tokens = 1024;
+    images.inf.latent_scale = 16;
+    images.inf.max_refs = 1;
+    images.inf.size_multiple = 32;
+    images.inf.default_steps = 8;
+    Fixture f(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
+        o.image_model = true;
+        d.images = &images;
+        d.memory_control = [](const std::string&) -> std::string { throw std::runtime_error("unexpected memory call"); };
+    }});
+    const auto capacity = json::parse(f.get("/capacity").body);
+    CHECK_EQ(capacity["image"]["max_pixels"].get<int64_t>(), 262144);
+    CHECK_EQ(capacity["image"]["max_refs"].get<int64_t>(), 1);
+    CHECK_EQ(capacity["image"]["default_steps"].get<int64_t>(), 8);
+    CHECK(!capacity.contains("memory"));
 }
 
 

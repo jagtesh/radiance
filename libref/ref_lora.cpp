@@ -141,6 +141,33 @@ static int lora_expand_impl(const RadArgs* a, bool bf16_t) {
     return RAD_OK;
 }
 
+/* Exact final factor of W1 tensor-product W2, after per-group W2 shrink. */
+int ref_lokr_mix(const RadArgs* a, RadStream) {
+    if (!have(a, 4)) return RAD_E_INVAL;
+    const RadTensor *T=&a->t[0], *SL=&a->t[1], *W=&a->t[2], *Y=&a->t[3];
+    const int64_t A=p_int(a,"A",0), B=p_int(a,"B",0), C=p_int(a,"C",0), S=p_int(a,"S",0);
+    if (A<=0 || A>65536 || B<=0 || B>65536 || C<=0 || C>1048576 || S<=0 || S>1048576 ||
+        A*C>0x7fffffff || B*C>0x7fffffff) return RAD_E_SHAPE;
+    const int64_t M=band_rows(numel(Y)/(A*C),p_int(a,"M",0));
+    if (M<=0 || M>0x7fffffff || numel(T)<M*B*C || numel(SL)<M || numel(W)<S*A*B) return RAD_E_SHAPE;
+    if (T->dtype!=RAD_F32 || W->dtype!=RAD_F32 || SL->dtype!=RAD_I32 || !float_act(Y->dtype)) return RAD_E_DTYPE;
+    const Mat mt=as_mat(T,B*C);
+    const Pool3 pw=pool3(W,A,B);
+    const int64_t yr=row_stride(Y,A*C), yc=laststride(Y);
+    #pragma omp parallel for schedule(static)
+    for (int64_t e=0;e<M*A*C;++e) {
+        const int64_t m=e/(A*C), n=e%(A*C), i=n/C, k=n%C, s=row_slot(SL,m,S);
+        if (s<0) continue;
+        float acc=0;
+        for (int64_t j=0;j<B;++j)
+            acc += ((const float*)W->data)[s*pw.s0+i*pw.s1+j*pw.s2] *
+                   ((const float*)T->data)[m*mt.rs+(j*C+k)*mt.cs];
+        const int64_t o=m*yr+n*yc;
+        stt(Y,o,ldt(Y,o)+acc);
+    }
+    return RAD_OK;
+}
+
 int ref_lora_expand(const RadArgs* a, RadStream) { return lora_expand_impl(a, false); }
 
 /* lora_expand with t rounded to bf16; the order of the sum is free, so j ascending is one of the

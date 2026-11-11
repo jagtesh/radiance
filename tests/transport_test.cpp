@@ -104,7 +104,8 @@ struct LiveServer {
  * Every admitted request is running, forty connections sit on half-sent headers, and the ninth
  * request is still told 429 while /health still answers. */
 TEST(a_probe_and_a_429_are_answered_while_every_admitted_request_holds_a_worker) {
-    LiveServer s(/*n_threads=*/4, /*max_seqs=*/1);
+    LiveServer s(/*n_threads=*/4, /*max_seqs=*/1,
+                 [](ServerOptions& o) { o.admission_wait = false; });
     REQUIRE(s.srv->port() > 0);
 
     const std::string gen = "POST /v1/completions HTTP/1.1\r\nHost: t\r\n"

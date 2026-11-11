@@ -42,8 +42,14 @@ def render(mode, concurrency):
             launch = shlex.split(model['cmd'])
             source = Path(launch[launch.index('--config') + 1])
             profile = json.loads(source.read_text())
-            profile['dynamic_gpu_policy'] = str(policy_path)
-            if profile.get('kind') != 'radiance-image':
+            disabled_native = (profile.get('kind') == 'radiance' and
+                               '--disabled-model-reason' in profile.get('command', []))
+            if disabled_native:
+                profile.pop('dynamic_gpu_policy', None)
+                profile.pop('shared_gpu_memory', None)
+            else:
+                profile['dynamic_gpu_policy'] = str(policy_path)
+            if not disabled_native and profile.get('kind') != 'radiance-image':
                 worker = profile['worker']
                 if 'lora_profiles_file' in worker:
                     worker['lora_profiles_file'] = str((source.parent / worker['lora_profiles_file']).resolve())

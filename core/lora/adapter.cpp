@@ -769,7 +769,8 @@ struct Part {
 }  /* namespace */
 
 int compose(const KeyMap& km, const std::vector<Strength>& ads, int max_rank,
-            std::map<std::string, Composite>* out, ComposeReport* rep, std::string* err) {
+            std::map<std::string, Composite>* out, ComposeReport* rep, std::string* err,
+            bool separate_full_lokr) {
     out->clear();
     *rep = ComposeReport{};
     std::map<std::string, std::vector<Part>> by;
@@ -778,6 +779,7 @@ int compose(const KeyMap& km, const std::vector<Strength>& ads, int max_rank,
         for (const auto& [t, why] : s.file->skipped()) rep->skipped.push_back(s.name + ": " + t + ": " + why);
         if (s.weight == 0.0) continue;
         for (const FileModule& fm : s.file->modules()) {
+            if (separate_full_lokr && fm.kind == FileModule::LOKR && fm.t[0] && fm.t[3]) continue;
             std::string why;
             const std::vector<Target> ts = km.resolve(fm.key, &why);
             if (ts.empty()) { rep->unplaced.push_back(s.name + ": " + fm.key + ": " + why); continue; }

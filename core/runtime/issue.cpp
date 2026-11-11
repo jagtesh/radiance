@@ -575,8 +575,11 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
     if (gen) {
         const size_t ui = (size_t)s.pool * (size_t)pool.S + (size_t)gen_lora_slot_;
         const int64_t used = ui < program_->lora_rused.size() ? program_->lora_rused[ui] : s.R;
-        if (used <= 0) return RAD_OK;
-        for (int v = 0; v < s.n_v; ++v)
+        if (used <= 0) {
+            if (s.lokr.empty()) return RAD_OK;
+            sh_op = ex_op = 0;
+        }
+        for (int v = 0; used > 0 && v < s.n_v; ++v)
             if (s.R_v[v] >= used) { sh_op = s.shrink_v[v]; ex_op = s.expand_v[v]; rv = s.R_v[v]; }
     }
     RadOperand         xs   = s.opd_a_scale >= 0 && s.opd_a_scale < n_opd ? opd[s.opd_a_scale]
@@ -612,11 +615,41 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
         RadOperand tv = RAD_B_N(t, 0, nc);
         if (rv < s.R) tv.cols = rv;
         const RadOperand sh[5] = { x, a_s, slot, RAD_B(pool.a), tv };
-        int rc = issue_body((rad_op)sh_op, sh, 5, nc);
+        int rc = sh_op ? issue_body((rad_op)sh_op, sh, 5, nc) : RAD_OK;
         if (rc < 0) return rc;
         const RadOperand ex[5] = { tv, slot, RAD_B(pool.b), RAD_B(pool.scale), y };
-        rc = issue_body((rad_op)ex_op, ex, 5, nc);
+        rc = ex_op ? issue_body((rad_op)ex_op, ex, 5, nc) : RAD_OK;
         if (rc < 0) return rc;
+    }
+    // Each issue lane owns a distinct slice of the shared LoKr scratch.
+    const int64_t lokr_lane_offset = (lane_ ? 1 : 0) * program_->lokr_rows * program_->lokr_width;
+    for (const LokrIssue& li : s.lokr) {
+        const LokrPool& lp = program_->lokr_pools[li.pool];
+        if (!lp.active[gen_lora_slot_]) continue;
+        if ((int)op_domain_[li.shrink].load(std::memory_order_relaxed) != dom ||
+            (int)op_domain_[li.mix].load(std::memory_order_relaxed) != dom)
+            return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoKr factors and GEMM must run in the same domain");
+        for (int64_t c = 0; c < n; c += program_->lokr_rows) {
+            const int64_t nc = std::min(program_->lokr_rows, n-c);
+            RadOperand slot = RAD_B_N(program_->lora_rows, (int64_t)gen_lora_slot_*program_->lora_rows_n, nc);
+            for (int64_t j = 0; j < lp.B; ++j) {
+                RadOperand x = xa, sc = xs;
+                x.offset += c*xw+j*lp.E; x.rows=nc; x.cols=lp.E;
+                if (sc.kind == RAD_OPK_BUF) {
+                    const auto& sd = program_->buffers[sc.handle].decl;
+                    const int64_t stride = sd.rank>=2 ? sd.shape[sd.rank-1] : 1;
+                    sc.offset += c*stride+(li.group>0 ? j*lp.E/li.group : 0);
+                    sc.rows=nc; sc.cols=li.group>0 ? (lp.E+li.group-1)/li.group : 1;
+                }
+                RadOperand tv=RAD_B_N(program_->lokr_t,lokr_lane_offset+j*lp.C,nc); tv.cols=lp.C;
+                const RadOperand op[]={x,sc,slot,RAD_B(lp.w2),tv};
+                const int rc=issue_body(li.shrink,op,5,nc); if(rc<0) return rc;
+            }
+            RadOperand tv=RAD_B_N(program_->lokr_t,lokr_lane_offset,nc); tv.cols=lp.B*lp.C;
+            RadOperand y=ya; y.offset+=c*yw+lp.y_col; y.rows=nc; y.cols=lp.A*lp.C;
+            const RadOperand op[]={tv,slot,RAD_B(lp.w1),y};
+            const int rc=issue_body(li.mix,op,4,nc); if(rc<0) return rc;
+        }
     }
     return RAD_OK;
 }

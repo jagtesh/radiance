@@ -12,6 +12,7 @@
  * or the least recently used one no request holds, and later ones find it there. */
 #include "engine_priv.h"
 #include "lora/lora.h"
+#include "lora/lokr.h"
 
 #include <nlohmann/json.hpp>
 
@@ -481,6 +482,7 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
         RAD_TRY(gen_lora_open(u.name, &s.file, err));
         ss.push_back(std::move(s));
     }
+    for (const auto& r : ranks_) RAD_TRY(lora::validate_full_lokr(r->program, ss, err));
     /* A slot: free, or freed from the least recently used combination no request holds. */
     const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     int sl = -1;
@@ -503,8 +505,13 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     const int rank = cfg_.lora.rank(true);
     std::map<std::string, lora::Composite> comp;
     lora::ComposeReport rep;
-    RAD_TRY(lora::compose(*lora_keys_, ss, rank, &comp, &rep, err));
-    if (rep.modules == 0) {
+    RAD_TRY(lora::compose(*lora_keys_, ss, rank, &comp, &rep, err, true));
+    const bool has_full_lokr = std::any_of(ss.begin(), ss.end(), [](const lora::Strength& a) {
+        return std::any_of(a.file->modules().begin(), a.file->modules().end(), [](const lora::FileModule& m) {
+            return m.kind == lora::FileModule::LOKR && m.t[0] && m.t[3];
+        });
+    });
+    if (rep.modules == 0 && !has_full_lokr) {
         *err = "none of the adapters' modules is a module of this model" +
                (rep.unplaced.empty() ? std::string() : " (" + rep.unplaced[0] + ")");
         return RAD_E_NOTFOUND;
@@ -531,6 +538,17 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
             if (p * S + (size_t)sl < P.lora_rused.size())
                 P.lora_rused[p * S + (size_t)sl] = packed[ri][p].empty ? 0 : (int32_t)packed[ri][p].r_used;
     }
+    for (auto& rank_ptr : ranks_) {
+        Rank& r = *rank_ptr;
+        if (rad_dev_set(r.device) < 0) return RAD_E_DEVICE;
+        RadStream stream{};
+        if (rad_stream_create(&stream, 0) < 0) return RAD_E_DEVICE;
+        const int rc = lora::copy_full_lokr(r.program, sl, ss, stream, err);
+        rad_stream_destroy(stream);
+        if (rc < 0) return rc;
+    }
+    int64_t full_lokr_modules = 0;
+    for (const auto& lp : ranks_[0]->program.lokr_pools) full_lokr_modules += lp.active[sl] != 0;
     lora_table_.publish(sl, key, "");
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::string n;
@@ -542,8 +560,9 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
                  "delta (%s)", n.empty() ? "" : "; ", (long long)(rep.modules - rep.exact),
                  rep.modules - rep.exact == 1 ? "" : "s", rank, 100.0 * rep.worst_kept,
                  rep.worst_module.c_str());
-    RAD_INFO("lora: slot %d <- %s: %lld modules (%lld exact) in %.0f ms%s%s", sl, key.c_str(),
-             (long long)rep.modules, (long long)rep.exact, ms, n.empty() ? "" : "; ", n.c_str());
+    RAD_INFO("lora: slot %d <- %s: %lld lowrank modules (%lld exact), %lld exact full-LoKr modules in %.0f ms%s%s",
+             sl, key.c_str(), (long long)rep.modules, (long long)rep.exact,
+             (long long)full_lokr_modules, ms, n.empty() ? "" : "; ", n.c_str());
     if (note) *note = n;
     if (lora_table_.acquire(key, slot, &uid, hold) != RAD_OK) {
         *err = "the combination's slot was taken back before the request could hold it; retry";

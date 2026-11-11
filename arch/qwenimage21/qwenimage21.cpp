@@ -74,6 +74,14 @@ enum { kMaxLanes = 16 };
  * rounding (the driver's bound, core/gen/driver.cpp). */
 static inline int64_t ref_tokens_max() { return (int64_t)kRefArea / 256 * 11 / 10 + 64; }
 
+static inline int64_t image_tokens(int64_t pixels) {
+    return pixels > 0 ? std::clamp<int64_t>(pixels / 256, 1, kMaxImageTokens) : int64_t(kMaxImageTokens);
+}
+static inline int64_t reference_count(int64_t refs, bool external) {
+    const int64_t bound = external ? 16 : kMaxRefs;
+    return refs > 0 ? std::min(refs, bound) : bound;
+}
+
 static const char* kSysPrompt = "Comprehend and analyze the provided prompt.";
 
 
@@ -118,6 +126,8 @@ enum : int {
 struct Model {
     Names nm{""};
     Geom  gt{}, gd{};          /* the language model's and the DiT's geometry, per rank */
+    int64_t max_img = kMaxImageTokens, lanes = kMaxLanes, max_refs = kMaxRefs;
+    int64_t ref_area = kRefArea;
     int64_t max_ref_rows = 0;  /* every reference picture's latent tokens together */
     bool  media = false, external_aux = false, external_comfy_noise = false;
     bool  fused_mlp = false;
@@ -464,16 +474,16 @@ static int declare_encoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                       { m.enc_q.buf }, { m.b_reflat, m.b_encz });
     /* A repainted picture's latent and its mask, into every lane its images run in. */
     m.op_lstore_lat = rw(b, RAD_OP(b, "lane_store",
-                                   RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)kMaxImageTokens),
+                                   RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)m.max_img),
                                               RAD_INT("n", zd),
-                                              RAD_INT("stride", (int64_t)kMaxImageTokens),
+                                              RAD_INT("stride", (int64_t)m.max_img),
                                               RAD_STR("dtype", "bf16")),
                                    RAD_NOWEIGHTS),
                          { m.b_encz, m.b_inp }, { m.b_inp });
     m.op_lstore_mask = rw(b, RAD_OP(b, "lane_store",
-                                    RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)kMaxImageTokens),
+                                    RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)m.max_img),
                                                RAD_INT("n", 1),
-                                               RAD_INT("stride", (int64_t)kMaxImageTokens),
+                                               RAD_INT("stride", (int64_t)m.max_img),
                                                RAD_STR("dtype", "f32")),
                                     RAD_NOWEIGHTS),
                           { m.b_mask }, { m.b_mask });
@@ -487,7 +497,7 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     v.scope = "vdec";
     v.down = false;
     v.first_group = kGrpVaeDec;
-    v.base_px = kMaxImageTokens;
+    v.base_px = m.max_img;
     const int64_t base = rad_meta_geti(meta, "vae.decoder_base_dim", 144);
     const std::vector<double> mult = meta_list(meta, "vae.dim_mult");
     const std::vector<double> td = meta_list(meta, "vae.temperal_downsample");
@@ -531,10 +541,10 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     }
     x = v.norm(x, true, "vae.decoder.norm_out", 4);
     m.dec_out = v.conv(x, cout, 3, 1, 1, "same", "vae.decoder.conv_out");
-    m.b_img = decl_b(b, nm.f("image_out"), RAD_U8, { (int64_t)kMaxImageTokens * 256 * cout },
+    m.b_img = decl_b(b, nm.f("image_out"), RAD_U8, { (int64_t)m.max_img * 256 * cout },
                      RAD_BUF_PERSIST);
     m.op_rgba = rw(b, RAD_OP(b, "to_rgba8",
-                             RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)kMaxImageTokens * 256),
+                             RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)m.max_img * 256),
                                         RAD_INT("n", cout), RAD_STR("dtype", "bf16")),
                              RAD_NOWEIGHTS),
                    { m.dec_out.buf }, { m.b_img });
@@ -546,11 +556,11 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     }
     /* The bands, gathered. A band is ceil(H / world) latent rows, and the split is taken only where
      * a band plus its two halos is smaller than the whole, so H > 2 * halo, which bounds W and
-     * thus the largest band: under kMaxImageTokens / world + kMaxImageTokens / (2 * halo)
+     * thus the largest band: under m.max_img / world + m.max_img / (2 * halo)
      * tokens. */
     const int world = m.gt.world;
     if (world > 1) {
-        const int64_t bpx = (kMaxImageTokens / world + kMaxImageTokens / (2 * v.halo) + 1) * 256;
+        const int64_t bpx = (m.max_img / world + m.max_img / (2 * v.halo) + 1) * 256;
         m.b_rgbaf = decl_b(b, nm.f("vdec.bands"), RAD_BF16, { world * bpx, cout });
         m.op_bands = rw(b, RAD_OP(b, "all_gather",
                                    RAD_PARAMS(RAD_INT("world_size", world),
@@ -559,7 +569,7 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                    RAD_NOWEIGHTS),
                          { m.dec_out.buf }, { m.b_rgbaf });
         m.op_rgba_bands = rw(b, RAD_OP(b, "to_rgba8",
-                                   RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)kMaxImageTokens * 256),
+                                   RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)m.max_img * 256),
                                               RAD_INT("n", cout), RAD_STR("dtype", "bf16")),
                                    RAD_NOWEIGHTS),
                          { m.b_rgbaf }, { m.b_img });
@@ -618,13 +628,13 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                      { m.b_txt }, { m.b_h });
     m.op_randn = rw(b, RAD_OP(b, "randn_lanes",
                               RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", C),
-                                         RAD_INT("stride", (int64_t)kMaxImageTokens),
+                                         RAD_INT("stride", (int64_t)m.max_img),
                                          RAD_STR("dtype", "bf16")),
                               RAD_NOWEIGHTS),
                     { m.b_state }, { m.b_state });
     m.op_lgather = rw(b, RAD_OP(b, "lane_gather",
                                 RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", C),
-                                           RAD_INT("stride", (int64_t)kMaxImageTokens),
+                                           RAD_INT("stride", (int64_t)m.max_img),
                                            RAD_STR("dtype", "bf16")),
                                 RAD_NOWEIGHTS),
                       { m.b_state }, { m.b_lat });
@@ -813,7 +823,7 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                       C, D, T, m.a_hm.x, m.b_v, &m.w_pout, gx);
     m.op_euler = rw(b, RAD_OP(b, "flow_euler",
                               RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("n", C),
-                                         RAD_INT("stride", (int64_t)kMaxImageTokens),
+                                         RAD_INT("stride", (int64_t)m.max_img),
                                          RAD_STR("dtype", "bf16")),
                               RAD_NOWEIGHTS),
                     { m.b_v, m.b_inp, m.b_mask, m.b_state, m.b_prev }, { m.b_state, m.b_prev });
@@ -826,6 +836,13 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     Model& m = g_model[ctx->rank];
     m = Model{};
     m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
+    // The deployment bounds size the buffers as well as HTTP admission. Keep external
+    // auxiliary inference to one lane; its preparation state belongs to one image.
+    m.max_img = image_tokens(ctx->gen_max_pixels);
+    m.max_refs = reference_count(ctx->gen_max_refs, m.external_aux);
+    m.lanes = m.external_aux ? 1 : std::clamp<int64_t>(ctx->max_seqs, 1, kMaxLanes);
+    // The external pipeline sizes references from the admitted output area (with rounding).
+    if (m.external_aux) m.ref_area = std::min<int64_t>(kRefArea, m.max_img * 256);
     m.external_comfy_noise = m.external_aux && meta_list(meta, "pipeline.sample_sigmas").empty();
     m.fused_mlp = rad_meta_geti(meta, "transformer.fused_mlp", 0) != 0;
     m.nm = Names(ctx->scope);
@@ -910,12 +927,12 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
 
     /* ---- the per-image state, a lane an image, and what the passes hand each other */
     const int64_t C = rad_meta_geti(meta, "transformer.in_channels", 64);
-    const int64_t lane_rows = (int64_t)kMaxLanes * kMaxImageTokens;
+    const int64_t lane_rows = (int64_t)m.lanes * m.max_img;
     m.b_state = decl_b(b, nm.f("lat_state"), RAD_BF16, { lane_rows, C }, RAD_BUF_PERSIST);
     m.b_prev  = decl_b(b, nm.f("lat_preview"), RAD_BF16, { lane_rows, C }, RAD_BUF_PERSIST);
     m.b_inp   = decl_b(b, nm.f("lat_repaint"), RAD_BF16, { lane_rows, C }, RAD_BUF_PERSIST);
     m.b_mask  = decl_b(b, nm.f("lat_mask"), RAD_F32, { lane_rows, 1 }, RAD_BUF_PERSIST);
-    m.max_ref_rows = (int64_t)(m.external_aux ? 16 : kMaxRefs) * ref_tokens_max();
+    m.max_ref_rows = m.max_refs * (m.ref_area / 256 * 11 / 10 + 64);
     m.b_reflat = decl_b(b, nm.f("ref_lat"), RAD_BF16, { m.max_ref_rows, C }, RAD_BUF_PERSIST);
     m.b_encz   = decl_b(b, nm.f("enc_lat"), RAD_BF16, { (int64_t)kMaxImageTokens, C });
     m.C = C;
@@ -957,14 +974,14 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     RAD_ARCH_TRY(declare_dit(b, meta, m));
     if (!m.external_aux) RAD_ARCH_TRY(declare_decoder(b, meta, m));
     else {
-        m.b_decin = decl_b(b, nm.f("vdec.lat"), RAD_BF16, { (int64_t)kMaxImageTokens, C });
+        m.b_decin = decl_b(b, nm.f("vdec.lat"), RAD_BF16, { (int64_t)m.max_img, C });
         m.op_dec_aff = rw(b, RAD_OP(b, "chan_affine",
-            RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)kMaxImageTokens), RAD_INT("n", C),
+            RAD_PARAMS(RAD_RANGE("M", 1, (int64_t)m.max_img), RAD_INT("n", C),
                        RAD_STR("mul", m.lat_std.c_str()), RAD_STR("add", m.lat_mean.c_str()),
                        RAD_STR("mode", "fma"), RAD_STR("dtype", "bf16")), RAD_NOWEIGHTS),
             { m.b_state, m.b_prev }, { m.b_decin });
         m.b_img = decl_b(b, nm.f("image.out"), RAD_U8,
-                         { (int64_t)kMaxImageTokens * 256, rad_meta_geti(meta, "vae.out_channels", 4) });
+                         { (int64_t)m.max_img * 256, rad_meta_geti(meta, "vae.out_channels", 4) });
         if (!m.op_dec_aff) return RAD_E_INVAL;
     }
 
@@ -995,11 +1012,12 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         d.size_multiple = m.external_aux ? 16 : 32;
         d.pixel_channels = rad_meta_geti(meta, "vae.out_channels", 4);
         d.slot_rows = 4;
-        d.max_tokens = kMaxImageTokens;
-        d.max_refs = m.external_aux ? 16 : kMaxRefs;
-        d.ref_area = kRefArea;
-        d.default_width = 2048;
-        d.default_height = 2048;
+        d.max_tokens = m.max_img;
+        d.max_refs = m.max_refs;
+        d.ref_area = m.ref_area;
+        const int64_t side = std::max<int64_t>(32, int64_t(std::sqrt(double(m.max_img * 256))) / 32 * 32);
+        d.default_width = side;
+        d.default_height = side;
         d.default_steps = sig.empty() ? 40 : (int64_t)sig.size();
         d.n_sigmas = (int32_t)sig.size();
         d.sigmas = sig.empty() ? nullptr : sig.data();
@@ -1013,7 +1031,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         d.max_seq = rad_meta_geti(meta, "scheduler.max_image_seq_len", 4096);
         d.shift_terminal = rad_meta_getf(meta, "scheduler.shift_terminal", 0.0);
         d.default_cfg = 1.0;
-        d.max_lanes = m.external_aux ? 1 : kMaxLanes;
+        d.max_lanes = m.lanes;
         d.image_out = m.b_img;
         RAD_ARCH_TRY(rad_declare_generator(b, &d));
     }
@@ -1251,10 +1269,10 @@ static void step(RadCtx* c, const RadBatch* batch) {
                 } else {
                     step_encode(c, m, px, ph, pw, pcu, m.b_encz, 0);
                     RAD_ISSUE_N(c, m.op_lstore_lat, n, brows(m.b_encz, n),
-                                praw(G->lane, RAD_I32, G->n_lane), brows(m.b_inp, kMaxLanes * (int64_t)kMaxImageTokens));
+                                praw(G->lane, RAD_I32, G->n_lane), brows(m.b_inp, m.lanes * (int64_t)m.max_img));
                     RAD_ISSUE_N(c, m.op_lstore_mask, n, praw2(G->inp_mask, RAD_F32, n, 1),
                                 praw(G->lane, RAD_I32, G->n_lane),
-                                brows(m.b_mask, kMaxLanes * (int64_t)kMaxImageTokens));
+                                brows(m.b_mask, m.lanes * (int64_t)m.max_img));
                 }
             }
         }
@@ -1286,7 +1304,7 @@ static void step(RadCtx* c, const RadBatch* batch) {
         const int64_t N = batch->n_tok, S = batch->n_seq;
         const RadOperand cu = praw(batch->cu_seqlens, RAD_I32, S + 1);
         const RadOperand lanes = praw(G->lane, RAD_I32, S);
-        const int64_t L = (int64_t)kMaxLanes * kMaxImageTokens;
+        const int64_t L = (int64_t)m.lanes * m.max_img;
         step_temb(c, m, G->sigma, S);
         if (!m.external_comfy_noise)
             RAD_ISSUE_N(c, m.op_randn, N, praw(G->flags, RAD_I32, S), praw(G->seed, RAD_U32, 2 * S),
@@ -1308,7 +1326,7 @@ static void step(RadCtx* c, const RadBatch* batch) {
     case RAD_GEN_PASS_DECODE: {
         const int64_t H = G->dec_height / 16, W = G->dec_width / 16, n = H * W;
         const rad_buf src = G->dec_preview ? m.b_prev : m.b_state;
-        RAD_ISSUE_N(c, m.op_dec_aff, n, brow_slice(src, (int64_t)G->dec_lane * kMaxImageTokens, n, C),
+        RAD_ISSUE_N(c, m.op_dec_aff, n, brow_slice(src, (int64_t)G->dec_lane * m.max_img, n, C),
                     brows(m.b_decin, n));
         if (m.external_aux) return; // The driver reads raw VAE-space rows for HTTP /vae.
         const RadOperand cu = praw(batch->cu_seqlens, RAD_I32, 2);
@@ -1347,8 +1365,9 @@ static void step(RadCtx* c, const RadBatch* batch) {
  * vision patches of ten reference pictures at 1024 x 1024 of area. */
 static int probe(const RadModelMeta* meta, RadArchProbe* out) {
     if (!meta || !out) return RAD_E_INVAL;
-    out->gen_rows = 2 * (int64_t)kMaxImageTokens;
-    out->gen_patches = (int64_t)kMaxRefs * (kRefArea / 256) * 11 / 10;
+    out->gen_rows = 2 * image_tokens(out->gen_max_pixels);
+    out->gen_patches = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) ? 0 :
+        reference_count(out->gen_max_refs, false) * (kRefArea / 256) * 11 / 10;
     return RAD_OK;
 }
 

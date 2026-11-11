@@ -1,0 +1,15 @@
+{
+  "id": "kreation-full",
+  "kind": "radiance",
+  "command": [
+    "/opt/radiance/build/releases/native-disabled-api-20261111/radiance",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--served-model-name",
+    "kreation-full",
+    "--disabled-model-reason",
+    "The complete native Krea generation and adapter workflow has not been qualified."
+  ]
+}

@@ -8208,6 +8208,38 @@ TEST(runtime_kv_shrink_releases_backing_and_grow_preserves_live_bytes) {
     CHECK_OK(f.kv.ensure(123, 256));
 }
 
+TEST(image_first_kv_carves_virtual_capacity_and_backs_only_initial_budget) {
+    Fixture f;
+    f.cfg.vram_kv_mib = 8;
+    f.cfg.checkpoint_slots = 0;
+    CHECK_OK(f.pools.configure(f.cfg, 0, &rad_malloc_allocator(), &rad_malloc_allocator(), 32));
+    CHECK_OK(f.kv.plan_groups(hybrid_groups(false), f.cfg));
+    CHECK_OK(f.kv.carve(f.pools.kv(), 8ll << 20));
+    REQUIRE(f.kv.runtime_tokens() > 0);
+    const int64_t initial = f.kv.runtime_tokens();
+    const int64_t maximum = f.kv.plan(G_FULL)->n_blocks * f.kv.plan(G_FULL)->block_size;
+    CHECK(maximum > initial);
+    CHECK(f.kv.committed_bytes() <= (8ll << 20));
+    CHECK(!f.kv.can_ever_fit(initial + 1));
+    CHECK_OK(f.kv.add_sequence(123));
+    CHECK_OK(f.kv.ensure(123, 16));
+    auto* base = static_cast<unsigned char*>(f.kv.plan(G_FULL)->base);
+    std::memset(base, 0x5a, 64);
+    CHECK_OK(f.kv.resize_tokens(maximum));
+    CHECK(f.kv.committed_bytes() > (8ll << 20));
+    CHECK_EQ(base[0], 0x5a);
+    CHECK(f.kv.can_ever_fit(initial + 1));
+}
+
+TEST(image_first_kv_refuses_an_initial_budget_without_a_cache_block) {
+    Fixture f;
+    f.cfg.vram_kv_mib = 8;
+    CHECK_OK(f.pools.configure(f.cfg, 0, &rad_malloc_allocator(), &rad_malloc_allocator(), 32));
+    CHECK_OK(f.kv.plan_groups(hybrid_groups(false), f.cfg));
+    CHECK_EQ(f.kv.carve(f.pools.kv(), 1), RAD_E_NOMEM);
+    CHECK(f.kv.plan(G_FULL) == nullptr);
+}
+
 TEST(runtime_kv_shrink_requires_prefix_eviction_and_preserves_active_references) {
     Fixture f;
     f.cfg.vram_kv_mib = 32;

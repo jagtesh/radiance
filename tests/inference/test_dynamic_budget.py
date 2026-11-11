@@ -36,6 +36,43 @@ class DynamicBudgetTests(unittest.TestCase):
             self.assertEqual([item['kv_budget_mib'] for item in calls], [8880, 6832])
             self.assertTrue(all(item['evict_idle'] for item in calls))
 
+    def test_image_first_virtual_max_subtracts_all_current_image_leases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            budget = self.make_budget(tmp)
+            calls = []
+            def rpc(port, body=None):
+                if body is None:
+                    return {'supported': True, 'kv_committed_bytes': 6500 * MIB}
+                calls.append(body['kv_budget_mib'])
+                return {'kv_committed_bytes': body['kv_budget_mib'] * MIB}
+            text = {'kind': 'text', 'ready': True, 'port': 1234, 'max_kv_mib': 13156,
+                    'initial_kv_mib': 6500, 'initial_images_mib': 6656, 'image_first_virtual_kv': True}
+            with patch('inference_service.dynamic_budget.rpc', rpc):
+                budget.apply([text, {'kind': 'image', 'peak_mib': 6656}])
+                budget.apply([text])
+            self.assertEqual(calls, [6500, 13156])
+            text['max_kv_mib'] = 10000  # model ceiling below image-free ledger
+            calls.clear()
+            with patch('inference_service.dynamic_budget.rpc', rpc):
+                budget.apply([text, {'kind': 'image', 'peak_mib': 6656}])
+                budget.apply([text])
+            self.assertEqual(calls, [6500, 10000])
+
+    def test_image_first_opt_in_requires_boolean_text_and_policy(self):
+        from inference_service.config import load
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'profile.json'
+            for kind, value in [('radiance', 'true'), ('radiance', True), ('radiance-image', True)]:
+                path.write_text(json.dumps({'id': 'model', 'kind': kind, 'command': ['model'],
+                                            'peak_vram_mib': 6000, 'image_first_virtual_kv': value}))
+                with self.assertRaisesRegex(ValueError, 'image_first_virtual_kv'):
+                    load(path)
+            self.make_budget(tmp)
+            path.write_text(json.dumps({'id': 'model', 'kind': 'radiance', 'command': ['model'],
+                                        'dynamic_gpu_policy': str(Path(tmp) / 'policy.json'),
+                                        'image_first_virtual_kv': True}))
+            self.assertTrue(load(path)['image_first_virtual_kv'])
+
     def test_unconfirmed_physical_release_and_unsupported_backend_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             budget = self.make_budget(tmp)

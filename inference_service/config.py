@@ -35,6 +35,11 @@ def load(path):
         for value in environment.values():
             value.format(root=str(ROOT))
     dynamic = config.get("dynamic_gpu_policy")
+    image_first = config.get("image_first_virtual_kv", False)
+    if type(image_first) is not bool:
+        raise ValueError("image_first_virtual_kv must be a boolean")
+    if image_first and (config["kind"] != "radiance" or dynamic is None):
+        raise ValueError("image_first_virtual_kv requires a Radiance profile with dynamic_gpu_policy")
     if dynamic is not None:
         if not isinstance(dynamic, str) or not Path(dynamic).is_absolute():
             raise ValueError("dynamic_gpu_policy must be an absolute policy path")

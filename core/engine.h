@@ -146,6 +146,7 @@ private:
     std::function<void()> memory_work_;
     std::atomic<bool> memory_pending_{false};
     std::atomic<int64_t> memory_context_limit_{0};
+    int64_t image_first_kv_virtual_mib_ = 0;
     Config cfg_;
     /* The VRAM split each rank actually takes, filled by Engine::plan. Equal to cfg_ on every
      * rank whose cache costs as much per token as the dearest rank's. A cheaper rank (an

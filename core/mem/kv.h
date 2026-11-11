@@ -284,7 +284,7 @@ public:
     void note_stream_traffic(int64_t misses, int64_t bytes) {
         stream_.note_traffic(misses, bytes);
     }
-    int     carve(Pool& kv_pool);
+    int     carve(Pool& kv_pool, int64_t initial_budget_bytes = 0);
 
     const std::vector<KVGroupPlan>& plans() const { return plans_; }
     const KVGroupPlan* plan(int32_t group) const;
@@ -633,7 +633,7 @@ private:
     /* carve() wraps carve_into() and calls forget() on failure, so a carve that stops part way
      * cannot leave plans_ passing guards for block state that was never sized. plan_groups() also
      * starts from forget(). */
-    int  carve_into(Pool& kv_pool);
+    int  carve_into(Pool& kv_pool, int64_t initial_budget_bytes);
     /* The token count at which the paged groups run out together for `budget_bytes` of pool,
      * under tokens_cap_, and each group's block count in `blocks` (by group index; a windowed
      * group capped at its window). carve_into() spends what this returns. */

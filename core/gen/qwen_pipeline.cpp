@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
 #include <set>
 #include <stdexcept>
 
@@ -91,7 +92,8 @@ provider::HttpSettings endpoint(const json& j, provider::HttpSettings defaults, 
 }
 }
 
-Settings parse_settings(const std::string& text) {
+namespace {
+json parse_settings_document(const std::string& text) {
     if (text.size() > kSettingsBytes) bad("adapter configuration exceeds 64 KiB");
     std::vector<std::set<std::string>> seen;
     auto cb = [&](int depth, json::parse_event_t event, json& v) {
@@ -105,7 +107,22 @@ Settings parse_settings(const std::string& text) {
     json j;
     try { j = json::parse(text, cb); }
     catch (const json::exception& e) { bad(std::string("invalid adapter configuration: ") + e.what()); }
-    keys(j, {"schema_version", "adapters", "transport", "reference_images", "macpro", "identity_edit"});
+    return j;
+}
+std::string read_settings_file(const std::filesystem::path& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) bad("cannot open adapter configuration: " + path.string());
+    std::string text(kSettingsBytes + 1, '\0');
+    f.read(text.data(), text.size());
+    if (f.bad()) bad("cannot read adapter configuration: " + path.string());
+    text.resize(size_t(f.gcount()));
+    return text;
+}
+}
+
+Settings parse_settings(const std::string& text) {
+    const json j = parse_settings_document(text);
+    keys(j, {"schema_version", "adapters", "transport", "reference_images", "macpro", "identity_edit", "lora_profiles", "default_lora_profile"});
     if (!j.contains("schema_version") || integer(j.at("schema_version"), 1, 1, "schema_version") != 1)
         bad("adapter schema_version must be 1");
     provider::HttpSettings http;
@@ -160,6 +177,31 @@ Settings parse_settings(const std::string& text) {
             }
         }
     }
+    if (j.contains("lora_profiles")) {
+        const auto& profiles=j.at("lora_profiles");
+        if (!profiles.is_object() || profiles.size()>32) bad("lora_profiles must be an object with at most 32 profiles");
+        for (auto it=profiles.begin(); it!=profiles.end(); ++it) {
+            if (it.key().empty() || !it.value().is_array() || it.value().size()>15)
+                bad("LoRA profiles need a name and at most 15 adapters");
+            std::set<std::string> names;
+            auto& stack=out.lora_profiles[it.key()];
+            for (const auto& v:it.value()) {
+                keys(v,{"name","weight"});
+                const auto name=string(v,"name");
+                if (!v.contains("weight") || !v.at("weight").is_number()) bad("LoRA weight must be a number");
+                const double weight=v.at("weight").get<double>();
+                if (!std::isfinite(weight) || weight==0 || std::abs(weight)>16 || !names.insert(name).second)
+                    bad("LoRA profile weights must be nonzero within [-16,16] with no duplicate adapters");
+                if (name==out.identity_required_lora.first && weight!=out.identity_required_lora.second)
+                    bad("LoRA profile conflicts with required identity strength");
+                stack.emplace_back(name,weight);
+            }
+        }
+    }
+    if (j.contains("default_lora_profile")) {
+        out.default_lora_profile=string(j,"default_lora_profile");
+        if (!out.lora_profiles.count(out.default_lora_profile)) bad("unknown default_lora_profile");
+    }
     out.conditioning = endpoint(a.at("conditioning"), http, false);
     out.vae.http = endpoint(a.at("vae"), http, true);
     out.vae.expected_sha256 = string(a.at("vae"), "expected_sha256");
@@ -176,13 +218,39 @@ Settings parse_settings(const std::string& text) {
 }
 
 Settings load_settings(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) bad("cannot open adapter configuration: " + path);
-    std::string text(kSettingsBytes + 1, '\0');
-    f.read(text.data(), text.size());
-    if (f.bad()) bad("cannot read adapter configuration: " + path);
-    text.resize(size_t(f.gcount()));
-    return parse_settings(text);
+    auto j = parse_settings_document(read_settings_file(path));
+    if (!j.is_object()) bad("configuration must be an object");
+    if (j.contains("lora_profiles_file")) {
+        if (j.contains("lora_profiles")) bad("choose lora_profiles or lora_profiles_file, not both");
+        std::filesystem::path source = string(j, "lora_profiles_file");
+        if (source.is_relative()) source = std::filesystem::path(path).parent_path() / source;
+        const auto profiles = parse_settings_document(read_settings_file(source));
+        if (!profiles.is_object() || profiles.empty() || profiles.size() > 32)
+            bad("LoRA profile file must contain 1..32 named profiles");
+        json converted = json::object();
+        for (auto it = profiles.begin(); it != profiles.end(); ++it) {
+            if (!it.value().is_array() || it.value().size() > 15)
+                bad("LoRA profiles must be arrays with at most 15 adapters");
+            auto& stack = converted[it.key()] = json::array();
+            for (const auto& entry : it.value()) {
+                keys(entry, {"filename", "strength"});
+                std::string name = string(entry, "filename");
+                const std::string suffix = ".safetensors";
+                if (name.size() <= suffix.size() || name.compare(name.size()-suffix.size(), suffix.size(), suffix))
+                    bad("LoRA profile filename must end in .safetensors");
+                name.resize(name.size()-suffix.size());
+                const std::filesystem::path relative(name);
+                if (relative.is_absolute()) bad("LoRA profile filename must be relative to the adapter library");
+                for (const auto& part : relative)
+                    if (part == ".." || part == ".") bad("LoRA profile filename cannot contain traversal components");
+                if (!entry.contains("strength")) bad("LoRA profile requires strength");
+                stack.push_back({{"name", name}, {"weight", entry.at("strength")}});
+            }
+        }
+        j.erase("lora_profiles_file");
+        j["lora_profiles"] = std::move(converted);
+    }
+    return parse_settings(j.dump());
 }
 
 Canvas reference_canvas(int32_t width, int32_t height, double resolution) {

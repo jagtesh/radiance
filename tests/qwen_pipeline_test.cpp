@@ -105,6 +105,20 @@ TEST(qwen_adapter_configuration_is_explicit_bounded_and_rejects_fallback) {
     }
 }
 
+TEST(named_lora_profiles_preserve_defaults_and_explicit_base) {
+    auto j=config();
+    j["lora_profiles"]={{"default", {{{"name","style"},{"weight",.8}}}}, {"base",json::array()}};
+    j["default_lora_profile"]="default";
+    auto settings=parse_settings(j.dump());
+    CHECK_EQ(settings.default_lora_profile,std::string("default"));
+    CHECK_EQ(settings.lora_profiles.at("default").size(),size_t(1));
+    CHECK(settings.lora_profiles.at("base").empty());
+    j["default_lora_profile"]="missing";rejects([&]{parse_settings(j.dump());});
+    j["default_lora_profile"]="default";
+    j["lora_profiles"]["default"].push_back(j["lora_profiles"]["default"][0]);
+    rejects([&]{parse_settings(j.dump());});
+}
+
 TEST(identity_lora_configuration_is_bounded_and_rejects_conflicts) {
     auto j = config();
     j["identity_edit"] = {{"required_lora", {{"name", "identity"}, {"weight", 1.0}}},
@@ -240,6 +254,32 @@ TEST(qwen_native_preparation_preserves_reference_order_and_explicit_canvas) {
     CHECK_EQ(p.encoder->got.negative, std::string("negative"));
     CHECK(!p.encoder->got.encode_negative);
     CHECK(p.encoder->got.reference_latents);
+    CHECK_EQ(p.encoder->got.images.size(), size_t(2));
+}
+
+TEST(qwen_native_preparation_accepts_1024_output_and_two_aspect_preserved_references) {
+    Pipeline p;
+    std::atomic<bool> cancel{false};
+    const std::vector<rad::mm::Frame> refs{
+        {64,32,std::vector<uint8_t>(64*32*3,255)},
+        {32,64,std::vector<uint8_t>(32*64*3,64)}};
+    const auto prepared = p.pipeline.prepare("combine both images", "", refs,
+                                             Canvas{1024,1024}, false, cancel);
+    CHECK_EQ(prepared.canvas.width, 1024);
+    CHECK_EQ(prepared.canvas.height, 1024);
+    CHECK(prepared.initial_latent.shape == std::vector<uint64_t>({1,64,64,64}));
+    REQUIRE(prepared.reference_latents.size() == 2);
+    REQUIRE(p.vae->inputs.size() == 2);
+    const auto& first = p.vae->inputs[0];
+    CHECK(first.shape == std::vector<uint64_t>({1,1024,1024,3}));
+    // Uniform 16x scaling puts the wide image in the middle half of its output canvas.
+    CHECK_EQ(get(first, 255*1024*3), 0.0f);
+    CHECK_EQ(get(first, 256*1024*3), 1.0f);
+    CHECK_EQ(get(first, 767*1024*3), 1.0f);
+    CHECK_EQ(get(first, 768*1024*3), 0.0f);
+    const auto second_canvas = reference_canvas(32,64,1024);
+    CHECK(p.vae->inputs[1].shape == std::vector<uint64_t>(
+        {1,uint64_t(second_canvas.height),uint64_t(second_canvas.width),3}));
     CHECK_EQ(p.encoder->got.images.size(), size_t(2));
 }
 

@@ -815,6 +815,7 @@ std::string Engine::memory_control_now(const std::string& body) {
                  {"kv_capacity_tokens", sched_.runtime_capacity() > 0 ? sched_.runtime_capacity() : maximum},
                  {"context_limit", sched_.runtime_context() > 0 ? sched_.runtime_context() : model_context},
                  {"model_context_limit", model_context}, {"reserved_tokens", sched_.runtime_reserved()},
+                 {"image_first_virtual_kv", image_first_kv_virtual_mib_ > 0},
                  {"draining", sched_.runtime_draining()}, {"block_tokens", granularity}};
     };
     if (body.empty()) return snapshot().dump();
@@ -2939,9 +2940,10 @@ int Engine::run_server() {
     // maximum; the first proxied request must see the affordable ceiling too.
     if (!gen_ && !aud_gen_ && !vid_gen_ && !embedding_ && ranks_.size() == 1 &&
         ranks_[0]->pools.kv().elastic() && !lending_ && cfg_.prefix_cache_mib == 0) {
-        const auto initial = nlohmann::ordered_json::parse(memory_control("{}"));
+        const auto initial = nlohmann::ordered_json::parse(memory_control(image_first_kv_virtual_mib_ > 0
+            ? nlohmann::ordered_json{{"kv_budget_mib", cfg_.vram_kv_mib}}.dump() : "{}"));
         const int status = initial.value("http_status", 200);
-        if (status >= 400 && status != 501) {
+        if (status >= 400 && (status != 501 || image_first_kv_virtual_mib_ > 0)) {
             RAD_ERR("initial runtime memory admission failed: %s", initial.dump().c_str());
             return RAD_E_STATE;
         }
@@ -3523,6 +3525,20 @@ int Engine::run_server() {
         in.default_width = gd.default_width;
         in.default_height = gd.default_height;
         in.default_steps = gd.default_steps;
+        if (in.external_krea) {
+            const auto settings=gen::qwen::load_settings(cfg_.image_aux_config);
+            in.lora_profiles=settings.lora_profiles;
+            in.default_lora_profile=settings.default_lora_profile;
+            if (!in.lora_profiles.empty()) {
+                if (!cfg_.lora.enabled()) { RAD_ERR("Krea LoRA profiles require --lora or --lora-dir"); return RAD_E_INVAL; }
+                const auto available=gen_lora_names();
+                for (const auto& profile:in.lora_profiles) for (const auto& adapter:profile.second)
+                    if (std::find(available.begin(),available.end(),adapter.first)==available.end()) {
+                        RAD_ERR("Krea profile '%s' names unregistered adapter '%s'",profile.first.c_str(),adapter.first.c_str());
+                        return RAD_E_NOTFOUND;
+                    }
+            }
+        }
         if (in.external_krea && in.name == "krea2-edit") {
             in.size_multiple = 8;
             in.default_width = 840;
@@ -3551,7 +3567,9 @@ int Engine::run_server() {
         in.max_cond_tokens = img_gen_->max_cond_tokens();
         in.fixed_schedule = !pg.gen_str.sigmas.empty();
         if (in.external_auxiliary && !in.external_krea && !in.fixed_schedule) {
-            in.default_width = 1024; in.default_height = 1024; in.default_steps = 25;
+            in.default_width = std::min<int64_t>(1024, gd.default_width);
+            in.default_height = std::min<int64_t>(1024, gd.default_height);
+            in.default_steps = 25;
         }
         in.fixed_steps = (int64_t)pg.gen_str.sigmas.size();
         in.default_cfg = gd.default_cfg;

@@ -21,7 +21,7 @@ encoderOrigins:
 models:
   esrgan-upscale:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-esrgan-upscale.json --port
+      /opt/radiance/deploy/llama-swap/profiles/disabled-esrgan-upscale.json --port
       ${PORT}
     useModelName: esrgan-upscale
     checkEndpoint: /health
@@ -35,7 +35,7 @@ models:
       - image
   firered-edit:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-firered-edit.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-firered-edit.json --port ${PORT}
     useModelName: firered-edit
     checkEndpoint: /health
     ttl: 0
@@ -48,7 +48,7 @@ models:
       - image
   flux2:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-flux2.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-flux2.json --port ${PORT}
     useModelName: flux2
     checkEndpoint: /health
     ttl: 0
@@ -64,7 +64,8 @@ models:
     - comfy-flux2
   krea2-anygles:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-krea2-anygles.json --port
+      ${PORT}
     useModelName: krea2-anygles
     checkEndpoint: /health
     ttl: 0
@@ -77,7 +78,7 @@ models:
       - image
   krea2-anygles-loras:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles-loras.json --port
+      /opt/radiance/deploy/llama-swap/profiles/disabled-krea2-anygles-loras.json --port
       ${PORT}
     useModelName: krea2-anygles-loras
     checkEndpoint: /health
@@ -91,7 +92,7 @@ models:
       - image
   krea2-edit:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-edit.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-krea2-edit.json --port ${PORT}
     useModelName: krea2-edit
     checkEndpoint: /health
     ttl: 0
@@ -104,7 +105,7 @@ models:
       - image
   kreation:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-krea2.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-kreation.json --port ${PORT}
     useModelName: kreation
     checkEndpoint: /health
     ttl: 0
@@ -119,7 +120,8 @@ models:
     - comfy-krea2
   kreation-full:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-kreation-full.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-kreation-full.json --port
+      ${PORT}
     useModelName: kreation-full
     checkEndpoint: /health
     ttl: 0
@@ -131,7 +133,7 @@ models:
       - image
   kroma:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-kroma.json --port ${PORT}
     useModelName: kroma
     checkEndpoint: /health
     ttl: 0
@@ -170,7 +172,7 @@ models:
       - image
   ltx-image-video:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-ltx-image-video.json --port
+      /opt/radiance/deploy/llama-swap/profiles/disabled-ltx-image-video.json --port
       ${PORT}
     useModelName: ltx-image-video
     checkEndpoint: /health
@@ -185,7 +187,7 @@ models:
       - audio
   ltx-text-video:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-ltx-text-video.json --port
+      /opt/radiance/deploy/llama-swap/profiles/disabled-ltx-text-video.json --port
       ${PORT}
     useModelName: ltx-text-video
     checkEndpoint: /health
@@ -199,7 +201,7 @@ models:
       - audio
   moss:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-moss.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-moss.json --port ${PORT}
     useModelName: moss
     checkEndpoint: /health
     ttl: 0
@@ -285,7 +287,7 @@ models:
           request_class: critic
   spaceship:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-spaceship.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-spaceship.json --port ${PORT}
     useModelName: spaceship
     checkEndpoint: /health
     ttl: 0
@@ -297,7 +299,7 @@ models:
       - image
   z-image:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-z-image.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/disabled-z-image.json --port ${PORT}
     useModelName: z-image
     checkEndpoint: /health
     ttl: 0

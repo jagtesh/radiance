@@ -131,3 +131,22 @@ requests, Qwen outputs matched the prior native fixture, and selective Qwen
 unload retained the same Swift process. This is lifecycle/functional validation,
 not a concurrent throughput benchmark. The mode renderer preserves native
 profiles and configured matrix sets on future shared-mode renders.
+
+Unsupported catalog entries use Radiance's native API-only mode:
+`--disabled-model-reason TEXT --served-model-name ID`. This bypasses model loading,
+GPU initialization and auxiliary calls. Its health probe returns 200 so the
+supervisor can reach it; inference endpoints return HTTP 503 with JSON
+`error.code: "model_disabled"`, `error.type: "service_unavailable"`, and a message
+explaining that the model is disabled until fully implemented and validated in
+the C++ inference harness. Direct `/v1/models` metadata marks the model disabled.
+There is no new llama-swap rejection rule or Python inference fallback.
+
+The affected catalog entries are ESRGAN, FireRed, FLUX2, Anygles (both variants),
+Krea Edit, Kreation (both variants), the older Kroma variant, LTX image/text video,
+MOSS, Spaceship and Z-Image. Qwen Image/Edit, Kroma .031/enhancement and all three
+text profiles remain enabled. The per-model reasons are recorded in
+`results/native-image-migration-20261110/production/disabled-models.json`.
+Future shared-mode rendering preserves the native rejection commands without
+assigning GPU leases. Restoring a model requires a qualified native implementation
+and replacing its `disabled-*.json` launch profile; it does not retry a legacy
+backend automatically.
