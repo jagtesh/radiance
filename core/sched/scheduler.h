@@ -232,12 +232,19 @@ public:
     // Runtime memory admission. Engine calls these only while holding hold().
     int64_t runtime_reserved() const;
     int64_t runtime_longest() const;
-    void runtime_policy(int64_t context, int64_t tokens, int64_t granularity, bool draining) {
+    void runtime_policy(int64_t context, int64_t tokens, int64_t granularity, bool draining,
+                        int64_t seqs = 0) {
         runtime_context_ = context; runtime_capacity_ = tokens;
         runtime_granularity_ = granularity; runtime_draining_ = draining;
+        if (seqs > 0) runtime_seqs_ = seqs;
     }
     int64_t runtime_context() const { return runtime_context_; }
     int64_t runtime_capacity() const { return runtime_capacity_; }
+    /* Sequences that may run at once: max_seqs, or fewer while the engine has released some
+     * sequences' state backing (KVManager::resize). The rest wait. */
+    int64_t runtime_seqs() const {
+        return runtime_seqs_ > 0 ? std::min<int64_t>(runtime_seqs_, cfg_.max_seqs) : cfg_.max_seqs;
+    }
     int64_t runtime_granularity() const { return runtime_granularity_; }
     bool runtime_draining() const { return runtime_draining_; }
 
@@ -704,6 +711,7 @@ private:
      * scheduled, whatever max_tokens a request carries. */
     int64_t runtime_context_ = 0, runtime_capacity_ = 0, runtime_granularity_ = 1;
     bool runtime_draining_ = false;
+    int64_t runtime_seqs_ = 0;
     int64_t  ctx_limit_ = 0;
     /* The longest sequence the KV pool can ever hold alone, when that is less than ctx_limit_,
      * else -1; and the refusal a longer prompt gets, naming it (a sink keeps the pointer, so it

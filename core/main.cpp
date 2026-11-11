@@ -6,6 +6,7 @@
 #include "engine_hostmem.h"
 #include "gen/esrgan_server.h"
 #include "hf_model.h"
+#include "mem/gpu_lease.h"
 #include "rad_internal.h"
 #include "util/stallwatch.h"
 
@@ -33,7 +34,40 @@ int main(int argc, char** argv) {
     if (cfg.esrgan_host) return rad::serve_esrgan_host(cfg) < 0 ? 1 : 0;
     if (!rad::resolve_hf_model(cfg)) return 1;   /* a repo id: fetched, and --model points at it */
 
+    /* Sharing the card (mem/gpu_lease.h). Both adjustments come before the engine sizes itself. */
+    if (!cfg.shared_gpu_device.empty()) {
+        try {
+            cfg.gpu_headroom_mib = rad::GpuLease::shared_headroom(cfg.shared_gpu_device, cfg.gpu_headroom_mib,
+                                                                  cfg.shared_gpu_min_headroom_mib);
+        } catch (const std::exception& e) {
+            RAD_ERR("--shared-gpu-device: %s", e.what());
+            return 1;
+        }
+    }
+    rad::GpuLease lease;
+    if (!cfg.gpu_policy.empty()) {
+        std::string why;
+        int64_t images_mib = 0, extra_mib = 0;
+        rad::GpuLeaseOptions lo;
+        lo.policy_path = cfg.gpu_policy;
+        lo.peak_mib = cfg.gpu_peak_mib;
+        lo.model = cfg.served_model_name.empty() ? cfg.model : cfg.served_model_name;
+        lo.port = cfg.port;
+        if (!lease.open(lo, &why) || !lease.acquire(&images_mib, &extra_mib, &why)) {
+            RAD_ERR("%s", why.c_str());
+            return 1;
+        }
+        if (!lease.image()) {
+            cfg.gpu_headroom_mib += extra_mib;
+            if (cfg.image_first_virtual_kv) cfg.initial_image_reservation_mib = images_mib;
+        }
+    } else if (cfg.gpu_peak_mib > 0 || cfg.image_first_virtual_kv) {
+        RAD_ERR("--gpu-peak-mib and --image-first-virtual-kv need --gpu-policy");
+        return 2;
+    }
+
     rad::Engine engine(std::move(cfg));
+    engine.set_gpu_lease(&lease);
 
     /* A startup that stops logging reports where it waits (util/stallwatch.h). Two minutes
      * comfortably covers the slowest normal step, such as a container read from a slow disk. The
@@ -44,6 +78,7 @@ int main(int argc, char** argv) {
     if (s < 0) {
         /* start() logged the error; the report adds the machine and the decisions made so far. */
         engine.print_startup_report(s);
+        lease.abandon();
         return 1;
     }
 

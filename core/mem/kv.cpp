@@ -413,6 +413,7 @@ int KVManager::carve(Pool& kv_pool, int64_t initial_budget_bytes) {
 
 void KVManager::forget() {
     runtime_tokens_ = 0;
+    runtime_seqs_ = 0;
     plans_.clear(); free_blocks_.clear(); refcount_.clear(); free_states_.clear();
     live_.clear(); free_usable_.clear(); bucket_blocks_.clear(); held_hist_.clear();
     chunk_blocks_.clear(); short_peak_.clear();
@@ -788,7 +789,10 @@ void KVManager::note_held(int32_t g, int32_t b, int delta) {
 int KVManager::grab_state(int32_t g, int32_t* out) {
     auto& fl = free_states_[(size_t)g];
     if (fl.empty()) return RAD_E_FULL;
-    *out = fl.back(); fl.pop_back();
+    /* The lowest free slot, so the held ones stay packed at the bottom and a runtime shrink of
+     * the sequence count (resize) rarely finds one above its cap. At most max_seqs entries. */
+    auto low = std::min_element(fl.begin(), fl.end());
+    *out = *low; *low = fl.back(); fl.pop_back();
     /* The slot arrives dirty (see StateClear). Recorded rather than zeroed, because this runs on
      * the scheduler thread and the pool is device memory. Every copy is cleared: a zero replay
      * factor makes the first step after a prefill replay nothing (KVGroupPlan::state_copies). */
@@ -986,7 +990,7 @@ int64_t KVManager::pool_bytes_used(int32_t g) const {
      * while n_states counts every copy. */
     if (p->stateful()) {
         const int64_t copies = p->state_copies > 0 ? p->state_copies : 1;
-        return (p->n_seq_states() - free_states(g)) * copies * p->bytes_per_state;
+        return (std::min(p->n_seq_states(), runtime_seqs()) - free_states(g)) * copies * p->bytes_per_state;
     }
     return 0;
 }
@@ -1009,13 +1013,39 @@ int64_t KVManager::blocks_for(int32_t g, int64_t n_tokens) const {
     return n;
 }
 
+/* The byte ranges of a stateful group that hold slots at or above `keep`, one per layer and
+ * copy: copy k of logical slot s is physical slot s + k * n_seq_states (KVGroupPlan::state_copies)
+ * and a layer's slots are contiguous (state_ptr). */
+template <class F>
+static int state_tails(const KVGroupPlan& p, int64_t keep, F&& fn) {
+    const int64_t n = p.n_seq_states();
+    const int64_t copies = p.state_copies > 0 ? p.state_copies : 1;
+    keep = std::max<int64_t>(0, std::min(keep, n));
+    if (keep >= n) return RAD_OK;
+    for (int64_t layer = 0; layer < p.n_layers; ++layer)
+        for (int64_t k = 0; k < copies; ++k) {
+            const int64_t off = p.pool_offset + layer * p.layer_stride()
+                              + (k * n + keep) * p.layer_bytes_per_state();
+            RAD_TRY(fn(off, (n - keep) * p.layer_bytes_per_state()));
+        }
+    return RAD_OK;
+}
+
 /* Whole granules only are released: a layer boundary can retain a partial page.
  * Report the physical upper bound, rather than promising the logical byte count. */
-int64_t KVManager::bytes_for_tokens(int64_t tokens) const {
+int64_t KVManager::bytes_for(int64_t tokens, int64_t seqs) const {
     const int64_t gran = std::max<int64_t>(VMem::granularity(), 1);
     int64_t released = 0;
     for (const auto& p : plans_) {
-        if (p.kind != RAD_KV_FULL || p.zero) continue;
+        if (p.zero) continue;
+        if (p.stateful()) {
+            (void)state_tails(p, seqs, [&](int64_t off, int64_t bytes) {
+                released += std::max<int64_t>(0, (off + bytes) / gran * gran - align_up(off, gran));
+                return RAD_OK;
+            });
+            continue;
+        }
+        if (p.kind != RAD_KV_FULL) continue;
         const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
         for (int64_t layer = 0; layer < p.n_layers; ++layer) {
             const int64_t lo = p.pool_offset + layer * p.layer_stride() + keep * p.layer_bytes_per_block();
@@ -1026,9 +1056,10 @@ int64_t KVManager::bytes_for_tokens(int64_t tokens) const {
     return pool_ ? align_up(pool_->used(), gran) - released : 0;
 }
 
-int KVManager::resize_tokens(int64_t tokens) {
+int KVManager::resize(int64_t tokens, int64_t seqs) {
     if (!pool_ || !pool_->elastic()) return RAD_E_UNSUPPORTED;
     if (tokens <= 0 || loan_ != 0) return RAD_E_INVAL;
+    if (seqs <= 0 || seqs > max_seqs_) return RAD_E_INVAL;
     // Refuse before changing mappings if any active/cache reference is above the cap.
     for (size_t i = 0; i < plans_.size(); ++i) {
         const auto& p = plans_[i];
@@ -1037,10 +1068,24 @@ int KVManager::resize_tokens(int64_t tokens) {
         for (int64_t b = keep; b < p.n_blocks; ++b)
             if (refcount_[i][b]) return RAD_E_FULL;
     }
+    // The same rule for state: a sequence holding a slot the new count drops keeps it.
+    for (const auto& kv : seqs_)
+        for (size_t g = 0; g < plans_.size(); ++g)
+            if (plans_[g].stateful() && kv.second.state[g] >= seqs) return RAD_E_FULL;
     // Map all growth before raising any free-list limit. A failed commit leaves the
     // previous limits valid (some extra unused physical pages may remain mapped).
     for (const auto& p : plans_) {
-        if (p.kind != RAD_KV_FULL || p.zero) continue;
+        if (p.zero) continue;
+        if (p.stateful()) {
+            // Idempotent: only slots a previous shrink released are newly backed.
+            for (int64_t layer = 0; layer < p.n_layers; ++layer)
+                for (int64_t k = 0; k < (p.state_copies > 0 ? p.state_copies : 1); ++k)
+                    RAD_TRY(pool_->commit(p.pool_offset + layer * p.layer_stride()
+                                              + k * p.n_seq_states() * p.layer_bytes_per_state(),
+                                          std::min(seqs, p.n_seq_states()) * p.layer_bytes_per_state()));
+            continue;
+        }
+        if (p.kind != RAD_KV_FULL) continue;
         const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
         for (int64_t layer = 0; layer < p.n_layers; ++layer) {
             const int64_t off = p.pool_offset + layer * p.layer_stride();
@@ -1057,8 +1102,29 @@ int KVManager::resize_tokens(int64_t tokens) {
         live_[i] = keep;
     }
     runtime_tokens_ = tokens;
+    // Free slots are exactly the unheld ones below the count: none is held above it (checked).
+    for (size_t g = 0; g < plans_.size(); ++g) {
+        const auto& p = plans_[g];
+        if (!p.stateful()) continue;
+        const int64_t n = std::min(seqs, p.n_seq_states());
+        std::vector<char> held((size_t)std::max<int64_t>(n, 0), 0);
+        for (const auto& kv : seqs_) {
+            const int32_t s = kv.second.state[g];
+            if (s >= 0 && s < n) held[(size_t)s] = 1;
+        }
+        auto& fl = free_states_[g];
+        fl.clear();
+        for (int64_t s = n - 1; s >= 0; --s)
+            if (!held[(size_t)s]) fl.push_back((int32_t)s);
+    }
+    runtime_seqs_ = seqs;
     for (const auto& p : plans_) {
-        if (p.kind != RAD_KV_FULL || p.zero) continue;
+        if (p.zero) continue;
+        if (p.stateful()) {
+            RAD_TRY(state_tails(p, seqs, [&](int64_t off, int64_t bytes) { return pool_->decommit(off, bytes); }));
+            continue;
+        }
+        if (p.kind != RAD_KV_FULL) continue;
         const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
         for (int64_t layer = 0; layer < p.n_layers; ++layer) {
             const int64_t off = p.pool_offset + layer * p.layer_stride() + keep * p.layer_bytes_per_block();
@@ -1125,7 +1191,8 @@ int KVManager::release_idle_states() {
     }
     for (size_t g = 0; g < plans_.size(); ++g) {
         if (!plans_[g].stateful()) continue;
-        const int64_t nalloc = plans_[g].n_seq_states();
+        /* Slots above the runtime count have no backing (resize) and stay out of the list. */
+        const int64_t nalloc = std::min(plans_[g].n_seq_states(), runtime_seqs());
         if (nalloc <= 0) continue;
         std::vector<char> seen((size_t)nalloc, 0);
         for (int32_t s : free_states_[g])

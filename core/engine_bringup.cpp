@@ -2114,7 +2114,10 @@ int Engine::plan() {
         /* The supervisor supplies only the lease envelope, never a free-memory
          * guess. Keep the ordinary physical split, but reserve a larger address
          * range which can be backed if those image leases later leave. */
-        if (const char* value = std::getenv("RADIANCE_INITIAL_IMAGE_RESERVATION_MIB")) {
+        const std::string lease_mib = cfg_.initial_image_reservation_mib > 0
+                                          ? std::to_string(cfg_.initial_image_reservation_mib) : std::string();
+        const char* env_mib = std::getenv("RADIANCE_INITIAL_IMAGE_RESERVATION_MIB");
+        if (const char* value = !lease_mib.empty() ? lease_mib.c_str() : env_mib) {
             char* end = nullptr;
             const long long image_mib = std::strtoll(value, &end, 10);
             if (!*value || *end || image_mib <= 0 || image_mib > 1048576 ||

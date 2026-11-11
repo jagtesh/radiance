@@ -8283,6 +8283,82 @@ TEST(runtime_kv_resize_preserves_live_recurrent_state) {
     CHECK_EQ(static_cast<unsigned char*>(state)[0], 0xa5);
 }
 
+TEST(runtime_kv_sequence_shrink_releases_state_backing_and_grow_restores_it) {
+    /* State of 4 MiB a layer and slot, so a dropped slot spans whole commit granules. */
+    Fixture f; f.cfg.vram_kv_mib = 320;
+    auto groups = hybrid_groups(true);
+    groups[G_GDN].decl.state_dim[0] = 512;
+    groups[G_GDN].decl.state_dim[1] = 512;
+    f.cfg.checkpoint_slots = 0;
+    CHECK_OK(f.build_groups(groups));
+    const auto* gdn = f.kv.plan(G_GDN);
+    REQUIRE(gdn != nullptr);
+    const int64_t all = gdn->n_seq_states();
+    REQUIRE(all >= 3);
+    const int64_t maximum = f.kv.plan(G_FULL)->n_blocks * f.kv.plan(G_FULL)->block_size;
+    const int64_t original = f.kv.committed_bytes();
+    CHECK_EQ(f.kv.runtime_seqs(), all);
+    CHECK_EQ(f.kv.bytes_for(maximum, all), original);
+    /* Whole granules of state come back: at least half of what the dropped slots hold. */
+    CHECK(original - f.kv.bytes_for(maximum, 1) >= (all - 1) * gdn->bytes_per_state / 2);
+
+    /* The first sequence takes the lowest slot, so it survives the shrink with its bytes. */
+    CHECK_OK(f.kv.add_sequence(1)); CHECK_OK(f.kv.ensure(1, 16));
+    const int32_t slot = f.kv.state_slot(1, G_GDN);
+    CHECK_EQ(slot, 0);
+    void* state = f.kv.state_ptr(G_GDN, 0, slot);
+    std::memset(state, 0xa5, 64);
+
+    CHECK_OK(f.kv.resize(maximum, 1));
+    CHECK_EQ(f.kv.runtime_seqs(), 1);
+    CHECK_EQ(f.kv.bytes_for(maximum, 1), f.kv.committed_bytes());
+    CHECK_EQ(f.kv.bytes_for_tokens(maximum), f.kv.committed_bytes());
+    CHECK(original - f.kv.committed_bytes() >= (all - 1) * gdn->bytes_per_state / 2);
+    CHECK_EQ(f.kv.free_states(G_GDN), 0);
+    CHECK_EQ(static_cast<unsigned char*>(state)[0], 0xa5);
+    /* No second sequence can take state, and an idle reclaim does not conjure a slot. */
+    CHECK_OK(f.kv.add_sequence(2));
+    CHECK(f.kv.ensure(2, 16) < 0);
+    f.kv.free_sequence(2);
+    f.kv.free_sequence(1);
+    (void)f.kv.release_idle_states();
+    CHECK_EQ(f.kv.free_states(G_GDN), 1);
+
+    CHECK_OK(f.kv.resize(maximum, all));
+    CHECK_EQ(f.kv.committed_bytes(), original);
+    CHECK_EQ(f.kv.free_states(G_GDN), all);
+    for (uint64_t id = 10; id < 10 + (uint64_t)all; ++id) {
+        CHECK_OK(f.kv.add_sequence(id)); CHECK_OK(f.kv.ensure(id, 16));
+        CHECK_EQ(f.kv.state_slot(id, G_GDN), (int32_t)(id - 10));
+        std::memset(f.kv.state_ptr(G_GDN, 0, f.kv.state_slot(id, G_GDN)), 0x11, 64);
+    }
+}
+
+TEST(runtime_kv_sequence_shrink_refuses_while_a_high_slot_is_held) {
+    Fixture f; f.cfg.vram_kv_mib = 32;
+    CHECK_OK(f.build(true));
+    const int64_t all = f.kv.plan(G_GDN)->n_seq_states();
+    REQUIRE(all >= 3);
+    const int64_t maximum = f.kv.plan(G_FULL)->n_blocks * f.kv.plan(G_FULL)->block_size;
+    const int64_t original = f.kv.committed_bytes();
+    CHECK_OK(f.kv.add_sequence(1)); CHECK_OK(f.kv.ensure(1, 16));
+    CHECK_OK(f.kv.add_sequence(2)); CHECK_OK(f.kv.ensure(2, 16));
+    CHECK_EQ(f.kv.state_slot(2, G_GDN), 1);
+    f.kv.free_sequence(1);                       /* slot 0 free, slot 1 held */
+    CHECK_EQ(f.kv.resize(maximum, 1), RAD_E_FULL);
+    CHECK_EQ(f.kv.committed_bytes(), original);
+    CHECK_EQ(f.kv.runtime_seqs(), all);
+    CHECK_EQ(f.kv.free_states(G_GDN), all - 1);
+    CHECK_OK(f.kv.resize(maximum, 2));           /* slot 1 is inside a count of two */
+    CHECK_EQ(f.kv.free_states(G_GDN), 1);
+    CHECK_EQ(f.kv.bytes_for(maximum, 2), f.kv.committed_bytes());
+    /* The freed low slot is taken before any other. */
+    CHECK_OK(f.kv.add_sequence(3)); CHECK_OK(f.kv.ensure(3, 16));
+    CHECK_EQ(f.kv.state_slot(3, G_GDN), 0);
+    CHECK_EQ(f.kv.resize(maximum, 0), RAD_E_INVAL);
+    CHECK_EQ(f.kv.resize(maximum, all + 1), RAD_E_INVAL);
+}
+
 RAD_TEST_MAIN()
 
 /* A streamed-only op exists only when the architecture's capability table says it can stream AND
