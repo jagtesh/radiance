@@ -1,0 +1,397 @@
+E VRAM pool budgets are empty: the budget resolver (core/mem/vram_budget.cpp) did not run before the pools were configured:
+  vram_weights resolved to 0 MiB
+  vram_kv resolved to 0 MiB
+
+  ok   pools_refuse_a_split_the_resolver_never_made
+E VRAM budgets do not fit:
+  vram_weights    24.00 GiB
+  vram_kv         12.00 GiB
+  ------------------------
+  total           36.00 GiB
+  card total      32.00 GiB
+  over by          4.00 GiB
+The resolved split is larger than the card, which the resolver does not produce: a wiring bug (spec §6).
+
+  ok   pool_oversubscription_is_refused_by_name
+I device: built with HIP but no device is visible -- using the host backend
+I device: host backend, 1 device(s) [0:host]
+  ok   pool_reservation_never_falls_through
+E pool allocation refused:
+vram_weights          0 B budget,        0 B used,        0 B free
+    vram_weights: backing allocation of 1.00 MiB refused: the allocator returned nothing
+vram_kv          1.00 MiB budget,        0 B used,   1.00 MiB free
+host_pool             0 B budget,        0 B used,        0 B free
+
+  ok   a_refused_backing_allocation_says_it_was_refused_and_why
+  ok   a_device_with_no_capacity_sizes_its_pools_from_the_program
+  ok   a_unified_device_charges_its_host_pool_to_the_same_ledger
+  ok   full_context_cache_rounding_uses_spare_memory
+  ok   a_program_that_copies_no_weight_still_gets_a_weights_pool
+I kv: the pool backs 1% of the worst case (8 sequences all at 2048 tokens), 0.1 full-length sessions; a larger --host-pool-mib gives the cache more
+  ok   derived_budget_takes_the_statics_off_the_top_then_divides_the_rest
+  ok   a_lending_cache_takes_everything_the_experts_can_do_without
+  ok   without_a_lender_the_experts_come_first_and_the_cache_keeps_one_sequence
+W one --max-model-len sequence's cache (2.00 GiB) leaves the experts 25.25 GiB, short of the 40.00 GiB the pinned host pool cannot hold: raise --host-pool-mib or lower --max-model-len
+  ok   the_cache_keeps_one_full_length_sequence_even_against_the_expert_floor
+I layer_offload: 4.61 GiB of the static weights leave the card so one --max-model-len sequence's cache (8.00 GiB) fits
+  ok   an_explicit_layer_offload_takes_statics_off_the_card_for_one_sequence
+  ok   prefill_staging_can_borrow_expert_slack_when_the_cache_is_small
+  ok   prefill_staging_preserves_cache_coverage_when_experts_can_pay
+  ok   hybrid_context_floor_accounts_for_all_configured_state_slots
+  ok   neither_side_is_given_more_than_it_could_use
+I kv: the pool backs 100% of the worst case (8 sequences all at 131072 tokens), 8.0 full-length sessions; a larger --host-pool-mib gives the cache more
+  ok   a_dense_model_has_no_expert_share_to_lose
+  ok   the_engine_s_queues_come_off_the_card_before_the_split
+E VRAM does not cover the fixed costs before a single pool is sized:
+  card total         256.00 MiB
+  already held       192.00 MiB   (driver context, code objects, anything else on the card)
+  driver drift        16.00 MiB   (what that moves by after it is read)
+  --gpu-headroom-mib  96.00 MiB
+  activation arena   144.00 MiB   (buffer plan + kernel scratch)
+  step staging              0 B   (block tables, media and KV tier staging)
+  hardware queues           0 B   (0 at 0 B each, measured)
+  expert prefetch           0 B   (its ring of expert units and buffers)
+  ------------------------------
+  short by           192.00 MiB
+Lower --gpu-headroom-mib, lower --max-num-batched-tokens (the arena scales with it), or free the card.
+
+  ok   the_smallest_card_binds_and_a_short_one_refuses_by_name
+  ok   group_sizing_wastes_nothing
+  ok   kv_configure_reports_and_sizes
+  ok   kv_ranks_with_unequal_pools_carve_the_least_ranks_blocks_under_a_cap
+I KV group 'full': this rank keeps no cache for it (rad_kv_group_zero) -- 446 blocks of the shared table, nothing carved
+E KV group 'full' is zero on this rank and nothing set its block count: a zero group holds what the ranks keeping the cache carve, and no cap from them was given (cap_paged_tokens)
+  ok   kv_a_rank_whose_only_paged_group_is_zero_takes_the_others_block_count
+  ok   kv_pool_mib_for_tokens_is_the_inverse_of_paged_tokens
+  ok   kv_stream_group_picks_a_wired_full_group_not_merely_the_widest
+  ok   kv_pool_mib_for_tokens_crosses_a_windowed_groups_cap
+  ok   kv_pool_mib_for_tokens_holds_across_block_sizes
+I KV group 'full': this rank keeps no cache for it (rad_kv_group_zero) -- 1611 blocks of the shared table, nothing carved
+  ok   kv_pool_mib_for_tokens_with_a_zero_group_beside_a_paged_one
+  ok   an_uneven_worlds_cheaper_rank_gives_its_saved_kv_to_its_weights_up_to_all_resident
+E KV group 'full' streams (4 of its 512 blocks resident) but has no host mirror of 1.00 MiB and residency map to hold the rest: an engine bug
+E KV group 'full' streams (4 of its 512 blocks resident) but has no host mirror of 1.00 MiB and residency map to hold the rest: an engine bug
+E KV group 'full' streams (4 of its 512 blocks resident) but has no host mirror of 1.00 MiB and residency map to hold the rest: an engine bug
+  ok   a_streamed_group_is_refused_at_carve_without_its_host_copy
+  ok   a_streamed_group_addresses_its_context_but_backs_only_the_resident_window
+E the resident KV windows and dense-read groups do not fit vram_kv:
+  resident windows    12.21 MiB  (1 group(s) streaming)
+  ring maps           16.06 KiB  (the streamed groups' residency maps)
+  dense-read groups         0 B  (0 group(s) at 8 sequences x 1024 tokens)
+  linear/conv state  132.00 KiB  (8 sequences)
+  vram_kv              1.02 MiB
+  short by            11.34 MiB
+Lower --kv-resident (the ring) or --max-model-len / --max-num-seqs (the one-layer stage and the dense-read floor), or give the cache more of the card: a smaller --gpu-headroom-mib or a larger --host-pool-mib.
+  ok   a_resident_window_that_does_not_fit_vram_kv_is_refused_by_its_own_flag
+E KV group 'full' is a window group and streaming is set for it: only a full attention group streams (a window's block ids are its window's, not its context's)
+  ok   a_streamed_window_group_is_refused_by_name
+  ok   a_streamed_plan_allocates_reports_and_frees_its_mirror
+  ok   a_streamed_plans_maps_are_device_memory_read_back_on_its_stream
+  ok   a_plan_that_does_not_stream_allocates_and_reports_nothing
+  ok   a_ring_that_covers_the_context_streams_nothing_and_the_engine_pays_nothing
+  ok   the_prefix_cache_host_tier_is_off_only_when_streaming_is_really_on
+  ok   a_decode_pass_wider_than_a_verify_stages_instead_of_resolving_the_ring
+  ok   a_ring_below_one_decode_step_s_selection_is_raised_to_the_ceiling
+W --kv-resident 256 raised to 32768 tokens: a ring under 32768 tokens (2048 blocks of 16) misses more than it saves
+  ok   a_model_whose_architecture_declares_no_streamed_ops_ignores_the_flag
+  ok   a_declared_streamed_store_with_no_kernel_is_not_a_streamed_path
+  ok   a_packed_cache_warns_that_the_layout_has_no_writer_and_serves_non_streamed
+  ok   a_resolve_declared_for_another_group_does_not_enable_streaming
+E KV group 'full': block size is 0. It comes off the resolved attention kernel's constraints at declare, never from a core constant (spec §7.2) -- so a 0 here means the attention op for this group did not resolve.
+  ok   kv_refuses_a_group_with_no_block_size
+E vram_kv does not fit its fixed costs:
+  linear/conv state    2.00 MiB  (128 sequences)
+  vram_kv              1.00 MiB
+  short by             1.00 MiB
+Lower --max-num-seqs, or give the cache more of the card: a smaller --gpu-headroom-mib, a larger --gpu-memory-mib, or a larger --host-pool-mib. The engine will not shrink one of them for you (spec §6).
+  ok   kv_refuses_when_fixed_costs_do_not_fit
+E vram_kv does not fit its fixed costs:
+  linear/conv state    2.00 MiB  (128 sequences)
+  vram_kv              1.00 MiB
+  short by             1.00 MiB
+Lower --max-num-seqs, or give the cache more of the card: a smaller --gpu-headroom-mib, a larger --gpu-memory-mib, or a larger --host-pool-mib. The engine will not shrink one of them for you (spec §6).
+  ok   a_manager_whose_carve_was_refused_refuses_rather_than_reads_past_a_vector
+  ok   kv_alloc_extend_free_and_the_free_list
+  ok   kv_copy_on_write_on_fork
+W request 1 wants 7264 tokens, which exceeds the whole KV pool. Failing it rather than preempting the server for a request that still would not fit.
+  ok   kv_preemption_by_recompute_and_the_undeadlockable_request
+  ok   kv_window_snapshot_rows_and_seed
+  ok   kv_window_snapshot_only_where_a_hit_resumes_from_it
+  ok   window_prefix_tail_edit_resumes_at_an_earlier_interval_snapshot
+  ok   kv_window_group_recycles_below_the_window
+  ok   kv_conv_slot_is_a_rolling_window
+E KV group 'state': 448 bytes a sequence are allocated, and the state the kernels index is 384 bytes over its 2 layers -- the slot this manager clears, checkpoints and restores would not be the slot the kernels read
+E KV group 'state': 320 bytes a sequence are allocated, and the state the kernels index is 256 bytes over its 2 layers -- the slot this manager clears, checkpoints and restores would not be the slot the kernels read
+  ok   kv_refuses_a_state_slot_the_kernels_would_not_index
+  ok   kv_adopts_the_blocks_a_cache_hit_found
+  ok   chained_hash_identity
+  ok   prefix_cache_hits_the_shared_prefix_only
+  ok   a_hit_reports_the_head_two_cached_prompts_left_differently
+  ok   prefix_cache_lru_eviction_order
+  ok   pressure_takes_a_conversation_s_end_before_its_start
+  ok   prefix_cache_holds_a_reference_on_every_indexed_block
+  ok   the_cache_reports_the_context_it_is_holding
+  ok   split_lookup_reuses_attention_between_checkpoints
+  ok   a_capped_lookup_lands_on_a_checkpoint_at_or_below_the_cap
+  ok   tip_only_keeps_a_snapshot_below_the_drafter_floor
+  ok   a_refill_capped_hit_after_tip_only_retention_still_gives_the_drafter_its_window
+E checkpoint at 300 is not on a 16-token block boundary, which the scheduler's chunk quantum rules out (spec §7.3)
+  ok   a_checkpoint_at_the_tail_of_a_prompt_is_found_and_the_deepest_wins
+  ok   a_turn_that_extends_a_conversation_takes_over_its_snapshots
+E the checkpoint interval resolves to 100 (from --checkpoint-interval 100, rounded up to the chunk quantum), which is not a multiple of the cache's 16-token entry, so no checkpoint would ever hit (spec §7.3)
+  ok   checkpoint_interval_must_be_a_block_multiple
+  ok   a_cache_over_mixed_block_sizes_indexes_every_group_at_their_lcm
+E KV group 2: retain of free block 32 -- the cache is naming a block it does not hold, which would serve one sequence another's context
+  ok   a_mixed_publish_short_of_a_groups_blocks_is_refused_and_takes_nothing
+E checkpoint at 3 is not on a 2-token block boundary, which the scheduler's chunk quantum rules out (spec §7.3)
+E checkpoint at 5 is not on a 4-token block boundary, which the scheduler's chunk quantum rules out (spec §7.3)
+  ok   a_checkpoint_over_mixed_blocks_sits_on_the_entry_grid
+E the checkpoint interval resolves to 66 (from --checkpoint-interval 66, rounded up to the chunk quantum), which is not a multiple of the cache's 4-token entry, so no checkpoint would ever hit (spec §7.3)
+  ok   a_mixed_cache_refuses_an_interval_off_its_entry_grid
+  ok   a_hybrid_with_a_window_and_mixed_blocks_leaves_only_the_window_to_the_slot
+  ok   geometric_backoff_keeps_the_tip_and_its_ancestors
+  ok   geometric_backoff_reaches_deep_through_repeated_retention
+  ok   checkpoint_retention_is_budgeted_and_keeps_the_tip
+  ok   a_snapshot_handed_out_this_step_survives_retention
+  ok   a_snapshot_a_lookup_resumed_from_outlives_retention_until_a_newer_tip
+  ok   a_full_store_evicts_the_least_recently_used_snapshot_tip_or_not
+  ok   a_snapshot_handed_out_this_step_is_not_evicted
+  ok   a_reservation_this_step_survives_retention
+  ok   a_reservation_this_step_is_not_evicted
+  ok   a_dead_sessions_tip_is_evictable_so_the_slot_pool_cannot_wedge
+  ok   a_sessions_index_entry_does_not_outlive_its_last_snapshot
+  ok   a_rewritten_last_message_resumes_every_turn_at_the_default_retention
+  ok   a_rewritten_last_message_keeps_its_anchor_over_the_tips_it_leaves
+  ok   an_admission_takes_over_the_snapshots_on_the_chain_it_hit
+  ok   a_running_turn_does_not_evict_a_waiting_conversations_snapshot
+  ok   a_sessions_standing_share_is_what_retention_keeps
+  ok   the_host_reserve_gives_way_to_a_stores_floor_and_no_further
+  ok   the_auto_store_gives_every_sequence_its_sessions_share
+    377 turns; prompt tokens computed past an unbounded store's: 2.1% in 40 slots, 45.7% in 8
+  ok   agent_sessions_with_subagents_keep_their_snapshots_in_the_default_store
+    630 turns; 2.6% computed past an unbounded store's
+  ok   a_rewriting_client_with_subagents_resumes_in_the_default_store
+  ok   a_new_cache_lends_nothing_and_hands_out_its_whole_carve
+  ok   an_idle_cache_lends_all_but_its_buffer
+E KV group 'full': asked to lend down to block 131069 with a block held at or above 131038
+  ok   a_block_something_holds_is_never_lent
+  ok   the_lowest_free_block_is_the_one_handed_out
+  ok   a_request_past_the_mark_takes_the_loan_back
+E KV group 'full': a request needs 65471 more blocks and the expert slab could not give back the loan past 0 tokens: device error
+  ok   a_recall_the_slab_cannot_make_refuses_the_request
+  ok   the_derived_buffer_is_one_chunk_of_the_group
+  ok   a_named_block_above_the_mark_is_refused
+  ok   a_follower_takes_the_leaders_mark
+  ok   a_checkpoint_slot_is_host_memory_and_costs_the_pool_nothing
+  ok   without_a_store_no_checkpoint_slot_is_handed_out
+  ok   each_rank_addresses_its_own_window_of_a_shared_snapshot_slot
+  ok   a_published_entry_is_copied_at_once_and_keeps_its_vram
+  ok   giving_up_a_clean_entry_s_vram_moves_no_bytes
+  ok   a_failed_copy_leaves_the_entry_in_vram_and_tries_again
+  ok   a_batch_of_copies_takes_consecutive_arena_slots
+  ok   host_arena_runs_stop_at_a_used_slot_and_wrap
+  ok   a_full_arena_holds_the_copy_back_and_makes_room_from_the_oldest_host_entry
+  ok   forgetting_an_entry_mid_copy_does_not_erase_it_under_the_engine
+  ok   a_restore_keeps_the_host_copy_so_the_entry_lands_clean
+  ok   only_what_a_turn_added_is_copied_after_a_restore
+  ok   a_failed_restore_that_started_drops_the_entry
+  ok   a_restore_that_never_started_leaves_the_entry_where_it_was
+  ok   a_recomputed_entry_gives_up_its_tier_copy_and_is_copied_afresh
+W kv tiers: 1 entries (0 tokens of context) got no host copy: the host tier (--prefix-cache-mib, 2.00 KiB, 0 tokens) is full of context used more recently or nearer the start of its conversation. They stay in VRAM only and are prefilled again once VRAM gives them up; a larger --prefix-cache-mib holds more. Counted in /sessions moved.held_back
+  ok   the_session_view_reports_where_a_conversation_actually_is
+W kv tiers: 2 entries (0 tokens of context) got no host copy: the host tier (--prefix-cache-mib, 2.00 KiB, 0 tokens) is full of context used more recently or nearer the start of its conversation. They stay in VRAM only and are prefilled again once VRAM gives them up; a larger --prefix-cache-mib holds more. Counted in /sessions moved.held_back
+  ok   the_session_view_says_what_a_return_reuses_and_what_is_off_the_card
+  ok   a_shared_root_keeps_a_bounded_session_table
+  ok   tiers_stay_off_until_a_size_is_given
+  ok   a_record_that_only_ever_held_a_snapshot_is_forgotten_with_it
+  ok   the_tiers_are_told_the_cache_s_block_ids_and_not_the_requests
+  ok   a_released_conversation_goes_from_the_tip_down_to_what_another_one_shares
+  ok   keep_tokens_leaves_the_chains_start_standing_in_whole_blocks
+  ok   a_release_takes_the_sessions_snapshots_past_the_kept_prefix_and_leaves_live_blocks
+  ok   kv_pool_bytes_are_the_plan_and_used_is_what_is_held
+  ok   kv_bytes_in_use_counts_a_block_only_the_cache_still_holds
+  ok   dropping_a_clean_entry_gives_its_vram_back_and_keeps_it_restorable
+  ok   a_recomputed_shared_prefix_keeps_its_original_host_copy_and_snapshot
+  ok   an_entry_a_running_sequence_reads_is_dropped_once_the_sequence_lets_go
+  ok   a_failed_copy_leaves_the_vram_exactly_where_it_was
+  ok   pressure_on_the_pool_moves_a_clean_entry_and_drops_one_with_no_copy
+  ok   the_trim_keeps_what_a_sequence_holds_and_what_has_no_copy_yet
+  ok   without_tiers_the_trim_frees_only_what_no_sequence_holds
+  ok   pressure_lands_a_waiting_copy_instead_of_erasing_the_entry
+  ok   a_held_chain_is_not_dropped_until_its_request_lets_go
+  ok   with_the_tiers_attached_and_off_the_trim_still_frees
+  ok   a_prefix_computed_again_takes_the_new_blocks_as_its_device_copy
+  ok   evicting_or_clearing_an_entry_on_its_way_back_releases_nothing
+  ok   a_full_arena_drops_the_least_recently_used_host_entry
+W kv tiers: 2 entries (32 tokens of context) got no host copy: the host tier (--prefix-cache-mib, 4.00 KiB, 64 tokens) is full of context used more recently or nearer the start of its conversation. They stay in VRAM only and are prefilled again once VRAM gives them up; a larger --prefix-cache-mib holds more. Counted in /sessions moved.held_back
+  ok   a_full_host_tier_keeps_a_conversation_s_start_and_holds_back_its_end
+  ok   a_full_arena_dropping_a_conversation_s_first_block_takes_its_row
+  ok   the_host_tier_names_what_is_older_than_the_cutoff_oldest_first
+  ok   an_entry_no_request_used_expires_from_vram_and_a_hit_is_a_use
+  ok   a_conversation_expires_from_its_tip_and_a_shared_prefix_stays
+  ok   an_entry_only_host_memory_holds_expires_and_its_slot_goes_back
+  ok   a_snapshot_expires_with_its_prefix_and_its_slot_goes_back
+  ok   the_cache_only_count_follows_every_reference_change
+  ok   the_cache_only_count_follows_a_drop_and_a_restore
+  ok   every_tier_has_its_own_stable_name
+  ok   a_restore_reserves_its_whole_chain_against_one_recall
+  ok   a_conversation_restored_from_host_is_byte_identical_in_new_blocks
+  ok   each_rank_restores_its_own_window_of_a_shared_slot
+I KV group 'bkey': this rank keeps no cache for it (rad_kv_group_zero) -- 1016 blocks of the shared table, nothing carved
+  ok   an_entry_over_mixed_block_sizes_moves_through_the_tiers_block_by_block
+I KV group 'attn': this rank keeps no cache for it (rad_kv_group_zero) -- 1354 blocks of the shared table, nothing carved
+I KV group 'attn': this rank keeps no cache for it (rad_kv_group_zero) -- 1354 blocks of the shared table, nothing carved
+  ok   a_rank_with_a_zero_group_moves_only_its_own_groups
+  ok   a_replicated_group_is_held_once_a_slot_and_restored_on_every_rank
+I KV group 'bkey': this rank keeps no cache for it (rad_kv_group_zero) -- 508 blocks of the shared table, nothing carved
+I KV group 'bkey': this rank keeps no cache for it (rad_kv_group_zero) -- 508 blocks of the shared table, nothing carved
+  ok   a_replicated_group_beside_a_zero_rank_keeps_the_windows_apart
+E kv tiers: the replicated groups of 1c27eb527188caeeb16b89d6174defdc differ between rank 0 (99f209ef7a9374fc) and rank 1 (120eadd63ce26cb4). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of bf40f47ab477a1fa4adb0de9cf335979 differ between rank 0 (ce2981d16d4d3709) and rank 1 (3d69fda12e331b6c). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of ca03f617e85c0212f08ad2bed7327709 differ between rank 0 (3642571e29cacebf) and rank 1 (fd0744e9eb6f6eda). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 8814b5d7d5851dca9ca77117a6de1811 differ between rank 0 (8614b4d1610da32d) and rank 1 (5d1f449ae7de7b7b). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 6980b737ebf8db0d3a51dfed25a7da30 differ between rank 0 (cf91c46c82454a2d) and rank 1 (19787f486f555ed7). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 7a7a15851d8a41a1527d6f1474d4f3e4 differ between rank 0 (f8e2dd1287edf93f) and rank 1 (4fca5b0f012ffe27). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 899336432eec4cf6965c850ceb385629 differ between rank 0 (70d0c6952d05b97d) and rank 1 (32627fac4732617b). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 6e503738bb154571dc22d0318b81b735 differ between rank 0 (a29503683951ca8f) and rank 1 (9a72d0053c4c0619). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 9a7b74714261ba19dc40eb9dbb9d2932 differ between rank 0 (43e5b7353236b483) and rank 1 (d3b34f9379b2d56e). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 218bc924fcedf3415f4e35de0e910cf0 differ between rank 0 (27a1c4db3b5655a1) and rank 1 (e07ce7cf5ba24423). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 130081f3af46dce502f537342d54c544 differ between rank 0 (018335716e9c3253) and rank 1 (51949dadce40a9d5). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of aedd00dc325ddf6304ca54796706dfb5 differ between rank 0 (472ed74f9d3a15f8) and rank 1 (664e4183ed5d7090). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of db0c0ed8a68542c48833713420436f94 differ between rank 0 (ebb5550a120945df) and rank 1 (db2ea49e633f9a72). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of fdd2044bf7c21b0a9b95edafefe4f72c differ between rank 0 (030aa2156f3df41e) and rank 1 (80ec78e4df64ac5b). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of baa3834223e5bfcafcf49b2a26d1f6da differ between rank 0 (dc76325feea7a890) and rank 1 (4f14cad732470ec9). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 80b62cfcdf97557da07e433f2b6466fb differ between rank 0 (7fceeaf17f0d2818) and rank 1 (3dd59f0561b77496). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of fa9c5799f5680e93bea28ccd11301f3d differ between rank 0 (9726050e600580c3) and rank 1 (b4c47f1d6adedd35). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 93e6693f5b8b06eff02aa9ce7bcdb3ee differ between rank 0 (fa86268648488552) and rank 1 (5e7545822a26cda7). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of 474555627e6ac9a47904eddd6af2e2a3 differ between rank 0 (59fe87e3f6a25d2c) and rank 1 (c1c604f1a670a299). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+E kv tiers: the replicated groups of cb44680cc46c774cfa6a73b902e4c850 differ between rank 0 (28fedbf80a276b99) and rank 1 (29a873f2bc7058a4). The plugin declared them replicated (rad_kv_group_replicated) and rank 1 holds other bytes; its restore would read rank 0's.
+  ok   tier_verify_catches_a_follower_whose_replicated_group_differs
+E kv tiers: KV group 'attn' is declared replicated (rad_kv_group_replicated) on one rank, but rank 1 does not declare it replicated. A replicated group is held whole and alike on every rank, since every rank restores it from the one copy a slot holds.
+I KV group 'attn': this rank keeps no cache for it (rad_kv_group_zero) -- 1354 blocks of the shared table, nothing carved
+E kv tiers: KV group 'attn' is declared replicated (rad_kv_group_replicated) on one rank, but rank 1 declares it zero (rad_kv_group_zero). A replicated group is held whole and alike on every rank, since every rank restores it from the one copy a slot holds.
+  ok   a_group_replicated_on_one_rank_only_is_refused_by_the_slot_layout
+  ok   kv_bytes_in_use_count_a_speculating_state_once_per_sequence
+  ok   the_host_arena_hands_out_runs_by_its_rule_across_word_boundaries
+  ok   rollback_frees_only_the_rejected_tail_and_keeps_the_state
+  ok   rollback_below_a_slid_window_rebases_it
+  ok   rollback_below_a_published_block_leaves_the_cache_its_reference
+  ok   every_table_mutation_marks_the_entries_it_changed
+  ok   a_window_shift_and_a_seeded_window_mark_the_whole_row
+  ok   a_handed_out_state_slot_is_named_for_clearing_once_per_copy
+E KV group 'full': asked to lend down to block 25 with a block held at or above 49
+E KV group 'full': asked to lend down to block 38 with a block held at or above 49
+E KV group 'full': asked to lend down to block 3 with a block held at or above 46
+E KV group 'full': asked to lend down to block 85 with a block held at or above 87
+E KV group 'full': asked to lend down to block 8 with a block held at or above 90
+E KV group 'full': asked to lend down to block 0 with a block held at or above 90
+E KV group 'full': asked to lend down to block 17 with a block held at or above 90
+E KV group 'full': asked to lend down to block 0 with a block held at or above 50
+E KV group 'full': asked to lend down to block 15 with a block held at or above 52
+E KV group 'full': asked to lend down to block 8 with a block held at or above 80
+E KV group 'full': asked to lend down to block 35 with a block held at or above 96
+E KV group 'full': asked to lend down to block 24 with a block held at or above 52
+E KV group 'full': asked to lend down to block 90 with a block held at or above 95
+E KV group 'full': asked to lend down to block 84 with a block held at or above 92
+E KV group 'full': asked to lend down to block 0 with a block held at or above 84
+E KV group 'full': asked to lend down to block 20 with a block held at or above 83
+E KV group 'full': asked to lend down to block 48 with a block held at or above 109
+E KV group 'full': asked to lend down to block 1 with a block held at or above 109
+E KV group 'full': asked to lend down to block 68 with a block held at or above 114
+E KV group 'full': asked to lend down to block 79 with a block held at or above 108
+E KV group 'full': asked to lend down to block 85 with a block held at or above 108
+E KV group 'full': asked to lend down to block 9 with a block held at or above 110
+E KV group 'full': asked to lend down to block 90 with a block held at or above 110
+E KV group 'full': asked to lend down to block 9 with a block held at or above 110
+E KV group 'full': asked to lend down to block 31 with a block held at or above 110
+E KV group 'full': asked to lend down to block 102 with a block held at or above 110
+E KV group 'full': asked to lend down to block 74 with a block held at or above 97
+E KV group 'full': asked to lend down to block 2 with a block held at or above 77
+E KV group 'full': asked to lend down to block 10 with a block held at or above 95
+E KV group 'full': asked to lend down to block 25 with a block held at or above 74
+E KV group 'full': asked to lend down to block 71 with a block held at or above 115
+E KV group 'full': asked to lend down to block 37 with a block held at or above 110
+E KV group 'full': asked to lend down to block 35 with a block held at or above 110
+E KV group 'full': asked to lend down to block 0 with a block held at or above 56
+E KV group 'full': asked to lend down to block 3 with a block held at or above 62
+E KV group 'full': asked to lend down to block 8 with a block held at or above 62
+E KV group 'full': asked to lend down to block 13 with a block held at or above 62
+E KV group 'full': asked to lend down to block 25 with a block held at or above 54
+E KV group 'full': asked to lend down to block 0 with a block held at or above 77
+E KV group 'full': asked to lend down to block 73 with a block held at or above 84
+E KV group 'full': asked to lend down to block 60 with a block held at or above 80
+E KV group 'full': asked to lend down to block 0 with a block held at or above 80
+E KV group 'full': asked to lend down to block 1 with a block held at or above 64
+E KV group 'full': asked to lend down to block 52 with a block held at or above 96
+E KV group 'full': asked to lend down to block 87 with a block held at or above 96
+E KV group 'full': asked to lend down to block 7 with a block held at or above 96
+E KV group 'full': asked to lend down to block 38 with a block held at or above 96
+E KV group 'full': asked to lend down to block 39 with a block held at or above 96
+E KV group 'full': asked to lend down to block 94 with a block held at or above 96
+E KV group 'full': asked to lend down to block 6 with a block held at or above 96
+E KV group 'full': asked to lend down to block 19 with a block held at or above 105
+E KV group 'full': asked to lend down to block 86 with a block held at or above 105
+E KV group 'full': asked to lend down to block 57 with a block held at or above 105
+E KV group 'full': asked to lend down to block 11 with a block held at or above 105
+E KV group 'full': asked to lend down to block 61 with a block held at or above 96
+E KV group 'full': asked to lend down to block 59 with a block held at or above 96
+E KV group 'full': asked to lend down to block 0 with a block held at or above 96
+E KV group 'full': asked to lend down to block 50 with a block held at or above 110
+E KV group 'full': asked to lend down to block 35 with a block held at or above 114
+E KV group 'full': asked to lend down to block 83 with a block held at or above 105
+E KV group 'full': asked to lend down to block 101 with a block held at or above 105
+E KV group 'full': asked to lend down to block 47 with a block held at or above 105
+E KV group 'full': asked to lend down to block 15 with a block held at or above 105
+E KV group 'full': asked to lend down to block 34 with a block held at or above 110
+E KV group 'full': asked to lend down to block 105 with a block held at or above 110
+E KV group 'full': asked to lend down to block 84 with a block held at or above 110
+E KV group 'full': asked to lend down to block 112 with a block held at or above 114
+E KV group 'full': asked to lend down to block 47 with a block held at or above 114
+E KV group 'full': asked to lend down to block 8 with a block held at or above 96
+E KV group 'full': asked to lend down to block 74 with a block held at or above 103
+E KV group 'full': asked to lend down to block 0 with a block held at or above 73
+E KV group 'full': asked to lend down to block 8 with a block held at or above 95
+E KV group 'full': asked to lend down to block 80 with a block held at or above 100
+  ok   kv_invariants_hold_over_random_interleavings_of_every_mutation
+E checkpoint restore from slot 1: the store does not hold that slot (1 of 4 in use) -- it was given back after its id was handed out
+E checkpoint restore from slot 0: 2 state slot(s) named for 4 group(s)
+E checkpoint restore from slot 0: the sequence holds no state slot in group 2
+E checkpoint save into slot 0: this rank has no snapshot store
+  ok   a_checkpoint_carries_copy_zero_of_every_state_layer_in_plan_order
+  ok   each_rank_restores_its_own_shard_of_a_shared_checkpoint
+E checkpoint save into slot 0: this model snapshots its window and no window rows were named
+E checkpoint save into slot 0: window group 1 has 3 row(s) named for 5
+E checkpoint save into slot 0: window group 1 names block 176 of 176
+  ok   a_checkpoint_carries_the_window_page_by_page_and_skips_the_padding
+  ok   a_checkpoint_carries_linear_state_and_the_window_together
+  ok   a_media_span_keys_every_block_it_overlaps_and_only_those
+  ok   a_hold_with_media_keys_keeps_only_that_chain
+  ok   the_bindings_snapshot_key_is_the_chain_the_next_turn_looks_up
+  ok   the_bindings_snapshot_key_carries_the_requests_pictures
+  ok   the_bindings_keys_carry_the_requests_adapter_load
+  ok   retention_keeps_what_the_policy_names_in_any_order
+  ok   an_entry_waiting_for_its_readers_is_listed_once
+  ok   the_prefill_stage_is_two_layers_of_what_the_card_leaves_off
+  ok   gpu_memory_mib_is_the_inverse_of_gpu_headroom_mib
+  ok   the_vram_budget_never_grants_more_than_the_card
+  ok   the_schedulers_fake_kv_manager_answers_as_the_real_one
+W kv tiers: 1 entries (0 tokens of context) got no host copy: the host tier (--prefix-cache-mib, 24.00 KiB, 0 tokens) is full of context used more recently or nearer the start of its conversation. They stay in VRAM only and are prefilled again once VRAM gives them up; a larger --prefix-cache-mib holds more. Counted in /sessions moved.held_back
+  ok   the_cache_tiers_and_pool_agree_over_random_interleavings
+  ok   a_restore_gives_up_other_clean_copies_to_bring_the_whole_chain_back
+  ok   a_restored_hybrid_conversation_resumes_at_its_tip_snapshot
+  ok   a_restore_the_pool_cannot_hold_stops_at_a_snapshot_and_spares_its_own_chain
+  ok   a_restore_does_not_take_a_chain_a_waiting_request_holds
+  ok   a_whole_only_restore_comes_back_whole_or_not_at_all
+  ok   making_room_for_a_restore_without_a_host_tier_takes_nothing
+  ok   a_tier_transfer_gives_back_every_event_and_device_byte
+  ok   a_streamed_groups_maps_are_charged_before_the_pool_is_sized
+  ok   a_dense_read_groups_floor_holds_every_sequence_while_a_sibling_streams
+  ok   an_entry_with_a_streamed_group_is_never_demoted
+  ok   runtime_kv_shrink_releases_backing_and_grow_preserves_live_bytes
+  ok   image_first_kv_carves_virtual_capacity_and_backs_only_initial_budget
+  ok   image_first_kv_refuses_an_initial_budget_without_a_cache_block
+  ok   runtime_kv_shrink_requires_prefix_eviction_and_preserves_active_references
+  ok   runtime_kv_resize_preserves_window_pool_capacity_for_all_workers
+  ok   runtime_kv_resize_preserves_live_recurrent_state
+  ok   a_streamed_op_exists_only_for_a_capable_architecture_and_a_ring
+87647 check(s) over 206 case(s) in 0.56 s, 0.60 s of CPU
