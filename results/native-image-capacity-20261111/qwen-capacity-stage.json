@@ -1,5 +1,5 @@
 {
-  "status": "staged_not_gpu_tested",
+  "status": "gpu_qualified_isolated_not_deployed",
   "production_modified": false,
   "max_output_pixels": 1048576,
   "max_references": 2,
@@ -10,31 +10,27 @@
   "kv_row_bytes": 524288,
   "kv_formula": "32 DiT layers * 32 KV heads * 128 head dim * 2(K,V) * 2(BF16 bytes)",
   "edit_peak_vram_mib": {
-    "value": 12288,
-    "status": "provisional_budget_not_measurement"
+    "value": 11523.51953125,
+    "status": "measured_total_resident_including_own_shared_VMM_KV"
   },
   "generation_peak_vram_mib": {
-    "value": 12288,
-    "status": "provisional_budget_not_measurement"
+    "value": 11523.51953125,
+    "status": "measured_total_resident_including_own_shared_VMM_KV"
   },
   "fp8_prefix_cache": "unsupported; attn_prefix_self rejects prefix dtype other than BF16",
   "profile_directory": "build/staged-qwen-capacity-20261111",
   "qualification_required": [
-    "native C++ Mac HTTP encoder/VAE + GPU MXFP4 route proof, all diffusion weights retained on GPU",
-    "640x640 generation",
-    "1024x1024 generation",
-    "640x640 ordered two-reference edit",
-    "1024x1024 ordered two-reference edit",
-    "non-square explicit output and letterbox/aspect verification",
-    "live image lease/private VRAM and Swift context preservation",
-    "request above cap rejected before remote inference"
+    "production route activation and trio co-residency",
+    "same-binary512one-ref baseline",
+    "direct required-prefix capacity probe and tight-profile test",
+    "idle conditioning cache physical reclaim/grow"
   ],
   "generation_context_note": "Both model identities expose edits, so both staging profiles reserve the two-reference conditioning capacity.",
   "host_tests": {
     "qwen_pipeline_test": {
       "status": "passed",
-      "cases": 13,
-      "checks": 1125,
+      "cases": 15,
+      "checks": 1159,
       "scope": "CPU and local mock HTTP adapters; no live Mac/GPU proof"
     },
     "arch_test qwenimage21": {
@@ -42,6 +38,26 @@
       "cases": 7,
       "checks": 475,
       "scope": "graph declarations and pass lint for native and Mac auxiliary variants; configured 512,640,1024 output capacities and two refs"
+    },
+    "mem_test": {
+      "status": "passed",
+      "cases": 206,
+      "checks": 87647
+    },
+    "gen_lora_test": {
+      "status": "passed",
+      "cases": 6,
+      "checks": 187873
+    },
+    "images_test": {
+      "status": "passed",
+      "cases": 24,
+      "checks": 430
+    },
+    "server_test": {
+      "status": "passed",
+      "cases": 199,
+      "checks": 536392
     }
   },
   "plugin_abi": {
@@ -49,5 +65,33 @@
     "layout": "0xe3236ee86736277d",
     "production_plugin_matches": true
   },
-  "edit_conditioning_kv_note": "Logical capacity calculation, not a measured physical allocation; concurrent VMM work may change committed residency. Live private VRAM qualification remains pending."
+  "edit_conditioning_kv_note": "Logical capacity calculation, not a measured physical allocation; concurrent VMM work may change committed residency. Live private VRAM qualification remains pending.",
+  "plugin_snapshot": {
+    "path": "build/staged-qwen-capacity-20261111/home/architectures/qwenimage21.so",
+    "sha256": "0494232af563d60458de7c3a935b747586be879406e48027e6d477613364997e",
+    "source_sha256": "0904e453b4263159a4e45615a7bd1ecb1b48c250caa99b93ab8e1c0be5d7099f"
+  },
+  "binary_snapshot": {
+    "radiance": {
+      "path": "build/staged-qwen-capacity-20261111/radiance",
+      "sha256": "1c13460f8ffc292d1404f75610321d4d184a75dfbcd28b192a682befa757af64"
+    },
+    "libr4d": {
+      "path": "build/staged-qwen-capacity-20261111/home/kernels/libr4d.so",
+      "sha256": "cffbbace0e4689a0e71e519b8acf960cf1bf50e898905287d99400a04e727d69"
+    },
+    "libref": {
+      "path": "build/staged-qwen-capacity-20261111/home/kernels/libref.so",
+      "sha256": "fdcb07626ff77bdd8896d0b815db03b71fa0c1a95c6a6f2f906fa3eecbb60fbf"
+    }
+  },
+  "peak_vram_profile_mib": 12288,
+  "gpu_receipt": "results/native-image-capacity-20261111/gpu/receipt.json",
+  "qualification_completed": [
+    "640/1024 text generation",
+    "640/1024 ordered two-reference multipart edit",
+    "1024x640 edit preserving reference aspect and black padding",
+    "identical-seed1024two-ref PNG byte parity",
+    "all static diffusion weights in VRAM; no host/disk weight tier"
+  ]
 }

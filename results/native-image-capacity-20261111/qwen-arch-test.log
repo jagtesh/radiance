@@ -1,0 +1,8 @@
+  ok   qwenimage21_declares_a_generator_with_one_shared_modulation
+  ok   qwenimage21_http_auxiliaries_omit_local_encoder_and_vae_weights
+  ok   qwenimage21_deployment_bounds_size_state_references_decoder_and_strides
+  ok   qwenimage21_names_its_adapter_keys_onto_mapped_tensors
+  ok   qwenimage21_maps_fused_quark_gate_up_with_two_row_parts
+  ok   qwenimage21_collectives_follow_the_tp_wire
+  ok   qwenimage21_generator_passes_lint_clean
+475 check(s) over 7 case(s) in 0.01 s, 0.01 s of CPU
