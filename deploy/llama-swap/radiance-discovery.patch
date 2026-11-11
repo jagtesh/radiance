@@ -1825,3 +1825,159 @@ new file mode 100644
 +		t.Errorf("backend calls=%d want 2", got)
 +	}
 +}
+--- a/internal/server/server.go
++++ b/internal/server/server.go
+@@ -435,6 +435,7 @@
+ 	}
+ 	mux.Handle("GET /unload", apiChain.ThenFunc(s.handleUnload))
+ 	mux.Handle("GET /running", apiChain.ThenFunc(s.handleRunning))
++	mux.Handle("GET /capacity", apiChain.ThenFunc(s.handlePublicCapacity))
+ 
+ 	// Upstream passthrough. Meter only the model-dispatched endpoints that can
+ 	// produce token usage/timings.
+--- /dev/null
++++ b/internal/server/public_capacity.go
+@@ -0,0 +1,143 @@
++package server
++
++import (
++	"context"
++	"encoding/json"
++	"net/http"
++	"net/url"
++	"sort"
++	"strings"
++	"time"
++
++	"github.com/mostlygeek/llama-swap/internal/capcompat"
++	"github.com/mostlygeek/llama-swap/internal/process"
++)
++
++// publicCapacity is a snapshot, not a reservation. A nil value means unknown,
++// not zero: in particular an unloaded model is never launched to discover it.
++type publicCapacity struct {
++	Model          string         `json:"model"`
++	State          string         `json:"state"`
++	Kind           string         `json:"kind"`
++	MaxSlots       *int64         `json:"max_slots"`
++	Running        *int64         `json:"running"`
++	Waiting        *int64         `json:"waiting"`
++	FreeSlots      *int64         `json:"free_slots"`
++	RouterInflight *int64         `json:"router_in_flight"`
++	Memory         map[string]any `json:"memory,omitempty"`
++	Error          string         `json:"error,omitempty"`
++}
++
++func (s *Server) handlePublicCapacity(w http.ResponseWriter, r *http.Request) {
++	states := s.local.RunningModels()
++	routerCounts := make(map[string]int64)
++	s.inflight.mu.RLock()
++	for _, v := range s.inflight.requests {
++		routerCounts[v.entry.Model]++
++	}
++	s.inflight.mu.RUnlock()
++	ids := make([]string, 0, len(s.cfg.Models))
++	for id := range s.cfg.Models {
++		ids = append(ids, id)
++	}
++	sort.Strings(ids)
++	models := make([]publicCapacity, 0, len(ids))
++	for _, id := range ids {
++		mc := s.cfg.Models[id]
++		// Configured non-text outputs do not become LLMs merely by being idle.
++		if len(mc.Capabilities.Out) > 0 {
++			textOutput := false
++			for _, modality := range mc.Capabilities.Out {
++				if strings.EqualFold(modality, "text") {
++					textOutput = true
++				}
++			}
++			if !textOutput {
++				continue
++			}
++		}
++		state, present := states[id]
++		p := publicCapacity{Model: id, State: "not_loaded", Kind: "unknown"}
++		if present {
++			p.State = string(state)
++		}
++		if state != process.StateReady {
++			models = append(models, p)
++			continue
++		}
++		base, err := url.Parse(mc.Proxy)
++		if err != nil || base.Scheme == "" || base.Host == "" {
++			p.Error = "invalid backend address"
++			models = append(models, p)
++			continue
++		}
++		ctx, cancel := context.WithTimeout(r.Context(), 750*time.Millisecond)
++		client := capcompat.NewClient(base, mc.Timeouts)
++		var info struct {
++			Server struct {
++				MaxSeqs int64  `json:"max_num_seqs"`
++				Normal  *int64 `json:"normal_concurrency"`
++			} `json:"server"`
++			Capabilities struct {
++				Chat bool `json:"chat"`
++			} `json:"capabilities"`
++		}
++		var load struct {
++			Running *int64 `json:"running"`
++			Waiting *int64 `json:"waiting"`
++		}
++		errInfo := client.GetJSON(ctx, "/server_info", &info)
++		if errInfo != nil {
++			cancel()
++			p.Error = "backend capacity unavailable"
++			models = append(models, p)
++			continue
++		}
++		if !info.Capabilities.Chat {
++			cancel()
++			continue
++		}
++		p.Kind = "llm"
++		max := info.Server.MaxSeqs
++		if info.Server.Normal != nil {
++			max = *info.Server.Normal
++		}
++		if max > 0 && mc.ConcurrencyLimit > 0 && int64(mc.ConcurrencyLimit) < max {
++			max = int64(mc.ConcurrencyLimit)
++		}
++		if max > 0 {
++			p.MaxSlots = &max
++		}
++		if err := client.GetJSON(ctx, "/load", &load); err == nil && load.Running != nil && load.Waiting != nil {
++			p.Running, p.Waiting = load.Running, load.Waiting
++			active := routerCounts[id]
++			p.RouterInflight = &active
++			if p.MaxSlots != nil && *load.Running >= 0 && *load.Waiting >= 0 {
++				used := *load.Running + *load.Waiting
++				if active > used {
++					used = active
++				}
++				free := max - used
++				if free < 0 {
++					free = 0
++				}
++				p.FreeSlots = &free
++			}
++		} else {
++			p.Error = "backend load unavailable"
++		}
++		var memory map[string]any
++		if client.GetJSON(ctx, "/admin/memory", &memory) == nil {
++			p.Memory = memory
++		}
++		cancel()
++		models = append(models, p)
++	}
++	w.Header().Set("Content-Type", "application/json")
++	_ = json.NewEncoder(w).Encode(map[string]any{
++		"observed_at":   time.Now().UTC().Format(time.RFC3339Nano),
++		"snapshot_only": true,
++		"note":          "Free slots are a conservative point-in-time estimate, not a reservation. Prompt/output KV demand, queueing, router limits and model swaps can prevent admission. Models may be mutually exclusive.",
++		"models":        models,
++	})
++}

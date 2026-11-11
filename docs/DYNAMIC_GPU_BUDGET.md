@@ -67,6 +67,15 @@ than silently shortening context.
 
 ## Runtime engine API
 
+The authenticated router also exposes `GET /capacity` without loading or swapping
+models. It reports each configured text-capable or unknown model's state and, for
+ready native LLMs, its maximum slots, running and waiting requests, conservative
+free-slot estimate and available memory snapshot. Null fields mean unknown; an
+unloaded model is not started for discovery. The estimate is not a reservation:
+KV demand, queueing and router limits can still prevent admission, and models can
+be mutually exclusive. There is no aggregate free-slot total. Router concurrency
+429 responses carry `Retry-After: 1` (seconds).
+
 Native models expose `GET /capacity`, including through the authenticated
 router path `/upstream/<model>/capacity`. It reports the observation time,
 admission policy, queue and sequence limits, in-flight requests, and, for text,
