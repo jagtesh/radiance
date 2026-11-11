@@ -1492,6 +1492,18 @@ int ref_lora_shrink_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* o
     return o.finish("lora_shrink", operand, out);
 }
 
+int ref_lora_shrink_offset_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    const uint32_t D = act_dt(p, n_p);
+    const int64_t M = gi(p,n_p,"M",0), K = gi(p,n_p,"K",0), R = gi(p,n_p,"R",0), S = gi(p,n_p,"S",0);
+    const int64_t group = gi(p,n_p,"group",0), offset = gi(p,n_p,"group_offset",0);
+    if (group <= 0 || offset < 0 || offset >= group || K <= 0 || K > INT64_MAX - offset) return RAD_E_SHAPE;
+    const bool coded = D == RAD_F8E4M3 || D == RAD_F8E5M2 || D == RAD_I8;
+    Opd o; o.t(D,{M,K});
+    if (coded) o.t((uint32_t)RAD_F32,{M,(K+offset-1)/group+1}); else o.skip();
+    o.t_idx({M}, M>1 ? S+1 : S, -1, 0); o.t((uint32_t)RAD_BF16,{S,R,K}); o.t((uint32_t)RAD_F32,{M,R});
+    return o.finish("lora_shrink_offset",operand,out);
+}
+
 int ref_lokr_mix_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
     const int64_t M = gi(p, n_p, "M", 0), A = gi(p, n_p, "A", 0);
     const int64_t B = gi(p, n_p, "B", 0), C = gi(p, n_p, "C", 0), S = gi(p, n_p, "S", 0);

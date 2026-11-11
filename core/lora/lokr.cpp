@@ -98,14 +98,22 @@ int declare_lokr_site(Builder& b, const Site& s, uint32_t ad, uint32_t yd, int64
     Program& p=b.program();
     for (size_t k=0;k<p.lokr_pools.size();++k) {
         const auto& lp=p.lokr_pools[k]; if (lp.lora_pool!=s.pool) continue;
-        if (group>0 && lp.E%group) return fail(err,"LoKr factor input slices must align to activation scale groups");
-        RadParam sp[]={RAD_RANGE("M",lo,hi),RAD_INT("K",lp.E),RAD_INT("R",lp.C),RAD_INT("S",p.lora_pools[s.pool].S),RAD_INT("group",group),RAD_STR("dtype",rad_dtype_name(ad))};
         RadParam mp[]={RAD_RANGE("M",lo,hi),RAD_INT("A",lp.A),RAD_INT("B",lp.B),RAD_INT("C",lp.C),RAD_INT("S",p.lora_pools[s.pool].S),RAD_STR("dtype",rad_dtype_name(yd))};
-        LokrIssue li; li.pool=k; li.group=group;
-        li.shrink=b.decl_op("lora_shrink",sp,6,nullptr,0); li.mix=b.decl_op("lokr_mix",mp,6,nullptr,0);
-        if (!li.shrink || !li.mix) return fail(err,"exact LoKr kernels did not resolve");
-        p.ops[li.shrink].anchor=s.gemm; p.ops[li.mix].anchor=s.gemm;
-        is->lokr.push_back(li);
+        const auto mix = b.decl_op("lokr_mix",mp,6,nullptr,0);
+        if (!mix) return fail(err,"exact LoKr mixing kernel did not resolve");
+        p.ops[mix].anchor=s.gemm;
+        // Consecutive B entries describe one factorized LoKr site. This keeps the
+        // internal issue record unchanged while each column slice has its own scale origin.
+        for (int64_t j=0; j<lp.B; ++j) {
+            std::vector<RadParam> sp={RAD_RANGE("M",lo,hi),RAD_INT("K",lp.E),RAD_INT("R",lp.C),
+                RAD_INT("S",p.lora_pools[s.pool].S),RAD_INT("group",group),RAD_STR("dtype",rad_dtype_name(ad))};
+            if (group>0) sp.push_back(RAD_INT("group_offset", (j*lp.E)%group));
+            LokrIssue li; li.pool=k; li.group=group; li.mix=mix;
+            li.shrink=b.decl_op(group>0 ? "lora_shrink_offset" : "lora_shrink",sp.data(),sp.size(),nullptr,0);
+            if (!li.shrink) return fail(err,"exact LoKr factor multiplication kernel did not resolve");
+            p.ops[li.shrink].anchor=s.gemm;
+            is->lokr.push_back(li);
+        }
     }
     return RAD_OK;
 }

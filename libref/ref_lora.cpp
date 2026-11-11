@@ -55,7 +55,7 @@ static inline bool coded_act(uint32_t dt) {
 }  /* namespace */
 
 /* operands: a, a_scale?, slot, lora_a, t */
-int ref_lora_shrink(const RadArgs* a, RadStream) {
+static int lora_shrink_impl(const RadArgs* a, bool offset_mode) {
     if (a->n_t < 5 || !rad_arg_in(a, 0) || !rad_arg_in(a, 2) || !rad_arg_in(a, 3) ||
         !rad_arg_in(a, 4))
         return RAD_E_INVAL;
@@ -75,9 +75,15 @@ int ref_lora_shrink(const RadArgs* a, RadStream) {
      * (groups along K) disagrees with the stream's describes other bytes. The grid and not the
      * number, because a K no wider than one group has one group whatever `group` says. Without a
      * stream the parameter says nothing: a float activation has no scale. */
-    const Scales SA = make_scales(XS, M, K, false);
+    Scales SA = make_scales(XS, M, K, false);
     const int64_t gp = p_int(a, "group", 0);
-    if (gp > 0 && SA.p && (K + gp - 1) / gp != (K + SA.group - 1) / SA.group) return RAD_E_SHAPE;
+    const int64_t offset = offset_mode ? p_int(a, "group_offset", -1) : 0;
+    if (offset_mode) {
+        if (gp <= 0 || offset < 0 || offset >= gp || K > INT64_MAX - offset) return RAD_E_SHAPE;
+        const int64_t groups = (K + offset - 1) / gp + 1;
+        if (XS && (XS->dtype != RAD_F32 || XS->rank < 2 || XS->shape[XS->rank-2] < M || XS->shape[XS->rank-1] < groups)) return RAD_E_SHAPE;
+        SA.group = gp;
+    } else if (gp > 0 && SA.p && (K + gp - 1) / gp != (K + SA.group - 1) / SA.group) return RAD_E_SHAPE;
 
     const Mat mx = as_mat(X, K), mt = as_mat(T, R);
     const Pool3 pa = pool3(LA, R, K);
@@ -93,13 +99,16 @@ int ref_lora_shrink(const RadArgs* a, RadStream) {
         float acc = 0.0f;
         for (int64_t k = 0; k < K; ++k) {
             float x = ld_dt(dx, X->data, x0 + k * mx.cs);
-            if (SA.p) x = x * SA.at(m, k);
+            if (SA.p) x = x * SA.at(m, k + offset);
             acc += x * ld_dt(LA->dtype, LA->data, a0 + k * pa.s2);
         }
         ((float*)T->data)[m * mt.rs + j * mt.cs] = acc;
     }
     return RAD_OK;
 }
+
+int ref_lora_shrink(const RadArgs* a, RadStream) { return lora_shrink_impl(a, false); }
+int ref_lora_shrink_offset(const RadArgs* a, RadStream) { return lora_shrink_impl(a, true); }
 
 /* operands: t, slot, lora_b, scale, y (inout). `bf16_t`: lora_expand_mm, t rounded to bf16. */
 static int lora_expand_impl(const RadArgs* a, bool bf16_t) {

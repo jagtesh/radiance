@@ -404,6 +404,8 @@ static const RadOperandSpec oGemmQBias[] = { OPD("a"), OPD("a_scale"), WGT("b"),
  * of `y` for expand. */
 static const RadParamSpec pLoraShrink[] = { P_INT("M"), P_INT("K"), P_INT("R"), P_INT("S"),
                                             P_INTO("group"), P_STR("dtype") };
+static const RadParamSpec pLoraShrinkOffset[] = { P_INT("M"), P_INT("K"), P_INT("R"), P_INT("S"),
+                                                  P_INT("group"), P_INT("group_offset"), P_STR("dtype") };
 static const RadOperandSpec oLoraShrink[] = { OPD("a"), OPD_O("a_scale"), OPD("slot"),
                                               OPD("lora_a"), OUT("t") };
 static const RadParamSpec pLokrMix[] = { P_INT("M"), P_INT("A"), P_INT("B"), P_INT("C"), P_INT("S"), P_STR("dtype") };
@@ -1558,6 +1560,8 @@ static const RadOpSchema kSchemas[] = {
   "accumulate, k ascending; x(m, k) is the value gemm_nt_q uses for that element of `a` (a code "
   "times its group's scale from `a_scale`, a float as it is). A row outside [0, S) is a base row "
   "and its `t` row is not written. A row's bytes do not depend on M or on any other row." },
+{ "lora_shrink_offset", ARR(pLoraShrinkOffset), ARR(oLoraShrink),
+  "LoRA shrink with explicit activation scale group and offset: scale index is (k + group_offset) / group." },
 { "lokr_mix", ARR(pLokrMix), ARR(oLokrMix), "y[m,i*C+k] += sum_j w1[slot[m],i,j]*t[m,j*C+k], f32 accumulate, one rounding to y dtype. Invalid slots leave y untouched." },
 { "lora_expand", ARR(pLoraExpand), ARR(oLoraExpand),
   "y[m, n] = y[m, n] + scale[s, n] * sum_j t[m, j] * lora_b[s, n, j] for each row m whose s = "
@@ -2582,6 +2586,8 @@ SIMPLE("ref_gemm_nt_q_bias", "gemm_nt_q_bias", "gemm", "quantised C = A B^T + bi
 SIMPLE("ref_lora_shrink", "lora_shrink", "gemm", "t = x A[slot]^T per row, base rows untouched",
        "bf16 / f16 / f32 a, or fp8_e4m3 / fp8_e5m2 / i8 a with its f32 scale stream; bf16 lora_a; "
        "i32 slot; f32 t", ref_lora_shrink),
+SIMPLE("ref_lora_shrink_offset", "lora_shrink_offset", "gemm", "LoRA shrink with a scale-group offset",
+       "bf16 / f16 / f32 or scaled fp8 / i8 a; bf16 lora_a; i32 slot; f32 t", ref_lora_shrink_offset),
 SIMPLE("ref_lokr_mix", "lokr_mix", "gemm", "exact Kronecker factor mixing, per-row slot",
        "f32 t and w1; i32 slot; bf16 / f16 / f32 y", ref_lokr_mix),
 SIMPLE("ref_lora_expand", "lora_expand", "gemm",

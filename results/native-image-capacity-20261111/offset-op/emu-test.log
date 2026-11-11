@@ -1,0 +1,2 @@
+lora_shrink_offset: 257 rows, E=1728, group=128, offset=64 checked
+lokr_mix: 3 dtypes, non-square factors, strided operands and untouched base rows checked
