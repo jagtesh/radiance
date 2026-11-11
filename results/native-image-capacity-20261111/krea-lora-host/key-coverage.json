@@ -1,0 +1,61 @@
+{
+  "adapters": [
+    {
+      "filename": "PornKrea2_epoch_10.safetensors",
+      "modules": 256,
+      "skipped": 0,
+      "unplaced": []
+    },
+    {
+      "filename": "RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye.safetensors",
+      "modules": 256,
+      "skipped": 0,
+      "unplaced": []
+    },
+    {
+      "filename": "krea2_darkbrush.safetensors",
+      "image_projections": [
+        {
+          "key": "transformer.final_layer.linear",
+          "target": "transformer.last.linear"
+        },
+        {
+          "key": "transformer.img_in",
+          "target": "transformer.first"
+        },
+        {
+          "key": "transformer.text_fusion.projector",
+          "target": "transformer.txtfusion.projector"
+        }
+      ],
+      "modules": 264,
+      "skipped": 0,
+      "unplaced": []
+    },
+    {
+      "filename": "krea2_identity_edit_v1_2.safetensors",
+      "modules": 256,
+      "skipped": 0,
+      "unplaced": []
+    },
+    {
+      "filename": "realism_engine_krea2_v3.1.safetensors",
+      "modules": 256,
+      "skipped": 0,
+      "unplaced": []
+    }
+  ],
+  "exact_full_lokr_sites": 256,
+  "instances_initialized": false,
+  "kernel_hierarchy": "libref",
+  "lora_directory": "build/native-krea-validation-20261111/loras",
+  "max_rows": 12288,
+  "mix_rows_override_sites": 1,
+  "model": "build/native-image-bench/krea2-edit.rad",
+  "plugin_home": "build/native-krea-validation-20261111/host",
+  "profiles": "deploy/llama-swap/lora-profiles/krea2.json",
+  "rank": 320,
+  "sites": 168,
+  "slots": 1,
+  "status": "host-declaration-and-key-coverage-only"
+}

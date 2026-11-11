@@ -1,0 +1,22 @@
+{
+  "status": "host-tests-and-source-key-coverage-passed-gpu-lora-pending",
+  "gen_lora_checks": 187929,
+  "gen_lora_cases": 7,
+  "f32_mix_rows_reference_checks": 22,
+  "qwen_pipeline_checks": 1159,
+  "profile_files": [
+    "default",
+    "base",
+    "skye",
+    "anygles",
+    "darkbrush"
+  ],
+  "missing_modules": 0,
+  "exact_full_lokr_sites": 256,
+  "mix_rows_override_sites": 1,
+  "limitations": [
+    "Runtime offset-aware LoKr GPU dispatch and complete style profile behavior still require live validation",
+    "F32 mix_rows GPU dispatch and request-slot reset still require live validation",
+    "Host key coverage does not establish image quality or numerical parity for full generation"
+  ]
+}

@@ -319,6 +319,16 @@ inline int64_t conv_window_entries(const RadKVGroupDecl& d, int64_t n_spec) {
 /* One targeted GEMM of a runtime-LoRA program (core/lora/), as the issue path needs it: the two ops
  * the core appended for it, where the gemm's activation and output are in its operand list, and
  * the buffers the appended ops read. Built once at declare. */
+struct LoraMixPool {
+    std::string module;
+    rad_op op = 0;
+    rad_weight weight = 0;
+    int operand = -1;
+    int64_t width = 0;
+    rad_buf values = 0;
+    std::vector<float> base;
+    std::vector<uint8_t> active;
+};
 struct LokrIssue { int32_t pool = -1; uint32_t shrink = 0, mix = 0; int64_t group = 0; };
 struct LokrPool {
     std::string path, key, module;
@@ -408,6 +418,7 @@ public:
      * slot s at [p * S + s], 0 for a pool the combination does not reach (no adapter op runs). */
     std::vector<int32_t>       lora_rused;
     std::vector<LokrPool>      lokr_pools;
+    std::vector<LoraMixPool>   lora_mix_pools;
     rad_buf lokr_t = 0;
     int64_t lokr_rows = 0, lokr_width = 0;
 

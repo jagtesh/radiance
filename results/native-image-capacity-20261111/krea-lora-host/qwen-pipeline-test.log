@@ -1,0 +1,16 @@
+  ok   qwen_adapter_configuration_is_explicit_bounded_and_rejects_fallback
+  ok   named_lora_profiles_preserve_defaults_and_explicit_base
+  ok   lora_profile_files_preserve_existing_stacks_and_validate_before_conversion
+  ok   identity_lora_configuration_is_bounded_and_rejects_conflicts
+  ok   qwen_live_http_auxiliaries_use_native_tensor_contract
+  ok   qwen_live_http_vae_uses_native_tensor_contract
+  ok   qwen_http_bearer_key_is_taken_from_the_named_environment
+  ok   qwen_http_client_sends_bearer_credentials
+  ok   qwen_reference_grid_and_letterbox_match_python_geometry
+  ok   qwen_native_preparation_preserves_reference_order_and_explicit_canvas
+  ok   qwen_native_preparation_accepts_1024_output_and_two_aspect_preserved_references
+  ok   qwen_native_auxiliary_validation_and_cancellation_precede_dispatch
+  ok   qwen_native_decode_preserves_clipping_truncation_and_rgb_alpha
+  ok   qwen_external_conditioning_uses_remote_rows_and_image_insertion_metadata
+  ok   qwen_vae_layout_conversion_preserves_every_channel_and_spatial_row
+1159 check(s) over 15 case(s) in 0.10 s, 0.13 s of CPU

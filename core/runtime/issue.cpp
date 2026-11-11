@@ -855,6 +855,22 @@ int Ctx::issue_body(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
                                           program_->weights[wh].name.c_str(),
                                           tensor_shape_str(tt).c_str(), (long long)o.offset,
                                           tensor_shape_str(w_tmpl_[wh]).c_str()));
+            // Krea's scalar tap projector carries its request's effective F32
+            // vector. The immutable base weight remains resident and untouched.
+            if (batch_ && batch_->gen && gen_lora_slot_ >= 0) {
+                for (const auto& mix : program_->lora_mix_pools) {
+                    if (mix.op != h || mix.weight != wh || mix.operand != i) continue;
+                    if ((size_t)gen_lora_slot_ >= mix.active.size())
+                        return abort_step_msg(h, RAD_E_STATE, "mix_rows adapter slot is outside its pool");
+                    if (!mix.active[gen_lora_slot_]) continue;
+                    if (o.offset || o.rows > 0 || o.cols > 0)
+                        return abort_step_msg(h, RAD_E_UNSUPPORTED, "mix_rows adapter requires a complete weight operand");
+                    void* values = program_->buffers[mix.values].ptr;
+                    if (!values) return abort_step_msg(h, RAD_E_STATE, "mix_rows adapter values have no address");
+                    tt.dtype = RAD_F32;
+                    tt.data = (char*)values + (int64_t)gen_lora_slot_ * mix.width * 4;
+                }
+            }
             break;
         }
 

@@ -135,14 +135,17 @@ __global__ __launch_bounds__(kT) void table_add_kernel(
 
 // ---------------------------------------------------------------------------- mix_rows
 // y[r, c] = sum_i w[i] x[r k + i, c], f32 in ascending i, rounded once: one workgroup a row.
+template<class W>
 __global__ __launch_bounds__(kT) void mix_rows_kernel(
-    const uint16_t* __restrict__ x, const uint16_t* __restrict__ w, uint16_t* __restrict__ y,
+    const uint16_t* __restrict__ x, const W* __restrict__ w, uint16_t* __restrict__ y,
     int n, int k, int x_ld, int y_ld) {
     const int r = blockIdx.x;
     for (int i = threadIdx.x * 8; i < n; i += kT * 8) {
         float acc[8] = {0, 0, 0, 0, 0, 0, 0, 0}, v[8];
         for (int q = 0; q < k; ++q) {
-            const float wq = bf2f(w[q]);
+            float wq;
+            if constexpr (sizeof(W)==sizeof(float)) wq = w[q];
+            else wq = bf2f(w[q]);
             ld8(x + (size_t)(r * k + q) * x_ld + i, v);
             #pragma unroll
             for (int j = 0; j < 8; ++j) acc[j] += wq * v[j];
@@ -1097,15 +1100,20 @@ extern "C" int r4d_rad_table_add(const RadArgs* a, RadStream s) {
 extern "C" int r4d_rad_mix_rows(const RadArgs* a, RadStream s) {
     const RadTensor *x = r4d_opt(a, 0), *w = r4d_opt(a, 1), *y = r4d_opt(a, 2);
     if (!x || !w || !y) return R4D_NO(RAD_E_INVAL);
-    if (!is_bf16(x) || !is_bf16(w) || !is_bf16(y)) return R4D_NO(RAD_E_DTYPE);
+    if (!is_bf16(x) || (!is_bf16(w) && w->dtype!=RAD_F32) || !is_bf16(y)) return R4D_NO(RAD_E_DTYPE);
     const long long n = r4d_geti_or(a, "n", 0), k = r4d_geti_or(a, "k", 0);
     long long rx = 0, xl = 0, ry = 0, yl = 0;
     if (k <= 0 || !rows8(x, n, &rx, &xl) || !rows8(y, n, &ry, &yl) || !r4d_contig(w))
         return R4D_NO(RAD_E_STRIDE);
     if (ry <= 0 || rx < ry * k || r4d_numel(w) < k) return R4D_NO(RAD_E_SHAPE);
-    hipLaunchKernelGGL(mix_rows_kernel, dim3((unsigned)ry), dim3(kT), 0, (hipStream_t)s,
-                       (const uint16_t*)x->data, (const uint16_t*)w->data, (uint16_t*)y->data,
-                       (int)n, (int)k, (int)xl, (int)yl);
+    if (w->dtype==RAD_F32)
+        hipLaunchKernelGGL((mix_rows_kernel<float>), dim3((unsigned)ry), dim3(kT), 0, (hipStream_t)s,
+                           (const uint16_t*)x->data, (const float*)w->data, (uint16_t*)y->data,
+                           (int)n, (int)k, (int)xl, (int)yl);
+    else
+        hipLaunchKernelGGL((mix_rows_kernel<uint16_t>), dim3((unsigned)ry), dim3(kT), 0, (hipStream_t)s,
+                           (const uint16_t*)x->data, (const uint16_t*)w->data, (uint16_t*)y->data,
+                           (int)n, (int)k, (int)xl, (int)yl);
     return st_of(hipGetLastError());
 }
 

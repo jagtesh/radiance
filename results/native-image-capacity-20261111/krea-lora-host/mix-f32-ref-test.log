@@ -1,0 +1,2 @@
+  ok   op_mix_rows_f32_weights_bf16_strided_odd_rows
+22 check(s) over 1 case(s) in 0.00 s, 0.04 s of CPU

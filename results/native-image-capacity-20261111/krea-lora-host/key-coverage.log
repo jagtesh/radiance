@@ -1,0 +1,3 @@
+I device: built with HIP but no device is visible -- using the host backend
+I device: host backend, 1 device(s) [0:host]
+I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch

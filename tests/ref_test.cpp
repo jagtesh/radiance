@@ -2967,6 +2967,20 @@ TEST(op_lora_shrink_offset_crosses_scale_groups) {
     CHECK_EQ(run("lora_shrink_offset",bad),RAD_E_SHAPE);
 }
 
+TEST(op_mix_rows_f32_weights_bf16_strided_odd_rows) {
+    constexpr int M=3,N=5,K=12,PITCH=7;
+    T x(RAD_BF16,{M*K,PITCH}), w(RAD_F32,{K}), y(RAD_BF16,{M,PITCH});
+    std::vector<float> xv(M*K*PITCH, 99.0f);
+    for (int m=0;m<M;++m) for(int k=0;k<K;++k) for(int n=0;n<N;++n)
+        xv[(m*K+k)*PITCH+n]=float(k+1);
+    x.f(xv); w.f(std::vector<float>(K,0.25f)); y.f(std::vector<float>(M*PITCH,-7.0f));
+    x.t.shape[1]=N; y.t.shape[1]=N;
+    A a; a.t(x).t(w).t(y).i("M",M).i("n",N).i("k",K).s("dtype","bf16");
+    CHECK_OK(run("mix_rows",a));
+    for(int m=0;m<M;++m) for(int n=0;n<PITCH;++n)
+        CHECK_EQ(y.at(m*PITCH+n), n<N ? 19.5f : -7.0f);
+}
+
 TEST(op_lokr_mix_exact_non_square_strided_and_base_rows) {
     for (uint32_t dtype : {uint32_t(RAD_F32), uint32_t(RAD_BF16), uint32_t(RAD_F16)}) {
         T tw(RAD_F32, {3,8}); tw.f({1,2,3,4,5,6,99,99, 7,8,9,10,11,12,99,99, 1,2,3,4,5,6,99,99});

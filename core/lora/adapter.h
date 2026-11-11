@@ -111,6 +111,7 @@ public:
      * declaration leaves them open. */
     int64_t rows(const std::string& module) const;
     int64_t cols(const std::string& module) const;
+    bool is_mix_module(const std::string& module) const;
     /* The row pieces a module is cut into (RAD_MAP_ROWS; core/lora/lora.cpp names each
      * `<module>@<first row>+<rows>`), empty for a module the sites read whole; and whether a site
      * also reads it whole. */
@@ -170,7 +171,8 @@ struct Composite {
 
 /* The sum of the adapters' deltas per checkpoint module, at most `max_rank` each. Unplaced
  * modules are reported, not refused, as UIs do. RAD_E_SHAPE when a module's shape disagrees with
- * the base's. */
+ * the base's. `separate_full_lokr` leaves exact runtime-native operators out of this sum:
+ * full-factor LoKr and the small mix_rows projector have their own request-slot pools. */
 int compose(const KeyMap& km, const std::vector<Strength>& ads, int max_rank,
             std::map<std::string, Composite>* out, ComposeReport* rep, std::string* err,
             bool separate_full_lokr = false);

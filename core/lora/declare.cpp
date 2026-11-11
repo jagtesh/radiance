@@ -1,6 +1,7 @@
 /* lora/declare.cpp -- see declare.h. */
 #include "lora/declare.h"
 #include "lora/lokr.h"
+#include "lora/mix.h"
 #include "build/rad_build.h"
 #include "rad_internal.h"
 
@@ -108,6 +109,12 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         RAD_ERR("lora: %d slots of rank %d over steps of %lld tokens is not a configuration", S,
                 max_rank, (long long)max_tok);
         return RAD_E_INVAL;
+    }
+
+    if (gen) {
+        std::string why;
+        const int rc = lora::declare_mix_loras(b, *d.cfg, &why);
+        if (rc < 0) { RAD_ERR("lora: %s", why.c_str()); return rc; }
     }
 
     /* Every reader of a targeted weight carries the delta, or startup refuses: a weight some op
