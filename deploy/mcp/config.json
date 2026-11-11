@@ -50,19 +50,20 @@
     },
     "qwen-image": {
       "capability": "text-to-image",
-      "description": "Qwen Image 2.1 Q4"
+      "description": "Qwen Image 2.1 native MXFP4"
     },
     "qwen-edit": {
       "capability": "image-to-image",
-      "description": "Qwen Image 2.1 Q4 editing"
+      "description": "Qwen Image 2.1 native MXFP4 editing",
+      "max_reference_images": 2
     },
     "flux2": {
       "capability": "text-to-image",
-      "description": "Flux2 Klein Q4"
+      "description": "Flux2 Klein"
     },
     "kroma-031": {
       "capability": "text-to-image",
-      "description": "Kroma 0.3.1 Q4"
+      "description": "Kroma 0.3.1 native"
     },
     "kroma": {
       "capability": "text-to-image",
@@ -74,11 +75,11 @@
     },
     "moss": {
       "capability": "text-to-image",
-      "description": "Moss SFT INT8"
+      "description": "Moss SFT"
     },
     "z-image": {
       "capability": "text-to-image",
-      "description": "Z-Image Turbo INT8"
+      "description": "Z-Image Turbo"
     },
     "krea2-edit": {
       "capability": "image-to-image",

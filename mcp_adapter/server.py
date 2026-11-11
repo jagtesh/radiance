@@ -18,6 +18,15 @@ from .runner import Runner
 from .uploads import Uploads
 
 
+def resolution_size(resolution):
+    if resolution in (None, "auto"):
+        return None
+    match = re.fullmatch(r"([0-9]+)x([0-9]+)", resolution)
+    if match is None:
+        raise ValueError("resolution must be WIDTHxHEIGHT, for example 1024x1024")
+    return tuple(map(int, match.groups()))
+
+
 def create_server(
     registry: Registry,
     runner: Runner,
@@ -178,12 +187,7 @@ def create_server(
             bp = registry.blueprints[registry.resolve(blueprint or registry.default_blueprint)]
             if bp.capability != "text-to-image":
                 raise ValueError("generate_image supports text-to-image only")
-            size = None
-            if resolution not in (None, "auto"):
-                match = re.fullmatch(r"([0-9]+)x([0-9]+)", resolution)
-                if match is None:
-                    raise ValueError("resolution must be WIDTHxHEIGHT, for example 1024x1024")
-                size = tuple(map(int, match.groups()))
+            size = resolution_size(resolution)
             return render(
                 await runner.generate(
                     prompt,
@@ -245,9 +249,10 @@ def create_server(
 
     @server.tool(
         description="Edit an existing image using Qwen Image 2.1 (default) or Krea 2. "
-        "Krea 2 uses Krea2-Identity-Edit-INT8, preferred for preserving a person's identity "
-        "or adding them to a scene. Qwen uses Qwen-Image-2.1-Edit. image is an uploaded "
-        "ComfyUI filename or returned image artifact path. Returns final images. "
+        "Krea 2 uses the native MXFP4 model and required identity adapter for identity preservation "
+        "and scene edits. Qwen uses the native MXFP4 Qwen Image 2.1 edit model. image is an uploaded "
+        "ComfyUI filename or returned image artifact path. Qwen Edit accepts an ordered list of up to two filenames. "
+        "Optional resolution sets WIDTHxHEIGHT; omit it to keep backend defaults. Returns final images. "
         "Optional lora_profile selects a named Krea stack while preserving required edit adapters. "
         "Optional steps overrides the sampler count. Omit it unless the user gives a value; "
         "the selected workflow keeps its own setting. "
@@ -255,12 +260,13 @@ def create_server(
     )
     async def edit_image(
         prompt: str,
-        image: str,
+        image: str | list[str],
         model: EditModel = "qwen-image-2.1",
         seed: Seed | HiddenNone = None,
         request_id: str | HiddenNone = None,
         steps: Steps | HiddenNone = None,
         lora_profile: str | HiddenNone = None,
+        resolution: str | HiddenNone = None,
     ) -> CallToolResult:
         try:
             return render(
@@ -271,6 +277,7 @@ def create_server(
                     request_id,
                     wait_seconds=wait_seconds,
                     image=image,
+                    size=resolution_size(resolution),
                     steps=steps,
                     parameters={"lora_profile": lora_profile} if lora_profile is not None else None,
                 )
@@ -308,7 +315,7 @@ def create_server(
     async def run_workflow(
         workflow: WorkflowName,
         prompt: str = "",
-        image: str | HiddenNone = None,
+        image: str | list[str] | HiddenNone = None,
         seed: Seed | HiddenNone = None,
         request_id: str | HiddenNone = None,
         steps: Steps | HiddenNone = None,
@@ -322,11 +329,7 @@ def create_server(
         lora_profile: str | HiddenNone = None,
     ) -> CallToolResult:
         try:
-            size = None
-            if resolution not in (None, "auto"):
-                if not re.fullmatch(r"[0-9]+x[0-9]+", resolution):
-                    raise ValueError("resolution must be WIDTHxHEIGHT")
-                size = tuple(map(int, resolution.split("x")))
+            size = resolution_size(resolution)
             parameters = {k: v for k, v in {
                 "lora_profile": lora_profile,
                 "seconds": seconds, "yaw": yaw, "elevation": elevation,
