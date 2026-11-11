@@ -1,0 +1,182 @@
+I device: AQL backend, 1 device(s) [0:gfx1201]
+I model: Krea 2 Turbo Quark MXFP4  arch=krea2  quant=bf16  36 layers  262144 ctx
+I vocab: 1 tokens, bos=-1 eos=-1, no chat template
+I gbnf: vocabulary index built in 0 ms, 532 B
+I kernel libraries on the search path that --kernels (or RADIANCE_KERNELS) does not name, and so not loaded: libavx, libref, spechub
+I chained launches: off -- no drafter whose plugin measured a gain with them decodes speculatively
+I control vectors: not loaded (no --control-vector); a request that asks for one is refused
+I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+I lora: 167 weights carry adapters, 1 slots of rank 320, 3.24 GiB a slot on this rank, 3.24 GiB in all (--max-loras, --max-lora-rank)
+I host-site execution: 33 of 2708 declared ops have no host kernel (iota, rmsnorm, quant_act_fp8, gemm_nt_q, qk_norm_rope, attn_dense, gate_quant_fp8, add, gated_quant_fp8, mix_rows, gemm_nt, sigmoid, mul, silu_mul, gemm_nt_bias, gelu_tanh, and 17 more). Their weights may still be tiered to host or SSD -- only the arithmetic is pinned to the device. --debug-graph lists the bands.
+I declare: 2708 ops, 634 weights, 1079 buffers, 1 KV groups
+I activation arena: not lent -- the 'krea2' plugin does not declare at a smaller step size (RadArchProbe::shape_probe_ok)
+I placement: encoder towers (102.04 MiB a rank) vram (default)
+I VRAM budget, per card:
+  card total          31.86 GiB
+  already held       226.56 MiB   measured: driver context, code objects, anything else resident
+  driver drift        16.00 MiB   what that moves by after it is read: kept free
+  activation arena     7.83 GiB   computed from the buffer plan
+  step staging        25.15 MiB   the step batch's block tables and media staging, and the
+                                  KV tiers' copy staging
+  hardware queues     70.73 MiB   2 a card at 35.36 MiB each, measured: the engine's streams
+  expert prefetch           0 B   the next-layer prefetch's ring of expert units and buffers
+  --gpu-headroom-mib 256.00 MiB   left unclaimed on purpose
+  ------------------------------
+  claimable           23.45 GiB
+  static weights       7.02 GiB   off the top: every rank's own shard, and not a share of anything
+  ------------------------------
+  elastic             16.43 GiB   no lender: the experts first, the cache at least one full-length sequence
+    experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+                                  cache took everything it could address
+    kv cache          16.43 GiB   100% of it
+  ==============================
+  vram_weights         7.02 GiB   static + experts
+  vram_kv             16.43 GiB   the cache's share
+  unclaimed          256.39 MiB   the headroom, the unusable above, and what MiB rounding
+                                  could not place
+
+I pools:
+vram_weights     7.02 GiB budget,        0 B used,   7.02 GiB free
+vram_kv         16.43 GiB budget,        0 B used,  16.43 GiB free
+host_pool             0 B budget,        0 B used,        0 B free
+
+I mover: 0 slab slots (0 shadow, 0 more kept free out of a loan), 0 pinned pool slots, 7.02 GiB static vram
+I load: rank 0, mover took 7.02 GiB, weights pool 933.00 KiB free of 7.02 GiB
+I load: one pass over the container, 7.62 GiB read in 2.1 s (4.0 GB/s) for 1 rank(s); 2.0 s of that was the disk (4.1 GB/s)
+I load: 551 weight(s), 7.66 GiB of planes, rearranged for their kernels by 16 worker(s) behind the read, 1.80 GiB held at most; done 2.2 s after the read began
+I load: 634 weights, 7.98 GiB placed from 7.62 GiB of container read
+I chunk geometry: quantum 1 (attn block 1, state chunk 1), checkpoint interval 0, max_tok 12288 -> prefill chunks of at most 12288
+I kv: KV layer bundles  (0 real layers)
+    vLLM stock    size  0 ->  0 groups,   0 slots (0 padding)
+    least-waste   size  0 ->  0 groups,   0 slots (0 padding)
+    radiance      per state kind, own pool ->  0 groups,   0 slots (0 padding)
+    (none)         ?        0 layers  state      0 B        0 slots =       0 B
+    pool at 0x790d56c00000, 16.43 GiB; groups at +0..+0
+
+I prefix cache: disabled by --no-prefix-cache
+
+I arena: 7.64 GiB device + 192.00 MiB scratch = 7.83 GiB, charged to the VRAM budget before it was split
+I lora: 168 GEMMs over 167 weights carry adapters on rank 0 (*); 1 slots of rank 320, 3.24 GiB a slot, 3.24 GiB on the card
+I lora: requests may name the 5 adapter files under /opt/radiance/build/native-krea-validation-20261111/loras
+I device allocations: 2 totalling 14.85 GiB, of which 23.45 GiB is the two pools -- the rest is the activation arena and the step staging. Anything on the card past this is the driver or a kernel plugin's own hipMalloc, which this cannot see.
+I card 0 settled at 16.72 GiB free against 281.15 MiB (the 256.00 MiB --gpu-headroom-mib and 25.15 MiB kept for the step staging and for what is built on first use). The split accounted for it: neither pool could address another byte, which is the `unusable` line of the VRAM budget above.
+I scheduler: --busy-prefill-chunk auto: a prefill chunk sharing a step leaves decode rows and waiting requests their room and keeps at least 1 tokens
+I request defaults and bounds from the command line: n up to 1
+W --image-gen-max-pixels 1179648: 'krea2-edit' retains buffers for 4194304 pixels; the HTTP request bound is enforced
+I images: 'krea2-edit', 840x1256 by default, up to 4608 latent tokens, 1 picture(s) an edit, 10 steps by default
+I STARTUP REPORT -- radiance 1.17.0
+I CONFIGURATION -- every option not at its default, the value in force, and where it came from
+I   --model                            /opt/radiance/build/native-image-bench/krea2-edit.rad  [command line]
+I   --radiance-home                    /opt/radiance/build-weightload/home         [command line]
+I   --kernels                          libr4d@0.5.0                                [command line]
+I                                        the libraries named, in that order; architecture plugin krea2@0.1.0
+I   --tp                               1                                           [command line]
+I   --p2p                              n/a                                         [auto]
+I                                        one rank: no collective crosses a card
+I   --max-num-batched-tokens           12288                                       [command line]
+I   --prefill-interleave               0                                           [auto]
+I                                        a generator: its passes carry no decode rows
+I   --max-num-seqs                     1                                           [command line]
+I   --max-model-len                    128                                         [command line]
+I   --gpu-headroom-mib                 256                                         [command line]
+I   --embedding-placement              vram                                        [auto]
+I                                        no table only embed_lookup reads (an output head tied to it reads it too, whole, every step)
+I   --vision-tower-placement           vram                                        [auto]
+I                                        the towers are 102.04 MiB a rank
+I   --ngram-placement                  n/a                                         [auto]
+I                                        this model has no n-gram table
+I   --lora-dir                         /opt/radiance/build/native-krea-validation-20261111/loras  [command line]
+I   --max-loras                        1                                           [command line]
+I   --max-lora-rank                    320                                         [command line]
+I   --placement                        all_vram                                    [command line]
+I                                        as asked
+I   --checkpoint-interval              0 (none)                                    [auto]
+I                                        the model keeps no linear state to checkpoint
+I   --checkpoint-slots                 0                                           [auto]
+I                                        the model keeps no linear or sliding-window state to snapshot
+I   --no-prefix-cache                  prefix caching off                          [auto]
+I                                        an image generator: a conditioning is read by its own request's images and by nothing after them
+I   --host                             127.0.0.1                                   [command line]
+I   --port                             18977                                       [command line]
+I   --served-model-name                krea2-edit                                  [command line]
+I   --mm-max-patches                   0                                           [auto]
+I                                        the model carries no vision tower
+I   --image-gen-max-pixels             1179648                                     [command line]
+I   --image-aux-config                 /opt/radiance/deploy/macpro/krea2-edit-native-adapters.json  [command line]
+I   --admission-policy                 wait                                        [command line]
+I   --max-n                            1                                           [command line]
+I   --max-queued-requests              4                                           [command line]
+I   --http-threads                     20                                          [auto]
+I                                        one a hardware thread, at least 4
+I   122 options at their default (-v lists every option; /diagnostics carries them all)
+I ENVIRONMENT -- the RADIANCE_* variables set, by name; their values are not shown
+I   RADIANCE_HOME
+I DERIVED -- what startup worked out that no single option states
+I   chained launches                   off
+I                                        no drafter whose plugin measured a gain with them decodes speculatively
+I   kernel selection                   libr4d 3328 op bands
+I                                        attention:
+I                                        attn_dense -> attn_dense_h128_bf16
+I                                        attn_dense_ref_bias -> attn_dense_ref_bias_h128_bf16
+I                                        qk_norm_rope -> qk_norm_rope_bf16
+I   vram split                         weights 7.02 GiB (experts 0 B of it), KV cache 16.43 GiB, a card
+I                                        VRAM budget, per card:
+I                                          card total          31.86 GiB
+I                                          already held       226.56 MiB   measured: driver context, code objects, anything else resident
+I                                          driver drift        16.00 MiB   what that moves by after it is read: kept free
+I                                          activation arena     7.83 GiB   computed from the buffer plan
+I                                          step staging        25.15 MiB   the step batch's block tables and media staging, and the
+I                                                                          KV tiers' copy staging
+I                                          hardware queues     70.73 MiB   2 a card at 35.36 MiB each, measured: the engine's streams
+I                                          expert prefetch           0 B   the next-layer prefetch's ring of expert units and buffers
+I                                          --gpu-headroom-mib 256.00 MiB   left unclaimed on purpose
+I                                          ------------------------------
+I                                          claimable           23.45 GiB
+I                                          static weights       7.02 GiB   off the top: every rank's own shard, and not a share of anything
+I                                          ------------------------------
+I                                          elastic             16.43 GiB   no lender: the experts first, the cache at least one full-length sequence
+I                                            experts                 0 B   0% of it -- a dense model, so there is no expert plane for this share to fill and the
+I                                                                          cache took everything it could address
+I                                            kv cache          16.43 GiB   100% of it
+I                                          ==============================
+I                                          vram_weights         7.02 GiB   static + experts
+I                                          vram_kv             16.43 GiB   the cache's share
+I                                          unclaimed          256.39 MiB   the headroom, the unusable above, and what MiB rounding
+I                                                                          could not place
+I   weights by tier                    VRAM 7.02 GiB, host pool 0 B, container on disk 0 B, mapped 0 B (rank 0)
+I HARDWARE
+I   host      Intel(R) Core(TM) i9-14900K | 24 cores, 32 threads | RAM 62.54 GiB, 43.28 GiB available | swap 8.00 GiB, 7.66 GiB used
+I   system    kernel 7.0.14-15-pve | Ubuntu 26.04.1 LTS | no container seen | cgroup memory unlimited | memlock 8.00 MiB
+I   memory    huge pages madvise (defrag madvise, shmem never) | ttm.pages_limit 31.27 GiB | pinned by this process 37.15 MiB
+I   iommu     passthrough (the display devices' IOMMU groups are of type identity)
+I   amdgpu    cwsr_enable 1 | boot parameters: intel_iommu=on iommu=pt
+I   cpu       governor performance, energy preference performance (intel_pstate) | io_uring available
+I   runtime   HIP 7.15.26333 | backend device
+I   media     decoders libavformat 62.3.100
+I   card 0000:00:02.0  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card1
+I       link   00:02.0 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:00:02.1  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver vfio-pci
+I       link   00:02.1 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm suspended (control auto) | iommu group identity
+I   card 0000:00:02.2  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver vfio-pci
+I       link   00:02.2 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm suspended (control auto) | iommu group identity
+I   card 0000:00:02.3  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card3
+I       link   00:02.3 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:00:02.4  not serving  0x8086:0xa780  unknown VRAM  NUMA -1  driver i915 card4
+I       link   00:02.4 Unknown (max Unknown x255)  [read at ?% busy]
+I       power  cap unknown (default unknown, max unknown) | voltage offset unknown | sclk unknown | mclk unknown | runtime pm active (control auto) | iommu group identity
+I   card 0000:03:00.0  rank 0 (device 0)  gfx1201 "AMD Radeon AI PRO R9700"  31.86 GiB VRAM  NUMA -1  driver amdgpu card5
+I       link   00:01.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 01:00.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 02:00.0 32.0 GT/s x16 (max 32.0 GT/s x16) -> 03:00.0 32.0 GT/s x16 (max 32.0 GT/s x16)  [read at 24% busy: a link at rest parks below its maximum]
+I       pcie   0: 32.0GT/s, x16 250Mhz | 1: 32.0GT/s, x16 616Mhz | *2: 32.0GT/s, x16 1143Mhz
+I       dma    copy lists not used: nothing streams weights onto this card
+I       power  cap 300 W (default 300 W, max 300 W) | voltage offset unknown | sclk 500-2350 MHz | mclk 96-1258 MHz | runtime pm active (control auto) | iommu group identity
+I FINDINGS -- 0 warnings, 1 note
+I   note swap-in-use: 7.66 GiB of swap is in use
+I        why: a host thread that faults on a swapped page stalls the step it is part of
+I        fix: free memory, or turn swap off on a machine that only serves
+I serving on http://127.0.0.1:18977  (/v1/images/generations and /v1/images/edits; completions and chat are 501)
+I server: listening on http://127.0.0.1:18977 (20 threads, up to 68)
+I stopping: draining in-flight requests
