@@ -1,3 +1,0 @@
-native Quark diffusion source: 192 packed weights, 576 sampled rows, exact code/exponent bytes; /code/ComfyUI/experiments/qwen21_mxfp4/weights/qwen_image_2_1_quark_mxfp4.safetensors
-  ok   deployed_quark_diffusion_source_rows_match_the_native_import
-3268 check(s) over 1 case(s) in 0.03 s, 0.07 s of CPU

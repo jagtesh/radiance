@@ -1,3 +1,0 @@
-native Quark diffusion source: 240 packed weights, 720 sampled rows, exact code/exponent bytes; /code/ComfyUI/experiments/krea2_mxfp4/weights/krea2_turbo_quark_mxfp4.safetensors
-  ok   deployed_quark_diffusion_source_rows_match_the_native_import (1.23 s)
-4084 check(s) over 1 case(s) in 1.23 s, 0.53 s of CPU

@@ -1,6 +1,0 @@
-I device: built with HIP but no device is visible -- using the host backend
-I device: host backend, 1 device(s) [0:host]
-I kernel libraries on the search path that --kernels (or RADIANCE_KERNELS) does not name, and so not loaded: libr4d
-W --kernels (or RADIANCE_KERNELS) names 'libref', which is no kernel library in /opt/radiance/build/native-image-bench/home/kernels, so nothing loads in its place; the kernel libraries there are: libavx, libr4d
-I ESRGAN experimental host runtime listening on 127.0.0.1:18422
-I server: listening on http://127.0.0.1:18422 (20 threads, up to 65)
