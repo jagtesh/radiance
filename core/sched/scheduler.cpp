@@ -1933,7 +1933,7 @@ const RadBatch* Scheduler::step() {
     if (cfg_.prefill_span > 1) {
         bool lone = false;
         const bool admit_possible = !waiting_.empty() && !free_cards_.empty() &&
-                                    (int64_t)running_.size() < cfg_.max_seqs;
+                                    (int64_t)running_.size() < runtime_seqs();
         if (running_.size() == 1 && !admit_possible) {
             const SchedReq& s0 = *reqs_[(size_t)running_[0]];
             lone = s0.req->n_computed < (int64_t)s0.req->prompt.size() ||
@@ -1975,7 +1975,7 @@ const RadBatch* Scheduler::step() {
         }
     }
     const bool admit_waits = share_step && !waiting_.empty() && !free_cards_.empty() &&
-                             (int64_t)running_.size() < cfg_.max_seqs;
+                             (int64_t)running_.size() < runtime_seqs();
     /* The first prefill chunk held back this step (its index in plan_.e before the sort) and what
      * it would have taken: whatever the work it made room for did not use goes back to it. */
     int32_t capped_at = -1;
@@ -1998,7 +1998,7 @@ const RadBatch* Scheduler::step() {
     /* Continuous batching: requests already holding blocks are served before new ones are
      * admitted, so new work never preempts work half done. */
     for (size_t i = 0; i < running_.size(); ) {
-        if ((int64_t)plan_.e.size() >= cfg_.max_seqs || budget <= 0) break;
+        if ((int64_t)plan_.e.size() >= runtime_seqs() || budget <= 0) break;
 
         int32_t slot = running_[i];
         SchedReq& s = *reqs_[(size_t)slot];
@@ -2179,7 +2179,7 @@ const RadBatch* Scheduler::step() {
         took_.clear();
         size_t at = 0;
         while (at < waiting_.size() &&
-               (int64_t)plan_.e.size() < cfg_.max_seqs && budget > 0) {
+               (int64_t)plan_.e.size() < runtime_seqs() && budget > 0) {
             /* A step planned for one prefill holds that one (span_now_ above). */
             if (cfg_.prefill_span > 1 && span_now_ && !plan_.e.empty()) break;
             int32_t slot = waiting_[at];
@@ -2190,7 +2190,7 @@ const RadBatch* Scheduler::step() {
                     if (other && other->req && other->card >= 0 &&
                         other->req->critic == s.req->critic) ++active;
                 const int64_t limit = s.req->critic ? cfg_.critic_concurrency :
-                    (cfg_.normal_max_seqs > 0 ? cfg_.normal_max_seqs : cfg_.max_seqs - cfg_.critic_concurrency);
+                    (cfg_.normal_max_seqs > 0 ? cfg_.normal_max_seqs : runtime_seqs() - cfg_.critic_concurrency);
                 if (active >= limit) { ++at; continue; }
             }
             /* Generation reserves one position after the prompt. An embedding consumes just
@@ -2213,7 +2213,7 @@ const RadBatch* Scheduler::step() {
              * admission into a refusal. */
             const int64_t areserve =
                 share_step && !s.req->embed && at + 1 < waiting_.size() &&
-                (int64_t)plan_.e.size() + 1 < cfg_.max_seqs && free_cards_.size() > 1
+                (int64_t)plan_.e.size() + 1 < runtime_seqs() && free_cards_.size() > 1
                     ? share_tok : 0;
             admit_full_ = 0;
             admit_next_step_ = false;

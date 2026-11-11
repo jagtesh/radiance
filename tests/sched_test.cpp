@@ -7675,6 +7675,34 @@ TEST(runtime_capacity_parking_reserves_a_batch_only_after_it_fits) {
     { const auto lock=f.sch.hold(); CHECK_EQ(f.sch.runtime_reserved(),192); }
 }
 
+/* A runtime sequence limit below max_seqs (the engine released the other sequences' state
+ * backing) admits that many and leaves the rest waiting; raising it admits them. */
+TEST(runtime_sequence_limit_caps_admission_until_it_is_raised) {
+    Fixture f; f.build();
+    f.cfg.max_seqs = 4;
+    CHECK_OK(f.start());
+    { const auto lock=f.sch.hold(); CHECK_EQ(f.sch.runtime_seqs(), 4);
+      f.sch.runtime_policy(4096,4096,16,false,2); CHECK_EQ(f.sch.runtime_seqs(), 2); }
+    uint64_t ids[4];
+    for (auto& id : ids) { id = f.submit(32, 64, /*priority=*/0); REQUIRE(id != 0); }
+    auto running = [&] {
+        int n = 0;
+        for (uint64_t id : ids) if (f.sch.find(id)->state == ReqState::Running) ++n;
+        return n;
+    };
+    for (int i = 0; i < 3; ++i) {
+        REQUIRE(f.sch.step() != nullptr);
+        CHECK(f.sch.plan().e.size() <= (size_t)2);
+        f.commit_plain();
+        CHECK_EQ(running(), 2);
+    }
+    /* A limit above max_seqs is clamped to it. */
+    { const auto lock=f.sch.hold(); f.sch.runtime_policy(4096,4096,16,false,99); CHECK_EQ(f.sch.runtime_seqs(), 4); }
+    REQUIRE(f.sch.step() != nullptr);
+    f.commit_plain();
+    CHECK_EQ(running(), 4);
+}
+
 TEST(runtime_capacity_wait_is_cancellable_without_publishing_any_sequence) {
     Fixture f; f.build(); CHECK_OK(f.start());
     { const auto lock=f.sch.hold(); f.sch.runtime_policy(256,256,16,true); }

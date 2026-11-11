@@ -2,6 +2,7 @@
  * step loop and the server it runs under. Bring-up, the drafters and the buffer probe live in
  * their own files (engine_priv.h).
  */
+#include "mem/gpu_lease.h"
 #include "engine_priv.h"
 #include "gen/driver.h"
 #include "gen/audio_driver.h"
@@ -809,8 +810,13 @@ std::string Engine::memory_control_now(const std::string& body) {
         if (p.paged()) granularity = std::max(granularity, p.block_size);
     }
     const bool supported = ranks_.size() == 1 && pool.elastic() && !lending_ && cfg_.prefix_cache_mib == 0 && maximum != INT64_MAX;
+    // Per-sequence state is elastic too: its floor is one sequence, not max_seqs of them.
+    const int64_t max_seqs = std::max<int64_t>(cfg_.max_seqs, 1);
     auto snapshot = [&] {
         return J{{"supported", supported}, {"kv_committed_bytes", kv.committed_bytes()},
+                 {"max_sequences", max_seqs}, {"sequence_limit", sched_.runtime_seqs()},
+                 {"kv_fixed_bytes", supported ? kv.bytes_for(0, kv.runtime_seqs()) : 0},
+                 {"kv_min_bytes", supported ? kv.bytes_for(2 * granularity, 1) : 0},
                  {"kv_max_bytes", align_up(pool.used(), std::max<int64_t>(VMem::granularity(), 1))}, {"kv_max_tokens", maximum},
                  {"kv_capacity_tokens", sched_.runtime_capacity() > 0 ? sched_.runtime_capacity() : maximum},
                  {"context_limit", sched_.runtime_context() > 0 ? sched_.runtime_context() : model_context},
@@ -823,21 +829,41 @@ std::string Engine::memory_control_now(const std::string& body) {
     const auto request = J::parse(body);
     if (!request.is_object()) throw std::invalid_argument("expected an object");
     for (auto it = request.begin(); it != request.end(); ++it)
-        if (it.key() != "kv_budget_mib" && it.key() != "max_context_tokens" && it.key() != "evict_idle" && it.key() != "drain")
+        if (it.key() != "kv_budget_mib" && it.key() != "max_context_tokens" && it.key() != "evict_idle" && it.key() != "drain" &&
+            it.key() != "max_sequences" && it.key() != "min_context_tokens")
             throw std::invalid_argument("unknown memory control field: " + it.key());
     int64_t capacity = sched_.runtime_capacity() > 0 ? sched_.runtime_capacity() : maximum;
+    for (const char* field : {"max_sequences", "min_context_tokens"})
+        if (request.contains(field) && !request[field].is_number_integer())
+            throw std::invalid_argument(std::string(field) + " must be an integer");
+    // An explicit count is used as given. Otherwise a budget takes the most sequences that
+    // still leave min_context_tokens of context, and a request without a budget keeps the count.
+    const int64_t seqs_asked = request.value("max_sequences", (int64_t)0);
+    if (request.contains("max_sequences") && (seqs_asked <= 0 || seqs_asked > max_seqs))
+        throw std::invalid_argument("max_sequences outside 1.." + std::to_string(max_seqs));
+    const int64_t min_context = request.value("min_context_tokens", granularity);
+    if (min_context <= 0) throw std::invalid_argument("min_context_tokens must be positive");
+    int64_t seqs = seqs_asked > 0 ? seqs_asked : request.contains("kv_budget_mib") ? max_seqs : kv.runtime_seqs();
     if (request.contains("kv_budget_mib")) {
         if (!request["kv_budget_mib"].is_number_integer()) throw std::invalid_argument("kv_budget_mib must be an integer");
         const int64_t mib = request["kv_budget_mib"].get<int64_t>();
         if (mib <= 0 || mib > (align_up(pool.used(), std::max<int64_t>(VMem::granularity(), 1)) + 1048575) / 1048576) throw std::invalid_argument("kv_budget_mib outside initial pool bounds");
         const int64_t budget = mib * 1048576;
-        int64_t lo = 0, hi = maximum / granularity;
-        while (lo < hi) {
-            const int64_t mid = lo + (hi - lo + 1) / 2;
-            if (kv.bytes_for_tokens(mid * granularity) <= budget) lo = mid; else hi = mid - 1;
-        }
-        capacity = lo * granularity;
-        if (capacity < granularity || kv.bytes_for_tokens(capacity) > budget) throw std::invalid_argument("budget cannot hold fixed state and one cache block");
+        auto fit = [&](int64_t n) {
+            int64_t lo = 0, hi = maximum / granularity;
+            while (lo < hi) {
+                const int64_t mid = lo + (hi - lo + 1) / 2;
+                if (kv.bytes_for(mid * granularity, n) <= budget) lo = mid; else hi = mid - 1;
+            }
+            return kv.bytes_for(lo * granularity, n) <= budget ? lo * granularity : 0;
+        };
+        // One block beyond the context is the scheduler's reserve (context <= capacity - block).
+        const int64_t want = align_up(std::min(min_context, model_context), granularity) + granularity;
+        for (capacity = fit(seqs); seqs_asked == 0 && capacity < want && seqs > 1; capacity = fit(seqs)) --seqs;
+        if (capacity < want)
+            throw std::invalid_argument("budget cannot hold fixed state and one cache block: " + std::to_string(mib) +
+                " MiB is below the " + std::to_string((kv.bytes_for(want, seqs) + 1048575) / 1048576) + " MiB that " +
+                std::to_string(seqs) + " sequence(s) with " + std::to_string(want - granularity) + " tokens of context need");
     }
     if (request.contains("max_context_tokens") && !request["max_context_tokens"].is_number_integer())
         throw std::invalid_argument("max_context_tokens must be an integer");
@@ -845,9 +871,12 @@ std::string Engine::memory_control_now(const std::string& body) {
     if (context <= 0 || context > model_context || context > capacity - granularity)
         throw std::invalid_argument("context limit exceeds model or shared cache capacity");
     const bool drain = request.value("drain", false);
-    if (sched_.runtime_reserved() > capacity || sched_.runtime_longest() > context) {
+    auto keep_draining = [&] {
         if (drain) sched_.runtime_policy(sched_.runtime_context() > 0 ? sched_.runtime_context() : model_context,
                                         sched_.runtime_capacity() > 0 ? sched_.runtime_capacity() : maximum, granularity, true);
+    };
+    if (sched_.runtime_reserved() > capacity || sched_.runtime_longest() > context) {
+        keep_draining();
         auto out = snapshot(); out["http_status"] = 409; out["error"] = "active request reservations prevent resize; retry after they finish"; return out.dump();
     }
     const int sync = rad_stream_sync(rank.ctx.stream());
@@ -858,18 +887,30 @@ std::string Engine::memory_control_now(const std::string& body) {
         rank.prefix.clear();
     }
     const int64_t before = kv.committed_bytes();
-    const int result = kv.resize_tokens(capacity);
+    int result = kv.resize(capacity, seqs);
+    // With no request waiting, running or preempted, a slot above the count is a leftover
+    // (the scheduler's own rule for an idle engine); put it back and try once more.
+    if (result == RAD_E_FULL && seqs < kv.runtime_seqs() && sched_.runtime_reserved() == 0 &&
+        kv.release_idle_states() > 0)
+        result = kv.resize(capacity, seqs);
+    if (result == RAD_E_FULL && seqs < kv.runtime_seqs()) {
+        // Nothing was changed: a live sequence holds a state slot above the new count.
+        keep_draining();
+        auto out = snapshot(); out["http_status"] = 409; out["evicted_entries"] = evicted;
+        out["error"] = "active sequences hold state above the new sequence limit; retry after they finish"; return out.dump();
+    }
     if (result < 0) {
         auto out = snapshot(); out["http_status"] = 409; out["error"] = rad_strerror(result);
         out["evicted_entries"] = evicted;
         // If an unmap failed after lowering logical limits, publish the smaller
         // admission policy too. Never advertise a larger cap than the allocator.
         if (kv.runtime_tokens() > 0)
-            sched_.runtime_policy(std::min<int64_t>(context, kv.runtime_tokens() - granularity), kv.runtime_tokens(), granularity, drain);
+            sched_.runtime_policy(std::min<int64_t>(context, kv.runtime_tokens() - granularity), kv.runtime_tokens(), granularity, drain,
+                                  std::min(sched_.runtime_seqs(), kv.runtime_seqs()));
         memory_context_limit_.store(sched_.runtime_context());
         return out.dump();
     }
-    sched_.runtime_policy(context, capacity, granularity, false);
+    sched_.runtime_policy(context, capacity, granularity, false, seqs);
     memory_context_limit_.store(context);
     auto out = snapshot(); out["released_bytes"] = before - kv.committed_bytes(); out["evicted_entries"] = evicted;
     return out.dump();
@@ -2947,6 +2988,35 @@ int Engine::run_server() {
             RAD_ERR("initial runtime memory admission failed: %s", initial.dump().c_str());
             return RAD_E_STATE;
         }
+    }
+    /* The card's lease: publish this engine's ceiling, take the budget the resident image engines
+     * leave it, and from then on follow them as they come and go. Joined when the server returns. */
+    std::atomic<bool> lease_stop{false};
+    std::thread lease_thread;
+    struct LeaseJoin {
+        std::atomic<bool>& stop; std::thread& t;
+        ~LeaseJoin() { stop.store(true); if (t.joinable()) t.join(); }
+    } lease_join{lease_stop, lease_thread};
+    if (gpu_lease_ && gpu_lease_->held() && !gpu_lease_->image()) {
+        const GpuLease::Control self = [this](const std::string& body) {
+            return GpuLease::Json::parse(memory_control(body.empty() ? std::string() : body));
+        };
+        std::string why;
+        if (!gpu_lease_->ready(self, cfg_.image_first_virtual_kv, &why)) {
+            RAD_ERR("--gpu-policy: %s", why.c_str());
+            return RAD_E_STATE;
+        }
+        lease_thread = std::thread([this, self, &lease_stop] {
+            std::string last;
+            for (int tick = 0; !lease_stop.load(); ++tick) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                if (tick % 10 != 9) continue;                       /* once a second */
+                std::string why;
+                if (gpu_lease_->reconcile(self, &why)) { last.clear(); continue; }
+                if (why != last) RAD_WARN("--gpu-policy: KV cache growth deferred: %s", why.c_str());
+                last = why;
+            }
+        });
     }
     server::Deps d{};
     d.sched = &sched_bridge;

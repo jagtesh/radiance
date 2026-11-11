@@ -1105,6 +1105,14 @@ struct Config {
     int64_t image_gen_max_pixels = 0;
     int64_t image_gen_max_refs = 0;
     int64_t image_min_available_ram_mib = 0;
+    /* Cross-process GPU leases (mem/gpu_lease.h). gpu_policy names the shared policy file;
+     * gpu_peak_mib is an image engine's fixed envelope and marks it as one. */
+    std::string gpu_policy;                    /* --gpu-policy */
+    int64_t gpu_peak_mib = 0;                  /* --gpu-peak-mib */
+    bool    image_first_virtual_kv = false;    /* --image-first-virtual-kv */
+    std::string shared_gpu_device;             /* --shared-gpu-device */
+    int64_t shared_gpu_min_headroom_mib = 0;   /* --shared-gpu-min-headroom-mib */
+    int64_t initial_image_reservation_mib = 0; /* from the lease, not a flag */
     std::string image_aux_config; // Explicit native HTTP image auxiliary configuration.
     /* The audio encoder's pass in frames, resolved at bring-up from the plugin's probe when the
      * container carries an audio encoder; --mm-max-patches 0 (text only) turns it off too. */

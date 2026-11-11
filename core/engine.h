@@ -47,6 +47,7 @@
 #include <thread>
 
 namespace rad {
+class GpuLease;
 
 class Kld;
 class StallWatch;
@@ -76,6 +77,9 @@ public:
      * server listens, or the KL mode starts scoring, so the stretch from start() to there
      * reports where it waits like start() itself. */
     int serve(std::unique_ptr<StallWatch> watch);
+    /* The card's shared lease, taken by main() before start(). A text engine reports ready to it
+     * once its memory control answers and reconciles it from a timer while serving. */
+    void set_gpu_lease(GpuLease* lease) { gpu_lease_ = lease; }
 
     /* --debug-graph and friends: print everything declare and plan learned, without serving. A
      * first-class mode rather than a verbose-flag side effect, so what runs is always visible. */
@@ -139,6 +143,7 @@ private:
     uint64_t              startup_begin_ns_ = 0;
     std::vector<std::thread>           rank_threads_;
 
+    GpuLease* gpu_lease_ = nullptr;
     std::string memory_control(const std::string& body);
     std::string memory_control_now(const std::string& body);
     void memory_control_tick();

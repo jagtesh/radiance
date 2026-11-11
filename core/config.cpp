@@ -247,6 +247,15 @@ static const Flag g_flags[] = {
     { "--image-gen-max-refs", "N",      "the reference pictures an image generator takes a request. Default: the\n"
       "                              model's; its conditioning buffers are sized for them" },
     { "--image-min-available-ram-mib", "N", "require this much host RAM before loading an image model (0 disables the check)" },
+    { "--gpu-policy",         "PATH",   "share the card with other radiance engines under this policy file:\n"
+                                        "                                    a text engine gives up KV cache to image engines' reservations" },
+    { "--gpu-peak-mib",       "N",      "with --gpu-policy: this engine is an image model reserving N MiB\n"
+                                        "                                    of VRAM for as long as it runs" },
+    { "--image-first-virtual-kv", nullptr, "with --gpu-policy, a text engine started beside image engines reserves\n"
+                                        "                                    KV address space it can back when they leave" },
+    { "--shared-gpu-device",  "PATH",   "the card's sysfs device directory, for --shared-gpu-min-headroom-mib" },
+    { "--shared-gpu-min-headroom-mib", "N", "reduce --gpu-headroom-mib by what other processes already hold on\n"
+                                        "                                    the card, to no less than N" },
     { "--image-aux-config", "PATH", "native image HTTP conditioning/VAE configuration; no local auxiliary fallback" },
     { "--generation-config",  "PATH",   "a generation_config.json whose sampler settings become the default\n"
     "                                    for requests that send none. Without it a <model>.generation.json\n"
@@ -949,6 +958,11 @@ int config_parse(int argc, char** argv, Config* c) {
         else if (S("--image-min-available-ram-mib")) {
             if (!num(0, INT64_MAX >> 20, &c->image_min_available_ram_mib)) return RAD_E_INVAL;
         }
+        else if (S("--gpu-policy"))             { if (!(v = need(i))) return RAD_E_INVAL; c->gpu_policy = v; }
+        else if (S("--gpu-peak-mib"))           { if (!num(1, INT64_MAX >> 20, &c->gpu_peak_mib)) return RAD_E_INVAL; }
+        else if (S("--image-first-virtual-kv")) c->image_first_virtual_kv = true;
+        else if (S("--shared-gpu-device"))      { if (!(v = need(i))) return RAD_E_INVAL; c->shared_gpu_device = v; }
+        else if (S("--shared-gpu-min-headroom-mib")) { if (!num(0, INT64_MAX >> 20, &c->shared_gpu_min_headroom_mib)) return RAD_E_INVAL; }
         else if (S("--mm-max-patches")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!std::strcmp(v, "auto")) c->mm_max_patches = -1;
@@ -1538,6 +1552,11 @@ const ShowRow kShow[] = {
     { "--image-aux-config", [](const Config& c) { return or_none(c.image_aux_config, "local auxiliaries"); } },
     { "--image-gen-max-refs", [](const Config& c) { return c.image_gen_max_refs > 0 ? num(c.image_gen_max_refs) : std::string("the model's"); } },
     { "--image-min-available-ram-mib", [](const Config& c) { return num(c.image_min_available_ram_mib); } },
+    { "--gpu-policy",         [](const Config& c) { return or_none(c.gpu_policy, "none (this engine owns the card)"); } },
+    { "--gpu-peak-mib",       [](const Config& c) { return c.gpu_peak_mib > 0 ? num(c.gpu_peak_mib) : std::string("n/a"); } },
+    { "--image-first-virtual-kv", [](const Config& c) { return onoff(c.image_first_virtual_kv); } },
+    { "--shared-gpu-device",  [](const Config& c) { return or_none(c.shared_gpu_device, "none"); } },
+    { "--shared-gpu-min-headroom-mib", [](const Config& c) { return num(c.shared_gpu_min_headroom_mib); } },
     { "--generation-config",  [](const Config& c) { return or_none(c.generation_config, "none"); } },
     { "--override-chat-template", [](const Config& c) { return or_none(c.override_chat_template, "none (the container's)"); } },
     { "--temp",               [](const Config& c) { return c.sample_temp < 0 ? std::string("unset") : fnum(c.sample_temp); } },

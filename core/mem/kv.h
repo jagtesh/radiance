@@ -293,10 +293,20 @@ public:
 
     /* Runtime cap preserves the carve/strides. Call between GPU steps under the
      * scheduler lock, after evicting idle prefixes. No expert loans may be live. */
-    int resize_tokens(int64_t tokens);
+    int resize_tokens(int64_t tokens) { return resize(tokens, runtime_seqs()); }
     int64_t runtime_tokens() const { return runtime_tokens_; }
     int64_t committed_bytes() const { return pool_ ? pool_->committed() : 0; }
-    int64_t bytes_for_tokens(int64_t tokens) const;
+    int64_t bytes_for_tokens(int64_t tokens) const { return bytes_for(tokens, runtime_seqs()); }
+    /* The same cap, and the number of sequences that may hold LINEAR/CONV state. State slots
+     * at or above `seqs` (every copy of them) leave the free list and lose their backing, so the
+     * per-sequence state shrinks with the cache instead of being a fixed floor. Refuses
+     * (RAD_E_FULL) while a sequence holds a slot at or above `seqs`; nothing is changed then.
+     * The scheduler must admit no more than `seqs` sequences afterwards (runtime_policy). */
+    int resize(int64_t tokens, int64_t seqs);
+    /* Sequences that may hold state now: max_seqs until resize() lowers it. */
+    int64_t runtime_seqs() const { return runtime_seqs_ > 0 ? runtime_seqs_ : max_seqs_; }
+    /* Physical upper bound of the pool's backing at that token cap and sequence count. */
+    int64_t bytes_for(int64_t tokens, int64_t seqs) const;
 
     /* ---------------- sequences ---------------- */
     int  add_sequence(uint64_t seq);
@@ -630,6 +640,7 @@ public:
 
 private:
     int64_t runtime_tokens_ = 0;
+    int64_t runtime_seqs_ = 0;      /* 0: every one of max_seqs_ */
     /* carve() wraps carve_into() and calls forget() on failure, so a carve that stops part way
      * cannot leave plans_ passing guards for block state that was never sized. plan_groups() also
      * starts from forget(). */
