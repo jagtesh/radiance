@@ -1,0 +1,91 @@
+{
+  "status": "converted-and-staged-not-gpu-qualified",
+  "base_encoding": "existing AMD Quark MXFP4 codes retained; no new quantization",
+  "gpu_used": false,
+  "routes": [
+    {
+      "id": "kreation",
+      "model": "/opt/radiance/build/native-krea-validation-20261111/kreation.rad",
+      "bytes": 8180658176,
+      "first_65536_bytes_sha256": "78a889194f724539f9724f29db4c2cab549ae283cee5d62b91b2ab539d06e1f2",
+      "checkpoint_provenance": {
+        "route": "kreation",
+        "file_bytes": 8178420456,
+        "header_bytes": 115120,
+        "header_sha256": "db7e21ee9e123e579281ca71c7a16cfd755cac5d56a30d615b0b4d045231648a",
+        "source_repo": "Comfy-Org/Krea-2",
+        "source_revision": "1171f4dc7e325bf3734586942e737872506c73e1",
+        "source_sha256": "78bbf8f4165eda19cea3cb06c78089221932a39e2eed8af9da741f942c47ffb3",
+        "quark_revision": "313cb0b78ef364cb937598bc3431c46e28a226f4"
+      },
+      "reused_weights": 334,
+      "newly_quantized_weights": 0,
+      "conversion_command": [
+        "build/bin/rad-convert",
+        "build/staged-kreation-source-20261111",
+        "--home",
+        "build/native-krea-validation-20261111/host",
+        "--kernels",
+        "libref",
+        "--max-seqs",
+        "1",
+        "--max-tok",
+        "8192",
+        "--max-ctx",
+        "128",
+        "--reuse",
+        "build/native-image-bench/krea2-edit.rad",
+        "-o",
+        "build/native-krea-validation-20261111/kreation.rad"
+      ]
+    },
+    {
+      "id": "kroma",
+      "model": "/opt/radiance/build/native-krea-validation-20261111/kroma.rad",
+      "bytes": 7537541120,
+      "first_65536_bytes_sha256": "727dccc88b82e082e32f09d52bbf217f926a66b6d456a84ad23c1accb48867cd",
+      "checkpoint_provenance": {
+        "route": "kroma",
+        "file_bytes": 7535277848,
+        "header_bytes": 115320,
+        "header_sha256": "3dd066a339dcab26aaaf548585ff4664972c4ce67052a90e37aac94f00323b5e",
+        "source_repo": "lodestones/Kroma",
+        "source_revision": "09347873d44464c8a94e2c1059b3eb45bc792490",
+        "source_sha256": "1e58dbbf59bb2cdd8589256666dbc57f73102a06e97293a411e91493e2a675bd",
+        "quark_revision": "313cb0b78ef364cb937598bc3431c46e28a226f4"
+      },
+      "reused_weights": 334,
+      "newly_quantized_weights": 0,
+      "conversion_command": [
+        "build/bin/rad-convert",
+        "build/staged-kroma-source-20261111",
+        "--home",
+        "build/native-krea-validation-20261111/host",
+        "--kernels",
+        "libref",
+        "--max-seqs",
+        "1",
+        "--max-tok",
+        "8192",
+        "--max-ctx",
+        "128",
+        "--reuse",
+        "build/native-image-bench/kroma-enhance.rad",
+        "-o",
+        "build/native-krea-validation-20261111/kroma.rad"
+      ]
+    }
+  ],
+  "authoritative_lora_profiles": "deploy/llama-swap/lora-profiles/krea2.json",
+  "authoritative_lora_profiles_sha256": "6e9c49badfd5d3147337a221f7f863f33418cef2431be8611c7085baef1792b2",
+  "dedicated_lora_directory": "/opt/radiance/build/native-krea-validation-20261111/loras",
+  "staged_profiles_directory": "/opt/radiance/build/native-krea-validation-20261111/staged-profiles",
+  "remaining": [
+    "offset-aware LoKr backend tests and GPU dispatch",
+    "darkbrush text_fusion.projector mix_rows exact slot override",
+    "1024 and original840x1256 edit qualification",
+    "base/no-adapter versus enabled identity/default memory measurements",
+    "native Kroma v03 generation and canvas semantics",
+    "resident Swift+Krea+Qwen coexistence; no offload assumed"
+  ]
+}

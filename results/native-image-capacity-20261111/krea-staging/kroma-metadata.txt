@@ -1,0 +1,65 @@
+
+metadata (63)
+  n_layers                               36
+  n_embd                                 2560
+  n_head                                 32
+  n_head_kv                              8
+  head_dim                               128
+  n_ff                                   9728
+  n_vocab                                151936
+  n_ctx_train                            262144
+  n_expert                               0
+  n_expert_used                          0
+  n_expert_shared                        0
+  rms_eps                                1e-06
+  rope_theta                             5e+06
+  pipeline._class_name                   Krea2Pipeline
+  pipeline.default_height                1024
+  pipeline.default_steps                 12
+  pipeline.default_width                 1024
+  pipeline.external_auxiliary            1
+  pipeline.identity_edit                 0
+  pipeline.is_distilled                  1
+  pipeline.kroma_enhance                 0
+  checkpoint.file_bytes                  7535277848
+  checkpoint.header_bytes                115320
+  checkpoint.header_sha256               3dd066a339dcab26aaaf548585ff4664972c4ce67052a90e37aac94f00323b5e
+  checkpoint.quark_revision              313cb0b78ef364cb937598bc3431c46e28a226f4
+  checkpoint.route                       kroma
+  checkpoint.source_repo                 lodestones/Kroma
+  checkpoint.source_revision             09347873d44464c8a94e2c1059b3eb45bc792490
+  checkpoint.source_sha256               1e58dbbf59bb2cdd8589256666dbc57f73102a06e97293a411e91493e2a675bd
+  radiance.text                          none
+  vae.latents_mean                       -0.7571 -0.70889999999999997 -0.9113 0.1075 -0.17449999999999999 0.96530000000000005 -0.1517 1.5508 0.41339999999999999 ...
+  vae.latents_std                        2.8184 1.4540999999999999 2.3275000000000001 2.6558000000000002 1.2196 1.7707999999999999 2.6052 2.0743 3.26869999999999...
+  vae.z_dim                              16
+  _name_or_path                          Kroma 0.3 Turbo Quark MXFP4
+  head_dim                               128
+  hidden_size                            2560
+  intermediate_size                      9728
+  max_position_embeddings                262144
+  model_type                             qwen3_vl
+  num_attention_heads                    32
+  num_hidden_layers                      36
+  num_key_value_heads                    8
+  rms_norm_eps                           9.9999999999999995e-07
+  rope_theta                             5000000
+  vocab_size                             151936
+  transformer.attention_head_dim         128
+  transformer.axes_dims_rope             32 48 48
+  transformer.comfy_source               1
+  transformer.in_channels                64
+  transformer.intermediate_size          16384
+  transformer.norm_eps                   1.0000000000000001e-05
+  transformer.num_attention_heads        48
+  transformer.num_key_value_heads        12
+  transformer.num_layers                 28
+  transformer.num_layerwise_text_blocks  2
+  transformer.num_refiner_text_blocks    2
+  transformer.num_text_layers            12
+  transformer.rope_theta                 1000
+  transformer.text_hidden_dim            2560
+  transformer.text_intermediate_size     6912
+  transformer.text_num_attention_heads   20
+  transformer.text_num_key_value_heads   20
+  transformer.timestep_embed_dim         256

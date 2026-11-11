@@ -1,0 +1,3 @@
+deploy/macpro/kreation-native-adapters.json profiles=5 default=default required=
+deploy/macpro/krea2-edit-native-adapters.json profiles=5 default=default required=krea2_identity_edit_v1_2
+deploy/macpro/kroma-native-adapters.json profiles=0 default= required=

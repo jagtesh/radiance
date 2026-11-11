@@ -1,0 +1,10 @@
+I source   build/staged-kroma-source-20261111 (670 tensors)
+I arch     krea2
+I device: built with HIP but no device is visible -- using the host backend
+I device: host backend, 1 device(s) [0:host]
+I plan     334 weight(s): 0 quantised by the recipe, 334 kept as the checkpoint holds them
+I vocab    none: the model reads no text
+I weights  334 written in 3 s: 334 a thread each, 0 across every thread
+I finish   0 s
+I wrote build/native-krea-validation-20261111/kroma.rad: 334 weight(s), 7.02 GiB of weights, 1 vocab token(s)
+I --reuse: 334 weight(s), 7.02 GiB, copied from build/native-image-bench/kroma-enhance.rad; the other 0 were written
