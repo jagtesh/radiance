@@ -1,9 +1,0 @@
-{
-  "bin/radiance": "b444320ed1c834f754d43be8d2fdd81fea9af668878eb73f55b055b37f3723c5",
-  "radiance_home/architectures/qwen35_fp8.so": "68fce8288ba75d05885e100b36b3c442ed70adefbcee850244ed7672b011842b",
-  "radiance_home/kernels/libr4d.so": "5ea09556da9a064f29e266a5c4774b1e77cd511d4ada2e536134a05df66c1a5b",
-  "radiance_home/kernels/libavx.so": "d828efe241494107bb57cebc46525308fe197476b2dccdc128a605392fa54d64",
-  "radiance_home/kernels/libref.so": "1c7d1ee9350df4d0ac2e2f75e31893e5859fdf31ba546e5b499ce9b08327e14b",
-  "radiance_home/kernels/spechub.so": "14ba24cba4bb7fd123d80c814137fc43b516ac2a96ffe530409f887b9b8a824b",
-  "radiance_home/quantizers/libquant.so": "6195445f5dc50e0045bf21bdd1dc0e950fbd3fb470b27c38d5ef8c8293427fe5"
-}

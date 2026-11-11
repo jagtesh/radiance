@@ -1,5 +1,5 @@
 #include "forest_proposal.h"
-#include "../../experiments/megacapybara/ptx-port/selector_pairs_body.hpp"
+#include "../../libr4d/third_party/megacapybara/selector_pairs_body.hpp"
 #include <cmath>
 namespace {
 __device__ float bf(uint16_t x) { return __uint_as_float(uint32_t(x)<<16); }

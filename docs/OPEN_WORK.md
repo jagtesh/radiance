@@ -17,10 +17,8 @@ an expanded combination. Queueing does not create additional GPU capacity.
 ## Native Qwen Image 2.1 migration
 
 The 2026-11-10 request expands local native migration to all llama-swap image
-workflows, keeping Mac encoder/VAE services over HTTP. The current catalog,
-implementation gaps and staged API compatibility changes are recorded in
-[native image migration](NATIVE-IMAGE-MIGRATION.md). Qwen remains the first
-integration path below; the broader image scope is explicitly authorized.
+workflows, keeping Mac encoder/VAE services over HTTP. The current image catalog and implementation gaps are described in
+[the router runbook](../deploy/llama-swap/README.md).
 
 Scope: Qwen generation and ordered reference edits first. Preserve model IDs,
 request/response semantics, image preparation, reference order, steps, seed,
@@ -97,8 +95,8 @@ serving evidence must stay distinct. Old documentation-inferred E1–E5 winners
 remain excluded. Forest component gates do not establish complete request-state,
 RNG/grammar, attention/KV, recurrent/convolution, selected-path commit, cancellation
 and continuation parity. Qualify these before promoting any tree scheduler.
-Reproduction code remains in `experiments/megacapybara/`, `experiments/deepinfer/`
-and `tools/dflash/`; retain raw receipts and invalid-run notices.
+The retired MegaCapybara experiment and its receipts are available in Git history;
+`experiments/deepinfer/` and `tools/dflash/` remain in the tree.
 
 ## Strix Halo
 
