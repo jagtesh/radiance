@@ -7,7 +7,7 @@ It is independent of DF16, which means an anchor plus fifteen speculative tokens
 | --- | --- | --- |
 | Historical local TP1 top-16 law | Automatic in the older `dflash2-production` bundle; before that, `RADIANCE_EXP_DFLASH_COUPLE=1` | Historical source and receipts retained. Superseded during the ABI37 rebase; old inferred performance claims remain excluded. |
 | Current upstream coupled walk | `--draft-coupling on` | Current implementation under test. Used for both serial MTP and DFlash2, with DFlash2-specific proposal generation. |
-| MC-protocol/RRS/block/forest prototypes | Separate experimental plugins and drivers under `experiments/megacapybara` | Distinct experiments. Their old results are not a current production comparison or proof of recovered-code parity. |
+| MC-protocol/RRS/block/forest prototypes | Retired experimental plugins and drivers (available in Git history) | Distinct experiments. Their old results are not a current production comparison or proof of recovered-code parity. |
 
 The current DFlash2 walk considers the model's selector candidates (sixteen for
 Swift), then stores a softmax over its best **eight** candidates in each proposal

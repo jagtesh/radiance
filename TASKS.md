@@ -207,7 +207,7 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
 - Developed preview-guided generation and a Mac-hosted critic. Image-review
   tooling was experimental; anatomy detection misses and unassessed cases
   prevent treating it as a production quality gate. Evidence:
-  `experiments/previewdiff/`, later critic-lane integration `64ac8969`.
+  retired experiment available in Git history, later critic-lane integration `64ac8969`.
 
 ## 2026-10-28
 
@@ -228,7 +228,7 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
   cover their tested revision, not all subsequent tuning patches.
 - Started MegaCapybara baseline/route audits. Later recovered-code corrections
   supersede documentation-derived experimental winner claims. Raw reports stay
-  under `experiments/megacapybara/results/`; invalid evidence remains excluded.
+  in Git history; invalid evidence remains excluded.
 
 ## 2026-10-30
 
@@ -257,7 +257,7 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
   repeats had median 160.721 tok/s, but other tasks/modes did not meet the full
   sustained target. Fixed-leaf branching sacrificed primary-chain yield; this
   failure does not disprove adaptive trees. Evidence: `abf1cd6e` and
-  `experiments/megacapybara/results/20261031-successful-serving-study-v1/receipt.json`.
+  the historical experiment receipt in Git.
 - Promoted proven native block kernels and deployed the native main Swift chain;
   experimental forest throughput was not promoted. Evidence: `923f8bcf`,
   `40a9c50d`. Added further RDNA3, Ling and Nemotron work upstream.
@@ -370,10 +370,10 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
   test vision prefix reuse/throughput and public capacity/header propagation.
 - [ ] Restore a compatible Z-Image text encoder and qualify real generation.
 - [ ] Complete native Qwen adapters/driver integration and full API parity, plus
-  real concurrent Mac MLX/MPS qualification. Current Python serving remains live.
+  real concurrent Mac MLX/MPS qualification.
 - [ ] Replace all local Python image inference/generation with Radiance C++;
   keep Mac text/vision and VAE auxiliaries over HTTP. Migration contract and
-  catalog: [NATIVE-IMAGE-MIGRATION.md](docs/NATIVE-IMAGE-MIGRATION.md).
+  current catalog: [router runbook](deploy/llama-swap/README.md).
   - [ ] Verify the consolidated Mac Pro port 8000, Bearer authentication and
     model selection for every text encoder and VAE after the service move. Route
     configuration is staged for the public router at 192.0.2.191:8000, whose
