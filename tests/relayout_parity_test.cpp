@@ -123,6 +123,24 @@ uint64_t stored(const char* label, const Hooks& nf, Opts kp, const char* quant,
                 }
             CHECK_EQ(bad, 0LL);
         }
+        if (lrc == RAD_OK && L.tag && std::strstr(L.tag, "xfp4.frag.g32") &&
+            std::strcmp(op.roles[0], "codes") == 0) {
+            /* Kernel meaning, a code at a time, however the relayout moves them: lane n % 16 of
+             * half k % 16 / 8 of fragment (n / 16, k / 16) holds eight codes, two a byte. */
+            CHECK(got.size() >= (size_t)(R * C / 2));
+            if (got.size() < (size_t)(R * C / 2)) return 0;
+            const auto& codes = q.planes[(size_t)s.sel[0]];
+            int64_t bad = 0;
+            for (int64_t n = 0; n < R; ++n)
+                for (int64_t k = 0; k < C; ++k) {
+                    const size_t at = (size_t)((((n / 16) * (C / 16) + k / 16) * 32
+                                                + (k % 16 / 8) * 16 + n % 16) * 4 + k % 8 / 2);
+                    const int a = (got[at] >> ((k % 2) * 4)) & 15;
+                    const int b = (codes[(size_t)(n * (C / 2) + k / 2)] >> ((k % 2) * 4)) & 15;
+                    bad += a != b;
+                }
+            CHECK_EQ(bad, 0LL);
+        }
         h = fnv(got, h);
 
         /* ...and back, where the kernel can be read back at all */
@@ -365,6 +383,13 @@ TEST(mxfp4_codes_exponents_and_the_row_reference) {
     golden("mxfp4", stored("mxfp4", nMx, kp, "rtn", g, "blk.0.ffn_up.weight", N, K, w,
                            { { B, { "codes" } }, { BSCALE, { "scale" } }, { BREF, { "scale" } } }),
            0xc35d26b146836d77ull);
+    /* More than one n-tile and a strip of exponent rows that is not whole, addresses only. */
+    const int64_t N2 = 80, K2 = 416;
+    Opts kp2;
+    kp2.i("N", N2).i("K", K2);
+    CHECK(stored("mxfp4 wide", nMx, kp2, "rtn", g, "blk.0.ffn_up.weight", N2, K2,
+                 weight(N2, K2, 21, 1, 32),
+                 { { B, { "codes" } }, { BSCALE, { "scale" } }, { BREF, { "scale" } } }) != 0);
 }
 
 /* tools/opshapes.cpp sizes a packed weight from the kernel's stored form, because no schema states

@@ -131,6 +131,19 @@ static const Flag g_flags[] = {
     "                                    pinned copy a file in DIR (a tmpfs) mapped shared, so\n"
     "                                    two engines on separate cards hold one table: the\n"
     "                                    first fills it, the last to exit deletes it" },
+    { "--layout-cache",       "WHERE",  "disk (default) | disk=DIR | ram | ram=DIR | off: keep the\n"
+    "                                    weights the loader rearranges for their kernels, in their\n"
+    "                                    stored form, so a later load of the same container uploads\n"
+    "                                    them instead of rearranging them again. disk is\n"
+    "                                    $RADIANCE_HOME/cache/layout and outlives a reboot; it\n"
+    "                                    deletes its least recently used files rather than leave\n"
+    "                                    the filesystem under 4 GiB free. ram is a tmpfs\n"
+    "                                    (/dev/shm/radiance-layout-cache): faster to load from, at\n"
+    "                                    the cost of host memory, and gone at a reboot" },
+    { "--layout-cache-max-gib", "N",    "delete least recently used cache files to keep the\n"
+    "                                    directory under N GiB; a model over N is not cached. 0: no\n"
+    "                                    cap. Default: none for disk, a quarter of host memory for\n"
+    "                                    ram" },
     { "--weights-disk-tier",  nullptr,  "read weights that fit neither VRAM nor the host pool from the\n"
     "                                    container on disk (O_DIRECT) -- the file tier, units on\n"
     "                                    Tier::SSD; a routed expert is read a layer at\n"
@@ -733,6 +746,20 @@ int config_parse(int argc, char** argv, Config* c) {
             c->tower_placement = p;
         }
         else if (S("--weights-disk-tier"))     { c->weights_disk_tier = true; }
+        else if (S("--layout-cache")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            const char* eq = std::strchr(v, '=');
+            const std::string where = eq ? std::string(v, (size_t)(eq - v)) : std::string(v);
+            const std::string dir = eq ? eq + 1 : "";
+            if ((where != "ram" && where != "disk" && where != "off") || (eq && dir.empty()) ||
+                (eq && where == "off")) {
+                RAD_ERR("--layout-cache takes ram, ram=DIR, disk, disk=DIR or off, not '%s'", v);
+                return RAD_E_INVAL;
+            }
+            c->layout_cache = where;
+            c->layout_cache_dir = dir;
+        }
+        else if (S("--layout-cache-max-gib"))  { if (!num(0, INT64_MAX >> 30, &c->layout_cache_max_gib)) return RAD_E_INVAL; }
         else if (S("--prefix-cache-mib"))      { if (!num(0, INT32_MAX, &c->prefix_cache_mib)) return RAD_E_INVAL; }
         else if (S("--prefix-cache-ttl"))      { if (!num(0, INT32_MAX, &c->prefix_cache_ttl)) return RAD_E_INVAL; }
         else if (S("--lora")) {
@@ -1488,6 +1515,10 @@ const ShowRow kShow[] = {
           return dir.empty() ? v : v + "=" + dir; } },
     { "--vision-tower-placement", [](const Config& c) { return std::string(table_placement_name(c.tower_placement)); } },
     { "--weights-disk-tier",  [](const Config& c) { return onoff(c.weights_disk_tier); } },
+    { "--layout-cache",       [](const Config& c) {
+          return c.layout_cache_dir.empty() ? c.layout_cache : c.layout_cache + "=" + c.layout_cache_dir; } },
+    { "--layout-cache-max-gib", [](const Config& c) {
+          return c.layout_cache_max_gib < 0 ? std::string("default") : num(c.layout_cache_max_gib); } },
     { "--prefix-cache-mib",   [](const Config& c) {
           return c.prefix_cache_mib ? num(c.prefix_cache_mib) : std::string("0 (off)"); } },
     { "--prefix-cache-ttl",   [](const Config& c) {

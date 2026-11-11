@@ -894,12 +894,43 @@ int mx_enc_layout(const RadParam* p, int n_p, int operand, const RadEncoding* en
     return RAD_OK;
 }
 
-long long mx_slot(const WGeom& g, long long n, long long k) {
-    const long long ks = g.K / 16;
-    const long long t = n / R4D_NTILE, r = n % R4D_NTILE;
-    const long long ksi = k / 16, kin = k % 16;
-    const long long lh = kin / 8, bin = (kin % 8) / 2;
-    return ((t * ks + ksi) * R4D_WAVE + lh * 16 + r) * 4 + bin;
+/* Fragment order, a code at a time: code k of row n is nibble k % 2 of byte
+ *     ((n / 16 * (K / 16) + k / 16) * R4D_WAVE + (k % 16 / 8) * 16 + n % 16) * 4 + k % 8 / 2
+ * A code keeps its nibble and its byte's place in a dword, so the permutation moves whole dwords:
+ * the 8 bytes a row holds for one 16-K slab are the two dwords of lanes r and 16 + r of that
+ * slab's 128-byte fragment. Every stored byte is written. */
+void mx_codes_to_frag(const WGeom& g, const uint8_t* src, uint8_t* dst) {
+    const long long ks = g.K / 16, row_bytes = g.K / 2;
+    for (long long t = 0; t < g.N / R4D_NTILE; ++t) {
+        const uint8_t* rows = src + t * R4D_NTILE * row_bytes;
+        uint8_t* frag = dst + t * ks * (R4D_WAVE * 4);
+        for (long long ksi = 0; ksi < ks; ++ksi, frag += R4D_WAVE * 4)
+            for (int r = 0; r < R4D_NTILE; ++r) {
+                const uint8_t* s = rows + r * row_bytes + ksi * 8;
+                std::memcpy(frag + r * 4, s, 4);
+                std::memcpy(frag + (R4D_NTILE + r) * 4, s + 4, 4);
+            }
+    }
+}
+
+/* The exponents, canonical [N][K/32], read into stored [K/32][N]. Rows are taken a strip at a
+ * time so both sides stay in cache: a transpose a column at a time misses on every byte. */
+void mx_exponents_transposed(const uint8_t* e, long long N, long long nblk, uint8_t* d) {
+    const long long strip = 64;
+    for (long long n0 = 0; n0 < N; n0 += strip) {
+        const long long n1 = n0 + strip < N ? n0 + strip : N;
+        for (long long b = 0; b < nblk; ++b)
+            for (long long nn = n0; nn < n1; ++nn) d[b * N + nn] = e[nn * nblk + b];
+    }
+}
+
+/* b_ref: each row's largest exponent. */
+void mx_row_reference(const uint8_t* e, long long N, long long nblk, uint8_t* d) {
+    for (long long nn = 0; nn < N; ++nn) {
+        uint8_t mx = 0;
+        for (long long b = 0; b < nblk; ++b) mx = e[nn * nblk + b] > mx ? e[nn * nblk + b] : mx;
+        d[nn] = mx;
+    }
 }
 }  /* namespace */
 
@@ -917,31 +948,17 @@ extern "C" int r4d_rad_relayout_mxfp4(const RadParam* p, int n_p, int operand,
     const int rc = mx_enc_layout(p, n_p, operand, enc, sel, pl, n, &L, &g);
     if (rc != RAD_OK) return rc;
     if (dst_bytes != L.bytes) return RAD_E_SHAPE;
-    std::memset(dst, 0, (size_t)dst_bytes);
     const long long nblk = g.K / R4D_MXFP4_GROUP;
     uint8_t* d = (uint8_t*)dst;
-    if (operand == Q_BSCALE || operand == Q_BREF) {
-        const uint8_t* e = pdata(pl[0]);
-        for (long long nn = 0; nn < g.N; ++nn) {
-            uint8_t mx = 0;
-            for (long long b = 0; b < nblk; ++b) {
-                const uint8_t v = e[nn * nblk + b];
-                if (operand == Q_BSCALE) d[b * g.N + nn] = v;
-                if (v > mx) mx = v;
-            }
-            if (operand == Q_BREF) d[nn] = mx;
-        }
+    if (operand == Q_BSCALE) {
+        mx_exponents_transposed(pdata(pl[0]), g.N, nblk, d);
         return RAD_OK;
     }
-    for (long long nn = 0; nn < g.N; ++nn) {
-        const uint8_t* row = pdata(pl[0]) + nn * (g.K / 2);
-        for (long long k = 0; k < g.K; ++k) {
-            const uint8_t code = (uint8_t)((row[k >> 1] >> (4 * (k & 1))) & 0xF);
-            const long long idx = mx_slot(g, nn, k);
-            if (k & 1) d[idx] = (uint8_t)((d[idx] & 0x0Fu) | (uint32_t)(code << 4));
-            else       d[idx] = (uint8_t)((d[idx] & 0xF0u) | code);
-        }
+    if (operand == Q_BREF) {
+        mx_row_reference(pdata(pl[0]), g.N, nblk, d);
+        return RAD_OK;
     }
+    mx_codes_to_frag(g, pdata(pl[0]), d);
     return RAD_OK;
 }
 
@@ -1069,36 +1086,20 @@ extern "C" int r4d_rad_relayout_m2xfp4(const RadParam* p, int n_p, int operand,
     const int rc = m2_enc_layout(p, n_p, operand, enc, sel, pl, n, &L, &g);
     if (rc != RAD_OK) return rc;
     if (dst_bytes != L.bytes) return RAD_E_SHAPE;
-    std::memset(dst, 0, (size_t)dst_bytes);
     const long long nblk = g.K / R4D_MXFP4_GROUP;
     uint8_t* d = (uint8_t*)dst;
-    if (operand == Q_BSCALE || operand == Q_BREF) {
-        const uint8_t* e = pdata(pl[0]);
-        for (long long nn = 0; nn < g.N; ++nn) {
-            uint8_t mx = 0;
-            for (long long b = 0; b < nblk; ++b) {
-                const uint8_t v = e[nn * nblk + b];
-                if (operand == Q_BSCALE) d[b * g.N + nn] = v;
-                if (v > mx) mx = v;
-            }
-            if (operand == Q_BREF) d[nn] = mx;
-        }
+    if (operand == Q_BSCALE) {
+        mx_exponents_transposed(pdata(pl[0]), g.N, nblk, d);
         return RAD_OK;
     }
-    /* Codes to fragment order (mx_slot, as r4d_rad_relayout_mxfp4), then the meta plane appended:
-     * canonical [N][K/32] read into stored [K/32][N]. */
-    const uint8_t* meta = pdata(pl[1]);
-    uint8_t* md = d + g.N * g.K / 2;
-    for (long long nn = 0; nn < g.N; ++nn) {
-        const uint8_t* row = pdata(pl[0]) + nn * (g.K / 2);
-        for (long long k = 0; k < g.K; ++k) {
-            const uint8_t code = (uint8_t)((row[k >> 1] >> (4 * (k & 1))) & 0xF);
-            const long long idx = mx_slot(g, nn, k);
-            if (k & 1) d[idx] = (uint8_t)((d[idx] & 0x0Fu) | (uint32_t)(code << 4));
-            else       d[idx] = (uint8_t)((d[idx] & 0xF0u) | code);
-        }
-        for (long long b = 0; b < nblk; ++b) md[b * g.N + nn] = meta[nn * nblk + b];
+    if (operand == Q_BREF) {
+        mx_row_reference(pdata(pl[0]), g.N, nblk, d);
+        return RAD_OK;
     }
+    /* Codes to fragment order (as r4d_rad_relayout_mxfp4), then the meta plane appended: canonical
+     * [N][K/32] read into stored [K/32][N]. */
+    mx_codes_to_frag(g, pdata(pl[0]), d);
+    mx_exponents_transposed(pdata(pl[1]), g.N, nblk, d + g.N * g.K / 2);
     return RAD_OK;
 }
 

@@ -18,6 +18,7 @@
 #include "build/rad_build.h"
 #include "device/device.h"
 #include "device/directio.h"
+#include "format/layout_cache.h"
 #include "format/radfile.h"
 #include "format/rope_override.h"
 #include "format/share.h"
@@ -2385,6 +2386,12 @@ struct StagedWeight {
     /* A checkpoint weight has no sweep: the worker fills its input from the mapped tensors
      * itself, so reads run on all workers in parallel. */
     std::function<int(uint8_t* in)> fill;
+    /* The layout cache (format/layout_cache.h), where this weight is entry `cache_i`. `cached`:
+     * its stored form comes from the cache, so it has no input and nothing is relaid. Otherwise a
+     * fill is in progress, which takes the stored form once it is made. */
+    LayoutCache* cache = nullptr;
+    size_t       cache_i = 0;
+    bool         cached = false;
 };
 
 class RelayoutPool {
@@ -2632,7 +2639,7 @@ private:
                 continue;
             }
             StagedWeight& s = items_[(size_t)i];
-            if (!failed_) input(i);
+            if (!failed_ && !s.cached) input(i);
             const int st = failed_ ? RAD_E_STATE : run(s, b);
             if (s.own) { delete[] s.in; s.in = nullptr; s.own = false; }
             std::lock_guard<std::mutex> lk(mu_);
@@ -2707,6 +2714,32 @@ private:
 
     int run(StagedWeight& s, Bounce& b) {
         const WeightInfo& w = s.prog->weights[s.wi];
+        if (s.cached) {
+            const int64_t n = w.stored_bytes;
+            StartupLoadSpan profile(trace_, "layout_cache_upload", w.name.c_str(), n);
+            int us = RAD_OK;
+            if (const uint8_t* src = s.cache->data(s.cache_i)) {
+                /* Mapped (a tmpfs): the bytes are in memory. */
+                if (!s.dev) { std::memcpy(s.dst, src, (size_t)n); return RAD_OK; }
+                us = b.upload(s.dst, src, n, s.device);
+            } else if (!s.dev) {
+                us = s.cache->read(s.cache_i, 0, s.dst, n, false) ? RAD_OK : RAD_E_IO;
+            } else {
+                /* A file on a drive: read past the page cache into the pinned slots, a slot at a
+                 * time, by every worker at once. */
+                for (int64_t off = 0; off < n && us == RAD_OK;) {
+                    const int64_t c = n - off < Bounce::kSlot ? n - off : Bounce::kSlot;
+                    uint8_t* p = nullptr;
+                    RAD_TRY(b.acquire(&p));
+                    if (!s.cache->read(s.cache_i, off, p, c, true)) us = RAD_E_IO;
+                    else us = b.send(s.dst + off, c, s.device);
+                    off += c;
+                }
+            }
+            if (us < 0) RAD_ERR("load: '%s': from the layout cache to device %d failed: %s",
+                                w.name.c_str(), s.device, rad_strerror(us));
+            return us;
+        }
         if (s.fill) {
             const int fs = s.fill(s.in);
             if (fs < 0) return fs;
@@ -2765,6 +2798,10 @@ private:
             RAD_ERR("load: %s could not produce '%s' (%s) from %s: %s", who, w.name.c_str(),
                     w.layout_tag.empty() ? "widened" : w.layout_tag.c_str(), e, rad_strerror(st));
             return st;
+        }
+        if (s.cache) {
+            StartupLoadSpan profile(trace_, "layout_cache_store", w.name.c_str(), n);
+            s.cache->put(s.cache_i, out);
         }
         if (s.dev) {
             st = in_slot ? b.send(s.dst, n, s.device) : b.upload(s.dst, out, n, s.device);
@@ -3451,6 +3488,81 @@ int Engine::load_weights() {
     int64_t read_bytes = 0;
     int64_t staged_bytes = 0;
     for (const StagedWeight& sw : staged) staged_bytes += sw.in_bytes;
+
+    /* The layout cache: the staged weights' stored form from an earlier load of this container by
+     * this code, or a fill that keeps it for the next. Whatever goes wrong with it, the weights
+     * come from the container as they would with the cache off. */
+    LayoutCache lcache;
+    bool lc_hit = false;
+    int64_t lc_bytes = 0;
+    if (file_ && !staged.empty() && cfg_.layout_cache != "off") {
+        std::vector<LayoutCacheEntry> entries;
+        entries.reserve(staged.size());
+        for (const StagedWeight& sw : staged) {
+            const WeightInfo& w = sw.prog->weights[sw.wi];
+            LayoutCacheEntry e;
+            e.name = w.name;
+            e.rank = sw.device;
+            e.bytes = w.stored_bytes;
+            e.form = fmt("%s|dtype %u|widen %d|narrow %d", w.layout_tag.c_str(),
+                         (unsigned)w.stored_dtype, (int)w.widen, (int)w.narrow);
+            if (!w.widen && !w.narrow && w.lay_op >= 0) {
+                /* The kernel that lays it out and the geometry it is handed. */
+                const Resolved& r =
+                    sw.prog->ops[(size_t)w.lay_op].bands[(size_t)w.lay_band].dom[w.lay_dom];
+                e.form += fmt("|%s operand %d", r.row->info->name, (int)w.lay_operand);
+                const RadParam* gp = r.geom.params();
+                for (int k = 0; k < r.geom.n_params(); ++k)
+                    e.form += fmt("|%s=%lld..%lld,%s,%.17g", gp[k].key ? gp[k].key : "",
+                                  gp[k].ival, gp[k].ihi,
+                                  gp[k].kind == RAD_P_STR && gp[k].sval ? gp[k].sval : "",
+                                  gp[k].kind == RAD_P_F64 ? gp[k].dval : 0.0);
+            }
+            lc_bytes += e.bytes;
+            entries.push_back(std::move(e));
+        }
+        std::vector<std::string> code{ "/proc/self/exe" };
+        for (const Plugin& p : rad_tools_registry().plugins()) code.push_back(p.path);
+        const bool ram = cfg_.layout_cache == "ram";
+        const std::string dir = !cfg_.layout_cache_dir.empty() ? cfg_.layout_cache_dir
+                              : ram ? std::string("/dev/shm/radiance-layout-cache")
+                                    : cfg_.radiance_home + "/cache/layout";
+        const int64_t cap = cfg_.layout_cache_max_gib >= 0 ? cfg_.layout_cache_max_gib << 30
+                          : ram ? layout_cache_default_ram_cap() : 0;
+        const std::string key = layout_cache_key(file_->path(), code, cfg_.tp, entries);
+        std::string why;
+        if (key.empty()) {
+            RAD_INFO("layout cache: off for this load -- the container or a plugin could not be "
+                     "stat'ed, so nothing can name what the stored weights depend on");
+        } else if (lcache.open(dir, key, entries, &why)) {
+            lc_hit = true;
+            for (size_t k = 0; k < staged.size(); ++k) {
+                staged[k].cache = &lcache;
+                staged[k].cache_i = k;
+                staged[k].cached = true;
+                staged[k].in_bytes = 0;
+                staged[k].remaining = 0;
+            }
+            /* Their planes are not read: what is left of the sweep is the weights stored as is. */
+            runs.erase(std::remove_if(runs.begin(), runs.end(),
+                                      [](const LoadRun& q) { return q.stage >= 0; }),
+                       runs.end());
+            staged_bytes = 0;
+        } else {
+            const std::string miss = why;
+            if (lcache.begin(dir, key, entries, cap, &why)) {
+                for (size_t k = 0; k < staged.size(); ++k) {
+                    staged[k].cache = &lcache;
+                    staged[k].cache_i = k;
+                }
+                RAD_INFO("layout cache: %s (%s); this load stores %s of rearranged weights there",
+                         lcache.path().c_str(), miss.c_str(), humanb(lc_bytes).c_str());
+            } else {
+                RAD_INFO("layout cache: %s of rearranged weights not kept in %s: %s",
+                         humanb(lc_bytes).c_str(), dir.c_str(), why.c_str());
+            }
+        }
+    }
     RelayoutPool pool(staged);
     const unsigned hw = std::thread::hardware_concurrency();
     /* Started even with nothing staged: the same workers fill host pool slots. */
@@ -3459,6 +3571,10 @@ int Engine::load_weights() {
     const auto rt0 = std::chrono::steady_clock::now();
     int sw_st = RAD_OK;
     if (file_) {
+        /* Cached weights need no bytes from the sweep: they go to the workers now, and upload
+         * while it reads the rest. */
+        if (lc_hit)
+            for (size_t k = 0; k < staged.size(); ++k) pool.arrived((int)k, 0);
         sw_st = sweep_container(file_.get(), runs, devices, &pool, &read_bytes);
     } else {
         /* Every weight to the workers in declaration order, as the budget allows. */
@@ -3472,7 +3588,21 @@ int Engine::load_weights() {
     const int pool_st = pool.finish();
     RAD_TRY(sw_st);
     RAD_TRY(pool_st);
-    if (!staged.empty() && file_)
+    if (lcache.filling()) {
+        std::string why;
+        if (lcache.commit(&why))
+            RAD_INFO("layout cache: %s of rearranged weights kept in %s for the next load",
+                     humanb(lc_bytes).c_str(), lcache.path().c_str());
+        else
+            RAD_WARN("layout cache: this load's rearranged weights were not kept: %s", why.c_str());
+    }
+    if (lc_hit)
+        RAD_INFO("load: %zu weight(s), %s, uploaded in their stored form from the layout cache "
+                 "(%s) by %d worker(s), neither read from the container nor rearranged; done "
+                 "%.1f s after the read began", staged.size(), humanb(lc_bytes).c_str(),
+                 lcache.path().c_str(), workers,
+                 std::chrono::duration<double>(std::chrono::steady_clock::now() - rt0).count());
+    else if (!staged.empty() && file_)
         RAD_INFO("load: %zu weight(s), %s of planes, rearranged for their kernels by %d worker(s) "
                  "behind the read, %s held at most; done %.1f s after the read began",
                  staged.size(), humanb(staged_bytes).c_str(), workers, humanb(pool.peak()).c_str(),
