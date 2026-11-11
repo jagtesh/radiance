@@ -92,7 +92,7 @@ models:
       - image
   krea2-edit:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-krea2-edit.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/native-krea2-edit.json --port ${PORT}
     useModelName: krea2-edit
     checkEndpoint: /health
     ttl: 0
@@ -105,7 +105,7 @@ models:
       - image
   kreation:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-kreation.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/native-kreation.json --port ${PORT}
     useModelName: kreation
     checkEndpoint: /health
     ttl: 0
@@ -120,8 +120,7 @@ models:
     - comfy-krea2
   kreation-full:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-kreation-full.json --port
-      ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/native-kreation-full.json --port ${PORT}
     useModelName: kreation-full
     checkEndpoint: /health
     ttl: 0
@@ -133,7 +132,7 @@ models:
       - image
   kroma:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-kroma.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/native-kroma.json --port ${PORT}
     useModelName: kroma
     checkEndpoint: /health
     ttl: 0
@@ -321,8 +320,7 @@ routing:
           radiance-swift: 100
           radiance-qwen-amd: 100
         sets:
-          llm-and-one-image: (radiance-swift | radiance-qwen-amd) & (qwen-image |
-            qwen-edit | kreation | krea2-edit | moss | z-image)
+          llm-and-one-image: (radiance-swift | radiance-qwen-amd) & (moss | z-image)
           images-without-llm: (qwen-image | qwen-edit) & (kreation | krea2-edit) &
             moss & z-image
           exclusive-workflows: +auto:orphans

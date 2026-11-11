@@ -1,0 +1,96 @@
+{
+  "status": "live",
+  "candidate_and_rollback_directory": "build/llama-swap/native-promote-20261111T161622Z",
+  "service_receipt": "deployment-receipt.json",
+  "public_model_names_preserved": true,
+  "original_five_model_ids": [
+    "kreation",
+    "krea2-edit",
+    "kroma",
+    "qwen-image",
+    "qwen-edit"
+  ],
+  "public_image_paths_preserved": [
+    "/v1/images/generations",
+    "/v1/images/edits"
+  ],
+  "auth_and_aliases_preserved": true,
+  "text_model_launch_profiles_preserved": true,
+  "models": {
+    "kreation": {
+      "profile": "deploy/llama-swap/profiles/native-kreation.json",
+      "profile_id": "kreation",
+      "served_model_name": "kreation",
+      "binary": "/opt/radiance/build/releases/native-krea-20261111/bin/radiance",
+      "max_pixels": 1048576,
+      "max_refs": null,
+      "peak_vram_mib": 16384
+    },
+    "kreation-full": {
+      "profile": "deploy/llama-swap/profiles/native-kreation-full.json",
+      "profile_id": "kreation-full",
+      "served_model_name": "kreation-full",
+      "binary": "/opt/radiance/build/releases/native-krea-20261111/bin/radiance",
+      "max_pixels": 1048576,
+      "max_refs": null,
+      "peak_vram_mib": 16384
+    },
+    "krea2-edit": {
+      "profile": "deploy/llama-swap/profiles/native-krea2-edit.json",
+      "profile_id": "krea2-edit",
+      "served_model_name": "krea2-edit",
+      "binary": "/opt/radiance/build/releases/native-krea-20261111/bin/radiance",
+      "max_pixels": 1179648,
+      "max_refs": null,
+      "peak_vram_mib": 16384
+    },
+    "kroma": {
+      "profile": "deploy/llama-swap/profiles/native-kroma.json",
+      "profile_id": "kroma",
+      "served_model_name": "kroma",
+      "binary": "/opt/radiance/build/releases/native-krea-20261111/bin/radiance",
+      "max_pixels": 1048576,
+      "max_refs": null,
+      "peak_vram_mib": 9728
+    },
+    "qwen-image": {
+      "profile": "deploy/llama-swap/profiles/native-qwen-image.json",
+      "profile_id": "qwen-image",
+      "served_model_name": "qwen-image",
+      "binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance",
+      "max_pixels": 1048576,
+      "max_refs": 2,
+      "peak_vram_mib": 12288
+    },
+    "qwen-edit": {
+      "profile": "deploy/llama-swap/profiles/native-qwen-edit.json",
+      "profile_id": "qwen-edit",
+      "served_model_name": "qwen-edit",
+      "binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance",
+      "max_pixels": 1048576,
+      "max_refs": 2,
+      "peak_vram_mib": 12288
+    }
+  },
+  "native_disabled": [
+    "esrgan-upscale",
+    "firered-edit",
+    "flux2",
+    "krea2-anygles",
+    "krea2-anygles-loras",
+    "ltx-image-video",
+    "ltx-text-video",
+    "moss",
+    "spaceship",
+    "z-image"
+  ],
+  "previous_native_kroma_routes_preserved": [
+    "kroma-031",
+    "kroma-enhance"
+  ],
+  "post_deployment_validation": "Only process and HTTP readiness/catalogue confirmation. No generation, smoke, benchmark or build was run during deployment per user instruction.",
+  "optional_krea_validation": "Base generation and identity-only edit passed prior to deployment; full default style composition execution and darkbrush/skye generation remain unvalidated, deployed at explicit user instruction.",
+  "co_residency": "High-memory image routes exclude LLM coexistence until measured safe. Existing image-without-LLM grouping remains; no Swift+Krea+Qwen no-swapping claim.",
+  "restart_note": "Initial pre-cutover read observed Swift7 running and Qwen image0; user-authorized restart proceeded after elapsed bounded drain. Existing systemd KillMode control-group applies to workers.",
+  "active_yaml_sha256": "346c57ae7a09350558d2137a5a82aae9a5137a84e32e5735196d1dcdbe76f3a4"
+}

@@ -1,0 +1,35 @@
+{
+  "status": "deployed",
+  "no_post_deployment_inference_tests": true,
+  "completed_at_utc": "2026-11-11T16:23:52.584393+00:00",
+  "service": "ActiveState=active\nSubState=running\nMainPID=893259\nExecMainStartTimestamp=Wed 2026-11-11 16:23:52 UTC\n",
+  "/health": {
+    "status": 200
+  },
+  "/v1/models": {
+    "status": 200,
+    "ids": [
+      "esrgan-upscale",
+      "firered-edit",
+      "flux2",
+      "krea2-anygles",
+      "krea2-anygles-loras",
+      "krea2-edit",
+      "kreation",
+      "kreation-full",
+      "kroma",
+      "kroma-031",
+      "kroma-enhance",
+      "ltx-image-video",
+      "ltx-text-video",
+      "moss",
+      "qwen-edit",
+      "qwen-image",
+      "radiance-glimmer",
+      "radiance-qwen-amd",
+      "radiance-swift",
+      "spaceship",
+      "z-image"
+    ]
+  }
+}

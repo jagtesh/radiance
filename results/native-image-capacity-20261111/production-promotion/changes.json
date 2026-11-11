@@ -1,0 +1,82 @@
+{
+  "status": "installed_restart_pending",
+  "changed_models": {
+    "qwen-image": {
+      "profile": "native-qwen-image.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "qwen-edit": {
+      "profile": "native-qwen-edit.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "kreation": {
+      "profile": "native-kreation.json",
+      "native_binary": "/opt/radiance/build/releases/native-krea-20261111/bin/radiance"
+    },
+    "kreation-full": {
+      "profile": "native-kreation-full.json",
+      "native_binary": "/opt/radiance/build/releases/native-krea-20261111/bin/radiance"
+    },
+    "krea2-edit": {
+      "profile": "native-krea2-edit.json",
+      "native_binary": "/opt/radiance/build/releases/native-krea-20261111/bin/radiance"
+    },
+    "kroma": {
+      "profile": "native-kroma.json",
+      "native_binary": "/opt/radiance/build/releases/native-krea-20261111/bin/radiance"
+    },
+    "flux2": {
+      "profile": "disabled-flux2.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "moss": {
+      "profile": "disabled-moss.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "esrgan-upscale": {
+      "profile": "disabled-esrgan-upscale.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "firered-edit": {
+      "profile": "disabled-firered-edit.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "spaceship": {
+      "profile": "disabled-spaceship.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "krea2-anygles": {
+      "profile": "disabled-krea2-anygles.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "z-image": {
+      "profile": "disabled-z-image.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "krea2-anygles-loras": {
+      "profile": "disabled-krea2-anygles-loras.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "ltx-image-video": {
+      "profile": "disabled-ltx-image-video.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    },
+    "ltx-text-video": {
+      "profile": "disabled-ltx-text-video.json",
+      "native_binary": "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance"
+    }
+  },
+  "model_count": 21,
+  "auth_aliases_routing_LLM_mode_preserved": true,
+  "validation": "No new tests/inference per user instruction; reuse existing qualification artifacts.",
+  "kreation_full_note": "Same native Kreation engine/profile, published at bounded1024-square cap; full optional LoRA composition GPU result remains pending.",
+  "installed_at_utc": "2026-11-11T16:21:33.567512+00:00",
+  "memory_policy": {
+    "status": "safe_exclusion_until_co_residency_is_qualified",
+    "reason": "Native Krea LoRA16GiB and expanded Qwen12GiB envelopes cannot safely share the unchanged Swift weights/state/arena footprint on31.86GiB. The router may evict LLMs for these image routes; trio no-swapping is not implemented.",
+    "llm_set": "(radiance-swift | radiance-qwen-amd) & (moss | z-image)",
+    "image_without_llm_set_preserved": true
+  },
+  "auth_aliases_LLM_mode_preserved": true,
+  "routing_change": "Only high-memory native-image co-residency with LLMs is removed to avoid impossible admission; other matrix sets preserved."
+}
