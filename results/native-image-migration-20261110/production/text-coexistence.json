@@ -1,0 +1,133 @@
+{
+  "text": {
+    "status": 200,
+    "seconds": 0.3294342029839754,
+    "response": {
+      "id": "chatcmpl-c0807f238afc5f69eb7e92da",
+      "object": "chat.completion",
+      "created": 1794406457,
+      "model": "radiance-swift",
+      "system_fingerprint": "radiance-1.17.0",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "",
+            "reasoning_content": "The user wants me to reply with \"READY.\" - a simple, straightforward request"
+          },
+          "logprobs": null,
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 14,
+        "completion_tokens": 16,
+        "total_tokens": 30,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 16
+        }
+      },
+      "timings": {
+        "cache_n": 0,
+        "prompt_n": 14,
+        "prompt_ms": 44.140484,
+        "prompt_per_token_ms": 3.1528917142857145,
+        "prompt_per_second": 317.16915473785923,
+        "predicted_n": 16,
+        "predicted_ms": 275.272716,
+        "predicted_per_token_ms": 18.3515144,
+        "predicted_per_second": 54.49141570572508,
+        "ttft_ms": 46.22667,
+        "total_ms": 321.49938599999996,
+        "draft_n": 90,
+        "draft_n_accepted": 16
+      }
+    }
+  },
+  "edit": {
+    "status": 200,
+    "seconds": 4.859266635030508,
+    "sha256": "5b15e5c3caaa4e207180b5f9e8541424c798da0d96ed48e7bc5b09cdc3266027"
+  },
+  "running_together": {
+    "running": [
+      {
+        "model": "qwen-edit",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/native-qwen-edit.json --port 18514",
+        "proxy": "http://localhost:18514",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      },
+      {
+        "model": "radiance-swift",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/build/llama-swap/modes/shared/cauto/radiance-swift.json --port 18518",
+        "proxy": "http://localhost:18518",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      }
+    ]
+  },
+  "leases_together": [
+    {
+      "token": "811e79d1e4234a3e914212be34522366",
+      "pid": 795182,
+      "identity": "400937052",
+      "model": "radiance-swift",
+      "kind": "text",
+      "port": 18518,
+      "device": "/sys/bus/pci/devices/0000:03:00.0",
+      "initial_images_mib": 6656,
+      "ready": true,
+      "max_kv_mib": 6500
+    },
+    {
+      "token": "eebfc3ae99e844668ceea0a7751dcc2a",
+      "pid": 795471,
+      "identity": "400942332",
+      "model": "qwen-edit",
+      "kind": "image",
+      "port": 18514,
+      "device": "/sys/bus/pci/devices/0000:03:00.0",
+      "budget": {
+        "reservation_mib": 6656,
+        "method": "native-fixed-envelope"
+      },
+      "peak_mib": 6656
+    }
+  ],
+  "running_after_image_unload": {
+    "running": [
+      {
+        "model": "radiance-swift",
+        "state": "ready",
+        "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/build/llama-swap/modes/shared/cauto/radiance-swift.json --port 18518",
+        "proxy": "http://localhost:18518",
+        "ttl": 0,
+        "name": "",
+        "description": ""
+      }
+    ]
+  },
+  "leases_after_image_unload": [
+    {
+      "token": "811e79d1e4234a3e914212be34522366",
+      "pid": 795182,
+      "identity": "400937052",
+      "model": "radiance-swift",
+      "kind": "text",
+      "port": 18518,
+      "device": "/sys/bus/pci/devices/0000:03:00.0",
+      "initial_images_mib": 6656,
+      "ready": true,
+      "max_kv_mib": 6500
+    }
+  ]
+}

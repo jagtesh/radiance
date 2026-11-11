@@ -1,0 +1,18 @@
+{
+  "status": "live",
+  "implementation_commit": "7c86830e",
+  "router": "llama-swap.service",
+  "active_config": "build/llama-swap/active.yaml",
+  "rollback_config": "build/llama-swap/rollback/native-images-20261111/active.yaml",
+  "native_models": [
+    "qwen-image",
+    "qwen-edit",
+    "kroma-031",
+    "kroma-enhance"
+  ],
+  "routing_rules_preserved": true,
+  "image_first_and_text_first_passed": true,
+  "max_output_pixels": 262144,
+  "max_references": 1,
+  "remaining_resident_model": "radiance-swift"
+}

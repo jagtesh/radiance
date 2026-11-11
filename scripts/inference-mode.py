@@ -42,17 +42,19 @@ def render(mode, concurrency):
             launch = shlex.split(model['cmd'])
             source = Path(launch[launch.index('--config') + 1])
             profile = json.loads(source.read_text())
-            if 'lora_profiles_file' in profile['worker']:
-                profile['worker']['lora_profiles_file'] = str((source.parent / profile['worker']['lora_profiles_file']).resolve())
             profile['dynamic_gpu_policy'] = str(policy_path)
-            # Account separately for driver, context and non-torch allocations.
-            from inference_service.image_budget import reservation
-            from inference_service.lora_profiles import load_profiles
-            if 'lora_profiles_file' in profile['worker']:
-                profile['worker']['lora_profiles'] = load_profiles(profile['worker']['lora_profiles_file'])
-            details = reservation(policy, profile)
-            profile['worker']['max_torch_vram_gib'] = details.get('allocator_cap_mib', details['reservation_mib'] - 512) / 1024
-            profile['worker'].pop('lora_profiles', None)
+            if profile.get('kind') != 'radiance-image':
+                worker = profile['worker']
+                if 'lora_profiles_file' in worker:
+                    worker['lora_profiles_file'] = str((source.parent / worker['lora_profiles_file']).resolve())
+                # Account separately for driver, context and non-torch allocations.
+                from inference_service.image_budget import reservation
+                from inference_service.lora_profiles import load_profiles
+                if 'lora_profiles_file' in worker:
+                    worker['lora_profiles'] = load_profiles(worker['lora_profiles_file'])
+                details = reservation(policy, profile)
+                worker['max_torch_vram_gib'] = details.get('allocator_cap_mib', details['reservation_mib'] - 512) / 1024
+                worker.pop('lora_profiles', None)
         else:
             continue
         path = directory / (name + '.json')
@@ -63,11 +65,6 @@ def render(mode, concurrency):
         model['cmd'] = f'{ROOT}/build/llama-swap/venv/bin/python -m inference_service --config {path} --port ${{PORT}}'
     if mode == 'text':
         config['routing']['router']['settings']['matrix']['sets'] = {'text-only': ' | '.join(text)}
-    else:
-        # Static routing remains the outer compatibility boundary. The lease gate
-        # enforces the actual peak budget before any compatible image model loads.
-        sets = config['routing']['router']['settings']['matrix']['sets']
-        sets['llm-and-one-image'] = '(' + ' | '.join(text) + ') & (' + ' | '.join(image_models) + ')'
     paths = config.setdefault('upstream', {}).setdefault('ignorePaths', [])
     for pattern in ['^/admin/memory$']:
         if pattern not in paths:

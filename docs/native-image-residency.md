@@ -112,5 +112,22 @@ matched the previous native output byte for byte. The oversized HTTP request was
 refused with 400. Receipts are in
 `results/native-image-migration-20261110/residency/receipt.json`.
 The HTTP image suite passed 424 checks over 24 cases; native lifecycle and existing
-budget/service tests passed. Production routing has not been switched; live
-coexistence with a text model and broader image sizes remain unqualified.
+budget/service tests passed. At that staging checkpoint, production routing had not been switched.
+The deployment record below supersedes that status; broader sizes remain unqualified.
+
+Production activation on 2026-11-11 uses the committed
+`deploy/llama-swap/profiles/native-*.json` profiles and durable binaries/plugins in
+`build/releases/native-images-20261111` (no runtime links into `/tmp`). The active
+router preserves its previous matrix rules. Its prior configuration is retained
+at `build/llama-swap/rollback/native-images-20261111/active.yaml`.
+Real requests through port 8000 passed for Qwen Image, Qwen Edit, Kroma .031, and
+Kroma enhancement. Request receipts and release hashes are in
+`results/native-image-migration-20261110/production/`. The 262144 output-pixel and
+one-reference limits remain in force; all other catalog backends retain their
+existing implementations.
+
+Production Swift/Qwen co-residency also passed in both load orders. Both served
+requests, Qwen outputs matched the prior native fixture, and selective Qwen
+unload retained the same Swift process. This is lifecycle/functional validation,
+not a concurrent throughput benchmark. The mode renderer preserves native
+profiles and configured matrix sets on future shared-mode renders.

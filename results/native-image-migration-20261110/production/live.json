@@ -1,0 +1,149 @@
+{
+  "requests": [
+    {
+      "model": "qwen-edit",
+      "status": 200,
+      "seconds": 10.088070714846253,
+      "output_sha256": "5b15e5c3caaa4e207180b5f9e8541424c798da0d96ed48e7bc5b09cdc3266027",
+      "running": {
+        "running": [
+          {
+            "model": "qwen-edit",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/native-qwen-edit.json --port 18514",
+            "proxy": "http://localhost:18514",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "3e62b18ede45409ba0169b69758830b9",
+          "pid": 794574,
+          "identity": "400930195",
+          "model": "qwen-edit",
+          "kind": "image",
+          "port": 18514,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6656,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 6656
+        }
+      ]
+    },
+    {
+      "model": "qwen-image",
+      "status": 200,
+      "seconds": 9.976347648072988,
+      "output_sha256": "660c769b25dc8e294ce70623b42bc903cd1581b39792a0f096b0ff1ad071c9af",
+      "running": {
+        "running": [
+          {
+            "model": "qwen-image",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/native-qwen-image.json --port 18515",
+            "proxy": "http://localhost:18515",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "26ba1245ffed419da53ce3d3d23eaa41",
+          "pid": 794658,
+          "identity": "400931213",
+          "model": "qwen-image",
+          "kind": "image",
+          "port": 18515,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6656,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 6656
+        }
+      ]
+    },
+    {
+      "model": "kroma-031",
+      "status": 200,
+      "seconds": 12.33212260901928,
+      "output_sha256": "cc6eeb54ecb3bd0e45e5371a30d53b04f4c98bf48d5386d147e3d6c6f4ccacfb",
+      "running": {
+        "running": [
+          {
+            "model": "kroma-031",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/native-kroma-031.json --port 18509",
+            "proxy": "http://localhost:18509",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "44ae28469c63429f877c6912f05ce210",
+          "pid": 794778,
+          "identity": "400932207",
+          "model": "kroma-031",
+          "kind": "image",
+          "port": 18509,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 9216,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 9216
+        }
+      ]
+    },
+    {
+      "model": "kroma-enhance",
+      "status": 200,
+      "seconds": 12.256885405164212,
+      "output_sha256": "827a6540900f0c8547c600d7f283991705fc704dd923c3091e95572fe91c9bd0",
+      "running": {
+        "running": [
+          {
+            "model": "kroma-enhance",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/deploy/llama-swap/profiles/native-kroma-enhance.json --port 18510",
+            "proxy": "http://localhost:18510",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "5980109afef748ff9d61fdfd4a565fe3",
+          "pid": 794868,
+          "identity": "400933440",
+          "model": "kroma-enhance",
+          "kind": "image",
+          "port": 18510,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 9216,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 9216
+        }
+      ]
+    }
+  ],
+  "selective_unload_status": 200,
+  "running_after_unload": {
+    "running": []
+  },
+  "leases_after_unload": []
+}
