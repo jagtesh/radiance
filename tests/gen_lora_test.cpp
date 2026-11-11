@@ -14,6 +14,7 @@
 #include "lora/adapter.h"
 #include "lora/lora.h"
 #include "lora/lokr.h"
+#include "lora/mix.h"
 #include "plugin/registry.h"
 #include "rad_plugin.h"
 #include "server/loras.h"
@@ -520,6 +521,59 @@ TEST(full_lokr_inventory_preserves_fused_rows_and_refuses_factor_narrowing) {
     invalid_builder.program() = std::move(invalid_program);
     CHECK_EQ(lora::declare_full_lokr(invalid_builder, cfg, sites, 8192, &err), (int)RAD_E_UNSUPPORTED);
     CHECK(err.find("BF16") != std::string::npos);
+}
+
+TEST(krea_mix_rows_adapter_delta_is_exact_and_slots_reset_independently) {
+    Program P; std::map<std::string, Truth> truth; std::string err;
+    REQUIRE_EQ(build_gen(0, 1, &P, &truth), RAD_OK);
+    Builder b(empty_registry(), gen_meta(), ctx_for(0, 1)); b.program() = std::move(P);
+    b.program().meta.arch_id = "krea2";
+    RadWeightDecl wd{}; wd.dtype = RAD_BF16; wd.rank = 2; wd.shape[0] = 1; wd.shape[1] = 12;
+    wd.access = RAD_ACCESS_PER_REQUEST; wd.shard = RAD_SHARD_NONE;
+    const auto wh = b.decl_weight("fuse.mix.weight", &wd);
+    REQUIRE(wh != 0);
+    REQUIRE_EQ(AR::map_copy((RadBuilder*)&b, "fuse.mix.weight", "transformer.text_fusion.projector.weight"), RAD_OK);
+    OpInfo mix; mix.op = "mix_rows"; mix.base.set_i("k", 12); mix.base.set_i("n", kD);
+    mix.weights = {wh}; mix.weight_opd = {1}; mix.ranged_key = "M"; mix.range_lo = 1; mix.range_hi = 256;
+    push_op(b, std::move(mix));
+    LoraConfig cfg; cfg.max_loras = 2;
+    REQUIRE_EQ(lora::declare_mix_loras(b, cfg, &err), RAD_OK);
+    REQUIRE_EQ(b.program().lora_mix_pools.size(), size_t(1));
+    std::vector<lora::Site> sites;
+    REQUIRE_EQ(lora::build_sites(b.program(), {"*"}, 16, &sites, &err), RAD_OK);
+    const lora::KeyMap km(b.program(), sites);
+    const std::string key = "transformer.text_fusion.projector";
+    const auto target = km.resolve(key, &err);
+    REQUIRE_EQ(target.size(), size_t(1));
+    CHECK(km.is_mix_module(target[0].module));
+    const std::string dir = new_dir("mix-rows-adapters");
+    const TW a = tensor(key + ".lora_A.weight", "BF16", {2, 12}, 91);
+    const TW up = tensor(key + ".lora_B.weight", "BF16", {1, 2}, 92);
+    auto one = std::make_shared<lora::AdapterFile>(), two = std::make_shared<lora::AdapterFile>();
+    write_st(dir + "/one.safetensors", {a, up, scalar(key + ".alpha", 4)});
+    write_st(dir + "/two.safetensors", {a, up, scalar(key + ".alpha", 2)});
+    REQUIRE_EQ(one->open(dir + "/one.safetensors", &err), RAD_OK);
+    REQUIRE_EQ(two->open(dir + "/two.safetensors", &err), RAD_OK);
+    const std::vector<lora::Strength> ads = {{"one", one, .8}, {"two", two, -.5}};
+    std::vector<float> delta; bool active = false;
+    REQUIRE_EQ(lora::mix_lora_delta(km, ads, target[0].module, 12, &delta, &active, &err), RAD_OK);
+    CHECK(active);
+    for (int k = 0; k < 12; ++k) {
+        double expected = 0;
+        for (int r = 0; r < 2; ++r) expected += (double)up.v[r] * a.v[r*12+k] * (.8*2-.5);
+        CHECK(std::abs(delta[k]-expected) < 1e-7);
+    }
+    std::map<std::string, lora::Composite> comp; lora::ComposeReport report;
+    REQUIRE_EQ(lora::compose(km, ads, 16, &comp, &report, &err, true), RAD_OK);
+    CHECK(comp.empty()); CHECK(report.unplaced.empty());
+    auto& pool = b.program().lora_mix_pools[0];
+    pool.active = {1, 1}; pool.base.assign(12, .25f);
+    REQUIRE_EQ(lora::copy_mix_loras(b.program(), km, 0, {}, RadStream{}, &err), RAD_OK);
+    CHECK_EQ(pool.active[0], uint8_t(0)); CHECK_EQ(pool.active[1], uint8_t(1));
+    for (float v : pool.base) CHECK_EQ(v, .25f);
+    REQUIRE_EQ(lora::mix_lora_delta(km, {}, target[0].module, 12, &delta, &active, &err), RAD_OK);
+    CHECK(!active);
+    for (float v : delta) CHECK_EQ(v, 0.f);
 }
 
 /* ================================================================== stacked, packed */

@@ -13,6 +13,7 @@
 #include "engine_priv.h"
 #include "lora/lora.h"
 #include "lora/lokr.h"
+#include "lora/mix.h"
 
 #include <nlohmann/json.hpp>
 
@@ -511,7 +512,8 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
             return m.kind == lora::FileModule::LOKR && m.t[0] && m.t[3];
         });
     });
-    if (rep.modules == 0 && !has_full_lokr) {
+    if (rep.modules == 0 && !has_full_lokr &&
+        !lora::has_mix_loras(*lora_keys_, ss, ranks_[0]->program.lora_mix_pools)) {
         *err = "none of the adapters' modules is a module of this model" +
                (rep.unplaced.empty() ? std::string() : " (" + rep.unplaced[0] + ")");
         return RAD_E_NOTFOUND;
@@ -543,7 +545,8 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
         if (rad_dev_set(r.device) < 0) return RAD_E_DEVICE;
         RadStream stream{};
         if (rad_stream_create(&stream, 0) < 0) return RAD_E_DEVICE;
-        const int rc = lora::copy_full_lokr(r.program, sl, ss, stream, err);
+        int rc = lora::copy_full_lokr(r.program, sl, ss, stream, err);
+        if (rc >= 0) rc = lora::copy_mix_loras(r.program, *lora_keys_, sl, ss, stream, err);
         rad_stream_destroy(stream);
         if (rc < 0) return rc;
     }

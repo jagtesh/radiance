@@ -645,6 +645,10 @@ KeyMap::KeyMap(const Program& prog, const std::vector<Site>& sites) : prog_(&pro
             }
             adaptable_[src.module] = { rows, s.K_full > 0 ? s.K_full : -1 };
         }
+    for (const auto& pool : prog.lora_mix_pools) {
+        adaptable_[pool.module] = {1, pool.width};
+        whole_.insert(pool.module);
+    }
     for (const LoraRoot& r : prog.lora_roots) {
         Root R;
         R.native = r.native;
@@ -768,6 +772,11 @@ struct Part {
 
 }  /* namespace */
 
+bool KeyMap::is_mix_module(const std::string& module) const {
+    for (const auto& pool : prog_->lora_mix_pools) if (pool.module == module) return true;
+    return false;
+}
+
 int compose(const KeyMap& km, const std::vector<Strength>& ads, int max_rank,
             std::map<std::string, Composite>* out, ComposeReport* rep, std::string* err,
             bool separate_full_lokr) {
@@ -783,6 +792,7 @@ int compose(const KeyMap& km, const std::vector<Strength>& ads, int max_rank,
             std::string why;
             const std::vector<Target> ts = km.resolve(fm.key, &why);
             if (ts.empty()) { rep->unplaced.push_back(s.name + ": " + fm.key + ": " + why); continue; }
+            if (separate_full_lokr && std::all_of(ts.begin(), ts.end(), [&](const Target& t) { return km.is_mix_module(t.module); })) continue;
             auto d = std::make_shared<Delta>();
             std::string e;
             if (module_delta(fm, s.weight, d.get(), &e) < 0)
