@@ -20,7 +20,7 @@ def render(mode, concurrency):
     directory.mkdir(parents=True, exist_ok=True)
     policy_path = ROOT / 'deploy/llama-swap/gpu-policy.json'
     policy = json.loads(policy_path.read_text())
-    image_models = policy.get('image_workflows', policy.get('image_peak_mib', {}))
+    image_models = policy['image_models']
     text = ['radiance-swift', 'radiance-qwen-amd']
     for name, model in list(config['models'].items()):
         if name in text:
@@ -50,17 +50,7 @@ def render(mode, concurrency):
             else:
                 profile['dynamic_gpu_policy'] = str(policy_path)
             if not disabled_native and profile.get('kind') != 'radiance-image':
-                worker = profile['worker']
-                if 'lora_profiles_file' in worker:
-                    worker['lora_profiles_file'] = str((source.parent / worker['lora_profiles_file']).resolve())
-                # Account separately for driver, context and non-torch allocations.
-                from inference_service.image_budget import reservation
-                from inference_service.lora_profiles import load_profiles
-                if 'lora_profiles_file' in worker:
-                    worker['lora_profiles'] = load_profiles(worker['lora_profiles_file'])
-                details = reservation(policy, profile)
-                worker['max_torch_vram_gib'] = details.get('allocator_cap_mib', details['reservation_mib'] - 512) / 1024
-                worker.pop('lora_profiles', None)
+                raise ValueError('image routes require native radiance-image profiles')
         else:
             continue
         path = directory / (name + '.json')

@@ -29,8 +29,7 @@ executes the native server; LLM requests do not pass through the workflow servic
 | --- | --- |
 | llama-swap | Model selection/aliases, proxy admission limits, readiness, backend startup/shutdown and residency policy |
 | Radiance server | Native LLM admission queue and scheduler, generation/cancellation, context allocation and in-memory KV cache |
-| Image/video workflow service | Per-service bounded inference queue, request deadlines/cancellation, private PyTorch worker lifecycle and media responses |
-| Python workflow and model engine | Explicit workflow sequence and reusable model inference operations, respectively |
+| Native image engine | C++ model execution, image bounds, sampling, cancellation and media responses |
 | Local/remote encoder | Text or image-conditioned encoding requested by the media workflow; no ownership of Radiance's queue or KV cache |
 
 The router's proxy concurrency limit is separate from each backend's inference
@@ -71,11 +70,10 @@ No backend is preloaded. No Heretic entry exists here.
 | ltx-image-video | — | LTX 2.5 two-stage image-to-audio/video |
 
 All six previous image-service IDs remain aliases. Aliases share their canonical
-service process. `GET /v1/models` lists all 20 IDs. Three preserved
-profiles are disabled because their original weights were deleted:
-`chroma-hd`, `qwen-image-local`, `qwen-edit-local`. They refuse direct launch and
-are absent from the router catalog. Current Qwen 2.1 uses the installed
-`qwen-image-2.1-UC-Q4_0.gguf`; both Q4 workflows remain enabled.
+service process. Qwen Image/Edit, Kreation, Krea Edit and Kroma use native C++
+release profiles. Mac conditioning and VAE remain HTTP auxiliaries. Retired
+PyTorch serving profiles and local-Qwen aliases have been removed; unsupported
+native workflows retain explicit disabled API routes.
 
 The matrix policy allows Radiance plus one of Qwen Image (generation or editing),
 Kreation, Krea Edit, Moss SFT, or Z-Image. Without Radiance, those light image backends can
@@ -94,47 +92,20 @@ and [decode selection](../../docs/SWIFT_DECODE_MODES.md) are the operating guide
 - `config.yaml`: public model IDs, aliases, readiness paths, GPU grouping and API keys.
 - `profiles/radiance-swift.json` and `profiles/radiance-glimmer.json`: native weights, context/headroom, queue bound,
   response choices, batching and reasoning settings.
-- `profiles/pytorch-*.json`: workflow module, interpreter/library paths, optional
-  dependency paths, queue bounds and process/request deadlines. No JSON recipes.
-- `inference_service/workflows/*.py`: workflow logic ABOVE the model layer;
-  explicit adapter sequence, conditioning, sampling and decoding choices.
-- `inference_service/models/*.py`: reusable model-specific engines and operations.
-  Shared modules also supply tensor transport, kernels/loaders and API/process logic.
+- `profiles/native-*.json`: native C++ commands, model bounds and auxiliary configuration.
 - `llama-swap.service`: supervises the router and all descendants. Competing legacy
   standalone inference units remain disabled and conflict with it.
 
-Each Python service owns a private persistent PyTorch worker over pipes. It calls
-installed inference libraries directly; it does not start ComfyUI's server,
-WebUI, graph executor, queue or history store. Model selection is fixed by the
-Python workflow. Clients cannot load arbitrary checkpoints or submit graphs.
+Native model selection, sampling and request bounds live in the release profile
+and C++ backend. Mac text/vision encoding and VAE are HTTP auxiliaries.
+`inference_service` retains only launch, admission and optional GUI compatibility
+control-plane code. Python inference workers and their profiles were retired.
 
-Profiles and Python modules take effect on the next ordinary service load.
-An already resident worker keeps its loaded code/settings until unloaded. The
-standalone `deploy/swift-abliterated.conf` is not read by the Radiance profile;
-change context/headroom in `profiles/radiance-swift.json`.
-
-Radiance concurrency/unfinished-request limits come from the active text profile
-and current `/server_info`; shared modes target twelve concurrent requests,
-subject to KV reservations. Python services normally allow one active job plus
-four parsed waiting jobs, with overflow waiting before parsing. Production queue
-wait time is unlimited (`wait_timeout: 0`); body/execution deadlines remain
-separate profile settings. Native/router capacity waits by default; explicit
-rejection modes and impossible/invalid requests can still return errors. See the
-[waiting contract](../../docs/API_REFERENCES_AND_WAITING.md).
-
-Active disconnect, execution timeout or inference/protocol failure stops the
-private worker before releasing admission, then fails service readiness. A queued
-disconnect never submits work. There is no silent worker restart or generation
-retry. Recover with `POST /api/models/unload/<canonical-id>` and request the model
-again. Unloading discards loaded tensors and backend caches. The router unit uses
-`OOMPolicy=continue`; private workers default to `worker.oom_score_adj: 500`,
-so a worker OOM can fail that service without stopping the router.
-
-LTX explicitly separates text-encoder and diffusion residency to fit this host.
-Its 15 GiB Gemma and 21 GiB transformer are loaded in phases, with encoder weights
-released after conditioning and diffusion weights released before VAE decoding.
-Optional prompt-generator weights are released before the main text encoder loads. Repeated video requests reload these phases; they
-do not keep both large model families resident. Precision/sampling stay unchanged.
+Native concurrency and KV limits come from the active profile and `/server_info`.
+Router `/capacity` reports LLM slots; memory admission can still refuse a request.
+Profiles take effect on the next worker load. Use the reload procedure below for
+route changes and explicit unload when an already resident worker must consume
+changed release settings.
 
 ## API
 
@@ -205,8 +176,6 @@ on demand; capability discovery refreshes as each model becomes ready.
 python3 scripts/setup-llama-swap.py
 # Resolve latest upstream main, build/test and install on disk without restarting:
 python3 scripts/build-llama-swap.py --refresh --install
-# Optional camera dependencies, isolated from installed ROCm/PyTorch:
-python3 scripts/setup-pytorch.py --camera
 build/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
 build/llama-swap/venv/bin/python -m unittest discover -s tests/inference -v
 ```
@@ -222,9 +191,7 @@ These setup/validation commands never start or restart inference services. The
 base ROCm environment and inference libraries at `/code/ComfyUI` must already
 exist; this deployment reuses that installed stack. `--check` on
 `python -m inference_service --config <profile>` validates without launching.
-Camera dependencies are commit/version pinned in
-`inference_service/requirements-camera.lock` and installed under ignored
-`build/pytorch-deps`. Existing encoder tunnels/render-device setup remain in use.
+Existing encoder tunnels/render-device setup remain in use.
 No model files or legacy containers/volumes are deleted.
 
 The host cutover command `sudo bash scripts/deploy-llama-swap.sh` is disruptive.
@@ -232,25 +199,11 @@ It saves the unit inventory, stops/disables competing legacy inference units,
 stops old image containers, installs the router unit and starts it. Do not use
 that script merely to apply a profile edit.
 
-For isolated GPU tests, arrange empty router residency first, then run
-`/code/ComfyUI/.venv/bin/python scripts/smoke-pytorch.py <profile names>`.
-It refuses concurrent router-owned inference, starts/stops test services
-sequentially and retains logs/media/results under ignored `build/pytorch-validation`.
-`--fast` checks one-step image wiring only; omit it for default workflow tests.
-Full architecture, migration inventory and validation status are documented in
-[Python workflows](../../docs/PYTORCH-WORKFLOWS.md).
-
 ## Changes and rollback
 
-The Python catalog was activated with an explicitly approved SIGHUP while the
-router was idle. PID 1937735 stayed unchanged. This reload did not restart the
-router process. A later optional LTX check hit host OOM and systemd automatically
-restarted the router once (now PID 2027919); OOM containment and encoder overlap
-were then fixed without another restart. **v266 reload shuts down its old backend routers and can unload
-models**, so it is not cache-preserving. Automatic config watching stays off.
-Never unload Radiance expecting to retain its in-memory KV cache; persistent
-hybrid KV restoration is still unvalidated. The current light-model coexistence
-matrix has limited GPU validation; larger simultaneous workloads remain untested.
+Current image routes use native C++ releases. Route/configuration changes use
+`systemctl reload llama-swap`; unchanged worker processes remain resident. See
+the reload procedure below. Keep release artifacts and rollback snapshots intact.
 
 The previous seven-service Comfy catalog is `config.comfyui.yaml`; its `comfy-*`
 profiles and workflow JSON remain rollback-only. To roll back only this migration,
@@ -262,13 +215,6 @@ The original pre-llama-swap host/unit inventory remains under
 requires stopping/disabling llama-swap, restoring recorded unit settings and
 starting only the intended legacy engine/containers. Do not run both lifecycle
 owners together. That host rollback does not restore a discarded LLM cache.
-
-LTX memory compatibility is selected by `worker.comfy_memory_management: true`
-in its two profiles. This restores ComfyUI allocator/Aimdo/DynamicVRAM startup,
-which direct node imports alone omit. Other profiles default to their existing
-legacy memory behavior. See the configuration audit in
-[the workflow record](../../docs/PYTORCH-WORKFLOWS.md) for evidence and the pending
-GPU confirmation of this correction.
 
 ## GPU monitoring
 

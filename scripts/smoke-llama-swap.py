@@ -5,7 +5,6 @@ Run with /code/ComfyUI/.venv/bin/python for YAML, PNG and MP4 verification.
 """
 import argparse
 import base64
-import importlib
 import json
 from pathlib import Path
 import shlex
@@ -61,9 +60,10 @@ def main():
         command = shlex.split(spec["cmd"])
         profile = load(command[command.index("--config") + 1])
         native = profile["kind"] == "radiance"
-        module = importlib.import_module(profile["workflow"]) if profile["kind"] == "pytorch" else None
-        is_video = module is not None and getattr(module, "OUTPUT_KIND", None) == "video"
-        is_edit = (module is not None and getattr(module, "INPUT_KIND", None) == "image") or canonical == "comfy-qwen-edit"
+        catalog = json.loads((ROOT / 'deploy/mcp/config.json').read_text())['workflows']
+        capability = catalog.get(canonical, {}).get('capability', '')
+        is_video = 'video' in capability
+        is_edit = capability.startswith('image-') or canonical == 'comfy-qwen-edit'
         for iteration in range(args.repeat):
             headers = {"Authorization": "Bearer " + key}
             body = {"model": model, "prompt": args.prompt, "seed": 42}

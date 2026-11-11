@@ -3,7 +3,6 @@ import json
 import math
 from pathlib import Path
 
-from .lora_profiles import load_profiles, resolve_profile, validate_stack
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -16,9 +15,11 @@ def load(path):
         raise ValueError("enabled must be a boolean")
     if not isinstance(config.get("id"), str) or not config["id"]:
         raise ValueError("profile requires an id")
-    if config.get("kind") not in ("radiance", "radiance-image", "comfyui", "pytorch"):
-        raise ValueError("profile kind must be radiance, radiance-image, comfyui or pytorch")
-    engine_key = "worker" if config["kind"] == "pytorch" else "engine"
+    if config.get("kind") == "pytorch":
+        raise ValueError("PyTorch HTTP/pipe serving was retired; use a native radiance-image profile")
+    if config.get("kind") not in ("radiance", "radiance-image", "comfyui"):
+        raise ValueError("profile kind must be radiance, radiance-image or comfyui")
+    engine_key = "engine"
     command = config.get("command") if config["kind"] in ("radiance", "radiance-image") else config.get(engine_key, {}).get("command")
     if not isinstance(command, list) or not command or any(not isinstance(x, str) for x in command) or not command[0]:
         raise ValueError("command must be a nonempty argument array")
@@ -51,10 +52,6 @@ def load(path):
                 raise ValueError(f"dynamic GPU {key} must be positive")
         if config["kind"] == "radiance-image" and peak <= policy["safety_mib"]:
             raise ValueError("native image peak must exceed the safety margin")
-        if config["kind"] == "pytorch" and 'image_workflows' not in policy:
-            cap = config["worker"].get("max_torch_vram_gib")
-            if type(cap) not in (int, float) or not math.isfinite(cap) or cap <= 0 or cap * 1024 + 512 > policy["image_peak_mib"][config["id"]]:
-                raise ValueError("worker allocator cap exceeds its dynamic GPU envelope; regenerate the mode")
         for value in policy.get("image_peak_mib", {}).values():
             if type(value) is not int or value <= policy["safety_mib"]:
                 raise ValueError("image peak must exceed the safety margin")
@@ -77,7 +74,7 @@ def load(path):
         choices = argument("--max-n", max(8, argument("--max-num-seqs", 1)))
         if choices > argument("--max-queued-requests", 8):
             raise ValueError("Radiance max-n must not exceed max-queued-requests")
-    if config["kind"] in ("comfyui", "pytorch"):
+    if config["kind"] == "comfyui":
         queue = config["queue"]
         if type(queue["max_waiting"]) is not int or queue["max_waiting"] < 0:
             raise ValueError("max_waiting must be a nonnegative integer")
@@ -92,30 +89,6 @@ def load(path):
         for key in ("startup_timeout", "stop_timeout"):
             if type(engine[key]) not in (int, float) or engine[key] <= 0:
                 raise ValueError(f"{key} must be positive")
-    if config["kind"] == "pytorch":
-        if type(engine.get("comfy_memory_management", False)) is not bool:
-            raise ValueError("worker comfy_memory_management must be a boolean")
-        minimum = engine.get("minimum_available_ram_gib", 0)
-        if type(minimum) not in (int, float) or not math.isfinite(minimum) or minimum < 0:
-            raise ValueError("worker minimum_available_ram_gib must be a finite nonnegative number")
-        maximum = engine.get("max_torch_vram_gib")
-        if maximum is not None and (type(maximum) not in (int, float) or not math.isfinite(maximum) or maximum <= 0):
-            raise ValueError("worker max_torch_vram_gib must be a finite positive number")
-        if "lora_profiles_file" in engine:
-            engine["lora_profiles_file"] = str((path.parent / engine["lora_profiles_file"]).resolve())
-            engine["lora_profiles"] = load_profiles(engine["lora_profiles_file"])
-            resolve_profile(engine["lora_profiles"], engine.get("default_lora_profile"))
-            validate_stack(engine.get("required_loras", []))
-        score = engine.get("oom_score_adj", 500)
-        if type(score) is not int or not 0 <= score <= 1000:
-            raise ValueError("worker oom_score_adj must be an integer in 0..1000")
-        if not config.get("workflow", "").startswith("inference_service.workflows."):
-            raise ValueError("workflow must be a Python module in inference_service.workflows")
-        if dynamic and 'image_workflows' in policy:
-            from .image_budget import reservation
-            details = reservation(policy, config)
-            if details['reservation_mib'] <= policy['safety_mib']:
-                raise ValueError('image reservation must exceed safety margin')
     if config["kind"] == "comfyui":
         if type(engine["port"]) is not int or not 1024 <= engine["port"] <= 65535:
             raise ValueError("private engine port must be between 1024 and 65535")

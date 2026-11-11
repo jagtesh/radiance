@@ -31,8 +31,8 @@ class DynamicBudgetTests(unittest.TestCase):
                 return {'kv_committed_bytes': body.get('kv_budget_mib', 14000) * MIB}
             state = [{'kind': 'text', 'ready': True, 'port': 1234, 'max_kv_mib': 14000, 'initial_images_mib': 0}]
             with patch('inference_service.dynamic_budget.rpc', rpc):
-                budget.apply(state + [{'kind': 'image', 'peak_mib': budget.image_budget('small')}])
-                budget.apply(state + [{'kind': 'image', 'peak_mib': budget.image_budget('large')}])
+                budget.apply(state + [{'kind': 'image', 'peak_mib': budget.policy['image_peak_mib']['small']}])
+                budget.apply(state + [{'kind': 'image', 'peak_mib': budget.policy['image_peak_mib']['large']}])
             self.assertEqual([item['kv_budget_mib'] for item in calls], [8880, 6832])
             self.assertTrue(all(item['evict_idle'] for item in calls))
 
@@ -92,7 +92,7 @@ class DynamicBudgetTests(unittest.TestCase):
             budget.state_path.write_text(json.dumps([{'pid': os.getpid(), 'identity': process_identity(os.getpid()),
                 'kind': 'text', 'ready': False}]))
             with self.assertRaisesRegex(RuntimeError, 'text engine is starting'):
-                with budget.lease({'id': 'small', 'kind': 'pytorch'}, 1234):
+                with budget.lease({'id': 'small', 'kind': 'radiance-image', 'peak_vram_mib': 5120}, 1234):
                     self.fail('startup race admitted an image')
 
     def test_failed_admission_removes_only_its_lease_and_cancels_drain(self):
@@ -104,7 +104,7 @@ class DynamicBudgetTests(unittest.TestCase):
             budget.state_path.write_text(json.dumps([existing]))
             with patch.object(budget, 'apply', side_effect=[RuntimeError('busy'), None]) as apply:
                 with self.assertRaisesRegex(RuntimeError, 'busy'):
-                    with budget.lease({'id': 'small', 'kind': 'pytorch'}, 1234):
+                    with budget.lease({'id': 'small', 'kind': 'radiance-image', 'peak_vram_mib': 5120}, 1234):
                         self.fail('failed admission entered the worker')
             self.assertEqual(json.loads(budget.state_path.read_text()), [existing])
             self.assertFalse(apply.call_args.kwargs['wait'])
@@ -120,38 +120,14 @@ class DynamicBudgetTests(unittest.TestCase):
                 self.assertTrue(rpc(1234)['supported'])
             self.assertEqual(urlopen.call_count, 2)
 
-    def test_profile_cannot_outgrow_its_current_policy_envelope(self):
-        from inference_service.config import load
-        with tempfile.TemporaryDirectory() as tmp:
-            budget = self.make_budget(tmp)
-            profile = Path(tmp) / 'profile.json'
-            profile.write_text(json.dumps({'id': 'small', 'kind': 'pytorch',
-                'dynamic_gpu_policy': str(Path(tmp) / 'policy.json'),
-                'worker': {'command': ['python'], 'max_torch_vram_gib': 9}}))
-            with self.assertRaisesRegex(ValueError, 'allocator cap exceeds'):
-                load(profile)
-
     def test_dead_lease_is_removed_and_unknown_model_has_no_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             budget = self.make_budget(tmp)
             budget.state_path.write_text(json.dumps([{'pid': 99999999, 'identity': 'old'}]))
             with budget.locked() as state:
                 self.assertEqual(state, [])
-            with self.assertRaises(KeyError):
-                budget.image_budget('unmeasured')
             self.assertIsNone(process_identity(99999999))
 
-    def test_profile_admission_failure_restores_previous_reservation(self):
-        import os
-        with tempfile.TemporaryDirectory() as tmp:
-            budget = self.make_budget(tmp)
-            lease = {'pid': os.getpid(), 'identity': process_identity(os.getpid()), 'token': 'image',
-                     'kind': 'image', 'peak_mib': 6000, 'budget': {'original': True}}
-            budget.state_path.write_text(json.dumps([lease]))
-            with patch.object(budget, 'apply', side_effect=[RuntimeError('active references'), None]):
-                with self.assertRaisesRegex(RuntimeError, 'active references'):
-                    budget.switch_image('image', {'id': 'large'}, None)
-            self.assertEqual(json.loads(budget.state_path.read_text()), [lease])
 
 
 if __name__ == '__main__':

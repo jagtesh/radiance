@@ -104,14 +104,6 @@ class Budget:
             unspent += max(0, image['peak_mib'] - resident)
         return unspent
 
-    def image_budget(self, model, config=None, profile=None, pixels=None):
-        if config is not None and config.get('kind') == 'radiance-image':
-            return config['peak_vram_mib']
-        from .image_budget import reservation
-        if 'image_workflows' in self.policy and config is None:
-            raise ValueError('workflow configuration is required for profile-aware image budgets')
-        return reservation(self.policy, config or {'id': model}, profile, pixels)['reservation_mib']
-
     def wait_free(self, state):
         deadline = time.monotonic() + 10
         while True:
@@ -121,24 +113,6 @@ class Budget:
             if time.monotonic() >= deadline:
                 raise RuntimeError('device has insufficient free memory after confirmed KV shrink')
             time.sleep(0.05)
-
-    def switch_image(self, token, config, profile, pixels=None):
-        """Caller must have reaped its old tensor worker before invoking this method."""
-        from .image_budget import reservation
-        details = reservation(self.policy, config, profile, pixels)
-        with self.locked() as state:
-            lease = next(item for item in state if item['token'] == token)
-            previous = dict(lease)
-            lease.update(peak_mib=details['reservation_mib'], budget=details)
-            try:
-                self.apply(state)
-                self.wait_free(state)
-            except BaseException:
-                lease.clear()
-                lease.update(previous)
-                self.apply(state, wait=False)
-                raise
-        return details
 
     def apply(self, state, *, wait=True):
         images = sum(lease['peak_mib'] for lease in state if lease['kind'] == 'image')
@@ -181,10 +155,9 @@ class Budget:
             else:
                 if any(item['kind'] == 'text' and not item.get('ready') for item in state):
                     raise RuntimeError('text engine is starting; retry image admission after readiness')
-                from .image_budget import reservation, idle_config
-                startup = idle_config(config) if 'image_workflows' in self.policy and config.get('worker', {}).get('lora_profiles') else config
-                lease['budget'] = ({'reservation_mib': config['peak_vram_mib'], 'method': 'native-fixed-envelope'}
-                    if config['kind'] == 'radiance-image' else reservation(self.policy, startup))
+                if config['kind'] != 'radiance-image':
+                    raise ValueError('dynamic image admission requires a native radiance-image profile')
+                lease['budget'] = {'reservation_mib': config['peak_vram_mib'], 'method': 'native-fixed-envelope'}
                 lease['peak_mib'] = lease['budget']['reservation_mib']
                 free = (int((self.device / 'mem_info_vram_total').read_text()) - int((self.device / 'mem_info_vram_used').read_text())) // MIB
                 if not any(item['kind'] == 'text' for item in state):
