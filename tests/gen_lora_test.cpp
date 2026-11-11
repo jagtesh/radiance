@@ -514,7 +514,11 @@ TEST(full_lokr_inventory_preserves_fused_rows_and_refuses_factor_narrowing) {
     // A F32 W2 must be refused instead of silently rounding the stored factor to BF16.
     ts[1] = tensor(ts[1].name, "F32", {kQ/2, kD/4}, 72);
     write_st(path, ts);
-    CHECK_EQ(lora::declare_full_lokr(b, cfg, sites, 8192, &err), (int)RAD_E_UNSUPPORTED);
+    Program invalid_program;
+    REQUIRE_EQ(build_gen(0, 1, &invalid_program, &truth), RAD_OK);
+    Builder invalid_builder(empty_registry(), gen_meta(), ctx_for(0, 1));
+    invalid_builder.program() = std::move(invalid_program);
+    CHECK_EQ(lora::declare_full_lokr(invalid_builder, cfg, sites, 8192, &err), (int)RAD_E_UNSUPPORTED);
     CHECK(err.find("BF16") != std::string::npos);
 }
 
