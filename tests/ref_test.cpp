@@ -2947,6 +2947,26 @@ TEST(op_lora_shrink) {
     CHECK_EQ(run("lora_shrink", d), RAD_E_SHAPE);
 }
 
+TEST(op_lora_shrink_offset_crosses_scale_groups) {
+    T q(RAD_F8E4M3, {2, 4}); q.f(std::vector<float>(8, 1));
+    T scales(RAD_F32, {2, 2}); scales.f({2, 3, 7, 9});
+    T slot(RAD_I32, {2}); slot.n({0, -1});
+    T factor(RAD_BF16, {1, 1, 4}); factor.f({1, 1, 1, 1});
+    T out(RAD_F32, {2, 1}); out.f({99, 99});
+    A a; a.t(q).t(scales).t(slot).t(factor).t(out).i("M",2).i("K",4).i("R",1).i("S",1)
+        .i("group",3).i("group_offset",2).s("dtype","fp8_e4m3");
+    CHECK_OK(run("lora_shrink_offset",a));
+    CHECK_EQ(out.at(0),11.0f);
+    CHECK_EQ(out.at(1),99.0f);
+    A b; b.t(q).t(scales).t(slot).t(factor).t(out).i("M",2).i("K",4).i("R",1).i("S",1)
+        .i("group",16).i("group_offset",8).s("dtype","fp8_e4m3");
+    CHECK_OK(run("lora_shrink_offset",b));
+    CHECK_EQ(out.at(0),8.0f);
+    A bad; bad.t(q).t(scales).t(slot).t(factor).t(out).i("M",2).i("K",4).i("R",1).i("S",1)
+        .i("group",3).i("group_offset",3).s("dtype","fp8_e4m3");
+    CHECK_EQ(run("lora_shrink_offset",bad),RAD_E_SHAPE);
+}
+
 TEST(op_lokr_mix_exact_non_square_strided_and_base_rows) {
     for (uint32_t dtype : {uint32_t(RAD_F32), uint32_t(RAD_BF16), uint32_t(RAD_F16)}) {
         T tw(RAD_F32, {3,8}); tw.f({1,2,3,4,5,6,99,99, 7,8,9,10,11,12,99,99, 1,2,3,4,5,6,99,99});

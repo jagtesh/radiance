@@ -623,9 +623,16 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
     }
     // Each issue lane owns a distinct slice of the shared LoKr scratch.
     const int64_t lokr_lane_offset = (lane_ ? 1 : 0) * program_->lokr_rows * program_->lokr_width;
-    for (const LokrIssue& li : s.lokr) {
+    for (size_t factor_base=0; factor_base<s.lokr.size();) {
+        const LokrIssue& li = s.lokr[factor_base];
         const LokrPool& lp = program_->lokr_pools[li.pool];
+        const size_t begin = factor_base;
+        factor_base += (size_t)lp.B;
+        if (factor_base>s.lokr.size())
+            return abort_step_msg(h, RAD_E_STATE, "LoKr factor issue list is incomplete");
         if (!lp.active[gen_lora_slot_]) continue;
+        if (li.group>0 && xs.kind!=RAD_OPK_BUF)
+            return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoKr requires a declared activation scale buffer");
         if ((int)op_domain_[li.shrink].load(std::memory_order_relaxed) != dom ||
             (int)op_domain_[li.mix].load(std::memory_order_relaxed) != dom)
             return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoKr factors and GEMM must run in the same domain");
@@ -639,11 +646,17 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
                     const auto& sd = program_->buffers[sc.handle].decl;
                     const int64_t stride = sd.rank>=2 ? sd.shape[sd.rank-1] : 1;
                     sc.offset += c*stride+(li.group>0 ? j*lp.E/li.group : 0);
-                    sc.rows=nc; sc.cols=li.group>0 ? (lp.E+li.group-1)/li.group : 1;
+                    const int64_t origin = li.group>0 ? (j*lp.E)%li.group : 0;
+                    sc.rows=nc; sc.cols=li.group>0 ? (lp.E+origin+li.group-1)/li.group : 1;
                 }
                 RadOperand tv=RAD_B_N(program_->lokr_t,lokr_lane_offset+j*lp.C,nc); tv.cols=lp.C;
                 const RadOperand op[]={x,sc,slot,RAD_B(lp.w2),tv};
-                const int rc=issue_body(li.shrink,op,5,nc); if(rc<0) return rc;
+                const LokrIssue& factor = s.lokr[begin+(size_t)j];
+                if (factor.pool!=li.pool)
+                    return abort_step_msg(h, RAD_E_STATE, "LoKr factors disagree about their pool");
+                if ((int)op_domain_[factor.shrink].load(std::memory_order_relaxed)!=dom)
+                    return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoKr factor and GEMM must run in the same domain");
+                const int rc=issue_body(factor.shrink,op,5,nc); if(rc<0) return rc;
             }
             RadOperand tv=RAD_B_N(program_->lokr_t,lokr_lane_offset,nc); tv.cols=lp.B*lp.C;
             RadOperand y=ya; y.offset+=c*yw+lp.y_col; y.rows=nc; y.cols=lp.A*lp.C;

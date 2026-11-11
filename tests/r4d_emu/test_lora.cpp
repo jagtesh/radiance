@@ -579,6 +579,40 @@ static void test_expand_mm() {
                 sizeof(shapes) / sizeof(shapes[0]), (long long)worst_n, worst);
 }
 
+static void test_lora_shrink_offset() {
+    constexpr int M=257,K=1728,G=128,NG=14;
+    std::vector<uint8_t> x(M*K);
+    for (int i=0;i<M*K;++i) lora_cases::put(RAD_F8E4M3,x.data(),i,1.0f);
+    std::vector<float> sc(M*NG,3.0f), out(M,99.0f);
+    for (int m=0;m<M;++m) sc[m*NG]=2.0f;
+    std::vector<int32_t> slots(M,0); slots[M-1]=-1;
+    std::vector<uint16_t> weights(K);
+    for (int k=0;k<K;++k) lora_cases::put(RAD_BF16,weights.data(),k,1.0f);
+    RadTensor ts[]={mk(x.data(),RAD_F8E4M3,{M,K},{K,1}),mk(sc.data(),RAD_F32,{M,NG},{NG,1}),
+        mk(slots.data(),RAD_I32,{M},{1}),mk(weights.data(),RAD_BF16,{1,1,K},{K,K,1}),
+        mk(out.data(),RAD_F32,{M,1},{1,1})};
+    Params p; p.i("M",M);p.i("K",K);p.i("R",1);p.i("S",1);p.i("group",G);p.i("group_offset",64);p.s("dtype","fp8_e4m3");
+    RadArgs a{};a.t=ts;a.n_t=5;a.p=p.p.data();a.n_p=(int)p.p.size();a.world_size=1;
+    if (r4d_rad_lora_shrink_offset(&a,nullptr)!=RAD_OK) fail("lora_shrink_offset","launch failed");
+    for(int m=0;m<M;++m) if(out[m] != (m==M-1 ? 99.0f : 5120.0f)) { fail("lora_shrink_offset","cross-group or base row mismatch");break; }
+    std::vector<uint8_t> scratch;
+    lora_cases::with_scratch(a, r4d_rad_lora_shrink_wmma_scratch, scratch);
+    if (r4d_rad_lora_shrink_offset_wmma(&a,nullptr)!=RAD_OK) fail("lora_shrink_offset","tiled launch failed");
+    for(int m=0;m<M;++m) if(out[m] != (m==M-1 ? 99.0f : 5120.0f)) { fail("lora_shrink_offset","tiled crossing mismatch");break; }
+    Params unaligned; unaligned.i("M",M);unaligned.i("K",K);unaligned.i("R",1);unaligned.i("S",1);unaligned.i("group",128);unaligned.i("group_offset",63);unaligned.s("dtype","fp8_e4m3");
+    a.p=unaligned.p.data();a.n_p=(int)unaligned.p.size();
+    if (r4d_rad_lora_shrink_offset_wmma(&a,nullptr)!=RAD_OK) fail("lora_shrink_offset","unaligned fallback failed");
+    for(int m=0;m<M;++m) if(out[m] != (m==M-1 ? 99.0f : 5119.0f)) { fail("lora_shrink_offset","unaligned fallback mismatch");break; }
+    ts[1].shape[1]=1;
+    Params full; full.i("M",M);full.i("K",K);full.i("R",1);full.i("S",1);full.i("group",6912);full.i("group_offset",5184);full.s("dtype","fp8_e4m3");
+    a.p=full.p.data();a.n_p=(int)full.p.size();
+    if (r4d_rad_lora_shrink_offset(&a,nullptr)!=RAD_OK) fail("lora_shrink_offset","full-row launch failed");
+    for(int m=0;m<M;++m) if(out[m] != (m==M-1 ? 99.0f : 3456.0f)) { fail("lora_shrink_offset","full-row scale mismatch");break; }
+    if (r4d_rad_lora_shrink_offset_wmma(&a,nullptr)!=RAD_OK) fail("lora_shrink_offset","full-row tiled launch failed");
+    for(int m=0;m<M;++m) if(out[m] != (m==M-1 ? 99.0f : 3456.0f)) { fail("lora_shrink_offset","full-row tiled mismatch");break; }
+    std::printf("lora_shrink_offset: 257 rows, E=1728, group=128, offset=64 checked\n");
+}
+
 static void test_lokr_mix() {
     constexpr int M=4,A=2,B=3,C=5,S=2,TR=B*C+2,YR=A*C+3,WR=B+1,WS=A*WR+3;
     float t[M*TR], w[S*WS];
@@ -607,6 +641,7 @@ static void test_lokr_mix() {
 }
 
 int main(int argc, char** argv) {
+    test_lora_shrink_offset();
     test_lokr_mix();
     if(argc==2 && std::string(argv[1])=="--lokr-only") return g_fails ? 1 : 0;
 

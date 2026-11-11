@@ -155,6 +155,7 @@ int ref_gemm_nt_q          (const RadArgs*, RadStream);
 int ref_gemm_nt_q_bias     (const RadArgs*, RadStream);
 /* Runtime LoRA's two halves, per-row adapter slot (ref_lora.cpp). */
 int ref_lora_shrink        (const RadArgs*, RadStream);
+int ref_lora_shrink_offset (const RadArgs*, RadStream);
 int ref_lokr_mix           (const RadArgs*, RadStream);
 int ref_lora_expand        (const RadArgs*, RadStream);
 int ref_lora_expand_mm     (const RadArgs*, RadStream);
@@ -450,6 +451,7 @@ REF_SHAPE_FN(ref_gemm_nt_bias);
 REF_SHAPE_FN(ref_gemm_nt_q);
 REF_SHAPE_FN(ref_gemm_nt_q_bias);
 REF_SHAPE_FN(ref_lora_shrink);
+REF_SHAPE_FN(ref_lora_shrink_offset);
 REF_SHAPE_FN(ref_lokr_mix);
 REF_SHAPE_FN(ref_lora_expand);
 REF_SHAPE_FN(ref_lora_expand_mm);

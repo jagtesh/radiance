@@ -2675,6 +2675,8 @@ static const RadParamSpec pLoraShrink[] = {
     P_INTO("group"),
     P_STR("dtype"),
 };
+static const RadParamSpec pLoraShrinkOffset[] = { P_INT("M"), P_INT("K"), P_INT("R"), P_INT("S"),
+                                                   P_INT("group"), P_INT("group_offset"), P_STR("dtype") };
 static const RadOperandSpec oLoraShrink[] = {
     { "a",       RAD_OPD_IN,  0 },
     { "a_scale", RAD_OPD_IN,  1 },
@@ -3986,6 +3988,8 @@ static const RadOpSchema kSchemas[] = {
            "t[m, j] = sum_k x(m, k) * lora_a[s, j, k] for each row m whose s = slot[m] is in "
            "[0, S), f32 accumulate; x(m, k) is the value gemm_nt_q uses for that element of `a`. "
            "A base row's `t` is not written; a row's bytes do not depend on M."),
+    SCHEMA("lora_shrink_offset", pLoraShrinkOffset, oLoraShrink,
+           "LoRA shrink using activation scale index (k + group_offset) / group."),
     SCHEMA("lokr_mix", pLokrMix, oLokrMix, "y[m,i*C+k] += sum_j w1[slot[m],i,j]*t[m,j*C+k], f32 accumulate, one rounding to y dtype. Invalid slots leave y untouched."),
     SCHEMA("lora_expand", pLoraExpand, oLoraExpand,
            "y[m, n] = y[m, n] + scale[s, n] * sum_j t[m, j] * lora_b[s, n, j] for each row m "
@@ -10293,6 +10297,16 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   RAD_DOMAIN_DEVICE, R4D_PRIO_LORA_SCALAR,
   ROW(cLoraShrink), NOTUNE,
   nullptr, nullptr, r4d_rad_lora_shrink },
+{ "lora_shrink_offset_scalar", "lora_shrink_offset", "gemm",
+  "LoRA shrink with explicit activation scale offset", "positive group and 0 <= offset < group",
+  "bf16 / f16 / f32 or scaled fp8 / i8 a; bf16 lora_a; i32 slot; f32 t",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_LORA_SCALAR, ROW(cLoraShrink), NOTUNE,
+  nullptr, nullptr, r4d_rad_lora_shrink_offset },
+{ "lora_shrink_offset_wmma", "lora_shrink_offset", "gemm",
+  "LoRA shrink with explicit activation scale offset, tiled where aligned", "group and offset use 32-column tiles; otherwise scalar",
+  "scaled fp8 / i8 a; bf16 lora_a; i32 slot; f32 t",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_LORA_TILED, ROW(cLoraShrinkWmmaQ), NOTUNE,
+  nullptr, nullptr, r4d_rad_lora_shrink_offset_wmma, r4d_rad_lora_shrink_wmma_scratch },
 { "lokr_mix_scalar", "lokr_mix", "gemm",
   "exact Kronecker W1 mixing over W2 products; invalid slots leave output untouched",
   "positive A,B,C,S; strided input and output; f32 accumulation in j order",

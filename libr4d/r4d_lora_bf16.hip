@@ -69,7 +69,7 @@ struct ShrinkArgs {
     const int32_t*  slot; long long slot_st;
     const uint16_t* la;   long long la_s0, la_s1, la_s2;
     float*          t;    long long t_rs, t_cs;
-    int             K, group, R, S;                  /* K < 2^31: 32-bit k and k / group */
+    int             K, group, group_offset, R, S;
 };
 
 struct ExpandArgs {
@@ -195,7 +195,7 @@ __global__ __launch_bounds__(256) void lora_shrink_kernel(ShrinkArgs A) {
         float acc = 0.0f;
         for (int k = lane; k < A.K; k += 32) {
             float x = ld_act<ADT>(A.a, x0 + (long long)k * A.a_cs);
-            if (A.as) x = x * A.as[s0 + (long long)(k / A.group) * A.s_cs];
+            if (A.as) x = x * A.as[s0 + ((long long)k + A.group_offset) / A.group * A.s_cs];
             acc += x * bf2f(arow[(long long)k * A.la_s2]);
         }
         acc = wave_sum(acc, lane);
@@ -421,7 +421,7 @@ __global__ __launch_bounds__(kShThreads) void lora_shrink_wmma_kernel(ShrinkTArg
                 ld_act16<ADT, VX>(A.a, xrow, k, A.K, A.a_cs, xon && in, xf[u]);
                 sc[u] = 0.0f;
                 if (ADT != kBF16 && xon && in)
-                    sc[u] = A.as[srow + (long long)((su * kShStep) / A.group) * A.s_cs];
+                    sc[u] = A.as[srow + ((long long)su * kShStep + A.group_offset) / A.group * A.s_cs];
             }
 #pragma unroll
             for (int u = 0; u < kShU; ++u) {
@@ -785,7 +785,7 @@ static void launch_expand(const ExpandArgs& P, int64_t blocks, RadStream stream)
 
 /* lora_shrink's operands, read and checked once for every row: on RAD_OK, `P` and `adt` describe
  * the launch over *M > 0 rows. Zero rows is refused, as every op refuses it (docs/OPS.md). */
-static int shrink_operands(const RadArgs* a, ShrinkArgs* out, int* adt_out, int64_t* M_out) {
+static int shrink_operands(const RadArgs* a, ShrinkArgs* out, int* adt_out, int64_t* M_out, bool offset_mode = false) {
     *M_out = 0;
     if (!a || a->n_t < 5) return RAD_E_INVAL;
     const RadTensor *X = rad_arg_in(a, 0), *XS = rad_arg_in(a, 1), *SL = rad_arg_in(a, 2);
@@ -823,6 +823,7 @@ static int shrink_operands(const RadArgs* a, ShrinkArgs* out, int* adt_out, int6
     ShrinkArgs P{};
     P.a = X->data; P.a_rs = x_rs; P.a_cs = x_cs;
     if (XS) {
+        if (offset_mode && XS->rank < 2) return RAD_E_SHAPE;
         /* gemm_nt_q's reading of the stream: [rows, groups] with its own strides, or a flat
          * [rows * groups]; the group is what the stream's extent implies. A grid with fewer rows
          * than the activation is a weight's block grid, never an activation's. */
@@ -841,10 +842,14 @@ static int shrink_operands(const RadArgs* a, ShrinkArgs* out, int* adt_out, int6
             P.s_cs = 1;
         }
         if (groups <= 0) return RAD_E_SHAPE;
-        const int64_t group = grid_block(K, groups);
+        const int64_t requested_group = rad_args_geti_or(a, "group", 0);
+        const int64_t offset = offset_mode ? rad_args_geti_or(a, "group_offset", -1) : 0;
+        if (offset_mode && (requested_group <= 0 || requested_group > 0x7fffffff || offset < 0 || offset >= requested_group || K > 0x7fffffff - offset || groups < (K + offset - 1) / requested_group + 1)) return RAD_E_SHAPE;
+        const int64_t group = offset_mode ? requested_group : grid_block(K, groups);
         const int64_t gp = rad_args_geti_or(a, "group", 0);         /* the grid, as libref */
-        if (gp > 0 && (K + gp - 1) / gp != (K + group - 1) / group) return RAD_E_SHAPE;
+        if (!offset_mode && gp > 0 && (K + gp - 1) / gp != (K + group - 1) / group) return RAD_E_SHAPE;
         P.group = (int)group;
+        P.group_offset = (int)offset;
         P.as = (const float*)XS->data;
     }
     P.slot = (const int32_t*)SL->data; P.slot_st = sl_st;
@@ -852,7 +857,13 @@ static int shrink_operands(const RadArgs* a, ShrinkArgs* out, int* adt_out, int6
     pool3(LA, R, K, &P.la_s0, &P.la_s1, &P.la_s2);
     P.t = (float*)T->data; P.t_rs = t_rs; P.t_cs = t_cs;
     P.K = (int)K; P.R = (int)R; P.S = (int)S;
-    if (!P.as) P.group = (int)K;
+    if (!P.as) {
+        if (offset_mode) {
+            const int64_t group = rad_args_geti_or(a, "group", 0), offset = rad_args_geti_or(a, "group_offset", -1);
+            if (group <= 0 || group > 0x7fffffff || offset < 0 || offset >= group || K > 0x7fffffff - offset) return RAD_E_SHAPE;
+        }
+        P.group = (int)K;
+    }
     *out = P;
     *adt_out = adt;
     *M_out = M;
@@ -1060,6 +1071,14 @@ int r4d_rad_lora_shrink(const RadArgs* a, RadStream stream) {
     return shrink_scalar(P, adt, M, stream);
 }
 
+int r4d_rad_lora_shrink_offset(const RadArgs* a, RadStream stream) {
+    using namespace r4d_lora;
+    ShrinkArgs p{}; int adt = 0; int64_t M = 0;
+    const int rc = shrink_operands(a, &p, &adt, &M, true);
+    if (rc != RAD_OK || M <= 0) return rc;
+    return shrink_scalar(p, adt, M, stream);
+}
+
 /* operands: t[F32,M,B*C], slot[I32,M], w1[F32,S,A,B], y[dtype,M,A*C]. */
 int r4d_rad_lokr_mix(const RadArgs* a, RadStream stream) {
     using namespace r4d_lora;
@@ -1113,15 +1132,15 @@ int r4d_rad_lora_expand(const RadArgs* a, RadStream stream) {
  * activations, a scale group that ends inside a step) goes to the scalar kernel, decided by the
  * dtype and the stream's grid and never by M; the rows' bands do not send either here, and a
  * direct caller still gets the exact answer. */
-int r4d_rad_lora_shrink_wmma(const RadArgs* a, RadStream stream) {
+static int lora_shrink_wmma_impl(const RadArgs* a, RadStream stream, bool offset_mode) {
     using namespace r4d_lora;
     ShrinkArgs P{};
     int adt = 0;
     int64_t M = 0;
-    const int rc = shrink_operands(a, &P, &adt, &M);
+    const int rc = shrink_operands(a, &P, &adt, &M, offset_mode);
     if (rc != RAD_OK || M <= 0) return rc;
     if (adt == kF16 || adt == kF32) return shrink_scalar(P, adt, M, stream);
-    if (adt != kBF16 && P.group % kShStep != 0 && P.group < P.K)
+    if (adt != kBF16 && ((P.group % kShStep != 0 && P.group < P.K + P.group_offset) || P.group_offset % kShStep != 0))
         return shrink_scalar(P, adt, M, stream);
 
     const ShPlan pl = sh_plan(P.K, P.R);
@@ -1153,6 +1172,9 @@ int r4d_rad_lora_shrink_wmma(const RadArgs* a, RadStream stream) {
     }
     return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
+
+int r4d_rad_lora_shrink_wmma(const RadArgs* a, RadStream stream) { return lora_shrink_wmma_impl(a, stream, false); }
+int r4d_rad_lora_shrink_offset_wmma(const RadArgs* a, RadStream stream) { return lora_shrink_wmma_impl(a, stream, true); }
 
 /* The K split's partials, sized at declare for the band's widest M (the core calls this with it).
  * f16 / f32 activations run the scalar kernel and need none. */
