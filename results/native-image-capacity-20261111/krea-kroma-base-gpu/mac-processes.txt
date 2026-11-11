@@ -1,0 +1,3 @@
+Read-only SSH ps check; no process changes:
+39752 /Users/user/code/qwen-remote-encoder/build-native/qwen_encoder
+39982 /Users/user/code/qwen-remote-encoder/build-native/qwen_encoder

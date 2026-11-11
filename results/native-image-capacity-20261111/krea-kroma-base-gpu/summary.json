@@ -1,0 +1,83 @@
+{
+  "status": "bounded-native-generation-passed",
+  "pure_cpp_inference": true,
+  "python_usage": "HTTP and memory measurement orchestration only",
+  "production_qwen": "preserved and resident throughout tests",
+  "swift": "already unloaded by parent before these tests",
+  "memory_method": "deduplicate per-PID fdinfo by DRM client ID; retain raw per-client fields, report resident VRAM and shared separately",
+  "limitations": [
+    "No enabled-LoRA footprint measured here",
+    "No identity edit qualification in this receipt",
+    "No simultaneous Swift+Krea+Qwen qualification",
+    "Both completed staged servers required SIGKILL after SIGINT/SIGTERM remained in graceful drain; production processes were untouched",
+    "Krea no-adapter baseline is distinct from profile base on an adapter-enabled worker"
+  ],
+  "requests": [
+    {
+      "family": "kroma-v03",
+      "request": "first-request",
+      "status": "passed",
+      "output": {
+        "sha256": "79e454908b1cb3692d1fd4cb179fc4fad1e5a664ce95db9d2de2782ef3334c9d",
+        "bytes": 1570295,
+        "size": [
+          1024,
+          1024
+        ]
+      },
+      "elapsed_seconds": 9.66815954213962,
+      "idle_resident_bytes": 9754103808,
+      "peak_resident_bytes": 9767587840,
+      "peak_resident_mib_ceil": 9316,
+      "after_shared_vram_bytes": 0,
+      "max_batched_tokens": 8192,
+      "max_pixels": 1048576,
+      "placement": "all_vram",
+      "loras_enabled": false
+    },
+    {
+      "family": "kroma-v03",
+      "request": "request",
+      "status": "passed",
+      "output": {
+        "sha256": "79e454908b1cb3692d1fd4cb179fc4fad1e5a664ce95db9d2de2782ef3334c9d",
+        "bytes": 1570295,
+        "size": [
+          1024,
+          1024
+        ]
+      },
+      "elapsed_seconds": 9.669940955005586,
+      "idle_resident_bytes": 9767587840,
+      "peak_resident_bytes": 9767587840,
+      "peak_resident_mib_ceil": 9316,
+      "after_shared_vram_bytes": 0,
+      "max_batched_tokens": 8192,
+      "max_pixels": 1048576,
+      "placement": "all_vram",
+      "loras_enabled": false
+    },
+    {
+      "family": "krea-no-adapters",
+      "request": "request",
+      "status": "passed",
+      "output": {
+        "sha256": "241a12aaf6e801a4d21573e4056dc64d0858ceb3235723ce85800ff1303672fc",
+        "bytes": 1507925,
+        "size": [
+          1024,
+          1024
+        ]
+      },
+      "elapsed_seconds": 7.022546403110027,
+      "idle_resident_bytes": 9754107904,
+      "peak_resident_bytes": 9767596032,
+      "peak_resident_mib_ceil": 9316,
+      "after_shared_vram_bytes": 0,
+      "max_batched_tokens": 8192,
+      "max_pixels": 1048576,
+      "placement": "all_vram",
+      "loras_enabled": false
+    }
+  ]
+}

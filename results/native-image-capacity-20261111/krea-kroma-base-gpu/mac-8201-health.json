@@ -1,0 +1,38 @@
+{
+  "backend": "mlx-gpu",
+  "bits": 4,
+  "device": "mlx-gpu",
+  "encoder": "/Users/user/code/qwen-remote-encoder/models/Qwen3VL-4B-MLX-Q4",
+  "encoder_precision": "float16",
+  "execution": {
+    "application_concurrency_limit": null,
+    "limitations": "Elastic HTTP workers retain their GPU streams; MLX and Metal share one GPU and unified memory",
+    "request_streams": "persistent worker-local GPU streams"
+  },
+  "host": {
+    "machine": "arm64",
+    "release": "25.4.0",
+    "system": "Darwin"
+  },
+  "kind": "krea2",
+  "listen_address": "0.0.0.0",
+  "load_count": 1,
+  "metal_device": {
+    "device_name": "Apple M1 Max",
+    "has_unified_memory": true,
+    "max_buffer_length": 41747087360,
+    "recommended_max_working_set_size": 55662788608,
+    "registry_id": 4294970222
+  },
+  "mlx_version": "0.32.3",
+  "port": 8201,
+  "process_id": 39982,
+  "status": "ok",
+  "text_artifacts": {
+    "model.safetensors": "5d21024338e79c64a4c314664d3cee2bc423abc07d404abc43cde43fa22bec4c"
+  },
+  "vision": "/Users/user/code/qwen-remote-encoder/models/Qwen3VL-4B-MLX-Q4",
+  "vision_artifacts": {
+    "model.safetensors": "5d21024338e79c64a4c314664d3cee2bc423abc07d404abc43cde43fa22bec4c"
+  }
+}
