@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from inference_service.config import load as load_profile
+from inference_service.lora_profiles import load_profiles, resolve_profile
 
 
 @dataclass(frozen=True)
@@ -34,11 +34,11 @@ class Registry:
         self.blueprints = {}
         for name, spec in settings['workflows'].items():
             spec = dict(spec)
-            profile_path = spec.pop('lora_config', None)
+            profile_path = spec.pop('lora_profiles_file', None)
             if profile_path is not None:
-                worker = load_profile(profile_path)['worker']
-                spec.update(lora_profiles=tuple(worker['lora_profiles']),
-                            default_lora_profile=worker['default_lora_profile'])
+                profiles = load_profiles(profile_path)
+                default = resolve_profile(profiles, spec.get('default_lora_profile', 'default'))
+                spec.update(lora_profiles=tuple(profiles), default_lora_profile=default)
             self.blueprints[name] = Blueprint(name, **spec)
         self.aliases = {alias: name for name, spec in router['models'].items() for alias in spec.get('aliases', [])}
         self.aliases.update(settings.get('aliases', {}))

@@ -39,12 +39,14 @@
     "kreation": {
       "capability": "text-to-image",
       "description": "Krea2 MXFP4 with three LoRAs",
-      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-krea2.json"
+      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "default_lora_profile": "default"
     },
     "kreation-full": {
       "capability": "text-to-image",
       "description": "Krea2 MXFP4 with three LoRAs",
-      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-kreation-full.json"
+      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "default_lora_profile": "default"
     },
     "qwen-image": {
       "capability": "text-to-image",
@@ -81,17 +83,20 @@
     "krea2-edit": {
       "capability": "image-to-image",
       "description": "Krea2 identity editing",
-      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-edit.json"
+      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "default_lora_profile": "default"
     },
     "krea2-anygles": {
       "capability": "image-to-image",
       "description": "Krea2 camera control",
-      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles.json"
+      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "default_lora_profile": "default"
     },
     "krea2-anygles-loras": {
       "capability": "image-to-image",
       "description": "Krea2 styled camera control",
-      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-krea2-anygles-loras.json"
+      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "default_lora_profile": "default"
     },
     "firered-edit": {
       "capability": "image-to-image",
@@ -104,7 +109,8 @@
     "spaceship": {
       "capability": "text-to-image",
       "description": "Krea2 with optional Darkbrush and prompt expansion",
-      "lora_config": "/opt/radiance/deploy/llama-swap/profiles/pytorch-spaceship.json"
+      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "default_lora_profile": "default"
     },
     "ltx-text-video": {
       "capability": "text-to-video",

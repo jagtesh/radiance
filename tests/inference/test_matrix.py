@@ -17,7 +17,7 @@ class MatrixTests(unittest.IsolatedAsyncioTestCase):
         policy = {
             'evict_costs': {'radiance-swift': 100, 'radiance-qwen-amd': 100},
             'sets': {
-                'llm-and-one-image': '(radiance-swift | radiance-qwen-amd) & (qwen-image | qwen-edit | kreation | krea2-edit | moss | z-image)',
+                'llm-and-one-image': '(radiance-swift | radiance-qwen-amd) & (kreation | krea2-edit | moss | qwen-image | qwen-edit | z-image)',
                 'images-without-llm': '(qwen-image | qwen-edit) & (kreation | krea2-edit) & moss & z-image',
                 'exclusive-workflows': '+auto:orphans',
             },
@@ -30,9 +30,8 @@ class MatrixTests(unittest.IsolatedAsyncioTestCase):
             models = {}
             names = ('radiance-swift', 'radiance-qwen-amd', 'qwen-image', 'qwen-edit', 'kreation', 'krea2-edit', 'moss', 'z-image', 'heavy')
             for name in names:
-                profile = load(ROOT / 'deploy/llama-swap/profiles/pytorch-krea2.json')
-                profile['id'] = name
-                profile['worker']['command'] = [sys.executable, str(ROOT / 'tests/inference/fake_torch_worker.py')]
+                profile = {'id': name, 'kind': 'radiance-image', 'peak_vram_mib': 1024,
+                           'command': [sys.executable, str(ROOT / 'tests/inference/fake_native_image.py'), '--port', '{port}']}
                 path = folder / (name + '.json')
                 path.write_text(json.dumps(profile))
                 models[name] = {'cmd': shlex.join([sys.executable, '-m', 'inference_service', '--config', str(path)]) + ' --port ${PORT}',

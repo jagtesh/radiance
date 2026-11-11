@@ -17,7 +17,7 @@ def main():
     paths += sorted((ROOT/'build/llama-swap/modes').rglob('*.json'))
     for path in paths:
         profile = json.loads(path.read_text())
-        if profile.get('kind') in ('pytorch', 'comfyui'):
+        if profile.get('kind') == 'comfyui':
             profile['queue'].update(overflow_policy='wait', wait_timeout=0)
         elif runtime and profile.get('kind') == 'radiance' and profile['command'][0] == '{root}/'+str(runtime/'bin/radiance'):
             command = profile['command']

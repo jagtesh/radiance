@@ -10,6 +10,13 @@ from inference_service.dynamic_budget import Budget, MIB, process_identity, run_
 
 
 class NativeImageLaunchTests(unittest.TestCase):
+    def test_retired_pytorch_configuration_is_rejected_explicitly(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'retired.json'
+            path.write_text(json.dumps({'id': 'retired', 'kind': 'pytorch'}))
+            with self.assertRaisesRegex(ValueError, 'PyTorch HTTP/pipe serving was retired'):
+                load(path)
+
     def profile(self, root, **changes):
         data = {'id': 'native', 'kind': 'radiance-image', 'peak_vram_mib': 4096,
                 'command': ['{root}/build/radiance', '--port', '{port}'],
