@@ -265,6 +265,7 @@ int     r4d_rad_seg_sinusoid          (const RadArgs*, RadStream);
  * (an image decoder's mid block). */
 int     r4d_rad_attn_prefix_self      (const RadArgs*, RadStream);
 int     r4d_rad_attn_dense_h128       (const RadArgs*, RadStream);
+int     r4d_rad_attn_dense_ref_bias_h128(const RadArgs*, RadStream);
 int     r4d_rad_attn_cross            (const RadArgs*, RadStream);
 int     r4d_rad_table_add             (const RadArgs*, RadStream);
 int     r4d_rad_mix_rows              (const RadArgs*, RadStream);
@@ -280,6 +281,7 @@ int     r4d_rad_lane_gather           (const RadArgs*, RadStream);
 int     r4d_rad_lane_store            (const RadArgs*, RadStream);
 int     r4d_rad_randn_lanes           (const RadArgs*, RadStream);
 int     r4d_rad_flow_euler            (const RadArgs*, RadStream);
+int     r4d_rad_flow_euler_patch      (const RadArgs*, RadStream);
 int     r4d_rad_kd_input              (const RadArgs*, RadStream);
 int     r4d_rad_kd_step               (const RadArgs*, RadStream);
 int     r4d_rad_chan_affine           (const RadArgs*, RadStream);

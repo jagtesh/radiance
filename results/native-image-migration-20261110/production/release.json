@@ -1,0 +1,19 @@
+{
+  "artifacts": {
+    "build/releases/native-images-20261111/radiance": "3d138250f423baed39a39be16d81735753f47d9bc36531b1866b956dbee63783",
+    "build/releases/native-images-20261111/qwen-aux.json": "a7cec1ec4ca2e630627e425c7b0371073f2dce86f7ac287724db45aeac3e31eb",
+    "build/releases/native-images-20261111/krea-aux.json": "becc6f27724198aeb6ebe339d97468506b03f66be2c6b46cac7a87a15f12946d",
+    "build/releases/native-images-20261111/qwen-home/architectures/qwenimage21.so": "598ddbe236b84ae1c8f5c2191967c0c432e95404b80b37c572054f9e846929ba",
+    "build/releases/native-images-20261111/qwen-home/kernels/libr4d.so": "71681de71aeafdaa185935bdc67943748cff521360bebe070796c456c1425210",
+    "build/releases/native-images-20261111/krea-home/kernels/libavx.so": "3e2bc35a4beae29cdfdcbb79f4f259a5eb16b5e536776c7aba3ba176e8102546",
+    "build/releases/native-images-20261111/krea-home/kernels/libr4d.so": "6a96b6fed20ec13647e3c7105b98ad980252e0cbd8dd86da7a5f11c0ee1f000d",
+    "build/releases/native-images-20261111/krea-home/architectures/krea2.so": "e8c2dcabe6fecbab6c4533bb6b03a6c949ebbbf7903a59627bfaa2b878af52be"
+  },
+  "profiles": [
+    "native-qwen-image",
+    "native-qwen-edit",
+    "native-kroma-031",
+    "native-kroma-enhance"
+  ],
+  "capacity": "262144 output pixels, one reference"
+}

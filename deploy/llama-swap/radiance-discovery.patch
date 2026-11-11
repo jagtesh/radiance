@@ -1364,3 +1364,464 @@
  	})
  }
  
+--- a/internal/server/server.go
++++ b/internal/server/server.go
+@@ -423,6 +423,12 @@
+ 	mux.Handle("GET /metrics", apiChain.ThenFunc(s.handleMetrics))
+ 
+ 	// Operations endpoints.
++	if handler := configuredVAEProxy(); handler != nil {
++		mux.Handle("POST /vae", apiChain.Then(handler))
++	}
++	if handler := configuredVAEAdmin(); handler != nil {
++		mux.Handle("POST /vae/unload", apiChain.Then(handler))
++	}
+ 	mux.Handle("GET /unload", apiChain.ThenFunc(s.handleUnload))
+ 	mux.Handle("GET /running", apiChain.ThenFunc(s.handleRunning))
+ 
+--- a/internal/server/api.go
++++ b/internal/server/api.go
+@@ -381,6 +381,9 @@
+ // unaffected.
+ func (s *Server) handleUnload(w http.ResponseWriter, r *http.Request) {
+ 	s.local.Unload(0)
++	if !unloadAllVAEs(w, r) {
++		return
++	}
+ 	w.WriteHeader(http.StatusOK)
+ 	w.Write([]byte("OK"))
+ }
+--- a/internal/server/apigroup.go
++++ b/internal/server/apigroup.go
+@@ -173,6 +173,9 @@
+ // handleAPIUnloadAll stops every running local process.
+ func (s *Server) handleAPIUnloadAll(w http.ResponseWriter, r *http.Request) {
+ 	s.local.Unload(0)
++	if !unloadAllVAEs(w, r) {
++		return
++	}
+ 	w.Header().Set("Content-Type", "application/json")
+ 	json.NewEncoder(w).Encode(map[string]string{"msg": "ok"})
+ }
+diff --git a/internal/server/vae.go b/internal/server/vae.go
+new file mode 100644
+index 0000000..bf000d3
+--- /dev/null
++++ b/internal/server/vae.go
+@@ -0,0 +1,74 @@
++package server
++
++import (
++	"net"
++	"net/http"
++	"net/http/httputil"
++	"net/url"
++	"os"
++	"strings"
++	"time"
++)
++
++func vaeProxy(origin string) http.Handler {
++	target, err := url.Parse(origin)
++	if err != nil || target.Scheme != "http" || target.Hostname() == "" ||
++		target.User != nil || target.Path != "" || target.RawQuery != "" || target.Fragment != "" {
++		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++			http.Error(w, "Invalid VAE upstream configuration", http.StatusServiceUnavailable)
++		})
++	}
++	transport := &http.Transport{
++		DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
++		ResponseHeaderTimeout: 10 * time.Minute,
++		DisableKeepAlives:     true,
++		DisableCompression:    true,
++	}
++	return &httputil.ReverseProxy{
++		Transport: transport,
++		Rewrite: func(r *httputil.ProxyRequest) {
++			r.SetURL(target)
++			r.Out.Header.Del("Authorization")
++			r.Out.Header.Del("X-API-Key")
++			r.Out.Header.Del("Cookie")
++		},
++	}
++}
++
++func configuredVAEProxy() http.Handler {
++	if origin := os.Getenv("RADIANCE_VAE_ORIGIN"); origin != "" {
++		return vaeProxy(origin)
++	}
++	return nil
++}
++
++func configuredVAEAdmin() http.Handler {
++	if origin := os.Getenv("RADIANCE_VAE_ADMIN_ORIGIN"); origin != "" {
++		return vaeProxy(origin)
++	}
++	return nil
++}
++
++func unloadAllVAEs(w http.ResponseWriter, r *http.Request) bool {
++	origin := os.Getenv("RADIANCE_VAE_ADMIN_ORIGIN")
++	if origin == "" {
++		return true
++	}
++	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, origin+"/vae/unload", strings.NewReader("{}"))
++	if err == nil {
++		req.Header.Set("Content-Type", "application/json")
++		client := http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error {
++			return http.ErrUseLastResponse
++		}}
++		var response *http.Response
++		response, err = client.Do(req)
++		if err == nil {
++			response.Body.Close()
++			if response.StatusCode == http.StatusOK {
++				return true
++			}
++		}
++	}
++	http.Error(w, "Native VAE unload failed", http.StatusBadGateway)
++	return false
++}
+diff --git a/internal/server/vae_test.go b/internal/server/vae_test.go
+new file mode 100644
+index 0000000..d6bf900
+--- /dev/null
++++ b/internal/server/vae_test.go
+@@ -0,0 +1,67 @@
++package server
++
++import (
++	"bytes"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"sync/atomic"
++	"testing"
++)
++
++func TestVAEProxy_BinaryAndCredentials(t *testing.T) {
++	body := []byte{3, 0, 0, 255}
++	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		got, err := io.ReadAll(r.Body)
++		if err != nil || !bytes.Equal(got, body) || r.Method != "POST" || r.URL.Path != "/vae" {
++			t.Errorf("unexpected upstream request: %s %s %x (%v)", r.Method, r.URL.Path, got, err)
++		}
++		for _, key := range []string{"Authorization", "X-API-Key", "Cookie"} {
++			if r.Header.Get(key) != "" {
++				t.Errorf("forwarded credential header %s", key)
++			}
++		}
++		w.Header().Set("Content-Type", "application/octet-stream")
++		w.WriteHeader(http.StatusUnprocessableEntity)
++		_, _ = w.Write(body)
++	}))
++	defer upstream.Close()
++
++	request := httptest.NewRequest("POST", "/vae", bytes.NewReader(body))
++	request.Header.Set("Authorization", "Bearer test")
++	request.Header.Set("X-API-Key", "test")
++	request.Header.Set("Cookie", "test=value")
++	response := httptest.NewRecorder()
++	vaeProxy(upstream.URL).ServeHTTP(response, request)
++	if response.Code != http.StatusUnprocessableEntity || !bytes.Equal(response.Body.Bytes(), body) {
++		t.Fatalf("unexpected response: %d %x", response.Code, response.Body.Bytes())
++	}
++}
++
++func TestVAEProxy_GlobalUnload(t *testing.T) {
++	var status atomic.Int32
++	status.Store(http.StatusOK)
++	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		body, err := io.ReadAll(r.Body)
++		if err != nil || r.Method != "POST" || r.URL.Path != "/vae/unload" || string(body) != "{}" {
++			t.Errorf("unexpected unload request: %s %s %q (%v)", r.Method, r.URL.Path, body, err)
++		}
++		if r.Header.Get("Authorization") != "" {
++			t.Error("forwarded the client API key")
++		}
++		w.WriteHeader(int(status.Load()))
++	}))
++	defer upstream.Close()
++	t.Setenv("RADIANCE_VAE_ADMIN_ORIGIN", upstream.URL)
++	request := httptest.NewRequest("GET", "/unload", nil)
++	request.Header.Set("Authorization", "Bearer test")
++
++	if !unloadAllVAEs(httptest.NewRecorder(), request) {
++		t.Fatal("successful unload was rejected")
++	}
++	status.Store(http.StatusServiceUnavailable)
++	response := httptest.NewRecorder()
++	if unloadAllVAEs(response, request) || response.Code != http.StatusBadGateway {
++		t.Fatal("upstream unload failure was not reported")
++	}
++}
+diff --git a/internal/config/config.go b/internal/config/config.go
+--- a/internal/config/config.go
++++ b/internal/config/config.go
+@@ -244,6 +244,9 @@
+ 	// support API keys, see issue #433, #50, #251
+ 	RequiredAPIKeys []string `yaml:"apiKeys"`
+ 
++	// EncoderOrigins maps public encoder IDs to their native HTTP origins.
++	EncoderOrigins map[string]string `yaml:"encoderOrigins,omitempty"`
++
+ 	// support remote peers, see issue #433, #296
+ 	Peers PeerDictionaryConfig `yaml:"peers"`
+ 
+diff --git a/internal/config/load.go b/internal/config/load.go
+--- a/internal/config/load.go
++++ b/internal/config/load.go
+@@ -57,6 +57,9 @@
+ 	if err = node.Decode(&config); err != nil {
+ 		return Config{}, err
+ 	}
++	if err := config.validateEncoderOrigins(); err != nil {
++		return Config{}, err
++	}
+ 	config.Macros = macroConfig.Macros
+ 	for modelID, modelConfig := range config.Models {
+ 		modelConfig.Macros = macroConfig.Models[modelID].Macros
+diff --git a/internal/config/merge.go b/internal/config/merge.go
+--- a/internal/config/merge.go
++++ b/internal/config/merge.go
+@@ -16,6 +16,7 @@
+ // duplicate means the user has split one entity across files by mistake.
+ var identityMapPaths = map[string]bool{
+ 	"models":                                 true,
++	"encoderOrigins":                         true,
+ 	"groups":                                 true,
+ 	"profiles":                               true,
+ 	"selectors":                              true,
+diff --git a/internal/config/encoder.go b/internal/config/encoder.go
+new file mode 100644
+--- /dev/null
++++ b/internal/config/encoder.go
+@@ -0,0 +1,43 @@
++package config
++
++import (
++	"fmt"
++	"net/url"
++	"regexp"
++	"strings"
++)
++
++var encoderIDPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
++
++func ParseEncoderOrigin(origin string) (*url.URL, error) {
++	target, err := url.Parse(origin)
++	if err != nil || target.Scheme != "http" || target.Hostname() == "" ||
++		target.User != nil || target.Path != "" || target.ForceQuery ||
++		target.RawQuery != "" || target.Fragment != "" {
++		return nil, fmt.Errorf("must be an HTTP origin without credentials, path, or query")
++	}
++	return target, nil
++}
++
++func (c Config) validateEncoderOrigins() error {
++	if len(c.EncoderOrigins) == 0 {
++		return nil
++	}
++	if len(c.RequiredAPIKeys) == 0 {
++		return fmt.Errorf("encoderOrigins requires apiKeys")
++	}
++	for _, key := range c.RequiredAPIKeys {
++		if strings.TrimSpace(key) == "" {
++			return fmt.Errorf("encoderOrigins requires nonempty apiKeys")
++		}
++	}
++	for id, origin := range c.EncoderOrigins {
++		if !encoderIDPattern.MatchString(id) {
++			return fmt.Errorf("encoderOrigins: invalid encoder ID %q", id)
++		}
++		if _, err := ParseEncoderOrigin(origin); err != nil {
++			return fmt.Errorf("encoderOrigins %s: %w", id, err)
++		}
++	}
++	return nil
++}
+diff --git a/internal/config/encoder_test.go b/internal/config/encoder_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/config/encoder_test.go
+@@ -0,0 +1,22 @@
++package config
++
++import (
++	"strings"
++	"testing"
++)
++
++func TestEncoderOriginsValidation(t *testing.T) {
++	for _, cfg := range []string{
++		"encoderOrigins: {qwen_image: 'http://host:8199'}",
++		"apiKeys: ['']\nencoderOrigins: {qwen_image: 'http://host:8199'}",
++		"apiKeys: [secret]\nencoderOrigins: {qwen/image: 'http://host:8199'}",
++		"apiKeys: [secret]\nencoderOrigins: {qwen_image: 'https://host:8199'}",
++		"apiKeys: [secret]\nencoderOrigins: {qwen_image: 'http://secret@host:8199'}",
++		"apiKeys: [secret]\nencoderOrigins: {qwen_image: 'http://host:8199/encode'}",
++		"apiKeys: [secret]\nencoderOrigins: {qwen_image: 'http://host:8199?model=qwen_image'}",
++	} {
++		if _, err := LoadConfigFromReader(strings.NewReader(cfg)); err == nil {
++			t.Errorf("accepted invalid encoder config %q", cfg)
++		}
++	}
++}
+diff --git a/internal/server/server.go b/internal/server/server.go
+--- a/internal/server/server.go
++++ b/internal/server/server.go
+@@ -422,6 +422,10 @@
+ 	// Prometheus metrics (wrapped by apiChain, matches the legacy endpoint).
+ 	mux.Handle("GET /metrics", apiChain.ThenFunc(s.handleMetrics))
+ 
++	if len(s.cfg.EncoderOrigins) != 0 {
++		mux.Handle("POST /encode/{encoder}", apiChain.Then(encoderProxy(s.cfg.EncoderOrigins)))
++	}
++
+ 	// Operations endpoints.
+ 	if handler := configuredVAEProxy(); handler != nil {
+ 		mux.Handle("POST /vae", apiChain.Then(handler))
+diff --git a/internal/server/vae.go b/internal/server/vae.go
+--- a/internal/server/vae.go
++++ b/internal/server/vae.go
+@@ -18,6 +18,10 @@
+ 			http.Error(w, "Invalid VAE upstream configuration", http.StatusServiceUnavailable)
+ 		})
+ 	}
++	return nativeAuxiliaryProxy(target, "")
++}
++
++func nativeAuxiliaryProxy(target *url.URL, upstreamPath string) http.Handler {
+ 	transport := &http.Transport{
+ 		DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+ 		ResponseHeaderTimeout: 10 * time.Minute,
+@@ -28,6 +32,12 @@
+ 		Transport: transport,
+ 		Rewrite: func(r *httputil.ProxyRequest) {
+ 			r.SetURL(target)
++			if upstreamPath != "" {
++				r.Out.URL.Path = upstreamPath
++				r.Out.URL.RawPath = ""
++				r.Out.URL.RawQuery = ""
++				r.Out.URL.ForceQuery = false
++			}
+ 			r.Out.Header.Del("Authorization")
+ 			r.Out.Header.Del("X-API-Key")
+ 			r.Out.Header.Del("Cookie")
+diff --git a/internal/server/encoder.go b/internal/server/encoder.go
+new file mode 100644
+--- /dev/null
++++ b/internal/server/encoder.go
+@@ -0,0 +1,25 @@
++package server
++
++import (
++	"net/http"
++
++	"github.com/mostlygeek/llama-swap/internal/config"
++)
++
++func encoderProxy(origins map[string]string) http.Handler {
++	proxies := make(map[string]http.Handler, len(origins))
++	for id, origin := range origins {
++		target, err := config.ParseEncoderOrigin(origin)
++		if err == nil {
++			proxies[id] = nativeAuxiliaryProxy(target, "/encode")
++		}
++	}
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		proxy := proxies[r.PathValue("encoder")]
++		if proxy == nil {
++			http.NotFound(w, r)
++			return
++		}
++		proxy.ServeHTTP(w, r)
++	})
++}
+diff --git a/internal/server/encoder_test.go b/internal/server/encoder_test.go
+new file mode 100644
+--- /dev/null
++++ b/internal/server/encoder_test.go
+@@ -0,0 +1,81 @@
++package server
++
++import (
++	"bytes"
++	"fmt"
++	"io"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"sync/atomic"
++	"testing"
++
++	"github.com/mostlygeek/llama-swap/internal/config"
++)
++
++func TestEncoderProxyRoutesBinaryRequestsByIdentity(t *testing.T) {
++	body := []byte{0x00, 0xff, 0x00, 0x01}
++	var calls atomic.Int32
++	backend := func(id string) *httptest.Server {
++		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++			calls.Add(1)
++			got, err := io.ReadAll(r.Body)
++			if err != nil || !bytes.Equal(got, body) || r.Method != http.MethodPost || r.URL.RequestURI() != "/encode" {
++				t.Errorf("%s received %s %s body=%v err=%v", id, r.Method, r.URL.RequestURI(), got, err)
++			}
++			for _, header := range []string{"Authorization", "X-API-Key", "Cookie"} {
++				if r.Header.Get(header) != "" {
++					t.Errorf("forwarded %s", header)
++				}
++			}
++			if r.Header.Get("Content-Type") != "application/octet-stream" {
++				t.Errorf("unexpected Content-Type %q", r.Header.Get("Content-Type"))
++			}
++			w.Header().Set("Content-Type", "application/octet-stream")
++			w.Write(append(append([]byte{}, body...), id...))
++		}))
++	}
++	qwen := backend("qwen_image")
++	defer qwen.Close()
++	krea := backend("krea2")
++	defer krea.Close()
++	cfg, err := config.LoadConfigFromReader(strings.NewReader(fmt.Sprintf(
++		"apiKeys: [secret]\nencoderOrigins: {qwen_image: %q, krea2: %q}\n", qwen.URL, krea.URL)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	s := newTestServerWithConfig(cfg, newStubRouter(nil, ""), newStubRouter(nil, ""))
++	for _, tc := range []struct {
++		method, path, key, backend string
++		status                     int
++	}{
++		{http.MethodPost, "/encode/qwen_image", "", "", http.StatusUnauthorized},
++		{http.MethodPost, "/encode", "secret", "", http.StatusNotFound},
++		{http.MethodPost, "/encode/unknown", "secret", "", http.StatusNotFound},
++		{http.MethodGet, "/encode/qwen_image", "secret", "", http.StatusMethodNotAllowed},
++		{http.MethodPost, "/encode/qwen_image?model=krea2", "secret", "qwen_image", http.StatusOK},
++		{http.MethodPost, "/encode/krea2", "secret", "krea2", http.StatusOK},
++	} {
++		req := httptest.NewRequest(tc.method, tc.path, bytes.NewReader(body))
++		req.Header.Set("Content-Type", "application/octet-stream")
++		req.Header.Set("Cookie", "session=test")
++		if tc.key != "" {
++			req.Header.Set("Authorization", "Bearer "+tc.key)
++			req.Header.Set("X-API-Key", tc.key)
++		}
++		res := httptest.NewRecorder()
++		s.ServeHTTP(res, req)
++		if res.Code != tc.status {
++			t.Errorf("%s %s status=%d want %d body=%q", tc.method, tc.path, res.Code, tc.status, res.Body.String())
++		}
++		if tc.backend != "" {
++			want := append(append([]byte{}, body...), tc.backend...)
++			if !bytes.Equal(res.Body.Bytes(), want) || res.Header().Get("Content-Type") != "application/octet-stream" {
++				t.Errorf("%s got body=%q content-type=%q", tc.path, res.Body.Bytes(), res.Header().Get("Content-Type"))
++			}
++		}
++	}
++	if got := calls.Load(); got != 2 {
++		t.Errorf("backend calls=%d want 2", got)
++	}
++}

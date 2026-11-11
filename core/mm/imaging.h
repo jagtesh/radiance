@@ -1,5 +1,4 @@
-/* imaging.h -- image arithmetic done the way PIL does it, so a picture reaches the model exactly
- * as the reference pipeline's would.
+/* imaging.h -- PIL and ATen image arithmetic for the reference pipelines.
  *
  * Resize: PIL's Image.resize with LANCZOS, bit for bit. Per-axis coefficients are computed in
  * double (support 3x the downscale, normalised to sum one) and converted to 22-bit fixed point;
@@ -22,6 +21,10 @@ void resize_lanczos_rgba(const FrameRGBA& src, int32_t w, int32_t h, FrameRGBA* 
 void resize_lanczos_rgb(const Frame& src, int32_t w, int32_t h, Frame* out);
 /* The same with PIL's BILINEAR filter (a triangle of support 1, widened when shrinking). */
 void resize_bilinear_rgba(const FrameRGBA& src, int32_t w, int32_t h, FrameRGBA* out);
+/* ATen antialiased bicubic resize, width first, over packed RGB converted to float.
+ * unit_input selects [0,1] instead of [0,255] input samples. Filter overshoot is retained. */
+void resize_bicubic_aa_f32(const Frame& in, int32_t w, int32_t h, std::vector<float>* out,
+                          bool unit_input = false);
 /* `src` over an opaque white ground. */
 void composite_white(const FrameRGBA& src, Frame* out);
 

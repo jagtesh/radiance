@@ -31,6 +31,7 @@
 #include <vector>
 
 namespace rad {
+namespace gen::esrgan { class Adapter; }
 namespace server {
 
 struct Deps {
@@ -41,6 +42,7 @@ struct Deps {
     IEmbedder*        embed   = nullptr;   /* absent -> /v1/embeddings is 501 */
     IMultimodal*      mm      = nullptr;   /* absent -> image and audio parts are 501 */
     IImageGen*        images  = nullptr;   /* absent -> the images endpoints are 501 */
+    gen::esrgan::Adapter* upscale = nullptr; /* explicit host ESRGAN edit-only runtime */
     IAudioGen*        audio   = nullptr;   /* absent -> /v1/audio/speech is 501 */
     IVideoGen*        videos  = nullptr;   /* absent -> /v1/videos is 501 */
     IShapeGen*        shapes  = nullptr;   /* absent -> /generate is 501 */
@@ -262,7 +264,7 @@ public:
     void stop();
     int  port() const { return transport_.port(); }   /* 0 until run() is accepting */
 
-    int64_t  in_flight() const { return in_flight_.load(std::memory_order_relaxed); }
+    int64_t  in_flight() const { return admissions_->total.load(std::memory_order_relaxed); }
     /* The admission ceiling as resolved: ServerOptions::queue_depth, or 8 x max_seqs for 0. */
     int64_t  queue_cap() const { return queue_depth_; }
 
@@ -468,8 +470,17 @@ private:
     Metrics        metrics_;
     HttpTransport  transport_;
 
-    std::atomic<int64_t> in_flight_{0};
-    std::atomic<int64_t> normal_in_flight_{0}, critic_in_flight_{0};
+    /* Image driver jobs can retire after the HTTP server is destroyed. Their queue hold
+     * owns just these counters so that retirement never calls back into the server. */
+    struct AdmissionCounts {
+        std::atomic<int64_t> total{0}, normal{0}, critic{0};
+        void release(int64_t n, bool is_critic);
+    };
+    struct ImageAdmissionHold {
+        std::shared_ptr<AdmissionCounts> counts;
+        ~ImageAdmissionHold() { if (counts) counts->release(1, false); }
+    };
+    std::shared_ptr<AdmissionCounts> admissions_ = std::make_shared<AdmissionCounts>();
     int64_t              queue_depth_ = 0;
     std::atomic<int64_t> realtime_sessions_{0};
     std::atomic<int64_t> speech_sessions_{0};

@@ -4,7 +4,7 @@
     "conditioning": {
       "provider": "remote",
       "origin": "http://192.0.2.191:8000",
-      "path": "/encode"
+      "path": "/encode/qwen_image"
     },
     "vae": {
       "provider": "remote",

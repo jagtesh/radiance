@@ -27,6 +27,8 @@
 #include "device/device.h"
 #include "qwen_pipeline.h"
 #include "krea_aux.h"
+#include "krea_edit.h"
+#include "kroma_enhance.h"
 
 #include <mutex>
 #include <unordered_map>
@@ -45,7 +47,9 @@ public:
     /* `kv` is rank 0's KV manager: one block table serves every rank. */
     int  init(const Program& prog, IKVManager* kv, const std::vector<RankIO>& ranks);
     int enable_auxiliary(const Program&, std::unique_ptr<qwen::AuxiliaryPipeline>);
-    int enable_krea_auxiliary(const Program&, std::unique_ptr<krea::Pipeline>);
+    int enable_krea_auxiliary(const Program&, std::unique_ptr<krea::Pipeline>,
+                              std::unique_ptr<krea::EditPipeline> = {});
+    int enable_kroma_enhance(const Program&, std::unique_ptr<kroma_enhance::Pipeline>);
     void fini();
     ~Driver() { fini(); }
 
@@ -101,8 +105,12 @@ private:
         bool     failed = false;
         qwen::ConditioningRows external[2];
         std::vector<uint16_t> external_refs;
+        std::vector<uint16_t> external_initial; // CPU-initialized BF16 model state
         std::future<qwen::Prepared> external_preparing;
         std::future<std::array<krea::ConditioningRows, 2>> krea_preparing;
+        std::future<krea::PreparedEdit> krea_edit_preparing;
+        std::future<kroma_enhance::Prepared> kroma_preparing;
+        krea::IdentityReference krea_reference;
         bool krea_ready = false;
     };
     struct Lane {
@@ -146,6 +154,7 @@ private:
     void finish_batches(int64_t n_tok, int64_t n_seq, int32_t max_q, int step);
 
     int  admit_locked();
+    int configure_krea_buffers(const Program&, bool needs_state, bool needs_refs);
     int prepare_external(Job&);
     void poll_external_decodes();
     void publish_image(Job&, Lane&, Image&&, bool preview);
@@ -158,7 +167,7 @@ private:
     bool joint() const { return decl_.layout == RAD_GEN_LAYOUT_JOINT_STEP; }
     /* An entry's rows in a denoising pass. */
     int64_t entry_rows(const Job& j, int branch) const {
-        return j.tokens + (joint() ? j.cond[branch].lay.rows : 0);
+        return j.tokens + (joint() ? j.cond[branch].lay.rows + j.krea_reference.rows.size() / 64 : 0);
     }
 
     const RadBatch* build_cond(Job& j, int branch, int step);
@@ -166,7 +175,11 @@ private:
     const RadBatch* build_decode(int32_t lane, bool preview, int step);
 
     RadGeneratorDecl      decl_{};
+    std::string           model_name_;
     std::vector<double>   fixed_;
+    bool qwen_comfy() const {
+        return auxiliary_ && model_name_ == "qwen-image-2.1" && fixed_.empty();
+    }
     /* A discrete-time model's sigma table (RadGeneratorDecl::train_steps), empty otherwise. */
     DiscreteTable         table_;
     bool discrete() const { return decl_.train_steps > 0; }
@@ -189,7 +202,10 @@ private:
     std::vector<Upload> uploads_;
     std::shared_ptr<qwen::AuxiliaryPipeline> auxiliary_;
     std::shared_ptr<krea::Pipeline> krea_auxiliary_;
+    std::shared_ptr<krea::EditPipeline> krea_edit_;
+    std::shared_ptr<kroma_enhance::Pipeline> kroma_enhance_;
     rad_buf external_cond_ = 0, external_refs_ = 0, external_decode_ = 0;
+    rad_buf external_state_ = 0, external_preview_ = 0;
     int64_t external_ref_rows_ = 0;
     std::vector<uint16_t> external_decoded_;
 

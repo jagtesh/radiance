@@ -1,0 +1,31 @@
+globalTTL: 0
+healthCheckTimeout: 120
+logLevel: info
+models:
+  kroma-031:
+    checkEndpoint: /health
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/results/native-image-migration-20261110/residency/kroma-031.json
+      --port ${PORT}
+    ttl: 0
+  qwen-edit:
+    checkEndpoint: /health
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/results/native-image-migration-20261110/residency/qwen-edit.json
+      --port ${PORT}
+    ttl: 0
+  qwen-image:
+    checkEndpoint: /health
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/results/native-image-migration-20261110/residency/qwen-image.json
+      --port ${PORT}
+    ttl: 0
+routing:
+  router:
+    settings:
+      matrix:
+        sets:
+          resident: (qwen-edit | qwen-image) & kroma-031
+    use: matrix
+startPort: 18700
+unloadTimeout: 30

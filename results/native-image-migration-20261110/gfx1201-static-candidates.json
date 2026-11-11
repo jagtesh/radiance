@@ -1,0 +1,1313 @@
+{
+  "scope": "Static necessary-constraint screening only; not production resolver, layout validation, code-object coverage, arithmetic test or GPU execution. Source macro aliases and derived facts are left unresolved.",
+  "source_sha256": "026937e6e402ed5176b4ae1558aebbff96695bc00db908cab2a17a2523468e9c",
+  "focused_screen_checks_passed": 8,
+  "reports": [
+    {
+      "log": "/tmp/rad-qwen21-quark-host-iw4zz9kc/plan.log",
+      "log_sha256": "468846b8ad6d84ff7d2782386e9fb2c56de017559f6cff8bc1e9d745cd5c769e",
+      "unique_geometries": 32,
+      "no_proven_candidate": {},
+      "geometries": {
+        "rmsnorm n=4096 eps=1e-06 dtype=bf16 wadd=1 M=33600": {
+          "candidates": [
+            "rmsnorm_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=4096 K=4096 dtype=bf16 M=33600": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gelu_tanh n=4096 dtype=bf16 M=33600": {
+          "candidates": [
+            "gelu_tanh_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "chan_affine n=64 mul=3.2001 3.2936 3.4321 3.0091 3.1061 4.0379 4.0705 3.791 3.0785 3.65 3.9308 3.0904 2.8778 3.7675 3.732 5.0756 3.2864 4.0397 3.1317 4.0443 2.9249 3.9454 3.0988 4.2489 3.4896 3.8513 3.9323 3.4719 3.7498 4.283 3.5694 4.2467 3.9037 3.2947 5.077 3.5075 3.27 3.4767 2.8063 5.1125 3.5327 4.7833 3.1286 4.1819 3.8527 3.8312 3.5605 4.3875 3.9624 4.0168 3.5643 4.055 5.5614 4.2963 4.408 3.4959 3.8747 3.7608 3.5735 3.149 3.7662 3.6746 3.4563 3.8161 add=0.5126 0.7721 -0.0631 1.3506 -0.7855 -2.1025 -0.3458 1.3722 1.8873 -1.7177 -0.651 0.2732 0.7562 -0.6163 -1.0277 3.8363 2.021 0.0472 0.932 2.0087 2.4954 -0.1391 -1.4249 1.8464 -0.5236 1.2826 3.7046 -1.3035 2.7286 -1.4518 -1.9036 -1.9955 -0.0342 -1.0265 -0.7636 3.0555 0.0746 -3.0751 -0.1076 1.7376 -1.0914 -1.9435 -0.2784 -1.368 0.4809 -0.4433 0.3764 0.5729 -2.0595 1.096 -1.326 -2.0211 -5.0179 0.5275 4.0162 1.8505 0.3026 1.9373 1.4937 0.2632 0.5547 -1.7121 -0.1562 0.0304 mode=inv dtype=bf16 M=73104": {
+          "candidates": [
+            "chan_affine_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "timestep_embed n=256 scale=1000 max_period=10000 round=1 dtype=bf16 M=1": {
+          "candidates": [
+            "timestep_embed_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=4096 K=256 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_m16",
+            "gemm_bf16_nt_m64"
+          ],
+          "uncertain_candidates": []
+        },
+        "silu n=4096 dtype=bf16 M=1": {
+          "candidates": [
+            "silu_bf16",
+            "silu_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=4096 K=4096 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_m16",
+            "gemm_bf16_nt_m64"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=16384 K=4096 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_m16",
+            "gemm_bf16_nt_m64"
+          ],
+          "uncertain_candidates": []
+        },
+        "gather_rows n=4096 dtype=bf16 M=33600": {
+          "candidates": [
+            "gather_rows_bf16",
+            "gather_rows_u8"
+          ],
+          "uncertain_candidates": []
+        },
+        "randn_lanes n=64 stride=16800 dtype=bf16 M=33600": {
+          "candidates": [
+            "randn_lanes_bf16",
+            "randn_lanes_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "lane_gather n=64 stride=16800 dtype=bf16 M=33600": {
+          "candidates": [
+            "lane_gather_w32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=4096 K=64 dtype=bf16 M=33600": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "ln_mod_quant_fp8 n=4096 eps=1e-06 group=128 gated=0 dtype=bf16 M=33600": {
+          "candidates": [
+            "ln_mod_quant_fp8_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=12288 K=4096 group=32 dtype=mxfp4a8 M=33600": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=32 n_head_kv=32 theta=10000 eps=1e-06 mode=gptj_blocks rotary_dim=128 sections=8 28 28 M=33600": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_prefix_self q_len=33600 head_dim=128 gqa=1 block_size=16 causal=1 q_dtype=bf16 kv_dtype=bf16 scale=0.0883883 max_ctx=262144 n_head=32 max_seqs=1 qk=bf16": {
+          "candidates": [
+            "attn_prefix_self_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_prefix_self q_len=33600 head_dim=128 gqa=1 block_size=16 causal=0 q_dtype=bf16 kv_dtype=bf16 scale=0.0883883 max_ctx=262144 n_head=32 max_seqs=1 qk=bf16": {
+          "candidates": [
+            "attn_prefix_self_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_prefix_self q_len=33600 head_dim=128 gqa=1 block_size=16 causal=0 q_dtype=bf16 kv_dtype=bf16 scale=0.0883883 max_ctx=262144 n_head=32 max_seqs=1 qk=i8": {
+          "candidates": [
+            "attn_prefix_self_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "quant_act_i8g n=4096 group=128 dtype=bf16 M=33600": {
+          "candidates": [
+            "quant_act_i8g"
+          ],
+          "uncertain_candidates": []
+        },
+        "kv_store head_dim=128 n_head_kv=32 block_size=16 kv_dtype=bf16 M=33600": {
+          "candidates": [
+            "kv_store_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "quant_act_fp8 n=4096 group=128 dtype=bf16 M=33600": {
+          "candidates": [
+            "quant_act_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=4096 K=4096 group=32 dtype=mxfp4a8 M=33600": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "ln_mod_quant_fp8 n=4096 eps=1e-06 group=128 gated=1 dtype=bf16 M=33600": {
+          "candidates": [
+            "ln_mod_quant_fp8_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=24576 K=4096 group=32 dtype=mxfp4a8 M=33600": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gated_quant_fp8 n=12288 group=128 dtype=bf16 act=silu M=33600": {
+          "candidates": [
+            "gated_quant_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=4096 K=12288 group=32 dtype=mxfp4a8 M=33600": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gate_add n=4096 dtype=bf16 M=33600": {
+          "candidates": [
+            "gate_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "ln_mod n=4096 eps=1e-06 dtype=bf16 M=33600": {
+          "candidates": [
+            "ln_mod_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=64 K=4096 dtype=bf16 M=33600": {
+          "candidates": [
+            "gemm_bf16_nt_m64"
+          ],
+          "uncertain_candidates": []
+        },
+        "flow_euler n=64 stride=16800 dtype=bf16 M=33600": {
+          "candidates": [
+            "flow_euler_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "chan_affine n=64 mul=3.2001 3.2936 3.4321 3.0091 3.1061 4.0379 4.0705 3.791 3.0785 3.65 3.9308 3.0904 2.8778 3.7675 3.732 5.0756 3.2864 4.0397 3.1317 4.0443 2.9249 3.9454 3.0988 4.2489 3.4896 3.8513 3.9323 3.4719 3.7498 4.283 3.5694 4.2467 3.9037 3.2947 5.077 3.5075 3.27 3.4767 2.8063 5.1125 3.5327 4.7833 3.1286 4.1819 3.8527 3.8312 3.5605 4.3875 3.9624 4.0168 3.5643 4.055 5.5614 4.2963 4.408 3.4959 3.8747 3.7608 3.5735 3.149 3.7662 3.6746 3.4563 3.8161 add=0.5126 0.7721 -0.0631 1.3506 -0.7855 -2.1025 -0.3458 1.3722 1.8873 -1.7177 -0.651 0.2732 0.7562 -0.6163 -1.0277 3.8363 2.021 0.0472 0.932 2.0087 2.4954 -0.1391 -1.4249 1.8464 -0.5236 1.2826 3.7046 -1.3035 2.7286 -1.4518 -1.9036 -1.9955 -0.0342 -1.0265 -0.7636 3.0555 0.0746 -3.0751 -0.1076 1.7376 -1.0914 -1.9435 -0.2784 -1.368 0.4809 -0.4433 0.3764 0.5729 -2.0595 1.096 -1.326 -2.0211 -5.0179 0.5275 4.0162 1.8505 0.3026 1.9373 1.4937 0.2632 0.5547 -1.7121 -0.1562 0.0304 mode=fma dtype=bf16 M=16800": {
+          "candidates": [
+            "chan_affine_bf16"
+          ],
+          "uncertain_candidates": []
+        }
+      }
+    },
+    {
+      "log": "/tmp/rad-krea-quark-stage-R1zPr1/kroma-031.plan.log",
+      "log_sha256": "89b2fb943bf3a2a9324117ac00d59ca7b0704721a4d683f31cc54796168ca1e5",
+      "unique_geometries": 59,
+      "no_proven_candidate": {},
+      "geometries": {
+        "iota start=0 step=12 M=513": {
+          "candidates": [
+            "iota"
+          ],
+          "uncertain_candidates": []
+        },
+        "rmsnorm n=2560 eps=1e-05 dtype=bf16 wadd=1 M=6144": {
+          "candidates": [
+            "rmsnorm_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "quant_act_fp8 n=2560 group=128 dtype=bf16 M=6144": {
+          "candidates": [
+            "quant_act_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=7680 K=2560 group=32 dtype=mxfp4a8 M=6144": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=2560 K=2560 group=32 dtype=mxfp4a8 M=6144": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=20 n_head_kv=20 theta=10000 eps=1e-05 rotary_dim=0 wadd=1 M=6144": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense head_dim=128 gqa=1 causal=0 dtype=bf16 scale=0.0883883 M=6144": {
+          "candidates": [
+            "attn_dense_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=2560 dtype=bf16 M=6144": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=2560 dtype=bf16 M=6144": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "add n=2560 dtype=bf16 M=6144": {
+          "candidates": [
+            "add_bf16",
+            "add_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=13824 K=2560 group=32 dtype=mxfp4a8 M=6144": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gated_quant_fp8 n=6912 group=128 dtype=bf16 act=silu M=6144": {
+          "candidates": [
+            "gated_quant_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=2560 K=6912 group=32 dtype=mxfp4a8 M=6144": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "mix_rows n=2560 k=12 dtype=bf16 M=512": {
+          "candidates": [
+            "mix_rows_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "rmsnorm n=2560 eps=1e-05 dtype=bf16 wadd=1 M=512": {
+          "candidates": [
+            "rmsnorm_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=7680 K=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=2560 K=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=20 n_head_kv=20 theta=10000 eps=1e-05 rotary_dim=0 wadd=1 M=512": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense head_dim=128 gqa=1 causal=0 dtype=bf16 scale=0.0883883 M=512": {
+          "candidates": [
+            "attn_dense_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "add n=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "add_bf16",
+            "add_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=13824 K=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "silu_mul n=6912 dtype=bf16 M=512": {
+          "candidates": [
+            "silu_mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=2560 K=6912 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gelu_tanh n=6144 dtype=bf16 M=512": {
+          "candidates": [
+            "gelu_tanh_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=6144 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "lane_store n=6144 stride=1024 dtype=bf16 M=512": {
+          "candidates": [
+            "lane_store_w32"
+          ],
+          "uncertain_candidates": []
+        },
+        "timestep_embed n=256 scale=1000 max_period=10000 round=2 dtype=bf16 M=1": {
+          "candidates": [
+            "timestep_embed_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=256 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gelu_tanh n=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gelu_tanh_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=36864 K=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "table_add n=6144 L=2 dtype=bf16 M=1": {
+          "candidates": [
+            "table_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "randn_lanes n=64 stride=16384 dtype=bf16 M=32768": {
+          "candidates": [
+            "randn_lanes_bf16",
+            "randn_lanes_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "lane_gather n=64 stride=16384 dtype=bf16 M=32768": {
+          "candidates": [
+            "lane_gather_w32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=64 dtype=bf16 M=32768": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gather_rows2 n=6144 dtype=bf16 M=33792": {
+          "candidates": [
+            "gather_rows2_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "table_add n=36864 L=1 dtype=bf16 M=1": {
+          "candidates": [
+            "table_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod_quant_fp8 n=6144 eps=1e-05 group=128 gated=0 dtype=bf16 wadd=1 norm_once=1 M=33792": {
+          "candidates": [
+            "rms_mod_quant_fp8_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=9216 K=6144 group=32 dtype=mxfp4a8 M=33792": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=6144 K=6144 group=32 dtype=mxfp4a8 M=33792": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=48 n_head_kv=12 theta=1000 eps=1e-05 mode=gptj_blocks rotary_dim=128 sections=16 24 24 wadd=1 M=33792": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense head_dim=128 gqa=4 causal=0 dtype=bf16 scale=0.0883883 M=33792": {
+          "candidates": [
+            "attn_dense_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=6144 dtype=bf16 M=33792": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=6144 dtype=bf16 M=33792": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "quant_act_fp8 n=6144 group=128 dtype=bf16 M=33792": {
+          "candidates": [
+            "quant_act_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod_quant_fp8 n=6144 eps=1e-05 group=128 gated=1 dtype=bf16 wadd=1 norm_once=1 M=33792": {
+          "candidates": [
+            "rms_mod_quant_fp8_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=32768 K=6144 group=32 dtype=mxfp4a8 M=33792": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gated_quant_fp8 n=16384 group=128 dtype=bf16 act=silu M=33792": {
+          "candidates": [
+            "gated_quant_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=6144 K=16384 group=32 dtype=mxfp4a8 M=33792": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gate_add n=6144 dtype=bf16 act=none M=33792": {
+          "candidates": [
+            "gate_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gather_rows n=6144 dtype=bf16 M=32768": {
+          "candidates": [
+            "gather_rows_bf16",
+            "gather_rows_u8"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod n=6144 eps=1e-05 gated=0 dtype=bf16 wadd=1 norm_once=1 M=32768": {
+          "candidates": [
+            "rms_mod_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=64 K=6144 dtype=bf16 M=32768": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "flow_euler n=64 stride=16384 dtype=bf16 M=32768": {
+          "candidates": [
+            "flow_euler_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "chan_affine n=64 mul=0.35481124 0.35481124 0.35481124 0.35481124 0.687710611 0.687710611 0.687710611 0.687710611 0.429645542 0.429645542 0.429645542 0.429645542 0.376534378 0.376534378 0.376534378 0.376534378 0.819940964 0.819940964 0.819940964 0.819940964 0.564716512 0.564716512 0.564716512 0.564716512 0.383847689 0.383847689 0.383847689 0.383847689 0.482090344 0.482090344 0.482090344 0.482090344 0.305932022 0.305932022 0.305932022 0.305932022 0.464554492 0.464554492 0.464554492 0.464554492 0.349015776 0.349015776 0.349015776 0.349015776 0.641889723 0.641889723 0.641889723 0.641889723 0.610426077 0.610426077 0.610426077 0.610426077 0.888651915 0.888651915 0.888651915 0.888651915 0.353969771 0.353969771 0.353969771 0.353969771 0.521920668 0.521920668 0.521920668 0.521920668 add=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 mode=inv dtype=bf16 M=16384": {
+          "candidates": [
+            "chan_affine_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "chan_affine n=64 mul=1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 add=-0.7571 -0.7571 -0.7571 -0.7571 -0.7089 -0.7089 -0.7089 -0.7089 -0.9113 -0.9113 -0.9113 -0.9113 0.1075 0.1075 0.1075 0.1075 -0.1745 -0.1745 -0.1745 -0.1745 0.9653 0.9653 0.9653 0.9653 -0.1517 -0.1517 -0.1517 -0.1517 1.5508 1.5508 1.5508 1.5508 0.4134 0.4134 0.4134 0.4134 -0.0715 -0.0715 -0.0715 -0.0715 0.5517 0.5517 0.5517 0.5517 -0.3632 -0.3632 -0.3632 -0.3632 -0.1922 -0.1922 -0.1922 -0.1922 -0.9497 -0.9497 -0.9497 -0.9497 0.2503 0.2503 0.2503 0.2503 -0.2921 -0.2921 -0.2921 -0.2921 mode=fma dtype=bf16 M=16384": {
+          "candidates": [
+            "chan_affine_bf16"
+          ],
+          "uncertain_candidates": []
+        }
+      }
+    },
+    {
+      "log": "/tmp/rad-krea-quark-stage-R1zPr1/kroma-enhance.plan.log",
+      "log_sha256": "dee088769791aa5d2411ad7e60e9635714d384b5c873ce5d3c8c24a9b9789125",
+      "unique_geometries": 57,
+      "no_proven_candidate": {},
+      "geometries": {
+        "iota start=0 step=12 M=513": {
+          "candidates": [
+            "iota"
+          ],
+          "uncertain_candidates": []
+        },
+        "rmsnorm n=2560 eps=1e-05 dtype=bf16 wadd=1 M=6144": {
+          "candidates": [
+            "rmsnorm_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "quant_act_fp8 n=2560 group=128 dtype=bf16 M=6144": {
+          "candidates": [
+            "quant_act_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=7680 K=2560 group=32 dtype=mxfp4a8 M=6144": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=2560 K=2560 group=32 dtype=mxfp4a8 M=6144": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=20 n_head_kv=20 theta=10000 eps=1e-05 rotary_dim=0 wadd=1 M=6144": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense head_dim=128 gqa=1 causal=0 dtype=bf16 scale=0.0883883 M=6144": {
+          "candidates": [
+            "attn_dense_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=2560 dtype=bf16 M=6144": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=2560 dtype=bf16 M=6144": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "add n=2560 dtype=bf16 M=6144": {
+          "candidates": [
+            "add_bf16",
+            "add_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=13824 K=2560 group=32 dtype=mxfp4a8 M=6144": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gated_quant_fp8 n=6912 group=128 dtype=bf16 act=silu M=6144": {
+          "candidates": [
+            "gated_quant_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=2560 K=6912 group=32 dtype=mxfp4a8 M=6144": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "mix_rows n=2560 k=12 dtype=bf16 M=512": {
+          "candidates": [
+            "mix_rows_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "rmsnorm n=2560 eps=1e-05 dtype=bf16 wadd=1 M=512": {
+          "candidates": [
+            "rmsnorm_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=7680 K=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=2560 K=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=20 n_head_kv=20 theta=10000 eps=1e-05 rotary_dim=0 wadd=1 M=512": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense head_dim=128 gqa=1 causal=0 dtype=bf16 scale=0.0883883 M=512": {
+          "candidates": [
+            "attn_dense_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "add n=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "add_bf16",
+            "add_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=13824 K=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "silu_mul n=6912 dtype=bf16 M=512": {
+          "candidates": [
+            "silu_mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=2560 K=6912 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=2560 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gelu_tanh n=6144 dtype=bf16 M=512": {
+          "candidates": [
+            "gelu_tanh_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=6144 dtype=bf16 M=512": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "lane_store n=6144 stride=1024 dtype=bf16 M=512": {
+          "candidates": [
+            "lane_store_w32"
+          ],
+          "uncertain_candidates": []
+        },
+        "timestep_embed n=256 scale=1000 max_period=10000 round=2 dtype=bf16 M=1": {
+          "candidates": [
+            "timestep_embed_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=256 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gelu_tanh n=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gelu_tanh_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=36864 K=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "table_add n=6144 L=2 dtype=bf16 M=1": {
+          "candidates": [
+            "table_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "randn_lanes n=64 stride=16384 dtype=bf16 M=32768": {
+          "candidates": [
+            "randn_lanes_bf16",
+            "randn_lanes_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "lane_gather n=64 stride=16384 dtype=bf16 M=32768": {
+          "candidates": [
+            "lane_gather_w32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=64 dtype=bf16 M=32768": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gather_rows2 n=6144 dtype=bf16 M=33792": {
+          "candidates": [
+            "gather_rows2_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "table_add n=36864 L=1 dtype=bf16 M=1": {
+          "candidates": [
+            "table_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod_quant_fp8 n=6144 eps=1e-05 group=128 gated=0 dtype=bf16 wadd=1 norm_once=1 M=33792": {
+          "candidates": [
+            "rms_mod_quant_fp8_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=9216 K=6144 group=32 dtype=mxfp4a8 M=33792": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=6144 K=6144 group=32 dtype=mxfp4a8 M=33792": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=48 n_head_kv=12 theta=1000 eps=1e-05 mode=gptj_blocks rotary_dim=128 sections=16 24 24 wadd=1 M=33792": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense head_dim=128 gqa=4 causal=0 dtype=bf16 scale=0.0883883 M=33792": {
+          "candidates": [
+            "attn_dense_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=6144 dtype=bf16 M=33792": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=6144 dtype=bf16 M=33792": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "quant_act_fp8 n=6144 group=128 dtype=bf16 M=33792": {
+          "candidates": [
+            "quant_act_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod_quant_fp8 n=6144 eps=1e-05 group=128 gated=1 dtype=bf16 wadd=1 norm_once=1 M=33792": {
+          "candidates": [
+            "rms_mod_quant_fp8_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=32768 K=6144 group=32 dtype=mxfp4a8 M=33792": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gated_quant_fp8 n=16384 group=128 dtype=bf16 act=silu M=33792": {
+          "candidates": [
+            "gated_quant_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=6144 K=16384 group=32 dtype=mxfp4a8 M=33792": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gate_add n=6144 dtype=bf16 act=none M=33792": {
+          "candidates": [
+            "gate_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gather_rows n=6144 dtype=bf16 M=32768": {
+          "candidates": [
+            "gather_rows_bf16",
+            "gather_rows_u8"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod n=6144 eps=1e-05 gated=0 dtype=bf16 wadd=1 norm_once=1 M=32768": {
+          "candidates": [
+            "rms_mod_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=64 K=6144 dtype=bf16 M=32768": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "flow_euler_patch n=64 stride=16384 circular=1 dtype=bf16 M=32768": {
+          "candidates": [
+            "flow_euler_patch_bf16"
+          ],
+          "uncertain_candidates": []
+        }
+      }
+    },
+    {
+      "log": "/tmp/rad-krea-quark-stage-R1zPr1/krea2-edit.plan.log",
+      "log_sha256": "1e5c01cdd6a2fa6830833f0739fcedd951a367b4328cbb9c17e193cc5377b7cd",
+      "unique_geometries": 59,
+      "no_proven_candidate": {},
+      "geometries": {
+        "iota start=0 step=12 M=1025": {
+          "candidates": [
+            "iota"
+          ],
+          "uncertain_candidates": []
+        },
+        "rmsnorm n=2560 eps=1e-05 dtype=bf16 wadd=1 M=12288": {
+          "candidates": [
+            "rmsnorm_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "quant_act_fp8 n=2560 group=128 dtype=bf16 M=12288": {
+          "candidates": [
+            "quant_act_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=7680 K=2560 group=32 dtype=mxfp4a8 M=12288": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=2560 K=2560 group=32 dtype=mxfp4a8 M=12288": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=20 n_head_kv=20 theta=10000 eps=1e-05 rotary_dim=0 wadd=1 M=12288": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense head_dim=128 gqa=1 causal=0 dtype=bf16 scale=0.0883883 M=12288": {
+          "candidates": [
+            "attn_dense_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=2560 dtype=bf16 M=12288": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=2560 dtype=bf16 M=12288": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "add n=2560 dtype=bf16 M=12288": {
+          "candidates": [
+            "add_bf16",
+            "add_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=13824 K=2560 group=32 dtype=mxfp4a8 M=12288": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gated_quant_fp8 n=6912 group=128 dtype=bf16 act=silu M=12288": {
+          "candidates": [
+            "gated_quant_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=2560 K=6912 group=32 dtype=mxfp4a8 M=12288": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "mix_rows n=2560 k=12 dtype=bf16 M=1024": {
+          "candidates": [
+            "mix_rows_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "rmsnorm n=2560 eps=1e-05 dtype=bf16 wadd=1 M=1024": {
+          "candidates": [
+            "rmsnorm_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=7680 K=2560 dtype=bf16 M=1024": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=2560 K=2560 dtype=bf16 M=1024": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=20 n_head_kv=20 theta=10000 eps=1e-05 rotary_dim=0 wadd=1 M=1024": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense head_dim=128 gqa=1 causal=0 dtype=bf16 scale=0.0883883 M=1024": {
+          "candidates": [
+            "attn_dense_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=2560 dtype=bf16 M=1024": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=2560 dtype=bf16 M=1024": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "add n=2560 dtype=bf16 M=1024": {
+          "candidates": [
+            "add_bf16",
+            "add_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=13824 K=2560 dtype=bf16 M=1024": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "silu_mul n=6912 dtype=bf16 M=1024": {
+          "candidates": [
+            "silu_mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt N=2560 K=6912 dtype=bf16 M=1024": {
+          "candidates": [
+            "gemm_bf16_nt_m64",
+            "gemm_bf16_nt_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=2560 dtype=bf16 M=1024": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gelu_tanh n=6144 dtype=bf16 M=1024": {
+          "candidates": [
+            "gelu_tanh_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=6144 dtype=bf16 M=1024": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "lane_store n=6144 stride=2048 dtype=bf16 M=1024": {
+          "candidates": [
+            "lane_store_w32"
+          ],
+          "uncertain_candidates": []
+        },
+        "timestep_embed n=256 scale=1000 max_period=10000 round=0 dtype=bf16 M=1": {
+          "candidates": [
+            "timestep_embed_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=256 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gelu_tanh n=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gelu_tanh_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=36864 K=6144 dtype=bf16 M=1": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "table_add n=6144 L=2 dtype=bf16 M=1": {
+          "candidates": [
+            "table_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "randn_lanes n=64 stride=16384 dtype=bf16 M=32768": {
+          "candidates": [
+            "randn_lanes_bf16",
+            "randn_lanes_f32"
+          ],
+          "uncertain_candidates": []
+        },
+        "lane_gather n=64 stride=16384 dtype=bf16 M=32768": {
+          "candidates": [
+            "lane_gather_w32"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=6144 K=64 dtype=bf16 M=32768": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gather_rows2 n=6144 dtype=bf16 M=38912": {
+          "candidates": [
+            "gather_rows2_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "table_add n=36864 L=1 dtype=bf16 M=1": {
+          "candidates": [
+            "table_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod_quant_fp8 n=6144 eps=1e-05 group=128 gated=0 dtype=bf16 wadd=1 norm_once=1 M=38912": {
+          "candidates": [
+            "rms_mod_quant_fp8_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=9216 K=6144 group=32 dtype=mxfp4a8 M=38912": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=6144 K=6144 group=32 dtype=mxfp4a8 M=38912": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "qk_norm_rope head_dim=128 n_head=48 n_head_kv=12 theta=1000 eps=1e-05 mode=gptj_blocks rotary_dim=128 sections=16 24 24 wadd=1 M=38912": {
+          "candidates": [
+            "qk_norm_rope_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "attn_dense_ref_bias head_dim=128 gqa=4 causal=0 dtype=bf16 ref_bias=1.38281 scale=0.0883883 M=38912": {
+          "candidates": [
+            "attn_dense_ref_bias_h128_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "sigmoid n=6144 dtype=bf16 M=38912": {
+          "candidates": [
+            "sigmoid_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "mul n=6144 dtype=bf16 M=38912": {
+          "candidates": [
+            "mul_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "quant_act_fp8 n=6144 group=128 dtype=bf16 M=38912": {
+          "candidates": [
+            "quant_act_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod_quant_fp8 n=6144 eps=1e-05 group=128 gated=1 dtype=bf16 wadd=1 norm_once=1 M=38912": {
+          "candidates": [
+            "rms_mod_quant_fp8_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=32768 K=6144 group=32 dtype=mxfp4a8 M=38912": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gated_quant_fp8 n=16384 group=128 dtype=bf16 act=silu M=38912": {
+          "candidates": [
+            "gated_quant_fp8"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_q N=6144 K=16384 group=32 dtype=mxfp4a8 M=38912": {
+          "candidates": [
+            "gemm_mxfp4a8_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "gate_add n=6144 dtype=bf16 act=none M=38912": {
+          "candidates": [
+            "gate_add_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gather_rows n=6144 dtype=bf16 M=32768": {
+          "candidates": [
+            "gather_rows_bf16",
+            "gather_rows_u8"
+          ],
+          "uncertain_candidates": []
+        },
+        "rms_mod n=6144 eps=1e-05 gated=0 dtype=bf16 wadd=1 norm_once=1 M=32768": {
+          "candidates": [
+            "rms_mod_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "gemm_nt_bias N=64 K=6144 dtype=bf16 M=32768": {
+          "candidates": [
+            "gemm_bf16_nt_bias_tiled"
+          ],
+          "uncertain_candidates": []
+        },
+        "flow_euler_patch n=64 stride=16384 dtype=bf16 M=32768": {
+          "candidates": [
+            "flow_euler_patch_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "chan_affine n=64 mul=0.35481124 0.35481124 0.35481124 0.35481124 0.687710611 0.687710611 0.687710611 0.687710611 0.429645542 0.429645542 0.429645542 0.429645542 0.376534378 0.376534378 0.376534378 0.376534378 0.819940964 0.819940964 0.819940964 0.819940964 0.564716512 0.564716512 0.564716512 0.564716512 0.383847689 0.383847689 0.383847689 0.383847689 0.482090344 0.482090344 0.482090344 0.482090344 0.305932022 0.305932022 0.305932022 0.305932022 0.464554492 0.464554492 0.464554492 0.464554492 0.349015776 0.349015776 0.349015776 0.349015776 0.641889723 0.641889723 0.641889723 0.641889723 0.610426077 0.610426077 0.610426077 0.610426077 0.888651915 0.888651915 0.888651915 0.888651915 0.353969771 0.353969771 0.353969771 0.353969771 0.521920668 0.521920668 0.521920668 0.521920668 add=0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 mode=inv dtype=bf16 M=16384": {
+          "candidates": [
+            "chan_affine_bf16"
+          ],
+          "uncertain_candidates": []
+        },
+        "chan_affine n=64 mul=1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 add=-0.7571 -0.7571 -0.7571 -0.7571 -0.7089 -0.7089 -0.7089 -0.7089 -0.9113 -0.9113 -0.9113 -0.9113 0.1075 0.1075 0.1075 0.1075 -0.1745 -0.1745 -0.1745 -0.1745 0.9653 0.9653 0.9653 0.9653 -0.1517 -0.1517 -0.1517 -0.1517 1.5508 1.5508 1.5508 1.5508 0.4134 0.4134 0.4134 0.4134 -0.0715 -0.0715 -0.0715 -0.0715 0.5517 0.5517 0.5517 0.5517 -0.3632 -0.3632 -0.3632 -0.3632 -0.1922 -0.1922 -0.1922 -0.1922 -0.9497 -0.9497 -0.9497 -0.9497 0.2503 0.2503 0.2503 0.2503 -0.2921 -0.2921 -0.2921 -0.2921 mode=fma dtype=bf16 M=16384": {
+          "candidates": [
+            "chan_affine_bf16"
+          ],
+          "uncertain_candidates": []
+        }
+      }
+    }
+  ]
+}

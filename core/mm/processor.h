@@ -24,7 +24,7 @@
  * produces those too, so the core stages them without knowing what they are for.
  */
 #pragma once
-#include "mm/media.h"
+#include "mm/imaging.h"
 
 #include <cstdint>
 #include <functional>
@@ -498,11 +498,6 @@ int gemma4_size(int64_t h, int64_t w, int32_t patch, int32_t pool, int64_t max_p
  * round-half-even included) and for a video frame (_compute_target_patches_video), in patches. */
 void radio_size(int64_t w, int64_t h, const VisionConfig& c, int32_t* wp, int32_t* hp);
 void radio_video_size(int64_t w, int64_t h, const VisionConfig& c, int32_t* wp, int32_t* hp);
-/* torch's F.interpolate(mode="bicubic", align_corners=False, antialias=True) of packed RGB bytes
- * taken as float, without rounding or clamping: [h, w, 3] f32 in 0..255 give or take the
- * filter's overshoot. Separable, width first, as ATen's CPU kernel; a side that keeps its size is
- * the identity. */
-void resize_bicubic_aa_f32(const Frame& in, int32_t w, int32_t h, std::vector<float>* out);
 /* PIL's antialiased bicubic resample of packed RGB, bit for bit: fixed-point coefficients, a
  * horizontal pass into an 8-bit intermediate and then a vertical one. */
 void resize_bicubic(const Frame& in, int32_t w, int32_t h, Frame* out);

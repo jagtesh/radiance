@@ -11059,6 +11059,10 @@ TEST(qwenimage21_declares_a_generator_with_one_shared_modulation) {
     CHECK_EQ(b.generator_name, std::string("qwen-image-2.1"));
     CHECK_EQ(b.generator.layout, (int32_t)RAD_GEN_LAYOUT_JOINT_GRID);
     CHECK_EQ(b.generator.latent_channels, 64);
+    const int native_refs = buf_named(b, "ref_lat");
+    REQUIRE(native_refs > 0);
+    CHECK_EQ(b.bufs[native_refs - 1].d.shape[0],
+             int64_t(qwenimage21::kMaxRefs) * qwenimage21::ref_tokens_max());
     CHECK_EQ(b.generator.n_sigmas, 0);
     CHECK(b.generator.image_out != 0);
     int mods = 0;
@@ -11116,7 +11120,10 @@ TEST(qwenimage21_http_auxiliaries_omit_local_encoder_and_vae_weights) {
     }
     CHECK(text_projection && denoiser);
     CHECK(buf_named(b,"te.x") > 0);
-    CHECK(buf_named(b,"ref_lat") > 0);
+    const int refs = buf_named(b,"ref_lat");
+    REQUIRE(refs > 0);
+    CHECK_EQ(b.bufs[refs - 1].d.shape[0], int64_t(16) * qwenimage21::ref_tokens_max());
+    CHECK_EQ(b.bufs[refs - 1].d.shape[1], int64_t(64));
     CHECK(buf_named(b,"vdec.lat") > 0);
     for (const auto& pass : {gen_pass(b,RAD_GEN_PASS_COND,12),
                             gen_pass(b,RAD_GEN_PASS_DENOISE,16),
@@ -11125,8 +11132,21 @@ TEST(qwenimage21_http_auxiliaries_omit_local_encoder_and_vae_weights) {
         qwenimage21::step(&c,&pass->b);
         CHECK(c.step_fail.empty());
         CHECK(!c.issues.empty());
+        if (pass->b.gen == RAD_GEN_PASS_DENOISE)
+            for (const auto& issue : c.issues) CHECK(b.op_of(issue.op)->op != "randn_lanes");
         CHECK_LINT(b,&c);
     }
+    // A fixed-schedule external model keeps its existing seeded initializer.
+    mk.set("pipeline.sample_sigmas", "1.0 0.5");
+    RadBuilder turbo;
+    REQUIRE_EQ(qwenimage21::declare(&turbo,mk.meta(),&ctx),RAD_OK);
+    auto denoise = gen_pass(turbo,RAD_GEN_PASS_DENOISE,16);
+    RadCtx tc{.b=&turbo,.batch=&denoise->b,.rank=0,.world=1};
+    qwenimage21::step(&tc,&denoise->b);
+    bool found_noise = false;
+    for (const auto& issue : tc.issues)
+        found_noise |= turbo.op_of(issue.op)->op == "randn_lanes";
+    CHECK(found_noise);
 }
 
 /* Every collective follows --tp-wire: exact unless the lossy wire was accepted, and the floor
@@ -11153,6 +11173,34 @@ TEST(qwenimage21_names_its_adapter_keys_onto_mapped_tensors) {
     CHECK(b.lora_aliases[0].to.find("gate_layer") != std::string::npos);
     CHECK_EQ(b.lora_aliases[0].from_lo, (int64_t)0);
     CHECK_EQ(b.lora_aliases[1].from_lo, b.lora_aliases[0].from_hi);
+}
+
+TEST(qwenimage21_maps_fused_quark_gate_up_with_two_row_parts) {
+    MetaKV mk = qimg_meta();
+    mk.set("transformer.fused_mlp", "1");
+    RadBuilder b;
+    b.encs.push_back({"ffn_gate_up.weight", rad_enc_affine(RAD_FP4E2M1, RAD_E8M0, 1, 32)});
+    const RadBuildCtx ctx = qimg_ctx(1, 2);
+    REQUIRE_EQ(qwenimage21::declare(&b, mk.meta(), &ctx), RAD_OK);
+    const std::string name = "dit.blk.0.ffn_gate_up.weight";
+    const auto map = std::find_if(b.maps.begin(), b.maps.end(),
+                                 [&](const RecMap& m) { return m.declared == name; });
+    REQUIRE(map != b.maps.end());
+    CHECK_EQ(map->mode, RAD_MAP_COPY);
+    REQUIRE_EQ(map->src.size(), size_t(1));
+    CHECK_EQ(map->src[0], std::string("transformer.transformer_blocks.0.img_mlp.gate_up.weight"));
+    const auto weight = std::find_if(b.weights.begin(), b.weights.end(),
+                                    [&](const RecWeight& w) { return w.name == name; });
+    REQUIRE(weight != b.weights.end());
+    CHECK_EQ(weight->d.dtype, RAD_FP4E2M1);
+    REQUIRE_EQ(weight->d.n_row_parts, 2);
+    CHECK_EQ(weight->d.row_parts[0], int64_t(1024));
+    CHECK_EQ(weight->d.row_parts[1], int64_t(1024));
+    REQUIRE_EQ(b.lora_aliases.size(), size_t(2));
+    CHECK_EQ(b.lora_aliases[0].to, std::string("transformer_blocks.#.img_mlp.gate_up"));
+    CHECK_EQ(b.lora_aliases[1].to, b.lora_aliases[0].to);
+    CHECK_EQ(b.lora_aliases[0].to_lo, int64_t(0));
+    CHECK_EQ(b.lora_aliases[1].to_lo, int64_t(2048));
 }
 
 TEST(qwenimage21_collectives_follow_the_tp_wire) {
@@ -12807,6 +12855,135 @@ TEST(krea2_external_auxiliaries_omit_local_encoder_and_decoder_weights) {
         CHECK(!c.issues.empty());
         CHECK_LINT(b, &c);
     }
+}
+
+TEST(krea2_comfy_quark_binding_preserves_modulation_order_and_bf16_refiners) {
+    MetaKV mk = krea2_meta();
+    mk.set("pipeline.external_auxiliary", "1").set("transformer.comfy_source", "1");
+    RadBuilder b;
+    const RadEncoding mx = rad_enc_affine(RAD_FP4E2M1, RAD_E8M0, 1, 32);
+    for (const char* block : {"fuse.0.", "dit.blk.0."})
+        for (const char* projection : {"attn_qkv", "attn_gate", "attn_output", "ffn_gate_up", "ffn_down"})
+            b.encs.push_back({std::string(block) + projection + ".weight", mx});
+    b.encs.push_back({"fuse.mix.weight", rad_enc_plain(RAD_F32)});
+    const auto ctx = qimg_ctx(0, 1);
+    REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
+    const auto& m = krea2::g_model[0];
+    REQUIRE_EQ(m.lw.size(), size_t(1));
+    REQUIRE_EQ(m.rf.size(), size_t(1));
+    CHECK(m.lw[0].qkv.mx);
+    CHECK(m.lw[0].down.mx);
+    CHECK(m.rf[0].qkv.bf16);
+    CHECK(m.rf[0].down.bf16);
+    CHECK(m.rf[0].gq.bf16);
+    CHECK(m.rf[0].op_sig != 0);
+
+    auto source = [&](const char* name) -> const RecMap* {
+        for (const RecMap& map : b.maps)
+            if (map.declared == name) return &map;
+        return nullptr;
+    };
+    const auto* table = source("dit.blk.0.table");
+    REQUIRE(table);
+    REQUIRE_EQ(table->src_index.size(), size_t(6));
+    const int rows[] = {1, 0, 2, 4, 3, 5};
+    for (size_t i = 0; i < 6; ++i) {
+        CHECK_EQ(table->src[i], std::string("transformer.blocks.0.mod.lin"));
+        CHECK_EQ(table->src_index[i], rows[i] * 256);
+    }
+    const auto* refiner = source("fuse.1.attn_qkv.weight");
+    REQUIRE(refiner);
+    REQUIRE_EQ(refiner->src.size(), size_t(3));
+    CHECK_EQ(refiner->src[0], std::string("transformer.txtfusion.refiner_blocks.0.attn.wq.weight"));
+    auto pass = gen_pass(b, RAD_GEN_PASS_COND, 12);
+    RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+    krea2::step(&c, &pass->b);
+    CHECK(c.step_fail.empty());
+    CHECK_LINT(b, &c);
+}
+
+TEST(krea2_identity_edit_declares_reference_attention_and_patch_sampler) {
+    MetaKV mk = krea2_meta();
+    mk.set("pipeline._class_name", "Krea2TurboPipeline")
+      .set("pipeline.external_auxiliary", "1")
+      .set("pipeline.identity_edit", "1");
+    RadBuilder b;
+    const auto ctx = qimg_ctx(0, 1);
+    REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
+    CHECK_EQ(b.generator.max_refs, 1);
+    CHECK_EQ(b.generator.cond_rows, 1024);
+    CHECK_EQ(b.generator.sigma_grid, 10000);
+    CHECK_EQ(b.generator.dyn_shift, 1);
+    CHECK_EQ(b.generator.shift_exp, 1);
+    CHECK_NEAR(b.generator.base_shift, 1.15, 1e-6);
+    CHECK_NEAR(b.generator.max_shift, 1.15, 1e-6);
+    CHECK_EQ(b.generator.default_steps, 10);
+    CHECK(buf_named(b, "dit.ref_input") > 0);
+    REQUIRE(find_op(b, "attn_dense_ref_bias") != nullptr);
+    REQUIRE(find_op(b, "flow_euler_patch") != nullptr);
+
+    auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 35);
+    const int32_t image_cu[] = {0, 25}, mode_cu[] = {0, 2, 10, 35};
+    const int64_t mode_rows[] = {2, 8, 25};
+    int32_t image_rows[25];
+    for (int i = 0; i < 25; ++i) image_rows[i] = i + 10;
+    float positions[4 * 35] = {}, size[] = {72, 72};
+    pass->g.n_img = 25;
+    pass->g.img_cu = image_cu;
+    pass->g.img_rows = image_rows;
+    pass->g.mode_cu = mode_cu;
+    pass->g.n_mode_h = mode_rows;
+    pass->g.rope_f = positions;
+    pass->g.size_px = size;
+    RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+    krea2::step(&c, &pass->b);
+    CHECK(c.step_fail.empty());
+    CHECK(!c.issues.empty());
+    CHECK_LINT(b, &c);
+}
+
+TEST(kroma_enhance_uses_uploaded_state_and_circular_patch_sampler) {
+    MetaKV mk = krea2_meta();
+    mk.set("pipeline._class_name", "Krea2TurboPipeline")
+      .set("pipeline.external_auxiliary", "1")
+      .set("pipeline.kroma_enhance", "1");
+    RadBuilder b;
+    const auto ctx = qimg_ctx(0, 1);
+    REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
+    CHECK_EQ(std::string(b.generator.name), std::string("kroma-enhance"));
+    CHECK_EQ(b.generator.max_refs, 1);
+    CHECK_EQ(b.generator.default_steps, 12);
+    CHECK_EQ(b.generator.default_cfg, 1.0);
+    CHECK_EQ(b.generator.cfg_original, 0);
+    CHECK(find_op(b, "attn_dense_ref_bias") == nullptr);
+    REQUIRE(find_op(b, "flow_euler_patch") != nullptr);
+    CHECK_EQ(pint(find_op(b, "flow_euler_patch"), "circular"), 1);
+
+    auto denoise = gen_pass(b, RAD_GEN_PASS_DENOISE, 8);
+    const int32_t image_cu[] = {0, 6}, image_rows[] = {2, 3, 4, 5, 6, 7};
+    float positions[4 * 8] = {}, size[] = {24, 40};
+    denoise->g.n_img = 6;
+    denoise->g.img_cu = image_cu;
+    denoise->g.img_rows = image_rows;
+    denoise->g.rope_f = positions;
+    denoise->g.size_px = size;
+    RadCtx c{.b=&b,.batch=&denoise->b,.rank=0,.world=1};
+    krea2::step(&c, &denoise->b);
+    CHECK(c.step_fail.empty());
+    bool stepped = false;
+    for (const auto& issue : c.issues) {
+        const auto& op = b.ops[issue.op - 1].op;
+        CHECK(op != "randn_lanes");
+        stepped |= op == "flow_euler_patch";
+    }
+    CHECK(stepped);
+    CHECK_LINT(b, &c);
+
+    auto decode = gen_pass(b, RAD_GEN_PASS_DECODE, 0);
+    RadCtx d{.b=&b,.batch=&decode->b,.rank=0,.world=1};
+    krea2::step(&d, &decode->b);
+    CHECK(d.step_fail.empty());
+    CHECK(d.issues.empty());
 }
 
 /* `rebalance` (RAD_GEN_COND_REBALANCE, declared in the generator's cond_opts with its presets):

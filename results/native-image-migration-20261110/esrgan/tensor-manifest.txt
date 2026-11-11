@@ -1,0 +1,702 @@
+model.0.weight 64 3 3 3
+model.0.bias 64
+model.1.sub.0.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.0.RDB1.conv1.0.bias 32
+model.1.sub.0.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.0.RDB1.conv2.0.bias 32
+model.1.sub.0.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.0.RDB1.conv3.0.bias 32
+model.1.sub.0.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.0.RDB1.conv4.0.bias 32
+model.1.sub.0.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.0.RDB1.conv5.0.bias 64
+model.1.sub.0.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.0.RDB2.conv1.0.bias 32
+model.1.sub.0.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.0.RDB2.conv2.0.bias 32
+model.1.sub.0.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.0.RDB2.conv3.0.bias 32
+model.1.sub.0.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.0.RDB2.conv4.0.bias 32
+model.1.sub.0.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.0.RDB2.conv5.0.bias 64
+model.1.sub.0.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.0.RDB3.conv1.0.bias 32
+model.1.sub.0.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.0.RDB3.conv2.0.bias 32
+model.1.sub.0.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.0.RDB3.conv3.0.bias 32
+model.1.sub.0.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.0.RDB3.conv4.0.bias 32
+model.1.sub.0.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.0.RDB3.conv5.0.bias 64
+model.1.sub.1.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.1.RDB1.conv1.0.bias 32
+model.1.sub.1.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.1.RDB1.conv2.0.bias 32
+model.1.sub.1.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.1.RDB1.conv3.0.bias 32
+model.1.sub.1.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.1.RDB1.conv4.0.bias 32
+model.1.sub.1.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.1.RDB1.conv5.0.bias 64
+model.1.sub.1.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.1.RDB2.conv1.0.bias 32
+model.1.sub.1.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.1.RDB2.conv2.0.bias 32
+model.1.sub.1.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.1.RDB2.conv3.0.bias 32
+model.1.sub.1.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.1.RDB2.conv4.0.bias 32
+model.1.sub.1.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.1.RDB2.conv5.0.bias 64
+model.1.sub.1.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.1.RDB3.conv1.0.bias 32
+model.1.sub.1.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.1.RDB3.conv2.0.bias 32
+model.1.sub.1.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.1.RDB3.conv3.0.bias 32
+model.1.sub.1.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.1.RDB3.conv4.0.bias 32
+model.1.sub.1.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.1.RDB3.conv5.0.bias 64
+model.1.sub.2.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.2.RDB1.conv1.0.bias 32
+model.1.sub.2.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.2.RDB1.conv2.0.bias 32
+model.1.sub.2.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.2.RDB1.conv3.0.bias 32
+model.1.sub.2.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.2.RDB1.conv4.0.bias 32
+model.1.sub.2.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.2.RDB1.conv5.0.bias 64
+model.1.sub.2.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.2.RDB2.conv1.0.bias 32
+model.1.sub.2.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.2.RDB2.conv2.0.bias 32
+model.1.sub.2.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.2.RDB2.conv3.0.bias 32
+model.1.sub.2.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.2.RDB2.conv4.0.bias 32
+model.1.sub.2.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.2.RDB2.conv5.0.bias 64
+model.1.sub.2.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.2.RDB3.conv1.0.bias 32
+model.1.sub.2.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.2.RDB3.conv2.0.bias 32
+model.1.sub.2.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.2.RDB3.conv3.0.bias 32
+model.1.sub.2.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.2.RDB3.conv4.0.bias 32
+model.1.sub.2.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.2.RDB3.conv5.0.bias 64
+model.1.sub.3.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.3.RDB1.conv1.0.bias 32
+model.1.sub.3.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.3.RDB1.conv2.0.bias 32
+model.1.sub.3.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.3.RDB1.conv3.0.bias 32
+model.1.sub.3.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.3.RDB1.conv4.0.bias 32
+model.1.sub.3.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.3.RDB1.conv5.0.bias 64
+model.1.sub.3.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.3.RDB2.conv1.0.bias 32
+model.1.sub.3.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.3.RDB2.conv2.0.bias 32
+model.1.sub.3.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.3.RDB2.conv3.0.bias 32
+model.1.sub.3.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.3.RDB2.conv4.0.bias 32
+model.1.sub.3.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.3.RDB2.conv5.0.bias 64
+model.1.sub.3.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.3.RDB3.conv1.0.bias 32
+model.1.sub.3.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.3.RDB3.conv2.0.bias 32
+model.1.sub.3.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.3.RDB3.conv3.0.bias 32
+model.1.sub.3.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.3.RDB3.conv4.0.bias 32
+model.1.sub.3.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.3.RDB3.conv5.0.bias 64
+model.1.sub.4.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.4.RDB1.conv1.0.bias 32
+model.1.sub.4.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.4.RDB1.conv2.0.bias 32
+model.1.sub.4.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.4.RDB1.conv3.0.bias 32
+model.1.sub.4.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.4.RDB1.conv4.0.bias 32
+model.1.sub.4.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.4.RDB1.conv5.0.bias 64
+model.1.sub.4.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.4.RDB2.conv1.0.bias 32
+model.1.sub.4.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.4.RDB2.conv2.0.bias 32
+model.1.sub.4.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.4.RDB2.conv3.0.bias 32
+model.1.sub.4.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.4.RDB2.conv4.0.bias 32
+model.1.sub.4.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.4.RDB2.conv5.0.bias 64
+model.1.sub.4.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.4.RDB3.conv1.0.bias 32
+model.1.sub.4.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.4.RDB3.conv2.0.bias 32
+model.1.sub.4.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.4.RDB3.conv3.0.bias 32
+model.1.sub.4.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.4.RDB3.conv4.0.bias 32
+model.1.sub.4.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.4.RDB3.conv5.0.bias 64
+model.1.sub.5.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.5.RDB1.conv1.0.bias 32
+model.1.sub.5.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.5.RDB1.conv2.0.bias 32
+model.1.sub.5.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.5.RDB1.conv3.0.bias 32
+model.1.sub.5.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.5.RDB1.conv4.0.bias 32
+model.1.sub.5.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.5.RDB1.conv5.0.bias 64
+model.1.sub.5.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.5.RDB2.conv1.0.bias 32
+model.1.sub.5.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.5.RDB2.conv2.0.bias 32
+model.1.sub.5.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.5.RDB2.conv3.0.bias 32
+model.1.sub.5.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.5.RDB2.conv4.0.bias 32
+model.1.sub.5.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.5.RDB2.conv5.0.bias 64
+model.1.sub.5.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.5.RDB3.conv1.0.bias 32
+model.1.sub.5.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.5.RDB3.conv2.0.bias 32
+model.1.sub.5.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.5.RDB3.conv3.0.bias 32
+model.1.sub.5.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.5.RDB3.conv4.0.bias 32
+model.1.sub.5.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.5.RDB3.conv5.0.bias 64
+model.1.sub.6.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.6.RDB1.conv1.0.bias 32
+model.1.sub.6.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.6.RDB1.conv2.0.bias 32
+model.1.sub.6.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.6.RDB1.conv3.0.bias 32
+model.1.sub.6.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.6.RDB1.conv4.0.bias 32
+model.1.sub.6.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.6.RDB1.conv5.0.bias 64
+model.1.sub.6.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.6.RDB2.conv1.0.bias 32
+model.1.sub.6.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.6.RDB2.conv2.0.bias 32
+model.1.sub.6.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.6.RDB2.conv3.0.bias 32
+model.1.sub.6.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.6.RDB2.conv4.0.bias 32
+model.1.sub.6.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.6.RDB2.conv5.0.bias 64
+model.1.sub.6.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.6.RDB3.conv1.0.bias 32
+model.1.sub.6.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.6.RDB3.conv2.0.bias 32
+model.1.sub.6.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.6.RDB3.conv3.0.bias 32
+model.1.sub.6.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.6.RDB3.conv4.0.bias 32
+model.1.sub.6.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.6.RDB3.conv5.0.bias 64
+model.1.sub.7.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.7.RDB1.conv1.0.bias 32
+model.1.sub.7.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.7.RDB1.conv2.0.bias 32
+model.1.sub.7.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.7.RDB1.conv3.0.bias 32
+model.1.sub.7.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.7.RDB1.conv4.0.bias 32
+model.1.sub.7.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.7.RDB1.conv5.0.bias 64
+model.1.sub.7.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.7.RDB2.conv1.0.bias 32
+model.1.sub.7.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.7.RDB2.conv2.0.bias 32
+model.1.sub.7.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.7.RDB2.conv3.0.bias 32
+model.1.sub.7.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.7.RDB2.conv4.0.bias 32
+model.1.sub.7.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.7.RDB2.conv5.0.bias 64
+model.1.sub.7.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.7.RDB3.conv1.0.bias 32
+model.1.sub.7.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.7.RDB3.conv2.0.bias 32
+model.1.sub.7.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.7.RDB3.conv3.0.bias 32
+model.1.sub.7.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.7.RDB3.conv4.0.bias 32
+model.1.sub.7.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.7.RDB3.conv5.0.bias 64
+model.1.sub.8.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.8.RDB1.conv1.0.bias 32
+model.1.sub.8.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.8.RDB1.conv2.0.bias 32
+model.1.sub.8.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.8.RDB1.conv3.0.bias 32
+model.1.sub.8.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.8.RDB1.conv4.0.bias 32
+model.1.sub.8.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.8.RDB1.conv5.0.bias 64
+model.1.sub.8.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.8.RDB2.conv1.0.bias 32
+model.1.sub.8.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.8.RDB2.conv2.0.bias 32
+model.1.sub.8.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.8.RDB2.conv3.0.bias 32
+model.1.sub.8.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.8.RDB2.conv4.0.bias 32
+model.1.sub.8.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.8.RDB2.conv5.0.bias 64
+model.1.sub.8.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.8.RDB3.conv1.0.bias 32
+model.1.sub.8.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.8.RDB3.conv2.0.bias 32
+model.1.sub.8.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.8.RDB3.conv3.0.bias 32
+model.1.sub.8.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.8.RDB3.conv4.0.bias 32
+model.1.sub.8.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.8.RDB3.conv5.0.bias 64
+model.1.sub.9.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.9.RDB1.conv1.0.bias 32
+model.1.sub.9.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.9.RDB1.conv2.0.bias 32
+model.1.sub.9.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.9.RDB1.conv3.0.bias 32
+model.1.sub.9.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.9.RDB1.conv4.0.bias 32
+model.1.sub.9.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.9.RDB1.conv5.0.bias 64
+model.1.sub.9.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.9.RDB2.conv1.0.bias 32
+model.1.sub.9.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.9.RDB2.conv2.0.bias 32
+model.1.sub.9.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.9.RDB2.conv3.0.bias 32
+model.1.sub.9.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.9.RDB2.conv4.0.bias 32
+model.1.sub.9.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.9.RDB2.conv5.0.bias 64
+model.1.sub.9.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.9.RDB3.conv1.0.bias 32
+model.1.sub.9.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.9.RDB3.conv2.0.bias 32
+model.1.sub.9.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.9.RDB3.conv3.0.bias 32
+model.1.sub.9.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.9.RDB3.conv4.0.bias 32
+model.1.sub.9.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.9.RDB3.conv5.0.bias 64
+model.1.sub.10.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.10.RDB1.conv1.0.bias 32
+model.1.sub.10.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.10.RDB1.conv2.0.bias 32
+model.1.sub.10.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.10.RDB1.conv3.0.bias 32
+model.1.sub.10.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.10.RDB1.conv4.0.bias 32
+model.1.sub.10.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.10.RDB1.conv5.0.bias 64
+model.1.sub.10.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.10.RDB2.conv1.0.bias 32
+model.1.sub.10.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.10.RDB2.conv2.0.bias 32
+model.1.sub.10.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.10.RDB2.conv3.0.bias 32
+model.1.sub.10.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.10.RDB2.conv4.0.bias 32
+model.1.sub.10.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.10.RDB2.conv5.0.bias 64
+model.1.sub.10.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.10.RDB3.conv1.0.bias 32
+model.1.sub.10.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.10.RDB3.conv2.0.bias 32
+model.1.sub.10.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.10.RDB3.conv3.0.bias 32
+model.1.sub.10.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.10.RDB3.conv4.0.bias 32
+model.1.sub.10.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.10.RDB3.conv5.0.bias 64
+model.1.sub.11.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.11.RDB1.conv1.0.bias 32
+model.1.sub.11.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.11.RDB1.conv2.0.bias 32
+model.1.sub.11.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.11.RDB1.conv3.0.bias 32
+model.1.sub.11.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.11.RDB1.conv4.0.bias 32
+model.1.sub.11.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.11.RDB1.conv5.0.bias 64
+model.1.sub.11.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.11.RDB2.conv1.0.bias 32
+model.1.sub.11.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.11.RDB2.conv2.0.bias 32
+model.1.sub.11.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.11.RDB2.conv3.0.bias 32
+model.1.sub.11.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.11.RDB2.conv4.0.bias 32
+model.1.sub.11.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.11.RDB2.conv5.0.bias 64
+model.1.sub.11.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.11.RDB3.conv1.0.bias 32
+model.1.sub.11.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.11.RDB3.conv2.0.bias 32
+model.1.sub.11.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.11.RDB3.conv3.0.bias 32
+model.1.sub.11.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.11.RDB3.conv4.0.bias 32
+model.1.sub.11.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.11.RDB3.conv5.0.bias 64
+model.1.sub.12.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.12.RDB1.conv1.0.bias 32
+model.1.sub.12.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.12.RDB1.conv2.0.bias 32
+model.1.sub.12.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.12.RDB1.conv3.0.bias 32
+model.1.sub.12.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.12.RDB1.conv4.0.bias 32
+model.1.sub.12.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.12.RDB1.conv5.0.bias 64
+model.1.sub.12.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.12.RDB2.conv1.0.bias 32
+model.1.sub.12.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.12.RDB2.conv2.0.bias 32
+model.1.sub.12.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.12.RDB2.conv3.0.bias 32
+model.1.sub.12.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.12.RDB2.conv4.0.bias 32
+model.1.sub.12.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.12.RDB2.conv5.0.bias 64
+model.1.sub.12.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.12.RDB3.conv1.0.bias 32
+model.1.sub.12.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.12.RDB3.conv2.0.bias 32
+model.1.sub.12.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.12.RDB3.conv3.0.bias 32
+model.1.sub.12.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.12.RDB3.conv4.0.bias 32
+model.1.sub.12.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.12.RDB3.conv5.0.bias 64
+model.1.sub.13.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.13.RDB1.conv1.0.bias 32
+model.1.sub.13.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.13.RDB1.conv2.0.bias 32
+model.1.sub.13.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.13.RDB1.conv3.0.bias 32
+model.1.sub.13.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.13.RDB1.conv4.0.bias 32
+model.1.sub.13.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.13.RDB1.conv5.0.bias 64
+model.1.sub.13.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.13.RDB2.conv1.0.bias 32
+model.1.sub.13.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.13.RDB2.conv2.0.bias 32
+model.1.sub.13.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.13.RDB2.conv3.0.bias 32
+model.1.sub.13.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.13.RDB2.conv4.0.bias 32
+model.1.sub.13.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.13.RDB2.conv5.0.bias 64
+model.1.sub.13.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.13.RDB3.conv1.0.bias 32
+model.1.sub.13.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.13.RDB3.conv2.0.bias 32
+model.1.sub.13.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.13.RDB3.conv3.0.bias 32
+model.1.sub.13.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.13.RDB3.conv4.0.bias 32
+model.1.sub.13.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.13.RDB3.conv5.0.bias 64
+model.1.sub.14.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.14.RDB1.conv1.0.bias 32
+model.1.sub.14.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.14.RDB1.conv2.0.bias 32
+model.1.sub.14.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.14.RDB1.conv3.0.bias 32
+model.1.sub.14.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.14.RDB1.conv4.0.bias 32
+model.1.sub.14.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.14.RDB1.conv5.0.bias 64
+model.1.sub.14.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.14.RDB2.conv1.0.bias 32
+model.1.sub.14.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.14.RDB2.conv2.0.bias 32
+model.1.sub.14.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.14.RDB2.conv3.0.bias 32
+model.1.sub.14.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.14.RDB2.conv4.0.bias 32
+model.1.sub.14.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.14.RDB2.conv5.0.bias 64
+model.1.sub.14.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.14.RDB3.conv1.0.bias 32
+model.1.sub.14.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.14.RDB3.conv2.0.bias 32
+model.1.sub.14.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.14.RDB3.conv3.0.bias 32
+model.1.sub.14.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.14.RDB3.conv4.0.bias 32
+model.1.sub.14.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.14.RDB3.conv5.0.bias 64
+model.1.sub.15.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.15.RDB1.conv1.0.bias 32
+model.1.sub.15.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.15.RDB1.conv2.0.bias 32
+model.1.sub.15.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.15.RDB1.conv3.0.bias 32
+model.1.sub.15.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.15.RDB1.conv4.0.bias 32
+model.1.sub.15.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.15.RDB1.conv5.0.bias 64
+model.1.sub.15.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.15.RDB2.conv1.0.bias 32
+model.1.sub.15.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.15.RDB2.conv2.0.bias 32
+model.1.sub.15.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.15.RDB2.conv3.0.bias 32
+model.1.sub.15.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.15.RDB2.conv4.0.bias 32
+model.1.sub.15.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.15.RDB2.conv5.0.bias 64
+model.1.sub.15.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.15.RDB3.conv1.0.bias 32
+model.1.sub.15.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.15.RDB3.conv2.0.bias 32
+model.1.sub.15.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.15.RDB3.conv3.0.bias 32
+model.1.sub.15.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.15.RDB3.conv4.0.bias 32
+model.1.sub.15.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.15.RDB3.conv5.0.bias 64
+model.1.sub.16.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.16.RDB1.conv1.0.bias 32
+model.1.sub.16.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.16.RDB1.conv2.0.bias 32
+model.1.sub.16.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.16.RDB1.conv3.0.bias 32
+model.1.sub.16.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.16.RDB1.conv4.0.bias 32
+model.1.sub.16.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.16.RDB1.conv5.0.bias 64
+model.1.sub.16.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.16.RDB2.conv1.0.bias 32
+model.1.sub.16.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.16.RDB2.conv2.0.bias 32
+model.1.sub.16.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.16.RDB2.conv3.0.bias 32
+model.1.sub.16.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.16.RDB2.conv4.0.bias 32
+model.1.sub.16.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.16.RDB2.conv5.0.bias 64
+model.1.sub.16.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.16.RDB3.conv1.0.bias 32
+model.1.sub.16.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.16.RDB3.conv2.0.bias 32
+model.1.sub.16.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.16.RDB3.conv3.0.bias 32
+model.1.sub.16.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.16.RDB3.conv4.0.bias 32
+model.1.sub.16.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.16.RDB3.conv5.0.bias 64
+model.1.sub.17.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.17.RDB1.conv1.0.bias 32
+model.1.sub.17.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.17.RDB1.conv2.0.bias 32
+model.1.sub.17.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.17.RDB1.conv3.0.bias 32
+model.1.sub.17.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.17.RDB1.conv4.0.bias 32
+model.1.sub.17.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.17.RDB1.conv5.0.bias 64
+model.1.sub.17.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.17.RDB2.conv1.0.bias 32
+model.1.sub.17.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.17.RDB2.conv2.0.bias 32
+model.1.sub.17.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.17.RDB2.conv3.0.bias 32
+model.1.sub.17.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.17.RDB2.conv4.0.bias 32
+model.1.sub.17.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.17.RDB2.conv5.0.bias 64
+model.1.sub.17.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.17.RDB3.conv1.0.bias 32
+model.1.sub.17.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.17.RDB3.conv2.0.bias 32
+model.1.sub.17.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.17.RDB3.conv3.0.bias 32
+model.1.sub.17.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.17.RDB3.conv4.0.bias 32
+model.1.sub.17.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.17.RDB3.conv5.0.bias 64
+model.1.sub.18.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.18.RDB1.conv1.0.bias 32
+model.1.sub.18.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.18.RDB1.conv2.0.bias 32
+model.1.sub.18.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.18.RDB1.conv3.0.bias 32
+model.1.sub.18.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.18.RDB1.conv4.0.bias 32
+model.1.sub.18.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.18.RDB1.conv5.0.bias 64
+model.1.sub.18.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.18.RDB2.conv1.0.bias 32
+model.1.sub.18.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.18.RDB2.conv2.0.bias 32
+model.1.sub.18.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.18.RDB2.conv3.0.bias 32
+model.1.sub.18.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.18.RDB2.conv4.0.bias 32
+model.1.sub.18.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.18.RDB2.conv5.0.bias 64
+model.1.sub.18.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.18.RDB3.conv1.0.bias 32
+model.1.sub.18.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.18.RDB3.conv2.0.bias 32
+model.1.sub.18.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.18.RDB3.conv3.0.bias 32
+model.1.sub.18.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.18.RDB3.conv4.0.bias 32
+model.1.sub.18.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.18.RDB3.conv5.0.bias 64
+model.1.sub.19.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.19.RDB1.conv1.0.bias 32
+model.1.sub.19.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.19.RDB1.conv2.0.bias 32
+model.1.sub.19.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.19.RDB1.conv3.0.bias 32
+model.1.sub.19.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.19.RDB1.conv4.0.bias 32
+model.1.sub.19.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.19.RDB1.conv5.0.bias 64
+model.1.sub.19.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.19.RDB2.conv1.0.bias 32
+model.1.sub.19.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.19.RDB2.conv2.0.bias 32
+model.1.sub.19.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.19.RDB2.conv3.0.bias 32
+model.1.sub.19.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.19.RDB2.conv4.0.bias 32
+model.1.sub.19.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.19.RDB2.conv5.0.bias 64
+model.1.sub.19.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.19.RDB3.conv1.0.bias 32
+model.1.sub.19.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.19.RDB3.conv2.0.bias 32
+model.1.sub.19.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.19.RDB3.conv3.0.bias 32
+model.1.sub.19.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.19.RDB3.conv4.0.bias 32
+model.1.sub.19.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.19.RDB3.conv5.0.bias 64
+model.1.sub.20.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.20.RDB1.conv1.0.bias 32
+model.1.sub.20.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.20.RDB1.conv2.0.bias 32
+model.1.sub.20.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.20.RDB1.conv3.0.bias 32
+model.1.sub.20.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.20.RDB1.conv4.0.bias 32
+model.1.sub.20.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.20.RDB1.conv5.0.bias 64
+model.1.sub.20.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.20.RDB2.conv1.0.bias 32
+model.1.sub.20.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.20.RDB2.conv2.0.bias 32
+model.1.sub.20.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.20.RDB2.conv3.0.bias 32
+model.1.sub.20.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.20.RDB2.conv4.0.bias 32
+model.1.sub.20.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.20.RDB2.conv5.0.bias 64
+model.1.sub.20.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.20.RDB3.conv1.0.bias 32
+model.1.sub.20.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.20.RDB3.conv2.0.bias 32
+model.1.sub.20.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.20.RDB3.conv3.0.bias 32
+model.1.sub.20.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.20.RDB3.conv4.0.bias 32
+model.1.sub.20.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.20.RDB3.conv5.0.bias 64
+model.1.sub.21.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.21.RDB1.conv1.0.bias 32
+model.1.sub.21.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.21.RDB1.conv2.0.bias 32
+model.1.sub.21.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.21.RDB1.conv3.0.bias 32
+model.1.sub.21.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.21.RDB1.conv4.0.bias 32
+model.1.sub.21.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.21.RDB1.conv5.0.bias 64
+model.1.sub.21.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.21.RDB2.conv1.0.bias 32
+model.1.sub.21.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.21.RDB2.conv2.0.bias 32
+model.1.sub.21.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.21.RDB2.conv3.0.bias 32
+model.1.sub.21.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.21.RDB2.conv4.0.bias 32
+model.1.sub.21.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.21.RDB2.conv5.0.bias 64
+model.1.sub.21.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.21.RDB3.conv1.0.bias 32
+model.1.sub.21.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.21.RDB3.conv2.0.bias 32
+model.1.sub.21.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.21.RDB3.conv3.0.bias 32
+model.1.sub.21.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.21.RDB3.conv4.0.bias 32
+model.1.sub.21.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.21.RDB3.conv5.0.bias 64
+model.1.sub.22.RDB1.conv1.0.weight 32 64 3 3
+model.1.sub.22.RDB1.conv1.0.bias 32
+model.1.sub.22.RDB1.conv2.0.weight 32 96 3 3
+model.1.sub.22.RDB1.conv2.0.bias 32
+model.1.sub.22.RDB1.conv3.0.weight 32 128 3 3
+model.1.sub.22.RDB1.conv3.0.bias 32
+model.1.sub.22.RDB1.conv4.0.weight 32 160 3 3
+model.1.sub.22.RDB1.conv4.0.bias 32
+model.1.sub.22.RDB1.conv5.0.weight 64 192 3 3
+model.1.sub.22.RDB1.conv5.0.bias 64
+model.1.sub.22.RDB2.conv1.0.weight 32 64 3 3
+model.1.sub.22.RDB2.conv1.0.bias 32
+model.1.sub.22.RDB2.conv2.0.weight 32 96 3 3
+model.1.sub.22.RDB2.conv2.0.bias 32
+model.1.sub.22.RDB2.conv3.0.weight 32 128 3 3
+model.1.sub.22.RDB2.conv3.0.bias 32
+model.1.sub.22.RDB2.conv4.0.weight 32 160 3 3
+model.1.sub.22.RDB2.conv4.0.bias 32
+model.1.sub.22.RDB2.conv5.0.weight 64 192 3 3
+model.1.sub.22.RDB2.conv5.0.bias 64
+model.1.sub.22.RDB3.conv1.0.weight 32 64 3 3
+model.1.sub.22.RDB3.conv1.0.bias 32
+model.1.sub.22.RDB3.conv2.0.weight 32 96 3 3
+model.1.sub.22.RDB3.conv2.0.bias 32
+model.1.sub.22.RDB3.conv3.0.weight 32 128 3 3
+model.1.sub.22.RDB3.conv3.0.bias 32
+model.1.sub.22.RDB3.conv4.0.weight 32 160 3 3
+model.1.sub.22.RDB3.conv4.0.bias 32
+model.1.sub.22.RDB3.conv5.0.weight 64 192 3 3
+model.1.sub.22.RDB3.conv5.0.bias 64
+model.1.sub.23.weight 64 64 3 3
+model.1.sub.23.bias 64
+model.3.weight 64 64 3 3
+model.3.bias 64
+model.6.weight 64 64 3 3
+model.6.bias 64
+model.8.weight 64 64 3 3
+model.8.bias 64
+model.10.weight 3 64 3 3
+model.10.bias 3

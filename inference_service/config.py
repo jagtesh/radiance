@@ -16,22 +16,36 @@ def load(path):
         raise ValueError("enabled must be a boolean")
     if not isinstance(config.get("id"), str) or not config["id"]:
         raise ValueError("profile requires an id")
-    if config.get("kind") not in ("radiance", "comfyui", "pytorch"):
-        raise ValueError("profile kind must be radiance, comfyui or pytorch")
+    if config.get("kind") not in ("radiance", "radiance-image", "comfyui", "pytorch"):
+        raise ValueError("profile kind must be radiance, radiance-image, comfyui or pytorch")
     engine_key = "worker" if config["kind"] == "pytorch" else "engine"
-    command = config.get("command") if config["kind"] == "radiance" else config.get(engine_key, {}).get("command")
-    if not isinstance(command, list) or not command or any(not isinstance(x, str) for x in command):
+    command = config.get("command") if config["kind"] in ("radiance", "radiance-image") else config.get(engine_key, {}).get("command")
+    if not isinstance(command, list) or not command or any(not isinstance(x, str) for x in command) or not command[0]:
         raise ValueError("command must be a nonempty argument array")
+    if config["kind"] == "radiance-image":
+        peak = config.get("peak_vram_mib")
+        if type(peak) is not int or peak <= 0:
+            raise ValueError("native image peak_vram_mib must be a positive integer")
+        environment = config.get("environment", {})
+        if not isinstance(environment, dict) or any(not isinstance(k, str) or not k or '=' in k or '\0' in k or not isinstance(v, str) or '\0' in v for k, v in environment.items()):
+            raise ValueError("native image environment must map valid names to string values")
+        # Resolve placeholders while checking; a malformed launch must fail before
+        # admission changes the shared text cache.
+        resolve(command, port=5800, config_path=str(path))
+        for value in environment.values():
+            value.format(root=str(ROOT))
     dynamic = config.get("dynamic_gpu_policy")
     if dynamic is not None:
         if not isinstance(dynamic, str) or not Path(dynamic).is_absolute():
             raise ValueError("dynamic_gpu_policy must be an absolute policy path")
         policy = json.loads(Path(dynamic).read_text())
-        if config["kind"] != "radiance" and config["id"] not in policy.get('image_workflows', policy.get('image_peak_mib', {})):
+        if config["kind"] not in ("radiance", "radiance-image") and config["id"] not in policy.get('image_workflows', policy.get('image_peak_mib', {})):
             raise ValueError("image model has no explicit peak VRAM reservation")
         for key in ("safety_mib", "minimum_kv_mib", "admission_timeout_seconds"):
             if type(policy[key]) is not int or policy[key] <= 0:
                 raise ValueError(f"dynamic GPU {key} must be positive")
+        if config["kind"] == "radiance-image" and peak <= policy["safety_mib"]:
+            raise ValueError("native image peak must exceed the safety margin")
         if config["kind"] == "pytorch" and 'image_workflows' not in policy:
             cap = config["worker"].get("max_torch_vram_gib")
             if type(cap) not in (int, float) or not math.isfinite(cap) or cap <= 0 or cap * 1024 + 512 > policy["image_peak_mib"][config["id"]]:

@@ -1448,6 +1448,52 @@ TEST(the_rgba_decode_keeps_alpha_and_the_rgb_decode_drops_it_uncomposited) {
     CHECK_EQ(bad, 0);
 }
 
+/* EXIF orientation must match Pillow's ImageOps.exif_transpose, including alpha. The
+ * expected source-pixel order is independently listed in destination row-major order. */
+TEST(rgba_decode_applies_exif_orientation_once) {
+    if (!decoder_available()) SKIP("no media decoder in this build");
+    const uint8_t rgba[] = { 1,2,3,4, 5,6,7,8, 9,10,11,12,
+                             13,14,15,16, 17,18,19,20, 21,22,23,24 };
+    const int order[8][6] = {{0,1,2,3,4,5}, {2,1,0,5,4,3}, {5,4,3,2,1,0},
+                             {3,4,5,0,1,2}, {0,3,1,4,2,5}, {3,0,4,1,5,2},
+                             {5,2,4,1,3,0}, {2,5,1,4,0,3}};
+    std::vector<uint8_t> png;
+    std::string why;
+    REQUIRE_EQ(encode_image(rgba, 3, 2, 4, "png", 0, &png, &why), RAD_OK);
+    for (int orientation = 1; orientation <= 11; ++orientation) {
+        for (int big_endian = 0; big_endian <= 1; ++big_endian) {
+            /* JPEG APP1 uses the same TIFF payload, but PNG eXIf exercises alpha. */
+            std::vector<uint8_t> tiff = big_endian
+                ? std::vector<uint8_t>{'M','M',0,42,0,0,0,8,0,1,1,18,0,3,0,0,0,1,0,uint8_t(orientation),0,0,0,0,0,0}
+                : std::vector<uint8_t>{'I','I',42,0,8,0,0,0,1,0,18,1,3,0,1,0,0,0,uint8_t(orientation),0,0,0,0,0,0,0};
+            if (orientation == 10) { /* An IFD offset outside the EXIF payload. */
+                tiff[4] = tiff[5] = tiff[6] = tiff[7] = 0xff;
+            } else if (orientation == 11) { /* An entry count extending past the payload. */
+                tiff[8] = tiff[9] = 0xff;
+            }
+            std::vector<uint8_t> chunk = {0,0,0,uint8_t(tiff.size()),'e','X','I','f'};
+            chunk.insert(chunk.end(), tiff.begin(), tiff.end());
+            uint32_t crc = 0xffffffffu;
+            for (size_t i = 4; i < chunk.size(); ++i) {
+                crc ^= chunk[i];
+                for (int j = 0; j < 8; ++j) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1)));
+            }
+            crc ^= 0xffffffffu;
+            for (int shift = 24; shift >= 0; shift -= 8) chunk.push_back(uint8_t(crc >> shift));
+            std::vector<uint8_t> file = png;
+            file.insert(file.begin() + 33, chunk.begin(), chunk.end()); /* after IHDR */
+            FrameRGBA f;
+            REQUIRE_EQ(decode_image_rgba(file.data(), file.size(), 100, &f, &why), RAD_OK);
+            const int o = orientation <= 8 ? orientation : 1;
+            CHECK_EQ(f.w, o >= 5 ? 2 : 3);
+            CHECK_EQ(f.h, o >= 5 ? 3 : 2);
+            REQUIRE_EQ(f.rgba.size(), sizeof(rgba));
+            for (int i = 0; i < 6; ++i)
+                for (int c = 0; c < 4; ++c) CHECK_EQ(f.rgba[i * 4 + c], rgba[order[o - 1][i] * 4 + c]);
+        }
+    }
+}
+
 /* What the images endpoint writes: png and lossless webp decode back to the same pixels; jpeg
  * refuses alpha, and a format it does not write is refused by name. */
 TEST(lossless_encodes_decode_back_to_the_same_pixels) {

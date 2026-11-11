@@ -1,0 +1,46 @@
+UpdateCTestConfiguration  from :/opt/radiance/build/DartConfiguration.tcl
+Test project /opt/radiance/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 26
+    Start 26: esrgan_test
+
+26: Test command: /opt/radiance/build/tests/esrgan_test "-perf_"
+26: Working Directory: /opt/radiance/build/tests
+26: Environment variables: 
+26:  RADIANCE_HOME=/opt/radiance/build/radiance_home
+26:  OMP_WAIT_POLICY=passive
+26:  OMP_NUM_THREADS=4
+26:  RAD_TEST_STRICT=1
+26:  RAD_TEST_TMPDIR=/opt/radiance/build/tmp
+26:  ROCR_VISIBLE_DEVICES=99
+26:  RAD_TEST_CPU_BUDGET=30
+26: Test timeout computed to be: 120
+26:   ok   esrgan_tiles_follow_comfy_order_and_feather_clamped_rgb
+26:   ok   esrgan_alpha_uses_half_pixel_bilinear_and_png_truncation
+26:   ok   esrgan_rejects_invalid_geometry_and_discards_incomplete_results
+26: I device: built with HIP but no device is visible -- using the host backend
+26: I device: host backend, 1 device(s) [0:host]
+26:     libref 1x3: RGB max error 0, alpha max error 0, 0/192 differing bytes
+26:     libref 3x35: RGB max error 1, alpha max error 0, 2/6720 differing bytes
+26:     libavx 1x3: RGB max error 0, alpha max error 0, 0/192 differing bytes
+26:     libavx 3x35: RGB max error 1, alpha max error 0, 2/6720 differing bytes
+26:   ok   esrgan_original_checkpoint_matches_spandrel_cpu_pixels (1.60 s)
+26: 73 check(s) over 4 case(s) in 1.60 s, 5.53 s of CPU
+26: slowest: esrgan_original_checkpoint_matches_spandrel_cpu_pixels 1.60 s
+1/1 Test #26: esrgan_test ......................   Passed    1.65 sec
+
+The following tests passed:
+	esrgan_test
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+fast    =   6.60 sec*proc (1 test)
+unit    =   6.60 sec*proc (1 test)
+
+Total Test time (real) =   1.75 sec

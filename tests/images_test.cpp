@@ -10,6 +10,7 @@
  */
 #include "server_fakes.h"
 
+#include "gen/qwen_pipeline.h"
 #include "mm/media.h"
 
 namespace {
@@ -31,6 +32,24 @@ struct Images {
     }
     const gen::Request& last() const { return *img.got.back(); }
 };
+
+TEST(image_http_capacity_refuses_explicit_and_default_oversize_before_submit) {
+    Images s;
+    s.img.inf.max_tokens = 4096;
+    s.img.inf.latent_scale = 8;
+    s.img.inf.default_width = 1024;
+    s.img.inf.default_height = 1024;
+    for (const json& body : {json{{"prompt", "bounded"}, {"size", "1024x1024"}},
+                             json{{"prompt", "bounded"}}}) {
+        const auto reply = s.post("/v1/images/generations", body);
+        CHECK_EQ(reply.status, 400);
+        CHECK_EQ(str_at(json::parse(reply.body)["error"], "param"), std::string("size"));
+        CHECK(s.img.got.empty());
+    }
+    CHECK_EQ(s.post("/v1/images/generations",
+                    {{"prompt", "bounded"}, {"size", "512x512"}}).status, 200);
+    CHECK_EQ(s.img.got.size(), size_t(1));
+}
 
 /* A PNG of w x h with every pixel `rgba`. */
 std::string png(int32_t w, int32_t h, uint8_t alpha_left, uint8_t alpha_right) {
@@ -74,6 +93,8 @@ TEST(an_images_request_that_cannot_be_served_names_its_field) {
         { { { "prompt", "x" }, { "width", 256 } }, "height" },
         { { { "prompt", "x" }, { "height", 256 } }, "width" },
         { { { "prompt", "x" }, { "size", "12x" } }, "size" },
+        { { { "prompt", "x" }, { "size", "512x512junk" } }, "size" },
+        { { { "prompt", "x" }, { "size", "999999999999999999999x512" } }, "size" },
         { { { "prompt", "x" }, { "size", "2048x2048" } }, "size" },
         { { { "prompt", "x" }, { "true_cfg_scale", 4.0 } }, "true_cfg_scale" },
         { { { "prompt", "x" }, { "image", "data:image/png;base64,AAAA" } }, "image" },
@@ -206,6 +227,98 @@ TEST(native_image_multipart_rejects_duplicate_masks_and_scalar_fields_before_sub
         CHECK_EQ(str_at(json::parse(reply.body)["error"], "param"), std::string(field));
         CHECK(s.img.got.empty());
     }
+}
+
+TEST(external_qwen_http_preserves_raw_ordered_references_and_canvas_contract) {
+    if (!mm::decoder_available()) return;
+    Images s;
+    s.img.inf.external_auxiliary = true;
+    s.img.inf.max_tokens = 9216;
+    const std::string first = png(80, 40, 0, 255);
+    const std::string second = png(40, 80, 255, 255);
+    REQUIRE(!first.empty() && !second.empty());
+    json body = {{"prompt", "edit"}, {"images", json::array({data_url(first), data_url(second)})}};
+    auto reply = s.post("/v1/images/edits", body);
+    REQUIRE(reply.status == 200);
+    REQUIRE(s.last().auxiliary);
+    const auto& a = *s.last().auxiliary;
+    CHECK(!a.size_explicit);
+    CHECK_EQ(s.last().width, 736);
+    CHECK_EQ(s.last().height, 352);
+    REQUIRE(a.references.size() == 2);
+    CHECK_EQ(a.references[0].w, 80);
+    CHECK_EQ(a.references[0].h, 40);
+    CHECK_EQ(a.references[1].w, 40);
+    CHECK_EQ(a.references[1].h, 80);
+    CHECK_EQ(a.references[0].rgb[0], (uint8_t)200); // alpha is dropped, not composited
+    CHECK(s.img.frames.empty());
+    body["size"] = "512x256";
+    REQUIRE(s.post("/v1/images/edits", body).status == 200);
+    CHECK(s.last().auxiliary->size_explicit);
+    CHECK_EQ(s.last().width, 512);
+    CHECK_EQ(s.last().height, 256);
+    const size_t submitted = s.img.got.size();
+    for (const char* size : {"511x256", "32x256", "1568x64", "1536x1568"}) {
+        body["size"] = size;
+        auto bad = s.post("/v1/images/edits", body);
+        CHECK_EQ(bad.status, 400);
+        CHECK_EQ(str_at(json::parse(bad.body)["error"], "param"), std::string("size"));
+    }
+    body["size"] = "512x256";
+    body["mask"] = data_url(first);
+    auto masked = s.post("/v1/images/edits", body);
+    CHECK_EQ(masked.status, 400);
+    CHECK_EQ(str_at(json::parse(masked.body)["error"], "param"), std::string("mask"));
+    CHECK_EQ(s.img.got.size(), submitted);
+}
+
+TEST(external_krea_http_is_text_only_and_uses_normal_canvas_rounding) {
+    if (!mm::decoder_available()) return;
+    Images s;
+    s.img.inf.external_auxiliary = true;
+    s.img.inf.external_krea = true;
+    s.gen({{"prompt", "paint"}, {"size", "300x200"}});
+    REQUIRE(s.last().auxiliary);
+    CHECK_EQ(s.last().width, 288);
+    CHECK_EQ(s.last().height, 192);
+    CHECK(s.last().auxiliary->size_explicit);
+    CHECK(s.last().auxiliary->references.empty());
+    const size_t submitted = s.img.got.size();
+    const auto reply = s.post("/v1/images/edits", {{"prompt", "edit"}, {"image", data_url(png(64, 64, 255, 255))}});
+    CHECK_EQ(reply.status, 501);
+    CHECK_EQ(s.img.got.size(), submitted);
+}
+
+TEST(identity_edit_requires_and_composes_its_adapter) {
+    if (!mm::decoder_available()) return;
+    FakeImageGen img;
+    img.inf.external_auxiliary = img.inf.external_krea = true;
+    img.inf.name = "krea2-edit";
+    img.inf.max_refs = 1;
+    img.inf.default_cfg = 1;
+    img.inf.identity_required_lora = {"identity", 1.0};
+    img.inf.identity_default_loras = {{"style", 0.8}, {"identity", 1.0}};
+    std::vector<std::pair<std::string, double>> acquired;
+    Fixture f(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
+        d.images = &img; o.image_model = true;
+        o.gen_lora_acquire = [&](const auto& uses, int32_t* slot, std::shared_ptr<void>*,
+                                  std::string*, std::string*) {
+            acquired = uses; *slot = 0; return RAD_OK;
+        };
+    }});
+    json body = {{"prompt", "edit"}, {"image", data_url(png(64, 64, 255, 255))},
+                 {"width", 64}, {"height", 64}};
+    CHECK_EQ(f.post("/v1/images/edits", body.dump()).status, 200);
+    CHECK(acquired == img.inf.identity_default_loras);
+    body["loras"] = json::array({{{"name", "identity"}, {"weight", 0.5}}});
+    CHECK_EQ(f.post("/v1/images/edits", body.dump()).status, 400);
+    body["loras"] = json::array();
+    CHECK_EQ(f.post("/v1/images/edits", body.dump()).status, 200);
+    CHECK((acquired == std::vector<std::pair<std::string, double>>({{"identity", 1.0}})));
+    img.inf.identity_required_lora = {};
+    const auto unavailable = f.post("/v1/images/edits", body.dump());
+    CHECK_EQ(unavailable.status, 503);
+    CHECK_EQ(str_at(json::parse(unavailable.body)["error"], "type"), std::string("server_error"));
 }
 
 /* Usage counts the pictures' token runs as image tokens, once in each branch that carries them:
@@ -518,6 +631,76 @@ TEST(a_streamed_generation_sends_previews_then_the_image) {
     CHECK(ev[2].contains("usage"));
     CHECK(!ev[2].contains("partial_image_index"));
     CHECK_EQ(s.f->srv->in_flight(), (int64_t)0);
+}
+
+TEST(disconnected_image_stream_holds_admission_until_the_driver_retires) {
+    FakeImageGen img;
+    img.defer_retirement = true;
+    Fixture f(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
+        d.images = &img;
+        o.image_model = true;
+        o.queue_depth = 1;
+        o.admission_wait = false;
+    }});
+    const char* route = "/v1/images/generations";
+    const char* request = R"({"prompt":"test","stream":true})";
+    HttpResponse response = f.post(route, request);
+    REQUIRE_EQ(response.status, 200);
+    REQUIRE(bool(response.on_close));
+    REQUIRE_EQ(img.got.size(), size_t(1));
+    CHECK_EQ(f.srv->in_flight(), 1);
+    response.on_close(false);
+    CHECK(img.got.back()->ticket->cancel.load());
+    img.got.back()->ticket->finish(RAD_E_CANCELLED);
+    CHECK_EQ(f.post(route, request).status, 429);
+    CHECK_EQ(f.srv->in_flight(), 1);
+
+    img.got.clear();
+    CHECK_EQ(f.srv->in_flight(), 0);
+    response = f.post(route, request);
+    REQUIRE_EQ(response.status, 200);
+    img.got.back()->ticket->finish(RAD_OK);
+    std::string chunk;
+    CHECK(!response.next(chunk));
+    response.on_close(true);
+    CHECK(!img.got.back()->ticket->cancel.load());
+    CHECK_EQ(f.srv->in_flight(), 1);
+    f.srv.reset();
+    img.got.clear();
+}
+
+TEST(disconnected_blocking_image_holds_admission_until_the_driver_retires) {
+    Images s;
+    bool closed = false;
+    s.img.defer_retirement = true;
+    s.img.on_submit = [&] { closed = true; };
+    HttpRequest request;
+    request.method = "POST";
+    request.path = "/v1/images/generations";
+    request.body = R"({"prompt":"test"})";
+    request.closed = [&] { return closed; };
+    CHECK_EQ(s.f->srv->router().dispatch(std::move(request)).status, 499);
+    REQUIRE_EQ(s.img.got.size(), size_t(1));
+    CHECK(s.img.got.back()->ticket->cancel.load());
+    CHECK_EQ(s.f->srv->in_flight(), 1);
+    s.img.got.clear();
+    CHECK_EQ(s.f->srv->in_flight(), 0);
+}
+
+TEST(refused_or_throwing_image_submission_releases_admission) {
+    Images s;
+    s.img.submit_status = RAD_E_FULL;
+    CHECK_EQ(s.post("/v1/images/generations", {{"prompt", "test"}}).status, 503);
+    CHECK_EQ(s.f->srv->in_flight(), 0);
+    s.img.on_submit = [] { throw std::runtime_error("synthetic submit failure"); };
+    bool threw = false;
+    try {
+        s.post("/v1/images/generations", {{"prompt", "test"}});
+    } catch (const std::runtime_error&) {
+        threw = true;
+    }
+    CHECK(threw);
+    CHECK_EQ(s.f->srv->in_flight(), 0);
 }
 
 RAD_TEST_MAIN()

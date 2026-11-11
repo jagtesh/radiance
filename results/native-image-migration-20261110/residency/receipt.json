@@ -1,0 +1,325 @@
+{
+  "passed": true,
+  "scope": "isolated native router, real GPU; no live text model coexistence test",
+  "edit_output_identical": true,
+  "steps": [
+    {
+      "step": "loaded qwen-edit",
+      "running_status": 200,
+      "running": {
+        "running": [
+          {
+            "model": "qwen-edit",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/qwen-edit.json --port 18701",
+            "proxy": "http://localhost:18701",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "eb01c4b652d846ff867e36ecb8627de6",
+          "pid": 791929,
+          "identity": "400881542",
+          "model": "qwen-edit",
+          "kind": "image",
+          "port": 18701,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6656,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 6656
+        }
+      ],
+      "device_bytes": 6053957632
+    },
+    {
+      "step": "loaded kroma-031",
+      "running_status": 200,
+      "running": {
+        "running": [
+          {
+            "model": "kroma-031",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/kroma-031.json --port 18700",
+            "proxy": "http://localhost:18700",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          },
+          {
+            "model": "qwen-edit",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/qwen-edit.json --port 18701",
+            "proxy": "http://localhost:18701",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "eb01c4b652d846ff867e36ecb8627de6",
+          "pid": 791929,
+          "identity": "400881542",
+          "model": "qwen-edit",
+          "kind": "image",
+          "port": 18701,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6656,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 6656
+        },
+        {
+          "token": "894ccff363a14a7b9d924282434e636f",
+          "pid": 792280,
+          "identity": "400887917",
+          "model": "kroma-031",
+          "kind": "image",
+          "port": 18700,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 9216,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 9216
+        }
+      ],
+      "device_bytes": 14679801856
+    },
+    {
+      "step": "loaded qwen-image",
+      "running_status": 200,
+      "running": {
+        "running": [
+          {
+            "model": "kroma-031",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/kroma-031.json --port 18700",
+            "proxy": "http://localhost:18700",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          },
+          {
+            "model": "qwen-image",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/qwen-image.json --port 18702",
+            "proxy": "http://localhost:18702",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "894ccff363a14a7b9d924282434e636f",
+          "pid": 792280,
+          "identity": "400887917",
+          "model": "kroma-031",
+          "kind": "image",
+          "port": 18700,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 9216,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 9216
+        },
+        {
+          "token": "a24bb5d798d147ae96cc3225943fbc16",
+          "pid": 792500,
+          "identity": "400889334",
+          "model": "qwen-image",
+          "kind": "image",
+          "port": 18702,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6656,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 6656
+        }
+      ],
+      "device_bytes": 14679842816
+    },
+    {
+      "step": "oversized request rejected",
+      "status": 400,
+      "body": "{\"error\":{\"message\":\"size: 1024x1024 is larger than this model makes (262144 pixels)\",\"type\":\"invalid_request_error\",\"param\":\"size\",\"code\":null}}"
+    },
+    {
+      "step": "selective unload qwen-image",
+      "running_status": 200,
+      "running": {
+        "running": [
+          {
+            "model": "kroma-031",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/kroma-031.json --port 18700",
+            "proxy": "http://localhost:18700",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "894ccff363a14a7b9d924282434e636f",
+          "pid": 792280,
+          "identity": "400887917",
+          "model": "kroma-031",
+          "kind": "image",
+          "port": 18700,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 9216,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 9216
+        }
+      ],
+      "device_bytes": 13034909696
+    },
+    {
+      "step": "loaded qwen-edit",
+      "running_status": 200,
+      "running": {
+        "running": [
+          {
+            "model": "kroma-031",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/kroma-031.json --port 18700",
+            "proxy": "http://localhost:18700",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          },
+          {
+            "model": "qwen-edit",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/qwen-edit.json --port 18701",
+            "proxy": "http://localhost:18701",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "894ccff363a14a7b9d924282434e636f",
+          "pid": 792280,
+          "identity": "400887917",
+          "model": "kroma-031",
+          "kind": "image",
+          "port": 18700,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 9216,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 9216
+        },
+        {
+          "token": "be76f38be5714a449bc7877f3e204894",
+          "pid": 792575,
+          "identity": "400889976",
+          "model": "qwen-edit",
+          "kind": "image",
+          "port": 18701,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6656,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 6656
+        }
+      ],
+      "device_bytes": 14679953408
+    },
+    {
+      "step": "unload all",
+      "running_status": 200,
+      "running": {
+        "running": []
+      },
+      "leases": [],
+      "device_bytes": 14471520256
+    }
+  ],
+  "inflight_swap": {
+    "edit_seconds": 4.777765986975282,
+    "swap_seconds": 11.16939654899761,
+    "edit_status": 200,
+    "swap_status": 200,
+    "snapshot": {
+      "step": "in-flight edit completed before swap",
+      "running_status": 200,
+      "running": {
+        "running": [
+          {
+            "model": "kroma-031",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/kroma-031.json --port 18700",
+            "proxy": "http://localhost:18700",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          },
+          {
+            "model": "qwen-image",
+            "state": "ready",
+            "cmd": "/opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config /opt/radiance/results/native-image-migration-20261110/residency/qwen-image.json --port 18702",
+            "proxy": "http://localhost:18702",
+            "ttl": 0,
+            "name": "",
+            "description": ""
+          }
+        ]
+      },
+      "leases": [
+        {
+          "token": "95cbb51c83d345519e37ba8aae697b79",
+          "pid": 792957,
+          "identity": "400894476",
+          "model": "kroma-031",
+          "kind": "image",
+          "port": 18700,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 9216,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 9216
+        },
+        {
+          "token": "41b7e770e17a432a9f1fb7630dea7db2",
+          "pid": 793076,
+          "identity": "400895894",
+          "model": "qwen-image",
+          "kind": "image",
+          "port": 18702,
+          "device": "/sys/bus/pci/devices/0000:03:00.0",
+          "budget": {
+            "reservation_mib": 6656,
+            "method": "native-fixed-envelope"
+          },
+          "peak_mib": 6656
+        }
+      ],
+      "device_bytes": 14679949312
+    }
+  },
+  "settled_device_bytes_after_unload": 59912192,
+  "remaining_leases": []
+}

@@ -679,6 +679,8 @@ struct SpeechFormat {
  * (prompt rendered and tokenised, reference pictures resized for both of the model's readers) and
  * reads the pictures back off its ticket. */
 struct ImageGenInfo {
+    std::pair<std::string, double> identity_required_lora;
+    std::vector<std::pair<std::string, double>> identity_default_loras;
     bool external_auxiliary = false;
     bool external_krea = false;
     std::string name, tmpl_text, tmpl_edit, tmpl_image, tmpl_image_sep, drop_prefix,

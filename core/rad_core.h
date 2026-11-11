@@ -810,6 +810,7 @@ struct Request {
 enum { RAD_P2P_AUTO = 0, RAD_P2P_ON = 1, RAD_P2P_OFF = 2 };
 
 struct Config {
+    bool esrgan_host = false;          /* explicit F32 host-only 4x-ESRGAN service */
     std::string model;                 /* path to the .rad, or a Hugging Face repo id (hf_model.h) */
     LoraConfig  lora;                  /* --lora, --max-loras, --max-lora-rank, --lora-target-modules */
     std::string download_dir;          /* where a repo id is fetched to; empty = the XDG cache */
@@ -1080,6 +1081,7 @@ struct Config {
      * shrinks the buffers the generator sizes for it, the activation arena with them. */
     int64_t image_gen_max_pixels = 0;
     int64_t image_gen_max_refs = 0;
+    int64_t image_min_available_ram_mib = 0;
     std::string image_aux_config; // Explicit native HTTP image auxiliary configuration.
     /* The audio encoder's pass in frames, resolved at bring-up from the plugin's probe when the
      * container carries an audio encoder; --mm-max-patches 0 (text only) turns it off too. */

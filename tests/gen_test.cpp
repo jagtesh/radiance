@@ -136,6 +136,29 @@ TEST(a_sigma_grid_is_comfyui_simple_schedule) {
     for (size_t i = 0; i < s7.size(); ++i) CHECK_NEAR(s7[i], want7[i], 1e-8);
 }
 
+TEST(krea_identity_flux_simple_schedule_matches_installed_comfyui) {
+    RadGeneratorDecl d = decl_base();
+    d.sigma_grid = 10000;
+    d.dyn_shift = 1; d.shift_exp = 1;
+    d.base_shift = d.max_shift = 1.15;
+    d.base_seq = 256; d.max_seq = 6400; d.shift_terminal = 0;
+    // CPU f32 ModelSamplingFlux and simple_scheduler from installed ComfyUI.
+    const float want10[] = {1, .9660138487815857f, .9266473650932312f,
+        .880513072013855f, .8257015943527222f, .7595109343528748f,
+        .677986741065979f, .5751029849052429f, .44119977951049805f,
+        .2597584128379822f, 0};
+    const float want7[] = {1, .9498947858810425f, .8875903487205505f,
+        .8081406950950623f, .703169047832489f, .5582663416862488f,
+        .34492799639701843f, 0};
+    for (const auto& fixture : {std::pair{10, std::vector<float>(std::begin(want10), std::end(want10))},
+                                std::pair{7, std::vector<float>(std::begin(want7), std::end(want7))}}) {
+        const auto actual = gen::schedule(d, {}, fixture.first, 4096);
+        REQUIRE_EQ(actual.size(), fixture.second.size());
+        for (size_t i = 0; i < actual.size(); ++i)
+            CHECK_NEAR(actual[i], fixture.second[i], 1e-7);
+    }
+}
+
 /* A fixed schedule is taken as declared (with shift 1), then closed with 0. */
 TEST(a_fixed_schedule_is_used_as_declared) {
     RadGeneratorDecl d = decl_base();
@@ -424,7 +447,7 @@ struct HttpVaeFake final : gen::qwen::VaeAdapter {
 std::unique_ptr<gen::qwen::AuxiliaryPipeline> http_pipeline(GenFixture& f,HttpEncoderFake* encoder) {
     f.prog.generator.latent_channels = 64;
     f.prog.buffers.resize(1);
-    for (auto spec : {std::pair{"te.x",4096}, {"ref_lat",64}, {"vdec.lat",64}}) {
+    for (auto spec : {std::pair{"te.x",4096}, {"ref_lat",64}, {"vdec.lat",64}, {"lat_state",64}}) {
         BufferInfo b;
         b.name = spec.first; b.decl.dtype = RAD_BF16; b.decl.rank = 2;
         b.decl.kind = RAD_BUF_PERSIST;
@@ -440,12 +463,24 @@ std::unique_ptr<gen::qwen::AuxiliaryPipeline> http_pipeline(GenFixture& f,HttpEn
 
 TEST(native_image_driver_routes_external_conditioning_and_decode_without_a_python_worker) {
     GenFixture f; f.build(128);
+    f.prog.gen_str.name = "qwen-image-2.1";
+    f.prog.generator.name = nullptr; // Builder clears declaration string pointers.
+    f.prog.generator.max_lanes = 1;
     auto* encoder = new HttpEncoderFake;
     auto pipeline = http_pipeline(f,encoder);
     CHECK_OK(f.start());
+#if (defined(__x86_64__) || defined(__i386__)) && defined(__GNUC__) && !defined(__clang__)
+    if (!__builtin_cpu_supports("avx2") || !__builtin_cpu_supports("fma")) {
+        CHECK_EQ(f.drv.enable_auxiliary(f.prog,std::move(pipeline)), RAD_E_UNSUPPORTED);
+        return;
+    }
+#else
+    CHECK_EQ(f.drv.enable_auxiliary(f.prog,std::move(pipeline)), RAD_E_UNSUPPORTED);
+    return;
+#endif
     CHECK_OK(f.drv.enable_auxiliary(f.prog,std::move(pipeline)));
     auto request = f.req(64,64);
-    request->steps = 1; request->seed = 42;
+    request->steps = 2; request->seed = 42;
     request->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
     request->auxiliary->prompt = "fixture"; request->auxiliary->size_explicit = true;
     auto ticket = request->ticket;
@@ -461,7 +496,22 @@ TEST(native_image_driver_routes_external_conditioning_and_decode_without_a_pytho
             CHECK_EQ(f.drv.uploads()[0].bytes,int64_t(4*4096*2));
             CHECK_EQ(pass->n_tok,int64_t(4));
         }
-        if (pass && pass->gen == RAD_GEN_PASS_DENOISE) ++denoise;
+        if (pass && pass->gen == RAD_GEN_PASS_DENOISE) {
+            const float expected[] = {1.0f, 0.6659669280052185f, 0.0f};
+            REQUIRE(denoise < 2);
+            CHECK_EQ(pass->gen_b->sigma[0], expected[denoise]);
+            CHECK_EQ(pass->gen_b->sigma_next[0], expected[denoise + 1]);
+            if (denoise == 0) {
+                REQUIRE_EQ(f.drv.uploads().size(), size_t(1));
+                const auto& u = f.drv.uploads()[0];
+                CHECK_EQ(u.offset, int64_t(0));
+                CHECK_EQ(u.bytes, int64_t(16 * 64 * 2));
+                const auto* noise = static_cast<const uint16_t*>(u.host);
+                CHECK_EQ(noise[0], uint16_t(0x3ff7));
+                CHECK_EQ(noise[1], uint16_t(0x3fd2));
+            } else CHECK(f.drv.uploads().empty());
+            ++denoise;
+        }
         if (pass && pass->gen == RAD_GEN_PASS_DECODE) {
             ++decode;
             REQUIRE(f.drv.readbacks().size() == 1);
@@ -480,7 +530,7 @@ TEST(native_image_driver_routes_external_conditioning_and_decode_without_a_pytho
         if (!pass) std::this_thread::yield();
     }
     CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_OK);
-    CHECK_EQ(cond,1); CHECK_EQ(denoise,1); CHECK_EQ(decode,1);
+    CHECK_EQ(cond,1); CHECK_EQ(denoise,2); CHECK_EQ(decode,1);
 }
 
 TEST(native_krea_driver_uses_remote_taps_and_vae_without_local_auxiliaries) {

@@ -126,4 +126,47 @@ TEST(the_cgroup_walk_visits_every_limited_level_up_to_the_root) {
     CHECK_EQ(seen[0].first, t.root);
 }
 
+TEST(image_startup_ram_uses_memavailable_and_the_tightest_ancestor_without_cache_credit) {
+    TmpTree t;
+    REQUIRE(!t.root.empty());
+    t.put("/proc/meminfo", "MemFree: 512 kB\nMemAvailable: 33554432 kB\n");
+    t.put("/proc/self/cgroup", "0::/ancestor/leaf\n");
+    t.put("/proc/self/mountinfo", "1 0 0:30 / " + t.root + "/cgroup ro - cgroup2 none rw\n");
+    t.put("/cgroup/memory.max", "max\n");
+    t.put("/cgroup/ancestor/leaf/memory.max", "max\n");
+    t.put("/cgroup/ancestor/memory.max", "17179869184\n");
+    t.put("/cgroup/ancestor/memory.current", "12884901888\n");
+    t.put("/cgroup/ancestor/memory.stat", "file 8589934592\n");
+    CHECK_EQ(available_host_ram(t.root + "/proc", t.root + "/cgroup"), 4 * GiB);
+    t.put("/proc/meminfo", "MemAvailable: 1048576 kB\n");
+    CHECK_EQ(available_host_ram(t.root + "/proc", t.root + "/cgroup"), GiB);
+    t.put("/cgroup/ancestor/memory.current", "17179869185\n");
+    CHECK_EQ(available_host_ram(t.root + "/proc", t.root + "/cgroup"), 0);
+    t.put("/proc/meminfo", "MemFree: 512 kB\n");
+    CHECK_EQ(available_host_ram(t.root + "/proc", t.root + "/cgroup"), -1);
+}
+
+TEST(image_startup_ram_resolves_cgroup_v2_subtree_mounts_and_namespaces) {
+    TmpTree t;
+    REQUIRE(!t.root.empty());
+    const std::string proc = t.root + "/proc";
+    const std::string mount = t.root + "/cgroup";
+    t.put("/proc/meminfo", "MemAvailable: 33554432 kB\n");
+    t.put("/proc/self/mountinfo", "1 0 0:30 /pod\\040group " + mount + " ro - cgroup2 none rw\n");
+    t.put("/cgroup/memory.max", "8589934592\n");
+    t.put("/cgroup/memory.current", "3221225472\n");
+    t.put("/cgroup/worker/memory.max", "4294967296\n");
+    t.put("/cgroup/worker/memory.current", "1073741824\n");
+    t.put("/proc/self/cgroup", "0::/pod group/worker\n");
+    CHECK_EQ(available_host_ram(proc, mount), 3 * GiB);
+    t.put("/proc/self/cgroup", "0::/worker\n");
+    CHECK_EQ(available_host_ram(proc, mount), 3 * GiB);
+    t.put("/proc/self/cgroup", "0::/\n");
+    CHECK_EQ(available_host_ram(proc, mount), 5 * GiB);
+    t.put("/proc/self/cgroup", "0::/../outside\n");
+    CHECK_EQ(available_host_ram(proc, mount), -1);
+    t.put("/proc/self/cgroup", "4:memory:/worker\n");
+    CHECK_EQ(available_host_ram(proc, mount), -1);
+}
+
 RAD_TEST_MAIN()

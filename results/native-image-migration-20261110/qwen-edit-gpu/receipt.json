@@ -1,0 +1,36 @@
+{
+  "scope": "Direct native Radiance HTTP Qwen Edit on R9700 with native Mac HTTP auxiliaries; not production router cutover",
+  "request": {
+    "size": "512x512",
+    "steps": 25,
+    "seed": 43,
+    "references": 1,
+    "prompt": "Change the woman's green blouse to deep red. Preserve her face, hair, pose, and the room."
+  },
+  "warm_seconds": [
+    4.824165289290249,
+    4.7645518481731415,
+    4.778498733881861
+  ],
+  "mean_seconds": 4.789071957115084,
+  "repeat_png_identical": true,
+  "conditioning_cache_test": {
+    "initial_device_used_bytes": 28186263552,
+    "max_model_len": 2048,
+    "bounded_device_used_bytes": 11643863040,
+    "bounded_seconds": 4.854168,
+    "output_identical": true,
+    "failed_128_limit": "1060 conditioning rows cannot fit"
+  },
+  "limits": [
+    "Single fixture and resolution only",
+    "Visible texture artifacts; no reference output parity established",
+    "Stage timing instrumentation added but awaiting rebuilt server",
+    "Device-wide memory sampled after request, not peak",
+    "GPU plugin uses preserved Nov9 ABI37 release; latest plugin rebuilding"
+  ],
+  "artifacts": {
+    "container": "/opt/radiance/build/qwen-edit-native-bench/qwen21-quark.rad",
+    "output_sha256": "5b15e5c3caaa4e207180b5f9e8541424c798da0d96ed48e7bc5b09cdc3266027"
+  }
+}

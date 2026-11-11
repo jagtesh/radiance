@@ -12,6 +12,8 @@ struct Settings {
     RemoteVaeSettings vae;
     int32_t reference_resolution = 512;
     int32_t max_references = 16;
+    std::pair<std::string, double> identity_required_lora;
+    std::vector<std::pair<std::string, double>> identity_default_loras;
 };
 Settings parse_settings(const std::string& json);
 Settings load_settings(const std::string& path);

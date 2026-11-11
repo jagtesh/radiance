@@ -21,6 +21,10 @@ list(REMOVE_ITEM _top ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
 list(APPEND RAD_CORE_SRC ${_top})
 
 add_library(rad_core STATIC ${RAD_CORE_SRC})
+# The standalone host upscaler uses core checkpoint and media types.
+target_sources(rad_core PRIVATE ${CMAKE_SOURCE_DIR}/arch/esrgan/esrgan.cpp)
+set_source_files_properties(${CMAKE_SOURCE_DIR}/arch/esrgan/esrgan.cpp
+                            PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 target_link_libraries(rad_core PUBLIC rad_abi ${CMAKE_DL_LIBS} Threads::Threads)
 target_compile_definitions(rad_core PUBLIC RAD_VERSION="${PROJECT_VERSION}")
 if(RAD_ENABLE_KV_ROLLBACK_TEST_HOOK)

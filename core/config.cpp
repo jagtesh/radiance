@@ -46,6 +46,7 @@ static const std::string g_draft_window_help =
     draft_window_name(kDraftWindowDefault);
 
 static const Flag g_flags[] = {
+    { "--esrgan-host",        "",       "serve the original 4x-ESRGAN checkpoint on the host (experimental)" },
     { "--model",              "PATH",   "the .rad container, a checkpoint served as it stands, or a\n"
                                         "Hugging Face repo id (owner/name), fetched before startup" },
     { "--download-dir",       "DIR",    "where a repo id is fetched to; default\n"
@@ -244,6 +245,7 @@ static const Flag g_flags[] = {
       "                              arena with them, are sized for it; larger requests are refused" },
     { "--image-gen-max-refs", "N",      "the reference pictures an image generator takes a request. Default: the\n"
       "                              model's; its conditioning buffers are sized for them" },
+    { "--image-min-available-ram-mib", "N", "require this much host RAM before loading an image model (0 disables the check)" },
     { "--image-aux-config", "PATH", "native image HTTP conditioning/VAE configuration; no local auxiliary fallback" },
     { "--generation-config",  "PATH",   "a generation_config.json whose sampler settings become the default\n"
     "                                    for requests that send none. Without it a <model>.generation.json\n"
@@ -550,6 +552,7 @@ int config_parse(int argc, char** argv, Config* c) {
 
         if (S("-v"))                           log_set_level(Log::Debug);
         else if (S("-vv"))                     log_set_level(Log::Trace);
+        else if (S("--esrgan-host"))           { c->esrgan_host = true; }
         else if (S("--model"))                 { if (!(v = need(i))) return RAD_E_INVAL; c->model = v; }
         else if (S("--download-dir"))          { if (!(v = need(i))) return RAD_E_INVAL; c->download_dir = v; }
         else if (S("--model-revision"))        { if (!(v = need(i))) return RAD_E_INVAL; c->model_revision = v; }
@@ -937,6 +940,9 @@ int config_parse(int argc, char** argv, Config* c) {
         else if (S("--image-gen-max-refs")) {
             if (!(v = need(i)) || !parse_int(a.c_str(), v, 1, INT64_MAX, &c->image_gen_max_refs))
                 return RAD_E_INVAL;
+        }
+        else if (S("--image-min-available-ram-mib")) {
+            if (!num(0, INT64_MAX >> 20, &c->image_min_available_ram_mib)) return RAD_E_INVAL;
         }
         else if (S("--mm-max-patches")) {
             if (!(v = need(i))) return RAD_E_INVAL;
@@ -1521,6 +1527,7 @@ const ShowRow kShow[] = {
     { "--image-gen-max-pixels", [](const Config& c) { return c.image_gen_max_pixels > 0 ? num(c.image_gen_max_pixels) : std::string("the model's"); } },
     { "--image-aux-config", [](const Config& c) { return or_none(c.image_aux_config, "local auxiliaries"); } },
     { "--image-gen-max-refs", [](const Config& c) { return c.image_gen_max_refs > 0 ? num(c.image_gen_max_refs) : std::string("the model's"); } },
+    { "--image-min-available-ram-mib", [](const Config& c) { return num(c.image_min_available_ram_mib); } },
     { "--generation-config",  [](const Config& c) { return or_none(c.generation_config, "none"); } },
     { "--override-chat-template", [](const Config& c) { return or_none(c.override_chat_template, "none (the container's)"); } },
     { "--temp",               [](const Config& c) { return c.sample_temp < 0 ? std::string("unset") : fnum(c.sample_temp); } },

@@ -1,5 +1,8 @@
 /* driver.cpp -- the image generator's pass driver (driver.h). */
 #include "driver.h"
+#include "qwen_comfy_schedule.h"
+#include "qwen_torch_noise.h"
+#include "rad_plugin.h"
 #include "sched/mem_iface.h"
 
 #include <algorithm>
@@ -115,6 +118,7 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
     fini();
     if (!prog.is_generator()) return RAD_E_STATE;
     decl_   = prog.generator;
+    model_name_ = prog.gen_str.name;
     fixed_  = prog.gen_str.sigmas;
     kv_     = kv;
     ranks_  = ranks;
@@ -195,8 +199,9 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
 }
 
 void Driver::fini() {
-    auxiliary_.reset(); krea_auxiliary_.reset(); uploads_.clear();
-    external_cond_ = external_refs_ = external_decode_ = 0;
+    auxiliary_.reset(); krea_auxiliary_.reset(); krea_edit_.reset(); kroma_enhance_.reset();
+    uploads_.clear();
+    external_cond_ = external_refs_ = external_decode_ = external_state_ = external_preview_ = 0;
     for (size_t r = 0; r < dev_.size(); ++r)
         if (dev_[r]) {
             if (r < ranks_.size()) rad_dev_set(ranks_[r].device);
@@ -225,15 +230,40 @@ int Driver::enable_auxiliary(const Program& p, std::unique_ptr<qwen::AuxiliaryPi
     external_refs_ = find("ref_lat",64,1);
     external_decode_ = find("vdec.lat",64,decl_.max_tokens);
     if (!external_cond_ || !external_refs_ || !external_decode_) return RAD_E_UNSUPPORTED;
+    if (model_name_ == "qwen-image-2.1" && fixed_.empty()) {
+        external_state_ = find("lat_state", 64, decl_.max_tokens * decl_.max_lanes);
+        if (!external_state_ || decl_.max_lanes != 1) return RAD_E_UNSUPPORTED;
+        try { (void)qwen::torch_cpu_noise(0, 1, 1); }
+        catch (const std::exception&) { return RAD_E_UNSUPPORTED; }
+    }
     external_ref_rows_ = p.buffers[external_refs_].decl.shape[0];
     external_decoded_.resize(size_t(decl_.max_tokens) * 64);
     auxiliary_ = std::move(pipeline);
     return RAD_OK;
 }
 
-int Driver::enable_krea_auxiliary(const Program& p, std::unique_ptr<krea::Pipeline> pipeline) {
-    if (!pipeline || !joint() || auxiliary_ || decl_.latent_channels != 64 ||
-        decl_.latent_scale != 16 || decl_.pixel_channels != 3 || decl_.cond_rows <= 0)
+int Driver::enable_krea_auxiliary(const Program& p, std::unique_ptr<krea::Pipeline> pipeline,
+                                  std::unique_ptr<krea::EditPipeline> edit) {
+    if (bool(pipeline) == bool(edit) || bool(edit) != (decl_.max_refs > 0))
+        return RAD_E_UNSUPPORTED;
+    RAD_TRY(configure_krea_buffers(p, bool(edit), bool(edit)));
+    krea_auxiliary_ = std::move(pipeline);
+    krea_edit_ = std::move(edit);
+    return RAD_OK;
+}
+
+int Driver::enable_kroma_enhance(const Program& p, std::unique_ptr<kroma_enhance::Pipeline> pipeline) {
+    if (!pipeline || decl_.max_refs != 1 || decl_.default_steps != 12 || discrete() || !fixed_.empty())
+        return RAD_E_UNSUPPORTED;
+    RAD_TRY(configure_krea_buffers(p, true, false));
+    kroma_enhance_ = std::move(pipeline);
+    return RAD_OK;
+}
+
+int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool needs_refs) {
+    if (!joint() || auxiliary_ || krea_auxiliary_ || krea_edit_ || kroma_enhance_ ||
+        decl_.latent_channels != 64 || decl_.latent_scale != 16 || decl_.pixel_channels != 3 ||
+        decl_.cond_rows <= 0)
         return RAD_E_UNSUPPORTED;
     auto find = [&](const char* name, int64_t width, int64_t rows) -> rad_buf {
         for (size_t i = 1; i < p.buffers.size(); ++i) {
@@ -244,19 +274,82 @@ int Driver::enable_krea_auxiliary(const Program& p, std::unique_ptr<krea::Pipeli
         return 0;
     };
     external_cond_ = find("te.taps", 2560, decl_.cond_rows * 12);
-    external_decode_ = find("vdec.lat2", 64, decl_.max_tokens);
-    if (!external_cond_ || !external_decode_) return RAD_E_UNSUPPORTED;
+    if (!external_cond_) return RAD_E_UNSUPPORTED;
+    if (needs_state && !needs_refs) {
+        external_preview_ = find("lat_preview", 64, decl_.max_tokens * decl_.max_lanes);
+        if (!external_preview_) return RAD_E_UNSUPPORTED;
+    } else {
+        external_decode_ = find("vdec.lat2", 64, decl_.max_tokens);
+        if (!external_decode_) return RAD_E_UNSUPPORTED;
+    }
+    if (needs_state) {
+        external_state_ = find("lat_state", 64, decl_.max_tokens * decl_.max_lanes);
+        if (!external_state_) return RAD_E_UNSUPPORTED;
+        try { (void)torch_cpu_noise_bchw(0, 16); }
+        catch (const std::exception&) { return RAD_E_UNSUPPORTED; }
+    }
+    if (needs_refs) {
+        // The reference staging buffer is bounded by the declared pass size,
+        // which can be smaller than the model's maximum image. Preparation and
+        // batching below enforce its actual row capacity for each request.
+        external_refs_ = find("dit.ref_input", 64, 1);
+        if (!external_refs_) return RAD_E_UNSUPPORTED;
+        external_ref_rows_ = p.buffers[external_refs_].decl.shape[0];
+    }
     external_decoded_.resize(size_t(decl_.max_tokens) * 64);
-    krea_auxiliary_ = std::move(pipeline);
     return RAD_OK;
 }
 
 int Driver::prepare_external(Job& j) {
     auto& r = *j.req;
-    if (krea_auxiliary_) {
+    if (krea_auxiliary_ || krea_edit_ || kroma_enhance_) {
         if (!r.auxiliary || j.krea_ready) return RAD_OK;
         try {
-            if (!j.krea_preparing.valid()) {
+            std::array<krea::ConditioningRows, 2> prepared;
+            if (kroma_enhance_) {
+                if (!j.kroma_preparing.valid()) {
+                    auto pipeline = kroma_enhance_;
+                    auto input = r.auxiliary;
+                    auto ticket = r.ticket;
+                    const int64_t bound = std::min<int64_t>(decl_.cond_rows, max_tok_);
+                    j.sigmas = kroma_enhance::sigmas(r.steps > 0 ? r.steps : decl_.default_steps);
+                    const float sigma = j.sigmas.front();
+                    j.kroma_preparing = std::async(std::launch::async,
+                        [pipeline,input,ticket,bound,seed=r.seed,sigma] {
+                            return pipeline->prepare(input->references.front(), input->prompt,
+                                                     bound, seed, sigma, ticket->cancel);
+                        });
+                    return 1;
+                }
+                if (j.kroma_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                    return 1;
+                auto enhancement = j.kroma_preparing.get();
+                prepared[0] = std::move(enhancement.conditioning);
+                j.external_initial = std::move(enhancement.state);
+            } else if (krea_edit_) {
+                if (!j.krea_edit_preparing.valid()) {
+                    auto pipeline = krea_edit_;
+                    auto input = r.auxiliary;
+                    auto ticket = r.ticket;
+                    const krea::EditCanvas canvas{r.width, r.height};
+                    const int64_t bound = std::min<int64_t>(decl_.cond_rows, max_tok_);
+                    j.krea_edit_preparing = std::async(std::launch::async,
+                        [pipeline,input,ticket,canvas,bound] {
+                            return pipeline->prepare(input->references.front(), canvas,
+                                                     input->prompt, bound, ticket->cancel);
+                        });
+                    return 1;
+                }
+                if (j.krea_edit_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                    return 1;
+                auto edit = j.krea_edit_preparing.get();
+                prepared = std::move(edit.conditioning);
+                j.krea_reference = std::move(edit.reference);
+                if (int64_t(j.krea_reference.rows.size() / 64) > external_ref_rows_)
+                    throw std::invalid_argument("Krea edit reference exceeds the configured pass capacity");
+                j.external_initial = krea::edit_noise(r.seed, {r.width, r.height});
+                r.auxiliary->references.clear();
+            } else if (!j.krea_preparing.valid()) {
                 auto pipeline = krea_auxiliary_;
                 auto input = r.auxiliary;
                 auto ticket = r.ticket;
@@ -268,9 +361,11 @@ int Driver::prepare_external(Job& j) {
                                                  bound,ticket->cancel);
                     });
                 return 1;
+            } else {
+                if (j.krea_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                    return 1;
+                prepared = j.krea_preparing.get();
             }
-            if (j.krea_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return 1;
-            auto prepared = j.krea_preparing.get();
             for (int i = 0; i < (r.has_neg ? 2 : 1); ++i) {
                 krea::rebalance(prepared[i], r.cond_opts);
                 j.external[i].count = prepared[i].tokens;
@@ -325,6 +420,12 @@ int Driver::prepare_external(Job& j) {
         }
         r.pos.tokens.assign(size_t(j.external[0].count),0);
         if (r.has_neg) r.neg.tokens.assign(size_t(j.external[1].count),0);
+        if (qwen_comfy()) {
+            const auto noise = qwen::torch_cpu_noise(r.seed, j.h_lat, j.w_lat);
+            j.external_initial.resize(noise.size());
+            for (size_t i = 0; i < noise.size(); ++i)
+                j.external_initial[i] = rad_f32_to_bf16(noise[i]);
+        }
         a.references.clear();
         a.prepared = std::move(prepared);
     } catch (const std::invalid_argument& e) {
@@ -343,14 +444,41 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
         if (why) *why = w;
         return RAD_E_INVAL;
     };
-    if (bool(r->auxiliary) != bool(auxiliary_ || krea_auxiliary_)) return no("request auxiliary mode disagrees with the model");
+    if (bool(r->auxiliary) != bool(auxiliary_ || krea_auxiliary_ || krea_edit_ || kroma_enhance_))
+        return no("request auxiliary mode disagrees with the model");
     if (r->auxiliary && (r->inpaint || !r->refs.empty() ||
         int64_t(r->auxiliary->references.size()) > d.max_refs))
         return no("external auxiliaries require raw references, within the model bound, without a mask");
-    if (r->width <= 0 || r->height <= 0 || r->width % d.size_multiple || r->height % d.size_multiple)
-        return no("the size must be whole multiples of " + std::to_string(d.size_multiple) +
+    if (qwen_comfy() &&
+        (r->steps < 0 || r->steps > 200))
+        return no("Qwen image steps must be 0..200");
+    if (krea_edit_ && (r->auxiliary->references.size() != 1 || r->n != 1 || r->has_neg ||
+        r->cfg != 1.0f || r->steps < 0 || r->steps > 100 || r->width < 64 || r->height < 64 ||
+        r->width > 1536 || r->height > 1536))
+        return no("Krea identity edit requires one reference, one output, CFG 1, and a 64..1536 canvas");
+    if (kroma_enhance_) {
+        const auto& sources = r->auxiliary->references;
+        if (sources.size() != 1 || r->n != 1 || r->has_neg || r->cfg != 1.0f ||
+            r->steps < 0 || r->steps > 100 || r->sampler != RAD_GEN_SAMPLER_EULER ||
+            r->scheduler != RAD_GEN_SCHED_SIMPLE)
+            return no("Kroma enhancement requires one source, one output, CFG 1 and Euler/simple");
+        const auto& source = sources.front();
+        if (r->auxiliary->size_explicit || source.w != r->width || source.h != r->height ||
+            !kroma_enhance::valid_geometry(source.w, source.h) ||
+            source.rgb.size() != size_t(source.w) * source.h * 3)
+            return no("Kroma enhancement requires size auto and an unchanged source canvas");
+    }
+    const bool padded_patch_grid = krea_edit_ || kroma_enhance_;
+    const int64_t multiple = kroma_enhance_ ? 1 : krea_edit_ ? 8 : d.size_multiple;
+    if (r->width <= 0 || r->height <= 0 || r->width % multiple || r->height % multiple)
+        return no("the size must be whole multiples of " + std::to_string(multiple) +
                   " pixels");
-    const int64_t tokens = (int64_t)(r->width / d.latent_scale) * (r->height / d.latent_scale);
+    const int64_t pad = padded_patch_grid ? d.latent_scale - 1 : 0;
+    const int32_t height = kroma_enhance_ ? kroma_enhance::sample_side(r->height) : r->height;
+    const int32_t width = kroma_enhance_ ? kroma_enhance::sample_side(r->width) : r->width;
+    const int32_t h_lat = (height + pad) / d.latent_scale;
+    const int32_t w_lat = (width + pad) / d.latent_scale;
+    const int64_t tokens = int64_t(h_lat) * w_lat;
     const int nb = r->has_neg ? 2 : 1;
     if (tokens > d.max_tokens)
         return no("the image is " + std::to_string(r->width) + "x" + std::to_string(r->height) +
@@ -406,8 +534,8 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
     j->id = next_id_++;
     j->n_branch = nb;
     j->tokens = tokens;
-    j->h_lat = (int32_t)(r->height / d.latent_scale);
-    j->w_lat = (int32_t)(r->width / d.latent_scale);
+    j->h_lat = h_lat;
+    j->w_lat = w_lat;
     j->req = std::move(r);
     jobs_.push_back(std::move(j));
     return RAD_OK;
@@ -418,7 +546,10 @@ void Driver::shutdown(const char* why, int status) {
     closed_ = true;
     closed_why_ = why ? why : "the engine stopped";
     closed_status_ = status;
-    for (auto& j : jobs_) j->req->ticket->finish(status, closed_why_);
+    for (auto& j : jobs_) {
+        j->req->ticket->cancel.store(true, std::memory_order_release);
+        j->req->ticket->finish(status, closed_why_);
+    }
 }
 
 int64_t Driver::queued() const {
@@ -540,11 +671,15 @@ int Driver::admit_locked() {
             release_kv_locked(j);
             break;
         }
-        if (discrete()) {
+        if (qwen_comfy() && r.auxiliary) {
+            // The production Qwen auxiliary workflows select Euler/simple with
+            // ComfyUI's fixed ModelSamplingFlux mu, independently of image size.
+            j.sigmas = qwen::comfy_sigmas(r.steps > 0 ? r.steps : 25);
+        } else if (discrete()) {
             j.sigmas = schedule_discrete(decl_, table_, r.scheduler, r.steps);
             j.tsteps.clear();
             for (float sg : j.sigmas) j.tsteps.push_back(sg > 0 ? (float)table_.timestep(sg) : 0.0f);
-        } else {
+        } else if (!kroma_enhance_) {
             j.sigmas = schedule(decl_, fixed_, r.steps, j.tokens);
         }
         const int32_t n_steps = (int32_t)j.sigmas.size() - 1;
@@ -702,6 +837,16 @@ const RadBatch* Driver::next(int step) {
             ++it;
             continue;
         }
+        if (cancelled && j.krea_edit_preparing.valid() &&
+            j.krea_edit_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++it;
+            continue;
+        }
+        if (cancelled && j.kroma_preparing.valid() &&
+            j.kroma_preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            ++it;
+            continue;
+        }
         bool decoding = false;
         for (int32_t l : j.lanes) decoding |= lanes_[size_t(l)].external_decoding.valid();
         if (decoding && (cancelled || j.failed)) { ++it; continue; }
@@ -731,7 +876,7 @@ const RadBatch* Driver::next(int step) {
     /* 3. A denoise step over what is in flight, oldest request first, with the oldest one's
      * adapters: a pass runs one runtime LoRA slot in every row. */
     std::vector<int32_t> take;
-    int64_t rows = 0, entries = 0;
+    int64_t rows = 0, entries = 0, image_rows = 0, reference_rows = 0;
     int32_t lora = -2;
     for (auto& jp : jobs_) {
         Job& j = *jp;
@@ -747,6 +892,11 @@ const RadBatch* Driver::next(int step) {
             int64_t need = 0;
             for (int b = 0; b < j.n_branch; ++b) need += entry_rows(j, b);
             if (rows + need > max_tok_ || entries + j.n_branch > max_seqs_) break;
+            const int64_t refs = j.krea_reference.rows.size() / 64;
+            if (krea_edit_ && (image_rows + j.tokens > external_ref_rows_ ||
+                              reference_rows + refs > external_ref_rows_)) break;
+            image_rows += j.tokens;
+            reference_rows += refs;
             rows += need;
             entries += j.n_branch;
             take.push_back(l);
@@ -1007,7 +1157,7 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
     int32_t* irows = hptr<int32_t>(R_IROWS);
     int32_t* mcu = hptr<int32_t>(R_MCU);
     float* ropef = hptr<float>(R_ROPEF);
-    int64_t img = 0;
+    int64_t img = 0, refs = 0;
     if (joint()) icu[0] = 0;
     int32_t* cu = hptr<int32_t>(R_CU);
     int32_t* pos = hptr<int32_t>(R_POS);
@@ -1052,8 +1202,24 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
                 std::memcpy(ropef + cc * n_tok + row, c.lay.rope_f.data() + cc * P, (size_t)P * 4);
             mcu[3 * i] = (int32_t)row;
             mcu[3 * i + 1] = (int32_t)(row + c.lay.text);
-            mcu[3 * i + 2] = (int32_t)(row + P);
             row += P;
+            const auto& reference = j.krea_reference;
+            const int64_t R = reference.rows.size() / 64;
+            if (R > 0) {
+                uploads_.push_back({external_refs_, refs * 64 * 2, R * 64 * 2,
+                                    reference.rows.data()});
+                for (int64_t k = 0; k < R; ++k) {
+                    src[row + k] = (int32_t)(-(1 + n_img + refs + k));
+                    pos[row + k] = (int32_t)k;
+                    tok[row + k] = 0;
+                }
+                for (int cc = 0; cc < 4; ++cc)
+                    std::memcpy(ropef + cc * n_tok + row, reference.rope.data() + cc * R,
+                                (size_t)R * sizeof(float));
+                refs += R;
+                row += R;
+            }
+            mcu[3 * i + 2] = (int32_t)row;
             for (int64_t k = 0; k < N; ++k) {
                 src[row + k] = (int32_t)(-(1 + img + k));
                 irows[img + k] = (int32_t)(row + k);
@@ -1195,6 +1361,13 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
         }
     }
     pass_.kind = RAD_GEN_PASS_DENOISE;
+    if (qwen_comfy() || krea_edit_ || kroma_enhance_) for (const E& e : es) {
+        const Lane& ln = lanes_[(size_t)e.lane];
+        if (e.branch || ln.step != 0) continue;
+        const auto& initial = e.j->external_initial;
+        uploads_.push_back({external_state_, int64_t(e.lane) * decl_.max_tokens * 64 * 2,
+                            int64_t(initial.size() * 2), initial.data()});
+    }
     return &out_[0];
 }
 
@@ -1224,7 +1397,10 @@ const RadBatch* Driver::build_decode(int32_t l, bool preview, int step) {
     }
     dec_bytes_ = (int64_t)j->req->width * j->req->height * decl_.pixel_channels;
     rb_.assign(1, Readback{ decl_.image_out, dec_bytes_, img_host_ });
-    if (j->req->auxiliary)
+    if (kroma_enhance_)
+        rb_.assign(1, Readback{preview ? external_preview_ : external_state_, j->tokens * 64 * 2,
+                               external_decoded_.data(), int64_t(l) * decl_.max_tokens * 64 * 2});
+    else if (j->req->auxiliary)
         rb_.assign(1, Readback{external_decode_,j->tokens*64*2,external_decoded_.data()});
     pass_.kind = RAD_GEN_PASS_DECODE;
     pass_.job = j->id;
@@ -1276,7 +1452,25 @@ int Driver::done() {
             try {
                 auto ticket = j->req->ticket;
                 ln.external_preview = pass_.preview;
-                if (krea_auxiliary_) {
+                if (kroma_enhance_) {
+                    auto pipeline = kroma_enhance_;
+                    std::vector<uint16_t> rows(external_decoded_.begin(),
+                                               external_decoded_.begin() + j->tokens * 64);
+                    auto input = j->req->auxiliary;
+                    ln.external_decoding = std::async(std::launch::async,
+                        [pipeline,ticket,input,rows=std::move(rows)] {
+                            return pipeline->decode(rows.data(),input->references.front(),ticket->cancel);
+                        }).share();
+                } else if (krea_edit_) {
+                    auto pipeline = krea_edit_;
+                    std::vector<uint16_t> rows(external_decoded_.begin(),
+                                               external_decoded_.begin() + j->tokens * 64);
+                    const krea::EditCanvas canvas{j->req->width, j->req->height};
+                    ln.external_decoding = std::async(std::launch::async,
+                        [pipeline,ticket,rows=std::move(rows),canvas] {
+                            return pipeline->decode(rows.data(),canvas,ticket->cancel);
+                        }).share();
+                } else if (krea_auxiliary_) {
                     auto pipeline = krea_auxiliary_;
                     std::vector<uint16_t> rows(external_decoded_.begin(),
                                                external_decoded_.begin() + j->tokens * 64);

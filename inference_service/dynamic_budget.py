@@ -105,6 +105,8 @@ class Budget:
         return unspent
 
     def image_budget(self, model, config=None, profile=None, pixels=None):
+        if config is not None and config.get('kind') == 'radiance-image':
+            return config['peak_vram_mib']
         from .image_budget import reservation
         if 'image_workflows' in self.policy and config is None:
             raise ValueError('workflow configuration is required for profile-aware image budgets')
@@ -180,7 +182,8 @@ class Budget:
                     raise RuntimeError('text engine is starting; retry image admission after readiness')
                 from .image_budget import reservation, idle_config
                 startup = idle_config(config) if 'image_workflows' in self.policy and config.get('worker', {}).get('lora_profiles') else config
-                lease['budget'] = reservation(self.policy, startup)
+                lease['budget'] = ({'reservation_mib': config['peak_vram_mib'], 'method': 'native-fixed-envelope'}
+                    if config['kind'] == 'radiance-image' else reservation(self.policy, startup))
                 lease['peak_mib'] = lease['budget']['reservation_mib']
                 free = (int((self.device / 'mem_info_vram_total').read_text()) - int((self.device / 'mem_info_vram_used').read_text())) // MIB
                 if not any(item['kind'] == 'text' for item in state):
@@ -220,6 +223,52 @@ class Budget:
             entry = next(item for item in state if item['token'] == lease['token'])
             entry.update(ready=True, max_kv_mib=(status['kv_max_bytes'] + MIB - 1) // MIB)
             self.apply(state)
+
+
+def run_native_image(command, env, budget):
+    """Supervise a native server only to retain its shared GPU reservation.
+
+    The native executable owns HTTP, queueing and inference. Lease cleanup in the
+    caller runs only after this child is reaped and its private DRM memory clears.
+    """
+    from .gpu_budget import resident_client_memory
+    process = subprocess.Popen(command, env=env, cwd=ROOT)
+    owners = {process.pid}
+    stopped = None
+    def stop(signum, frame):
+        nonlocal stopped
+        stopped = time.monotonic()
+        if process.poll() is None:
+            process.send_signal(signum)
+    previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        while process.poll() is None:
+            owners.update(descendants(process.pid))
+            try:
+                returncode = process.wait(timeout=0.2)
+                break
+            except subprocess.TimeoutExpired:
+                if stopped is not None and time.monotonic() - stopped >= 60:
+                    process.kill()
+        else:
+            returncode = process.wait()
+        return returncode
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        else:
+            process.wait()
+        # Do not return capacity to text while any tracked private allocation is
+        # still live. Signals remain forwarded until this release is confirmed.
+        while resident_client_memory(budget.device.name, pids=owners):
+            time.sleep(0.05)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
 
 
 def run_text(config, command, env, port, budget, lease):

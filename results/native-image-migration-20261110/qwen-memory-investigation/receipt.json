@@ -1,0 +1,54 @@
+{
+  "scope": "Native direct HTTP Qwen edit, remote Mac encoder and VAE, resident MXFP4 weights; no production cutover",
+  "request": {
+    "size": "512x512",
+    "steps": 25,
+    "references": 1,
+    "seed": 43
+  },
+  "configuration": {
+    "max_num_batched_tokens": 2048,
+    "max_model_len": 2048,
+    "max_num_seqs": 1
+  },
+  "runs": [
+    {
+      "run": 0,
+      "status": 200,
+      "seconds": 4.815686606802046,
+      "peak_device_used_bytes": 6061273088
+    },
+    {
+      "run": 1,
+      "status": 200,
+      "seconds": 4.778043623548001,
+      "peak_device_used_bytes": 6061273088
+    },
+    {
+      "run": 2,
+      "status": 200,
+      "seconds": 4.756415218114853,
+      "peak_device_used_bytes": 6061285376
+    }
+  ],
+  "mean_seconds": 4.783381816154967,
+  "peak_device_used_bytes": 6061285376,
+  "previous_device_used_bytes_after_request": 11643863040,
+  "activation_arena_before_gib": 5.66,
+  "activation_arena_after_mib": 472.38,
+  "resident_weights_gib": 3.71,
+  "conditioning_cache_gib": 1.0,
+  "all_outputs_identical_to_previous": true,
+  "output_sha256": "5b15e5c3caaa4e207180b5f9e8541424c798da0d96ed48e7bc5b09cdc3266027",
+  "weights": {
+    "container": "build/qwen-edit-native-bench/qwen21-quark.rad",
+    "source": "/code/ComfyUI/experiments/qwen21_mxfp4/weights/qwen_image_2_1_quark_mxfp4.safetensors",
+    "encoding": "MXFP4 E2M1 codes with E8M0 scales per32, small BF16 tensors",
+    "conversion": "preserved source quantization; no requantization"
+  },
+  "limitations": [
+    "Single resolution and reference count; not a general capacity bound",
+    "Output identity against previous native run, not reference implementation parity",
+    "Previous 11.64GB number was post-request device use; new6.06GB is20ms sampled peak"
+  ]
+}

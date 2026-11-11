@@ -2,7 +2,10 @@
  * into an exit code.
  */
 #include "engine.h"
+#include "engine_hostmem.h"
+#include "gen/esrgan_server.h"
 #include "hf_model.h"
+#include "rad_internal.h"
 #include "util/stallwatch.h"
 
 int main(int argc, char** argv) {
@@ -12,6 +15,20 @@ int main(int argc, char** argv) {
     if (s < 0)  { rad::config_usage(argv[0]); return 2; }
     if (cfg.proceed_incompatible) rad::Engine::print_unsupported_banner();
 
+    if (cfg.image_min_available_ram_mib > 0) {
+        const int64_t available = rad::available_host_ram();
+        if (available < 0) {
+            RAD_ERR("insufficient_memory: image startup requires readable Linux MemAvailable and cgroup v2 headroom");
+            return 1;
+        }
+        if (available < (cfg.image_min_available_ram_mib << 20)) {
+            RAD_ERR("insufficient_memory: %s requires at least %lld MiB available RAM; %.2f MiB is available",
+                    cfg.served_model_name.empty() ? cfg.model.c_str() : cfg.served_model_name.c_str(),
+                    (long long)cfg.image_min_available_ram_mib, double(available) / (1 << 20));
+            return 1;
+        }
+    }
+    if (cfg.esrgan_host) return rad::serve_esrgan_host(cfg) < 0 ? 1 : 0;
     if (!rad::resolve_hf_model(cfg)) return 1;   /* a repo id: fetched, and --model points at it */
 
     rad::Engine engine(std::move(cfg));

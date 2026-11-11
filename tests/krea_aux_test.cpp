@@ -111,10 +111,15 @@ TEST(krea_remote_tap_rebalance_uses_the_native_preset_gains) {
 }
 
 TEST(krea_remote_encoder_transports_prompt_and_taps) {
+    if (const char* path = std::getenv("RAD_TEST_KREA_ADAPTER_CONFIG")) {
+        const auto deployed = qwen::load_settings(path);
+        CHECK_EQ(deployed.conditioning.path, std::string("/encode/krea2"));
+        CHECK_EQ(deployed.vae.http.path, std::string("/vae"));
+    }
     if (!std::getenv("RAD_TEST_HTTP_LOOPBACK")) return;
     httplib::Server server;
     std::string prompt;
-    server.Post("/encode", [&](const httplib::Request& req, httplib::Response& res) {
+    server.Post("/encode/krea2", [&](const httplib::Request& req, httplib::Response& res) {
         std::vector<uint8_t> bytes(req.body.begin(), req.body.end());
         prompt = provider::unpack(bytes).metadata.at("prompt").get<std::string>();
         provider::Message response;
@@ -128,6 +133,7 @@ TEST(krea_remote_encoder_transports_prompt_and_taps) {
     std::thread worker([&] { server.listen_after_bind(); });
     provider::HttpSettings settings;
     settings.origin = "http://127.0.0.1:" + std::to_string(port);
+    settings.path = "/encode/krea2";
     krea::Encoder encoder(settings);
     std::atomic<bool> cancel{false};
     krea::ConditioningRows result;

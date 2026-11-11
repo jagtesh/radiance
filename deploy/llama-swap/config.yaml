@@ -13,6 +13,11 @@ sendLoadingState: false
 maxRequestBodyMB: 40
 apiKeys:
 - local
+encoderOrigins:
+  qwen_image: http://192.0.2.249:8199
+  flux2: http://192.0.2.249:8200
+  krea2: http://192.0.2.249:8201
+  moss: http://192.0.2.249:8202
 models:
   esrgan-upscale:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
@@ -138,7 +143,7 @@ models:
       - image
   kroma-031:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma-031.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/native-kroma-031.json --port ${PORT}
     useModelName: kroma-031
     checkEndpoint: /health
     ttl: 0
@@ -152,7 +157,7 @@ models:
     - comfy-kroma
   kroma-enhance:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-kroma-enhance.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/native-kroma-enhance.json --port ${PORT}
     useModelName: kroma-enhance
     checkEndpoint: /health
     ttl: 0
@@ -209,7 +214,7 @@ models:
     - comfy-moss
   qwen-edit:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-qwen-edit.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/native-qwen-edit.json --port ${PORT}
     useModelName: qwen-edit
     checkEndpoint: /health
     ttl: 0
@@ -224,7 +229,7 @@ models:
     - comfy-qwen-edit
   qwen-image:
     cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/pytorch-qwen-image.json --port ${PORT}
+      /opt/radiance/deploy/llama-swap/profiles/native-qwen-image.json --port ${PORT}
     useModelName: qwen-image
     checkEndpoint: /health
     ttl: 0
@@ -314,9 +319,10 @@ routing:
           radiance-swift: 100
           radiance-qwen-amd: 100
         sets:
-          llm-and-one-image: (radiance-swift | radiance-qwen-amd) & (qwen-image | qwen-edit | kreation |
-            krea2-edit | moss | z-image)
-          images-without-llm: (qwen-image | qwen-edit) & (kreation | krea2-edit) & moss & z-image
+          llm-and-one-image: (radiance-swift | radiance-qwen-amd) & (qwen-image |
+            qwen-edit | kreation | krea2-edit | moss | z-image)
+          images-without-llm: (qwen-image | qwen-edit) & (kreation | krea2-edit) &
+            moss & z-image
           exclusive-workflows: +auto:orphans
 includeAliasesInList: false
 upstream:

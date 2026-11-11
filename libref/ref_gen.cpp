@@ -474,7 +474,7 @@ int ref_randn_lanes(const RadArgs* a, RadStream) {
  * x' = bf16(m x' + (1 - m)((1 - sigma_next) src + sigma_next noise)), m the lane's mask row and
  * noise the image's own stream (randn_lanes). At the last step sigma_next is 0 and the kept
  * region is the picture's latent exactly. */
-int ref_flow_euler(const RadArgs* a, RadStream) {
+static int flow_euler(const RadArgs* a, bool patch_edges) {
     /* inp, mask and preview are optional: a sampler without repaint or previews passes none. */
     if (!have(a, 9) || !t_in(a, 11)) return RAD_E_INVAL;
     const RadTensor *v = &a->t[0], *sg = &a->t[1], *sgn = &a->t[2], *cfg = &a->t[3];
@@ -483,10 +483,15 @@ int ref_flow_euler(const RadArgs* a, RadStream) {
     const RadTensor *inp = t_in(a, 9), *mask = t_in(a, 10);
     const RadTensor *st = t_in(a, 11);
     const RadTensor *pv = t_in(a, 12);
+    const RadTensor *size = patch_edges ? t_in(a, 13) : nullptr;
+    const bool circular = patch_edges && p_int(a, "circular", 0);
     const int64_t n = p_int(a, "n", 0), stride = p_int(a, "stride", 0);
     if (n <= 0 || stride <= 0) return RAD_E_SHAPE;
     const int64_t n_seq = numel(cu) - 1, st_rows = rows_of(st, n);
     if (n_seq <= 0 || cu_at(cu, n_seq) <= cu_at(cu, 0)) return RAD_E_SHAPE;
+    if (patch_edges && (!size || size->dtype != RAD_F32 || n % 4 ||
+        size->rank != 2 || size->shape[0] != n_seq || size->shape[1] != 2))
+        return RAD_E_SHAPE;
     const uint32_t dt = st->dtype;
     for (int64_t e = 0; e < n_seq; ++e) {
         const int64_t pr = ld_int(pair->dtype, pair->data, offlin(pair, e));
@@ -496,6 +501,10 @@ int ref_flow_euler(const RadArgs* a, RadStream) {
         const int64_t p0 = pr >= 0 ? cu_at(cu, pr) : 0;
         if (L < 0 || len > stride || (L + 1) * stride > st_rows) return RAD_E_SHAPE;
         if (pr >= 0 && cu_at(cu, pr + 1) - p0 != len) return RAD_E_SHAPE;
+        const int64_t h = size ? int64_t(ldt(size, offlin(size, 2 * e))) / 8 : 0;
+        const int64_t width = size ? int64_t(ldt(size, offlin(size, 2 * e + 1))) / 8 : 0;
+        const int64_t pw = (width + 1) / 2;
+        if (size && (width <= 0 || h <= 0 || pw * ((h + 1) / 2) != len)) return RAD_E_SHAPE;
         const float s  = ldt(sg, offlin(sg, e)), sn = ldt(sgn, offlin(sgn, e));
         const float w  = ldt(cfg, offlin(cfg, e));
         const int64_t f = ld_int(fl->dtype, fl->data, offlin(fl, e));
@@ -506,13 +515,28 @@ int ref_flow_euler(const RadArgs* a, RadStream) {
         if ((f & kPreview) && !pv) return RAD_E_INVAL;
         REF_PAR_FOR(len * n * 8)
         for (int64_t k = 0; k < len; ++k) {
-            const int64_t vb = rowoff(v, b0 + k, n), vs = laststride(v);
-            const int64_t nb = pr >= 0 ? rowoff(v, p0 + k, n) : 0;
+            const int64_t vs = laststride(v);
             const int64_t sb = rowoff(st, L * stride + k, n), ss = laststride(st);
             for (int64_t c = 0; c < n; ++c) {
-                float vv = ldt(v, vb + c * vs);
+                int64_t velocity_channel = c;
+                int64_t velocity_row = k;
+                if (size) {
+                    // The padded cell starts equal to its source cell. Use the
+                    // source cell's velocity to preserve that equality.
+                    if ((width & 1) && k % pw == pw - 1 && (!circular || (c & 1))) {
+                        velocity_channel &= ~1ll;
+                        if (circular) velocity_row -= k % pw;
+                    }
+                    if ((h & 1) && k / pw == h / 2 && (!circular || (c & 2))) {
+                        velocity_channel &= ~2ll;
+                        if (circular) velocity_row -= (k / pw) * pw;
+                    }
+                }
+                const int64_t vb = rowoff(v, b0 + velocity_row, n);
+                float vv = ldt(v, vb + velocity_channel * vs);
                 if (pr >= 0) {
-                    const float vn = ldt(v, nb + c * vs);
+                    const int64_t nb = rowoff(v, p0 + velocity_row, n);
+                    const float vn = ldt(v, nb + velocity_channel * vs);
                     vv = round_dt(dt, vn + round_dt(dt, w * round_dt(dt, vv - vn)));
                 }
                 const float x = ldt(st, sb + c * ss);
@@ -534,6 +558,9 @@ int ref_flow_euler(const RadArgs* a, RadStream) {
     }
     return RAD_OK;
 }
+
+int ref_flow_euler(const RadArgs* a, RadStream) { return flow_euler(a, false); }
+int ref_flow_euler_patch(const RadArgs* a, RadStream) { return flow_euler(a, true); }
 
 /* ------------------------------------------------------------------ flow_x0_step */
 /* One sampler step over a lane's rows in f32, as diffusers' MiniMaxH3Scheduler.step takes it: the

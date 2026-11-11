@@ -70,6 +70,108 @@ std::string decoder_version() {
 
 namespace {
 
+/* Read IFD0 orientation from an EXIF TIFF payload. Every offset is relative to the
+ * TIFF header and checked before dereference; malformed metadata means no transform. */
+int tiff_orientation(const uint8_t* p, size_t n) {
+    if (n < 8) return 1;
+    const bool le = p[0] == 'I' && p[1] == 'I';
+    if (!le && !(p[0] == 'M' && p[1] == 'M')) return 1;
+    auto u16 = [le](const uint8_t* q) -> uint16_t {
+        return le ? uint16_t(q[0] | (uint16_t(q[1]) << 8))
+                  : uint16_t((uint16_t(q[0]) << 8) | q[1]);
+    };
+    auto u32 = [le](const uint8_t* q) -> uint32_t {
+        return le ? uint32_t(q[0]) | (uint32_t(q[1]) << 8) | (uint32_t(q[2]) << 16) | (uint32_t(q[3]) << 24)
+                  : (uint32_t(q[0]) << 24) | (uint32_t(q[1]) << 16) | (uint32_t(q[2]) << 8) | uint32_t(q[3]);
+    };
+    if (u16(p + 2) != 42) return 1;
+    size_t off = u32(p + 4);
+    if (off > n || n - off < 2) return 1;
+    const unsigned count = u16(p + off);
+    off += 2;
+    for (unsigned i = 0; i < count; ++i) {
+        if (n - off < 12) return 1;
+        const uint8_t* e = p + off;
+        if (u16(e) == 0x0112) {
+            if (u16(e + 2) != 3 || u32(e + 4) != 1) return 1;
+            const int orientation = u16(e + 8);
+            return orientation >= 1 && orientation <= 8 ? orientation : 1;
+        }
+        off += 12;
+    }
+    return 1;
+}
+
+int exif_orientation(const uint8_t* p, size_t n) {
+    auto be32 = [](const uint8_t* q) -> uint32_t {
+        return (uint32_t(q[0]) << 24) | (uint32_t(q[1]) << 16) | (uint32_t(q[2]) << 8) | q[3];
+    };
+    auto le32 = [](const uint8_t* q) -> uint32_t {
+        return uint32_t(q[0]) | (uint32_t(q[1]) << 8) | (uint32_t(q[2]) << 16) | (uint32_t(q[3]) << 24);
+    };
+    auto exif = [](const uint8_t* q, size_t len) -> int {
+        if (len >= 6 && std::memcmp(q, "Exif\0\0", 6) == 0) { q += 6; len -= 6; }
+        return tiff_orientation(q, len);
+    };
+    if (n >= 2 && p[0] == 0xff && p[1] == 0xd8) {
+        size_t pos = 2;
+        while (pos < n && p[pos] == 0xff) {
+            while (pos < n && p[pos] == 0xff) ++pos;
+            if (pos >= n) break;
+            const uint8_t marker = p[pos++];
+            if (marker == 0xda || marker == 0xd9) break;
+            if (marker == 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+            if (n - pos < 2) break;
+            const size_t len = (size_t(p[pos]) << 8) | p[pos + 1];
+            if (len < 2 || len > n - pos) break;
+            if (marker == 0xe1 && len >= 8 && std::memcmp(p + pos + 2, "Exif\0\0", 6) == 0)
+                return exif(p + pos + 2, len - 2);
+            pos += len;
+        }
+    } else if (n >= 8 && std::memcmp(p, "\x89PNG\r\n\x1a\n", 8) == 0) {
+        size_t pos = 8;
+        while (n - pos >= 12) {
+            const size_t len = be32(p + pos);
+            if (len > n - pos - 12) break;
+            if (std::memcmp(p + pos + 4, "eXIf", 4) == 0) return exif(p + pos + 8, len);
+            pos += len + 12;
+        }
+    } else if (n >= 12 && std::memcmp(p, "RIFF", 4) == 0 && std::memcmp(p + 8, "WEBP", 4) == 0) {
+        size_t pos = 12;
+        while (n - pos >= 8) {
+            const size_t len = le32(p + pos + 4);
+            if (len > n - pos - 8) break;
+            if (std::memcmp(p + pos, "EXIF", 4) == 0) return exif(p + pos + 8, len);
+            pos += len + 8;
+            if (len & 1) { if (pos == n) break; ++pos; }
+        }
+    } else {
+        return tiff_orientation(p, n);
+    }
+    return 1;
+}
+
+void orient_rgba(FrameRGBA* image, int orientation) {
+    if (orientation <= 1 || orientation > 8) return;
+    const int w = image->w, h = image->h;
+    const int dw = orientation >= 5 ? h : w, dh = orientation >= 5 ? w : h;
+    std::vector<uint8_t> dst(image->rgba.size());
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        int dx = x, dy = y;
+        switch (orientation) {
+            case 2: dx = w - 1 - x; break;
+            case 3: dx = w - 1 - x; dy = h - 1 - y; break;
+            case 4: dy = h - 1 - y; break;
+            case 5: dx = y; dy = x; break;
+            case 6: dx = h - 1 - y; dy = x; break;
+            case 7: dx = h - 1 - y; dy = w - 1 - x; break;
+            case 8: dx = y; dy = w - 1 - x; break;
+        }
+        std::memcpy(&dst[(size_t(dy) * dw + dx) * 4], &image->rgba[(size_t(y) * w + x) * 4], 4);
+    }
+    image->w = dw; image->h = dh; image->rgba.swap(dst);
+}
+
 /* The only demuxers a request may reach. A format that can name another file (a playlist, a
  * concat script, an image-sequence pattern) would let a request make the server open a path of
  * its choosing. The empty protocol whitelist also stops these from opening anything. */
@@ -375,6 +477,7 @@ int decode_image_rgba(const uint8_t* data, size_t n, int64_t max_pixels, FrameRG
     sws_freeContext(sws);
     if (s < 0) return s;
     if (!got) { *why = "the image decoded to no frame"; return RAD_E_INVAL; }
+    orient_rgba(out, exif_orientation(data, n));
     return RAD_OK;
 }
 

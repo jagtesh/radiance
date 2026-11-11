@@ -1,6 +1,7 @@
 /* torch_zip.cpp -- the zip directory and the weights-only pickle machine (torch_zip.h). */
 #include "torch_zip.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -8,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace rad {
 namespace {
@@ -150,9 +152,11 @@ public:
     int run(size_t* result, std::string* why);
     const V& at(size_t i) const { return pool_[i]; }
     size_t   size() const { return pool_.size(); }
+    uint64_t consumed() const { return at_; }
 
 private:
-    static constexpr size_t kMaxPool = (size_t)1 << 23;
+    static constexpr size_t kMaxPool = (size_t)1 << 20;
+    static constexpr size_t kMaxEdges = (size_t)1 << 22;
     static constexpr size_t kMaxStack = (size_t)1 << 20;
     static constexpr uint64_t kMaxStr = (uint64_t)1 << 20;
 
@@ -188,6 +192,9 @@ private:
     }
     int str(uint64_t len, V::K k) {
         if (len > kMaxStr || !need(len)) return no("a string past its bound or the pickle's end");
+        if (len > (uint64_t(64) << 20) - string_bytes_)
+            return no("string bytes past their bound");
+        string_bytes_ += len;
         V v;
         v.k = k;
         v.s.assign((const char*)p_ + at_, (size_t)len);
@@ -219,6 +226,8 @@ private:
     std::vector<V> pool_;
     std::vector<size_t> stack_, marks_;
     std::unordered_map<uint32_t, size_t> memo_;
+    size_t edges_ = 0;
+    uint64_t string_bytes_ = 0;
     std::string why_;
 };
 
@@ -226,10 +235,12 @@ int Machine::persistent_id() {
     size_t pid;
     if (!pop(&pid)) return no("BINPERSID with nothing to read");
     const V& t = pool_[pid];
-    /* ('storage', <storage class>, key, location, numel) */
-    if (t.k != V::Tuple || t.a.size() != 5 || pool_[t.a[0]].k != V::Str ||
+    /* The legacy format appends view metadata; only the no-view form is supported. */
+    if (t.k != V::Tuple || (t.a.size() != 5 && t.a.size() != 6) || pool_[t.a[0]].k != V::Str ||
         pool_[t.a[0]].s != "storage" || pool_[t.a[1]].k != V::Global ||
-        pool_[t.a[2]].k != V::Str || pool_[t.a[4]].k != V::Int)
+        pool_[t.a[2]].k != V::Str || pool_[t.a[3]].k != V::Str ||
+        pool_[t.a[4]].k != V::Int ||
+        (t.a.size() == 6 && pool_[t.a[5]].k != V::None))
         return no("a persistent id that is not a storage");
     V s;
     s.k = V::Storage;
@@ -298,7 +309,9 @@ int Machine::run(size_t* result, std::string* why) {
         return true;
     };
     int st = RAD_OK;
+    uint64_t ops = 0;
     while (at_ < n_) {
+        if (++ops > (uint64_t(1) << 24)) return fail(no("opcode count past its bound"));
         const uint8_t op = p_[at_++];
         switch (op) {
         case 0x80:   /* PROTO */
@@ -393,6 +406,8 @@ int Machine::run(size_t* result, std::string* why) {
             }
             if (stack_.empty() || pool_[stack_.back()].k != V::List)
                 return fail(no("APPEND to something that is not a list"));
+            if (items.size() > kMaxEdges - edges_) return fail(no("container items past their bound"));
+            edges_ += items.size();
             V& l = pool_[stack_.back()];
             l.a.insert(l.a.end(), items.begin(), items.end());
             break;
@@ -406,6 +421,8 @@ int Machine::run(size_t* result, std::string* why) {
             }
             if (stack_.empty() || pool_[stack_.back()].k != V::Dict)
                 return fail(no("a SETITEM on something that is not a dict"));
+            if (kv.size() > kMaxEdges - edges_) return fail(no("container items past their bound"));
+            edges_ += kv.size();
             V& d = pool_[stack_.back()];
             d.a.insert(d.a.end(), kv.begin(), kv.end());
             break;
@@ -482,6 +499,7 @@ int Machine::run(size_t* result, std::string* why) {
         case '.': {  /* STOP */
             size_t r;
             if (!pop(&r)) return fail(no("STOP with nothing to return"));
+            if (!stack_.empty() || !marks_.empty()) return fail(no("STOP with an unfinished stack"));
             *result = r;
             return RAD_OK;
         }
@@ -526,6 +544,165 @@ bool walk(const Machine& m, size_t d, const std::string& prefix, int depth,
             return false;
     }
     return true;
+}
+
+int materialize(const Machine& m, size_t root,
+                const std::unordered_map<std::string, Entry>& ent, const std::string& dir,
+                std::vector<TorchTensor>* tensors, std::string* why) {
+    if (m.at(root).k != V::Dict) {
+        *why = "the pickle's result is not a state dict";
+        return RAD_E_FORMAT;
+    }
+    std::vector<std::pair<std::string, size_t>> found;
+    std::vector<char> seen(m.size(), 0);
+    if (!walk(m, root, "", 0, &seen, &found, why)) return RAD_E_FORMAT;
+    std::unordered_set<std::string> names;
+    for (const auto& [name, ti] : found) {
+        if (!names.insert(name).second) {
+            *why = "duplicate tensor name '" + name + "'";
+            return RAD_E_FORMAT;
+        }
+        const V& t = m.at(ti);
+        const V& s = m.at(t.storage);
+        auto it = ent.find(dir + "data/" + s.s);
+        if (it == ent.end()) {
+            *why = "'" + name + "' reads storage '" + s.s + "', which the archive does not hold";
+            return RAD_E_FORMAT;
+        }
+        const int64_t esz = (int64_t)rad_dtype_bits(s.dtype) / 8;
+        /* The element count in checked arithmetic: a product that wraps would pass the fit
+         * check below with a shape that names far more bytes than the storage holds. */
+        int64_t numel = 1;
+        bool contig = true, wraps = false;
+        for (size_t d = t.shape.size(); d-- > 0;) {
+            if (t.shape[d] != 1 && t.stride[d] != numel) contig = false;
+            wraps |= __builtin_mul_overflow(numel, t.shape[d], &numel);
+        }
+        int64_t end_bytes = 0;
+        if (!wraps && t.offset >= 0)
+            wraps = __builtin_add_overflow(t.offset, numel, &end_bytes) ||
+                    __builtin_mul_overflow(end_bytes, esz, &end_bytes);
+        if (wraps) {
+            *why = "'" + name + "' has a size or offset past 64 bits";
+            return RAD_E_FORMAT;
+        }
+        if (!contig) {
+            *why = "'" + name + "' is not contiguous in its storage";
+            return RAD_E_FORMAT;
+        }
+        if (t.offset < 0 || numel > s.i - t.offset || (uint64_t)end_bytes > it->second.bytes) {
+            *why = "'" + name + "' does not fit its storage '" + s.s + "'";
+            return RAD_E_FORMAT;
+        }
+        if (numel == 0) continue;
+        TorchTensor tt;
+        tt.name = name;
+        tt.dtype = s.dtype;
+        tt.storage = s.cls;
+        tt.shape = t.shape;
+        tt.data = it->second.data + t.offset * esz;
+        tt.bytes = (uint64_t)(numel * esz);
+        tensors->push_back(std::move(tt));
+    }
+    return RAD_OK;
+}
+
+/* Legacy torch.save protocol 1001: five independent pickles, then one uint64 element count
+ * and little-endian payload per storage. Only the canonical protocol-2 magic is supported;
+ * tar-format predecessors, storage views and arbitrary Python objects remain refused. */
+int legacy_tensors(const uint8_t* b, uint64_t n, std::vector<TorchTensor>* tensors,
+                   std::string* why) {
+    auto no = [&](const std::string& w) { *why = "legacy checkpoint: " + w; return RAD_E_FORMAT; };
+    static constexpr uint8_t magic[] = {
+        0x80, 2, 0x8a, 10, 0x6c, 0xfc, 0x9c, 0x46, 0xf9, 0x20, 0x6a, 0xa8, 0x50, 0x19, '.'
+    };
+    if (n < sizeof magic || std::memcmp(b, magic, sizeof magic))
+        return no("unsupported magic or serialization protocol");
+    uint64_t at = sizeof magic;
+    /* The bound includes metadata only, never storage payloads. No allocation follows a
+     * declared tensor size: storage spans are checked against the existing mapped file. */
+    constexpr uint64_t max_metadata = uint64_t(16) << 20;
+    auto remaining = [&]() {
+        return at < max_metadata ? std::min(n - at, max_metadata - at) : uint64_t(0);
+    };
+    size_t root;
+    {
+        Machine proto(b + at, remaining());
+        RAD_TRY(proto.run(&root, why));
+        if (proto.at(root).k != V::Int || proto.at(root).i != 1001)
+            return no("unsupported protocol version");
+        at += proto.consumed();
+    }
+    {
+        Machine sys(b + at, remaining());
+        RAD_TRY(sys.run(&root, why));
+        const V& info = sys.at(root);
+        if (info.k != V::Dict || info.a.size() != 6) return no("invalid system metadata");
+        bool version = false, endian = false, sizes = false;
+        for (size_t j = 0; j < info.a.size(); j += 2) {
+            const V& k = sys.at(info.a[j]);
+            const V& v = sys.at(info.a[j + 1]);
+            if (k.k != V::Str) return no("invalid system metadata key");
+            if (k.s == "protocol_version" && !version && v.k == V::Int && v.i == 1001)
+                version = true;
+            else if (k.s == "little_endian" && !endian && v.k == V::Bool && v.i == 1)
+                endian = true;
+            else if (k.s == "type_sizes" && !sizes && v.k == V::Dict && v.a.size() == 6) {
+                std::unordered_set<std::string> names;
+                for (size_t t = 0; t < v.a.size(); t += 2) {
+                    const V& name = sys.at(v.a[t]);
+                    const V& size = sys.at(v.a[t + 1]);
+                    if (name.k != V::Str || size.k != V::Int || !names.insert(name.s).second ||
+                        !((name.s == "short" && size.i == 2) ||
+                          (name.s == "int" && size.i == 4) ||
+                          (name.s == "long" && (size.i == 4 || size.i == 8))))
+                        return no("unsupported type sizes");
+                }
+                sizes = true;
+            } else return no("unsupported or duplicate system metadata (requires little-endian)");
+        }
+        if (!version || !endian || !sizes) return no("incomplete system metadata");
+        at += sys.consumed();
+    }
+    Machine m(b + at, remaining());
+    RAD_TRY(m.run(&root, why));
+    at += m.consumed();
+    std::unordered_map<std::string, const V*> declared;
+    for (size_t i = 0; i < m.size(); ++i) {
+        const V& s = m.at(i);
+        if (s.k != V::Storage) continue;
+        const auto [it, inserted] = declared.emplace(s.s, &s);
+        if (!inserted && (it->second->dtype != s.dtype || it->second->i != s.i))
+            return no("conflicting declarations for storage '" + s.s + "'");
+    }
+    Machine keys(b + at, remaining());
+    size_t list;
+    RAD_TRY(keys.run(&list, why));
+    at += keys.consumed();
+    if (at > max_metadata) return no("metadata past its 16 MiB bound");
+    const V& order = keys.at(list);
+    if (order.k != V::List || order.a.size() != declared.size())
+        return no("storage key list does not match declarations");
+    std::unordered_map<std::string, Entry> entries;
+    for (size_t i : order.a) {
+        const V& key = keys.at(i);
+        if (key.k != V::Str) return no("storage key is not a string");
+        auto it = declared.find(key.s);
+        if (it == declared.end()) return no("undeclared storage key '" + key.s + "'");
+        const V& storage = *it->second;
+        if (n - at < 8 || u64(b + at) != (uint64_t)storage.i)
+            return no("storage element count mismatch for '" + key.s + "'");
+        at += 8;
+        const uint64_t esz = rad_dtype_bits(storage.dtype) / 8;
+        if ((uint64_t)storage.i > (n - at) / esz)
+            return no("storage payload outside the file for '" + key.s + "'");
+        const uint64_t bytes = (uint64_t)storage.i * esz;
+        if (!entries.emplace("data/" + key.s, Entry{b + at, bytes}).second)
+            return no("duplicate storage key '" + key.s + "'");
+        at += bytes;
+    }
+    if (at != n) return no("trailing bytes after storage payloads");
+    return materialize(m, root, entries, "", tensors, why);
 }
 
 }  /* namespace */
@@ -576,11 +753,15 @@ int TorchZipFile::open_bytes(const uint8_t* data, uint64_t bytes, std::string* w
     path_ = "(memory)";
     base_ = data;
     bytes_ = bytes;
-    return parse(why);
+    const int st = parse(why);
+    if (st < 0) close();
+    return st;
 }
 
 int TorchZipFile::parse(std::string* why) {
     std::unordered_map<std::string, Entry> ent;
+    if (bytes_ && base_[0] == 0x80)
+        return legacy_tensors(base_, bytes_, &tensors_, why);
     RAD_TRY(zip_entries(base_, bytes_, &ent, why));
     /* The archive's one directory: the one holding data.pkl. */
     std::string dir;
@@ -605,57 +786,11 @@ int TorchZipFile::parse(std::string* why) {
     Machine m(pk.data, pk.bytes);
     size_t root = 0;
     RAD_TRY(m.run(&root, why));
-    if (m.at(root).k != V::Dict) {
-        *why = "the pickle's result is not a state dict";
+    if (m.consumed() != pk.bytes) {
+        *why = "trailing bytes after the state dict pickle";
         return RAD_E_FORMAT;
     }
-    std::vector<std::pair<std::string, size_t>> found;
-    std::vector<char> seen(m.size(), 0);
-    if (!walk(m, root, "", 0, &seen, &found, why)) return RAD_E_FORMAT;
-    for (const auto& [name, ti] : found) {
-        const V& t = m.at(ti);
-        const V& s = m.at(t.storage);
-        auto it = ent.find(dir + "data/" + s.s);
-        if (it == ent.end()) {
-            *why = "'" + name + "' reads storage '" + s.s + "', which the archive does not hold";
-            return RAD_E_FORMAT;
-        }
-        const int64_t esz = (int64_t)rad_dtype_bits(s.dtype) / 8;
-        /* The element count in checked arithmetic: a product that wraps would pass the fit
-         * check below with a shape that names far more bytes than the storage holds. */
-        int64_t numel = 1;
-        bool contig = true, wraps = false;
-        for (size_t d = t.shape.size(); d-- > 0;) {
-            if (t.shape[d] != 1 && t.stride[d] != numel) contig = false;
-            wraps |= __builtin_mul_overflow(numel, t.shape[d], &numel);
-        }
-        int64_t end_bytes = 0;
-        if (!wraps && t.offset >= 0)
-            wraps = __builtin_add_overflow(t.offset, numel, &end_bytes) ||
-                    __builtin_mul_overflow(end_bytes, esz, &end_bytes);
-        if (wraps) {
-            *why = "'" + name + "' has a size or offset past 64 bits";
-            return RAD_E_FORMAT;
-        }
-        if (!contig) {
-            *why = "'" + name + "' is not contiguous in its storage";
-            return RAD_E_FORMAT;
-        }
-        if (t.offset < 0 || numel > s.i - t.offset || (uint64_t)end_bytes > it->second.bytes) {
-            *why = "'" + name + "' does not fit its storage '" + s.s + "'";
-            return RAD_E_FORMAT;
-        }
-        if (numel == 0) continue;
-        TorchTensor tt;
-        tt.name = name;
-        tt.dtype = s.dtype;
-        tt.storage = s.cls;
-        tt.shape = t.shape;
-        tt.data = it->second.data + t.offset * esz;
-        tt.bytes = (uint64_t)(numel * esz);
-        tensors_.push_back(std::move(tt));
-    }
-    return RAD_OK;
+    return materialize(m, root, ent, dir, &tensors_, why);
 }
 
 }  /* namespace rad */

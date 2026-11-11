@@ -1599,7 +1599,8 @@ int ref_attn_paged_sink_shape(const RadParam* p, int n_p, int operand, RadOpdDes
     return RAD_OK;
 }
 
-int ref_attn_dense_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+static int attn_dense_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out,
+                            bool boost_refs) {
     const int64_t M   = gi(p, n_p, "M", 0);
     const int64_t hd  = gi(p, n_p, "head_dim", 0);
     const int64_t gqa = gi(p, n_p, "gqa", 1);
@@ -1619,7 +1620,16 @@ int ref_attn_dense_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* ou
     /* [0, ..., T], the batch's shape, not a draw. */
     o.t_idx({ S + 1 }, 0, -1, (uint32_t)RAD_OPD_F_IDX_CU);   /* cu_seqlens */
     o.t(D, { M, nh, hd });                           /* out */
-    return o.finish("attn_dense", operand, out);
+    if (boost_refs) o.t_idx({3 * S + 1}, 0, -1, (uint32_t)RAD_OPD_F_IDX_CU);
+    return o.finish(boost_refs ? "attn_dense_ref_bias" : "attn_dense", operand, out);
+}
+
+int ref_attn_dense_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    return attn_dense_shape(p, n_p, operand, out, false);
+}
+
+int ref_attn_dense_ref_bias_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    return attn_dense_shape(p, n_p, operand, out, true);
 }
 
 int ref_attn_cross_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
@@ -3173,6 +3183,11 @@ int ref_flow_euler_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* ou
     o.t(B, { REF_LANES * st, n });                            /* state, INOUT */
     o.t(B, { REF_LANES * st, n });                            /* preview, INOUT */
     return o.finish("flow_euler", operand, out);
+}
+
+int ref_flow_euler_patch_shape(const RadParam*, int, int, RadOpdDesc*) {
+    // Pixel geometry and cu_seqlens must describe the same patch grid.
+    return RAD_E_UNSUPPORTED;
 }
 
 /* The k-diffusion sampler's two ops over flow_euler's entries: two equal-length entries where M

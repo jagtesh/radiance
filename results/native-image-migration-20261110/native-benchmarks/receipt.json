@@ -1,0 +1,234 @@
+{
+  "user_request": "Do the same for others. I reckon others should fit under 7 GB",
+  "scope": "Direct native Radiance endpoints; native C++ Mac conditioning/VAE RPCs; no production cutover",
+  "memory_units": "decimal GB; device-wide memory sampled every 20ms, not exclusive allocator accounting",
+  "gpu": "AMD Radeon AI PRO R9700",
+  "models": [
+    {
+      "model": "kroma-031",
+      "kind": "generation",
+      "size": [
+        512,
+        512
+      ],
+      "steps": 8,
+      "seed": 43,
+      "runs": [
+        {
+          "run": 0,
+          "seconds": 1.9935788931325078,
+          "peak_device_used_bytes": 8699310080
+        },
+        {
+          "run": 1,
+          "seconds": 1.9745259708724916,
+          "peak_device_used_bytes": 8699310080
+        },
+        {
+          "run": 2,
+          "seconds": 1.970989904832095,
+          "peak_device_used_bytes": 8699310080
+        }
+      ],
+      "mean_seconds": 1.9796982562790315,
+      "stage_log_samples": [
+        {
+          "size": "512",
+          "steps": "8",
+          "seed": "43",
+          "prepare_and_queue_ms": "176.962",
+          "denoise_ms": "1439.661",
+          "decode_and_finish_ms": "370.640",
+          "driver_total_ms": "1987.263"
+        },
+        {
+          "size": "512",
+          "steps": "8",
+          "seed": "43",
+          "prepare_and_queue_ms": "163.735",
+          "denoise_ms": "1439.720",
+          "decode_and_finish_ms": "363.967",
+          "driver_total_ms": "1967.422"
+        },
+        {
+          "size": "512",
+          "steps": "8",
+          "seed": "43",
+          "prepare_and_queue_ms": "144.589",
+          "denoise_ms": "1439.974",
+          "decode_and_finish_ms": "370.589",
+          "driver_total_ms": "1955.152"
+        },
+        {
+          "size": "512",
+          "steps": "8",
+          "seed": "43",
+          "prepare_and_queue_ms": "146.321",
+          "denoise_ms": "1441.158",
+          "decode_and_finish_ms": "364.562",
+          "driver_total_ms": "1952.042"
+        }
+      ],
+      "output_sha256": "cc6eeb54ecb3bd0e45e5371a30d53b04f4c98bf48d5386d147e3d6c6f4ccacfb",
+      "quality_status": "output visually inspected; no baseline image/numerical parity qualification"
+    },
+    {
+      "model": "kroma-enhance",
+      "kind": "enhancement",
+      "size": [
+        512,
+        512
+      ],
+      "steps": 12,
+      "seed": 43,
+      "runs": [
+        {
+          "run": 0,
+          "status": 200,
+          "seconds": 2.9247091528959572,
+          "peak_device_used_bytes": 8695054336
+        },
+        {
+          "run": 1,
+          "status": 200,
+          "seconds": 2.8923083706758916,
+          "peak_device_used_bytes": 8695054336
+        },
+        {
+          "run": 2,
+          "status": 200,
+          "seconds": 2.8817204940132797,
+          "peak_device_used_bytes": 8695054336
+        }
+      ],
+      "mean_seconds": 2.899579339195043,
+      "stage_log_samples": [
+        {
+          "size": "512",
+          "steps": "12",
+          "seed": "43",
+          "prepare_and_queue_ms": "396.571",
+          "denoise_ms": "2119.998",
+          "decode_and_finish_ms": "370.125",
+          "driver_total_ms": "2886.695"
+        },
+        {
+          "size": "512",
+          "steps": "12",
+          "seed": "43",
+          "prepare_and_queue_ms": "361.747",
+          "denoise_ms": "2123.206",
+          "decode_and_finish_ms": "370.952",
+          "driver_total_ms": "2855.906"
+        },
+        {
+          "size": "512",
+          "steps": "12",
+          "seed": "43",
+          "prepare_and_queue_ms": "349.560",
+          "denoise_ms": "2123.090",
+          "decode_and_finish_ms": "369.946",
+          "driver_total_ms": "2842.596"
+        }
+      ],
+      "output_sha256": "827a6540900f0c8547c600d7f283991705fc704dd923c3091e95572fe91c9bd0",
+      "quality_status": "output visually inspected; no baseline image/numerical parity qualification"
+    }
+  ],
+  "seven_gb_test": {
+    "model": "kroma-031",
+    "cap_mib": 6675,
+    "result": "startup refused",
+    "initial_activation_gib": 7.23,
+    "bounded_activation_mib": 767.96,
+    "resident_weights_gib": 7.02,
+    "reason": "exact fully resident runtime weights alone exceed 7 decimal GB; bounded activation helps but does not remove weight floor"
+  },
+  "pending": [
+    "Default optional Krea style stack not measured",
+    "ESRGAN GPU path unimplemented: CPU tiny-fixture result only",
+    "FLUX2, FireRed, MOSS, Z-Image, Anygles lack qualified native serving paths; no invented performance figures"
+  ],
+  "source_fix": {
+    "file": "core/gen/driver.cpp",
+    "change": "accept bounded identity reference staging and explicitly reject oversized references",
+    "validation": "78 host checks including loopback passed"
+  },
+  "esrgan": {
+    "backend": "native AVX CPU",
+    "input": [
+      33,
+      17
+    ],
+    "output": [
+      132,
+      68
+    ],
+    "runs": [
+      {
+        "run": 0,
+        "seconds": 0.2812624052166939,
+        "status": 200,
+        "size": "132x68"
+      },
+      {
+        "run": 1,
+        "seconds": 0.24109206581488252,
+        "status": 200,
+        "size": "132x68"
+      },
+      {
+        "run": 2,
+        "seconds": 0.26450485503301024,
+        "status": 200,
+        "size": "132x68"
+      }
+    ],
+    "limitation": "tiny functional fixture; no GPU runtime or representative large-image performance"
+  },
+  "krea_initial": {
+    "first_request_seconds": 87.50280746258795,
+    "adapter_prepare_ms": 77729,
+    "driver_total_ms": 9630.165,
+    "peak_device_used_bytes": 12466540544,
+    "adapter": "required identity adapter only at rank256; optional production style stack not measured",
+    "composition_report": "256 modules (256 exact), not an independent mathematical parity proof",
+    "retry_after_cold": "completed two warm runs"
+  },
+  "krea": {
+    "size": [
+      512,
+      512
+    ],
+    "steps": 10,
+    "seed": 43,
+    "runs": [
+      {
+        "run": 0,
+        "status": 200,
+        "seconds": 86.41064436594024,
+        "peak_device_used_bytes": 12466581504
+      },
+      {
+        "run": 1,
+        "status": 200,
+        "seconds": 9.50788109516725,
+        "peak_device_used_bytes": 12466581504
+      },
+      {
+        "run": 2,
+        "status": 200,
+        "seconds": 9.47692245291546,
+        "peak_device_used_bytes": 12466581504
+      }
+    ],
+    "cold_seconds": 86.41064436594024,
+    "warm_mean_seconds": 9.492401774041355,
+    "peak_device_used_bytes": 12466581504,
+    "adapter_prepare_ms": 76564,
+    "adapter": "required identity only at rank256; optional style adapters excluded explicitly",
+    "cold_composition_report": "256 modules (256 exact)",
+    "warm_output_identical": true,
+    "quality": "visually inspected; no original Python workflow image parity established"
+  }
+}

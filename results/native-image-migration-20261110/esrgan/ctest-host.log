@@ -1,0 +1,49 @@
+UpdateCTestConfiguration  from :/opt/radiance/build/DartConfiguration.tcl
+Test project /opt/radiance/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 112
+    Start 112: torch_zip_test
+
+112: Test command: /opt/radiance/build/tests/torch_zip_test "-perf_"
+112: Working Directory: /opt/radiance/build/tests
+112: Environment variables: 
+112:  RADIANCE_HOME=/opt/radiance/build/radiance_home
+112:  OMP_WAIT_POLICY=passive
+112:  OMP_NUM_THREADS=4
+112:  RAD_TEST_STRICT=1
+112:  RAD_TEST_TMPDIR=/opt/radiance/build/tmp
+112:  ROCR_VISIBLE_DEVICES=99
+112:  RAD_TEST_CPU_BUDGET=10
+112: Test timeout computed to be: 120
+112:   ok   a_state_dict_reads_back_as_its_tensors
+112:   ok   legacy_storage_streams_preserve_offsets_aliases_and_bytes
+112:   ok   legacy_metadata_storage_disagreement_and_executable_globals_are_refused
+112:   ok   anything_outside_the_weights_only_subset_is_refused_by_name
+112:   ok   a_cyclic_dict_and_a_wrapping_shape_are_refused
+112:     21804 refused, 1226 read
+112:   ok   malformed_archives_are_refused_or_read_inside_the_file
+112: I /opt/radiance/build/tmp/radtest-torch_zip_test-nr34md/tz.4Egd9K/codec.pth: 2 tensors under 'codec.', read from the pickle as data
+112: W /opt/radiance/build/tmp/radtest-torch_zip_test-nr34md/tz.4Egd9K/optimizer.pth: not read (the global 'os.system', which a weights-only checkpoint does not name; nothing in the file is run, so it is refused at byte 13 of the pickle); a plugin that maps its tensors will not find them
+112:   ok   a_pth_beside_the_safetensors_joins_the_checkpoint_under_its_stem
+112:     /code/ComfyUI/models/upscale_models/4x-ESRGAN.pth: 702 tensors, 63.7 MiB
+112:   ok   a_real_checkpoint_named_by_the_environment_reads
+112:     ESRGAN: 702 F32 tensors, 16697987 parameters, all values finite; ordered payload FNV1a64 865281911ad39e31
+112:   ok   the_deployed_esrgan_checkpoint_has_the_complete_native_weight_layout
+112: 9337 check(s) over 9 case(s) in 0.14 s, 0.18 s of CPU
+1/1 Test #112: torch_zip_test ...................   Passed    0.19 sec
+
+The following tests passed:
+	torch_zip_test
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+fast    =   0.19 sec*proc (1 test)
+unit    =   0.19 sec*proc (1 test)
+
+Total Test time (real) =   0.29 sec

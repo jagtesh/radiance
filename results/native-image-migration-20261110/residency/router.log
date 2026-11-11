@@ -1,0 +1,15 @@
+[INFO] GPU monitoring not available: no GPU monitoring tool available
+[INFO] llama-swap listening on http://127.0.0.1:18430
+[INFO] matrix: model=qwen-edit starting (no models running)
+[INFO] <qwen-edit> Health check passed on http://localhost:18701/health
+[WARN] matrix: starting kroma-031 failed: upstream command exited prematurely
+[INFO] <kroma-031> Health check passed on http://localhost:18700/health
+[INFO] matrix: model=qwen-image set=resident dsl="(qwen-edit | qwen-image) & kroma-031" evict=[qwen-edit] target=[kroma-031 qwen-image] cost=1
+[INFO] <qwen-image> Health check passed on http://localhost:18702/health
+[WARN] non-200 response, recording partial metrics: status=400, path=/v1/images/generations
+[INFO] <qwen-edit> Health check passed on http://localhost:18701/health
+[INFO] matrix: model=qwen-edit starting (no models running)
+[INFO] <qwen-edit> Health check passed on http://localhost:18701/health
+[INFO] <kroma-031> Health check passed on http://localhost:18700/health
+[INFO] matrix: model=qwen-image set=resident dsl="(qwen-edit | qwen-image) & kroma-031" evict=[qwen-edit] target=[kroma-031 qwen-image] cost=1
+[INFO] <qwen-image> Health check passed on http://localhost:18702/health
