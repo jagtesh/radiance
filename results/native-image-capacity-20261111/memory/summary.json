@@ -1,0 +1,68 @@
+{
+  "status": "bounded_measurements_passed",
+  "same_frozen_binary_and_backend": true,
+  "rows": [
+    {
+      "profile": "baseline-512-1ref",
+      "HTTP": 200,
+      "peak_resident_bytes": 5598982144,
+      "peak_resident_gib": 5.214458465576172,
+      "peak_resident_decimal_gb": 5.598982144,
+      "seconds": 4.88564219372347
+    },
+    {
+      "profile": "prefix-probe-8192",
+      "HTTP": 400,
+      "peak_resident_bytes": 9928450048,
+      "peak_resident_gib": 9.246589660644531,
+      "peak_resident_decimal_gb": 9.928450048,
+      "seconds": 8.564546393696219
+    },
+    {
+      "profile": "tight-1024-2refs",
+      "HTTP": 200,
+      "peak_resident_bytes": 9315115008,
+      "peak_resident_gib": 8.675376892089844,
+      "peak_resident_decimal_gb": 9.315115008,
+      "seconds": 27.56075298320502
+    }
+  ],
+  "previous_conservative_profile": {
+    "batch_tokens": 8192,
+    "context_tokens": 12288,
+    "peak_resident_bytes": 12083286016,
+    "peak_resident_gib": 11.253437042236328
+  },
+  "actual_required_prefix_rows": 8295,
+  "native_error_proof": "the conditioning's 8295 rows do not fit the KV cache even when it is empty",
+  "block_rounded_required_rows": 8304,
+  "tight_profile": {
+    "batch_tokens": 4352,
+    "context_tokens": 8304,
+    "output": "1024x1024",
+    "references": 2,
+    "reference_geometry": "Unchanged full preparation:1024x1024 and1440x736, with ordered multipart inputs.",
+    "kv_bytes": 4353687552,
+    "kv_gib": 4.0546875,
+    "request_seconds": [
+      27.56075298320502,
+      27.59020658535883
+    ],
+    "same_seed_repeat_and_original_png_identical": true,
+    "png_sha256": "f9812861e5f0936f4f24263fb776ba1eac96c16397213f4949e9c232ced4c171"
+  },
+  "idle_reclaim": {
+    "implemented_in_frozen_binary": false,
+    "baseline_warm_idle_resident_bytes": 5598982144,
+    "tight_warm_idle_resident_bytes": 9315115008,
+    "tight_potential_idle_kv_reclaim_bytes": 4353687552,
+    "note": "All configured KV remains physically resident while idle. Reclaim amount is a potential, not a measured reclaimed allocation."
+  },
+  "scope_limits": [
+    "Tight8304 context is a fixture-specific minimum with only 9 spare prefix rows. It must not silently become a broad production default for longer prompts or other reference geometry.",
+    "6\u20137GB remains achievable for the measured 512/one-ref workload. Full 1024/two-ref has a 4.055 GiB BF16 conditioning cache alone, in addition to resident weights and activation buffers.",
+    "No quantization, reference preprocessing, model weights, backend arithmetic or output resolution was changed.",
+    "Trio co-residency and adaptive image-cache reclaim/grow are still pending."
+  ],
+  "GPU_slot_released": true
+}

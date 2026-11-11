@@ -1,0 +1,15 @@
+{
+  "id": "firered-edit",
+  "kind": "radiance",
+  "command": [
+    "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--served-model-name",
+    "firered-edit",
+    "--disabled-model-reason",
+    "The native FireRed inference pipeline is incomplete."
+  ]
+}

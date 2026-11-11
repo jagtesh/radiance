@@ -1,0 +1,15 @@
+{
+  "id": "esrgan-upscale",
+  "kind": "radiance",
+  "command": [
+    "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--served-model-name",
+    "esrgan-upscale",
+    "--disabled-model-reason",
+    "The native ESRGAN path has not completed production-scale qualification."
+  ]
+}

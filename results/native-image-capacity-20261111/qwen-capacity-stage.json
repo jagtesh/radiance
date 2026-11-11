@@ -93,5 +93,9 @@
     "1024x640 edit preserving reference aspect and black padding",
     "identical-seed1024two-ref PNG byte parity",
     "all static diffusion weights in VRAM; no host/disk weight tier"
-  ]
+  ],
+  "memory_comparison_receipt": "results/native-image-capacity-20261111/memory/summary.json",
+  "actual_fixture_prefix_rows": 8295,
+  "tight_fixture_peak_resident_bytes": 9315115008,
+  "tight_profile_status": "Measured fixture-specific minimum; not activated as a broad default because it leaves only 9 spare prefix rows."
 }

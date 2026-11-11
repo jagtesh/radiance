@@ -1,0 +1,345 @@
+logLevel: info
+captureBuffer: 0
+store:
+  path: /opt/radiance/build/llama-swap/state.sqlite
+performance:
+  disabled: false
+  every: 5s
+healthCheckTimeout: 600
+startPort: 18500
+globalTTL: 0
+unloadTimeout: 30
+sendLoadingState: false
+maxRequestBodyMB: 40
+apiKeys:
+- local
+encoderOrigins:
+  qwen_image: http://192.0.2.249:8199
+  flux2: http://192.0.2.249:8200
+  krea2: http://192.0.2.249:8201
+  moss: http://192.0.2.249:8202
+models:
+  esrgan-upscale:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-esrgan-upscale.json
+      --port ${PORT}
+    useModelName: esrgan-upscale
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  firered-edit:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-firered-edit.json
+      --port ${PORT}
+    useModelName: firered-edit
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  flux2:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-flux2.json
+      --port ${PORT}
+    useModelName: flux2
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+    aliases:
+    - flux2-klein-4b
+    - comfy-flux2
+  krea2-anygles:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-krea2-anygles.json
+      --port ${PORT}
+    useModelName: krea2-anygles
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  krea2-anygles-loras:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-krea2-anygles-loras.json
+      --port ${PORT}
+    useModelName: krea2-anygles-loras
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  krea2-edit:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-krea2-edit.json
+      --port ${PORT}
+    useModelName: krea2-edit
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  kreation:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-kreation.json
+      --port ${PORT}
+    useModelName: kreation
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+    aliases:
+    - krea2
+    - comfy-krea2
+  kreation-full:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-kreation-full.json
+      --port ${PORT}
+    useModelName: kreation-full
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+  kroma:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-kroma.json
+      --port ${PORT}
+    useModelName: kroma
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+  kroma-031:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/native-kroma-031.json --port ${PORT}
+    useModelName: kroma-031
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+    aliases:
+    - comfy-kroma
+  kroma-enhance:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/native-kroma-enhance.json --port ${PORT}
+    useModelName: kroma-enhance
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+  ltx-image-video:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-ltx-image-video.json
+      --port ${PORT}
+    useModelName: ltx-image-video
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - video
+      - audio
+  ltx-text-video:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-ltx-text-video.json
+      --port ${PORT}
+    useModelName: ltx-text-video
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - video
+      - audio
+  moss:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-moss.json
+      --port ${PORT}
+    useModelName: moss
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+    aliases:
+    - moss-image-sft
+    - comfy-moss
+  qwen-edit:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/native-qwen-edit.json
+      --port ${PORT}
+    useModelName: qwen-edit
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      - image
+      out:
+      - image
+    aliases:
+    - comfy-qwen-edit
+  qwen-image:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/native-qwen-image.json
+      --port ${PORT}
+    useModelName: qwen-image
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+    aliases:
+    - comfy-qwen-image
+  radiance-glimmer:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/radiance-glimmer.json --port ${PORT}
+    name: Muse Glimmer 30B adaptive M2XFP4 + DFlash2
+    description: Alternative text LLM with full 131072-token context. Runs alone;
+      selecting it unloads other models.
+    aliases:
+    - glimmer
+    - muse-glimmer-30b
+    - glimmer-dflash2
+    useModelName: radiance-glimmer
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+  radiance-qwen-amd:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/radiance-qwen-amd.json --port ${PORT}
+    aliases:
+    - qwen-amd
+    - qwen3.8-27b
+    useModelName: radiance-qwen-amd
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    filters:
+      setParamsByID:
+        radiance-qwen-amd-critic-2k:
+          request_class: critic
+  radiance-swift:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/deploy/llama-swap/profiles/radiance-swift-with-critic.json --port
+      ${PORT}
+    aliases:
+    - swift-abliterated
+    useModelName: radiance-swift
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    filters:
+      setParamsByID:
+        radiance-swift-critic-2k:
+          request_class: critic
+  spaceship:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-spaceship.json
+      --port ${PORT}
+    useModelName: spaceship
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+  z-image:
+    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
+      /opt/radiance/build/releases/native-qwen-capacity-20261111/profiles/disabled-z-image.json
+      --port ${PORT}
+    useModelName: z-image
+    checkEndpoint: /health
+    ttl: 0
+    concurrencyLimit: 32
+    capabilities:
+      in:
+      - text
+      out:
+      - image
+    aliases:
+    - z-image-turbo
+    - zimage
+routing:
+  router:
+    use: matrix
+    settings:
+      matrix:
+        evict_costs:
+          radiance-swift: 100
+          radiance-qwen-amd: 100
+        sets:
+          llm-and-one-image: (radiance-swift | radiance-qwen-amd) & (qwen-image |
+            qwen-edit | kreation | krea2-edit | moss | z-image)
+          images-without-llm: (qwen-image | qwen-edit) & (kreation | krea2-edit) &
+            moss & z-image
+          exclusive-workflows: +auto:orphans
+          swift-krea-qwen-edit: radiance-swift & qwen-edit & (kreation | krea2-edit)
+includeAliasesInList: false
+upstream:
+  ignorePaths:
+  - .*\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$
+  - ^/internal/critic/
+  - ^/server_info$

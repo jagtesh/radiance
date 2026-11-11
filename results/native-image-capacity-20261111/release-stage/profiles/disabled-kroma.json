@@ -1,0 +1,15 @@
+{
+  "id": "kroma",
+  "kind": "radiance",
+  "command": [
+    "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--served-model-name",
+    "kroma",
+    "--disabled-model-reason",
+    "This Kroma variant has not been qualified in native inference; kroma-031 is available."
+  ]
+}

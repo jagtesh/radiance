@@ -1,0 +1,42 @@
+{
+  "health": {
+    "status": "ok",
+    "model_disabled": true
+  },
+  "gpu_device_fds": [],
+  "unauthenticated_inference": 401,
+  "inference_paths_503": [
+    "/v1/images/generations",
+    "/v1/images/edits",
+    "/v1/images/upscale",
+    "/v1/chat/completions",
+    "/v1/completions",
+    "/v1/responses",
+    "/v1/messages"
+  ],
+  "example_error": {
+    "error": {
+      "code": "model_disabled",
+      "message": "Model org/disabled-model is temporarily unavailable. It has been disabled until fully implemented and validated in the C++ inference harness. native adapter pending",
+      "model": "org/disabled-model",
+      "type": "service_unavailable"
+    },
+    "model": "org/disabled-model"
+  },
+  "models": {
+    "data": [
+      {
+        "disabled": true,
+        "disabled_reason": "Model org/disabled-model is temporarily unavailable. It has been disabled until fully implemented and validated in the C++ inference harness. native adapter pending",
+        "id": "org/disabled-model",
+        "object": "model",
+        "owned_by": "radiance"
+      }
+    ],
+    "object": "list"
+  },
+  "body_limit": 413,
+  "sigterm_exit_code": 0,
+  "nonexistent_model_and_encoder_config_bypassed": true,
+  "impossible_image_ram_floor_bypassed": true
+}

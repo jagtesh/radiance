@@ -1,0 +1,15 @@
+{
+  "id": "moss",
+  "kind": "radiance",
+  "command": [
+    "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--served-model-name",
+    "moss",
+    "--disabled-model-reason",
+    "The native MOSS inference pipeline is incomplete."
+  ]
+}
