@@ -2,7 +2,7 @@
   "id": "kroma-031",
   "kind": "radiance-image",
   "command": [
-    "/opt/radiance/build/releases/native-images-20261111/radiance",
+    "{root}/build/bin/radiance",
     "--model",
     "/opt/radiance/build/native-image-bench/kroma-031.rad",
     "--host",
@@ -14,9 +14,9 @@
     "--tp",
     "1",
     "--radiance-home",
-    "/opt/radiance/build/releases/native-images-20261111/krea-home",
+    "{root}/build/radiance_home",
     "--kernels",
-    "r4d",
+    "libr4d",
     "--max-num-seqs",
     "1",
     "--max-n",
@@ -26,7 +26,7 @@
     "--admission-policy",
     "wait",
     "--image-aux-config",
-    "/opt/radiance/build/releases/native-images-20261111/krea-aux.json",
+    "/opt/radiance/deploy/macpro/kroma-031-native-adapters.json",
     "--max-num-batched-tokens",
     "2048",
     "--max-model-len",
@@ -37,7 +37,7 @@
     "1"
   ],
   "environment": {
-    "RADIANCE_HOME": "/opt/radiance/build/releases/native-images-20261111/krea-home"
+    "RADIANCE_HOME": "{root}/build/radiance_home"
   },
   "peak_vram_mib": 9216,
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"

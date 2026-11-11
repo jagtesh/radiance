@@ -2,7 +2,7 @@
   "id": "radiance-swift",
   "kind": "radiance",
   "command": [
-    "{root}/build/releases/request-wait-final-abi37-20261110/bin/radiance",
+    "{root}/build/bin/radiance",
     "--model",
     "{root}/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad",
     "--host",
@@ -12,7 +12,7 @@
     "--tp",
     "1",
     "--kernels",
-    "libr4d,spechub,libref",
+    "libr4d",
     "--served-model-name",
     "radiance-swift",
     "--max-model-len",
@@ -69,7 +69,7 @@
     "wait"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/releases/request-wait-final-abi37-20261110/radiance_home"
+    "RADIANCE_HOME": "{root}/build/radiance_home"
   },
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"
 }

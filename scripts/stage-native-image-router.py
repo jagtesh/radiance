@@ -7,12 +7,12 @@ import os
 from pathlib import Path
 import shlex
 import sys
-import tempfile
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import radiance_profiles
 
 
 def path(value):
@@ -44,8 +44,6 @@ def main():
     ap.add_argument('--models', nargs='+', required=True,
                     help='explicit model IDs to replace; no default cutover set')
     ap.add_argument('--binary', help='native executable (defaults to manifest)')
-    ap.add_argument('--python', default='build/llama-swap/venv/bin/python',
-                    help='existing control-plane launcher interpreter')
     ap.add_argument('--gpu-policy', help='override all selected profiles; otherwise inherit base profile policy')
     for name in ('model-path', 'aux-path', 'home-path', 'lora-dir', 'batch-tokens',
                  'context-tokens', 'gpu-memory-mib', 'peak-vram-mib', 'max-pixels', 'max-refs'):
@@ -71,10 +69,8 @@ def main():
         overrides[key] = assignments(getattr(args, key), selected,
                                     key not in ('model_path', 'aux_path', 'home_path', 'lora_dir'))
     binary = path(args.binary or manifest['binary'])
-    python = path(args.python)
-    for executable in (binary, python):
-        if not executable.is_file() or not os.access(executable, os.X_OK):
-            raise ValueError('executable missing or not executable: ' + str(executable))
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise ValueError('executable missing or not executable: ' + str(binary))
     profiles = {}
     for mid in args.models:
         spec = copy.deepcopy(manifest['models'][mid])
@@ -104,28 +100,23 @@ def main():
                    'peak_vram_mib': spec['peak_vram_mib']}
         # Preserve the source mode's budget policy without guessing it from its name.
         previous = shlex.split(base['models'][mid]['cmd'])
+        if '-m' in previous and '--config' in previous:
+            raise ValueError('base config still uses the retired Python launcher; '
+                             'regenerate it with scripts/inference-mode.py first')
         policy = args.gpu_policy
-        if not policy and '--config' in previous:
-            source = path(previous[previous.index('--config') + 1])
-            policy = json.loads(source.read_text()).get('dynamic_gpu_policy')
+        if not policy and '--gpu-policy' in previous:
+            policy = previous[previous.index('--gpu-policy') + 1]
         if policy:
             policy_path = path(policy)
             if not policy_path.is_file():
                 raise ValueError('missing GPU policy: ' + str(policy_path))
             profile['dynamic_gpu_policy'] = str(policy_path)
         profiles[mid] = profile
-        profile_path = output / 'profiles' / (mid + '.json')
-        staged['models'][mid]['cmd'] = (shlex.join([str(python), '-m', 'inference_service',
-                                                   '--config', str(profile_path), '--port']) + ' ${PORT}')
+        # Validates the whole launch before any write below.
+        staged['models'][mid] = radiance_profiles.apply(staged['models'][mid], profile)
     # Validate everything before any writes; deliberately refuse to overwrite a stage.
     if output.exists():
         raise ValueError('staging output already exists; select a fresh --output: ' + str(output))
-    from inference_service.config import load
-    with tempfile.TemporaryDirectory(prefix='native-image-profiles-') as temporary:
-        for mid, profile in profiles.items():
-            candidate = Path(temporary) / (mid + '.json')
-            candidate.write_text(json.dumps(profile))
-            load(candidate)
     (output / 'profiles').mkdir(parents=True)
     for mid, profile in profiles.items():
         (output / 'profiles' / (mid + '.json')).write_text(json.dumps(profile, indent=2) + '\n')

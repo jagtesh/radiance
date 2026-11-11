@@ -2,7 +2,7 @@
   "id": "kreation-full",
   "kind": "radiance-image",
   "command": [
-    "/opt/radiance/build/releases/native-krea-20261111/bin/radiance",
+    "{root}/build/bin/radiance",
     "--model",
     "/opt/radiance/build/native-krea-validation-20261111/kreation.rad",
     "--host",
@@ -14,9 +14,9 @@
     "--tp",
     "1",
     "--radiance-home",
-    "/opt/radiance/build/releases/native-krea-20261111/krea-home",
+    "{root}/build/radiance_home",
     "--kernels",
-    "r4d,ref",
+    "libr4d",
     "--max-num-seqs",
     "1",
     "--max-n",
@@ -45,7 +45,7 @@
     "320"
   ],
   "environment": {
-    "RADIANCE_HOME": "/opt/radiance/build/releases/native-krea-20261111/krea-home"
+    "RADIANCE_HOME": "{root}/build/radiance_home"
   },
   "peak_vram_mib": 16384,
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"

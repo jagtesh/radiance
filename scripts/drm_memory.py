@@ -1,4 +1,4 @@
-"""Account for an existing GPU tenant when launching a shared Radiance profile."""
+"""Per-process GPU memory from DRM fdinfo, for the measurement and validation scripts."""
 from pathlib import Path
 
 
@@ -8,7 +8,23 @@ def memory_bytes(value):
     return int(amount) * multiplier
 
 
+def descendants(pid):
+    """The process and every live descendant."""
+    found, pending = set(), [pid]
+    while pending:
+        current = pending.pop()
+        if current in found:
+            continue
+        found.add(current)
+        try:
+            pending.extend(map(int, Path(f'/proc/{current}/task/{current}/children').read_text().split()))
+        except OSError:
+            pass
+    return found
+
+
 def resident_client_memory(device, proc=Path("/proc"), pids=None):
+    """Private resident VRAM in bytes on a PCI device, counting each DRM client once."""
     clients = {}
     processes = proc.glob("[0-9]*") if pids is None else (proc / str(pid) for pid in pids)
     for process in processes:
@@ -22,22 +38,3 @@ def resident_client_memory(device, proc=Path("/proc"), pids=None):
         except (FileNotFoundError, ProcessLookupError):
             continue
     return sum(clients.values())
-
-
-def radiance_command(command, config):
-    shared = config.get("shared_gpu_memory")
-    if shared is None:
-        return command
-    used = int((Path(shared["device"]) / "mem_info_vram_used").read_text())
-    capacity = int((Path(shared["device"]) / "mem_info_vram_total").read_text())
-    if not 0 <= used <= capacity:
-        raise ValueError("invalid shared GPU memory accounting")
-    index = command.index("--gpu-headroom-mib") + 1
-    reserve = int(command[index])
-    # Device-wide usage can include retired allocations awaiting driver cleanup.
-    # Credit only private resident allocations belonging to live DRM clients.
-    resident = min(used, resident_client_memory(Path(shared["device"]).name))
-    remaining = max(shared["minimum_headroom_mib"], reserve - resident // (1024 ** 2))
-    command = list(command)
-    command[index] = str(remaining)
-    return command

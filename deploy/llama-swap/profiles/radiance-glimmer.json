@@ -2,7 +2,7 @@
   "id": "radiance-glimmer",
   "kind": "radiance",
   "command": [
-    "{root}/build/releases/request-wait-final-abi37-20261110/bin/radiance",
+    "{root}/build/bin/radiance",
     "--model",
     "{root}/models/glimmer/glimmer-q5-m2xfp4-df2.rad",
     "--host",
@@ -46,7 +46,7 @@
     "--tool-strict-level",
     "function",
     "--kernels",
-    "libr4d,spechub,libref",
+    "libr4d",
     "--num-speculative-tokens",
     "15",
     "--draft-ngram-first",
@@ -69,7 +69,7 @@
     "wait"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/releases/request-wait-final-abi37-20261110/radiance_home"
+    "RADIANCE_HOME": "{root}/build/radiance_home"
   },
   "enabled": true
 }

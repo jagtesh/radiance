@@ -18,8 +18,8 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from inference_service.config import load, resolve
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from radiance_profiles import arguments, environment, load
 
 
 def main():
@@ -76,11 +76,11 @@ def main():
         for mode in cfg['modes']:
             if mode not in ('target-only', 'dflash2'):
                 raise ValueError('Unknown validation mode: ' + mode)
-            command = resolve(profile['command'], port=cfg['port'])
+            command = arguments(profile, cfg['port'])
             if mode == 'target-only':
                 command += ['--num-speculative-tokens', '0']
             env = os.environ.copy()
-            env.update({key: value.format(root=str(ROOT)) for key, value in profile.get('environment', {}).items()})
+            env.update(environment(profile))
             record = evidence['modes'][mode] = {'command': command, 'cases': {}}
             save()
             print('Starting', mode, 'log:', output / (mode + '.log'), flush=True)

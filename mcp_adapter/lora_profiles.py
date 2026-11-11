@@ -1,4 +1,4 @@
-"""Named model-only LoRA stacks shared by API configuration and MCP discovery."""
+"""Named model-only LoRA stacks advertised through MCP discovery."""
 import json
 import math
 from pathlib import Path

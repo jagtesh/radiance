@@ -21,17 +21,23 @@ default is twelve total requests for Swift and Qwen AMD. `--concurrency N` overr
 and changes the text admission limit and physical sequence capacity.
 Switching modes restarts llama-swap and its children, discarding their in-memory
 state. Rendering without `--apply` writes configuration without signaling services.
-The service reads `build/llama-swap/active.yaml`; generated model profiles live in
-`build/llama-swap/modes/<mode>/c<N>/` (or `cauto` for policy defaults). Original shared profiles remain available.
+The service reads `build/llama-swap/active.yaml`. Each model's `cmd` in that file
+starts `build/bin/radiance` directly: the renderer resolves the profile under
+`deploy/llama-swap/profiles/` and appends `--gpu-policy PATH` (plus
+`--gpu-peak-mib N` for an image model). There is no launcher process and no
+generated per-mode profile; a profile edit takes effect after the mode is rendered
+again and the router reloads.
 
 ## Memory contract
 
 A text worker registers its initial maximum physical KV budget. An image worker
-must acquire an explicit model-specific peak envelope before loading. The launcher
-serializes admissions with a process-shared file lock and requests a smaller KV
-budget from the resident text engine. It starts the image worker only after both
-the engine confirms the physical budget and device telemetry shows adequate free
-VRAM. Driver release can lag unmapping; the launcher waits for that release.
+must acquire an explicit model-specific peak envelope before loading. Each engine
+takes its own lease at startup from `--gpu-policy`: admissions are serialized with
+a process-shared file lock under the policy's absolute `state_directory`, and an
+image engine requests a smaller KV budget from the resident text engine. It loads
+its model only after both the text engine confirms the physical budget and device
+telemetry shows adequate free VRAM. Driver release can lag unmapping; admission
+waits for that release.
 
 Reservations last for the image worker's entire residency, including idle time,
 because its next inference can allocate more than its current footprint. Stopping
@@ -51,8 +57,9 @@ or admission is reported; no automatic generation retry is performed.
 
 Text requests reserve their prompt plus allowed output, rounded to cache block
 boundaries and including speculative lookahead. They do not each receive a fixed
-share of KV memory. Per-sequence recurrent state, drafter windows and execution
-workspace still have physical costs determined by the maximum sequence count.
+share of KV memory. Drafter windows and execution workspace still have physical
+costs determined by the maximum sequence count. Per-sequence recurrent state is
+backed for the current sequence limit, which a resize can lower (see below).
 A small global headroom remains for the driver and allocations outside the pool.
 
 For agent workloads, count the entire rendered input: system instructions, tool
@@ -98,9 +105,13 @@ unavailable memory snapshot can instead contain an error; clients should retry.
 The backend binds to loopback. `GET /admin/memory` reports supported status,
 physical committed bytes, the startup maximum, current token capacity, current
 context ceiling, outstanding token reservations, and whether admissions are draining.
-For an image-first launch, setting `image_first_virtual_kv: true` in the text
-supervisor profile passes the existing image lease envelope to a supporting native
-engine. On eligible single-device elastic
+It also reports `max_sequences` (the configured `--max-num-seqs`), `sequence_limit`
+(sequences that may run now), `kv_fixed_bytes` (backing that holds no cache tokens at
+the current limit) and `kv_min_bytes` (the smallest budget the engine can shrink to:
+one sequence and its first cache blocks).
+For an image-first launch, `image_first_virtual_kv: true` in the text profile adds
+`--image-first-virtual-kv` to the generated command, and the engine reads the
+existing image lease envelope from the shared lease state. On eligible single-device elastic
 KV configurations, the engine reserves a larger virtual range while backing only
 the initial physical budget. The `image_first_virtual_kv` memory field identifies
 this mode; the supervisor adjusts its startup physical budget by the change in
@@ -111,8 +122,17 @@ original startup ceiling and require a later reload to enlarge it.
 `POST /admin/memory` accepts:
 
 ```json
-{"kv_budget_mib": 6000, "max_context_tokens": 32768, "evict_idle": true, "drain": true}
+{"kv_budget_mib": 6000, "max_context_tokens": 32768, "evict_idle": true, "drain": true,
+ "min_context_tokens": 32768, "max_sequences": 4}
 ```
+
+`min_context_tokens` and `max_sequences` are optional. With `kv_budget_mib` and no
+`max_sequences`, the engine keeps the most sequences whose recurrent state still
+leaves `min_context_tokens` of context inside the budget (one cache block when the
+field is omitted), and lowers the sequence limit only as far as that requires. A
+later, larger budget raises the limit again. `max_sequences` sets the limit
+explicitly. The launcher sends `minimum_context_tokens` from `gpu-policy.json` as
+`min_context_tokens` to engines that report `max_sequences`.
 
 Both budgets can change without restarting the model. Omit `max_context_tokens`
 to derive the largest context that fits the new capacity, bounded by the configured
@@ -122,14 +142,16 @@ already admitted retain their output contract.
 
 A resize runs on the engine thread between GPU steps under the scheduler lock.
 It preserves virtual addresses and layer strides. Full-attention cache tails are
-unmapped at whole mapping granules; windowed caches and recurrent state retain their
-capacity for all configured workers. Growth maps pages before raising allocation
-limits. Unsupported configurations fail closed: this implementation requires one
+unmapped at whole mapping granules, and so is the recurrent state of sequence slots
+above the new sequence limit; windowed caches retain their capacity for all configured
+workers. Requests beyond the limit wait as they do beyond `--max-num-seqs`. Growth
+maps pages before raising allocation limits. Unsupported configurations fail closed: this implementation requires one
 rank, elastic mappings, no expert borrowing from KV, and no host prefix tier.
 
 Shrinking can evict cached prefixes (including their reusable draft snapshots),
 but cannot release an active sequence's references or truncate its prompt.
-Reservations or held blocks that prevent a resize return HTTP 409. With `drain`,
+Reservations, held blocks, or a running sequence whose state slot lies above the new
+sequence limit return HTTP 409. With `drain`,
 new text admissions wait by default while existing requests finish; the launcher
 retries the resize up to its configured admission timeout. Failed image admission
 cancels the drain. Opt-in rejection mode returns HTTP 429 with `Retry-After`

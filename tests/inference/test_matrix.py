@@ -1,19 +1,24 @@
-"""Exercise coexistence and eviction using the pinned router and CPU fake workers."""
-import asyncio
+"""Exercise coexistence and eviction using the pinned router and CPU fake workers.
+
+Each model is started by the generated direct command, so this also covers the
+${PORT} macro and per-model env reaching the launched process.
+"""
 import json
 from pathlib import Path
-import shlex
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
+import urllib.error
+import urllib.request
 
-from aiohttp import ClientSession, ClientTimeout
-from inference_service.config import ROOT, load
-from test_services import free_port
+from support import ROOT, free_port
+import radiance_profiles
 
 
-class MatrixTests(unittest.IsolatedAsyncioTestCase):
-    async def test_llm_plus_one_or_images_without_llm_and_manual_unload(self):
+class MatrixTests(unittest.TestCase):
+    def test_llm_plus_one_or_images_without_llm_and_manual_unload(self):
         policy = {
             'evict_costs': {'radiance-swift': 100, 'radiance-qwen-amd': 100},
             'sets': {
@@ -31,56 +36,74 @@ class MatrixTests(unittest.IsolatedAsyncioTestCase):
             names = ('radiance-swift', 'radiance-qwen-amd', 'qwen-image', 'qwen-edit', 'kreation', 'krea2-edit', 'moss', 'z-image', 'heavy')
             for name in names:
                 profile = {'id': name, 'kind': 'radiance-image', 'peak_vram_mib': 1024,
-                           'command': [sys.executable, str(ROOT / 'tests/inference/fake_native_image.py'), '--port', '{port}']}
-                path = folder / (name + '.json')
-                path.write_text(json.dumps(profile))
-                models[name] = {'cmd': shlex.join([sys.executable, '-m', 'inference_service', '--config', str(path)]) + ' --port ${PORT}',
-                                'useModelName': name, 'checkEndpoint': '/health', 'ttl': 0}
+                           'command': [sys.executable, str(ROOT / 'tests/inference/fake_native_image.py'),
+                                       '--port', '{port}', '--expect-env', 'FAKE_HOME={root}/a b'],
+                           'environment': {'FAKE_HOME': '{root}/a b'}}
+                models[name] = radiance_profiles.apply(
+                    {'useModelName': name, 'checkEndpoint': '/health', 'ttl': 0}, profile)
+                self.assertIn('--port ${PORT}', models[name]['cmd'])
             port = free_port()
             config = {'startPort': free_port(), 'healthCheckTimeout': 15, 'models': models,
                       'routing': {'router': {'use': 'matrix', 'settings': {'matrix': policy}}}}
             path = folder / 'router.json'
             path.write_text(json.dumps(config))
-            with (folder / 'router.log').open('wb') as log:
-                router = await asyncio.create_subprocess_exec(str(ROOT / 'build/llama-swap/llama-swap'),
-                    '-config', str(path), '-listen', f'127.0.0.1:{port}', stdout=log, stderr=log, cwd=ROOT)
+            base = f'http://127.0.0.1:{port}'
+
+            def call(route, body=None, method=None):
+                request = urllib.request.Request(base + route, method=method,
+                    data=None if body is None else json.dumps(body).encode(),
+                    headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(request, timeout=25) as response:
+                    return response.status, response.read()
+
+            def request(name):
                 try:
-                    async with ClientSession(timeout=ClientTimeout(total=25)) as session:
-                        base = f'http://127.0.0.1:{port}'
-                        async with asyncio.timeout(10):
-                            while True:
-                                try:
-                                    async with session.get(base + '/health') as r:
-                                        if r.status == 200: break
-                                except OSError: pass
-                                await asyncio.sleep(.03)
-                        async def request(name):
-                            async with session.post(base + '/v1/images/generations', json={'model': name, 'prompt': 'cup'}) as r:
-                                self.assertEqual(r.status, 200, await r.text())
-                        async def running():
-                            async with session.get(base + '/running') as r:
-                                return {m['model'] for m in (await r.json())['running']}
-                        await request('radiance-swift')
-                        await request('qwen-image')
-                        self.assertEqual(await running(), {'radiance-swift', 'qwen-image'})
-                        await request('krea2-edit')
-                        self.assertEqual(await running(), {'radiance-swift', 'krea2-edit'})
-                        await request('kreation')
-                        self.assertEqual(await running(), {'radiance-swift', 'kreation'})
-                        async with session.post(base + '/api/models/unload/radiance-swift') as r:
-                            self.assertEqual(r.status, 200)
-                        for name in ('qwen-image', 'moss', 'z-image'): await request(name)
-                        self.assertEqual(await running(), {'kreation', 'qwen-image', 'moss', 'z-image'})
-                        await request('krea2-edit')
-                        self.assertEqual(await running(), {'krea2-edit', 'qwen-image', 'moss', 'z-image'})
-                        await request('qwen-edit')
-                        self.assertEqual(await running(), {'krea2-edit', 'qwen-edit', 'moss', 'z-image'})
-                        await request('radiance-swift')
-                        resident = await running()
-                        self.assertIn('radiance-swift', resident)
-                        self.assertEqual(len(resident), 2)
-                        await request('heavy')
-                        self.assertEqual(await running(), {'heavy'})
+                    status, _ = call('/v1/images/generations', {'model': name, 'prompt': 'cup'})
+                except urllib.error.HTTPError as error:
+                    self.fail(f'{name}: HTTP {error.code}: {error.read()[:400]}')
+                self.assertEqual(status, 200)
+
+            def running():
+                return {m['model'] for m in json.loads(call('/running')[1])['running']}
+
+            with (folder / 'router.log').open('wb') as log:
+                router = subprocess.Popen([str(ROOT / 'build/llama-swap/llama-swap'), '-config', str(path),
+                                           '-listen', f'127.0.0.1:{port}'], stdout=log, stderr=log, cwd=ROOT)
+                try:
+                    deadline = time.monotonic() + 10
+                    while True:
+                        try:
+                            if call('/health')[0] == 200:
+                                break
+                        except OSError:
+                            if time.monotonic() >= deadline:
+                                raise
+                        time.sleep(.03)
+                    request('radiance-swift')
+                    request('qwen-image')
+                    self.assertEqual(running(), {'radiance-swift', 'qwen-image'})
+                    request('krea2-edit')
+                    self.assertEqual(running(), {'radiance-swift', 'krea2-edit'})
+                    request('kreation')
+                    self.assertEqual(running(), {'radiance-swift', 'kreation'})
+                    self.assertEqual(call('/api/models/unload/radiance-swift', method='POST')[0], 200)
+                    for name in ('qwen-image', 'moss', 'z-image'):
+                        request(name)
+                    self.assertEqual(running(), {'kreation', 'qwen-image', 'moss', 'z-image'})
+                    request('krea2-edit')
+                    self.assertEqual(running(), {'krea2-edit', 'qwen-image', 'moss', 'z-image'})
+                    request('qwen-edit')
+                    self.assertEqual(running(), {'krea2-edit', 'qwen-edit', 'moss', 'z-image'})
+                    request('radiance-swift')
+                    resident = running()
+                    self.assertIn('radiance-swift', resident)
+                    self.assertEqual(len(resident), 2)
+                    request('heavy')
+                    self.assertEqual(running(), {'heavy'})
                 finally:
                     router.terminate()
-                    await asyncio.wait_for(router.wait(), 15)
+                    router.wait(timeout=15)
+
+
+if __name__ == '__main__':
+    unittest.main()

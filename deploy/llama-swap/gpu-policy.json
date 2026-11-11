@@ -1,8 +1,9 @@
 {
   "device": "/sys/bus/pci/devices/0000:03:00.0",
-  "state_directory": "build/llama-swap/gpu-budget",
+  "state_directory": "/opt/radiance/build/llama-swap/gpu-budget",
   "safety_mib": 512,
   "minimum_kv_mib": 1024,
+  "minimum_context_tokens": 32768,
   "admission_timeout_seconds": 120,
   "text_concurrency_limits": {
     "radiance-swift": 12,

@@ -2,7 +2,7 @@
   "id": "esrgan-upscale",
   "kind": "radiance",
   "command": [
-    "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance",
+    "{root}/build/bin/radiance",
     "--host",
     "127.0.0.1",
     "--port",
