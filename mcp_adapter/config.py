@@ -15,6 +15,13 @@ class Blueprint:
     description: str
     lora_profiles: tuple[str, ...] = ()
     default_lora_profile: str | None = None
+    max_reference_images: int = 1
+
+    def __post_init__(self):
+        if type(self.max_reference_images) is not int or self.max_reference_images < 1:
+            raise ValueError("max_reference_images must be a positive integer")
+        if not self.capability.startswith("image-") and self.max_reference_images != 1:
+            raise ValueError("reference limits apply only to image-input workflows")
 
     def catalog(self):
         result = {'blueprint': self.name, 'workflow_id': self.name,
@@ -23,6 +30,8 @@ class Blueprint:
                 'requires_image': self.capability.startswith('image-'),
                 'requires_prompt': self.name not in ('esrgan-upscale', 'krea2-anygles', 'krea2-anygles-loras'),
                 'validation': 'served-by-llama-swap', 'version': '1'}
+        if result["requires_image"]:
+            result["max_reference_images"] = self.max_reference_images
         if self.lora_profiles:
             result.update(lora_profiles=list(self.lora_profiles), default_lora_profile=self.default_lora_profile)
         return result

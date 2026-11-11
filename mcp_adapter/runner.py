@@ -98,7 +98,16 @@ class Runner:
         if request_id is not None and (not isinstance(request_id, str) or not 1 <= len(request_id) <= 256): raise ValueError('Invalid request_id')
         if bp.capability.startswith('image-') != (image is not None): raise ValueError('Selected workflow image-input requirement does not match request')
         # Hash source bytes into retry identity: changing an input must not reuse an old request.
-        data = await asyncio.to_thread(self.input_bytes, image) if image is not None else None
+        data = None
+        if image is not None:
+            references = [image] if isinstance(image, str) else image
+            if (not isinstance(references, list) or not references or
+                    any(not isinstance(ref, str) for ref in references)):
+                raise ValueError('image must be a filename or an ordered list of filenames')
+            if len(references) > bp.max_reference_images:
+                raise ValueError(f'{name} supports at most {bp.max_reference_images} reference images')
+            inputs = [await asyncio.to_thread(self.input_bytes, ref) for ref in references]
+            data = inputs[0] if len(inputs) == 1 else inputs
         if not set(parameters or {}) <= {'darkbrush', 'expand_prompt', 'yaw', 'elevation', 'distance', 'seconds', 'fps', 'lora_profile'}:
             raise ValueError('Unsupported workflow parameters')
         if 'lora_profile' in (parameters or {}):
@@ -107,7 +116,8 @@ class Runner:
                 raise ValueError('Unknown or unsupported lora_profile; call list_capabilities for available profiles')
         identity = {'prompt': prompt, 'blueprint': name, 'seed': seed, 'size': size,
                     'steps': steps, 'parameters': parameters or {},
-                    'image_sha256': hashlib.sha256(data).hexdigest() if data else None}
+                    'image_sha256': ([hashlib.sha256(item).hexdigest() for item in data]
+                        if isinstance(data, list) else hashlib.sha256(data).hexdigest() if data else None)}
         digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         async with self.lock:
             index = self.requests / (hashlib.sha256(request_id.encode()).hexdigest() + '.json') if request_id else None
@@ -130,7 +140,7 @@ class Runner:
                 state['seeds'] = {'workflow': state['seed']}
                 atomic_json(folder / 'request.json', {**identity, 'seed': state['seed'], 'backend': 'llama-swap',
                     'lora_profile': state.get('lora_profile'),
-                    'note': 'HTTP request record; workflow implementation lives in Python, not a graph recipe.'})
+                    'note': 'HTTP request record; inference runs in the selected native backend.'})
                 atomic_json(self.path(job), state)
                 if index: atomic_json(index, {'identity': digest, 'generation_id': job})
                 task = asyncio.create_task(self.execute(state, data, size, steps, parameters or {}))
@@ -156,10 +166,14 @@ class Runner:
         endpoint = f'/upstream/{name}/v1/videos' if video else '/v1/images/edits' if image else '/v1/images/generations'
         try:
             if image:
-                mime, ext = image_type(image)
                 fields = {k: (str(v).lower() if isinstance(v, bool) else str(v)) for k, v in body.items()}
-                request = self.client.build_request('POST', endpoint, data=fields,
-                    files={'image': ('input' + ext, image, mime)})
+                references = image if isinstance(image, list) else [image]
+                files = []
+                for index, data in enumerate(references):
+                    mime, ext = image_type(data)
+                    files.append(('image[]' if isinstance(image, list) else 'image',
+                                  (f'input-{index}' + ext, data, mime)))
+                request = self.client.build_request('POST', endpoint, data=fields, files=files)
             else:
                 request = self.client.build_request('POST', endpoint, json=body)
             response = await self.client.send(request, stream=True)
@@ -194,6 +208,8 @@ class Runner:
                 if isinstance(detail, dict): message = str(detail.get('message', ''))[:1024]
             except (ValueError, AttributeError): pass
             state.update(status='failed', error=f'Inference API returned HTTP {exc.response.status_code}: {message}; no automatic retry')
+            if exc.response.headers.get('Retry-After'):
+                state['retry_after'] = exc.response.headers['Retry-After']
         except (httpx.HTTPError, asyncio.CancelledError):
             state.update(status='submission_unknown', error='Inference connection interrupted; not resubmitted automatically')
         except (ValueError, KeyError, OSError, TypeError):
