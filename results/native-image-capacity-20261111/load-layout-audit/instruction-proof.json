@@ -1,0 +1,14 @@
+{
+  "source_library": "build/staged-qwen-capacity-20261111/home/kernels/libr4d.so",
+  "library_sha256": "cffbbace0e4689a0e71e519b8acf960cf1bf50e898905287d99400a04e727d69",
+  "bundle_file_offset": 33353728,
+  "payload_relative_offset": 4096,
+  "code_object_bytes": 217816,
+  "code_object_sha256": "d1478eeba8d896eafcf81712a12f636f99bd65d9618db21b24b3a537e1e45890",
+  "triple": "hipv4-amdgcn-amd-amdhsa--gfx1201",
+  "wmma_instruction_count": 960,
+  "wmma_mnemonics": [
+    "v_wmma_f32_16x16x16_fp8_fp8"
+  ],
+  "scope": "Disassembly of selected tiled row code object from the frozen GPU-qualified library; not an execution trace or per-launch counter."
+}

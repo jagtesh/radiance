@@ -1,0 +1,152 @@
+{
+  "status": "read_only_audit_complete_no_kernel_change",
+  "model": "build/qwen-edit-native-bench/qwen21-quark.rad",
+  "frozen_qualified_library_sha256": "cffbbace0e4689a0e71e519b8acf960cf1bf50e898905287d99400a04e727d69",
+  "binding_evidence": "debug-graph.log",
+  "binding_scope": "Actual gfx1201 r4d declaration and selected bands from the frozen GPU-qualified executable/home; graph probe exits before payload loading. Previous six real requests establish that the same snapshot executes 4096-row denoise successfully.",
+  "selected_rows": [
+    {
+      "name": "gemm_mxfp4a8_gemv",
+      "M": "1..8",
+      "implementation": "libr4d/r4d_gemm_mxfp4a8_gemv.hip"
+    },
+    {
+      "name": "gemm_mxfp4a8_gemv_wide",
+      "M": "9..64",
+      "implementation": "libr4d/r4d_gemm_mxfp4a8_gemv.hip"
+    },
+    {
+      "name": "gemm_mxfp4a8_decode",
+      "M": "65..128",
+      "implementation": "libr4d/r4d_gemm_mxfp4a8_decode.hip"
+    },
+    {
+      "name": "gemm_mxfp4a8_tiled",
+      "M": "129..8192",
+      "implementation": "libr4d/r4d_gemm_mxfp4a8_tiled.hip"
+    }
+  ],
+  "shared_layout_hook": "r4d_rad_layout_mxfp4",
+  "shared_relayout_hook": "r4d_rad_relayout_mxfp4",
+  "layout_counts": {
+    "r4d.mxfp4.frag.g32": 128,
+    "r4d.mxfp4.e8m0": 128,
+    "r4d.mxfp4.wref": 128
+  },
+  "transforms": {
+    "codes": "Lossless nibble permutation from canonical [N,K] row-major into wave32 fragment order; packed E2M1 retained.",
+    "scales": "E8M0 bytes transposed from [N,K/32] to [K/32,N].",
+    "reference": "Maximum E8M0 exponent per output row, reduced from the same canonical scale plane; this alias stages that scale plane a second time.",
+    "other": "One BF16->F32 txt.norm.weight conversion: 8192 input bytes ->16384 output bytes."
+  },
+  "linears": [
+    {
+      "linear": "attention_qkv",
+      "count": 32,
+      "N": 12288,
+      "K": 4096,
+      "code_input_output_bytes_per_linear": 25165824,
+      "scale_input_output_bytes_per_linear": 1572864,
+      "reference_reduction_input_bytes_per_linear": 1572864,
+      "reference_output_bytes_per_linear": 12288,
+      "staged_input_bytes_per_linear": 28311552,
+      "stored_output_bytes_per_linear": 26750976,
+      "time_per_transform_seconds": null
+    },
+    {
+      "linear": "attention_output",
+      "count": 32,
+      "N": 4096,
+      "K": 4096,
+      "code_input_output_bytes_per_linear": 8388608,
+      "scale_input_output_bytes_per_linear": 524288,
+      "reference_reduction_input_bytes_per_linear": 524288,
+      "reference_output_bytes_per_linear": 4096,
+      "staged_input_bytes_per_linear": 9437184,
+      "stored_output_bytes_per_linear": 8916992,
+      "time_per_transform_seconds": null
+    },
+    {
+      "linear": "ffn_gate_up",
+      "count": 32,
+      "N": 24576,
+      "K": 4096,
+      "code_input_output_bytes_per_linear": 50331648,
+      "scale_input_output_bytes_per_linear": 3145728,
+      "reference_reduction_input_bytes_per_linear": 3145728,
+      "reference_output_bytes_per_linear": 24576,
+      "staged_input_bytes_per_linear": 56623104,
+      "stored_output_bytes_per_linear": 53501952,
+      "time_per_transform_seconds": null
+    },
+    {
+      "linear": "ffn_down",
+      "count": 32,
+      "N": 4096,
+      "K": 12288,
+      "code_input_output_bytes_per_linear": 25165824,
+      "scale_input_output_bytes_per_linear": 1572864,
+      "reference_reduction_input_bytes_per_linear": 1572864,
+      "reference_output_bytes_per_linear": 4096,
+      "staged_input_bytes_per_linear": 28311552,
+      "stored_output_bytes_per_linear": 26742784,
+      "time_per_transform_seconds": null
+    }
+  ],
+  "bucket_accounting": {
+    "mxfp4_derived_entries": 384,
+    "dtype_conversion_entries": 1,
+    "total_entries": 385,
+    "staged_input_bytes": 3925876736,
+    "staged_input_gib": 3.6562576293945312,
+    "stored_output_bytes": 3709222912,
+    "stored_output_gib": 3.4544830322265625,
+    "note": "Matches the existing 385 entries /3.66GiB log. Input accounting includes the scale-plane aliases twice; it is not unique on-disk payload volume."
+  },
+  "timing": {
+    "load_sweep_wall_seconds": 1.8,
+    "read_call_seconds": 0.8,
+    "read_plus_relayout_plus_upload_completion_seconds": 4.4,
+    "per_transform_seconds": null,
+    "status": "Per-transform timers were not collected. The 4.4s timer starts before the sweep, workers overlap copy/relayout/upload, and finish flushes uploads. Subtracting0.8 from4.4 does not isolate CPU relayout."
+  },
+  "compute_precision": {
+    "stored_weights": "Packed MXFP4 E2M1 codes plus E8M0 exponents remain packed in GPU memory.",
+    "matrix_path": "Selected tiled row expands the packed codes to E4M3 staging and invokes FP8xFP8 WMMA with FP32 accumulation. This is not evidence of native FP4 matrix instructions.",
+    "compiled_instruction_evidence": "instruction-proof.json and selected-tiled-wmma.txt contain disassembly from the frozen library code object: v_wmma_f32_16x16x16_fp8_fp8.",
+    "instruction_scope": "Compiled selected-row code object, not a hardware execution trace or counter."
+  },
+  "source_pointers": {
+    "weight_views": "arch/common/rad_fp8.h:1600-1607",
+    "selected_rows_and_hooks": "libr4d/r4d_rows.cpp:8980-9081",
+    "layout_request_and_manifest": "core/build/rad_builder.cpp:2365-2442",
+    "layout_forms": "libr4d/r4d_layout.cpp:874-894",
+    "cpu_relayout": "libr4d/r4d_layout.cpp:912-945",
+    "loader_dispatch_and_upload": "core/engine_bringup.cpp:2648-2683",
+    "aggregate_timer": "core/engine_bringup.cpp:3358-3380",
+    "runtime_unpack": "libr4d/r4d_gemm_mxfp4a8_tiled.hip:231",
+    "wmma_builtin": "libr4d/r4d_gemm_mxfp4a8_tiled.hip:274",
+    "current_container_contract": "abi/rad_encoding.h:1-10",
+    "canonical_expert_example": "libr4d/r4d_moe_mxfp4.hip:1-34"
+  },
+  "canonical_input_feasibility": {
+    "feasible": true,
+    "not_a_flag": "Current dense rows expect fragment codes/transposed scales/Wref. The existing canonical MXFP4 expert kernel shows source-layout consumption is possible, but it is a routed-expert op, not a drop-in dense Qwen row.",
+    "expected_tradeoff_not_measured": "A dense canonical row needs lane gathers/permutation during execution and scale handling; current fragment order gives coalesced wave loads. Removing load-time packing may increase every denoise step cost.",
+    "bounded_next_comparison": [
+      "A canonical-input dense tiled row covering all M bands, retaining the same Wref reduction and numerical behavior, against the current frozen route.",
+      "A derived prepacked-layout cache keyed by model checksum, layout tag/version, ABI, shard and row parts; leave canonical .rad intact.",
+      "Measure standalone relayout CPU times, read/upload timing, startup, end-to-end latency, resident VRAM and image/latent parity before changing defaults."
+    ]
+  },
+  "can_rad_store_target_layout": {
+    "current_format": false,
+    "reason": "Current .rad encodings describe canonical numeric planes. Backend layout tags/shape/derived Wref live in the runtime manifest, not stored .rad directory entries. Replacing canonical bytes with fragment bytes silently would misrepresent the encoding and break other consumers.",
+    "possible_extension": "An explicitly versioned optional backend-layout section or separate derived cache can store target bytes; a portable fallback and invalidation are required. No model requantization is needed for a lossless layout cache."
+  },
+  "pending": [
+    "Standalone per-operation transform timing",
+    "Canonical-vs-packed kernel benchmark",
+    "No performance improvement is established by this audit"
+  ]
+}
