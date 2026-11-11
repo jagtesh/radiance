@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "binary": "/opt/radiance/build/releases/native-images-20261111/radiance",
+  "models": {
+    "qwen-image": {
+      "model": "build/qwen-edit-native-bench/qwen21-quark.rad",
+      "home": "/opt/radiance/build/releases/native-images-20261111/qwen-home",
+      "aux": "/opt/radiance/build/releases/native-images-20261111/qwen-aux.json",
+      "batch_tokens": 2048,
+      "context_tokens": 2048,
+      "peak_vram_mib": 6656,
+      "max_pixels": 262144,
+      "max_refs": 1
+    },
+    "qwen-edit": {
+      "model": "build/qwen-edit-native-bench/qwen21-quark.rad",
+      "home": "/opt/radiance/build/releases/native-images-20261111/qwen-home",
+      "aux": "/opt/radiance/build/releases/native-images-20261111/qwen-aux.json",
+      "batch_tokens": 2048,
+      "context_tokens": 2048,
+      "peak_vram_mib": 6656,
+      "max_pixels": 262144,
+      "max_refs": 1
+    },
+    "kroma-031": {
+      "model": "build/native-image-bench/kroma-031.rad",
+      "home": "/opt/radiance/build/releases/native-images-20261111/krea-home",
+      "aux": "/opt/radiance/build/releases/native-images-20261111/krea-aux.json",
+      "batch_tokens": 2048,
+      "context_tokens": 128,
+      "peak_vram_mib": 9216,
+      "max_pixels": 262144,
+      "max_refs": 1
+    },
+    "kroma-enhance": {
+      "model": "build/native-image-bench/kroma-enhance.rad",
+      "home": "/opt/radiance/build/releases/native-images-20261111/krea-home",
+      "aux": "/opt/radiance/build/releases/native-images-20261111/krea-aux.json",
+      "batch_tokens": 2048,
+      "context_tokens": 128,
+      "peak_vram_mib": 9216,
+      "max_pixels": 262144,
+      "max_refs": 1
+    }
+  }
+}

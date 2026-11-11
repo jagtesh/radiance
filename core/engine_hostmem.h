@@ -17,7 +17,13 @@ bool cgroup_room(const std::string& dir, bool v2, int64_t* room);
  * to the hierarchy's root mounted at `root`, leaf first: `visit(dir, room)` for each level with a
  * limit, until it returns false. Each level is a limit of its own. */
 void cgroup_levels(const std::string& root, std::string path, bool v2,
-                   const std::function<bool(const std::string& dir, int64_t room)>& visit);
+                   const std::function<bool(const std::string& dir, int64_t room)>& visit,
+                   bool credit_file_cache = true);
+
+/* Host MemAvailable capped by current cgroup v2 headroom at every visible ancestor, in bytes.
+ * The cgroup cap counts all charged memory. Returns -1 if MemAvailable, cgroup v2 membership or
+ * its mount is unavailable, including on a cgroup v1-only host. */
+int64_t available_host_ram(const std::string& proc = "/proc", const std::string& cgroup = "/sys/fs/cgroup");
 
 /* Whether `need` more bytes fit in host memory after `still` more this process will allocate
  * first and `margin` (--host-headroom-mib) stays free, or why not. Checks MemAvailable; every

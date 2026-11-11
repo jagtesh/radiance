@@ -1,5 +1,5 @@
-/* imaging.cpp -- PIL's Lanczos resize and alpha paste (imaging.h). The constants and the order of
- * every operation are Pillow's (src/libImaging/Resample.c, Convert.c, Paste.c). */
+/* imaging.cpp -- PIL's Lanczos resize and alpha paste, and ATen's float bicubic resize.
+ * The PIL routines follow Pillow's src/libImaging/Resample.c, Convert.c, and Paste.c. */
 #include "mm/imaging.h"
 
 #include <algorithm>
@@ -203,6 +203,87 @@ void composite_white(const FrameRGBA& src, Frame* out) {
             out->rgb[i * 3 + c] = (uint8_t)(((t >> 8) + t) >> 8);
         }
     }
+}
+
+/* ATen's antialiased bicubic (Keys, a = -0.5) on float, one axis: output i reads inputs
+ * [lo, lo + n) at the filter's normalised weights, the support widened by the scale when
+ * shrinking. */
+namespace {
+struct AaTaps { std::vector<int32_t> lo, n; std::vector<float> w; int32_t width = 0; };
+inline float aa_cubic(float x) {
+    const float a = -0.5f;
+    x = std::fabs(x);
+    if (x < 1.0f) return ((a + 2.0f) * x - (a + 3.0f)) * x * x + 1.0f;
+    if (x < 2.0f) return ((a * x - 5.0f * a) * x + 8.0f * a) * x - 4.0f * a;
+    return 0.0f;
+}
+AaTaps aa_taps_f32(int32_t in, int32_t out) {
+    AaTaps t;
+    const float scale = (float)in / (float)out;
+    const float support = scale >= 1.0f ? 2.0f * scale : 2.0f;
+    const float inv = scale >= 1.0f ? 1.0f / scale : 1.0f;
+    t.width = (int32_t)std::ceil(support) * 2 + 1;
+    t.lo.resize((size_t)out);
+    t.n.resize((size_t)out);
+    t.w.assign((size_t)out * t.width, 0.0f);
+    for (int32_t i = 0; i < out; ++i) {
+        const float center = scale * ((float)i + 0.5f);
+        const int32_t lo = std::max((int32_t)(center - support + 0.5f), 0);
+        const int32_t n = std::min((int32_t)(center + support + 0.5f), in) - lo;
+        float* w = &t.w[(size_t)i * t.width];
+        float total = 0.0f;
+        for (int32_t j = 0; j < n && j < t.width; ++j) {
+            w[j] = aa_cubic(((float)(j + lo) - center + 0.5f) * inv);
+            total += w[j];
+        }
+        for (int32_t j = 0; j < n && j < t.width; ++j) w[j] = total != 0.0f ? w[j] / total : 0.0f;
+        t.lo[(size_t)i] = lo;
+        t.n[(size_t)i] = std::min(n, t.width);
+    }
+    return t;
+}
+}  /* namespace */
+
+void resize_bicubic_aa_f32(const Frame& in, int32_t w, int32_t h, std::vector<float>* out,
+                          bool unit_input) {
+    std::vector<float> src((size_t)in.w * in.h * 3);
+    const float divisor = unit_input ? 255.0f : 1.0f;
+    for (size_t i = 0; i < src.size(); ++i) src[i] = float(in.rgb[i]) / divisor;
+    /* Width first, then height; a side that keeps its size is skipped (its taps are the identity). */
+    std::vector<float> mid;
+    const std::vector<float>* cur = &src;
+    int32_t cw = in.w;
+    if (w != in.w) {
+        const AaTaps t = aa_taps_f32(in.w, w);
+        mid.assign((size_t)w * in.h * 3, 0.0f);
+        for (int32_t y = 0; y < in.h; ++y)
+            for (int32_t x = 0; x < w; ++x)
+                for (int c = 0; c < 3; ++c) {
+                    float acc = 0.0f;
+                    const float* wt = &t.w[(size_t)x * t.width];
+                    for (int32_t j = 0; j < t.n[(size_t)x]; ++j)
+                        acc += src[((size_t)y * in.w + t.lo[(size_t)x] + j) * 3 + c] * wt[j];
+                    mid[((size_t)y * w + x) * 3 + c] = acc;
+                }
+        cur = &mid;
+        cw = w;
+    }
+    if (h != in.h) {
+        const AaTaps t = aa_taps_f32(in.h, h);
+        out->assign((size_t)cw * h * 3, 0.0f);
+        for (int32_t y = 0; y < h; ++y) {
+            const float* wt = &t.w[(size_t)y * t.width];
+            for (int32_t x = 0; x < cw; ++x)
+                for (int c = 0; c < 3; ++c) {
+                    float acc = 0.0f;
+                    for (int32_t j = 0; j < t.n[(size_t)y]; ++j)
+                        acc += (*cur)[((size_t)(t.lo[(size_t)y] + j) * cw + x) * 3 + c] * wt[j];
+                    (*out)[((size_t)y * cw + x) * 3 + c] = acc;
+                }
+        }
+        return;
+    }
+    *out = *cur;
 }
 
 }  /* namespace mm */

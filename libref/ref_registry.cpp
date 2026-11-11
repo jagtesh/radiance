@@ -451,6 +451,11 @@ static const RadParamSpec pAttnDense[] = { P_INT("M"), P_INT("head_dim"), P_INT(
                                            P_INTO("window_right") };
 static const RadOperandSpec oAttnDense[] = { OPD("q"), OPD("k"), OPD("v"), OPD("cu_seqlens"),
                                              OUT("out") };
+static const RadParamSpec pAttnDenseRefBias[] = { P_INT("M"), P_INT("head_dim"), P_INT("gqa"),
+                                                P_INT("causal"), P_STR("dtype"), P_F64O("scale"),
+                                                P_F64O("ref_bias") };
+static const RadOperandSpec oAttnDenseRefBias[] = { OPD("q"), OPD("k"), OPD("v"), OPD("cu_seqlens"),
+                                                  OUT("out"), OPD("mode_cu") };
 static const RadParamSpec pAttnCross[] = { P_INT("M"), P_INT("head_dim"), P_INT("gqa"),
                                            P_INT("causal"), P_STR("dtype"), P_F64O("scale") };
 static const RadOperandSpec oAttnCross[] = { OPD("q"), OPD("k"), OPD("v"), OPD("cu_seqlens"),
@@ -896,6 +901,8 @@ static const RadParamSpec pTimestep[] = { P_INT("M"), P_INT("n"), P_F64("scale")
 static const RadOperandSpec oTimestep[] = { OPD("t"), OUT("y"), WGT_O("table") };
 static const RadOperandSpec oGather2[]  = { OPD("a"), OPD("b"), OPD("idx"), OUT("y") };
 static const RadParamSpec pLane[] = { P_INT("M"), P_INT("n"), P_INT("stride"), P_STR("dtype") };
+static const RadParamSpec pLanePatch[] = { P_INT("M"), P_INT("n"), P_INT("stride"), P_STR("dtype"),
+                                           P_INTO("circular") };
 static const RadOperandSpec oLaneGather[] = { OPD("src"), OPD("lane"), OPD("cu_seqlens"), OUT("y") };
 static const RadOperandSpec oLaneStore[]  = { OPD("src"), OPD("lane"), INOUT("dst") };
 static const RadOperandSpec oRandnLanes[] = { OPD("flags"), OPD("seed"), OPD("lane"),
@@ -904,6 +911,10 @@ static const RadOperandSpec oFlowEuler[]  = { OPD("v"), OPD("sigma"), OPD("sigma
                                               OPD("pair"), OPD("lane"), OPD("flags"), OPD("seed"),
                                               OPD("cu_seqlens"), OPD_O("inp_lat"), OPD_O("inp_mask"),
                                               INOUT("state"), INOUT_O("preview") };
+static const RadOperandSpec oFlowEulerPatch[] = {
+    OPD("v"), OPD("sigma"), OPD("sigma_next"), OPD("cfg"), OPD("pair"), OPD("lane"), OPD("flags"),
+    OPD("seed"), OPD("cu_seqlens"), OPD_O("inp_lat"), OPD_O("inp_mask"), INOUT("state"),
+    INOUT_O("preview"), OPD("size_px") };
 /* The k-diffusion sampler's input and step: `pred` "eps" or "v", the lanes f32. */
 static const RadParamSpec pKdStep[] = { P_INT("M"), P_INT("n"), P_INT("stride"), P_STR("pred"),
                                         P_STR("dtype") };
@@ -1582,6 +1593,10 @@ static const RadOpSchema kSchemas[] = {
   "window, or i - j < window and j - i < window_right with `window_right`; 0 none. `block` cuts "
   "a segment into blocks of that many rows from its start, each attending within itself; 0 "
   "none." },
+{ "attn_dense_ref_bias", ARR(pAttnDenseRefBias), ARR(oAttnDenseRefBias),
+  "Dense varlen attention over entries with [text, reference, target] row runs. mode_cu gives "
+  "the absolute offsets of the three runs per entry and the final end. Add ref_bias to scaled "
+  "logits from target queries to reference keys before softmax." },
 { "attn_cross", ARR(pAttnCross), ARR(oAttnCross),
   "attn_dense with each entry's keys a run of their own: queries rows [cu[s], cu[s+1]), keys and "
   "values rows [cu_k[s], cu_k[s+1]); with `causal` a query sees key j of its run when j <= its own "
@@ -1914,6 +1929,9 @@ static const RadOpSchema kSchemas[] = {
   "one Euler step of a flow-matching sampler per entry that moves a lane: guidance against the "
   "paired entry, x' = bf16(x + bf16(bf16(sigma_next - sigma) * v)), a preview of the clean "
   "latent with flag 4, the kept region of a repaint restored with flag 2 (docs/OPS.md)." },
+{ "flow_euler_patch", ARR(pLanePatch), ARR(oFlowEulerPatch),
+  "Flow Euler over 2x2 packed latent patches with replicated or circular edges. "
+  "size_px is [entries,2] containing the unpadded pixel height and width." },
 { "kd_input", ARR(pLane), ARR(oKdInput),
   "a k-diffusion sampler's model input per entry that moves a lane: on a first step the lane "
   "becomes its seed's normal stream times sqrt(1 + sigma^2); y = rd(x / sqrt(sigma^2 + 1)) at the "
@@ -2590,6 +2608,8 @@ ROW("ref_attn_paged_sink", "attn_paged_sink", "attn",
     nullptr, nullptr, ref_attn_paged_sink, nullptr),
 SIMPLE("ref_attn_dense", "attn_dense", "attn", "dense varlen attention over cu_seqlens", DT_FLOAT,
        ref_attn_dense),
+SIMPLE("ref_attn_dense_ref_bias", "attn_dense_ref_bias", "attn",
+       "dense attention with target-to-reference logit bias", DT_FLOAT, ref_attn_dense_ref_bias),
 SIMPLE("ref_attn_cross", "attn_cross", "attn",
        "dense varlen attention, keys bounded apart from the queries (cu_k)", DT_FLOAT,
        ref_attn_cross),
@@ -2743,6 +2763,8 @@ SIMPLE("ref_randn_lanes", "randn_lanes", "elem", "a lane's rows from its seed's 
        DT_FLOAT, ref_randn_lanes),
 SIMPLE("ref_flow_euler", "flow_euler", "elem", "a flow-matching Euler step with guidance",
        DT_FLOAT, ref_flow_euler),
+SIMPLE("ref_flow_euler_patch", "flow_euler_patch", "elem",
+       "a flow-matching Euler step preserving packed patch edges", DT_FLOAT, ref_flow_euler_patch),
 SIMPLE("ref_kd_input", "kd_input", "elem", "a k-diffusion sampler's model input", DT_FLOAT,
        ref_kd_input),
 SIMPLE("ref_kd_step", "kd_step", "elem", "a k-diffusion sampler step with guidance", DT_FLOAT,

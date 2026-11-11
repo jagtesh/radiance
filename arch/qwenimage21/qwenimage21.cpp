@@ -119,7 +119,8 @@ struct Model {
     Names nm{""};
     Geom  gt{}, gd{};          /* the language model's and the DiT's geometry, per rank */
     int64_t max_ref_rows = 0;  /* every reference picture's latent tokens together */
-    bool  media = false, external_aux = false;
+    bool  media = false, external_aux = false, external_comfy_noise = false;
+    bool  fused_mlp = false;
     VisionTower vit{};
     rad_kvgroup kv = 0;
 
@@ -783,10 +784,16 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
             L.op_ln2 = ln_mod(m.b_h, m.a_hm.x);
             RAD_ARCH_TRY(L.q_h2.declare(b, g, m.a_hm, D));
         }
+        // ComfyUI exports [gate; up] directly. The per-rank row parts are the same
+        // as for the split Diffusers tensors, including their packed scale planes.
+        const std::initializer_list<const char*> fused_gate_up = {
+            nm.ckpt("%s.%d.img_mlp.gate_up.weight", pre, li) };
+        const std::initializer_list<const char*> split_gate_up = {
+            nm.ckpt("%s.%d.img_mlp.gate_layer.weight", pre, li),
+            nm.ckpt("%s.%d.img_mlp.proj.weight", pre, li) };
         RAD_ARCH_TRY(L.gate_up.declare(b, nm, g, nm.f("dit.blk.%d.ffn_gate_up", li), 2 * g.n_ff,
                                        D, RAD_SHARD_ROW, grp_layer(grp),
-                                       { nm.ckpt("%s.%d.img_mlp.gate_layer.weight", pre, li),
-                                         nm.ckpt("%s.%d.img_mlp.proj.weight", pre, li) },
+                                       m.fused_mlp ? fused_gate_up : split_gate_up,
                                        m.a_hm, m.b_gu, 0, { g.n_ff, g.n_ff }));
         RAD_ARCH_TRY(L.gq.declare(b, g, m.b_gu, m.a_ffn, g.n_ff, "silu", 0, true));
         RAD_ARCH_TRY(L.down.declare(b, nm, g, nm.f("dit.blk.%d.ffn_down", li), D, g.n_ff,
@@ -819,6 +826,8 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     Model& m = g_model[ctx->rank];
     m = Model{};
     m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
+    m.external_comfy_noise = m.external_aux && meta_list(meta, "pipeline.sample_sigmas").empty();
+    m.fused_mlp = rad_meta_geti(meta, "transformer.fused_mlp", 0) != 0;
     m.nm = Names(ctx->scope);
     RAD_ARCH_TRY(check_format(meta));
     RAD_ARCH_TRY(geom_from(m.gt, meta, ctx, "bf16", RAD_BF16));
@@ -913,7 +922,6 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
 
     /* ---- in issue order: the tower, the language model, the encoder, the DiT, the decoder.
      * (Vae says why the order matters.) */
-    m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
     if (m.external_aux && (m.gt.n_embd != 4096 || C != 64)) return RAD_E_UNSUPPORTED;
     m.media = !m.external_aux && VisionTower::present(meta) && ctx->max_enc_patches > 0;
     if (m.media) RAD_ARCH_TRY(m.vit.declare(b, meta, ctx, nm, m.gt.n_embd, kGrpVision, true));
@@ -922,11 +930,19 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
      * (comfy/ldm/qwen_image21). */
     {
         const int64_t F = gd.n_ff_all;
-        RAD_ARCH_TRY(lora_names(b, "transformer.", kLoraDiffusionSpellings,
-                                { { "transformer_blocks.#.img_mlp.gate_up",
-                                    "transformer_blocks.#.img_mlp.gate_layer", 0, F, 0 },
-                                  { "transformer_blocks.#.img_mlp.gate_up",
-                                    "transformer_blocks.#.img_mlp.proj", F, 2 * F, 0 } }));
+        if (m.fused_mlp) {
+            RAD_ARCH_TRY(lora_names(b, "transformer.", kLoraDiffusionSpellings,
+                                    { { "transformer_blocks.#.img_mlp.gate_layer",
+                                        "transformer_blocks.#.img_mlp.gate_up", 0, F, 0 },
+                                      { "transformer_blocks.#.img_mlp.proj",
+                                        "transformer_blocks.#.img_mlp.gate_up", 0, F, F } }));
+        } else {
+            RAD_ARCH_TRY(lora_names(b, "transformer.", kLoraDiffusionSpellings,
+                                    { { "transformer_blocks.#.img_mlp.gate_up",
+                                        "transformer_blocks.#.img_mlp.gate_layer", 0, F, 0 },
+                                      { "transformer_blocks.#.img_mlp.gate_up",
+                                        "transformer_blocks.#.img_mlp.proj", F, 2 * F, 0 } }));
+        }
     }
     RAD_ARCH_TRY(declare_te(b, meta, m));
     if (!m.external_aux) RAD_ARCH_TRY(declare_encoder(b, meta, m));
@@ -1272,8 +1288,9 @@ static void step(RadCtx* c, const RadBatch* batch) {
         const RadOperand lanes = praw(G->lane, RAD_I32, S);
         const int64_t L = (int64_t)kMaxLanes * kMaxImageTokens;
         step_temb(c, m, G->sigma, S);
-        RAD_ISSUE_N(c, m.op_randn, N, praw(G->flags, RAD_I32, S), praw(G->seed, RAD_U32, 2 * S),
-                    lanes, cu, brows(m.b_state, L));
+        if (!m.external_comfy_noise)
+            RAD_ISSUE_N(c, m.op_randn, N, praw(G->flags, RAD_I32, S), praw(G->seed, RAD_U32, 2 * S),
+                        lanes, cu, brows(m.b_state, L));
         RAD_ISSUE_N(c, m.op_lgather, N, brows(m.b_state, L), lanes, cu, brows(m.b_lat, N));
         RAD_ISSUE_N(c, m.op_imgin, N, brows(m.b_lat, N), RAD_W(m.w_imgin), brows(m.b_h, N));
         step_blocks(c, m, N, S, cu, praw2(G->rope, RAD_I32, 3, N),

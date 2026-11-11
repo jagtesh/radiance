@@ -216,6 +216,18 @@ static const RadOperandSpec oAttnDense[] = {
     { "cu_seqlens", RAD_OPD_IN,  0 },
     { "out",        RAD_OPD_OUT, 0 },
 };
+static const RadParamSpec pAttnDenseRefBias[] = {
+    P_INT("M"), P_INT("head_dim"), P_INT("gqa"), P_INT("causal"), P_STR("dtype"),
+    P_F64O("scale"), P_F64O("ref_bias"),
+};
+static const RadOperandSpec oAttnDenseRefBias[] = {
+    { "q",          RAD_OPD_IN,  0 },
+    { "k",          RAD_OPD_IN,  0 },
+    { "v",          RAD_OPD_IN,  0 },
+    { "cu_seqlens", RAD_OPD_IN,  0 },
+    { "out",        RAD_OPD_OUT, 0 },
+    { "mode_cu",    RAD_OPD_IN,  0 },
+};
 static const RadParamSpec pAttnCross[] = {
     P_INT("M"), P_INT("head_dim"), P_INT("gqa"), P_INT("causal"), P_STR("dtype"),
     P_F64O("scale"),
@@ -2731,6 +2743,8 @@ static const RadOperandSpec oGather2[] = {
     { "a", RAD_OPD_IN, 0 }, { "b", RAD_OPD_IN, 0 }, { "idx", RAD_OPD_IN, 0 }, { "y", RAD_OPD_OUT, 0 },
 };
 static const RadParamSpec pLane[] = { P_INT("M"), P_INT("n"), P_INT("stride"), P_STR("dtype") };
+static const RadParamSpec pLanePatch[] = { P_INT("M"), P_INT("n"), P_INT("stride"), P_STR("dtype"),
+                                           P_INTO("circular") };
 static const RadOperandSpec oLaneGather[] = {
     { "src", RAD_OPD_IN, 0 }, { "lane", RAD_OPD_IN, 0 }, { "cu_seqlens", RAD_OPD_IN, 0 },
     { "y", RAD_OPD_OUT, 0 },
@@ -2748,6 +2762,13 @@ static const RadOperandSpec oFlowEuler[] = {
     { "flags", RAD_OPD_IN, 0 }, { "seed", RAD_OPD_IN, 0 }, { "cu_seqlens", RAD_OPD_IN, 0 },
     { "inp_lat", RAD_OPD_IN, 1 }, { "inp_mask", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 },
     { "preview", RAD_OPD_INOUT, 1 },
+};
+static const RadOperandSpec oFlowEulerPatch[] = {
+    { "v", RAD_OPD_IN, 0 }, { "sigma", RAD_OPD_IN, 0 }, { "sigma_next", RAD_OPD_IN, 0 },
+    { "cfg", RAD_OPD_IN, 0 }, { "pair", RAD_OPD_IN, 0 }, { "lane", RAD_OPD_IN, 0 },
+    { "flags", RAD_OPD_IN, 0 }, { "seed", RAD_OPD_IN, 0 }, { "cu_seqlens", RAD_OPD_IN, 0 },
+    { "inp_lat", RAD_OPD_IN, 1 }, { "inp_mask", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 },
+    { "preview", RAD_OPD_INOUT, 1 }, { "size_px", RAD_OPD_IN, 0 },
 };
 /* The k-diffusion sampler's input and step: `pred` "eps" or "v", the lanes f32. */
 static const RadParamSpec pKdStep[] = { P_INT("M"), P_INT("n"), P_INT("stride"), P_STR("pred"),
@@ -3462,6 +3483,8 @@ static const RadOpSchema kSchemas[] = {
            "dense attention over cu_seqlens segments (rows cu/cu_div), with attn_paged's window "
            "rule over a segment's positions and optional blocks of `block` rows that attend "
            "within themselves."),
+    SCHEMA("attn_dense_ref_bias", pAttnDenseRefBias, oAttnDenseRefBias,
+           "dense attention with target-to-reference additive logit bias, using mode_cu bounds."),
     SCHEMA("attn_cross", pAttnCross, oAttnCross,
            "attn_dense with each entry's keys a run of their own: queries rows [cu[s], cu[s+1]), "
            "keys and values rows [cu_k[s], cu_k[s+1]); `causal` counts from each run's start."),
@@ -3997,6 +4020,8 @@ static const RadOpSchema kSchemas[] = {
            "an image's first step: its lane's rows become its seed's normal stream."),
     SCHEMA("flow_euler", pLane, oFlowEuler,
            "one Euler step of a flow-matching sampler per entry that moves a lane."),
+    SCHEMA("flow_euler_patch", pLanePatch, oFlowEulerPatch,
+           "one Euler step preserving replicated or circular 2x2 packed patch edges."),
     SCHEMA("kd_input", pLane, oKdInput,
            "a k-diffusion sampler's model input per entry that moves a lane: a first step's noise "
            "times sqrt(1 + sigma^2) into the lane, then rd(x / sqrt(sigma^2 + 1)) at its rows and "
@@ -10325,6 +10350,14 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   ROW(cAttnDenseH128), NOTUNE,
   nullptr, nullptr, r4d_rad_attn_dense_h128 },
 
+{ "attn_dense_ref_bias_h128_bf16", "attn_dense_ref_bias", "attn",
+  "dense varlen attention with target-to-reference logit bias",
+  "head_dim 128, 1/2/4/8 query heads a KV head",
+  "bf16 query / key / value / out, bf16 operands, fp32 accumulate",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cAttnDenseH128), NOTUNE,
+  nullptr, nullptr, r4d_rad_attn_dense_ref_bias_h128 },
+
 { "attn_cross_h128_bf16", "attn_cross", "attn",
   "dense varlen attention with the keys bounded apart from the queries (cross attention)",
   "head_dim 128, 1/2/4/8 query heads a KV head; attn_dense_h128's kernel",
@@ -10499,6 +10532,14 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
   ROW(cGenBf16), NOTUNE,
   nullptr, nullptr, r4d_rad_flow_euler },
+
+{ "flow_euler_patch_bf16", "flow_euler_patch", "elem",
+  "a flow-matching Euler step preserving replicated latent edges",
+  "2x2 packed patches, size_px is each entry's unpadded pixel height and width",
+  "bf16",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cGenBf16), NOTUNE,
+  nullptr, nullptr, r4d_rad_flow_euler_patch },
 
 { "kd_input_bf16", "kd_input", "elem",
   "a k-diffusion sampler's model input: a first step's noise into the f32 lane, c_in x out",

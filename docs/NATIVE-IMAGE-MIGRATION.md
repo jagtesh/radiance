@@ -34,10 +34,11 @@ inference; native HTTP tensor adapters call explicitly configured Mac auxiliarie
 Local Python workers and per-request SSH commands must disappear from that route.
 Offline conversion/development tools are separate from inference execution.
 
-User update, 2026-11-10: VAE now exposes an HTTP `/vae` endpoint; SSH is no
-longer needed. Native auxiliaries use direct HTTP origins. The older port-8203
-staging addresses in `deploy/macpro/qwen-adapters.json` were unreachable from the
-execution environment; current endpoint URL/identity confirmation is pending.
+User update, 2026-11-10: Mac auxiliaries use the authenticated public router at
+`http://192.168.2.191:8000`, with `/vae` for all VAE identities; SSH is no longer
+needed. Native C++ encode/decode tests passed at 64×64 for all five configured
+VAE fingerprints. The authenticated public `/encode` route returned 404 and
+its model routing is pending. See [public-vae-native-http.md](../results/native-image-migration-20261110/public-vae-native-http.md).
 
 ## Catalog and required native behavior
 
@@ -48,8 +49,8 @@ seeds, schedules, LoRAs, errors, cancellation and GPU admission.
 
 | Model IDs | Production identity/behavior | Native implementation gap |
 | --- | --- | --- |
-| `qwen-image`, `qwen-edit` | Qwen Image 2.1 Quark MXFP4; 25 steps; Mac conditioning/VAE; ordered edits up to 16 references | Connect existing native HTTP adapters to preparation, driver and architecture; qualify exact deployed checkpoint and scheduler |
-| `kreation`, `kreation-full`, `spaceship` | Krea Turbo Quark MXFP4, configured LoRA stacks; different canvas defaults; spaceship style/expansion controls | Krea native plugin exists; remote taps/VAE, deployed quantized checkpoint, workflow defaults and LoRA behavior still need integration/parity |
+| `qwen-image`, `qwen-edit` | Qwen Image 2.1 Quark MXFP4; 25 steps; Mac conditioning/VAE; ordered edits up to 16 references | Native driver and architecture are connected and host-tested; qualify public encoder, exact checkpoint, scheduler and real generation/edit parity |
+| `kreation`, `kreation-full`, `spaceship` | Krea Turbo Quark MXFP4, configured LoRA stacks; different canvas defaults; spaceship style/expansion controls | Native text-to-image driver, remote taps/VAE and rebalance are host-tested; qualify public encoder, GPU checkpoint, workflow defaults and LoRA behavior |
 | `krea2-edit` | Krea Turbo Quark MXFP4 reference conditioning | Preserve its separate reference-conditioning path; text-only Krea support is insufficient |
 | `kroma`, `kroma-031` | Distinct Kroma 0.3/0.3.1 Quark MXFP4 checkpoints; 12/8 steps; different latent/decode choices | Preserve checkpoint identities and per-workflow behavior over native Krea support |
 | `kroma-enhance` | Kroma 0.3 image-to-image; preserves dimensions; denoise 0.25 | Native latent initialization, truncated noise/sigma path and image enhancement contract |
@@ -99,11 +100,14 @@ different explicit-canvas centering); VAE reference encoding; conditioning; zero
 latent allocation; and VAE decode/pixel conversion. Calls use native HTTP clients,
 owned tensors and cancellation checks. No Python or SSH process is invoked.
 
-This component is **not connected to the serving bridge or denoising driver yet**.
-Its native configuration loader does not make the CLI accept adapter files.
-Tests use fake auxiliary implementations to check ownership, routing, shapes,
-clipping/truncation, cancellation and refusals. Full preprocessing/EXIF and
-generated-image parity still require qualification on real requests.
+The serving bridge, generator driver and Qwen architecture accept explicit
+`--image-aux-config` settings. Krea text-to-image has equivalent initial wiring,
+including twelve-tap conditioning, rebalance presets and VAE latent layout
+conversion; Krea image editing remains pending. Host tests cover these paths
+with fake inference passes. Native VAE requests have also passed small live
+checks through the authenticated router for all five configured fingerprints.
+Public conditioning routing, GPU execution, preprocessing/EXIF and generated
+image parity still require qualification on real requests.
 
 `core/format/checkpoint.cpp` now recognizes the actual local diffusion format
 `quark_ocp_mxfp4_group32_even`, validates its complete layer manifest and reads

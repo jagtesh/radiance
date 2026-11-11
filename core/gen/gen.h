@@ -98,6 +98,9 @@ private:
 };
 
 struct Request {
+    /* The HTTP admission place stays with the driver until the job retires. Declared first
+     * so it is released after the request's LoRA hold and other resources. */
+    std::shared_ptr<void> admission_hold;
     std::shared_ptr<qwen::AuxiliaryRequest> auxiliary;
     Branch   pos, neg;
     bool     has_neg = false;

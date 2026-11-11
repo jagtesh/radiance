@@ -9,19 +9,23 @@
   },
   "encoders": {
     "qwen_image": {
-      "path": "/encode",
+      "path": "/encode/qwen_image",
+      "backend_path": "/encode",
       "backend_port": 8199
     },
     "flux2": {
-      "path": "/encode",
+      "path": "/encode/flux2",
+      "backend_path": "/encode",
       "backend_port": 8200
     },
     "krea2": {
-      "path": "/encode",
+      "path": "/encode/krea2",
+      "backend_path": "/encode",
       "backend_port": 8201
     },
     "moss": {
-      "path": "/encode",
+      "path": "/encode/moss",
+      "backend_path": "/encode",
       "backend_port": 8202
     }
   },

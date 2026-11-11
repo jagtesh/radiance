@@ -105,7 +105,7 @@ Settings parse_settings(const std::string& text) {
     json j;
     try { j = json::parse(text, cb); }
     catch (const json::exception& e) { bad(std::string("invalid adapter configuration: ") + e.what()); }
-    keys(j, {"schema_version", "adapters", "transport", "reference_images", "macpro"});
+    keys(j, {"schema_version", "adapters", "transport", "reference_images", "macpro", "identity_edit"});
     if (!j.contains("schema_version") || integer(j.at("schema_version"), 1, 1, "schema_version") != 1)
         bad("adapter schema_version must be 1");
     provider::HttpSettings http;
@@ -133,6 +133,33 @@ Settings parse_settings(const std::string& text) {
     keys(a, {"conditioning", "vae"});
     if (!a.contains("conditioning") || !a.contains("vae")) bad("conditioning and VAE adapters are required");
     Settings out;
+    if (j.contains("identity_edit")) {
+        const auto& edit = j.at("identity_edit");
+        keys(edit, {"required_lora", "default_loras"});
+        auto adapter = [&](const json& v) {
+            keys(v, {"name", "weight"});
+            const auto name = string(v, "name");
+            if (!v.contains("weight") || !v.at("weight").is_number()) bad("LoRA weight must be a number");
+            const double weight = v.at("weight").get<double>();
+            if (!std::isfinite(weight) || weight == 0 || std::abs(weight) > 16)
+                bad("LoRA weight must be nonzero and within [-16, 16]");
+            return std::make_pair(name, weight);
+        };
+        if (!edit.contains("required_lora")) bad("identity_edit requires required_lora");
+        out.identity_required_lora = adapter(edit.at("required_lora"));
+        if (edit.contains("default_loras")) {
+            const auto& defaults = edit.at("default_loras");
+            if (!defaults.is_array() || defaults.size() > 15) bad("identity default_loras must be an array of at most 15 entries");
+            std::set<std::string> names;
+            for (const auto& v : defaults) {
+                auto entry = adapter(v);
+                if (!names.insert(entry.first).second) bad("duplicate identity default LoRA");
+                if (entry.first == out.identity_required_lora.first && entry.second != out.identity_required_lora.second)
+                    bad("identity default conflicts with required LoRA weight");
+                out.identity_default_loras.push_back(std::move(entry));
+            }
+        }
+    }
     out.conditioning = endpoint(a.at("conditioning"), http, false);
     out.vae.http = endpoint(a.at("vae"), http, true);
     out.vae.expected_sha256 = string(a.at("vae"), "expected_sha256");

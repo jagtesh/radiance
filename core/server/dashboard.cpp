@@ -287,7 +287,7 @@ HttpResponse Server::handle_stats(const HttpRequest&) {
     o["started_at"] = started_at_;
     /* Seconds this process took to come up, the cost of a restart; 0 before the server listens. */
     o["startup_s"] = startup_s_;
-    o["in_flight"] = in_flight_.load(std::memory_order_relaxed);
+    o["in_flight"] = in_flight();
     o["queue_cap"] = queue_depth_;
     o["now_ms"]    = (int64_t)std::time(nullptr) * 1000;
 

@@ -128,10 +128,11 @@ set(RAD_TEST_CPU_BUDGET_quant_ggml_test 25)  # llama.cpp's iq1_s and iq2_* grid 
 set(RAD_TEST_CPU_BUDGET_tokenizer_test 20)  # the reference encoder over every corpus: ~3 s built by GCC 16, ~10.5 s by GCC 14 (the image's Ubuntu)
 set(RAD_TEST_CPU_BUDGET_arch_test 15)  # every plugin's graph declared; ~10.8 s with the batched-tower case
 set(RAD_TEST_CPU_BUDGET_glm5next_test 20)  # GLM-5.3-Flash's graphs and op schemas: ~4.8 s built by GCC 16, ~10.1 s by GCC 14 (the image's Ubuntu)
+set(RAD_TEST_CPU_BUDGET_esrgan_test 30)  # The optional checkpoint comparison runs the full graph through libref and libavx.
 
 # Binaries whose OpenMP team is busy for most of their run, so a parallel ctest counts them as a
 # team's worth of slots rather than one.
-set(RAD_TESTS_THREADED quant_ggml_test relayout_parity_test)
+set(RAD_TESTS_THREADED quant_ggml_test relayout_parity_test esrgan_test)
 
 # A harness binary as a ctest entry, `<bin> -perf_ ARGS...`, labelled unit. Its perf_ cases run in
 # <bin>_perf instead (below).
@@ -394,6 +395,14 @@ foreach(t arch_test glm5next_test nemotronh_test sample_test)
     add_dependencies(${t} libref)
   endif()
 endforeach()
+
+if(TARGET esrgan_test)
+  add_dependencies(esrgan_test libref)
+  if(TARGET libavx)
+    add_dependencies(esrgan_test libavx)
+    target_compile_definitions(esrgan_test PRIVATE RAD_ESRGAN_TEST_AVX=1)
+  endif()
+endif()
 
 # kbench_mutant_test runs rad-kbench against the deliberately defective kernel libraries
 # (core/plugin/testplugin/kbmutant.cc) on the host backend, so it needs the tool, libref and the

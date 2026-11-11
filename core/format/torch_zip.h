@@ -1,4 +1,4 @@
-/* torch_zip.h -- a PyTorch checkpoint (torch.save's zip format) as tensors, read without running
+/* torch_zip.h -- a PyTorch checkpoint (torch.save ZIP or legacy protocol 1001) as tensors, without running
  * any of its pickle.
  *
  * A .pth from torch.save is a zip archive of stored entries: `<archive>/data.pkl`, a pickle of the
@@ -16,6 +16,10 @@
  *
  * Storages are mmapped, not copied; a tensor must be contiguous in its storage. Nested dicts
  * flatten to dotted names, and values that are not tensors (an epoch count) are skipped.
+ * Legacy support requires the canonical protocol-2 magic, little-endian system metadata and
+ * typed storages without storage views. Metadata is capped at 16 MiB; storage declarations,
+ * key lists, payload sizes and the final file boundary must agree. Legacy payloads may be
+ * unaligned: consumers must copy bytes rather than dereference a cast scalar pointer.
  */
 #pragma once
 #include "../rad_internal.h"

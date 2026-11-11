@@ -16,6 +16,7 @@
 #include "format/checkpoint.h"
 
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -51,7 +52,7 @@ struct Tensor {
 };
 
 /* One tensor's _rebuild_tensor_v2 call, optionally wrapped as a parameter. */
-void put_tensor(Pkl& p, const Tensor& t, const std::string& storage_mod = "torch") {
+void put_tensor(Pkl& p, const Tensor& t, const std::string& storage_mod = "torch", bool legacy = false) {
     if (t.parameter) p.global("torch._utils", "_rebuild_parameter");
     p.global("torch._utils", "_rebuild_tensor_v2");
     p.op('(');
@@ -61,6 +62,7 @@ void put_tensor(Pkl& p, const Tensor& t, const std::string& storage_mod = "torch
     p.str(t.key);
     p.str("cpu");
     p.integer(t.numel);
+    if (legacy) p.op('N');  /* legacy storage view metadata */
     p.op('t');
     p.op('Q');
     p.integer(t.offset);
@@ -80,7 +82,8 @@ void put_tensor(Pkl& p, const Tensor& t, const std::string& storage_mod = "torch
 }
 
 /* A state dict of `ts`, and `nested` under "generator." as a second dict. */
-std::string state_dict(const std::vector<Tensor>& ts, const std::vector<Tensor>& nested = {}) {
+std::string state_dict(const std::vector<Tensor>& ts, const std::vector<Tensor>& nested = {},
+                       bool legacy = false) {
     Pkl p;
     p.op((char)0x80);
     p.b += (char)2;
@@ -88,7 +91,7 @@ std::string state_dict(const std::vector<Tensor>& ts, const std::vector<Tensor>&
     p.op('(');
     for (const Tensor& t : ts) {
         p.str(t.name);
-        put_tensor(p, t);
+        put_tensor(p, t, "torch", legacy);
     }
     if (!nested.empty()) {
         p.str("generator");
@@ -96,7 +99,7 @@ std::string state_dict(const std::vector<Tensor>& ts, const std::vector<Tensor>&
         p.op('(');
         for (const Tensor& t : nested) {
             p.str(t.name);
-            put_tensor(p, t);
+            put_tensor(p, t, "torch", legacy);
         }
         p.op('u');
     }
@@ -180,6 +183,36 @@ std::vector<Tensor> two() {
              Tensor{ "a.bias", "FloatStorage", "1", { 2 }, { 1 }, 2, 4, true } };
 }
 
+/* Independent protocol-2 streams followed by count-prefixed raw storages; no Python writer. */
+std::string legacy_header(bool little = true) {
+    const uint8_t magic[] = {0x80, 2, 0x8a, 10, 0x6c, 0xfc, 0x9c, 0x46, 0xf9,
+                             0x20, 0x6a, 0xa8, 0x50, 0x19, '.'};
+    Pkl p;
+    p.b.assign((const char*)magic, sizeof magic);
+    p.op((char)0x80); p.op(2); p.integer(1001); p.op('.');
+    p.op((char)0x80); p.op(2); p.op('}'); p.op('(');
+    p.str("protocol_version"); p.integer(1001);
+    p.str("little_endian"); p.op((char)(little ? 0x88 : 0x89));
+    p.str("type_sizes"); p.op('}'); p.op('(');
+    p.str("short"); p.integer(2); p.str("int"); p.integer(4); p.str("long"); p.integer(4);
+    p.op('u'); p.op('u'); p.op('.');
+    return p.b;
+}
+
+std::string legacy_archive(const std::string& state,
+                           const std::vector<std::string>& keys = {"0", "1"}) {
+    Pkl p;
+    p.b = legacy_header() + state;
+    p.op((char)0x80); p.op(2); p.op(']'); p.op('(');
+    for (const auto& key : keys) p.str(key);
+    p.op('e'); p.op('.');
+    for (const auto& key : keys) {
+        le(&p.b, key == "0" ? 6 : 4, 8);
+        p.b += key == "0" ? floats({1, 2, 3, 4, 5, 6}) : floats({7, 8, 9, 10});
+    }
+    return p.b;
+}
+
 const TorchTensor* by_name(const TorchZipFile& f, const std::string& n) {
     for (const TorchTensor& t : f.tensors())
         if (t.name == n) return &t;
@@ -221,6 +254,76 @@ TEST(a_state_dict_reads_back_as_its_tensors) {
         REQUIRE(x != nullptr);
         CHECK_EQ(f32_at(*x, 0), 4.0f);
     }
+}
+
+TEST(legacy_storage_streams_preserve_offsets_aliases_and_bytes) {
+    const std::string bytes = legacy_archive(state_dict(two(), {
+        Tensor{"x", "FloatStorage", "0", {3}, {1}, 3, 6}}, true), {"1", "0"});
+    TorchZipFile f;
+    std::string why;
+    const int st = f.open_bytes((const uint8_t*)bytes.data(), bytes.size(), &why);
+    if (st < 0) std::fprintf(stderr, "    %s\n", why.c_str());
+    REQUIRE_EQ(st, (int)RAD_OK);
+    REQUIRE_EQ(f.tensors().size(), size_t(3));
+    const TorchTensor* w = by_name(f, "a.weight");
+    const TorchTensor* bias = by_name(f, "a.bias");
+    const TorchTensor* x = by_name(f, "generator.x");
+    REQUIRE(w && bias && x);
+    CHECK_EQ(w->dtype, uint32_t(RAD_F32));
+    CHECK(w->shape == std::vector<int64_t>({2, 3}));
+    CHECK_EQ(f32_at(*w, 5), 6.0f);
+    CHECK_EQ(f32_at(*bias, 0), 9.0f);
+    CHECK_EQ(f32_at(*bias, 1), 10.0f);
+    CHECK_EQ(x->data, w->data + 12);
+}
+
+TEST(legacy_metadata_storage_disagreement_and_executable_globals_are_refused) {
+    auto refused = [](const std::string& bytes, const char* want) {
+        TorchZipFile f;
+        std::string why;
+        CHECK(f.open_bytes((const uint8_t*)bytes.data(), bytes.size(), &why) < 0);
+        CHECK(f.tensors().empty());
+        CHECK(has(why, want));
+        if (!has(why, want)) std::fprintf(stderr, "    want %s, why: %s\n", want, why.c_str());
+    };
+    const std::string state = state_dict(two(), {}, true);
+    const std::string valid = legacy_archive(state);
+    refused(legacy_header(false) + valid.substr(legacy_header().size()), "little-endian");
+    refused(valid + "x", "trailing bytes");
+    refused(valid.substr(0, valid.size() - 1), "payload outside");
+    std::string wrong_count = valid;
+    wrong_count[wrong_count.size() - 24] = 5;
+    refused(wrong_count, "element count mismatch");
+    refused(legacy_archive(state, {"0", "0"}), "duplicate storage key");
+    refused(legacy_archive(state, {"0"}), "key list does not match");
+    refused(legacy_archive(state, {"0", "missing"}), "undeclared storage key");
+    std::string huge_state = state;
+    const size_t count_at = huge_state.find(std::string("K\x06NtQ", 5));
+    REQUIRE(count_at != std::string::npos);
+    std::string huge_count;
+    huge_count += (char)0x8a; huge_count += (char)8;
+    le(&huge_count, uint64_t(INT64_MAX), 8);
+    huge_state.replace(count_at, 2, huge_count);
+    std::string huge = legacy_archive(huge_state);
+    std::string prefix;
+    le(&prefix, uint64_t(INT64_MAX), 8);
+    huge.replace(huge.size() - 56, 8, prefix);
+    refused(huge, "payload outside");  /* validate before multiplying or allocating */
+    auto conflict = two();
+    conflict[1].key = "0";
+    refused(legacy_archive(state_dict(conflict, {}, true)), "conflicting declarations");
+    auto duplicate = two();
+    duplicate[1].name = duplicate[0].name;
+    refused(legacy_archive(state_dict(duplicate, {}, true)), "duplicate tensor name");
+    std::string view = state;
+    const size_t view_at = view.find("NtQ");
+    REQUIRE(view_at != std::string::npos);
+    view[view_at] = ')';
+    refused(legacy_archive(view), "not a storage");
+    Pkl malicious;
+    malicious.op((char)0x80); malicious.op(2); malicious.global("os", "system");
+    malicious.op('.');
+    refused(legacy_archive(malicious.b), "'os.system'");
 }
 
 /* What a malicious or foreign file holds is refused by name before anything is read past it: a
@@ -341,6 +444,7 @@ TEST(a_cyclic_dict_and_a_wrapping_shape_are_refused) {
  * build sees any overrun. */
 TEST(malformed_archives_are_refused_or_read_inside_the_file) {
     const std::vector<std::string> seeds = { archive(state_dict(two())),
+                                             legacy_archive(state_dict(two(), {}, true)),
                                              archive(state_dict(two(), two()), true) };
     int64_t accepted = 0, refused = 0;
     auto run = [&](const std::string& s) {
@@ -443,6 +547,54 @@ TEST(a_real_checkpoint_named_by_the_environment_reads) {
     for (const TorchTensor& t : f.tensors()) bytes += t.bytes;
     std::fprintf(stderr, "    %s: %zu tensors, %.1f MiB\n", p, f.tensors().size(),
                  (double)bytes / (1 << 20));
+}
+
+/* Exact deployed ESRGAN layout: 23 RRDBs with three five-convolution dense blocks each,
+ * plus input, trunk, two upsampling and two output convolutions. Host format validation;
+ * this deliberately makes no claim about graph execution or generated-image parity. */
+TEST(the_deployed_esrgan_checkpoint_has_the_complete_native_weight_layout) {
+    const char* p = std::getenv("RAD_TEST_ESRGAN_PTH");
+    if (!p || !*p) SKIP("RAD_TEST_ESRGAN_PTH names no checkpoint");
+    TorchZipFile f;
+    std::string why;
+    const int st = f.open(p, &why);
+    if (st < 0) std::fprintf(stderr, "    %s\n", why.c_str());
+    REQUIRE_EQ(st, (int)RAD_OK);
+    REQUIRE_EQ(f.tensors().size(), size_t(702));
+    auto conv = [&](const std::string& name, int64_t in, int64_t out) {
+        const auto* w = by_name(f, name + ".weight");
+        const auto* b = by_name(f, name + ".bias");
+        REQUIRE(w && b);
+        CHECK(w->shape == std::vector<int64_t>({out, in, 3, 3}));
+        CHECK(b->shape == std::vector<int64_t>({out}));
+    };
+    conv("model.0", 3, 64);
+    for (int rrdb = 0; rrdb < 23; ++rrdb)
+        for (int rdb = 1; rdb <= 3; ++rdb)
+            for (int c = 1; c <= 5; ++c)
+                conv("model.1.sub." + std::to_string(rrdb) + ".RDB" + std::to_string(rdb) +
+                     ".conv" + std::to_string(c) + ".0", 64 + (c - 1) * 32, c == 5 ? 64 : 32);
+    for (const auto* name : {"model.1.sub.23", "model.3", "model.6", "model.8"})
+        conv(name, 64, 64);
+    conv("model.10", 64, 3);
+    uint64_t numel = 0;
+    uint64_t hash = 14695981039346656037ull;
+    for (const auto& t : f.tensors()) {
+        REQUIRE_EQ(t.dtype, uint32_t(RAD_F32));
+        bool finite = true;
+        for (uint64_t off = 0; off < t.bytes; off += 4) {
+            float v;
+            std::memcpy(&v, t.data + off, 4);  /* legacy payloads are not scalar-aligned */
+            finite &= std::isfinite(v);
+        }
+        CHECK(finite);
+        for (uint64_t off = 0; off < t.bytes; ++off) hash = (hash ^ t.data[off]) * 1099511628211ull;
+        numel += t.bytes / 4;
+    }
+    CHECK_EQ(numel, uint64_t(16697987));
+    std::fprintf(stderr, "    ESRGAN: 702 F32 tensors, %llu parameters, all values finite; "
+                         "ordered payload FNV1a64 %016llx\n", (unsigned long long)numel,
+                 (unsigned long long)hash);
 }
 
 RAD_TEST_MAIN()

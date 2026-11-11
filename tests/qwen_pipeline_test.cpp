@@ -99,10 +99,26 @@ TEST(qwen_adapter_configuration_is_explicit_bounded_and_rejects_fallback) {
     rejects([&] { load_settings("/does-not-exist/qwen-adapters.json"); });
     if (const char* path = std::getenv("RAD_TEST_QWEN_ADAPTER_CONFIG")) {
         const auto deployed = load_settings(path);
-        CHECK_EQ(deployed.conditioning.path, std::string("/encode"));
+        CHECK_EQ(deployed.conditioning.path, std::string("/encode/qwen_image"));
         CHECK_EQ(deployed.vae.http.path, std::string("/vae"));
         CHECK_EQ(deployed.max_references, 16);
     }
+}
+
+TEST(identity_lora_configuration_is_bounded_and_rejects_conflicts) {
+    auto j = config();
+    j["identity_edit"] = {{"required_lora", {{"name", "identity"}, {"weight", 1.0}}},
+                          {"default_loras", {{{"name", "style"}, {"weight", 0.8}},
+                                             {{"name", "identity"}, {"weight", 1.0}}}}};
+    auto s = parse_settings(j.dump());
+    CHECK_EQ(s.identity_required_lora.first, std::string("identity"));
+    CHECK_EQ(s.identity_default_loras.size(), size_t(2));
+    j["identity_edit"]["default_loras"][1]["weight"] = 0;
+    rejects([&] { parse_settings(j.dump()); });
+    j["identity_edit"]["default_loras"][1]["weight"] = 0.5;
+    rejects([&] { parse_settings(j.dump()); });
+    j["identity_edit"].erase("required_lora");
+    rejects([&] { parse_settings(j.dump()); });
 }
 
 TEST(qwen_live_http_auxiliaries_use_native_tensor_contract) {
@@ -159,7 +175,7 @@ TEST(qwen_http_client_sends_bearer_credentials) {
     httplib::Server server;
     std::string authorization;
     bool has_expectation = false;
-    server.Post("/encode", [&](const httplib::Request& req, httplib::Response& res) {
+    server.Post("/encode/qwen_image", [&](const httplib::Request& req, httplib::Response& res) {
         authorization = req.get_header_value("Authorization");
         has_expectation = req.has_header("Expect");
         auto payload = rad::gen::provider::pack({});
@@ -171,6 +187,7 @@ TEST(qwen_http_client_sends_bearer_credentials) {
     setenv("RAD_TEST_REMOTE_AUX_KEY", "fixture-key", 1);
     rad::gen::provider::HttpSettings settings;
     settings.origin = "http://127.0.0.1:" + std::to_string(port);
+    settings.path = "/encode/qwen_image";
     settings.api_key_env = "RAD_TEST_REMOTE_AUX_KEY";
     rad::gen::provider::HttpClient client(settings);
     std::atomic<bool> cancel{false};

@@ -640,6 +640,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--calib-layers", { "0:32", "--calib-corpus", "/c.jsonl", "--calib-dir", "/d" } },
         { "--image-gen-max-pixels", { "1048576" } },
         { "--image-gen-max-refs", { "2" } },
+        { "--image-min-available-ram-mib", { "11264" } },
         { "--lora", { "a=/adapters/a" } },
         { "--lora-dir", { "/" } },
         { "--max-loras", { "2", "--lora-target-modules", "q_proj" } },
@@ -1689,4 +1690,13 @@ TEST(image_http_auxiliary_configuration_is_an_explicit_native_flag) {
     CHECK(parse_fresh({"--image-aux-config"}) < 0);
     CHECK(parse_fresh({"--image-aux-config",""}) < 0);
 }
+TEST(the_image_startup_ram_floor_is_optional_and_has_a_safe_byte_range) {
+    Config c;
+    CHECK_EQ(c.image_min_available_ram_mib, 0);
+    CHECK_OK(parse({"--image-min-available-ram-mib", "11264"}, &c));
+    CHECK_EQ(c.image_min_available_ram_mib, 11264);
+    CHECK_EQ(parse({"--image-min-available-ram-mib", "-1"}, &c), RAD_E_INVAL);
+    CHECK_EQ(parse({"--image-min-available-ram-mib", "9223372036854775807"}, &c), RAD_E_INVAL);
+}
+
 RAD_TEST_MAIN()

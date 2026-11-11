@@ -409,7 +409,7 @@ std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, Ap
     if (critic && opt_.critic_concurrency <= 0)
         return error_response(err_unsupported("request_class", "the critic lane is disabled"), peer, shape);
     const int64_t cap = critic ? opt_.critic_queue_depth : queue_depth_;
-    auto& lane = critic ? critic_in_flight_ : normal_in_flight_;
+    auto& lane = critic ? admissions_->critic : admissions_->normal;
     if (n > cap)
         return error_response(err_bad(field, "this request needs " + std::to_string(n) +
                                                  " admission places, and this server admits at "
@@ -434,14 +434,17 @@ std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, Ap
         if (stopping_.load()) return error_response(err_overloaded("the server is shutting down"), peer, shape);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-    metrics_.set_queue_depth(in_flight_.fetch_add(n, std::memory_order_acq_rel) + n);
+    admissions_->total.fetch_add(n, std::memory_order_acq_rel);
     return std::nullopt;
 }
 
 void Server::release(int64_t n, bool critic) {
-    (critic ? critic_in_flight_ : normal_in_flight_).fetch_sub(n, std::memory_order_acq_rel);
-    int64_t cur = in_flight_.fetch_sub(n, std::memory_order_acq_rel) - n;
-    metrics_.set_queue_depth(cur);
+    admissions_->release(n, critic);
+}
+
+void Server::AdmissionCounts::release(int64_t n, bool is_critic) {
+    total.fetch_sub(n, std::memory_order_acq_rel);
+    (is_critic ? critic : normal).fetch_sub(n, std::memory_order_acq_rel);
 }
 
 void Server::sweep_abandoned() {
@@ -1495,7 +1498,8 @@ HttpResponse Server::streaming_completion(const HttpRequest& req, OaiRequest& r)
 /* The 501 for a text-generation endpoint this deployment cannot serve, or nothing. */
 std::optional<HttpResponse> Server::refuse_text(const std::string& peer, ApiShape shape) {
     const char* why =
-        !deps_.sched || !deps_.tok ? "the server has no engine attached"
+        deps_.upscale             ? "this is an image model: it serves /v1/images/edits and generates no text"
+        : !deps_.sched || !deps_.tok ? "the server has no engine attached"
         : is_reranker(deps_.embed) ? "this is a reranker: it serves /rerank and generates no text"
         : opt_.embedding_model     ? "this is an embedding model: it serves /v1/embeddings and "
                                      "generates no text"
@@ -2455,7 +2459,7 @@ HttpResponse Server::handle_lora_admin(const HttpRequest& req, bool load) {
 
 HttpResponse Server::handle_metrics(const HttpRequest&) {
     if (deps_.sched) metrics_.sample(deps_.sched->metrics());
-    metrics_.set_queue_depth(in_flight_.load(std::memory_order_relaxed));
+    metrics_.set_queue_depth(in_flight());
     HttpResponse r;
     r.status = 200;
     /* The exposition format version belongs in the content type: Prometheus parses by it, and

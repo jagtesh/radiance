@@ -89,10 +89,10 @@ HttpResponse Server::handle_version(const HttpRequest&) {
  * control refuses on. `queue_cap` is included so a load balancer can tell how much room is left. */
 HttpResponse Server::handle_load(const HttpRequest&) {
     json o;
-    o["server_load"] = in_flight_.load(std::memory_order_relaxed);
+    o["server_load"] = in_flight();
     o["queue_cap"]   = queue_depth_;
     o["critic_queue_cap"] = opt_.critic_concurrency > 0 ? opt_.critic_queue_depth : 0;
-    o["critic_in_flight"] = critic_in_flight_.load(std::memory_order_relaxed);
+    o["critic_in_flight"] = admissions_->critic.load(std::memory_order_relaxed);
     if (deps_.sched) {
         const SchedMetrics m = deps_.sched->metrics();
         o["running"] = m.running;
@@ -425,7 +425,7 @@ json Server::capabilities() const {
     caps["audio"]     = !img && deps_.mm && deps_.mm->accepts(MediaKind::Audio);
     caps["logprobs"]  = opt_.supports_logprobs;
     caps["image_generation"] = deps_.images != nullptr;
-    caps["image_edit"]       = deps_.images != nullptr && deps_.images->info().max_refs > 0;
+    caps["image_edit"]       = deps_.upscale != nullptr || (deps_.images != nullptr && deps_.images->info().max_refs > 0);
     caps["audio_generation"] = deps_.audio != nullptr;
     caps["video_generation"] = deps_.videos != nullptr;
     caps["shape_generation"] = deps_.shapes != nullptr;
@@ -461,7 +461,7 @@ HttpResponse Server::handle_server_info(const HttpRequest&) {
     srv["normal_concurrency"] = opt_.max_seqs - opt_.critic_concurrency;
     srv["critic"] = {{"concurrency", opt_.critic_concurrency},
                      {"queue_cap", opt_.critic_concurrency > 0 ? opt_.critic_queue_depth : 0},
-                     {"in_flight", critic_in_flight_.load(std::memory_order_relaxed)},
+                     {"in_flight", admissions_->critic.load(std::memory_order_relaxed)},
                      {"max_prompt_tokens",2048},{"max_tokens_cap",128},{"cache_prompt",false}};
     srv["queue_cap"]          = queue_depth_;
     /* null is `--default-max-tokens auto`: what the context leaves after the prompt. */
@@ -472,7 +472,7 @@ HttpResponse Server::handle_server_info(const HttpRequest&) {
     srv["max_stop_strings"]   = opt_.max_stops;
     srv["max_stop_bytes"]     = opt_.max_stop_bytes;
     srv["uptime_s"]           = unix_now() - started_at_;
-    srv["in_flight"]          = in_flight_.load(std::memory_order_relaxed);
+    srv["in_flight"]          = in_flight();
 
     json caps = capabilities();
 
@@ -610,7 +610,7 @@ HttpResponse Server::handle_ping(const HttpRequest&) {
                 "restart the server", (long long)(stuck / 1000));
     }
     json o = health_body(opt_.model_id, stopping ? "stopping" : wedged ? "stuck" : "ok",
-                         in_flight_.load(std::memory_order_relaxed), queue_depth_);
+                         in_flight(), queue_depth_);
     if (wedged) o["stuck_s"] = stuck / 1000;
     return HttpResponse::json_body(stopping || wedged ? 503 : 200, json_dump(o));
 }

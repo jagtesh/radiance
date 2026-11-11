@@ -12,11 +12,14 @@ struct ConditioningRows {
     int64_t tokens = 0;
     std::vector<uint16_t> bf16;
 };
-ConditioningRows conditioning_rows(const provider::Message&, int64_t max_tokens);
+ConditioningRows conditioning_rows(const provider::Message&, int64_t max_tokens,
+                                    const char* branch = "positive", bool ignore_mask = false);
 void rebalance(ConditioningRows&, int32_t options);
 // The denoiser packs each 2x2 VAE patch as [channel, y, x] within a row.
 // Input is already denormalized; output is raw VAE-space BC1HW BF16.
-provider::Tensor unpack_vae_latent(const uint16_t* rows, int32_t height, int32_t width);
+provider::Tensor unpack_vae_latent(const uint16_t* rows, int32_t height, int32_t width,
+                                  int32_t crop_height = 0, int32_t crop_width = 0);
+mm::FrameRGBA decoded_pixels(const provider::Tensor&, int32_t pixel_height, int32_t pixel_width);
 // Convert raw VAE BCHW or BC1HW back to packed BF16 rows; normalization is
 // applied separately by the model before a reference enters the denoiser.
 std::vector<uint16_t> pack_vae_latent(const provider::Tensor&);

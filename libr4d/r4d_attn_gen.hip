@@ -64,7 +64,7 @@ __device__ __forceinline__ uint2 ps_q8x8(uint4 u, float inv) {
                       ps_q8x4(ps_lo(u.z), ps_hi(u.z), ps_lo(u.w), ps_hi(u.w), inv));
 }
 
-template<int HD, int GQA, int NQB, int TILE, bool I8, bool PV8>
+template<int HD, int GQA, int NQB, int TILE, bool I8, bool PV8, bool BOOST>
 __global__ __launch_bounds__(NQB * GQA * 32)
 void r4d_attn_ps_kernel(const uint16_t* __restrict__ gq, const uint16_t* __restrict__ gk,
                         const int8_t* __restrict__ gk8, const float* __restrict__ gks,
@@ -74,7 +74,8 @@ void r4d_attn_ps_kernel(const uint16_t* __restrict__ gq, const uint16_t* __restr
                         const int* __restrict__ bt, int bt_pitch,
                         const uint16_t* __restrict__ kvc, int kv_heads,
                         float scale, int causal, int q_ld, int k_ld, int k8_ld, int ks_ld,
-                        int v_ld, int o_ld, const float* __restrict__ gvs)
+                        int v_ld, int o_ld, const float* __restrict__ gvs,
+                        const int* __restrict__ modes, float ref_bias)
 {
     typedef DT16<0> D;
     typedef D::frag frag16;
@@ -146,6 +147,9 @@ void r4d_attn_ps_kernel(const uint16_t* __restrict__ gq, const uint16_t* __restr
     const float mul = scale * 1.44269504089f;
     const int  qpos = q0 + qbi * 16 + c;
     const bool live = qpos < slen;
+    const int ref_begin = BOOST ? modes[3 * seq + 1] - s0 : 0;
+    const int ref_end = BOOST ? modes[3 * seq + 2] - s0 : 0;
+    const bool boost_query = BOOST && qpos >= ref_end && ref_begin < ref_end;
 
     // The query: bf16 fragments pre-multiplied by the softmax scale, or int8 codes against the
     // row absmax (a lane holds half the head's dims, lane + 16 the other half) with the scale in
@@ -508,6 +512,12 @@ void r4d_attn_ps_kernel(const uint16_t* __restrict__ gq, const uint16_t* __restr
                 #pragma unroll
                 for (int e = 0; e < 8; ++e) sc[e] = s[e];
             }
+            if (boost_query && !pre) {
+                const int kq0 = k0 + mt * 16 + 8 * h;
+                #pragma unroll
+                for (int e = 0; e < 8; ++e)
+                    if (kq0 + e >= ref_begin && kq0 + e < ref_end) sc[e] += ref_bias;
+            }
             if (mask) {
                 const int kq0 = k0 + mt * 16 + 8 * h;
                 #pragma unroll
@@ -599,23 +609,24 @@ void r4d_attn_ps_kernel(const uint16_t* __restrict__ gq, const uint16_t* __restr
     }
 }
 
-template<int HD, int GQA, int NQB, int TILE, bool I8, bool PV8>
+template<int HD, int GQA, int NQB, int TILE, bool I8, bool PV8, bool BOOST = false>
 static int r4d_attn_ps_launch(const void* q, const void* k, const void* k8, const float* ks,
                               const void* v, void* o, const int* cu, const int* cuk,
                               const int* used, const int* bt, int bt_pitch, const void* kvc,
                               int num_seqs, int max_q, int n_head_kv, float scale, int causal,
                               int q_ld, int k_ld, int k8_ld, int ks_ld, int v_ld, int o_ld,
-                              const float* vs, hipStream_t s)
+                              const float* vs, hipStream_t s,
+                              const int* modes = nullptr, float ref_bias = 0.0f)
 {
     constexpr int BQ = NQB * 16;
     // At most total / BQ full blocks plus one partial block per sequence.
     dim3 grid((max_q + BQ - 1) / BQ + num_seqs, n_head_kv, 1);
-    hipLaunchKernelGGL((r4d_attn_ps_kernel<HD, GQA, NQB, TILE, I8, PV8>), grid,
+    hipLaunchKernelGGL((r4d_attn_ps_kernel<HD, GQA, NQB, TILE, I8, PV8, BOOST>), grid,
                        dim3(NQB * GQA * 32), 0, s,
                        (const uint16_t*)q, (const uint16_t*)k, (const int8_t*)k8, ks,
                        (const uint16_t*)v, (uint16_t*)o, cu, cuk, num_seqs, used, bt, bt_pitch,
                        (const uint16_t*)kvc, n_head_kv, scale, causal, q_ld, k_ld, k8_ld, ks_ld,
-                       v_ld, o_ld, vs);
+                       v_ld, o_ld, vs, modes, ref_bias);
     const hipError_t e = hipGetLastError();
     return e == hipSuccess ? 0 : -100 - (int)e;
 }
@@ -632,7 +643,7 @@ static int r4d_attn_ps(const void* q, const void* k, const void* k8, const float
                        int num_seqs, int max_q, int n_head, int n_head_kv, int head_dim,
                        float scale, int causal, int q_ld, int k_ld, int k8_ld, int ks_ld,
                        int v_ld, int o_ld, hipStream_t s, const float* vs = nullptr,
-                       const int* cuk = nullptr)
+                       const int* cuk = nullptr, const int* modes = nullptr, float ref_bias = 0.0f)
 {
     if (n_head <= 0 || n_head_kv <= 0 || n_head % n_head_kv) return -2;
     if ((q_ld | k_ld | v_ld | o_ld) & 7) return -3;
@@ -678,6 +689,21 @@ static int r4d_attn_ps(const void* q, const void* k, const void* k8, const float
     if (k8) {
         if (gqa != 1) return -1;
         R4D_PS(1, 16, 64, true);
+    }
+    if (modes) {
+#define R4D_PS_BOOST(G, NQB)                                                                    \
+        return r4d_attn_ps_launch<128, G, NQB, 64, false, false, true>(                           \
+            q, k, nullptr, nullptr, v, o, cu, nullptr, nullptr, nullptr, 0, nullptr, num_seqs,  \
+            max_q, n_head_kv, scale, causal, q_ld, k_ld, 0, 0, v_ld, o_ld, nullptr, s, modes,     \
+            ref_bias)
+        switch (gqa) {
+            case 1: R4D_PS_BOOST(1, 16);
+            case 2: R4D_PS_BOOST(2, 4);
+            case 4: R4D_PS_BOOST(4, 2);
+            case 8: R4D_PS_BOOST(8, 1);
+            default: return -1;
+        }
+#undef R4D_PS_BOOST
     }
     switch (gqa) {
         case 1: R4D_PS(1, 16, 64, false);
@@ -779,7 +805,7 @@ extern "C" int r4d_rad_attn_prefix_self(const RadArgs* a, RadStream s) {
 }
 
 /* attn_dense at head_dim 128, causal or not: the same kernel with no prefix. */
-extern "C" int r4d_rad_attn_dense_h128(const RadArgs* a, RadStream s) {
+static int attn_dense_h128(const RadArgs* a, RadStream s, bool boost_refs) {
     const RadTensor* q  = r4d_opt(a, 0);
     const RadTensor* k  = r4d_opt(a, 1);
     const RadTensor* v  = r4d_opt(a, 2);
@@ -803,15 +829,29 @@ extern "C" int r4d_rad_attn_dense_h128(const RadArgs* a, RadStream s) {
     if (hk != hv || ho != nh || hk * gqa != nh) return R4D_NO(RAD_E_SHAPE);
     if (tk < total || tv < total || to < total) return R4D_NO(RAD_E_SHAPE);
     const int num_seqs = (int)(cu->shape[0] - 1);
+    const RadTensor* modes = boost_refs ? r4d_opt(a, 5) : nullptr;
+    const float ref_bias = (float)r4d_getf(a, "ref_bias", 0.0);
+    if (boost_refs && (!modes || modes->dtype != RAD_I32 || modes->rank != 1 ||
+        modes->shape[0] != 3 * (int64_t)num_seqs + 1 || !r4d_contig(modes) ||
+        !std::isfinite(ref_bias))) return R4D_NO(RAD_E_SHAPE);
     const float scale = (float)r4d_getf(a, "scale", 1.0 / std::sqrt((double)hd));
     const int e = r4d_attn_ps(q->data, k->data, nullptr, nullptr, v->data, o->data,
                               (const int*)cu->data, nullptr, nullptr, 0, nullptr, num_seqs,
                               (int)total, (int)nh, (int)hk, (int)hd, scale,
                               (int)r4d_geti_or(a, "causal", 0), (int)q_ld, (int)k_ld, 0, 0,
-                              (int)v_ld, (int)o_ld, (hipStream_t)s);
+                              (int)v_ld, (int)o_ld, (hipStream_t)s, nullptr, nullptr,
+                              modes ? (const int*)modes->data : nullptr, ref_bias * 1.44269504089f);
     if (e == -1 || e == -2) return R4D_NO(RAD_E_SHAPE);
     if (e == 0) return RAD_OK;
     return R4D_NO(e == -3 ? RAD_E_STRIDE : e <= -100 ? RAD_E_DEVICE : RAD_E_SHAPE);
+}
+
+extern "C" int r4d_rad_attn_dense_h128(const RadArgs* a, RadStream s) {
+    return attn_dense_h128(a, s, false);
+}
+
+extern "C" int r4d_rad_attn_dense_ref_bias_h128(const RadArgs* a, RadStream s) {
+    return attn_dense_h128(a, s, true);
 }
 
 /* attn_cross at head_dim 64 or 128: the dense kernel with each entry's keys a run of their own

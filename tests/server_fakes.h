@@ -624,6 +624,8 @@ struct FakeImageGen : IImageGen {
     int         finish_status = RAD_OK;
     std::string finish_why;
     std::vector<int32_t> picture_expand = { 7, 7, 7 };
+    bool        defer_retirement = false;
+    std::function<void()> on_submit;
     std::vector<std::unique_ptr<gen::Request>> got;
     std::vector<std::pair<int32_t, int32_t>> frames;   /* each reference's size as resized */
 
@@ -647,7 +649,12 @@ struct FakeImageGen : IImageGen {
     }
     const ImageGenInfo& info() const override { return inf; }
     int submit(std::unique_ptr<gen::Request> r, std::string* why) override {
+        if (on_submit) on_submit();
         if (submit_status < 0) { *why = submit_why; return submit_status; }
+        if (defer_retirement) {
+            got.push_back(std::move(r));
+            return RAD_OK;
+        }
         gen::Ticket& t = *r->ticket;
         t.in_tokens = (int64_t)r->pos.tokens.size() + (r->has_neg ? (int64_t)r->neg.tokens.size() : 0);
         t.out_tokens = (int64_t)r->n * (r->width / 16) * (r->height / 16);
@@ -669,6 +676,7 @@ struct FakeImageGen : IImageGen {
             }
         }
         t.finish(finish_status, finish_why);
+        r->admission_hold.reset();
         got.push_back(std::move(r));
         return RAD_OK;
     }

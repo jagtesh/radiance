@@ -38,8 +38,13 @@ std::array<ConditioningRows, 2> Pipeline::prepare(const std::string& prompt,
 mm::FrameRGBA Pipeline::decode(const uint16_t* rows, int32_t height, int32_t width,
                                 const std::atomic<bool>& cancel) {
     const auto input = unpack_vae_latent(rows, height, width);
-    const auto pixels = vae_.decode(input, cancel);
-    const size_t h = size_t(height) * 16, w = size_t(width) * 16;
+    return decoded_pixels(vae_.decode(input, cancel), height * 16, width * 16);
+}
+
+mm::FrameRGBA decoded_pixels(const provider::Tensor& pixels, int32_t pixel_height, int32_t pixel_width) {
+    if (pixel_height < 1 || pixel_width < 1 || pixel_height > 2048 || pixel_width > 2048)
+        throw std::invalid_argument("krea VAE: invalid pixel geometry");
+    const size_t h = pixel_height, w = pixel_width;
     const size_t element = pixels.dtype == "F32" ? 4 :
         (pixels.dtype == "BF16" || pixels.dtype == "F16" ? 2 : 0);
     if (!element || pixels.shape.size() != 4 || pixels.shape[0] != 1 ||
@@ -96,10 +101,14 @@ std::vector<uint16_t> pack_vae_latent(const provider::Tensor& latent) {
     return out;
 }
 
-provider::Tensor unpack_vae_latent(const uint16_t* rows, int32_t height, int32_t width) {
+provider::Tensor unpack_vae_latent(const uint16_t* rows, int32_t height, int32_t width,
+                                  int32_t crop_height, int32_t crop_width) {
     if (!rows || height < 1 || width < 1 || height > 128 || width > 128)
         throw std::invalid_argument("krea: invalid packed VAE latent geometry");
-    const size_t h = size_t(height), w = size_t(width), h2 = h * 2, w2 = w * 2;
+    if (crop_height < 0 || crop_width < 0 || crop_height > height * 2 || crop_width > width * 2)
+        throw std::invalid_argument("krea: invalid VAE latent crop");
+    const size_t w = width, h2 = crop_height ? crop_height : height * 2,
+        w2 = crop_width ? crop_width : width * 2;
     provider::Tensor out{"BF16", {1, 16, 1, h2, w2}, std::vector<uint8_t>(16 * h2 * w2 * 2)};
     for (size_t y = 0; y < h2; ++y)
         for (size_t x = 0; x < w2; ++x)
@@ -122,12 +131,14 @@ ConditioningRows Encoder::encode(const std::string& prompt, int64_t max_tokens,
     return conditioning_rows(client_.call(request, cancel), max_tokens);
 }
 
-ConditioningRows conditioning_rows(const provider::Message& m, int64_t max_tokens) {
+ConditioningRows conditioning_rows(const provider::Message& m, int64_t max_tokens,
+                                    const char* branch, bool ignore_mask) {
     auto bad = [] { throw std::invalid_argument("krea: invalid remote conditioning"); };
-    auto it = m.tensors.find("positive.cond");
-    if (!m.metadata.contains("positive") || !m.metadata.at("positive").is_object() ||
-        m.metadata.at("positive").contains("attention_mask") ||
-        m.tensors.count("positive.attention_mask") || it == m.tensors.end()) bad();
+    const std::string name(branch);
+    auto it = m.tensors.find(name + ".cond");
+    if (!m.metadata.contains(name) || !m.metadata.at(name).is_object() || it == m.tensors.end()) bad();
+    if (!ignore_mask && (m.metadata.at(name).contains("attention_mask") ||
+                         m.tensors.count(name + ".attention_mask"))) bad();
     const auto& t = it->second;
     constexpr uint64_t features = 12 * 2560;
     if (max_tokens < 1 || t.shape.size() != 3 || t.shape[0] != 1 || !t.shape[1] ||

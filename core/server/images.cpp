@@ -25,6 +25,9 @@
 #include "oai.h"
 
 #include "gen/gen.h"
+#include "gen/esrgan_adapter.h"
+#include "../../arch/esrgan/esrgan.h"
+#include "gen/kroma_enhance.h"
 #include "gen/qwen_pipeline.h"
 #include "mm/imaging.h"
 #include "mm/media.h"
@@ -36,6 +39,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <ctime>
@@ -163,15 +167,23 @@ std::vector<uint8_t> on_white(const std::vector<uint8_t>& rgba, int32_t w, int32
 }  /* namespace */
 
 HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
-    if (!deps_.images || !deps_.tok)
+    if (deps_.upscale && !edit)
+        return error_response(err_not_implemented("this model requires one edit reference"), req.peer);
+    if ((!deps_.images || !deps_.tok) && !deps_.upscale)
         return error_response(err_not_implemented(
             "the images API requires an image generation model; this one generates text"),
             req.peer);
-    const ImageGenInfo& info = deps_.images->info();
+    const ImageGenInfo empty_info;
+    const ImageGenInfo& info = deps_.upscale ? empty_info : deps_.images->info();
     const char* ep = edit ? "/v1/images/edits" : "/v1/images/generations";
-    if (edit && info.max_refs <= 0)
+    const bool identity_edit = info.external_krea && info.name == "krea2-edit";
+    const bool kroma_enhance = info.external_krea && info.name == "kroma-enhance";
+    const bool krea_source = identity_edit || kroma_enhance;
+    if (edit && !deps_.upscale && (info.max_refs <= 0 || (info.external_krea && !krea_source)))
         return error_response(err_not_implemented("this model makes images from text only"),
                               req.peer);
+    if (!edit && krea_source)
+        return error_response(err_not_implemented("this model requires one edit reference"), req.peer);
 
     /* ---- the body, JSON or (an edit's usual form) multipart, as one JSON object */
     json body = json::object();
@@ -243,6 +255,75 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         }
     }
 
+    if (deps_.upscale) {
+        static const char* allowed[] = {"model", "prompt", "size", "seed", "n", "response_format", "quality", "user"};
+        for (auto it = body.begin(); it != body.end(); ++it) {
+            bool known = false;
+            for (const char* key : allowed) known |= it.key() == key;
+            if (!known) return error_response(err_unsupported(it.key().c_str(), "ESRGAN uses fixed 4x scaling and no sampling steps"), req.peer);
+        }
+        if (have_mask) return error_response(err_unsupported("mask", "ESRGAN does not use a mask"), req.peer);
+        if (files.size() != 1) return error_response(err_bad("image", "ESRGAN requires exactly one picture"), req.peer);
+        if (files[0].empty() || files[0].size() > 32u * 1024 * 1024)
+            return error_response(err_bad("image", "picture must contain 1..33554432 bytes"), req.peer);
+        const auto& file = files[0];
+        const bool png = file.size() >= 8 && std::memcmp(file.data(), "\x89PNG\r\n\x1a\n", 8) == 0;
+        const bool jpeg = file.size() >= 3 && file[0] == 0xff && file[1] == 0xd8 && file[2] == 0xff;
+        const bool webp = file.size() >= 12 && std::memcmp(file.data(), "RIFF", 4) == 0 &&
+                          std::memcmp(file.data() + 8, "WEBP", 4) == 0;
+        if (!png && !jpeg && !webp)
+            return error_response(err_bad("image", "expected PNG, JPEG or WebP"), req.peer);
+        if (body.contains("size") && body["size"] != "auto")
+            return error_response(err_unsupported("size", "ESRGAN uses fixed 4x scaling and no sampling steps"), req.peer);
+        if (body.contains("n") && (!body["n"].is_number_integer() || body["n"] != 1))
+            return error_response(err_bad("n", "n must be 1"), req.peer);
+        if (body.contains("response_format") && body["response_format"] != "b64_json")
+            return error_response(err_bad("response_format", "response_format must be b64_json"), req.peer);
+        if (body.contains("quality") && body["quality"] != "auto" && body["quality"] != "standard")
+            return error_response(err_bad("quality", "quality must be auto or standard"), req.peer);
+        if (body.contains("prompt") && (!body["prompt"].is_string() || body["prompt"].get<std::string>().empty() || body["prompt"].get<std::string>().size() > 20000))
+            return error_response(err_bad("prompt", "prompt must contain 1..20000 characters"), req.peer);
+        if (body.contains("model") && (!body["model"].is_string() || body["model"] != opt_.model_id))
+            return error_response(err_bad("model", "this service serves one configured model"), req.peer);
+        if (body.contains("seed") && (!body["seed"].is_number_integer() || body["seed"].get<int64_t>() < 0 || body["seed"].get<uint64_t>() >= (uint64_t(1) << 53)))
+            return error_response(err_bad("seed", "seed must be an integer in 0..2^53-1"), req.peer);
+        auto admission = std::make_shared<ImageAdmissionHold>();
+        if (auto no = admit(1, req.peer, ApiShape::OpenAI, "n", false, &req)) return *no;
+        admission->counts = admissions_;
+        mm::FrameRGBA input;
+        std::string why;
+        if (mm::decode_image_rgba(files[0].data(), files[0].size(), gen::esrgan::kMaxPixels, &input, &why) < 0)
+            return error_response(err_bad("image", "picture 1: " + why), req.peer);
+        const int32_t width = input.w * gen::esrgan::kScale, height = input.h * gen::esrgan::kScale;
+        auto ticket = std::make_shared<gen::Ticket>();
+        if (deps_.upscale->submit(std::move(input), ticket, admission, &why) < 0)
+            return error_response(err_overloaded(why), req.peer);
+        admission.reset();
+        gen::Image image;
+        for (;;) {
+            bool timeout = false;
+            if (ticket->next(&image, 200, &timeout)) break;
+            if (!timeout) {
+                ApiError e = err_internal(ticket->why().empty() ? "ESRGAN failed" : ticket->why());
+                return error_response(e, req.peer);
+            }
+            if (req.peer_gone() || stopping_.load()) {
+                ticket->cancel.store(true);
+                return req.peer_gone() ? HttpResponse::text(499, "client closed request\n") :
+                    error_response(err_overloaded("the server is shutting down"), req.peer);
+            }
+        }
+        if (image.w != width || image.h != height || image.ch != 4 || image.px.size() != size_t(width) * height * 4)
+            return error_response(err_internal("ESRGAN returned invalid geometry"), req.peer);
+        std::vector<uint8_t> encoded;
+        if (mm::encode_image(image.px.data(), width, height, 4, "png", -1, &encoded, &why) < 0)
+            return error_response(err_internal("the picture could not be encoded: " + why), req.peer);
+        json out = {{"created", (int64_t)std::time(nullptr)}, {"data", json::array({{{"b64_json", base64_encode(encoded.data(), encoded.size())}}})},
+                    {"size", std::to_string(width) + "x" + std::to_string(height)}, {"output_format", "png"}};
+        metrics_.observe_http(200);
+        return HttpResponse::json_body(200, json_dump(out));
+    }
+
     /* ---- the fields */
     ImgReq r;
     r.edit = edit;
@@ -285,6 +366,25 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         std::string field, why;
         if (parse_loras(body, &r.prompt, &loras, &field, &why) < 0)
             return error_response(err_bad(field.c_str(), why), req.peer);
+        if (identity_edit) {
+            const auto& required = info.identity_required_lora;
+            if (required.first.empty() || !opt_.gen_lora_acquire) {
+                ApiError e;
+                e.status = 503;
+                e.type = "server_error";
+                e.message = "Krea identity edit requires a configured identity LoRA and adapter engine";
+                return error_response(e, req.peer);
+            }
+            if (loras.empty() && !body.contains("lora") && !body.contains("loras"))
+                loras = info.identity_default_loras;
+            bool found = false;
+            for (const auto& entry : loras) if (entry.first == required.first) {
+                if (found || entry.second != required.second)
+                    return error_response(err_bad("loras", "identity LoRA must occur once at its configured strength"), req.peer);
+                found = true;
+            }
+            if (!found) loras.insert(loras.begin(), required);
+        }
         if (!loras.empty() && !opt_.gen_lora_acquire)
             return error_response(err_unsupported(field.c_str(), "this server was started without "
                                                                  "adapters (--lora, --lora-dir)"),
@@ -347,6 +447,9 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         e.supported = { "auto", "low", "medium", "high", "standard", "hd" };
         return error_response(e, req.peer);
     }
+    if (kroma_enhance && r.quality != "auto" && r.quality != "standard")
+        return error_response(err_bad("quality", "Kroma enhancement accepts auto or standard"),
+                              req.peer);
     /* The step count: the request's, or what its quality asks for, or the model's. */
     int64_t steps = 0;
     // Existing llama-swap image clients use `steps`. Keep both spellings explicit:
@@ -380,6 +483,9 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         else if (r.quality == "medium") steps = std::max<int64_t>(1, info.default_steps * 3 / 4);
     }
     r.steps = (int32_t)steps;
+    if (krea_source && r.steps > 100)
+        return error_response(err_bad(step_field, identity_edit ? "Krea identity edit takes 1..100 steps" :
+                                                                  "Kroma enhancement takes 1..100 steps"), req.peer);
     /* A discrete-time model's sampler and scheduler, by ComfyUI's names. */
     {
         std::string sname, kname;
@@ -387,13 +493,24 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             return error_response(err_bad("sampler", "expected a string"), req.peer);
         if (str("scheduler", &kname) < 0)
             return error_response(err_bad("scheduler", "expected a string"), req.peer);
-        if (!info.samplers && (!sname.empty() || !kname.empty()))
+        if (krea_source) {
+            if (!sname.empty() && sname != "euler")
+                return error_response(err_bad("sampler", identity_edit ? "Krea identity edit uses euler" :
+                                                                         "Kroma enhancement uses euler"), req.peer);
+            if (!kname.empty() && kname != "simple")
+                return error_response(err_bad("scheduler", identity_edit ? "Krea identity edit uses simple" :
+                                                                           "Kroma enhancement uses simple"), req.peer);
+            r.sampler = RAD_GEN_SAMPLER_EULER;
+            r.scheduler = RAD_GEN_SCHED_SIMPLE;
+        } else if (!info.samplers && (!sname.empty() || !kname.empty())) {
             return error_response(err_unsupported(sname.empty() ? "scheduler" : "sampler",
                                                   "this model samples with flow-matching Euler "
                                                   "on its own schedule"), req.peer);
-        r.sampler = info.default_sampler;
-        r.scheduler = info.default_scheduler;
-        if (!sname.empty()) {
+        } else {
+            r.sampler = info.default_sampler;
+            r.scheduler = info.default_scheduler;
+        }
+        if (!krea_source && !sname.empty()) {
             r.sampler = gen::sampler_id(sname);
             if (r.sampler < 0 || !(info.samplers & (1u << r.sampler))) {
                 ApiError e = err_bad("sampler", "'" + sname + "' is not a sampler this model serves");
@@ -402,7 +519,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
                 return error_response(e, req.peer);
             }
         }
-        if (!kname.empty()) {
+        if (!krea_source && !kname.empty()) {
             r.scheduler = gen::scheduler_id(kname);
             if (r.scheduler < 0) {
                 ApiError e = err_bad("scheduler", "'" + kname + "' is not a scheduler this model "
@@ -474,6 +591,10 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
      * becomes " " as the prompt does), or the model's own. */
     const bool guided = r.cfg > cfg_off;
     const bool named_neg = body.contains("negative_prompt") && !body["negative_prompt"].is_null();
+    if (krea_source && (guided || named_neg || r.n != 1))
+        return error_response(err_bad(guided ? cfg_key : named_neg ? "negative_prompt" : "n",
+            identity_edit ? "Krea identity edit uses CFG 1, an empty negative prompt and one output" :
+                            "Kroma enhancement uses CFG 1, an empty negative prompt and one output"), req.peer);
     r.has_neg = guided && (named_neg || info.has_default_negative);
     if (r.has_neg && !named_neg) r.negative = info.default_negative;
     else if (r.has_neg && r.negative.empty() && info.min_tokens == 0) r.negative = " ";
@@ -490,7 +611,9 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         for (size_t i = 0; i < files.size(); ++i) {
             mm::FrameRGBA f;
             std::string why;
-            if (mm::decode_image_rgba(files[i].data(), files[i].size(), kMaxSourcePixels, &f,
+            const int64_t max_source = kroma_enhance ? 1536ll * 1536 :
+                identity_edit ? (1ll << 24) : kMaxSourcePixels;
+            if (mm::decode_image_rgba(files[i].data(), files[i].size(), max_source, &f,
                                       &why) < 0)
                 return error_response(err_bad("image", "picture " + std::to_string(i + 1) +
                                                            ": " + why), req.peer);
@@ -522,7 +645,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
 
     /* ---- the size: `width`/`height`, `size` "WxH", or auto (the native area, at the last
      * picture's aspect for an edit). Sides are rounded down to the model's multiple. */
-    const int32_t mult = (int32_t)info.size_multiple;
+    const int32_t mult = kroma_enhance ? 1 : identity_edit ? 8 : (int32_t)info.size_multiple;
     std::string size = "auto";
     if (str("size", &size) < 0)
         return error_response(err_bad("size", "expected \"WxH\" or \"auto\""), req.peer);
@@ -534,16 +657,34 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     if ((bw > 0) != (bh > 0))
         return error_response(err_bad(bw ? "height" : "width", "width and height go together"),
                               req.peer);
-    if (bw > 0) {
+    if (kroma_enhance) {
+        if (size != "auto" || bw > 0)
+            return error_response(err_bad("size", "Kroma enhancement preserves the source size"),
+                                  req.peer);
+        const auto& source = r.images.front();
+        if (!gen::kroma_enhance::valid_geometry(source.w, source.h))
+            return error_response(err_bad("image",
+                "Kroma enhancement takes sides of 8..2048 pixels and at most 1536 squared pixels"),
+                req.peer);
+        r.w = source.w;
+        r.h = source.h;
+    } else if (bw > 0) {
         r.w = (int32_t)bw;
         r.h = (int32_t)bh;
     } else if (size != "auto") {
-        int a = 0, b = 0;
-        char x = 0;
-        if (std::sscanf(size.c_str(), "%d%c%d", &a, &x, &b) != 3 || x != 'x' || a <= 0 || b <= 0)
+        int32_t a = 0, b = 0;
+        const char* begin = size.data();
+        const char* end = begin + size.size();
+        auto first = std::from_chars(begin, end, a);
+        auto second = first.ptr != end && *first.ptr == 'x'
+            ? std::from_chars(first.ptr + 1, end, b) : std::from_chars(end, end, b);
+        if (first.ec != std::errc{} || second.ec != std::errc{} || second.ptr != end || a <= 0 || b <= 0)
             return error_response(err_bad("size", "expected \"WxH\" or \"auto\""), req.peer);
         r.w = a;
         r.h = b;
+    } else if (identity_edit) {
+        r.w = (int32_t)info.default_width;
+        r.h = (int32_t)info.default_height;
     } else if (edit && info.external_auxiliary && !info.external_krea) {
         try {
             const auto& first = r.images.front();
@@ -563,17 +704,26 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     if (info.external_auxiliary && !info.external_krea && (r.w < 64 || r.h < 64 || r.w%mult || r.h%mult ||
         (edit && (r.w%32 || r.h%32))))
         return error_response(err_bad("size","external Qwen sizes must match the workflow grid, at least 64 per side"),req.peer);
+    if (identity_edit && (r.w < 64 || r.h < 64 || r.w > 1536 || r.h > 1536 ||
+                          r.w % mult || r.h % mult))
+        return error_response(err_bad("size",
+            "Krea identity edit sizes must be 64..1536 per side in multiples of 8"), req.peer);
     r.w = r.w / mult * mult;
     r.h = r.h / mult * mult;
     if (r.w <= 0 || r.h <= 0)
         return error_response(err_bad("size", "each side at least " + std::to_string(mult) +
                                                   " pixels"), req.peer);
-    if (info.external_auxiliary && !info.external_krea && (r.has_mask || int64_t(r.w)*r.h > 1536ll*1536 ||
+    if (info.external_auxiliary && r.has_mask)
+        return error_response(err_bad("mask", "external auxiliaries do not support masks"), req.peer);
+    if (info.external_auxiliary && !info.external_krea && (int64_t(r.w)*r.h > 1536ll*1536 ||
         ((size != "auto" || bw > 0) && (r.w > 1536 || r.h > 1536))))
-        return error_response(err_bad(r.has_mask ? "mask" : "size",
+        return error_response(err_bad("size",
             "external Qwen auxiliaries require an unmasked canvas within the workflow size/grid bounds"),req.peer);
     const int64_t ls = info.latent_scale;
-    if ((r.w / ls) * (r.h / ls) > info.max_tokens)
+    const int64_t pad = krea_source ? ls - 1 : 0;
+    const int64_t sample_w = kroma_enhance ? gen::kroma_enhance::sample_side(r.w) : r.w;
+    const int64_t sample_h = kroma_enhance ? gen::kroma_enhance::sample_side(r.h) : r.h;
+    if (((sample_w + pad) / ls) * ((sample_h + pad) / ls) > info.max_tokens)
         return error_response(err_bad("size", std::to_string(r.w) + "x" + std::to_string(r.h) +
                                                   " is larger than this model makes (" +
                                                   std::to_string(info.max_tokens * ls * ls) +
@@ -793,7 +943,12 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             return error_response(err, req.peer);
     }
 
-    /* ---- the adapters' slot, held until the request is done */
+    auto admission = std::make_shared<ImageAdmissionHold>();
+    if (auto no = admit(1, req.peer, ApiShape::OpenAI, "n", false, &req)) return *no;
+    admission->counts = admissions_;
+    g->admission_hold = admission;
+
+    /* ---- the adapters' slot, held until the driver retires the request */
     std::string lora_note;
     if (!loras.empty()) {
         std::string why;
@@ -807,13 +962,11 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     }
 
     /* ---- admitted and queued */
-    if (auto no = admit(1, req.peer, ApiShape::OpenAI, "n", false, &req)) return *no;
     std::shared_ptr<gen::Ticket> ticket = g->ticket;
     {
         std::string why;
         const int s = deps_.images->submit(std::move(g), &why);
         if (s < 0) {
-            release(1);
             ApiError e = err_bad("", why.empty() ? std::string(rad_strerror(s)) : why);
             if (s != RAD_E_INVAL) { e.status = 503; e.type = "server_error"; }
             return error_response(e, req.peer);
@@ -880,17 +1033,15 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             if (!to) break;
             if (req.peer_gone()) {
                 ticket->cancel.store(true);
-                release(1);
                 metrics_.observe_http(499);
                 return HttpResponse::text(499, "client closed request\n");
             }
             if (stopping_.load()) {
                 ticket->cancel.store(true);
-                release(1);
                 return error_response(err_overloaded("the server is shutting down"), req.peer);
             }
         }
-        release(1);
+        admission.reset();
         if (ticket->status() < 0 || (int32_t)done.size() != r.n) {
             /* RAD_E_INVAL is the driver's admission refusal (a request this deployment can never
              * serve, e.g. conditioning longer than the cache), so a 400; anything else failed
@@ -901,6 +1052,16 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             e.type = client ? "invalid_request_error" : "server_error";
             e.message = ticket->why().empty() ? "the image generator failed" : ticket->why();
             return error_response(e, req.peer);
+        }
+        if (ticket->t_submit_ns > 0 && ticket->t_cond_ns >= ticket->t_submit_ns &&
+            ticket->t_denoised_ns >= ticket->t_cond_ns && ticket->t_done_ns >= ticket->t_denoised_ns) {
+            RAD_INFO("image timing: size=%dx%d steps=%d seed=%llu prepare_and_queue_ms=%.3f "
+                     "denoise_ms=%.3f decode_and_finish_ms=%.3f driver_total_ms=%.3f",
+                     r.w, r.h, r.steps, (unsigned long long)r.seed,
+                     double(ticket->t_cond_ns - ticket->t_submit_ns) / 1e6,
+                     double(ticket->t_denoised_ns - ticket->t_cond_ns) / 1e6,
+                     double(ticket->t_done_ns - ticket->t_denoised_ns) / 1e6,
+                     double(ticket->t_done_ns - ticket->t_submit_ns) / 1e6);
         }
         std::sort(done.begin(), done.end(),
                   [](const gen::Image& a, const gen::Image& b) { return a.index < b.index; });
@@ -936,10 +1097,9 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     res.set_header("Cache-Control", "no-cache");
     const std::string kind = edit ? "image_edit" : "image_generation";
     auto finished = std::make_shared<bool>(false);
-    auto released = std::make_shared<bool>(false);
     const std::string quality = r.quality;
-    res.next = [this, ticket, kind, encode, created, size_s, bg_out, fmt, quality, usage, finished,
-                released](std::string& chunk) mutable -> bool {
+    res.next = [this, ticket, kind, encode, created, size_s, bg_out, fmt, quality, usage,
+                finished](std::string& chunk) mutable -> bool {
         if (*finished) return false;
         gen::Image im;
         bool to = false;
@@ -966,7 +1126,6 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         }
         if (to) { chunk.clear(); return !stopping_.load(); }
         *finished = true;
-        if (!*released) { *released = true; release(1); }
         if (ticket->status() < 0) {
             json ev;
             ev["type"] = "error";
@@ -979,9 +1138,9 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         chunk.clear();
         return false;
     };
-    res.on_close = [this, ticket, released](bool ok) {
-        if (!ok) ticket->cancel.store(true);
-        if (!*released) { *released = true; release(1); }
+    res.on_close = [ticket, admission = std::move(admission)](bool ok) mutable {
+        if (!ok || !ticket->finished()) ticket->cancel.store(true);
+        admission.reset();
     };
     metrics_.observe_http(200);
     return res;

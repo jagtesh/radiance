@@ -318,7 +318,7 @@ int ref_attn_paged_tree(const RadArgs* a, RadStream s) {
 /* For the vision tower: unpaged, unquantised, `cu_seqlens` bounding one image (or attention window)
  * per entry so a whole batch is one launch. Causal is a parameter so a dense decoder-only prefill
  * can use the same kernel. */
-int ref_attn_dense(const RadArgs* a, RadStream) {
+static int attn_dense(const RadArgs* a, bool boost_refs) {
     if (!have(a, 5)) return RAD_E_INVAL;
     const RadTensor *q = &a->t[0], *k = &a->t[1], *v = &a->t[2], *cu = &a->t[3], *o = &a->t[4];
 
@@ -350,6 +350,11 @@ int ref_attn_dense(const RadArgs* a, RadStream) {
     if (kv_heads <= 0 || q_heads % gqa != 0) return RAD_E_SHAPE;
     const int64_t n_seq = numel(cu) - 1;
     if (n_seq <= 0) return RAD_E_SHAPE;
+    const RadTensor* modes = boost_refs && have(a, 6) ? &a->t[5] : nullptr;
+    const float ref_bias = p_f32(a, "ref_bias", 0.0f);
+    if (boost_refs && (!modes || modes->dtype != RAD_I32 || modes->rank != 1 ||
+        modes->shape[0] != 3 * n_seq + 1 || !std::isfinite(ref_bias)))
+        return RAD_E_SHAPE;
     const int64_t total_q = numel(q) / (q_heads * head_dim);
     if (total_q <= 0 || cu_at(cu, n_seq) <= cu_at(cu, 0)) return RAD_E_SHAPE;   /* zero rows */
     if (numel(o) < total_q * q_heads * head_dim) return RAD_E_SHAPE;
@@ -376,6 +381,8 @@ int ref_attn_dense(const RadArgs* a, RadStream) {
         const int64_t s = sh / q_heads, h = sh % q_heads, kh = h / gqa;
         const int64_t b0 = cu_at(cu, s) / cdiv;
         const int64_t b1 = cu_at(cu, s + 1) / cdiv;
+        const int64_t ref_begin = modes ? cu_at(modes, 3 * s + 1) : b1;
+        const int64_t ref_end = modes ? cu_at(modes, 3 * s + 2) : b1;
         for (int64_t i = b0; i < b1; ++i) {
             const int64_t qb = i * q_rs + h * q_hs, ob = i * o_rs + h * o_hs;
             int64_t jbeg = b0, jend = causal ? (i + 1) : b1;
@@ -389,14 +396,15 @@ int ref_attn_dense(const RadArgs* a, RadStream) {
                 jend = std::min<int64_t>(jend, blk + block);
             }
             float mx = -INFINITY;
-            for (int64_t j = jbeg; j < jend; ++j) {
+            auto score = [&](int64_t j) {
                 const int64_t kb = j * k_rs + kh * k_hs;
                 float dot = 0.0f;
                 for (int64_t d = 0; d < head_dim; ++d)
                     dot += ldt(q, qb + d * q_ds) * ldt(k, kb + d * k_ds);
-                dot *= scale;
-                if (dot > mx) mx = dot;
-            }
+                const float bias = i >= ref_end && j >= ref_begin && j < ref_end ? ref_bias : 0.0f;
+                return dot * scale + bias;
+            };
+            for (int64_t j = jbeg; j < jend; ++j) mx = std::max(mx, score(j));
             float acc[REF_HD_MAX];
             for (int64_t d = 0; d < head_dim; ++d) acc[d] = 0.0f;
             if (mx == -INFINITY) {
@@ -405,11 +413,8 @@ int ref_attn_dense(const RadArgs* a, RadStream) {
             }
             float sum = 0.0f;
             for (int64_t j = jbeg; j < jend; ++j) {
-                const int64_t kb = j * k_rs + kh * k_hs, vb = j * v_rs + kh * v_hs;
-                float dot = 0.0f;
-                for (int64_t d = 0; d < head_dim; ++d)
-                    dot += ldt(q, qb + d * q_ds) * ldt(k, kb + d * k_ds);
-                const float w = ref_exp(dot * scale - mx);
+                const int64_t vb = j * v_rs + kh * v_hs;
+                const float w = ref_exp(score(j) - mx);
                 sum += w;
                 for (int64_t d = 0; d < head_dim; ++d) acc[d] += w * ldt(v, vb + d * v_ds);
             }
@@ -419,6 +424,9 @@ int ref_attn_dense(const RadArgs* a, RadStream) {
     }
     return RAD_OK;
 }
+
+int ref_attn_dense(const RadArgs* a, RadStream) { return attn_dense(a, false); }
+int ref_attn_dense_ref_bias(const RadArgs* a, RadStream) { return attn_dense(a, true); }
 
 /* ------------------------------------------------------------------ attn_cross */
 /* attn_dense with each entry's keys a run of their own: entry `s`'s queries are rows

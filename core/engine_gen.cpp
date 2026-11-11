@@ -94,14 +94,20 @@ int Engine::gen_loop() {
         /* What the pass leaves for the host (an image, a window's samples, the frames' status),
          * copied behind it on rank 0's stream; every rank holds the same values. */
         for (const gen::IPassDriver::Readback& r : gen_->readbacks()) {
-            if (st < 0 || r.bytes <= 0) continue;
-            const void* src = ranks_[0]->ctx.buf_ptr(r.buf);
+            if (st < 0 || r.bytes == 0) continue;
+            const auto& buffers = ranks_[0]->program.buffers;
+            if (!r.buf || r.buf >= buffers.size() || !r.host || r.offset < 0 || r.bytes < 0)
+                return stop(RAD_E_INVAL);
+            const auto& buffer = buffers[r.buf];
+            if (r.offset > buffer.bytes || r.bytes > buffer.bytes - r.offset)
+                return stop(RAD_E_SHAPE);
+            const auto* src = static_cast<const char*>(ranks_[0]->ctx.buf_ptr(r.buf));
             if (!src) {
                 RAD_ERR("the generator's output buffer '%s' was declared but never planned",
                         ranks_[0]->program.buffers[r.buf].name.c_str());
                 return stop(RAD_E_STATE);
             }
-            st = rad_memcpy_async(r.host, src, r.bytes, ranks_[0]->ctx.stream());
+            st = rad_memcpy_async(r.host, src + r.offset, r.bytes, ranks_[0]->ctx.stream());
         }
         for (auto& rk : ranks_)
             if (st >= 0) st = rad_stream_sync(rk->ctx.stream());

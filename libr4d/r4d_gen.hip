@@ -367,12 +367,14 @@ __global__ __launch_bounds__(kT) void randn_lanes_kernel(
         rad_philox_normal(seed_of(seed, e), (uint64_t)i));
 }
 
+template<bool PATCH_EDGES>
 __global__ __launch_bounds__(kT) void flow_euler_kernel(
     const uint16_t* __restrict__ v, const float* __restrict__ sg, const float* __restrict__ sgn,
     const float* __restrict__ cfg, const int* __restrict__ pair, const int* __restrict__ lane,
     const int* __restrict__ flags, const uint32_t* __restrict__ seed, const int* __restrict__ cu,
     const uint16_t* __restrict__ inp, const float* __restrict__ mask, uint16_t* __restrict__ st,
-    uint16_t* __restrict__ pv, int n, int stride, int v_ld, int i_ld, int st_ld, int pv_ld) {
+    uint16_t* __restrict__ pv, const float* __restrict__ size,
+    int n, int stride, int v_ld, int i_ld, int st_ld, int pv_ld, bool circular) {
     const int e = blockIdx.y;
     const int pr = pair[e];
     if (pr == -2) return;
@@ -383,9 +385,24 @@ __global__ __launch_bounds__(kT) void flow_euler_kernel(
     const int64_t k = i / n, c = i % n;
     const int L = lane[e], f = flags[e];
     const float s = sg[e], sn = sgn[e];
-    float vv = bf2f(v[(size_t)(b0 + k) * v_ld + c]);
+    int64_t velocity_channel = c;
+    int64_t velocity_row = k;
+    if constexpr (PATCH_EDGES) {
+        const int h = (int)size[2 * e] / 8, w = (int)size[2 * e + 1] / 8;
+        const int pw = (w + 1) / 2;
+        if (pw <= 0) return;
+        if ((w & 1) && k % pw == pw - 1 && (!circular || (c & 1))) {
+            velocity_channel &= ~1ll;
+            if (circular) velocity_row -= k % pw;
+        }
+        if ((h & 1) && k / pw == h / 2 && (!circular || (c & 2))) {
+            velocity_channel &= ~2ll;
+            if (circular) velocity_row -= (k / pw) * pw;
+        }
+    }
+    float vv = bf2f(v[(size_t)(b0 + velocity_row) * v_ld + velocity_channel]);
     if (pr >= 0) {
-        const float vn = bf2f(v[(size_t)(cu[pr] + k) * v_ld + c]);
+        const float vn = bf2f(v[(size_t)(cu[pr] + velocity_row) * v_ld + velocity_channel]);
         vv = bfr(vn + bfr(cfg[e] * bfr(vv - vn)));
     }
     const size_t so = ((size_t)L * stride + k) * st_ld + c;
@@ -1287,11 +1304,14 @@ extern "C" int r4d_rad_randn_lanes(const RadArgs* a, RadStream s) {
     return st_of(hipGetLastError());
 }
 
-extern "C" int r4d_rad_flow_euler(const RadArgs* a, RadStream s) {
+template<bool PATCH_EDGES>
+static int r4d_flow_euler(const RadArgs* a, RadStream s) {
     const RadTensor *v = r4d_opt(a, 0), *sg = r4d_opt(a, 1), *sgn = r4d_opt(a, 2), *cfg = r4d_opt(a, 3);
     const RadTensor *pair = r4d_opt(a, 4), *lane = r4d_opt(a, 5), *fl = r4d_opt(a, 6);
     const RadTensor *seed = r4d_opt(a, 7), *cu = r4d_opt(a, 8), *inp = r4d_opt(a, 9);
     const RadTensor *mask = r4d_opt(a, 10), *st = r4d_opt(a, 11), *pv = r4d_opt(a, 12);
+    const RadTensor* size = PATCH_EDGES ? r4d_opt(a, 13) : nullptr;
+    const bool circular = PATCH_EDGES && r4d_geti_or(a, "circular", 0);
     if (!v || !sg || !sgn || !cfg || !pair || !lane || !fl || !seed || !cu || !st)
         return R4D_NO(RAD_E_INVAL);
     if (!is_bf16(v) || !is_bf16(st) || (pv && !is_bf16(pv)) || (inp && !is_bf16(inp)) ||
@@ -1305,6 +1325,9 @@ extern "C" int r4d_rad_flow_euler(const RadArgs* a, RadStream s) {
     if (vl < 0 || sl < 0 || pl < 0 || il < 0) return R4D_NO(RAD_E_STRIDE);
     const long long n_seq = r4d_numel(cu) - 1;
     if (n <= 0 || stride <= 0 || n_seq <= 0 || rst < stride) return R4D_NO(RAD_E_SHAPE);
+    if (PATCH_EDGES && (!size || size->dtype != RAD_F32 || size->rank != 2 ||
+        size->shape[0] != n_seq || size->shape[1] != 2 || !r4d_contig(size) || n % 4))
+        return R4D_NO(RAD_E_SHAPE);
     /* One scalar of each kind an entry, two seed words; inp, mask and preview are addressed by the
      * state's rows. A lane's rows and a pair's entry (device data) are not checked. */
     for (const RadTensor* e : { sg, sgn, cfg, pair, lane, fl })
@@ -1312,15 +1335,25 @@ extern "C" int r4d_rad_flow_euler(const RadArgs* a, RadStream s) {
     if (r4d_numel(seed) < 2 * n_seq || (pv && rp < rst) || (inp && ri < rst) ||
         (mask && r4d_numel(mask) < rst))
         return R4D_NO(RAD_E_SHAPE);
-    hipLaunchKernelGGL(flow_euler_kernel, dim3(blocks_for(stride * n), (unsigned)n_seq), dim3(kT), 0,
+    hipLaunchKernelGGL((flow_euler_kernel<PATCH_EDGES>),
+                       dim3(blocks_for(stride * n), (unsigned)n_seq), dim3(kT), 0,
                        (hipStream_t)s, (const uint16_t*)v->data, (const float*)sg->data,
                        (const float*)sgn->data, (const float*)cfg->data, (const int*)pair->data,
                        (const int*)lane->data, (const int*)fl->data, (const uint32_t*)seed->data,
                        (const int*)cu->data, inp ? (const uint16_t*)inp->data : nullptr,
                        mask ? (const float*)mask->data : nullptr, (uint16_t*)st->data,
-                       pv ? (uint16_t*)pv->data : nullptr, (int)n, (int)stride, (int)vl, (int)il,
-                       (int)sl, (int)pl);
+                       pv ? (uint16_t*)pv->data : nullptr, size ? (const float*)size->data : nullptr,
+                       (int)n, (int)stride, (int)vl, (int)il,
+                       (int)sl, (int)pl, circular);
     return st_of(hipGetLastError());
+}
+
+extern "C" int r4d_rad_flow_euler(const RadArgs* a, RadStream s) {
+    return r4d_flow_euler<false>(a, s);
+}
+
+extern "C" int r4d_rad_flow_euler_patch(const RadArgs* a, RadStream s) {
+    return r4d_flow_euler<true>(a, s);
 }
 
 extern "C" int r4d_rad_kd_input(const RadArgs* a, RadStream s) {
