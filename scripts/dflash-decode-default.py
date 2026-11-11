@@ -55,7 +55,7 @@ def main():
         profile['command'] = configure(command, 'df16')
         profile['command'][0] = '{root}/'+str(relative/'bin/radiance')
         if '--kernels' not in profile['command']:
-            profile['command'] += ['--kernels', 'libr4d,spechub,libref']
+            profile['command'] += ['--kernels', 'libr4d']
         profile.setdefault('environment', {})['RADIANCE_HOME'] = '{root}/'+str(relative/'radiance_home')
         updates[path] = json.dumps(profile, indent=2)+'\n'
     conf = ROOT/'deploy/swift-abliterated.conf'

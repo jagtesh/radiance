@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from inference_service.lora_profiles import load_profiles, resolve_profile
+from .lora_profiles import load_profiles, resolve_profile
 
 
 @dataclass(frozen=True)

@@ -13,8 +13,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-from inference_service.config import ROOT
-from test_services import free_port
+from support import ROOT, free_port
 
 
 class RadianceMetadataTests(unittest.TestCase):

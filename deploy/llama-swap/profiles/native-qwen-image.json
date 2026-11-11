@@ -2,7 +2,7 @@
   "id": "qwen-image",
   "kind": "radiance-image",
   "command": [
-    "/opt/radiance/build/releases/native-qwen-capacity-20261111/radiance",
+    "{root}/build/bin/radiance",
     "--model",
     "/opt/radiance/build/qwen-edit-native-bench/qwen21-quark.rad",
     "--host",
@@ -14,9 +14,9 @@
     "--tp",
     "1",
     "--radiance-home",
-    "/opt/radiance/build/releases/native-qwen-capacity-20261111/qwen-home",
+    "{root}/build/radiance_home",
     "--kernels",
-    "r4d",
+    "libr4d",
     "--max-num-seqs",
     "1",
     "--max-n",
@@ -26,7 +26,7 @@
     "--admission-policy",
     "wait",
     "--image-aux-config",
-    "/opt/radiance/build/releases/native-qwen-capacity-20261111/qwen-aux.json",
+    "/opt/radiance/deploy/macpro/qwen-native-adapters.json",
     "--max-num-batched-tokens",
     "8192",
     "--max-model-len",
@@ -37,7 +37,7 @@
     "2"
   ],
   "environment": {
-    "RADIANCE_HOME": "/opt/radiance/build/releases/native-qwen-capacity-20261111/qwen-home"
+    "RADIANCE_HOME": "{root}/build/radiance_home"
   },
   "peak_vram_mib": 12288,
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"

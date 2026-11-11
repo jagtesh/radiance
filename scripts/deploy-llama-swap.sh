@@ -7,7 +7,6 @@ if [[ ! -s "$ROOT/build/llama-swap/active.yaml" ]]; then
     /usr/bin/python3 "$ROOT/scripts/inference-mode.py" shared
 fi
 "$ROOT/build/llama-swap/llama-swap" -config "$ROOT/build/llama-swap/active.yaml" -validate
-[[ -x "$ROOT/build/llama-swap/venv/bin/python" ]]
 legacy=(lucebox.service radiance-swift.service radiance-swift-abliterated.service
         comfyui.service vllm-pflash-proxy.service vllm-swift-gguf.service vllm-swift-int4.service)
 backup="$ROOT/build/llama-swap/rollback/$(date -u +%Y%m%dT%H%M%SZ)"

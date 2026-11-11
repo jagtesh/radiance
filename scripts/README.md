@@ -70,9 +70,10 @@ and [Swift decode mode switching](../docs/SWIFT_DECODE_MODES.md)
 explains `python3 scripts/swift-decode-mode.py MODE`, the matched runtime, and
 when a saved mode takes effect.
 
-The active llama-swap deployment reads a generated Swift profile under
-`build/llama-swap/modes/`; templates live in `deploy/llama-swap/profiles/`.
-The decode-mode helper updates both; settings apply on the next backend load. The `.conf` instructions below are
+The active llama-swap deployment launches radiance with a command generated from
+the profiles in `deploy/llama-swap/profiles/` (`scripts/inference-mode.py`);
+nothing reads `build/llama-swap/modes/` at launch any more. A saved decode mode
+applies after the mode is rendered again and the router reloads. The `.conf` instructions below are
 for the standalone launchers, not the generated active profile.
 
 Edit `deploy/swift-abliterated.conf` to set `MAX_MODEL_LEN` (tokens; `0` uses

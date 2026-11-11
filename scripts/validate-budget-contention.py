@@ -12,9 +12,8 @@ import urllib.error
 import urllib.request
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT))
-from inference_service.dynamic_budget import descendants
-from inference_service.gpu_budget import resident_client_memory
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from drm_memory import descendants, resident_client_memory
 
 
 def request(url,body=None):

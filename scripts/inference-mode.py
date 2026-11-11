@@ -7,20 +7,19 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import yaml
-from inference_service.config import load
+import radiance_profiles
 
 
 def render(mode, concurrency):
     if concurrency is not None and not 1 <= concurrency <= 32:
         raise ValueError('text concurrency must be between 1 and 32')
     config = yaml.safe_load((ROOT / 'deploy/llama-swap/config.yaml').read_text())
-    directory = ROOT / 'build/llama-swap/modes' / mode / f'c{concurrency if concurrency is not None else "auto"}'
-    directory.mkdir(parents=True, exist_ok=True)
     policy_path = ROOT / 'deploy/llama-swap/gpu-policy.json'
     policy = json.loads(policy_path.read_text())
     image_models = policy['image_models']
+    sources = radiance_profiles.catalog_profiles(ROOT)
     text = ['radiance-swift', 'radiance-qwen-amd']
     for name, model in list(config['models'].items()):
         if name in text:
@@ -37,11 +36,8 @@ def render(mode, concurrency):
             del config['models'][name]
             continue
         elif name in image_models:
-            # Keep shared defaults intact; generated profiles carry the dynamic policy.
-            import shlex
-            launch = shlex.split(model['cmd'])
-            source = Path(launch[launch.index('--config') + 1])
-            profile = json.loads(source.read_text())
+            # Keep shared defaults intact; the generated command carries the dynamic policy.
+            profile = json.loads(sources[name].read_text())
             disabled_native = (profile.get('kind') == 'radiance' and
                                '--disabled-model-reason' in profile.get('command', []))
             if disabled_native:
@@ -53,12 +49,7 @@ def render(mode, concurrency):
                 raise ValueError('image routes require native radiance-image profiles')
         else:
             continue
-        path = directory / (name + '.json')
-        staged = path.with_suffix('.tmp.json')
-        staged.write_text(json.dumps(profile, indent=2) + '\n')
-        load(staged)
-        staged.replace(path)
-        model['cmd'] = f'{ROOT}/build/llama-swap/venv/bin/python -m inference_service --config {path} --port ${{PORT}}'
+        config['models'][name] = radiance_profiles.apply(model, radiance_profiles.validate(profile))
     if mode == 'text':
         config['routing']['router']['settings']['matrix']['sets'] = {'text-only': ' | '.join(text)}
     paths = config.setdefault('upstream', {}).setdefault('ignorePaths', [])

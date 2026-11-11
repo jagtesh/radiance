@@ -2,7 +2,8 @@
 
 llama-swap owns model IDs, proxying, backend processes and allowed residency
 combinations. Radiance owns text admission, batching and its in-process KV cache.
-Python media services own their workflow queues and tensor workers. The MCP
+llama-swap starts the `radiance` engine directly for every model; there is no
+Python launcher or media service in between. The MCP
 adapter calls router APIs and owns no GPU model. Backend unload/restart discards
 that process's cache; rendering configuration alone does not activate it.
 
@@ -12,17 +13,19 @@ that process's cache; rendering configuration alone does not activate it.
 | --- | --- |
 | Router catalog, aliases and residency matrix | `deploy/llama-swap/config.yaml` |
 | Active installed router configuration | `build/llama-swap/active.yaml`; verify the systemd unit before assuming this is live |
-| Generated text/shared mode profiles | `build/llama-swap/modes/<mode>/c<N>/` or `cauto/` |
+| Model ID to launch profile | `deploy/llama-swap/model-profiles.json` |
+| Launch command generation | `scripts/radiance_profiles.py` (`sync` rewrites `config.yaml`; `scripts/inference-mode.py` renders `active.yaml`) |
 | GPU budgets and text concurrency | `deploy/llama-swap/gpu-policy.json` |
 | Backend settings | `deploy/llama-swap/profiles/*.json` |
 | Krea named/ordered LoRA stacks | `deploy/llama-swap/lora-profiles/krea2.json` |
-| Workflow defaults and supported parameters | `inference_service/workflows/` |
 | MCP endpoint configuration | `deploy/mcp/` |
 | Mac auxiliary migration | [Mac application](../deploy/macpro/README.md) |
 
 Use [the router runbook](../deploy/llama-swap/README.md) for installation, API and
 rollback commands. Context, concurrency, headroom, decode choice and queue policy
-belong in profiles/configuration. Profiles are read at backend load; staged files
+belong in profiles/configuration. Profiles are resolved into each model's `cmd`
+when the configuration is generated, so an edited profile takes effect only after
+`config.yaml`/`active.yaml` is rendered again and the router reloads; staged files
 are not proof of the running binary or settings. Mode `--apply` operations restart
 services: use only with explicit restart authorization.
 

@@ -5,8 +5,7 @@ It does not restart anything or modify the active configuration. Models must be
 selected explicitly and all local artifacts must exist. Existing matrix rules,
 legacy groups, model IDs, aliases, endpoints, and unselected commands are preserved.
 
-For example, using system Python with PyYAML for staging and the existing launcher
-environment for profile validation:
+For example, using system Python with PyYAML:
 
 ```bash
 python3 scripts/stage-native-image-router.py \
@@ -16,15 +15,17 @@ python3 scripts/stage-native-image-router.py \
   --output build/llama-swap/native-images
 build/llama-swap/llama-swap \
   -config build/llama-swap/native-images/config.yaml -validate
-build/llama-swap/venv/bin/python -m inference_service \
-  --config build/llama-swap/native-images/profiles/qwen-edit.json --port 18590 --check
+python3 scripts/radiance_profiles.py show \
+  build/llama-swap/native-images/profiles/qwen-edit.json
 ```
 
-The `radiance-image` profiles launch the native C++ binary. Python handles
-process supervision and GPU budget leases only; no Python inference, HTTP proxy,
-or image workflow runs locally. The native process calls the Mac conditioning
-and VAE services over HTTP. Each selected profile inherits its previous profile's
-`dynamic_gpu_policy` when present; `--gpu-policy PATH` overrides it. The state
+The staged `config.yaml` starts the native C++ binary directly for each selected
+model, with `--gpu-policy` and `--gpu-peak-mib` on the command line; the engine
+takes its own GPU lease. No Python process runs between llama-swap and the engine.
+The staged `profiles/*.json` record what each command was generated from. The
+native process calls the Mac conditioning and VAE services over HTTP. Each selected
+model keeps the `--gpu-policy` of its command in the base configuration when
+present; `--gpu-policy PATH` overrides it. The state
 directory remains the shared policy's directory so native images and text share
 admission accounting. A base mode without a policy remains without one.
 
@@ -74,8 +75,7 @@ reference dimensions, prompts, LoRAs, or concurrent-request safety.
 The existing router matrix selects which processes can coexist. Normal swaps
 wait for victims' proxied requests to finish, stop only the selected victims,
 wait for process exit, then start the requested process. The native server handles
-SIGTERM and drains HTTP work; the supervisor holds its lease until the child is
-reaped and private GPU allocations are released. Forced explicit unload can
+SIGTERM and drains HTTP work; its lease ends when the process exits. Forced explicit unload can
 interrupt requests. Upstream swap teardown currently uses `healthCheckTimeout`
 (600 seconds in this deployment); explicit unload uses `unloadTimeout` (30 seconds).
 
@@ -135,7 +135,7 @@ profiles and configured matrix sets on future shared-mode renders.
 Unsupported catalog entries use Radiance's native API-only mode:
 `--disabled-model-reason TEXT --served-model-name ID`. This bypasses model loading,
 GPU initialization and auxiliary calls. Its health probe returns 200 so the
-supervisor can reach it; inference endpoints return HTTP 503 with JSON
+router can reach it; inference endpoints return HTTP 503 with JSON
 `error.code: "model_disabled"`, `error.type: "service_unavailable"`, and a message
 explaining that the model is disabled until fully implemented and validated in
 the C++ inference harness. Direct `/v1/models` metadata marks the model disabled.

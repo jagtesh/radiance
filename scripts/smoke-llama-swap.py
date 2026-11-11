@@ -17,8 +17,6 @@ import uuid
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from inference_service.config import load
 
 
 def multipart(fields, image):
@@ -58,8 +56,8 @@ def main():
         canonical = aliases.get(model, model)
         spec = config["models"][canonical]
         command = shlex.split(spec["cmd"])
-        profile = load(command[command.index("--config") + 1])
-        native = profile["kind"] == "radiance"
+        # Image engines are launched with their adapter configuration; everything else is chat.
+        native = "--image-aux-config" not in command
         catalog = json.loads((ROOT / 'deploy/mcp/config.json').read_text())['workflows']
         capability = catalog.get(canonical, {}).get('capability', '')
         is_video = 'video' in capability

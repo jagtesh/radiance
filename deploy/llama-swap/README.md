@@ -4,26 +4,24 @@ Downloaded DFlash models default to **neural DF16**. See [model coverage](../../
 and [Swift mode switching](../../docs/SWIFT_DECODE_MODES.md)
 for the persistent selector, matched bundle and next-load behavior.
 
-llama-swap remains the public router on port **8000**. Radiance serves LLM
-requests; thin Python workflow services serve images, edits, camera transforms,
-upscaling and audio/video. Each service owns its own bounded queue. There is no
-additional gateway, GPU mode controller or shared request queue.
+llama-swap remains the public router on port **8000** and starts
+`build/bin/radiance` directly for every model, text and image. There is no Python
+launcher, gateway or shared request queue between the router and the engine; each
+engine process owns its bounded queue and takes its own GPU lease.
 
 ## Architecture and ownership
 
 ```text
 Clients -> llama-swap (routing, aliases, readiness, process residency)
-           |-- LLM -> Radiance server
+           |-- LLM -> radiance (text model)
            |           `-- native queue/scheduler, generation and KV cache
-           `-- Image/video -> Python workflow service
-                              `-- bounded queue/deadlines -> private worker
-                                  -> Python workflow -> model engine
-                                      -> shared libraries/kernels
-                                      -> local or remote Mac encoders
+           `-- Image -> radiance (image model)
+                         `-- native queue, sampling, media responses
+                             -> remote Mac encoders/VAE over HTTP
 ```
 
-Radiance is a direct sibling of the media workflow services. Its config launcher
-executes the native server; LLM requests do not pass through the workflow service.
+Every model's `cmd` is a `build/bin/radiance` command line generated from its
+profile in `profiles/`, with `RADIANCE_HOME` supplied through the model's `env`.
 
 | Component | Owns |
 | --- | --- |
@@ -90,6 +88,10 @@ engine/architecture/kernel bundles. [Current configuration sources](../../docs/R
 and [decode selection](../../docs/SWIFT_DECODE_MODES.md) are the operating guides.
 
 - `config.yaml`: public model IDs, aliases, readiness paths, GPU grouping and API keys.
+  Its `cmd`/`env` values are generated: after editing a profile run
+  `python3 scripts/radiance_profiles.py sync` (`sync --check` verifies).
+- `model-profiles.json`: which profile each model ID launches in `config.yaml`.
+- `gpu-policy.json`: lease policy the engine reads through `--gpu-policy`.
 - `profiles/radiance-swift.json` and `profiles/radiance-glimmer.json`: native weights, context/headroom, queue bound,
   response choices, batching and reasoning settings.
 - `profiles/native-*.json`: native C++ commands, model bounds and auxiliary configuration.
@@ -98,14 +100,21 @@ and [decode selection](../../docs/SWIFT_DECODE_MODES.md) are the operating guide
 
 Native model selection, sampling and request bounds live in the release profile
 and C++ backend. Mac text/vision encoding and VAE are HTTP auxiliaries.
-`inference_service` retains only launch, admission and optional GUI compatibility
-control-plane code. Python inference workers and their profiles were retired.
+The Python launcher package, its ComfyUI compatibility services and the Python
+inference workers were retired; GPU lease admission is part of the engine.
+
+Profile keys become engine flags when the command is generated
+(`scripts/radiance_profiles.py`): `dynamic_gpu_policy` -> `--gpu-policy PATH`;
+`peak_vram_mib` on a `radiance-image` profile with a policy -> `--gpu-peak-mib N`;
+`image_first_virtual_kv: true` -> `--image-first-virtual-kv`; `shared_gpu_memory`
+-> `--shared-gpu-device PATH --shared-gpu-min-headroom-mib N`. `{root}` is the
+repository root and `{port}` becomes llama-swap's `${PORT}`.
 
 Native concurrency and KV limits come from the active profile and `/server_info`.
 Router `/capacity` reports LLM slots; memory admission can still refuse a request.
-Profiles take effect on the next worker load. Use the reload procedure below for
-route changes and explicit unload when an already resident worker must consume
-changed release settings.
+A profile edit reaches a worker only through a regenerated command: render the
+configuration again, then use the reload procedure below. A changed `cmd` retires
+that worker at reload; unchanged workers stay resident.
 
 ## API
 
@@ -117,7 +126,7 @@ Chat uses `/v1/chat/completions` with `radiance-swift` (or its alias), including
 streaming. Image generation uses `/v1/images/generations` with JSON `model`,
 `prompt`, optional `seed`, `size`, `steps`, and `response_format: b64_json`.
 Only `n=1` is supported. Quality accepts `auto`/`standard`; unknown fields are
-rejected. Defaults and meaningful overrides are defined by each Python workflow.
+rejected. Defaults and meaningful overrides are defined by each native model backend.
 
 Multiple references and transient-capacity waiting are documented in
 [API_REFERENCES_AND_WAITING.md](../../docs/API_REFERENCES_AND_WAITING.md), including
@@ -177,7 +186,8 @@ python3 scripts/setup-llama-swap.py
 # Resolve latest upstream main, build/test and install on disk without restarting:
 python3 scripts/build-llama-swap.py --refresh --install
 build/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
-build/llama-swap/venv/bin/python -m unittest discover -s tests/inference -v
+python3 scripts/radiance_profiles.py sync --check
+python3 -m unittest discover -s tests/inference -t tests/inference -v
 ```
 
 `setup-llama-swap.py --refresh` also resolves the upstream branch. Without
@@ -188,9 +198,9 @@ backend processes intact. New code requires a planned router start; it is not
 applied by replacing the file or sending SIGHUP.
 
 These setup/validation commands never start or restart inference services. The
-base ROCm environment and inference libraries at `/code/ComfyUI` must already
-exist; this deployment reuses that installed stack. `--check` on
-`python -m inference_service --config <profile>` validates without launching.
+tests need only the system Python with PyYAML; the router setup no longer creates
+a Python environment. `python3 scripts/radiance_profiles.py show <profile>`
+validates a profile and prints its `cmd` and `env` without launching.
 Existing encoder tunnels/render-device setup remain in use.
 No model files or legacy containers/volumes are deleted.
 
@@ -205,10 +215,9 @@ Current image routes use native C++ releases. Route/configuration changes use
 `systemctl reload llama-swap`; unchanged worker processes remain resident. See
 the reload procedure below. Keep release artifacts and rollback snapshots intact.
 
-The previous seven-service Comfy catalog is `config.comfyui.yaml`; its `comfy-*`
-profiles and workflow JSON remain rollback-only. To roll back only this migration,
-arrange idle residency, restore that config to `config.yaml`, validate and send
-SIGHUP to the existing router. Treat that as a deliberate cache-losing reload.
+The ComfyUI rollback catalog (`config.comfyui.yaml`, `comfy-*` profiles and
+workflow JSON) was removed with the Python launcher that served it; it is in git
+history only.
 
 The original pre-llama-swap host/unit inventory remains under
 `build/llama-swap/rollback/<timestamp>/`. Returning to that older ownership model
@@ -265,8 +274,8 @@ Processes with identical complete effective model configuration retain their
 PID, TTL and lifetime. Changed or removed workers retire after the drain; new
 commands start on demand. Routes, aliases and authentication publish together.
 Invalid configuration leaves the previous generation intact. Reload does not
-run startup preloads. Changes inside a referenced launcher profile or executable
-are consumed on its next launch; explicitly unload an existing worker if needed.
+run startup preloads. A rebuilt executable is consumed on a worker's next launch;
+explicitly unload an existing worker if needed.
 
 The production reload receipt and CPU-only worker-preservation checks are in
 [`results/router-reload-20261111`](../../results/router-reload-20261111/production.json).

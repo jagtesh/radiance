@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the configured router and install Python runtime; never start a service."""
+"""Build and validate the configured router; never start a service."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -18,9 +18,6 @@ def main():
     if args.refresh:
         build.append('--refresh')
     subprocess.run(build, check=True)
-    subprocess.run(["uv", "venv", "--allow-existing", str(runtime / "venv")], check=True)
-    subprocess.run(["uv", "pip", "install", "--python", str(runtime / "venv/bin/python"),
-                    "-r", str(ROOT / "inference_service/requirements.lock")], check=True)
     subprocess.run([str(runtime / "llama-swap"), "-version"], check=True)
     subprocess.run([str(runtime / "llama-swap"), "-config", str(ROOT / "deploy/llama-swap/config.yaml"),
                     "-validate"], check=True)

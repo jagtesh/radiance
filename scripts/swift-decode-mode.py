@@ -22,7 +22,7 @@ def main():
     text = conf.read_text()
     match = re.search(r'^RADIANCE_BUILD=(.+)$', text, re.M)
     runtime = (ROOT/(args.runtime or (match.group(1) if match else
-                        'build/releases/swift-df16-abi37-20261109'))).resolve()
+                        'build'))).resolve()
     relative = runtime.relative_to(ROOT)
     for name in ('bin/radiance', 'radiance_home/architectures/qwen35_fp8.so',
                  'radiance_home/kernels/libr4d.so', 'radiance_home/kernels/spechub.so',

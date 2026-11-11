@@ -20,9 +20,9 @@ encoderOrigins:
   moss: http://192.168.2.249:8202
 models:
   esrgan-upscale:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-esrgan-upscale.json --port
-      ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      esrgan-upscale --disabled-model-reason 'The native ESRGAN path has not completed
+      production-scale qualification.'
     useModelName: esrgan-upscale
     checkEndpoint: /health
     ttl: 0
@@ -34,8 +34,9 @@ models:
       out:
       - image
   firered-edit:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-firered-edit.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      firered-edit --disabled-model-reason 'The native FireRed inference pipeline
+      is incomplete.'
     useModelName: firered-edit
     checkEndpoint: /health
     ttl: 0
@@ -47,8 +48,9 @@ models:
       out:
       - image
   flux2:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-flux2.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      flux2 --disabled-model-reason 'FLUX2 has native format and host checks, but
+      its device inference pipeline is incomplete.'
     useModelName: flux2
     checkEndpoint: /health
     ttl: 0
@@ -63,9 +65,9 @@ models:
     - flux2-klein-4b
     - comfy-flux2
   krea2-anygles:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-krea2-anygles.json --port
-      ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      krea2-anygles --disabled-model-reason 'The native Anygles control pipeline is
+      incomplete.'
     useModelName: krea2-anygles
     checkEndpoint: /health
     ttl: 0
@@ -77,9 +79,9 @@ models:
       out:
       - image
   krea2-anygles-loras:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-krea2-anygles-loras.json --port
-      ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      krea2-anygles-loras --disabled-model-reason 'The native Anygles and LoRA pipeline
+      is incomplete.'
     useModelName: krea2-anygles-loras
     checkEndpoint: /health
     ttl: 0
@@ -91,8 +93,16 @@ models:
       out:
       - image
   krea2-edit:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/native-krea2-edit.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/build/native-image-bench/krea2-edit.rad
+      --host 127.0.0.1 --port ${PORT} --served-model-name krea2-edit --tp 1 --radiance-home
+      /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
+      1 --max-queued-requests 4 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/krea2-edit-native-adapters.json
+      --max-num-batched-tokens 12288 --max-model-len 128 --image-gen-max-pixels 1179648
+      --gpu-headroom-mib 256 --placement all_vram --lora-dir /opt/radiance/build/native-krea-validation-20261111/loras
+      --max-loras 1 --max-lora-rank 320 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
+      --gpu-peak-mib 16384
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: krea2-edit
     checkEndpoint: /health
     ttl: 0
@@ -104,8 +114,16 @@ models:
       out:
       - image
   kreation:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/native-kreation.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/build/native-krea-validation-20261111/kreation.rad
+      --host 127.0.0.1 --port ${PORT} --served-model-name kreation --tp 1 --radiance-home
+      /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
+      1 --max-queued-requests 4 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/kreation-native-adapters.json
+      --max-num-batched-tokens 8192 --max-model-len 128 --image-gen-max-pixels 1048576
+      --gpu-headroom-mib 256 --placement all_vram --lora-dir /opt/radiance/build/native-krea-validation-20261111/loras
+      --max-loras 1 --max-lora-rank 320 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
+      --gpu-peak-mib 16384
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: kreation
     checkEndpoint: /health
     ttl: 0
@@ -119,8 +137,16 @@ models:
     - krea2
     - comfy-krea2
   kreation-full:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/native-kreation-full.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/build/native-krea-validation-20261111/kreation.rad
+      --host 127.0.0.1 --port ${PORT} --served-model-name kreation-full --tp 1 --radiance-home
+      /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
+      1 --max-queued-requests 4 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/kreation-native-adapters.json
+      --max-num-batched-tokens 8192 --max-model-len 128 --image-gen-max-pixels 1048576
+      --gpu-headroom-mib 256 --placement all_vram --lora-dir /opt/radiance/build/native-krea-validation-20261111/loras
+      --max-loras 1 --max-lora-rank 320 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
+      --gpu-peak-mib 16384
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: kreation-full
     checkEndpoint: /health
     ttl: 0
@@ -131,8 +157,15 @@ models:
       out:
       - image
   kroma:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/native-kroma.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/build/native-krea-validation-20261111/kroma.rad
+      --host 127.0.0.1 --port ${PORT} --served-model-name kroma --tp 1 --radiance-home
+      /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
+      1 --max-queued-requests 4 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/kroma-native-adapters.json
+      --max-num-batched-tokens 8192 --max-model-len 128 --image-gen-max-pixels 1048576
+      --gpu-headroom-mib 256 --placement all_vram --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
+      --gpu-peak-mib 9728
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: kroma
     checkEndpoint: /health
     ttl: 0
@@ -143,8 +176,15 @@ models:
       out:
       - image
   kroma-031:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/native-kroma-031.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/build/native-image-bench/kroma-031.rad
+      --host 127.0.0.1 --port ${PORT} --served-model-name kroma-031 --tp 1 --radiance-home
+      /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
+      1 --max-queued-requests 32 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/kroma-031-native-adapters.json
+      --max-num-batched-tokens 2048 --max-model-len 128 --image-gen-max-pixels 262144
+      --image-gen-max-refs 1 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
+      --gpu-peak-mib 9216
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: kroma-031
     checkEndpoint: /health
     ttl: 0
@@ -157,8 +197,15 @@ models:
     aliases:
     - comfy-kroma
   kroma-enhance:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/native-kroma-enhance.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/build/native-image-bench/kroma-enhance.rad
+      --host 127.0.0.1 --port ${PORT} --served-model-name kroma-enhance --tp 1 --radiance-home
+      /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
+      1 --max-queued-requests 32 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/kroma-031-native-adapters.json
+      --max-num-batched-tokens 2048 --max-model-len 128 --image-gen-max-pixels 262144
+      --image-gen-max-refs 1 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
+      --gpu-peak-mib 9216
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: kroma-enhance
     checkEndpoint: /health
     ttl: 0
@@ -170,9 +217,9 @@ models:
       out:
       - image
   ltx-image-video:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-ltx-image-video.json --port
-      ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      ltx-image-video --disabled-model-reason 'The native LTX image-to-video inference
+      pipeline is incomplete.'
     useModelName: ltx-image-video
     checkEndpoint: /health
     ttl: 0
@@ -185,9 +232,9 @@ models:
       - video
       - audio
   ltx-text-video:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-ltx-text-video.json --port
-      ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      ltx-text-video --disabled-model-reason 'The native LTX text-to-video inference
+      pipeline is incomplete.'
     useModelName: ltx-text-video
     checkEndpoint: /health
     ttl: 0
@@ -199,8 +246,8 @@ models:
       - video
       - audio
   moss:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-moss.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      moss --disabled-model-reason 'The native MOSS inference pipeline is incomplete.'
     useModelName: moss
     checkEndpoint: /health
     ttl: 0
@@ -214,8 +261,15 @@ models:
     - moss-image-sft
     - comfy-moss
   qwen-edit:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/native-qwen-edit.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/build/qwen-edit-native-bench/qwen21-quark.rad
+      --host 127.0.0.1 --port ${PORT} --served-model-name qwen-edit --tp 1 --radiance-home
+      /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
+      1 --max-queued-requests 32 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/qwen-native-adapters.json
+      --max-num-batched-tokens 8192 --max-model-len 12288 --image-gen-max-pixels 1048576
+      --image-gen-max-refs 2 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
+      --gpu-peak-mib 12288
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: qwen-edit
     checkEndpoint: /health
     ttl: 0
@@ -229,8 +283,15 @@ models:
     aliases:
     - comfy-qwen-edit
   qwen-image:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/native-qwen-image.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/build/qwen-edit-native-bench/qwen21-quark.rad
+      --host 127.0.0.1 --port ${PORT} --served-model-name qwen-image --tp 1 --radiance-home
+      /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
+      1 --max-queued-requests 32 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/qwen-native-adapters.json
+      --max-num-batched-tokens 8192 --max-model-len 12288 --image-gen-max-pixels 1048576
+      --image-gen-max-refs 2 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
+      --gpu-peak-mib 12288
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: qwen-image
     checkEndpoint: /health
     ttl: 0
@@ -243,8 +304,18 @@ models:
     aliases:
     - comfy-qwen-image
   radiance-glimmer:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/radiance-glimmer.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/models/glimmer/glimmer-q5-m2xfp4-df2.rad
+      --host 127.0.0.1 --port ${PORT} --tp 1 --served-model-name radiance-glimmer
+      --max-model-len 0 --gpu-headroom-mib 4096 --kv-cache-dtype fp8 --max-num-seqs
+      1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests 5 --reasoning-effort
+      high --checkpoint-slots 8 --checkpoint-interval 2048 --prefix-cache-ttl 0 --override-chat-template
+      /opt/radiance/deploy/chat-templates/glimmer.jinja --temp 1.0 --top-p 0.95 --top-k
+      64 --tool-strict-level function --kernels libr4d --num-speculative-tokens 15
+      --draft-ngram-first off --draft-ngram-max 0 --draft-window fixed --default-max-tokens
+      auto --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start 8000 --thinking-wrapup-interval
+      1000 --admission-policy wait
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     name: Muse Glimmer 30B adaptive M2XFP4 + DFlash2
     description: Alternative text LLM with full 131072-token context. Runs alone;
       selecting it unloads other models.
@@ -257,8 +328,18 @@ models:
     ttl: 0
     concurrencyLimit: 32
   radiance-qwen-amd:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/radiance-qwen-amd.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/models/qwen3.8-27b-amd-mxfp4/qwen3.8-27b-mxfp4.rad
+      --host 127.0.0.1 --port ${PORT} --tp 1 --kernels libr4d --served-model-name
+      radiance-qwen-amd --max-model-len 150000 --gpu-headroom-mib 9776 --kv-cache-dtype
+      fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests
+      5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048
+      --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 1 --critic-queue-depth
+      8 --num-speculative-tokens 15 --draft-ngram-first off --draft-ngram-max 0 --draft-window
+      fixed --default-max-tokens auto --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start
+      8000 --thinking-wrapup-interval 1000 --admission-policy wait --shared-gpu-device
+      /sys/bus/pci/devices/0000:03:00.0 --shared-gpu-min-headroom-mib 128
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     aliases:
     - qwen-amd
     - qwen3.8-27b
@@ -271,9 +352,18 @@ models:
         radiance-qwen-amd-critic-2k:
           request_class: critic
   radiance-swift:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/radiance-swift-with-critic.json --port
-      ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad
+      --host 127.0.0.1 --port ${PORT} --tp 1 --kernels libr4d --served-model-name
+      radiance-swift --max-model-len 150000 --gpu-headroom-mib 9776 --kv-cache-dtype
+      fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests
+      5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048
+      --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 1 --critic-queue-depth
+      8 --num-speculative-tokens 15 --draft-ngram-first off --draft-ngram-max 0 --draft-window
+      fixed --default-max-tokens auto --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start
+      8000 --thinking-wrapup-interval 1000 --admission-policy wait --shared-gpu-device
+      /sys/bus/pci/devices/0000:03:00.0 --shared-gpu-min-headroom-mib 128
+    env:
+    - RADIANCE_HOME=/opt/radiance/build/radiance_home
     aliases:
     - swift-abliterated
     useModelName: radiance-swift
@@ -285,8 +375,9 @@ models:
         radiance-swift-critic-2k:
           request_class: critic
   spaceship:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-spaceship.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      spaceship --disabled-model-reason 'The native Spaceship inference pipeline is
+      incomplete.'
     useModelName: spaceship
     checkEndpoint: /health
     ttl: 0
@@ -297,8 +388,8 @@ models:
       out:
       - image
   z-image:
-    cmd: /opt/radiance/build/llama-swap/venv/bin/python -m inference_service --config
-      /opt/radiance/deploy/llama-swap/profiles/disabled-z-image.json --port ${PORT}
+    cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
+      z-image --disabled-model-reason 'The native Z-Image inference pipeline is incomplete.'
     useModelName: z-image
     checkEndpoint: /health
     ttl: 0

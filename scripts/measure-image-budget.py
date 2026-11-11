@@ -4,6 +4,7 @@ import argparse
 import base64
 import io
 import json
+import os
 from pathlib import Path
 import signal
 import subprocess
@@ -14,10 +15,9 @@ import urllib.request
 import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-from inference_service.config import load
-from inference_service.dynamic_budget import descendants
-from inference_service.gpu_budget import resident_client_memory
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from drm_memory import descendants, resident_client_memory
+from radiance_profiles import arguments, environment, load
 import runpy
 multipart = runpy.run_path(str(ROOT / "scripts/smoke-llama-swap.py"))["multipart"]
 
@@ -57,8 +57,8 @@ def main():
               'measurement_reservation_mib': 16384, 'measurement_allocator_cap_gib': args.allocator_cap_gib,
               'sampling_interval_target_ms': 10, 'workloads': []}
     log = (args.output / 'worker.log').open('wb')
-    process = subprocess.Popen([str(ROOT / 'build/llama-swap/venv/bin/python'), '-m', 'inference_service',
-        '--config', str(profile), '--port', '19001'], stdout=log, stderr=log, start_new_session=True)
+    process = subprocess.Popen(arguments(load(profile), 19001), env={**os.environ, **environment(config)},
+        cwd=ROOT, stdout=log, stderr=log, start_new_session=True)
     stopping = threading.Event()
     samples = []
     def sample():
