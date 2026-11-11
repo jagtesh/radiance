@@ -61,6 +61,80 @@
 
 namespace rad {
 
+/* Opt-in startup/load profiling uses --profile-ops. Host wall spans overlap across
+ * workers and may nest; thread_cpu_ns excludes waits. No extra GPU barriers are
+ * inserted: upload spans measure submission and existing waits, not DMA duration. */
+namespace {
+class StartupLoadTrace {
+public:
+    explicit StartupLoadTrace(bool enabled) : enabled_(enabled), zero_(rad_mono_ns()) {}
+    bool enabled() const { return enabled_; }
+    void add(const char* phase, const char* name, int64_t bytes, int64_t begin,
+             int64_t cpu_begin, int64_t cpu_end, int64_t end) {
+        nlohmann::ordered_json e = {{"phase", phase}, {"name", name ? name : ""},
+            {"bytes", bytes}, {"start_ns", begin - zero_}, {"wall_ns", end - begin},
+            {"thread_cpu_ns", cpu_end - cpu_begin},
+            {"thread", std::hash<std::thread::id>{}(std::this_thread::get_id())}};
+        std::lock_guard<std::mutex> lock(mu_);
+        events_.push_back(std::move(e));
+    }
+    void report() {
+        if (!enabled_) return;
+        nlohmann::ordered_json sums = nlohmann::ordered_json::object();
+        for (const auto& e : events_) {
+            const std::string phase = e["phase"].get<std::string>();
+            if (!sums.contains(phase)) sums[phase] = {{"count",0},{"bytes",0},
+                {"summed_wall_ns",0},{"summed_thread_cpu_ns",0}};
+            auto& v = sums[phase];
+            v["count"] = v["count"].get<int64_t>() + 1;
+            v["bytes"] = v["bytes"].get<int64_t>() + e["bytes"].get<int64_t>();
+            v["summed_wall_ns"] = v["summed_wall_ns"].get<int64_t>() + e["wall_ns"].get<int64_t>();
+            v["summed_thread_cpu_ns"] = v["summed_thread_cpu_ns"].get<int64_t>() + e["thread_cpu_ns"].get<int64_t>();
+        }
+        RAD_INFO("load-profile-summary %s", sums.dump().c_str());
+        RAD_INFO("load-profile-note spans nest and overlap across workers; summed wall times are not startup wall time; upload submission/waits are not device DMA duration");
+        for (const auto& e : events_) RAD_INFO("load-profile-event %s", e.dump().c_str());
+    }
+private:
+    bool enabled_;
+    int64_t zero_;
+    std::mutex mu_;
+    std::vector<nlohmann::ordered_json> events_;
+};
+thread_local StartupLoadTrace* startup_load_trace = nullptr;
+class StartupLoadSpan {
+public:
+    StartupLoadSpan(StartupLoadTrace* trace, const char* phase, const char* name = "", int64_t bytes = 0)
+        : trace_(trace && trace->enabled() ? trace : nullptr), phase_(phase), name_(name), bytes_(bytes) {
+        if (trace_) { begin_ = rad_mono_ns(); cpu_ = cpu_now(); }
+    }
+    ~StartupLoadSpan() { finish(); }
+    void finish() {
+        if (!trace_) return;
+        const int64_t cpu_end = cpu_now(), end = rad_mono_ns();
+        trace_->add(phase_, name_, bytes_, begin_, cpu_, cpu_end, end);
+        trace_ = nullptr;
+    }
+private:
+    static int64_t cpu_now() {
+        timespec ts{};
+        (void)::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+        return int64_t(ts.tv_sec) * 1000000000ll + ts.tv_nsec;
+    }
+    StartupLoadTrace* trace_;
+    const char* phase_;
+    const char* name_;
+    int64_t bytes_, begin_ = 0, cpu_ = 0;
+};
+struct StartupLoadTraceScope {
+    StartupLoadTrace& trace;
+    StartupLoadTrace* previous;
+    explicit StartupLoadTraceScope(StartupLoadTrace& value)
+        : trace(value), previous(startup_load_trace) { startup_load_trace = &trace; }
+    ~StartupLoadTraceScope() { startup_load_trace = previous; trace.report(); }
+};
+} // namespace
+
 /* ================================================================== the miss report */
 /* What did not resolve, in three classes reported differently:
  *
@@ -2313,7 +2387,7 @@ struct StagedWeight {
 class RelayoutPool {
 public:
     explicit RelayoutPool(std::vector<StagedWeight>& items)
-        : items_(items), once_(new std::once_flag[items.size()]) {}
+        : items_(items), once_(new std::once_flag[items.size()]), trace_(startup_load_trace) {}
     ~RelayoutPool() {
         finish();
         for (StagedWeight& s : items_) if (s.own) delete[] s.in;
@@ -2324,6 +2398,7 @@ public:
      * would page-fault every 4 KiB, which dominates load CPU time. An input with no hole its size
      * (larger than the budget, or fragmentation) gets its own allocation. */
     void start(int threads, int64_t budget) {
+        StartupLoadSpan profile(trace_, "relayout_pool_start", "", budget);
         budget_ = budget;
         void* p = ::mmap(nullptr, (size_t)budget_, PROT_READ | PROT_WRITE,
                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -2343,6 +2418,7 @@ public:
      * the accounting happens here; input() allocates on a worker, because an mmap this size
      * contends with the workers' munmaps and faults and would stall the sweep. */
     void reserve(int i) {
+        StartupLoadSpan profile(trace_, "staging_budget_wait");
         StagedWeight& s = items_[(size_t)i];
         if (s.reserved) return;
         std::unique_lock<std::mutex> lk(mu_);
@@ -2382,11 +2458,13 @@ public:
     /* Sweep thread: wait until no copy from window `slot` is outstanding. A failed pool still
      * retires its copies, so this always returns. */
     void drain(int slot) {
+        StartupLoadSpan profile(trace_, "window_worker_drain");
         std::unique_lock<std::mutex> lk(mu_);
         drained_.wait(lk, [&] { return out_[(size_t)slot] == 0; });
     }
 
     int finish() {
+        StartupLoadSpan profile(trace_, "relayout_pool_finish");
         {
             std::lock_guard<std::mutex> lk(mu_);
             done_ = true;
@@ -2440,8 +2518,9 @@ private:
     struct Bounce {
         static constexpr int     kSlots = 8;
         static constexpr int64_t kSlot  = 4ll << 20;
-        explicit Bounce(Uplink* up) : up_(up) {}
+        explicit Bounce(Uplink* up, StartupLoadTrace* trace) : up_(up), trace_(trace) {}
         Uplink* up_;
+        StartupLoadTrace* trace_;
         void* buf = nullptr;
         /* Relayout output for weights larger than a slot, reused across weights up to kKeep to
          * avoid page faults. */
@@ -2463,11 +2542,13 @@ private:
         /* The next slot, once the copy made out of it last time round has run. */
         int acquire(uint8_t** p) {
             if (!buf) {
+                StartupLoadSpan profile(trace_, "pinned_bounce_alloc", "", kSlots * kSlot);
                 buf = rad_dev_alloc(kSlots * kSlot, RAD_MEM_HOST_PINNED);
                 if (!buf) return RAD_E_NOMEM;
             }
             Slot& s = slot[next];
             if (s.live >= 0) {
+                StartupLoadSpan profile(trace_, "bounce_reuse_wait");
                 RAD_TRY(rad_event_sync(s.ev[(size_t)s.live]));
                 s.live = -1;
             }
@@ -2476,13 +2557,16 @@ private:
         }
         /* The first `n` bytes of the slot acquire() handed out, up to `dst` on `device`. */
         int send(uint8_t* dst, int64_t n, int device) {
+            StartupLoadSpan profile(trace_, "h2d_submit", "", n);
             Slot& s = slot[next];
             RAD_TRY(rad_dev_set(device));
             if (s.ev.size() <= (size_t)device) s.ev.resize((size_t)device + 1, nullptr);
             if (!s.ev[(size_t)device]) RAD_TRY(rad_event_create(&s.ev[(size_t)device]));
             Uplink& u = up_[device];
             {
-                std::lock_guard<std::mutex> lk(u.mu);
+                StartupLoadSpan wait(trace_, "upload_stream_lock_wait");
+                std::unique_lock<std::mutex> lk(u.mu);
+                wait.finish();
                 if (!u.st) RAD_TRY(rad_stream_create(&u.st, 0));
                 RAD_TRY(rad_memcpy_async(dst, (uint8_t*)buf + next * kSlot, n, u.st));
                 RAD_TRY(rad_event_record(s.ev[(size_t)device], u.st));
@@ -2496,7 +2580,8 @@ private:
                 const int64_t c = n - off < kSlot ? n - off : kSlot;
                 uint8_t* p = nullptr;
                 RAD_TRY(acquire(&p));
-                std::memcpy(p, src + off, (size_t)c);
+                { StartupLoadSpan profile(trace_, "bounce_memcpy", "", c);
+                  std::memcpy(p, src + off, (size_t)c); }
                 RAD_TRY(send(dst + off, c, device));
                 off += c;
             }
@@ -2507,6 +2592,7 @@ private:
             int st = RAD_OK;
             for (Slot& s : slot)
                 if (s.live >= 0) {
+                    StartupLoadSpan profile(trace_, "upload_flush_wait");
                     const int w = rad_event_sync(s.ev[(size_t)s.live]);
                     if (w < 0 && st == RAD_OK) st = w;
                     s.live = -1;
@@ -2516,7 +2602,7 @@ private:
     };
 
     void worker() {
-        Bounce b(uplinks_.get());
+        Bounce b(uplinks_.get(), trace_);
         for (;;) {
             int i = -1;
             Copy c{};
@@ -2563,6 +2649,7 @@ private:
     /* A staged weight's input, created once by the first worker to need it, in the first region
      * hole that fits. */
     uint8_t* input(int i) {
+        StartupLoadSpan profile(trace_, "staging_input_acquire");
         StagedWeight& s = items_[(size_t)i];
         std::call_once(once_[(size_t)i], [&] {
             const int64_t n = align_up(s.in_bytes, kHole);
@@ -2599,6 +2686,7 @@ private:
     /* Copy each piece of the run that falls in the copy's file range: dense in the destination,
      * one row of a column share at a time. */
     void take(const Copy& c) {
+        StartupLoadSpan profile(trace_, "window_memcpy", "", c.j1-c.j0);
         const LoadRun& q = c.q;
         uint8_t* base = q.stage >= 0 ? input(q.stage) + (intptr_t)q.dst : q.dst;
         int64_t got = 0;
@@ -2650,6 +2738,7 @@ private:
         int st = RAD_OK;
         const char* who = "the loader";
         if (w.widen || w.narrow) {
+            StartupLoadSpan profile(trace_, "dtype_conversion", w.name.c_str(), n);
             /* Exact: every bf16 and f16 value is representable in f32, and f32 rounds to bf16 to
              * nearest even. */
             const int64_t cnt = w.sel_rows[0] * w.sel_cols[0];
@@ -2662,6 +2751,7 @@ private:
             const Resolved& r = s.prog->ops[(size_t)w.lay_op].bands[(size_t)w.lay_band].dom[w.lay_dom];
             const RadKernelInfo* ki = r.row->info;
             who = ki->name;
+            StartupLoadSpan profile(trace_, "cpu_relayout", w.name.c_str(), n);
             st = ki->relayout ? ki->relayout(r.geom.params(), r.geom.n_params(), w.lay_operand,
                                              &w.enc, w.sel, pt, w.n_sel, out, n)
                               : RAD_E_UNSUPPORTED;
@@ -2682,7 +2772,8 @@ private:
     }
 
     std::vector<StagedWeight>& items_;
-    std::unique_ptr<std::once_flag[]> once_;   /* per item: its input is made once */
+    std::unique_ptr<std::once_flag[]> once_;
+    StartupLoadTrace* trace_ = nullptr;   /* per item: its input is made once */
     std::unique_ptr<Uplink[]>  uplinks_;       /* indexed by device */
     int                        n_uplinks_ = 0;
     static constexpr int64_t kHole = 4096;     /* every input starts on a page of its own */
@@ -2719,6 +2810,7 @@ private:
 static int sweep_container(RadFile* file, std::vector<LoadRun>& runs,
                            const std::vector<int>& devices, RelayoutPool* pool,
                            int64_t* read_out) {
+    StartupLoadSpan profile(startup_load_trace, "container_sweep");
     *read_out = 0;
     if (runs.empty()) return RAD_OK;
 
@@ -2783,6 +2875,7 @@ static int sweep_container(RadFile* file, std::vector<LoadRun>& runs,
          * blocks wider). A filesystem that refuses O_DIRECT is read buffered. */
         RAD_TRY(dio.open(file->path(), RAD_DIO_READ | RAD_DIO_ALLOW_BUFFERED));
         for (int b = 0; b < kWin; ++b) {
+            StartupLoadSpan alloc(startup_load_trace, "pinned_window_alloc", "", window + 2*kBlk);
             buf[b] = rad_dev_alloc(window + 2 * kBlk, RAD_MEM_HOST_PINNED);
             if (!buf[b]) {
                 RAD_ERR("load: no %s pinned staging window (the load needs %d); free host memory",
@@ -2799,6 +2892,7 @@ static int sweep_container(RadFile* file, std::vector<LoadRun>& runs,
          * reclaim that the reads then wait on. */
         const int64_t whole = file->size() / kBlk * kBlk;
         auto fill = [&](int b, int64_t c0, int64_t c1, const uint8_t** at) -> int {
+            StartupLoadSpan profile(startup_load_trace, "container_read", dio.direct() ? "O_DIRECT" : "buffered", c1-c0);
             const auto t = std::chrono::steady_clock::now();
             const int64_t a0 = c0 / kBlk * kBlk;
             const int64_t a1 = std::min(align_up(c1, kBlk), whole);
@@ -2818,10 +2912,12 @@ static int sweep_container(RadFile* file, std::vector<LoadRun>& runs,
          * chunk boundary is copied separately. */
         auto one = [&](const LoadRun& q, uint8_t* dst, const uint8_t* src, int64_t len) -> int {
             touched[(size_t)q.rank] = 1;
+            StartupLoadSpan profile(startup_load_trace, "direct_h2d_submit", "", len);
             return rad_memcpy_async(dst, src, len, st[(size_t)q.rank]);
         };
         auto many = [&](const LoadRun& q, uint8_t* dst, const uint8_t* src, int64_t n) -> int {
             touched[(size_t)q.rank] = 1;
+            StartupLoadSpan profile(startup_load_trace, "direct_h2d_submit", "", q.wb*n);
             return rad_memcpy_2d_async(dst, q.wb, src, q.sp, q.wb, n, st[(size_t)q.rank]);
         };
         auto issue = [&](const LoadRun& q, const uint8_t* win, int64_t c0, int64_t c1,
@@ -2866,6 +2962,7 @@ static int sweep_container(RadFile* file, std::vector<LoadRun>& runs,
          * not stream sync (the stream also holds the other windows' copies this read should
          * overlap), and for the pool's memcpys out of it. */
         auto acquire = [&](int b) -> int {
+            StartupLoadSpan profile(startup_load_trace, "window_reuse_wait");
             for (size_t k = 0; k < nr; ++k)
                 if (live[(size_t)b * nr + k]) {
                     RAD_TRY(rad_event_sync(ev[(size_t)b * nr + k]));
@@ -3858,6 +3955,13 @@ int Engine::configure_kv() {
 
 /* ================================================================== start */
 int Engine::start() {
+    StartupLoadTrace load_trace(cfg_.profile_ops);
+    StartupLoadTraceScope load_trace_scope(load_trace);
+    StartupLoadSpan total_startup(startup_load_trace, "engine_start");
+    auto profiled = [&](const char* phase, const auto& call) {
+        StartupLoadSpan span(startup_load_trace, phase);
+        return call();
+    };
     startup_begin_ns_ = rad_mono_ns();
     std::vector<int> devs;
     std::string inventory;
@@ -3866,7 +3970,7 @@ int Engine::start() {
     log_rank_tags(cfg_.tp > 1);
 
     std::vector<std::string> dev_names;
-    int s = usable_devices(&devs, &inventory, &devnote, &dev_names);
+    int s = profiled("device_inventory", [&] { return usable_devices(&devs, &inventory, &devnote, &dev_names); });
     /* Before any refusal, so a failed startup's report still identifies the cards. */
     identify_devices(dev_names);
     if (!devnote.empty()) RAD_WARN("device: %s", devnote.c_str());
@@ -3882,15 +3986,15 @@ int Engine::start() {
      * load. */
     RAD_TRY(check_configuration(devs));
 
-    RAD_TRY(read_metadata());
+    RAD_TRY(profiled("read_metadata", [&] { return read_metadata(); }));
     if (cfg_.max_ctx == 0)
         decide("--max-model-len", std::to_string(meta_.n_ctx_train),
                "the model's training context (--max-model-len 0)");
-    RAD_TRY(load_vocab());
+    RAD_TRY(profiled("load_vocab", [&] { return load_vocab(); }));
     /* Check kernel libraries' device code against the cards the ranks use, not device 0. */
     rad_tools_registry().set_code_device(devs[0]);
     rad_tools_registry().set_no_device_code(device_is_host());
-    RAD_TRY(load_plugins());
+    RAD_TRY(profiled("load_plugins", [&] { return load_plugins(); }));
     {
         /* The loaded libraries in selection order: as --kernels named them, or every library in
          * the home. */
@@ -3969,7 +4073,7 @@ int Engine::start() {
         }
     }
 
-    RAD_TRY(declare());
+    RAD_TRY(profiled("declare", [&] { return declare(); }));
 
     /* --debug-graph stops here: everything it prints is known after declare, and it must work on
      * a machine where the model does not fit. */
@@ -3998,10 +4102,11 @@ int Engine::start() {
                rows.empty() ? std::string() : "attention:\n" + rows);
     }
 
-    RAD_TRY(plan());
-    RAD_TRY(load_weights());
-    RAD_TRY(configure_kv());
+    RAD_TRY(profiled("plan", [&] { return plan(); }));
+    RAD_TRY(profiled("load_weights", [&] { return load_weights(); }));
+    RAD_TRY(profiled("configure_kv", [&] { return configure_kv(); }));
 
+    StartupLoadSpan runtime_setup(startup_load_trace, "post_load_runtime_setup");
     for (auto& r : ranks_) {
         LogRank lr(r->index);
         RAD_TRY(rad_dev_set(r->device));   /* allocates on the current device; see plan() */

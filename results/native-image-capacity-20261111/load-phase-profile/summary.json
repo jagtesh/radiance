@@ -1,0 +1,125 @@
+{
+  "status": "measured_no_kernel_rewrite",
+  "instrumentation_flag": "--profile-ops",
+  "measurement_scope": "Native Qwen load only; no inference requests. Same model and frozen GPU-qualified plugin/libref/libr4d.",
+  "primary_runs": "quiescent/runs.json",
+  "primary_analysis": "quiescent/analysis.json",
+  "primary_log": "quiescent/profile-on.log",
+  "control_log": "quiescent/profile-off.log",
+  "profile_spawn_to_health_seconds": 4.85940249,
+  "control_spawn_to_health_seconds": 5.709115541,
+  "control_variance_note": "One pair:4.859s profiled versus5.709s unprofiled. Run variation exists; this does not establish an instrumentation overhead estimate.",
+  "engine_start_seconds": 4.715261364,
+  "load_weights_seconds": 4.435349719,
+  "cpu_layout": {
+    "count": 384,
+    "bytes": 3709206528,
+    "summed_worker_wall_seconds": 50.851015335,
+    "summed_worker_cpu_seconds": 50.697738989,
+    "first_start_seconds": 0.321437367,
+    "last_end_seconds": 4.573658834,
+    "bounding_window_seconds": 4.252221467,
+    "interval_union_seconds": 4.248935081
+  },
+  "layout_categories": {
+    ".weight": {
+      "count": 128,
+      "bytes": 3489660928,
+      "summed_worker_wall_seconds": 49.016897973,
+      "summed_worker_cpu_seconds": 48.864014611,
+      "first_start_seconds": 0.337923554,
+      "last_end_seconds": 4.573658834,
+      "bounding_window_seconds": 4.23573528,
+      "interval_union_seconds": 4.23573528
+    },
+    ".scale": {
+      "count": 128,
+      "bytes": 218103808,
+      "summed_worker_wall_seconds": 1.334717016,
+      "summed_worker_cpu_seconds": 1.334485783,
+      "first_start_seconds": 0.326493819,
+      "last_end_seconds": 4.25319853,
+      "bounding_window_seconds": 3.926704711,
+      "interval_union_seconds": 1.143864658
+    },
+    ".ref": {
+      "count": 128,
+      "bytes": 1441792,
+      "summed_worker_wall_seconds": 0.499400346,
+      "summed_worker_cpu_seconds": 0.499238595,
+      "first_start_seconds": 0.321437367,
+      "last_end_seconds": 4.235842478,
+      "bounding_window_seconds": 3.914405111,
+      "interval_union_seconds": 0.47535394
+    }
+  },
+  "timeline": {
+    "load_start_seconds": 0.221173858,
+    "load_end_seconds": 4.656523577,
+    "last_read_end_seconds": 1.820851992,
+    "last_input_copy_end_seconds": 1.968336602,
+    "last_cpu_layout_end_seconds": 4.573658834,
+    "cpu_layout_finishes_after_last_read_seconds": 2.752806842,
+    "cpu_layout_finishes_after_last_input_copy_seconds": 2.605322232,
+    "load_tail_after_last_cpu_layout_seconds": 0.082864743
+  },
+  "read_calls_wall_seconds": 0.821111966,
+  "window_memcpy_summed_thread_cpu_seconds": 11.271708545,
+  "pinned_bounce_alloc_summed_thread_cpu_seconds": 0.727935137,
+  "dtype_conversion_summed_thread_cpu_seconds": 8.057e-06,
+  "upload_submit_summed_thread_cpu_seconds": 0.026226848,
+  "upload_flush_existing_wait_summed_wall_seconds": 0.004728003,
+  "finding": "Actual CPU packed-code permutation is the dominant measured layout task and remains active2.605s after the final input copy, ending0.083s before load completion. This is evidence of a CPU-layout startup bottleneck, not a claim that the entire4.249s union can be removed.",
+  "cache_state": {
+    "fincore_resident_bytes": 131072,
+    "model_file_bytes": 3981709568,
+    "before_after_same": true,
+    "actual_read_mode": "O_DIRECT, confirmed by profiled container_read event names",
+    "process_read_bytes": {
+      "profile_on": 4068020224,
+      "profile_off": 4066476032
+    },
+    "note": "Observed OS state only. No client cache eviction was performed and no controlled SSD-controller cold/RAM-cache comparison is claimed. Native loader itself drops blob cache."
+  },
+  "contention": {
+    "coordinated_shared_build": "Completed before primary pair",
+    "compiler_name_snapshots": "Two old compiler-name processes were listed; postrun state check found one sleeping driver and one zombie. No claim of globally idle host.",
+    "initial_pair": "Retained at parent directory; potentially different host contention,50.7 versus61.0 layout CPU seconds demonstrates run sensitivity."
+  },
+  "methodology": [
+    "CLOCK_THREAD_CPUTIME_ID separately measures worker CPU time. Monotonic timestamps/thread IDs permit interval unions.",
+    "Parallel and nested phase wall sums must not be added to estimate total startup.",
+    "Upload submit/existing waits are host observations, not GPU DMA duration; no extra GPU barriers were introduced.",
+    "Engine::start ends before HTTP listen; external spawn-to-health is recorded separately."
+  ],
+  "build_coherence": {
+    "confirmed_by_Krea_agent": true,
+    "header_mtime": "rad_core.h2026-11-11T15:19:51Z; engine.h2026-11-11T14:37:16Z",
+    "completed_archive_mtime": "2026-11-11T15:31:34Z",
+    "archive_sha256_after_profile_replacement": "0f02526626b8f0857c61359fa1978f52aa78d81d3c1658aa8e76914ca80e290f",
+    "note": "Isolated copied archive replaces only engine_bringup.cpp object; no Program/Engine layout changes since coherent darkbrush archive. Shared normal build also completed successfully."
+  },
+  "hashes": {
+    "instrumented_binary": {
+      "path": "build/qwen-load-profile-20261111/radiance",
+      "sha256": "ed08f5af05f4269d1e1cc5e20a4a001882f2ca842373d07da37696e9344bee74"
+    },
+    "engine_bringup_source": {
+      "path": "core/engine_bringup.cpp",
+      "sha256": "8c4837a125eff0fffea8c8d693d379f054a2f238c81d70a9da4e62d481a46daf"
+    },
+    "frozen_qwen_plugin": {
+      "path": "build/staged-qwen-capacity-20261111/home/architectures/qwenimage21.so",
+      "sha256": "0494232af563d60458de7c3a935b747586be879406e48027e6d477613364997e"
+    },
+    "frozen_libr4d": {
+      "path": "build/staged-qwen-capacity-20261111/home/kernels/libr4d.so",
+      "sha256": "cffbbace0e4689a0e71e519b8acf960cf1bf50e898905287d99400a04e727d69"
+    },
+    "frozen_libref": {
+      "path": "build/staged-qwen-capacity-20261111/home/kernels/libref.so",
+      "sha256": "fdcb07626ff77bdd8896d0b815db03b71fa0c1a95c6a6f2f906fa3eecbb60fbf"
+    }
+  },
+  "arithmetic_change": false
+}

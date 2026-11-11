@@ -1,0 +1,354 @@
+{
+  "startup_wall_seconds": 6.593073297,
+  "load_weights_wall_seconds": 6.182343063,
+  "cpu_relayout": {
+    "count": 384,
+    "bytes": 3709206528,
+    "summed_worker_wall_seconds": 62.43765442,
+    "summed_worker_cpu_seconds": 61.006943837,
+    "first_start_seconds": 0.417226303,
+    "last_end_seconds": 6.302787995,
+    "bounding_window_seconds": 5.885561692,
+    "interval_union_seconds": 5.799319424
+  },
+  "by_layout": {
+    ".weight": {
+      "count": 128,
+      "bytes": 3489660928,
+      "summed_worker_wall_seconds": 60.637127523,
+      "summed_worker_cpu_seconds": 59.231246758,
+      "first_start_seconds": 0.426687454,
+      "last_end_seconds": 6.302787995,
+      "bounding_window_seconds": 5.876100541,
+      "interval_union_seconds": 5.781740494
+    },
+    ".scale": {
+      "count": 128,
+      "bytes": 218103808,
+      "summed_worker_wall_seconds": 1.250335325,
+      "summed_worker_cpu_seconds": 1.2386999,
+      "first_start_seconds": 0.417226303,
+      "last_end_seconds": 5.510960181,
+      "bounding_window_seconds": 5.093733878,
+      "interval_union_seconds": 1.049845182
+    },
+    ".ref": {
+      "count": 128,
+      "bytes": 1441792,
+      "summed_worker_wall_seconds": 0.550191572,
+      "summed_worker_cpu_seconds": 0.536997179,
+      "first_start_seconds": 0.426583759,
+      "last_end_seconds": 5.499346048,
+      "bounding_window_seconds": 5.072762289,
+      "interval_union_seconds": 0.505681333
+    }
+  },
+  "phases": {
+    "bounce_memcpy": {
+      "count": 832,
+      "bytes": 3489660928,
+      "summed_worker_wall_seconds": 0.745223402,
+      "summed_worker_cpu_seconds": 0.725746232,
+      "first_start_seconds": 0.62133449,
+      "last_end_seconds": 6.318865653,
+      "bounding_window_seconds": 5.697531163,
+      "interval_union_seconds": 0.688681741
+    },
+    "bounce_reuse_wait": {
+      "count": 961,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.416000559,
+      "summed_worker_cpu_seconds": 0.002098819,
+      "first_start_seconds": 0.99964154,
+      "last_end_seconds": 6.317549324,
+      "bounding_window_seconds": 5.317907784,
+      "interval_union_seconds": 0.345938376
+    },
+    "configure_kv": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.097152211,
+      "summed_worker_cpu_seconds": 0.097152175,
+      "first_start_seconds": 6.48881895,
+      "last_end_seconds": 6.585971161,
+      "bounding_window_seconds": 0.097152211,
+      "interval_union_seconds": 0.097152211
+    },
+    "container_read": {
+      "count": 60,
+      "bytes": 3979612416,
+      "summed_worker_wall_seconds": 1.289097652,
+      "summed_worker_cpu_seconds": 0.314248783,
+      "first_start_seconds": 0.359188534,
+      "last_end_seconds": 2.613219069,
+      "bounding_window_seconds": 2.254030535,
+      "interval_union_seconds": 1.289097652
+    },
+    "container_sweep": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 2.474347597,
+      "summed_worker_cpu_seconds": 0.385080194,
+      "first_start_seconds": 0.312599992,
+      "last_end_seconds": 2.786947589,
+      "bounding_window_seconds": 2.474347597,
+      "interval_union_seconds": 2.474347597
+    },
+    "cpu_relayout": {
+      "count": 384,
+      "bytes": 3709206528,
+      "summed_worker_wall_seconds": 62.43765442,
+      "summed_worker_cpu_seconds": 61.006943837,
+      "first_start_seconds": 0.417226303,
+      "last_end_seconds": 6.302787995,
+      "bounding_window_seconds": 5.885561692,
+      "interval_union_seconds": 5.799319424
+    },
+    "declare": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.032913106,
+      "summed_worker_cpu_seconds": 0.000941203,
+      "first_start_seconds": 0.251251839,
+      "last_end_seconds": 0.284164945,
+      "bounding_window_seconds": 0.032913106,
+      "interval_union_seconds": 0.032913106
+    },
+    "device_inventory": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.087732843,
+      "summed_worker_cpu_seconds": 0.026921809,
+      "first_start_seconds": 3.007e-06,
+      "last_end_seconds": 0.08773585,
+      "bounding_window_seconds": 0.087732843,
+      "interval_union_seconds": 0.087732843
+    },
+    "direct_h2d_submit": {
+      "count": 76,
+      "bytes": 271597568,
+      "summed_worker_wall_seconds": 0.04252595,
+      "summed_worker_cpu_seconds": 0.001257189,
+      "first_start_seconds": 0.373214864,
+      "last_end_seconds": 2.613300059,
+      "bounding_window_seconds": 2.240085195,
+      "interval_union_seconds": 0.04252595
+    },
+    "dtype_conversion": {
+      "count": 1,
+      "bytes": 16384,
+      "summed_worker_wall_seconds": 4.2556e-05,
+      "summed_worker_cpu_seconds": 4.1901e-05,
+      "first_start_seconds": 0.37932476,
+      "last_end_seconds": 0.379367316,
+      "bounding_window_seconds": 4.2556e-05,
+      "interval_union_seconds": 4.2556e-05
+    },
+    "engine_start": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 6.593073297,
+      "summed_worker_cpu_seconds": 0.866676004,
+      "first_start_seconds": 2.11e-07,
+      "last_end_seconds": 6.593073508,
+      "bounding_window_seconds": 6.593073297,
+      "interval_union_seconds": 6.593073297
+    },
+    "h2d_submit": {
+      "count": 1089,
+      "bytes": 3709222912,
+      "summed_worker_wall_seconds": 0.902506723,
+      "summed_worker_cpu_seconds": 0.029632636,
+      "first_start_seconds": 0.379371984,
+      "last_end_seconds": 6.318951628,
+      "bounding_window_seconds": 5.939579644,
+      "interval_union_seconds": 0.300476038
+    },
+    "load_plugins": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.159049642,
+      "summed_worker_cpu_seconds": 0.159049837,
+      "first_start_seconds": 0.092190604,
+      "last_end_seconds": 0.251240246,
+      "bounding_window_seconds": 0.159049642,
+      "interval_union_seconds": 0.159049642
+    },
+    "load_vocab": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.000120691,
+      "summed_worker_cpu_seconds": 0.000120285,
+      "first_start_seconds": 0.092066092,
+      "last_end_seconds": 0.092186783,
+      "bounding_window_seconds": 0.000120691,
+      "interval_union_seconds": 0.000120691
+    },
+    "load_weights": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 6.182343063,
+      "summed_worker_cpu_seconds": 0.550141231,
+      "first_start_seconds": 0.306465776,
+      "last_end_seconds": 6.488808839,
+      "bounding_window_seconds": 6.182343063,
+      "interval_union_seconds": 6.182343063
+    },
+    "pinned_bounce_alloc": {
+      "count": 16,
+      "bytes": 536870912,
+      "summed_worker_wall_seconds": 2.785293164,
+      "summed_worker_cpu_seconds": 1.219711075,
+      "first_start_seconds": 0.374433174,
+      "last_end_seconds": 1.783565815,
+      "bounding_window_seconds": 1.409132641,
+      "interval_union_seconds": 1.110577698
+    },
+    "pinned_window_alloc": {
+      "count": 6,
+      "bytes": 402702336,
+      "summed_worker_wall_seconds": 0.041659354,
+      "summed_worker_cpu_seconds": 0.041655792,
+      "first_start_seconds": 0.317495439,
+      "last_end_seconds": 0.35917431,
+      "bounding_window_seconds": 0.041678871,
+      "interval_union_seconds": 0.041659354
+    },
+    "plan": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.022195281,
+      "summed_worker_cpu_seconds": 0.021706478,
+      "first_start_seconds": 0.284264407,
+      "last_end_seconds": 0.306459688,
+      "bounding_window_seconds": 0.022195281,
+      "interval_union_seconds": 0.022195281
+    },
+    "post_load_runtime_setup": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.007086568,
+      "summed_worker_cpu_seconds": 0.006934862,
+      "first_start_seconds": 6.58597937,
+      "last_end_seconds": 6.593065938,
+      "bounding_window_seconds": 0.007086568,
+      "interval_union_seconds": 0.007086568
+    },
+    "read_metadata": {
+      "count": 1,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.000380642,
+      "summed_worker_cpu_seconds": 0.000379453,
+      "first_start_seconds": 0.091679915,
+      "last_end_seconds": 0.092060557,
+      "bounding_window_seconds": 0.000380642,
+      "interval_union_seconds": 0.000380642
+    },
+    "relayout_pool_finish": {
+      "count": 2,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 3.547880539,
+      "summed_worker_cpu_seconds": 0.005313811,
+      "first_start_seconds": 2.786959545,
+      "last_end_seconds": 6.334910745,
+      "bounding_window_seconds": 3.5479512,
+      "interval_union_seconds": 3.547880539
+    },
+    "relayout_pool_start": {
+      "count": 1,
+      "bytes": 4294967296,
+      "summed_worker_wall_seconds": 0.000713706,
+      "summed_worker_cpu_seconds": 0.000712709,
+      "first_start_seconds": 0.311880326,
+      "last_end_seconds": 0.312594032,
+      "bounding_window_seconds": 0.000713706,
+      "interval_union_seconds": 0.000713706
+    },
+    "staging_budget_wait": {
+      "count": 443,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.000980834,
+      "summed_worker_cpu_seconds": 0.000483522,
+      "first_start_seconds": 0.373816012,
+      "last_end_seconds": 2.613254432,
+      "bounding_window_seconds": 2.23943842,
+      "interval_union_seconds": 0.000980834
+    },
+    "staging_input_acquire": {
+      "count": 1116,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.008674927,
+      "summed_worker_cpu_seconds": 0.003051689,
+      "first_start_seconds": 0.373856255,
+      "last_end_seconds": 5.565310999,
+      "bounding_window_seconds": 5.191454744,
+      "interval_union_seconds": 0.004717051
+    },
+    "upload_flush_wait": {
+      "count": 128,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.006027967,
+      "summed_worker_cpu_seconds": 0.000788145,
+      "first_start_seconds": 5.579734434,
+      "last_end_seconds": 6.319379825,
+      "bounding_window_seconds": 0.739645391,
+      "interval_union_seconds": 0.006027967
+    },
+    "upload_stream_lock_wait": {
+      "count": 1089,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.605358405,
+      "summed_worker_cpu_seconds": 0.001348016,
+      "first_start_seconds": 0.379376008,
+      "last_end_seconds": 6.318877476,
+      "bounding_window_seconds": 5.939501468,
+      "interval_union_seconds": 0.248905219
+    },
+    "window_memcpy": {
+      "count": 731,
+      "bytes": 3925876736,
+      "summed_worker_wall_seconds": 18.151502807,
+      "summed_worker_cpu_seconds": 16.130092398,
+      "first_start_seconds": 0.373852873,
+      "last_end_seconds": 2.756633681,
+      "bounding_window_seconds": 2.382780808,
+      "interval_union_seconds": 2.244116322
+    },
+    "window_reuse_wait": {
+      "count": 60,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 0.897314798,
+      "summed_worker_cpu_seconds": 0.003619895,
+      "first_start_seconds": 0.359181667,
+      "last_end_seconds": 2.608260668,
+      "bounding_window_seconds": 2.249079001,
+      "interval_union_seconds": 0.897314798
+    },
+    "window_worker_drain": {
+      "count": 72,
+      "bytes": 0,
+      "summed_worker_wall_seconds": 1.039413775,
+      "summed_worker_cpu_seconds": 0.003507305,
+      "first_start_seconds": 0.359182482,
+      "last_end_seconds": 2.756867898,
+      "bounding_window_seconds": 2.397685416,
+      "interval_union_seconds": 1.039413775
+    }
+  },
+  "timeline": {
+    "load_start_seconds": 0.306465776,
+    "load_end_seconds": 6.488808839,
+    "last_read_end_seconds": 2.613219069,
+    "last_input_copy_end_seconds": 2.756633681,
+    "last_cpu_layout_end_seconds": 6.302787995,
+    "cpu_layout_finishes_after_last_read_seconds": 3.689568926,
+    "cpu_layout_finishes_after_last_input_copy_seconds": 3.546154314,
+    "load_tail_after_last_cpu_layout_seconds": 0.186020844
+  },
+  "caveats": [
+    "Interval unions show when at least one hook ran; they are not an isolated counterfactual critical-path contribution.",
+    "Summed worker wall includes parallelism; summed thread CPU excludes waits. Nested phase sums are not additive.",
+    "Upload submission and existing wait timings are not device DMA durations.",
+    "External process-spawn-to-health is recorded separately in runs.json."
+  ]
+}
