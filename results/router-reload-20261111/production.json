@@ -1,0 +1,15 @@
+{
+  "at": "2026-11-11T16:46:44.132629+00:00",
+  "production_live": true,
+  "router_pid_before_reload": 951328,
+  "router_pid_after_reload": 951328,
+  "health_after_reload": 200,
+  "reload_publication_log_observed": true,
+  "binary_sha256": "5110c7d25b3d920a0d5419ab25d9a791546bcd7a618010dd9e11d650b1b7a023",
+  "patch_sha256": "c779d10b6c7dac2bca1b676fd3a628363df3fd322bbe6495ff8af8922e3794d8",
+  "trigger": "systemctl reload llama-swap -> SIGHUP",
+  "watch_config": false,
+  "model_inference_run": false,
+  "rollback": "build/llama-swap-next/reload-rollback-20261111",
+  "note": "One authorized installation restart preceded this no-op reload. Actual worker PID retention was validated with CPU responder processes only."
+}

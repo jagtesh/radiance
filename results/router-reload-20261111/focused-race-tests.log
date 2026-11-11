@@ -1,0 +1,4 @@
+ok  	github.com/mostlygeek/llama-swap/internal/router	1.039s
+ok  	github.com/mostlygeek/llama-swap/internal/router/scheduler	1.031s [no tests to run]
+ok  	github.com/mostlygeek/llama-swap/internal/server	1.050s [no tests to run]
+ok  	github.com/mostlygeek/llama-swap	1.022s

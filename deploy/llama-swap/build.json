@@ -5,7 +5,7 @@
   "source_url": "https://codeload.github.com/mostlygeek/llama-swap/tar.gz/f803258d1c538d3374827d436f2ca90ddcd85d9e",
   "source_sha256": "37b379b1d15cd519e17a7e71bb2a3dc471bd6fdc0a3a63935f61706de83f9b69",
   "patch": "deploy/llama-swap/radiance-discovery.patch",
-  "patch_sha256": "fb72168843522df26999b1fd3e11dc8b775875974e31ef65910a65d60a8ee3ac",
+  "patch_sha256": "c779d10b6c7dac2bca1b676fd3a628363df3fd322bbe6495ff8af8922e3794d8",
   "go_toolchain": "go1.27.3",
   "jobs": 4,
   "package_jobs": 2,
@@ -16,5 +16,5 @@
   "stage_dir": "build/llama-swap-next",
   "install_path": "build/llama-swap/llama-swap",
   "router_config": "deploy/llama-swap/config.yaml",
-  "version_suffix": "radiance-public-capacity"
+  "version_suffix": "radiance-graceful-reload"
 }

@@ -1,0 +1,7 @@
+Reloading llama-swap.service - Local inference routing and model service lifecycle...
+[INFO] received SIGHUP, reloading config
+[INFO] reloading configuration
+Reloaded llama-swap.service - Local inference routing and model service lifecycle.
+[INFO] matrix: synthesized set "auto:orphans" = (esrgan-upscale | firered-edit | flux2 | krea2-anygles | krea2-anygles-loras | kreation-full | kroma | kroma-031 | kroma-enhance | ltx-image-video | ltx-text-video | radiance-glimmer | spaceship)
+[INFO] reload: retained 21 unchanged workers
+[INFO] configuration reloaded

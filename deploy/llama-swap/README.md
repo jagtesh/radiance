@@ -301,3 +301,26 @@ The deleted Qwen alternative is absent from the catalog and its old profile is
 disabled. The Glimmer cutover preserved router PID and credentials. See
 [the runbook](../../TASKS.md) and
 [validation receipt](../../docs/glimmer-validation.json).
+
+## Reload configuration without restarting
+
+After atomically updating `build/llama-swap/active.yaml`, run
+`systemctl reload llama-swap`. This sends SIGHUP; check the service journal for
+`configuration reloaded`. File watching stays disabled so a multi-file edit does
+not trigger an intermediate publication.
+
+The router validates the candidate first, then gives existing HTTP requests up to
+10 seconds to finish. During the handoff new admissions receive 503 with
+`Retry-After: 1`. If inference, a websocket, startup preload or scheduler swap is
+still active, reload is deferred and the old configuration remains live; retry
+when idle. UI event/log streams reconnect after successful publication.
+
+Processes with identical complete effective model configuration retain their
+PID, TTL and lifetime. Changed or removed workers retire after the drain; new
+commands start on demand. Routes, aliases and authentication publish together.
+Invalid configuration leaves the previous generation intact. Reload does not
+run startup preloads. Changes inside a referenced launcher profile or executable
+are consumed on its next launch; explicitly unload an existing worker if needed.
+
+The production reload receipt and CPU-only worker-preservation checks are in
+[`results/router-reload-20261111`](../../results/router-reload-20261111/production.json).

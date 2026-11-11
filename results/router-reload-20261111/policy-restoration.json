@@ -1,0 +1,8 @@
+{
+  "status": "configuration written; restart follows",
+  "user_request": "remove the unrequested LLM/image mutual-exclusion restriction",
+  "source": "build/llama-swap/native-promote-20261111T161622Z/rollback/active.yaml",
+  "restored_routing_block_sha256": "9c80fd80c31e595b6412a2dd09794c0e3476e216c14d65a091a36322f8a52a95",
+  "preserved": "current native model profiles, bounds, aliases, credentials and public capacity endpoint",
+  "inference_run": false
+}

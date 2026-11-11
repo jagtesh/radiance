@@ -1,0 +1,18 @@
+{
+  "implementation": "bounded SIGHUP reload with exact-config worker lifetime transfer",
+  "production": "live",
+  "scope": "router configuration; no GPU inference or benchmark tests",
+  "tests": [
+    "go test -race ./internal/router ./internal/router/scheduler ./internal/server . -run TestProxy_Reload|TestReloadGate|TestPublicCapacity|TestServer_PublicCapacity (router and main reload cases executed; other selections had no matching cases)",
+    "CPU-only Python responder SIGHUP fixture: held request, retained worker PID, changed command, added alias, auth publication, invalid config rejection",
+    "production active config validation: 21 models, 0 peers",
+    "production health 200 and no-op systemctl reload with PID 951328 unchanged"
+  ],
+  "known_limits": [
+    "reload defers after 10s on active handlers; retry explicitly",
+    "admissions during drain receive 503 and Retry-After: 1",
+    "watch-config remains false; explicit systemctl reload",
+    "referenced profile or executable content is not part of effective ModelConfig equality",
+    "no automatic restart or preload on reload"
+  ]
+}

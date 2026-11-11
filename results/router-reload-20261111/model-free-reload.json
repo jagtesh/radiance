@@ -1,0 +1,20 @@
+{
+  "scope": "CPU-only Python responder processes, no model inference",
+  "router_pid": 949730,
+  "checks": {
+    "active_request_finished": true,
+    "unchanged_worker_pid_preserved": true,
+    "changed_worker_new_command_on_next_load": true,
+    "added_route_and_alias": true,
+    "auth_generation_atomic": true,
+    "router_pid_preserved": true,
+    "invalid_config_preserves_routes_auth_and_worker": true
+  },
+  "worker_pids": {
+    "a_before": 949744,
+    "a_after": 949744,
+    "b_before": 949747,
+    "b_after": 949860
+  },
+  "passed": true
+}

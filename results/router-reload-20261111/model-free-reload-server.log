@@ -1,0 +1,16 @@
+[INFO] GPU monitoring not available: no GPU monitoring tool available
+[INFO] llama-swap listening on http://127.0.0.1:58293
+[INFO] <a> Health check passed on http://127.0.0.1:49903/health
+[INFO] <b> Health check passed on http://127.0.0.1:44611/health
+[INFO] received SIGHUP, reloading config
+[INFO] reloading configuration
+[INFO] reload: retained 1 unchanged workers
+[INFO] configuration reloaded
+[INFO] <b> Health check passed on http://127.0.0.1:44611/health
+[INFO] <c> Health check passed on http://127.0.0.1:40249/health
+[INFO] received SIGHUP, reloading config
+[INFO] reloading configuration
+[WARN] failed to reload config: yaml: unmarshal errors:
+  line 1: cannot unmarshal !!seq into map[string]config.modelMacroConfig
+[INFO] received signal terminated, shutting down
+[INFO] shutdown complete
