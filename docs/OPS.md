@@ -3474,7 +3474,6 @@ index, 0 for the anchor. A frontier that runs dry pads with token 0 under the la
 | op | params | operands |
 |---|---|---|
 | `dflash_select_block` | `M` `steps` `top_k=16` `rank=256` `n_vocab` `anchor_stride`/opt `hp_dtype`/opt `dtype=bf16` | `cand`, `unary`, `hp`?, `anchor`, `pred`w, `succ`w, `tokens`:out, `draws`:in, `state`:out |
-| `dflash_block_verify` | `M` `n_cand` `n_vocab` | `cand_idx`, `cand_val`, `params`, `state` → `token`:inout, `accepted`:out |
 
 The block selector preserves the recovered conditional FP32 proposal calculation and full
 proposal support (`top_p=1` for Q); the target sampler still applies the requested top-p to P.
