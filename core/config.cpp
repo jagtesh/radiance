@@ -236,6 +236,7 @@ static const Flag g_flags[] = {
     { "--trusted-proxy",      "CIDR",   "a network whose sockets may name the client behind them via\n"
     "                                    X-Forwarded-For, for the log; vouching changes attribution,\n"
     "                                    never access; repeatable" },
+    { "--disabled-model-reason", "TEXT", "serve explicit model_disabled API errors without loading a model; requires --served-model-name" },
     { "--served-model-name",  "NAME",   "the model id /v1/models lists and responses carry; default the container's name" },
     { "--mm-max-patches",     "N",      "patches one encoder pass carries, and so the largest image (a patch is 16x16\n"
                                         "pixels). Default `auto`: 16384 when the container carries a vision tower. 0\n"
@@ -924,6 +925,10 @@ int config_parse(int argc, char** argv, Config* c) {
             }
             c->trusted_proxies.emplace_back(v);
         }
+        else if (S("--disabled-model-reason")) {
+            if (!(v = need(i)) || !*v) { RAD_ERR("--disabled-model-reason requires non-empty text"); return RAD_E_INVAL; }
+            c->disabled_model_reason = v;
+        }
         else if (S("--served-model-name")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!*v) { RAD_ERR("--served-model-name takes a non-empty name"); return RAD_E_INVAL; }
@@ -1215,7 +1220,11 @@ int config_parse(int argc, char** argv, Config* c) {
      * rank the installed one behind the reference implementation. An empty hierarchy loads every
      * library found, ordered with the reference last (core/plugin/loader.cpp). A list loads only
      * the named libraries, in its order. */
-    if (c->model.empty()) {
+    if (!c->disabled_model_reason.empty() && c->served_model_name.empty()) {
+        RAD_ERR("--disabled-model-reason requires --served-model-name");
+        return RAD_E_INVAL;
+    }
+    if (c->model.empty() && c->disabled_model_reason.empty()) {
         RAD_ERR("--model is required");
         return RAD_E_INVAL;
     }
@@ -1522,6 +1531,7 @@ const ShowRow kShow[] = {
           std::string o;
           for (const std::string& p : c.trusted_proxies) o += (o.empty() ? "" : ",") + p;
           return o.empty() ? std::string("no socket vouches for a caller") : o; } },
+    { "--disabled-model-reason", [](const Config& c) { return or_none(c.disabled_model_reason, "off"); } },
     { "--served-model-name",  [](const Config& c) { return or_none(c.served_model_name, "the container's name"); } },
     { "--mm-max-patches",     [](const Config& c) { return c.mm_max_patches < 0 ? std::string("auto") : num(c.mm_max_patches); } },
     { "--image-gen-max-pixels", [](const Config& c) { return c.image_gen_max_pixels > 0 ? num(c.image_gen_max_pixels) : std::string("the model's"); } },

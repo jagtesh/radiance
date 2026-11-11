@@ -172,7 +172,8 @@ struct Composite {
  * modules are reported, not refused, as UIs do. RAD_E_SHAPE when a module's shape disagrees with
  * the base's. */
 int compose(const KeyMap& km, const std::vector<Strength>& ads, int max_rank,
-            std::map<std::string, Composite>* out, ComposeReport* rep, std::string* err);
+            std::map<std::string, Composite>* out, ComposeReport* rep, std::string* err,
+            bool separate_full_lokr = false);
 
 /* The packer's view of a composite (scale 1: the strengths and alphas are folded into B): a
  * module under its own name where a site reads it whole, and each of its row pieces under the

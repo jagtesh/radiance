@@ -1,5 +1,6 @@
 /* lora/declare.cpp -- see declare.h. */
 #include "lora/declare.h"
+#include "lora/lokr.h"
 #include "build/rad_build.h"
 #include "rad_internal.h"
 
@@ -174,6 +175,11 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         rows = std::min<int64_t>(rows, kGenChunk);
     }
 
+    if (gen) {
+        const int rc = lora::declare_full_lokr(b, *d.cfg, sites, rows, &err);
+        if (rc < 0) { RAD_ERR("lokr: %s", err.c_str()); return rc; }
+    }
+
     /* On the real declare, what the adapters cost: the pools are persistent buffers, so the
      * arena plan (and with it what is left for weights and the KV cache) holds them. */
     if (d.sites_out) {
@@ -314,6 +320,10 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
                 prev = rv;
             }
         }
+        if (gen) {
+            const int rc = lora::declare_lokr_site(b, x, a_dt, y_dt, a_grid, lo, hi, &is, &err);
+            if (rc < 0) { RAD_ERR("lokr: %s", err.c_str()); return rc; }
+        }
         is.gemm = gh; is.shrink = hs; is.expand = he;
         is.opd_a = (int8_t)oa;
         is.opd_a_scale = (int8_t)(coded ? oas : -1);
@@ -328,6 +338,15 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         P.lora_sites.push_back(is);
     }
     if (n_refused) return RAD_E_UNSUPPORTED;
+    for (size_t k = 0; k < P.lokr_pools.size(); ++k) {
+        bool carried = false;
+        for (const auto& site : P.lora_sites) for (const auto& li : site.lokr)
+            carried |= li.pool == (int32_t)k;
+        if (!carried) {
+            RAD_ERR("lokr: full-factor module %s has no executable site", P.lokr_pools[k].module.c_str());
+            return RAD_E_UNSUPPORTED;
+        }
+    }
 
     if (gen) P.lora_rused.assign(P.lora_pools.size() * (size_t)S, 0);
     if (d.sites_out) {

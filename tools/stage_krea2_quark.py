@@ -24,6 +24,9 @@ ARTIFACTS = {
     ),
 }
 
+ARTIFACTS["kreation"] = ARTIFACTS["krea2-edit"]
+ARTIFACTS["kreation-full"] = ARTIFACTS["krea2-edit"]
+ARTIFACTS["kroma"] = ARTIFACTS["kroma-enhance"]
 
 def read_header(source, route):
     _, artifact_bytes, header_bytes, header_sha = ARTIFACTS[route]
@@ -57,6 +60,9 @@ def stage(source, directory, route):
         "is_distilled": True,
         "identity_edit": route == "krea2-edit",
         "kroma_enhance": route == "kroma-enhance",
+        "default_steps": 12 if route in ("kroma", "kroma-enhance") else 10 if route == "krea2-edit" else 8,
+        "default_width": 768 if route == "kreation" else 848 if route == "krea2-edit" else 1024,
+        "default_height": 768 if route == "kreation" else 1264 if route == "krea2-edit" else 1024,
     })
     write_json(directory / "radiance.json", {"text": "none"})
     text_encoder = directory / "text_encoder"

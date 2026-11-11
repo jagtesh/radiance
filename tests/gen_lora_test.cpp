@@ -13,6 +13,7 @@
 #include "build/rad_build.h"
 #include "lora/adapter.h"
 #include "lora/lora.h"
+#include "lora/lokr.h"
 #include "plugin/registry.h"
 #include "rad_plugin.h"
 #include "server/loras.h"
@@ -470,6 +471,51 @@ TEST(keys_resolve_through_spellings_aliases_and_kohya) {
     CHECK(why.find("no adapter path") != std::string::npos);
     CHECK(one("text_encoder.layers.0.q_proj").empty());
     CHECK(one("diffusion_model.blocks.7.attn.qkv").empty());
+}
+
+TEST(full_lokr_inventory_preserves_fused_rows_and_refuses_factor_narrowing) {
+    const std::string dir = new_dir("full-lokr-inventory");
+    const std::string path = dir + "/full.safetensors";
+    // Non-square factors, with Q and K reaching distinct spans of one fused GEMM.
+    std::vector<TW> ts;
+    for (const char* leaf : {"to_q", "to_k"}) {
+        const std::string key = std::string("transformer.transformer_blocks.0.attn.") + leaf;
+        ts.push_back(tensor(key + ".lokr_w1", "BF16", {2, 4}, 71));
+        ts.push_back(tensor(key + ".lokr_w2", "BF16", {kQ/2, kD/4}, 72));
+        ts.push_back(scalar(key + ".alpha", 123)); // Full factors have no alpha/r scale.
+    }
+    write_st(path, ts);
+    Program P; std::map<std::string, Truth> truth; std::string err;
+    REQUIRE_EQ(build_gen(0, 1, &P, &truth), RAD_OK);
+    std::vector<lora::Site> sites;
+    REQUIRE_EQ(lora::build_sites(P, {"*"}, 16, &sites, &err), RAD_OK);
+    Builder b(empty_registry(), gen_meta(), ctx_for(0, 1)); b.program() = std::move(P);
+    LoraConfig cfg; cfg.adapters = {{"full", path}}; cfg.max_loras = 2;
+    REQUIRE_EQ(lora::declare_full_lokr(b, cfg, sites, 8192, &err), RAD_OK);
+    const auto& pools = b.program().lokr_pools;
+    REQUIRE_EQ(pools.size(), (size_t)2);
+    CHECK_EQ(pools[0].lora_pool, pools[1].lora_pool);
+    CHECK_EQ(std::min(pools[0].y_col, pools[1].y_col), (int64_t)0);
+    CHECK_EQ(std::max(pools[0].y_col, pools[1].y_col), kQ);
+    CHECK_EQ(b.program().lokr_rows, (int64_t)256);
+    CHECK_EQ(b.program().lokr_width, 4 * (kQ/2));
+    for (const auto& lp : pools) {
+        CHECK_EQ(b.program().buffers[lp.w1].decl.dtype, (uint32_t)RAD_F32);
+        CHECK_EQ(b.program().buffers[lp.w2].decl.dtype, (uint32_t)RAD_BF16);
+        CHECK_EQ(b.program().buffers[lp.w2].decl.shape[1], kQ/2);
+        CHECK_EQ(b.program().buffers[lp.w2].decl.shape[2], kD/4);
+    }
+    // Unlike the legacy rank-limited route, full factors are absent from the truncated sum.
+    auto file = std::make_shared<lora::AdapterFile>(); REQUIRE_EQ(file->open(path, &err), RAD_OK);
+    const lora::KeyMap km(b.program(), sites);
+    std::map<std::string, lora::Composite> comp; lora::ComposeReport rep;
+    REQUIRE_EQ(lora::compose(km, {{"full", file, .8}}, 16, &comp, &rep, &err, true), RAD_OK);
+    CHECK(comp.empty());
+    // A F32 W2 must be refused instead of silently rounding the stored factor to BF16.
+    ts[1] = tensor(ts[1].name, "F32", {kQ/2, kD/4}, 72);
+    write_st(path, ts);
+    CHECK_EQ(lora::declare_full_lokr(b, cfg, sites, 8192, &err), (int)RAD_E_UNSUPPORTED);
+    CHECK(err.find("BF16") != std::string::npos);
 }
 
 /* ================================================================== stacked, packed */

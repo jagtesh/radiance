@@ -1279,11 +1279,11 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         d.ref_area = 1;
         /* The ABI declares whole DiT patch grids. The image API reports the
          * identity edit's requested, pre-pad dimensions. */
-        d.default_width = m.identity_edit ? 848 : 1024;
-        d.default_height = m.identity_edit ? 1264 : 1024;
+        d.default_width = rad_meta_geti(meta, "pipeline.default_width", m.identity_edit ? 848 : 1024);
+        d.default_height = rad_meta_geti(meta, "pipeline.default_height", m.identity_edit ? 1264 : 1024);
         /* Raw: 28 steps on the resolution-shifted schedule, guidance 4.5 in the card's terms.
          * Turbo: 8 steps at a fixed mu of 1.15 (base and max shift equal), no guidance. */
-        d.default_steps = m.kroma_enhance ? 12 : m.identity_edit ? 10 : m.turbo ? 8 : 28;
+        d.default_steps = rad_meta_geti(meta, "pipeline.default_steps", m.kroma_enhance ? 12 : m.identity_edit ? 10 : m.turbo ? 8 : 28);
         d.n_sigmas = 0;
         d.sigmas = nullptr;
         d.shift = rad_meta_getf(meta, "scheduler.shift", 1.0);

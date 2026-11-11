@@ -1252,7 +1252,7 @@ TEST(op_vocabulary) {
         "dequant", "dequant_w4",
         "gemm_nt", "gemm_nt_bias", "gemm_nt_q", "gemm_nt_q_bias", "grid_embed",
         /* Runtime LoRA's two halves, issued by the core beside a trunk GEMM. */
-        "lora_shrink", "lora_expand", "lora_expand_mm",
+        "lora_shrink", "lora_expand", "lora_expand_mm", "lokr_mix",
         "grid_embed_aa", "grid_embed_cpe",
         "attn_paged", "attn_dense", "kv_store", "kv_store_streamed", "rope", "rope_table",
         "attn_paged_sink",
@@ -2945,6 +2945,31 @@ TEST(op_lora_shrink) {
     A d; d.t(q).t(qs).t(sq).t(lq).t(tq)
           .i("M", 1).i("K", 4).i("R", 1).i("S", 1).i("group", 4).s("dtype", "fp8_e4m3");
     CHECK_EQ(run("lora_shrink", d), RAD_E_SHAPE);
+}
+
+TEST(op_lokr_mix_exact_non_square_strided_and_base_rows) {
+    for (uint32_t dtype : {uint32_t(RAD_F32), uint32_t(RAD_BF16), uint32_t(RAD_F16)}) {
+        T tw(RAD_F32, {3,8}); tw.f({1,2,3,4,5,6,99,99, 7,8,9,10,11,12,99,99, 1,2,3,4,5,6,99,99});
+        T t=tw; t.t.shape[1]=6;
+        T slot(RAD_I32,{3});slot.n({0,-1,1});
+        T w(RAD_F32,{2,2,3});w.f({1,2,3,-1,0,1, .5f,-1,2,2,0,-.5f});
+        T yw(dtype,{3,6});yw.f({1,1,1,1,77,77, -0.0f,3,4,5,77,77, 0,0,0,0,77,77});
+        T y=yw;y.t.shape[1]=4;
+        A a;a.t(t).t(slot).t(w).t(y).i("M",3).i("A",2).i("B",3).i("C",2).i("S",2)
+             .s("dtype",dtype==RAD_F32 ? "f32" : dtype==RAD_F16 ? "f16" : "bf16");
+        CHECK_OK(run("lokr_mix",a));
+        const float expected[]={23,29,5,5,77,77, -0.0f,3,4,5,77,77, 7.5f,9,-.5f,1,77,77};
+        for(int i=0;i<18;++i) CHECK_EQ(yw.at(i),expected[i]);
+        if(dtype==RAD_F32) CHECK(std::signbit(yw.at(6)));
+        // Repeated factor contributions add to the existing base/low-rank residual.
+        CHECK_OK(run("lokr_mix",a));
+        CHECK_EQ(yw.at(0),45.0f); CHECK_EQ(yw.at(1),57.0f);
+        CHECK_EQ(yw.at(12),15.0f); CHECK_EQ(yw.at(13),18.0f);
+        CHECK_EQ(yw.at(4),77.0f); CHECK_EQ(yw.at(7),3.0f);
+
+        A bad;bad.t(t).t(slot).t(w).t(y).i("M",3).i("A",2).i("B",0).i("C",2).i("S",2).s("dtype","f32");
+        CHECK_EQ(run("lokr_mix",bad),RAD_E_SHAPE);
+    }
 }
 
 TEST(op_lora_expand) {

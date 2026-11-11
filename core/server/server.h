@@ -379,6 +379,7 @@ private:
     HttpResponse handle_detokenize(const HttpRequest& req);
     HttpResponse handle_tokenizer_info(const HttpRequest& req);
     HttpResponse handle_server_info(const HttpRequest& req);
+    HttpResponse handle_capacity(const HttpRequest& req);
     int64_t current_context_limit() const {
         return deps_.memory_context ? deps_.memory_context() : opt_.max_ctx;
     }

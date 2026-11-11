@@ -11153,6 +11153,57 @@ TEST(qwenimage21_http_auxiliaries_omit_local_encoder_and_vae_weights) {
  * under which a message stays exact is the deployment's. */
 /* The DiT's adapter names: one root before any GEMM, and every alias lands on a checkpoint tensor
  * the plugin maps, with the gate half of ComfyUI's `gate_up` on `gate_layer`. */
+TEST(qwenimage21_deployment_bounds_size_state_references_decoder_and_strides) {
+    for (bool external : {false, true}) for (int64_t side : {512, 640, 1024}) {
+        MetaKV mk = qimg_meta();
+        if (external) {
+            mk.m.n_embd = 4096; mk.m.n_head = 32;
+            mk.set("transformer.context_in_dim","4096").set("pipeline.external_auxiliary","1");
+        }
+        auto ctx = qimg_ctx(0, 1);
+        ctx.gen_max_pixels = side * side;
+        ctx.gen_max_refs = 2;
+        ctx.max_tok = 8192;
+        RadBuilder b;
+        REQUIRE_EQ(qwenimage21::declare(&b, mk.meta(), &ctx), RAD_OK);
+        const int64_t tokens = side * side / 256;
+        const int64_t lanes = external ? 1 : ctx.max_seqs;
+        CHECK_EQ(b.generator.max_tokens, tokens);
+        CHECK_EQ(b.generator.max_refs, int64_t(2));
+        CHECK_EQ(b.generator.max_lanes, lanes);
+        CHECK_EQ(b.generator.default_width, side);
+        CHECK_EQ(b.generator.default_height, side);
+        const int64_t ref_area = external ? side * side : 1024 * 1024;
+        CHECK_EQ(b.generator.ref_area, ref_area);
+        for (const char* name : {"lat_state", "lat_preview", "lat_repaint", "lat_mask"}) {
+            const int id = buf_named(b, name);
+            REQUIRE(id > 0);
+            CHECK_EQ(b.bufs[id - 1].d.shape[0], lanes * tokens);
+        }
+        const int refs = buf_named(b, "ref_lat");
+        REQUIRE(refs > 0);
+        CHECK_EQ(b.bufs[refs - 1].d.shape[0], 2 * (ref_area / 256 * 11 / 10 + 64));
+        for (const auto& op : b.ops)
+            if (op.op == "flow_euler" || op.op == "lane_gather" ||
+                op.op == "lane_store" || op.op == "randn_lanes")
+                CHECK_EQ(pint(&op, "stride"), tokens);
+        for (const auto& pass : {gen_pass(b,RAD_GEN_PASS_COND,12),
+                                gen_pass(b,RAD_GEN_PASS_DENOISE,16),
+                                gen_pass(b,RAD_GEN_PASS_DECODE,0)}) {
+            RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+            qwenimage21::step(&c,&pass->b);
+            CHECK(c.step_fail.empty());
+            CHECK_LINT(b,&c);
+        }
+        RadArchProbe probe{};
+        probe.gen_max_pixels = ctx.gen_max_pixels;
+        probe.gen_max_refs = ctx.gen_max_refs;
+        CHECK_OK(qwenimage21::probe(mk.meta(), &probe));
+        CHECK_EQ(probe.gen_rows, 2 * tokens);
+        CHECK_EQ(probe.gen_patches, external ? int64_t(0) : 2 * int64_t(4096) * 11 / 10);
+    }
+}
+
 TEST(qwenimage21_names_its_adapter_keys_onto_mapped_tensors) {
     MetaKV mk = qimg_meta();
     RadBuilder b;

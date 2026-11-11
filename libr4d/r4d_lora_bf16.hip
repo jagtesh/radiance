@@ -1010,6 +1010,41 @@ static void launch_expand_mm(const ExpandTArgs& P, dim3 grid, RadStream stream) 
                 (hipStream_t)stream, P);
 }
 
+/* Small exact W1 mix after the factored W2 matrix products. */
+struct LokrMixArgs {
+    const float *t, *w;
+    const int32_t* slot;
+    void* y;
+    long long tr, tc, sr, w0, w1, w2, yr, yc, N, tiles;
+    int A, B, C, S;
+};
+template<int YDT>
+__global__ __launch_bounds__(256) void lokr_mix_kernel(LokrMixArgs p) {
+    const long long block=blockIdx.x, m=block/p.tiles;
+    const long long n=(block%p.tiles)*256+threadIdx.x;
+    if (n>=p.N) return;
+    const int slot=p.slot[m*p.sr];
+    if (slot<0 || slot>=p.S) return;
+    const long long i=n/p.C, k=n%p.C;
+    float acc=0;
+    for(int j=0;j<p.B;++j)
+        acc += p.w[(long long)slot*p.w0+i*p.w1+(long long)j*p.w2] *
+               p.t[m*p.tr+((long long)j*p.C+k)*p.tc];
+    const long long off=m*p.yr+n*p.yc;
+    if (YDT==kBF16) {
+        auto* y=(uint16_t*)p.y+off; *y=f2bf(bf2f(*y)+acc);
+    } else if (YDT==kF16) {
+        auto* y=(uint16_t*)p.y+off; *y=f32_to_f16(f16_to_f32(*y)+acc);
+    } else {
+        auto* y=(float*)p.y+off; *y=*y+acc;
+    }
+}
+template<int YDT>
+static void launch_lokr_mix(const LokrMixArgs& p,long long blocks,RadStream stream) {
+    (void)stream;
+    R4D_KLAUNCH(R4D_KNAME(lokr_mix_kernel<YDT>),dim3((unsigned)blocks),dim3(256),(hipStream_t)stream,p);
+}
+
 }  /* namespace r4d_lora */
 
 extern "C" {
@@ -1023,6 +1058,37 @@ int r4d_rad_lora_shrink(const RadArgs* a, RadStream stream) {
     const int rc = shrink_operands(a, &P, &adt, &M);
     if (rc != RAD_OK || M <= 0) return rc;
     return shrink_scalar(P, adt, M, stream);
+}
+
+/* operands: t[F32,M,B*C], slot[I32,M], w1[F32,S,A,B], y[dtype,M,A*C]. */
+int r4d_rad_lokr_mix(const RadArgs* a, RadStream stream) {
+    using namespace r4d_lora;
+    if (!a || a->n_t<4 || !rad_args_have(a,4)) return RAD_E_INVAL;
+    const RadTensor *T=rad_arg_in(a,0), *SL=rad_arg_in(a,1), *W=rad_arg_in(a,2), *Y=rad_arg_in(a,3);
+    const int64_t A=rad_args_geti_or(a,"A",0), B=rad_args_geti_or(a,"B",0);
+    const int64_t C=rad_args_geti_or(a,"C",0), S=rad_args_geti_or(a,"S",0);
+    if (A<=0 || A>65536 || B<=0 || B>65536 || C<=0 || C>1048576 || S<=0 || S>1048576 ||
+        A*C>0x7fffffff || B*C>0x7fffffff) return RAD_E_SHAPE;
+    int dt;
+    switch(Y->dtype) { case RAD_BF16:dt=kBF16;break; case RAD_F16:dt=kF16;break;
+        case RAD_F32:dt=kF32;break; default:return RAD_E_DTYPE; }
+    if (!dtype_agrees(a,Y->dtype) || T->dtype!=RAD_F32 || W->dtype!=RAD_F32 || SL->dtype!=RAD_I32)
+        return RAD_E_DTYPE;
+    int64_t M=0,yr=0,yc=0,tm=0,tr=0,tc=0,sm=0,sr=0;
+    if (!as_rows(Y,A*C,&M,&yr,&yc) || M<=0 || M>0x7fffffff ||
+        !as_rows(T,B*C,&tm,&tr,&tc) || tm<M || !as_vec(SL,&sm,&sr) || sm<M ||
+        rad_tensor_numel(W)<S*A*B) return RAD_E_SHAPE;
+    const int64_t band=rad_args_geti_or(a,"M",0);
+    if (band>0 && M>band) return RAD_E_SHAPE;
+    LokrMixArgs p{};p.t=(const float*)T->data;p.w=(const float*)W->data;
+    p.slot=(const int32_t*)SL->data;p.y=Y->data;p.tr=tr;p.tc=tc;p.sr=sr;p.yr=yr;p.yc=yc;
+    pool3(W,A,B,&p.w0,&p.w1,&p.w2);
+    p.A=(int)A;p.B=(int)B;p.C=(int)C;p.S=(int)S;p.N=A*C;p.tiles=(p.N+255)/256;
+    if (M*p.tiles>0x7fffffff) return RAD_E_SHAPE;
+    switch(dt) { case kBF16:launch_lokr_mix<kBF16>(p,M*p.tiles,stream);break;
+        case kF16:launch_lokr_mix<kF16>(p,M*p.tiles,stream);break;
+        default:launch_lokr_mix<kF32>(p,M*p.tiles,stream);break; }
+    return hipGetLastError()==hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 
 /* operands: t, slot, lora_b, scale, y (inout) */

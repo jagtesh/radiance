@@ -565,6 +565,7 @@ std::vector<std::pair<std::string, std::string>> usage_options() {
 /* A legal value for every option that takes one, with any option it cannot be given without. */
 const std::map<std::string, std::vector<std::string>>& legal_values() {
     static const std::map<std::string, std::vector<std::string>> v = {
+        { "--disabled-model-reason", { "pending", "--served-model-name", "model" } },
         { "--model", { "/m/y.rad" } }, { "--download-dir", { "/d" } },
         { "--image-aux-config", { "/config/qwen-http.json" } },
         { "--model-revision", { "v1.2" } },
@@ -1697,6 +1698,22 @@ TEST(the_image_startup_ram_floor_is_optional_and_has_a_safe_byte_range) {
     CHECK_EQ(c.image_min_available_ram_mib, 11264);
     CHECK_EQ(parse({"--image-min-available-ram-mib", "-1"}, &c), RAD_E_INVAL);
     CHECK_EQ(parse({"--image-min-available-ram-mib", "9223372036854775807"}, &c), RAD_E_INVAL);
+}
+
+TEST(disabled_model_mode_requires_an_explicit_name_and_reason_but_no_weights) {
+    Config c;
+    Argv ok({"--disabled-model-reason", "native harness pending", "--served-model-name", "org/model"});
+    CHECK_OK(config_parse(ok.argc(), ok.argv.data(), &c));
+    CHECK(c.model.empty());
+    CHECK_EQ(c.disabled_model_reason, std::string("native harness pending"));
+    for (auto args : std::vector<std::vector<std::string>>{
+            {"--disabled-model-reason", "pending"},
+            {"--disabled-model-reason", "", "--served-model-name", "model"},
+            {"--served-model-name", "model"}}) {
+        Config invalid;
+        Argv a(std::move(args));
+        CHECK(config_parse(a.argc(), a.argv.data(), &invalid) < 0);
+    }
 }
 
 RAD_TEST_MAIN()

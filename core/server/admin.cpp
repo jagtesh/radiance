@@ -72,6 +72,28 @@ HttpResponse Server::handle_memory(const HttpRequest& req) {
     return HttpResponse::json_body(value.value("http_status", 200), result);
 }
 
+/* A read-only, non-reserving snapshot. Unlike /admin/memory this is safe to
+ * proxy: it never accepts a control body or invokes a mutation. */
+HttpResponse Server::handle_capacity(const HttpRequest&) {
+    json out = {{"model", opt_.model_id}, {"observed_at_unix", unix_now()},
+                {"snapshot_only", true}, {"in_flight", in_flight()},
+                {"queue_cap", queue_depth_}, {"max_num_seqs", opt_.max_seqs},
+                {"admission_policy", opt_.admission_wait ? "wait" : "reject"},
+                {"retry_after_seconds", opt_.retry_after_s}};
+    if (deps_.images) {
+        const auto& info = deps_.images->info();
+        out["image"] = {{"max_pixels", info.max_tokens * info.latent_scale * info.latent_scale},
+                        {"max_refs", info.max_refs}, {"size_multiple", info.size_multiple},
+                        {"default_width", info.default_width}, {"default_height", info.default_height},
+                        {"default_steps", info.default_steps}};
+    } else if (!opt_.audio_model && !opt_.video_model && !opt_.shape_model && deps_.memory_control) {
+        json memory = json::parse(deps_.memory_control(""), nullptr, false);
+        if (memory.is_object()) out["memory"] = std::move(memory);
+    }
+    metrics_.observe_http(200);
+    return HttpResponse::json_body(200, json_dump(out));
+}
+
 /* ================================================================== /version */
 /* vLLM's {"version": "..."}, which compatibility checks read, plus the engine name and kernel ABI
  * version so a client need not fetch the whole /server_info for them. */

@@ -67,9 +67,38 @@ than silently shortening context.
 
 ## Runtime engine API
 
+Native models expose `GET /capacity`, including through the authenticated
+router path `/upstream/<model>/capacity`. It reports the observation time,
+admission policy, queue and sequence limits, in-flight requests, and, for text,
+the runtime memory snapshot. Image generators report effective pixel and reference
+limits and defaults. This is a snapshot, not a reservation: requests can arrive
+or finish immediately afterward. Token admission also depends on the prompt,
+requested output allowance, speculative lookahead and KV block rounding. A 429
+can carry `Retry-After`; the reported retry value describes the native backend,
+not necessarily a rejection made by another proxy.
+
+In `memory`, `model_context_limit` is the configured model limit in tokens;
+`context_limit` is the currently admitted per-request ceiling in tokens;
+`kv_capacity_tokens` and `reserved_tokens` describe the shared runtime token
+pool. `kv_max_tokens` and `kv_max_bytes` describe the startup virtual carve,
+while `kv_committed_bytes` is physical backing; byte fields are bytes, not MiB.
+`image_first_virtual_kv` indicates the image-first virtual-ceiling mode. The
+image `max_pixels` is output area in pixels, and `max_refs` is a count. An
+unavailable memory snapshot can instead contain an error; clients should retry.
+
 The backend binds to loopback. `GET /admin/memory` reports supported status,
 physical committed bytes, the startup maximum, current token capacity, current
 context ceiling, outstanding token reservations, and whether admissions are draining.
+For an image-first launch, setting `image_first_virtual_kv: true` in the text
+supervisor profile passes the existing image lease envelope to a supporting native
+engine. On eligible single-device elastic
+KV configurations, the engine reserves a larger virtual range while backing only
+the initial physical budget. The `image_first_virtual_kv` memory field identifies
+this mode; the supervisor adjusts its startup physical budget by the change in
+image leases, capped at the virtual ceiling.
+Growth still requires successful device mappings and does not reserve future free
+VRAM. Unsupported configurations refuse this mode. Existing engines keep their
+original startup ceiling and require a later reload to enlarge it.
 `POST /admin/memory` accepts:
 
 ```json

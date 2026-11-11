@@ -1,0 +1,53 @@
+{
+  "status": "staged_not_gpu_tested",
+  "production_modified": false,
+  "max_output_pixels": 1048576,
+  "max_references": 2,
+  "batch_rows": 8192,
+  "edit_context_rows": 12288,
+  "generation_context_rows": 12288,
+  "edit_conditioning_kv_mib": 6144,
+  "kv_row_bytes": 524288,
+  "kv_formula": "32 DiT layers * 32 KV heads * 128 head dim * 2(K,V) * 2(BF16 bytes)",
+  "edit_peak_vram_mib": {
+    "value": 12288,
+    "status": "provisional_budget_not_measurement"
+  },
+  "generation_peak_vram_mib": {
+    "value": 12288,
+    "status": "provisional_budget_not_measurement"
+  },
+  "fp8_prefix_cache": "unsupported; attn_prefix_self rejects prefix dtype other than BF16",
+  "profile_directory": "build/staged-qwen-capacity-20261111",
+  "qualification_required": [
+    "native C++ Mac HTTP encoder/VAE + GPU MXFP4 route proof, all diffusion weights retained on GPU",
+    "640x640 generation",
+    "1024x1024 generation",
+    "640x640 ordered two-reference edit",
+    "1024x1024 ordered two-reference edit",
+    "non-square explicit output and letterbox/aspect verification",
+    "live image lease/private VRAM and Swift context preservation",
+    "request above cap rejected before remote inference"
+  ],
+  "generation_context_note": "Both model identities expose edits, so both staging profiles reserve the two-reference conditioning capacity.",
+  "host_tests": {
+    "qwen_pipeline_test": {
+      "status": "passed",
+      "cases": 13,
+      "checks": 1125,
+      "scope": "CPU and local mock HTTP adapters; no live Mac/GPU proof"
+    },
+    "arch_test qwenimage21": {
+      "status": "passed",
+      "cases": 7,
+      "checks": 475,
+      "scope": "graph declarations and pass lint for native and Mac auxiliary variants; configured 512,640,1024 output capacities and two refs"
+    }
+  },
+  "plugin_abi": {
+    "version": 37,
+    "layout": "0xe3236ee86736277d",
+    "production_plugin_matches": true
+  },
+  "edit_conditioning_kv_note": "Logical capacity calculation, not a measured physical allocation; concurrent VMM work may change committed residency. Live private VRAM qualification remains pending."
+}

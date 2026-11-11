@@ -3,6 +3,7 @@
 #include "gen.h"
 #include "mm/media.h"
 #include <optional>
+#include <map>
 
 namespace rad::gen::qwen {
 
@@ -12,6 +13,8 @@ struct Settings {
     RemoteVaeSettings vae;
     int32_t reference_resolution = 512;
     int32_t max_references = 16;
+    std::map<std::string, std::vector<std::pair<std::string, double>>> lora_profiles;
+    std::string default_lora_profile;
     std::pair<std::string, double> identity_required_lora;
     std::vector<std::pair<std::string, double>> identity_default_loras;
 };

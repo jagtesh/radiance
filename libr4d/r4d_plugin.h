@@ -249,6 +249,7 @@ int     r4d_rad_expert_scale_bf16       (const RadArgs*, RadStream);
  * rows, and the tiled rows (a WMMA shrink over row tiles with a K split fixed by K and R, its
  * partials in the op's scratch, and an expand that stages B[s] in LDS for a tile of rows). */
 int     r4d_rad_lora_shrink             (const RadArgs*, RadStream);
+int     r4d_rad_lokr_mix                (const RadArgs*, RadStream);
 int     r4d_rad_lora_expand             (const RadArgs*, RadStream);
 int     r4d_rad_lora_shrink_wmma        (const RadArgs*, RadStream);
 int64_t r4d_rad_lora_shrink_wmma_scratch(const RadArgs*);

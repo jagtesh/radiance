@@ -405,8 +405,8 @@ int64_t KVManager::runtime_window_tokens(int32_t g) const {
  * would leave plans_ passing bounds checks (reserve_block checks plans_, then reads free_usable_)
  * over empty block state. On failure forget() empties both, so every entry point refuses
  * instead of reading out of bounds. */
-int KVManager::carve(Pool& kv_pool) {
-    const int rc = carve_into(kv_pool);
+int KVManager::carve(Pool& kv_pool, int64_t initial_budget_bytes) {
+    const int rc = carve_into(kv_pool, initial_budget_bytes);
     if (rc < 0) forget();
     return rc;
 }
@@ -509,7 +509,7 @@ int64_t KVManager::zero_blocks(const KVGroupPlan& p, int64_t tokens) const {
     return b;
 }
 
-int KVManager::carve_into(Pool& kv_pool) {
+int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
     /* The pool size is the resolver's; this only splits it between the groups. The streamed
      * groups' maps were reserved from it before the carve and paged_split() charges them, so they
      * are added back here rather than charged twice. */
@@ -619,11 +619,10 @@ int KVManager::carve_into(Pool& kv_pool) {
 
     /* ---- backing ----
      *
-     * Everything carved is backed before anything runs and stays backed for the life of the
-     * process, so an elastic pool behaves exactly like a fixed one. The loan never changes what
-     * is mapped, so every id the free list names has memory behind it. The fixed part (state and
-     * conv slots) is sized per sequence and has no idle fraction to release. */
-    if (pool_ && pool_->elastic()) {
+     * By default everything carved is initially backed. Image-first startup can instead map a
+     * bounded prefix of each full-attention group after the free lists exist below; fixed state
+     * and non-full groups remain backed. Runtime limits keep unbacked blocks unavailable. */
+    if (pool_ && pool_->elastic() && initial_budget_bytes <= 0) {
         const int64_t used = pool_->used();
         const int rc = pool_->commit(0, used);
         if (rc < 0) {
@@ -651,6 +650,31 @@ int KVManager::carve_into(Pool& kv_pool) {
          * block, and finding it walks at most 4096 counters. */
         bucket_blocks_[i] = std::max<int64_t>(1, ceil_div(p.n_blocks, 4096));
         held_hist_[i].assign((size_t)ceil_div(p.n_blocks, bucket_blocks_[i]), 0);
+    }
+
+    if (initial_budget_bytes > 0) {
+        if (!pool_->elastic() || stream_cost().groups > 0) return RAD_E_UNSUPPORTED;
+        int64_t maximum = INT64_MAX, block = 1;
+        for (const auto& p : plans_) if (p.kind == RAD_KV_FULL && !p.zero) {
+            maximum = std::min(maximum, p.n_blocks * p.block_size);
+            block = std::max(block, p.block_size);
+        }
+        if (maximum == INT64_MAX) return RAD_E_UNSUPPORTED;
+        int64_t lo = 0, hi = maximum / block;
+        while (lo < hi) {
+            const int64_t mid = lo + (hi - lo + 1) / 2;
+            if (bytes_for_tokens(mid * block) <= initial_budget_bytes) lo = mid;
+            else hi = mid - 1;
+        }
+        if (lo < 2) return RAD_E_NOMEM;
+        const int64_t tokens = lo * block;
+        for (const auto& p : plans_) {
+            if (p.zero) continue;
+            if (p.kind == RAD_KV_FULL) continue;
+            RAD_TRY(pool_->commit(p.pool_offset, p.pool_bytes));
+        }
+        RAD_TRY(resize_tokens(tokens));
+        if (pool_->committed() > initial_budget_bytes) return RAD_E_NOMEM;
     }
 
     configured_ = true;

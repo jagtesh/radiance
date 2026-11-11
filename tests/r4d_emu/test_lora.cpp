@@ -579,7 +579,37 @@ static void test_expand_mm() {
                 sizeof(shapes) / sizeof(shapes[0]), (long long)worst_n, worst);
 }
 
-int main() {
+static void test_lokr_mix() {
+    constexpr int M=4,A=2,B=3,C=5,S=2,TR=B*C+2,YR=A*C+3,WR=B+1,WS=A*WR+3;
+    float t[M*TR], w[S*WS];
+    int32_t slots[M]={0,1,-1,S};
+    for(int i=0;i<M*TR;++i)t[i]=float(i%11-5)*.25f;
+    for(int i=0;i<S*WS;++i)w[i]=float(i%7-3)*.5f;
+    for(uint32_t dtype:{uint32_t(RAD_F32),uint32_t(RAD_BF16),uint32_t(RAD_F16)}) {
+        const size_t es=lora_cases::esize(dtype);
+        std::vector<unsigned char> y(M*YR*es),expected;
+        for(int i=0;i<M*YR;++i)lora_cases::put(dtype,y.data(),i,i/YR>=2 ? -0.0f : float(i%5));
+        expected=y;
+        for(int m=0;m<2;++m)for(int i=0;i<A;++i)for(int k=0;k<C;++k) {
+            double delta=0;
+            for(int j=0;j<B;++j)delta+=double(w[slots[m]*WS+i*WR+j])*t[m*TR+j*C+k];
+            const int off=m*YR+i*C+k;
+            lora_cases::put(dtype,expected.data(),off,lora_cases::get(dtype,y.data(),off)+float(delta));
+        }
+        RadTensor tensors[]={mk(t,RAD_F32,{M,B*C},{TR,1}),mk(slots,RAD_I32,{M},{1}),
+            mk(w,RAD_F32,{S,A,B},{WS,WR,1}),mk(y.data(),dtype,{M,A*C},{YR,1})};
+        Params P;P.i("M",M);P.i("A",A);P.i("B",B);P.i("C",C);P.i("S",S);P.s("dtype",rad_dtype_name(dtype));
+        RadArgs args{};args.t=tensors;args.n_t=4;args.p=P.p.data();args.n_p=(int)P.p.size();args.world_size=1;
+        if(r4d_rad_lokr_mix(&args,nullptr)!=RAD_OK || y!=expected)
+            fail("lokr_mix","non-square strided factor mix disagrees with dense double reference or touches base/guard rows");
+    }
+    std::printf("lokr_mix: 3 dtypes, non-square factors, strided operands and untouched base rows checked\n");
+}
+
+int main(int argc, char** argv) {
+    test_lokr_mix();
+    if(argc==2 && std::string(argv[1])=="--lokr-only") return g_fails ? 1 : 0;
+
     LaunchFn rs = nullptr, re = nullptr;
     load_libref(&rs, &re);
     std::printf("lora: libref %s\n", rs && re

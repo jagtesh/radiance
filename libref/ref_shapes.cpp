@@ -1492,6 +1492,19 @@ int ref_lora_shrink_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* o
     return o.finish("lora_shrink", operand, out);
 }
 
+int ref_lokr_mix_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    const int64_t M = gi(p, n_p, "M", 0), A = gi(p, n_p, "A", 0);
+    const int64_t B = gi(p, n_p, "B", 0), C = gi(p, n_p, "C", 0), S = gi(p, n_p, "S", 0);
+    if (A <= 0 || A > 65536 || B <= 0 || B > 65536 || C <= 0 || C > 1048576 ||
+        S <= 0 || S > 1048576 || A*C > 0x7fffffff || B*C > 0x7fffffff) return RAD_E_SHAPE;
+    Opd o;
+    o.t((uint32_t)RAD_F32, { M, B*C });
+    o.t_idx({ M }, M > 1 ? S+1 : S, -1, 0);
+    o.t((uint32_t)RAD_F32, { S, A, B });
+    o.t(act_dt(p, n_p), { M, A*C });
+    return o.finish("lokr_mix", operand, out);
+}
+
 int ref_lora_expand_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
     const uint32_t D = act_dt(p, n_p);
     const int64_t M = gi(p, n_p, "M", 0), N = gi(p, n_p, "N", 0);

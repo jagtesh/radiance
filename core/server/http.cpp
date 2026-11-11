@@ -974,7 +974,13 @@ int HttpTransport::serve(const Router& router, const TransportOptions& o) {
     });
     for (const auto& sig : router.routes()) {
         const size_t sp = sig.find(' ');
-        const std::string method = sig.substr(0, sp), path = sig.substr(sp + 1);
+        const std::string method = sig.substr(0, sp);
+        std::string path = sig.substr(sp + 1);
+        /* Router's final *name captures the remaining path. httplib accepts regex here,
+         * and would otherwise treat that spelling as a literal/regex quantifier and never
+         * deliver POST bodies to the router's wildcard handler. */
+        const size_t rest = path.find("/*");
+        if (rest != std::string::npos) path = path.substr(0, rest) + "/.*";
         if (method == "POST") svr.Post(path, read_and_bridge);
         else if (method == "PUT") svr.Put(path, read_and_bridge);
         else if (method == "PATCH") svr.Patch(path, read_and_bridge);

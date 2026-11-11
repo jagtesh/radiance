@@ -1,0 +1,15 @@
+{
+  "id": "ltx-text-video",
+  "kind": "radiance",
+  "command": [
+    "/opt/radiance/build/releases/native-disabled-api-20261111/radiance",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--served-model-name",
+    "ltx-text-video",
+    "--disabled-model-reason",
+    "The native LTX text-to-video inference pipeline is incomplete."
+  ]
+}

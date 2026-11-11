@@ -146,7 +146,8 @@ class Budget:
             status = rpc(text['port'])
             if not status.get('supported'):
                 raise RuntimeError('running text engine does not support dynamic KV budgeting')
-            target = min(text['max_kv_mib'], text['max_kv_mib'] + text['initial_images_mib'] - images)
+            baseline_kv = text['initial_kv_mib'] if text.get('image_first_virtual_kv') else text['max_kv_mib']
+            target = min(text['max_kv_mib'], baseline_kv + text['initial_images_mib'] - images)
             if target < self.policy['minimum_kv_mib']:
                 raise RuntimeError('image reservations would leave insufficient LLM cache')
             request = {'kv_budget_mib': target, 'evict_idle': target * MIB < status['kv_committed_bytes'], 'drain': wait}
@@ -221,7 +222,9 @@ class Budget:
             raise RuntimeError('text backend lacks runtime KV control')
         with self.locked() as state:
             entry = next(item for item in state if item['token'] == lease['token'])
-            entry.update(ready=True, max_kv_mib=(status['kv_max_bytes'] + MIB - 1) // MIB)
+            entry.update(ready=True, max_kv_mib=(status['kv_max_bytes'] + MIB - 1) // MIB,
+                         initial_kv_mib=status['kv_committed_bytes'] // MIB,
+                         image_first_virtual_kv=status.get('image_first_virtual_kv', False))
             self.apply(state)
 
 
@@ -272,6 +275,10 @@ def run_native_image(command, env, budget):
 
 
 def run_text(config, command, env, port, budget, lease):
+    if config.get('image_first_virtual_kv', False) and lease['initial_images_mib']:
+        env['RADIANCE_INITIAL_IMAGE_RESERVATION_MIB'] = str(lease['initial_images_mib'])
+    else:
+        env.pop('RADIANCE_INITIAL_IMAGE_RESERVATION_MIB', None)
     process = subprocess.Popen(command, env=env, cwd=ROOT)
     def stop(signum, frame):
         process.send_signal(signum)

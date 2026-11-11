@@ -319,7 +319,16 @@ inline int64_t conv_window_entries(const RadKVGroupDecl& d, int64_t n_spec) {
 /* One targeted GEMM of a runtime-LoRA program (core/lora/), as the issue path needs it: the two ops
  * the core appended for it, where the gemm's activation and output are in its operand list, and
  * the buffers the appended ops read. Built once at declare. */
+struct LokrIssue { int32_t pool = -1; uint32_t shrink = 0, mix = 0; int64_t group = 0; };
+struct LokrPool {
+    std::string path, key, module;
+    int32_t lora_pool = -1;
+    int64_t A = 0, B = 0, C = 0, E = 0, y_col = 0;
+    rad_buf w1 = 0, w2 = 0;
+    std::vector<uint8_t> active;
+};
 struct LoraIssueSite {
+    std::vector<LokrIssue> lokr;
     uint32_t gemm = 0, shrink = 0, expand = 0;     /* op handles */
     int8_t   opd_a = -1, opd_a_scale = -1, opd_y = -1;   /* positions in the GEMM's schema */
     uint32_t a_dtype = 0, y_dtype = 0;             /* what the appended ops were declared for */
@@ -398,6 +407,9 @@ public:
     /* A generator's slots pack each combination's ranks from j = 0: the ranks pool p takes in
      * slot s at [p * S + s], 0 for a pool the combination does not reach (no adapter op runs). */
     std::vector<int32_t>       lora_rused;
+    std::vector<LokrPool>      lokr_pools;
+    rad_buf lokr_t = 0;
+    int64_t lokr_rows = 0, lokr_width = 0;
 
     /* The declared draft head (rad_declare_drafter). `kind == RAD_DRAFT_NONE` when none, the
      * normal case: the engine then speculates with the scheduler's prompt-lookup drafter or not at
@@ -1118,6 +1130,8 @@ struct Config {
      * and the metrics carry. Empty takes the container's own name. A request may still name any
      * model: one model is loaded and every request is served by it. */
     std::string served_model_name;
+    /* Explicit API-only refusal mode: no weights, encoders or devices are initialized. */
+    std::string disabled_model_reason;
 
     /* Sampler defaults for a request that sends none. Unset, they resolve from the container and
      * the `generation_config.json` beside it (resolve_sampling_defaults in engine.cpp), since a

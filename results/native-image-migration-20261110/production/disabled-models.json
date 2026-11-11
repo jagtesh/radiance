@@ -1,0 +1,31 @@
+{
+  "disabled": {
+    "esrgan-upscale": "The native ESRGAN path has not completed production-scale qualification.",
+    "firered-edit": "The native FireRed inference pipeline is incomplete.",
+    "flux2": "FLUX2 has native format and host checks, but its device inference pipeline is incomplete.",
+    "krea2-anygles": "The native Anygles control pipeline is incomplete.",
+    "krea2-anygles-loras": "The native Anygles and LoRA pipeline is incomplete.",
+    "krea2-edit": "The complete default identity and style LoRA pipeline has not been qualified in native inference.",
+    "kreation": "The complete native Krea generation workflow has not been qualified.",
+    "kreation-full": "The complete native Krea generation and adapter workflow has not been qualified.",
+    "kroma": "This Kroma variant has not been qualified in native inference; kroma-031 is available.",
+    "ltx-image-video": "The native LTX image-to-video inference pipeline is incomplete.",
+    "ltx-text-video": "The native LTX text-to-video inference pipeline is incomplete.",
+    "moss": "The native MOSS inference pipeline is incomplete.",
+    "spaceship": "The native Spaceship inference pipeline is incomplete.",
+    "z-image": "The native Z-Image inference pipeline is incomplete."
+  },
+  "enabled_native_images": [
+    "qwen-image",
+    "qwen-edit",
+    "kroma-031",
+    "kroma-enhance"
+  ],
+  "enabled_text": [
+    "radiance-swift",
+    "radiance-qwen-amd",
+    "radiance-glimmer"
+  ],
+  "http_status": 503,
+  "error_code": "model_disabled"
+}
