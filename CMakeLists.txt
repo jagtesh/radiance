@@ -3,6 +3,22 @@ cmake_minimum_required(VERSION 3.21)
 # read from abi/rad_abi.h below.
 project(radiance VERSION 1.17.0 LANGUAGES C CXX)
 
+# ccache, when installed, fronts every compile (host and device), so a rebuild after a branch switch,
+# a wiped build directory or a second worktree reuses what was compiled before. -DRAD_CCACHE=OFF
+# turns it off; an explicit CMAKE_<LANG>_COMPILER_LAUNCHER wins.
+option(RAD_CCACHE "Compile through ccache when it is installed" ON)
+if(RAD_CCACHE)
+  find_program(RAD_CCACHE_PROGRAM ccache)
+  if(RAD_CCACHE_PROGRAM)
+    foreach(lang C CXX HIP)
+      if(NOT CMAKE_${lang}_COMPILER_LAUNCHER)
+        set(CMAKE_${lang}_COMPILER_LAUNCHER "${RAD_CCACHE_PROGRAM}")
+      endif()
+    endforeach()
+    message(STATUS "radiance: compiling through ${RAD_CCACHE_PROGRAM}")
+  endif()
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
