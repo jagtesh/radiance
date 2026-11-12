@@ -12,7 +12,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--refresh', action='store_true', help='update to the latest configured upstream branch')
     args = parser.parse_args()
-    runtime = ROOT / "build/llama-swap"
+    runtime = ROOT / "runtime/llama-swap"
     runtime.mkdir(parents=True, exist_ok=True)
     build = [sys.executable, str(ROOT / 'scripts/build-llama-swap.py'), '--install']
     if args.refresh:

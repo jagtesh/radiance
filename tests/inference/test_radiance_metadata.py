@@ -107,7 +107,7 @@ class RadianceMetadataTests(unittest.TestCase):
 
                 with (folder / 'router.log').open('wb') as log:
                     def start():
-                        process = subprocess.Popen([str(ROOT / 'build/llama-swap/llama-swap'),
+                        process = subprocess.Popen([str(ROOT / 'runtime/llama-swap/llama-swap'),
                                                     '-config', str(path), '-listen', f'127.0.0.1:{port}',
                                                     '-watch-config=false'], cwd=ROOT, stdout=log, stderr=log)
                         try:

@@ -11,5 +11,5 @@
   "services_restarted": false,
   "container_metadata_read": true,
   "training_context_tokens": 262144,
-  "metadata_reader": "build/radiance-1.12-m2xfp/bin/rad-info --meta"
+  "metadata_reader": "work/radiance-1.12-m2xfp/bin/rad-info --meta"
 }

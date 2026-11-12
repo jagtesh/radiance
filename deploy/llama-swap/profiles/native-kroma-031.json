@@ -4,7 +4,7 @@
   "command": [
     "{root}/build/bin/radiance",
     "--model",
-    "/opt/radiance/build/native-image-bench/kroma-031.rad",
+    "/opt/radiance/models/kroma/kroma-031.rad",
     "--host",
     "127.0.0.1",
     "--port",

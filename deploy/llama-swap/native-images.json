@@ -3,7 +3,7 @@
   "binary": "/opt/radiance/build/bin/radiance",
   "models": {
     "qwen-image": {
-      "model": "build/qwen-edit-native-bench/qwen21-quark.rad",
+      "model": "models/qwen-image-2.1/qwen21-quark.rad",
       "home": "/opt/radiance/build/radiance_home",
       "aux": "/opt/radiance/deploy/macpro/qwen-native-adapters.json",
       "batch_tokens": 2048,
@@ -13,7 +13,7 @@
       "max_refs": 1
     },
     "qwen-edit": {
-      "model": "build/qwen-edit-native-bench/qwen21-quark.rad",
+      "model": "models/qwen-image-2.1/qwen21-quark.rad",
       "home": "/opt/radiance/build/radiance_home",
       "aux": "/opt/radiance/deploy/macpro/qwen-native-adapters.json",
       "batch_tokens": 2048,
@@ -23,7 +23,7 @@
       "max_refs": 1
     },
     "kroma-031": {
-      "model": "build/native-image-bench/kroma-031.rad",
+      "model": "models/kroma/kroma-031.rad",
       "home": "/opt/radiance/build/radiance_home",
       "aux": "/opt/radiance/deploy/macpro/kroma-031-native-adapters.json",
       "batch_tokens": 2048,
@@ -33,7 +33,7 @@
       "max_refs": 1
     },
     "kroma-enhance": {
-      "model": "build/native-image-bench/kroma-enhance.rad",
+      "model": "models/kroma/kroma-enhance.rad",
       "home": "/opt/radiance/build/radiance_home",
       "aux": "/opt/radiance/deploy/macpro/kroma-031-native-adapters.json",
       "batch_tokens": 2048,

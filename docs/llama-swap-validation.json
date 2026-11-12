@@ -9,7 +9,7 @@
   },
   "automated_tests": {
     "passed": 16,
-    "command": "build/llama-swap/venv/bin/python -m unittest discover -s tests/inference -v",
+    "command": "runtime/llama-swap/venv/bin/python -m unittest discover -s tests/inference -v",
     "engines": "CPU mocks; router tests use real pinned llama-swap"
   },
   "live_workflow_defaults": {
@@ -187,8 +187,8 @@
     ],
     "private_comfy_engines_remaining": 0
   },
-  "evidence_directory": "build/llama-swap/smoke/20261024T045811Z",
-  "rollback_inventory": "build/llama-swap/rollback/20261024T045543Z",
+  "evidence_directory": "runtime/llama-swap/smoke/20261024T045811Z",
+  "rollback_inventory": "runtime/llama-swap/rollback/20261024T045543Z",
   "not_validated": [
     "A full 262144-token inference request (capacity was measured, not a full-window prefill)",
     "Concurrent LLM/image residency",

@@ -44,7 +44,7 @@ def main():
         while not stop.is_set():
             try:
                 state=request('http://127.0.0.1:18518/admin/memory')
-                leases=json.loads((ROOT/'build/llama-swap/gpu-budget/leases.json').read_text())
+                leases=json.loads((ROOT/'runtime/llama-swap/gpu-budget/leases.json').read_text())
                 owners=set()
                 for l in leases:
                     if l['kind']=='image':owners.update(descendants(l['pid']))
@@ -77,7 +77,7 @@ def main():
                     policy=json.loads(original);policy['image_workflows']['kreation']['lora_profiles']['default']={'reservation_mib_override':9000}
                     save_policy(json.dumps(policy,indent=2)+'\n')
                     report['explicit_override_job']=image(model,'default',8)
-                    report['override_leases']=json.loads((ROOT/'build/llama-swap/gpu-budget/leases.json').read_text())
+                    report['override_leases']=json.loads((ROOT/'runtime/llama-swap/gpu-budget/leases.json').read_text())
                 finally:save_policy(original)
                 report['restore_base_job']=image(model,'base',8)
         finally:

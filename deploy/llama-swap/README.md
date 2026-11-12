@@ -185,7 +185,7 @@ on demand; capability discovery refreshes as each model becomes ready.
 python3 scripts/setup-llama-swap.py
 # Resolve latest upstream main, build/test and install on disk without restarting:
 python3 scripts/build-llama-swap.py --refresh --install
-build/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
+runtime/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
 python3 scripts/radiance_profiles.py sync --check
 python3 -m unittest discover -s tests/inference -t tests/inference -v
 ```
@@ -220,7 +220,7 @@ workflow JSON) was removed with the Python launcher that served it; it is in git
 history only.
 
 The original pre-llama-swap host/unit inventory remains under
-`build/llama-swap/rollback/<timestamp>/`. Returning to that older ownership model
+`runtime/llama-swap/rollback/<timestamp>/`. Returning to that older ownership model
 requires stopping/disabling llama-swap, restoring recorded unit settings and
 starting only the intended legacy engine/containers. Do not run both lifecycle
 owners together. That host rollback does not restore a discarded LLM cache.
@@ -259,7 +259,7 @@ disabled. The Glimmer cutover preserved router PID and credentials. See
 
 ## Reload configuration without restarting
 
-After atomically updating `build/llama-swap/active.yaml`, run
+After atomically updating `runtime/llama-swap/active.yaml`, run
 `systemctl reload llama-swap`. This sends SIGHUP; check the service journal for
 `configuration reloaded`. File watching stays disabled so a multi-file edit does
 not trigger an intermediate publication.

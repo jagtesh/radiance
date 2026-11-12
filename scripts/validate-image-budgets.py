@@ -32,7 +32,7 @@ def call(path, body=None):
 
 def leases():
     try:
-        return json.loads((ROOT/'build/llama-swap/gpu-budget/leases.json').read_text())
+        return json.loads((ROOT/'runtime/llama-swap/gpu-budget/leases.json').read_text())
     except (OSError, ValueError):
         return []
 

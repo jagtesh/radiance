@@ -196,7 +196,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_policy_fields_the_engine_needs_are_checked(self):
         for changes in ({'safety_mib': 0}, {'minimum_kv_mib': '1024'}, {'admission_timeout_seconds': -1},
-                        {'minimum_context_tokens': 0}, {'state_directory': 'build/llama-swap/gpu-budget'},
+                        {'minimum_context_tokens': 0}, {'state_directory': 'runtime/llama-swap/gpu-budget'},
                         {'device': 'card0'}):
             self.write_policy(**changes)
             with self.subTest(changes=changes), self.assertRaises(ProfileError):
@@ -206,7 +206,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_deployed_policy_is_absolute(self):
         policy = radiance_profiles.validate_policy(str(ROOT / 'deploy/llama-swap/gpu-policy.json'))
-        self.assertEqual(policy['state_directory'], '/opt/radiance/build/llama-swap/gpu-budget')
+        self.assertEqual(policy['state_directory'], '/opt/radiance/runtime/llama-swap/gpu-budget')
 
 
 if __name__ == '__main__':

@@ -31,7 +31,7 @@ def main():
         ap.error('start and interval must be positive')
     runtime = args.runtime.resolve().relative_to(ROOT)
     paths = sorted((ROOT/'deploy/llama-swap/profiles').glob('*.json'))
-    paths += sorted((ROOT/'build/llama-swap/modes').glob('**/*.json'))
+    paths += sorted((ROOT/'runtime/llama-swap/modes').glob('**/*.json'))
     updated = []
     for path in paths:
         p = json.loads(path.read_text())

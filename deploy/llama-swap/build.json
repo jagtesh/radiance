@@ -13,8 +13,8 @@
     "test-dev",
     "test-all"
   ],
-  "stage_dir": "build/llama-swap-next",
-  "install_path": "build/llama-swap/llama-swap",
+  "stage_dir": "work/llama-swap-next",
+  "install_path": "runtime/llama-swap/llama-swap",
   "router_config": "deploy/llama-swap/config.yaml",
   "version_suffix": "radiance-graceful-reload"
 }

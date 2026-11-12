@@ -53,9 +53,9 @@ FLAGS = re.compile(r'--[a-z][a-z0-9-]+')
 
 
 def scope(path: str) -> str:
-    if path.startswith('build/llama-swap-next/'):
+    if path.startswith('work/llama-swap-next/'):
         return 'staged router source (receipt-selected; live hash separate)'
-    if path.startswith('build/llama-swap/'):
+    if path.startswith('runtime/llama-swap/'):
         return 'generated deployment (active selector or saved mode)'
     head = path.split('/')[0]
     if path.endswith('_test.go') or '_selftest.' in path:
@@ -345,7 +345,7 @@ The HTML file is standalone and needs a browser with JavaScript `DecompressionSt
 
 ## Coverage and confidence
 
-Included: tracked and nonignored untracked source/config files under `abi`, `arch`, `core`, all owned `lib*` roots, `plugin`, `mcp_adapter`, `integrations`, `scripts`, `tools`, `deploy`, `cmake`, `docker`, `data`, `experiments`, `tests`; selected root build files; ignored `build/llama-swap` active/saved selectors and mode profiles; and local router Go source selected by `build/llama-swap-next/receipt.json`. Tests, selftests and experiments have separate scope labels. The receipt-selected router source is not proof of the running executable hash.
+Included: tracked and nonignored untracked source/config files under `abi`, `arch`, `core`, all owned `lib*` roots, `plugin`, `mcp_adapter`, `integrations`, `scripts`, `tools`, `deploy`, `cmake`, `docker`, `data`, `experiments`, `tests`; selected root build files; ignored `runtime/llama-swap` active/saved selectors and mode profiles; and local router Go source selected by `work/llama-swap-next/receipt.json`. Tests, selftests and experiments have separate scope labels. The receipt-selected router source is not proof of the running executable hash.
 
 Excluded: vendor/submodule internals, downloaded model weights and metadata/templates, binary kernel registries, calibration payloads, test fixture data, evaluation corpora, captured results/logs/outputs, recovered binary-symbol evidence, other ignored build/release files, and current remote OpenCode settings. A source-format allowlist and 8 MiB per-file guard apply; oversized source lines are marked, not silently expanded. Exact selectors and exclusions are in the generator and coverage summary. User prompts and credentials are not needed for this audit.
 
@@ -378,7 +378,7 @@ def run(out):
     untracked = [p for p in untracked if p]
     selected = set(p for p in tracked + untracked if p.split('/')[0] in ROOTS or p in ROOT_FILES)
     generated = set()
-    config_root = ROOT / 'build/llama-swap'
+    config_root = ROOT / 'runtime/llama-swap'
     # Active + mode profiles only. Explicitly exclude rollback, smoke, state,
     # request capture, site-packages, downloaded binaries and benchmark receipts.
     for path in config_root.glob('*'):
@@ -392,7 +392,7 @@ def run(out):
     receipt = config_root.parent / 'llama-swap-next/receipt.json'
     if receipt.is_file():
         router_dir = ROOT / json.loads(receipt.read_text()).get('source', '__missing__')
-        if router_dir.is_dir() and router_dir.is_relative_to(ROOT / 'build/llama-swap-next'):
+        if router_dir.is_dir() and router_dir.is_relative_to(ROOT / 'work/llama-swap-next'):
             router_sources = {p.relative_to(ROOT).as_posix() for p in router_dir.rglob('*.go')}
             selected |= router_sources
     files = []

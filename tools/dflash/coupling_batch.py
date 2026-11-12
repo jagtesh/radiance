@@ -78,7 +78,7 @@ def main():
             raise RuntimeError('Router did not restore')
         # Load Swift again through the real serving route, without printing the key.
         import yaml
-        key = yaml.safe_load((ROOT/'build/llama-swap/active.yaml').read_text())['apiKeys'][0]
+        key = yaml.safe_load((ROOT/'runtime/llama-swap/active.yaml').read_text())['apiKeys'][0]
         body = {'model': 'radiance-swift', 'messages': [{'role': 'user', 'content': 'Reply with READY.'}],
                 'temperature': 0, 'max_tokens': 32, 'reasoning_effort': 'none'}
         req = urllib.request.Request('http://127.0.0.1:8000/v1/chat/completions',

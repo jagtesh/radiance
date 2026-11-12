@@ -9,7 +9,7 @@ models are served by the same `radiance` executable.
   `RADIANCE_HOME=build/radiance_home` (in profiles: `{root}/build/bin/radiance` and
   `{root}/build/radiance_home`). This is the output of `./build.sh` / `ninja -C build`.
 - Do not create, package or point anything at frozen or per-model builds
-  (`build/releases/...`, per-model `*-home` directories, or any second copy of the
+  (`runtime/releases/...`, per-model `*-home` directories, or any second copy of the
   binary or its plugins). Do not add a profile that names a different executable for
   a different model or modality.
 - llama-swap launches `radiance` directly: each model's `cmd` is the engine command

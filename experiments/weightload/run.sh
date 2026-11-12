@@ -21,9 +21,9 @@ if [ "$#" -gt 0 ]; then
     files=("$@")
 else
     files=(
-        "$root/build/qwen-edit-native-bench/qwen21-quark.rad"
-        "$root/build/native-image-bench/kroma-enhance.rad"
-        "$root/build/native-image-bench/krea2-edit.rad"
+        "$root/models/qwen-image-2.1/qwen21-quark.rad"
+        "$root/models/kroma/kroma-enhance.rad"
+        "$root/models/krea2/krea2-edit.rad"
     )
 fi
 

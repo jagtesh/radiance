@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    runtime = ROOT / 'build/mcp/venv'
+    runtime = ROOT / 'runtime/mcp/venv'
     subprocess.run(['uv', 'venv', '--allow-existing', '--python', '/code/ComfyUI/.venv/bin/python', str(runtime)], check=True)
     subprocess.run(['uv', 'pip', 'sync', '--python', str(runtime / 'bin/python'), '--require-hashes',
                     str(ROOT / 'mcp_adapter/requirements.lock')], check=True)

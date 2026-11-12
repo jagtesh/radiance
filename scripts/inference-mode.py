@@ -63,10 +63,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=['shared', 'text'])
     parser.add_argument('--concurrency', type=int, help='override the policy limits for both text models')
-    parser.add_argument('--output', type=Path, default=ROOT / 'build/llama-swap/active.yaml')
+    parser.add_argument('--output', type=Path, default=ROOT / 'runtime/llama-swap/active.yaml')
     parser.add_argument('--apply', action='store_true', help='stop/restart llama-swap using the generated mode')
     args = parser.parse_args()
-    if args.apply and args.output.resolve() != (ROOT / 'build/llama-swap/active.yaml'):
+    if args.apply and args.output.resolve() != (ROOT / 'runtime/llama-swap/active.yaml'):
         parser.error('--apply requires the service active.yaml output')
     config = render(args.mode, args.concurrency)
     temporary = args.output.with_suffix('.tmp')

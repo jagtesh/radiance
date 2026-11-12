@@ -9,14 +9,14 @@ For example, using system Python with PyYAML:
 
 ```bash
 python3 scripts/stage-native-image-router.py \
-  --base build/llama-swap/active.yaml \
+  --base runtime/llama-swap/active.yaml \
   --models qwen-image qwen-edit kroma-031 kroma-enhance \
   --gpu-policy deploy/llama-swap/gpu-policy.json \
-  --output build/llama-swap/native-images
-build/llama-swap/llama-swap \
-  -config build/llama-swap/native-images/config.yaml -validate
+  --output runtime/llama-swap/native-images
+runtime/llama-swap/llama-swap \
+  -config runtime/llama-swap/native-images/config.yaml -validate
 python3 scripts/radiance_profiles.py show \
-  build/llama-swap/native-images/profiles/qwen-edit.json
+  runtime/llama-swap/native-images/profiles/qwen-edit.json
 ```
 
 The staged `config.yaml` starts the native C++ binary directly for each selected
@@ -40,10 +40,10 @@ All capacities are explicit. Repeatable overrides use `MODEL=VALUE`:
 
 ```bash
 python3 scripts/stage-native-image-router.py \
-  --models qwen-edit --output build/llama-swap/native-images-custom \
-  --model-path qwen-edit=build/qwen-edit-native-bench/qwen21-quark.rad \
-  --home-path qwen-edit=build/qwen-edit-native-bench/home \
-  --aux-path qwen-edit=build/qwen-edit-native-bench/aux.json \
+  --models qwen-edit --output runtime/llama-swap/native-images-custom \
+  --model-path qwen-edit=models/qwen-image-2.1/qwen21-quark.rad \
+  --home-path qwen-edit=work/qwen-edit-native-bench/home \
+  --aux-path qwen-edit=work/qwen-edit-native-bench/aux.json \
   --batch-tokens qwen-edit=2048 --context-tokens qwen-edit=2048 \
   --peak-vram-mib qwen-edit=6656 --max-pixels qwen-edit=262144 \
   --max-refs qwen-edit=1
@@ -103,7 +103,7 @@ preserved, lease release after exit, and peak VRAM under the actual allowed requ
 and concurrency bounds. Production cutover and those live coexistence checks are
 separate from successfully staging this configuration.
 
-Validation on 2026-11-11: `build/llama-swap/native-residency-ready/config.yaml`
+Validation on 2026-11-11: `runtime/llama-swap/native-residency-ready/config.yaml`
 preserves the active matrix and validates all 21 model entries. Its four native
 profiles use the same shared GPU policy. An isolated live router kept Qwen and
 Kroma resident together, swapped Qwen variants without replacing Kroma, unloaded
@@ -117,9 +117,9 @@ The deployment record below supersedes that status; broader sizes remain unquali
 
 Production activation on 2026-11-11 uses the committed
 `deploy/llama-swap/profiles/native-*.json` profiles and durable binaries/plugins in
-`build/releases/native-images-20261111` (no runtime links into `/tmp`). The active
+`runtime/releases/native-images-20261111` (no runtime links into `/tmp`). The active
 router preserves its previous matrix rules. Its prior configuration is retained
-at `build/llama-swap/rollback/native-images-20261111/active.yaml`.
+at `runtime/llama-swap/rollback/native-images-20261111/active.yaml`.
 Real requests through port 8000 passed for Qwen Image, Qwen Edit, Kroma .031, and
 Kroma enhancement. Request receipts and release hashes are in
 `results/native-image-migration-20261110/production/`. The 262144 output-pixel and

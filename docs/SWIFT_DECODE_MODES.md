@@ -6,7 +6,7 @@ n-gram cascade off. This is a deployment setting for Swift, explicitly passing
 The checkpoint was trained at eight rows; DF16 is the tested alternative operating
 point, not a different set of model weights.
 
-The matched runtime is `build/releases/dflash-df16-abi37-20261109`. Always change the
+The matched runtime is `runtime/releases/dflash-df16-abi37-20261109`. Always change the
 engine and `RADIANCE_HOME` together. Old bundles lack the wider-history GDN fix;
 adding a depth flag to an old executable is insufficient.
 
@@ -104,8 +104,8 @@ blocked because the current GDN replay layout cannot safely support them.
 Build the engine and plugins together, then freeze and select the complete bundle:
 
 ```sh
-python3 scripts/package-native-swift.py --build build/rebased-gpu --release build/releases/NEW_RELEASE --draft-mode df16
-python3 scripts/swift-decode-mode.py df16 --runtime build/releases/NEW_RELEASE
+python3 scripts/package-native-swift.py --build build/rebased-gpu --release runtime/releases/NEW_RELEASE --draft-mode df16
+python3 scripts/swift-decode-mode.py df16 --runtime runtime/releases/NEW_RELEASE
 ```
 
 Packaging fails if the destination already exists. Validate a new bundle on a

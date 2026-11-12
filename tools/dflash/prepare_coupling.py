@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT/'results/dflash-coupling16'
-RUNTIME = 'build/releases/dflash-df16-coupling16-abi37-20261109'
+RUNTIME = 'runtime/releases/dflash-df16-coupling16-abi37-20261109'
 
 
 def main():

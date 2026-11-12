@@ -6,7 +6,7 @@ Wants=llama-swap.service
 [Service]
 Type=simple
 WorkingDirectory=/opt/radiance
-ExecStart=/opt/radiance/build/mcp/venv/bin/python -m mcp_adapter --config /opt/radiance/deploy/mcp/config.json
+ExecStart=/opt/radiance/runtime/mcp/venv/bin/python -m mcp_adapter --config /opt/radiance/deploy/mcp/config.json
 KillMode=control-group
 TimeoutStopSec=40
 Restart=on-failure

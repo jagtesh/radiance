@@ -12,3 +12,6 @@ __pycache__/
 # Local model download cache and generated rollback executable.
 /models/swift-abliterated/.hf-cache/
 /experiments/deepinfer/results/sampler-promotion-final/rollback-radiance
+/runtime/
+/work/
+/models/loras/

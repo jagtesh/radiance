@@ -38,9 +38,9 @@ def assignments(values, selected, integer=False):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--base', default='build/llama-swap/active.yaml')
+    ap.add_argument('--base', default='runtime/llama-swap/active.yaml')
     ap.add_argument('--manifest', default='deploy/llama-swap/native-images.json')
-    ap.add_argument('--output', default='build/llama-swap/native-images')
+    ap.add_argument('--output', default='runtime/llama-swap/native-images')
     ap.add_argument('--models', nargs='+', required=True,
                     help='explicit model IDs to replace; no default cutover set')
     ap.add_argument('--binary', help='native executable (defaults to manifest)')

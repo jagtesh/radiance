@@ -47,7 +47,7 @@ def main():
         parser.error("repeat must be positive")
     config = yaml.safe_load(args.config.read_text())
     key = config["apiKeys"][0]
-    output = args.output or ROOT / "build/llama-swap/smoke" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    output = args.output or ROOT / "runtime/llama-swap/smoke" / time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     output.mkdir(parents=True, exist_ok=True)
     aliases = {alias: name for name, spec in config["models"].items() for alias in spec.get("aliases", [])}
     results = []

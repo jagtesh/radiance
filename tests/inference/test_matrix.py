@@ -67,7 +67,7 @@ class MatrixTests(unittest.TestCase):
                 return {m['model'] for m in json.loads(call('/running')[1])['running']}
 
             with (folder / 'router.log').open('wb') as log:
-                router = subprocess.Popen([str(ROOT / 'build/llama-swap/llama-swap'), '-config', str(path),
+                router = subprocess.Popen([str(ROOT / 'runtime/llama-swap/llama-swap'), '-config', str(path),
                                            '-listen', f'127.0.0.1:{port}'], stdout=log, stderr=log, cwd=ROOT)
                 try:
                     deadline = time.monotonic() + 10

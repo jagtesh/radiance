@@ -4,7 +4,7 @@
   "command": [
     "{root}/build/bin/radiance",
     "--model",
-    "/opt/radiance/build/native-krea-validation-20261111/kroma.rad",
+    "/opt/radiance/models/kroma/kroma.rad",
     "--host",
     "127.0.0.1",
     "--port",
