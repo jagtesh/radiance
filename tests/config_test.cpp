@@ -607,6 +607,8 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--spec-ngram-min", { "1" } }, { "--spec-ngram-max", { "6" } },
         { "--draft-window", { "fixed" } }, { "--draft-short-from", { "4" } },
         { "--draft-coupling", { "on" } },
+        { "--draft-leniency", { "64", "--draft-coupling", "on" } },
+        { "--draft-q-temp", { "0.3", "--draft-coupling", "on" } },
         { "--draft-ngram-first", { "on" } },
         { "--draft-ngram-max", { "0" } },
         { "--host", { "127.0.0.1" } }, { "--port", { "8001" } }, { "--api-key", { "k" } },
