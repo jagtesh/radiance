@@ -249,6 +249,9 @@ static const Flag g_flags[] = {
     "                                    /v1/health, /ping and the dashboard page" },
     { "--api-key-env",        "NAME",   "read the API key from the named environment variable; keeps it off the\n"
     "                                    command line, where every process on the machine can read it" },
+    { "--model-meta",         "KEY=VALUE", "replace or add one metadata value of the container, so one\n"
+    "                                    weights file serves variants that differ only in metadata; `name`\n"
+    "                                    is the model's name; repeatable" },
     { "--allow-host",         "NAME",   "a Host name the keyless loopback-only routes (/diagnostics,\n"
     "                                    /admin/control-vector, the LoRA and session admin) accept besides\n"
     "                                    localhost; repeatable" },
@@ -967,6 +970,12 @@ int config_parse(int argc, char** argv, Config* c) {
             c->api_key = k;
             c->api_key_env = v;
         }
+        else if (S("--model-meta")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            const char* eq = std::strchr(v, '=');
+            if (!eq || eq == v) { RAD_ERR("--model-meta takes KEY=VALUE"); return RAD_E_INVAL; }
+            c->model_meta.emplace_back(std::string(v, eq), std::string(eq + 1));
+        }
         else if (S("--allow-host")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!*v) { RAD_ERR("--allow-host takes a non-empty name"); return RAD_E_INVAL; }
@@ -1591,6 +1600,10 @@ const ShowRow kShow[] = {
     /* Never print the secret, only whether it is set. */
     { "--api-key",            [](const Config& c) { return std::string(c.api_key.empty() ? "not set" : "set"); } },
     { "--api-key-env",        [](const Config& c) { return or_none(c.api_key_env, "not used"); } },
+    { "--model-meta",         [](const Config& c) {
+          std::string o;
+          for (const auto& kv : c.model_meta) o += (o.empty() ? "" : ",") + kv.first + "=" + kv.second;
+          return o.empty() ? std::string("the container's metadata as stored") : o; } },
     { "--allow-host",         [](const Config& c) {
           std::string o;
           for (const std::string& h : c.allow_hosts) o += (o.empty() ? "" : ",") + h;
