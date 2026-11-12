@@ -37,21 +37,28 @@ def main():
     model = sys.argv[1]; mode = sys.argv[2] if len(sys.argv) > 2 else "greedy"
     extra = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
     tot = dict(out=0, ms=0.0, dn=0, da=0); lps = []
-    for name, p in PROMPTS.items():
+    def one(item):
+        name, p = item
         body = {"model": model, "max_tokens": 800 if which == "prose" else 3000, "reasoning_effort": effort, "seed": 42,
                 "messages": [{"role": "user", "content": p}]}
         if mode == "greedy": body["temperature"] = 0
         body.update(extra)
         r = urllib.request.urlopen(urllib.request.Request(BASE + "/v1/chat/completions",
-            json.dumps(body).encode(), {"Authorization": "Bearer local", "Content-Type": "application/json"}), timeout=900)
+            json.dumps(body).encode(), {"Authorization": "Bearer local", "Content-Type": "application/json"}), timeout=1800)
         d = json.load(r); u = d["usage"]; t = d.get("timings", {})
         if SAVE: open(f"{SAVE}_{name}.txt","w").write(d["choices"][0]["message"]["content"] or "")
         lp = (d["choices"][0].get("logprobs") or {}).get("content") or []
-        lps += [t["logprob"] for t in lp]
         out, ms, dn, da = u["completion_tokens"], t.get("predicted_ms", 0), t.get("draft_n", 0), t.get("draft_n_accepted", 0)
-        rounds = dn / 15 if dn else 0
-        print(f"  {name:8s} out {out:4d}  {1000*out/max(ms,1):6.1f} tok/s  rounds {rounds:6.1f}  tok/round {out/max(rounds,1):.2f}  acc {da}/{dn}", flush=True)
+        print(f"  {name:8s} out {out:4d}  {1000*out/max(ms,1):6.1f} tok/s  acc {da}/{dn}", flush=True)
+        return out, ms, dn, da, [x["logprob"] for x in lp]
+    from concurrent.futures import ThreadPoolExecutor
+    par = int(os.environ.get("PAR", "1")); t0 = time.time()
+    with ThreadPoolExecutor(par) as ex: res = list(ex.map(one, PROMPTS.items()))
+    wall = time.time() - t0
+    for out, ms, dn, da, l in res:
         for k, v in zip(tot, (out, ms, dn, da)): tot[k] += v
+        lps += l
+    if par > 1: print(f"parallel {par}: {tot['out']} tokens in {wall:.1f}s wall = {tot['out']/wall:.1f} tok/s aggregate")
     rounds = tot["dn"] / 15
     if lps: print(f"mean logprob of emitted tokens {sum(lps)/len(lps):.3f} over {len(lps)}; share below -3: {sum(l < -3 for l in lps)/len(lps):.3f}")
     print(f"{model} {mode} {extra or ''}: {1000*tot['out']/tot['ms']:.1f} tok/s, {tot['out']/rounds:.2f} tok/round, {tot['ms']/rounds:.1f} ms/round")

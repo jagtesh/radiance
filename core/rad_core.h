@@ -1078,6 +1078,16 @@ struct Config {
      * Off by default; on changes which tokens a fixed seed yields, not their law. */
     bool        draft_coupling = false;
 
+    /* --draft-leniency L (L >= 1, with --draft-coupling on): a sampled request keeps a coupled
+     * draft x with probability min(1, L * P(x) / Q(x)). 1, the default, is the exact maximal
+     * coupling. Above 1 the output is no longer a sample of P: it leans toward the drafter's
+     * choice among the tokens P allows, and more drafts are accepted. A token the request's own
+     * filters exclude (P(x) = 0) is never kept, and greedy requests are untouched. */
+    double      draft_leniency = 1.0;
+    /* --draft-q-temp T: the temperature of the walk's law Q under --draft-coupling on; 0 leaves the
+     * plugin's own (0.6 for Qwen3.5 + DFlash2). Reaches the plugin as RADIANCE_DRAFT_QTEMP. */
+    double      draft_q_temp = 0.0;
+
     /* ---------------- KL DIVERGENCE AGAINST A REFERENCE (core/kld.h) ----------------
      *
      * A mode, like --debug-graph: the engine starts as for serving, then runs a fixed corpus

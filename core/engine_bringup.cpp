@@ -1140,6 +1140,10 @@ RadBuildCtx Engine::build_ctx(int rank, int64_t max_tok) const {
     bc.gen_max_refs   = cfg_.image_gen_max_refs;
     bc.state_dtype = cfg_.state_cache_dtype == "f16" ? RAD_F16 : 0;
     bc.draft_coupling = cfg_.draft_coupling ? 1 : 0;
+    /* --draft-q-temp reaches the plugin's declare through the environment: RadBuildCtx has no
+     * field for it, and the plugin already reads this name. */
+    if (cfg_.draft_q_temp > 0)
+        setenv("RADIANCE_DRAFT_QTEMP", std::to_string(cfg_.draft_q_temp).c_str(), 1);
     bc.tp_wire_min_bytes = cfg_.tp_wire_min_kb * 1024;
     bc.expert_file_tier = cfg_.weights_disk_tier ? 1 : 0;
     bc.scope      = "";

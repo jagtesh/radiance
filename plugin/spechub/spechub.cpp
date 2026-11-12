@@ -8,7 +8,6 @@
 
 #include <climits>
 #include <cstddef>
-#include <cstdlib>
 
 namespace {
 
@@ -16,7 +15,8 @@ namespace {
 const RadParamSpec kProposeParams[] = {
     PI("M"), PI("n_vocab"), PI("round"), PI("max_rounds"),
 };
-const RadParamSpec kVerifyParams[] = { PI("M"), PI("n_cand"), PI("n_vocab") };
+const RadParamSpec kVerifyParams[] = { PI("M"), PI("n_cand"), PI("n_vocab"),
+                                       { "leniency", RAD_P_F64, RAD_OPTIONAL, 0 } };
 const RadParamSpec kDflashParams[] = {
     PI("M"), PI("steps"), PI("top_k"), PI("rank"), PI("n_vocab"), PI("anchor_stride"),
     PI("max_rounds"), { "q_temp", RAD_P_F64, RAD_OPTIONAL, 0 },
@@ -63,7 +63,7 @@ const RadOpSchema kSchemas[] = {
       "Linear MTP round `round`: x~Q, Q = FP64 T1 softmax of the final top8 scores; x into idx "
       "column 0 and the state into state[round-1][row]. mode0 rows keep column 0 (status 0); bad "
       "ids/scores or seq_ids != draw.card keep it too (status -1)." },
-    { "mtp_couple_verify", kVerifyParams, 3, kVerifyOperands, 5,
+    { "mtp_couple_verify", kVerifyParams, 4, kVerifyOperands, 5,
       "Maximal coupling of a bound mtp_couple state after sample_pick over all surviving target "
       "candidates, FP64 P and 53-bit ACCEPT/RESID uniforms at params.pos; residual (P-Q)+ with "
       "r(x)=0. Rows whose state is not status 1, not bound to params seed/pos, malformed, or whose "
@@ -260,14 +260,9 @@ int rad_mtp_couple_verify_args(const RadArgs* a, RadMtpCoupleVerifyCall* out) {
     c.state  = (const uint32_t*)a->t[3].data;
     c.token  = (int32_t*)a->t[4].data;
     for (int i = 0; i < 5; ++i) c.ld[i] = a->t[i].stride[0];
-    {
-        static const double lam = [] {
-            const char* e = std::getenv("RADIANCE_DRAFT_LENIENCY");
-            const double v = e ? std::atof(e) : 1.0;
-            return v >= 1.0 && v <= 1e6 ? v : 1.0;
-        }();
-        c.lam = lam;
-    }
+    /* `leniency` (--draft-leniency): 1, also when absent, is the exact coupling. */
+    c.lam = rad_param_getf(a->p, a->n_p, "leniency", 1.0);
+    if (!(c.lam >= 1.0) || c.lam > 1e6) return RAD_E_INVAL;
     *out = c;
     return RAD_OK;
 }

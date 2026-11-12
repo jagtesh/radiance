@@ -275,12 +275,15 @@ int Sampler::declare(RadBuilder* b, const SamplerConfig& cfg) {
     /* The coupled verify, over the candidate plane the pick read. A row with no bound state keeps
      * the pick's token; a step with no bound row does not issue it. */
     if (couple_) {
-        RadParam pc[3] = {
+        RadParam pc[4] = {
             RadParam{ "M", RAD_P_RANGE, 1, rows, nullptr },
             RadParam{ "n_cand", RAD_P_INT, (long long)ncand, 0, nullptr },
             RadParam{ "n_vocab", RAD_P_INT, (long long)cfg_.n_vocab, 0, nullptr },
+            RadParam{ "leniency", RAD_P_F64, 0, 0, nullptr, cfg_.draft_leniency },
         };
-        op_couple_ = rad_decl_op(b, "mtp_couple_verify", pc, 3, nullptr, 0);
+        /* The exact rule declares the op as it always was, without the optional parameter. */
+        op_couple_ = rad_decl_op(b, "mtp_couple_verify", pc, cfg_.draft_leniency > 1.0 ? 4 : 3,
+                                 nullptr, 0);
         if (!op_couple_) return RAD_E_NOKERNEL;
         /* No rad_op_reads: the other sampler ops declare no lists, and a list on this op alone
          * would narrow the candidate planes' lifetime to it and refuse the first sample_topk. */
