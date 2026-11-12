@@ -478,6 +478,13 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
             return RAD_E_UNSUPPORTED;
         }
         dc.q_temp = 0.6;
+        /* RADIANCE_DRAFT_QTEMP overrides the temperature of Q. With the lenient rule
+         * (RADIANCE_DRAFT_LENIENCY > 1, plugin/spechub) a sharper Q accepts more: on prose at
+         * request temperature 1, leniency 64 gave 3.88 tokens a step at 0.6 and 4.30 at 0.3. */
+        if (const char* e = std::getenv("RADIANCE_DRAFT_QTEMP")) {
+            const double v = std::atof(e);
+            if (v > 0.0 && v <= 100.0) dc.q_temp = v;
+        }
         dw.couple_draws = decl_b(b, nm.f("mtp_couple_draws"), RAD_U32,
                                  {dg.max_seqs, RAD_MTP_COUPLE_DRAW_WORDS}, RAD_BUF_PERSIST);
         dw.couple_state = decl_b(b, nm.f("mtp_couple_state"), RAD_U32,

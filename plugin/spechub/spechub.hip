@@ -88,9 +88,9 @@ __device__ void couple_live(const int32_t* ids, const float* val, int64_t n, int
 __global__ void couple_verify(const int32_t* idx, const float* values, const uint32_t* params,
                               const uint32_t* state, int32_t* token, int64_t M, int64_t n_cand,
                               int64_t vocab, int64_t ld0, int64_t ld1, int64_t ld2, int64_t ld3,
-                              int64_t ld4) {
+                              int64_t ld4, double lam) {
     RadMtpCoupleVerifyCall c{ idx, values, params, state, token, M, n_cand, vocab,
-                              { ld0, ld1, ld2, ld3, ld4 } };
+                              { ld0, ld1, ld2, ld3, ld4 }, lam };
     const int64_t row = blockIdx.x;
     if (row >= M) return;
     /* Above kMaxCand the LDS planes would overflow, so one thread runs the serial helper. */
@@ -140,7 +140,7 @@ __global__ void couple_verify(const int32_t* idx, const float* values, const uin
             dominated = true;
             for (int k = 0; k < s.count; ++k) {
                 pq[k] /= sum;
-                dominated = dominated && pq[k] >= s.q[k];
+                dominated = dominated && pq[k] * lam >= s.q[k];
                 if (s.ids[k] == s.x) ix = k;
             }
             if (ix < 0) eligible = 0;
@@ -157,7 +157,7 @@ __global__ void couple_verify(const int32_t* idx, const float* values, const uin
         for (int k = 0; k < s.count; ++k)
             if (s.ids[k] == id) {
                 in_q = true;
-                if (first[k] == i) m = rad_spechub_positive(pq[k] - s.q[k]);
+                if (first[k] == i) m = rad_spechub_positive(pq[k] - s.q[k] / lam);
                 break;
             }
         if (!in_q) m = weight[i] / sum;
@@ -178,8 +178,8 @@ __global__ void couple_verify(const int32_t* idx, const float* values, const uin
             const double w = weight[i];
             if (w > 0) { out = ids[lj[i]]; cdf -= w; if (cdf < 0) break; }
         }
-    } else if (pq[ix] >= s.q[ix] ||
-               rad_spechub_uniform(p.seed, p.pos, RAD_SAMPLE_KEY_ACCEPT) * s.q[ix] < pq[ix]) {
+    } else if (pq[ix] * lam >= s.q[ix] ||
+               rad_spechub_uniform(p.seed, p.pos, RAD_SAMPLE_KEY_ACCEPT) * s.q[ix] < lam * pq[ix]) {
         out = s.x;
     } else {
         double cdf = u_resid * resid;
@@ -410,5 +410,5 @@ int rad_mine_mtp_couple_verify_launch(const RadArgs* a, RadStream stream) {
      * struct on the host would freeze the addresses it was built with. */
     return R4D_EMIT(stream, couple_verify, dim3((unsigned)c.M), dim3(kThreads), 0,
                     c.idx, c.val, c.params, c.state, c.token, c.M, c.n_cand, c.vocab,
-                    c.ld[0], c.ld[1], c.ld[2], c.ld[3], c.ld[4]);
+                    c.ld[0], c.ld[1], c.ld[2], c.ld[3], c.ld[4], c.lam);
 }

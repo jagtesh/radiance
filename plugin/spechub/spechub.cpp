@@ -8,6 +8,7 @@
 
 #include <climits>
 #include <cstddef>
+#include <cstdlib>
 
 namespace {
 
@@ -259,6 +260,14 @@ int rad_mtp_couple_verify_args(const RadArgs* a, RadMtpCoupleVerifyCall* out) {
     c.state  = (const uint32_t*)a->t[3].data;
     c.token  = (int32_t*)a->t[4].data;
     for (int i = 0; i < 5; ++i) c.ld[i] = a->t[i].stride[0];
+    {
+        static const double lam = [] {
+            const char* e = std::getenv("RADIANCE_DRAFT_LENIENCY");
+            const double v = e ? std::atof(e) : 1.0;
+            return v >= 1.0 && v <= 1e6 ? v : 1.0;
+        }();
+        c.lam = lam;
+    }
     *out = c;
     return RAD_OK;
 }
