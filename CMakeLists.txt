@@ -28,6 +28,15 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 
+# GCC's variable tracking (the debug info saying where each local lives in optimised code) is a
+# dataflow pass that explodes on the large functions in arch/ and core/: 88% of krea2.cpp's four
+# minutes, which compiles in half a minute without it. Line numbers and backtraces are unaffected;
+# a debugger shows more locals as <optimized out>. -DRAD_VAR_TRACKING=ON brings it back.
+option(RAD_VAR_TRACKING "Keep GCC's variable-location debug info (much slower compiles)" OFF)
+if(NOT RAD_VAR_TRACKING AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fno-var-tracking>)
+endif()
+
 # A cache STRING, not option(): option() is boolean, so AUTO would collapse to OFF and skip
 # detection.
 set(RAD_WITH_HIP "AUTO" CACHE STRING "ON | OFF | AUTO -- build the HIP backend and device kernels")
