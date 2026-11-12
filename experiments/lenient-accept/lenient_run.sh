@@ -24,19 +24,19 @@ for cfg in "$@"; do
   for wd in $cfg; do case "$wd" in RADIANCE_*=*) ENVS+=("$wd");; SPEC=*) SPEC=${wd#SPEC=};; WIN=*) WIN=${wd#WIN=};; *) words+=("$wd");; esac; done
   set -- "${words[@]}"; CPL=$1; LAM=$2; QT=$3; MODE=$4; EXTRA=${5:-}
   tag="c${CPL}_l${LAM}_q${QT}"; for e in "${ENVS[@]}"; do tag="${tag}_${e#RADIANCE_}"; done; tag=${tag//,/-}_s${SPEC}_${WIN}
-  env "${ENVS[@]}" RADIANCE_HOME=$W/build/radiance_home RADIANCE_DRAFT_LENIENCY=$LAM RADIANCE_DRAFT_QTEMP=$QT \
+  env "${ENVS[@]}" RADIANCE_HOME=$W/build/radiance_home \
   $W/build/bin/radiance --model /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad \
     --host 127.0.0.1 --port $PORT --tp 1 --kernels libr4d,spechub,libref --served-model-name radiance-swift \
-    --max-model-len 32768 --gpu-headroom-mib 2048 --kv-cache-dtype fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 \
+    --max-model-len 32768 --gpu-headroom-mib 2048 --kv-cache-dtype fp8 --max-num-seqs ${SEQS:-1} --max-num-batched-tokens 2048 \
     --max-n 1 --max-queued-requests 5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048 \
     --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 0 --num-speculative-tokens $SPEC \
-    --draft-ngram-first off --draft-ngram-max 0 --draft-window $WIN --layout-cache off --draft-coupling $CPL \
+    --draft-ngram-first off --draft-ngram-max 0 --draft-window $WIN --layout-cache off --draft-coupling $CPL $([ $CPL = on ] && echo --draft-leniency $LAM --draft-q-temp $QT) \
     > $OUT/engine_$tag.log 2>&1 &
   EP=$!
   for i in $(seq 1 240); do curl -s -m 2 localhost:$PORT/health >/dev/null 2>&1 && break; kill -0 $EP 2>/dev/null || break; sleep 1; done
   if ! curl -s -m 2 localhost:$PORT/health >/dev/null 2>&1; then echo "engine failed for $tag"; tail -15 $OUT/engine_$tag.log; kill $EP 2>/dev/null; continue; fi
   echo "== coupling $CPL leniency $LAM qtemp $QT ($MODE $EXTRA) ${ENVS[*]} spec $SPEC window $WIN"
-  SET=${SET:-prose} SAVE=$OUT/text_${tag}_${SET:-prose} BASE=http://127.0.0.1:$PORT python3 $W/experiments/lenient-accept/prosebench.py radiance-swift $MODE $EXTRA 2>&1 | tee $OUT/bench_${tag}_$MODE.txt
+  PAR=${PAR:-1} SET=${SET:-prose} SAVE=$OUT/text_${tag}_${SET:-prose} BASE=http://127.0.0.1:$PORT python3 $W/experiments/lenient-accept/prosebench.py radiance-swift $MODE $EXTRA 2>&1 | tee $OUT/bench_${tag}_$MODE.txt
   curl -s localhost:$PORT/metrics | grep "draft_position_acceptance_ratio" | grep -v "^#" | head -15 | sed "s/.*position=//" | tr "\n" " "; echo
   kill $EP; wait $EP 2>/dev/null; EP=; sleep 2
 done

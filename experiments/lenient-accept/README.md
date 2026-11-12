@@ -1,13 +1,13 @@
 # Lenient draft acceptance (experiment, 2026-11-12)
 
-`--draft-coupling on` plus two environment variables read at engine start:
+`--draft-coupling on` plus two engine flags, set in the model's profile (`deploy/llama-swap/profiles/radiance-swift*.json`):
 
-- `RADIANCE_DRAFT_LENIENCY=L` (default 1). A sampled request keeps a draft token x with
+- `--draft-leniency L` (default 1; Swift's profiles set 64). A sampled request keeps a draft token x with
   probability min(1, L * P(x) / Q(x)), P being the request's own filtered law (temperature, top_k,
   top_p, penalties, grammar) and Q the walk's law. L = 1 is the exact maximal coupling, bit for bit.
   L > 1 is NOT exact sampling: it trades fidelity to P for accepted drafts. A token outside the
   request's candidate set (P(x) = 0) is never kept. Greedy (temperature 0) requests are untouched.
-- `RADIANCE_DRAFT_QTEMP=T` (default 0.6): temperature of the walk's Q.
+- `--draft-q-temp T` (default 0.6; Swift's profiles set 0.3): temperature of the walk's Q.
 
 Measured on Swift 1.5 MXFP4 + DFlash2, DF16, one stream, private engine, R9700. Tokens/s is the
 server's own decode timing; the step is 33.4-34.0 ms in every row (39 ms at 22k context).
@@ -29,7 +29,7 @@ Per-position acceptance on prose at L = 64: 0.92 0.84 0.73 0.70 0.66 0.62 0.64 (
 
 Quality checks made: mean log-probability of emitted prose tokens -0.60 (exact) vs -0.77 (L = 64)
 at T = 1, -0.45 at T = 0.6; the reasoning answers were correct in every setting; the generated
-Python ran and passed its own tests. Not checked: long agentic sessions, tool calls, n > 1 stream.
+Python ran and passed its own tests. Four streams at once (prose): 169 tokens/s aggregate off, 295 at L = 64. Not checked: long agentic sessions, tool calls.
 
 Tried and dropped: a second drafter pass with the first k drafts unmasked (acceptance at the first
 refined position fell 8-18 points; the drafter never saw a real token past the anchor in training).

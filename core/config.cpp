@@ -235,6 +235,12 @@ static const Flag g_flags[] = {
     "                                    couples the target's draw to it: more accepted drafts on sampled\n"
     "                                    requests, the same output law, other tokens than off for a fixed\n"
     "                                    seed" },
+    { "--draft-leniency",     "L",      "1 (default, exact) .. 1e6 -- with --draft-coupling on, a sampled\n"
+    "                                    request keeps a draft with probability min(1, L*P/Q). Above 1 more\n"
+    "                                    drafts are accepted and the output is no longer an exact sample;\n"
+    "                                    tokens outside the request's top_k/top_p are still never emitted" },
+    { "--draft-q-temp",       "T",      "temperature of the coupled walk's proposal law (default: the\n"
+    "                                    plugin's own, 0.6 for DFlash2); lower suits a high leniency" },
     { "--draft-model",        "PATH",   "NOT IMPLEMENTED -- merge the drafter at convert time" },
 
     { "--host",               "ADDR",   "listen address" },
@@ -908,6 +914,20 @@ int config_parse(int argc, char** argv, Config* c) {
                 return RAD_E_INVAL;
             }
         }
+        else if (S("--draft-leniency")) {
+            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->draft_leniency)) return RAD_E_INVAL;
+            if (c->draft_leniency < 1.0 || c->draft_leniency > 1e6) {
+                RAD_ERR("--draft-leniency takes a number from 1 to 1e6, not '%s'", v);
+                return RAD_E_INVAL;
+            }
+        }
+        else if (S("--draft-q-temp")) {
+            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->draft_q_temp)) return RAD_E_INVAL;
+            if (c->draft_q_temp <= 0.0 || c->draft_q_temp > 100.0) {
+                RAD_ERR("--draft-q-temp takes a number above 0 and at most 100, not '%s'", v);
+                return RAD_E_INVAL;
+            }
+        }
         else if (S("--draft-model")) {
             /* Refused, not ignored: separate draft models are not supported (spec §10), and the
              * drafter comes from the container (rad-convert --draft-model merges one in; an MTP
@@ -1561,6 +1581,9 @@ const ShowRow kShow[] = {
           return c.draft_short_from < 0 ? std::string("auto")
                : c.draft_short_from > 0 ? num(c.draft_short_from) : std::string("0 (never)"); } },
     { "--draft-coupling",     [](const Config& c) { return onoff(c.draft_coupling); } },
+    { "--draft-leniency",     [](const Config& c) { return std::to_string(c.draft_leniency); } },
+    { "--draft-q-temp",       [](const Config& c) {
+          return c.draft_q_temp > 0 ? std::to_string(c.draft_q_temp) : std::string("plugin default"); } },
     { "--draft-model",        [](const Config&) { return std::string("not implemented (the container's own drafter)"); } },
     { "--host",               [](const Config& c) { return c.host; } },
     { "--tool-strict-level",  [](const Config& c) { return c.tool_strict_level; } },

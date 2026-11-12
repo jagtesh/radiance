@@ -42,7 +42,7 @@ struct RadMtpCoupleVerifyCall {
     const uint32_t* state;  /* [M, STATE_WORDS] RadMtpCoupleState */
     int32_t*        token;  /* [M] or [M, 1] */
     int64_t         M, n_cand, vocab, ld[5];
-    double          lam;    /* acceptance leniency, 1 = exact (RADIANCE_DRAFT_LENIENCY) */
+    double          lam;    /* the `leniency` parameter (--draft-leniency), 1 = exact */
 };
 
 /* DFlash2's coupled walk (`dflash_couple_propose`, abi/rad_spechub.h): one sequence a row. Its

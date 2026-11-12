@@ -127,6 +127,8 @@ struct SamplerConfig {
     /* --draft-coupling: declare the coupled verify (`mtp_couple_verify`) behind the pick and the
      * per-row state plane it reads. */
     bool    draft_coupling = false;
+    /* --draft-leniency: the coupled verify's `leniency` parameter, 1 = exact. */
+    double  draft_leniency = 1.0;
 };
 
 /* ================================================================== the driver */
