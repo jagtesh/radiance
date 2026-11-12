@@ -128,6 +128,35 @@ streaming. Image generation uses `/v1/images/generations` with JSON `model`,
 Only `n=1` is supported. Quality accepts `auto`/`standard`; unknown fields are
 rejected. Defaults and meaningful overrides are defined by each native model backend.
 
+### Fixed-sampling Swift IDs
+
+Two more IDs reach the same resident `radiance-swift` process with the sampling the
+[Qwen3.8-27B model card](https://huggingface.co/Qwen/Qwen3.8-27B) recommends. The router
+forces the values (`filters.setParamsByID` in `config.yaml`): whatever a request sends for
+them is replaced, so a client cannot change them on these IDs. `radiance-swift` itself is
+unchanged and still takes the client's values.
+
+| ID | Thinking | temperature | top_p | top_k | min_p | presence_penalty | repetition_penalty |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| radiance-swift-ftp | the client's `reasoning_effort` | 1.0 | 0.95 | 20 | 0 | 0 | 1.0 |
+| radiance-swift-ftp-nothink | forced off | 0.7 | 0.8 | 20 | 0 | 1.5 | 1.0 |
+
+- The router rewrites the request body and cannot see whether a request turned thinking off,
+  which is why the card's two sets are two IDs. A request that turns thinking off on
+  `radiance-swift-ftp` still gets the thinking set; use `-ftp-nothink` for that.
+- `-ftp-nothink` pins every spelling the engine reads for thinking: `reasoning_effort`,
+  `enable_thinking`, `chat_template_kwargs` (replaced whole, so a client's other template
+  variables are dropped), Anthropic's `thinking` and the Responses API's `reasoning`.
+- Both IDs also pin `repeat_penalty` (the second spelling of `repetition_penalty`) and
+  `samplers`, at the engine's default order, because a `samplers` list that leaves a stage
+  out turns that stage off.
+- Not pinned: `seed`, `max_tokens`, and the stages the card does not mention
+  (`frequency_penalty`, `typical_p`, DRY, XTC).
+- Served on `/v1/chat/completions` and `/v1/responses`. `/v1/messages` answers 400 on these
+  IDs, because that endpoint refuses several of the pinned fields by name.
+- `scripts/inference-mode.py` keeps these IDs when it renders the live config and drops only
+  the critic ID.
+
 Multiple references and transient-capacity waiting are documented in
 [API_REFERENCES_AND_WAITING.md](../../docs/API_REFERENCES_AND_WAITING.md), including
 OpenAI-compatible `image[]` multipart uploads, JSON `images`, supported workflows,

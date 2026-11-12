@@ -31,7 +31,13 @@ def render(mode, concurrency):
             command[command.index('--max-num-seqs') + 1] = str(limit)
             command[command.index('--max-queued-requests') + 1] = str(max(16, limit * 2))
             model['concurrencyLimit'] = limit
+            # The critic route is off in this mode (--critic-concurrency 0), so its ID goes; the
+            # other per-ID parameter sets, such as the fixed-sampling IDs, stay.
+            by_id = (model.get('filters') or {}).get('setParamsByID') or {}
+            kept = {k: v for k, v in by_id.items() if 'request_class' not in v}
             model.pop('filters', None)
+            if kept:
+                model['filters'] = {'setParamsByID': kept}
         elif mode == 'text':
             del config['models'][name]
             continue
