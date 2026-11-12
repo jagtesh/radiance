@@ -384,6 +384,48 @@ models:
       setParamsByID:
         radiance-swift-critic-2k:
           request_class: critic
+        radiance-swift-ftp:
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+          min_p: 0.0
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+          repeat_penalty: 1.0
+          samplers:
+          - penalties
+          - dry
+          - temperature
+          - top_k
+          - top_p
+          - min_p
+          - typ_p
+          - xtc
+        radiance-swift-ftp-nothink:
+          reasoning_effort: none
+          enable_thinking: false
+          chat_template_kwargs:
+            enable_thinking: false
+          thinking:
+            type: disabled
+          reasoning:
+            effort: none
+          temperature: 0.7
+          top_p: 0.8
+          top_k: 20
+          min_p: 0.0
+          presence_penalty: 1.5
+          repetition_penalty: 1.0
+          repeat_penalty: 1.0
+          samplers:
+          - penalties
+          - dry
+          - temperature
+          - top_k
+          - top_p
+          - min_p
+          - typ_p
+          - xtc
   spaceship:
     cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
       spaceship --disabled-model-reason 'The native Spaceship inference pipeline is
