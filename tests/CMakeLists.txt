@@ -37,6 +37,13 @@ set(RAD_TESTS_WITH_GBNF_ORACLE sample_test gbnf_test)
 # The legacy reply parser as an oracle for core/text/chatparse.h: a whole-reply path built on
 # llama.cpp's PEG parser and a hand-written call lifter. Its own archive, linked only into the
 # comparing tests and rad-chatparse; core/ cannot reach it.
+# The emulator kernels below are compiled by custom commands, which the compiler launcher does not
+# reach, so they are sent through ccache here (empty when ccache is off or absent).
+set(RAD_EMU_LAUNCHER "")
+if(RAD_CCACHE AND RAD_CCACHE_PROGRAM)
+  set(RAD_EMU_LAUNCHER ${RAD_CCACHE_PROGRAM})
+endif()
+
 add_library(rad_legacy_toolparse STATIC ${CMAKE_CURRENT_SOURCE_DIR}/legacy/toolparse_legacy.cpp
                                         ${CMAKE_CURRENT_SOURCE_DIR}/legacy/chatdiff.cpp)
 target_link_libraries(rad_legacy_toolparse PUBLIC rad_core)
@@ -602,7 +609,7 @@ else()
         set(lang -x c++)
       endif()
       add_custom_command(OUTPUT ${dir}/${stem}.o
-        COMMAND ${R4D_EMU_CXX} ${flags} -MD -MF ${dir}/${stem}.o.d ${lang} -c ${src}
+        COMMAND ${RAD_EMU_LAUNCHER} ${R4D_EMU_CXX} ${flags} -MD -MF ${dir}/${stem}.o.d ${lang} -c ${src}
                 -o ${dir}/${stem}.o
         DEPENDS ${src}
         DEPFILE ${dir}/${stem}.o.d
@@ -735,7 +742,7 @@ elseif(R4D_EMU_CXX)
       set(lang -x c++)
     endif()
     add_custom_command(OUTPUT ${dir}/${stem}.o
-      COMMAND ${R4D_EMU_CXX} ${flags} -MD -MF ${dir}/${stem}.o.d ${lang} -c ${src}
+      COMMAND ${RAD_EMU_LAUNCHER} ${R4D_EMU_CXX} ${flags} -MD -MF ${dir}/${stem}.o.d ${lang} -c ${src}
               -o ${dir}/${stem}.o
       DEPENDS ${src}
       DEPFILE ${dir}/${stem}.o.d

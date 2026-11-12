@@ -37,6 +37,14 @@ if(NOT RAD_VAR_TRACKING AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fno-var-tracking>)
 endif()
 
+# Host debug info is line tables and function names (-g1): what a backtrace, a profiler and a
+# sanitizer report need. Full -g describes every type and local, which made the build tree tens
+# of gigabytes and every link slower. -DRAD_DEBUG_INFO=2 (or 3) restores it for a debugger session.
+set(RAD_DEBUG_INFO 1 CACHE STRING "Host debug info level: the N of -gN")
+if(CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo" OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-g${RAD_DEBUG_INFO}>)
+endif()
+
 # A cache STRING, not option(): option() is boolean, so AUTO would collapse to OFF and skip
 # detection.
 set(RAD_WITH_HIP "AUTO" CACHE STRING "ON | OFF | AUTO -- build the HIP backend and device kernels")
