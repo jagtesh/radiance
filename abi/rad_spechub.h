@@ -184,13 +184,13 @@ static inline RAD_SPECHUB_HD int rad_mtp_couple_pick(const RadMtpCoupleState& s,
  * duplicate candidates, counted once at the first occurrence (`seen`). */
 static inline RAD_SPECHUB_HD double rad_mtp_couple_mass(const RadMtpCoupleState& s, const double* pq,
                                                         int32_t id, float v, float top, double sum,
-                                                        unsigned* seen) {
+                                                        unsigned* seen, double lam = 1.0) {
     if (id < 0 || v == -INFINITY) return 0;
     for (int k = 0; k < s.count; ++k)
         if (s.ids[k] == id) {
             if (*seen & (1u << k)) return 0;
             *seen |= 1u << k;
-            return rad_spechub_positive(pq[k] - s.q[k]);
+            return rad_spechub_positive(pq[k] - s.q[k] / lam);
         }
     return ::exp((double)v - top) / sum;
 }
@@ -211,7 +211,8 @@ static inline RAD_SPECHUB_HD double rad_mtp_couple_mass(const RadMtpCoupleState&
 static inline RAD_SPECHUB_HD bool rad_mtp_couple_decide(const RadMtpCoupleState& s,
                                                         const int32_t* ids, const float* val,
                                                         int64_t n, int64_t vocab, double u_accept,
-                                                        double u_resid, int32_t* out) {
+                                                        double u_resid, int32_t* out,
+                                                        double lam = 1.0) {
     float top = -INFINITY;
     for (int64_t j = 0; j < n; ++j) {
         if (ids[j] < 0) continue;
@@ -232,14 +233,14 @@ static inline RAD_SPECHUB_HD bool rad_mtp_couple_decide(const RadMtpCoupleState&
     bool dominated = true;
     for (int k = 0; k < s.count; ++k) {
         pq[k] /= sum;
-        dominated = dominated && pq[k] >= s.q[k];
+        dominated = dominated && pq[k] * lam >= s.q[k];
         if (s.ids[k] == s.x) ix = k;
     }
     if (ix < 0) return false;   /* unreachable for a rad_mtp_couple_state_valid state */
     unsigned seen = 0;
     double   resid = 0;
     for (int64_t j = 0; j < n; ++j)
-        resid += rad_mtp_couple_mass(s, pq, ids[j], val[j], top, sum, &seen);
+        resid += rad_mtp_couple_mass(s, pq, ids[j], val[j], top, sum, &seen, lam);
     if (!dominated && !(resid > 0 && rad_spechub_finite(resid))) {
         double  c = u_resid * sum;
         int32_t last = -1;
@@ -251,14 +252,16 @@ static inline RAD_SPECHUB_HD bool rad_mtp_couple_decide(const RadMtpCoupleState&
         *out = last;
         return true;
     }
-    if (pq[ix] >= s.q[ix] || u_accept * s.q[ix] < pq[ix]) { *out = s.x; return true; }
+    /* lam > 1 is the lenient rule (NOT exact): the draft is kept with probability
+     * min(1, lam * P(x) / Q(x)); lam = 1 is the maximal coupling, bit for bit. */
+    if (pq[ix] * lam >= s.q[ix] || u_accept * s.q[ix] < lam * pq[ix]) { *out = s.x; return true; }
     /* Rejected, so P(x) < Q(x): not dominated, resid > 0, and some y != x has mass > 0 below. */
     double  c = u_resid * resid;
     int32_t last = -1;
     seen = 0;
     for (int64_t j = 0; j < n; ++j) {
         if (ids[j] == s.x) continue;
-        const double m = rad_mtp_couple_mass(s, pq, ids[j], val[j], top, sum, &seen);
+        const double m = rad_mtp_couple_mass(s, pq, ids[j], val[j], top, sum, &seen, lam);
         if (m > 0) { last = ids[j]; c -= m; if (c < 0) { *out = last; return true; } }
     }
     *out = last;

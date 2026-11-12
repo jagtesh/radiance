@@ -42,6 +42,7 @@ struct RadMtpCoupleVerifyCall {
     const uint32_t* state;  /* [M, STATE_WORDS] RadMtpCoupleState */
     int32_t*        token;  /* [M] or [M, 1] */
     int64_t         M, n_cand, vocab, ld[5];
+    double          lam;    /* acceptance leniency, 1 = exact (RADIANCE_DRAFT_LENIENCY) */
 };
 
 /* DFlash2's coupled walk (`dflash_couple_propose`, abi/rad_spechub.h): one sequence a row. Its
@@ -127,7 +128,8 @@ static inline RAD_SPECHUB_HD void rad_mtp_couple_verify_row(const RadMtpCoupleVe
     int32_t out = -1;
     if (rad_mtp_couple_decide(s, c.idx + row * c.ld[0], c.val + row * c.ld[1], c.n_cand, c.vocab,
                               rad_spechub_uniform(p.seed, p.pos, RAD_SAMPLE_KEY_ACCEPT),
-                              rad_spechub_uniform(p.seed, p.pos, RAD_SAMPLE_KEY_RESID), &out))
+                              rad_spechub_uniform(p.seed, p.pos, RAD_SAMPLE_KEY_RESID), &out,
+                              c.lam > 0 ? c.lam : 1.0))
         c.token[row * c.ld[4]] = out;
 }
 
