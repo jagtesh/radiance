@@ -4,9 +4,9 @@ This is a read-only inspection of deployment, router, inference-service, image M
 
 ## Evidence and active-state boundary
 
-`/etc/systemd/system/llama-swap.service:12` and the repository unit `deploy/llama-swap/llama-swap.service:12` select **`build/llama-swap/active.yaml`**, with `-watch-config=false`. The installed MCP unit selects `python -m mcp_adapter --config deploy/mcp/config.json`. Systemd's bus was unavailable inside the initial review sandbox, so that read-only inspection did not establish actual process state. A profile in the active catalog is an available launch configuration, not evidence its model is resident. The original table entries explicitly marked pre-change preserve the inspected 2,048-token policy as historical evidence. The parent task subsequently rebuilt, deployed and restarted the server; the live Swift values and request receipts below supersede those historical normal-chat output defaults.
+`/etc/systemd/system/llama-swap.service:12` and the repository unit `deploy/llama-swap/llama-swap.service:12` select **`runtime/llama-swap/active.yaml`**, with `-watch-config=false`. The installed MCP unit selects `python -m mcp_adapter --config deploy/mcp/config.json`. Systemd's bus was unavailable inside the initial review sandbox, so that read-only inspection did not establish actual process state. A profile in the active catalog is an available launch configuration, not evidence its model is resident. The original table entries explicitly marked pre-change preserve the inspected 2,048-token policy as historical evidence. The parent task subsequently rebuilt, deployed and restarted the server; the live Swift values and request receipts below supersede those historical normal-chat output defaults.
 
-Staged router source referenced below is `build/llama-swap-next/f803258d1c53-930e148e9392/`, matching `deploy/llama-swap/build.json`'s source revision and patch fingerprint. This reviewer did not re-hash the running executable. All line references are source locations at inspection time; concurrent source changes can move them.
+Staged router source referenced below is `work/llama-swap-next/f803258d1c53-930e148e9392/`, matching `deploy/llama-swap/build.json`'s source revision and patch fingerprint. This reviewer did not re-hash the running executable. All line references are source locations at inspection time; concurrent source changes can move them.
 
 Classification: **C** = configurable policy/default; **H** = hard-coded policy with no exposed config at that location; **S** = structural/protocol/model constraint. A configurable value may still be arbitrary: being configurable does not establish that it was measured or justified. Caps that reject requests, admission limits, truncation and scheduling tunables have different effects.
 
@@ -28,15 +28,15 @@ Live receipts are saved in [`results/unbounded-reasoning-20261110/`](../results/
 
 | Source path:line | Value | Scope / purpose | Class / assessment | Active status at inspection |
 |---|---|---|---|---|
-| `deploy/llama-swap/llama-swap.service:12` | `-config build/llama-swap/active.yaml`, `-watch-config=false` | Router launch; on-disk edits do not automatically update process config | C; operational lifecycle | Installed unit agrees; actual PID argv not independently verified here |
-| `build/llama-swap/active.yaml:13` | `maxRequestBodyMB:40` =40MiB | Request-body rejection limit, not output budget | C; resource policy | Active-file setting; staged router `internal/config/config.go:280` converts with `<<20` |
-| `build/llama-swap/active.yaml:8` |600s | Backend health/startup waiting | C; timeout, not generation-token budget | Active-file setting |
-| `build/llama-swap/active.yaml:10` | `globalTTL:0`; per-model `ttl:0` | Model residency expiry policy | C; zero disables normal idle expiry, not output truncation | Active-file setting |
-| `build/llama-swap/active.yaml:11` |30s unload timeout | Model stop lifecycle | C | Active-file setting; service stop timeout60s at unit:15 |
-| `build/llama-swap/active.yaml:262` / `:272` |12 text concurrency | Router admission for Qwen/Swift | C; operational policy | Generated shared/cauto configuration; other catalog entries commonly32 |
-| `build/llama-swap/active.yaml:309` | One of Swift/Qwen with one of six compatible image workflows | Outer residency compatibility matrix | C; constrains coexistence before dynamic VRAM admission | Active-file setting; other workflows use exclusive/orphan route |
-| `build/llama-swap/active.yaml:306` | Text eviction cost100 | Residency preference; not a capacity guarantee | C | Active-file setting |
-| `build/llama-swap/modes/shared/cauto/radiance-swift.json:18` (Qwen equivalent) | Context262144 | Requested per-engine model/context ceiling; effective runtime capacity may shrink with KV budget | C within model/device constraints | Selected by active.yaml:254/:265; configured, not a guarantee262144 fits every request |
+| `deploy/llama-swap/llama-swap.service:12` | `-config runtime/llama-swap/active.yaml`, `-watch-config=false` | Router launch; on-disk edits do not automatically update process config | C; operational lifecycle | Installed unit agrees; actual PID argv not independently verified here |
+| `runtime/llama-swap/active.yaml:13` | `maxRequestBodyMB:40` =40MiB | Request-body rejection limit, not output budget | C; resource policy | Active-file setting; staged router `internal/config/config.go:280` converts with `<<20` |
+| `runtime/llama-swap/active.yaml:8` |600s | Backend health/startup waiting | C; timeout, not generation-token budget | Active-file setting |
+| `runtime/llama-swap/active.yaml:10` | `globalTTL:0`; per-model `ttl:0` | Model residency expiry policy | C; zero disables normal idle expiry, not output truncation | Active-file setting |
+| `runtime/llama-swap/active.yaml:11` |30s unload timeout | Model stop lifecycle | C | Active-file setting; service stop timeout60s at unit:15 |
+| `runtime/llama-swap/active.yaml:262` / `:272` |12 text concurrency | Router admission for Qwen/Swift | C; operational policy | Generated shared/cauto configuration; other catalog entries commonly32 |
+| `runtime/llama-swap/active.yaml:309` | One of Swift/Qwen with one of six compatible image workflows | Outer residency compatibility matrix | C; constrains coexistence before dynamic VRAM admission | Active-file setting; other workflows use exclusive/orphan route |
+| `runtime/llama-swap/active.yaml:306` | Text eviction cost100 | Residency preference; not a capacity guarantee | C | Active-file setting |
+| `runtime/llama-swap/modes/shared/cauto/radiance-swift.json:18` (Qwen equivalent) | Context262144 | Requested per-engine model/context ceiling; effective runtime capacity may shrink with KV budget | C within model/device constraints | Selected by active.yaml:254/:265; configured, not a guarantee262144 fits every request |
 | Same generated profile`:24` |12 sequences | Backend concurrency ceiling | C | Generated to match router12 |
 | Same generated profile`:26` |2048 batched tokens | Per-iteration/prefill batching work | C; performance tunable, **not total output cap** | Active generated profile |
 | Same generated profile`:28` | `max-n:1` | One completion choice per request | C; API restriction | Active generated profile |

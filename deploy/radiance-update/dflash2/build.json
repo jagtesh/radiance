@@ -30,8 +30,8 @@
     "forest": "not enabled; only shadow feasibility implemented"
   },
   "rollback": {
-    "critic_executable": "build/critic-2k/bin/radiance",
+    "critic_executable": "work/critic-2k/bin/radiance",
     "standard_executable": "build/tool-strict-pinned/bin/radiance",
-    "radiance_home": "build/radiance-1.12-m2xfp/radiance_home"
+    "radiance_home": "work/radiance-1.12-m2xfp/radiance_home"
   }
 }

@@ -43,7 +43,7 @@
       }
     ],
     "log": "build/tool-strict-pinned/Testing/Temporary/LastTest.log",
-    "build_log": "build/tool-strict-stage-build.log",
+    "build_log": "work/tool-strict-stage-build.log",
     "coverage": [
       "Qwen XML and Glimmer ATEM schemas",
       "lazy activation, actual token masks and speculative rollback",
@@ -66,10 +66,10 @@
     "kv_cache_discarded_by_this_change": false,
     "profiles": {
       "deploy/llama-swap/profiles/radiance-swift.json": {
-        "previous_executable": "{root}/build/radiance-1.12-m2xfp/bin/radiance",
+        "previous_executable": "{root}/work/radiance-1.12-m2xfp/bin/radiance",
         "staged_executable": "{root}/build/tool-strict-pinned/bin/radiance",
         "tool_strict_level": "function",
-        "plugin_home": "{root}/build/radiance-1.12-m2xfp/radiance_home",
+        "plugin_home": "{root}/work/radiance-1.12-m2xfp/radiance_home",
         "applies": "next ordinary backend load; no process restarted by this change"
       },
       "deploy/llama-swap/profiles/radiance-glimmer.json": {

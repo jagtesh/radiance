@@ -4,7 +4,7 @@
   "command": [
     "{root}/build/bin/radiance",
     "--model",
-    "/opt/radiance/build/qwen-edit-native-bench/qwen21-quark.rad",
+    "/opt/radiance/models/qwen-image-2.1/qwen21-quark.rad",
     "--host",
     "127.0.0.1",
     "--port",

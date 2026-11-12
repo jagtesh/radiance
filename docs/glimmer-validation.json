@@ -75,7 +75,7 @@
     "The first target-only inference exposed wrong rotary pairing in the Glimmer target; corrected to consecutive pairs as the GGUF reference requires."
   ],
   "gpu_validation": {
-    "evidence_directory": "build/glimmer-validation/20261025T224335Z",
+    "evidence_directory": "work/glimmer-validation/20261025T224335Z",
     "passed": true,
     "greedy_comparison": {
       "greeting": {

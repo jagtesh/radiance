@@ -3,13 +3,13 @@
 set -euo pipefail
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 [[ $EUID == 0 ]] || { echo 'Run with sudo.' >&2; exit 1; }
-if [[ ! -s "$ROOT/build/llama-swap/active.yaml" ]]; then
+if [[ ! -s "$ROOT/runtime/llama-swap/active.yaml" ]]; then
     /usr/bin/python3 "$ROOT/scripts/inference-mode.py" shared
 fi
-"$ROOT/build/llama-swap/llama-swap" -config "$ROOT/build/llama-swap/active.yaml" -validate
+"$ROOT/runtime/llama-swap/llama-swap" -config "$ROOT/runtime/llama-swap/active.yaml" -validate
 legacy=(lucebox.service radiance-swift.service radiance-swift-abliterated.service
         comfyui.service vllm-pflash-proxy.service vllm-swift-gguf.service vllm-swift-int4.service)
-backup="$ROOT/build/llama-swap/rollback/$(date -u +%Y%m%dT%H%M%SZ)"
+backup="$ROOT/runtime/llama-swap/rollback/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$backup/units"
 for service in "${legacy[@]}" llama-swap.service; do
     systemctl is-enabled "$service" > "$backup/$service.enabled" 2>/dev/null || true

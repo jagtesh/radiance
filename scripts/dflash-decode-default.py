@@ -27,7 +27,7 @@ def main():
         with (runtime/name).open('rb') as f:
             assert hashlib.file_digest(f, 'sha256').hexdigest() == expected, name
     paths = sorted((ROOT/'deploy/llama-swap/profiles').glob('*.json'))
-    paths += sorted((ROOT/'build/llama-swap/modes').glob('**/*.json'))
+    paths += sorted((ROOT/'runtime/llama-swap/modes').glob('**/*.json'))
     metadata, updates, skipped = {}, {}, []
     for path in paths:
         profile = json.loads(path.read_text())

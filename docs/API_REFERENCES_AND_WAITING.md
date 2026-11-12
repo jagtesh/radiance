@@ -87,7 +87,7 @@ and body deadlines remain distinct from queue waiting.
 Reapply file policy after regenerating mode profiles:
 
 ```sh
-python3 scripts/configure-request-waiting.py --runtime build/releases/request-wait-final-abi37-20261110
+python3 scripts/configure-request-waiting.py --runtime runtime/releases/request-wait-final-abi37-20261110
 ```
 
 The reviewed router patch is `deploy/llama-swap/radiance-discovery.patch`, pinned

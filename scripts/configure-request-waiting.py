@@ -14,7 +14,7 @@ def main():
     runtime = args.runtime.resolve().relative_to(ROOT) if args.runtime else None
     updated = []
     paths = sorted((ROOT/'deploy/llama-swap/profiles').glob('*.json'))
-    paths += sorted((ROOT/'build/llama-swap/modes').rglob('*.json'))
+    paths += sorted((ROOT/'runtime/llama-swap/modes').rglob('*.json'))
     for path in paths:
         profile = json.loads(path.read_text())
         if profile.get('kind') == 'comfyui':

@@ -12,7 +12,7 @@ that process's cache; rendering configuration alone does not activate it.
 | Setting | Source |
 | --- | --- |
 | Router catalog, aliases and residency matrix | `deploy/llama-swap/config.yaml` |
-| Active installed router configuration | `build/llama-swap/active.yaml`; verify the systemd unit before assuming this is live |
+| Active installed router configuration | `runtime/llama-swap/active.yaml`; verify the systemd unit before assuming this is live |
 | Model ID to launch profile | `deploy/llama-swap/model-profiles.json` |
 | Launch command generation | `scripts/radiance_profiles.py` (`sync` rewrites `config.yaml`; `scripts/inference-mode.py` renders `active.yaml`) |
 | GPU budgets and text concurrency | `deploy/llama-swap/gpu-policy.json` |
@@ -64,7 +64,7 @@ Qwen and Kroma have no Krea LoRA registry and reject that parameter.
 systemctl status llama-swap.service --no-pager
 systemctl cat llama-swap.service qwen-mac-encoder-tunnel.service
 podman ps -a --format '{{.Names}}\t{{.Status}}'
-build/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
+runtime/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
 ```
 
 Authenticated `GET /running`, `/v1/models` and `/api/performance` can inspect

@@ -4,7 +4,7 @@
   "command": [
     "{root}/build/bin/radiance",
     "--model",
-    "/opt/radiance/build/native-krea-validation-20261111/kreation.rad",
+    "/opt/radiance/models/krea2/kreation.rad",
     "--host",
     "127.0.0.1",
     "--port",
@@ -38,7 +38,7 @@
     "--placement",
     "all_vram",
     "--lora-dir",
-    "/opt/radiance/build/native-krea-validation-20261111/loras",
+    "/opt/radiance/models/loras",
     "--max-loras",
     "1",
     "--max-lora-rank",

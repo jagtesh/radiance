@@ -14,7 +14,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output',type=Path,default=ROOT/'build/critic-2k/config.yaml')
+    parser.add_argument('--output',type=Path,default=ROOT/'work/critic-2k/config.yaml')
     args=parser.parse_args()
     if args.output.exists():
         parser.error('use a new output path')
@@ -32,7 +32,7 @@ def main():
     for pattern in ('^/internal/critic/','^/server_info$'):
         if pattern not in ignore:
             ignore.append(pattern)
-    binary=ROOT/'build/critic-2k/bin/radiance'
+    binary=ROOT/'work/critic-2k/bin/radiance'
     binary.parent.mkdir(parents=True,exist_ok=True)
     if binary.exists():
         raise FileExistsError(binary)
@@ -44,7 +44,7 @@ def main():
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open('x') as output:
         yaml.safe_dump(config,output,sort_keys=False)
-    subprocess.run([str(ROOT/'build/llama-swap/llama-swap'),'-config',str(args.output),'-validate'],check=True)
+    subprocess.run([str(ROOT/'runtime/llama-swap/llama-swap'),'-config',str(args.output),'-validate'],check=True)
     files=[p for p in (ROOT/'core').rglob('*') if p.suffix in ('.cpp','.h')]
     files.extend([ROOT/'deploy/llama-swap/profiles/radiance-swift-with-critic.json',Path(__file__)])
     receipt=dict(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),

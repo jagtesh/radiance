@@ -10,7 +10,7 @@
   "feature_patch": "deploy/radiance-update/glimmer/engine.patch",
   "feature_patch_sha256": "a323b557fa6b5afcfbcf2a3310151a2293b04ca3ddd3bfce58f7d6c0bb086542",
   "source_tree": "1c2a8c68f2c7fccacfb895c3b171e2b009bdf067",
-  "source_dir": "build/glimmer-source",
+  "source_dir": "work/glimmer-source",
   "build_dir": "build/glimmer-pinned",
   "jobs": 8,
   "cmake_args": [

@@ -3,7 +3,7 @@
   "port": 18181,
   "startup_timeout": 900,
   "request_timeout": 600,
-  "output_directory": "build/glimmer-validation",
+  "output_directory": "work/glimmer-validation",
   "reasoning_effort": "low",
   "expected_context": 131072,
   "max_tokens": 384,

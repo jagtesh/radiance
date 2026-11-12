@@ -198,9 +198,9 @@
     "GPU coexistence with the new engine"
   ],
   "artifact_sha256": {
-    "build/radiance-1.12-m2xfp/bin/radiance": "0bad9e4a0568d0f5c6a092c5cec6859e86e15cc242ae2fb68956462e7ee8cc8b",
-    "build/radiance-1.12-m2xfp/radiance_home/kernels/libr4d.so": "d137180cde969d443575080abd6fb87f8071ac5f78dd43193072e3b32e9f58da",
-    "build/radiance-1.12-m2xfp/radiance_home/architectures/qwen35_fp8.so": "1ba2739ebdae38def6334032e8b4b3852f5293be26449260afedc35c32799e8f",
+    "work/radiance-1.12-m2xfp/bin/radiance": "0bad9e4a0568d0f5c6a092c5cec6859e86e15cc242ae2fb68956462e7ee8cc8b",
+    "work/radiance-1.12-m2xfp/radiance_home/kernels/libr4d.so": "d137180cde969d443575080abd6fb87f8071ac5f78dd43193072e3b32e9f58da",
+    "work/radiance-1.12-m2xfp/radiance_home/architectures/qwen35_fp8.so": "1ba2739ebdae38def6334032e8b4b3852f5293be26449260afedc35c32799e8f",
     "/tmp/radiance-rebased-tests.log": "2f00185b78405f1263c7e2bba7b17b67e3aa0e6ff48d1b1d8f7747d28c2d18d2",
     "/tmp/radiance-rebased-schema-retest.log": "8e6fd8da5c1d8ecc51ae75002c85a1421bac1004aa835fa21f3af87834fb7f10",
     "/tmp/radiance-rebase-inference-clean-tests.log": "6b555af448f647a56e88fad8d258db6d03720c19fccc79172035ccea66470c1a",

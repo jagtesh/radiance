@@ -21,7 +21,7 @@ default is twelve total requests for Swift and Qwen AMD. `--concurrency N` overr
 and changes the text admission limit and physical sequence capacity.
 Switching modes restarts llama-swap and its children, discarding their in-memory
 state. Rendering without `--apply` writes configuration without signaling services.
-The service reads `build/llama-swap/active.yaml`. Each model's `cmd` in that file
+The service reads `runtime/llama-swap/active.yaml`. Each model's `cmd` in that file
 starts `build/bin/radiance` directly: the renderer resolves the profile under
 `deploy/llama-swap/profiles/` and appends `--gpu-policy PATH` (plus
 `--gpu-peak-mib N` for an image model). There is no launcher process and no

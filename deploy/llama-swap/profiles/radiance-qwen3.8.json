@@ -2,7 +2,7 @@
   "id": "radiance-qwen3.8",
   "kind": "radiance",
   "command": [
-    "{root}/build/radiance-1.12-m2xfp/bin/radiance",
+    "{root}/work/radiance-1.12-m2xfp/bin/radiance",
     "--model",
     "{root}/models/qwen3.8-27b-dflash2-paro-m2xfp4/Qwen3.8-27B-DFLASH2-PARO-M2XFP4.rad",
     "--host",
@@ -37,7 +37,7 @@
     "0"
   ],
   "environment": {
-    "RADIANCE_HOME": "{root}/build/radiance-1.12-m2xfp/radiance_home"
+    "RADIANCE_HOME": "{root}/work/radiance-1.12-m2xfp/radiance_home"
   },
   "enabled": false,
   "disabled_reason": "Superseded by radiance-glimmer; its archive was removed with user authorization. Provenance is retained."

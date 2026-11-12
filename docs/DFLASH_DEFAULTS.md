@@ -1,7 +1,7 @@
 # Downloaded DFlash models: DF16 deployment default
 
 Selected by the user on 2026-11-09 for every downloaded model with a DFlash drafter.
-The shared implementation is packaged at `build/releases/dflash-df16-abi37-20261109`:
+The shared implementation is packaged at `runtime/releases/dflash-df16-abi37-20261109`:
 matched engine, qwen35_fp8 and muse_glimmer architecture plugins, native kernel
 libraries and registries. Never mix the new engine with an older plugin home.
 
@@ -22,7 +22,7 @@ Reapply to downloaded, enabled Radiance router profiles with:
 
 ```sh
 python3 scripts/dflash-decode-default.py \
-  --runtime build/releases/dflash-df16-abi37-20261109 --check
+  --runtime runtime/releases/dflash-df16-abi37-20261109 --check
 # Omit --check to save the selection.
 ```
 

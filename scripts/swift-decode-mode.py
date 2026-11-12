@@ -30,7 +30,7 @@ def main():
         if not (runtime/name).is_file():
             raise FileNotFoundError(runtime/name)
     profiles = sorted((ROOT/'deploy/llama-swap/profiles').glob('radiance-swift*.json'))
-    profiles += sorted((ROOT/'build/llama-swap/modes').glob('**/radiance-swift.json'))
+    profiles += sorted((ROOT/'runtime/llama-swap/modes').glob('**/radiance-swift.json'))
     updates = {}
     for path in profiles:
         j = json.loads(path.read_text())

@@ -72,7 +72,7 @@ when a saved mode takes effect.
 
 The active llama-swap deployment launches radiance with a command generated from
 the profiles in `deploy/llama-swap/profiles/` (`scripts/inference-mode.py`);
-nothing reads `build/llama-swap/modes/` at launch any more. A saved decode mode
+nothing reads `runtime/llama-swap/modes/` at launch any more. A saved decode mode
 applies after the mode is rendered again and the router reloads. The `.conf` instructions below are
 for the standalone launchers, not the generated active profile.
 
