@@ -12,7 +12,7 @@
     "--tp",
     "1",
     "--kernels",
-    "libr4d,spechub,libref",
+    "libr4d,spechub",
     "--served-model-name",
     "radiance-swift",
     "--max-model-len",
