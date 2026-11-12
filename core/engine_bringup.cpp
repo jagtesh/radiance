@@ -904,6 +904,10 @@ WeightSourceFn Engine::sources() const {
 }
 
 int Engine::read_metadata() {
+    if (!cfg_.model_meta.empty() && !is_container(cfg_.model)) {
+        RAD_ERR("--model-meta applies to a .rad container");
+        return RAD_E_INVAL;
+    }
     RAD_TRY(is_container(cfg_.model) ? read_container_metadata() : read_checkpoint_metadata());
     bool declared_external = rad_meta_geti(&meta_, "pipeline.external_auxiliary", 0) != 0;
     if (cfg_.image_aux_config.empty()) {
@@ -996,6 +1000,16 @@ int Engine::read_container_metadata() {
         meta_kv_k_.push_back("radiance.dflash2.query_block");
         meta_kv_v_.push_back(std::to_string(cfg_.n_spec < 0 ? 0 : cfg_.n_spec + 1));
     }
+    /* --model-meta: the operator's values replace the container's, before the plugin reads any. */
+    for (const auto& ov : cfg_.model_meta) {
+        if (ov.first == "name") { meta_name_ = ov.second; meta_.name = meta_name_.c_str(); continue; }
+        size_t k = 0;
+        while (k < meta_kv_k_.size() && meta_kv_k_[k] != ov.first) ++k;
+        if (k == meta_kv_k_.size()) { meta_kv_k_.push_back(ov.first); meta_kv_v_.push_back(ov.second); }
+        else meta_kv_v_[k] = ov.second;
+    }
+    if (!cfg_.model_meta.empty())
+        RAD_INFO("model: %zu metadata value(s) replaced by --model-meta", cfg_.model_meta.size());
     RAD_TRY(apply_rope_scaling());
     meta_kv_kp_.clear(); meta_kv_vp_.clear();
     for (auto& s : meta_kv_k_) meta_kv_kp_.push_back(s.c_str());

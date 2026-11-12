@@ -1158,6 +1158,10 @@ struct Config {
     /* --api-key-env: the environment variable api_key was read from, recorded so the config
      * report can say where the key came from. Empty when the key came from the command line. */
     std::string api_key_env;
+    /* --model-meta KEY=VALUE, repeatable: metadata that replaces or adds to what the container
+     * states, so one weights file serves several variants that differ only in metadata (a
+     * pipeline's route and defaults). The key `name` replaces the container's model name. */
+    std::vector<std::pair<std::string, std::string>> model_meta;
     /* --allow-host, repeatable: Host names the keyless loopback-only routes accept beside the
      * loopback names themselves, for operators who reach the box by another name. */
     std::vector<std::string> allow_hosts;

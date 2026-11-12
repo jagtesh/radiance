@@ -179,6 +179,7 @@ private:
     /* RadModelMeta holds bare char*, so the strings behind its key/value table must outlive
      * every declare. */
     std::vector<std::string> meta_kv_k_, meta_kv_v_;
+    std::string meta_name_;   /* --model-meta name=..., owned here for meta_.name */
     std::vector<const char*> meta_kv_kp_, meta_kv_vp_;
 
     void (*arch_step_)(RadCtx*, const RadBatch*) = nullptr;

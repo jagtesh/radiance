@@ -169,6 +169,17 @@ TEST(an_api_key_env_that_is_unset_is_refused_and_one_that_is_set_is_the_key) {
     unsetenv("RAD_TEST_KEY_ENV");
 }
 
+/* --model-meta repeats and takes KEY=VALUE; a value may be empty, a key may not. */
+TEST(model_meta_repeats_and_refuses_a_missing_key) {
+    CHECK_EQ(parse_fresh({ "--model-meta", "novalue" }), RAD_E_INVAL);
+    CHECK_EQ(parse_fresh({ "--model-meta", "=1" }), RAD_E_INVAL);
+    Config c;
+    CHECK_EQ(parse({ "--model-meta", "name=kreation", "--model-meta", "pipeline.identity_edit=0" }, &c), 0);
+    CHECK(c.model_meta.size() == 2);
+    CHECK(c.model_meta[0].first == "name" && c.model_meta[0].second == "kreation");
+    CHECK(c.model_meta[1].first == "pipeline.identity_edit" && c.model_meta[1].second == "0");
+}
+
 /* --allow-host repeats: the loopback-only routes take the set of names, and an empty one is
  * a hole cut by a typo, so it is refused like the empty key. */
 TEST(allow_host_repeats_and_refuses_the_empty_name) {
@@ -601,6 +612,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--host", { "127.0.0.1" } }, { "--port", { "8001" } }, { "--api-key", { "k" } },
         { "--api-key-env", { "RAD_KEY_ENV_INVENTORY" } },
         { "--allow-host", { "box" } },
+        { "--model-meta", { "name=m" } },
         { "--trusted-proxy", { "127.0.0.0/8" } },
         { "--served-model-name", { "m" } }, { "--mm-max-patches", { "1024" } },
         { "--control-vector", { "off" } },
