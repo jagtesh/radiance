@@ -468,7 +468,7 @@ routing:
           images-without-llm: (qwen-image | qwen-edit) & (kreation | krea2-edit) &
             moss & z-image
           exclusive-workflows: +auto:orphans
-includeAliasesInList: false
+includeAliasesInList: true
 upstream:
   ignorePaths:
   - .*\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$
