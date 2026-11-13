@@ -145,7 +145,7 @@ def create_server(
            and registry.blueprints[n].capability == "text-to-image"]))]
     ImageModel = Literal[tuple(dict.fromkeys(["krea2", "qwen-image-2.1", "kroma-0.3", *[n for n, b in registry.blueprints.items() if b.capability == "text-to-image"]]))]
     EditModel = Literal["qwen-image-2.1", "krea2", "qwen-edit", "krea2-edit", "firered-edit", "kroma-enhance"]
-    image_models = {"krea2": "kreation", "qwen-image-2.1": "qwen-image", "kroma-0.3": "kroma"}
+    image_models = {"krea2": "krea2", "qwen-image-2.1": "qwen-image", "kroma-0.3": "kroma"}
     edit_models = {"qwen-image-2.1": "qwen-edit", "krea2": "krea2-edit"}
     Seed = Annotated[int, Field(strict=True, ge=0, le=MAX_SEED)]
     Steps = Annotated[int, Field(strict=True, ge=1)]
@@ -153,7 +153,7 @@ def create_server(
 
     @server.tool(
         description=(
-            "Generate images: model=krea2 (Kreation), qwen-image-2.1, or kroma-0.3. "
+            "Generate images: model=krea2, qwen-image-2.1, or kroma-0.3. "
             "Omit model for Krea 2. blueprint is retained for older clients; use model for new calls. "
             "Return the final images inline, public LAN image "
             "links and display_markdown to include in your final conversational reply, "

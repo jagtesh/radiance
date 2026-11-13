@@ -47,11 +47,11 @@ def memory():
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--output',type=Path,required=True)
-    p.add_argument('--models',default='kreation,krea2-edit,moss,qwen-image,qwen-edit')
+    p.add_argument('--models',default='krea2,krea2-edit,moss,qwen-image,qwen-edit')
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
     from PIL import Image, ImageDraw
     scenarios={
-      'kreation': [('base','512x512',8),('darkbrush','512x512',8),('default','512x512',8),('skye','1024x1024',8),('base','512x512',8)],
+      'krea2': [('base','512x512',8),('darkbrush','512x512',8),('default','512x512',8),('skye','1024x1024',8),('base','512x512',8)],
       'krea2-edit':[('base','512x512',10),('default','840x1256',10),('darkbrush','512x512',10),('base','512x512',10)],
       'moss':[(None,'1024x1024',30),(None,'1536x1536',30),(None,'512x512',8)],
       'qwen-image':[(None,'512x512',25),(None,'1024x1024',25),(None,'1536x1536',25),(None,'512x512',8)],

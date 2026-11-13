@@ -22,8 +22,8 @@ class MatrixTests(unittest.TestCase):
         policy = {
             'evict_costs': {'radiance-swift': 100, 'radiance-qwen-amd': 100},
             'sets': {
-                'llm-and-one-image': '(radiance-swift | radiance-qwen-amd) & (kreation | krea2-edit | moss | qwen-image | qwen-edit | z-image)',
-                'images-without-llm': '(qwen-image | qwen-edit) & (kreation | krea2-edit) & moss & z-image',
+                'llm-and-one-image': '(radiance-swift | radiance-qwen-amd) & (moss | qwen-image | qwen-edit | z-image)',
+                'images-without-llm': '(qwen-image | qwen-edit) & moss & z-image',
                 'exclusive-workflows': '+auto:orphans',
             },
         }
@@ -33,7 +33,7 @@ class MatrixTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             models = {}
-            names = ('radiance-swift', 'radiance-qwen-amd', 'qwen-image', 'qwen-edit', 'kreation', 'krea2-edit', 'moss', 'z-image', 'heavy')
+            names = ('radiance-swift', 'radiance-qwen-amd', 'qwen-image', 'qwen-edit', 'krea2', 'krea2-edit', 'moss', 'z-image', 'heavy')
             for name in names:
                 profile = {'id': name, 'kind': 'radiance-image', 'peak_vram_mib': 1024,
                            'command': [sys.executable, str(ROOT / 'tests/inference/fake_native_image.py'),
@@ -83,17 +83,15 @@ class MatrixTests(unittest.TestCase):
                     request('qwen-image')
                     self.assertEqual(running(), {'radiance-swift', 'qwen-image'})
                     request('krea2-edit')
-                    self.assertEqual(running(), {'radiance-swift', 'krea2-edit'})
-                    request('kreation')
-                    self.assertEqual(running(), {'radiance-swift', 'kreation'})
-                    self.assertEqual(call('/api/models/unload/radiance-swift', method='POST')[0], 200)
+                    # The Krea workers run alone: each evicts whatever is resident.
+                    self.assertEqual(running(), {'krea2-edit'})
+                    request('krea2')
+                    self.assertEqual(running(), {'krea2'})
                     for name in ('qwen-image', 'moss', 'z-image'):
                         request(name)
-                    self.assertEqual(running(), {'kreation', 'qwen-image', 'moss', 'z-image'})
-                    request('krea2-edit')
-                    self.assertEqual(running(), {'krea2-edit', 'qwen-image', 'moss', 'z-image'})
+                    self.assertEqual(running(), {'qwen-image', 'moss', 'z-image'})
                     request('qwen-edit')
-                    self.assertEqual(running(), {'krea2-edit', 'qwen-edit', 'moss', 'z-image'})
+                    self.assertEqual(running(), {'qwen-edit', 'moss', 'z-image'})
                     request('radiance-swift')
                     resident = running()
                     self.assertIn('radiance-swift', resident)

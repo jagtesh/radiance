@@ -32,11 +32,13 @@ services: use only with explicit restart authorization.
 ## Residency and admission
 
 The configured shared matrix permits either Swift or AMD Qwen with one of
-`qwen-image`, `qwen-edit`, `kreation`, `kreation-skye`, `moss`, or `z-image`.
+`qwen-image`, `qwen-edit`, `moss`, or `z-image`.
 Image-only mode allows compatible alternatives/multiple light workers. Qwen
 generation/edit are alternatives. Heavy/orphan workflows, including Kroma and
-Krea Edit, remain exclusive: loading one evicts everything else, the LLM
-included. Krea Edit was moved there on 2026-11-13 because its 16384 MiB
+the Krea workers (`krea2`, `krea2-skye`, `krea2-edit`), remain exclusive: loading
+one evicts everything else, the LLM included. `krea2` and `krea2-skye` joined them
+on 2026-11-13 so their LoRA slot can stay at rank 320, where the default stack
+fits exactly; Krea Edit was moved there on 2026-11-13 because its 16384 MiB
 reservation left the LLM less cache than its minimum, so the worker refused to
 start beside it. Inspect the actual YAML when changing policy.
 Permission in the matrix does not guarantee memory fits or that a workflow works.

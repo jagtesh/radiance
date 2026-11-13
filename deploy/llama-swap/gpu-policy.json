@@ -10,8 +10,8 @@
     "radiance-qwen-amd": 12
   },
   "image_models": [
-    "kreation",
-    "kreation-skye",
+    "krea2",
+    "krea2-skye",
     "krea2-edit",
     "moss",
     "qwen-image",
