@@ -47,5 +47,11 @@
       "filename": "krea2_darkbrush.safetensors",
       "strength": 0.8
     }
+  ],
+  "edit": [
+    {
+      "filename": "krea2_identity_edit_v1_2.safetensors",
+      "strength": 1
+    }
   ]
 }

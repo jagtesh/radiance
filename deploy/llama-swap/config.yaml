@@ -463,10 +463,9 @@ routing:
           radiance-swift: 100
           radiance-qwen-amd: 100
         sets:
-          llm-and-one-image: (radiance-swift | radiance-qwen-amd) & (kreation | krea2-edit
-            | moss | qwen-image | qwen-edit | z-image)
-          images-without-llm: (qwen-image | qwen-edit) & (kreation | krea2-edit) &
-            moss & z-image
+          llm-and-one-image: (radiance-swift | radiance-qwen-amd) & (kreation | moss
+            | qwen-image | qwen-edit | z-image)
+          images-without-llm: (qwen-image | qwen-edit) & kreation & moss & z-image
           exclusive-workflows: +auto:orphans
 includeAliasesInList: true
 upstream:

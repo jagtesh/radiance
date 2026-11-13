@@ -58,7 +58,7 @@ No backend is preloaded. No Heretic entry exists here.
 | kroma-enhance | — | Kroma source-image enhancement |
 | moss | moss-image-sft, comfy-moss | MOSS SFT INT8 and skip-layer guidance |
 | z-image | z-image-turbo, zimage | Z-Image Turbo INT8, CPU text encoder |
-| krea2-edit | — | Grounded identity edit and reference-model patch |
+| krea2-edit | — | Grounded identity edit and reference-model patch. Runs alone (evicts the LLM). LoRA profile `edit` is the identity adapter only |
 | krea2-anygles | — | Native MoGe/SAM camera control |
 | krea2-anygles-loras | — | Camera control with the alternate adapter stack |
 | firered-edit | — | FireRed 1.1 Lightning editing |
