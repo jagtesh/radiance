@@ -42,11 +42,11 @@
       "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
       "default_lora_profile": "default"
     },
-    "kreation-full": {
+    "kreation-skye": {
       "capability": "text-to-image",
-      "description": "Krea2 MXFP4 with three LoRAs",
+      "description": "Krea2 MXFP4 with the skye LoRA stack",
       "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
-      "default_lora_profile": "default"
+      "default_lora_profile": "skye"
     },
     "qwen-image": {
       "capability": "text-to-image",

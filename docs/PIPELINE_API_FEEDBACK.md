@@ -30,8 +30,8 @@ unknown fields are rejected. Sampler settings below are fixed by the adapter.
 | Model | Default size | Maximum requested pixels | Size grid | Default steps | CFG / denoise |
 | --- | --- | --- | --- | --- | --- |
 | `kreation` | 768×768 | 1,048,576 | 16 | 8 | 1 / 1 |
-| `kreation-full` | 1024×1024 | 2,359,296 | 16 | 8 | 1 / 1 |
-| `krea2-edit` | 840×1256 | 2,359,296 | 8 | 10 | 1 / 1 |
+| `kreation-skye` | 768×768 | 1,048,576 | 16 | 8 | 1 / 1 |
+| `krea2-edit` | 840×1256 | 2,359,296 | 8 | 12 | 1 / 1 |
 | `qwen-image` | 1024×1024 | 2,359,296 | 16 | 25 | 1 / 1 |
 | `qwen-edit` | First-reference aspect, about 512² pixels | 2,359,296 | 32 | 25 | 1 / 1 |
 | `firered-edit` | First-reference aspect, about 1024² pixels | 2,359,296 | 16 | 8 | 1 / 1 |

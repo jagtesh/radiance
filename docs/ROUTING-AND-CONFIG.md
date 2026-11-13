@@ -32,7 +32,7 @@ services: use only with explicit restart authorization.
 ## Residency and admission
 
 The configured shared matrix permits either Swift or AMD Qwen with one of
-`qwen-image`, `qwen-edit`, `kreation`, `moss`, or `z-image`.
+`qwen-image`, `qwen-edit`, `kreation`, `kreation-skye`, `moss`, or `z-image`.
 Image-only mode allows compatible alternatives/multiple light workers. Qwen
 generation/edit are alternatives. Heavy/orphan workflows, including Kroma and
 Krea Edit, remain exclusive: loading one evicts everything else, the LLM

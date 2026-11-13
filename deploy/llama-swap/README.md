@@ -49,7 +49,7 @@ No backend is preloaded. No Heretic entry exists here.
 | radiance-glimmer | glimmer, muse-glimmer-30b, glimmer-dflash2 | Muse Glimmer 30B adaptive M2XFP4/DFlash2; text/tools/reasoning, standalone |
 | radiance-swift | swift-abliterated | Swift MXFP4/DFlash2, full 262144-token context |
 | kreation | krea2, comfy-krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
-| kreation-full | — | Original FP8 Kreation, local text encoder |
+| kreation-skye | — | The same Krea Turbo worker as `kreation`, with the `skye` LoRA profile as its default (trigger word `rlyskye`) |
 | qwen-image | comfy-qwen-image | Qwen Image 2.1 Q4 generation |
 | qwen-edit | comfy-qwen-edit | Qwen Image 2.1 Q4 editing |
 | flux2 | flux2-klein-4b, comfy-flux2 | Flux2 Klein Q4 |

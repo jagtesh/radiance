@@ -165,7 +165,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[-1][0].url.path, '/v1/images/edits')
         self.assertIn(b'name="lora_profile"', self.requests[-1][1])
         self.assertIn(b'skye', self.requests[-1][1])
-        state = self.state(await self.tool('run_workflow', {'workflow': 'kreation-full',
+        state = self.state(await self.tool('run_workflow', {'workflow': 'kreation-skye',
                           'prompt': 'portrait', 'lora_profile': 'base'}))
         self.assertEqual(state['lora_profile'], 'base')
         self.assertEqual(json.loads(self.requests[-1][1])['lora_profile'], 'base')
@@ -196,7 +196,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('lora_profile', json.loads(self.requests[-1][1]))
         for bp in self.registry.blueprints.values():
             if bp.lora_profiles:
-                self.assertEqual(bp.default_lora_profile, 'default')
+                # kreation-skye is the one worker whose default stack is not the shared one.
+                self.assertEqual(bp.default_lora_profile, 'skye' if bp.name == 'kreation-skye' else 'default')
 
     async def test_ticket_upload_retry_edit_and_existing_input(self):
         ticket = self.state(await self.tool('upload_image', {}))
