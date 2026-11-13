@@ -1084,6 +1084,9 @@ struct Config {
      * choice among the tokens P allows, and more drafts are accepted. A token the request's own
      * filters exclude (P(x) = 0) is never kept, and greedy requests are untouched. */
     double      draft_leniency = 1.0;
+    /* --loop-guard: what to do when a reply falls into repeating itself (core/sample/loop_guard.h).
+     * 0 off, 1 escape, 2 end_thinking. */
+    int         loop_guard = 0;
     /* --draft-q-temp T: the temperature of the walk's law Q under --draft-coupling on; 0 leaves the
      * plugin's own (0.6 for Qwen3.5 + DFlash2). Reaches the plugin as RADIANCE_DRAFT_QTEMP. */
     double      draft_q_temp = 0.0;

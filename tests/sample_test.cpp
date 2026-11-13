@@ -2449,6 +2449,83 @@ TEST(explicit_thinking_budget_retains_authority_over_a_reminder) {
     CHECK_EQ(tok[0], 5);
 }
 
+/* The loop guard's three signals, at MegaCapybara 1.38's thresholds. */
+TEST(the_loop_guard_reports_an_exact_repeat_after_two_periods_and_256_tokens) {
+    LoopGuard g;
+    int period = -1, fired_at = -1;
+    for (int i = 0; i < 2000 && fired_at < 0; ++i) {
+        const int32_t tok = 100 + i % 40;                    /* period 40 */
+        if (g.check(tok, &period) == LoopGuard::Signal::ExactRepeat) fired_at = i;
+        g.push(tok);
+    }
+    CHECK_EQ(period, 40);
+    CHECK_EQ(fired_at, 40 + 215);                            /* run 216 >= 80, run + 40 >= 256 */
+    LoopGuard fresh;                                         /* text that never repeats */
+    bool any = false;
+    for (int i = 0; i < 5000; ++i) {
+        const int32_t tok = (int32_t)((i * 2654435761u) >> 12);
+        any = any || fresh.check(tok) != LoopGuard::Signal::None;
+        fresh.push(tok);
+    }
+    CHECK(!any);
+}
+
+TEST(the_loop_guard_asks_512_tokens_of_a_short_period) {
+    LoopGuard g;
+    int fired_at = -1;
+    for (int i = 0; i < 2000 && fired_at < 0; ++i) {
+        const int32_t tok = 7 + i % 3;
+        if (g.check(tok) == LoopGuard::Signal::ExactRepeat) fired_at = i;
+        g.push(tok);
+    }
+    CHECK_EQ(fired_at, 3 + 508);                             /* run 509 + 3 >= 512 */
+}
+
+TEST(the_loop_guard_reports_repeated_n_grams_in_a_loop_that_is_not_verbatim) {
+    /* Two fixed blocks of 119 tokens in a shuffled order, each followed by one fresh token: no
+     * period holds for two rounds, but nearly every 16-gram comes round again. */
+    LoopGuard g;
+    LoopGuard::Signal got = LoopGuard::Signal::None;
+    uint32_t x = 12345;
+    int32_t  fresh = 100000;
+    for (int i = 0; i < 100 && got == LoopGuard::Signal::None; ++i) {
+        x = x * 1664525u + 1013904223u;
+        const int block = (int)((x >> 16) % 2);
+        for (int j = 0; j <= 119 && got == LoopGuard::Signal::None; ++j) {
+            const int32_t tok = j < 119 ? 1000 * (block + 1) + j : fresh++;
+            got = g.check(tok);
+            g.push(tok);
+        }
+    }
+    CHECK(got == LoopGuard::Signal::RepeatedGrams);
+}
+
+TEST(the_loop_guard_reports_sustained_full_acceptance_before_the_n_gram_share_alone_would) {
+    auto run = [](bool full) {
+        LoopGuard g(16);
+        uint32_t x = 99;
+        int32_t  fresh = 100000;
+        int      at = -1, n = 0;
+        for (int i = 0; i < 200 && at < 0; ++i) {
+            x = x * 1664525u + 1013904223u;
+            /* Three blocks in four repeat and one is new text: about 65% of the 16-grams, short
+             * of what the n-gram signal asks on its own. */
+            const bool again = ((x >> 20) & 3) != 0;
+            const int  block = (int)((x >> 16) % 4);
+            for (int j = 0; j < 64 && at < 0; ++j, ++n) {
+                const int32_t tok = again ? 1000 * (block + 1) + j : fresh++;
+                if (g.check(tok) == LoopGuard::Signal::FullAcceptance) at = n;
+                g.push(tok);
+                if (j % 16 == 15 && j != 63) g.round(full ? 12 : 4);
+            }
+            g.round(full ? 12 : 4);
+        }
+        return at;
+    };
+    CHECK(run(true) >= 0);
+    CHECK(run(false) < 0);
+}
+
 /* The count a budget is held against and the count usage reports are one definition. */
 TEST(reasoning_count_follows_the_parser_s_reading_of_the_block) {
     ReasoningSpan s;

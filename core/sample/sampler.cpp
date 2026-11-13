@@ -705,8 +705,72 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
 
     for (Request* r : reqs) {
         if (!r) continue;
-        const SamplingParams& sp = r->sp;
         const int n_pos = r->n_draft + 1;
+        /* --loop-guard: feed the detector what the last round committed and act on a signal.
+         * Either action takes the request out of the lenient coupling for good. Inside a
+         * reasoning block end_thinking closes it and the answer follows; otherwise (and under
+         * escape) the next stretch is sampled under DRY with no sequence breakers, which is what
+         * makes the repeated continuation unlikely enough to leave. */
+        const SamplingParams* guarded = nullptr;
+        if (cfg_.loop_guard) {
+            const auto lit = seqs_.find(r->id);
+            if (lit != seqs_.end()) {
+                SeqState&    ls = lit->second;
+                const size_t n = r->output.size();
+                if (!ls.guard || ls.loop_seen > n) {
+                    ls.guard = std::make_unique<LoopGuard>(std::max(2, cfg_.max_spec + 1));
+                    ls.loop_think.start(r->sp.reasoning);
+                    ls.loop_seen = 0;
+                    ls.loop_exact = ls.loop_close = false;
+                    ls.escape_until = -1;
+                    ls.loop_sp.reset();
+                }
+                if (n > ls.loop_seen && ls.loop_seen > 0) ls.guard->round((int)(n - ls.loop_seen));
+                LoopGuard::Signal sig = LoopGuard::Signal::None;
+                int               period = 0;
+                double            share = 0;
+                for (; ls.loop_seen < n; ++ls.loop_seen) {
+                    const int32_t tok = r->output[ls.loop_seen];
+                    if (sig == LoopGuard::Signal::None) {
+                        sig = ls.guard->check(tok, &period);
+                        if (sig != LoopGuard::Signal::None) share = ls.guard->repeated_share();
+                    }
+                    ls.guard->push(tok);
+                    if (r->sp.reasoning.known()) ls.loop_think.push(r->sp.reasoning, tok);
+                }
+                if (ls.loop_close && !ls.loop_think.inside()) ls.loop_close = false;
+                if (ls.escape_until >= 0 && (int64_t)n >= ls.escape_until) {
+                    ls.escape_until = -1;
+                    ls.loop_sp.reset();
+                }
+                if (sig != LoopGuard::Signal::None) {
+                    const bool thinking = r->sp.reasoning.known() && ls.loop_think.inside();
+                    const bool close = cfg_.loop_guard == 2 && thinking && op_mask_;
+                    const int  span = period > 0 ? period : 128;
+                    ls.loop_exact = true;
+                    if (close) {
+                        ls.loop_close = true;
+                    } else if (op_dry_ && !r->sp.greedy()) {
+                        ls.loop_sp = std::make_unique<SamplingParams>(r->sp);
+                        if (!dry_on(*ls.loop_sp)) {
+                            ls.loop_sp->dry_multiplier = 0.8f;
+                            ls.loop_sp->dry_base = 1.75f;
+                            ls.loop_sp->dry_allowed_length = 2;
+                            ls.loop_sp->dry_penalty_last_n = -1;
+                        }
+                        ls.loop_sp->dry_seq_breakers.clear();
+                        ls.escape_until = (int64_t)n + std::clamp(2 * span, 64, 512);
+                    }
+                    RAD_INFO("sampler: request %llu: loop guard (%s, period %d, %.0f%% repeated "
+                             "n-grams) after %zu tokens: %s", (unsigned long long)r->id,
+                             LoopGuard::name(sig), period, 100.0 * share, n,
+                             close ? "end thinking" : ls.loop_sp ? "escape" : "exact sampling only");
+                    ls.guard->reset();
+                }
+                guarded = ls.loop_sp.get();
+            }
+        }
+        const SamplingParams& sp = guarded ? *guarded : r->sp;
 
         if (n_pos > 1 && !allows_speculation(r->id)) {
             RAD_ERR("sampler: request %llu has %d draft tokens and a constraining grammar that "
@@ -730,7 +794,7 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
 
         auto it = seqs_.find(r->id);
         SeqState* st = it == seqs_.end() ? nullptr : &it->second;
-        const DryBreakers* brk = st && !st->dry.empty() ? &st->dry : nullptr;
+        const DryBreakers* brk = st && !guarded && !st->dry.empty() ? &st->dry : nullptr;
 
         /* The window is walked, then rewound: position k is masked against the state after
          * accepting drafts 0..k-1. The push happens even when the grammar is not yet
@@ -751,7 +815,7 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
 
         /* The reasoning budget is walked over the window like the grammar: position k is
          * judged by the committed reply plus drafts 0..k-1. */
-        const bool budget = st && (sp.thinking_budget >= 0 || !sp.thinking_nudge.empty()) && sp.reasoning.known();
+        const bool budget = st && (sp.thinking_budget >= 0 || !sp.thinking_nudge.empty() || st->loop_close) && sp.reasoning.known();
         ReasoningCount think;
         if (budget) {
             if (st->think_seen > (size_t)n_out) {
@@ -801,7 +865,8 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
             if (couple_) {
                 couple_stage_[row] = RadMtpCoupleState{};
                 const auto sit = seqs_.find(r->id);
-                if (sit != seqs_.end() && !sp.greedy() && r->draft && k + 1 < n_pos &&
+                if (sit != seqs_.end() && !sit->second.loop_exact &&
+                    !sp.greedy() && r->draft && k + 1 < n_pos &&
                     k < sit->second.couple_n) {
                     const RadMtpCoupleState& c = sit->second.couple[k];
                     /* Same request and seed, this row's round, position and proposed token
@@ -993,7 +1058,8 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
                  * the model learns to copy, and guidance alone never ends a loop. */
                 const bool nudged = !sp.thinking_nudge.empty() && think.body >= sp.thinking_nudge_at;
                 const int64_t index = nudged ? think.body - sp.thinking_nudge_at : -1;
-                const bool close = (sp.thinking_budget >= 0 && think.body >= sp.thinking_budget) ||
+                const bool close = st->loop_close ||
+                                   (sp.thinking_budget >= 0 && think.body >= sp.thinking_budget) ||
                                    (nudged && index >= std::max<int64_t>(sp.thinking_nudge_interval,
                                                                          (int64_t)sp.thinking_nudge.size()));
                 int32_t forced = close ? sp.reasoning.close : -1;
