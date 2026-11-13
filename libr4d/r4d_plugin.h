@@ -215,6 +215,9 @@ int     r4d_rad_dflash_markov_greedy_f32(const RadArgs*, RadStream);
  * tree verify's mask from operand 8, `spec_parent`. */
 int     r4d_rad_attn_qrow_tree_decode_h256_gqa2_fp8 (const RadArgs*, RadStream);
 int     r4d_rad_attn_qrow_tree_decode_h256_gqa2_bf16(const RadArgs*, RadStream);
+int64_t r4d_rad_attn_qrow_tree_h256_gqa6_scratch(const RadArgs*);
+int     r4d_rad_attn_qrow_tree_h256_gqa6_fp8 (const RadArgs*, RadStream);
+int     r4d_rad_attn_qrow_tree_h256_gqa6_bf16(const RadArgs*, RadStream);
 #define R4D_WIN_TREE_DECL(HD, G)                                                                  \
     int r4d_rad_attn_window_tree_h##HD##_gqa##G##_bf16(const RadArgs*, RadStream);                \
     int r4d_rad_attn_window_tree_h##HD##_gqa##G##_fp8 (const RadArgs*, RadStream);

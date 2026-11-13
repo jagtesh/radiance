@@ -136,6 +136,9 @@ int  r4d_attn_decode_h256_gqa2_qld_bf16kv (const R4DArgs* a, hipStream_t stream)
 // ...and a tree verify's mask from R4DArgs::spec_parent (attn_paged_qrow_tree).
 int  r4d_attn_decode_h256_gqa2_qld_tree_fp8kv  (const R4DArgs* a, hipStream_t stream);
 int  r4d_attn_decode_h256_gqa2_qld_tree_bf16kv (const R4DArgs* a, hipStream_t stream);
+// ...and with R4DArgs::kv_rep: a gqa of 2 * kv_rep over a cache of kv_heads / kv_rep.
+int  r4d_attn_decode_h256_gqa2_rep_tree_fp8kv  (const R4DArgs* a, hipStream_t stream);
+int  r4d_attn_decode_h256_gqa2_rep_tree_bf16kv (const R4DArgs* a, hipStream_t stream);
 // The geometry the attention kernels above are compiled for, so a caller can check a model
 // before the first launch.
 void r4d_attn_dims(int* head_dim, int* gqa, int* block_size, int* max_decode_rows);
