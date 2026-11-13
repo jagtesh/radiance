@@ -89,6 +89,15 @@ RAD_ADV_FN void adv_groups(const AdvanceArgs& a, int i, int32_t k, int32_t base,
 /* A tree's node depths from its parents: node 0 (the bonus token) at 0, node j + 1 one below
  * par[j]. A parent outside [0, j] is a drafter bug; it is read as the previous node, so the row
  * still stores and rotates somewhere sane, and the verify rejects whatever it proposed. */
+/* ADV_TRUNK: row i's RadBatch::spec_path from its StepSlot -- the nodes the last verify accepted,
+ * in order (node j was that step's row j), or a first entry of 0 after a chain verify. */
+RAD_ADV_FN void adv_path(const AdvanceArgs& a, int32_t i, const StepSlot& S) {
+    if (a.path_off < 0) return;
+    int32_t* pp = adv_i32(a, a.path_off) + (int64_t)i * kSpecPathW;
+    pp[0] = 0;
+    for (int32_t t = 0; t < S.npath && t < kSpecPathW; ++t) pp[t] = S.path[t];
+}
+
 RAD_ADV_FN int32_t adv_parent(const StepSlot& S, int32_t j) {
     const int32_t p = S.par[j - 1];
     return (p < 0 || p >= j) ? j - 1 : p;
@@ -197,6 +206,7 @@ RAD_ADV_FN void adv_row(const AdvanceArgs& a, int i) {
                 }
                 ctx[i] = base;
                 adv_i32(a, a.acc_off)[i] = S.n_acc;
+                adv_path(a, i, S);
                 adv_groups(a, i, k, base, n, -1, at);
                 return;
             }
@@ -205,6 +215,7 @@ RAD_ADV_FN void adv_row(const AdvanceArgs& a, int i) {
         for (int32_t j = 0; j < n; ++j) { tok[k + j] = S.tok[j]; adv_pos(a, pos, k + j, base + j); }
         ctx[i] = base;
         adv_i32(a, a.acc_off)[i] = S.n_acc;
+        adv_path(a, i, S);
         adv_groups(a, i, k, base, n);
         return;
     }

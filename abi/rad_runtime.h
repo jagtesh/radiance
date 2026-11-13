@@ -363,6 +363,16 @@ typedef struct RadBatch {
      * context state at the anchor (LiLiCorr) gathers it there; the query rows themselves sit past
      * that position. Null on every other pass. */
     const int32_t* anchor_rows;
+    /* ---- appended for tree verification of recurrent layers (rad_drafter_tree) */
+    /* With num_accepted, which rows the previous verify step committed: [n_seq, spec_path_w]
+     * device. Sequence i's entry j is the row, within that step's rows of the sequence, that was
+     * committed (j + 2)-th; its first row is always the first. A first entry that is not positive
+     * says the step committed a chain (rows 1, 2, ...), which every step that is not a tree's
+     * does. A layer whose state absorbs every verified row and replays the accepted ones (the
+     * gated delta net's `_tree` ops, docs/OPS.md) replays these. Null where the deployment does
+     * not speculate. */
+    const int32_t* spec_path;
+    int32_t        spec_path_w;
 } RadBatch;
 
 /* What a generator pass carries beside the step batch's own fields, which keep their meanings:

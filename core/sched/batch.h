@@ -45,6 +45,10 @@ struct StepEntry {
      * node index (0 the anchor, j + 1 draft[j]). Null for a chain. Read only on a tree step
      * (StepPlan::spec_is_tree), where a null one is staged as the chain. */
     const int32_t* draft_parent = nullptr;
+    /* What the previous verify step committed beyond its first row, when it was a tree: the
+     * accepted path's nodes in order, `n_accepted - 1` of them (node j is that step's row j). Null
+     * after a chain step. Staged as RadBatch::spec_path. */
+    const int32_t* accept_path = nullptr;
     /* First logits row, written into `out_ids`, that this entry reads, or -1 for the default
      * rule. The MTP history pass uses it to gather the 1 + n_spec trunk rows of a verifying
      * sequence; the DFlash2 query pass uses it to name the mask rows of its own block. Which
@@ -202,6 +206,7 @@ private:
 
         int32_t *h_tok = nullptr, *h_pos = nullptr, *h_cu = nullptr, *h_sid = nullptr;
         int32_t *h_q = nullptr, *h_ctx = nullptr, *h_acc = nullptr, *h_parent = nullptr;
+        int32_t *h_path = nullptr, *d_path = nullptr;   /* [max_seqs][kSpecPathW] RadBatch::spec_path */
         int32_t *h_cktok = nullptr, *h_ckslot = nullptr;
         int32_t *h_out = nullptr;      /* [n_out] which of this step's tokens want logits */
         int32_t *h_dout = nullptr;     /* [n_draft_out] a history pass's round-1 rows */

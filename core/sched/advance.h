@@ -73,6 +73,10 @@ enum AdvMode : int32_t {
  * drafter's own, with room). */
 enum { kAdvMaxPools = 6 };
 
+/* The width of RadBatch::spec_path: the rows a verify step can commit beyond its first that a
+ * replaying layer distinguishes (the gated delta net replays at most sixteen tokens). */
+enum { kSpecPathW = 16 };
+
 /* One paged group's cache on one rank, as ADV_COMPACT addresses it: `n_layers` caches of
  * [n_blocks, n_head, block_size, row_bytes] bytes, `layer_stride` apart from `base`
  * (core/runtime/kvbind.cpp composes that shape). `grp` indexes the batch's AdvGroup array, whose
@@ -157,6 +161,9 @@ struct AdvanceArgs {
      * A tree row's entry is its parent's row within the sequence's block (-1 for the bonus
      * token); every other row's is -2, an ordinary causal row. */
     int64_t parent_off = -1;
+    /* ADV_TRUNK: RadBatch::spec_path, [n_seq][kSpecPathW] in the slab: the accepted path of the
+     * verify the StepSlot holds, or a first entry of 0 after a chain. -1 when not carved. */
+    int64_t path_off = -1;
     /* ADV_COMPACT: every paged group's cache on this rank. */
     AdvPool pool[kAdvMaxPools] = {};
     int32_t n_pool = 0;
