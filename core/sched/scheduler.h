@@ -61,6 +61,10 @@ struct SchedReq {
      * a chain proposal (prompt lookup, or a chain drafter) clears it. */
     int32_t  draft_par[RAD_SCHED_MAX_SPEC] = {};
     bool     draft_tree = false;
+    /* The nodes the last verify step accepted, in order, when it was a tree (StepEntry::
+     * accept_path): `acc_npath` of them, 0 after a chain step. */
+    int32_t  acc_path[kSpecPathW] = {};
+    int32_t  acc_npath = 0;
 
     /* A serial drafter's valid history: positions [0, draft_filled) of the head's own layer hold
      * K and V for the sequence's real tokens. Only the head writes that layer, so before drafting

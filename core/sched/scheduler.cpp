@@ -2144,6 +2144,8 @@ const RadBatch* Scheduler::step() {
          * take the slot before: the previous channel's sample in ple_conv, a foreign token in
          * ngram_ids. */
         e.n_accepted = prefill ? 1 : r.n_accepted + 1;
+        e.accept_path = !prefill && s.acc_npath > 0 && s.acc_npath == r.n_accepted ? s.acc_path
+                                                                                    : nullptr;
         e.conv_cursor = s.conv_cursor;
         e.draft = s.draft;
         e.n_draft = s.n_draft;
@@ -2805,6 +2807,14 @@ int Scheduler::commit(StepResult& res) {
             }
             s.conv_cursor = (int32_t)((s.conv_cursor + 1 + a) % (W ? W : 1));
             r.n_accepted = a;
+            /* On a tree step, which nodes those were: the next step's layers that replay the
+             * accepted rows need them by row (RadBatch::spec_path). */
+            s.acc_npath = 0;
+            if (res.path && a > 0 && a <= kSpecPathW) {
+                const int32_t* ap = res.path + (size_t)i * RAD_SCHED_MAX_SPEC;
+                for (int32_t t = 0; t < a; ++t) s.acc_path[t] = ap[t];
+                s.acc_npath = a;
+            }
 
             /* Accepted drafts first, then the verified token: the sink is a stream, so order here
              * is order in the client's text.

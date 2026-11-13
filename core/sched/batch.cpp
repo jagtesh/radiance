@@ -124,6 +124,7 @@ void BatchBuilder::carve(Set& s, char* h) {
     pair(&s.h_rpos,   &s.d_rpos,   S);
     pair(&s.h_tlen,   &s.d_tlen,   S);
     pair(&s.h_arow,   &s.d_arow,   S);
+    pair(&s.h_path,   &s.d_path,   S * (int64_t)kSpecPathW);
     s.h_grp = ::rad::carve<AdvGroup>(h, oh, (int64_t)s.groups.size());
     s.d_grp = ::rad::carve<AdvGroup>(d, od, (int64_t)s.groups.size());
     for (size_t gi = 0; gi < s.groups.size(); ++gi) {
@@ -1109,6 +1110,15 @@ const RadBatch* BatchBuilder::build(const StepPlan& plan, const IKVManager& kv, 
         s.h_ctx[i] = e.ctx_len;
         s.h_acc[i] = e.n_accepted;
         s.h_arow[i] = -1;
+        /* The previous step's accepted path (RadBatch::spec_path); a first entry of 0 is a chain.
+         * A card row's is restaged by ADV_TRUNK from its StepSlot. */
+        {
+            int32_t* hp = s.h_path + (int64_t)i * kSpecPathW;
+            for (int32_t t = 0; t < kSpecPathW; ++t) hp[t] = 0;
+            if (e.accept_path)
+                for (int32_t t = 0; t + 1 < e.n_accepted && t < kSpecPathW; ++t)
+                    hp[t] = e.accept_path[t];
+        }
         if (e.is_prefill) { if (e.n_tokens > max_q_pf) max_q_pf = e.n_tokens; }
         else               { if (e.n_tokens > max_q_dec) max_q_dec = e.n_tokens; }
     }
@@ -1266,6 +1276,8 @@ const RadBatch* BatchBuilder::build(const StepPlan& plan, const IKVManager& kv, 
         B.num_accepted = cfg_.n_spec > 0 ? on_rank(base, b0, s.d_acc) : nullptr;
         /* Staged above on a tree step: each row's parent row, -2 for an ordinary causal one. */
         B.spec_parent = plan.spec_is_tree ? on_rank(base, b0, s.d_parent) : nullptr;
+        B.spec_path = cfg_.n_spec > 0 ? on_rank(base, b0, s.d_path) : nullptr;
+        B.spec_path_w = kSpecPathW;
         /* Pass 1 is a block drafter's query pass (a serial head has no pass 1). */
         B.anchor_rows = plan.draft_pass == 1 ? on_rank(base, b0, s.d_arow) : nullptr;
         B.rope_pos = mm_on_ ? on_rank(base, b0, s.d_rope) : nullptr;
@@ -1353,6 +1365,7 @@ AdvanceArgs BatchBuilder::advance_args(int rank) const {
     a.acc_off  = off(s.d_acc);
     a.out_off  = off(s.d_out);
     a.arow_off = off(s.d_arow);
+    a.path_off = off(s.d_path);
     a.sid_off  = off(s.d_sid);
     a.cu_off   = off(s.d_cu);
     a.q_off    = off(s.d_q);
