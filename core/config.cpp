@@ -222,7 +222,7 @@ static const Flag g_flags[] = {
     { "--spec-ngram-max",     "N",      "longest pattern prompt lookup matches, tried first\n"
                                         "(default 4, at most 15)" },
     { "--draft-window",       "MODE",   g_draft_window_help.c_str() },
-    { "--draft-ngram-first",  "MODE",   "CPU prompt lookup before the linear block drafter: on | off (default);\n"
+    { "--draft-ngram-first",  "MODE",   "CPU prompt lookup before the block drafter (chain or tree): on | off (default);\n"
                                          "                                    serializes commit, lookup and drafting; experimental" },
     { "--draft-ngram-max",    "N",      "CPU-first draft capacity (3..63); 0 follows neural depth.\n"
                                          "                                    Target history grows; DFlash2 query length stays unchanged" },

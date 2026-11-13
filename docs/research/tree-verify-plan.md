@@ -143,3 +143,35 @@ the long runs are the model repeating its own earlier arguments.
 
 Also open: a tree of more than 15 nodes (the factor block holds 24 tokens; the tree kernel's
 pair-weight scheme and the path width are sized for 16).
+
+## N-gram lookup with the tree (2026-11-13)
+
+`--draft-ngram-first` now runs with a tree drafter. The engine had refused the pair, but the
+lookup path already runs the card's acceptance and compaction before the drafter; two things were
+missing. The drafter's context rows after a tree verify were staged by the host as a chain, which
+put the tree's rejected siblings into the drafter's cache (the target's output stayed exact, the
+next proposals got worse: first-position acceptance 76% against 86%); they are now restaged from
+the accepted path on the card whoever staged the verify. And a copy now goes to the verifier only
+when it is expected to land more than the drafter has been landing on that request, with every
+sixteenth losing lookup let through as a probe: a tree drafter that sees the same text lands
+eleven or more tokens on it, and a copy into a tool call's JSON breaks at every escaped line end.
+
+Swift, one stream, side instances, tokens/s (decode) over two seeds a workload:
+
+| workload | exact chain | tree | tree + n-gram lookup |
+|---|---|---|---|
+| fresh code | 241 | 248 | 248 |
+| prose story | 83 | 85 | 84 |
+| reasoning, T 1.0 | 102 | 110 | 108 |
+| refactor a whole file | 387 | 395 | 476 |
+| verbatim quoting | 401 | 380 | 472 |
+| JSON extraction | 237 | 267 | 270 |
+| translation | 135 | 152 | 149 |
+| tool session, edits | 304 | 318 | 328 |
+
+Prose and reasoning land the same tokens a step with and without lookup (2.91 and 3.75); their
+1 to 2% is the lookup mode staging each step from the host rather than ahead. A copied step lands
+15.4 tokens and skips the drafter's query pass (32.5 ms a step against 34.7). Four and eight
+streams: 306 and 487 tokens/s against the plain tree's 307 and 509. Proofreading and the
+debugging session are left out: the runs generate different text (820 to 2,036 tokens for the
+same proofreading prompt), so their rates are not comparable. Swift's profiles turn it on.

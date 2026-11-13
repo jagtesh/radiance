@@ -367,7 +367,7 @@ models:
       fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests
       5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048
       --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 1 --critic-queue-depth
-      8 --num-speculative-tokens 15 --draft-ngram-first off --draft-ngram-max 0 --draft-window
+      8 --num-speculative-tokens 15 --draft-ngram-first on --draft-ngram-max 0 --draft-window
       fixed --draft-short-from 4 --draft-coupling off --loop-guard end_thinking --default-max-tokens
       auto --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start 8000 --thinking-wrapup-interval
       1000 --admission-policy wait --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0
