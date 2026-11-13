@@ -1,5 +1,5 @@
 {
-  "id": "kreation-full",
+  "id": "kreation-skye",
   "kind": "radiance-image",
   "command": [
     "{root}/build/bin/radiance",
@@ -22,7 +22,7 @@
     "--port",
     "{port}",
     "--served-model-name",
-    "kreation-full",
+    "kreation-skye",
     "--tp",
     "1",
     "--radiance-home",
@@ -38,7 +38,7 @@
     "--admission-policy",
     "wait",
     "--image-aux-config",
-    "/opt/radiance/deploy/macpro/kreation-native-adapters.json",
+    "/opt/radiance/deploy/macpro/kreation-skye-native-adapters.json",
     "--max-num-batched-tokens",
     "8192",
     "--max-model-len",
@@ -54,11 +54,11 @@
     "--max-loras",
     "1",
     "--max-lora-rank",
-    "320"
+    "64"
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance_home"
   },
-  "peak_vram_mib": 16384,
+  "peak_vram_mib": 12400,
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"
 }
