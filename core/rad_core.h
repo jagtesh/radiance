@@ -1086,6 +1086,10 @@ struct Config {
      * choice among the tokens P allows, and more drafts are accepted. A token the request's own
      * filters exclude (P(x) = 0) is never kept, and greedy requests are untouched. */
     double      draft_leniency = 1.0;
+    /* --draft-tree: verify a block drafter's proposals as a tree (rad_drafter_tree). -1 auto (where
+     * the model's plugin measured a gain, RadArchProbe::tree_pays), 0 off, 1 on wherever the plugin
+     * can grow one. A tree changes no token, only how many drafts land a step. */
+    int         draft_tree = -1;
     /* --loop-guard: what to do when a reply falls into repeating itself (core/sample/loop_guard.h).
      * 0 off, 1 escape, 2 end_thinking. On unless turned off: a loop is never the reply a caller
      * wanted, and a reasoning model that falls into one otherwise spends its whole budget there. */

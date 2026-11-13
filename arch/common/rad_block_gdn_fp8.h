@@ -127,6 +127,11 @@ struct GdnFP8 {
      * the widest decode window the fold serves. */
     rad_op  op_cr = 0;
     int64_t cr_rows = 0;
+    /* The decode pair over a tree verify step (rad_drafter_tree): set `tree` before declare. Both
+     * 0 where no library serves them, and the caller then keeps the chain. */
+    bool    tree = false;
+    rad_op  op_conv_tree = 0, op_recur_tree = 0;
+    int64_t tree_rows = 0;
     /* Set by the architecture after declare: a `prefetch` of the out-projection's leading bytes
      * (decl_prefetch, rad_arch.h), issued on the second lane beside the decode recurrent update on
      * steps of up to pf_out_rows rows and pf_out_seqs sequences. 0 where none is declared. */
@@ -335,6 +340,37 @@ inline int GdnFP8::declare(RadBuilder* b, Names& nm, const Geom& geom, const Con
         const rad_buf oq[2] = { w.o.cq(), w.o.cs() };
         RAD_ARCH_TRY(rad_op_writes(b, op_recur, oq, 2));
     }
+    /* Tree verification (rad_drafter_tree): the decode pair's `_tree` forms, which follow each
+     * row's root path and replay the previous step's accepted path (RadBatch::spec_parent and
+     * spec_path; docs/OPS.md). Every decode step of a tree deployment takes them, a chain step
+     * too, since the step after a tree must replay by its path whatever its own shape. Sixteen
+     * rows a sequence, the tree kernel's bound. */
+    if (tree && g.max_spec > 0 && rad_op_declared(b, "gdn_conv_update_tree") &&
+        rad_op_declared(b, "gdn_recurrent_update_tree")) {
+        const int64_t hi = g.max_tok < 16 ? g.max_tok : 16;
+        op_conv_tree = rw(b, RAD_OP(b, "gdn_conv_update_tree",
+                              RAD_PARAMS(RAD_RANGE("q_len", 1, hi),
+                                         RAD_INT("head_k", cfg.head_k),
+                                         RAD_INT("head_v", cfg.head_v),
+                                         RAD_INT("conv_width", cfg.conv_width)),
+                              RAD_WEIGHTS(w_conv)),
+                          {w.in.x}, {w.q, w.k, w.v});
+        op_recur_tree = rw(b, RAD_OP(b, "gdn_recurrent_update_tree",
+                               RAD_PARAMS(RAD_RANGE("q_len", 1, hi), RAD_INT("head_k", cfg.head_k),
+                                          RAD_INT("head_v", cfg.head_v),
+                                          RAD_INT("n_head_v", cfg.n_head_v),
+                                          RAD_F64("scale", q_scale),
+                                          RAD_F64("eps", g.eps), RAD_STR("act", cfg.act),
+                                          RAD_STR("state_form", "anchor")),
+                               RAD_WEIGHTS(w_a_log, w_dt_bias, w_out_norm)),
+                           {w.q, w.k, w.v, w.ab, w.in.x}, {w.o.x});
+        if (op_recur_tree && w.o.cq() && !w.o.q8_rot) {
+            const rad_buf oq[2] = { w.o.cq(), w.o.cs() };
+            RAD_ARCH_TRY(rad_op_writes(b, op_recur_tree, oq, 2));
+        }
+        if (op_conv_tree && op_recur_tree) tree_rows = hi;
+        else                               op_conv_tree = op_recur_tree = 0;
+    }
     /* The conv + recurrent fold preloads the deployment's whole convolution window, not
      * just this step's rows. Its fixed eight-token storage cannot serve even a one-token
      * step when target history is wider. Use the separate pair for that deployment. */
@@ -497,7 +533,27 @@ inline void GdnFP8::step(RadCtx* c, const RadBatch* batch, bool own_ar,
             RAD_ISSUE(c, op_pf_out, RAD_W(out.w));
         rad_lane(c, 0);
     }
-    if (D > 0 && op_cr && qd <= cr_rows) {
+    if (D > 0 && op_recur_tree && qd <= tree_rows) {
+        const RadOperand par  = batch->spec_parent ? praw(batch->spec_parent, RAD_I32, DT)
+                                                   : RAD_NONE;
+        const RadOperand path = batch->spec_path
+            ? praw2(batch->spec_path, RAD_I32, D, batch->spec_path_w) : RAD_NONE;
+        RAD_ISSUE_N(c, op_conv_tree, qd,
+                    bcol(w.in.x, 0, conv_dim, DT), RAD_W(w_conv), RAD_NONE, kv_cache(kv_conv, layer),
+                    praw(cv_idx, RAD_I32, D), praw(batch->num_accepted, RAD_I32, D),
+                    praw(batch->cu_seqlens, RAD_I32, D + 1),
+                    brows(w.q, DT), brows(w.k, DT), brows(w.v, DT), par, path);
+        RAD_ISSUE_N(c, op_recur_tree, qd,
+                    brows(w.q, DT), brows(w.k, DT), brows(w.v, DT),
+                    bcol(w.ab, 0, H, DT), bcol(w.ab, H, H, DT),
+                    RAD_W(w_a_log), RAD_W(w_dt_bias), kv_cache(kv_state, layer),
+                    praw2(st_idx, RAD_I32, D, st_w), praw(batch->num_accepted, RAD_I32, D),
+                    praw(batch->cu_seqlens, RAD_I32, D + 1),
+                    bcol(w.in.x, conv_dim, v_dim, DT), RAD_W(w_out_norm), brows(w.o.x, DT),
+                    w.o.cq() && !w.o.q8_rot ? brows(w.o.cq(), DT) : RAD_NONE,
+                    w.o.cq() && !w.o.q8_rot ? brows(w.o.cs(), DT) : RAD_NONE, par, path);
+        if (w.o.q8_rot) q_o.step(c, T, 0, DT);
+    } else if (D > 0 && op_cr && qd <= cr_rows) {
         RAD_ISSUE_N(c, op_cr, qd,
                     bcol(w.in.x, 0, conv_dim, DT), RAD_W(w_conv), RAD_NONE, kv_cache(kv_conv, layer),
                     praw(cv_idx, RAD_I32, D),

@@ -1445,9 +1445,11 @@ int Engine::declare() {
         (void)rad_tools_probe(plugins_, meta_, &pb, cfg_.image_gen_max_pixels, cfg_.image_gen_max_refs);
         /* A tree is verified only behind a step issued ahead (step_loop). The KL mode, which issues
          * none, drafts nothing either (n_spec is 0 there by now), so this never runs under it. */
-        draft_tree_ = cfg_.n_spec > 0 && pb.tree_pays != 0;
+        draft_tree_ = cfg_.n_spec > 0 &&
+                      (cfg_.draft_tree > 0 || (cfg_.draft_tree < 0 && pb.tree_pays != 0));
         if (draft_tree_) {
-            const char* why = "the model's plugin measured a gain with them";
+            const char* why = cfg_.draft_tree > 0 ? "--draft-tree on"
+                                                  : "the model's plugin measured a gain with them";
             RAD_INFO("draft trees: asked -- %s", why);
             decide("draft trees", "asked", why);
         }
