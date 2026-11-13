@@ -2329,9 +2329,9 @@ TEST(a_thinking_budget_forces_the_close_only_where_the_grammar_admits_it) {
     CHECK_EQ(tok[0], 0);
 }
 
-/* The reminder spends ordinary reasoning-body tokens. It repeats on the configured body
- * counts, including its own tokens, and never substitutes a forced closing token. */
-TEST(thinking_reminders_repeat_in_full_without_forcing_the_reasoning_block_closed) {
+/* The reminder spends ordinary reasoning-body tokens and is given once. Reasoning still open
+ * interval tokens after it began is closed, so a model that ignores it cannot loop. */
+TEST(thinking_reminder_is_given_once_and_then_the_reasoning_block_is_closed) {
     HostChain ch(8, 1, 0);
     NEED_CHAIN(ch)
     SamplingParams sp = greedy_params();
@@ -2346,10 +2346,9 @@ TEST(thinking_reminders_repeat_in_full_without_forcing_the_reasoning_block_close
     std::vector<int32_t> tok;
     for (int body = 0; body < 23; ++body) {
         CHECK_OK(ch.step({&r}, lg, &tok));
-        const int offset = body >= 3 ? (body - 3) % 5 : -1;
-        const int expected = offset == 0 ? 6 : offset == 1 ? 7 : 1;
+        /* 3 body tokens, the reminder, 3 more, the close, then the reply unforced. */
+        const int expected = body == 3 ? 6 : body == 4 ? 7 : body == 8 ? 5 : 1;
         CHECK_EQ(tok[0], expected);
-        CHECK(tok[0] != 5);
         r.output.push_back(tok[0]);
     }
 }
@@ -2414,12 +2413,14 @@ TEST(thinking_reminders_follow_each_speculative_path_and_do_not_resume_a_wrong_p
     wrong.draft = mismatch;
     CHECK_OK(ch.step({&wrong}, lg, &tok));
     CHECK(tok == std::vector<int32_t>({1, 6, 1}));
-    Request repeated = make_req(3, {3}, sp);
-    repeated.output = {1, 1, 1, 6, 7, 1, 1};
-    repeated.n_draft = 2;
-    repeated.draft = right;
-    CHECK_OK(ch.step({&repeated}, lg, &tok));
-    CHECK(tok == std::vector<int32_t>({1, 6, 7}));
+    /* The close is forced on the speculative path too, and nothing after it. */
+    Request closing = make_req(3, {3}, sp);
+    closing.output = {1, 1, 1, 6, 7, 1, 1};
+    int32_t ends[2] = {1, 5};
+    closing.n_draft = 2;
+    closing.draft = ends;
+    CHECK_OK(ch.step({&closing}, lg, &tok));
+    CHECK(tok == std::vector<int32_t>({1, 5, 1}));
     Request closed = make_req(4, {3}, sp);
     closed.output = {1, 1};
     int32_t closes[2] = {5, 1};

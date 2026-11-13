@@ -306,10 +306,10 @@ static const Flag g_flags[] = {
     "                                    limit. Needs a reasoning block that ends in one token, as </think> is" },
     { "--admission-policy", "MODE", "wait (default) | reject: park requests while admission or GPU capacity\n"
     "                                    is temporarily unavailable, or return the legacy 429" },
-    { "--thinking-wrapup", "MODE", "on | off (default): periodically remind long reasoning to wrap up;\n"
-    "                                    never forces the reasoning block closed or caps output" },
-    { "--thinking-wrapup-start", "N", "reasoning tokens before the first reminder (default 8000)" },
-    { "--thinking-wrapup-interval", "N", "additional reasoning tokens between reminders (default 1000)" },
+    { "--thinking-wrapup", "MODE", "on | off (default): remind long reasoning once to wrap up, then\n"
+    "                                    end the reasoning block if it is still open" },
+    { "--thinking-wrapup-start", "N", "reasoning tokens before the reminder (default 8000)" },
+    { "--thinking-wrapup-interval", "N", "reasoning tokens from the reminder to the forced end of reasoning (default 1000)" },
     { "--typical-p",          "F",      "default typical_p, (0, 1]. This flag and the eleven below set the default\n"
     "                                    for requests that do not name the field; a request that names it wins" },
     { "--presence-penalty",   "F",      "default presence_penalty, [-2, 2]" },

@@ -1846,7 +1846,8 @@ static int parse_thinking_budget(const json& b, const OaiDeps& d, const OaiLimit
     return RAD_OK;
 }
 
-/* Guidance only: cadence counts reasoning tokens, including reminders. */
+/* One reminder at start, the reasoning block forced closed interval tokens later. Both count
+ * reasoning tokens, the reminder's own included. */
 static int parse_thinking_wrapup(const json& b, const OaiDeps& d, const OaiLimits& lim,
                                  OaiRequest* out, ApiError* err) {
     bool enabled = lim.thinking_wrapup;
@@ -1880,7 +1881,7 @@ static int parse_thinking_wrapup(const json& b, const OaiDeps& d, const OaiLimit
         if (std::find(sp.suppress_tokens.begin(), sp.suppress_tokens.end(), token) != sp.suppress_tokens.end())
             return RAD_OK;
     sp.thinking_nudge_at = (int32_t)start;
-    // Finish each reminder before another can begin, even for tiny configured intervals.
+    // The reminder is finished before the block is closed, even for a tiny configured interval.
     sp.thinking_nudge_interval = (int32_t)std::max<int64_t>(interval, tokens.size());
     sp.thinking_nudge = std::move(tokens);
     return RAD_OK;
