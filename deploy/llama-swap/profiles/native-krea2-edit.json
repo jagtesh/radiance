@@ -5,6 +5,8 @@
     "{root}/build/bin/radiance",
     "--model",
     "/opt/radiance/models/krea2/krea2-edit.rad",
+    "--model-meta",
+    "pipeline.default_steps=12",
     "--host",
     "127.0.0.1",
     "--port",
