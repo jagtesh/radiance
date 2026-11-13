@@ -239,6 +239,10 @@ static const Flag g_flags[] = {
     "                                    request keeps a draft with probability min(1, L*P/Q). Above 1 more\n"
     "                                    drafts are accepted and the output is no longer an exact sample;\n"
     "                                    tokens outside the request's top_k/top_p are still never emitted" },
+    { "--draft-tree",         "MODE",   "auto (default) | on | off -- verify a block drafter's proposals\n"
+    "                                    as a tree: auto where the model's plugin measured a gain, on\n"
+    "                                    wherever it can grow one. Exact either way; not with\n"
+    "                                    --draft-coupling on" },
     { "--loop-guard",         "MODE",   "off | escape | end_thinking (default) -- when a reply repeats\n"
     "                                    itself: escape samples the next stretch exactly under DRY;\n"
     "                                    end_thinking closes a reasoning block instead (escape outside one)" },
@@ -927,6 +931,13 @@ int config_parse(int argc, char** argv, Config* c) {
                 return RAD_E_INVAL;
             }
         }
+        else if (S("--draft-tree")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (!std::strcmp(v, "auto")) c->draft_tree = -1;
+            else if (!std::strcmp(v, "off")) c->draft_tree = 0;
+            else if (!std::strcmp(v, "on")) c->draft_tree = 1;
+            else { RAD_ERR("--draft-tree takes auto, on or off, not '%s'", v); return RAD_E_INVAL; }
+        }
         else if (S("--loop-guard")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!std::strcmp(v, "off")) c->loop_guard = 0;
@@ -1601,6 +1612,8 @@ const ShowRow kShow[] = {
                : c.draft_short_from > 0 ? num(c.draft_short_from) : std::string("0 (never)"); } },
     { "--draft-coupling",     [](const Config& c) { return onoff(c.draft_coupling); } },
     { "--draft-leniency",     [](const Config& c) { return std::to_string(c.draft_leniency); } },
+    { "--draft-tree",         [](const Config& c) {
+          return std::string(c.draft_tree > 0 ? "on" : c.draft_tree == 0 ? "off" : "auto"); } },
     { "--loop-guard",         [](const Config& c) {
           return std::string(c.loop_guard == 2 ? "end_thinking" : c.loop_guard == 1 ? "escape" : "off"); } },
     { "--draft-q-temp",       [](const Config& c) {

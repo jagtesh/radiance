@@ -187,6 +187,11 @@ struct Model {
      * the whole block. If a container carries both, only DFlash2 is declared, being the better
      * drafter on this target. */
     bool          have_df = false;
+    /* Tree verification (RadBuildCtx::draft_tree): every full-attention layer has its tree
+     * attention and every delta-net layer its tree decode pair, so the drafter proposes a tree of
+     * `max_spec` nodes over the block it was trained at (rad_drafter_tree), verified the way
+     * MegaCapybara 1.38 verifies its draft trees (docs/research/tree-verify-plan.md). */
+    bool          tree = false;
     Dflash2       df{};
     Dflash2::Wire dfw{};
     rad_kvgroup   kv_draft = 0;
@@ -334,6 +339,17 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     const int64_t query_block = rad_meta_geti(meta, "radiance.dflash2.query_block", -1);
     dc.block = query_block < 0 ? ctx->max_spec + 1 : query_block > 0 ? query_block
         : rad_meta_geti(meta, "draft.dflash_config.block_size", 0);
+    /* A tree (m.tree, decided over the trunk's layers) is `max_spec` nodes grown over the lattice
+     * of the block the drafter was trained at: the block is the trained one and
+     * --num-speculative-tokens counts nodes, as MegaCapybara's --draft-tree does over its blocks
+     * of seven drafts. */
+    const int64_t trained_block = rad_meta_geti(meta, "draft.dflash_config.block_size", 0);
+    if (m.tree && trained_block > 1 && trained_block <= ctx->max_spec + 1) {
+        dc.block      = trained_block;
+        dc.tree_nodes = ctx->max_spec;
+    } else {
+        m.tree = false;
+    }
     if (dc.block < 2 || dc.block > ctx->max_spec + 1) {
         fprintf(stderr, "radiance: DFlash2 query block exceeds target capacity or is absent\n");
         return RAD_E_INVAL;
@@ -458,7 +474,15 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     }
     /* The proposal buffer (RadDrafterDecl::proposal): a DFlash2 pass proposes through the
      * selector, never through the sampler's token buffer. */
-    dw.tokens  = decl_b(b, nm.f("dflash_tokens"), RAD_I32, {dg.max_seqs, dc.steps()});
+    const int64_t nodes = dc.tree_nodes > 0 ? dc.tree_nodes : dc.steps();
+    dw.tokens  = decl_b(b, nm.f("dflash_tokens"), RAD_I32, {dg.max_seqs, nodes});
+    /* Trees: the selector's lattice grown best-first by path probability, each edge the softmax of
+     * its scores at temperature 1 (MegaCapybara's builder: the product of per-edge softmaxes). */
+    if (m.tree) {
+        dc.tree      = true;
+        dc.tree_temp = 1.0;
+        dw.parents   = decl_b(b, nm.f("dflash_parents"), RAD_I32, {dg.max_seqs, nodes});
+    }
 
     /* --draft-coupling (RadBuildCtx::draft_coupling): the walk samples each draft from Q, its
      * scores' softmax over the best eight candidates, and the sampler couples the target's own draw
@@ -500,6 +524,14 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     RAD_ARCH_TRY(m.df.declare(b, nm, dg, dc, base_layer, m.kv_draft, m.w_tok, "draft",
                               nm.ckpt("lm_head.weight"), dw));
     m.have_df = true;
+    const bool tree_asked = m.tree;
+    m.tree = m.df.cfg.tree;   /* false where dflash_tree did not resolve */
+    if (tree_asked && !m.tree && nodes != dc.steps()) {
+        fprintf(stderr, "radiance: a DFlash2 tree of %lld nodes needs dflash_tree, which no "
+                        "library serves here; the block's chain is %lld\n", (long long)nodes,
+                (long long)dc.steps());
+        return RAD_E_UNSUPPORTED;
+    }
 
     /* Block drafter: a context pass mirroring the trunk step, then one pass filling the whole
      * block. `mask_token_id` is read only here and travels in the drafter declaration. `window`
@@ -508,12 +540,12 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
     RadDrafterDecl drf{};
     drf.name           = "dflash2";
     drf.kind           = RAD_DRAFT_BLOCK;
-    drf.depth          = (int)dc.steps();
+    drf.depth          = m.tree ? ctx->max_spec : (int)dc.steps();
     /* The anchor row predicts nothing here, so the block is one row longer than the depth and the
      * head runs over rows 1..depth (rad_builder.h, RadDrafterDecl::block). */
     drf.block          = dc.block;
     drf.proposal       = dw.tokens;
-    drf.proposal_pitch = dc.steps();
+    drf.proposal_pitch = nodes;
     drf.window         = dc.window;
     drf.mask_token     = (int32_t)rad_meta_geti(meta, "draft.dflash_config.mask_token_id", -1);
     if (drf.mask_token < 0) {
@@ -523,6 +555,12 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
         return RAD_E_FORMAT;
     }
     RAD_ARCH_TRY(rad_declare_drafter(b, &drf));
+    if (m.tree) {
+        RAD_ARCH_TRY(rad_drafter_tree(b, dw.parents));
+        rad_note(b, "DFlash2 drafter: a tree of %lld nodes a step over the lattice of its "
+                    "%lld-row block, verified in %lld rows", (long long)nodes,
+                 (long long)dc.block, (long long)nodes + 1);
+    }
     if (m.df.block_lo > 0) RAD_ARCH_TRY(rad_drafter_short_block(b, m.df.block_lo));
 
     rad_note(b, "DFlash2 drafter: %lld layers at absolute %d..%d, %lld heads / %lld kv x %lld, "
@@ -1107,6 +1145,12 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     }
     RAD_ARCH_TRY(m.calib.begin(b, nm, g, ctx, m.n_main, 0, std::max<int64_t>(g.n_ff, g.n_embd)));
 #endif
+    /* Tree verification, asked of every layer before the drafter is declared (the core sets
+     * RadBuildCtx::draft_tree; rad_drafter_tree). Only for a DFlash2 drafter that proposes its
+     * selector's lattice, and not under --draft-coupling, which samples one path. */
+    const bool tree_want = ctx->draft_tree != 0 && ctx->max_spec > 0 && m.n_taps > 0 &&
+                           !ctx->draft_coupling;
+    bool tree_all = true;
     for (int64_t l = 0; l < m.n_main; ++l) {
         Layer& lay = m.layers[(size_t)l];
         lay.full = is_full_attention(l, interval) ? 1 : 0;
@@ -1131,8 +1175,10 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
             as.k_norm = nm.ckpt("%s.%lld.self_attn.k_norm.weight",    pre, (long long)l);
             as.o      = nm.ckpt("%s.%lld.self_attn.o_proj.weight",    pre, (long long)l);
             RAD_ARCH_TRY(rad_bind_layer_kv(b, (int)l, m.kv_full));
+            lay.attn.tree = tree_want;
             RAD_ARCH_TRY(lay.attn.declare(b, nm, g, (int)l, m.kv_full, m.n_rot, aw, as,
                                           f.mix_fold, false, f.mix_ar_in, f.mix_ar_out));
+            if (tree_want && !lay.attn.op_attn_tree) tree_all = false;
         } else {
             GdnFP8::Src gs{};
             gs.norm     = nm.ckpt("%s.%lld.input_layernorm.weight",           pre, (long long)l);
@@ -1149,8 +1195,10 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
             RAD_ARCH_TRY(rad_bind_layer_kv(b, (int)l, m.kv_conv));
             /* Lane 1 carries no collectives here (rad_block_gdn_fp8.h, ab_lane). */
             lay.gdn.ab_lane = true;
+            lay.gdn.tree = tree_want;
             RAD_ARCH_TRY(lay.gdn.declare(b, nm, g, gc, (int)l, m.kv_state, m.kv_conv, gw, gs,
                                          f.mix_fold, false, f.mix_ar_in, f.mix_ar_out));
+            if (tree_want && !lay.gdn.op_recur_tree) tree_all = false;
         }
 
         Ffn::Src ms{};
@@ -1368,6 +1416,11 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     /* ---- the DFlash2 drafter (rad_block_dflash2.h), at absolute layers n_main.. of its own KV
      * group. `n_taps` is non-zero only when `draft.architectures` names a DFlash model and
      * max_spec is positive. */
+    if (tree_want && !tree_all)
+        rad_note(b, "draft trees: no library serves tree attention (attn_paged_qrow_tree) and the "
+                    "delta net's tree pair (gdn_conv_update_tree, gdn_recurrent_update_tree) for "
+                    "every layer here; the drafter proposes a chain");
+    m.tree = tree_want && tree_all;
     if (m.n_taps > 0) {
         RAD_ARCH_TRY(declare_dflash2(b, meta, ctx, m, (int)m.n_main));
         if (nextn > 0)

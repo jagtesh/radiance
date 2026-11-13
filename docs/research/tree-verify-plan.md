@@ -37,3 +37,28 @@ The pair dots k_j . k_r and k_j . q_r are per key head and go to LDS once a work
 float a row a thread keeps. A chain is the tree whose every parent is the row before, so the tree
 kernel on a chain must agree with the sequential kernel to rounding, and with the host reference
 on a tree.
+
+## State on 2026-11-13
+
+Built and committed: the host reference and the GPU kernels for items 4 to 6, `RadBatch::spec_path`
+and the card's advance, tree attention at Swift's 6 queries a KV head (the gqa-2 tree kernel at
+three query groups a head), the Qwen plugin's wiring, and `--draft-tree on`.
+
+First end-to-end run (Swift, one stream, greedy, a 400-token reasoning prompt, side instance with
+`--draft-coupling off`): the drafter runs its trained block of 8 and proposes 15-node trees.
+
+| | tokens a step | ms a step | tokens/s |
+|---|---|---|---|
+| chain of 15 | 3.96 to 4.00 | 33.4 to 33.6 | 116 to 118 |
+| chain of 7 | 3.64 | 31.3 | 114.5 |
+| tree of 15 nodes | 4.35 to 4.40 | 35.3 to 35.6 | 121 to 122 |
+
+Correctness check: per-token log-probabilities of the tree run against the chain-of-15 run agree as
+closely as chain-of-7 agrees with chain-of-15 (mean absolute difference 0.0133 against 0.0130,
+maximum 0.17 against 0.18; this engine's logits depend a little on the step's shape), and the
+texts part at a near-tie (log-probabilities -0.89 and -0.99) after 226 tokens, later than the two
+chains part (136).
+
+Next: the same on sampled reasoning and on code; the tree step's extra 1.9 ms (the attention reads
+each KV head three times, and the tree pair is unfused and unchained); node count by measured cost
+(item 9); sampled rounds by rejection sampling (item 8); lookup branches (item 11).
