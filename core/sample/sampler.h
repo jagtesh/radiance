@@ -76,6 +76,7 @@
  * and its oracle (spec §17).
  */
 #pragma once
+#include "loop_guard.h"
 #include "rad_sample.h"
 #include "rad_spechub.h"
 
@@ -129,6 +130,8 @@ struct SamplerConfig {
     bool    draft_coupling = false;
     /* --draft-leniency: the coupled verify's `leniency` parameter, 1 = exact. */
     double  draft_leniency = 1.0;
+    /* --loop-guard: 0 off, 1 escape, 2 end_thinking (escape outside a reasoning block). */
+    int     loop_guard = 0;
 };
 
 /* ================================================================== the driver */
@@ -272,6 +275,17 @@ private:
          * `couple` are live; 0 for a request whose drafts carry no coupled proposal. */
         RadMtpCoupleState couple[RAD_MTP_COUPLE_MAX_ROUNDS]{};
         int               couple_n = 0;
+        /* --loop-guard: the detector over the committed reply, fed up to `loop_seen`, and what
+         * a signal left behind. `loop_exact`: the request has left the lenient coupling for good
+         * (a lenient rule follows the drafter, and a drafter that has seen a loop proposes it).
+         * `loop_sp`: its parameters with DRY on and no sequence breakers, in force until the
+         * reply reaches `escape_until`. `loop_close`: its reasoning block is being closed. */
+        std::unique_ptr<LoopGuard>      guard;
+        ReasoningCount                  loop_think;
+        size_t                          loop_seen = 0;
+        bool                            loop_exact = false, loop_close = false;
+        int64_t                         escape_until = -1;
+        std::unique_ptr<SamplingParams> loop_sp;
     };
 
     /* Mask staged row `row` to the reasoning block's close token, once the budget is spent

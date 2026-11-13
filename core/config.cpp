@@ -239,6 +239,9 @@ static const Flag g_flags[] = {
     "                                    request keeps a draft with probability min(1, L*P/Q). Above 1 more\n"
     "                                    drafts are accepted and the output is no longer an exact sample;\n"
     "                                    tokens outside the request's top_k/top_p are still never emitted" },
+    { "--loop-guard",         "MODE",   "off (default) | escape | end_thinking -- when a reply repeats\n"
+    "                                    itself: escape samples the next stretch exactly under DRY;\n"
+    "                                    end_thinking closes a reasoning block instead (escape outside one)" },
     { "--draft-q-temp",       "T",      "temperature of the coupled walk's proposal law (default: the\n"
     "                                    plugin's own, 0.6 for DFlash2); lower suits a high leniency" },
     { "--draft-model",        "PATH",   "NOT IMPLEMENTED -- merge the drafter at convert time" },
@@ -924,6 +927,13 @@ int config_parse(int argc, char** argv, Config* c) {
                 return RAD_E_INVAL;
             }
         }
+        else if (S("--loop-guard")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (!std::strcmp(v, "off")) c->loop_guard = 0;
+            else if (!std::strcmp(v, "escape")) c->loop_guard = 1;
+            else if (!std::strcmp(v, "end_thinking")) c->loop_guard = 2;
+            else { RAD_ERR("--loop-guard takes off, escape or end_thinking, not '%s'", v); return RAD_E_INVAL; }
+        }
         else if (S("--draft-q-temp")) {
             if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->draft_q_temp)) return RAD_E_INVAL;
             if (c->draft_q_temp <= 0.0 || c->draft_q_temp > 100.0) {
@@ -1591,6 +1601,8 @@ const ShowRow kShow[] = {
                : c.draft_short_from > 0 ? num(c.draft_short_from) : std::string("0 (never)"); } },
     { "--draft-coupling",     [](const Config& c) { return onoff(c.draft_coupling); } },
     { "--draft-leniency",     [](const Config& c) { return std::to_string(c.draft_leniency); } },
+    { "--loop-guard",         [](const Config& c) {
+          return std::string(c.loop_guard == 2 ? "end_thinking" : c.loop_guard == 1 ? "escape" : "off"); } },
     { "--draft-q-temp",       [](const Config& c) {
           return c.draft_q_temp > 0 ? std::to_string(c.draft_q_temp) : std::string("plugin default"); } },
     { "--draft-model",        [](const Config&) { return std::string("not implemented (the container's own drafter)"); } },

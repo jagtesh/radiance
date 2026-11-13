@@ -55,6 +55,8 @@
     "on",
     "--draft-leniency",
     "64",
+    "--loop-guard",
+    "end_thinking",
     "--draft-q-temp",
     "0.3",
     "--default-max-tokens",
