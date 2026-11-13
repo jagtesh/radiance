@@ -140,12 +140,6 @@ unchanged and still takes the client's values.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | radiance-swift-ftp | the client's `reasoning_effort` | 1.0 | 0.95 | 20 | 0 | 0 | 1.0 |
 | radiance-swift-ftp-nothink | forced off | 0.7 | 0.8 | 20 | 0 | 1.5 | 1.0 |
-| radiance-swift-ftp-exact | the client's `reasoning_effort` | 1.0 | 0.95 | 20 | 0 | 0 | 1.0 |
-| radiance-swift-exact | the client's | the client's | | | | | |
-
-The two `-exact` IDs add `draft_exact: true`: drafts are verified by the exact rule instead of
-the lenient one (`--draft-leniency`), so the output is a sample of the model's own distribution,
-as without speculation. It is slower: about 100 tokens/s on reasoning text against about 150.
 
 - The router rewrites the request body and cannot see whether a request turned thinking off,
   which is why the card's two sets are two IDs. A request that turns thinking off on
