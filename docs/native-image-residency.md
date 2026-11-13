@@ -60,7 +60,7 @@ and request peaks. Neither is a general allocator hard cap. The defaults reserve
 of 5781 and 8297 MiB respectively. These figures concern bounded test workloads;
 they do not establish arbitrary request safety or production co-residency.
 
-The staged profiles request at most 262144 output pixels and one reference.
+The staged profiles first requested at most 262144 output pixels and one reference; since 2026-11-13 `kroma-031` takes 1048576 and `kroma-enhance` 2359296 (1536 x 1536), now that each runs alone.
 The selected executable must include the HTTP admission bounds in
 `core/engine.cpp`; an older executable is not sufficient.
 Native HTTP admission enforces the advertised latent-token and reference bounds.
