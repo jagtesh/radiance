@@ -5284,6 +5284,7 @@ TEST(every_request_key_is_served_refused_or_ignored_as_its_list_says) {
         { "thinking_wrapup", { false, none } },
         { "thinking_wrapup_start", { 8000, none } },
         { "thinking_wrapup_interval", { 1000, none } },
+        { "draft_exact", { true, none } },
         { "preserve_thinking", { true, none } }, { "thinking_token_budget", { -1, none } },
         { "thinking_budget", { -1, none } }, { "thinking_budget_tokens", { -1, none } },
         { "reasoning_budget_tokens", { -1, none } }, { "reasoning_format", { "none", none } },

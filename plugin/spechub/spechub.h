@@ -129,7 +129,7 @@ static inline RAD_SPECHUB_HD void rad_mtp_couple_verify_row(const RadMtpCoupleVe
     if (rad_mtp_couple_decide(s, c.idx + row * c.ld[0], c.val + row * c.ld[1], c.n_cand, c.vocab,
                               rad_spechub_uniform(p.seed, p.pos, RAD_SAMPLE_KEY_ACCEPT),
                               rad_spechub_uniform(p.seed, p.pos, RAD_SAMPLE_KEY_RESID), &out,
-                              c.lam > 0 ? c.lam : 1.0))
+                              c.lam > 0 && !(p.flags & RAD_SP_EXACT) ? c.lam : 1.0))
         c.token[row * c.ld[4]] = out;
 }
 

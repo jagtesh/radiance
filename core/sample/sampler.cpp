@@ -865,7 +865,7 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
             if (couple_) {
                 couple_stage_[row] = RadMtpCoupleState{};
                 const auto sit = seqs_.find(r->id);
-                if (sit != seqs_.end() && !sit->second.loop_exact &&
+                if (sit != seqs_.end() &&
                     !sp.greedy() && r->draft && k + 1 < n_pos &&
                     k < sit->second.couple_n) {
                     const RadMtpCoupleState& c = sit->second.couple[k];
@@ -946,6 +946,12 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
                 else                             p.flags |= RAD_SP_GREEDY;
             }
             if (want_lp) p.flags |= RAD_SP_LOGPROBS;
+            /* The request asked for the exact rule, or the loop guard took it off the lenient one. */
+            if (couple_) {
+                const auto eit = seqs_.find(r->id);
+                if (sp.draft_exact || (eit != seqs_.end() && eit->second.loop_exact))
+                    p.flags |= RAD_SP_EXACT;
+            }
             if (sp.xtc_probability > 0.0f) p.flags |= RAD_SP_XTC;
             /* Temperature last: the row's temperature goes in the late row and 1 (skipped) in the
              * early one; otherwise the reverse. Every row gets a late row, because the late stage

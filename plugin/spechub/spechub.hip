@@ -88,11 +88,15 @@ __device__ void couple_live(const int32_t* ids, const float* val, int64_t n, int
 __global__ void couple_verify(const int32_t* idx, const float* values, const uint32_t* params,
                               const uint32_t* state, int32_t* token, int64_t M, int64_t n_cand,
                               int64_t vocab, int64_t ld0, int64_t ld1, int64_t ld2, int64_t ld3,
-                              int64_t ld4, double lam) {
+                              int64_t ld4, double leniency) {
     RadMtpCoupleVerifyCall c{ idx, values, params, state, token, M, n_cand, vocab,
-                              { ld0, ld1, ld2, ld3, ld4 }, lam };
+                              { ld0, ld1, ld2, ld3, ld4 }, leniency };
     const int64_t row = blockIdx.x;
     if (row >= M) return;
+    /* A row flagged RAD_SP_EXACT is verified by the exact rule whatever the op's leniency. */
+    const double lam =
+        (reinterpret_cast<const RadSampleParams*>(params + row * ld2)->flags & RAD_SP_EXACT)
+            ? 1.0 : leniency;
     /* Above kMaxCand the LDS planes would overflow, so one thread runs the serial helper. */
     if (n_cand > kMaxCand) {
         if (threadIdx.x == 0) rad_mtp_couple_verify_row(c, row);
