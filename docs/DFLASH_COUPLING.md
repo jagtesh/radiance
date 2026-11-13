@@ -7,6 +7,7 @@ It is independent of DF16, which means an anchor plus fifteen speculative tokens
 | --- | --- | --- |
 | Historical local TP1 top-16 law | Automatic in the older `dflash2-production` bundle; before that, `RADIANCE_EXP_DFLASH_COUPLE=1` | Historical source and receipts retained. Superseded during the ABI37 rebase; old inferred performance claims remain excluded. |
 | Current upstream coupled walk | `--draft-coupling on` | Current implementation under test. Used for both serial MTP and DFlash2, with DFlash2-specific proposal generation. |
+| Draft trees (`--draft-tree`, 2026-11-13) | Automatic for Qwen3.8-27B with DFlash2 when `--draft-coupling` is off | **What Swift runs.** No coupling at all: the drafter proposes a 15-node tree, each node's row samples the target's own token, and a child is accepted when it is that token. Exact. `docs/research/tree-verify-plan.md`. |
 | MC-protocol/RRS/block/forest prototypes | Retired experimental plugins and drivers (available in Git history) | Distinct experiments. Their old results are not a current production comparison or proof of recovered-code parity. |
 
 The current DFlash2 walk considers the model's selector candidates (sixteen for
