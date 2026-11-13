@@ -368,10 +368,10 @@ models:
       5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048
       --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 1 --critic-queue-depth
       8 --num-speculative-tokens 15 --draft-ngram-first off --draft-ngram-max 0 --draft-window
-      fixed --draft-coupling on --draft-leniency 64 --loop-guard end_thinking --draft-q-temp
-      0.3 --default-max-tokens auto --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start
-      8000 --thinking-wrapup-interval 1000 --admission-policy wait --shared-gpu-device
-      /sys/bus/pci/devices/0000:03:00.0 --shared-gpu-min-headroom-mib 128
+      fixed --draft-coupling on --loop-guard end_thinking --default-max-tokens auto
+      --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start 8000 --thinking-wrapup-interval
+      1000 --admission-policy wait --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0
+      --shared-gpu-min-headroom-mib 128
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     aliases:
@@ -415,26 +415,6 @@ models:
           top_k: 20
           min_p: 0.0
           presence_penalty: 1.5
-          repetition_penalty: 1.0
-          repeat_penalty: 1.0
-          samplers:
-          - penalties
-          - dry
-          - temperature
-          - top_k
-          - top_p
-          - min_p
-          - typ_p
-          - xtc
-        radiance-swift-exact:
-          draft_exact: true
-        radiance-swift-ftp-exact:
-          draft_exact: true
-          temperature: 1.0
-          top_p: 0.95
-          top_k: 20
-          min_p: 0.0
-          presence_penalty: 0.0
           repetition_penalty: 1.0
           repeat_penalty: 1.0
           samplers:
