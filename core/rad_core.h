@@ -1085,8 +1085,9 @@ struct Config {
      * filters exclude (P(x) = 0) is never kept, and greedy requests are untouched. */
     double      draft_leniency = 1.0;
     /* --loop-guard: what to do when a reply falls into repeating itself (core/sample/loop_guard.h).
-     * 0 off, 1 escape, 2 end_thinking. */
-    int         loop_guard = 0;
+     * 0 off, 1 escape, 2 end_thinking. On unless turned off: a loop is never the reply a caller
+     * wanted, and a reasoning model that falls into one otherwise spends its whole budget there. */
+    int         loop_guard = 2;
     /* --draft-q-temp T: the temperature of the walk's law Q under --draft-coupling on; 0 leaves the
      * plugin's own (0.6 for Qwen3.5 + DFlash2). Reaches the plugin as RADIANCE_DRAFT_QTEMP. */
     double      draft_q_temp = 0.0;

@@ -239,7 +239,7 @@ static const Flag g_flags[] = {
     "                                    request keeps a draft with probability min(1, L*P/Q). Above 1 more\n"
     "                                    drafts are accepted and the output is no longer an exact sample;\n"
     "                                    tokens outside the request's top_k/top_p are still never emitted" },
-    { "--loop-guard",         "MODE",   "off (default) | escape | end_thinking -- when a reply repeats\n"
+    { "--loop-guard",         "MODE",   "off | escape | end_thinking (default) -- when a reply repeats\n"
     "                                    itself: escape samples the next stretch exactly under DRY;\n"
     "                                    end_thinking closes a reasoning block instead (escape outside one)" },
     { "--draft-q-temp",       "T",      "temperature of the coupled walk's proposal law (default: the\n"
