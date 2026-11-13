@@ -1247,39 +1247,33 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
   float* const uh = suh + tid * TM;
   for (int t = 0; t < T; ++t) {
     const int tok = bos + t;
-    const unsigned short* qp = q + ((size_t)tok * Hg + hk) * RU_K + k0;
-    const unsigned short* kp = k + ((size_t)tok * Hg + hk) * RU_K + k0;
-    float qq[RU_HK], kk[RU_HK];
-#pragma unroll
-    for (int j = 0; j < RU_HK; j += 8) {
-      const uint4 wq = *(const uint4*)(qp + j), wk = *(const uint4*)(kp + j);
-      const unsigned short* sq = (const unsigned short*)&wq;
-      const unsigned short* sk = (const unsigned short*)&wk;
-#pragma unroll
-      for (int e = 0; e < 8; ++e) { qq[j + e] = bf2f(sq[e]); kk[j + e] = bf2f(sk[e]); }
-    }
-    const float qs = sscl[t * 2], ks = sscl[t * 2 + 1];
-#pragma unroll
-    for (int j = 0; j < RU_HK; ++j) { qq[j] *= qs; kk[j] *= ks; }
-
     const float g = sg[t], bt = sbt[t];
     const float G = __expf(sL[t]);
-    float dot = 0.0f, on = 0.0f;
-#pragma unroll
-    for (int j = 0; j < RU_HK; ++j) { dot += h[j] * kk[j]; on += h[j] * qq[j]; }
-    dot += r4d_xor_lane<1>(dot);
-    on  += r4d_xor_lane<1>(on);
-
-    float ck = 0.0f;
-    for (int j = 0; j < t; ++j) ck += swk[t * TM + j] * uh[j];
     const float vraw = bf2f(v[((size_t)tok * H + hv) * RU_V + row]);
-    const float u = (vraw - (G * dot + ck)) * bt;
-    uh[t] = u;
-    on *= G;
-    for (int j = 0; j <= t; ++j) on += swq[t * TM + j] * uh[j];
-
-    // This row's factors, at its row: the sequential kernel's, for the next step's replay.
+    // k first, then q: the anchor never changes here, so the two dot products need not hold both
+    // vectors beside it (the sequential kernel must, since its state moves between them).
+    float u;
     {
+      const unsigned short* kp = k + ((size_t)tok * Hg + hk) * RU_K + k0;
+      const float ks = sscl[t * 2 + 1];
+      float kk[RU_HK];
+#pragma unroll
+      for (int j = 0; j < RU_HK; j += 8) {
+        const uint4 wk = *(const uint4*)(kp + j);
+        const unsigned short* sk = (const unsigned short*)&wk;
+#pragma unroll
+        for (int e = 0; e < 8; ++e) kk[j + e] = bf2f(sk[e]) * ks;
+      }
+      float dot = 0.0f;
+#pragma unroll
+      for (int j = 0; j < RU_HK; ++j) dot += h[j] * kk[j];
+      dot += r4d_xor_lane<1>(dot);
+      float ck = 0.0f;
+      for (int j = 0; j < t; ++j) ck += swk[t * TM + j] * uh[j];
+      u = (vraw - (G * dot + ck)) * bt;
+      uh[t] = u;
+
+      // This row's factors, at its row: the sequential kernel's, for the next step's replay.
       ST* f  = fb  + (size_t)t * RU_FSTR;
       ST* f0 = fb0 + (size_t)t * RU_FSTR;
       ST* f2 = fb2 + (size_t)t * RU_FSTR;
@@ -1310,6 +1304,22 @@ __device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
         f[4 * RU_K + row] = (ST)vraw;
         if (dup_f) { f0[4 * RU_K + row] = (ST)vraw; f2[4 * RU_K + row] = (ST)vraw; }
       }
+    }
+    float on = 0.0f;
+    {
+      const unsigned short* qp = q + ((size_t)tok * Hg + hk) * RU_K + k0;
+      const float qs = sscl[t * 2];
+#pragma unroll
+      for (int j = 0; j < RU_HK; j += 8) {
+        const uint4 wq = *(const uint4*)(qp + j);
+        const unsigned short* sq = (const unsigned short*)&wq;
+#pragma unroll
+        for (int e = 0; e < 8; ++e) on += h[j + e] * (bf2f(sq[e]) * qs);
+      }
+      on += r4d_xor_lane<1>(on);
+      on *= G;
+      for (int j = 0; j < t; ++j) on += swq[t * TM + j] * uh[j];
+      on += swq[t * TM + t] * u;
     }
 
     // The gated row norm (the sequential kernel's NORM epilogue).

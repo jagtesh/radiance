@@ -77,3 +77,28 @@ keeps the deployment's block (`RADIANCE_DFLASH_TREE_BLOCK=8` selects MegaCapybar
 several streams (the short block's 3-node tree), long contexts (the tree attention reads each KV
 head three times), tool calls with a grammar, prefix-cache resume. Swift's profiles stay on the
 chain until those are.
+
+## Live on Swift, 2026-11-13
+
+The tree is the default for this plugin's DFlash2 drafter (`tree_pays`) and Swift's profiles run
+`--draft-coupling off --draft-short-from 4`. Tested before and after the switch, on side instances:
+
+- a 22-turn tool-calling session (two seeds) and four concurrent ones: clean, no engine warnings;
+- several streams, sampled reasoning, total tokens/s for chain / tree with the short block from 2
+  / tree always long: 2 streams 157 / 157 / 181, 4 streams 238 / 299 / 290, 8 streams
+  337 / 460 / 346; from 3 and from 4 are within noise of each other at 3 and 4 streams, hence 4;
+- long context (109k-token prompt, cached prefix reused): tree 48.1 ms a step and 98 tokens/s
+  against the chain's 57.2 ms and 71, since the tree attention is the split-KV decode kernel
+  where a 16-row chain takes the query-tiled one;
+- per-op profile: the tree step's extra time was all in `gdn_recurrent_update_tree` (87 us a layer
+  against the sequential 50). Taking k and q in separate passes, which the fixed anchor allows,
+  brought a 16-row step from 35.3 to 34.1 ms: reasoning 122 tokens/s (chain 105), code 250 (239).
+
+An independent read of the commits found no defect in the kernels or the path plumbing; its
+hardening points are in: a decode step the tree pair cannot hold, or a tree step on a layer with
+no tree attention, now fails the step instead of falling back to the chain forms; the delta-net
+layers keep the sequential pair when the drafter ends up with a chain; `acc_npath` is cleared with
+the drafter's other state.
+
+Open: rejection sampling for sampled tree rounds (item 8), node count by measured cost (item 9),
+lookup branches (item 11); the conv tree kernel reads its taps from memory (21.8 us against 18.2).

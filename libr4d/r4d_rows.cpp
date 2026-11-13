@@ -11500,6 +11500,10 @@ extern "C" int rad_kernel_chain(int i) {
         "router_gemm_topk_scatter_bf16", "moe_gemm_fp8a8", "moe_gemm_fp8a8_mod4", "gated_quant_fp8",
         /* ...and the rest of a delta-net layer */
         "hc_read_bf16", "hc_read_e4m3", "gdn_recurrent_update_k128_v128_bf16_fp32state",
+        /* the tree verify's recurrence (its r4dchain form) and Qwen's tree attention, the gqa-2
+         * split-KV decode and its merge at three query groups a kv head */
+        "gdn_recurrent_update_tree_k128_v128_bf16",
+        "attn_qrow_tree_h256_gqa6_fp8kv", "attn_qrow_tree_h256_gqa6_bf16kv",
         "gdn_conv_recurrent_update_k128_v128_bf16", "ar_hc_write", "ar_gather_hc_write",
         /* the four-bit routed experts and their rotated quantiser */
         "moe_gemm_w4a8", "moe_gemm_w4a8_mod4", "gated_had_quant_fp8", "gated_had_quant_i8g",

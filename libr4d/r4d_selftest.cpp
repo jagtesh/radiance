@@ -58,6 +58,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <csignal>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -4743,6 +4744,23 @@ static void gdn_tree_pair(const Plugin& pl) {
         const size_t R = (size_t)(H * V);
         std::vector<int> all(TR);
         for (int i = 0; i < TR; ++i) all[(size_t)i] = i;
+
+        /* RADIANCE_ST_GDN_TREE_PERF=1: time a sixteen-row chain step through each kernel. */
+        if (std::getenv("RADIANCE_ST_GDN_TREE_PERF")) {
+            std::vector<int> rows16(16);
+            for (int i = 0; i < 16; ++i) rows16[(size_t)i] = i;
+            for (int tree = 0; tree < 2; ++tree) {
+                put_state(hstate);
+                (void)step(dB, rows16, 1, tree != 0, nullptr, nullptr);
+                const auto t0 = std::chrono::steady_clock::now();
+                for (int it = 0; it < 200; ++it) (void)step(dB, rows16, 4, tree != 0, nullptr, nullptr);
+                const double us = std::chrono::duration<double, std::micro>(
+                                      std::chrono::steady_clock::now() - t0).count() / 200.0;
+                std::printf("  perf  gdn recurrent %s kernel, 16 rows x %lld heads: %.1f us a step "
+                            "(with the host copies around it)\n", tree ? "tree" : "sequential",
+                            (long long)H, us);
+            }
+        }
 
         /* Prime: a chain step whose first three rows the tree step then replays. */
         put_state(hstate);
