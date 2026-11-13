@@ -132,6 +132,10 @@ struct GdnFP8 {
     bool    tree = false;
     rad_op  op_conv_tree = 0, op_recur_tree = 0;
     int64_t tree_rows = 0;
+    /* Cleared by the architecture after declare where the drafter ended up proposing a chain: the
+     * decode steps then keep the sequential pair (and its fold), which a chain needs nothing
+     * more than. */
+    bool    tree_use = true;
     /* Set by the architecture after declare: a `prefetch` of the out-projection's leading bytes
      * (decl_prefetch, rad_arch.h), issued on the second lane beside the decode recurrent update on
      * steps of up to pf_out_rows rows and pf_out_seqs sequences. 0 where none is declared. */
@@ -533,7 +537,11 @@ inline void GdnFP8::step(RadCtx* c, const RadBatch* batch, bool own_ar,
             RAD_ISSUE(c, op_pf_out, RAD_W(out.w));
         rad_lane(c, 0);
     }
-    if (D > 0 && op_recur_tree && qd <= tree_rows) {
+    if (D > 0 && op_recur_tree && tree_use && qd > tree_rows) {
+        /* The sequential pair would replay the previous step's first rows, not its path. */
+        rad_step_fail(c, "gdn: a decode step of more rows a sequence than the tree pair holds, "
+                         "in a deployment that verifies trees");
+    } else if (D > 0 && op_recur_tree && tree_use) {
         const RadOperand par  = batch->spec_parent ? praw(batch->spec_parent, RAD_I32, DT)
                                                    : RAD_NONE;
         const RadOperand path = batch->spec_path

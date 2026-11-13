@@ -1430,6 +1430,8 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     m.tree = tree_want && tree_all;
     if (m.n_taps > 0) {
         RAD_ARCH_TRY(declare_dflash2(b, meta, ctx, m, (int)m.n_main));
+        /* Where the drafter ended up with a chain, the delta-net layers keep the sequential pair. */
+        for (int64_t l = 0; l < m.n_main; ++l) m.layers[(size_t)l].gdn.tree_use = m.tree;
         if (nextn > 0)
             rad_note(b, "the DFlash2 drafter replaces the %lld-layer MTP head, which is not "
                         "declared or carried; convert without --draft-model for the MTP head",

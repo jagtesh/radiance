@@ -47,6 +47,8 @@
     "0",
     "--draft-window",
     "fixed",
+    "--draft-short-from",
+    "4",
     "--draft-coupling",
     "off",
     "--loop-guard",

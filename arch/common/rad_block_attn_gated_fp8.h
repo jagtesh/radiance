@@ -839,7 +839,10 @@ inline void AttnGatedFP8::step(RadCtx* c, const RadBatch* batch, bool own_ar,
          * ancestors only (RadBatch::spec_parent), so the decode rows take the tree form, at their
          * own band; a prefill chunk beside them keeps the ordinary one, as in the mixed step
          * below. */
-        if (op_attn_tree && batch->spec_parent && batch->draft_pass == 0 && D > 0) {
+        if (!op_attn_tree && batch->spec_parent && batch->draft_pass == 0 && D > 0) {
+            /* The ordinary form would let a row see its siblings. */
+            rad_step_fail(c, "attention: a tree verify step on a layer with no tree attention");
+        } else if (op_attn_tree && batch->spec_parent && batch->draft_pass == 0 && D > 0) {
             RAD_ISSUE_N(c, op_attn_tree, batch->max_q_len_decode > 0 ? batch->max_q_len_decode
                                                                      : batch->max_q_len,
                         brows(w.q, DT), kv_cache(kv, layer),

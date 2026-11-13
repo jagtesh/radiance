@@ -86,6 +86,7 @@ struct SchedReq {
         n_draft      = 0;
         draft_ngram = false;
         draft_tree = false;
+        acc_npath = 0;
         draft_next   = 0;
         conv_cursor  = 0;
         draft_filled = 0;
