@@ -1825,6 +1825,13 @@ generate; a larger `max_tokens` is cut to it, not refused, and the reply ends wi
 radiance --model m.rad --default-max-tokens auto --max-tokens-cap 32768
 ```
 
+**Exact drafts per request.** Under `--draft-leniency` above 1, a request that sends
+`"draft_exact": true` is verified by the exact rule: its output is a sample of its own filtered
+distribution, as without speculation, at the cost of fewer accepted drafts (Swift, reasoning text
+at temperature 1.0: 3.5 tokens a step against 6–9 with leniency 64, about 100 against 150
+tokens/s). The loop guard uses the same
+exact rule for a reply it has taken off the lenient one.
+
 **Long-reasoning reminders.** `--thinking-wrapup on --thinking-wrapup-start 8000
 --thinking-wrapup-interval 1000` inserts one reminder after 8000 reasoning tokens and, if the model is still reasoning 1000
 tokens after the reminder began, forces `</think>` so the reply starts. The reminder is not

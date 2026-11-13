@@ -668,6 +668,8 @@ struct SamplingParams {
     /* A reminder near the effective output/context boundary, not an independent
      * reasoning cap. Ordinary sampled tokens/KV carry the injected text. */
     int32_t thinking_nudge_at = -1;   /* reasoning body tokens before first reminder */
+    /* `draft_exact`: verify this request's drafts by the exact rule under --draft-leniency. */
+    bool    draft_exact = false;
     int32_t thinking_nudge_interval = 1000; /* body tokens from the reminder's start to the forced close */
     std::vector<int32_t> thinking_nudge;
 

@@ -426,6 +426,26 @@ models:
           - min_p
           - typ_p
           - xtc
+        radiance-swift-exact:
+          draft_exact: true
+        radiance-swift-ftp-exact:
+          draft_exact: true
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+          min_p: 0.0
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+          repeat_penalty: 1.0
+          samplers:
+          - penalties
+          - dry
+          - temperature
+          - top_k
+          - top_p
+          - min_p
+          - typ_p
+          - xtc
   spaceship:
     cmd: /opt/radiance/build/bin/radiance --host 127.0.0.1 --port ${PORT} --served-model-name
       spaceship --disabled-model-reason 'The native Spaceship inference pipeline is

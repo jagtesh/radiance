@@ -39,7 +39,8 @@ enum {
     RAD_SP_MASK    = 1 << 2,   /* a grammar is constraining this sequence this step */
     RAD_SP_XTC     = 1 << 3,
     RAD_SP_DRY     = 1 << 4,
-    RAD_SP_LOGPROBS = 1 << 5   /* `sample_logprobs` summarises this row's raw logits */
+    RAD_SP_LOGPROBS = 1 << 5,  /* `sample_logprobs` summarises this row's raw logits */
+    RAD_SP_EXACT   = 1 << 6    /* the coupled verify ignores its `leniency` for this row (exact) */
 };
 
 /* One row per sampled position. Laid out so the 8-byte fields are aligned and the struct has no

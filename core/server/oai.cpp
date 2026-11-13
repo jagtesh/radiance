@@ -265,7 +265,7 @@ const char* kAcceptedChat[] = {
     "parallel_tool_calls", "add_generation_prompt", "max_completion_tokens",
     "chat_template_kwargs", "reasoning_effort", "enable_thinking", "preserve_thinking",
     "thinking_token_budget", "thinking_budget", "thinking_budget_tokens",
-    "thinking_wrapup", "thinking_wrapup_start", "thinking_wrapup_interval",
+    "thinking_wrapup", "thinking_wrapup_start", "thinking_wrapup_interval", "draft_exact",
     "reasoning_budget_tokens", "reasoning_format", "continue_final_message",
     "functions", "function_call",
     /* Unlimited-OCR's picture modes: which of the checkpoint's two a request's pictures get. */
@@ -1852,6 +1852,7 @@ static int parse_thinking_wrapup(const json& b, const OaiDeps& d, const OaiLimit
                                  OaiRequest* out, ApiError* err) {
     bool enabled = lim.thinking_wrapup;
     if (!get_bool(b, "thinking_wrapup", &enabled, err)) return RAD_E_INVAL;
+    if (!get_bool(b, "draft_exact", &out->sp.draft_exact, err)) return RAD_E_INVAL;
     int64_t start = lim.thinking_wrapup_start, interval = lim.thinking_wrapup_interval;
     if (!get_int(b, "thinking_wrapup_start", &start, err) ||
         !get_int(b, "thinking_wrapup_interval", &interval, err)) return RAD_E_INVAL;

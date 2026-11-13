@@ -3604,6 +3604,38 @@ TEST(a_dry_row_with_breakers_has_its_raw_logprob) {
 
 /* ================================================== the coupled verify row */
 
+
+/* A REQUEST THAT ASKS FOR EXACT DRAFTS FLAGS ITS ROWS RAD_SP_EXACT, which is what makes the
+ * coupled verify ignore the deployment's leniency for them (plugin/spechub); another request's
+ * rows carry no such flag. */
+TEST(a_request_asking_for_exact_drafts_flags_every_row_it_stages) {
+    HostChain ch(64, 2, 3, nullptr, 8, "spechub.so", true);
+    if (!ch.ok) {
+        fprintf(stderr, "  SKIP %s: libref/spechub did not load from %s/kernels\n",
+                ::radtest::current(), home().c_str());
+        return;
+    }
+    SamplingParams exact, plain;
+    exact.temp = plain.temp = 1.0f;
+    exact.draft_exact = true;
+    const int32_t draft[3] = { 21, 22, 23 };
+    Request a = make_req(7, { 1, 2, 3 }, exact), b = make_req(8, { 1, 2, 3 }, plain);
+    a.draft = b.draft = draft;
+    a.n_draft = b.n_draft = 3;
+    std::string err;
+    CHECK_OK(ch.s.begin_request(a.id, a.sp, &err));
+    CHECK_OK(ch.s.begin_request(b.id, b.sp, &err));
+    std::vector<Request*> reqs = { &a, &b };
+    CHECK_OK(ch.s.build_step(reqs));
+    int64_t n = 0;
+    const DeviceSampleParams* p = ch.s.staged_params(&n);
+    CHECK_EQ(n, 8);
+    for (int k = 0; k < 4; ++k) {
+        CHECK(p[k].flags & RAD_SP_EXACT);
+        CHECK(!(p[4 + k].flags & RAD_SP_EXACT));
+    }
+}
+
 /* THE COUPLED STATE AT THE SAMPLER'S OWN BUILD.
  *
  * The engine binds a round's state at `n_out + (round - 1)` (core/sched/mtp_couple_bind.h, through
