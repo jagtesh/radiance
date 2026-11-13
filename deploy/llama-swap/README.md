@@ -48,8 +48,8 @@ No backend is preloaded. No Heretic entry exists here.
 | --- | --- | --- |
 | radiance-glimmer | glimmer, muse-glimmer-30b, glimmer-dflash2 | Muse Glimmer 30B adaptive M2XFP4/DFlash2; text/tools/reasoning, standalone |
 | radiance-swift | swift-abliterated | Swift MXFP4/DFlash2, full 262144-token context |
-| kreation | krea2, comfy-krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
-| kreation-skye | — | The same Krea Turbo worker as `kreation`, with the `skye` LoRA profile as its default (trigger word `rlyskye`) |
+| krea2 | comfy-krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
+| krea2-skye | — | The same Krea Turbo worker as `krea2`, with the `skye` LoRA profile as its default (trigger word `rlyskye`) |
 | qwen-image | comfy-qwen-image | Qwen Image 2.1 Q4 generation |
 | qwen-edit | comfy-qwen-edit | Qwen Image 2.1 Q4 editing |
 | flux2 | flux2-klein-4b, comfy-flux2 | Flux2 Klein Q4 |
@@ -74,7 +74,7 @@ PyTorch serving profiles and local-Qwen aliases have been removed; unsupported
 native workflows retain explicit disabled API routes.
 
 The matrix policy allows Radiance plus one of Qwen Image (generation or editing),
-Kreation, Krea Edit, Moss SFT, or Z-Image. Without Radiance, those light image backends can
+Moss SFT, or Z-Image. The Krea workers (`krea2`, `krea2-skye`, `krea2-edit`) run alone. Without Radiance, those light image backends can
 coexist; Qwen generation/editing remain alternatives. All other workflows run
 alone. See [the residency and admission rules](../../docs/ROUTING-AND-CONFIG.md#residency-and-admission).
 Idle unloading and automatic config watching remain disabled. Each service still

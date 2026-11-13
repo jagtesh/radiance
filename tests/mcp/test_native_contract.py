@@ -42,15 +42,15 @@ class NativeContractTests(unittest.IsolatedAsyncioTestCase):
         self.temp.cleanup()
 
     async def test_generation_preserves_native_fields_and_idempotency(self):
-        result = await self.runner.generate('cup', 'kreation', 42, 'request-1', size=(1024,1024), steps=8,
+        result = await self.runner.generate('cup', 'krea2', 42, 'request-1', size=(1024,1024), steps=8,
             parameters={'lora_profile': 'skye'})
         self.assertEqual(result['status'], 'completed')
         request, content = self.requests[0]
         self.assertEqual(request.url.path, '/v1/images/generations')
         self.assertEqual(request.headers['Authorization'], 'Bearer fixture-key')
-        self.assertEqual(json.loads(content), {'model':'kreation','prompt':'cup','seed':42,
+        self.assertEqual(json.loads(content), {'model':'krea2','prompt':'cup','seed':42,
             'size':'1024x1024','steps':8,'lora_profile':'skye'})
-        again = await self.runner.generate('cup', 'kreation', 42, 'request-1', size=(1024,1024), steps=8,
+        again = await self.runner.generate('cup', 'krea2', 42, 'request-1', size=(1024,1024), steps=8,
             parameters={'lora_profile':'skye'})
         self.assertEqual(again['generation_id'], result['generation_id'])
         self.assertEqual(len(self.requests),1)

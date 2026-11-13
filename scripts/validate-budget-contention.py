@@ -37,8 +37,8 @@ def main():
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--request-offset',type=int,default=0)
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
-    model='qwen-image' if a.scenario=='image-compute' else 'kreation'
-    report={'scenario':a.scenario,'warmup':image(model,'base' if model=='kreation' else None,4)}
+    model='qwen-image' if a.scenario=='image-compute' else 'krea2'
+    report={'scenario':a.scenario,'warmup':image(model,'base' if model=='krea2' else None,4)}
     samples=[];stop=threading.Event();probe=[]
     def sample():
         while not stop.is_set():
@@ -63,7 +63,7 @@ def main():
         bench=subprocess.Popen(['python3','scripts/benchmark-text-concurrency.py','--levels','12','--repeats','1','--overhead-guidelines','250','--context-entries','480','--parent-context-entries','3300','--parent-delay-seconds','10','--tokens','512','--request-offset',str(a.request_offset),'--output',str(a.output/'text.json')],cwd=ROOT,stdout=log,stderr=log)
         try:
             time.sleep(24)
-            report['image_job']=image(model,'default' if model=='kreation' else None,8 if model=='kreation' else 25)
+            report['image_job']=image(model,'default' if model=='krea2' else None,8 if model=='krea2' else 25)
             bench.wait(timeout=300)
             report['benchmark_returncode']=bench.returncode
             report['text']=json.loads((a.output/'text.json').read_text())
@@ -74,7 +74,7 @@ def main():
                     temporary.write_text(content)
                     temporary.replace(policy_path)
                 try:
-                    policy=json.loads(original);policy['image_workflows']['kreation']['lora_profiles']['default']={'reservation_mib_override':9000}
+                    policy=json.loads(original);policy['image_workflows']['krea2']['lora_profiles']['default']={'reservation_mib_override':9000}
                     save_policy(json.dumps(policy,indent=2)+'\n')
                     report['explicit_override_job']=image(model,'default',8)
                     report['override_leases']=json.loads((ROOT/'runtime/llama-swap/gpu-budget/leases.json').read_text())

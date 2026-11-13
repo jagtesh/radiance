@@ -12,7 +12,7 @@
   "request_timeout": 3700,
   "max_active_jobs": 16,
   "max_response_bytes": 134217728,
-  "default_workflow": "kreation",
+  "default_workflow": "krea2",
   "listeners": [
     {
       "host": "0.0.0.0",
@@ -31,18 +31,17 @@
     "qwen-image-2.1": "qwen-image",
     "kroma-0.3": "kroma",
     "kroma-0.3.1": "kroma-031",
-    "krea2": "kreation",
     "flux2-klein-4b": "flux2",
     "moss-image-sft": "moss"
   },
   "workflows": {
-    "kreation": {
+    "krea2": {
       "capability": "text-to-image",
       "description": "Krea2 MXFP4 with three LoRAs",
       "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
       "default_lora_profile": "default"
     },
-    "kreation-skye": {
+    "krea2-skye": {
       "capability": "text-to-image",
       "description": "Krea2 MXFP4 with the skye LoRA stack",
       "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
