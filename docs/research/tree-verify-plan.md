@@ -62,3 +62,18 @@ chains part (136).
 Next: the same on sampled reasoning and on code; the tree step's extra 1.9 ms (the attention reads
 each KV head three times, and the tree pair is unfused and unchained); node count by measured cost
 (item 9); sampled rounds by rejection sampling (item 8); lookup branches (item 11).
+
+Sampled and code, same day (Swift, one stream, side instance; the chain is today's exact coupled
+chain of 15, the trees use agreement on the target's own draw, which is also exact):
+
+| | code, T 0.7 / top_p 0.8 | reasoning, T 1.0 |
+|---|---|---|
+| exact chain of 15 | 8.20 tokens a step, 239 tok/s | 3.55, 105 tok/s |
+| tree of 15 over the trained block of 8 (MegaCapybara's shape) | 6.85, 191 tok/s | 3.83, 108 tok/s |
+| tree of 15 over the 16-row block | 8.70, 240 tok/s | 4.18, 117 tok/s |
+
+A tree step costs 35.3 to 35.9 ms against the chain's 33.6 to 33.9. The plugin's tree therefore
+keeps the deployment's block (`RADIANCE_DFLASH_TREE_BLOCK=8` selects MegaCapybara's). Not yet run:
+several streams (the short block's 3-node tree), long contexts (the tree attention reads each KV
+head three times), tool calls with a grammar, prefix-cache resume. Swift's profiles stay on the
+chain until those are.
