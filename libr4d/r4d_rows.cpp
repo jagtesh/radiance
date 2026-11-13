@@ -4373,6 +4373,16 @@ static const RadConstraint cAttnTreeDecodeH256Gqa2Fp8[] = {
     C_GE("window", 0), C_EQ("head_dim", 256), C_EQ("gqa", 2), C_EQ("block_size", 16),
     C_EQ("causal", 1), C_LE("q_len", 32), C_IN("q_dtype", "bf16"), C_IN("kv_dtype", "fp8_e4m3"),
 };
+/* Qwen3.8-27B's attention under a tree verify: the gqa-2 tree kernel at three query groups a kv
+ * head, 32 rows a sequence. No window: its layers are full attention. */
+static const RadConstraint cAttnTreeH256Gqa6Fp8[] = {
+    C_EQ("window", 0), C_EQ("head_dim", 256), C_EQ("gqa", 6), C_EQ("block_size", 16),
+    C_EQ("causal", 1), C_LE("q_len", 32), C_IN("q_dtype", "bf16"), C_IN("kv_dtype", "fp8_e4m3"),
+};
+static const RadConstraint cAttnTreeH256Gqa6Bf16[] = {
+    C_EQ("window", 0), C_EQ("head_dim", 256), C_EQ("gqa", 6), C_EQ("block_size", 16),
+    C_EQ("causal", 1), C_LE("q_len", 32), C_IN("q_dtype", "bf16"), C_IN("kv_dtype", "bf16"),
+};
 static const RadConstraint cAttnTreeDecodeH256Gqa2Bf16[] = {
     C_GE("window", 0), C_EQ("head_dim", 256), C_EQ("gqa", 2), C_EQ("block_size", 16),
     C_EQ("causal", 1), C_LE("q_len", 32), C_IN("q_dtype", "bf16"), C_IN("kv_dtype", "bf16"),
@@ -7546,6 +7556,29 @@ static const RadKernelInfo kKernels[] = {
   ROW(cAttnTreeDecodeH256Gqa2Bf16), ROW(tAttnSplit), nullptr,
   nullptr, nullptr, r4d_rad_attn_qrow_tree_decode_h256_gqa2_bf16,
   r4d_rad_attn_qrow_decode_h256_gqa2_scratch,
+  nullptr, nullptr, nullptr },
+
+{ "attn_qrow_tree_h256_gqa6_fp8kv", "attn_paged_qrow_tree", "attn",
+  "paged attention over a tree verify, q at its own row pitch, split-KV: the gqa-2 tree kernel "
+  "at three query groups a kv head",
+  "head_dim 256, 6 queries per kv head, paged block 16, q_len <= 32, causal, no window",
+  "bf16 query (any row pitch, a multiple of 4), fp8-e4m3 kv cache with per-(seq,head) descales, "
+  "i32 parents, bf16 out, f16 partials",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ATTN_DECODE,
+  ROW(cAttnTreeH256Gqa6Fp8), ROW(tAttnSplit), nullptr,
+  nullptr, nullptr, r4d_rad_attn_qrow_tree_h256_gqa6_fp8,
+  r4d_rad_attn_qrow_tree_h256_gqa6_scratch,
+  nullptr, nullptr, nullptr },
+
+{ "attn_qrow_tree_h256_gqa6_bf16kv", "attn_paged_qrow_tree", "attn",
+  "paged attention over a tree verify, q at its own row pitch, split-KV: the gqa-2 tree kernel "
+  "at three query groups a kv head",
+  "head_dim 256, 6 queries per kv head, paged block 16, q_len <= 32, causal, no window",
+  "bf16 query (any row pitch, a multiple of 4), bf16 kv cache, i32 parents, bf16 out, f16 partials",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ATTN_DECODE,
+  ROW(cAttnTreeH256Gqa6Bf16), ROW(tAttnSplit), nullptr,
+  nullptr, nullptr, r4d_rad_attn_qrow_tree_h256_gqa6_bf16,
+  r4d_rad_attn_qrow_tree_h256_gqa6_scratch,
   nullptr, nullptr, nullptr },
 
 /* Head_dim 128 at gqa 8 under attn_paged_qrow (cAttnQrowH128G8Fp8 says why). */

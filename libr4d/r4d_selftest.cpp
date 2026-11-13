@@ -1350,6 +1350,106 @@ static void attn_numeric_case(const Plugin& pl, const char* name, int64_t head_d
        fmt("corrupted ref must fail: max_err=%.5g bad=%d", nmax, nbadc));
 }
 
+/* attn_paged_qrow_tree against the oracle: `q_len` rows of one sequence form a tree (row 0 the
+ * root, every other row under an earlier one), and a row must see the context before the block
+ * and, inside the block, itself and its ancestors only. The oracle has no mask, so each row is
+ * checked on a copy of the cache whose block holds that row's root path in order, where the plain
+ * causal rule is the tree's: attention does not care where a key sits. A row that saw its
+ * siblings (the chain a kernel ignoring the parents would run) must disagree. */
+static void attn_tree_numeric_case(const Plugin& pl, const char* name, int64_t head_dim,
+                                   int64_t gqa, int64_t q_len, const char* kv_dtype,
+                                   int64_t ctx = 256) {
+    if (!sel(name)) return;
+    const RadKernelInfo* r = find(pl, name);
+    if (!r) { ok(name, false, "row absent"); return; }
+    const int64_t kv_heads = 2, bs = 16, q_heads = kv_heads * gqa;
+    const int64_t max_blocks = (ctx + bs - 1) / bs, base = ctx - q_len;
+    const int kv_is_fp8 = std::strcmp(kv_dtype, "bf16") != 0;
+    const uint32_t kvdt = kv_is_fp8 ? RAD_F8E4M3 : RAD_BF16;
+    const int ew = kv_is_fp8 ? 1 : 2;
+    const int64_t rowe = 2 * head_dim;
+    const float scale = 1.0f / std::sqrt((float)head_dim);
+
+    std::vector<int32_t> parent((size_t)q_len, -1);
+    for (int64_t j = 1; j < q_len; ++j) parent[(size_t)j] = (int32_t)(st_mix32((uint32_t)j * 2654435761u) % (uint32_t)j);
+    std::vector<uint16_t> qh((size_t)(q_len * q_heads * head_dim));
+    for (size_t i = 0; i < qh.size(); ++i) qh[i] = st_rand_bf16(i);
+    const int64_t nelem = max_blocks * kv_heads * bs * rowe;
+    std::vector<uint8_t> kv((size_t)nelem * ew);
+    for (int64_t e = 0; e < nelem; ++e) {
+        const size_t bo = (size_t)e * ew;
+        if (kv_is_fp8) kv[bo] = st_rand_e4m3(e);
+        else { const uint16_t h = st_rand_bf16(e); kv[bo] = (uint8_t)h; kv[bo + 1] = (uint8_t)(h >> 8); }
+    }
+    const std::vector<int32_t> bt = iota_i32(max_blocks);
+
+    void* d_q = dalloc(qh.size() * 2);
+    st_memcpy(d_q, qh.data(), qh.size() * 2, hipMemcpyHostToDevice);
+    void* d_kv = dalloc(kv.size());
+    st_memcpy(d_kv, kv.data(), kv.size(), hipMemcpyHostToDevice);
+    void* d_out = dalloc(qh.size() * 2);
+    std::vector<RadTensor> ts = {
+        T(d_q,   RAD_BF16, { q_len, q_heads, head_dim }),
+        T(d_kv,  kvdt,     { max_blocks, kv_heads, bs, rowe }),
+        TI32({ 1, max_blocks }, bt),
+        TI32({ 1 }, { (int32_t)ctx }),
+        TF32({ 1, kv_heads }, 1.0f),
+        TF32({ 1, kv_heads }, 1.0f),
+        TI32({ 2 }, { 0, (int32_t)q_len }),
+        T(d_out, RAD_BF16, { q_len, q_heads, head_dim }),
+        TI32({ q_len }, parent),
+    };
+    if (kvdt == RAD_BF16) { absent(ts[4]); absent(ts[5]); }
+    std::vector<RadParam> ps = {
+        PI("q_len", q_len), PI("head_dim", head_dim), PI("gqa", gqa), PI("block_size", bs),
+        PI("causal", 1), PI("window", 0), PI("n_head", q_heads), PI("max_seqs", 1),
+        PI("max_ctx", 4096), PS("q_dtype", "bf16"), PS("kv_dtype", kv_dtype),
+    };
+    run_case(r, ts, ps);
+    std::vector<uint16_t> oh(qh.size());
+    st_memcpy(oh.data(), d_out, oh.size() * 2, hipMemcpyDeviceToHost);
+
+    /* One key's bytes: position p of kv head h. */
+    auto key_at = [&](std::vector<uint8_t>& c, int64_t p, int64_t h) {
+        return c.data() + (size_t)((((p / bs) * kv_heads + h) * bs + p % bs) * rowe * ew);
+    };
+    const float abs_tol = 1e-3f, rel_tol = 2e-2f;
+    float max_err = 0.0f;
+    int nbad = 0, nflat = 0;
+    for (int64_t row = 0; row < q_len; ++row) {
+        std::vector<int64_t> path;
+        for (int64_t c = row; c >= 0; c = parent[(size_t)c]) path.insert(path.begin(), c);
+        const int64_t depth = (int64_t)path.size();
+        std::vector<uint8_t> kc = kv;
+        for (int64_t t = 0; t < depth; ++t)
+            for (int64_t h = 0; h < kv_heads; ++h)
+                std::memcpy(key_at(kc, base + t, h), key_at(kv, base + path[(size_t)t], h),
+                            (size_t)(rowe * ew));
+        for (int64_t h = 0; h < q_heads; ++h) {
+            float o[512], of[512];
+            const uint16_t* q = &qh[(size_t)((row * q_heads + h) * head_dim)];
+            attn_oracle_one(q, kc.data(), kv_is_fp8, head_dim, kv_heads, bs, h / gqa, bt.data(),
+                            max_blocks, (int)(base + depth), 1.0f, 1.0f, 1, 0, scale, depth,
+                            depth - 1, o);
+            /* the chain: every row before it in the block */
+            attn_oracle_one(q, kv.data(), kv_is_fp8, head_dim, kv_heads, bs, h / gqa, bt.data(),
+                            max_blocks, (int)ctx, 1.0f, 1.0f, 1, 0, scale, q_len, row, of);
+            for (int64_t d = 0; d < head_dim; ++d) {
+                const float got = h_bf16(oh[(size_t)((row * q_heads + h) * head_dim + d)]);
+                const float diff = std::fabs(got - o[d]);
+                if (diff > abs_tol + rel_tol * std::fabs(o[d])) ++nbad;
+                max_err = std::max(max_err, diff);
+                nflat += std::fabs(got - of[d]) > abs_tol + rel_tol * std::fabs(of[d]);
+            }
+        }
+    }
+    char nm[160];
+    std::snprintf(nm, sizeof nm, "%s tree of %lld rows numeric", name, (long long)q_len);
+    ok(nm, nbad == 0 && nflat > 0,
+       fmt("max_err=%.5g bad=%d; %d values would be out of tolerance against the chain a "
+           "mask-less kernel runs", max_err, nbad, nflat));
+}
+
 /* A speculative verify against the decodes it replaces: `q_len` query rows of one sequence whose
  * context after the step is `ctx`, launched together, must give bit for bit the `q_len` single-row
  * launches at the same positions (context ctx - q_len + 1 + j for row j), or greedy text with a
@@ -31416,6 +31516,19 @@ static void device_phase(const Plugin& pl) {
         attn_numeric_case(pl, r256, 256, 2, 1, kvd, 0, 256, 16, 2048);
         attn_numeric_case(pl, r256, 256, 2, 16, kvd, 0, 256, 16, 2048);
         attn_numeric_case(pl, r256, 256, 2, 16, kvd, 64, 256);
+    }
+    /* attn_paged_qrow_tree at Qwen3.8-27B's geometry (the gqa-2 tree kernel at three query groups
+     * a kv head), and at Gemma 4's own gqa 2: a seven-row tree and a verify's sixteen and 32. */
+    for (const char* kvd : { "fp8_e4m3", "bf16" }) {
+        const bool f8 = std::strcmp(kvd, "bf16") != 0;
+        const char* t6 = f8 ? "attn_qrow_tree_h256_gqa6_fp8kv" : "attn_qrow_tree_h256_gqa6_bf16kv";
+        const char* t2 = f8 ? "attn_qrow_tree_decode_h256_gqa2_fp8kv"
+                            : "attn_qrow_tree_decode_h256_gqa2_bf16kv";
+        for (const int64_t rows : { (int64_t)7, (int64_t)16, (int64_t)32 }) {
+            attn_tree_numeric_case(pl, t6, 256, 6, rows, kvd);
+            attn_tree_numeric_case(pl, t2, 256, 2, rows, kvd);
+        }
+        attn_tree_numeric_case(pl, t6, 256, 6, 16, kvd, 2048);
     }
     attn_case(pl, "attn_prefill_h128_gqa1_bf16kv", 128, 1, 32, "bf16",     1);
     attn_case(pl, "attn_prefill_h128_gqa1_fp8kv",  128, 1, 32, "fp8_e4m3", 1);

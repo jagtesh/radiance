@@ -52,6 +52,15 @@ extern "C" int r4d_attn_decode_h256_gqa2_qld_tree_fp8kv(const R4DArgs* a, hipStr
 extern "C" int r4d_attn_decode_h256_gqa2_qld_tree_bf16kv(const R4DArgs* a, hipStream_t s) {
     return r4d_decode_launch_win<B_HEAD_DIM, B_GQA, B_OPT | O_QLD | O_TREE, 1>(a, s);
 }
+// The tree form over a cache that holds each kv head once for kv_rep query groups (O_KVREP): a gqa
+// of 2 * kv_rep, which at kv_rep 3 is Qwen3.8-27B's 24 heads over 4. Its own gqa-6 decode kernel
+// holds 64 query rows a workgroup, ten positions; this one holds 32 positions, a whole draft tree.
+extern "C" int r4d_attn_decode_h256_gqa2_rep_tree_fp8kv(const R4DArgs* a, hipStream_t s) {
+    return r4d_decode_launch_win<B_HEAD_DIM, B_GQA, B_OPT | O_QLD | O_KVREP | O_TREE, 0>(a, s);
+}
+extern "C" int r4d_attn_decode_h256_gqa2_rep_tree_bf16kv(const R4DArgs* a, hipStream_t s) {
+    return r4d_decode_launch_win<B_HEAD_DIM, B_GQA, B_OPT | O_QLD | O_KVREP | O_TREE, 1>(a, s);
+}
 
 // ---- prefill ---------------------------------------------------------------------------------
 // The h256/gqa6 prefill option set but at K prefetch 4 (P_OPT there is 3954187); O_KWIDE is valid

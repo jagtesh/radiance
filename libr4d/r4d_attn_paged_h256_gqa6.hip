@@ -549,6 +549,28 @@ extern "C" int r4d_rad_attn_qrow_tree_decode_h256_gqa2_bf16(const RadArgs* a, Ra
     return r4d_attn_decode_h256_gqa2_qld_tree_bf16kv(&r, (hipStream_t)s);
 }
 
+/* Head_dim 256 at 6 queries per kv head under attn_paged_qrow_tree: the gqa-2 tree kernel with each
+ * kv head mapped onto three query groups (R4DArgs::kv_rep = 3), for a tree verify of up to 32 rows
+ * a sequence, where this unit's own gqa-6 decode kernel holds ten. The three groups of a kv head
+ * read its blocks three times. */
+extern "C" int64_t r4d_rad_attn_qrow_tree_h256_gqa6_scratch(const RadArgs* a) {
+    return decode_scratch(a, 256, 2, 0, 3, true);
+}
+extern "C" int r4d_rad_attn_qrow_tree_h256_gqa6_fp8(const RadArgs* a, RadStream s) {
+    R4DArgs r;
+    int rc = decode_common(a, &r, 256, 2, 0, 3, true);
+    if (rc == RAD_OK) rc = tree_operand(a, &r);
+    if (rc != RAD_OK) return rc;
+    return r4d_attn_decode_h256_gqa2_rep_tree_fp8kv(&r, (hipStream_t)s);
+}
+extern "C" int r4d_rad_attn_qrow_tree_h256_gqa6_bf16(const RadArgs* a, RadStream s) {
+    R4DArgs r;
+    int rc = decode_common(a, &r, 256, 2, 0, 3, true);
+    if (rc == RAD_OK) rc = tree_operand(a, &r);
+    if (rc != RAD_OK) return rc;
+    return r4d_attn_decode_h256_gqa2_rep_tree_bf16kv(&r, (hipStream_t)s);
+}
+
 /* Head_dim 128 at 8 queries per kv head, any window, causal or not, q_len up to 16, under
  * attn_paged_qrow: the gqa-4 kernel with each kv head mapped onto two query groups
  * (R4DArgs::kv_rep = 2), the 31B's DFlash drafter's attention over a cache that holds each kv head
