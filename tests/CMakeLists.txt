@@ -179,6 +179,7 @@ foreach(t ${RAD_TESTS})
     if(n STREQUAL "nemotron35_test")
       target_sources(${n} PRIVATE ${CMAKE_SOURCE_DIR}/core/mm/processor.cpp
                                  ${CMAKE_SOURCE_DIR}/core/mm/item.cpp
+                                 ${CMAKE_SOURCE_DIR}/core/mm/imaging.cpp
                                  ${CMAKE_SOURCE_DIR}/core/mm/media.cpp
                                  ${CMAKE_SOURCE_DIR}/core/server/nemotron35.cpp
                                  ${CMAKE_SOURCE_DIR}/core/server/oai.cpp)
