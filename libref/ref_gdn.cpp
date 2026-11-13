@@ -118,10 +118,48 @@ struct ConvIO {
     int64_t xrow, xcol, Hg, H, K, V, width;
 };
 
+/* ---- tree verification (rad_drafter_tree; docs/OPS.md, the `_tree` forms of the decode pair)
+ *
+ * `spec_parent` is RadBatch::spec_parent, one entry a row: -2 an ordinary causal row (its
+ * predecessor is the row before it), -1 the first row of a sequence's verify block, any other value
+ * the row's parent by row within its sequence, every parent before its child. Absent, every row is
+ * ordinary. */
+static inline int64_t tree_parent(const RadTensor* parent, int64_t bos, int64_t t) {
+    if (!parent) return t - 1;
+    const int64_t p = ld_int(parent->dtype, parent->data, offlin(parent, bos + t));
+    return p == -2 ? t - 1 : p;
+}
+/* Is `parent` a tree this pair can run over rows [bos, bos + slen)? Every parent before its child. */
+static inline bool tree_parents_ok(const RadTensor* parent, int64_t bos, int64_t slen) {
+    if (!parent) return true;
+    for (int64_t t = 0; t < slen; ++t) {
+        const int64_t p = ld_int(parent->dtype, parent->data, offlin(parent, bos + t));
+        if (p != -2 && (p < -1 || p >= t)) return false;
+    }
+    return true;
+}
+/* `spec_path` is [N, P]: sequence n's entry j is the row of the previous step that was committed
+ * (j + 2)-th, its first row always being the first. A row whose first entry is not positive says
+ * the previous step committed a chain (rows 1, 2, ...), as does an absent operand. `m` counts the
+ * committed rows from 0; returns -1 for one the row has no entry for. */
+static inline int64_t tree_path_row(const RadTensor* path, int64_t n, int64_t m) {
+    if (m == 0) return 0;
+    if (!path) return m;
+    const int64_t w = path->rank >= 2 ? path->shape[path->rank - 1] : numel(path);
+    const int64_t s0 = path->rank >= 2 ? path->stride[path->rank - 2] : w * laststride(path);
+    if (w <= 0 || ld_int(path->dtype, path->data, n * s0) <= 0) return m;
+    if (m - 1 >= w) return -1;
+    return ld_int(path->dtype, path->data, n * s0 + (m - 1) * laststride(path));
+}
+
 /* Channel `c` of the depthwise causal convolution with silu over one sequence's `slen` tokens
  * from row `bos`, `hist` holding its width - 1 entries of history. Channels are grouped in whole
- * heads, so a group never straddles the q/k/v boundaries at any tensor-parallel width. */
-static void conv_channel(const ConvIO& io, int64_t c, int64_t bos, int64_t slen, const float* hist) {
+ * heads, so a group never straddles the q/k/v boundaries at any tensor-parallel width.
+ *
+ * With `parent` (a tree step) a row's window is its own root path: the inputs of its ancestors,
+ * nearest last, and then the history, in the same tap order. */
+static void conv_channel(const ConvIO& io, int64_t c, int64_t bos, int64_t slen, const float* hist,
+                         const RadTensor* parent = nullptr) {
     const int64_t Hg = io.Hg, K = io.K, V = io.V, width = io.width;
     const RadTensor* out;
     V3 ov;
@@ -137,11 +175,22 @@ static void conv_channel(const ConvIO& io, int64_t c, int64_t bos, int64_t slen,
     const float bs = io.bias ? ldt(io.bias, c * laststride(io.bias)) : 0.0f;
     for (int64_t t = 0; t < slen; ++t) {
         float acc = bs;
-        for (int64_t j = 0; j < width; ++j) {
-            const int64_t src = t - (width - 1) + j;
-            const float val = src >= 0 ? ldt(io.x, (bos + src) * io.xrow + c * io.xcol)
-                                       : hist[src + width - 1];
-            acc += val * ldt(io.w, at2(wv, c, j));
+        if (parent) {
+            float win[REF_CONV_HIST_MAX + 1];
+            int64_t cur = t, hp = width - 2;
+            win[width - 1] = ldt(io.x, (bos + t) * io.xrow + c * io.xcol);
+            for (int64_t j = width - 2; j >= 0; --j) {
+                if (cur >= 0) cur = tree_parent(parent, bos, cur);
+                win[j] = cur >= 0 ? ldt(io.x, (bos + cur) * io.xrow + c * io.xcol) : hist[hp--];
+            }
+            for (int64_t j = 0; j < width; ++j) acc += win[j] * ldt(io.w, at2(wv, c, j));
+        } else {
+            for (int64_t j = 0; j < width; ++j) {
+                const int64_t src = t - (width - 1) + j;
+                const float val = src >= 0 ? ldt(io.x, (bos + src) * io.xrow + c * io.xcol)
+                                           : hist[src + width - 1];
+                acc += val * ldt(io.w, at2(wv, c, j));
+            }
         }
         stt(out, at3(ov, bos + t, oh, od), act_silu(acc));
     }
@@ -305,7 +354,7 @@ int ref_gdn_conv_prep(const RadArgs* a, RadStream) {
  * the read offset instead of recomputing (spec §10).
  *
  * No l2 norm: on the decode path the recurrent update does it, as in libr4d. */
-int ref_gdn_conv_update(const RadArgs* a, RadStream) {
+static int conv_update_impl(const RadArgs* a, const RadTensor* parent, const RadTensor* path) {
     if (a->n_t < 10) return RAD_E_INVAL;
     const RadTensor *x = &a->t[0], *w = &a->t[1], *cs = &a->t[3], *cu = &a->t[6];
     const RadTensor *q = &a->t[7], *k = &a->t[8], *v = &a->t[9];
@@ -343,6 +392,14 @@ int ref_gdn_conv_update(const RadArgs* a, RadStream) {
         if (off < 0) return RAD_E_INVAL;
         if (off + width - 1 > state_len) return RAD_E_SHAPE;
         if (width > 1 && (width - 2) + slen > state_len) return RAD_E_SHAPE;
+        if (!tree_parents_ok(parent, cu_at(cu, n), slen)) return RAD_E_INVAL;
+        /* The committed rows the read reaches, by the previous step's path. */
+        for (int64_t i = 0; i < width - 1; ++i) {
+            const int64_t m = off + i - (width - 2);
+            if (m < 0) continue;
+            const int64_t r = tree_path_row(path, n, m);
+            if (r < 0 || (width - 2) + r >= state_len) return RAD_E_SHAPE;
+        }
     }
 
     const ConvIO io{ x, w, bias, q, k, v, xrow, xcol, Hg, H, K, V, width };
@@ -356,9 +413,16 @@ int ref_gdn_conv_update(const RadArgs* a, RadStream) {
         if (slot < 0) continue;
         const int64_t off = nacc ? ld_int(nacc->dtype, nacc->data, offlin(nacc, n)) - 1 : 0;
 
+        /* The window holds width - 2 entries of older history, then the previous step's inputs
+         * by row; the read is the last width - 1 of what that step committed, which on a tree is
+         * its accepted path rather than its first rows. */
         float hist[REF_CONV_HIST_MAX];
-        for (int64_t i = 0; i < width - 1; ++i) hist[i] = ldt(cs, at3(cvs, slot, c, off + i));
-        conv_channel(io, c, bos, slen, hist);
+        for (int64_t i = 0; i < width - 1; ++i) {
+            const int64_t m = off + i - (width - 2);
+            const int64_t e = m < 0 ? off + i : (width - 2) + tree_path_row(path, n, m);
+            hist[i] = ldt(cs, at3(cvs, slot, c, e));
+        }
+        conv_channel(io, c, bos, slen, hist, parent);
 
         /* Shift down by one: the tail of the old history, then this step's tokens. Safe in place
          * because the history was read into `hist` first. */
@@ -371,6 +435,13 @@ int ref_gdn_conv_update(const RadArgs* a, RadStream) {
         }
     }
     return RAD_OK;
+}
+
+int ref_gdn_conv_update(const RadArgs* a, RadStream) { return conv_update_impl(a, nullptr, nullptr); }
+
+/* gdn_conv_update over a tree step: `spec_parent` and `spec_path` behind its operands. */
+int ref_gdn_conv_update_tree(const RadArgs* a, RadStream) {
+    return conv_update_impl(a, t_in(a, 10), t_in(a, 11));
 }
 
 /* ------------------------------------------------------------------ gdn_kkt_solve */
@@ -663,7 +734,8 @@ struct AnchorLayout {
  * from the slot the last accepted token wrote, and every candidate token writes its own slot since
  * survivors are unknown until verification (ref_ops.h). The gated RMS norm is folded into the
  * epilogue, as in libr4d, whose workgroup owns the whole row. */
-int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
+static int recurrent_update_impl(const RadArgs* a, const RadTensor* parent,
+                                 const RadTensor* path) {
     if (a->n_t < 14) return RAD_E_INVAL;
     const RadTensor *q = &a->t[0], *k = &a->t[1], *v = &a->t[2], *av = &a->t[3], *bvt = &a->t[4];
     const RadTensor *state = &a->t[7], *o = &a->t[13];
@@ -734,8 +806,19 @@ int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
         for (int64_t n = 0; n < n_seq; ++n) {
             const int64_t na = nacc ? ld_int(nacc->dtype, nacc->data, offlin(nacc, n)) : 1;
             if (cu_at(cu, n + 1) - cu_at(cu, n) > al.tmax || na > al.tmax) return RAD_E_SHAPE;
+            /* The factors the replay reads, by the previous step's path. */
+            for (int64_t t = 0; t < na; ++t) {
+                const int64_t r = tree_path_row(path, n, t);
+                if (r < 0 || r >= al.tmax) return RAD_E_SHAPE;
+            }
         }
     }
+    /* A tree's rows each continue their parent's state, which only the anchor form leaves
+     * unwritten until the next step says which rows were kept. */
+    if ((parent || path) && !anchor) return RAD_E_UNSUPPORTED;
+    for (int64_t n = 0; n < n_seq; ++n)
+        if (!tree_parents_ok(parent, cu_at(cu, n), cu_at(cu, n + 1) - cu_at(cu, n)))
+            return RAD_E_INVAL;
 
     /* The state is held transposed, St[d][e], so the two state passes run across the V value
      * columns in vector lanes; every chain over d keeps its order. */
@@ -766,7 +849,9 @@ int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
                                  anchor ? at4(stv, col[5], h, 0, 0) : 0 };
         const bool dup_f = anchor && (col[3] != col[4] || col[5] != col[4]);
 
-        const size_t need = (size_t)(V * K + 2 * K + 3 * V);
+        /* On a tree, the state every row leaves, for its children to continue from. */
+        const size_t snap = parent ? (size_t)((q_len > 0 ? q_len : 0) + 1) * (size_t)(V * K) : 0;
+        const size_t need = (size_t)(V * K + 2 * K + 3 * V) + snap;
         float* wsp = ws_get(need);
         float* St = wsp;                       /* [K, V] */
         float* qn = St + V * K;
@@ -774,6 +859,7 @@ int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
         float* uu = kn + K;
         float* orow = uu + V;
         float* sk2 = orow + V;
+        float* snaps = sk2 + V;                /* [1 + q_len][K, V]: the anchor, then each row's */
 
         for (int64_t e = 0; e < V; ++e)
             for (int64_t d = 0; d < K; ++d) St[d * V + e] = ldt(state, at4(stv, slot_in, h, e, d));
@@ -808,7 +894,9 @@ int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
             /* Replay the previous step's accepted tokens from their factors, publish the advanced
              * anchor at column 2, and stamp each factor copy with the column it sits in. */
             for (int64_t t = 0; t < na; ++t) {
-                const int64_t f = fb + t * al.fstr;
+                /* The t-th row the previous step committed: row t of a chain, its accepted
+                 * path's on a tree. */
+                const int64_t f = fb + tree_path_row(path, n, t) * al.fstr;
                 /* Each 32-row group of V replays from its own copy of k and its own (g, beta),
                  * as libr4d's kernel reads them. Every writer stores equal copies, so on a block
                  * a step wrote this is the same as reading one copy for all rows. */
@@ -825,8 +913,13 @@ int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
             for (int c = 0; c < 3; ++c) stt(state, fbs[c] + al.mark, (float)(c + 1));
         }
 
+        if (parent) std::memcpy(snaps, St, sizeof(float) * (size_t)(V * K));
         for (int64_t t = 0; t < q_len; ++t) {
             const int64_t tok = bos + t;
+            /* A tree row continues from the state its parent left (the anchor's for a root). */
+            if (parent)
+                std::memcpy(St, snaps + (size_t)(tree_parent(parent, bos, t) + 1) * (size_t)(V * K),
+                            sizeof(float) * (size_t)(V * K));
             const float gv = -ref_exp(alog) *
                              act_softplus(ldt(av, at2(a2, tok, h)) + dtb, spthr);
             const float bt = act_sigmoid(ldt(bvt, at2(b2, tok, h)));
@@ -845,6 +938,9 @@ int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
             }
 
             update(gv, bt, [&](int64_t e) { return ldt(v, at3(vv, tok, h, e)); }, 0, V);
+            if (parent)
+                std::memcpy(snaps + (size_t)(t + 1) * (size_t)(V * K), St,
+                            sizeof(float) * (size_t)(V * K));
             for (int64_t e = 0; e < V; ++e) orow[e] = 0.0f;
             for (int64_t d = 0; d < K; ++d) {
                 const float* sr = St + d * V;
@@ -901,6 +997,19 @@ int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
     return RAD_OK;
 }
 
+int ref_gdn_recurrent_update(const RadArgs* a, RadStream) {
+    return recurrent_update_impl(a, nullptr, nullptr);
+}
+
+/* gdn_recurrent_update over a tree step: `spec_parent` and `spec_path` behind its operands. Under
+ * the anchor form only. A row's state is its parent's with its own token applied; the factors a
+ * row records are its own, so the next step's replay of the accepted path, in path order, leaves
+ * the state that path's last row saw. */
+int ref_gdn_recurrent_update_tree(const RadArgs* a, RadStream) {
+    if (a->n_t < 16) return RAD_E_INVAL;
+    return recurrent_update_impl(a, t_in(a, 16), t_in(a, 17));
+}
+
 /* ------------------------------------------------------------------ gdn_gated_rmsnorm */
 /* out = x * rsqrt(mean_channels(x^2) + eps) * w * act(z), one row per (token, head): the prefill
  * form of the epilogue the recurrent update folds in. */
@@ -949,7 +1058,8 @@ int ref_gdn_gated_rmsnorm(const RadArgs* a, RadStream) {
 /* gdn_conv_update into staging q, k and v, then gdn_recurrent_update over them; the fused op is
  * defined as the pair. Head geometry comes from `o` ([T, Hv, head_v]) and `x`
  * (2 Hg head_k + Hv head_v columns). */
-int ref_gdn_conv_recurrent_update(const RadArgs* a, RadStream st) {
+static int conv_recurrent_impl(const RadArgs* a, const RadTensor* parent,
+                               const RadTensor* path) {
     if (a->n_t < 16) return RAD_E_INVAL;
     const RadTensor *x = &a->t[0], *o = &a->t[15];
     if (!x->data || !o->data || o->rank != 3 || x->rank < 2) return RAD_E_SHAPE;
@@ -985,7 +1095,7 @@ int ref_gdn_conv_recurrent_update(const RadArgs* a, RadStream st) {
                          tv };
     RadArgs ca = *a;
     ca.t = ct; ca.n_t = 10; ca.p = cp; ca.n_p = 4;
-    int rc = ref_gdn_conv_update(&ca, st);
+    int rc = conv_update_impl(&ca, parent, path);
     if (rc != RAD_OK) return rc;
 
     /* q, k, v, a, b, A_log, dt_bias, state, state_idx, num_accepted, cu, z, norm_w, o, o_q,
@@ -995,5 +1105,15 @@ int ref_gdn_conv_recurrent_update(const RadArgs* a, RadStream st) {
                          a->n_t > 16 ? a->t[16] : RadTensor{}, a->n_t > 17 ? a->t[17] : RadTensor{} };
     RadArgs ra = *a;
     ra.t = rt; ra.n_t = 16;
-    return ref_gdn_recurrent_update(&ra, st);
+    return recurrent_update_impl(&ra, parent, path);
+}
+
+int ref_gdn_conv_recurrent_update(const RadArgs* a, RadStream) {
+    return conv_recurrent_impl(a, nullptr, nullptr);
+}
+
+/* The fused pair over a tree step: `spec_parent` and `spec_path` behind its operands. */
+int ref_gdn_conv_recurrent_update_tree(const RadArgs* a, RadStream) {
+    if (a->n_t < 18) return RAD_E_INVAL;
+    return conv_recurrent_impl(a, t_in(a, 18), t_in(a, 19));
 }

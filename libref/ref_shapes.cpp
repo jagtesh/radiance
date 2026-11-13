@@ -2616,7 +2616,10 @@ int ref_gdn_conv_prep_shape(const RadParam* p, int n_p, int operand, RadOpdDesc*
     return o.finish("gdn_conv_prep", operand, out);
 }
 
-int ref_gdn_conv_update_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+/* The `_tree` forms add spec_parent and spec_path, both left absent here: a described call is the
+ * chain, which every row serving the tree form must also serve. */
+static int gdn_conv_update_shape(const char* op, bool tree, const RadParam* p, int n_p, int operand,
+                                 RadOpdDesc* out) {
     GdnGeom g;
     if (!gdn_geom(p, n_p, "q_len", &g)) return RAD_E_UNSUPPORTED;
     /* Decode: `M` is q_len, one row per candidate token, and the window is conv_width - 2 + q_len
@@ -2635,7 +2638,14 @@ int ref_gdn_conv_update_shape(const RadParam* p, int n_p, int operand, RadOpdDes
     o.t(g.D, { g.S * g.M, g.Hk, g.hk });             /* q */
     o.t(g.D, { g.S * g.M, g.Hk, g.hk });             /* k */
     o.t(g.D, { g.S * g.M, g.Hv, g.hv });             /* v */
-    return o.finish("gdn_conv_update", operand, out);
+    if (tree) { o.skip(); o.skip(); }                /* spec_parent, spec_path */
+    return o.finish(op, operand, out);
+}
+int ref_gdn_conv_update_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    return gdn_conv_update_shape("gdn_conv_update", false, p, n_p, operand, out);
+}
+int ref_gdn_conv_update_tree_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    return gdn_conv_update_shape("gdn_conv_update_tree", true, p, n_p, operand, out);
 }
 
 int ref_gdn_kkt_solve_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
@@ -2670,7 +2680,8 @@ int ref_gdn_chunk_scan_shape(const RadParam* p, int n_p, int operand, RadOpdDesc
     return o.finish("gdn_chunk_scan", operand, out);
 }
 
-int ref_gdn_recurrent_update_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+static int gdn_recurrent_update_shape(const char* op, bool tree, const RadParam* p, int n_p,
+                                      int operand, RadOpdDesc* out) {
     GdnGeom g;
     if (!gdn_geom(p, n_p, "q_len", &g)) return RAD_E_UNSUPPORTED;
     const int64_t T = g.S * g.M;
@@ -2693,11 +2704,18 @@ int ref_gdn_recurrent_update_shape(const RadParam* p, int n_p, int operand, RadO
      * op, then quant_act_fp8) covers the same arithmetic. */
     o.skip();                                        /* o_q */
     o.skip();                                        /* o_scale */
-    return o.finish("gdn_recurrent_update", operand, out);
+    if (tree) { o.skip(); o.skip(); }                /* spec_parent, spec_path */
+    return o.finish(op, operand, out);
+}
+int ref_gdn_recurrent_update_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    return gdn_recurrent_update_shape("gdn_recurrent_update", false, p, n_p, operand, out);
+}
+int ref_gdn_recurrent_update_tree_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
+    return gdn_recurrent_update_shape("gdn_recurrent_update_tree", true, p, n_p, operand, out);
 }
 
-int ref_gdn_conv_recurrent_update_shape(const RadParam* p, int n_p, int operand,
-                                        RadOpdDesc* out) {
+static int gdn_conv_recurrent_update_shape(const char* op, bool tree, const RadParam* p, int n_p,
+                                           int operand, RadOpdDesc* out) {
     GdnGeom g;
     if (!gdn_geom(p, n_p, "q_len", &g)) return RAD_E_UNSUPPORTED;
     /* gdn_conv_update's inputs, then gdn_recurrent_update's minus q, k and v. `conv_idx` is one
@@ -2720,7 +2738,18 @@ int ref_gdn_conv_recurrent_update_shape(const RadParam* p, int n_p, int operand,
     o.t(g.D, { T, g.Hv, g.hv });                     /* o */
     o.skip();                                        /* o_q -- see gdn_recurrent_update */
     o.skip();                                        /* o_scale */
-    return o.finish("gdn_conv_recurrent_update", operand, out);
+    if (tree) { o.skip(); o.skip(); }                /* spec_parent, spec_path */
+    return o.finish(op, operand, out);
+}
+int ref_gdn_conv_recurrent_update_shape(const RadParam* p, int n_p, int operand,
+                                        RadOpdDesc* out) {
+    return gdn_conv_recurrent_update_shape("gdn_conv_recurrent_update", false, p, n_p, operand,
+                                           out);
+}
+int ref_gdn_conv_recurrent_update_tree_shape(const RadParam* p, int n_p, int operand,
+                                             RadOpdDesc* out) {
+    return gdn_conv_recurrent_update_shape("gdn_conv_recurrent_update_tree", true, p, n_p,
+                                           operand, out);
 }
 
 int ref_gdn_gated_rmsnorm_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* out) {
