@@ -363,7 +363,7 @@ int module_delta(const FileModule& m, double w, Delta* out, std::string* err) {
         for (float& x : B) x = (float)(x * s);
         out->N = N; out->K = K; out->r = r; out->rank_bound = r; out->low_rank = true;
         out->A = std::move(A); out->B = std::move(B);
-        out->energy = lowrank_energy(out->B, out->A, N, r, K);
+        /* The energy costs r^2 (N + K) and only a truncation reads it: truncate() works it out. */
         return RAD_OK;
     }
 
@@ -396,7 +396,6 @@ int module_delta(const FileModule& m, double w, Delta* out, std::string* err) {
                 for (int64_t k = 0; k < K; ++k)
                     out->A[(size_t)((i * r2 + j) * K + k)] = w1b[(size_t)(i * K + k)] * w2b[(size_t)(j * K + k)];
         out->N = N; out->K = K; out->r = R; out->rank_bound = R; out->low_rank = true;
-        out->energy = lowrank_energy(out->B, out->A, N, R, K);
         return RAD_OK;
     }
 
@@ -565,7 +564,9 @@ void truncate(const Delta& d, int64_t r, std::vector<float>* B, std::vector<floa
     double tot = 0.0, top = 0.0;
     for (int64_t i = 0; i < l; ++i) tot += std::max(0.0, w[(size_t)i]);
     for (int64_t i = 0; i < r; ++i) top += std::max(0.0, w[(size_t)i]);
-    if (d.energy > 0.0) tot = std::max(tot, d.energy);
+    /* A low-rank delta's energy is left for here (module_delta), where it is first needed. */
+    const double energy = d.energy < 0.0 && d.low_rank && kept ? lowrank_energy(d.B, d.A, N, d.r, K) : d.energy;
+    if (energy > 0.0) tot = std::max(tot, energy);
     if (kept) *kept = tot > 0.0 ? std::min(1.0, top / tot) : 1.0;
     B->assign((size_t)(N * r), 0.0f);
     A->assign((size_t)(r * K), 0.0f);
