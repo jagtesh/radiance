@@ -42,7 +42,7 @@
     "--num-speculative-tokens",
     "15",
     "--draft-ngram-first",
-    "off",
+    "on",
     "--draft-ngram-max",
     "0",
     "--draft-window",

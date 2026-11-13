@@ -7899,10 +7899,28 @@ TEST(ngram_first_rejects_incompatible_drafters) {
     CHECK(f.start() < 0);
     f.prog.drafter.kind = RAD_DRAFT_SERIAL; f.prog.drafter.depth = 7;
     CHECK(f.start() < 0);
-    f.prog.drafter.kind = RAD_DRAFT_BLOCK; f.prog.drafter_tree = 1;
+    /* A tree drafter is served: the card accepts its verify and restages its context rows from
+     * the accepted path whoever staged the verify. */
+    f.prog.drafter.kind = RAD_DRAFT_BLOCK; f.cfg.n_spec = 2;
     CHECK(f.start() < 0);
-    f.prog.drafter_tree = 0; f.cfg.n_spec = 2;
-    CHECK(f.start() < 0);
+}
+
+/* A COPY IS ROUTED ONLY WHEN IT SHOULD LAND MORE THAN THE DRAFTER HAS BEEN LANDING, and every
+ * kProbe-th losing lookup goes through anyway so a change in the text is noticed. */
+TEST(ngram_first_yields_to_a_drafter_that_lands_more_and_probes) {
+    NgramFirst policy;
+    int32_t out[7]{};
+    const std::vector<int32_t> matching = {1,2,3,4,5,6,7,8,100,101,102,103,104,105,106,200,1,2,3,4,5,6,7,8};
+    auto propose = [&] { return policy.propose(matching.size(), 7,
+        [&](int64_t i) { return matching[(size_t)i]; }, out); };
+    CHECK_EQ(propose(), 7);                      /* 7 x 0.8 against the drafter's 3 */
+    for (int i = 0; i < 12; ++i) policy.observe_neural(12);
+    CHECK(policy.neural > 11.0);
+    for (int i = 0; i + 1 < NgramFirst::kProbe; ++i) CHECK_EQ(propose(), 0);
+    CHECK_EQ(propose(), 7);                      /* the probe */
+    CHECK_EQ(propose(), 0);
+    for (int i = 0; i < 12; ++i) policy.observe_neural(2);
+    CHECK_EQ(propose(), 7);                      /* the drafter is landing little again */
 }
 
 TEST(ngram_first_bounds_work_rejects_ambiguity_and_recovers_after_cooldown) {

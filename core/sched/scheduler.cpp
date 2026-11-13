@@ -58,8 +58,8 @@ int Scheduler::init(Program& prog, const Config& cfg, IKVManager* kv, IPrefixCac
     cfg_ = cfg;
     if (cfg.draft_ngram_first && (prog.drafter.kind != RAD_DRAFT_BLOCK ||
         prog.drafter.depth < NgramFirst::kMinDraft || cfg.n_spec < NgramFirst::kMinDraft ||
-        prog.drafter_tree || cfg.spec_ngram > 0)) {
-        RAD_ERR("--draft-ngram-first on requires a linear block drafter and at least %d speculative tokens",
+        cfg.spec_ngram > 0)) {
+        RAD_ERR("--draft-ngram-first on requires a block drafter and at least %d speculative tokens",
                 NgramFirst::kMinDraft);
         return RAD_E_INVAL;
     }
@@ -2860,6 +2860,8 @@ int Scheduler::commit(StepResult& res) {
 
             if (e.n_spec > 0) {
                 draft_.observe(e.n_spec, a);
+                if (!e.ngram && cfg_.draft_ngram_first && e.n_spec > 0)
+                    s.ngram_first.observe_neural(a);
                 if (e.ngram && cfg_.draft_ngram_first) {
                     s.ngram_first.observe(e.n_spec, a);
                     ++m_.ngram_first_verifies;
@@ -3478,7 +3480,12 @@ const RadBatch* Scheduler::block_context(int step) {
         /* A tree verify's rows are restaged on the card from its accepted path (ADV_CTXTREE):
          * only that path is context, each node at its committed position. Not a placeholder,
          * whose blocks may already be free. */
-        if (tree_ && d.dev && !d.mirror && d.n_spec > 0 && d.n_tokens == 1 + d.n_spec) {
+        /* Under --draft-ngram-first the verify's rows were staged by the host, but the card has
+         * accepted them all the same (ADV_ACCEPT runs before this pass), so its StepSlot holds the
+         * path and the context rows are restaged from it too: staged as a chain they would put a
+         * tree's rejected siblings into the drafter's cache, which costs its next proposals. */
+        if (tree_ && (d.dev || cfg_.draft_ngram_first) && !d.mirror && d.n_spec > 0 &&
+            d.n_tokens == 1 + d.n_spec) {
             e.dev     = true;
             e.dev_tok = (int32_t)block_plan_.n_tok;
             e.dev_out = -1;

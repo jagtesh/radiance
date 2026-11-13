@@ -935,7 +935,7 @@ int Engine::step_loop() {
     /* A tree's acceptance moves K and V on the card behind the step issued ahead. The KL mode
      * drafts nothing and an embedding model declares no drafter, so no server reaches this today;
      * it keeps a tree from running unverified should another path turn pipelining off. */
-    if (tree_ && !pipelining_) {
+    if (tree_ && !pipelining_ && !cfg_.draft_ngram_first) {
         RAD_ERR("speculation: drafter '%s' proposes trees, which are verified only on steps issued "
                 "ahead, and this server issues none; ask the plugin for a chain", drafter_.name);
         return fail_loop(RAD_E_UNSUPPORTED);
