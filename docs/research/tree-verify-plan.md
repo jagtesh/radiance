@@ -131,10 +131,15 @@ has no law to get wrong.
 is host-side and serialises commit, lookup and drafting; a tree is verified only behind a step
 issued ahead, so the two cannot be combined (the engine refuses it). Lookup in a tree needs the
 sequence's tokens and a matcher on the card, feeding `dflash_tree`. MegaCapybara measured +3% on
-recorded real work and +8 to +26% on synthetic edits. Not sized here: the greedy sessions that would
-show it take different tool-call paths under each configuration. This is the one item with a
-plausible gain left (long verbatim edits, where a step could land 16 tokens against the 8.7 the
-tree lands on fresh code), and the largest to build.
+recorded real work and +8 to +26% on synthetic edits. Sized here offline, on what Swift generated
+in two tool-calling sessions (its tokens against the conversation's, a copy counted after a 16- or
+8-token match): a debugging session has 12 to 14% of its tokens in copy runs of 16 or more, an
+edit-only one 42 to 50%. If every such run landed 16 tokens a step where the tree lands 8.7 on
+code, that is 3 to 4% fewer steps on the debugging session and 8 to 14% on the edit-only one, an
+upper bound, since the drafter already does better than 8.7 on text it can see. That matches
+MegaCapybara's own numbers, for the largest piece to build. A tool call's arguments are JSON, so
+file text copied into one is escaped and only matches the context between line breaks; most of
+the long runs are the model repeating its own earlier arguments.
 
 Also open: a tree of more than 15 nodes (the factor block holds 24 tokens; the tree kernel's
 pair-weight scheme and the path width are sized for 16).
