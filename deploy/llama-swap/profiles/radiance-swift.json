@@ -48,7 +48,7 @@
     "--draft-window",
     "fixed",
     "--draft-coupling",
-    "on",
+    "off",
     "--loop-guard",
     "end_thinking",
     "--default-max-tokens",

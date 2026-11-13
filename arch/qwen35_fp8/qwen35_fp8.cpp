@@ -1867,6 +1867,14 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
         const long long bs = rad_meta_geti(meta, "draft.dflash_config.block_size", 8);
         out->draft_depth = bs > 1 ? (int)(bs - 1) : 7;
         out->draft_depth_fixed = 1;   /* trained at exactly this block; any other is a refusal */
+#if !QWEN35_MOE
+        /* Its proposals verified as a tree of the same node count over the same block
+         * (rad_drafter_tree): on Swift (Qwen3.8-27B MXFP4, one R9700, one stream) against the
+         * exact chain of 15, code 8.70 against 8.20 tokens a step at the same tokens/s, reasoning
+         * at temperature 1 4.18 against 3.55 and 117 against 105 tokens/s
+         * (docs/research/tree-verify-plan.md). Not under --draft-coupling, which samples a chain. */
+        out->tree_pays = 1;
+#endif
         return RAD_OK;
     }
     if (meta_int2(meta, "qwen35.nextn_predict_layers", "mtp_num_hidden_layers", 0) > 0)
