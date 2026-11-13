@@ -608,7 +608,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--draft-window", { "fixed" } }, { "--draft-short-from", { "4" } },
         { "--draft-coupling", { "on" } },
         { "--draft-leniency", { "64", "--draft-coupling", "on" } },
-        { "--loop-guard", { "end_thinking" } },
+        { "--loop-guard", { "escape" } },
         { "--draft-q-temp", { "0.3", "--draft-coupling", "on" } },
         { "--draft-ngram-first", { "on" } },
         { "--draft-ngram-max", { "0" } },
