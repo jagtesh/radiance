@@ -35,6 +35,56 @@ uint32_t r4d_8a8_narrow_ksplit(uint32_t N, uint32_t K, uint32_t M, uint32_t* ck,
 unsigned int* r4d_8a8_split_ctr(RadStream s, const void* out);
 
 
+/* One translation unit a part of the form list (r4d_iqr.h): this file is part 0 and holds the
+ * entry points; r4d_gemm_iqr_p<k>.hip defines R4D_IQR_PART and includes it. A part serves its own
+ * forms and hands a word it does not hold to the next part, so the parts compile side by side and
+ * every form's kernels are the ones the single unit instantiated. */
+#ifndef R4D_IQR_PART
+#define R4D_IQR_PART 0
+#endif
+#define R4D_IQR_CAT2(a, b) a##b
+#define R4D_IQR_CAT(a, b) R4D_IQR_CAT2(a, b)
+#define R4D_IQR_PART_FORMS(X) R4D_IQR_CAT(R4D_IQR_FORMS_, R4D_IQR_PART)(X)
+#if R4D_IQR_PART == 0
+#define R4D_IQR_ENTRY(n) r4d_rad_gemm_iqr_##n
+#define R4D_IQR_NEXT_PART 1
+#elif R4D_IQR_PART == 1
+#define R4D_IQR_NEXT_PART 2
+#elif R4D_IQR_PART == 2
+#define R4D_IQR_NEXT_PART 3
+#elif R4D_IQR_PART == 3
+#define R4D_IQR_NEXT_PART 4
+#elif R4D_IQR_PART == 4
+#define R4D_IQR_NEXT_PART 5
+#elif R4D_IQR_PART == 5
+#define R4D_IQR_NEXT_PART 6
+#elif R4D_IQR_PART != 6
+#error "R4D_IQR_PART is past R4D_IQR_PARTS: add its R4D_IQR_NEXT_PART here"
+#endif
+#if R4D_IQR_PARTS != 7
+#error "R4D_IQR_PARTS changed: update the R4D_IQR_NEXT_PART chain and the r4d_gemm_iqr_p<k>.hip units"
+#endif
+#ifndef R4D_IQR_ENTRY
+#define R4D_IQR_ENTRY(n) R4D_IQR_CAT(r4d_gemm_iqr_##n##_part, R4D_IQR_PART)
+#endif
+/* The parts past 0 are libr4d's own: hidden, so the plugin exports what it did as one unit. */
+#define R4D_IQR_LOCAL __attribute__((visibility("hidden")))
+#if R4D_IQR_PART != 0
+extern "C" R4D_IQR_LOCAL int R4D_IQR_ENTRY(m64)(const RadArgs*, RadStream);
+extern "C" R4D_IQR_LOCAL int R4D_IQR_ENTRY(gated)(const RadArgs*, RadStream);
+extern "C" R4D_IQR_LOCAL int R4D_IQR_ENTRY(tiled)(const RadArgs*, RadStream);
+#endif
+#ifdef R4D_IQR_NEXT_PART
+#define R4D_IQR_NEXT(n) R4D_IQR_CAT(r4d_gemm_iqr_##n##_part, R4D_IQR_NEXT_PART)
+extern "C" R4D_IQR_LOCAL int R4D_IQR_NEXT(m64)(const RadArgs*, RadStream);
+extern "C" R4D_IQR_LOCAL int R4D_IQR_NEXT(gated)(const RadArgs*, RadStream);
+extern "C" R4D_IQR_LOCAL int R4D_IQR_NEXT(tiled)(const RadArgs*, RadStream);
+/* A word no form of this part matched: the next part's, or refused by the last. */
+#define R4D_IQR_UNSERVED(n) return R4D_IQR_NEXT(n)(a, s)
+#else
+#define R4D_IQR_UNSERVED(n) return R4D_NO(RAD_E_UNSUPPORTED)
+#endif
+
 namespace {
 
 using namespace r4d_fp8;
@@ -788,6 +838,13 @@ void iqr_prefill_kernel(IqrPre<F> pre, const uint8_t* __restrict__ A, const floa
 
 #define R4D_IQR_T(k, b, lv, l, lrb, sc) FormT<k, b, lv, l, lrb, sc>
 
+/* Whether this part's forms include the kernel word. */
+[[maybe_unused]] bool part_holds(uint32_t kw) {
+#define R4D_IQR_IN(...) || kw == R4D_IQR_T(__VA_ARGS__)::word()
+    return false R4D_IQR_PART_FORMS(R4D_IQR_IN);
+#undef R4D_IQR_IN
+}
+
 struct Operands {
     const RadTensor *a, *as, *b, *bs, *y;
     long long M, N, K, nkb, a_ld, sa_ld;
@@ -989,6 +1046,7 @@ int tiled_launch(const Operands& g, void* scratch, long long scratch_bytes, RadS
 
 }  // namespace
 
+#if R4D_IQR_PART == 0
 extern "C" int64_t r4d_rad_gemm_iqr_m64_scratch(const RadArgs* a) {
     const long long M = r4d_geti_or(a, "M", 0), N = r4d_geti_or(a, "N", 0),
                     K = r4d_geti_or(a, "K", 0), sn = r4d_geti_or(a, "split_n", 0);
@@ -998,8 +1056,9 @@ extern "C" int64_t r4d_rad_gemm_iqr_m64_scratch(const RadArgs* a) {
                                               (uint32_t)M, &ck, kIqrSplitWaves);
     return k2 > 1 ? (int64_t)k2 * M * N * 4 : 0;
 }
+#endif
 
-extern "C" int r4d_rad_gemm_iqr_m64(const RadArgs* a, RadStream s) {
+extern "C" int R4D_IQR_ENTRY(m64)(const RadArgs* a, RadStream s) {
     Operands g;
     const int rc = operands(a, &g);
     if (rc != RAD_OK) return rc;
@@ -1009,9 +1068,9 @@ extern "C" int r4d_rad_gemm_iqr_m64(const RadArgs* a, RadStream s) {
 #define R4D_IQR_GO(...)                                                                          \
     if (kw == R4D_IQR_T(__VA_ARGS__)::word())                                                    \
         return m64_launch<R4D_IQR_T(__VA_ARGS__)>(g, a->scratch, (long long)a->scratch_bytes, sn, s);
-    R4D_IQR_FORMS(R4D_IQR_GO)
+    R4D_IQR_PART_FORMS(R4D_IQR_GO)
 #undef R4D_IQR_GO
-    return R4D_NO(RAD_E_UNSUPPORTED);
+    R4D_IQR_UNSERVED(m64);
 }
 
 namespace {
@@ -1073,30 +1132,37 @@ int gated_launch(const Operands& g, const GatedOut& go, RadStream stream) {
 
 }  // namespace
 
+#if R4D_IQR_PART == 0
 extern "C" int64_t r4d_rad_gemm_iqr_gated_scratch(const RadArgs* a) {
     const long long M = r4d_geti_or(a, "M", 0), N = r4d_geti_or(a, "N", 0);
     if (M < 1 || N < 2) return 0;
     return (int64_t)align256(M * (N / 2) * 2);
 }
+#endif
 
-extern "C" int r4d_rad_gemm_iqr_gated(const RadArgs* a, RadStream s) {
+extern "C" int R4D_IQR_ENTRY(gated)(const RadArgs* a, RadStream s) {
     Operands g;
     GatedOut go;
     const int rc = gated_operands(a, &g, &go);
     if (rc != RAD_OK) return rc;
+    const uint32_t kw = kernel_word(g.word);
+#ifdef R4D_IQR_NEXT_PART
+    /* Before the scratch and the counter are touched: the part that holds the form does both. */
+    if (!part_holds(kw)) R4D_IQR_UNSERVED(gated);
+#endif
     if (!a->scratch || (long long)a->scratch_bytes < align256(g.M * (g.N / 2) * 2))
         return R4D_NO(RAD_E_SCRATCH);
     go.H = (uint16_t*)a->scratch;
     go.cnt = r4d_8a8_split_ctr(s, go.Q);
     if (!go.cnt || go.n / 128u > 8192u) return R4D_NO(RAD_E_DEVICE);
-    const uint32_t kw = kernel_word(g.word);
 #define R4D_IQR_GO(...)                                                                          \
     if (kw == R4D_IQR_T(__VA_ARGS__)::word()) return gated_launch<R4D_IQR_T(__VA_ARGS__)>(g, go, s);
-    R4D_IQR_FORMS(R4D_IQR_GO)
+    R4D_IQR_PART_FORMS(R4D_IQR_GO)
 #undef R4D_IQR_GO
-    return R4D_NO(RAD_E_UNSUPPORTED);
+    R4D_IQR_UNSERVED(gated);
 }
 
+#if R4D_IQR_PART == 0
 extern "C" int64_t r4d_rad_gemm_iqr_tiled_scratch(const RadArgs* a) {
     const long long N = r4d_geti_or(a, "N", 0), K = r4d_geti_or(a, "K", 0);
     if (N < 1 || K < 1) return 0;
@@ -1105,8 +1171,9 @@ extern "C" int64_t r4d_rad_gemm_iqr_tiled_scratch(const RadArgs* a) {
     f.scale = kE4m3Tensor;
     return (int64_t)tiled_scratch(f, N, K);
 }
+#endif
 
-extern "C" int r4d_rad_gemm_iqr_tiled(const RadArgs* a, RadStream s) {
+extern "C" int R4D_IQR_ENTRY(tiled)(const RadArgs* a, RadStream s) {
     Operands g;
     const int rc = operands(a, &g);
     if (rc != RAD_OK) return rc;
@@ -1115,7 +1182,7 @@ extern "C" int r4d_rad_gemm_iqr_tiled(const RadArgs* a, RadStream s) {
 #define R4D_IQR_GO(...)                                                                          \
     if (kw == R4D_IQR_T(__VA_ARGS__)::word())                                                    \
         return tiled_launch<R4D_IQR_T(__VA_ARGS__)>(g, a->scratch, (long long)a->scratch_bytes, s);
-    R4D_IQR_FORMS(R4D_IQR_GO)
+    R4D_IQR_PART_FORMS(R4D_IQR_GO)
 #undef R4D_IQR_GO
-    return R4D_NO(RAD_E_UNSUPPORTED);
+    R4D_IQR_UNSERVED(tiled);
 }

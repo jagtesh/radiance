@@ -164,6 +164,13 @@ set(R4D_UNITS
   "r4d_gemm_fp8a16_nt_m1|"
   "r4d_gemm_fp8a8|"
   "r4d_gemm_iqr|"
+  # The same unit over the other parts of the form list, compiled side by side (r4d_iqr.h).
+  "r4d_gemm_iqr_p1|"
+  "r4d_gemm_iqr_p2|"
+  "r4d_gemm_iqr_p3|"
+  "r4d_gemm_iqr_p4|"
+  "r4d_gemm_iqr_p5|"
+  "r4d_gemm_iqr_p6|"
   "r4d_iqr_embed|"
   "r4d_logits_vocab|"
   "r4d_quant_act_fp8|"
