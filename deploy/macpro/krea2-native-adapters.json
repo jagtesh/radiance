@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "adapters": {
+    "conditioning": {
+      "provider": "remote",
+      "origin": "http://192.168.2.249:8201",
+      "path": "/encode"
+    },
+    "vae": {
+      "provider": "remote",
+      "origin": "http://192.168.2.249:8199",
+      "path": "/vae",
+      "expected_sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+    }
+  },
+  "transport": {
+    "connect_ms": 10000,
+    "operation_ms": 600000,
+    "idle_ms": 600000,
+    "payload_bytes": 268435456,
+    "header_bytes": 1048576
+  },
+  "lora_profiles_file": "../llama-swap/lora-profiles/krea2.json",
+  "default_lora_profile": "default"
+}

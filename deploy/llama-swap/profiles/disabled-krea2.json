@@ -1,0 +1,15 @@
+{
+  "id": "krea2",
+  "kind": "radiance",
+  "command": [
+    "{root}/build/bin/radiance",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "{port}",
+    "--served-model-name",
+    "krea2",
+    "--disabled-model-reason",
+    "The complete native Krea generation workflow has not been qualified."
+  ]
+}
