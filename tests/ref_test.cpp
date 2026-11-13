@@ -538,6 +538,153 @@ TEST(ssd_anchor_replays_only_the_accepted_prefix_of_the_previous_window) {
     }
 }
 
+/* ================================================================== the gdn decode pair on a tree
+ *
+ * One sequence of the fused decode op under the anchor form, at K = V = 64 (sixteen tokens of
+ * factors a head). `rows` picks which of the fixture's inputs a step runs, so the same inputs can
+ * be run as a tree and as the chain of one of its root paths. */
+namespace {
+struct GdnTree {
+    static constexpr int K = 64, V = 64, Hg = 1, Hv = 2, W = 4, TMAX = 8;
+    static constexpr int CD = 2 * Hg * K + Hv * V;
+    std::vector<float> x, av, bv, zv;        /* TMAX rows of inputs for each of two steps */
+    T conv_w{ RAD_F32, { CD, W } }, a_log{ RAD_F32, { Hv } }, dtb{ RAD_F32, { Hv } },
+        norm_w{ RAD_F32, { V } };
+    T state{ RAD_F32, { 2, Hv, V, K } }, conv_state{ RAD_F32, { 1, CD, W - 2 + TMAX } };
+    T sidx{ RAD_I32, { 1, 6 } }, cidx{ RAD_I32, { 1 } };
+
+    GdnTree() {
+        uint32_t r = 12345;
+        auto rnd = [&]() { r = r * 1664525u + 1013904223u; return (float)((int)(r >> 16) % 2001 - 1000) * 1e-3f; };
+        auto fill = [&](std::vector<float>& v, size_t n) { v.resize(n); for (auto& e : v) e = rnd(); };
+        fill(x, 2 * TMAX * CD); fill(av, 2 * TMAX * Hv); fill(bv, 2 * TMAX * Hv);
+        fill(zv, 2 * TMAX * Hv * V);
+        std::vector<float> t;
+        fill(t, CD * W); conv_w.f(t);
+        a_log.f({ -0.3f, 0.2f }); dtb.f({ 0.1f, -0.2f });
+        fill(t, V); norm_w.f(t);
+        sidx.n({ 0, 0, 0, 1, 1, 1 });
+        cidx.n({ 0 });
+    }
+    /* A copy owns its own memory: T's tensor points into its vector. */
+    GdnTree(const GdnTree& o)
+        : x(o.x), av(o.av), bv(o.bv), zv(o.zv), conv_w(o.conv_w), a_log(o.a_log), dtb(o.dtb),
+          norm_w(o.norm_w), state(o.state), conv_state(o.conv_state), sidx(o.sidx), cidx(o.cidx) {
+        for (T* t : { &conv_w, &a_log, &dtb, &norm_w, &state, &conv_state, &sidx, &cidx })
+            t->t.data = t->mem.data();
+    }
+    /* One step over the inputs `rows` (indices into the fixture), with `parent` and `path` when the
+     * tree op is asked for. Returns the op's status; `o` gets one row of Hv * V values a row. */
+    int step(const std::vector<int>& rows, int nacc, const std::vector<int64_t>* parent,
+             const std::vector<int64_t>* path, std::vector<float>* o, bool anchor = true) {
+        const int64_t n = (int64_t)rows.size();
+        T tx(RAD_F32, { n, CD }), ta(RAD_F32, { n, Hv }), tb(RAD_F32, { n, Hv }),
+            tz(RAD_F32, { n, Hv, V }), to(RAD_F32, { n, Hv, V });
+        T na(RAD_I32, { 1 }), cu(RAD_I32, { 2 });
+        std::vector<float> fx, fa, fb, fz;
+        for (int r : rows) {
+            fx.insert(fx.end(), x.begin() + r * CD, x.begin() + (r + 1) * CD);
+            fa.insert(fa.end(), av.begin() + r * Hv, av.begin() + (r + 1) * Hv);
+            fb.insert(fb.end(), bv.begin() + r * Hv, bv.begin() + (r + 1) * Hv);
+            fz.insert(fz.end(), zv.begin() + r * Hv * V, zv.begin() + (r + 1) * Hv * V);
+        }
+        tx.f(fx); ta.f(fa); tb.f(fb); tz.f(fz);
+        na.n({ nacc }); cu.n({ 0, n });
+        A a;
+        a.t(tx).t(conv_w).tnull().t(conv_state).t(cidx).t(ta).t(tb).t(a_log).t(dtb).t(state)
+            .t(sidx).t(na).t(cu).t(tz).t(norm_w).t(to).tnull().tnull();
+        T tp(RAD_I32, { n }), tpath(RAD_I32, { 1, 15 });
+        const bool tree = parent || path;
+        if (tree) {
+            if (parent) { tp.n(*parent); a.t(tp); } else a.tnull();
+            if (path) { tpath.n(*path); a.t(tpath); } else a.tnull();
+        }
+        a.i("q_len", n).i("head_k", K).i("head_v", V).i("conv_width", W);
+        if (anchor) a.s("state_form", "anchor");
+        const int rc = run(tree ? "gdn_conv_recurrent_update_tree" : "gdn_conv_recurrent_update", a);
+        if (o) {
+            o->resize((size_t)n * Hv * V);
+            for (size_t j = 0; j < o->size(); ++j) (*o)[j] = to.at((int64_t)j);
+        }
+        return rc;
+    }
+};
+}  /* namespace */
+
+/* THE TREE STEP IS, ROW FOR ROW, THE CHAIN OF THAT ROW'S ROOT PATH. Six rows: 0 the root, 1 and 2
+ * under it, 3 and 4 under 1, 5 under 2. Every row's output must be what a chain step over its
+ * ancestors and itself gives at its last row, bit for bit, from the same primed state. */
+TEST(a_gdn_tree_row_sees_its_root_path_and_nothing_else) {
+    const std::vector<int64_t> parent = { -1, 0, 0, 1, 1, 2 };
+    const std::vector<std::vector<int>> paths = { { 0 }, { 0, 1 }, { 0, 2 }, { 0, 1, 3 },
+                                                  { 0, 1, 4 }, { 0, 2, 5 } };
+    GdnTree prime;
+    REQUIRE_EQ(prime.step({ 8, 9, 10 }, 1, nullptr, nullptr, nullptr), RAD_OK);   /* some history */
+
+    GdnTree tree = prime;
+    std::vector<float> ot;
+    REQUIRE_EQ(tree.step({ 0, 1, 2, 3, 4, 5 }, 3, &parent, nullptr, &ot), RAD_OK);
+    const int R = GdnTree::Hv * GdnTree::V;
+    for (size_t r = 0; r < paths.size(); ++r) {
+        GdnTree chain = prime;
+        std::vector<float> oc;
+        REQUIRE_EQ(chain.step(paths[r], 3, nullptr, nullptr, &oc), RAD_OK);
+        const size_t last = paths[r].size() - 1;
+        for (int j = 0; j < R; ++j) CHECK_EQ(ot[r * R + j], oc[last * R + j]);
+    }
+    /* With every row ordinary and no path, the tree op is the plain op. */
+    GdnTree plain = prime, same = prime;
+    const std::vector<int64_t> ordinary(6, -2), nopath(15, 0);
+    std::vector<float> o1, o2;
+    REQUIRE_EQ(plain.step({ 0, 1, 2, 3, 4, 5 }, 3, nullptr, nullptr, &o1), RAD_OK);
+    REQUIRE_EQ(same.step({ 0, 1, 2, 3, 4, 5 }, 3, &ordinary, &nopath, &o2), RAD_OK);
+    CHECK(o1 == o2);
+    CHECK(plain.state.mem == same.state.mem);
+    CHECK(plain.conv_state.mem == same.conv_state.mem);
+}
+
+/* THE NEXT STEP COMMITS THE ACCEPTED PATH, NOT THE FIRST ROWS. After the tree step above accepts
+ * rows 0, 1, 4, a step that names that path must leave the anchor, and give the output, of a chain
+ * that ran those three rows and accepted them all. */
+TEST(a_gdn_tree_commit_replays_the_accepted_path_in_order) {
+    const std::vector<int64_t> parent = { -1, 0, 0, 1, 1, 2 };
+    GdnTree tree, chain;
+    REQUIRE_EQ(tree.step({ 8, 9, 10 }, 1, nullptr, nullptr, nullptr), RAD_OK);
+    REQUIRE_EQ(chain.step({ 8, 9, 10 }, 1, nullptr, nullptr, nullptr), RAD_OK);
+    REQUIRE_EQ(tree.step({ 0, 1, 2, 3, 4, 5 }, 3, &parent, nullptr, nullptr), RAD_OK);
+    REQUIRE_EQ(chain.step({ 0, 1, 4 }, 3, nullptr, nullptr, nullptr), RAD_OK);
+
+    std::vector<int64_t> path(15, 0);
+    path[0] = 1; path[1] = 4;
+    std::vector<float> ot, oc;
+    REQUIRE_EQ(tree.step({ 11, 12 }, 3, nullptr, &path, &ot), RAD_OK);
+    REQUIRE_EQ(chain.step({ 11, 12 }, 3, nullptr, nullptr, &oc), RAD_OK);
+    CHECK(ot == oc);
+    /* The anchor slot (slot 0) is the committed state: equal bit for bit. */
+    const size_t anchor_bytes = (size_t)GdnTree::Hv * GdnTree::V * GdnTree::K * 4;
+    CHECK(std::memcmp(tree.state.mem.data(), chain.state.mem.data(), anchor_bytes) == 0);
+
+    /* A shorter acceptance of the same path: only rows 0 and 1. */
+    GdnTree tree2, chain2;
+    REQUIRE_EQ(tree2.step({ 8, 9, 10 }, 1, nullptr, nullptr, nullptr), RAD_OK);
+    REQUIRE_EQ(chain2.step({ 8, 9, 10 }, 1, nullptr, nullptr, nullptr), RAD_OK);
+    REQUIRE_EQ(tree2.step({ 0, 1, 2, 3, 4, 5 }, 3, &parent, nullptr, nullptr), RAD_OK);
+    REQUIRE_EQ(chain2.step({ 0, 1, 4 }, 3, nullptr, nullptr, nullptr), RAD_OK);
+    REQUIRE_EQ(tree2.step({ 11 }, 2, nullptr, &path, &ot), RAD_OK);
+    REQUIRE_EQ(chain2.step({ 11 }, 2, nullptr, nullptr, &oc), RAD_OK);
+    CHECK(ot == oc);
+}
+
+/* What the tree form refuses: a parent that does not come before its child, and the per-candidate
+ * state form, whose slots are written before anyone knows which rows are kept. */
+TEST(a_gdn_tree_refuses_a_forward_parent_and_the_per_candidate_form) {
+    GdnTree g;
+    const std::vector<int64_t> forward = { -1, 2, 0 }, good = { -1, 0, 0 };
+    CHECK_EQ(g.step({ 0, 1, 2 }, 1, &forward, nullptr, nullptr), RAD_E_INVAL);
+    CHECK_EQ(g.step({ 0, 1, 2 }, 1, &good, nullptr, nullptr, /*anchor=*/false), RAD_E_UNSUPPORTED);
+    CHECK_EQ(g.step({ 0, 1, 2 }, 1, &good, nullptr, nullptr), RAD_OK);
+}
+
 /* Head h reads group h / (heads / groups): heads 0 and 1 share group 0, not heads 0 and 2. */
 TEST(ssd_heads_read_their_group_in_blocks) {
     const float l2 = std::log(2.0f);
@@ -1268,6 +1415,8 @@ TEST(op_vocabulary) {
         "row_topk_merge", "pair_argmax", "logit_rerank",
         "gdn_conv_prep", "gdn_conv_update", "gdn_kkt_solve", "gdn_chunk_scan",
         "gdn_recurrent_update", "gdn_conv_recurrent_update", "gdn_gated_rmsnorm",
+        /* The decode pair over a tree verify step (rad_drafter_tree). */
+        "gdn_conv_update_tree", "gdn_recurrent_update_tree", "gdn_conv_recurrent_update_tree",
         "all_reduce", "all_gather",
         "embed_lookup", "logits_gemm",
         "sample_penalties", "sample_dry", "sample_ngram_ban", "sample_temp", "sample_topk",
@@ -10578,6 +10727,15 @@ std::vector<Geo> geometries() {
         G("gdn_conv_recurrent_update", "q_len", 2, a.i("q_len", R).i("head_k", 8).i("head_v", 8)
                                                    .i("conv_width", 4).i("n_head_k", 1)
                                                    .i("n_head_v", 2)),
+        /* The tree forms, described as the chain (their tree operands absent). */
+        G("gdn_conv_update_tree", "q_len", 2, a.i("q_len", R).i("head_k", 8).i("head_v", 8)
+                                              .i("conv_width", 4).i("n_head_k", 1)
+                                              .i("n_head_v", 2)),
+        G("gdn_recurrent_update_tree", "q_len", 2, a.i("q_len", R).i("head_k", 8).i("head_v", 8)
+                                                   .i("n_head_k", 1).i("n_head_v", 2)),
+        G("gdn_conv_recurrent_update_tree", "q_len", 2, a.i("q_len", R).i("head_k", 8)
+                                                        .i("head_v", 8).i("conv_width", 4)
+                                                        .i("n_head_k", 1).i("n_head_v", 2)),
         G("gdn_gated_rmsnorm", "M", 3, a.i("M", R).i("channels", 8).d("eps", 1e-6).s("act", "silu")),
         G("all_reduce", "numel", 16, a.i("world_size", 1).i("numel", R).s("dtype", "f32")
                                      .i("exact", 1)),

@@ -315,6 +315,11 @@ int ref_gdn_kkt_solve      (const RadArgs*, RadStream);
 int ref_gdn_chunk_scan     (const RadArgs*, RadStream);
 int ref_gdn_recurrent_update(const RadArgs*, RadStream);
 int ref_gdn_conv_recurrent_update(const RadArgs*, RadStream);
+/* The decode pair over a tree verify step (rad_drafter_tree): `spec_parent` and `spec_path`
+ * behind each op's own operands. */
+int ref_gdn_conv_update_tree    (const RadArgs*, RadStream);
+int ref_gdn_recurrent_update_tree(const RadArgs*, RadStream);
+int ref_gdn_conv_recurrent_update_tree(const RadArgs*, RadStream);
 int ref_gdn_gated_rmsnorm  (const RadArgs*, RadStream);
 
 /* ---- collectives */
@@ -589,6 +594,9 @@ REF_SHAPE_FN(ref_gdn_kkt_solve);
 REF_SHAPE_FN(ref_gdn_chunk_scan);
 REF_SHAPE_FN(ref_gdn_recurrent_update);
 REF_SHAPE_FN(ref_gdn_conv_recurrent_update);
+REF_SHAPE_FN(ref_gdn_conv_update_tree);
+REF_SHAPE_FN(ref_gdn_recurrent_update_tree);
+REF_SHAPE_FN(ref_gdn_conv_recurrent_update_tree);
 REF_SHAPE_FN(ref_gdn_gated_rmsnorm);
 
 REF_SHAPE_FN(ref_all_reduce);

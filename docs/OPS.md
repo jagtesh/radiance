@@ -2379,7 +2379,25 @@ wrong.
 | `gdn_chunk_scan` | `M`(range) `head_k` `head_v` `chunk`/der `scale`:f64/opt `state_fp16`/opt | `q`,`k`,`v`,`A`,`g`,`beta`,`h0`?,`cu` → `o`, `ht`?; `state_idx`? |
 | `gdn_recurrent_update` | `q_len`(range) `head_k` `head_v` `n_head_v`/opt `scale`:f64/opt `eps`:f64/opt `l2_eps`:f64/opt `softplus_thr`:f64/opt `act`:str/opt `state_fp16`/opt `state_form`:str/opt | `q`,`k`,`v`,`a`,`b`,`A_log`w,`dt_bias`w,`state`:inout,`state_idx`,`num_accepted`,`cu`,`z`?,`norm_w`w? → `o`,`o_q`?,`o_scale`? |
 | `gdn_conv_recurrent_update` | `q_len`(range) `head_k` `head_v` `conv_width` `n_head_v`/opt `scale`:f64/opt `eps`:f64/opt `l2_eps`:f64/opt `softplus_thr`:f64/opt `act`:str/opt `state_fp16`/opt `state_form`:str/opt | `x`, `conv_w`w, `conv_b`w?, `conv_state`:inout, `conv_idx`, `a`,`b`,`A_log`w,`dt_bias`w,`state`:inout,`state_idx`,`num_accepted`,`cu`,`z`,`norm_w`w → `o`,`o_q`?,`o_scale`? |
+| `gdn_conv_update_tree` | as `gdn_conv_update` | `gdn_conv_update`'s, then `spec_parent`?, `spec_path`? |
+| `gdn_recurrent_update_tree` | as `gdn_recurrent_update` | `gdn_recurrent_update`'s, then `spec_parent`?, `spec_path`? |
+| `gdn_conv_recurrent_update_tree` | as `gdn_conv_recurrent_update` | `gdn_conv_recurrent_update`'s, then `spec_parent`?, `spec_path`? |
 | `gdn_gated_rmsnorm` | `M`(range) `channels` `eps`:f64 `act`:str | `x`, `z`, `w`w → `o` |
+
+**The `_tree` forms run the decode pair over a tree verify step** (`rad_drafter_tree`), the way
+MegaCapybara 1.38 verifies its draft trees (`docs/research/megacapybara-tree.md`). `spec_parent`
+is `RadBatch::spec_parent`, one entry a row: -2 an ordinary causal row, -1 the first row of a
+sequence's verify block, otherwise the row's parent by row within its sequence, every parent
+before its child. A tree row's convolution window is its own root path (its ancestors' inputs,
+nearest last, then the history), and its recurrent state is its parent's with its own token
+applied, so siblings never see each other. Nothing is committed during the step: the recurrence
+runs under `state_form` "anchor" only, each row recording its own factors at its row, and the
+window is rewritten with every row's input at its row. `spec_path` is `[sequences, P]` and names
+what the previous step committed: entry j is that step's row committed (j + 2)-th (its first row
+is always first), and a first entry that is not positive means it committed a chain. The replay
+applies the first `num_accepted` committed rows in path order, and the window read at
+`num_accepted - 1` takes the last `conv_width - 1` inputs along the path. With both operands
+absent each op is its plain form. libref serves all three.
 
 **`kda_update` is Kimi delta attention with per-channel decay.** Per token and head it
 L2-normalizes `q` and `k` with `l2_eps`, scales `q` by `scale`, and forms the decay
