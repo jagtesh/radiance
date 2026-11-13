@@ -17,24 +17,24 @@ enabled, initial threshold 8,000 and repeat interval 1,000. The uncapped request
 answered `READY` and stopped naturally. The model verified live here is Swift;
 profile migration alone does not establish that every catalog model has been loaded.
 
-**Implemented reminder policy:** after **8,000 reasoning tokens**, remind the model to
-finish the essential reasoning, give its answer and call out anything left for the
-next iteration. Repeat after each additional **1,000 reasoning tokens** if thinking
-continues. Both thresholds must be configurable. These are reminder intervals, **not
-thinking budgets or output ceilings**: never force a reasoning-close marker or end the
-response at a reminder. The earlier proposal to force closure after a grace period is
-superseded. The model retains the choice to continue thinking or finish. The counter
-includes injected reminder tokens as well as model-generated reasoning-body tokens;
-both consume real context/output positions. A repeat interval shorter than the reminder
-itself is raised to the reminder's token length. Strict non-lazy caller grammar and
-token suppression retain priority; an incompatible reminder is skipped.
+**Implemented reminder policy (changed 2026-11-13):** after **8,000 reasoning tokens**,
+remind the model once to finish the essential reasoning, give its answer and call out
+anything left for the next iteration. If it is still reasoning **1,000 tokens** after the
+reminder began, the engine forces the reasoning-close marker and the reply starts. Both
+thresholds are configurable. The reminder is not repeated. The 2026-11-10 policy repeated
+it every 1,000 tokens and never forced a close; in production Swift copied the identical
+reminders and restarted the same passage after each one, looping until the token limit, so
+that policy is superseded. The response is not ended and no output ceiling is added. The
+counter includes the injected reminder tokens. An interval shorter than the reminder is
+raised to the reminder's token length. Strict non-lazy caller grammar and token
+suppression retain priority; an incompatible reminder is skipped.
 
 The uncapped response in
 [`uncapped-over-2048.json`](../results/unbounded-reasoning-20261110/uncapped-over-2048.json)
 generated **3,631 tokens** and stopped naturally. A separate deliberately short-cadence
 test in [`recurring-reminder.json`](../results/unbounded-reasoning-20261110/recurring-reminder.json)
 inserted **11 reminders**, allowed reasoning to continue and ended at the client's
-explicit **1,024-token** limit. This proves reminders do not force closure and finite
+explicit **1,024-token** limit under the superseded repeating policy. It showed finite
 client caps remain effective; it does not establish that frequent reminders improve
 answer quality. That test overrides the production cadence to 32/96 for a quick check.
 

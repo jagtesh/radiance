@@ -989,22 +989,24 @@ int Sampler::build_step(const std::vector<Request*>& reqs, int64_t step) {
 
             if (budget && think.inside()) {
                 const int64_t pos = n_out + dk;
-                const bool close = sp.thinking_budget >= 0 && think.body >= sp.thinking_budget;
+                /* One reminder, then the block is closed: a repeated reminder is identical text
+                 * the model learns to copy, and guidance alone never ends a loop. */
+                const bool nudged = !sp.thinking_nudge.empty() && think.body >= sp.thinking_nudge_at;
+                const int64_t index = nudged ? think.body - sp.thinking_nudge_at : -1;
+                const bool close = (sp.thinking_budget >= 0 && think.body >= sp.thinking_budget) ||
+                                   (nudged && index >= std::max<int64_t>(sp.thinking_nudge_interval,
+                                                                         (int64_t)sp.thinking_nudge.size()));
                 int32_t forced = close ? sp.reasoning.close : -1;
-                if (!close && !sp.thinking_nudge.empty() && think.body >= sp.thinking_nudge_at) {
-                    const int64_t index = (think.body - sp.thinking_nudge_at) %
-                                          std::max<int32_t>(1, sp.thinking_nudge_interval);
-                    if (index >= 0 && index < (int64_t)sp.thinking_nudge.size()) {
-                        bool prefix = true;
-                        // Never resume a partial reminder after a grammar/suppression
-                        // constraint refused an earlier token, or on a wrong draft path.
-                        for (int64_t j = 0; prefix && j < index; ++j) {
-                            const int64_t at = pos - index + j;
-                            prefix = at >= 0 && (at < n_out ? r->output[at] : anc[at - n_out]) ==
-                                                                  sp.thinking_nudge[(size_t)j];
-                        }
-                        if (prefix) forced = sp.thinking_nudge[(size_t)index];
+                if (!close && nudged && index < (int64_t)sp.thinking_nudge.size()) {
+                    bool prefix = true;
+                    // Never resume a partial reminder after a grammar/suppression
+                    // constraint refused an earlier token, or on a wrong draft path.
+                    for (int64_t j = 0; prefix && j < index; ++j) {
+                        const int64_t at = pos - index + j;
+                        prefix = at >= 0 && (at < n_out ? r->output[at] : anc[at - n_out]) ==
+                                                              sp.thinking_nudge[(size_t)j];
                     }
+                    if (prefix) forced = sp.thinking_nudge[(size_t)index];
                 }
                 if (forced >= 0 && std::find(sp.suppress_tokens.begin(), sp.suppress_tokens.end(), forced) == sp.suppress_tokens.end())
                     force_close(p, row, forced);

@@ -668,7 +668,7 @@ struct SamplingParams {
     /* A reminder near the effective output/context boundary, not an independent
      * reasoning cap. Ordinary sampled tokens/KV carry the injected text. */
     int32_t thinking_nudge_at = -1;   /* reasoning body tokens before first reminder */
-    int32_t thinking_nudge_interval = 1000; /* additional body tokens between reminders */
+    int32_t thinking_nudge_interval = 1000; /* body tokens from the reminder's start to the forced close */
     std::vector<int32_t> thinking_nudge;
 
     /* A lazy grammar constrains nothing until a trigger fires. That is the only way to enforce a

@@ -1826,10 +1826,11 @@ radiance --model m.rad --default-max-tokens auto --max-tokens-cap 32768
 ```
 
 **Long-reasoning reminders.** `--thinking-wrapup on --thinking-wrapup-start 8000
---thinking-wrapup-interval 1000` inserts guidance after8000 reasoning tokens, then every1000
-additional reasoning tokens. All values are configurable; reminders never force `</think>` or
-terminate generation. Reasoning token counts include the reminders. An interval shorter than
-one reminder is extended to its token length so reminders cannot overlap. Request fields
+--thinking-wrapup-interval 1000` inserts one reminder after 8000 reasoning tokens and, if the model is still reasoning 1000
+tokens after the reminder began, forces `</think>` so the reply starts. The reminder is not
+repeated: repeated identical reminders made the model copy them and loop. Generation is not
+terminated. Reasoning token counts include the reminder. An interval shorter than the reminder
+is extended to its token length so the reminder is always complete. Request fields
 `thinking_wrapup`, `thinking_wrapup_start`, and `thinking_wrapup_interval` override deployment
 settings. Caller grammar and token suppression retain authority; guidance is skipped for a
 non-lazy constrained reply or an unknown reasoning span. Use `--default-max-tokens auto
