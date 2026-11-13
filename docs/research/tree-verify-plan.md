@@ -102,3 +102,39 @@ the drafter's other state.
 
 Open: rejection sampling for sampled tree rounds (item 8), node count by measured cost (item 9),
 lookup branches (item 11); the conv tree kernel reads its taps from memory (21.8 us against 18.2).
+
+## The three remaining items, measured (2026-11-13)
+
+Each was sized on Swift before building; none is built, for the reasons given.
+
+**Item 9, node count by measured cost.** MegaCapybara needs it because a verify row is a large
+share of its 11 ms step. Here a row is about 0.15 ms of a 34 ms step:
+
+- one stream, reasoning at temperature 1: 15 nodes 4.18 tokens a step at 34.1 ms (122 tokens/s),
+  7 nodes 3.60 at 31.7 ms (113). More nodes pay, up to the 16 rows the replay-factor layout holds.
+- the engine's own acceptance- and cost-driven window (`--draft-window adaptive`) with trees, at 1,
+  2, 4 and 8 streams: 105 / 201 / 293 / 508 tokens/s against the fixed tree's 106 / 200 / 307 / 509.
+  With the faster recurrence the long block at 8 streams (498) is level with the short one too.
+
+So the count stays fixed at `--num-speculative-tokens`, and the short block from four streams is
+the only load rule.
+
+**Item 8, rejection sampling for sampled rounds.** Its gain is what sampling the drafts from the
+drafter's own law adds over agreement. On the chain, three seeds, temperature 1: agreement 3.58 /
+3.53 / 3.44 tokens a step, the exact coupling 3.72 / 3.55 / 3.59, about 3% (MegaCapybara reports 4
+to 6% for the same change on its chains). On a tree the siblings already hold the alternatives a
+sampled draft would have covered, so the remainder is smaller still, for a sampled tree builder,
+a per-node law on the wire, a new verify op and its binding. Agreement on the tree is exact and
+has no law to get wrong.
+
+**Item 11, lookup branches.** The existing prompt lookup ahead of a drafter (`--draft-ngram-first`)
+is host-side and serialises commit, lookup and drafting; a tree is verified only behind a step
+issued ahead, so the two cannot be combined (the engine refuses it). Lookup in a tree needs the
+sequence's tokens and a matcher on the card, feeding `dflash_tree`. MegaCapybara measured +3% on
+recorded real work and +8 to +26% on synthetic edits. Not sized here: the greedy sessions that would
+show it take different tool-call paths under each configuration. This is the one item with a
+plausible gain left (long verbatim edits, where a step could land 16 tokens against the 8.7 the
+tree lands on fresh code), and the largest to build.
+
+Also open: a tree of more than 15 nodes (the factor block holds 24 tokens; the tree kernel's
+pair-weight scheme and the path width are sized for 16).
