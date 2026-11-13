@@ -4505,6 +4505,310 @@ static void gdn_recurrent_anchor(const Plugin& pl) {
     ok(nm, worst < 5e-3 && apart > 0.05, d);
 }
 
+/* The decode pair over a TREE verify step (gdn_conv_update_tree, gdn_recurrent_update_tree), held
+ * to the sequential kernels:
+ *
+ *   a tree row's output is what a chain over its root path gives at its last row;
+ *   the next step, naming the accepted path, starts from what a chain that ran and kept exactly
+ *   those rows left -- the committed anchor bit for bit, and the convolution's history.
+ *
+ * Seven rows: 0 the root, 1 and 2 under it, 3 and 4 under 1, 5 under 2, 6 under 4. A row that only
+ * read the rows before it (the chain a kernel ignoring the parents would run) must disagree. */
+static void gdn_tree_pair(const Plugin& pl) {
+    const char* nm_r = "gdn_recurrent_update_tree follows each row's root path";
+    const char* nm_p = "gdn_recurrent_update_tree replays the accepted path";
+    const char* nm_c = "gdn_conv_update_tree follows root paths and the accepted path";
+    const char* row_rt = "gdn_recurrent_update_tree_k128_v128_bf16";
+    const char* row_ct = "gdn_conv_update_tree_w4_h128_bf16";
+    if (!sel(row_rt) && !sel(row_ct) && !sel(nm_r) && !sel(nm_p) && !sel(nm_c)) return;
+    const RadKernelInfo* rt = find(pl, row_rt);
+    const RadKernelInfo* rs = find(pl, "gdn_recurrent_update_k128_v128_bf16_fp32state");
+    const RadKernelInfo* ct = find(pl, row_ct);
+    const RadKernelInfo* cs = find(pl, "gdn_conv_update_w4_h128_bf16");
+    if (!rt || !rs || !ct || !cs) { ok(nm_r, false, "row absent"); return; }
+
+    const int64_t K = 128, V = 128, H = 3, Hg = 1, TR = 7, TMAX = 16, W = 4;
+    const int64_t CD = 2 * Hg * K + H * V, SL = W - 2 + TMAX;
+    const std::vector<int32_t> parent = { -1, 0, 0, 1, 1, 2, 4 };
+    auto root_path = [&](int r) {
+        std::vector<int> p;
+        for (int c = r; c >= 0; c = parent[(size_t)c]) p.insert(p.begin(), c);
+        return p;
+    };
+    const double scale = 0.088388, neps = 1e-6;
+
+    uint32_t seed = 0x51ed270bu;
+    auto rnd = [&seed]() {
+        seed = seed * 1664525u + 1013904223u;
+        return (float)((seed >> 9) & 0xFFFFu) * (1.0f / 32768.0f) - 1.0f;
+    };
+    auto bf = [&](size_t n) { std::vector<uint16_t> v(n); for (auto& e : v) e = h_to_bf16(rnd()); return v; };
+
+    /* ------------------------------------------------------------ the recurrence */
+    {
+        /* Three data sets of TMAX rows: the priming step's, the tree step's, the step after. */
+        struct Data { std::vector<uint16_t> q, k, v, a, b, z; };
+        auto make = [&]() { return Data{ bf((size_t)(TMAX * Hg * K)), bf((size_t)(TMAX * Hg * K)),
+                                         bf((size_t)(TMAX * H * V)), bf((size_t)(TMAX * H)),
+                                         bf((size_t)(TMAX * H)), bf((size_t)(TMAX * H * V)) }; };
+        const Data dA = make(), dB = make(), dC = make();
+        std::vector<float> halog((size_t)H), hdtb((size_t)H), hnw((size_t)V);
+        for (int64_t h = 0; h < H; ++h) { halog[(size_t)h] = -2.0f + 0.25f * (float)h;
+                                          hdtb[(size_t)h]  = -1.0f + 0.5f * (float)h; }
+        for (auto& e : hnw) e = 1.0f + 0.25f * rnd();
+        const size_t state_n = (size_t)(2 * H * V * K);
+        std::vector<float> hstate(state_n, 0.0f);
+        for (size_t i = 0; i < state_n / 2; ++i) hstate[i] = 0.1f * rnd();
+
+        std::vector<RadTensor> ts = {
+            T(nullptr, RAD_BF16, { TMAX, Hg, K }), T(nullptr, RAD_BF16, { TMAX, Hg, K }),
+            T(nullptr, RAD_BF16, { TMAX, H, V }),  T(nullptr, RAD_BF16, { TMAX, H }),
+            T(nullptr, RAD_BF16, { TMAX, H }),     T(nullptr, RAD_F32, { H }),
+            T(nullptr, RAD_F32, { H }),            T(nullptr, RAD_F32, { 2, H, V, K }),
+            T(nullptr, RAD_I32, { 1, 6 }),         T(nullptr, RAD_I32, { 1 }),
+            T(nullptr, RAD_I32, { 2 }),            T(nullptr, RAD_BF16, { TMAX, H, V }),
+            T(nullptr, RAD_F32, { V }),            T(nullptr, RAD_BF16, { TMAX, H, V }),
+            T(nullptr, RAD_F8E4M3, { TMAX, H * V }), T(nullptr, RAD_F32, { TMAX, H }),
+            T(nullptr, RAD_I32, { TMAX }),         T(nullptr, RAD_I32, { 1, 15 }),
+        };
+        for (auto& t : ts) { t.data = alloc_for(t); if (!t.data) { ok(nm_r, false, "hipMalloc"); return; } }
+        st_memcpy(ts[5].data, halog.data(), halog.size() * 4, hipMemcpyHostToDevice);
+        st_memcpy(ts[6].data, hdtb.data(),  hdtb.size() * 4,  hipMemcpyHostToDevice);
+        st_memcpy(ts[12].data, hnw.data(),  hnw.size() * 4,   hipMemcpyHostToDevice);
+        fill_i32(ts[8].data, { 0, 0, 0, 1, 1, 1 });
+
+        /* One step over `rows` of `d`. `tree`: the tree row, with `par` and `path` when given.
+         * Returns the outputs, one [H * V] row a step row. */
+        bool failed = false;
+        auto step = [&](const Data& d, const std::vector<int>& rows, int nacc, bool tree,
+                        const std::vector<int32_t>* par, const std::vector<int32_t>* path) {
+            const int64_t n = (int64_t)rows.size();
+            std::vector<uint16_t> q, k, v, a, b, z;
+            for (int r : rows) {
+                q.insert(q.end(), d.q.begin() + r * Hg * K, d.q.begin() + (r + 1) * Hg * K);
+                k.insert(k.end(), d.k.begin() + r * Hg * K, d.k.begin() + (r + 1) * Hg * K);
+                v.insert(v.end(), d.v.begin() + r * H * V, d.v.begin() + (r + 1) * H * V);
+                a.insert(a.end(), d.a.begin() + r * H, d.a.begin() + (r + 1) * H);
+                b.insert(b.end(), d.b.begin() + r * H, d.b.begin() + (r + 1) * H);
+                z.insert(z.end(), d.z.begin() + r * H * V, d.z.begin() + (r + 1) * H * V);
+            }
+            st_memcpy(ts[0].data, q.data(), q.size() * 2, hipMemcpyHostToDevice);
+            st_memcpy(ts[1].data, k.data(), k.size() * 2, hipMemcpyHostToDevice);
+            st_memcpy(ts[2].data, v.data(), v.size() * 2, hipMemcpyHostToDevice);
+            st_memcpy(ts[3].data, a.data(), a.size() * 2, hipMemcpyHostToDevice);
+            st_memcpy(ts[4].data, b.data(), b.size() * 2, hipMemcpyHostToDevice);
+            st_memcpy(ts[11].data, z.data(), z.size() * 2, hipMemcpyHostToDevice);
+            fill_i32(ts[9].data, { nacc });
+            fill_i32(ts[10].data, { 0, (int32_t)n });
+            if (par) fill_i32(ts[16].data, *par);
+            if (path) fill_i32(ts[17].data, *path);
+            std::vector<RadTensor> use(ts.begin(), ts.begin() + (tree ? 18 : 16));
+            for (int i : { 0, 1, 2, 3, 4, 11, 13, 15 }) use[(size_t)i].shape[0] = n;
+            use[14].shape[0] = n;
+            if (tree) {
+                use[16].shape[0] = n;
+                if (!par) use[16].data = nullptr;
+                if (!path) use[17].data = nullptr;
+            }
+            std::vector<RadParam> ps = { PI("q_len", n), PI("head_k", K), PI("head_v", V),
+                                         PI("n_head_v", H), PF("scale", scale), PF("eps", neps),
+                                         PS("act", "silu"), PS("state_form", "anchor") };
+            RadArgs a2;
+            std::memset(&a2, 0, sizeof(a2));
+            a2.t = use.data(); a2.n_t = (int)use.size();
+            a2.p = ps.data(); a2.n_p = (int)ps.size();
+            a2.world_size = 1;
+            const int rc = (tree ? rt : rs)->launch(&a2, (RadStream) nullptr);
+            if (rc != RAD_OK || st_stream_sync(nullptr) != hipSuccess) failed = true;
+            std::vector<uint16_t> o((size_t)(n * H * V));
+            st_memcpy(o.data(), ts[13].data, o.size() * 2, hipMemcpyDeviceToHost);
+            return o;
+        };
+        auto put_state = [&](const std::vector<float>& st) {
+            st_memcpy(ts[7].data, st.data(), st.size() * 4, hipMemcpyHostToDevice);
+        };
+        auto get_state = [&]() {
+            std::vector<float> st(state_n);
+            st_memcpy(st.data(), ts[7].data, st.size() * 4, hipMemcpyDeviceToHost);
+            return st;
+        };
+        auto rel = [&](const uint16_t* x, const uint16_t* y, size_t n) {
+            double e = 0.0, r = 0.0;
+            for (size_t i = 0; i < n; ++i) {
+                const double a = h_bf16(x[i]), b = h_bf16(y[i]);
+                e += (a - b) * (a - b); r += b * b;
+            }
+            return std::sqrt(e) / (r > 0.0 ? std::sqrt(r) : 1.0);
+        };
+        const size_t R = (size_t)(H * V);
+        std::vector<int> all(TR);
+        for (int i = 0; i < TR; ++i) all[(size_t)i] = i;
+
+        /* Prime: a chain step whose first three rows the tree step then replays. */
+        put_state(hstate);
+        (void)step(dA, { 0, 1, 2, 3 }, 1, false, nullptr, nullptr);
+        const std::vector<float> primed = get_state();
+
+        const std::vector<uint16_t> ot = step(dB, all, 3, true, &parent, nullptr);
+        const std::vector<float> after_tree = get_state();
+
+        double worst = 0.0, apart = 0.0;
+        for (int r = 0; r < TR && !failed; ++r) {
+            const std::vector<int> pth = root_path(r);
+            put_state(primed);
+            const std::vector<uint16_t> oc = step(dB, pth, 3, false, nullptr, nullptr);
+            worst = std::max(worst, rel(&ot[(size_t)r * R], &oc[(pth.size() - 1) * R], R));
+        }
+        /* What ignoring the parents would give: the chain over all seven rows. */
+        put_state(primed);
+        const std::vector<uint16_t> oflat = step(dB, all, 3, false, nullptr, nullptr);
+        for (int r : { 2, 4, 5, 6 }) apart = std::max(apart, rel(&ot[(size_t)r * R], &oflat[(size_t)r * R], R));
+        /* And on a chain the tree row is the sequential row. */
+        put_state(primed);
+        const std::vector<uint16_t> ochain = step(dB, all, 3, true, nullptr, nullptr);
+        const double chain = rel(ochain.data(), oflat.data(), ochain.size());
+        if (failed) { ok(nm_r, false, "a launch failed"); return; }
+        char d[224];
+        std::snprintf(d, sizeof d, "relative L2 %.3g against each root path's chain, %.3g on a "
+                      "plain chain; rows that read their siblings would be %.3g away",
+                      worst, chain, apart);
+        ok(nm_r, worst < 5e-3 && chain < 5e-3 && apart > 0.05, d);
+
+        /* The next step commits rows 0, 1, 4 of the tree step. */
+        std::vector<int32_t> path(15, 0);
+        path[0] = 1; path[1] = 4;
+        put_state(after_tree);
+        const std::vector<uint16_t> o1 = step(dC, { 0, 1 }, 3, true, nullptr, &path);
+        const std::vector<float> s1 = get_state();
+        put_state(primed);
+        (void)step(dB, { 0, 1, 4 }, 3, false, nullptr, nullptr);
+        const std::vector<uint16_t> o2 = step(dC, { 0, 1 }, 3, false, nullptr, nullptr);
+        const std::vector<float> s2 = get_state();
+        /* Without the path the replay would take rows 0, 1, 2. */
+        put_state(after_tree);
+        const std::vector<uint16_t> o3 = step(dC, { 0, 1 }, 3, true, nullptr, nullptr);
+        if (failed) { ok(nm_p, false, "a launch failed"); return; }
+        size_t anchor_diff = 0;
+        for (size_t i = 0; i < state_n / 2; ++i) anchor_diff += s1[i] != s2[i];
+        const double out = rel(o1.data(), o2.data(), o1.size());
+        const double wrong = rel(o3.data(), o2.data(), o3.size());
+        std::snprintf(d, sizeof d, "%zu of %zu anchor floats differ from the chain that kept rows "
+                      "0, 1, 4; outputs relative L2 %.3g; replaying rows 0, 1, 2 would be %.3g away",
+                      anchor_diff, state_n / 2, out, wrong);
+        ok(nm_p, anchor_diff == 0 && out < 5e-3 && wrong > 0.05, d);
+    }
+
+    /* ------------------------------------------------------------ the convolution */
+    {
+        const std::vector<uint16_t> xA = bf((size_t)(TMAX * CD)), xB = bf((size_t)(TMAX * CD)),
+                                    xC = bf((size_t)(TMAX * CD)), hw = bf((size_t)(CD * W)),
+                                    hcs = bf((size_t)(CD * SL));
+        std::vector<RadTensor> ts = {
+            T(nullptr, RAD_BF16, { TMAX, CD }), T(nullptr, RAD_BF16, { CD, W }), RadTensor{},
+            T(nullptr, RAD_BF16, { 1, CD, SL }), T(nullptr, RAD_I32, { 1 }),
+            T(nullptr, RAD_I32, { 1 }), T(nullptr, RAD_I32, { 2 }),
+            T(nullptr, RAD_BF16, { TMAX, Hg, K }), T(nullptr, RAD_BF16, { TMAX, Hg, K }),
+            T(nullptr, RAD_BF16, { TMAX, H, V }),
+            T(nullptr, RAD_I32, { TMAX }), T(nullptr, RAD_I32, { 1, 15 }),
+        };
+        for (size_t i = 0; i < ts.size(); ++i) {
+            if (i == 2) continue;
+            ts[i].data = alloc_for(ts[i]);
+            if (!ts[i].data) { ok(nm_c, false, "hipMalloc"); return; }
+        }
+        st_memcpy(ts[1].data, hw.data(), hw.size() * 2, hipMemcpyHostToDevice);
+        fill_i32(ts[4].data, { 0 });
+        bool failed = false;
+        /* q, k and v of one step, concatenated. */
+        auto step = [&](const std::vector<uint16_t>& x, const std::vector<int>& rows, int nacc,
+                        bool tree, const std::vector<int32_t>* par,
+                        const std::vector<int32_t>* path) {
+            const int64_t n = (int64_t)rows.size();
+            std::vector<uint16_t> xs;
+            for (int r : rows) xs.insert(xs.end(), x.begin() + r * CD, x.begin() + (r + 1) * CD);
+            st_memcpy(ts[0].data, xs.data(), xs.size() * 2, hipMemcpyHostToDevice);
+            fill_i32(ts[5].data, { nacc });
+            fill_i32(ts[6].data, { 0, (int32_t)n });
+            if (par) fill_i32(ts[10].data, *par);
+            if (path) fill_i32(ts[11].data, *path);
+            std::vector<RadTensor> use(ts.begin(), ts.begin() + (tree ? 12 : 10));
+            for (int i : { 0, 7, 8, 9 }) use[(size_t)i].shape[0] = n;
+            if (tree) {
+                use[10].shape[0] = n;
+                if (!par) use[10].data = nullptr;
+                if (!path) use[11].data = nullptr;
+            }
+            std::vector<RadParam> ps = { PI("q_len", n), PI("head_k", K), PI("head_v", V),
+                                         PI("conv_width", W) };
+            RadArgs a2;
+            std::memset(&a2, 0, sizeof(a2));
+            a2.t = use.data(); a2.n_t = (int)use.size();
+            a2.p = ps.data(); a2.n_p = (int)ps.size();
+            a2.world_size = 1;
+            const int rc = (tree ? ct : cs)->launch(&a2, (RadStream) nullptr);
+            if (rc != RAD_OK || st_stream_sync(nullptr) != hipSuccess) failed = true;
+            /* One row of CD values a step row: q | k | v. */
+            std::vector<uint16_t> q((size_t)(n * Hg * K)), k((size_t)(n * Hg * K)),
+                                  v((size_t)(n * H * V)), o;
+            st_memcpy(q.data(), ts[7].data, q.size() * 2, hipMemcpyDeviceToHost);
+            st_memcpy(k.data(), ts[8].data, k.size() * 2, hipMemcpyDeviceToHost);
+            st_memcpy(v.data(), ts[9].data, v.size() * 2, hipMemcpyDeviceToHost);
+            for (int64_t r = 0; r < n; ++r) {
+                o.insert(o.end(), q.begin() + r * Hg * K, q.begin() + (r + 1) * Hg * K);
+                o.insert(o.end(), k.begin() + r * Hg * K, k.begin() + (r + 1) * Hg * K);
+                o.insert(o.end(), v.begin() + r * H * V, v.begin() + (r + 1) * H * V);
+            }
+            return o;
+        };
+        auto put = [&](const std::vector<uint16_t>& c) {
+            st_memcpy(ts[3].data, c.data(), c.size() * 2, hipMemcpyHostToDevice);
+        };
+        auto get = [&]() {
+            std::vector<uint16_t> c((size_t)(CD * SL));
+            st_memcpy(c.data(), ts[3].data, c.size() * 2, hipMemcpyDeviceToHost);
+            return c;
+        };
+        std::vector<int> all(TR);
+        for (int i = 0; i < TR; ++i) all[(size_t)i] = i;
+        put(hcs);
+        (void)step(xA, { 0, 1, 2, 3 }, 1, false, nullptr, nullptr);
+        const std::vector<uint16_t> primed = get();
+        const std::vector<uint16_t> ot = step(xB, all, 3, true, &parent, nullptr);
+        const std::vector<uint16_t> after_tree = get();
+        size_t miss = 0, flat_diff = 0;
+        for (int r = 0; r < TR && !failed; ++r) {
+            const std::vector<int> pth = root_path(r);
+            put(primed);
+            const std::vector<uint16_t> oc = step(xB, pth, 3, false, nullptr, nullptr);
+            for (int64_t j = 0; j < CD; ++j)
+                miss += ot[(size_t)(r * CD + j)] != oc[(size_t)((int64_t)(pth.size() - 1) * CD + j)];
+        }
+        put(primed);
+        const std::vector<uint16_t> oflat = step(xB, all, 3, false, nullptr, nullptr);
+        for (int r : { 2, 4, 5, 6 })
+            for (int64_t j = 0; j < CD; ++j)
+                flat_diff += ot[(size_t)(r * CD + j)] != oflat[(size_t)(r * CD + j)];
+        /* The step after, committing rows 0, 1, 4. */
+        std::vector<int32_t> path(15, 0);
+        path[0] = 1; path[1] = 4;
+        put(after_tree);
+        const std::vector<uint16_t> o1 = step(xC, { 0, 1 }, 3, true, nullptr, &path);
+        put(primed);
+        (void)step(xB, { 0, 1, 4 }, 3, false, nullptr, nullptr);
+        const std::vector<uint16_t> o2 = step(xC, { 0, 1 }, 3, false, nullptr, nullptr);
+        put(after_tree);
+        const std::vector<uint16_t> o3 = step(xC, { 0, 1 }, 3, true, nullptr, nullptr);
+        if (failed) { ok(nm_c, false, "a launch failed"); return; }
+        size_t path_miss = 0, path_wrong = 0;
+        for (size_t i = 0; i < o1.size(); ++i) { path_miss += o1[i] != o2[i]; path_wrong += o3[i] != o2[i]; }
+        char d[256];
+        std::snprintf(d, sizeof d, "%zu values differ from the root paths' chains, %zu after "
+                      "committing rows 0, 1, 4; a kernel ignoring the parents would differ in "
+                      "%zu, one ignoring the path in %zu", miss, path_miss, flat_diff, path_wrong);
+        ok(nm_c, miss == 0 && path_miss == 0 && flat_diff > 0 && path_wrong > 0, d);
+    }
+}
+
 /* Codes or scales that differ from quant_act_i8g's over the bf16 rows `x`: one f32 scale per
  * (row, 128 columns) at amax / 127 (1 for a zero group), each code the value over it rounded to
  * nearest-even. The producers that write int8 codes themselves are held to exactly this. */
@@ -32436,6 +32740,7 @@ static void device_phase(const Plugin& pl) {
             }
         }
         gdn_recurrent_anchor(pl);
+        gdn_tree_pair(pl);
         gdn_conv_fold(pl);
         gdn_conv_f32_weight(pl);
         if (sel("gdn_gated_rmsnorm_h128_bf16")) {

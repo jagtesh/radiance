@@ -1016,6 +1016,414 @@ static int ru_conv_recurrent_launch(const RuConv& cv, const void* a, const void*
   return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
 }
 
+// ============================================================== tree verification
+//
+// gdn_recurrent_update_tree: a verify step whose rows are a tree (rad_drafter_tree), verified the
+// way MegaCapybara 1.38 verifies its draft trees (docs/research/megacapybara-tree.md, section 3b).
+// Anchor state only, the unfused decode shape with the row norm (one workgroup per (sequence, value
+// head), thread = (v row, k half) as above).
+//
+// The step's anchor S0 stays in registers and the token loop never updates it. With L_r the sum of
+// the log decays along row r's root path (itself included):
+//
+//     S_r k_r (the decayed parent state) = e^{L_r} (S0 k_r) + sum_{j in anc(r)} e^{L_r-L_j} (k_j.k_r) u_j
+//     u_r = beta_r (v_r - that)
+//     o_r = e^{L_r} (S0 q_r) + sum_{j in anc(r)} e^{L_r-L_j} (k_j.q_r) u_j + (k_r.q_r) u_r
+//
+// so a row costs two dot products against S0 and a few scalar corrections, and no branch keeps a
+// state of its own. The pair weights are per key head: thread (r, j) = (tid >> 4, tid & 15) computes
+// one into LDS. A row's u is one float a thread, kept in LDS across the loop.
+//
+// The replay and the factors are the sequential kernel's (same layout, same arithmetic), except
+// that the replay applies the previous step's rows in PATH order (`path`), so either kernel can
+// continue a cache the other wrote. A chain is the tree whose every parent is the row before; on it
+// this kernel agrees with the sequential one to rounding (the corrections are summed in a
+// different order), and its factors and replayed anchor agree bit for bit.
+static_assert(RU_THR == RU_TMAX * RU_TMAX, "one thread per (row, ancestor) pair weight");
+
+template <int NT, int SDT>
+__device__ __forceinline__ void r4d_gdn_recurrent_tree_body(
+    const unsigned short* __restrict__ q, const unsigned short* __restrict__ k,
+    const unsigned short* __restrict__ v, const void* __restrict__ av,
+    const void* __restrict__ bv, long ab_stride, int abf16,
+    const float* __restrict__ A_log, const float* __restrict__ dt_bias,
+    typename ru_state<SDT>::T* __restrict__ state, long st_slot, long st_head,
+    unsigned short* __restrict__ o, unsigned char* __restrict__ oq, float* __restrict__ os,
+    long oq_pitch, long os_ld, int oqm,
+    const int* __restrict__ cu, const int* __restrict__ sidx, long sidx_stride,
+    const int* __restrict__ naccept, const unsigned short* __restrict__ zg, long zg_pitch,
+    const float* __restrict__ nw, float neps, int nact, int H, int Hg, float scale, float sp_thr,
+    const int* __restrict__ par, const int* __restrict__ path, long path_w) {
+  using ST = typename ru_state<SDT>::T;
+  constexpr int TM = RU_TMAX;
+  __shared__ float wsum[RU_THR / 32];
+  __shared__ float spart[TM * 4], sscl[TM * 2];
+  __shared__ float sg[TM], sbt[TM], sL[TM];
+  __shared__ int   spar[TM], sprow[TM];
+  __shared__ unsigned int sanc[TM];
+  __shared__ float swk[TM * TM], swq[TM * TM];   // [row][ancestor]; zero where not an ancestor
+  __shared__ float suh[RU_THR * TM];             // each thread's u per row
+  const int n = blockIdx.x, hv = blockIdx.y;
+  const int bos = cu[n];
+  int T = cu[n + 1] - bos;
+  if (T > TM) T = TM;                            // the launcher refuses a wider step
+  const bool empty = (T <= 0);
+
+  const int tid = threadIdx.x;
+  const int row = tid >> 1, half = tid & 1, k0 = half * RU_HK;
+  const int hk = hv / (H / Hg);
+  const float a_log_h = A_log[hv], dtb = dt_bias[hv];
+
+  int nacc = naccept ? naccept[n] : 1;
+  if (nacc > TM) nacc = TM;
+  // The previous step's committed rows, in the order they were committed: row t of a chain, its
+  // accepted path's on a tree (entry j of `path` is the row committed (j + 2)-th).
+  if (tid < TM) {
+    int r = tid;
+    if (tid > 0 && path && path[(size_t)n * path_w] > 0)
+      r = tid - 1 < path_w ? path[(size_t)n * path_w + tid - 1] : 0;
+    sprow[tid] = (r < 0 || r >= TM) ? 0 : r;
+  }
+
+  // The six columns and the shift marker, as in the sequential kernel under ANC.
+  const int sa0 = sidx[(size_t)n * sidx_stride + 0];
+  const int sa1 = sidx[(size_t)n * sidx_stride + 1];
+  const int sa2 = sidx[(size_t)n * sidx_stride + 2];
+  const int sf0 = sidx[(size_t)n * sidx_stride + 3];
+  const int sf  = sidx[(size_t)n * sidx_stride + 4];
+  const int sf2 = sidx[(size_t)n * sidx_stride + 5];
+  if (sa0 < 0 || sa1 < 0 || sa2 < 0 || sf0 < 0 || sf < 0 || sf2 < 0) return;
+  ST* const fb  = state + (size_t)sf  * st_slot + (size_t)hv * st_head;
+  ST* const fb0 = state + (size_t)sf0 * st_slot + (size_t)hv * st_head;
+  ST* const fb2 = state + (size_t)sf2 * st_slot + (size_t)hv * st_head;
+  const bool dup_a = RU_ANC_DUP && (sa0 != sa2 || sa1 != sa2);
+  const bool dup_f = RU_ANC_DUP && (sf0 != sf || sf2 != sf);
+  int acol = RU_ANC_MARK ? 2 : 1;
+  int mrk = 1;
+  if (RU_ANC_MARK) {
+    const int m = (int)((float)fb[RU_MARK_OFF] + 0.5f) - 1;
+    mrk = (m >= 0 && m <= 2) ? m : 1;
+    acol = 3 - mrk;
+  }
+  const ST* const fr = (RU_ANC_MARK && (RU_ANC_FRD || !RU_ANC_DUP))
+      ? (const ST*)(state + (size_t)(mrk == 0 ? sf2 : (mrk == 1 ? sf : sf0)) * st_slot
+                    + (size_t)hv * st_head)
+      : (const ST*)fb;
+  const int si = sidx[(size_t)n * sidx_stride + acol];
+  if (si < 0) return;
+  const int grp = __builtin_amdgcn_readfirstlane(row >> 5);
+
+  float h[RU_HK];
+  {
+    const ST* p = state + (size_t)si * st_slot + (size_t)hv * st_head + (size_t)row * RU_K + k0;
+#pragma unroll
+    for (int j = 0; j < RU_HK; j += 8) ru_load8<NT, SDT>(&h[j], p + j);
+  }
+  __syncthreads();                               // sprow
+
+  for (int t = 0; t < nacc; ++t) {
+    const ST* f = fr + (size_t)sprow[t] * RU_FSTR;
+    float kk[RU_HK];
+#pragma unroll
+    for (int j = 0; j < RU_HK; j += 8) ru_load8<0, SDT>(&kk[j], f + grp * RU_K + k0 + j);
+    const float vv = (float)f[4 * RU_K + row];
+    const float eg = __expf((float)f[4 * RU_K + RU_V + 2 * grp]);
+    const float bt = (float)f[4 * RU_K + RU_V + 2 * grp + 1];
+    float dot = 0.0f;
+#pragma unroll
+    for (int j = 0; j < RU_HK; ++j) { h[j] *= eg; dot += h[j] * kk[j]; }
+    dot += r4d_xor_lane<1>(dot);
+    const float u = (vv - dot) * bt;
+#pragma unroll
+    for (int j = 0; j < RU_HK; ++j) h[j] += u * kk[j];
+  }
+  {
+    const size_t rowoff = (size_t)hv * st_head + (size_t)row * RU_K + k0;
+    ST* p  = state + (size_t)(RU_ANC_MARK ? sa2 : sa1) * st_slot + rowoff;
+    ST* p0 = state + (size_t)sa0 * st_slot + rowoff;
+    ST* p2 = state + (size_t)sa2 * st_slot + rowoff;
+#pragma unroll
+    for (int j = 0; j < RU_HK; j += 8) ru_store8<NT, SDT>(p + j, &h[j]);
+    if (dup_a && !RU_ANC_MARK) {
+#pragma unroll
+      for (int j = 0; j < RU_HK; j += 8) ru_store8<NT, SDT>(p0 + j, &h[j]);
+#pragma unroll
+      for (int j = 0; j < RU_HK; j += 8) ru_store8<NT, SDT>(p2 + j, &h[j]);
+    }
+  }
+  __syncthreads();
+  if (RU_ANC_MARK && tid == 0) {
+    fb0[RU_MARK_OFF] = (ST)1.0f;
+    fb[RU_MARK_OFF]  = (ST)2.0f;
+    fb2[RU_MARK_OFF] = (ST)3.0f;
+  }
+  if (empty) return;
+
+  // ---- the step's tree: l2 partial sums, gates, parents
+  const float alog = __expf(a_log_h);
+  if (tid < 2 * T) {
+    const int ut = tid >> 1, uk0 = (tid & 1) * RU_HK;
+    const unsigned short* qp = q + ((size_t)(bos + ut) * Hg + hk) * RU_K + uk0;
+    const unsigned short* kp = k + ((size_t)(bos + ut) * Hg + hk) * RU_K + uk0;
+    float ssq = 0.0f, ssk = 0.0f;
+#pragma unroll
+    for (int j = 0; j < RU_HK; j += 8) {
+      const uint4 wq = *(const uint4*)(qp + j), wk = *(const uint4*)(kp + j);
+      const unsigned short* aq = (const unsigned short*)&wq;
+      const unsigned short* ak = (const unsigned short*)&wk;
+#pragma unroll
+      for (int e = 0; e < 8; ++e) {
+        const float fq = bf2f(aq[e]), fk = bf2f(ak[e]);
+        ssq += fq * fq; ssk += fk * fk;
+      }
+    }
+    spart[tid * 2] = ssq;
+    spart[tid * 2 + 1] = ssk;
+  }
+  if (tid < T) {
+    const size_t ai = (size_t)(bos + tid) * ab_stride + hv;
+    const float ra = abf16 ? bf2f(((const unsigned short*)av)[ai]) : ((const float*)av)[ai];
+    const float rb = abf16 ? bf2f(((const unsigned short*)bv)[ai]) : ((const float*)bv)[ai];
+    sg[tid]  = -alog * ru_softplus(ra + dtb, sp_thr);
+    sbt[tid] = 1.0f / (1.0f + __expf(-rb));
+    // -2 is an ordinary causal row: its predecessor is the row before. A parent that does not
+    // come before its child is not a tree this kernel can run; it is read as the row before.
+    int pp = par ? par[bos + tid] : -2;
+    if (pp < -1 || pp >= tid) pp = tid - 1;
+    spar[tid] = pp;
+  }
+  __syncthreads();
+  if (tid < T) {
+    const float ssq = spart[tid * 4]     + spart[tid * 4 + 2];
+    const float ssk = spart[tid * 4 + 1] + spart[tid * 4 + 3];
+    sscl[tid * 2]     = __frsqrt_rn(ssq + 1e-6f) * scale;
+    sscl[tid * 2 + 1] = __frsqrt_rn(ssk + 1e-6f);
+  }
+  if (tid == 0) {
+    for (int t = 0; t < T; ++t) {
+      const int pp = spar[t];
+      sL[t]   = (pp >= 0 ? sL[pp] : 0.0f) + sg[t];
+      sanc[t] = (pp >= 0 ? sanc[pp] : 0u) | (1u << t);
+    }
+  }
+  __syncthreads();
+  // ---- pair weights: thread (r, j)
+  {
+    const int r = tid >> 4, j = tid & (TM - 1);
+    float wkv = 0.0f, wqv = 0.0f;
+    if (r < T && j <= r && ((sanc[r] >> j) & 1u)) {
+      const unsigned short* kr = k + ((size_t)(bos + r) * Hg + hk) * RU_K;
+      const unsigned short* kj = k + ((size_t)(bos + j) * Hg + hk) * RU_K;
+      const unsigned short* qr = q + ((size_t)(bos + r) * Hg + hk) * RU_K;
+      float dkk = 0.0f, dqk = 0.0f;
+#pragma unroll 4
+      for (int e = 0; e < RU_K; e += 8) {
+        const uint4 a8 = *(const uint4*)(kr + e), b8 = *(const uint4*)(kj + e),
+                    c8 = *(const uint4*)(qr + e);
+        const unsigned short* pa = (const unsigned short*)&a8;
+        const unsigned short* pb = (const unsigned short*)&b8;
+        const unsigned short* pc = (const unsigned short*)&c8;
+#pragma unroll
+        for (int i = 0; i < 8; ++i) {
+          const float fb_ = bf2f(pb[i]);
+          dkk += bf2f(pa[i]) * fb_;
+          dqk += bf2f(pc[i]) * fb_;
+        }
+      }
+      const float ksj = sscl[j * 2 + 1];
+      if (j < r) {
+        const float D = __expf(sL[r] - sL[j]);
+        wkv = D * sscl[r * 2 + 1] * ksj * dkk;
+        wqv = D * sscl[r * 2] * ksj * dqk;
+      } else {
+        wqv = sscl[r * 2] * ksj * dqk;
+      }
+    }
+    swk[tid] = wkv;
+    swq[tid] = wqv;
+  }
+  __syncthreads();
+
+  float* const uh = suh + tid * TM;
+  for (int t = 0; t < T; ++t) {
+    const int tok = bos + t;
+    const unsigned short* qp = q + ((size_t)tok * Hg + hk) * RU_K + k0;
+    const unsigned short* kp = k + ((size_t)tok * Hg + hk) * RU_K + k0;
+    float qq[RU_HK], kk[RU_HK];
+#pragma unroll
+    for (int j = 0; j < RU_HK; j += 8) {
+      const uint4 wq = *(const uint4*)(qp + j), wk = *(const uint4*)(kp + j);
+      const unsigned short* sq = (const unsigned short*)&wq;
+      const unsigned short* sk = (const unsigned short*)&wk;
+#pragma unroll
+      for (int e = 0; e < 8; ++e) { qq[j + e] = bf2f(sq[e]); kk[j + e] = bf2f(sk[e]); }
+    }
+    const float qs = sscl[t * 2], ks = sscl[t * 2 + 1];
+#pragma unroll
+    for (int j = 0; j < RU_HK; ++j) { qq[j] *= qs; kk[j] *= ks; }
+
+    const float g = sg[t], bt = sbt[t];
+    const float G = __expf(sL[t]);
+    float dot = 0.0f, on = 0.0f;
+#pragma unroll
+    for (int j = 0; j < RU_HK; ++j) { dot += h[j] * kk[j]; on += h[j] * qq[j]; }
+    dot += r4d_xor_lane<1>(dot);
+    on  += r4d_xor_lane<1>(on);
+
+    float ck = 0.0f;
+    for (int j = 0; j < t; ++j) ck += swk[t * TM + j] * uh[j];
+    const float vraw = bf2f(v[((size_t)tok * H + hv) * RU_V + row]);
+    const float u = (vraw - (G * dot + ck)) * bt;
+    uh[t] = u;
+    on *= G;
+    for (int j = 0; j <= t; ++j) on += swq[t * TM + j] * uh[j];
+
+    // This row's factors, at its row: the sequential kernel's, for the next step's replay.
+    {
+      ST* f  = fb  + (size_t)t * RU_FSTR;
+      ST* f0 = fb0 + (size_t)t * RU_FSTR;
+      ST* f2 = fb2 + (size_t)t * RU_FSTR;
+      if ((row & 31) == 0) {
+#pragma unroll
+        for (int j = 0; j < RU_HK; j += 8) {
+          float kn[8];
+#pragma unroll
+          for (int e = 0; e < 8; ++e) kn[e] = kk[j + e];
+          ru_store8<0, SDT>(f + grp * RU_K + k0 + j, kn);
+          if (dup_f) {
+            ru_store8<0, SDT>(f0 + grp * RU_K + k0 + j, kn);
+            ru_store8<0, SDT>(f2 + grp * RU_K + k0 + j, kn);
+          }
+        }
+        if (half == 0) {
+          f[4 * RU_K + RU_V + 2 * grp]      = (ST)g;
+          f[4 * RU_K + RU_V + 2 * grp + 1]  = (ST)bt;
+          if (dup_f) {
+            f0[4 * RU_K + RU_V + 2 * grp]     = (ST)g;
+            f0[4 * RU_K + RU_V + 2 * grp + 1] = (ST)bt;
+            f2[4 * RU_K + RU_V + 2 * grp]     = (ST)g;
+            f2[4 * RU_K + RU_V + 2 * grp + 1] = (ST)bt;
+          }
+        }
+      }
+      if (half == 0) {
+        f[4 * RU_K + row] = (ST)vraw;
+        if (dup_f) { f0[4 * RU_K + row] = (ST)vraw; f2[4 * RU_K + row] = (ST)vraw; }
+      }
+    }
+
+    // The gated row norm (the sequential kernel's NORM epilogue).
+    {
+      float sq = (half == 0) ? on * on : 0.0f;
+      sq += r4d_xor_lane<16>(sq); sq += r4d_xor_lane<8>(sq); sq += r4d_xor_lane<4>(sq);
+      sq += r4d_xor_lane<2>(sq);  sq += r4d_xor_lane<1>(sq);
+      if ((threadIdx.x & 31) == 0) wsum[threadIdx.x >> 5] = sq;
+      __syncthreads();
+      float tot = 0.0f;
+#pragma unroll
+      for (int i = 0; i < RU_THR / 32; ++i) tot += wsum[i];
+      const float sc = __frsqrt_rn(tot * (1.0f / RU_V) + neps);
+      const unsigned short zr = zg[(size_t)tok * zg_pitch + (size_t)hv * RU_V + row];
+      on *= sc * nw[row] * ru_act(bf2f(zr), nact);
+      __syncthreads();
+    }
+    const unsigned short ob = f2bf(on);
+    if (half == 0) o[((size_t)tok * H + hv) * RU_V + row] = ob;
+
+    // The folded out-projection quantiser: E4M3 (oqm 1) or int8 (oqm 2) over the stored bf16.
+    if (oqm) {
+      const float ov = bf2f(ob);
+      float mv = (half == 0) ? fabsf(ov) : 0.0f;
+      mv = fmaxf(mv, r4d_xor_lane<16>(mv)); mv = fmaxf(mv, r4d_xor_lane<8>(mv));
+      mv = fmaxf(mv, r4d_xor_lane<4>(mv));  mv = fmaxf(mv, r4d_xor_lane<2>(mv));
+      mv = fmaxf(mv, r4d_xor_lane<1>(mv));
+      if ((threadIdx.x & 31) == 0) wsum[threadIdx.x >> 5] = mv;
+      __syncthreads();
+      float amax = 0.0f;
+#pragma unroll
+      for (int i = 0; i < RU_THR / 32; ++i) amax = fmaxf(amax, wsum[i]);
+      const float top = oqm == 2 ? q8_top<true>() : q8_top<false>();
+      const float qsc = amax > 0.0f ? amax * (1.0f / top) : 1.0f;
+      if (tid == 0) os[(size_t)tok * os_ld + hv] = qsc;
+      if (half == 0) {
+        unsigned char code;
+        if (oqm == 2) {
+          code = (unsigned char)(int)rintf(fminf(fmaxf(ov * (1.0f / qsc), -127.0f), 127.0f));
+        } else {
+          const float cvv = fminf(fmaxf(ov * (1.0f / qsc), -448.0f), 448.0f);
+          code = (unsigned char)(__builtin_amdgcn_cvt_pk_fp8_f32(cvv, cvv, 0, false) & 0xff);
+        }
+        oq[(size_t)tok * oq_pitch + (size_t)hv * RU_V + row] = code;
+      }
+      __syncthreads();
+    }
+  }
+}
+
+#define RU_TREE_PARAMS                                                                            \
+    const unsigned short* __restrict__ q, const unsigned short* __restrict__ k,                   \
+    const unsigned short* __restrict__ v, const void* __restrict__ av,                            \
+    const void* __restrict__ bv, long ab_stride, int abf16,                                       \
+    const float* __restrict__ A_log, const float* __restrict__ dt_bias,                           \
+    typename ru_state<SDT>::T* __restrict__ state, long st_slot, long st_head,                    \
+    unsigned short* __restrict__ o, unsigned char* __restrict__ oq, float* __restrict__ os,       \
+    long oq_pitch, long os_ld, int oqm,                                                           \
+    const int* __restrict__ cu, const int* __restrict__ sidx, long sidx_stride,                   \
+    const int* __restrict__ naccept, const unsigned short* __restrict__ zg, long zg_pitch,        \
+    const float* __restrict__ nw, float neps, int nact, int H, int Hg, float scale, float sp_thr, \
+    const int* __restrict__ par, const int* __restrict__ path, long path_w
+#define RU_TREE_ARGS                                                                              \
+    q, k, v, av, bv, ab_stride, abf16, A_log, dt_bias, state, st_slot, st_head, o, oq, os,        \
+    oq_pitch, os_ld, oqm, cu, sidx, sidx_stride, naccept, zg, zg_pitch, nw, neps, nact, H, Hg,    \
+    scale, sp_thr, par, path, path_w
+
+template <int NT, int SDT>
+__global__ __launch_bounds__(RU_THR)
+void r4d_gdn_recurrent_tree_kernel(RU_TREE_PARAMS) {
+  r4d_gdn_recurrent_tree_body<NT, SDT>(RU_TREE_ARGS);
+}
+template <int NT, int SDT>
+__global__ __launch_bounds__(RU_THR)
+void r4dchain_gdn_recurrent_tree(RU_TREE_PARAMS) {
+  r4d_chain_wait();
+  r4d_gdn_recurrent_tree_body<NT, SDT>(RU_TREE_ARGS);
+  r4d_chain_done();
+}
+#undef RU_TREE_ARGS
+#undef RU_TREE_PARAMS
+
+// The tree kernel's launch: the anchor form, with the row norm (z and the norm weight), a step of
+// at most RU_TMAX rows a sequence. `oq_mode`: 0 none, 1 E4M3, 2 int8.
+static int ru_tree_launch(
+    const void* q, const void* k, const void* v, const void* a, const void* b, long ab_stride,
+    int ab_is_bf16, const void* A_log, const void* dt_bias, void* state, long st_slot,
+    long st_head, void* o, void* oq, void* os, long oq_pitch, long os_ld, int oq_mode,
+    const void* cu, const void* sidx, long sidx_stride, const void* nacc, const void* z,
+    long z_pitch, const void* nw, float neps, int nact, int N, int H, int Hg, float scale,
+    float thr, int state_fp16, const void* par, const void* path, long path_w, void* stream) {
+  if (sidx_stride < 6) return RAD_E_SHAPE;
+  if ((long)RU_TMAX * RU_FSTR >= st_head) return RAD_E_SHAPE;
+  const int sdt = state_fp16 ? 1 : 0;
+  const long flood = (long)N * st_slot * (sdt ? 2 : 4);
+  const bool nt = flood <= (long)RU_NT_MB * 1024 * 1024;
+  const dim3 grid(N, H, 1), blk(RU_THR);
+#define RT_LAUNCH(NTC, SDTC)                                                                      \
+  hipLaunchKernelGGL((g_ru_chain ? &r4dchain_gdn_recurrent_tree<NTC, SDTC>                        \
+                                  : &r4d_gdn_recurrent_tree_kernel<NTC, SDTC>),                   \
+                     grid, blk, 0, (hipStream_t)stream, (const unsigned short*)q,                 \
+                     (const unsigned short*)k, (const unsigned short*)v, a, b, ab_stride,         \
+                     ab_is_bf16, (const float*)A_log, (const float*)dt_bias,                      \
+                     (ru_state<SDTC>::T*)state, st_slot, st_head, (unsigned short*)o,             \
+                     (unsigned char*)oq, (float*)os, oq_pitch, os_ld, oq_mode, (const int*)cu,    \
+                     (const int*)sidx, sidx_stride, (const int*)nacc, (const unsigned short*)z,   \
+                     z_pitch, (const float*)nw, neps, nact, H, Hg, scale, thr, (const int*)par,   \
+                     (const int*)path, path_w)
+  if (sdt) { if (nt) RT_LAUNCH(1, 1); else RT_LAUNCH(0, 1); }
+  else     { if (nt) RT_LAUNCH(1, 0); else RT_LAUNCH(0, 0); }
+#undef RT_LAUNCH
+  return hipGetLastError() == hipSuccess ? RAD_OK : RAD_E_DEVICE;
+}
+
 // ============================================================== the plugin ABI entry points
 // Shared operand helpers: r4d_gdn_args.h. Operand enums use an OPD_ prefix because RU_K and RU_V
 // are kernel constants.
@@ -1032,7 +1440,9 @@ static int ru_state_form(const RadArgs* a) {
     return std::strcmp(sf, "anchor") == 0 ? 1 : -1;
 }
 
-extern "C" int r4d_rad_gdn_recurrent_update(const RadArgs* a, RadStream s) {
+/* `tree`: gdn_recurrent_update_tree, whose two extra operands are the step's parents and the
+ * previous step's accepted path. */
+static int gdn_recurrent_entry(const RadArgs* a, RadStream s, bool tree) {
     if (gdn_dims_ok() != RAD_OK) return R4D_NO(RAD_E_SHAPE);
     const RadTensor* q     = r4d_opt(a, OPD_RU_Q);
     const RadTensor* k     = r4d_opt(a, OPD_RU_K);
@@ -1117,6 +1527,27 @@ extern "C" int r4d_rad_gdn_recurrent_update(const RadArgs* a, RadStream s) {
     /* Slot and head strides come from the tensor, so a cache with padded slots is served too
      * (see the header); the engine's own state cache is dense ([n_states, H, V, K] per layer). */
     const RuChainScope chain_scope(r4d_geti_or(a, "chain", 0) != 0);
+    if (tree) {
+        /* The anchor form with the row norm, a step of at most RU_TMAX rows a sequence. */
+        const RadTensor* par  = r4d_opt(a, OPD_RU_OS + 1);
+        const RadTensor* path = r4d_opt(a, OPD_RU_OS + 2);
+        if (anc != 1 || !z || !nw) return R4D_NO(RAD_E_UNSUPPORTED);
+        if (K != RU_K || V != RU_V) return R4D_NO(RAD_E_SHAPE);
+        if (r4d_geti_or(a, "q_len", 0) > RU_TMAX) return R4D_NO(RAD_E_UNSUPPORTED);
+        if (par && (par->dtype != RAD_I32 || !r4d_contig(par))) return R4D_NO(RAD_E_DTYPE);
+        if (path && (path->dtype != RAD_I32 || path->rank != 2 || path->shape[0] != N ||
+                     !r4d_contig(path)))
+            return R4D_NO(RAD_E_SHAPE);
+        return ru_tree_launch(
+            q->data, k->data, v->data, ta->data, tb->data, (long)ab_stride, ab_is_bf16,
+            alog->data, dtb->data, state->data, (long)state->stride[0], (long)state->stride[1],
+            o->data, oq ? oq->data : nullptr, os ? os->data : nullptr,
+            oq ? (long)r4d_row_pitch(oq) : 0, os ? (long)r4d_row_pitch(os) : 0,
+            oq ? (oq->dtype == RAD_I8 ? 2 : 1) : 0, cu->data, sidx->data, (long)sidx->stride[0],
+            nacc ? nacc->data : nullptr, z->data, (long)z_row, nw->data, neps, nact, N, (int)H,
+            (int)Hg, scale, thr, sfp16, par ? par->data : nullptr, path ? path->data : nullptr,
+            path ? (long)path->shape[1] : 0, s);
+    }
     return R4D_RAW(ru_update_launch(
         q->data, k->data, v->data, ta->data, tb->data, (long)ab_stride, ab_is_bf16,
         alog->data, dtb->data, state->data,
@@ -1128,6 +1559,14 @@ extern "C" int r4d_rad_gdn_recurrent_update(const RadArgs* a, RadStream s) {
         nw ? nw->data : nullptr,
         neps, nact, N, (int)H, (int)Hg, (int)K, (int)V, scale, thr, sfp16, s,
         oq && oq->dtype == RAD_I8 ? 1 : 0, anc != 0));
+}
+
+extern "C" int r4d_rad_gdn_recurrent_update(const RadArgs* a, RadStream s) {
+    return gdn_recurrent_entry(a, s, false);
+}
+
+extern "C" int r4d_rad_gdn_recurrent_update_tree(const RadArgs* a, RadStream s) {
+    return gdn_recurrent_entry(a, s, true);
 }
 
 

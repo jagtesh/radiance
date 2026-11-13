@@ -488,6 +488,150 @@ static int cu_update_launch(
   return (int)hipGetLastError();
 }
 
+// ---------------------------------------------------------------------------------------------
+// The decode convolution over a tree verify step (gdn_conv_update_tree; rad_drafter_tree). A row's
+// window is its own root path: its ancestors' inputs, nearest last, then the history, and the
+// history is the last CP_ST inputs the previous step COMMITTED, which on a tree is its accepted
+// path (`path`: entry j is that step's row committed (j + 2)-th; a first entry that is not positive
+// is a chain). `par` is RadBatch::spec_parent (-2 an ordinary row, -1 a block's first row). The
+// window is rewritten as r4d_gdn_conv_update_kernel rewrites it, every input at its row. One wave a
+// channel group; the taps are read from the inputs by row rather than carried in registers.
+// ---------------------------------------------------------------------------------------------
+template <typename WT>
+__global__ __launch_bounds__(32)
+void r4d_gdn_conv_update_tree_kernel(const unsigned short* __restrict__ x, long xpitch,
+                                     const WT* __restrict__ wgt,
+                                     const unsigned short* __restrict__ bias,
+                                     unsigned short* __restrict__ cstate,
+                                     long cs_seq, long cs_dim, long cs_tok, int state_len_max,
+                                     const int* __restrict__ cache_idx, long ci_stride,
+                                     const int* __restrict__ naccept,
+                                     unsigned short* __restrict__ q, unsigned short* __restrict__ k,
+                                     unsigned short* __restrict__ v,
+                                     const int* __restrict__ cu, int H, int Hg, int maxq,
+                                     const int* __restrict__ par, const int* __restrict__ path,
+                                     long path_w)
+{
+  const int lane = threadIdx.x;
+  const int n = blockIdx.x;
+  const int bos = cu[n], slen = cu[n + 1] - bos;
+  if (slen <= 0) return;
+  const int slot = cache_idx[(size_t)n * ci_stride];
+  if (slot < 0) return;
+  const int off = naccept ? (naccept[n] - 1) : 0;
+  const int slen_eff = state_len_max - (maxq - slen);
+  const int unit = blockIdx.y;
+  const int d0 = unit * CP_HD + lane * CP_DPL;
+  constexpr int VAL = CP_W - 2;
+
+  float wt[CP_W][CP_DPL], bs[CP_DPL];
+#pragma unroll
+  for (int c = 0; c < CP_DPL; ++c) {
+    const cp_taps<WT> w4 = *(const cp_taps<WT>*)(wgt + (size_t)(d0 + c) * CP_W);
+    const WT* ws = (const WT*)&w4;
+#pragma unroll
+    for (int i = 0; i < CP_W; ++i) wt[i][c] = cp_tap(ws[i]);
+    bs[c] = bias ? bf2f(bias[d0 + c]) : 0.0f;
+  }
+  const int csd = (int)cs_dim, cst = (int)cs_tok, xpi = (int)xpitch;
+  unsigned short* const sp = cstate + (size_t)slot * cs_seq + (size_t)d0 * cs_dim;
+  const unsigned short* const xrow = x + (size_t)bos * xpitch + d0;
+
+  // The history: the window's logical entry L is the buffer's entry L below VAL, and past it the
+  // input of the (L - VAL)-th row the previous step committed.
+  const int* const pth = (path && path[(size_t)n * path_w] > 0) ? path + (size_t)n * path_w : nullptr;
+  unsigned short hist[CP_ST][CP_DPL];
+#pragma unroll
+  for (int i = 0; i < CP_ST; ++i) {
+    const int L = off + i;
+    int e = L;
+    if (L > VAL && pth) {
+      const int m = L - VAL;                     // the m-th committed row, m >= 1
+      e = VAL + (m - 1 < path_w ? pth[m - 1] : m);
+    }
+    if (e < 0 || e >= state_len_max) e = L;
+#pragma unroll
+    for (int c = 0; c < CP_DPL; ++c) hist[i][c] = sp[c * csd + e * cst];
+  }
+
+  const int hq = unit, hk = unit - Hg, hv = unit - 2 * Hg;
+  const int region = (unit < Hg) ? 0 : ((unit < 2 * Hg) ? 1 : 2);
+  unsigned short* op = (region == 2)
+      ? (v + ((size_t)bos * H + hv) * CP_HD + lane * CP_DPL)
+      : ((region ? k : q) + ((size_t)bos * Hg + (region ? hk : hq)) * CP_HD + lane * CP_DPL);
+  const int ostep = (region == 2) ? H * CP_HD : Hg * CP_HD;
+
+  for (int t = 0; t < slen; ++t) {
+    float win[CP_W][CP_DPL];
+    {
+      const ushort4 r = *(const ushort4*)(xrow + t * xpi);
+      win[CP_W - 1][0] = bf2f(r.x); win[CP_W - 1][1] = bf2f(r.y);
+      win[CP_W - 1][2] = bf2f(r.z); win[CP_W - 1][3] = bf2f(r.w);
+    }
+    int cur = t, hp = CP_ST - 1;
+    for (int j = CP_W - 2; j >= 0; --j) {
+      if (cur >= 0) {
+        int pp = par ? par[bos + cur] : -2;
+        if (pp < -1 || pp >= cur) pp = cur - 1;  // -2, or not a parent before its child
+        cur = pp;
+      }
+      if (cur >= 0) {
+        const ushort4 r = *(const ushort4*)(xrow + cur * xpi);
+        win[j][0] = bf2f(r.x); win[j][1] = bf2f(r.y); win[j][2] = bf2f(r.z); win[j][3] = bf2f(r.w);
+      } else {
+        const int hh = hp < 0 ? 0 : hp;
+#pragma unroll
+        for (int c = 0; c < CP_DPL; ++c) win[j][c] = bf2f(hist[hh][c]);
+        --hp;
+      }
+    }
+    unsigned short out[CP_DPL];
+#pragma unroll
+    for (int c = 0; c < CP_DPL; ++c) {
+      float acc = bs[c];
+#pragma unroll
+      for (int i = 0; i < CP_W; ++i) acc += wt[i][c] * win[i][c];
+      out[c] = f2bf(cp_silu(acc));
+    }
+    *(ushort4*)op = make_ushort4(out[0], out[1], out[2], out[3]);
+    op += ostep;
+  }
+
+  // The rewrite: the history's tail, then every input of the step at its row.
+  const int nh = slen_eff - slen < 0 ? 0 : (slen_eff - slen);
+#pragma unroll
+  for (int c = 0; c < CP_DPL; ++c) {
+    unsigned short* dst = sp + c * csd;
+#pragma unroll
+    for (int i = 0; i + 1 < CP_ST; ++i)
+      if (i < nh && i < slen_eff) dst[i * cst] = hist[i + 1][c];
+    for (int i = nh; i < slen_eff; ++i) {
+      const int ti = i - VAL;
+      if (ti >= 0 && ti < slen) dst[i * cst] = xrow[ti * xpi + c];
+    }
+  }
+}
+
+template <typename WT>
+static int cu_update_tree_launch(
+    const void* x, long xpitch, const void* wgt, const void* bias, void* cstate,
+    long cs_seq, long cs_dim, long cs_tok, int state_len_max, const void* cache_idx,
+    long ci_stride, const void* num_accepted, void* q, void* k, void* v, const void* cu,
+    int N, int H, int Hg, int K, int V, int width, int max_query_len, const void* par,
+    const void* path, long path_w, void* stream)
+{
+  if (K != CP_HD || V != CP_HD || width != CP_W) return -1;
+  const dim3 grid(N, 2 * Hg + H), blk(32);
+  hipLaunchKernelGGL((r4d_gdn_conv_update_tree_kernel<WT>), grid, blk, 0, (hipStream_t)stream,
+                     (const unsigned short*)x, xpitch, (const WT*)wgt,
+                     (const unsigned short*)bias, (unsigned short*)cstate, cs_seq, cs_dim,
+                     cs_tok, state_len_max, (const int*)cache_idx, ci_stride,
+                     (const int*)num_accepted, (unsigned short*)q, (unsigned short*)k,
+                     (unsigned short*)v, (const int*)cu, H, Hg, max_query_len, (const int*)par,
+                     (const int*)path, path_w);
+  return (int)hipGetLastError();
+}
+
 extern "C" int r4d_gdn_conv_update_w4_h128_bf16(
     const void* x, long xpitch, const void* wgt, const void* bias, void* cstate,
     long cs_seq, long cs_dim, long cs_tok, int state_len_max, const void* cache_idx,
@@ -610,7 +754,9 @@ extern "C" int r4d_rad_gdn_conv_prep(const RadArgs* a, RadStream s) {
 
 enum { CUP_X = 0, CUP_W, CUP_B, CUP_CSTATE, CUP_SIDX, CUP_NACC, CUP_CU, CUP_Q, CUP_K, CUP_V };
 
-extern "C" int r4d_rad_gdn_conv_update(const RadArgs* a, RadStream s) {
+/* `tree`: gdn_conv_update_tree, whose two extra operands are the step's parents and the previous
+ * step's accepted path. */
+static int gdn_conv_update_entry(const RadArgs* a, RadStream s, bool tree) {
     if (gdn_dims_ok() != RAD_OK) return R4D_NO(RAD_E_SHAPE);
     const RadTensor* x    = r4d_opt(a, CUP_X);
     const RadTensor* w    = r4d_opt(a, CUP_W);
@@ -664,11 +810,43 @@ extern "C" int r4d_rad_gdn_conv_update(const RadArgs* a, RadStream s) {
     const long long mql = state_len_max - (width - 2);
     if (width < 2 || mql < 1) return R4D_NO(RAD_E_SHAPE);
 
+    if (tree) {
+        const RadTensor* par  = r4d_opt(a, CUP_V + 1);
+        const RadTensor* path = r4d_opt(a, CUP_V + 2);
+        if (par && (par->dtype != RAD_I32 || !r4d_contig(par))) return R4D_NO(RAD_E_DTYPE);
+        if (path && (path->dtype != RAD_I32 || path->rank != 2 || path->shape[0] != N ||
+                     !r4d_contig(path)))
+            return R4D_NO(RAD_E_SHAPE);
+        const void* pp = par ? par->data : nullptr;
+        const void* pt = path ? path->data : nullptr;
+        const long  pw = path ? (long)path->shape[1] : 0;
+        return R4D_RAW(w->dtype == RAD_F32
+            ? cu_update_tree_launch<float>(
+                  x->data, (long)xpitch, w->data, b ? b->data : nullptr, cst->data,
+                  (long)cst->stride[0], (long)cst->stride[1], (long)cst->stride[2],
+                  (int)state_len_max, sidx->data, (long)sidx->stride[0],
+                  nacc ? nacc->data : nullptr, q->data, k->data, v->data, cu->data, N, (int)H,
+                  (int)Hg, (int)K, (int)V, width, (int)mql, pp, pt, pw, s)
+            : cu_update_tree_launch<unsigned short>(
+                  x->data, (long)xpitch, w->data, b ? b->data : nullptr, cst->data,
+                  (long)cst->stride[0], (long)cst->stride[1], (long)cst->stride[2],
+                  (int)state_len_max, sidx->data, (long)sidx->stride[0],
+                  nacc ? nacc->data : nullptr, q->data, k->data, v->data, cu->data, N, (int)H,
+                  (int)Hg, (int)K, (int)V, width, (int)mql, pp, pt, pw, s));
+    }
     return R4D_RAW(update(
         x->data, (long)xpitch, w->data, b ? b->data : nullptr, cst->data,
         (long)cst->stride[0], (long)cst->stride[1], (long)cst->stride[2],
         (int)state_len_max, sidx->data, (long)sidx->stride[0],
         nacc ? nacc->data : nullptr, q->data, k->data, v->data, cu->data,
         N, (int)H, (int)Hg, (int)K, (int)V, width, (int)mql, s));
+}
+
+extern "C" int r4d_rad_gdn_conv_update(const RadArgs* a, RadStream s) {
+    return gdn_conv_update_entry(a, s, false);
+}
+
+extern "C" int r4d_rad_gdn_conv_update_tree(const RadArgs* a, RadStream s) {
+    return gdn_conv_update_entry(a, s, true);
 }
 

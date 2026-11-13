@@ -517,6 +517,43 @@ static const RadOperandSpec oGdnRecurrentUpdate[] = {
     { "o_scale",      RAD_OPD_OUT,    1 },
 };
 
+/* The decode pair over a tree verify step (rad_drafter_tree): each op's own operands, then the
+ * step's parents (RadBatch::spec_parent) and the previous step's accepted path. */
+static const RadOperandSpec oGdnConvUpdateTree[] = {
+    { "x",            RAD_OPD_IN,     0 },
+    { "w",            RAD_OPD_WEIGHT, 0 },
+    { "b",            RAD_OPD_WEIGHT, 1 },
+    { "conv_state",   RAD_OPD_INOUT,  0 },
+    { "state_idx",    RAD_OPD_IN,     0 },
+    { "num_accepted", RAD_OPD_IN,     0 },
+    { "cu",           RAD_OPD_IN,     0 },
+    { "q",            RAD_OPD_OUT,    0 },
+    { "k",            RAD_OPD_OUT,    0 },
+    { "v",            RAD_OPD_OUT,    0 },
+    { "spec_parent",  RAD_OPD_IN,     1 },
+    { "spec_path",    RAD_OPD_IN,     1 },
+};
+static const RadOperandSpec oGdnRecurrentUpdateTree[] = {
+    { "q",            RAD_OPD_IN,     0 },
+    { "k",            RAD_OPD_IN,     0 },
+    { "v",            RAD_OPD_IN,     0 },
+    { "a",            RAD_OPD_IN,     0 },
+    { "b",            RAD_OPD_IN,     0 },
+    { "A_log",        RAD_OPD_WEIGHT, 0 },
+    { "dt_bias",      RAD_OPD_WEIGHT, 0 },
+    { "state",        RAD_OPD_INOUT,  0 },
+    { "state_idx",    RAD_OPD_IN,     0 },
+    { "num_accepted", RAD_OPD_IN,     0 },
+    { "cu",           RAD_OPD_IN,     0 },
+    { "z",            RAD_OPD_IN,     1 },
+    { "norm_w",       RAD_OPD_WEIGHT, 1 },
+    { "o",            RAD_OPD_OUT,    0 },
+    { "o_q",          RAD_OPD_OUT,    1 },
+    { "o_scale",      RAD_OPD_OUT,    1 },
+    { "spec_parent",  RAD_OPD_IN,     1 },
+    { "spec_path",    RAD_OPD_IN,     1 },
+};
+
 /* The decode convolution folded into the recurrent update. gdn_recurrent_update is the only
  * reader of gdn_conv_update's q, k and v at decode, so this op takes the convolution's inputs and
  * the recurrent update's minus those three; the parameters are the union of both. `z` and `norm_w`
@@ -3537,6 +3574,12 @@ static const RadOpSchema kSchemas[] = {
            "A = (I + strict_lower(diag(beta) K K^T e^dg))^-1 per chunk."),
     SCHEMA("gdn_chunk_scan", pGdnChunkScan, oGdnChunkScan,
            "gated delta net chunked scan: WY recompute, state recurrence and output."),
+    SCHEMA("gdn_conv_update_tree", pGdnConvUpdate, oGdnConvUpdateTree,
+           "gdn_conv_update over a tree verify step: a row's window is its own root path, and "
+           "the history is the previous step's accepted path."),
+    SCHEMA("gdn_recurrent_update_tree", pGdnRecurrentUpdate, oGdnRecurrentUpdateTree,
+           "gdn_recurrent_update over a tree verify step, anchor state: a row continues its "
+           "parent's state, and the replay applies the previous step's accepted path in order."),
     SCHEMA("gdn_recurrent_update", pGdnRecurrentUpdate, oGdnRecurrentUpdate,
            "gdn decode recurrent update against the paged state cache, one state written per "
            "candidate token."),
@@ -4834,6 +4877,10 @@ static const RadConstraint cGdnRecurrentUpdate[] = {
 static const RadConstraint cGdnConvRecurrentUpdate[] = {
     C_EQ("head_k", 128), C_EQ("head_v", 128), C_EQ("conv_width", 4), C_GE("q_len", 1),
     C_LE("q_len", 8),
+};
+/* A tree step holds its rows' pair weights and corrections in LDS: sixteen rows a sequence. */
+static const RadConstraint cGdnRecurrentUpdateTree[] = {
+    C_EQ("head_k", 128), C_EQ("head_v", 128), C_GE("q_len", 1), C_LE("q_len", 16),
 };
 static const RadConstraint cGdnGatedRmsNorm[] = {
     C_EQ("channels", 128),
@@ -8326,6 +8373,15 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   ROW(cGdnConvUpdate), NOTUNE,
   nullptr, nullptr, r4d_rad_gdn_conv_update },
 
+{ "gdn_conv_update_tree_w4_h128_bf16", "gdn_conv_update_tree", "gdn",
+  "gdn decode conv over a tree verify step: each row's taps follow its root path, the history "
+  "is the previous step's accepted path",
+  "conv width 4, head_k/head_v 128, state cache width-1 + num_spec, read by spec_path",
+  "bf16 x / conv state / q,k,v out, bf16 or f32 weights",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cGdnConvUpdate), NOTUNE,
+  nullptr, nullptr, r4d_rad_gdn_conv_update_tree },
+
 { "gdn_kkt_solve_k128_c64_bf16", "gdn_kkt_solve", "gdn",
   "gdn chunk preamble: A = (I + strict_lower(diag(beta) K K^T e^dg))^-1, gram never in HBM",
   "head_k 128, chunk 64, varlen; one gram per k head, applied to every v head of the group",
@@ -8344,6 +8400,15 @@ R4D_WIN_TREE_PAIR(512, 4) R4D_WIN_TREE_PAIR(512, 8)
   RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
   ROW(cGdnRecurrentUpdate), NOTUNE,
   nullptr, nullptr, r4d_rad_gdn_recurrent_update },
+
+{ "gdn_recurrent_update_tree_k128_v128_bf16", "gdn_recurrent_update_tree", "gdn",
+  "gdn decode recurrent update over a tree verify step: the anchor state stays fixed, each row "
+  "is corrected by its ancestors only, the replay follows the accepted path",
+  "head_k 128, head_v 128, anchor state, the row norm folded in, up to 16 rows a sequence",
+  "bf16 q/k/v and out, bf16 or fp32 a,b; the state cache is f32 or f16 and the operand says which",
+  RAD_DOMAIN_DEVICE, R4D_PRIO_ONLY,
+  ROW(cGdnRecurrentUpdateTree), NOTUNE,
+  nullptr, nullptr, r4d_rad_gdn_recurrent_update_tree },
 
 { "gdn_conv_recurrent_update_k128_v128_bf16", "gdn_conv_recurrent_update", "gdn",
   "gdn decode: the recurrent update with gdn_conv_update folded into its prologue -- each "
