@@ -229,14 +229,13 @@ models:
       --host 127.0.0.1 --port ${PORT} --tp 1 --kernels libr4d,spechub --served-model-name
       radiance-swift --max-model-len 150000 --gpu-headroom-mib 9776 --kv-cache-dtype
       fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests
-      5 --reasoning-effort medium --checkpoint-slots 24 --checkpoint-interval 2048
-      --prefix-cache-ttl 0 --prefix-cache-mib 8192 --tool-strict-level function --critic-concurrency
-      1 --critic-queue-depth 8 --num-speculative-tokens 15 --draft-ngram-first on
-      --draft-ngram-max 0 --draft-window fixed --draft-short-from 4 --draft-coupling
-      off --loop-guard end_thinking --default-max-tokens auto --max-tokens-cap 0 --thinking-wrapup
-      on --thinking-wrapup-start 8000 --thinking-wrapup-interval 1000 --admission-policy
-      wait --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0 --shared-gpu-min-headroom-mib
-      128
+      5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048
+      --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 1 --critic-queue-depth
+      8 --num-speculative-tokens 15 --draft-ngram-first on --draft-ngram-max 0 --draft-window
+      fixed --draft-short-from 4 --draft-coupling off --loop-guard end_thinking --default-max-tokens
+      auto --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start 8000 --thinking-wrapup-interval
+      1000 --admission-policy wait --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0
+      --shared-gpu-min-headroom-mib 128
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: radiance-swift
