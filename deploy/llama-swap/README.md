@@ -52,22 +52,15 @@ No backend is preloaded. No Heretic entry exists here.
 | krea2-skye | The same Krea Turbo worker as `krea2`, with the `skye` LoRA profile as its default (trigger word `rlyskye`) |
 | qwen-image | Qwen Image 2.1 Q4 generation |
 | qwen-edit | Qwen Image 2.1 Q4 editing |
-| flux2 | Flux2 Klein Q4 |
 | kroma-031 | Kroma 0.3.1 Q4 text-to-image |
 | kroma | Kroma 0.3 text-to-image, with CPU text encoder |
 | kroma-enhance | Kroma 0.3 image-to-image refinement: redraws a source picture's fine detail at the same size (see below) |
-| moss | MOSS SFT INT8 and skip-layer guidance |
-| z-image | Z-Image Turbo INT8, CPU text encoder |
 | krea2-edit | Grounded identity edit and reference-model patch. Runs alone (evicts the LLM). LoRA profile `edit` is the identity adapter only |
-| krea2-anygles | Native MoGe/SAM camera control |
-| krea2-anygles-loras | Camera control with the alternate adapter stack |
-| firered-edit | FireRed 1.1 Lightning editing |
-| esrgan-upscale | Alpha-preserving 4x ESRGAN |
-| spaceship | Plain Krea generation, optional styling/prompt expansion |
-| ltx-text-video | LTX 2.5 two-stage text-to-audio/video |
-| ltx-image-video | LTX 2.5 two-stage image-to-audio/video |
 
-The router has no aliases: each model answers to its ID only (removed 2026-11-13). The
+The router lists only models that run: the ten disabled entries (Flux2, MOSS, Z-Image, the Anygles
+pair, FireRed, ESRGAN, Spaceship and the two LTX video workflows) were removed on 2026-11-14, with
+their profiles and their MCP workflows. The router has no aliases: each model answers to its ID
+only (removed 2026-11-13), and the MCP adapter uses the same names. The
 fixed-sampling Swift IDs (`radiance-swift-ftp`, `-ftp-nothink`) are parameter sets, not aliases, and remain.
 
 All six previous image-service IDs remain aliases. Aliases share their canonical

@@ -33,7 +33,7 @@ def decode_image(encoded: str) -> bytes:
             "Call upload_image() without arguments to get a direct file-upload URL and use "
             "curl --upload-file with the original image. If the image already exists in ComfyUI, "
             "pass its filename directly "
-            "to edit_image or generate_video instead."
+            "to edit_image instead."
         )
     try:
         data = base64.b64decode(encoded, validate=True)

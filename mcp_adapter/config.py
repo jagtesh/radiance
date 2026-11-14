@@ -28,7 +28,7 @@ class Blueprint:
                 'capability': self.capability, 'description': self.description,
                 'output_kind': 'video' if 'video' in self.capability else 'image',
                 'requires_image': self.capability.startswith('image-'),
-                'requires_prompt': self.name not in ('esrgan-upscale', 'krea2-anygles', 'krea2-anygles-loras'),
+                'requires_prompt': True,
                 'validation': 'served-by-llama-swap', 'version': '1'}
         if result["requires_image"]:
             result["max_reference_images"] = self.max_reference_images

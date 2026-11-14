@@ -136,7 +136,7 @@ class Runner:
                          'backend': 'llama-swap'}
                 if bp.lora_profiles:
                     state['lora_profile'] = (parameters or {}).get('lora_profile',
-                        'darkbrush' if name == 'spaceship' and (parameters or {}).get('darkbrush') else bp.default_lora_profile)
+                        bp.default_lora_profile)
                 state['seeds'] = {'workflow': state['seed']}
                 atomic_json(folder / 'request.json', {**identity, 'seed': state['seed'], 'backend': 'llama-swap',
                     'lora_profile': state.get('lora_profile'),

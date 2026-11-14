@@ -1,23 +1,13 @@
 {
-  "esrgan-upscale": "disabled-esrgan-upscale.json",
-  "firered-edit": "disabled-firered-edit.json",
-  "flux2": "disabled-flux2.json",
-  "krea2-anygles": "disabled-krea2-anygles.json",
-  "krea2-anygles-loras": "disabled-krea2-anygles-loras.json",
   "krea2-edit": "native-krea2-edit.json",
   "krea2": "native-krea2.json",
   "krea2-skye": "native-krea2-skye.json",
   "kroma": "native-kroma.json",
   "kroma-031": "native-kroma-031.json",
   "kroma-enhance": "native-kroma-enhance.json",
-  "ltx-image-video": "disabled-ltx-image-video.json",
-  "ltx-text-video": "disabled-ltx-text-video.json",
-  "moss": "disabled-moss.json",
   "qwen-edit": "native-qwen-edit.json",
   "qwen-image": "native-qwen-image.json",
   "radiance-glimmer": "radiance-glimmer.json",
   "radiance-qwen-amd": "radiance-qwen-amd.json",
-  "radiance-swift": "radiance-swift-with-critic.json",
-  "spaceship": "disabled-spaceship.json",
-  "z-image": "disabled-z-image.json"
+  "radiance-swift": "radiance-swift-with-critic.json"
 }
