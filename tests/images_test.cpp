@@ -250,7 +250,9 @@ TEST(external_qwen_http_preserves_raw_ordered_references_and_canvas_contract) {
     CHECK_EQ(a.references[0].h, 40);
     CHECK_EQ(a.references[1].w, 40);
     CHECK_EQ(a.references[1].h, 80);
-    CHECK_EQ(a.references[0].rgb[0], (uint8_t)200); // alpha is dropped, not composited
+    // Two pictures give an opaque result, so the transparent one is flattened on white: what
+    // lies under its transparent pixels (200 here) is not the picture's background.
+    CHECK_EQ(a.references[0].rgb[0], (uint8_t)255);
     CHECK(s.img.frames.empty());
     body["size"] = "512x256";
     REQUIRE(s.post("/v1/images/edits", body).status == 200);
