@@ -645,14 +645,16 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     } else if (!files.empty() || have_mask) {
         return error_response(err_bad("image", "pictures go to /v1/images/edits"), req.peer);
     }
-    /* `auto`: an edit of a picture with transparency keeps it; anything else is opaque, since an
-     * image generated without transparency has only decoder noise in its alpha. */
+    /* `auto`: an edit of one picture with transparency keeps it; anything else is opaque, since an
+     * image generated without transparency has only decoder noise in its alpha. Several pictures
+     * are references for one scene: a cut-out among them (a person on a transparent background)
+     * is a subject to place, not a request for a transparent result, which would wrap the prompt
+     * in the transparency template and return the subject alone. Ask for `transparent` to get it. */
     if (r.background == "auto") {
         bool alpha = false;
-        if (r.format != "jpeg" && info.pixel_channels >= 4)
-            for (const mm::FrameRGBA& f : r.images)
-                for (size_t i = 3; i < f.rgba.size() && !alpha; i += 4)
-                    alpha = f.rgba[i] < kTransparentBelow;
+        if (r.format != "jpeg" && info.pixel_channels >= 4 && r.images.size() == 1)
+            for (size_t i = 3; i < r.images[0].rgba.size() && !alpha; i += 4)
+                alpha = r.images[0].rgba[i] < kTransparentBelow;
         r.background = alpha ? "transparent" : "opaque";
     }
 
@@ -771,11 +773,19 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         a->negative = r.negative;
         a->size_explicit = size != "auto" || bw > 0;
         for (const auto& image : r.images) {
-            // Match the Python workflow's RGB conversion: drop alpha, do not
-            // composite it over white before reference/canvas preparation.
+            // A transparent result reads the colour channels as they are, as the Python
+            // workflow's RGB conversion does (alpha dropped, nothing composited). An opaque
+            // one flattens a picture's transparency on white first: what lies under a
+            // cut-out's transparent pixels is whatever the tool that made it left there,
+            // usually black, and the model would take that for the picture's background.
             mm::Frame rgb{image.w,image.h,std::vector<uint8_t>(size_t(image.w)*image.h*3)};
-            for (size_t i = 0; i < size_t(image.w)*image.h; ++i)
-                std::copy_n(image.rgba.data()+i*4,3,rgb.rgb.data()+i*3);
+            const bool flatten = r.background != "transparent";
+            for (size_t i = 0; i < size_t(image.w)*image.h; ++i) {
+                const uint8_t* px = image.rgba.data() + i * 4;
+                const uint32_t al = flatten ? px[3] : 255;
+                for (int c = 0; c < 3; ++c)
+                    rgb.rgb[i * 3 + c] = (uint8_t)((px[c] * al + 255u * (255u - al) + 127u) / 255u);
+            }
             a->references.push_back(std::move(rgb));
         }
         g->auxiliary = std::move(a);
