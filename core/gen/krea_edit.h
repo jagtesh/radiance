@@ -12,14 +12,24 @@ struct EditCanvas { int32_t width, height; };
 struct ReferenceFit { int32_t x, y, crop_width, crop_height, width, height; };
 ReferenceFit reference_fit(EditCanvas source, EditCanvas target);
 provider::Tensor fitted_reference(const mm::Frame&, EditCanvas target);
+/* The instruction grounded on its pictures: one vision block a picture, in order (the scene,
+ * then the person of a two-picture edit), as the identity adapter was trained. */
+provider::Message grounded_request(const std::vector<const mm::Frame*>&, const std::string& prompt);
 provider::Message grounded_request(const mm::Frame&, const std::string& prompt);
 
 struct IdentityReference {
     int32_t width = 0, height = 0;  // 2x2 VAE patches
     std::vector<uint16_t> rows;     // [height*width,64], normalized, [channel,py,px]
     std::vector<float> rope;        // [4,height*width], [frame,y,x,unused]
+    // The rows, counted from the end, that take the fidelity boost (ref_boost): the last
+    // reference's. Earlier references (a two-picture edit's scene) take ref_boost_a, which is 1.
+    int64_t boost_rows = 0;
 };
-IdentityReference identity_reference(const provider::Tensor&, EditCanvas fitted, EditCanvas target);
+// `frame` is the reference's RoPE frame index: 1 for the first picture, 2 for the second.
+IdentityReference identity_reference(const provider::Tensor&, EditCanvas fitted, EditCanvas target,
+                                     int frame = 1);
+// Several references as one run of rows, in order; the boost falls on the last.
+IdentityReference join_references(std::vector<IdentityReference>);
 std::vector<uint16_t> edit_noise(uint64_t seed, EditCanvas);
 
 struct PreparedEdit {
@@ -30,7 +40,9 @@ struct PreparedEdit {
 class EditPipeline {
 public:
     explicit EditPipeline(Settings);
-    PreparedEdit prepare(const mm::Frame&, EditCanvas, const std::string& prompt,
+    /* One picture is the picture being edited. Two are the scene, then the person placed in it:
+     * [text | scene (frame 1) | person (frame 2) | target]. */
+    PreparedEdit prepare(const std::vector<mm::Frame>&, EditCanvas, const std::string& prompt,
                          int64_t max_tokens, const std::atomic<bool>& cancel);
     mm::FrameRGBA decode(const uint16_t* denormalized_rows, EditCanvas,
                         const std::atomic<bool>& cancel);

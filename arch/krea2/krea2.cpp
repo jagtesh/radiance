@@ -68,7 +68,7 @@ enum { kMaxImageTokens = 16384 };
  * model reads is that plus the template's system turn, at most kTeRows. */
 enum { kCondRows = 512, kTeRows = kCondRows + 64 };
 /* A square 768-pixel Qwen3-VL image occupies 24x24 merged tokens by itself. */
-enum { kEditCondRows = 1024, kMaxEditImageTokens = (1536 / 16) * (1536 / 16) };
+enum { kEditCondRows = 1536, kMaxEditImageTokens = (1536 / 16) * (1536 / 16) };
 /* Images in flight, and so the lanes of latent state. */
 enum { kMaxLanes = 8 };
 /* The language model's hidden states the generator reads: hidden_states[i] for these i, the
@@ -1275,7 +1275,8 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         d.pixel_channels = 3;
         d.slot_rows = 1;
         d.max_tokens = kMaxImageTokens;
-        d.max_refs = m.identity_edit || m.kroma_enhance ? 1 : 0;
+        /* An identity edit takes the picture to edit, or a scene and the person to place in it. */
+        d.max_refs = m.identity_edit ? 2 : m.kroma_enhance ? 1 : 0;
         d.ref_area = 1;
         /* The ABI declares whole DiT patch grids. The image API reports the
          * identity edit's requested, pre-pad dimensions. */

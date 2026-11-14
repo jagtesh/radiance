@@ -13,10 +13,11 @@ namespace {
 constexpr int32_t grounding_px = 768;
 constexpr int32_t max_side = 2048;
 constexpr int64_t max_source_pixels = 16 * 1024 * 1024;
-constexpr char grounded_prefix[] =
+constexpr char grounded_system[] =
     "<|im_start|>system\nDescribe the image by detailing the color, shape, size, "
     "texture, quantity, text, spatial relationships of the objects and background:"
-    "<|im_end|>\n<|im_start|>user\n<|vision_start|><|image_pad|><|vision_end|>";
+    "<|im_end|>\n<|im_start|>user\n";
+constexpr char grounded_vision[] = "<|vision_start|><|image_pad|><|vision_end|>";
 constexpr char grounded_suffix[] = "<|im_end|>\n<|im_start|>assistant\n";
 constexpr float mean[] = {-0.7571f, -0.7089f, -0.9113f, 0.1075f, -0.1745f, 0.9653f,
                           -0.1517f, 1.5508f, 0.4134f, -0.0715f, 0.5517f, -0.3632f,
@@ -132,18 +133,59 @@ provider::Tensor fitted_reference(const mm::Frame& frame, EditCanvas target) {
     return bhwc(pixels, fit.width, fit.height);
 }
 
-provider::Message grounded_request(const mm::Frame& frame, const std::string& prompt) {
-    validate_frame(frame);
+provider::Message grounded_request(const std::vector<const mm::Frame*>& frames,
+                                   const std::string& prompt) {
+    if (frames.empty() || frames.size() > 2)
+        throw std::invalid_argument("krea edit: one or two pictures");
+    std::string prefix = grounded_system;
+    auto images = nlohmann::json::array();
     provider::Message request;
-    request.metadata = {{"prompt", grounded_prefix + prompt + grounded_suffix},
-                        {"negative_prompt", std::string(grounded_prefix) + grounded_suffix},
-                        {"images", nlohmann::json::array({nullptr})},
-                        {"keep_vision", true}, {"encode_negative", true}};
-    request.tensors.emplace("image_0", grounding_image(frame));
+    for (size_t i = 0; i < frames.size(); ++i) {
+        validate_frame(*frames[i]);
+        prefix += grounded_vision;
+        images.push_back(nullptr);
+        request.tensors.emplace("image_" + std::to_string(i), grounding_image(*frames[i]));
+    }
+    /* The edit runs at CFG 1 with no negative branch, so only the instruction is encoded: the
+     * unconditional encode would double the reply, which with two pictures' vision rows is past
+     * the provider's own size limit. */
+    request.metadata = {{"prompt", prefix + prompt + grounded_suffix},
+                        {"negative_prompt", prefix + grounded_suffix},
+                        {"images", images},
+                        {"keep_vision", true}, {"encode_negative", false}};
     return request;
 }
 
-IdentityReference identity_reference(const provider::Tensor& latent, EditCanvas fitted, EditCanvas target) {
+provider::Message grounded_request(const mm::Frame& frame, const std::string& prompt) {
+    return grounded_request(std::vector<const mm::Frame*>{&frame}, prompt);
+}
+
+IdentityReference join_references(std::vector<IdentityReference> refs) {
+    if (refs.empty()) throw std::invalid_argument("krea edit: no reference");
+    if (refs.size() == 1) return std::move(refs.front());
+    IdentityReference out;
+    size_t rows = 0;
+    for (const auto& r : refs) rows += r.rows.size() / 64;
+    out.rows.reserve(rows * 64);
+    out.rope.assign(4 * rows, 0.0f);
+    size_t at = 0;
+    for (const auto& r : refs) {
+        const size_t n = r.rows.size() / 64;
+        out.rows.insert(out.rows.end(), r.rows.begin(), r.rows.end());
+        for (int c = 0; c < 4; ++c)
+            std::copy_n(r.rope.data() + c * n, n, out.rope.data() + c * rows + at);
+        at += n;
+    }
+    // The grid of the last reference; the rows above are what the denoiser reads.
+    out.width = refs.back().width;
+    out.height = refs.back().height;
+    out.boost_rows = int64_t(refs.back().rows.size() / 64);
+    return out;
+}
+
+IdentityReference identity_reference(const provider::Tensor& latent, EditCanvas fitted, EditCanvas target,
+                                     int frame) {
+    if (frame < 1 || frame > 2) throw std::invalid_argument("krea edit: invalid reference frame");
     if (!valid_target(fitted) || !valid_target(target) ||
         fitted.width > target.width || fitted.height > target.height)
         throw std::invalid_argument("krea edit: invalid reference latent geometry");
@@ -161,6 +203,7 @@ IdentityReference identity_reference(const provider::Tensor& latent, EditCanvas 
     const size_t rows = size_t(out.width) * out.height;
     out.rows.resize(rows * 64);
     out.rope.assign(4 * rows, 0.0f);
+    out.boost_rows = int64_t(rows);
     const float yoff = ((target.height + 15) / 16 - out.height) * 0.5f;
     const float xoff = ((target.width + 15) / 16 - out.width) * 0.5f;
     float shift[16], divisor[16];
@@ -171,7 +214,7 @@ IdentityReference identity_reference(const provider::Tensor& latent, EditCanvas 
     for (int32_t y = 0; y < out.height; ++y) {
         for (int32_t x = 0; x < out.width; ++x) {
             const size_t row = size_t(y) * out.width + x;
-            out.rope[row] = 1.0f;
+            out.rope[row] = float(frame);
             out.rope[rows + row] = y + yoff;
             out.rope[2 * rows + row] = x + xoff;
             for (int c = 0; c < 16; ++c)
@@ -215,15 +258,24 @@ EditPipeline::EditPipeline(Settings settings)
     : conditioning_(std::move(settings.conditioning)),
       vae_(std::move(settings.vae), std::move(settings.vae_sha256)) {}
 
-PreparedEdit EditPipeline::prepare(const mm::Frame& frame, EditCanvas target, const std::string& prompt,
-                                   int64_t max_tokens, const std::atomic<bool>& cancel) {
-    const auto image = fitted_reference(frame, target);
-    const EditCanvas fitted{int32_t(image.shape[2]), int32_t(image.shape[1])};
-    auto reference = identity_reference(vae_.encode(image, cancel), fitted, target);
-    const auto conditioned = conditioning_.call(grounded_request(frame, prompt), cancel);
+PreparedEdit EditPipeline::prepare(const std::vector<mm::Frame>& frames, EditCanvas target,
+                                   const std::string& prompt, int64_t max_tokens,
+                                   const std::atomic<bool>& cancel) {
+    if (frames.empty() || frames.size() > 2)
+        throw std::invalid_argument("krea edit: one or two pictures");
+    std::vector<IdentityReference> refs;
+    std::vector<const mm::Frame*> grounded;
+    for (size_t i = 0; i < frames.size(); ++i) {
+        const auto image = fitted_reference(frames[i], target);
+        const EditCanvas fitted{int32_t(image.shape[2]), int32_t(image.shape[1])};
+        refs.push_back(identity_reference(vae_.encode(image, cancel), fitted, target, int(i) + 1));
+        grounded.push_back(&frames[i]);
+    }
+    auto reference = join_references(std::move(refs));
+    const auto conditioned = conditioning_.call(grounded_request(grounded, prompt), cancel);
     // The identity forward passes mask=None into text fusion and builds its own DiT bias.
-    return {{conditioning_rows(conditioned, max_tokens, "positive", true),
-             conditioning_rows(conditioned, max_tokens, "negative", true)}, std::move(reference)};
+    return {{conditioning_rows(conditioned, max_tokens, "positive", true), ConditioningRows{}},
+            std::move(reference)};
 }
 
 mm::FrameRGBA EditPipeline::decode(const uint16_t* rows, EditCanvas size, const std::atomic<bool>& cancel) {

@@ -73,6 +73,19 @@ The matrix policy keeps one model in memory at a time: every model is an exclusi
 workflow, so loading one evicts whatever was resident, text or image. See
 [the residency and admission rules](../../docs/ROUTING-AND-CONFIG.md#residency-and-admission).
 
+### What `krea2-edit` takes
+
+`krea2-edit` is the Krea 2 identity edit (the ComfyUI `Krea2-Identity-Edit` workflow). Send it
+to `/v1/images/edits` with an instruction and:
+
+- **one image**: that picture is edited ("change her outfit to a red raincoat");
+- **two images, in this order**: the scene first, then the person or object to place in it
+  ("place this person at the cafe table"). The model reads `[text | scene | person | target]`,
+  and the fidelity boost (`ref_boost` 4) applies to the second image only; the scene's is 1.
+
+The output size is 848 x 1264 unless `size` is given; a two-image edit at 1024 x 1024 takes about
+65 s warm, a one-image edit about 33 s.
+
 ### What `kroma-enhance` does
 
 `kroma-enhance` is image-to-image refinement, not text-to-image and not an upscaler.

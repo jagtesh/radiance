@@ -335,7 +335,7 @@ int Driver::prepare_external(Job& j) {
                     const int64_t bound = std::min<int64_t>(decl_.cond_rows, max_tok_);
                     j.krea_edit_preparing = std::async(std::launch::async,
                         [pipeline,input,ticket,canvas,bound] {
-                            return pipeline->prepare(input->references.front(), canvas,
+                            return pipeline->prepare(input->references, canvas,
                                                      input->prompt, bound, ticket->cancel);
                         });
                     return 1;
@@ -452,10 +452,11 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
     if (qwen_comfy() &&
         (r->steps < 0 || r->steps > 200))
         return no("Qwen image steps must be 0..200");
-    if (krea_edit_ && (r->auxiliary->references.size() != 1 || r->n != 1 || r->has_neg ||
+    if (krea_edit_ && (r->auxiliary->references.empty() || r->auxiliary->references.size() > 2 ||
+        r->n != 1 || r->has_neg ||
         r->cfg != 1.0f || r->steps < 0 || r->steps > 100 || r->width < 64 || r->height < 64 ||
         r->width > 1536 || r->height > 1536))
-        return no("Krea identity edit requires one reference, one output, CFG 1, and a 64..1536 canvas");
+        return no("Krea identity edit requires one or two references, one output, CFG 1, and a 64..1536 canvas");
     if (kroma_enhance_) {
         const auto& sources = r->auxiliary->references;
         if (sources.size() != 1 || r->n != 1 || r->has_neg || r->cfg != 1.0f ||
@@ -1205,6 +1206,11 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
             row += P;
             const auto& reference = j.krea_reference;
             const int64_t R = reference.rows.size() / 64;
+            /* The attention's target-to-reference bias covers [mcu[1], mcu[2]): the references
+             * that take the fidelity boost, which is the last one. A two-picture edit's scene
+             * comes first and takes none. */
+            if (R > 0 && reference.boost_rows > 0 && reference.boost_rows < R)
+                mcu[3 * i + 1] = (int32_t)(row + R - reference.boost_rows);
             if (R > 0) {
                 uploads_.push_back({external_refs_, refs * 64 * 2, R * 64 * 2,
                                     reference.rows.data()});
