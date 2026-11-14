@@ -92,14 +92,16 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_existing_tool_names_schemas_and_complete_catalog(self):
         tools = (await self.rpc('tools/list', {}))['tools']
         self.assertEqual({t['name'] for t in tools}, {'generate_image', 'get_generation', 'list_capabilities',
-            'upload_image', 'edit_image', 'generate_video', 'run_workflow'})
+            'upload_image', 'edit_image', 'run_workflow'})
         schema = next(t['inputSchema'] for t in tools if t['name'] == 'generate_image')
         self.assertEqual(schema['required'], ['prompt'])
-        self.assertIn('flux2-klein-4b', schema['properties']['blueprint']['enum'])
-        self.assertEqual(len(self.registry.blueprints), 18)
+        self.assertEqual(schema['properties']['model']['enum'], ['krea2', 'krea2-skye', 'qwen-image', 'kroma-031', 'kroma'])
+        self.assertEqual(sorted(self.registry.blueprints), ['krea2', 'krea2-edit', 'krea2-skye', 'kroma', 'kroma-031',
+                                                            'kroma-enhance', 'qwen-edit', 'qwen-image'])
+        self.assertEqual(self.registry.aliases, {})
         result = await self.tool('list_capabilities', {})
         data = json.loads(result['content'][0]['text'])
-        self.assertEqual(len(data['capabilities']), 18)
+        self.assertEqual(len(data['capabilities']), 8)
         self.assertEqual(len(self.requests), 0)
 
     async def test_legacy_basic_auth_lan_and_private_records(self):
@@ -115,7 +117,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get('/health', headers={'Authorization': ''})).status_code, 200)
 
     async def test_generation_mapping_idempotency_and_public_inline_artifact(self):
-        args = {'prompt': 'cup', 'model': 'qwen-image-2.1', 'seed': 42, 'request_id': 'retry-1',
+        args = {'prompt': 'cup', 'model': 'qwen-image', 'seed': 42, 'request_id': 'retry-1',
                 'steps': 3, 'resolution': '512x512'}
         result = await self.tool('generate_image', args)
         state = self.state(result)
@@ -159,7 +161,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(error['isError'])
         self.assertEqual(len(self.requests), 1)
         image = await self.runner.upload_bytes(PNG)
-        state = self.state(await self.tool('edit_image', {'prompt': 'blue', 'model': 'krea2',
+        state = self.state(await self.tool('edit_image', {'prompt': 'blue', 'model': 'krea2-edit',
                           'image': image, 'lora_profile': 'skye'}))
         self.assertEqual(state['lora_profile'], 'skye')
         self.assertEqual(self.requests[-1][0].url.path, '/v1/images/edits')
@@ -175,8 +177,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('default_lora_profile', entry)
         count = len(self.requests)
         for args in ({'prompt': 'portrait', 'model': 'krea2', 'lora_profile': '../missing'},
-                     {'prompt': 'portrait', 'model': 'qwen-image-2.1', 'lora_profile': 'default'},
-                     {'prompt': 'portrait', 'model': 'kroma-0.3', 'lora_profile': 'default'}):
+                     {'prompt': 'portrait', 'model': 'qwen-image', 'lora_profile': 'default'},
+                     {'prompt': 'portrait', 'model': 'kroma', 'lora_profile': 'default'}):
             result = await self.tool('generate_image', args)
             self.assertTrue(result['isError'])
         self.assertEqual(len(self.requests), count)
@@ -186,11 +188,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state['lora_profile'], 'default')
         self.assertNotIn('lora_profile', json.loads(self.requests[-1][1]))
         image = await self.runner.upload_bytes(PNG)
-        state = self.state(await self.tool('edit_image', {'prompt': 'blue', 'model': 'krea2', 'image': image}))
+        state = self.state(await self.tool('edit_image', {'prompt': 'blue', 'model': 'krea2-edit', 'image': image}))
         self.assertEqual(state['lora_profile'], 'default')
 
     async def test_qwen_and_kroma_do_not_inherit_krea_defaults(self):
-        for model in ('qwen-image-2.1', 'kroma-0.3'):
+        for model in ('qwen-image', 'kroma'):
             state = self.state(await self.tool('generate_image', {'prompt': 'portrait', 'model': model}))
             self.assertNotIn('lora_profile', state)
             self.assertNotIn('lora_profile', json.loads(self.requests[-1][1]))
@@ -218,18 +220,6 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         for value in ('/etc/passwd', '../../outside.png', 'http://example.test/a.png'):
             result = await self.tool('edit_image', {'prompt': 'x', 'image': value})
             self.assertTrue(result['isError'])
-
-    async def test_video_routes_and_generic_camera_parameters(self):
-        state = self.state(await self.tool('generate_video', {'prompt': 'fox', 'seed': 7}))
-        self.assertEqual(state['status'], 'completed')
-        self.assertEqual(self.requests[-1][0].url.path, '/upstream/ltx-text-video/v1/videos')
-        self.assertTrue(state['artifacts'][0]['url'].startswith('http://127.0.0.1:4206/media/'))
-        image = await self.runner.upload_bytes(PNG)
-        self.state(await self.tool('generate_video', {'prompt': 'fox', 'image': image}))
-        self.assertEqual(self.requests[-1][0].url.path, '/upstream/ltx-image-video/v1/videos')
-        self.state(await self.tool('run_workflow', {'workflow': 'krea2-anygles', 'image': image, 'yaw': 20}))
-        self.assertIn(b'20.0', self.requests[-1][1])
-        self.assertIn(b'krea2-anygles', self.requests[-1][1])
 
     async def test_pending_disconnect_recovery_and_restart_does_not_replay(self):
         self.hold = True

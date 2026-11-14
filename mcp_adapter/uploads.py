@@ -53,7 +53,7 @@ class Uploads:
             "instructions": "Use your shell/file-transfer tool to PUT the ORIGINAL local image "
             "directly to upload_url. Do not read or base64-encode the image in model context. "
             "The HTTP response contains a small JSON object; pass its image filename to "
-            "edit_image or generate_video. No MCP Authorization header is needed for this "
+            "edit_image. No MCP Authorization header is needed for this "
             "ticket URL. It expires in 10 minutes; retries must send the same file.",
             "command_template": "curl --fail-with-body --silent --show-error --upload-file "
             f"'/absolute/path/to/original-image.png' '{url}'",

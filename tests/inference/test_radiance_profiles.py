@@ -56,7 +56,7 @@ class DeployedProfileTests(unittest.TestCase):
 
     def test_every_deployed_profile_loads_and_every_catalog_model_renders(self):
         paths = sorted(PROFILES.glob('*.json'))
-        self.assertGreaterEqual(len(paths), 20)
+        self.assertGreaterEqual(len(paths), 11)
         for path in paths:
             with self.subTest(path=path.name):
                 profile = load(path)

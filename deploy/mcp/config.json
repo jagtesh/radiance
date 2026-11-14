@@ -27,13 +27,7 @@
       "legacy_server": "comfy-concurrent"
     }
   ],
-  "aliases": {
-    "qwen-image-2.1": "qwen-image",
-    "kroma-0.3": "kroma",
-    "kroma-0.3.1": "kroma-031",
-    "flux2-klein-4b": "flux2",
-    "moss-image-sft": "moss"
-  },
+  "aliases": {},
   "workflows": {
     "krea2": {
       "capability": "text-to-image",
@@ -56,10 +50,6 @@
       "description": "Qwen Image 2.1 native MXFP4 editing",
       "max_reference_images": 2
     },
-    "flux2": {
-      "capability": "text-to-image",
-      "description": "Flux2 Klein"
-    },
     "kroma-031": {
       "capability": "text-to-image",
       "description": "Kroma 0.3.1 native"
@@ -72,53 +62,11 @@
       "capability": "image-to-image",
       "description": "Kroma 0.3 image-to-image refinement: redraws a source picture's fine detail at the same size (about 25% denoise, 12 steps); not an upscaler"
     },
-    "moss": {
-      "capability": "text-to-image",
-      "description": "Moss SFT"
-    },
-    "z-image": {
-      "capability": "text-to-image",
-      "description": "Z-Image Turbo"
-    },
     "krea2-edit": {
       "capability": "image-to-image",
       "description": "Krea2 identity editing",
       "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
       "default_lora_profile": "default"
-    },
-    "krea2-anygles": {
-      "capability": "image-to-image",
-      "description": "Krea2 camera control",
-      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
-      "default_lora_profile": "default"
-    },
-    "krea2-anygles-loras": {
-      "capability": "image-to-image",
-      "description": "Krea2 styled camera control",
-      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
-      "default_lora_profile": "default"
-    },
-    "firered-edit": {
-      "capability": "image-to-image",
-      "description": "FireRed 1.1 Lightning editing"
-    },
-    "esrgan-upscale": {
-      "capability": "image-to-image",
-      "description": "4x ESRGAN upscaling"
-    },
-    "spaceship": {
-      "capability": "text-to-image",
-      "description": "Krea2 with optional Darkbrush and prompt expansion",
-      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
-      "default_lora_profile": "default"
-    },
-    "ltx-text-video": {
-      "capability": "text-to-video",
-      "description": "LTX 2.5 text-to-audio/video"
-    },
-    "ltx-image-video": {
-      "capability": "image-to-video",
-      "description": "LTX 2.5 image-to-audio/video"
     }
   }
 }

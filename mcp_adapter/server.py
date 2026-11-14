@@ -49,10 +49,8 @@ def create_server(
         version="1.1.1",
         lifespan=lifespan,
         instructions=(
-            "Use generate_image(prompt, model) for Krea 2, Qwen Image 2.1 or Kroma 0.3. "
-            "Use edit_image(prompt, image, model) for Qwen Image 2.1 or Krea 2 identity edits. "
-            "Use generate_video(prompt, image?) for LTX-2.5 R9700 Stable; omitting image "
-            "selects text-to-video, supplying image selects image-to-video. "
+            "Use generate_image(prompt, model) with model krea2, krea2-skye, qwen-image, kroma or kroma-031. "
+            "Use edit_image(prompt, image, model) with model qwen-edit, krea2-edit or kroma-enhance. "
             "Call upload_image() with NO arguments for an upload URL, then use curl --upload-file "
             "with the original local image path. Only the filename response enters context. "
             "Never read or base64-encode image bytes into model context. Reuse image artifacts directly. "
@@ -143,17 +141,19 @@ def create_server(
         [n for n, b in registry.blueprints.items() if b.capability == "text-to-image"]
         + [a for a, n in registry.aliases.items() if n in registry.blueprints
            and registry.blueprints[n].capability == "text-to-image"]))]
-    ImageModel = Literal[tuple(dict.fromkeys(["krea2", "qwen-image-2.1", "kroma-0.3", *[n for n, b in registry.blueprints.items() if b.capability == "text-to-image"]]))]
-    EditModel = Literal["qwen-image-2.1", "krea2", "qwen-edit", "krea2-edit", "firered-edit", "kroma-enhance"]
-    image_models = {"krea2": "krea2", "qwen-image-2.1": "qwen-image", "kroma-0.3": "kroma"}
-    edit_models = {"qwen-image-2.1": "qwen-edit", "krea2": "krea2-edit"}
+    # One name per model, the router's own: no aliases.
+    ImageModel = Literal[tuple(n for n, b in registry.blueprints.items() if b.capability == "text-to-image")]
+    EditModel = Literal[tuple(n for n, b in registry.blueprints.items() if b.capability == "image-to-image")]
+    image_models = {}
+    edit_models = {}
     Seed = Annotated[int, Field(strict=True, ge=0, le=MAX_SEED)]
     Steps = Annotated[int, Field(strict=True, ge=1)]
     HiddenNone = SkipJsonSchema[None]
 
     @server.tool(
         description=(
-            "Generate images: model=krea2, qwen-image-2.1, or kroma-0.3. "
+            "Generate images: model=krea2 (Krea 2, default LoRA stack), krea2-skye (Krea 2, Skye stack), "
+            "qwen-image (Qwen Image 2.1), kroma (Kroma 0.3) or kroma-031 (Kroma 0.3.1). "
             "Omit model for Krea 2. blueprint is retained for older clients; use model for new calls. "
             "Return the final images inline, public LAN image "
             "links and display_markdown to include in your final conversational reply, "
@@ -232,7 +232,7 @@ def create_server(
         description="Upload an image without exposing file bytes to the model. Call with NO "
         "arguments to obtain a short-lived upload_url and curl command template. Use a shell tool "
         "to execute curl --upload-file with the ORIGINAL local file path and this URL; the HTTP "
-        "response returns the image filename for edit_image or generate_video. Do not read image "
+        "response returns the image filename for edit_image. Do not read image "
         "contents, fabricate a replacement image, or convert it to base64 in context. PNG/JPEG/WebP, "
         "32 MiB maximum. Optional image_base64 is deprecated compatibility for programmatic clients."
     )
@@ -248,7 +248,9 @@ def create_server(
             return error(exc)
 
     @server.tool(
-        description="Edit an existing image using Qwen Image 2.1 (default) or Krea 2. "
+        description="Edit an existing image: model=qwen-edit (Qwen Image 2.1, default), krea2-edit "
+        "(Krea 2 identity edit) or kroma-enhance (Kroma 0.3 refinement: redraws fine detail at the "
+        "source's size, not an upscaler). "
         "Krea 2 uses the native MXFP4 model and required identity adapter for identity preservation "
         "and scene edits. Qwen uses the native MXFP4 Qwen Image 2.1 edit model. image is an uploaded "
         "ComfyUI filename or returned image artifact path. Qwen Edit accepts an ordered list of up to two filenames. "
@@ -261,7 +263,7 @@ def create_server(
     async def edit_image(
         prompt: str,
         image: str | list[str],
-        model: EditModel = "qwen-image-2.1",
+        model: EditModel = "qwen-edit",
         seed: Seed | HiddenNone = None,
         request_id: str | HiddenNone = None,
         steps: Steps | HiddenNone = None,
@@ -285,31 +287,9 @@ def create_server(
         except (ValueError, OSError, httpx.HTTPError) as exc:
             return error(exc)
 
-    @server.tool(
-        description="Generate a video with LTX-2.5 R9700 Stable. Supply prompt only for "
-        "text-to-video, or prompt plus image for image-to-video. Saved workflow settings "
-        "are preserved. image is an uploaded filename or returned image artifact path. "
-        "Returns a video link or a recoverable generation_id. Reuse request_id on retries."
-    )
-    async def generate_video(
-        prompt: str,
-        image: str | HiddenNone = None,
-        seed: Seed | HiddenNone = None,
-        request_id: str | HiddenNone = None,
-    ) -> CallToolResult:
-        try:
-            blueprint = "ltx-image-video" if image is not None else "ltx-text-video"
-            return render(
-                await runner.generate(
-                    prompt, blueprint, seed, request_id, wait_seconds=wait_seconds, image=image
-                )
-            )
-        except (ValueError, OSError, httpx.HTTPError) as exc:
-            return error(exc)
-
     WorkflowName = Literal[tuple(registry.blueprints)]
 
-    @server.tool(description="Run any listed image/edit/camera/upscale/video workflow through llama-swap. "
+    @server.tool(description="Run any listed image or edit workflow through llama-swap. "
         "Supply image only for image-input workflows. Omit optional controls to keep workflow defaults. "
         "Use upload_image for input transfer, reuse request_id on network retries, recover pending jobs with get_generation.")
     async def run_workflow(
