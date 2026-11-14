@@ -31,16 +31,12 @@ services: use only with explicit restart authorization.
 
 ## Residency and admission
 
-The configured shared matrix permits either Swift or AMD Qwen with one of
-`qwen-image`, `qwen-edit`, `moss`, or `z-image`.
-Image-only mode allows compatible alternatives/multiple light workers. Qwen
-generation/edit are alternatives. Heavy/orphan workflows, including Kroma and
-the Krea workers (`krea2`, `krea2-skye`, `krea2-edit`), remain exclusive: loading
-one evicts everything else, the LLM included. `krea2` and `krea2-skye` joined them
-on 2026-11-13 so their LoRA slot can stay at rank 320, where the default stack
-fits exactly; Krea Edit was moved there on 2026-11-13 because its 16384 MiB
-reservation left the LLM less cache than its minimum, so the worker refused to
-start beside it. Inspect the actual YAML when changing policy.
+Since 2026-11-13 the router keeps one model in memory at a time. The matrix has a
+single set, `exclusive-workflows: +auto:orphans`, so every model, text or image, is
+exclusive: loading one evicts whatever was resident. The earlier shared sets (an LLM
+beside one light image worker, or several image workers together) were removed; they
+forced small VRAM reservations, which in turn capped LoRA rank and image size.
+Inspect the actual YAML when changing policy.
 Permission in the matrix does not guarantee memory fits or that a workflow works.
 
 Text uses shared dynamic KV capacity, not a fixed slice per request. Admission

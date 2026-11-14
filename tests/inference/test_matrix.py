@@ -18,12 +18,10 @@ import radiance_profiles
 
 
 class MatrixTests(unittest.TestCase):
-    def test_llm_plus_one_or_images_without_llm_and_manual_unload(self):
+    def test_one_model_at_a_time(self):
         policy = {
             'evict_costs': {'radiance-swift': 100, 'radiance-qwen-amd': 100},
             'sets': {
-                'llm-and-one-image': '(radiance-swift | radiance-qwen-amd) & (moss | qwen-image | qwen-edit | z-image)',
-                'images-without-llm': '(qwen-image | qwen-edit) & moss & z-image',
                 'exclusive-workflows': '+auto:orphans',
             },
         }
@@ -79,23 +77,11 @@ class MatrixTests(unittest.TestCase):
                             if time.monotonic() >= deadline:
                                 raise
                         time.sleep(.03)
-                    request('radiance-swift')
-                    request('qwen-image')
-                    self.assertEqual(running(), {'radiance-swift', 'qwen-image'})
-                    request('krea2-edit')
-                    # The Krea workers run alone: each evicts whatever is resident.
-                    self.assertEqual(running(), {'krea2-edit'})
-                    request('krea2')
-                    self.assertEqual(running(), {'krea2'})
-                    for name in ('qwen-image', 'moss', 'z-image'):
+                    # One model at a time: every request evicts whatever was resident.
+                    for name in ('radiance-swift', 'qwen-image', 'krea2-edit', 'krea2', 'qwen-edit',
+                                 'radiance-swift'):
                         request(name)
-                    self.assertEqual(running(), {'qwen-image', 'moss', 'z-image'})
-                    request('qwen-edit')
-                    self.assertEqual(running(), {'qwen-edit', 'moss', 'z-image'})
-                    request('radiance-swift')
-                    resident = running()
-                    self.assertIn('radiance-swift', resident)
-                    self.assertEqual(len(resident), 2)
+                        self.assertEqual(running(), {name})
                     request('heavy')
                     self.assertEqual(running(), {'heavy'})
                 finally:

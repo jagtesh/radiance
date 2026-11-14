@@ -34,7 +34,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="http://127.0.0.1:8000")
     parser.add_argument("--config", type=Path, default=ROOT / "deploy/llama-swap/config.yaml")
-    parser.add_argument("--models", default="comfy-flux2,comfy-qwen-image,comfy-qwen-edit,comfy-krea2,comfy-kroma,comfy-moss,radiance-swift")
+    parser.add_argument("--models", default="qwen-image,qwen-edit,krea2,kroma,kroma-031,radiance-swift")
     parser.add_argument("--fast", action="store_true", help="one image step; wiring check only")
     parser.add_argument("--image", type=Path)
     parser.add_argument("--prompt", default="A blue ceramic cup on a plain white table, studio photograph.")
@@ -61,7 +61,7 @@ def main():
         catalog = json.loads((ROOT / 'deploy/mcp/config.json').read_text())['workflows']
         capability = catalog.get(canonical, {}).get('capability', '')
         is_video = 'video' in capability
-        is_edit = capability.startswith('image-') or canonical == 'comfy-qwen-edit'
+        is_edit = capability.startswith('image-') or canonical == 'qwen-edit'
         for iteration in range(args.repeat):
             headers = {"Authorization": "Bearer " + key}
             body = {"model": model, "prompt": args.prompt, "seed": 42}

@@ -40,11 +40,11 @@
     "--image-aux-config",
     "/opt/radiance/deploy/macpro/krea2-native-adapters.json",
     "--max-num-batched-tokens",
-    "8192",
+    "32768",
     "--max-model-len",
     "128",
     "--image-gen-max-pixels",
-    "1048576",
+    "4194304",
     "--gpu-headroom-mib",
     "256",
     "--placement",
@@ -59,6 +59,6 @@
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance_home"
   },
-  "peak_vram_mib": 16384,
+  "peak_vram_mib": 21000,
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"
 }

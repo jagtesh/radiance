@@ -44,28 +44,31 @@ The live router lists all 20 models after the authorized 2026-10-25 reload.
 The router PID stayed 2068841; resident backends were retired and their KV lost.
 No backend is preloaded. No Heretic entry exists here.
 
-| Canonical ID | Compatibility aliases | Inference workflow |
-| --- | --- | --- |
-| radiance-glimmer | glimmer, muse-glimmer-30b, glimmer-dflash2 | Muse Glimmer 30B adaptive M2XFP4/DFlash2; text/tools/reasoning, standalone |
-| radiance-swift | swift-abliterated | Swift MXFP4/DFlash2, full 262144-token context |
-| krea2 | comfy-krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
-| krea2-skye | — | The same Krea Turbo worker as `krea2`, with the `skye` LoRA profile as its default (trigger word `rlyskye`) |
-| qwen-image | comfy-qwen-image | Qwen Image 2.1 Q4 generation |
-| qwen-edit | comfy-qwen-edit | Qwen Image 2.1 Q4 editing |
-| flux2 | flux2-klein-4b, comfy-flux2 | Flux2 Klein Q4 |
-| kroma-031 | comfy-kroma | Kroma 0.3.1 Q4 |
-| kroma | — | Kroma 0.3 with CPU text encoder |
-| kroma-enhance | — | Kroma source-image enhancement |
-| moss | moss-image-sft, comfy-moss | MOSS SFT INT8 and skip-layer guidance |
-| z-image | z-image-turbo, zimage | Z-Image Turbo INT8, CPU text encoder |
-| krea2-edit | — | Grounded identity edit and reference-model patch. Runs alone (evicts the LLM). LoRA profile `edit` is the identity adapter only |
-| krea2-anygles | — | Native MoGe/SAM camera control |
-| krea2-anygles-loras | — | Camera control with the alternate adapter stack |
-| firered-edit | — | FireRed 1.1 Lightning editing |
-| esrgan-upscale | — | Alpha-preserving 4x ESRGAN |
-| spaceship | — | Plain Krea generation, optional styling/prompt expansion |
-| ltx-text-video | — | LTX 2.5 two-stage text-to-audio/video |
-| ltx-image-video | — | LTX 2.5 two-stage image-to-audio/video |
+| Model ID | Inference workflow |
+| --- | --- |
+| radiance-glimmer | Muse Glimmer 30B adaptive M2XFP4/DFlash2; text/tools/reasoning, standalone |
+| radiance-swift | Swift MXFP4/DFlash2, full 262144-token context |
+| krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
+| krea2-skye | The same Krea Turbo worker as `krea2`, with the `skye` LoRA profile as its default (trigger word `rlyskye`) |
+| qwen-image | Qwen Image 2.1 Q4 generation |
+| qwen-edit | Qwen Image 2.1 Q4 editing |
+| flux2 | Flux2 Klein Q4 |
+| kroma-031 | Kroma 0.3.1 Q4 text-to-image |
+| kroma | Kroma 0.3 text-to-image, with CPU text encoder |
+| kroma-enhance | Kroma 0.3 image-to-image refinement: redraws a source picture's fine detail at the same size (see below) |
+| moss | MOSS SFT INT8 and skip-layer guidance |
+| z-image | Z-Image Turbo INT8, CPU text encoder |
+| krea2-edit | Grounded identity edit and reference-model patch. Runs alone (evicts the LLM). LoRA profile `edit` is the identity adapter only |
+| krea2-anygles | Native MoGe/SAM camera control |
+| krea2-anygles-loras | Camera control with the alternate adapter stack |
+| firered-edit | FireRed 1.1 Lightning editing |
+| esrgan-upscale | Alpha-preserving 4x ESRGAN |
+| spaceship | Plain Krea generation, optional styling/prompt expansion |
+| ltx-text-video | LTX 2.5 two-stage text-to-audio/video |
+| ltx-image-video | LTX 2.5 two-stage image-to-audio/video |
+
+The router has no aliases: each model answers to its ID only (removed 2026-11-13). The
+fixed-sampling Swift IDs (`radiance-swift-ftp`, `-ftp-nothink`) are parameter sets, not aliases, and remain.
 
 All six previous image-service IDs remain aliases. Aliases share their canonical
 service process. Qwen Image/Edit, Kreation, Krea Edit and Kroma use native C++
@@ -73,10 +76,28 @@ release profiles. Mac conditioning and VAE remain HTTP auxiliaries. Retired
 PyTorch serving profiles and local-Qwen aliases have been removed; unsupported
 native workflows retain explicit disabled API routes.
 
-The matrix policy allows Radiance plus one of Qwen Image (generation or editing),
-Moss SFT, or Z-Image. The Krea workers (`krea2`, `krea2-skye`, `krea2-edit`) run alone. Without Radiance, those light image backends can
-coexist; Qwen generation/editing remain alternatives. All other workflows run
-alone. See [the residency and admission rules](../../docs/ROUTING-AND-CONFIG.md#residency-and-admission).
+The matrix policy keeps one model in memory at a time: every model is an exclusive
+workflow, so loading one evicts whatever was resident, text or image. See
+[the residency and admission rules](../../docs/ROUTING-AND-CONFIG.md#residency-and-admission).
+
+### What `kroma-enhance` does
+
+`kroma-enhance` is image-to-image refinement, not text-to-image and not an upscaler.
+A request to `/v1/images/edits` sends one source picture and a prompt. The pipeline
+encodes the picture, adds about 25% noise (KSampler Euler/simple at denoise 0.25) and
+runs 12 Kroma 0.3 steps guided by the prompt, then decodes at the source's own size.
+The composition stays; fine detail and texture are redrawn. `size` is not accepted,
+because the output always matches the source, which may be up to 1536 x 1536. It is
+the same weights file as `kroma` (`kroma-enhance.rad`); `kroma` runs it with
+enhancement switched off.
+
+### Image size ceilings
+
+Each image worker sizes its working memory at startup for the largest picture it will
+accept (`--image-gen-max-pixels`) and refuses larger requests. Since every model now
+runs alone, the generators are set to their architecture's own maximum, 4194304 pixels
+(2048 x 2048); `kroma-enhance` takes the 1536 x 1536 its pipeline allows.
+
 Idle unloading and automatic config watching remain disabled. Each service still
 owns its inference queue; coexistence does not add a shared inference scheduler.
 
