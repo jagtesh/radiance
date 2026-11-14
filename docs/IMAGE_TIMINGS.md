@@ -69,30 +69,42 @@ VAE run on the Mac Pro (`192.168.2.249`), so every time includes those network c
 - Before commit `9432a077` a cold `krea2` default-profile request took 101 s; the
   LoRA stack load accounted for 78 s of it.
 
-## With delta weights (`--lora-delta on`, from commit `1de0ab87`)
+## With delta weights (`--lora-delta on`)
 
-The Krea workers now sum a LoRA stack into one 4-bit delta weight per layer and run it through
-the model's own matrix kernel, instead of applying each adapter on every step. The times above
-are the earlier per-step path; these replace them for the Krea workers. Same machine, router and
-prompt.
+The Krea workers sum a LoRA stack into one 4-bit delta weight per layer and run it through the
+model's own matrix kernel, instead of applying each adapter on every step. The times above are
+the earlier per-step path; these replace them for the Krea workers. Same machine, router and
+prompt, measured 2026-11-14.
 
 | Model | Reference in | Output | Before, warm | Now, warm |
 | --- | --- | --- | --- | --- |
 | `krea2` | none | 512×512 | 9.2 s | 3.3 s |
 | `krea2` | none | 768×768 | 19.6 s | 6.4 s |
-| `krea2` | none | 1024×1024 | 34.5 s | 11.4 s |
-| `krea2-skye` | none | 768×768 | 16.9 s | 6.4 s |
+| `krea2` | none | 1024×1024 | 34.5 s | 11.3 s |
+| `krea2` | none | 2048×2048 | 149.6 s | 58.6 s |
+| `krea2-skye` | none | 768×768 | 16.9 s | 6.5 s |
 | `krea2-skye` | none | 1024×1024 | 29.8 s | 11.4 s |
-| `krea2-edit` | 1024×1024 | 840×1256 | 96.3 s | 33.5 s |
+| `krea2-edit` | 1024×1024 | 840×1256 | 96.3 s | 33.6 s |
 
-Cold start with the stack's delta already on disk: `krea2` 18.9 s, `krea2-skye` 15.1 s at 768×768.
+Without any LoRA (`lora_profile: base`) a 1024×1024 `krea2` image takes 6.9 s.
 
-The first use of a new combination of LoRAs and multipliers builds its delta weights on the host:
-about 173 s for the default stack (it holds a rank-256 LoRA) and about 50 s for the Skye stack.
-The result is kept on disk (6.1 GiB a combination, beside the layout cache) and loads in about
-4 s afterwards. `scripts/lora-profile.py set PROFILE LORA=MULTIPLIER` changes a multiplier,
-restarts the Krea models and builds the new delta at once.
+The delta weights of a combination of LoRAs and multipliers are built on the card when the
+combination is first used: about 10 s for the default stack and 7 s for the Skye stack. So:
+
+| Request | Time |
+| --- | --- |
+| `krea2` cold start, 768×768 | 27.1 s |
+| `krea2-skye` cold start, 768×768 | 18.9 s |
+| `krea2-edit` cold start | 52.5 s |
+| `krea2`, switching a loaded model to the Skye stack, 768×768 | 14.4 s |
+| `krea2`, switching back to the default stack, 768×768 | 20.5 s |
+
+A Krea worker holds about 22.8 GB of VRAM: the LoRA share is the one delta (about 6.5 GiB for
+the whole stack, whatever it holds) and about 1 GiB of working space. `--lora-delta cache` also
+keeps each combination on disk (6.1 GiB each), which cuts a cold start by about 6 s; it is off.
+`scripts/lora-profile.py set PROFILE LORA=MULTIPLIER` changes a multiplier and restarts the Krea
+models.
 
 For the same seed a delta-weight image has the exact render's composition with small differences
-in fine detail (PSNR 22.5 dB on the 1024×1024 default-stack test): the delta is stored at the
+in fine detail (PSNR 22.7 dB on the 1024×1024 default-stack test): the delta is stored at the
 base weights' own 4-bit precision, within 12.4% of the exact delta.

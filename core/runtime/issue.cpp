@@ -549,8 +549,8 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
             return abort_step_msg(h, RAD_E_STATE, "LoRA site: the gemm's activation and output "
                                                   "views do not start at the same token row");
     }
-    if ((int)op_domain_[s.shrink].load(std::memory_order_relaxed) != dom ||
-        (int)op_domain_[s.expand].load(std::memory_order_relaxed) != dom)
+    if (s.shrink && ((int)op_domain_[s.shrink].load(std::memory_order_relaxed) != dom ||
+                     (int)op_domain_[s.expand].load(std::memory_order_relaxed) != dom))
         return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoRA site: the adapter ops were placed in "
                                                     "another domain than the gemm they follow");
     if (!gen && (r0 < 0 || r0 + n > batch_->n_tok))
@@ -615,6 +615,9 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
         }
         return RAD_OK;
     }
+    if (!s.shrink)
+        return abort_step_msg(h, RAD_E_STATE, "LoRA site: the slot's delta weights are not loaded "
+                                              "and the site has no adapter ops");
     /* Each row's adapter is the step batch's (RadBatch::lora_slot), rewritten in stream order
      * before each step's kernels, so the pointer this launch records is the one a replay of it
      * reads. A generator pass is never recorded, so its run of the slot table is named directly,

@@ -2144,7 +2144,7 @@ by 0.002-0.003 nats.
 | `--lora-dir DIR` | none | image and video models: requests may name any `NAME.safetensors` under DIR |
 | `--max-loras N` | the number of `--lora` (2 with `--lora-dir` alone) | adapter slots resident at once; 0 with no adapter is off |
 | `--max-lora-rank R` | 16 text, 64 image and video | the rank each slot is sized for |
-| `--lora-delta MODE` | off | Image and video generators with `--max-loras 1`: sum a request's adapters into one 4-bit delta weight per layer and run it through the model's own GEMM kernel, instead of applying each adapter on every step. A stack with a high-rank LoRA or a full LoKr runs several times faster; the delta is stored at the base weights' own 4-bit precision |
+| `--lora-delta MODE` | off | Image and video generators with `--max-loras 1`: sum a request's adapters into one 4-bit delta weight per layer and run it through the model's own GEMM kernel, instead of applying each adapter on every step. A stack with a high-rank LoRA or a full LoKr runs several times faster. The delta is built on the card when a combination of adapters and strengths is first used (seconds) and stored at the base weights' own 4-bit precision; layers that take it have no per-step adapter buffers. `cache` also keeps each combination on disk beside the layout cache (about 6 GiB each for Krea 2) |
 | `--lora-target-modules LIST` | the adapters' own | HF module names adapters may target |
 
 **Host tier for finished conversations**

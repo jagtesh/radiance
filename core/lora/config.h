@@ -31,6 +31,9 @@ struct LoraConfig {
     /* A generator's slot as delta weights (lora/delta.h): its adapters summed into one 4-bit
      * weight per targeted GEMM, run through the base GEMM's kernel. One slot only. */
     bool delta = false;
+    /* Keep each combination's delta weights on disk beside the layout cache (--lora-delta cache).
+     * Off by default: a build on the card takes seconds and a combination is 6 GiB of disk. */
+    bool delta_cache = false;
     static constexpr int kDefaultRank = 16, kDefaultGenRank = 64;
     int rank(bool generator) const {
         return max_rank > 0 ? max_rank : generator ? kDefaultGenRank : kDefaultRank;

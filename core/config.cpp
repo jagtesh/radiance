@@ -171,10 +171,11 @@ static const Flag g_flags[] = {
     { "--max-lora-rank",      "R",      "the rank each slot is sized for (default 16 for a text\n"
     "                                    model, 64 for a generator); a text model's larger adapter is\n"
     "                                    refused, a generator's larger combination truncated"},
-    { "--lora-delta",         "MODE",   "on | off (default) -- image and video generators with\n"
-    "                                    --max-loras 1: sum a request's adapters into one 4-bit\n"
+    { "--lora-delta",         "MODE",   "on | cache | off (default) -- image and video generators\n"
+    "                                    with --max-loras 1: sum a request's adapters into one 4-bit\n"
     "                                    delta weight per layer and run it through the model's own\n"
-    "                                    GEMM kernel, instead of applying each adapter every step" },
+    "                                    GEMM kernel, instead of applying each adapter every step.\n"
+    "                                    cache also keeps each combination's delta on disk" },
     { "--lora-target-modules", "LIST",  "comma-separated HF module leaf names adapters may\n"
     "                                    target (q_proj,k_proj,...). Default: what the --lora\n"
     "                                    adapters target. Needed with --max-loras and no --lora"},
@@ -796,9 +797,10 @@ int config_parse(int argc, char** argv, Config* c) {
         else if (S("--max-lora-rank"))         { if (!num(1, 512, &c->lora.max_rank)) return RAD_E_INVAL; }
         else if (S("--lora-delta")) {
             if (!(v = need(i))) return RAD_E_INVAL;
-            if (!std::strcmp(v, "on")) c->lora.delta = true;
-            else if (!std::strcmp(v, "off")) c->lora.delta = false;
-            else { RAD_ERR("--lora-delta takes on or off, not '%s'", v); return RAD_E_INVAL; }
+            if (!std::strcmp(v, "on")) { c->lora.delta = true; c->lora.delta_cache = false; }
+            else if (!std::strcmp(v, "cache")) { c->lora.delta = true; c->lora.delta_cache = true; }
+            else if (!std::strcmp(v, "off")) { c->lora.delta = false; c->lora.delta_cache = false; }
+            else { RAD_ERR("--lora-delta takes on, cache or off, not '%s'", v); return RAD_E_INVAL; }
         }
         else if (S("--lora-target-modules")) {
             /* Module leaf names, as PEFT's target_modules lists them: a dotted path or a pattern
@@ -1591,7 +1593,8 @@ const ShowRow kShow[] = {
           return c.lora.dir.empty() ? std::string("none") : c.lora.dir; } },
     { "--max-loras",          [](const Config& c) {
           return c.lora.enabled() ? num(c.lora.slots()) : std::string("0 (off)"); } },
-    { "--lora-delta",         [](const Config& c) { return std::string(c.lora.delta ? "on" : "off"); } },
+    { "--lora-delta",         [](const Config& c) {
+          return std::string(!c.lora.delta ? "off" : c.lora.delta_cache ? "cache" : "on"); } },
     { "--max-lora-rank",      [](const Config& c) {
           return c.lora.max_rank > 0 ? num(c.lora.max_rank) : std::string("auto (16 text, 64 generator)"); } },
     { "--lora-target-modules", [](const Config& c) {

@@ -61,6 +61,6 @@
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance_home"
   },
-  "peak_vram_mib": 29000,
+  "peak_vram_mib": 24000,
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"
 }

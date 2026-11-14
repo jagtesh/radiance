@@ -37,7 +37,7 @@ int fail(std::string* e, const std::string& s) { *e = s; return RAD_E_UNSUPPORTE
 }
 
 int declare_full_lokr(Builder& b, const LoraConfig& cfg, const std::vector<Site>& sites,
-                      int64_t rows, std::string* err) {
+                      int64_t rows, const std::vector<char>& delta_pools, std::string* err) {
     Program& p = b.program();
     p.lokr_pools.clear();
     p.lokr_t = 0;
@@ -71,19 +71,23 @@ int declare_full_lokr(Builder& b, const LoraConfig& cfg, const std::vector<Site>
                         return fail(err, path + ": full LoKr requires an unsharded complete module site");
                     LokrPool lp; lp.path=path; lp.key=m.key; lp.module=target.module; lp.lora_pool=s.pool;
                     lp.A=A; lp.B=B; lp.C=C; lp.E=E; lp.y_col=part.y_col; lp.active.assign(cfg.slots(), 0);
-                    const std::string stem="lokr."+std::to_string(p.lokr_pools.size());
-                    lp.w1=persist(b,stem+".w1",RAD_F32,{cfg.slots(),A,B});
-                    lp.w2=persist(b,stem+".w2",RAD_BF16,{cfg.slots(),C,E});
-                    if (!lp.w1 || !lp.w2) return fail(err,"cannot declare full LoKr factors");
-                    p.lokr_width=std::max(p.lokr_width,B*C); p.lokr_pools.push_back(std::move(lp)); placed=true;
+                    const bool delta = s.pool >= 0 && (size_t)s.pool < delta_pools.size() && delta_pools[(size_t)s.pool];
+                    if (!delta) {
+                        const std::string stem="lokr."+std::to_string(p.lokr_pools.size());
+                        lp.w1=persist(b,stem+".w1",RAD_F32,{cfg.slots(),A,B});
+                        lp.w2=persist(b,stem+".w2",RAD_BF16,{cfg.slots(),C,E});
+                        if (!lp.w1 || !lp.w2) return fail(err,"cannot declare full LoKr factors");
+                        p.lokr_width=std::max(p.lokr_width,B*C);
+                    }
+                    p.lokr_pools.push_back(std::move(lp)); placed=true;
                 }
                 if (!placed) return fail(err,path+": full LoKr module has no complete resolved site: "+target.module);
             }
         }
     }
-    if (!p.lokr_pools.empty()) {
+    if (p.lokr_width > 0) {
         int64_t bytes=0;
-        for (const auto& lp:p.lokr_pools) bytes+=cfg.slots()*(4*lp.A*lp.B+2*lp.C*lp.E);
+        for (const auto& lp:p.lokr_pools) if (lp.w1) bytes+=cfg.slots()*(4*lp.A*lp.B+2*lp.C*lp.E);
         RAD_INFO("lokr: %zu exact full-factor sites, %s factors, %s shared scratch",
                  p.lokr_pools.size(), humanb(bytes).c_str(),
                  humanb(8*p.lokr_rows*p.lokr_width).c_str());
@@ -173,6 +177,7 @@ int copy_full_lokr(Program& p, int slot, const std::vector<Strength>& ads, RadSt
     for(auto& lp:p.lokr_pools) lp.active[slot]=0;
     for(const auto& [key, cp]:copies) {
         auto& lp=p.lokr_pools[cp.pool]; const auto& m=*cp.module;
+        if (!lp.w1) continue;   // a delta-weights pool: the delta holds this module
         if (m.t[0]->shape!=std::vector<int64_t>{lp.A,lp.B} || m.t[3]->shape!=std::vector<int64_t>{lp.C,lp.E} || m.t[3]->dtype!=RAD_BF16)
             return fail(err,"full LoKr changed shape or dtype since model declaration");
         std::vector<float> w1(lp.A*lp.B);

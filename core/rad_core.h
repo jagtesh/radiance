@@ -369,6 +369,9 @@ struct LoraPool {
     int64_t     d_bytes[3] = { 0, 0, 0 };
     rad_weight  d_base[3] = { 0, 0, 0 };
     int32_t     delta_slot = -1;
+    /* Every GEMM over the weight takes the delta, so the pool has no a/b/scale buffers and its
+     * sites no adapter ops: the delta is the only way its adapters run. */
+    bool        delta_only = false;
 };
 /* The delta GEMM's bf16 output [rows, N], one per lane, added into the base GEMM's y. */
 struct LoraDeltaScratch {
