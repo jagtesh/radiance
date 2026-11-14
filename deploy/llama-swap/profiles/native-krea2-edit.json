@@ -44,11 +44,13 @@
     "--max-loras",
     "1",
     "--max-lora-rank",
-    "320"
+    "320",
+    "--lora-delta",
+    "on"
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance_home"
   },
-  "peak_vram_mib": 21000,
+  "peak_vram_mib": 29000,
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"
 }

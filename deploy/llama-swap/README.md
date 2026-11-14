@@ -91,6 +91,21 @@ because the output always matches the source, which may be up to 1536 x 1536. It
 the same weights file as `kroma` (`kroma-enhance.rad`); `kroma` runs it with
 enhancement switched off.
 
+### Krea LoRA profiles and delta weights
+
+The Krea workers run with `--lora-delta on`: a request's LoRA stack becomes one 4-bit delta
+weight per layer, built the first time that combination of adapters and multipliers is used and
+kept on disk after. Profiles live in `lora-profiles/krea2.json`. To change one:
+
+```sh
+scripts/lora-profile.py list
+scripts/lora-profile.py set skye realism_engine=1.0     # edits the file, restarts the Krea
+                                                        # workers, builds the new delta now
+scripts/lora-profile.py build                           # rebuild every profile's delta
+```
+
+Times with and without delta weights are in [docs/IMAGE_TIMINGS.md](../../docs/IMAGE_TIMINGS.md).
+
 ### Image size ceilings
 
 Each image worker sizes its working memory at startup for the largest picture it will
