@@ -86,6 +86,16 @@ to `/v1/images/edits` with an instruction and:
 The output size is 848 x 1264 unless `size` is given; a two-image edit at 1024 x 1024 takes about
 65 s warm, a one-image edit about 33 s.
 
+### Transparent pictures in an edit
+
+- **One picture with transparency** is edited as a transparent picture: the result keeps an alpha
+  channel (`background: auto`).
+- **Two pictures** are references for one scene. A cut-out among them (a person on a transparent
+  background) is a subject to place: the result is opaque, and the cut-out is flattened on white
+  before the model sees it. Until 2026-11-14 any transparent input turned the whole request into
+  a "transparent background" one, which returned the cut-out alone and ignored the other picture.
+  Pass `background=transparent` to ask for a transparent result explicitly.
+
 ### What `kroma-enhance` does
 
 `kroma-enhance` is image-to-image refinement, not text-to-image and not an upscaler.
