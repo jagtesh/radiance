@@ -13,6 +13,7 @@
 #include "engine_priv.h"
 #include "lora/lora.h"
 #include "lora/delta.h"
+#include "format/layout_cache.h"
 #include "rad_plugin.h"
 #include "lora/lokr.h"
 #include "lora/mix.h"
@@ -407,9 +408,77 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
         ns_layout += since(t0);
     };
 
+    /* The stored planes are kept between loads, one file per (container, adapter files, strengths,
+     * stored forms), beside the layout cache and under its eviction. The key leaves the engine
+     * binary out: a rebuild that changes what a delta is bumps kDeltaVersion. */
+    static const char* const kDeltaVersion = "delta v1";
+    std::string stack;
+    std::vector<std::string> files{};
+    for (const lora::Strength& a : ss) {
+        stack += fmt("%s%s*%.9g", stack.empty() ? "" : "+", a.name.c_str(), a.weight);
+        files.push_back(a.file->path());
+    }
+    std::vector<LayoutCacheEntry> entries;
+    for (size_t p : pools) {
+        const LoraPool& lp = P.lora_pools[p];
+        static const char* const part[3] = { "codes", "exp", "ref" };
+        for (int i = 0; i < 3; ++i) {
+            const WeightInfo& w = P.weights[lp.d_base[i]];
+            LayoutCacheEntry e;
+            e.name = "lora.delta." + lp.weight + "." + part[i];
+            e.bytes = lp.d_bytes[i];
+            e.form = fmt("%s|%s|%s|stored %lld|R %lld", kDeltaVersion, stack.c_str(), w.layout_tag.c_str(),
+                         (long long)w.stored_bytes, (long long)lp.R);
+            if (w.lay_op >= 0 && (size_t)w.lay_op < P.ops.size()) {
+                const Resolved& rs = P.ops[(size_t)w.lay_op].bands[(size_t)w.lay_band].dom[w.lay_dom];
+                if (rs.row) e.form += fmt("|%s operand %d", rs.row->info->name, (int)w.lay_operand);
+            }
+            entries.push_back(std::move(e));
+        }
+    }
+    const std::string cache_dir = !cfg_.layout_cache_dir.empty() ? cfg_.layout_cache_dir
+                                                                 : cfg_.radiance_home + "/cache/layout";
+    const std::string cache_key = cfg_.layout_cache == "off" ? std::string()
+                                                             : layout_cache_key(file_->path(), files, cfg_.tp, entries);
+
     if (rad_dev_set(r.device) < 0) { *err = "cannot bind the device"; return RAD_E_DEVICE; }
     RadStream st{};
     if (rad_stream_create(&st, 0) < 0) { *err = "no copy stream"; return RAD_E_DEVICE; }
+    LayoutCache cache;
+    std::string why;
+    if (!cache_key.empty() && cache.open(cache_dir, cache_key, entries, &why)) {
+        /* A hit: every plane is a read and an upload. */
+        int64_t cap = 0;
+        for (const LayoutCacheEntry& e : entries) cap = std::max(cap, e.bytes);
+        std::vector<uint8_t> buf((size_t)cap);
+        int rc = RAD_OK;
+        for (size_t i = 0; i < entries.size() && rc >= 0; ++i) {
+            const LoraPool& lp = P.lora_pools[pools[i / 3]];
+            const uint8_t* src = cache.data(i);
+            if (!src) {
+                if (!cache.read(i, 0, buf.data(), entries[i].bytes, false)) { rc = RAD_E_IO; break; }
+                src = buf.data();
+            }
+            void* dst = P.buffers[lp.d_plane[i % 3]].ptr;
+            if (!dst || rad_memcpy_async(dst, src, (size_t)entries[i].bytes, st) < 0 || rad_stream_sync(st) < 0)
+                rc = RAD_E_DEVICE;
+        }
+        rad_stream_destroy(st);
+        if (rc >= 0) {
+            for (size_t p : pools) P.lora_pools[p].delta_slot = slot;
+            *n_out = (int64_t)pools.size();
+            *worst_out = -1.0;   /* from the cache: the build's error was reported when it was made */
+            RAD_INFO("lora: delta weights of %s read from %s", stack.c_str(), cache.path().c_str());
+            return RAD_OK;
+        }
+        RAD_WARN("lora: the cached delta weights at %s could not be read; building them", cache.path().c_str());
+        if (rad_stream_create(&st, 0) < 0) { *err = "no copy stream"; return RAD_E_DEVICE; }
+    }
+    const bool fill = !cache_key.empty() && cache.begin(cache_dir, cache_key, entries, 0, &why);
+    if (!cache_key.empty() && !fill)
+        RAD_INFO("lora: the delta weights of %s will not be kept between loads: %s", stack.c_str(), why.c_str());
+    std::map<size_t, size_t> pool_at;
+    for (size_t i = 0; i < pools.size(); ++i) pool_at[pools[i]] = i;
     /* Workers build; this thread uploads each pool as it is ready and frees it, so the host
      * holds a few pools' planes at a time and never the whole delta. */
     std::mutex mu;
@@ -449,12 +518,19 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
         }
         /* The planes are pageable host memory: the copy is done before they are freed. */
         if (rc >= 0 && rad_stream_sync(st) < 0) rc = RAD_E_DEVICE;
+        if (rc >= 0 && fill)
+            for (int i = 0; i < 3; ++i) cache.put(pool_at[item.first] * 3 + (size_t)i, o.plane[i].data());
         if (rc < 0 && err->empty()) *err = "delta weights of '" + lp.weight + "': the device copy failed";
         *worst_out = std::max(*worst_out, std::sqrt(o.rel));
     }
     for (std::thread& t : th) t.join();
     rad_stream_destroy(st);
     if (rc < 0) return rc;
+    if (fill) {
+        if (cache.commit(&why)) RAD_INFO("lora: delta weights of %s kept at %s (%s)", stack.c_str(),
+                                         cache.path().c_str(), humanb(cache.file_bytes()).c_str());
+        else RAD_WARN("lora: the delta weights of %s were not kept: %s", stack.c_str(), why.c_str());
+    }
     RAD_DEBUG("lora: delta build over %u threads, summed across them: %.1f s summing adapters, "
               "%.1f s encoding, %.1f s laying out", hw, ns_dense.load() * 1e-9, ns_encode.load() * 1e-9,
               ns_layout.load() * 1e-9);
@@ -708,11 +784,16 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     double delta_worst = 0.0;
     const auto td = std::chrono::steady_clock::now();
     if (cfg_.lora.delta) RAD_TRY(lora_delta_load(sl, packed[0], ss, &delta_pools, &delta_worst, err));
-    if (delta_pools)
-        RAD_INFO("lora: slot %d: delta weights for %lld pools in %.0f ms; a stored delta is within "
-                 "%.1f%% of the exact one at worst", sl, (long long)delta_pools,
-                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - td).count(),
-                 100.0 * delta_worst);
+    if (delta_pools) {
+        const double dms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - td).count();
+        if (delta_worst < 0.0)
+            RAD_INFO("lora: slot %d: delta weights for %lld pools in %.0f ms, from the cache", sl,
+                     (long long)delta_pools, dms);
+        else
+            RAD_INFO("lora: slot %d: delta weights for %lld pools built in %.0f ms; a stored delta is "
+                     "within %.1f%% of the exact one at worst", sl, (long long)delta_pools, dms,
+                     100.0 * delta_worst);
+    }
     lora_table_.publish(sl, key, "");
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::string n;
