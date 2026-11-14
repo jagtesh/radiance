@@ -2,10 +2,10 @@
 """Change a Krea LoRA profile's multipliers and have the running models pick it up.
 
 The engine reads deploy/llama-swap/lora-profiles/krea2.json when a model starts, and with
---lora-delta it turns each stack into delta weights the first time the stack is used (a few
-minutes), then keeps them on disk. This tool does the whole change in one go: edit the file,
-restart the Krea models through the router, and render one small image per profile so the delta
-weights are built now rather than on the next real request.
+--lora-delta it turns each stack into delta weights on the card the first time the stack is used
+(about ten seconds). This tool does the whole change in one go: edit the file, restart the Krea
+models through the router, and render one small image with the profile to check the engine takes
+it.
 
   lora-profile.py list
   lora-profile.py set skye RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye=0.9 realism_engine_krea2_v3.1=1.0
@@ -92,7 +92,7 @@ def build(names):
         if status != 200:
             print(f'{name}: the engine refused it (HTTP {status}): {body[:300].decode(errors="replace")}')
             return 1
-        print(f'{name}: ready in {took:.0f} s' + (' (built)' if took > 60 else ' (already built)'))
+        print(f'{name}: ready in {took:.0f} s')
     return 0
 
 

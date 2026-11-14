@@ -13,6 +13,7 @@
 #include "engine_priv.h"
 #include "lora/lora.h"
 #include "lora/delta.h"
+#include "lora/delta_gpu.h"
 #include "format/layout_cache.h"
 #include "rad_plugin.h"
 #include "lora/lokr.h"
@@ -280,6 +281,7 @@ int Engine::lora_copy(int slot, const std::vector<std::vector<lora::PackedSite>>
         int rc = RAD_OK;
         for (size_t p = 0; p < P.lora_pools.size() && rc >= 0; ++p) {
             const LoraPool& lp = P.lora_pools[p];
+            if (lp.delta_only) continue;   /* its adapters are delta weights (lora_delta_load) */
             const lora::PackedSite& ps = packed[ri][p];
             const int64_t ab = 2 * lp.R * lp.K, bb = 2 * lp.N * lp.R, sb = 4 * lp.N;
             char* da = (char*)P.buffers[lp.a].ptr;
@@ -348,32 +350,110 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
      * stored form through the layout hook the base weight's own load used. */
     struct Out { std::vector<uint8_t> plane[3]; double rel = 0.0; std::string err; bool zero = false; };
     std::atomic<int64_t> ns_dense{ 0 }, ns_encode{ 0 }, ns_layout{ 0 };
+    std::atomic<int64_t> ns_up{ 0 }, ns_kernel{ 0 }, ns_down{ 0 }, ns_prep{ 0 }, n_host{ 0 };
     const auto tick = [] { return std::chrono::steady_clock::now(); };
     const auto since = [](std::chrono::steady_clock::time_point t) {
         return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t).count();
     };
+    /* On a card the sum and its encoding are one launch a pool (lora/delta_gpu.h), over scratch
+     * sized for the largest pool; the workers take turns at it and lay the planes out in parallel. */
+    struct Gpu {
+        bool on = false;
+        std::mutex mu;
+        RadStream st{};
+        void *bs = nullptr, *a = nullptr, *w1 = nullptr, *w2 = nullptr, *codes = nullptr, *exps = nullptr,
+             *stats = nullptr;
+    } gpu;
     auto build = [&](size_t p, Out* o) {
         auto t0 = tick();
         const LoraPool& lp = P.lora_pools[p];
         const int64_t N = lp.N, K = lp.K;
-        std::vector<float> d;
-        lora::dense_delta(p < packed.size() ? packed[p] : lora::PackedSite{}, N, K, lp.R, &d);
+        static const lora::PackedSite none;
+        const lora::PackedSite& ps = p < packed.size() ? packed[p] : none;
         const auto kt = kron.find(p);
-        if (kt != kron.end())
-            for (const lora::LokrTerm* t : kt->second) {
-                const LokrPool& kp = P.lokr_pools[t->pool];
-                std::vector<float> w1((size_t)(kp.A * kp.B));
-                for (size_t i = 0; i < w1.size(); ++i)
-                    w1[i] = rad_load_f32(t->module->t[0]->data, t->module->t[0]->dtype, (int64_t)i);
-                lora::add_kron(&d, K, kp.y_col, w1.data(), kp.A, kp.B,
-                               (const uint16_t*)t->module->t[3]->data, kp.C, kp.E, t->strength);
-            }
-        ns_dense += since(t0);
-        t0 = tick();
+        const size_t n_kron = kt != kron.end() ? kt->second.size() : 0;
+        std::vector<std::vector<float>> w1s(n_kron);
+        for (size_t t = 0; t < n_kron; ++t) {
+            const lora::LokrTerm* term = kt->second[t];
+            const LokrPool& kp = P.lokr_pools[term->pool];
+            w1s[t].resize((size_t)(kp.A * kp.B));
+            for (size_t i = 0; i < w1s[t].size(); ++i)
+                w1s[t][i] = (float)(term->strength * (double)rad_load_f32(term->module->t[0]->data,
+                                                                          term->module->t[0]->dtype, (int64_t)i));
+        }
         std::vector<uint8_t> codes((size_t)(N * K / 2)), exps((size_t)(N * (K / 32)));
-        o->rel = lora::mxfp4_encode(d.data(), N, K, codes.data(), exps.data());
-        std::vector<float>().swap(d);
-        ns_encode += since(t0);
+        const int64_t r = ps.empty ? 0 : (ps.r_used > 0 && ps.r_used < lp.R ? ps.r_used : lp.R);
+        if (gpu.on && r <= lora::kDeltaRankMax && n_kron <= (size_t)lora::kDeltaKronMax) {
+            std::vector<float> bs((size_t)(N * r));
+            for (int64_t y = 0; y < N && r > 0; ++y) {
+                const float s = ps.scale[(size_t)y];
+                for (int64_t j = 0; j < r; ++j)
+                    bs[(size_t)(y * r + j)] = rad_bf16_to_f32(ps.b[(size_t)(y * lp.R + j)]) * s;
+            }
+            const int64_t groups = lora::delta_build_groups(N, K);
+            std::vector<float> stats((size_t)(2 * groups));
+            lora::DeltaBuildArgs a{};
+            a.bs = (const float*)gpu.bs; a.a = (const uint16_t*)gpu.a;
+            a.N = (int32_t)N; a.K = (int32_t)K; a.r = (int32_t)r; a.a_stride = (int32_t)K;
+            a.n_kron = (int32_t)n_kron;
+            a.codes = (uint8_t*)gpu.codes; a.exps = (uint8_t*)gpu.exps; a.stats = (float*)gpu.stats;
+            int rc = RAD_OK;
+            ns_prep += since(t0);
+            {
+                std::lock_guard<std::mutex> lk(gpu.mu);
+                auto tg = tick();
+                if (r > 0 && (rad_memcpy_async(gpu.bs, bs.data(), (int64_t)bs.size() * 4, gpu.st) < 0 ||
+                              rad_memcpy_async(gpu.a, ps.a.data(), r * K * 2, gpu.st) < 0))
+                    rc = RAD_E_DEVICE;
+                int64_t o1 = 0, o2 = 0;
+                for (size_t t = 0; t < n_kron && rc >= 0; ++t) {
+                    const lora::LokrTerm* term = kt->second[t];
+                    const LokrPool& kp = P.lokr_pools[term->pool];
+                    lora::DeltaKron& q = a.kron[t];
+                    q.w1 = (const float*)((char*)gpu.w1 + o1);
+                    q.w2 = (const uint16_t*)((char*)gpu.w2 + o2);
+                    q.A = (int32_t)kp.A; q.B = (int32_t)kp.B; q.C = (int32_t)kp.C; q.E = (int32_t)kp.E;
+                    q.y_col = (int32_t)kp.y_col;
+                    if (rad_memcpy_async((char*)gpu.w1 + o1, w1s[t].data(), kp.A * kp.B * 4, gpu.st) < 0 ||
+                        rad_memcpy_async((char*)gpu.w2 + o2, term->module->t[3]->data, kp.C * kp.E * 2, gpu.st) < 0)
+                        rc = RAD_E_DEVICE;
+                    o1 += kp.A * kp.B * 4;
+                    o2 += kp.C * kp.E * 2;
+                }
+                rad_stream_sync(gpu.st);
+                ns_up += since(tg); tg = tick();
+                if (rc >= 0 && rad_lora_delta_build_launch(&a, (void*)gpu.st) < 0) rc = RAD_E_DEVICE;
+                rad_stream_sync(gpu.st);
+                ns_kernel += since(tg); tg = tick();
+                if (rc >= 0 && (rad_memcpy_async(codes.data(), gpu.codes, (int64_t)codes.size(), gpu.st) < 0 ||
+                                rad_memcpy_async(exps.data(), gpu.exps, (int64_t)exps.size(), gpu.st) < 0 ||
+                                rad_memcpy_async(stats.data(), gpu.stats, (int64_t)stats.size() * 4, gpu.st) < 0))
+                    rc = RAD_E_DEVICE;
+                if (rad_stream_sync(gpu.st) < 0) rc = RAD_E_DEVICE;
+                ns_down += since(tg);
+            }
+            if (rc < 0) { o->err = "the delta build on the card failed"; return; }
+            double e = 0.0, tot = 0.0;
+            for (int64_t g = 0; g < groups; ++g) { e += stats[(size_t)(2 * g)]; tot += stats[(size_t)(2 * g + 1)]; }
+            o->rel = tot > 0.0 ? e / tot : 0.0;
+            ns_dense += since(t0);
+        } else {
+            if (n_host++ < 6)
+                RAD_DEBUG("lora: delta pool '%s' built on the host: rank %lld, %zu LoKr terms, N %lld K %lld",
+                          lp.weight.c_str(), (long long)r, n_kron, (long long)N, (long long)K);
+            std::vector<float> d;
+            lora::dense_delta(ps, N, K, lp.R, &d);
+            for (size_t t = 0; t < n_kron; ++t) {
+                const lora::LokrTerm* term = kt->second[t];
+                const LokrPool& kp = P.lokr_pools[term->pool];
+                lora::add_kron(&d, K, kp.y_col, w1s[t].data(), kp.A, kp.B,
+                               (const uint16_t*)term->module->t[3]->data, kp.C, kp.E, 1.0);
+            }
+            ns_dense += since(t0);
+            t0 = tick();
+            o->rel = lora::mxfp4_encode(d.data(), N, K, codes.data(), exps.data());
+            ns_encode += since(t0);
+        }
         t0 = tick();
         for (int i = 0; i < 3; ++i) {
             const WeightInfo& w = P.weights[lp.d_base[i]];
@@ -438,7 +518,7 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
     }
     const std::string cache_dir = !cfg_.layout_cache_dir.empty() ? cfg_.layout_cache_dir
                                                                  : cfg_.radiance_home + "/cache/layout";
-    const std::string cache_key = cfg_.layout_cache == "off" ? std::string()
+    const std::string cache_key = !cfg_.lora.delta_cache || cfg_.layout_cache == "off" ? std::string()
                                                              : layout_cache_key(file_->path(), files, cfg_.tp, entries);
 
     if (rad_dev_set(r.device) < 0) { *err = "cannot bind the device"; return RAD_E_DEVICE; }
@@ -479,6 +559,38 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
         RAD_INFO("lora: the delta weights of %s will not be kept between loads: %s", stack.c_str(), why.c_str());
     std::map<size_t, size_t> pool_at;
     for (size_t i = 0; i < pools.size(); ++i) pool_at[pools[i]] = i;
+    if (!device_is_host()) {
+        int64_t mbs = 0, ma = 0, mw1 = 0, mw2 = 0, mcodes = 0, mexps = 0, mstats = 0;
+        for (size_t p : pools) {
+            const LoraPool& lp = P.lora_pools[p];
+            mbs = std::max(mbs, lp.N * lp.R * 4);
+            ma = std::max(ma, lp.R * lp.K * 2);
+            mcodes = std::max(mcodes, lp.N * lp.K / 2);
+            mexps = std::max(mexps, lp.N * (lp.K / 32));
+            mstats = std::max(mstats, 8 * lora::delta_build_groups(lp.N, lp.K));
+            int64_t s1 = 0, s2 = 0;
+            const auto kt = kron.find(p);
+            if (kt != kron.end())
+                for (const lora::LokrTerm* t : kt->second) {
+                    const LokrPool& kp = P.lokr_pools[t->pool];
+                    s1 += kp.A * kp.B * 4;
+                    s2 += kp.C * kp.E * 2;
+                }
+            mw1 = std::max(mw1, s1);
+            mw2 = std::max(mw2, s2);
+        }
+        const auto get = [](int64_t n) { return rad_dev_alloc(std::max<int64_t>(n, 256), RAD_MEM_DEVICE); };
+        gpu.bs = get(mbs); gpu.a = get(ma); gpu.w1 = get(mw1); gpu.w2 = get(mw2);
+        gpu.codes = get(mcodes); gpu.exps = get(mexps); gpu.stats = get(mstats);
+        gpu.on = gpu.bs && gpu.a && gpu.w1 && gpu.w2 && gpu.codes && gpu.exps && gpu.stats &&
+                 rad_stream_create(&gpu.st, 0) >= 0;
+        if (!gpu.on) RAD_WARN("lora: no card memory for the delta build's scratch; building on the host");
+    }
+    const auto gpu_free = [&] {
+        for (void* q : { gpu.bs, gpu.a, gpu.w1, gpu.w2, gpu.codes, gpu.exps, gpu.stats })
+            if (q) rad_dev_free(q, RAD_MEM_DEVICE);
+        if (gpu.on) rad_stream_destroy(gpu.st);
+    };
     /* Workers build; this thread uploads each pool as it is ready and frees it, so the host
      * holds a few pools' planes at a time and never the whole delta. */
     std::mutex mu;
@@ -489,6 +601,7 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
     std::vector<std::thread> th;
     for (unsigned t = 0; t < hw && t < pools.size(); ++t)
         th.emplace_back([&] {
+            rad_dev_set(r.device);
             for (size_t i; (i = next.fetch_add(1)) < pools.size();) {
                 auto o = std::make_unique<Out>();
                 build(pools[i], o.get());
@@ -525,15 +638,18 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
     }
     for (std::thread& t : th) t.join();
     rad_stream_destroy(st);
+    gpu_free();
     if (rc < 0) return rc;
     if (fill) {
         if (cache.commit(&why)) RAD_INFO("lora: delta weights of %s kept at %s (%s)", stack.c_str(),
                                          cache.path().c_str(), humanb(cache.file_bytes()).c_str());
         else RAD_WARN("lora: the delta weights of %s were not kept: %s", stack.c_str(), why.c_str());
     }
-    RAD_DEBUG("lora: delta build over %u threads, summed across them: %.1f s summing adapters, "
-              "%.1f s encoding, %.1f s laying out", hw, ns_dense.load() * 1e-9, ns_encode.load() * 1e-9,
-              ns_layout.load() * 1e-9);
+    RAD_DEBUG("lora: delta build %s over %u threads, summed across them: %.1f s summing adapters, "
+              "%.1f s encoding, %.1f s laying out; card: prep %.1f s, upload %.1f s, kernel %.1f s, "
+              "download %.1f s; %lld pools on the host", gpu.on ? "on the card" : "on the host", hw, ns_dense.load() * 1e-9, ns_encode.load() * 1e-9,
+              ns_layout.load() * 1e-9, ns_prep.load() * 1e-9, ns_up.load() * 1e-9, ns_kernel.load() * 1e-9,
+              ns_down.load() * 1e-9, (long long)n_host.load());
     for (size_t p : pools) P.lora_pools[p].delta_slot = slot;
     *n_out = (int64_t)pools.size();
     return RAD_OK;

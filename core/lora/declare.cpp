@@ -79,6 +79,9 @@ rad_buf decl_persist(Builder& b, const std::string& name, uint32_t dtype, uint32
 /* A generator pass's adapter ops run over at most this many rows at a time: large enough that the
  * kernels' row tiles are all busy, small enough that `t` for the largest rank is a few MiB. */
 constexpr int64_t kGenChunk = 8192;
+/* The delta GEMM's rows a launch: its output scratch is [kDeltaChunk, N] a lane. A megapixel
+ * pass (4096 image rows and the text's) is one chunk. */
+constexpr int64_t kDeltaChunk = 5120;
 
 int lora_declare(Builder& b, const LoraDeclare& d) {
     if (!d.cfg || !d.cfg->enabled()) return RAD_OK;
@@ -140,6 +143,32 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         return s;
     }
 
+    /* ---- delta weights (lora/delta.h): which GEMMs can run the slot's adapters as a second
+     * MXFP4 weight. Read from each GEMM's declaration alone, so the sizing declare agrees. A pool
+     * whose every GEMM can is delta-only: no adapter pools, no adapter ops. */
+    const bool want_delta = gen && d.cfg->delta && S == 1 && P.ctx.world_size == 1;
+    if (gen && d.cfg->delta && !want_delta && d.sites_out)
+        RAD_WARN("lora: --lora-delta needs one adapter slot (--max-loras 1) and one rank; the "
+                 "adapters run through the per-step adapter ops");
+    auto delta_site = [&](const lora::Site& x) {
+        if (!want_delta || x.gemm == 0 || x.gemm >= P.ops.size() || !b.op_resolved(x.gemm)) return false;
+        const OpInfo& g = P.ops[x.gemm];
+        const char* dt = g.base.get_s("dtype");
+        const std::vector<rad_buf> writes = b.op_write_set(x.gemm);
+        const int ob = opd_index(g, "b"), obs = opd_index(g, "b_scale"), obr = opd_index(g, "b_ref");
+        if (g.op != "gemm_nt_q" || !dt || std::strcmp(dt, "mxfp4a8") || writes.empty() ||
+            P.buffers[writes[0]].decl.dtype != RAD_BF16 || ob < 0 || obs < 0 || obr < 0 ||
+            x.K_r % 32 != 0 || g.ranged_key != "M")
+            return false;
+        int have = 0;
+        for (size_t i = 0; i < g.weights.size() && i < g.weight_opd.size(); ++i)
+            have |= g.weight_opd[i] == ob ? 1 : g.weight_opd[i] == obs ? 2 : g.weight_opd[i] == obr ? 4 : 0;
+        return have == 7;
+    };
+    std::vector<char> pool_delta(pool_weights.size(), want_delta ? 1 : 0);
+    for (const lora::Site& x : sites)
+        if (x.pool >= 0 && (size_t)x.pool < pool_delta.size() && !delta_site(x)) pool_delta[(size_t)x.pool] = 0;
+
     /* ---- the pools: one per targeted weight, [S, R, K] / [S, N, R] bf16 and [S, N] f32 */
     P.lora_pools.clear();
     P.lora_pools.resize(pool_weights.size());
@@ -162,6 +191,8 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         LoraPool& lp = P.lora_pools[p];
         lp.weight = pool_weights[p];
         lp.R = first->R; lp.K = first->K_r; lp.N = first->N_r; lp.S = S;
+        lp.delta_only = pool_delta[p] != 0;
+        if (lp.delta_only) continue;
         const int64_t sa[3] = { S, lp.R, lp.K }, sb[3] = { S, lp.N, lp.R }, ss[2] = { S, lp.N };
         lp.a     = decl_persist(b, "lora." + lp.weight + ".a", RAD_BF16, 3, sa);
         lp.b     = decl_persist(b, "lora." + lp.weight + ".b", RAD_BF16, 3, sb);
@@ -183,7 +214,7 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
     }
 
     if (gen) {
-        const int rc = lora::declare_full_lokr(b, *d.cfg, sites, rows, &err);
+        const int rc = lora::declare_full_lokr(b, *d.cfg, sites, rows, pool_delta, &err);
         if (rc < 0) { RAD_ERR("lokr: %s", err.c_str()); return rc; }
     }
 
@@ -191,10 +222,16 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
      * arena plan (and with it what is left for weights and the KV cache) holds them. */
     if (d.sites_out) {
         int64_t slot_bytes = 0;
-        for (const LoraPool& p : P.lora_pools) slot_bytes += 2 * p.R * p.K + 2 * p.N * p.R + 4 * p.N;
-        RAD_INFO("lora: %zu weights carry adapters, %d slots of rank %d, %s a slot on this rank, "
-                 "%s in all (--max-loras, --max-lora-rank)", P.lora_pools.size(), S, max_rank,
-                 humanb(slot_bytes).c_str(), humanb(slot_bytes * S).c_str());
+        size_t n_pools = 0;
+        for (const LoraPool& p : P.lora_pools) {
+            if (p.delta_only) continue;
+            ++n_pools;
+            slot_bytes += 2 * p.R * p.K + 2 * p.N * p.R + 4 * p.N;
+        }
+        RAD_INFO("lora: %zu weights carry adapters, %zu of them through the per-step adapter ops: %d "
+                 "slots of rank %d, %s a slot on this rank, %s in all (--max-loras, --max-lora-rank)",
+                 P.lora_pools.size(), n_pools, S, max_rank, humanb(slot_bytes).c_str(),
+                 humanb(slot_bytes * S).c_str());
     }
 
     /* ---- t = A.x, one f32 plane per capacity R and lane. Persistent, not transient: the ops that
@@ -229,10 +266,6 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
 
     /* ---- delta weights: the delta GEMM's output, one bf16 [rows, N] per lane for each N, sized
      * for the most rows any GEMM of that width runs. Declared at the first site that takes it. */
-    const bool want_delta = gen && d.cfg->delta && S == 1 && P.ctx.world_size == 1;
-    if (gen && d.cfg->delta && !want_delta && d.sites_out)
-        RAD_WARN("lora: --lora-delta needs one adapter slot (--max-loras 1) and one rank; the "
-                 "adapters run through the per-step adapter ops");
     std::map<int64_t, int64_t> delta_rows;
     for (const lora::Site& x : sites)
         if (x.gemm > 0 && x.gemm < P.ops.size())
@@ -298,64 +331,68 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
             continue;
         }
 
-        RadParam sp[6];
-        int n_sp = 0;
-        sp[n_sp++] = RAD_RANGE("M", lo, hi);
-        sp[n_sp++] = RAD_INT("K", x.K_r);
-        sp[n_sp++] = RAD_INT("R", x.R);
-        sp[n_sp++] = RAD_INT("S", S);
-        if (coded) sp[n_sp++] = RAD_INT("group", a_grid);
-        sp[n_sp++] = RAD_STR("dtype", rad_dtype_name(a_dt));
-        const rad_op hs = b.decl_op("lora_shrink", sp, n_sp, nullptr, 0);
-
-        RadParam ep[5] = { RAD_RANGE("M", lo, hi), RAD_INT("N", x.N_r), RAD_INT("R", x.R),
-                           RAD_INT("S", S), RAD_STR("dtype", rad_dtype_name(y_dt)) };
-        /* A generator's passes are many rows of one adapter: its expand runs on the WMMA
-         * (lora_expand_mm) where a library has it. A token step keeps the exact row, whose bytes
-         * do not depend on the batch. */
-        const char* expand_op = gen && b.op_declared("lora_expand_mm") ? "lora_expand_mm"
-                                                                        : "lora_expand";
-        const rad_op he = b.decl_op(expand_op, ep, 5, nullptr, 0);
-        if (!hs || !he) {
-            refuse(fmt("no kernel resolves lora_%s for an activation of %s and an output of %s",
-                       !hs ? "shrink" : "expand", rad_dtype_name(a_dt), rad_dtype_name(y_dt)));
-            continue;
-        }
-
+        const bool delta_only = x.pool >= 0 && (size_t)x.pool < P.lora_pools.size() &&
+                                P.lora_pools[(size_t)x.pool].delta_only;
         LoraIssueSite is;
-        /* A generator's slot packs its ranks from 0 (lora::pack_modules, compact): pairs that read
-         * the first half and quarter of R, so a rank-16 adapter in a slot sized 64 a module costs
-         * a quarter. Multiples of 16, the WMMA's step. */
-        if (gen) {
-            int64_t prev = x.R;
-            for (int v = 0; v < 2; ++v) {
-                const int64_t rv = ((x.R >> (v + 1)) + 15) / 16 * 16;
-                if (rv < 16 || rv >= prev) break;
-                RadParam vs[6];
-                for (int i = 0; i < n_sp; ++i) vs[i] = sp[i];
-                vs[2] = RAD_INT("R", rv);
-                ep[2] = RAD_INT("R", rv);
-                const rad_op vs_op = b.decl_op("lora_shrink", vs, n_sp, nullptr, 0);
-                const rad_op ve_op = b.decl_op(expand_op, ep, 5, nullptr, 0);
-                if (!vs_op || !ve_op) break;
-                P.ops[vs_op].anchor = (int32_t)gh;
-                P.ops[ve_op].anchor = (int32_t)gh;
-                is.shrink_v[v] = vs_op; is.expand_v[v] = ve_op; is.R_v[v] = rv;
-                is.n_v = (int8_t)(v + 1);
-                prev = rv;
+        rad_op hs = 0, he = 0;
+        if (!delta_only) {
+            RadParam sp[6];
+            int n_sp = 0;
+            sp[n_sp++] = RAD_RANGE("M", lo, hi);
+            sp[n_sp++] = RAD_INT("K", x.K_r);
+            sp[n_sp++] = RAD_INT("R", x.R);
+            sp[n_sp++] = RAD_INT("S", S);
+            if (coded) sp[n_sp++] = RAD_INT("group", a_grid);
+            sp[n_sp++] = RAD_STR("dtype", rad_dtype_name(a_dt));
+            hs = b.decl_op("lora_shrink", sp, n_sp, nullptr, 0);
+
+            RadParam ep[5] = { RAD_RANGE("M", lo, hi), RAD_INT("N", x.N_r), RAD_INT("R", x.R),
+                               RAD_INT("S", S), RAD_STR("dtype", rad_dtype_name(y_dt)) };
+            /* A generator's passes are many rows of one adapter: its expand runs on the WMMA
+             * (lora_expand_mm) where a library has it. A token step keeps the exact row, whose bytes
+             * do not depend on the batch. */
+            const char* expand_op = gen && b.op_declared("lora_expand_mm") ? "lora_expand_mm"
+                                                                            : "lora_expand";
+            he = b.decl_op(expand_op, ep, 5, nullptr, 0);
+            if (!hs || !he) {
+                refuse(fmt("no kernel resolves lora_%s for an activation of %s and an output of %s",
+                           !hs ? "shrink" : "expand", rad_dtype_name(a_dt), rad_dtype_name(y_dt)));
+                continue;
             }
-        }
-        if (gen) {
-            const int rc = lora::declare_lokr_site(b, x, a_dt, y_dt, a_grid, lo, hi, &is, &err);
-            if (rc < 0) { RAD_ERR("lokr: %s", err.c_str()); return rc; }
+
+            /* A generator's slot packs its ranks from 0 (lora::pack_modules, compact): pairs that read
+             * the first half and quarter of R, so a rank-16 adapter in a slot sized 64 a module costs
+             * a quarter. Multiples of 16, the WMMA's step. */
+            if (gen) {
+                int64_t prev = x.R;
+                for (int v = 0; v < 2; ++v) {
+                    const int64_t rv = ((x.R >> (v + 1)) + 15) / 16 * 16;
+                    if (rv < 16 || rv >= prev) break;
+                    RadParam vs[6];
+                    for (int i = 0; i < n_sp; ++i) vs[i] = sp[i];
+                    vs[2] = RAD_INT("R", rv);
+                    ep[2] = RAD_INT("R", rv);
+                    const rad_op vs_op = b.decl_op("lora_shrink", vs, n_sp, nullptr, 0);
+                    const rad_op ve_op = b.decl_op(expand_op, ep, 5, nullptr, 0);
+                    if (!vs_op || !ve_op) break;
+                    P.ops[vs_op].anchor = (int32_t)gh;
+                    P.ops[ve_op].anchor = (int32_t)gh;
+                    is.shrink_v[v] = vs_op; is.expand_v[v] = ve_op; is.R_v[v] = rv;
+                    is.n_v = (int8_t)(v + 1);
+                    prev = rv;
+                }
+            }
+            if (gen) {
+                const int rc = lora::declare_lokr_site(b, x, a_dt, y_dt, a_grid, lo, hi, &is, &err);
+                if (rc < 0) { RAD_ERR("lokr: %s", err.c_str()); return rc; }
+            }
         }
         /* Delta weights: an MXFP4 GEMM with a bf16 output declared again with no weights of its
          * own, then the add. Decided from the GEMM's declaration alone, so the sizing declare
          * makes the same choice. */
         const char* gdt = gbase.get_s("dtype");
-        if (want_delta && gop == "gemm_nt_q" && gdt && !std::strcmp(gdt, "mxfp4a8") &&
-            y_dt == RAD_BF16 && ob >= 0 && obs >= 0 && obr >= 0 && x.K_r % 32 == 0 &&
-            x.pool >= 0 && (size_t)x.pool < P.lora_pools.size()) {
+        (void)gdt;
+        if (delta_only) {
             rad_weight base[3] = { 0, 0, 0 };
             for (size_t i = 0; i < gweights.size() && i < gweight_opd.size(); ++i) {
                 if (gweight_opd[i] == ob) base[0] = gweights[i];
@@ -387,7 +424,7 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
                 if (!dy_by_n.count(x.N_r)) {
                     LoraDeltaScratch sc;
                     sc.N = x.N_r;
-                    const int64_t sh[2] = { std::clamp<int64_t>(delta_rows[x.N_r], 1, kGenChunk), x.N_r };
+                    const int64_t sh[2] = { std::clamp<int64_t>(delta_rows[x.N_r], 1, kDeltaChunk), x.N_r };
                     sc.rows = sh[0];
                     for (int l = 0; l < 2; ++l) {
                         sc.lane[l] = decl_persist(b, fmt("lora.delta.y.n%lld.lane%d", (long long)x.N_r, l), RAD_BF16, 2, sh);
@@ -403,6 +440,10 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
                 is.delta_y = dy_by_n[x.N_r];
                 is.opd_b = (int8_t)ob; is.opd_bscale = (int8_t)obs; is.opd_bref = (int8_t)obr;
                 ++n_delta;
+            } else {
+                RAD_ERR("lora: op %u '%s' over '%s': no kernel resolves its delta GEMM or the add "
+                        "(--lora-delta)", gh, gop.c_str(), x.weight.c_str());
+                return RAD_E_UNSUPPORTED;
             }
         }
         is.gemm = gh; is.shrink = hs; is.expand = he;
@@ -413,14 +454,15 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         is.pool = x.pool;
         is.t = t_by_r[x.R];
         is.R = x.R; is.K = x.K_r; is.N = x.N_r;
-        P.ops[hs].anchor = (int32_t)gh;
-        P.ops[he].anchor = (int32_t)gh;
+        if (hs) P.ops[hs].anchor = (int32_t)gh;
+        if (he) P.ops[he].anchor = (int32_t)gh;
         P.ops[gh].lora_site = (int32_t)P.lora_sites.size();
         P.lora_sites.push_back(is);
     }
     if (n_refused) return RAD_E_UNSUPPORTED;
     for (size_t k = 0; k < P.lokr_pools.size(); ++k) {
-        bool carried = false;
+        const int32_t at = P.lokr_pools[k].lora_pool;
+        bool carried = at >= 0 && (size_t)at < P.lora_pools.size() && P.lora_pools[(size_t)at].delta_only;
         for (const auto& site : P.lora_sites) for (const auto& li : site.lokr)
             carried |= li.pool == (int32_t)k;
         if (!carried) {
