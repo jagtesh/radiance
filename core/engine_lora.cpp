@@ -346,7 +346,13 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
     /* One pool's stored planes: the dense delta, its canonical MXFP4 planes, then each operand's
      * stored form through the layout hook the base weight's own load used. */
     struct Out { std::vector<uint8_t> plane[3]; double rel = 0.0; std::string err; bool zero = false; };
+    std::atomic<int64_t> ns_dense{ 0 }, ns_encode{ 0 }, ns_layout{ 0 };
+    const auto tick = [] { return std::chrono::steady_clock::now(); };
+    const auto since = [](std::chrono::steady_clock::time_point t) {
+        return (int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t).count();
+    };
     auto build = [&](size_t p, Out* o) {
+        auto t0 = tick();
         const LoraPool& lp = P.lora_pools[p];
         const int64_t N = lp.N, K = lp.K;
         std::vector<float> d;
@@ -361,9 +367,13 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
                 lora::add_kron(&d, K, kp.y_col, w1.data(), kp.A, kp.B,
                                (const uint16_t*)t->module->t[3]->data, kp.C, kp.E, t->strength);
             }
+        ns_dense += since(t0);
+        t0 = tick();
         std::vector<uint8_t> codes((size_t)(N * K / 2)), exps((size_t)(N * (K / 32)));
         o->rel = lora::mxfp4_encode(d.data(), N, K, codes.data(), exps.data());
         std::vector<float>().swap(d);
+        ns_encode += since(t0);
+        t0 = tick();
         for (int i = 0; i < 3; ++i) {
             const WeightInfo& w = P.weights[lp.d_base[i]];
             RadTensor pt[RAD_ENC_MAX_PLANES];
@@ -394,6 +404,7 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
                                : RAD_E_UNSUPPORTED;
             if (st < 0) { o->err = fmt("the layout of '%s' failed: %s", w.name.c_str(), rad_strerror(st)); return; }
         }
+        ns_layout += since(t0);
     };
 
     if (rad_dev_set(r.device) < 0) { *err = "cannot bind the device"; return RAD_E_DEVICE; }
@@ -444,6 +455,9 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
     for (std::thread& t : th) t.join();
     rad_stream_destroy(st);
     if (rc < 0) return rc;
+    RAD_DEBUG("lora: delta build over %u threads, summed across them: %.1f s summing adapters, "
+              "%.1f s encoding, %.1f s laying out", hw, ns_dense.load() * 1e-9, ns_encode.load() * 1e-9,
+              ns_layout.load() * 1e-9);
     for (size_t p : pools) P.lora_pools[p].delta_slot = slot;
     *n_out = (int64_t)pools.size();
     return RAD_OK;
@@ -652,7 +666,7 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
                (rep.unplaced.empty() ? std::string() : " (" + rep.unplaced[0] + ")");
         return RAD_E_NOTFOUND;
     }
-    const std::map<std::string, lora::AdModule> mods = lora::as_modules(comp, *lora_keys_);
+    std::map<std::string, lora::AdModule> mods = lora::as_modules(comp, *lora_keys_);
     std::vector<std::vector<lora::PackedSite>> packed(ranks_.size());
     for (size_t ri = 0; ri < ranks_.size(); ++ri) {
         lora::AdapterInfo info;
@@ -665,6 +679,10 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
         /* Pools past the last one a site names hold nothing (lora_declare's dropped GEMMs). */
         packed[ri].resize(ranks_[ri]->program.lora_pools.size());
     }
+    /* The composition is in `packed` now; a stack of high ranks holds gigabytes here, and the
+     * delta build below needs the room. */
+    mods.clear();
+    comp.clear();
     RAD_TRY(lora_copy(sl, packed, err));
     /* The ranks each pool takes in this slot, before a pass can name the slot (the publish). */
     for (size_t ri = 0; ri < ranks_.size(); ++ri) {
