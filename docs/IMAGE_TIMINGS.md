@@ -1,0 +1,70 @@
+# Image generation times
+
+Measured 2026-11-13/14 through the llama-swap router on this machine (one AMD Radeon AI
+PRO R9700, 32 GB), engine at commit `77d384cb` or later, one model in memory at a time.
+Each request used the model's default step count and one image. The text encoder and
+VAE run on the Mac Pro (`192.0.2.249`), so every time includes those network calls.
+
+- **Cold** is the first request after the model was unloaded: it includes starting the
+  engine, loading weights and, for the Krea workers, loading the LoRA stack.
+- **Warm** is a repeat request with the model already loaded (median where several were
+  taken).
+- The prompt was "portrait of a woman in a red coat on a rainy street, photo"; edits
+  used "make the coat blue".
+
+## Weights
+
+| Model | Weights file |
+| --- | --- |
+| `qwen-image` | `models/qwen-image-2.1/qwen21-quark.rad` (Qwen Image 2.1 Quark MXFP4) |
+| `qwen-edit` | same file as `qwen-image` |
+| `kroma` | `models/kroma/kroma-enhance.rad` (Kroma 0.3 Turbo Quark MXFP4), enhancement off |
+| `kroma-031` | `models/kroma/kroma-031.rad` (Kroma 0.3.1 Turbo Quark MXFP4) |
+| `kroma-enhance` | same file as `kroma`, enhancement on |
+| `krea2` | `models/krea2/krea2-edit.rad` (Krea 2 Turbo Quark MXFP4), LoRA profile `default` |
+| `krea2-skye` | same file as `krea2`, LoRA profile `skye` |
+| `krea2-edit` | same file as `krea2`, identity edit on |
+
+## Times
+
+| Model | Reference in | Output | Cold | Warm |
+| --- | --- | --- | --- | --- |
+| `qwen-image` | none | 512×512 | 6.1 s | 3.6 s |
+| `qwen-image` | none | 1024×1024 | 16.7 s | 14.0 s |
+| `qwen-image` | none | 1536×1536 | – | 36.2 s |
+| `qwen-edit` | 1024×1024 | 512×512 | 6.5 s | 5.0 s |
+| `qwen-edit` | 1024×1024 + 768×768 | 512×512 | – | 6.2 s |
+| `qwen-edit` | 1024×1024 | 1024×1024 | – | 20.7 s |
+| `kroma` | none | 512×512 | 6.3 s | 2.8 s |
+| `kroma` | none | 768×768 | 8.9 s | – |
+| `kroma` | none | 1024×1024 | 13.1 s | 9.6 s |
+| `kroma` | none | 2048×2048 | – | 57.3 s |
+| `kroma-031` | none | 512×512 | 5.5 s | 2.0 s |
+| `kroma-031` | none | 1024×1024 | 10.4 s | 7.0 s |
+| `kroma-031` | none | 2048×2048 | – | 40.7 s |
+| `kroma-enhance` | 768×768 | 768×768 | 9.2 s | 5.8 s |
+| `kroma-enhance` | 1024×1024 | 1024×1024 | – | 10.6 s |
+| `kroma-enhance` | 1536×1536 | 1536×1536 | – | 28.5 s |
+| `krea2` | none | 512×512 | 19.1 s | 9.2 s |
+| `krea2` | none | 768×768 | 29.2 s | 19.6 s |
+| `krea2` | none | 1024×1024 | – | 34.5 s |
+| `krea2` | none | 2048×2048 | – | 149.6 s |
+| `krea2-skye` | none | 512×512 | 14.5 s | 8.0 s |
+| `krea2-skye` | none | 768×768 | 23.1 s | 16.9 s |
+| `krea2-skye` | none | 1024×1024 | – | 29.8 s |
+| `krea2-edit` | 1024×1024 | 840×1256 | 106.0 s | 96.3 s |
+
+## Notes
+
+- `qwen-edit` returns 512×512 unless the request asks for a size; ask for
+  `size=1024x1024` to get the larger output timed above.
+- `kroma-enhance` always returns the source's size.
+- `krea2-edit` chose 840×1256 for a 1024×1024 source at its defaults.
+- Qwen, Krea Edit and Kroma enhance accept at most 1536×1536; the other generators
+  accept up to 2048×2048.
+- A seed reproduces a picture exactly at the same size. The same seed and prompt at a
+  different size is a different picture on Qwen, Kroma and Krea2 (compared at 512×512
+  and 1024×1024, seeds 42 and 1234), so a 512 draft cannot be re-rendered larger by
+  reusing its seed; pass the draft back as a source image instead.
+- Before commit `9432a077` a cold `krea2` default-profile request took 101 s; the
+  LoRA stack load accounted for 78 s of it.
