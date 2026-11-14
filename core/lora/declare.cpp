@@ -227,6 +227,20 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         P.lora_rows_n = rows;
     }
 
+    /* ---- delta weights: the delta GEMM's output, one bf16 [rows, N] per lane for each N, sized
+     * for the most rows any GEMM of that width runs. Declared at the first site that takes it. */
+    const bool want_delta = gen && d.cfg->delta && S == 1 && P.ctx.world_size == 1;
+    if (gen && d.cfg->delta && !want_delta && d.sites_out)
+        RAD_WARN("lora: --lora-delta needs one adapter slot (--max-loras 1) and one rank; the "
+                 "adapters run through the per-step adapter ops");
+    std::map<int64_t, int64_t> delta_rows;
+    for (const lora::Site& x : sites)
+        if (x.gemm > 0 && x.gemm < P.ops.size())
+            delta_rows[x.N_r] = std::max(delta_rows[x.N_r], P.ops[x.gemm].range_hi);
+    std::map<int64_t, int32_t> dy_by_n;
+    P.lora_delta_y.clear();
+    int64_t n_delta = 0, delta_bytes = 0;
+
     /* ---- the two ops behind each targeted GEMM */
     P.lora_sites.clear();
     int n_refused = 0;
@@ -244,6 +258,10 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         const bool     has_k = g.base.get_i("K", &gk), has_n = g.base.get_i("N", &gn);
         const int      oa = opd_index(g, "a"), oas = opd_index(g, "a_scale"), oy = opd_index(g, "y");
         const std::vector<rad_buf> reads = b.op_read_set(gh), writes = b.op_write_set(gh);
+        const Geometry gbase = g.base;
+        const std::vector<rad_weight> gweights = g.weights;
+        const std::vector<int> gweight_opd = g.weight_opd;
+        const int ob = opd_index(g, "b"), obs = opd_index(g, "b_scale"), obr = opd_index(g, "b_ref");
 
         /* A text model's targeted GEMM that cannot carry the ops is refused; a generator's, whose
          * every plain GEMM is a candidate, stays the base and its modules are reported unplaced. */
@@ -331,6 +349,62 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
             const int rc = lora::declare_lokr_site(b, x, a_dt, y_dt, a_grid, lo, hi, &is, &err);
             if (rc < 0) { RAD_ERR("lokr: %s", err.c_str()); return rc; }
         }
+        /* Delta weights: an MXFP4 GEMM with a bf16 output declared again with no weights of its
+         * own, then the add. Decided from the GEMM's declaration alone, so the sizing declare
+         * makes the same choice. */
+        const char* gdt = gbase.get_s("dtype");
+        if (want_delta && gop == "gemm_nt_q" && gdt && !std::strcmp(gdt, "mxfp4a8") &&
+            y_dt == RAD_BF16 && ob >= 0 && obs >= 0 && obr >= 0 && x.K_r % 32 == 0 &&
+            x.pool >= 0 && (size_t)x.pool < P.lora_pools.size()) {
+            rad_weight base[3] = { 0, 0, 0 };
+            for (size_t i = 0; i < gweights.size() && i < gweight_opd.size(); ++i) {
+                if (gweight_opd[i] == ob) base[0] = gweights[i];
+                else if (gweight_opd[i] == obs) base[1] = gweights[i];
+                else if (gweight_opd[i] == obr) base[2] = gweights[i];
+            }
+            std::vector<RadParam> gp(gbase.params(), gbase.params() + gbase.n_params());
+            gp.push_back(RAD_RANGE("M", lo, hi));
+            const rad_op dg = base[0] && base[1] && base[2]
+                                  ? b.decl_op_detached("gemm_nt_q", gp.data(), (int)gp.size()) : 0;
+            const RadParam ap[3] = { RAD_RANGE("M", lo, hi), RAD_INT("n", x.N_r), RAD_STR("dtype", "bf16") };
+            const rad_op da = dg ? b.decl_op("add", ap, 3, nullptr, 0) : 0;
+            if (dg && da) {
+                LoraPool& lp = P.lora_pools[(size_t)x.pool];
+                if (!lp.d_plane[0]) {
+                    /* The stored forms' bytes (codes in fragment order, exponents transposed, a
+                     * reference exponent a row), each rounded up to the layout's alignment. */
+                    const int64_t raw[3] = { x.N_r * x.K_r / 2, x.N_r * (x.K_r / 32), x.N_r };
+                    static const char* const part[3] = { "codes", "exp", "ref" };
+                    for (int i = 0; i < 3; ++i) {
+                        const int64_t sh[1] = { (raw[i] + 255) / 256 * 256 };
+                        lp.d_plane[i] = decl_persist(b, "lora.delta." + lp.weight + "." + part[i], RAD_U8, 1, sh);
+                        if (!lp.d_plane[i]) return RAD_E_STATE;
+                        lp.d_bytes[i] = sh[0];
+                        lp.d_base[i] = base[i];
+                        delta_bytes += sh[0];
+                    }
+                }
+                if (!dy_by_n.count(x.N_r)) {
+                    LoraDeltaScratch sc;
+                    sc.N = x.N_r;
+                    const int64_t sh[2] = { std::clamp<int64_t>(delta_rows[x.N_r], 1, kGenChunk), x.N_r };
+                    sc.rows = sh[0];
+                    for (int l = 0; l < 2; ++l) {
+                        sc.lane[l] = decl_persist(b, fmt("lora.delta.y.n%lld.lane%d", (long long)x.N_r, l), RAD_BF16, 2, sh);
+                        if (!sc.lane[l]) return RAD_E_STATE;
+                        delta_bytes += sh[0] * sh[1] * 2;
+                    }
+                    dy_by_n[x.N_r] = (int32_t)P.lora_delta_y.size();
+                    P.lora_delta_y.push_back(sc);
+                }
+                P.ops[dg].anchor = (int32_t)gh;
+                P.ops[da].anchor = (int32_t)gh;
+                is.delta_gemm = dg; is.delta_add = da;
+                is.delta_y = dy_by_n[x.N_r];
+                is.opd_b = (int8_t)ob; is.opd_bscale = (int8_t)obs; is.opd_bref = (int8_t)obr;
+                ++n_delta;
+            }
+        }
         is.gemm = gh; is.shrink = hs; is.expand = he;
         is.opd_a = (int8_t)oa;
         is.opd_a_scale = (int8_t)(coded ? oas : -1);
@@ -355,6 +429,10 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         }
     }
 
+    if (want_delta && d.sites_out)
+        RAD_INFO("lora: delta weights for %lld of %zu adapted GEMMs, %s on the card (--lora-delta); "
+                 "the rest keep the per-step adapter ops", (long long)n_delta, P.lora_sites.size(),
+                 humanb(delta_bytes).c_str());
     if (gen) P.lora_rused.assign(P.lora_pools.size() * (size_t)S, 0);
     if (d.sites_out) {
         std::vector<lora::Site> kept;

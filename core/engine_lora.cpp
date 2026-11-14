@@ -12,12 +12,19 @@
  * or the least recently used one no request holds, and later ones find it there. */
 #include "engine_priv.h"
 #include "lora/lora.h"
+#include "lora/delta.h"
+#include "rad_plugin.h"
 #include "lora/lokr.h"
 #include "lora/mix.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <map>
+#include <mutex>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -315,6 +322,133 @@ int Engine::lora_copy(int slot, const std::vector<std::vector<lora::PackedSite>>
     return RAD_OK;
 }
 
+int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packed,
+                            const std::vector<lora::Strength>& ss, int64_t* n_out, double* worst_out,
+                            std::string* err) {
+    *n_out = 0;
+    *worst_out = 0.0;
+    Rank& r = *ranks_[0];
+    Program& P = r.program;
+    std::vector<size_t> pools;
+    for (size_t p = 0; p < P.lora_pools.size(); ++p) {
+        P.lora_pools[p].delta_slot = -1;
+        if (P.lora_pools[p].d_plane[0]) pools.push_back(p);
+    }
+    if (pools.empty() || ranks_.size() != 1) return RAD_OK;
+    std::vector<lora::LokrTerm> terms;
+    RAD_TRY(lora::full_lokr_terms(P, ss, &terms, err));
+    std::map<size_t, std::vector<const lora::LokrTerm*>> kron;   /* by LoRA pool */
+    for (const lora::LokrTerm& t : terms) {
+        const int32_t lp = P.lokr_pools[t.pool].lora_pool;
+        if (lp >= 0) kron[(size_t)lp].push_back(&t);
+    }
+
+    /* One pool's stored planes: the dense delta, its canonical MXFP4 planes, then each operand's
+     * stored form through the layout hook the base weight's own load used. */
+    struct Out { std::vector<uint8_t> plane[3]; double rel = 0.0; std::string err; bool zero = false; };
+    auto build = [&](size_t p, Out* o) {
+        const LoraPool& lp = P.lora_pools[p];
+        const int64_t N = lp.N, K = lp.K;
+        std::vector<float> d;
+        lora::dense_delta(p < packed.size() ? packed[p] : lora::PackedSite{}, N, K, lp.R, &d);
+        const auto kt = kron.find(p);
+        if (kt != kron.end())
+            for (const lora::LokrTerm* t : kt->second) {
+                const LokrPool& kp = P.lokr_pools[t->pool];
+                std::vector<float> w1((size_t)(kp.A * kp.B));
+                for (size_t i = 0; i < w1.size(); ++i)
+                    w1[i] = rad_load_f32(t->module->t[0]->data, t->module->t[0]->dtype, (int64_t)i);
+                lora::add_kron(&d, K, kp.y_col, w1.data(), kp.A, kp.B,
+                               (const uint16_t*)t->module->t[3]->data, kp.C, kp.E, t->strength);
+            }
+        std::vector<uint8_t> codes((size_t)(N * K / 2)), exps((size_t)(N * (K / 32)));
+        o->rel = lora::mxfp4_encode(d.data(), N, K, codes.data(), exps.data());
+        std::vector<float>().swap(d);
+        for (int i = 0; i < 3; ++i) {
+            const WeightInfo& w = P.weights[lp.d_base[i]];
+            RadTensor pt[RAD_ENC_MAX_PLANES];
+            weight_planes(w, pt);
+            for (int k = 0; k < w.n_sel; ++k) {
+                const uint32_t dt = w.enc.plane[w.sel[k]].dtype;
+                if (dt == RAD_FP4E2M1 && w.sel_rows[k] == N && w.sel_cols[k] == K) pt[k].data = codes.data();
+                else if (dt == RAD_E8M0 && w.sel_rows[k] == N && w.sel_cols[k] == K / 32) pt[k].data = exps.data();
+                else { o->err = "the base weight '" + w.name + "' is not an [N, K] MXFP4 weight"; return; }
+            }
+            if (w.stored_bytes <= 0 || w.stored_bytes > lp.d_bytes[i]) {
+                o->err = fmt("the base weight '%s' stores %lld bytes, the delta plane holds %lld",
+                             w.name.c_str(), (long long)w.stored_bytes, (long long)lp.d_bytes[i]);
+                return;
+            }
+            o->plane[i].assign((size_t)lp.d_bytes[i], 0);
+            if (w.identity && !w.widen && !w.narrow) {
+                if (w.n_sel != 1) { o->err = "an identity MXFP4 plane of more than one plane"; return; }
+                std::memcpy(o->plane[i].data(), pt[0].data, (size_t)w.stored_bytes);
+                continue;
+            }
+            if (w.lay_op < 0 || (size_t)w.lay_op >= P.ops.size()) { o->err = "the base weight has no layout op"; return; }
+            const Resolved& rs = P.ops[(size_t)w.lay_op].bands[(size_t)w.lay_band].dom[w.lay_dom];
+            const RadKernelInfo* ki = rs.row ? rs.row->info : nullptr;
+            const int st = ki && ki->relayout
+                               ? ki->relayout(rs.geom.params(), rs.geom.n_params(), w.lay_operand, &w.enc,
+                                              w.sel, pt, w.n_sel, o->plane[i].data(), w.stored_bytes)
+                               : RAD_E_UNSUPPORTED;
+            if (st < 0) { o->err = fmt("the layout of '%s' failed: %s", w.name.c_str(), rad_strerror(st)); return; }
+        }
+    };
+
+    if (rad_dev_set(r.device) < 0) { *err = "cannot bind the device"; return RAD_E_DEVICE; }
+    RadStream st{};
+    if (rad_stream_create(&st, 0) < 0) { *err = "no copy stream"; return RAD_E_DEVICE; }
+    /* Workers build; this thread uploads each pool as it is ready and frees it, so the host
+     * holds a few pools' planes at a time and never the whole delta. */
+    std::mutex mu;
+    std::condition_variable cv;
+    std::deque<std::pair<size_t, std::unique_ptr<Out>>> ready;
+    std::atomic<size_t> next{ 0 };
+    const unsigned hw = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
+    std::vector<std::thread> th;
+    for (unsigned t = 0; t < hw && t < pools.size(); ++t)
+        th.emplace_back([&] {
+            for (size_t i; (i = next.fetch_add(1)) < pools.size();) {
+                auto o = std::make_unique<Out>();
+                build(pools[i], o.get());
+                std::unique_lock<std::mutex> lk(mu);
+                cv.wait(lk, [&] { return ready.size() < 4; });
+                ready.emplace_back(pools[i], std::move(o));
+                cv.notify_all();
+            }
+        });
+    int rc = RAD_OK;
+    for (size_t done = 0; done < pools.size(); ++done) {
+        std::pair<size_t, std::unique_ptr<Out>> item;
+        {
+            std::unique_lock<std::mutex> lk(mu);
+            cv.wait(lk, [&] { return !ready.empty(); });
+            item = std::move(ready.front());
+            ready.pop_front();
+            cv.notify_all();
+        }
+        if (rc < 0) continue;   /* drain the workers */
+        const LoraPool& lp = P.lora_pools[item.first];
+        Out& o = *item.second;
+        if (!o.err.empty()) { rc = RAD_E_STATE; *err = "delta weights of '" + lp.weight + "': " + o.err; continue; }
+        for (int i = 0; i < 3 && rc >= 0; ++i) {
+            void* dst = P.buffers[lp.d_plane[i]].ptr;
+            if (!dst || rad_memcpy_async(dst, o.plane[i].data(), o.plane[i].size(), st) < 0) rc = RAD_E_DEVICE;
+        }
+        /* The planes are pageable host memory: the copy is done before they are freed. */
+        if (rc >= 0 && rad_stream_sync(st) < 0) rc = RAD_E_DEVICE;
+        if (rc < 0 && err->empty()) *err = "delta weights of '" + lp.weight + "': the device copy failed";
+        *worst_out = std::max(*worst_out, std::sqrt(o.rel));
+    }
+    for (std::thread& t : th) t.join();
+    rad_stream_destroy(st);
+    if (rc < 0) return rc;
+    for (size_t p : pools) P.lora_pools[p].delta_slot = slot;
+    *n_out = (int64_t)pools.size();
+    return RAD_OK;
+}
+
 int Engine::lora_acquire(const std::string& name, int32_t* slot, uint64_t* uid,
                          std::shared_ptr<void>* hold) {
     return lora_table_.acquire(name, slot, uid, hold);
@@ -552,6 +686,15 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     }
     int64_t full_lokr_modules = 0;
     for (const auto& lp : ranks_[0]->program.lokr_pools) full_lokr_modules += lp.active[sl] != 0;
+    int64_t delta_pools = 0;
+    double delta_worst = 0.0;
+    const auto td = std::chrono::steady_clock::now();
+    if (cfg_.lora.delta) RAD_TRY(lora_delta_load(sl, packed[0], ss, &delta_pools, &delta_worst, err));
+    if (delta_pools)
+        RAD_INFO("lora: slot %d: delta weights for %lld pools in %.0f ms; a stored delta is within "
+                 "%.1f%% of the exact one at worst", sl, (long long)delta_pools,
+                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - td).count(),
+                 100.0 * delta_worst);
     lora_table_.publish(sl, key, "");
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::string n;

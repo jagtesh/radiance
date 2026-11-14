@@ -119,6 +119,9 @@ public:
     int         bind_layer_kv(int layer, rad_kvgroup g);
     rad_op      decl_op      (const char* op, const RadParam* p, int n_p,
                               const rad_weight* w, int n_w);
+    /* decl_op without the schema's weights: an op whose weight operands the core passes as
+     * buffers at issue (runtime LoRA's delta GEMM). Core only. */
+    rad_op      decl_op_detached(const char* op, const RadParam* p, int n_p);
     int         op_resolved  (rad_op h) const;
     int         op_declared  (const char* op) const;
     int         decl_name_map(const RadNameMap* m);
@@ -225,6 +228,7 @@ private:
     struct OpBufUse { std::vector<rad_buf> reads, writes; };
     std::vector<OpBufUse> op_bufs_;
     const std::set<std::string>* lora_targets_ = nullptr;
+    bool detached_ = false;   /* decl_op_detached is declaring */
 
     /* Buffers touched from the second lane (rad_buf_concurrent). Their declared op range does not
      * bound when their bytes are in use, so they are live for the whole program. */

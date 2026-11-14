@@ -28,6 +28,9 @@ struct LoraConfig {
      * default, kDefaultRank for a text model and kDefaultGenRank for a generator, whose adapter
      * files run to rank 32 and are stacked. */
     int max_rank = 0;
+    /* A generator's slot as delta weights (lora/delta.h): its adapters summed into one 4-bit
+     * weight per targeted GEMM, run through the base GEMM's kernel. One slot only. */
+    bool delta = false;
     static constexpr int kDefaultRank = 16, kDefaultGenRank = 64;
     int rank(bool generator) const {
         return max_rank > 0 ? max_rank : generator ? kDefaultGenRank : kDefaultRank;

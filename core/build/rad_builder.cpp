@@ -697,6 +697,8 @@ rad_op Builder::decl_op(const char* opname, const RadParam* p, int n_p,
             per_tab = rest / n_tab;
             tab_extra = rest % n_tab;
         }
+    } else if (detached_) {
+        /* Its weight operands are buffers the core names at issue. */
     } else if (n_w < w_req || n_w > w_max) {
         err(RAD_E_SCHEMA, "op '%s': %d weight operands declared, but the schema has %d (%d "
                           "required) among its %d operands", opname, n_w, w_max, w_req,
@@ -838,6 +840,13 @@ rad_op Builder::decl_op(const char* opname, const RadParam* p, int n_p,
 int Builder::op_declared(const char* op) const {
     if (kvstream_op_gated(prog_.ctx, op)) return 0; /* kvstream_op_gated */
     return op && reg_.schema(op) ? 1 : 0;
+}
+
+rad_op Builder::decl_op_detached(const char* opname, const RadParam* p, int n_p) {
+    detached_ = true;
+    const rad_op h = decl_op(opname, p, n_p, nullptr, 0);
+    detached_ = false;
+    return h;
 }
 
 int Builder::op_resolved(rad_op h) const {
