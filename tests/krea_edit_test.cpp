@@ -37,7 +37,7 @@ TEST(krea_identity_grounded_prompt_keeps_vision_for_both_branches) {
     const std::string negative = request.metadata.at("negative_prompt");
     CHECK(positive.find("<|vision_start|><|image_pad|><|vision_end|>make the sign blue") != std::string::npos);
     CHECK(negative.find("<|vision_end|><|im_end|>") != std::string::npos);
-    CHECK(request.metadata.at("encode_negative") == true);
+    CHECK(request.metadata.at("encode_negative") == false);
     CHECK(request.metadata.at("keep_vision") == true);
     CHECK(request.metadata.at("images") == nlohmann::json::array({nullptr}));
     const auto& image = request.tensors.at("image_0");
@@ -46,6 +46,46 @@ TEST(krea_identity_grounded_prompt_keeps_vision_for_both_branches) {
     float red;
     std::memcpy(&red, image.data.data(), sizeof(red));
     CHECK_EQ(red, 0.5f);
+}
+
+TEST(krea_two_picture_edit_grounds_both_and_boosts_only_the_person) {
+    rad::mm::Frame scene{64, 32, std::vector<uint8_t>(64 * 32 * 3, 10)};
+    rad::mm::Frame person{32, 48, std::vector<uint8_t>(32 * 48 * 3, 200)};
+    const auto request = krea::grounded_request({&scene, &person}, "place this person at the table");
+    const std::string positive = request.metadata.at("prompt");
+    const std::string negative = request.metadata.at("negative_prompt");
+    const std::string two = "<|vision_start|><|image_pad|><|vision_end|><|vision_start|><|image_pad|><|vision_end|>";
+    CHECK(positive.find(two + "place this person at the table<|im_end|>") != std::string::npos);
+    CHECK(negative.find(two + "<|im_end|>") != std::string::npos);
+    CHECK(request.metadata.at("images") == nlohmann::json::array({nullptr, nullptr}));
+    CHECK(request.tensors.at("image_0").shape == std::vector<uint64_t>({1, 32, 64, 3}));
+    CHECK(request.tensors.at("image_1").shape == std::vector<uint64_t>({1, 48, 32, 3}));
+    bool refused = false;
+    try { krea::grounded_request(std::vector<const rad::mm::Frame*>{&scene, &person, &scene}, "x"); }
+    catch (const std::invalid_argument&) { refused = true; }
+    CHECK(refused);
+
+    /* Two references in one run: the scene's rows at frame 1, the person's at frame 2, and the
+     * boost on the person's rows alone. */
+    rad::gen::provider::Tensor la{"F32", {1, 16, 4, 6}, std::vector<uint8_t>(16 * 4 * 6 * 4)};
+    rad::gen::provider::Tensor lb{"F32", {1, 16, 4, 4}, std::vector<uint8_t>(16 * 4 * 4 * 4)};
+    auto a = krea::identity_reference(la, {48, 32}, {48, 32}, 1);
+    auto b = krea::identity_reference(lb, {32, 32}, {48, 32}, 2);
+    const size_t na = a.rows.size() / 64, nb = b.rows.size() / 64;
+    CHECK_EQ(na, (size_t)6);
+    CHECK_EQ(nb, (size_t)4);
+    CHECK_EQ(a.boost_rows, (int64_t)na);
+    std::vector<krea::IdentityReference> refs;
+    refs.push_back(std::move(a));
+    refs.push_back(std::move(b));
+    const auto joined = krea::join_references(std::move(refs));
+    const size_t n = joined.rows.size() / 64;
+    REQUIRE_EQ(n, na + nb);
+    CHECK_EQ(joined.boost_rows, (int64_t)nb);
+    for (size_t i = 0; i < n; ++i) CHECK_EQ(joined.rope[i], i < na ? 1.0f : 2.0f);
+    /* The person's narrower grid is centred in the target's: columns offset by half a token. */
+    CHECK_EQ(joined.rope[2 * n + na], 0.5f);
+    CHECK_EQ(joined.rope[2 * n], 0.0f);
 }
 
 TEST(krea_identity_reference_uses_wan_affine_patch_order_and_replicate_padding) {
@@ -96,7 +136,7 @@ TEST(krea_identity_driver_joins_reference_before_target_and_crops_the_vae_input)
     server.Post("/encode/krea2", [&](const httplib::Request& req, httplib::Response& response) {
         const auto call = provider::unpack(std::vector<uint8_t>(req.body.begin(), req.body.end()));
         grounding_contract = call.metadata.at("prompt").get<std::string>().find("same face") != std::string::npos
-            && call.metadata.at("encode_negative") == true && call.metadata.at("keep_vision") == true
+            && call.metadata.at("encode_negative") == false && call.metadata.at("keep_vision") == true
             && call.tensors.at("image_0").shape == std::vector<uint64_t>({1,32,64,3});
         provider::Message reply;
         reply.metadata = {{"positive", nlohmann::json::object()}, {"negative", nlohmann::json::object()}};

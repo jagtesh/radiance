@@ -85,6 +85,7 @@ prompt, measured 2026-11-14.
 | `krea2-skye` | none | 768×768 | 16.9 s | 6.5 s |
 | `krea2-skye` | none | 1024×1024 | 29.8 s | 11.4 s |
 | `krea2-edit` | 1024×1024 | 840×1256 | 96.3 s | 33.6 s |
+| `krea2-edit` | 1024×1024 scene + 1024×1024 person | 1024×1024 | – | 64.8 s |
 
 Without any LoRA (`lora_profile: base`) a 1024×1024 `krea2` image takes 6.9 s.
 

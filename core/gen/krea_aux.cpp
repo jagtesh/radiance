@@ -141,8 +141,12 @@ ConditioningRows conditioning_rows(const provider::Message& m, int64_t max_token
                          m.tensors.count(name + ".attention_mask"))) bad();
     const auto& t = it->second;
     constexpr uint64_t features = 12 * 2560;
+    if (max_tokens >= 1 && t.shape.size() == 3 && t.shape[1] > uint64_t(max_tokens))
+        throw std::invalid_argument("krea: the prompt and its pictures encode to " +
+                                    std::to_string(t.shape[1]) + " rows; this model takes " +
+                                    std::to_string(max_tokens));
     if (max_tokens < 1 || t.shape.size() != 3 || t.shape[0] != 1 || !t.shape[1] ||
-        t.shape[1] > uint64_t(max_tokens) || t.shape[2] != features) bad();
+        t.shape[2] != features) bad();
     const size_t width = t.dtype == "F32" ? 4 : (t.dtype == "BF16" || t.dtype == "F16" ? 2 : 0);
     if (!width || t.shape[1] > (256ull << 20) / (features * width) ||
         t.data.size() != t.shape[1] * features * width) bad();

@@ -28,7 +28,7 @@ models:
       --max-num-batched-tokens 32768 --max-model-len 128 --image-gen-max-pixels 2359296
       --gpu-headroom-mib 256 --placement all_vram --lora-dir /opt/radiance/models/loras
       --max-loras 1 --max-lora-rank 320 --lora-delta on --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 24000
+      --gpu-peak-mib 25000
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: krea2-edit

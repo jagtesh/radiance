@@ -55,7 +55,13 @@ Message HttpClient::call(const Message& m, const std::atomic<bool>& cancel) {
     if (cancel.load()) throw std::runtime_error("provider: cancelled; response discarded");
     if (oversized) throw std::runtime_error("provider: response exceeds payload budget");
     if (!result) throw std::runtime_error("provider: transport failed; operation acceptance unknown; no retry");
-    if (result->status != 200) throw std::runtime_error("provider: HTTP status " + std::to_string(result->status));
+    if (result->status != 200) {
+        /* What the provider said, when it said it in text: a refusal is no use without its reason. */
+        std::string said(response.begin(), response.begin() + std::min<size_t>(response.size(), 300));
+        for (char& ch : said) if ((unsigned char)ch < 0x20 || (unsigned char)ch > 0x7e) ch = ' ';
+        throw std::runtime_error("provider: HTTP status " + std::to_string(result->status) +
+                                 (said.empty() ? "" : ": " + said));
+    }
     return unpack(response,p.settings.limits);
 }
 VaeClient::VaeClient(HttpSettings settings, std::string expected_sha256)

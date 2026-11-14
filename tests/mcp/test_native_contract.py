@@ -73,7 +73,7 @@ class NativeContractTests(unittest.IsolatedAsyncioTestCase):
         result=await self.runner.generate('edit','krea2-edit',42,image='a.png',parameters={'lora_profile':'default'})
         self.assertEqual(result['status'],'completed')
         self.assertIn(b'name="image";',self.requests[0][1])
-        for model,images in [('krea2-edit',['a.png','b.png']),('qwen-edit',['a.png']*3)]:
+        for model,images in [('krea2-edit',['a.png']*3),('kroma-enhance',['a.png','b.png']),('qwen-edit',['a.png']*3)]:
             with self.assertRaisesRegex(ValueError,'reference images'):
                 await self.runner.generate('edit',model,image=images)
         self.assertEqual(len(self.requests),1)
