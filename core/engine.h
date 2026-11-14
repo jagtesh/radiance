@@ -229,6 +229,11 @@ private:
     /* Every rank's packed bytes into `slot` of its pools, each rank on a stream of its own. */
     int lora_copy(int slot, const std::vector<std::vector<lora::PackedSite>>& packed,
                   std::string* err);
+    /* --lora-delta: the slot's adapters summed into each delta pool's MXFP4 planes (lora/delta.h).
+     * `n` is the pools filled and `worst` the largest relative error of a stored delta. */
+    int lora_delta_load(int slot, const std::vector<lora::PackedSite>& packed,
+                        const std::vector<lora::Strength>& ss, int64_t* n, double* worst,
+                        std::string* err);
     bool                        lora_gen_ = false;
     std::unique_ptr<lora::KeyMap> lora_keys_;
     mutable std::mutex          lora_lib_mu_;

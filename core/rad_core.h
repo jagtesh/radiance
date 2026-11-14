@@ -350,6 +350,11 @@ struct LoraIssueSite {
     uint32_t shrink_v[2] = { 0, 0 }, expand_v[2] = { 0, 0 };
     int64_t  R_v[2] = { 0, 0 };
     int8_t   n_v = 0;
+    /* Delta weights (lora/delta.h): the GEMM's own op declared again without weights, and the
+     * add that lands its output in y. 0 where the site keeps the adapter ops above. */
+    uint32_t delta_gemm = 0, delta_add = 0;
+    int32_t  delta_y = -1;                         /* index into Program::lora_delta_y */
+    int8_t   opd_b = -1, opd_bscale = -1, opd_bref = -1;
 };
 /* One targeted weight's adapter slots: A [S, R, K], B [S, N, R] bf16 and the per-column scale
  * [S, N] f32, persistent buffers, so the arena plan (and with it the KV budget) holds them. */
@@ -357,6 +362,18 @@ struct LoraPool {
     std::string weight;
     rad_buf     a = 0, b = 0, scale = 0;
     int64_t     R = 0, K = 0, N = 0, S = 0;
+    /* Delta weights: the slot's summed adapters as an OCP-MXFP4 weight in the base GEMM's stored
+     * forms, one buffer per operand (b, b_scale, b_ref), and the base weights whose layout they
+     * copy. `delta_slot` is the adapter slot whose combination the planes hold, -1 for none. */
+    rad_buf     d_plane[3] = { 0, 0, 0 };
+    int64_t     d_bytes[3] = { 0, 0, 0 };
+    rad_weight  d_base[3] = { 0, 0, 0 };
+    int32_t     delta_slot = -1;
+};
+/* The delta GEMM's bf16 output [rows, N], one per lane, added into the base GEMM's y. */
+struct LoraDeltaScratch {
+    int64_t N = 0, rows = 0;   /* a pass of more rows runs the pair in chunks of `rows` */
+    rad_buf lane[2] = { 0, 0 };
 };
 /* The f32 intermediate t = A.x of one rank capacity R, one per lane (lane 1 runs beside lane 0). */
 struct LoraScratch {
@@ -406,6 +423,7 @@ public:
     std::vector<LoraIssueSite> lora_sites;
     std::vector<LoraPool>      lora_pools;
     std::vector<LoraScratch>   lora_t;
+    std::vector<LoraDeltaScratch> lora_delta_y;
     /* A generator's adapter key names: declared by the plugin whether or not adapters are on. A
      * generator that declares no root carries no adapters. */
     std::vector<LoraRoot>      lora_roots;

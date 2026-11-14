@@ -132,6 +132,27 @@ int validate_full_lokr(const Program& p, const std::vector<Strength>& ads, std::
     return RAD_OK;
 }
 
+int full_lokr_terms(const Program& p, const std::vector<Strength>& ads, std::vector<LokrTerm>* out,
+                    std::string* err) {
+    out->clear();
+    std::map<size_t, LokrTerm> terms;
+    for (const auto& ad : ads) for (const auto& m : ad.file->modules()) {
+        if (m.kind!=FileModule::LOKR || !m.t[0] || !m.t[3] || ad.weight==0) continue;
+        const std::string path=canonical(ad.file->path()); bool found=false;
+        for (size_t k=0;k<p.lokr_pools.size();++k) {
+            const auto& lp=p.lokr_pools[k]; if(lp.path!=path || lp.key!=m.key) continue;
+            if (m.t[0]->shape!=std::vector<int64_t>{lp.A,lp.B} || m.t[3]->shape!=std::vector<int64_t>{lp.C,lp.E} || m.t[3]->dtype!=RAD_BF16)
+                return fail(err,"full LoKr changed shape or dtype since model declaration");
+            auto [it, inserted] = terms.emplace(k, LokrTerm{k, &m, ad.weight});
+            if (!inserted) it->second.strength += ad.weight;
+            found=true;
+        }
+        if (!found) return fail(err,"full LoKr was not present in the declared adapter inventory: "+path+": "+m.key);
+    }
+    for (const auto& [k, t] : terms) out->push_back(t);
+    return RAD_OK;
+}
+
 int copy_full_lokr(Program& p, int slot, const std::vector<Strength>& ads, RadStream stream, std::string* err) {
     RAD_TRY(validate_full_lokr(p, ads, err));
     // Validate the entire request before copying anything; a newly added file needs a model reload.

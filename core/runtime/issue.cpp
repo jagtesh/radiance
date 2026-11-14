@@ -561,6 +561,60 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
         return abort_step_msg(h, RAD_E_STATE,
                               fmt("LoRA site: a generator pass in slot %d of %lld", gen_lora_slot_,
                                   (long long)program_->lora_pools[(size_t)s.pool].S));
+    /* Delta weights: the slot's adapters are one MXFP4 weight beside the base's, so the GEMM's
+     * own kernel runs again over it, reading the activation exactly as the base did, and its
+     * output is added into y. */
+    if (gen && s.delta_gemm && program_->lora_pools[(size_t)s.pool].delta_slot == gen_lora_slot_) {
+        const LoraPool& dp = program_->lora_pools[(size_t)s.pool];
+        if ((int)op_domain_[s.delta_gemm].load(std::memory_order_relaxed) != dom ||
+            (int)op_domain_[s.delta_add].load(std::memory_order_relaxed) != dom)
+            return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoRA site: the delta GEMM was placed in "
+                                                        "another domain than the gemm it follows");
+        if (n_opd > 8 || s.opd_b >= n_opd || s.opd_bscale >= n_opd || s.opd_bref >= n_opd ||
+            s.delta_y < 0 || (size_t)s.delta_y >= program_->lora_delta_y.size())
+            return abort_step_msg(h, RAD_E_STATE, "LoRA site: the delta GEMM's operands do not "
+                                                  "line up with the gemm's");
+        const LoraDeltaScratch& ds = program_->lora_delta_y[(size_t)s.delta_y];
+        const rad_buf dy = ds.lane[lane_ ? 1 : 0];
+        const int64_t step = ds.rows;
+        const int64_t dxw = xd.rank >= 2 ? xd.shape[xd.rank - 1] : 0;
+        const int oas = s.opd_a_scale;
+        int64_t dsw = 0;   /* the activation scale's row stride, for a chunk past the first */
+        if (n > step) {
+            if (step <= 0 || dxw <= 0)
+                return abort_step_msg(h, RAD_E_STATE, "LoRA site: the delta GEMM's rows cannot be chunked");
+            if (oas >= 0 && oas < n_opd && opd[oas].kind != RAD_OPK_NONE) {
+                if (opd[oas].kind != RAD_OPK_BUF || (size_t)opd[oas].handle >= program_->buffers.size())
+                    return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoRA site: the activation scale is "
+                                          "not a declared buffer, so the delta GEMM's rows cannot be chunked");
+                const RadBufDecl& sd = program_->buffers[opd[oas].handle].decl;
+                dsw = sd.rank >= 2 ? sd.shape[sd.rank - 1] : 1;
+            }
+        }
+        for (int64_t c = 0; c < n; c += step) {
+            const int64_t nc = std::min(step, n - c);
+            RadOperand dg[8];
+            for (int i = 0; i < n_opd; ++i) dg[i] = opd[i];
+            RadOperand y = ya;
+            if (n > step) {
+                dg[s.opd_a].offset += c * dxw;
+                dg[s.opd_a].rows = nc;
+                if (dsw > 0) { dg[oas].offset += c * dsw; dg[oas].rows = nc; }
+                y.offset += c * yw;
+                y.rows = nc;
+            }
+            dg[s.opd_b] = RAD_B(dp.d_plane[0]);
+            dg[s.opd_bscale] = RAD_B(dp.d_plane[1]);
+            dg[s.opd_bref] = RAD_B(dp.d_plane[2]);
+            dg[s.opd_y] = RAD_B_N(dy, 0, nc);
+            int rc = issue_body((rad_op)s.delta_gemm, dg, n_opd, nc);
+            if (rc < 0) return rc;
+            const RadOperand ad[3] = { y, RAD_B_N(dy, 0, nc), y };
+            rc = issue_body((rad_op)s.delta_add, ad, 3, nc);
+            if (rc < 0) return rc;
+        }
+        return RAD_OK;
+    }
     /* Each row's adapter is the step batch's (RadBatch::lora_slot), rewritten in stream order
      * before each step's kernels, so the pointer this launch records is the one a replay of it
      * reads. A generator pass is never recorded, so its run of the slot table is named directly,
