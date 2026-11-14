@@ -70,7 +70,7 @@
     },
     "kroma-enhance": {
       "capability": "image-to-image",
-      "description": "Kroma source-image enhancement"
+      "description": "Kroma 0.3 image-to-image refinement: redraws a source picture's fine detail at the same size (about 25% denoise, 12 steps); not an upscaler"
     },
     "moss": {
       "capability": "text-to-image",

@@ -28,17 +28,17 @@
     "--image-aux-config",
     "/opt/radiance/deploy/macpro/qwen-native-adapters.json",
     "--max-num-batched-tokens",
-    "8192",
+    "32768",
     "--max-model-len",
     "12288",
     "--image-gen-max-pixels",
-    "1048576",
+    "2359296",
     "--image-gen-max-refs",
     "2"
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance_home"
   },
-  "peak_vram_mib": 12288,
+  "peak_vram_mib": 16800,
   "dynamic_gpu_policy": "/opt/radiance/deploy/llama-swap/gpu-policy.json"
 }
