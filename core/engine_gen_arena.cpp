@@ -101,12 +101,25 @@ void Engine::gen_levels_bind() {
             gen_level_rows_.clear();
             gen_level_end_.clear();
             (void)r.ctx.set_level(0);
+            if (r.ctx.arena().initial_hole() > 0) (void)r.ctx.arena().commit_range(0, r.ctx.arena().bytes());
             return;
         }
         gen_level_rows_.push_back(lv.rows);
         gen_level_end_.push_back(lv.end);
     }
     gen_levels_ = true;
+    /* Started at the smallest level (the arena left the rest uncommitted): switch to it now. */
+    if (r.ctx.arena().initial_hole() > 0) {
+        size_t k0 = 1;
+        for (size_t k = 1; k < gen_level_rows_.size(); ++k)
+            if (gen_level_rows_[k] < gen_level_rows_[k0]) k0 = k;
+        if (gen_level_apply((int)k0, "the start") != RAD_OK) {
+            RAD_WARN("image arena levels: the start's level did not apply; the arena is committed whole");
+            Arena& A = r.ctx.arena();
+            (void)A.commit_range(0, A.bytes());
+            (void)r.ctx.set_level(0);
+        }
+    }
     std::string s;
     for (size_t k = 1; k < gen_level_rows_.size(); ++k)
         s += fmt("%s%lld rows: %s", k > 1 ? ", " : "", (long long)gen_level_rows_[k],
@@ -116,6 +129,29 @@ void Engine::gen_levels_bind() {
              humanb(r.program.arena_bytes - r.program.arena_fixed_bytes).c_str(),
              humanb(r.program.arena_fixed_bytes).c_str(),
              humanb(r.ctx.arena().bytes() - r.ctx.arena().scratch_offset()).c_str());
+}
+
+int64_t Engine::gen_start_hole_from() const {
+    if (!gen_levels_wanted()) return -1;
+    if (!VMem::supported() || ranks_.empty() || ranks_[0]->arena_levels.empty()) {
+        RAD_INFO("image arena: starts whole (%s)", !VMem::supported() ? "no VMem" : "no smaller level");
+        return -1;
+    }
+    const ArenaLevel* sm = nullptr;
+    for (const ArenaLevel& lv : ranks_[0]->arena_levels)
+        if (!sm || lv.rows < sm->rows) sm = &lv;
+    return sm->end + kGenLevelGuard;
+}
+
+/* A lower bound of what Arena::init leaves out (its hole runs to the scratch tail, which starts at
+ * or past the plan's end): the startup claim never asks less than the start commits. */
+int64_t Engine::gen_start_hole_estimate() const {
+    const int64_t lo = gen_start_hole_from();
+    if (lo < 0) return 0;
+    const int64_t g = Arena::granule();
+    const int64_t hi = ranks_[0]->program.arena_bytes / g * g;
+    const int64_t lo_al = (lo + g - 1) / g * g;
+    return std::max<int64_t>(0, hi - lo_al);
 }
 
 int Engine::gen_level_for(int64_t rows) const {

@@ -191,6 +191,11 @@ private:
     bool     gen_levels_wanted() const;       /* the option, an elastic-capable joint generator */
     std::vector<int64_t> gen_bucket_rows() const;   /* each pixel bucket's largest pass, in rows */
     void     gen_levels_bind();               /* bring-up, after Ctx::init */
+    /* Where the arena's start may leave its transients uncommitted: above the smallest level and
+     * its guard (-1: no levels). The start commits that level only; the startup claim asks for
+     * that much (gen_start_hole_estimate) rather than the full plan. */
+    int64_t  gen_start_hole_from() const;
+    int64_t  gen_start_hole_estimate() const;
     int      gen_level_for(int64_t rows) const;
     /* Bytes not yet committed in what `level` needs: its transients and the scratch tail. */
     int64_t  gen_level_shortfall(int level) const;

@@ -2230,7 +2230,13 @@ int Engine::plan() {
          * carve knows what it backs (a chunked text engine: its state and one chunk a group; a
          * generator: what its driver plans), and later chunks are claimed as the cache grows. */
         if (cfg_.mem_manager != "off" && ranks_.size() == 1 && vb.capacity > 0) {
-            const StartupDemand sd = startup_demand(vb, cfg_.vram_weights_mib * ((int64_t)1 << 20));
+            StartupDemand sd = startup_demand(vb, cfg_.vram_weights_mib * ((int64_t)1 << 20));
+            /* Stage 6b: the arena starts at its smallest level (Arena's initial hole). */
+            if (const int64_t hole = cfg_.mem_arena_park == "on" && cfg_.mem_vram_decommit != "off" ? gen_start_hole_estimate() : 0;
+                hole > 0 && hole < sd.bytes) {
+                sd.bytes -= hole;
+                sd.detail += "; the arena starts at its smallest level, " + humanb(hole) + " less";
+            }
             RAD_TRY(mem_startup_claim(sd.bytes, sd.detail));
         }
         /* The supervisor supplies only the lease envelope, never a free-memory
@@ -4514,7 +4520,14 @@ int Engine::start() {
         mem_arena_elastic_ = cfg_.mem_manager != "off" && cfg_.mem_arena_park == "on" && cfg_.mem_vram_decommit != "off" &&
                              ranks_.size() == 1 && VMem::supported();
         r->ctx.set_elastic_arena(mem_arena_elastic_);
+        /* Stage 6b: an image generator starts at its smallest arena level (the startup claim asked
+         * for that much); gen_levels_bind switches to it. */
+        if (mem_arena_elastic_ && r->index == 0)
+            if (const int64_t lo = gen_start_hole_from(); lo >= 0) r->ctx.set_arena_hole_from(lo);
         RAD_TRY(r->ctx.init(d));
+        if (r->index == 0 && r->ctx.arena().initial_hole() > 0)
+            RAD_INFO("image arena: started at its smallest level; %s of transients left uncommitted until a request needs them",
+                     humanb(r->ctx.arena().initial_hole()).c_str());
         if (mem_arena_elastic_ && !r->ctx.arena().elastic()) mem_arena_elastic_ = false;
         if (r->index == 0) mem_find_delta_runs();   /* the arena's buffers have their offsets now */
 

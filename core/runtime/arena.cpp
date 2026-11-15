@@ -27,7 +27,16 @@ int Arena::init(int64_t plan_bytes, int64_t scratch_bytes, int kind, int regions
     void* p = nullptr;
     if (want_elastic_ && kind == RAD_MEM_DEVICE && VMem::supported()) {
         if (vm_.reserve(total) == RAD_OK) {
-            const int cs = vm_.commit(0, total);
+            const int64_t g = granule();
+            const int64_t lo = hole_lo_ >= 0 ? align_up(hole_lo_, g) : -1, hi = off / g * g;
+            int cs;
+            if (lo >= 0 && lo < hi) {
+                cs = vm_.commit(0, lo);
+                if (cs == RAD_OK) cs = vm_.commit(hi, total - hi);
+                if (cs == RAD_OK) hole_bytes_ = hi - lo;
+            } else {
+                cs = vm_.commit(0, total);
+            }
             if (cs == RAD_OK) {
                 VMem::settle(true);
                 p = vm_.base();

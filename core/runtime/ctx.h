@@ -402,6 +402,7 @@ public:
      * prepare(); the engine's loop parks and restores it (Arena::park_from, restore) only between
      * steps, with every stream drained. */
     void        set_elastic_arena(bool on) { arena_.set_elastic(on); }
+    void        set_arena_hole_from(int64_t lo) { arena_.set_initial_hole_from(lo); }
     Arena&      arena()                    { return arena_; }
     const Arena& arena()             const { return arena_; }
 
