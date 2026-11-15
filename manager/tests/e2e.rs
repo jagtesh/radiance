@@ -869,3 +869,17 @@ fn a_yield_that_would_lose_waiting_requests_ends_and_the_claim_times_out() {
     assert!(logs.contains("claim answered: REFUSE"), "{logs}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_workers_own_uncommitted_grant_does_not_hold_up_its_next_claim() {
+    // An engine's startup claim stays uncommitted (no DONE) through its KV carve's claim: the
+    // second claim must not count the first (it waited for the manager to forget it, 60 s).
+    let dir = fake_card("own", 32, 4);
+    let m = Mgr::start(&format!(
+        "[global]\nmem-device = {}\n[model:m2]\nmem-arbiter = manager\nfake-claim-gib = 16\nfake-claim-twice = on\n",
+        dir.display()), "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("both claims answered", |m| m.logs().matches("claim answered: GRANT").count() == 2);
+    assert!(!m.logs().contains("granted in 1"), "{}", m.logs());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

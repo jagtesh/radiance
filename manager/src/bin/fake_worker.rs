@@ -29,6 +29,8 @@ use std::time::Duration;
 
 type RB = UnsyncBoxBody<Bytes, Infallible>;
 
+static CLAIM_TWICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 struct St {
     served: String,
     adopted: AtomicI64,
@@ -164,7 +166,7 @@ impl Link {
                         }
                         [w0, ..] if *w0 == GRANT || *w0 == REFUSE => {
                             println!("I fake: claim answered: {}", line.trim());
-                            if *w0 == GRANT {
+                            if *w0 == GRANT && !(CLAIM_TWICE.load(Ordering::SeqCst) && w.get(1).map(|x| x.ends_with("-1")).unwrap_or(false)) {
                                 send_line(&format!("{DONE} {}\n", w.get(1).unwrap_or(&"")));
                             }
                         }
@@ -380,6 +382,8 @@ fn main() {
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
     let weights = opts.get("fake-vram-class").map(|c| c == "weights").unwrap_or(false);
+    let claim_twice = opts.get("fake-claim-twice").is_some();
+    CLAIM_TWICE.store(claim_twice, Ordering::SeqCst);
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
@@ -434,6 +438,12 @@ fn main() {
         // Phase 3c (fake-claim-gib): a claim for VRAM, arbitrated by the manager.
         if let (Some(_), Some(g)) = (link.as_ref(), claim_gib) {
             send_line(&format!("{CLAIM} c-{}-1 {} fake claim\n", std::process::id(), g << 30));
+            // fake-claim-twice: a second claim before the first's DONE (a startup claim, then the
+            // KV carve's): the GRANT handler's DONE is held back for claim 1.
+            if claim_twice {
+                std::thread::sleep(Duration::from_millis(100));
+                send_line(&format!("{CLAIM} c-{}-2 {} fake second claim\n", std::process::id(), g << 30));
+            }
         }
         // Phase 3b's event stream (fake-shadow = agree | differ): this worker's extents, then the
         // plan an arbiter would make for 2 GiB (the same ladder, or with one item changed).

@@ -180,7 +180,7 @@ pub struct Manager {
     pub rolling: std::sync::atomic::AtomicBool,
     /// Phase 3c: one VRAM claim arbitrated at a time; claims granted and not committed (Q).
     pub arb_lock: Mutex<()>,
-    pub grants: Mutex<BTreeMap<String, (i64, Instant)>>,
+    pub grants: Mutex<BTreeMap<String, (i64, Instant, String)>>,
     /// Claims arbitrated: granted, refused.
     pub arb_stats: Mutex<(u64, u64)>,
 }
