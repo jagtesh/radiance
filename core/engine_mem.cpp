@@ -567,6 +567,9 @@ std::string weights_lineage(const Config& cfg) {
     return fmt("%016llx", (unsigned long long)h);
 }
 
+/* The parent at startup, for the hot cache's check in save_options. */
+pid_t g_kv_parent = ::getppid();
+
 mp::SaveOptions save_options(const Config& cfg) {
     mp::SaveOptions o;
     o.budget_ms = cfg.mem_kv_save_budget_ms;
@@ -576,6 +579,14 @@ mp::SaveOptions save_options(const Config& cfg) {
     o.host_reserve_bytes = cfg.mem_host_reserve_mib << 20;
     o.disk_reserve_bytes = cfg.mem_disk_reserve_gib << 30;
     o.max_age_s = cfg.mem_kv_save_max_age_s;
+    /* radiance manager's hot cache (docs/MANAGER.md §7). A save goes there only while the process
+     * that started this engine is still its parent: a manager that crashed takes the memory file
+     * with it, so an orphan saves to the directories. */
+    o.adopt_fd = (int)cfg.mem_kv_adopt_fd;
+    if (cfg.mem_kv_save_fd >= 0 && g_kv_parent > 1 && ::getppid() == g_kv_parent) {
+        o.save_fd = (int)cfg.mem_kv_save_fd;
+        o.save_fd_cap_bytes = cfg.mem_kv_save_fd_cap_mib << 20;
+    }
     return o;
 }
 

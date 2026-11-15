@@ -129,7 +129,17 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     int64_t limit = 0;
     bool disk = false;
     const int64_t least = 4096 + per_entry + idx_entry;
-    if (shm_limit >= est) { dir = o.shm_dir; limit = shm_limit; }
+    /* radiance manager's hot cache first (docs/MANAGER.md §7): host RAM beyond the reserve, and the
+     * manager's cap. What does not fit there is left out, as for tmpfs: the directories are only
+     * the fallback when the memory file takes nothing. */
+    int64_t fd_limit = -1;
+    if (o.save_fd >= 0) {
+        const int64_t room = avail < 0 ? -1 : avail - o.host_reserve_bytes;
+        fd_limit = std::max<int64_t>(0, o.save_fd_cap_bytes > 0 ? std::min(room, o.save_fd_cap_bytes) : room);
+    }
+    const bool to_fd = fd_limit >= least;
+    if (to_fd) { limit = fd_limit; }
+    else if (shm_limit >= est) { dir = o.shm_dir; limit = shm_limit; }
     else if (disk_limit >= least) { dir = o.disk_dir; limit = disk_limit; disk = true; }
     else if (shm_limit >= least) { dir = o.shm_dir; limit = shm_limit; }
     else {
@@ -138,11 +148,15 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
                     gib(std::max<int64_t>(shm_limit, 0)).c_str(), gib(std::max<int64_t>(disk_limit, 0)).c_str());
         return r;
     }
-    r.tier = disk ? "disk" : "shm";
+    r.tier = to_fd ? "memfd" : disk ? "disk" : "shm";
     const std::string name = kvsave_prefix(id.served) + std::to_string((long long)::getpid()) + "." +
                              std::to_string((unsigned long long)unix_now_ns()) + ".rkv";
     SaveWriter w;
-    if (!w.open(dir, name, disk, &r.why)) return r;
+    if (to_fd) {
+        if (!w.open_fd(o.save_fd, "the manager's hot cache (fd " + std::to_string(o.save_fd) + ")", &r.why)) return r;
+    } else if (!w.open(dir, name, disk, &r.why)) {
+        return r;
+    }
 
     /* ---- the records, a slice of one copy pass at a time ---- */
     const uint64_t deadline = o.budget_ms > 0 ? t0 + (uint64_t)o.budget_ms * 1000000ull : UINT64_MAX;
@@ -260,7 +274,8 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     r.snaps = (int64_t)sm.size();
     r.conversations = leaves(em);
     struct stat st {};
-    if (::stat(r.path.c_str(), &st) == 0) r.bytes = (int64_t)st.st_size;
+    if (to_fd) { if (::fstat(o.save_fd, &st) == 0) r.bytes = (int64_t)st.st_size; }
+    else if (::stat(r.path.c_str(), &st) == 0) r.bytes = (int64_t)st.st_size;
     /* Older saves of this model are superseded by this one. */
     for (const std::string& d : { o.shm_dir, o.disk_dir })
         for (const std::string& f : kvsave_files(d, id.served))
@@ -297,6 +312,8 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
             files.push_back({ ::stat(f.c_str(), &st) == 0 ? (int64_t)st.st_mtim.tv_sec * 1000000000ll + st.st_mtim.tv_nsec : 0, f });
         }
     std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    /* The manager's hot cache is the newest of all (docs/MANAGER.md §7): "" names it below. */
+    if (o.adopt_fd >= 0) files.insert(files.begin(), { INT64_MAX, std::string() });
 
     int64_t n_entries = 0, n_snaps = 0, bytes = 0, rejected = 0, conversations = 0;
     double age_s = 0;
@@ -304,14 +321,21 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
     const uint64_t now = rad_mono_ns(), unow = unix_now_ns();
     const uint64_t ttl = cfg_.ttl_s > 0 ? (uint64_t)cfg_.ttl_s * 1000000000ull : 0;
     for (const auto& fp : files) {
-        const std::string& path = fp.second;
+        const bool from_fd = fp.second.empty();
+        const std::string path = from_fd ? "the manager's hot cache (fd " + std::to_string(o.adopt_fd) + ")" : fp.second;
         std::vector<SavedEntryMeta> em;
         std::vector<SavedSnapMeta> sm;
         bool mismatch = false;
         std::string why;
-        std::unique_ptr<SavedFile> f = SavedFile::open(path, id, &em, &sm, &mismatch, &why);
+        std::unique_ptr<SavedFile> f = from_fd ? SavedFile::open_fd(o.adopt_fd, path, id, &em, &sm, &mismatch, &why)
+                                               : SavedFile::open(path, id, &em, &sm, &mismatch, &why);
         if (!f) {
-            if (mismatch) {
+            if (from_fd) {
+                /* An empty hot cache (the first start) is the common case; the manager owns the
+                 * file and replaces it at the next save. */
+                if (mismatch && why != "shorter than a header")
+                    RAD_WARN("kv save: %s not adopted: %s", path.c_str(), why.c_str());
+            } else if (mismatch) {
                 ::unlink(path.c_str());
                 ++rejected;
                 RAD_WARN("kv save: %s deleted, not adopted: %s", path.c_str(), why.c_str());
@@ -348,7 +372,7 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
         conversations += leaves(adopted);
         if (from.empty()) {
             from = path;
-            tier = shm ? "shm" : "disk";
+            tier = from_fd ? "memfd" : shm ? "shm" : "disk";
             age_s = (double)since / 1e9;
         }
         /* The data lives in the engine now: the name goes, and the open file with its pages stays

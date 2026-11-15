@@ -525,6 +525,13 @@ static const Flag g_flags[] = {
                                   "otherwise <--mem-spill-dir>/kv on disk" },
     { "--mem-kv-save-shm-cap-mib", "MIB", "the most every model's saves together may take in --mem-kv-save-dir (default 8192)" },
     { "--mem-kv-save-max-age-s", "S", "a save older than this is removed at any engine's start (default 86400; 0: no limit)" },
+    { "--mem-kv-save-fd", "FD", "an inherited memory file the save at exit is written into instead of a directory\n"
+                                "(radiance manager's hot cache, docs/MANAGER.md §7); -1 (default): none. Ignored when the\n"
+                                "process that started this engine is gone at its exit: the save goes to the directories" },
+    { "--mem-kv-adopt-fd", "FD", "an inherited memory file holding a save to adopt at start, before the directories'\n"
+                                 "(radiance manager's hot cache); -1 (default): none" },
+    { "--mem-kv-save-fd-cap-mib", "MIB", "the most the save into --mem-kv-save-fd may take (0, the default: only host RAM\n"
+                                         "beyond --mem-host-reserve-mib limits it)" },
     { "--mem-commit-settle-ms", "MS", "a VMem commit waits this long after the last release, and a claim this long after the\n"
                                       "parks it ordered, before memory is written: the driver wipes a released block about\n"
                                       "1-2 ms after the release and may hand it out before (default 20; 0 turns it off)" },
@@ -1645,6 +1652,9 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-kv-save-dir")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_kv_save_dir = v; }
         else if (S("--mem-kv-save-shm-cap-mib")) { if (!num(0, 1073741824, &c->mem_kv_save_shm_cap_mib)) return RAD_E_INVAL; }
         else if (S("--mem-kv-save-max-age-s")) { if (!num(0, 31536000, &c->mem_kv_save_max_age_s)) return RAD_E_INVAL; }
+        else if (S("--mem-kv-save-fd")) { if (!num(-1, INT32_MAX, &c->mem_kv_save_fd)) return RAD_E_INVAL; }
+        else if (S("--mem-kv-adopt-fd")) { if (!num(-1, INT32_MAX, &c->mem_kv_adopt_fd)) return RAD_E_INVAL; }
+        else if (S("--mem-kv-save-fd-cap-mib")) { if (!num(0, 1073741824, &c->mem_kv_save_fd_cap_mib)) return RAD_E_INVAL; }
         else if (S("--mem-overhead-weight")) {
             if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_overhead_weight)) return RAD_E_INVAL;
             if (!(c->mem_overhead_weight >= 0.0 && c->mem_overhead_weight <= 1.0)) { RAD_ERR("--mem-overhead-weight must be in [0.0, 1.0]"); return RAD_E_INVAL; }
@@ -2221,6 +2231,9 @@ const ShowRow kShow[] = {
     { "--mem-kv-save-dir", [](const Config& c) { return c.mem_kv_save_dir; } },
     { "--mem-kv-save-shm-cap-mib", [](const Config& c) { return num(c.mem_kv_save_shm_cap_mib) + " MiB"; } },
     { "--mem-kv-save-max-age-s", [](const Config& c) { return num(c.mem_kv_save_max_age_s); } },
+    { "--mem-kv-save-fd", [](const Config& c) { return num(c.mem_kv_save_fd); } },
+    { "--mem-kv-adopt-fd", [](const Config& c) { return num(c.mem_kv_adopt_fd); } },
+    { "--mem-kv-save-fd-cap-mib", [](const Config& c) { return num(c.mem_kv_save_fd_cap_mib); } },
     { "--mem-weights-check-ms", [](const Config& c) { return num(c.mem_weights_check_ms); } },
     { "--mem-weights-check-rounds", [](const Config& c) { return num(c.mem_weights_check_rounds); } },
     { "--live",               [](const Config& c) { return onoff(c.live_view); } },

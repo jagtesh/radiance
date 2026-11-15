@@ -1121,6 +1121,10 @@ struct Config {
     std::string mem_kv_save_dir = "/dev/shm/radiance-mem/kv";   /* tmpfs; else <mem-spill-dir>/kv */
     int64_t mem_kv_save_shm_cap_mib = 8192;    /* every model's saves in mem-kv-save-dir together */
     int64_t mem_kv_save_max_age_s = 86400;     /* older saves are removed at any start */
+    /* radiance manager's hot cache (docs/MANAGER.md §7): inherited memory files, -1 none. */
+    int64_t mem_kv_save_fd = -1;               /* the save at exit goes here, not to a directory */
+    int64_t mem_kv_adopt_fd = -1;              /* a save adopted at start, before the directories' */
+    int64_t mem_kv_save_fd_cap_mib = 0;        /* 0: host RAM beyond mem-host-reserve-mib only */
     int64_t mem_weights_check_ms = 100;    /* a restore re-reads its samples this long after writing them */
     int64_t mem_weights_check_rounds = 3;  /* ... and reads a group that differs again at most this often */
     double  mem_overhead_weight = 0.5;     /* the learned startup overhead's EWMA weight */

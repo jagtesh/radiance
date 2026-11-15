@@ -10,11 +10,20 @@
 #include "rad_internal.h"
 #include "util/stallwatch.h"
 #include "diag/diag.h"
+#include "manager_protocol.h"
+
+#include <cstdio>
+#include <cstring>
 
 #include <string>
 #include <unistd.h>
 
 int main(int argc, char** argv) {
+    /* The manager's handshake (core/manager_protocol.h): before anything else, no settings file. */
+    if (argc == 2 && !std::strcmp(argv[1], RAD_MANAGER_FLAG_PROTOCOL)) {
+        std::printf("%d\n", RAD_MANAGER_PROTOCOL_VERSION);
+        return 0;
+    }
     rad::Config cfg;
     /* radiance.conf two directories above the executable: the repo root for build/bin/radiance. */
     {
