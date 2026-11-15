@@ -520,6 +520,9 @@ static const Flag g_flags[] = {
     { "--mem-arena-park", "MODE", "off (default) | on: the activation arena is a VMem range; while the engine is idle its\n"
                                   "transient region and scratch go back to the card under another engine's claim (rung 0a)\n"
                                   "and are committed again, with no copy, before the next step or generator pass" },
+    { "--mem-gen-park-state", "MODE", "off (default) | on: with its arena, an idle generator (no request in flight) also gives\n"
+                                      "back its arena's fixed region but the LoRA delta planes: the latents, the conditioning store\n"
+                                      "and the references each request writes before it reads them (rung 0a)" },
     { "--mem-cond-park", "MODE", "off (default) | on: a generator's KV pool, request-scoped conditioning (qwen's kv_cond),\n"
                                  "is dropped (decommitted, never copied) while the engine is idle (rung 2) and committed again\n"
                                  "before the next request" },
@@ -1684,13 +1687,15 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-weights-ram-streams")) { if (!num(1, 2, &c->mem_weights_ram_streams)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-rounds")) { if (!num(0, 100, &c->mem_weights_check_rounds)) return RAD_E_INVAL; }
-        else if (S("--mem-arena-park") || S("--mem-cond-park") || S("--mem-lora-park") || S("--mem-gen-weights-park")) {
+        else if (S("--mem-arena-park") || S("--mem-cond-park") || S("--mem-lora-park") || S("--mem-gen-weights-park") ||
+                 S("--mem-gen-park-state")) {
             const char* opt = argv[i];
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("%s takes on or off, not '%s'", opt, v); return RAD_E_INVAL; }
             if (!std::strcmp(opt, "--mem-arena-park")) c->mem_arena_park = v;
             else if (!std::strcmp(opt, "--mem-cond-park")) c->mem_cond_park = v;
             else if (!std::strcmp(opt, "--mem-lora-park")) c->mem_lora_park = v;
+            else if (!std::strcmp(opt, "--mem-gen-park-state")) c->mem_gen_park_state = v;
             else c->mem_gen_weights_park = v;
         }
         else if (S("--mem-arena-gen-levels")) {
@@ -2311,6 +2316,7 @@ const ShowRow kShow[] = {
     { "--mem-arbiter", [](const Config& c) { return c.mem_arbiter; } },
     { "--mem-arena-park", [](const Config& c) { return c.mem_arena_park; } },
     { "--mem-cond-park", [](const Config& c) { return c.mem_cond_park; } },
+    { "--mem-gen-park-state", [](const Config& c) { return c.mem_gen_park_state; } },
     { "--mem-lora-park", [](const Config& c) { return c.mem_lora_park; } },
     { "--mem-gen-weights-park", [](const Config& c) { return c.mem_gen_weights_park; } },
     { "--mem-arena-gen-levels", [](const Config& c) { return c.mem_arena_gen_levels; } },
