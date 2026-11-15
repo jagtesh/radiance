@@ -315,8 +315,12 @@ void Agent::run_shadow(const Pending& p) {
     Json rec = {{"at_ns", now}, {"what", p.ev.what}, {"demand", p.ev.demand}, {"lease_did", p.ev.lease_did}};
     if (p.ev.demand <= 0) {
         /* Growth: claims are on demand (§6.5 row 27), so the manager would move nothing. */
-        RAD_INFO("mem: shadow: %s gives this engine %s back (%s); the manager would move nothing: memory is "
-                 "claimed when a request needs it", p.ev.what.c_str(), gib(-p.ev.demand).c_str(), p.ev.lease_did.c_str());
+        if (p.ev.demand == 0)
+            RAD_INFO("mem: shadow: %s leaves this engine's KV cache as it is (%s); the manager would move nothing",
+                     p.ev.what.c_str(), p.ev.lease_did.c_str());
+        else
+            RAD_INFO("mem: shadow: %s gives this engine %s back (%s); the manager would move nothing: memory is "
+                     "claimed when a request needs it", p.ev.what.c_str(), gib(-p.ev.demand).c_str(), p.ev.lease_did.c_str());
         rec["plan"] = Json{{"need", 0}, {"items", Json::array()}};
         shadow_plans_.fetch_add(1);
         std::lock_guard<std::mutex> lk(mu_);
@@ -451,7 +455,8 @@ Json Agent::build_report(const Facts& f, bool full) {
     /* §3.1: what sysfs shows used beyond the engines' reports. From one engine: beyond this
      * engine's extents and every other live client's resident VRAM. Split into this process's
      * driver share (the kernel's count of it beyond its own ledger: contexts, code objects, a
-     * plugin's own hipMalloc) and what is still draining from exited processes. */
+     * plugin's own hipMalloc) and what no live client holds: the driver's own reservations and
+     * VRAM still draining from exited processes. */
     const int64_t used = f.vram.used;
     const int64_t others = f.clients_resident >= 0 && f.self_resident >= 0 ? std::max<int64_t>(0, f.clients_resident - f.self_resident) : 0;
     const int64_t driver = f.self_resident >= 0 ? f.self_resident - committed : 0;
@@ -649,7 +654,7 @@ std::string Agent::metrics() {
     const Json& a = r["accounting"];
     head("rad_mem_unaccounted_vram_bytes", "gauge", "sysfs used beyond this engine's extents and other live clients: driver share plus draining.");
     line("rad_mem_unaccounted_vram_bytes", "", a.value("unaccounted", (int64_t)0));
-    head("rad_mem_draining_vram_bytes", "gauge", "sysfs used beyond every live client's resident VRAM: not yet returned by exited processes.");
+    head("rad_mem_draining_vram_bytes", "gauge", "sysfs used beyond every live client's resident VRAM: the driver's own reservations and VRAM exited processes have not yet given back.");
     line("rad_mem_draining_vram_bytes", "", a.value("draining", (int64_t)0));
     head("rad_mem_resident_vram_bytes", "gauge", "The kernel's count of this process (fdinfo drm-resident-vram, shared included).");
     line("rad_mem_resident_vram_bytes", "", a.value("self_resident", (int64_t)0));

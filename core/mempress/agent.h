@@ -15,8 +15,8 @@
  * Accounting (§3.1). The engine's own VRAM is its allocation ledger (rad_dev_alloc_totals plus
  * rad_dev_vmem_committed), split into extents; the kernel's count of the same process is fdinfo
  * drm-resident-vram, shared included (VMem pools are reported as shared, Stage 0). sysfs used
- * beyond the live clients' resident memory is VRAM the driver has not yet taken back from exited
- * processes ("draining"): unaccounted, never reclaimable. */
+ * beyond the live clients' resident memory ("draining") is the driver's own reservations plus VRAM
+ * it has not yet taken back from exited processes: unaccounted, never reclaimable. */
 #pragma once
 #include "mempress/calib.h"
 #include "mempress/exec.h"

@@ -147,8 +147,10 @@ private:
     GpuLease* gpu_lease_ = nullptr;
     /* Runtime memory control (/admin/memory, GpuLease). The work runs on the loop thread through
      * mem_jobs_; one call at a time, a second is answered 409 until Stage 4 removes it. */
-    std::string memory_control(const std::string& body);
-    std::string memory_control_now(const std::string& body);
+    /* `origin` names the caller in the memory manager's shadow log: this engine's own GpuLease
+     * (startup, reconcile), or a POST /admin/memory (another engine's lease admission). */
+    std::string memory_control(const std::string& body, const char* origin = "a POST /admin/memory (an image engine's GpuLease admission)");
+    std::string memory_control_now(const std::string& body, const char* origin);
     std::mutex memory_mu_;
     std::atomic<bool> memory_pending_{false};
 
