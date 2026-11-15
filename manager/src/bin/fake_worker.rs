@@ -40,6 +40,7 @@ struct St {
     hot_cache: bool,
     link: std::sync::Mutex<Option<Arc<Link>>>,
     vram: Option<(String, std::sync::Mutex<i64>)>,
+    vram_weights: bool,
 }
 
 fn full(v: Value) -> Response<RB> {
@@ -251,6 +252,19 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             println!("I fake: park order {} freed {freed}", j["order_id"]);
             full(json!({"vram_freed": freed}))
         }
+        // Its report (fake-vram-gib), as an engine's GET /admin/mem: what an arbiter plans over.
+        "/admin/mem" if st.vram.is_some() => {
+            let (_, held) = st.vram.as_ref().unwrap();
+            let g = *held.lock().unwrap();
+            let weights = st.vram_weights;
+            full(json!({"state": "warm", "in_flight": st.in_flight.load(Ordering::SeqCst), "last_active_ns": 1u64,
+                        "engine_epoch": 7, "executors": ["kv", "weights"],
+                        "extents": [{"id": 1, "gen": 0, "class": if weights { "weights" } else { "kv_idle" }, "state": "resident",
+                                     "vram_bytes": g, "host_bytes": 0, "last_use_ns": 5, "pins": 0, "clean": true,
+                                     "source": "LayoutCache", "owner_sub": 1, "slack": 0, "weight": if weights { 3 } else { 0 },
+                                     "depth": 0, "last_restore_ns": 0}],
+                        "tiers": {"vram": {"self": {"resident": g}}}}))
+        }
         p if p.starts_with("/admin/") => full(json!({"reached": "admin"})),
         "/v1/images/edits" => {
             st.requests.fetch_add(1, Ordering::SeqCst);
@@ -374,6 +388,7 @@ fn main() {
         link: Default::default(),
         vram: opts.get("fake-vram-gib").and_then(|v| v.parse::<i64>().ok())
             .map(|g| (opts.get("mem-device").cloned().unwrap_or_default(), std::sync::Mutex::new(g << 30))),
+        vram_weights: opts.get("fake-vram-class").map(|c| c == "weights").unwrap_or(false),
     });
     let save_dir = opts.get("mem-kv-save-dir").cloned();
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
