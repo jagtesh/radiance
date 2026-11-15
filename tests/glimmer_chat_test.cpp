@@ -9,7 +9,7 @@
 #include <sstream>
 using namespace rad;
 TEST(glimmer_chat_renders_text_and_maps_openai_reasoning_effort) {
-    std::ifstream input(std::filesystem::path(__FILE__).parent_path().parent_path()/"tests/data/chat/glimmer.jinja");
+    std::ifstream input(RAD_CHAT_FIXTURES "/glimmer.jinja");
     std::ostringstream stream; stream<<input.rdbuf();
     REQUIRE(!stream.str().empty());
     ChatTemplate t;
@@ -25,7 +25,7 @@ TEST(glimmer_chat_renders_text_and_maps_openai_reasoning_effort) {
 }
 
 TEST(glimmer_tool_calls_render_and_parse_in_streaming_chunks) {
-    std::ifstream input(std::filesystem::path(__FILE__).parent_path().parent_path()/"tests/data/chat/glimmer.jinja");
+    std::ifstream input(RAD_CHAT_FIXTURES "/glimmer.jinja");
     std::ostringstream source; source<<input.rdbuf();
     ChatTemplate t; CHECK_OK(t.load(source.str(),"<|begin_of_text|>","<|end_of_text|>"));
     using json=nlohmann::ordered_json;
@@ -57,7 +57,7 @@ TEST(glimmer_tool_calls_render_and_parse_in_streaming_chunks) {
 }
 
 TEST(glimmer_recipient_envelopes_split_reasoning_and_content_at_every_chunk_width) {
-    std::ifstream input(std::filesystem::path(__FILE__).parent_path().parent_path()/"tests/data/chat/glimmer.jinja");
+    std::ifstream input(RAD_CHAT_FIXTURES "/glimmer.jinja");
     std::ostringstream source; source<<input.rdbuf();
     ChatFormat fmt; std::string refused,why;
     REQUIRE_EQ(chat_format_from_template(source.str(),"<|begin_of_text|>","<|end_of_text|>",&fmt,&refused,&why),RAD_OK);
@@ -83,7 +83,7 @@ TEST(glimmer_recipient_envelopes_split_reasoning_and_content_at_every_chunk_widt
     stream->finish(nullptr);
 }
 TEST(glimmer_grammars_follow_recipient_envelopes_for_required_tools_and_json) {
-    std::ifstream input(std::filesystem::path(__FILE__).parent_path().parent_path()/"tests/data/chat/glimmer.jinja");
+    std::ifstream input(RAD_CHAT_FIXTURES "/glimmer.jinja");
     std::ostringstream source; source<<input.rdbuf();
     ChatFormat fmt; std::string refused,why;
     REQUIRE_EQ(chat_format_from_template(source.str(),"<|begin_of_text|>","<|end_of_text|>",&fmt,&refused,&why),RAD_OK);

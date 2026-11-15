@@ -331,8 +331,7 @@ TEST(a_rule_compiles_its_options_by_the_quantisers_types) {
  * found only hours into a conversion. */
 TEST(every_shipped_recipe_compiles_and_its_grids_are_accepted) {
     NEED_LIBQUANT();
-    std::string dir = __FILE__;
-    dir = dir.substr(0, dir.find_last_of('/')) + "/../data/recipes";
+    const std::string dir = RAD_SOURCE_DIR "/data/recipes";
     const TempDir calib("rad_quant_recipes");
     REQUIRE(!calib.path.empty());
     const char* old = std::getenv("CALIB");

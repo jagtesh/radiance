@@ -315,8 +315,7 @@ struct World {
                 return;
             }
         }
-        std::string recipes = __FILE__;
-        recipes = recipes.substr(0, recipes.find_last_of('/')) + "/../data/recipes/";
+        const std::string recipes = RAD_SOURCE_DIR "/data/recipes/";
         /* Checked against libref, which serves it here: a card's library serves none of these
          * toy shapes. */
         for (const auto& [ckpt, out] : { std::pair<std::string, std::string>{ g31, g31_df2 },
