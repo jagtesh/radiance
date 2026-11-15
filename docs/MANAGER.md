@@ -1,0 +1,403 @@
+# radiance manager
+
+`radiance manager` is the one supervising process in front of every radiance engine on this
+machine. It replaces llama-swap: it listens on :8000, authenticates, maps public model IDs to
+engines, starts an engine (a *worker*) on its first request, holds requests while that worker
+starts, proxies to it, keeps its logs, and owns the RAM that carries a worker's KV cache across
+its exit. systemd supervises only the manager.
+
+Status: phase 1 (this design) and phase 2 (the build) are in the tree; phase 3 (arbitration moving
+from the memory board into the manager) is designed below and not built. The deploy runbook is
+[deploy/manager/README.md](../deploy/manager/README.md).
+
+## 1. Why replace llama-swap
+
+llama-swap was built to start and stop whole processes and to keep a matrix of which may be
+resident together. Radiance now decides memory, queueing and admission itself
+([MEMORY_PRESSURE.md](MEMORY_PRESSURE.md) Stages 4/5, "saved KV across exit"; the boundary
+section of [deploy/llama-swap/README.md](../deploy/llama-swap/README.md)). What remained in the
+router was routing, keys, aliases, parameter sets, starting engines and logs, plus three things it
+does badly for us:
+
+- a request for an engine that is starting or restoring is either forwarded blindly or refused
+  429 past `concurrencyLimit`; nothing holds it with a bound and a 503 + Retry-After;
+- a reload restarts every engine, unchanged or not, and loses their KV;
+- an engine's saved KV lives in a tmpfs file written at ~1.9 GiB/s, owned by nobody once the
+  engine is gone; the router cannot hand it to the next engine.
+
+The configuration is also split three ways (radiance.conf, the llama-swap profiles, the
+generated `active.yaml` with its `concurrencyLimit` arithmetic). The manager reads radiance.conf
+only.
+
+## 2. Shape
+
+```text
+systemd -> radiance-manager.service
+             `-- build/bin/radiance manager            :8000 (0.0.0.0), keys, routing, hold, logs
+                   |-- build/bin/radiance --served-model-name radiance-swift --port 18600 ...
+                   |-- build/bin/radiance --served-model-name kroma --port 18601 ...
+                   `-- ...                              (127.0.0.1 only; started on demand)
+```
+
+- **One binary.** `build/bin/radiance manager [--config PATH] [--print-config] [--check]`
+  (AGENTS.md: one binary, always `build/`). The manager executes workers from the path it was
+  itself started from (`/opt/radiance/build/bin/radiance`, resolved once at startup), with
+  `RADIANCE_HOME=<root>/build/radiance_home`, so a worker started after a rebuild runs the new
+  build. `--check` parses the configuration, resolves every worker's options and exits.
+- **Workers are child processes, not threads.** Crash isolation, and a process exit is the only
+  VRAM release this card's driver always gets right (MEMORY_PRESSURE.md Stage 5 notes). Each
+  worker gets `PR_SET_PDEATHSIG(SIGTERM)` and checks `getppid()` after setting it (the race where
+  the manager died between fork and prctl). PDEATHSIG fires when the *forking thread* exits, so
+  every fork happens on the manager's one long-lived supervisor thread, never on a request thread.
+- **Ports.** The manager listens on `listen` (`0.0.0.0:8000`). Workers listen on `127.0.0.1`
+  ports from `worker-port-base` (18600) upward: each model has a stable slot (its order in the
+  registry); if that port is taken at start, the next free one in `[base, base + 256)` is used.
+- **Logs.** Each worker's stdout and stderr are pipes the manager reads line by line and writes
+  to its own stdout as `[model] line`, so `journalctl -u radiance-manager` holds every engine's
+  output with a per-model prefix; the manager's own lines carry `[manager]`. The last
+  `log-ring-lines` lines are also kept in memory for `/logs` (section 6).
+- **No wrapper between manager and engine.** The manager execs `radiance` directly; there is no
+  launcher script or Python layer.
+
+## 3. Configuration: one file
+
+Everything is in `radiance.conf`, checked in. Engines read the sections they always read
+(`[global]`, `[text]`/`[image]`, `[model:NAME]`) and ignore the rest; the manager reads two more:
+
+| Section | Who reads it | What |
+| --- | --- | --- |
+| `[global]`, `[text]`, `[image]` | every engine | engine options, as today |
+| `[model:NAME]` | the engine started with `--served-model-name NAME`; **the manager's registry** | that engine's options. Every `[model:NAME]` section is a model the manager serves (unless its `[manager:NAME]` says `enabled = off`) |
+| `[manager]` | the manager | listen address, key file, timeouts, hot cache, logs (section 3.1) |
+| `[manager:NAME]` | the manager | per-model routing: aliases, listing, capabilities, a fixed limit (section 3.2) |
+
+What the llama-swap profiles carried as router-owned engine flags (`--max-num-seqs`,
+`--max-queued-requests`, `--busy-prefill-chunk`, `--prefill-interleave`, `--gpu-headroom-mib`,
+`--critic-concurrency`, and for image models their whole command line) moves into the model's
+`[model:NAME]` section: these are engine options and the engine reads them. The worker's
+command line is only what the manager owns:
+
+```text
+build/bin/radiance --config /opt/radiance/radiance.conf --served-model-name NAME
+                   --host 127.0.0.1 --port P
+                   [--mem-kv-adopt-fd 3 --mem-kv-save-fd 4 --mem-kv-save-fd-cap-mib N]   (hot cache)
+```
+
+The manager computes each worker's limit from the same resolution the worker will do: it runs the
+engine's own option parser (`config_parse`) on that command line in-process, so a typo in
+`[model:NAME]` fails `radiance manager --check` and the reload, not the worker's start, and
+`max-queued-requests + max-waiting-requests` is read from the resolved options rather than
+recomputed by a script. `scripts/radiance_profiles.py sync`, `scripts/inference-mode.py` and the
+generated `active.yaml` are not used by the manager (they stay for the llama-swap rollback).
+
+Parameter sets (llama-swap's `filters.setParamsByID`) are nested JSON, so they live in
+`deploy/manager/presets.json`, named by `presets` in `[manager]`. API keys are secrets, so they
+are not in the checked-in file: `api-keys-file` names a file (one key per line, mode 0600,
+`runtime/manager/api-keys`, outside version control).
+
+### 3.1 `[manager]` options
+
+Every option has a built-in default and a comment; `radiance manager --print-config` prints each
+with its value and source, and `radiance.defaults.conf` lists them (written by
+`scripts/gen-defaults-conf.py`, drift-checked by `tests/manager_test.cpp` as config_test does for
+the engine's).
+
+| Option | Default | What |
+| --- | --- | --- |
+| `listen` | `0.0.0.0:8000` | address:port the manager serves |
+| `api-keys-file` | (none: no keys) | one key per line; a request needs one as `Authorization: Bearer`, `x-api-key`, or a Basic password. `/health` never needs one |
+| `presets` | (none) | JSON file of parameter-set IDs (3.2) |
+| `worker-port-base` | 18600 | first loopback port for workers |
+| `worker-start-timeout-s` | 600 | a start that has not answered `/health` 200 by then is killed and counted failed |
+| `worker-stop-timeout-s` | 45 | SIGTERM, then SIGKILL after this long (the KV save is bounded by `mem-kv-save-budget-ms`, 8 s) |
+| `worker-health-poll-ms` | 250 | readiness poll while a worker starts |
+| `hold-timeout-s` | 300 | how long a request waits for its worker to become ready before 503 + Retry-After |
+| `retry-after-s` | 5 | the Retry-After of a 503 from the manager |
+| `start-failure-backoff-s` | 10 | after a failed start, requests get 503 at once for this long (no crash loop) |
+| `max-body-mib` | 64 | the largest request body (multipart image edits included) |
+| `max-connections` | 1024 | client connections served at once; more are closed |
+| `client-idle-timeout-s` | 60 | keep-alive idle time of a client connection |
+| `client-read-timeout-s` | 60 | silence allowed while a request head or body is read |
+| `hot-cache` | on | the manager-held memfd per model (section 7). off: workers save to `mem-kv-save-dir` as before |
+| `hot-cache-cap-mib` | 16384 | all models' hot caches together; a worker's save is capped at what is left |
+| `persist-on-shutdown` | on | at the manager's own stop, each hot cache is written to `mem-kv-save-dir` as an ordinary save file so the next manager's workers adopt it |
+| `log-ring-lines` | 4000 | worker log lines kept in memory for `/logs` |
+| `log-timestamps` | off | prefix journal lines with a time (the journal has its own) |
+| `admin-loopback-only` | on | `/manager/*` mutations only from a loopback peer |
+| `default-retry-after-429-s` | 1 | the Retry-After the manager adds to its own 429 |
+
+### 3.2 `[manager:NAME]` options
+
+| Option | Default | What |
+| --- | --- | --- |
+| `enabled` | on | off: not served (the `[model:NAME]` section stays for a hand start) |
+| `listed` | on | in `/v1/models` |
+| `aliases` | (none) | more IDs for this worker, comma-separated (`qwen-edit` on `qwen-image`) |
+| `capabilities-in`, `capabilities-out` | (none) | what `/v1/models` reports (`text,image` / `image`) |
+| `display-name`, `description` | (none) | `/v1/models` `name` and `description` |
+| `max-in-flight` | 0 | requests passed through at once; 0 = the worker's `max-queued-requests + max-waiting-requests` |
+| `preload` | off | start at manager start instead of on the first request |
+| `start-requests` | on | off: a request never starts this worker (only `/manager/start`); for a model that must never evict another by accident |
+
+`deploy/manager/presets.json`: `{ "ID": { "model": "BASE", "params": { ... } } }`. The params are
+applied to a JSON body exactly as llama-swap's `setParamsByID`: a key is set (replacing what the
+client sent; objects are replaced whole), and a key ending in `?` is set only when the request
+does not have it. For a multipart body (an image edit) scalar params are applied to form fields
+the same way. A preset ID is listed and routed like an alias. The fixed-sampling Swift IDs and
+`krea2-skye` move here unchanged.
+
+## 4. API surface
+
+Inventory of what reaches :8000 today: the clients in this repository (MCP adapter, scripts,
+tests, Mac-side configs), the docs, and llama-swap's activity store (5,820 requests since
+2026-10: `/v1/chat/completions` JSON and SSE, `/v1/images/generations`, `/v1/images/edits`
+multipart, `/v1/responses`, `/v1/messages`). See section 4.1 for who uses what.
+
+| Route | Auth | Model from | What the manager does |
+| --- | --- | --- | --- |
+| `GET /health` | no | - | 200 `OK` from the manager itself (router health, as llama-swap) |
+| `GET /v1/models`, `GET /v1/models/{id}` | key | - | the registry: models, aliases and preset IDs, with `owned_by`, `created`, `capabilities`, `name`/`description`; no worker is started |
+| `POST /v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/embeddings`, `/v1/images/generations`, `/v1/audio/*`, `/v1/videos` | key | JSON `model` | resolve the ID, apply a preset, rewrite `model` to the served name, pass through |
+| `POST /v1/images/edits`, any multipart POST | key | form field `model` | the same; the multipart body is passed through byte for byte except the `model` field (rewritten when it is an alias) and preset fields. JSON edits (`images` as data URLs) work here too: llama-swap refused them |
+| `ANY /upstream/{id}/{path}` | key | path | to the worker's `/{path}`; aliases and preset IDs name their worker (no preset applied). A stopped worker is started, except for `/server_info`, `/internal/critic/*` and static-file paths, which answer 409 (llama-swap's `ignorePaths`) |
+| `/upstream/{id}/admin/*`, `/admin/*` | - | - | 403, never proxied: workers' `/admin/*` are loopback control endpoints of the memory manager |
+| `GET /running` | key | - | llama-swap's shape: `{"running":[{"model","state","cmd","proxy","ttl"}]}` |
+| `POST /unload`, `GET /api/models/unload`, `POST /api/models/unload/{id}` | key | - | stop workers (SIGTERM: they save KV first) |
+| `GET /logs`, `GET /logs/stream`, `/logs/stream/upstream`, `/logs/stream/{id}` | key | - | recent worker lines, and a live text stream (replaces llama-swap's log buffer) |
+| `GET /manager/status` | key | - | per-worker state (section 9) |
+| `POST /manager/reload`, `POST /manager/restart[?model=]`, `POST /manager/start?model=`, `POST /manager/stop?model=` | loopback | - | section 8 |
+| `OPTIONS *` | no | - | 204 with permissive CORS headers |
+| other | key | - | 404 |
+
+Pass-through rules:
+
+- Request headers go through except hop-by-hop ones (`Connection`, `Keep-Alive`,
+  `Transfer-Encoding`, `TE`, `Upgrade`, `Proxy-*`) and `Authorization`/`x-api-key` (workers have
+  no key). `X-Forwarded-For` is set to the client's address, which also keeps every worker's
+  loopback-only guard closed for proxied requests (as with llama-swap).
+- The upstream connection is one per request (`Connection: close` on loopback), so the response
+  ends at EOF and its body is relayed verbatim: a chunked SSE stream stays chunked, byte for byte,
+  flushed as it arrives.
+- **Client disconnect propagates.** While waiting for and relaying the response, the manager polls
+  the client socket for hang-up (`POLLRDHUP`); when the client is gone it closes the upstream
+  socket, which the engine sees as a cancellation (spec §14) and stops generating. The same holds
+  for a held request: a client that leaves while its worker starts is dropped from the hold.
+- **Large bodies.** A body up to `max-body-mib` is read whole (Content-Length or chunked) before
+  it is forwarded, so the model can be read from it; 413 past that. Today's largest are multipart
+  edits with two 1536² references (~10-20 MB).
+- Responses keep their status, headers and body. The manager adds nothing but
+  `X-Radiance-Worker: NAME` and, on its own refusals, `Retry-After`.
+
+### 4.1 Who uses what
+
+From the repository inventory (key values never printed). Every in-repo client sends
+`Authorization: Bearer`; `x-api-key` is accepted too, for Anthropic-style clients.
+
+| Client | Routes | Depends on |
+| --- | --- | --- |
+| MCP adapter (`mcp_adapter/`, `deploy/mcp/radiance-mcp.service`, `router_url` 127.0.0.1:8000) | `GET /v1/models` once at startup; `POST /v1/images/generations` (JSON); `POST /v1/images/edits` (multipart, `image` or repeated `image[]`, booleans as strings); `POST /upstream/<id>/v1/videos` | every workflow ID (krea2, krea2-skye, qwen-image, qwen-edit, kroma-031, kroma, kroma-enhance, krea2-edit) listed in `/v1/models`, else it refuses to start; the key from `apiKeys[0]` of `deploy/llama-swap/config.yaml`; `{"error":{"message"}}` and `Retry-After` on refusals. Its unit says `After=/Wants=llama-swap.service` (changed to the manager at the cut-over) |
+| Chat scripts (`kv-multiturn-recall.py`, `benchmark-text-concurrency.py` SSE, `smoke-llama-swap.py`, `tools/dflash/coupling_batch.py`, LAN experiments on 192.0.2.191:8000) | `POST /v1/chat/completions` (JSON, SSE to `[DONE]`) | `/health` answering exactly `OK` (`coupling_batch.py`) |
+| `scripts/lora-profile.py`, `validate-budget-contention.py` | `POST /api/models/unload/<id>`, image routes | the unload stopping the named process |
+| `tests/inference/test_matrix.py`, `test_radiance_metadata.py` (llama-swap's own tests) | `/running`, `/v1/models`, image routes | `{"running":[{"model"}]}`; `model` rewritten to the served name; 429 + Retry-After past the limit; a model card's `context_length` once the engine has reported it |
+| Docs only | `/upstream/<id>/health|server_info|capacity`, `/upstream/<id>/v1/images/edits` (JSON), `/v1/responses`, `/v1/messages`, `/logs/stream/upstream`, `/api/performance`, `/metrics`, `/ui/` | - |
+
+Not carried over: `/api/performance`, `/metrics` (llama-swap's own; each engine has `/metrics`,
+reachable as `/upstream/<id>/metrics`), `/ui/`, the activity store. No client in the repository
+uses them. The stale fork routes in `deploy/macpro/krea-adapters.json` and `native-routes.json`
+(`/encode`, `/vae` on :8000) were already gone under upstream llama-swap.
+
+## 5. Starting on demand and holding requests
+
+Per worker the manager keeps a state: `stopped`, `starting`, `ready`, `stopping`, `failed`.
+
+- A request for a `stopped` worker starts it and waits; one for a `starting` worker waits; one for
+  a `stopping` worker (a reload, a restart, an unload) waits for the stop and then the start.
+- The wait is bounded by `hold-timeout-s` (300). On timeout, or when the start fails, the request
+  gets **503 with `Retry-After: retry-after-s`** and a JSON error naming the worker and the reason
+  (`starting`, `start failed: <last log line>`), instead of llama-swap's 429 or a hang.
+- Held requests count against the worker's limit, so the hold is bounded by the same number the
+  engine's own FIFO is. The 1st..limit-th request in flight is passed through; the next gets 429
+  with `Retry-After: 1`, as the engine itself would answer.
+- A worker that exits on its own (the memory board's rung 4, a crash) becomes `stopped`; its next
+  request starts it again. Requests in flight on a crashed worker get the upstream error the
+  proxy sees (502 with the exit status in the body); held ones are carried over to the new start.
+- After a failed start, `start-failure-backoff-s` of immediate 503s keeps a broken configuration
+  from restarting in a loop.
+- **The manager never evicts by itself in v1.** It starts what is asked for; the engines decide
+  among themselves through the board which idle engine parks or exits (MEMORY_PRESSURE.md §5).
+  Phase 3 (section 12) moves that decision into the manager.
+
+Readiness is the worker's `GET /health` answering 200, polled every `worker-health-poll-ms`, as
+llama-swap's `checkEndpoint`. A worker that exits while starting fails the start at once.
+
+## 6. Concurrency
+
+The manager passes requests through up to the worker's limit, `max-queued-requests +
+max-waiting-requests` from its resolved options (Swift 24 + 32 = 56, Krea and kroma 4 + 32 = 36,
+the others 32 + 32 = 64), or `max-in-flight` when set. It does not serialise or queue ahead of the
+engine: the engine's FIFO orders them and answers 429 past its own bound, which the manager
+returns unchanged. Image workers render one at a time because their engines do (`max-num-seqs 1`);
+the manager need not know. Requests on an alias or a preset ID count against the worker they
+reach.
+
+## 7. The hot cache: manager-owned KV across a worker's exit
+
+Today (O-9) an exiting engine writes its idle KV to a save file in `/dev/shm` (or on disk) and the
+next start adopts it. Measured live: ~1.9 GiB/s to tmpfs, ~1.3 GiB/s to disk, so an 8 s budget
+saves ~10-15 GiB at best, and the file belongs to nobody once the engine is gone.
+
+**Design.** The manager owns one anonymous memory file (`memfd_create`) per model:
+
+1. At a worker's start the manager passes two descriptors: the model's last complete save
+   (`--mem-kv-adopt-fd 3`, possibly empty) and a fresh memfd to save into
+   (`--mem-kv-save-fd 4`), plus `--mem-kv-save-fd-cap-mib`: `hot-cache-cap-mib` less what the
+   other models' hot caches hold.
+2. The worker adopts from fd 3 exactly as from a file: same format, same checks (header,
+   lineage, layout, per-record checksums), records read on demand, and a loaded record's pages
+   punched out of the memfd at once (`FALLOC_FL_PUNCH_HOLE`), so RAM is not held twice.
+3. At exit the worker writes its save into fd 4 instead of a directory: same records, index and
+   header, the header written last; no rename. Its room is the smaller of the cap and host RAM
+   available beyond `mem-host-reserve-mib` (the same rule as the tmpfs save; host RAM is 62 GiB
+   with swap usually full). Records are written with `pwrite` straight from the pinned host-store
+   slot (no staging copy).
+4. After the worker has exited, the manager reads fd 4's header (`kvsave_peek`: magic, header
+   checksum, served name). Complete: fd 4 becomes the model's adopt fd and the old one is closed
+   (its remaining pages are freed). Not complete (a crash, a kill, nothing cached): fd 4 is
+   closed and the old adopt fd is kept; records the dead worker had already loaded read back as
+   holes, fail their checksum and re-prefill, as a corrupt record does today.
+5. The file path stays as the fallback: `hot-cache = off`, a worker started by hand, or a worker
+   whose manager is gone at its exit (it compares `getppid()` with the one it started under)
+   saves to `mem-kv-save-dir` as before. A worker adopts from fd 3 and from the directories, so
+   the first start after the cut-over adopts the files llama-swap's engines left.
+
+Gains over the file: the cache survives a *crash* of the worker that adopted it (the manager
+still holds the unloaded records; today the unlinked file dies with the process); the RAM is
+counted and capped in one place (`/manager/status` shows each memfd's resident bytes); the
+manager can persist it at its own stop; and no tmpfs file is left behind by anyone.
+
+**Speed, measured on this host** (2 GiB, 0.5 MiB records, scratch benchmark):
+
+| Path | GiB/s |
+| --- | --- |
+| today: checksum + copy into an 8 MiB staging buffer + `pwrite` to tmpfs/memfd | 2.96 |
+| `pwrite` straight from the source, no staging | 2.85-3.7 |
+| `mmap` of the memfd, copy into fresh pages (page faults) | 1.90 |
+| `fallocate` + `MAP_POPULATE` first, then copy | 1.74 |
+| rewrite of pages already allocated in the memfd | 7.0 |
+| copy between anonymous buffers | 7.2 |
+
+The limit is the kernel allocating and zeroing fresh shmem pages (~3.5 GiB/s, and it does not
+scale with threads here: 3.68 / 3.46 / 3.42 / 3.23 GiB/s for 1/2/4/8 writers), not the copy. So
+"copy device to host straight into the mapped memfd" does not beat `pwrite`: mapping is slower,
+and registering the mapping for DMA costs 0.25-2 s/GiB of pinning, more than the page allocation
+it would save. v1 therefore writes with `pwrite` from the pinned slots, without the staging copy;
+the copy out of VRAM (~20 GiB/s) stays on the existing TierExec path. The remaining step up
+(~7 GiB/s) needs pages that are already allocated:
+
+- **Not built, option for later:** keep a retired memfd's pages (instead of closing it) as the
+  next save's target, so the next save rewrites allocated pages. That holds RAM while the worker
+  runs, which this host cannot spare in general; a `hot-cache-keep-pages-mib` budget could allow
+  it for Swift alone.
+- **Not built, larger:** back the worker's host store segments (the parked KV) with the memfd
+  itself, so parked KV is already in the manager's RAM and the save only writes back resident
+  entries and the index. That changes the host store's segment life cycle (pinning, idle unpin)
+  and is a phase-3 item.
+
+## 8. Reload and rolling restart
+
+- **Reload** (`SIGHUP`, `systemctl reload radiance-manager`, or `POST /manager/reload`): the
+  manager re-reads radiance.conf, the presets and the key file. Routing changes (aliases,
+  presets, keys, listing, limits) apply at once. For each worker it compares a fingerprint of the
+  worker's *resolved* options (every row of the engine's own `--print-config`, minus the port and
+  the descriptors) with the running worker's. Only workers whose options changed restart, and
+  only when idle (nothing in flight or held); until then they keep serving with the old options
+  and `/manager/status` shows `restart pending`. A model whose section was removed is stopped when
+  idle; a new one is served on demand. A configuration that does not parse is refused whole and
+  the running one stays.
+- **Rolling restart for a new build** (`POST /manager/restart`, or `?model=NAME`): workers are
+  restarted one at a time, each when idle: SIGTERM (it saves its KV into the hot cache), wait for
+  the exit, start it again only if it was running (so a restart never loads a model that was not
+  resident), wait until ready, then the next. Requests that arrive meanwhile are held (section 5).
+  Rebuilding `build/` and calling this is how an engine change reaches production without
+  restarting the manager.
+- Restarting the manager itself is only for a change to the manager's own code or listen address.
+
+## 9. Manager restart semantics
+
+- **Stop** (`systemctl stop/restart radiance-manager`, SIGTERM/SIGINT): the manager stops
+  accepting, sends SIGTERM to every worker and waits (`worker-stop-timeout-s`); each saves its KV
+  into its hot cache. Then, with `persist-on-shutdown`, each complete hot cache is written to
+  `mem-kv-save-dir` as an ordinary `.rkv` file (chunked, punching the memfd behind the copy so RAM
+  is not doubled); the next manager's workers adopt it from the directory. Workers die with the
+  manager: acceptable, and the KV survives.
+- **Crash** of the manager: every worker gets SIGTERM from PDEATHSIG, sees that its parent is gone,
+  and saves to `mem-kv-save-dir` through the existing path. systemd restarts the manager
+  (`Restart=on-failure`); the next workers adopt the files.
+- The unit uses `KillMode=mixed` (SIGTERM to the manager only, so it orders the shutdown; SIGKILL
+  to whatever is left at `TimeoutStopSec`).
+
+## 10. Observability
+
+- `GET /manager/status`: per worker its state, pid, port, uptime, requests in flight and held,
+  limit, starts, last exit (code or signal, and when), last start failure, `restart pending`, the
+  fingerprint, and its hot cache (resident bytes, the last complete save's entries, snapshots,
+  size and age); plus totals (hot-cache bytes against the cap, connections).
+- `GET /running`: llama-swap's shape, for existing scripts.
+- Logs: `journalctl -u radiance-manager` (every line prefixed `[model]`), and over HTTP
+  `GET /logs?model=&lines=` and `GET /logs/stream[/upstream|/{id}]` (a live text stream, replacing
+  `/logs/stream/upstream`).
+- The manager logs each start (`starting`, `ready in 18.2 s`), stop, exit (`exited 0 after 4.9 s`),
+  hot-cache handoff (`hot cache: 9 conversations, 8.2 GiB handed to the next start`), reload
+  decision, and every 503/429 it issues itself.
+
+## 11. Cut-over and rollback
+
+- `deploy/manager/radiance-manager.service`: `ExecStart=/opt/radiance/build/bin/radiance manager`,
+  `WorkingDirectory=/opt/radiance`, `Environment=RADIANCE_HOME=/opt/radiance/build/radiance_home`,
+  the ROCm PATH and VAE variables llama-swap's unit had, `KillMode=mixed`, `TimeoutStopSec=120`,
+  `Restart=on-failure`, `ExecReload=/bin/kill -HUP $MAINPID`, `Conflicts=llama-swap.service`.
+- Cut-over (under `flock /tmp/radiance-deploy.lock`, Swift idle): copy llama-swap's keys into the
+  key file without printing them; `radiance manager --check`; stop and disable llama-swap; enable
+  and start radiance-manager; verify (deploy/manager/README.md).
+- llama-swap stays installed (binary, `active.yaml`, unit) but disabled.
+  `deploy/manager/rollback-to-llama-swap.sh` stops and disables the manager, enables and starts
+  llama-swap and checks `/health` (one command; the engines restart under llama-swap and adopt the
+  save files the manager persisted at its stop).
+
+## 12. Phase 3 (design only): arbitration in the manager
+
+Today each engine runs an agent on the shared board (`/dev/shm/radiance-mem`); an engine that
+needs memory claims it from the others (free chunks, then parks, then telling the least recently
+used idle engine to exit). With a manager that already knows every worker's state, requests in
+flight and held, and start costs, the decision belongs there:
+
+- the board stays as the engines' measurement and execution channel (they still park and restore
+  themselves, and report extents), but **victim selection and exit orders move to the manager**:
+  a worker that needs memory asks the manager over a loopback socket; the manager picks victims
+  by the same score (idle time over restore cost) plus what only it knows: held requests (a worker
+  with a request waiting is never a victim), the hot cache's size (a worker whose KV would not fit
+  in the cache costs more to stop), and recent start failures;
+- the manager may then **pre-start** a worker it is about to need (a held request for a stopped
+  model) by first ordering parks, and may stop a worker with SIGTERM itself instead of an exit
+  order through the board;
+- `mem-exit-wait-ms` and the arbiter's rounds move to `[manager]`; engines keep their own
+  emergency path when the manager is unreachable (a hand-started engine);
+- the hot cache becomes the parking tier: host-store segments backed by manager memfds (section
+  7), so a park is already in manager RAM and a stop saves only the index.
+
+Not built now because v1 changes the router without changing arbitration: one moving part at a
+time.
+
+## 13. Changes elsewhere
+
+- **AGENTS.md:** "llama-swap launches radiance directly" becomes "the manager launches workers":
+  `radiance manager` (the same binary) starts every engine as a child process with the command
+  line it owns; there is no wrapper between them; model options are in `[model:NAME]`, routing in
+  `[manager]`/`[manager:NAME]`.
+- **radiance.conf:** a `[manager]` section, one `[manager:NAME]` per model that needs routing
+  keys, and the router-owned engine flags moved into `[model:NAME]` (image models' whole command
+  lines become sections; they need an `[image]` section).
+- **Engine:** `--mem-kv-save-fd`, `--mem-kv-adopt-fd`, `--mem-kv-save-fd-cap-mib`
+  (core/config.cpp), the fd modes of `SaveWriter` and `SavedFile` and `kvsave_peek`
+  (core/mempress/kvsave.*), and their use in `XKv::save`/`adopt` (core/mempress/x_kvsave.cpp).
+- **llama-swap** files stay for rollback; `deploy/llama-swap/README.md` says which router is live.
