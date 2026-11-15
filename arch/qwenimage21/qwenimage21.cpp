@@ -56,6 +56,7 @@
 #include <cstring>
 #include <string>
 #include <utility>
+#include <memory>
 #include <vector>
 
 namespace qwenimage21 {
@@ -698,7 +699,7 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     };
     auto attn = [&](int causal, bool i8) {
         rad_op op = RAD_OP(b, "attn_prefix_self",
-                           RAD_PARAMS(RAD_INT("q_len", T), RAD_INT("head_dim", hd),
+                           RAD_PARAMS(RAD_RANGE("q_len", 1, T), RAD_INT("head_dim", hd),
                                       RAD_INT("gqa", 1), RAD_INT("block_size", RAD_KV_BLOCK),
                                       RAD_INT("causal", causal), RAD_STR("q_dtype", "bf16"),
                                       RAD_STR("kv_dtype", "bf16"),
@@ -833,7 +834,10 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
 static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx) {
     if (!b || !meta || !ctx) return RAD_E_INVAL;
     if (ctx->rank < 0 || ctx->rank >= MAX_RANKS) return RAD_E_INVAL;
-    Model& m = g_model[ctx->rank];
+    /* A sizing declare (RadBuildCtx::shape_probe, the arena's per-request levels) runs beside the
+     * real one's state and must not touch it: it declares into a model of its own. */
+    std::unique_ptr<Model> sizing = ctx->shape_probe ? std::make_unique<Model>() : nullptr;
+    Model& m = sizing ? *sizing : g_model[ctx->rank];
     m = Model{};
     m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
     // The deployment bounds size the buffers as well as HTTP admission. Keep external
@@ -986,10 +990,15 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     }
 
     /* ---- what the core drives */
-    if (!ctx->shape_probe) {
-        static thread_local std::vector<double> sig;
+    {
+        /* The declaration points at these; a sizing declare (which the core discards) has its own,
+         * so it never reassigns what the real program's declaration points at. */
+        struct Strs { std::vector<double> sig; std::string tmpl_text, tmpl_edit, drop; };
+        static thread_local Strs real_strs, probe_strs;
+        Strs& st = ctx->shape_probe ? probe_strs : real_strs;
+        std::vector<double>& sig = st.sig;
+        std::string &tmpl_text = st.tmpl_text, &tmpl_edit = st.tmpl_edit, &drop = st.drop;
         sig = meta_list(meta, "pipeline.sample_sigmas");
-        static thread_local std::string tmpl_text, tmpl_edit, drop;
         tmpl_text = std::string("<|im_start|>system\n") + kSysPrompt +
                     "<|im_end|>\n<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n";
         tmpl_edit = std::string("<|im_start|>system\n") + kSysPrompt +
@@ -1036,6 +1045,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         RAD_ARCH_TRY(rad_declare_generator(b, &d));
     }
 
+    if (ctx->shape_probe) return RAD_OK;
     rad_note(b, "rank %d/%d: Qwen-Image 2.1%s -- text encoder %lld layers (%lld heads, %lld KV "
                 "heads a rank), DiT %lld blocks (%lld heads a rank, ff %lld), %s linears%s",
              m.gt.rank, m.gt.world, meta_list(meta, "pipeline.sample_sigmas").empty() ? "" : " Turbo",
@@ -1368,6 +1378,9 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
     out->gen_rows = 2 * image_tokens(out->gen_max_pixels);
     out->gen_patches = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) ? 0 :
         reference_count(out->gen_max_refs, false) * (kRefArea / 256) * 11 / 10;
+    /* The text encoder's and the DiT's step buffers are sized by the step's rows (max_tok) alone;
+     * the rest are the largest image's: a sizing declare at fewer rows gives the arena's levels. */
+    out->shape_probe_ok = 1;
     return RAD_OK;
 }
 
