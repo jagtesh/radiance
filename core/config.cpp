@@ -49,6 +49,14 @@ static const Flag g_flags[] = {
     { "--esrgan-host",        "",       "serve the original 4x-ESRGAN checkpoint on the host (experimental)" },
     { "--model",              "PATH",   "the .rad container, a checkpoint served as it stands, or a\n"
                                         "Hugging Face repo id (owner/name), fetched before startup" },
+    { "--config",             "PATH",   "a settings file (radiance.conf: [global], [model:NAME] chosen by\n"
+                                        "--served-model-name, and the section its `use =` names); the\n"
+                                        "command line wins over it. Default radiance.conf two directories\n"
+                                        "above the executable, when it exists" },
+    { "--no-config",          "",       "read no settings file" },
+    { "--print-config",       "",       "print every option, the value in force and where it came from\n"
+                                        "(default, settings file section, environment, command line), and\n"
+                                        "exit without loading anything" },
     { "--download-dir",       "DIR",    "where a repo id is fetched to; default\n"
                                         "$XDG_CACHE_HOME/radiance/hf, else ~/.cache/radiance/hf" },
     { "--model-revision",     "REV",    "the hub revision -- a branch, tag, full commit sha or refs/pr/N --\n"
@@ -570,12 +578,161 @@ static bool parse_template_kwargs(const char* v, std::map<std::string, std::stri
     return true;
 }
 
+/* ------------------------------------------------------------------ the settings file
+ *
+ * radiance.conf: INI sections whose keys are the option names without "--". [global] applies to
+ * every engine; [model:NAME] to the engine started with --served-model-name NAME, and its `use =`
+ * names one more section ([text], [image], ...) applied between the two. Values become option
+ * tokens placed ahead of the command line, so the parser below validates them exactly as typed
+ * options and the command line, parsed after, wins. A switch takes on/off (true/false, yes/no,
+ * 1/0). A PATH, DIR or FILE value that names something relative to the file's directory is
+ * resolved there. */
+namespace {
+
+std::string g_default_config_file;
+
+struct FileOpt {
+    std::string token;   /* "--name" or a value */
+    std::string source;  /* for the startup report, set on the option token */
+};
+
+std::string trim(const std::string& s) {
+    const size_t a = s.find_first_not_of(" \t\r");
+    if (a == std::string::npos) return "";
+    const size_t b = s.find_last_not_of(" \t\r");
+    return s.substr(a, b - a + 1);
+}
+
+const Flag* find_flag(const std::string& name) {
+    for (const Flag& f : g_flags)
+        if (name == f.name) return &f;
+    return nullptr;
+}
+
+/* Reads `path` and appends the selected sections' options to `out`. Returns false (with the
+ * reason logged) on an unreadable file, a malformed line or an unknown option. */
+bool load_config_file(const std::string& path, const std::string& model_name,
+                      std::vector<FileOpt>* out) {
+    std::ifstream in(path);
+    if (!in) { RAD_ERR("--config %s: cannot read the file", path.c_str()); return false; }
+    struct Line { std::string key, value; int line; };
+    std::map<std::string, std::vector<Line>> sections;
+    std::string section, raw;
+    for (int n = 1; std::getline(in, raw); ++n) {
+        /* A comment starts a line with '#' or ';', or follows whitespace. */
+        std::string s = raw;
+        for (size_t k = 0; k < s.size(); ++k)
+            if ((s[k] == '#' || s[k] == ';') && (k == 0 || s[k - 1] == ' ' || s[k - 1] == '\t')) {
+                s.resize(k);
+                break;
+            }
+        s = trim(s);
+        if (s.empty()) continue;
+        if (s.front() == '[') {
+            if (s.back() != ']') { RAD_ERR("%s:%d: a section header ends with ']'", path.c_str(), n); return false; }
+            section = trim(s.substr(1, s.size() - 2));
+            sections[section];
+            continue;
+        }
+        const size_t eq = s.find('=');
+        if (eq == std::string::npos || section.empty()) {
+            RAD_ERR("%s:%d: expected 'name = value' inside a [section]", path.c_str(), n);
+            return false;
+        }
+        sections[section].push_back({trim(s.substr(0, eq)), trim(s.substr(eq + 1)), n});
+    }
+
+    std::vector<std::string> order = {"global"};
+    const std::string model_sec = "model:" + model_name;
+    if (!model_name.empty() && sections.count(model_sec)) {
+        for (const Line& l : sections[model_sec])
+            if (l.key == "use") order.push_back(l.value);
+        order.push_back(model_sec);
+    }
+    const std::string dir = path.find('/') == std::string::npos ? "." : path.substr(0, path.rfind('/'));
+    const std::string base = path.substr(path.rfind('/') + 1);
+
+    for (const std::string& sec : order) {
+        auto it = sections.find(sec);
+        if (it == sections.end()) {
+            if (sec != "global") {
+                RAD_ERR("%s: [%s] names `use = %s`, and there is no [%s]", path.c_str(),
+                        model_sec.c_str(), sec.c_str(), sec.c_str());
+                return false;
+            }
+            continue;
+        }
+        const std::string src = base + " [" + sec + "]";
+        for (const Line& l : it->second) {
+            if (l.key == "use") continue;
+            const std::string name = "--" + l.key;
+            if (name == "--config" || name == "--no-config" || name == "--served-model-name") {
+                RAD_ERR("%s:%d: %s is chosen on the command line, not in the file", path.c_str(), l.line, name.c_str());
+                return false;
+            }
+            const Flag* f = find_flag(name);
+            if (!f) { RAD_ERR("%s:%d: unknown option '%s'", path.c_str(), l.line, l.key.c_str()); return false; }
+            if (!f->arg || !*f->arg) {
+                const std::string& v = l.value;
+                if (v == "on" || v == "true" || v == "yes" || v == "1") out->push_back({name, src});
+                else if (!(v == "off" || v == "false" || v == "no" || v == "0")) {
+                    RAD_ERR("%s:%d: %s is a switch: on or off", path.c_str(), l.line, l.key.c_str());
+                    return false;
+                }
+                continue;
+            }
+            std::string v = l.value;
+            const std::string meta = f->arg;
+            if ((meta == "PATH" || meta == "DIR" || meta == "FILE") && !v.empty() && v[0] != '/') {
+                struct stat st;
+                const std::string joined = dir + "/" + v;
+                if (::stat(joined.c_str(), &st) == 0) v = joined;
+            }
+            out->push_back({name, src});
+            out->push_back({v, ""});
+        }
+    }
+    return true;
+}
+
+}  /* namespace */
+
+void config_set_default_file(const std::string& path) { g_default_config_file = path; }
+
 /* Returns 0 on success, 1 for --help (caller exits 0), negative on a bad argument. An unknown flag
  * is an error, not a warning, since a mistyped budget flag changes the plan. */
-int config_parse(int argc, char** argv, Config* c) {
+int config_parse(int argc_in, char** argv_in, Config* c) {
     /* --help wins from anywhere on the line, even after an otherwise fatal argument. */
-    for (int i = 1; i < argc; ++i)
-        if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) return 1;
+    for (int i = 1; i < argc_in; ++i)
+        if (!std::strcmp(argv_in[i], "--help") || !std::strcmp(argv_in[i], "-h")) return 1;
+
+    /* The settings file, chosen by the command line: --config PATH, --no-config, or the default
+     * main() set (config_set_default_file) when that file exists. Its options go first. */
+    std::string conf_path, model_name;
+    bool no_conf = false, conf_given = false;
+    for (int i = 1; i < argc_in; ++i) {
+        if (!std::strcmp(argv_in[i], "--no-config")) no_conf = true;
+        else if (!std::strcmp(argv_in[i], "--config") && i + 1 < argc_in) { conf_path = argv_in[++i]; conf_given = true; }
+        else if (!std::strcmp(argv_in[i], "--served-model-name") && i + 1 < argc_in) model_name = argv_in[++i];
+    }
+    if (!conf_given && !no_conf && !g_default_config_file.empty()) {
+        struct stat st;
+        if (::stat(g_default_config_file.c_str(), &st) == 0) conf_path = g_default_config_file;
+    }
+    std::vector<FileOpt> file_opts;
+    if (!no_conf && !conf_path.empty()) {
+        if (!load_config_file(conf_path, model_name, &file_opts)) return RAD_E_INVAL;
+        c->config_file = conf_path;
+        c->given["--config"] = conf_given ? "command line" : "default (beside the executable)";
+    }
+    std::vector<char*> args;
+    std::vector<std::string> srcs;
+    args.push_back(argv_in[0]);
+    srcs.push_back("");
+    for (FileOpt& o : file_opts) { args.push_back(o.token.data()); srcs.push_back(o.source); }
+    for (int i = 1; i < argc_in; ++i) { args.push_back(argv_in[i]); srcs.push_back("command line"); }
+    const int argc = (int)args.size();
+    char** argv = args.data();
 
     auto need = [&](int& i) -> const char* {
         if (i + 1 >= argc) { RAD_ERR("%s needs an argument", argv[i]); return nullptr; }
@@ -583,6 +740,7 @@ int config_parse(int argc, char** argv, Config* c) {
     };
 
     for (int i = 1; i < argc; ++i) {
+        const int at = i;        /* the option's own token, whose source is recorded below */
         std::string a = argv[i];
         const char* v = nullptr;
         auto S = [&](const char* n) { return a == n; };
@@ -597,6 +755,10 @@ int config_parse(int argc, char** argv, Config* c) {
         if (S("-v"))                           log_set_level(Log::Debug);
         else if (S("-vv"))                     log_set_level(Log::Trace);
         else if (S("--esrgan-host"))           { c->esrgan_host = true; }
+        /* Read before the loop (the settings file); the report row was set there. */
+        else if (S("--config"))                { if (!(v = need(i))) return RAD_E_INVAL; continue; }
+        else if (S("--no-config"))             { /* read before the loop */ }
+        else if (S("--print-config"))          { c->print_config = true; }
         else if (S("--model"))                 { if (!(v = need(i))) return RAD_E_INVAL; c->model = v; }
         else if (S("--download-dir"))          { if (!(v = need(i))) return RAD_E_INVAL; c->download_dir = v; }
         else if (S("--model-revision"))        { if (!(v = need(i))) return RAD_E_INVAL; c->model_revision = v; }
@@ -1300,7 +1462,7 @@ int config_parse(int argc, char** argv, Config* c) {
         }
         /* Record the option's source for the startup report (core/diag/diag.h), under the
          * table's spelling so aliases report as their option. */
-        c->given[S("--gpu-headroom") ? "--gpu-headroom-mib" : a] = "command line";
+        c->given[S("--gpu-headroom") ? "--gpu-headroom-mib" : a] = srcs[(size_t)at];
     }
 
     /* Both variables are read as the tools read them (rad_home() and rad_hierarchy_from_env() in
@@ -1530,6 +1692,9 @@ struct ShowRow { const char* flag; Show show; };
  * at startup" (-1, 0, empty) are shown by meaning; the engine's decisions replace them. */
 const ShowRow kShow[] = {
     { "--model",              [](const Config& c) { return c.model; } },
+    { "--config",             [](const Config& c) { return or_none(c.config_file, "none"); } },
+    { "--no-config",          [](const Config& c) { return onoff(c.config_file.empty()); } },
+    { "--print-config",       [](const Config& c) { return onoff(c.print_config); } },
     { "--download-dir",       [](const Config& c) { return or_none(c.download_dir, "the XDG cache (~/.cache/radiance/hf)"); } },
     { "--model-revision",     [](const Config& c) { return or_none(c.model_revision, "the repo's main branch"); } },
     { "--radiance-home",      [](const Config& c) { return c.radiance_home; } },

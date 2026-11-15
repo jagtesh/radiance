@@ -10,6 +10,7 @@ the flags appended here.
     radiance_profiles.py sync [--check]    rewrite deploy/llama-swap/config.yaml
 """
 import argparse
+import configparser
 import json
 from pathlib import Path
 import shlex
@@ -26,6 +27,49 @@ _PORT = '__RADIANCE_PORT__'
 
 class ProfileError(ValueError):
     pass
+
+
+SETTINGS = 'radiance.conf'
+
+
+def settings(served_name, root=ROOT):
+    """The options radiance.conf gives the engine serving `served_name`, as the engine applies
+    them (core/config.cpp load_config_file): [global], then the section the model's `use =` names,
+    then [model:NAME]. Keys are option names with their "--"; values are strings."""
+    path = Path(root) / SETTINGS
+    if not path.exists():
+        return {}
+    parser = configparser.ConfigParser(inline_comment_prefixes=('#', ';'), interpolation=None)
+    parser.optionxform = str
+    try:
+        parser.read_string(path.read_text())
+    except configparser.Error as error:
+        raise ProfileError(f'{path}: {error}') from None
+    order = ['global']
+    model = f'model:{served_name}' if served_name else None
+    if model and parser.has_section(model):
+        use = parser.get(model, 'use', fallback=None)
+        if use:
+            if not parser.has_section(use):
+                raise ProfileError(f'{path}: [{model}] uses [{use}], which does not exist')
+            order.append(use)
+        order.append(model)
+    out = {}
+    for section in order:
+        if parser.has_section(section):
+            for key, value in parser.items(section):
+                if key != 'use':
+                    out['--' + key] = value
+    return out
+
+
+def served_name(command):
+    """The --served-model-name a command passes, or None."""
+    if '--served-model-name' in command:
+        index = command.index('--served-model-name')
+        if index + 1 < len(command):
+            return command[index + 1]
+    return None
 
 
 def _fill(text, values):
@@ -108,12 +152,19 @@ def validate(profile, config_path=None):
         if kind == 'radiance-image' and peak <= policy['safety_mib']:
             raise ProfileError('native image peak must exceed the safety margin')
 
+    # An option's value as the engine will see it: the command line, else radiance.conf.
+    from_file = settings(served_name(command))
+
     def argument(name, default):
-        if name not in command:
+        if name in command:
+            text = command[command.index(name) + 1] if command.index(name) + 1 < len(command) else ''
+        elif name in from_file:
+            text = from_file[name]
+        else:
             return default
         try:
-            return int(command[command.index(name) + 1])
-        except (IndexError, ValueError):
+            return int(text)
+        except ValueError:
             raise ProfileError(f'{name} requires an integer value') from None
 
     shared = profile.get('shared_gpu_memory')
@@ -125,11 +176,11 @@ def validate(profile, config_path=None):
         minimum = shared.get('minimum_headroom_mib')
         if not _positive(minimum):
             raise ProfileError('shared_gpu_memory minimum_headroom_mib must be positive')
-        if '--gpu-headroom-mib' not in command or argument('--tp', None) != 1:
+        if argument('--gpu-headroom-mib', None) is None or argument('--tp', 1) != 1:
             raise ProfileError('shared_gpu_memory requires single-GPU headroom configuration')
         if minimum > argument('--gpu-headroom-mib', 0):
             raise ProfileError('shared GPU minimum exceeds its reservation')
-    if kind == 'radiance' and '--max-queued-requests' in command:
+    if kind == 'radiance' and argument('--max-queued-requests', None) is not None:
         choices = argument('--max-n', max(8, argument('--max-num-seqs', 1)))
         if choices > argument('--max-queued-requests', 8):
             raise ProfileError('Radiance max-n must not exceed max-queued-requests')

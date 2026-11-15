@@ -16,7 +16,12 @@ models are served by the same `radiance` executable.
   line generated from its profile (`scripts/radiance_profiles.py`). There is no
   Python launcher layer; do not add a wrapper process between the router and the
   engine.
-- Configuration that a model needs at launch (adapter/aux JSON, policies) lives under
+- Engine options live in `radiance.conf` at the repository root (checked in): `[global]`,
+  `[text]`/`[image]` and one `[model:NAME]` section a served model. Profiles pass only what the
+  router owns (port, served name, the mode's concurrency and queue, GPU headroom, the lease); add
+  a model's options to its section, not to its profile. `radiance --print-config` shows the
+  resolved options and where each came from.
+- Other configuration that a model needs at launch (adapter/aux JSON, policies) lives under
   `deploy/`, in version control, never inside a build output directory.
 - A change to the engine reaches production by rebuilding `build/` and restarting the
   affected services, for all models at once.

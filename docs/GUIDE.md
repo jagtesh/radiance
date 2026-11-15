@@ -691,6 +691,39 @@ anything is allocated.
 radiance --model m.rad --port 8100 --host 127.0.0.1
 ```
 
+**Settings file.** Options that should hold for every launch go in `radiance.conf`, so a long
+command line cannot forget one. `build/bin/radiance` reads the one two directories above it (the
+repository root); `--config PATH` names another and `--no-config` reads none. Keys are option names
+without `--`:
+
+```ini
+[global]                 # every engine
+host = 127.0.0.1
+[text]                   # the models whose section says `use = text`
+kv-cache-dtype = fp8
+[model:radiance-swift]   # the engine started with --served-model-name radiance-swift
+use = text
+model = models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad
+checkpoint-slots = 24
+```
+
+Sections apply in that order, `[global]`, then the section `use =` names, then `[model:NAME]`, and
+the command line wins over all of them. A switch takes `on`/`off`; a relative path is resolved
+from the file's directory when it exists there. A mistake in the file (an unknown option, a value
+the option refuses) stops the start, as on the command line. `--print-config` prints every
+option, its value and where it came from, and exits without loading anything:
+
+```
+$ build/bin/radiance --served-model-name radiance-swift --port 8000 --print-config | grep -v default
+--model           /opt/radiance/models/swift-abliterated/...rad   [radiance.conf [model:radiance-swift]]
+--kv-cache-dtype  fp8                                             [radiance.conf [text]]
+--port            8000                                            [command line]
+```
+
+The startup report's CONFIGURATION table names the same sources. The llama-swap profiles pass only
+what the router owns (port, served name, the inference mode's concurrency and queue, GPU headroom,
+the lease); `scripts/radiance_profiles.py` reads the file too, so its checks see the same values.
+
 ### 4.2 Checking the plan
 
 ```sh
