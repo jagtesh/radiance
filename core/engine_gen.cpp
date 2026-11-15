@@ -51,6 +51,18 @@ int Engine::gen_loop() {
     while (!stopping_.load(std::memory_order_acquire)) {
         /* A round of the loop, idle or not: what lets a freed adapter slot cool (lora/slots.h). */
         lora_epoch_.fetch_add(1, std::memory_order_acq_rel);
+        /* Stage 6 (docs/MEMORY_PRESSURE.md §7): nothing runs while the arena, the conditioning
+         * pool or layers are parked; the restore tick (mem_tick) brings them back under a claim
+         * once a request waits. */
+        if (mem_any_parked()) {
+            step_batch_.store(nullptr, std::memory_order_release);
+            mem_tick(/*quiescent=*/true);
+            if (mem_any_parked()) {
+                if (idle < 200) ++idle;
+                std::this_thread::sleep_for(std::chrono::microseconds(idle * 50));
+                continue;
+            }
+        }
         const RadBatch* b = gen_->next(step);
         if (!b) {
             step_batch_.store(nullptr, std::memory_order_release);
@@ -119,7 +131,8 @@ int Engine::gen_loop() {
         }
         dump_buffers(ranks_[0]->ctx, step, pass_name(b->gen));
         gen_->done();
-        /* Between passes: accounting only (a render's arena and conditioning are in use). */
+        /* Between passes: accounting only, no park (a render's arena and conditioning are in use,
+         * and there is no mid-render pause: orders are answered 409 active, §7). */
         mem_tick(/*quiescent=*/false);
         ++step;
     }

@@ -35,9 +35,12 @@
 
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <climits>
 #include <cstdlib>
 #include <filesystem>
+#include <mutex>
+#include <set>
 
 namespace rad {
 
@@ -118,6 +121,18 @@ void Engine::mem_open() {
      * text engine on one card). Decided before the pools exist; if the mover does not lay them out
      * in groups after all, no layer extent is ever reported and nothing parks. */
     if (elastic_weights_ && decommit) ac.executors.push_back("weights");
+    /* Stage 6: the idle arena, a generator's conditioning pool, its LoRA delta. */
+    {
+        const Program* pg = ranks_.empty() ? nullptr : &ranks_[0]->program;
+        const bool image = pg && pg->is_generator();
+        if (mem_arena_elastic_ && decommit) ac.executors.push_back("arena");
+        if (image && decommit && cfg_.mem_cond_park == "on" && !pg->kv_groups.empty() && ranks_.size() == 1)
+            ac.executors.push_back("cond");
+        bool planes = false;
+        if (pg) for (const LoraPool& lp : pg->lora_pools) planes = planes || lp.d_plane[0];
+        if (image && planes && mem_arena_elastic_ && decommit && cfg_.mem_lora_park == "on")
+            ac.executors.push_back("lora");
+    }
     mp::AgentHooks hooks;
     hooks.account = [this] { return mem_account(); };
     /* Rung 1b: this engine's own idle KV, parked to host (x_kv). Loop thread, scheduler lock held. */
@@ -147,10 +162,16 @@ void Engine::mem_open() {
     hooks.park = [this](const mp::ParkWork& w) {
         mp::ParkDone d;
         if (!xkv_) {
+            /* Stage 6 (rungs 0a, 2, 3a/3b) before layers. */
+            if (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0) {
+                mem_park_regions(w, &d);
+                d.vram_freed += d.arena_freed + d.cond_freed + d.delta_freed;
+            }
             if (!w.weight_layers.empty()) {
                 int64_t freed = 0;
                 d.weights_groups = mem_weights_park(w.weight_layers, w.why.c_str(), &freed, &d.weights_refused);
-                d.weights_freed = d.vram_freed = freed;
+                d.weights_freed = freed;
+                d.vram_freed += freed;
             }
             return d;
         }
@@ -186,6 +207,11 @@ void Engine::mem_open() {
             d.state_released = std::max<int64_t>(0, got);
         }
         d.vram_freed = std::max<int64_t>(0, before - committed());
+        /* Stage 6: the idle arena (rung 0a) after the KV (a text engine has no pool or delta). */
+        if (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0) {
+            mem_park_regions(w, &d);
+            d.vram_freed += d.arena_freed + d.cond_freed + d.delta_freed;
+        }
         /* Rung 3a last (I5: every idle KV byte goes before a layer). */
         if (!w.weight_layers.empty()) {
             int64_t freed = 0;
@@ -395,29 +421,271 @@ void Engine::mem_regrow_states() {
 int Engine::mem_weights_park(const std::vector<int32_t>& layers, const char* why, int64_t* freed, std::string* refused) {
     if (freed) *freed = 0;
     if (!xw_ || !xw_->enabled()) { if (refused) *refused = "unsupported"; return 0; }
-    server::Server* srv = mem_srv_.load();
-    const bool requests = srv && (srv->in_flight() > 0 || srv->waiting() > 0);
-    if (requests || (mem_agent_ && mem_agent_->activated_recently()) || !sched_.pause_if_idle()) {
-        if (refused) *refused = "activated";
+    std::string why_not;
+    if (!mem_quiesce_for_park(why, &why_not)) {
+        if (refused) *refused = why_not;
         RAD_INFO("mem: weights park for %s refused: this engine has a request (I1)", why ? why : "a park order");
         return 0;
     }
     if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Parking);
+    const mp::XWeights::ParkResult pr = xw_->park(layers, why);
+    if (refused) *refused = pr.refused;
+    if (freed) *freed = pr.bytes;
+    mem_after_park();
+    return pr.groups;
+}
+
+/* ------------------------------------------------------------------ Stage 6: arena, cond, delta
+ *
+ * docs/MEMORY_PRESSURE.md §6.7 and §7. What parks, all while the engine is idle (I1):
+ *   arena  the activation arena's transient region and scratch (Arena::park_from above the fixed
+ *          region): nothing in it outlives a step, so it comes back by commit alone (rung 0a);
+ *   cond   a generator's KV pool, its request-scoped conditioning (qwen's kv_cond: the driver
+ *          adds a sequence per request and frees it at the end, and generators have no prefix
+ *          cache, so nothing is reused across requests): dropped, never copied (rung 2);
+ *   delta  a generator's LoRA delta planes, PERSIST buffers in the arena's fixed region: the stack
+ *          is unpublished so no pass can name it, the planes are decommitted, and the next request
+ *          naming the stack composes it again, reading the delta cache (clean, rung 3a) or
+ *          rebuilding it (rung 3b; no D2H copy: host RAM is the scarcer tier here).
+ * The arena and the pool come back with any parked layers in mem_weights_tick, under one claim;
+ * nothing runs (the scheduler's runnable_ gate, the generator loop's gate) until they have. */
+
+bool Engine::mem_quiesce_for_park(const char* why, std::string* refused) {
+    (void)why;
+    server::Server* srv = mem_srv_.load();
+    const bool requests = srv && (srv->in_flight() > 0 || srv->waiting() > 0);
+    const bool gen_busy = gen_ && gen_->queued() + gen_->running() > 0;
+    if (requests || gen_busy || (mem_agent_ && mem_agent_->activated_recently()) || (!gen_ && !sched_.pause_if_idle())) {
+        if (refused) *refused = "activated";
+        return false;
+    }
     for (auto& r : ranks_) {
+        if (ranks_.size() > 1) (void)rad_dev_set(r->device);
         (void)rad_stream_sync(r->ctx.stream());
         if (RadStream ms = r->mover.transfer_stream()) (void)rad_stream_sync(ms);
         r->tierx.quiesce();
     }
-    const mp::XWeights::ParkResult pr = xw_->park(layers, why);
-    if (refused) *refused = pr.refused;
-    if (freed) *freed = pr.bytes;
-    if (!xw_->any_parked()) {
-        sched_.set_runnable(true);
-        if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Resident);
-    } else if (mem_agent_) {
-        mem_agent_->set_weights_state(mp::Agent::Weights::Parked);
+    if (ranks_.size() > 1) (void)rad_dev_set(ranks_[0]->device);
+    return true;
+}
+
+bool Engine::mem_any_parked() const {
+    return (xw_ && xw_->any_parked()) || mem_arena_parked_ || mem_cond_parked_;
+}
+
+void Engine::mem_after_park() {
+    const bool parked = mem_any_parked();
+    if (!gen_) sched_.set_runnable(!parked);
+    if (mem_agent_)
+        mem_agent_->set_weights_state(parked ? mp::Agent::Weights::Parked : mp::Agent::Weights::Resident);
+}
+
+int64_t Engine::mem_regions_parked() const {
+    return (mem_arena_parked_ ? mem_arena_freed_ : 0) + (mem_cond_parked_ ? mem_cond_freed_ : 0);
+}
+
+void Engine::mem_find_delta_runs() {
+    mem_delta_runs_.clear();
+    if (ranks_.size() != 1 || !mem_arena_elastic_) return;
+    const Program& P = ranks_[0]->program;
+    std::set<rad_buf> planes;
+    for (const LoraPool& lp : P.lora_pools)
+        for (rad_buf b : lp.d_plane) if (b) planes.insert(b);
+    if (planes.empty()) return;
+    /* The fixed region's buffers by offset: a run is consecutive delta planes with no other
+     * buffer between them, so decommitting it (rounded inward) never touches another buffer. */
+    std::vector<std::pair<int64_t, size_t>> fixed;
+    for (size_t i = 1; i < P.buffers.size(); ++i) {
+        const BufferInfo& bi = P.buffers[i];
+        if (bi.decl.domain == RAD_DOMAIN_HOST || bi.decl.kind == RAD_BUF_TRANSIENT || bi.arena_offset < 0) continue;
+        fixed.push_back({ bi.arena_offset, i });
     }
-    return pr.groups;
+    std::sort(fixed.begin(), fixed.end());
+    bool prev_plane = false;
+    for (const auto& [off, i] : fixed) {
+        const BufferInfo& bi = P.buffers[i];
+        const bool plane = planes.count((rad_buf)i) > 0;
+        if (plane && prev_plane) mem_delta_runs_.back().second = off + bi.bytes - mem_delta_runs_.back().first;
+        else if (plane) mem_delta_runs_.push_back({ off, bi.bytes });
+        prev_plane = plane;
+    }
+    int64_t total = 0;
+    for (const auto& r : mem_delta_runs_) total += r.second;
+    RAD_INFO("mem: the LoRA delta planes are %s in %zu run%s of the arena's fixed region; they park under another "
+             "engine's claim (--mem-lora-park %s)", humanb(total).c_str(), mem_delta_runs_.size(),
+             mem_delta_runs_.size() == 1 ? "" : "s", cfg_.mem_lora_park.c_str());
+}
+
+int64_t Engine::mem_park_delta_locked(const char* why, std::string* refused) {
+    if (mem_delta_runs_.empty() || mem_delta_parked_ || !mem_arena_elastic_) return 0;
+    Rank& r = *ranks_[0];
+    std::string key;
+    {
+        std::lock_guard<std::mutex> lk(mem_delta_mu_);
+        key = mem_delta_key_;
+    }
+    if (!key.empty()) {
+        if (lora_table_.in_flight(key) > 0) {
+            if (refused) *refused = "a request holds the LoRA stack";
+            return 0;
+        }
+        int in_flight = 0;
+        std::string err;
+        if (lora_table_.unload(key, &in_flight, &err) == RAD_OK && in_flight > 0) {
+            /* A request took a hold between the check and the unload: it keeps the planes (the
+             * slot drains), and nothing parks. */
+            if (refused) *refused = "a request holds the LoRA stack";
+            return 0;
+        }
+    }
+    for (LoraPool& lp : r.program.lora_pools) lp.delta_slot = -1;
+    int64_t got = 0;
+    for (const auto& [off, bytes] : mem_delta_runs_) got += r.ctx.arena().decommit_range(off, bytes);
+    bool clean = false;
+    {
+        std::lock_guard<std::mutex> lk(mem_delta_mu_);
+        clean = mem_delta_clean_;
+        mem_delta_key_.clear();
+        mem_delta_parked_ = true;
+        mem_delta_freed_ = got;
+    }
+    ++mem_delta_parks_;
+    RAD_INFO("mem: park lora delta %s%s for %s [rung %s]", humanb(got).c_str(),
+             key.empty() ? " (no stack loaded)" : clean ? " (the next request reads the delta cache)" : " (the next request rebuilds it)",
+             why ? why : "a park order", key.empty() ? "0a" : clean ? "3a" : "3b");
+    return got;
+}
+
+/* HTTP thread, lora_mu_ held, before a delta is written into the planes: commit them again, under
+ * a claim when the engine is on the board. */
+int Engine::mem_ensure_delta_locked(std::string* err) {
+    bool parked;
+    {
+        std::lock_guard<std::mutex> lk(mem_delta_mu_);
+        parked = mem_delta_parked_;
+    }
+    if (!parked || ranks_.empty()) return RAD_OK;
+    Rank& r = *ranks_[0];
+    int64_t need = 0;
+    for (const auto& run : mem_delta_runs_) need += run.second;
+    std::string claim;
+    if (mem_agent_ && mem_agent_->on_board()) {
+        const mp::ClaimResult cr = mem_agent_->claim_sync(need, "the LoRA delta planes of " +
+                                                              (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name),
+                                                          cfg_.mem_claim_timeout_s * 1000);
+        if (!cr.granted) {
+            if (err) *err = "no memory for the LoRA delta: " + cr.why;
+            return RAD_E_NOMEM;
+        }
+        claim = cr.id;
+    }
+    int rc = RAD_OK;
+    for (const auto& [off, bytes] : mem_delta_runs_)
+        if (rc == RAD_OK) rc = r.ctx.arena().commit_range(off, bytes);
+    if (!claim.empty()) mem_agent_->claim_done(claim);
+    if (rc < 0) {
+        if (err) *err = std::string("committing the LoRA delta planes failed: ") + rad_strerror(rc);
+        return rc;
+    }
+    std::lock_guard<std::mutex> lk(mem_delta_mu_);
+    mem_delta_parked_ = false;
+    mem_delta_freed_ = 0;
+    return RAD_OK;
+}
+
+void Engine::mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d) {
+    if (ranks_.size() != 1) { d->regions_refused = "unsupported"; return; }
+    std::string refused;
+    if (!mem_quiesce_for_park(w.why.c_str(), &refused)) {
+        d->regions_refused = refused;
+        RAD_INFO("mem: arena/cond/delta park for %s refused: this engine has a request (I1)", w.why.c_str());
+        return;
+    }
+    Rank& r = *ranks_[0];
+    if (w.arena_bytes > 0 && mem_arena_elastic_) {
+        if (r.mover.loan(Mover::kLendArena) > 0 || r.stager.enabled()) {
+            refused = "the arena is lent or stages experts";
+        } else {
+            const int64_t got = r.ctx.arena().park_from(r.program.arena_fixed_bytes);
+            if (got > 0) {
+                mem_arena_parked_ = true;
+                mem_arena_freed_ += got;
+                ++mem_arena_parks_;
+                RAD_INFO("mem: park arena %s (the transient region above %s of fixed buffers) for %s [rung 0a]",
+                         humanb(got).c_str(), humanb(r.program.arena_fixed_bytes).c_str(), w.why.c_str());
+            }
+            d->arena_freed += got;
+            /* Delta planes that hold no stack are contentless arena pages too. */
+            if (!mem_delta_runs_.empty() && cfg_.mem_lora_park == "on") {
+                std::unique_lock<std::mutex> lk(lora_mu_, std::try_to_lock);
+                bool empty = false;
+                {
+                    std::lock_guard<std::mutex> dk(mem_delta_mu_);
+                    empty = mem_delta_key_.empty() && !mem_delta_parked_;
+                }
+                if (lk.owns_lock() && empty) d->arena_freed += mem_park_delta_locked(w.why.c_str(), nullptr);
+            }
+        }
+    }
+    if (w.cond_bytes > 0 && gen_ && cfg_.mem_cond_park == "on") {
+        Pool& kp = r.pools.kv();
+        if (kp.elastic() && kp.committed() > 0) {
+            if (!mem_cond_parked_) mem_cond_used_ = kp.used();
+            const int64_t before = kp.committed();
+            const int st = kp.decommit(0, kp.bytes());
+            const int64_t got = std::max<int64_t>(0, before - kp.committed());
+            if (st < 0) RAD_WARN("mem: dropping the conditioning pool failed part way: %s", rad_strerror(st));
+            if (got > 0) {
+                mem_cond_parked_ = true;
+                mem_cond_freed_ += got;
+                ++mem_cond_parks_;
+                RAD_INFO("mem: drop cond %s (request-scoped conditioning, nothing copied) for %s [rung 2]", humanb(got).c_str(),
+                         w.why.c_str());
+            }
+            d->cond_freed += got;
+        }
+    }
+    if (w.delta_bytes > 0 && cfg_.mem_lora_park == "on" && !mem_delta_runs_.empty()) {
+        /* A delta build holds lora_mu_ for seconds; it is a request, so this engine is not idle
+         * then anyway. */
+        std::unique_lock<std::mutex> lk(lora_mu_, std::try_to_lock);
+        if (!lk.owns_lock()) refused = "a LoRA stack is loading";
+        else d->delta_freed += mem_park_delta_locked(w.why.c_str(), &refused);
+    }
+    d->regions_refused = refused;
+    mem_after_park();
+}
+
+int Engine::mem_restore_regions(const char* why) {
+    if (!mem_arena_parked_ && !mem_cond_parked_) return RAD_OK;
+    const uint64_t t0 = rad_mono_ns();
+    Rank& r = *ranks_[0];
+    const int64_t bytes = mem_regions_parked();
+    if (mem_arena_parked_) {
+        const int64_t off = r.program.arena_fixed_bytes;
+        const int rc = r.ctx.arena().commit_range(off, r.ctx.arena().bytes() - off);
+        if (rc < 0) {
+            RAD_WARN("mem: committing the arena again failed: %s", rad_strerror(rc));
+            return rc;
+        }
+        mem_arena_parked_ = false;
+        mem_arena_freed_ = 0;
+    }
+    if (mem_cond_parked_) {
+        const int rc = r.pools.kv().commit(0, mem_cond_used_);
+        if (rc < 0) {
+            RAD_WARN("mem: committing the conditioning pool again failed: %s", rad_strerror(rc));
+            return rc;
+        }
+        VMem::settle(true);
+        mem_cond_parked_ = false;
+        mem_cond_freed_ = 0;
+    }
+    ++mem_region_restores_;
+    mem_region_restore_us_ = (int64_t)((rad_mono_ns() - t0) / 1000);
+    RAD_INFO("mem: restored %s of arena and conditioning pool in %.1f ms for %s", humanb(bytes).c_str(),
+             mem_region_restore_us_ / 1000.0, why ? why : "a request");
+    return RAD_OK;
 }
 
 /* M3/M4: parked layers come back when a request waits (or a request line was just parsed, so the
@@ -426,15 +694,22 @@ int Engine::mem_weights_park(const std::vector<int32_t>& layers, const char* why
  * order, and the scheduler plans again. A restore that fails leaves them parked and is retried
  * after a pause; three in a row stop the engine (llama-swap starts it afresh on its next request). */
 void Engine::mem_weights_tick() {
-    if (!xw_ || !xw_->any_parked()) return;
+    const bool layers = xw_ && xw_->any_parked();
+    if (!layers && !mem_arena_parked_ && !mem_cond_parked_) return;
     server::Server* srv = mem_srv_.load();
     const bool want = (srv && (srv->in_flight() > 0 || srv->waiting() > 0)) ||
-                      (mem_agent_ && mem_agent_->activated_recently()) || sched_.observed_metrics().queue_depth > 0;
+                      (mem_agent_ && mem_agent_->activated_recently()) ||
+                      (gen_ ? gen_->queued() > 0 : sched_.observed_metrics().queue_depth > 0);
     const uint64_t now = rad_mono_ns();
+    /* One claim for everything that parked: the layers, the arena and the conditioning pool. */
+    const int64_t regions = mem_regions_parked();
+    const int64_t bytes = (layers ? xw_->parked_bytes() : 0) + regions;
     if (!mem_restore_claiming_) {
         if (!want || now < mem_restore_retry_ns_) return;
         if (mem_agent_ && mem_agent_->on_board()) {
-            if (mem_agent_->claim_restore(xw_->parked_bytes(), "restoring " + humanb(xw_->parked_bytes()) + " of parked layers"))
+            const std::string what = layers && regions > 0 ? "parked layers, arena and conditioning"
+                                   : layers ? "parked layers" : "the parked arena and conditioning";
+            if (mem_agent_->claim_restore(bytes, "restoring " + humanb(bytes) + " of " + what))
                 mem_restore_claiming_ = true;
             if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Restoring);
             return;
@@ -455,7 +730,23 @@ void Engine::mem_weights_tick() {
         }
     }
     if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Restoring);
-    const mp::XWeights::RestoreResult rr = xw_->restore(srv && srv->waiting() + srv->in_flight() > 0 ? "a request" : "a request line");
+    const char* for_what = srv && srv->waiting() + srv->in_flight() > 0 ? "a request" : "a request line";
+    /* The arena and the pool first: a commit, no copy. */
+    if (const int rs = mem_restore_regions(for_what); rs < 0) {
+        if (mem_agent_ && !claim_id.empty()) mem_agent_->claim_done(claim_id);
+        ++mem_restore_failures_;
+        mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_board_poll_ms, 1) * 1000000ull;
+        if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Parked);
+        return;
+    }
+    if (!layers) {
+        if (mem_agent_ && !claim_id.empty()) mem_agent_->claim_done(claim_id);
+        mem_restore_failures_ = 0;
+        mem_after_park();
+        if (mem_agent_) mem_agent_->account_now();
+        return;
+    }
+    const mp::XWeights::RestoreResult rr = xw_->restore(for_what);
     if (mem_agent_ && !claim_id.empty()) mem_agent_->claim_done(claim_id);
     if (rr.st < 0 || xw_->any_parked()) {
         ++mem_restore_failures_;
@@ -475,11 +766,8 @@ void Engine::mem_weights_tick() {
         return;
     }
     mem_restore_failures_ = 0;
-    sched_.set_runnable(true);
-    if (mem_agent_) {
-        mem_agent_->set_weights_state(mp::Agent::Weights::Resident);
-        mem_agent_->account_now();
-    }
+    mem_after_park();
+    if (mem_agent_) mem_agent_->account_now();
 }
 
 void Engine::mem_tick(bool quiescent) {
@@ -769,14 +1057,54 @@ mp::Snapshot Engine::mem_account() {
         named += w.committed();
         if (w.elastic()) s.va_reserved += std::max<int64_t>(0, w.bytes() - w.committed());
 
-        /* The activation arena. Image engines size it for --image-gen-max-pixels and commit it at
-         * start (Stage 0 §8); Stage 6 commits it per request. */
-        const int64_t arena = r.ctx.arena_bytes();
-        add(pre + "arena", "arena", Class::Slack, arena, [&](mp::Item& it) {
-            it.e.slack = mp::SlackKind::Arena;
-            it.e.pins = busy;
-        });
-        named += arena;
+        /* The activation arena (Stage 6, §6.7): the transient region and scratch are Slack (rung 0a)
+         * while idle; the fixed region is Working, but for a generator's LoRA delta planes, which
+         * are their own extent (rung 3a with a cache file, else 3b), or Slack when they hold no
+         * stack. Image engines size the arena for --image-gen-max-pixels (Stage 0 §8). */
+        {
+            const Arena& A = r.ctx.arena();
+            const int64_t total = A.committed();
+            const int64_t fixed = std::min<int64_t>(std::max<int64_t>(r.program.arena_fixed_bytes, 0), A.bytes());
+            std::string dkey;
+            bool dclean = false, dparked = false;
+            int64_t dfreed = 0;
+            if (ri == 0) {
+                std::lock_guard<std::mutex> lk(mem_delta_mu_);
+                dkey = mem_delta_key_;
+                dclean = mem_delta_clean_;
+                dparked = mem_delta_parked_;
+                dfreed = mem_delta_freed_;
+            }
+            int64_t runs = 0;
+            if (ri == 0) for (const auto& run : mem_delta_runs_) runs += run.second;
+            const int64_t fixed_c = std::max<int64_t>(0, std::min(total, fixed - (dparked ? dfreed : 0)));
+            const int64_t delta = dparked ? 0 : std::min(runs, fixed_c);
+            const int64_t transient = std::max<int64_t>(0, total - fixed_c);
+            add(pre + "arena", "arena", Class::Slack, transient, [&](mp::Item& it) {
+                it.e.slack = mp::SlackKind::Arena;
+                it.e.pins = busy;
+                it.e.source = mp::Source::None;
+                it.e.state = mem_arena_parked_ ? mp::State::Absent : mp::State::Resident;
+            });
+            if (ri == 0 && runs > 0) {
+                if (!dkey.empty())
+                    add(pre + "lora/delta", "lora delta", Class::Weights, delta, [&](mp::Item& it) {
+                        it.e.weight = mp::WeightKind::LoraDelta;
+                        it.e.clean = dclean;
+                        it.e.source = dclean ? mp::Source::LayoutCache : mp::Source::Rebuild;
+                        it.e.bytes = runs;
+                        it.e.pins = busy;
+                    });
+                else
+                    add(pre + "lora/delta", "lora delta (no stack)", Class::Slack, delta, [&](mp::Item& it) {
+                        it.e.slack = mp::SlackKind::Arena;
+                        it.e.pins = busy;
+                        it.e.state = dparked ? mp::State::Absent : mp::State::Resident;
+                    });
+            }
+            add(pre + "arena/fixed", "arena (fixed buffers)", Class::Working, fixed_c - delta, none);
+            named += total;
+        }
 
         const Pool& kp = r.pools.kv();
         const int64_t committed = kp.committed();
@@ -798,9 +1126,13 @@ mp::Snapshot Engine::mem_account() {
         if (committed <= 0) continue;
 
         if (gen_) {
-            /* A generator's KV groups are request-scoped conditioning (qwen's kv_cond); Stage 6
-             * confirms nothing is reused across requests. */
-            add(pre + "kv", "cond", Class::Cond, committed, [&](mp::Item& it) { it.e.pins = busy; });
+            /* A generator's KV groups are request-scoped conditioning (qwen's kv_cond): the driver
+             * adds a sequence per request and frees it at the end, and there is no prefix cache, so
+             * nothing is reused across requests (Stage 6): dropped at rung 2, never copied. */
+            add(pre + "kv", "cond", Class::Cond, committed, [&](mp::Item& it) {
+                it.e.pins = busy;
+                it.e.source = mp::Source::Rebuild;
+            });
             continue;
         }
 
@@ -879,6 +1211,15 @@ mp::Snapshot Engine::mem_account() {
                 it.e.bytes = ck;
                 it.e.source = mp::Source::Rebuild;
             });
+    }
+    if (mem_arena_elastic_ || mem_cond_parks_ > 0) {
+        std::lock_guard<std::mutex> lk(mem_delta_mu_);
+        s.regions = {{"arena", {{"elastic", mem_arena_elastic_}, {"parked", mem_arena_parked_}, {"parked_bytes", mem_arena_parked_ ? mem_arena_freed_ : 0},
+                                {"parks", mem_arena_parks_}}},
+                     {"cond", {{"parked", mem_cond_parked_}, {"parked_bytes", mem_cond_parked_ ? mem_cond_freed_ : 0}, {"parks", mem_cond_parks_}}},
+                     {"lora_delta", {{"stack", mem_delta_key_}, {"clean", mem_delta_clean_}, {"parked", mem_delta_parked_},
+                                     {"parked_bytes", mem_delta_parked_ ? mem_delta_freed_ : 0}, {"parks", mem_delta_parks_}}},
+                     {"restores", mem_region_restores_}, {"last_restore_ms", mem_region_restore_us_ / 1000.0}};
     }
     /* Everything else the ledger holds: step staging, weight tables, LoRA slots, drafter buffers.
      * Accounted, not parkable in v1 (§6.7). */

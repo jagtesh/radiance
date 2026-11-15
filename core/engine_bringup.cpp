@@ -1956,8 +1956,12 @@ int Engine::plan() {
                            cfg_.placement != "layer_offload" && !cfg_.weights_disk_tier;
         for (auto& r : ranks_) {
             const Program& pg = r->program;
-            if (pg.is_generator() || pg.is_audio_generator() || pg.is_video_generator() || pg.is_shape_generator() ||
-                pg.pooled_buf != RAD_NULL_HANDLE || !pg.lora_pools.empty())
+            /* Stage 6: an image generator's weights park too (--mem-gen-weights-park). Its LoRA
+             * slots and delta planes are arena buffers, not weights, so the weights pool holds the
+             * base weights only and every group keeps its load-time source. */
+            const bool image_ok = pg.is_generator() && cfg_.mem_gen_weights_park == "on";
+            if ((pg.is_generator() && !image_ok) || pg.is_audio_generator() || pg.is_video_generator() ||
+                pg.is_shape_generator() || pg.pooled_buf != RAD_NULL_HANDLE || (!pg.lora_pools.empty() && !image_ok))
                 elastic_weights_ = false;
         }
         for (auto& r : ranks_) {
@@ -4490,7 +4494,14 @@ int Engine::start() {
         d.profile_ops = cfg_.profile_ops;
         bind_kv_pools(r->program, [&](int32_t g) { return r->kv.plan(g); }, &d.kv);
         d.registry    = &rad_tools_registry();
+        /* Stage 6: the arena in a VMem range, so its transient region can park while idle
+         * (--mem-arena-park; single rank, decommits on). */
+        mem_arena_elastic_ = cfg_.mem_manager != "off" && cfg_.mem_arena_park == "on" && cfg_.mem_vram_decommit != "off" &&
+                             ranks_.size() == 1 && VMem::supported();
+        r->ctx.set_elastic_arena(mem_arena_elastic_);
         RAD_TRY(r->ctx.init(d));
+        if (mem_arena_elastic_ && !r->ctx.arena().elastic()) mem_arena_elastic_ = false;
+        if (r->index == 0) mem_find_delta_runs();   /* the arena's buffers have their offsets now */
 
         /* The mover orders every transfer against the kernels reading its slot via an event on the
          * compute stream (Mover::record_gate), which exists only after Ctx::init. Bound even for a
