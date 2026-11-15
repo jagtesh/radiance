@@ -4,6 +4,7 @@
 use crate::config::{self, Config};
 use crate::kvsave::{self, Peek};
 use crate::logs::Logs;
+use crate::pool::{HostPool, PoolOpts};
 use crate::protocol::*;
 use crate::resolve::{self, Resolved};
 use crate::routing::Routes;
@@ -50,10 +51,10 @@ pub struct Inner {
     pub running_fp: Option<String>,
     pub pending_restart: bool,
     pub retire: bool,
-    /// The model's hot cache: its last complete save (possibly empty), and the file the running
-    /// worker saves into.
-    pub adopt: Option<OwnedFd>,
-    pub save: Option<OwnedFd>,
+    /// The model's hot cache: the pool chunks holding its last complete save, in order, and the
+    /// chunks the running worker was given to save into.
+    pub adopt: Vec<u64>,
+    pub save: Vec<u64>,
     /// The manager's end of the running worker's control socket.
     pub control: Option<OwnedFd>,
     pub last_save: Option<Peek>,
@@ -157,7 +158,33 @@ pub struct Manager {
     spawner: Mutex<mpsc::Sender<SpawnReq>>,
     me: Arc<str>,
     pub shutting_down: std::sync::atomic::AtomicBool,
+    /// The host-RAM pool behind the hot cache (hot-cache on).
+    pub pool: std::sync::OnceLock<Arc<HostPool>>,
     pub rolling: std::sync::atomic::AtomicBool,
+}
+
+const GIB: f64 = (1u64 << 30) as f64;
+
+/// One message with descriptors attached (SCM_RIGHTS); best effort, the worker times out otherwise.
+fn send_fds(sock: RawFd, data: &[u8], fds: &[RawFd]) {
+    unsafe {
+        let mut iov = libc::iovec { iov_base: data.as_ptr() as *mut libc::c_void, iov_len: data.len() };
+        let space = libc::CMSG_SPACE((fds.len() * std::mem::size_of::<RawFd>()) as u32) as usize;
+        let mut ctl = vec![0u8; space.max(1)];
+        let mut msg: libc::msghdr = std::mem::zeroed();
+        msg.msg_iov = &mut iov;
+        msg.msg_iovlen = 1;
+        if !fds.is_empty() {
+            msg.msg_control = ctl.as_mut_ptr() as *mut libc::c_void;
+            msg.msg_controllen = space as _;
+            let c = libc::CMSG_FIRSTHDR(&msg);
+            (*c).cmsg_level = libc::SOL_SOCKET;
+            (*c).cmsg_type = libc::SCM_RIGHTS;
+            (*c).cmsg_len = libc::CMSG_LEN((fds.len() * std::mem::size_of::<RawFd>()) as u32) as _;
+            std::ptr::copy_nonoverlapping(fds.as_ptr(), libc::CMSG_DATA(c) as *mut RawFd, fds.len());
+        }
+        libc::sendmsg(sock, &msg, libc::MSG_NOSIGNAL);
+    }
 }
 
 fn now_unix() -> u64 {
@@ -219,6 +246,7 @@ impl Manager {
             spawner: Mutex::new(tx),
             me: "manager".into(),
             shutting_down: false.into(),
+            pool: std::sync::OnceLock::new(),
             rolling: false.into(),
         });
         m
@@ -274,7 +302,6 @@ impl Manager {
                 }
                 continue;
             }
-            let adopt = kvsave::memfd(&format!("radiance-hot-cache:{}", m.name)).ok();
             let (tx, _) = watch::channel(0u64);
             let w = Arc::new(Worker {
                 name: m.name.as_str().into(),
@@ -295,8 +322,8 @@ impl Manager {
                     running_fp: None,
                     pending_restart: false,
                     retire: false,
-                    adopt,
-                    save: None,
+                    adopt: Vec::new(),
+                    save: Vec::new(),
                     control: None,
                     last_save: None,
                     use_: m.use_.clone(),
@@ -452,18 +479,105 @@ impl Manager {
         (base..base.saturating_add(256)).find(|p| free(*p)).unwrap_or(0)
     }
 
-    /// Bytes every other model's hot cache holds.
+    /// Bytes every other model's hot cache holds (its chunks).
     fn hot_cache_others(&self, name: &str) -> u64 {
+        let cb = self.pool.get().map(|p| p.opts.chunk_bytes).unwrap_or(0);
         self.workers
             .read()
             .unwrap()
             .iter()
             .filter(|(k, _)| k.as_str() != name)
-            .map(|(_, w)| {
-                let i = w.inner.lock().unwrap();
-                i.adopt.as_ref().map(|f| kvsave::peek(f.as_raw_fd()).resident_bytes).unwrap_or(0)
-            })
+            .map(|(_, w)| w.inner.lock().unwrap().adopt.len() as u64 * cb)
             .sum()
+    }
+
+    /// The host-RAM pool (docs/MANAGER.md §7.1), from [manager] and the workers' resolved
+    /// mem-host-reserve-mib; filled and kept in the background.
+    pub fn start_pool(self: &Arc<Self>, reserve_bytes: u64) {
+        let cfg = self.cfg();
+        let m = &cfg.manager;
+        if !m.on("hot-cache") {
+            return;
+        }
+        let mib = |k: &str| (m.int(k) as u64) << 20;
+        let opts = PoolOpts {
+            chunk_bytes: mib("hot-cache-pool-chunk-mib"),
+            initial_bytes: mib("hot-cache-pool-initial-mib"),
+            grow_watermark_bytes: mib("hot-cache-pool-grow-watermark-mib"),
+            grow_step_bytes: mib("hot-cache-pool-grow-step-mib"),
+            max_bytes: mib("hot-cache-pool-max-mib"),
+            shrink_below_bytes: mib("hot-cache-pool-shrink-below-mib"),
+            reserve_bytes,
+            check: Duration::from_millis(m.int("hot-cache-pool-check-ms") as u64),
+        };
+        let logs = self.logs.clone();
+        let me: Arc<str> = "manager".into();
+        let pool = HostPool::new(
+            opts,
+            Box::new(crate::pool::mem_available),
+            Box::new(move |s| logs.line(&me, s)),
+        );
+        pool.start();
+        let _ = self.pool.set(pool);
+    }
+
+    /// Answers a worker's control socket (core/manager_protocol.h): `ASK <bytes>` gets
+    /// `ALIVE <n> <chunk_bytes>` and n pool chunks, or n = 0 (the directories). Ends when the
+    /// worker's end closes.
+    fn serve_control(self: &Arc<Self>, w: Arc<Worker>, c: OwnedFd) {
+        let m = self.clone();
+        std::thread::spawn(move || {
+            let mut line = Vec::new();
+            let mut buf = [0u8; 256];
+            loop {
+                let n = unsafe { libc::recv(c.as_raw_fd(), buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0) };
+                if n <= 0 {
+                    return;
+                }
+                line.extend_from_slice(&buf[..n as usize]);
+                while let Some(nl) = line.iter().position(|&b| b == b'\n') {
+                    let l: Vec<u8> = line.drain(..=nl).collect();
+                    let l = String::from_utf8_lossy(&l);
+                    let mut it = l.split_whitespace();
+                    if it.next() != Some(ASK) {
+                        continue;
+                    }
+                    let bytes: u64 = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                    let (chunks, cb) = m.give_chunks(&w, bytes);
+                    let head = format!("{ALIVE} {} {cb}\n", chunks.len());
+                    let fds: Vec<RawFd> = chunks.iter().map(|f| f.as_raw_fd()).collect();
+                    send_fds(c.as_raw_fd(), head.as_bytes(), &fds);
+                }
+            }
+        });
+    }
+
+    /// Chunks for a save of `bytes` by `w`, within hot-cache-cap-mib less the other models'
+    /// caches; none when the pool cannot hold it (the worker saves to the directories).
+    fn give_chunks(&self, w: &Worker, bytes: u64) -> (Vec<OwnedFd>, u64) {
+        let Some(pool) = self.pool.get() else { return (Vec::new(), 0) };
+        let cb = pool.opts.chunk_bytes;
+        let cap = (self.cfg().manager.int("hot-cache-cap-mib") as u64) << 20;
+        let room = cap.saturating_sub(self.hot_cache_others(&w.name));
+        let need = bytes.div_ceil(cb) * cb;
+        let got = if need <= room { pool.take(&w.name, bytes) } else { None };
+        match got {
+            Some(list) => {
+                let (ids, fds): (Vec<u64>, Vec<OwnedFd>) = list.into_iter().unzip();
+                self.logs.line(&w.name, &format!("[manager] hot cache: {} chunks ({:.2} GiB) for a save of {:.2} GiB",
+                                                 ids.len(), (ids.len() as u64 * cb) as f64 / GIB, bytes as f64 / GIB));
+                w.inner.lock().unwrap().save.extend(ids);
+                (fds, cb)
+            }
+            None => {
+                self.logs.line(&w.name, &format!(
+                    "[manager] hot cache: no room for a save of {:.2} GiB (pool {:.2} GiB free, cap room {:.2} GiB): the worker saves to its directories",
+                    bytes as f64 / GIB,
+                    { let s = pool.stats(); ((s.free_faulted + s.free_unfaulted) as u64 * cb) as f64 / GIB },
+                    room as f64 / GIB));
+                (Vec::new(), cb)
+            }
+        }
     }
 
     fn fail_start(&self, w: &Worker, gen: u64, why: String) {
@@ -501,30 +615,24 @@ impl Manager {
             return self.fail_start(&w, gen, "no free loopback port".into());
         }
         let mut args = resolve::base_args(&cfg.path, &w.name, port);
-        // The hot cache: the last save to adopt, and a fresh file to save into, capped at what
-        // the other models leave of hot-cache-cap-mib.
-        let mut adopt_fd: Option<OwnedFd> = None;
-        let mut save_fd: Option<OwnedFd> = None;
-        if cfg.manager.on("hot-cache") {
-            let cap = (cfg.manager.int("hot-cache-cap-mib") as u64) << 20;
-            let room_mib = cap.saturating_sub(self.hot_cache_others(&w.name)) >> 20;
-            adopt_fd = w.inner.lock().unwrap().adopt.as_ref().and_then(|f| f.try_clone().ok());
-            if adopt_fd.is_some() {
-                args.extend([FLAG_ADOPT_FD.into(), FD_ADOPT.to_string()]);
+        // The hot cache: the last save's chunks are inherited from descriptor FD_CHUNK0 on; the
+        // chunks to save into are asked for on the control socket at the exit.
+        let mut adopt_fds: Vec<OwnedFd> = Vec::new();
+        if let (true, Some(pool)) = (cfg.manager.on("hot-cache"), self.pool.get()) {
+            let ids = w.inner.lock().unwrap().adopt.clone();
+            if let Some(f) = pool.dup(&ids) {
+                adopt_fds = f;
             }
-            if room_mib > 0 {
-                save_fd = kvsave::memfd(&format!("radiance-hot-cache:{}", w.name)).ok();
-                if save_fd.is_some() {
-                    args.extend([
-                        FLAG_SAVE_FD.into(),
-                        FD_SAVE.to_string(),
-                        FLAG_SAVE_FD_CAP_MIB.into(),
-                        room_mib.to_string(),
-                    ]);
-                }
-            }
+            args.extend([
+                FLAG_HOT_CACHE.into(),
+                "on".into(),
+                FLAG_ADOPT_CHUNKS.into(),
+                adopt_fds.len().to_string(),
+                FLAG_CHUNK_MIB.into(),
+                (pool.opts.chunk_bytes >> 20).to_string(),
+            ]);
         }
-        // Phase 3's control socket (docs/MANAGER.md §12): reserved, unused by protocol 1.
+        // The control socket (core/manager_protocol.h).
         let mut sv = [-1; 2];
         let control = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0, sv.as_mut_ptr()) };
         let (ours, theirs) = if control == 0 {
@@ -539,11 +647,16 @@ impl Manager {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let fds: [RawFd; 3] = [
-            adopt_fd.as_ref().map(|f| f.as_raw_fd()).unwrap_or(-1),
-            save_fd.as_ref().map(|f| f.as_raw_fd()).unwrap_or(-1),
-            theirs.as_ref().map(|f| f.as_raw_fd()).unwrap_or(-1),
-        ];
+        // What the child inherits: (descriptor here, number there). Built before the fork: the
+        // child may not allocate.
+        let mut moves: Vec<(RawFd, RawFd)> = Vec::new();
+        if let Some(t) = &theirs {
+            moves.push((t.as_raw_fd(), FD_CONTROL));
+        }
+        for (k, f) in adopt_fds.iter().enumerate() {
+            moves.push((f.as_raw_fd(), FD_CHUNK0 + k as i32));
+        }
+        let mut high: Vec<RawFd> = vec![-1; moves.len()];
         let parent = std::process::id() as i32;
         unsafe {
             cmd.pre_exec(move || {
@@ -556,19 +669,16 @@ impl Manager {
                 // directories (PDEATHSIG's SIGTERM); its output pipe is then broken, and a log
                 // line must not kill it with SIGPIPE first. Ignored stays ignored across exec.
                 libc::signal(libc::SIGPIPE, libc::SIG_IGN);
-                // The descriptors to 3, 4, 5: first out of the way (they may be 3..5 already),
-                // then into place; dup2 leaves the new ones inheritable.
-                let mut high = [-1; 3];
-                for k in 0..3 {
-                    if fds[k] >= 0 {
-                        high[k] = libc::fcntl(fds[k], libc::F_DUPFD_CLOEXEC, 100);
-                        if high[k] < 0 {
-                            return Err(std::io::Error::last_os_error());
-                        }
+                // First out of the way (a source may sit on a target number), then into place;
+                // dup2 leaves the new ones inheritable.
+                for (k, (src, _)) in moves.iter().enumerate() {
+                    high[k] = libc::fcntl(*src, libc::F_DUPFD_CLOEXEC, 1000);
+                    if high[k] < 0 {
+                        return Err(std::io::Error::last_os_error());
                     }
                 }
-                for (k, want) in [FD_ADOPT, FD_SAVE, FD_CONTROL].into_iter().enumerate() {
-                    if high[k] >= 0 && libc::dup2(high[k], want) < 0 {
+                for (k, (_, dst)) in moves.iter().enumerate() {
+                    if libc::dup2(high[k], *dst) < 0 {
                         return Err(std::io::Error::last_os_error());
                     }
                 }
@@ -582,7 +692,7 @@ impl Manager {
             (_, Ok(Err(e))) => return self.fail_start(&w, gen, format!("{}: {e}", self.binary.display())),
             _ => return self.fail_start(&w, gen, "the spawner is gone".into()),
         };
-        drop(adopt_fd);
+        drop(adopt_fds);
         drop(theirs);
         let pid = child.id();
         {
@@ -591,28 +701,15 @@ impl Manager {
             i.port = port;
             i.started = Some(Instant::now());
             i.ready_s = None;
-            i.save = save_fd;
+            i.save.clear();
             i.control = ours;
             i.running_fp = Some(resolved.fingerprint.clone());
             i.pending_restart = false;
         }
         self.logs.line(&w.name, &format!("[manager] starting: pid {pid}, port {port}: {} {}", self.binary.display(), args.join(" ")));
         self.watch_child(w.clone(), gen, child);
-        // The control socket's answering side (core/manager_protocol.h): ASK -> ALIVE. Ends when
-        // the worker's end closes.
         if let Some(c) = w.inner.lock().unwrap().control.as_ref().and_then(|c| c.try_clone().ok()) {
-            std::thread::spawn(move || {
-                let mut buf = [0u8; 64];
-                loop {
-                    let n = unsafe { libc::recv(c.as_raw_fd(), buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0) };
-                    if n <= 0 {
-                        return;
-                    }
-                    if buf[..n as usize].contains(&ASK_BYTE.as_bytes()[0]) {
-                        unsafe { libc::send(c.as_raw_fd(), ALIVE_BYTE.as_ptr() as *const libc::c_void, 1, libc::MSG_NOSIGNAL) };
-                    }
-                }
-            });
+            self.serve_control(w.clone(), c);
         }
 
         // Ready when /health answers 200; failed when it exits first or times out.
@@ -713,23 +810,34 @@ impl Manager {
                     .unwrap_or_default();
                 i.failure = Some((format!("exited during startup ({}): {tail}", describe(status)), Instant::now()));
             }
-            (was, i.save.take(), after)
+            (was, std::mem::take(&mut i.save), after)
         };
-        // The hot cache: a complete save becomes the next start's adoption; anything else keeps
-        // the previous one.
+        // The hot cache: a complete save becomes the next start's adoption (the chunks it fills;
+        // the rest and the previous save's go back to the pool); anything else keeps the previous.
         let mut note = String::new();
-        if let Some(fd) = save {
-            let p = kvsave::peek(fd.as_raw_fd());
+        if let (false, Some(pool)) = (save.is_empty(), self.pool.get()) {
+            let cb = pool.opts.chunk_bytes;
+            let p = pool
+                .dup(&save)
+                .map(|fds| {
+                    let raw: Vec<RawFd> = fds.iter().map(|f| f.as_raw_fd()).collect();
+                    kvsave::peek_chunks(kvsave::Chunks { fds: &raw, chunk: cb })
+                })
+                .unwrap_or_default();
             if p.complete && p.served == *w.name {
+                let used = (p.file_bytes.div_ceil(cb) as usize).clamp(1, save.len());
                 note = format!(
-                    "; hot cache: {} entries, {} snapshots, {:.2} GiB handed to the next start",
-                    p.entries,
-                    p.snapshots,
-                    p.file_bytes as f64 / (1u64 << 30) as f64
+                    "; hot cache: {} entries, {} snapshots, {:.2} GiB in {} chunks handed to the next start",
+                    p.entries, p.snapshots, p.file_bytes as f64 / GIB, used
                 );
                 let mut i = w.inner.lock().unwrap();
-                i.adopt = Some(fd);
+                let old = std::mem::replace(&mut i.adopt, save[..used].to_vec());
                 i.last_save = Some(p);
+                drop(i);
+                pool.release(&save[used..]);
+                pool.release(&old);
+            } else {
+                pool.release(&save);
             }
         }
         self.logs.line(
@@ -755,10 +863,6 @@ impl Manager {
                 (_, None) => (None, i.gen),
                 (_, Some(p)) => {
                     i.state = State::Stopping;
-                    // "A living manager stops you": the worker saves into the hot cache.
-                    if let Some(c) = &i.control {
-                        unsafe { libc::send(c.as_raw_fd(), STOP_BYTE.as_ptr() as *const libc::c_void, 1, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
-                    }
                     (Some(p), i.gen)
                 }
             }
@@ -916,21 +1020,28 @@ impl Manager {
         if !self.cfg().manager.on("persist-on-shutdown") {
             return;
         }
+        let Some(pool) = self.pool.get() else { return };
+        let cb = pool.opts.chunk_bytes;
         for w in ws {
-            let (fd, dir) = {
+            let (ids, dir) = {
                 let i = w.inner.lock().unwrap();
-                let dir = i.resolved.as_ref().ok().and_then(|r| r.kv_save_dir());
-                (i.adopt.as_ref().and_then(|f| f.try_clone().ok()), dir)
+                (i.adopt.clone(), i.resolved.as_ref().ok().and_then(|r| r.kv_save_dir()))
             };
-            let (Some(fd), Some(dir)) = (fd, dir) else { continue };
-            if !kvsave::peek(fd.as_raw_fd()).complete {
+            let (Some(fds), Some(dir)) = (pool.dup(&ids), dir) else { continue };
+            if fds.is_empty() {
                 continue;
             }
-            match kvsave::persist(fd.as_raw_fd(), &dir, &w.name, true) {
+            let raw: Vec<RawFd> = fds.iter().map(|f| f.as_raw_fd()).collect();
+            let c = kvsave::Chunks { fds: &raw, chunk: cb };
+            if !kvsave::peek_chunks(c).complete {
+                continue;
+            }
+            match kvsave::persist(c, &dir, &w.name, true) {
                 Ok(p) => self.logs.line(&w.name, &format!("[manager] hot cache written to {}", p.display())),
                 Err(e) => self.logs.line(&w.name, &format!("[manager] hot cache not written: {e}")),
             }
         }
+        pool.stop();
     }
 
     /// GET /manager/status.
@@ -941,8 +1052,13 @@ impl Manager {
         let mut hot = 0u64;
         for (k, w) in self.workers.read().unwrap().iter() {
             let i = w.inner.lock().unwrap();
-            let adopt = i.adopt.as_ref().map(|f| kvsave::peek(f.as_raw_fd()));
+            let adopt = self.pool.get().filter(|_| !i.adopt.is_empty()).and_then(|pool| {
+                let fds = pool.dup(&i.adopt)?;
+                let raw: Vec<RawFd> = fds.iter().map(|f| f.as_raw_fd()).collect();
+                Some(kvsave::peek_chunks(kvsave::Chunks { fds: &raw, chunk: pool.opts.chunk_bytes }))
+            });
             hot += adopt.as_ref().map(|p| p.resident_bytes).unwrap_or(0);
+            let chunks = i.adopt.len();
             ws.push(json!({
                 "model": k,
                 "use": i.use_,
@@ -961,6 +1077,7 @@ impl Manager {
                 "retiring": i.retire,
                 "config_error": i.resolved.as_ref().err(),
                 "hot_cache": adopt.map(|p| json!({
+                    "chunks": chunks,
                     "complete": p.complete, "entries": p.entries, "snapshots": p.snapshots,
                     "file_bytes": p.file_bytes, "resident_bytes": p.resident_bytes,
                     "age_s": if p.complete { now_unix().saturating_sub(p.created_unix_ns / 1_000_000_000) as i64 } else { -1 },
@@ -976,6 +1093,7 @@ impl Manager {
                 "config": cfg.path,
                 "listen": cfg.manager.get("listen"),
                 "hot_cache_bytes": hot,
+                "pool": self.pool.get().map(|p| p.stats()),
                 "hot_cache_cap_bytes": (cfg.manager.int("hot-cache-cap-mib") as u64) << 20,
                 "rolling_restart": self.rolling.load(std::sync::atomic::Ordering::SeqCst),
                 "started_unix": self.started_unix,

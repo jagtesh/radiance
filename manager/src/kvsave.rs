@@ -5,7 +5,7 @@
 use crate::protocol::*;
 use std::fs::File;
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::os::fd::{FromRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
@@ -60,19 +60,64 @@ fn u64_at(h: &[u8], o: usize) -> u64 {
     u64::from_le_bytes(h[o..o + 8].try_into().unwrap())
 }
 
-/// Reads the header of the save in `fd` (not consumed). `complete` is false for an empty, torn
-/// or foreign file; the sizes are filled either way.
+/// A save laid across the pool's chunks (core/manager_protocol.h): logical offset L is chunk
+/// L / chunk at L % chunk. A plain file is one chunk as long as the file.
+#[derive(Clone, Copy)]
+pub struct Chunks<'a> {
+    pub fds: &'a [RawFd],
+    pub chunk: u64,
+}
+
+fn file(fd: RawFd) -> std::mem::ManuallyDrop<File> {
+    std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(fd) })
+}
+
+impl Chunks<'_> {
+    pub fn capacity(&self) -> u64 {
+        self.fds.len() as u64 * self.chunk
+    }
+    fn pieces(&self, off: u64, n: u64, mut f: impl FnMut(RawFd, u64, usize, usize) -> io::Result<()>) -> io::Result<()> {
+        if self.chunk == 0 || off + n > self.capacity() {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "past the chunks"));
+        }
+        let mut done = 0u64;
+        while done < n {
+            let at = off + done;
+            let (k, inside) = (at / self.chunk, at % self.chunk);
+            let len = (n - done).min(self.chunk - inside);
+            f(self.fds[k as usize], inside, done as usize, len as usize)?;
+            done += len;
+        }
+        Ok(())
+    }
+    pub fn read_at(&self, buf: &mut [u8], off: u64) -> io::Result<()> {
+        self.pieces(off, buf.len() as u64, |fd, inside, done, len| file(fd).read_exact_at(&mut buf[done..done + len], inside))
+    }
+    pub fn write_at(&self, buf: &[u8], off: u64) -> io::Result<()> {
+        self.pieces(off, buf.len() as u64, |fd, inside, done, len| file(fd).write_all_at(&buf[done..done + len], inside))
+    }
+    /// Pages the chunks hold (records a worker loaded are holes).
+    pub fn resident(&self) -> u64 {
+        self.fds.iter().map(|&fd| file(fd).metadata().map(|m| m.blocks() * 512).unwrap_or(0)).sum()
+    }
+}
+
+/// Reads the header of the save in `fd`, a plain file (not consumed).
 pub fn peek(fd: RawFd) -> Peek {
-    let f = std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
-    let mut p = Peek::default();
-    let Ok(md) = f.metadata() else { return p };
-    p.file_bytes = md.size();
-    p.resident_bytes = md.blocks() * 512;
-    if (p.file_bytes as usize) < KVSAVE_HEADER_BYTES {
+    let size = file(fd).metadata().map(|m| m.size()).unwrap_or(0);
+    peek_chunks(Chunks { fds: &[fd], chunk: size.max(1) })
+}
+
+/// Reads the header of a save laid across `c`. `complete` is false for an empty, torn or
+/// foreign save; the sizes are filled either way (file_bytes: the save's logical length when
+/// complete, else the capacity).
+pub fn peek_chunks(c: Chunks) -> Peek {
+    let mut p = Peek { file_bytes: c.capacity(), resident_bytes: c.resident(), ..Default::default() };
+    if c.capacity() < KVSAVE_HEADER_BYTES as u64 {
         return p;
     }
     let mut h = vec![0u8; KVSAVE_HEADER_BYTES];
-    if f.read_exact_at(&mut h, 0).is_err() {
+    if c.read_at(&mut h, 0).is_err() {
         return p;
     }
     if &h[..8] != KVSAVE_MAGIC
@@ -84,18 +129,20 @@ pub fn peek(fd: RawFd) -> Peek {
     }
     let index_off = u64_at(&h, KVSAVE_OFF_INDEX_OFF);
     let index_bytes = u64_at(&h, KVSAVE_OFF_INDEX_BYTES);
-    if (index_off as usize) < KVSAVE_HEADER_BYTES || index_off.saturating_add(index_bytes) > p.file_bytes {
+    let end = index_off.saturating_add(index_bytes);
+    if (index_off as usize) < KVSAVE_HEADER_BYTES || end > c.capacity() {
         return p;
     }
     let served = &h[KVSAVE_OFF_SERVED..KVSAVE_OFF_SERVED + KVSAVE_LEN_SERVED];
-    let end = served.iter().position(|&c| c == 0).unwrap_or(served.len());
-    p.served = String::from_utf8_lossy(&served[..end]).into_owned();
+    let e = served.iter().position(|&x| x == 0).unwrap_or(served.len());
+    p.served = String::from_utf8_lossy(&served[..e]).into_owned();
     p.created_unix_ns = u64_at(&h, KVSAVE_OFF_CREATED_NS);
     p.pid = u64_at(&h, KVSAVE_OFF_PID);
     p.entries = u64_at(&h, KVSAVE_OFF_N_ENTRIES);
     p.snapshots = u64_at(&h, KVSAVE_OFF_N_SNAPS);
     p.data_bytes = u64_at(&h, KVSAVE_OFF_DATA_BYTES);
     p.block_tokens = u64_at(&h, KVSAVE_OFF_BLOCK_TOKENS) as i64;
+    p.file_bytes = end.div_ceil(4096) * 4096;
     p.complete = true;
     p
 }
@@ -122,10 +169,10 @@ pub fn memfd(name: &str) -> io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
-/// Writes the save held in `fd` to `dir` as an ordinary save file an engine adopts, header last;
-/// with `punch`, each copied chunk's pages of `fd` go back behind the copy.
-pub fn persist(fd: RawFd, dir: &Path, served: &str, punch: bool) -> io::Result<PathBuf> {
-    let p = peek(fd);
+/// Writes the save laid across `c` to `dir` as an ordinary save file an engine adopts, header last;
+/// with `punch`, each copied piece's pages go back behind the copy.
+pub fn persist(c: Chunks, dir: &Path, served: &str, punch: bool) -> io::Result<PathBuf> {
+    let p = peek_chunks(c);
     if !p.complete {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "not a complete save"));
     }
@@ -134,28 +181,25 @@ pub fn persist(fd: RawFd, dir: &Path, served: &str, punch: bool) -> io::Result<P
     let name = format!("{}{}.{}.rkv", prefix(served), std::process::id(), ns);
     let final_path = dir.join(&name);
     let tmp = dir.join(format!("{name}.tmp"));
-    let src = std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
     let run = || -> io::Result<()> {
         let out = File::create(&tmp)?;
         let mut buf = vec![0u8; 8 << 20];
         let mut off = KVSAVE_HEADER_BYTES as u64;
         while off < p.file_bytes {
             let n = ((p.file_bytes - off) as usize).min(buf.len());
-            src.read_exact_at(&mut buf[..n], off)?;
+            c.read_at(&mut buf[..n], off)?;
             out.write_all_at(&buf[..n], off)?;
             if punch {
-                unsafe {
-                    libc::fallocate(
-                        src.as_raw_fd(),
-                        libc::FALLOC_FL_PUNCH_HOLE | libc::FALLOC_FL_KEEP_SIZE,
-                        off as i64,
-                        n as i64,
-                    );
-                }
+                let _ = c.pieces(off, n as u64, |fd, inside, _, len| {
+                    unsafe {
+                        libc::fallocate(fd, libc::FALLOC_FL_PUNCH_HOLE | libc::FALLOC_FL_KEEP_SIZE, inside as i64, len as i64)
+                    };
+                    Ok(())
+                });
             }
             off += n as u64;
         }
-        src.read_exact_at(&mut buf[..KVSAVE_HEADER_BYTES], 0)?;
+        c.read_at(&mut buf[..KVSAVE_HEADER_BYTES], 0)?;
         out.write_all_at(&buf[..KVSAVE_HEADER_BYTES], 0)?;
         out.sync_all()?;
         std::fs::rename(&tmp, &final_path)
@@ -169,14 +213,13 @@ pub fn persist(fd: RawFd, dir: &Path, served: &str, punch: bool) -> io::Result<P
     }
 }
 
-/// A complete save with `entries` empty records and no index payload, for the fake worker and
-/// the tests: what the manager checks is the header.
-pub fn write_minimal(fd: RawFd, served: &str, entries: u64) -> io::Result<()> {
-    let f = std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
-    f.set_len(0)?;
+/// A complete save with `entries` empty records and no index payload, laid across `c`, for the
+/// fake worker and the tests: what the manager checks is the header.
+pub fn write_minimal(c: Chunks, served: &str, entries: u64) -> io::Result<()> {
     let data = entries * 4096;
     let index_off = KVSAVE_HEADER_BYTES as u64 + data;
-    f.write_all_at(&vec![0x5au8; data as usize], KVSAVE_HEADER_BYTES as u64)?;
+    c.write_at(&[0u8; KVSAVE_HEADER_BYTES], 0)?;
+    c.write_at(&vec![0x5au8; data as usize], KVSAVE_HEADER_BYTES as u64)?;
     let mut h = vec![0u8; KVSAVE_HEADER_BYTES];
     h[..8].copy_from_slice(KVSAVE_MAGIC);
     h[KVSAVE_OFF_VERSION..KVSAVE_OFF_VERSION + 4].copy_from_slice(&KVSAVE_VERSION.to_le_bytes());
@@ -193,7 +236,7 @@ pub fn write_minimal(fd: RawFd, served: &str, entries: u64) -> io::Result<()> {
     h[KVSAVE_OFF_DATA_BYTES..KVSAVE_OFF_DATA_BYTES + 8].copy_from_slice(&data.to_le_bytes());
     let hs = sum(&h[..KVSAVE_OFF_HEADER_SUM]);
     h[KVSAVE_OFF_HEADER_SUM..KVSAVE_OFF_HEADER_SUM + 8].copy_from_slice(&hs.to_le_bytes());
-    f.write_all_at(&h, 0)
+    c.write_at(&h, 0)
 }
 
 #[cfg(test)]
@@ -211,8 +254,9 @@ mod tests {
 
     #[test]
     fn protocol_reads_the_golden_save_the_engine_writes() {
+        // Written by the engine through 16 KiB chunks and laid end to end (the persisted form);
         // tests/manager_protocol_test.cpp checks the engine still reads the same file.
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/kvsave/hotcache-v1.rkv");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/kvsave/hotcache-v2.rkv");
         let f = File::open(path).unwrap();
         let p = peek(f.as_raw_fd());
         assert!(p.complete);
@@ -222,31 +266,48 @@ mod tests {
         assert_eq!(p.block_tokens, 16);
     }
 
-    #[test]
-    fn hot_cache_empty_torn_and_complete_memory_files() {
-        let fd = memfd("t").unwrap();
-        assert!(!peek(fd.as_raw_fd()).complete);
-        write_minimal(fd.as_raw_fd(), "radiance-swift", 3).unwrap();
-        let p = peek(fd.as_raw_fd());
-        assert!(p.complete && p.entries == 3 && p.served == "radiance-swift");
-        assert!(p.resident_bytes >= 4096 * 4);
-        // A flipped header byte is a torn save.
-        let f = std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(fd.as_raw_fd()) });
-        f.write_all_at(&[0xff], 100).unwrap();
-        assert!(!peek(fd.as_raw_fd()).complete);
+    fn chunks(n: usize, bytes: u64) -> Vec<OwnedFd> {
+        (0..n)
+            .map(|_| {
+                let f = memfd("t").unwrap();
+                unsafe { libc::fallocate(f.as_raw_fd(), 0, 0, bytes as i64) };
+                f
+            })
+            .collect()
     }
 
     #[test]
-    fn hot_cache_persists_to_a_directory_and_punches_behind() {
-        let fd = memfd("t").unwrap();
-        write_minimal(fd.as_raw_fd(), "radiance-swift", 64).unwrap();
+    fn hot_cache_empty_torn_and_complete_saves_across_chunks() {
+        let owned = chunks(5, 16 << 10);
+        let fds: Vec<RawFd> = owned.iter().map(|f| f.as_raw_fd()).collect();
+        let c = Chunks { fds: &fds, chunk: 16 << 10 };
+        assert!(!peek_chunks(c).complete);
+        write_minimal(c, "radiance-swift", 9).unwrap(); // 4 KiB header + 36 KiB: three chunks
+        let p = peek_chunks(c);
+        assert!(p.complete && p.entries == 9 && p.served == "radiance-swift", "{p:?}");
+        assert_eq!(p.file_bytes, 40 << 10);
+        // A flipped header byte is a torn save.
+        c.write_at(&[0xff], 100).unwrap();
+        assert!(!peek_chunks(c).complete);
+        // More than the chunks hold is refused, not wrapped.
+        assert!(write_minimal(c, "radiance-swift", 40).is_err());
+    }
+
+    #[test]
+    fn hot_cache_persists_chunks_to_a_directory_and_punches_behind() {
+        let owned = chunks(4, 64 << 10);
+        let fds: Vec<RawFd> = owned.iter().map(|f| f.as_raw_fd()).collect();
+        let c = Chunks { fds: &fds, chunk: 64 << 10 };
+        write_minimal(c, "radiance-swift", 40).unwrap();
+        let before = c.resident();
         let dir = std::env::temp_dir().join(format!("rm-persist-{}", std::process::id()));
-        let path = persist(fd.as_raw_fd(), &dir, "radiance-swift", true).unwrap();
+        let path = persist(c, &dir, "radiance-swift", true).unwrap();
         assert!(path.file_name().unwrap().to_str().unwrap().starts_with("radiance-swift."));
         let f = File::open(&path).unwrap();
         let p = peek(f.as_raw_fd());
-        assert!(p.complete && p.entries == 64);
-        assert!(peek(fd.as_raw_fd()).resident_bytes < 64 * 4096);
+        assert!(p.complete && p.entries == 40, "{p:?}");
+        assert_eq!(f.metadata().unwrap().len(), p.file_bytes);
+        assert!(c.resident() < before);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

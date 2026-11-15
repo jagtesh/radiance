@@ -83,6 +83,14 @@ fn main() {
         let listen = cfg.listen();
         let m = manager::Manager::new(cfg.clone(), logs);
         m.install(cfg, resolved.clone());
+        // The hot cache's pool, kept within the engines' own host reserve.
+        let reserve_mib = resolved
+            .values()
+            .filter_map(|r| r.as_ref().ok())
+            .filter_map(|r| r.get("--mem-host-reserve-mib").and_then(resolve::leading_int))
+            .max()
+            .unwrap_or(4096);
+        m.start_pool((reserve_mib.max(0) as u64) << 20);
         if let Some(p) = proto {
             m.log(&format!("handshake failed, no worker will start: {p}"));
             *m.protocol_error.write().unwrap() = Some(p);
