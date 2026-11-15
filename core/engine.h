@@ -176,6 +176,28 @@ private:
     bool     delta_kept_ = false;             /* lora_delta_load: the delta was read from or kept in the cache (lora_mu_) */
     int64_t  mem_arena_parks_ = 0, mem_cond_parks_ = 0, mem_delta_parks_ = 0, mem_region_restores_ = 0;
     int64_t  mem_region_restore_us_ = 0;
+    /* Stage 6b: an image generator's arena by pixel bucket (--mem-arena-gen-levels,
+     * engine_gen_arena.cpp). Level 0 is the full plan; level k the plan for passes of at most
+     * gen_level_rows_[k] rows (Ctx::add_level), whose transients end at gen_level_end_[k]. While
+     * levels are on, only [0, end) of the active level and the scratch tail are committed; a
+     * request needing a larger level waits (Driver cap) for a claim to commit the difference
+     * (mem_arena_short_, restored with the parked regions). Loop thread. */
+    bool     gen_levels_ = false;
+    std::vector<int64_t> gen_level_rows_, gen_level_end_;
+    int      gen_level_ = 0;
+    int      gen_level_want_ = 0;            /* the level the shortfall is for */
+    int64_t  mem_arena_short_ = 0;            /* bytes that level still needs committed */
+    int64_t  gen_level_switches_ = 0, gen_level_grows_ = 0;
+    bool     gen_levels_wanted() const;       /* the option, an elastic-capable joint generator */
+    std::vector<int64_t> gen_bucket_rows() const;   /* each pixel bucket's largest pass, in rows */
+    void     gen_levels_bind();               /* bring-up, after Ctx::init */
+    int      gen_level_for(int64_t rows) const;
+    /* Bytes not yet committed in what `level` needs: its transients and the scratch tail. */
+    int64_t  gen_level_shortfall(int level) const;
+    /* Commit what `level` needs (the claim is the caller's), switch to it, and give back what lies
+     * between its end and the scratch tail. Between passes only. */
+    int      gen_level_apply(int level, const char* why);
+    void     gen_level_tick();                /* gen_loop, before each pass */
     int64_t  mem_regions_parked() const;     /* bytes the arena and pool restore would commit */
     bool     mem_any_parked() const;          /* layers, arena or pool: nothing may run */
     /* The engine is idle and stays so until restored: no request admitted, waiting or just arrived,

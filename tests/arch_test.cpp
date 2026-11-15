@@ -13037,6 +13037,48 @@ TEST(kroma_enhance_uses_uploaded_state_and_circular_patch_sampler) {
     CHECK(d.issues.empty());
 }
 
+/* Stage 6b: the arena's per-request levels. A sizing declare (shape_probe) at fewer rows names the
+ * same buffers in the same order, changes only their rows, never grows one, and leaves the real
+ * declare's model alone (the step function reads it). The probe says so. */
+TEST(krea2_sizing_declare_changes_rows_only_and_keeps_the_model) {
+    for (const char* mode : {"", "pipeline.identity_edit", "pipeline.kroma_enhance"}) {
+        MetaKV mk = krea2_meta();
+        mk.set("pipeline._class_name", "Krea2TurboPipeline").set("pipeline.external_auxiliary", "1");
+        if (*mode) mk.set(mode, "1");
+        RadArchProbe probe{};
+        REQUIRE_EQ(krea2::probe(mk.meta(), &probe), RAD_OK);
+        CHECK_EQ(probe.shape_probe_ok, 1);
+        RadBuilder full;
+        RadBuildCtx ctx = qimg_ctx(0, 1);
+        ctx.max_tok = 4096;
+        REQUIRE_EQ(krea2::declare(&full, mk.meta(), &ctx), RAD_OK);
+        const rad_buf h = krea2::g_model[0].b_h, himg = krea2::g_model[0].b_himg;
+        const int64_t dit_rows = krea2::g_model[0].gd.max_tok;
+        RadBuilder small;
+        RadBuildCtx sctx = ctx;
+        sctx.max_tok = 1024;
+        sctx.shape_probe = 1;
+        REQUIRE_EQ(krea2::declare(&small, mk.meta(), &sctx), RAD_OK);
+        CHECK_EQ(small.generator.layout, 0);     /* no generator from a sizing declare */
+        REQUIRE_EQ(small.bufs.size(), full.bufs.size());
+        bool shrank = false;
+        for (size_t i = 0; i < full.bufs.size(); ++i) {
+            const RadBufDecl &f = full.bufs[i].d, &q = small.bufs[i].d;
+            CHECK_EQ(small.bufs[i].name, full.bufs[i].name);
+            CHECK_EQ(q.kind, f.kind);
+            CHECK_EQ(q.dtype, f.dtype);
+            REQUIRE_EQ(q.rank, f.rank);
+            for (uint32_t d = 1; d < f.rank; ++d) CHECK_EQ(q.shape[d], f.shape[d]);
+            CHECK(f.rank == 0 || q.shape[0] <= f.shape[0]);
+            shrank |= f.rank > 0 && q.shape[0] < f.shape[0];
+        }
+        CHECK(shrank);
+        CHECK_EQ(krea2::g_model[0].b_h, h);
+        CHECK_EQ(krea2::g_model[0].b_himg, himg);
+        CHECK_EQ(krea2::g_model[0].gd.max_tok, dit_rows);
+    }
+}
+
 /* `rebalance` (RAD_GEN_COND_REBALANCE, declared in the generator's cond_opts with its presets):
  * each of the twelve taps is scaled into te.h2 by its preset's gain (row 0 ComfyUI's
  * ConditioningKrea2Rebalance at its defaults, multiplier 4 times 1, 1, 1, 1, 1, 1, 1, 2.5, 5, 1.1,

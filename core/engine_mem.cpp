@@ -494,7 +494,7 @@ bool Engine::mem_quiesce_for_park(const char* why, std::string* refused) {
 }
 
 bool Engine::mem_any_parked() const {
-    return (xw_ && xw_->any_parked()) || mem_arena_parked_ || mem_cond_parked_;
+    return (xw_ && xw_->any_parked()) || mem_arena_parked_ || mem_arena_short_ > 0 || mem_cond_parked_;
 }
 
 void Engine::mem_after_park() {
@@ -505,7 +505,14 @@ void Engine::mem_after_park() {
 }
 
 int64_t Engine::mem_regions_parked() const {
-    return (mem_arena_parked_ ? mem_arena_freed_ : 0) + (mem_cond_parked_ ? mem_cond_freed_ : 0);
+    int64_t arena = mem_arena_parked_ ? mem_arena_freed_ : 0;
+    /* Stage 6b: with per-request levels, only what the live requests' level needs (nothing while
+     * none is queued: the level is not known yet). */
+    if (gen_levels_ && gen_ && (mem_arena_parked_ || mem_arena_short_ > 0)) {
+        const int64_t need = gen_->rows_needed();
+        arena = need > 0 ? gen_level_shortfall(gen_level_for(need)) : 0;
+    }
+    return arena + (mem_cond_parked_ ? mem_cond_freed_ : 0);
 }
 
 void Engine::mem_find_delta_runs() {
@@ -651,6 +658,7 @@ void Engine::mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d) {
             refused = "the arena is lent or stages experts";
         } else {
             const int64_t got = r.ctx.arena().park_from(r.program.arena_fixed_bytes);
+            mem_arena_short_ = 0;   /* Stage 6b: the restore picks the level again */
             if (got > 0) {
                 mem_arena_parked_ = true;
                 mem_arena_freed_ += got;
@@ -705,11 +713,21 @@ void Engine::mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d) {
 }
 
 int Engine::mem_restore_regions(const char* why) {
-    if (!mem_arena_parked_ && !mem_cond_parked_) return RAD_OK;
+    if (!mem_arena_parked_ && !mem_cond_parked_ && mem_arena_short_ == 0) return RAD_OK;
     const uint64_t t0 = rad_mono_ns();
     Rank& r = *ranks_[0];
     const int64_t bytes = mem_regions_parked();
-    if (mem_arena_parked_) {
+    if (gen_levels_ && gen_ && (mem_arena_parked_ || mem_arena_short_ > 0)) {
+        /* Stage 6b: the level the live requests need, committed alone. With none queued yet (a
+         * request line was parsed) the arena waits parked for the request. */
+        const int64_t need = gen_->rows_needed();
+        if (need > 0) {
+            const int rc = gen_level_apply(gen_level_for(need), why ? why : "a request");
+            if (rc < 0) return rc;
+            mem_arena_parked_ = false;
+            mem_arena_freed_ = 0;
+        }
+    } else if (mem_arena_parked_) {
         const int64_t off = r.program.arena_fixed_bytes;
         const int rc = r.ctx.arena().commit_range(off, r.ctx.arena().bytes() - off);
         if (rc < 0) {
@@ -743,7 +761,7 @@ int Engine::mem_restore_regions(const char* why) {
  * after a pause; three in a row stop the engine (llama-swap starts it afresh on its next request). */
 void Engine::mem_weights_tick() {
     const bool layers = xw_ && xw_->any_parked();
-    if (!layers && !mem_arena_parked_ && !mem_cond_parked_) return;
+    if (!layers && !mem_arena_parked_ && !mem_cond_parked_ && mem_arena_short_ == 0) return;
     server::Server* srv = mem_srv_.load();
     const bool want = (srv && (srv->in_flight() > 0 || srv->waiting() > 0)) ||
                       (mem_agent_ && mem_agent_->activated_recently()) ||
@@ -754,6 +772,8 @@ void Engine::mem_weights_tick() {
     const int64_t bytes = (layers ? xw_->parked_bytes() : 0) + regions;
     if (!mem_restore_claiming_) {
         if (!want || now < mem_restore_retry_ns_) return;
+        /* Stage 6b: only a parked arena whose level is not known yet (no request queued): wait. */
+        if (bytes == 0 && !layers && !mem_cond_parked_) return;
         if (mem_agent_ && mem_agent_->on_board()) {
             const std::string what = layers && regions > 0 ? "parked layers, arena and conditioning"
                                    : layers ? "parked layers" : "the parked arena and conditioning";
@@ -1352,6 +1372,11 @@ mp::Snapshot Engine::mem_account() {
                      {"lora_delta", {{"stack", mem_delta_key_}, {"clean", mem_delta_clean_}, {"parked", mem_delta_parked_},
                                      {"parked_bytes", mem_delta_parked_ ? mem_delta_freed_ : 0}, {"parks", mem_delta_parks_}}},
                      {"restores", mem_region_restores_}, {"last_restore_ms", mem_region_restore_us_ / 1000.0}};
+        if (gen_levels_ && !ranks_.empty())
+            s.regions["arena"]["levels"] = {{"level", gen_level_}, {"rows", gen_level_rows_[(size_t)gen_level_]},
+                                            {"committed", ranks_[0]->ctx.arena().committed()},
+                                            {"short", mem_arena_short_}, {"switches", gen_level_switches_},
+                                            {"grows", gen_level_grows_}, {"level_rows", gen_level_rows_}};
     }
     /* Everything else the ledger holds: step staging, weight tables, LoRA slots, drafter buffers.
      * Accounted, not parkable in v1 (§6.7). */

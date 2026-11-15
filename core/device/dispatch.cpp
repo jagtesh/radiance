@@ -331,6 +331,17 @@ void VMem::release() {
     ext_.clear();
 }
 
+int64_t VMem::committed_in(int64_t off, int64_t bytes) const {
+    if (bytes <= 0) return 0;
+    const int64_t lo = std::max<int64_t>(off, 0), hi = std::min<int64_t>(off + bytes, size_);
+    int64_t n = 0;
+    for (const auto& e : ext_) {
+        const int64_t a = std::max(lo, e.first), b = std::min(hi, e.first + e.second);
+        if (b > a) n += b - a;
+    }
+    return n;
+}
+
 bool VMem::is_committed(int64_t off, int64_t bytes) const {
     if (bytes <= 0) return true;
     if (off < 0 || off + bytes > size_) return false;

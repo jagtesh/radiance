@@ -479,6 +479,11 @@ public:
         bool        has_default_negative = false;
         std::vector<double> sigmas;
     } gen_str;
+    /* Stage 6b: a generator serving several pipelines from one set of weights declares one
+     * RadGeneratorDecl a mode (rad_declare_generator once each, the first the default); empty for
+     * one. Mode i's strings are gen_mode_str[i]; `generator` and `gen_str` are mode 0's. */
+    std::vector<RadGeneratorDecl> gen_modes;
+    std::vector<GenStrings>       gen_mode_str;
     bool is_generator() const { return generator.layout != 0; }
     /* The declared audio generator (rad_declare_audio_generator); `max_lanes` 0 when none. Its
      * strings point at `agen_str`, as the image generator's do at `gen_str`. */
@@ -1132,6 +1137,9 @@ struct Config {
     std::string mem_cond_park = "off";     /* on | off: a generator's request-scoped KV pool (qwen kv_cond) is dropped while idle (rung 2) */
     std::string mem_lora_park = "off";     /* on | off: a generator's LoRA delta planes park (rung 3a with a delta cache, else 3b: rebuilt) */
     std::string mem_gen_weights_park = "off";  /* on | off: an image generator's weights park in layer groups like a text engine's (needs mem-weights-park) */
+    /* Stage 6b: an image generator's arena committed per request, at the level of its pixel bucket. */
+    std::string mem_arena_gen_levels = "off";  /* on | off */
+    std::string mem_arena_gen_buckets = "262144,589824,1048576,1572864,2359296";  /* pixel counts, ascending */
     double  mem_overhead_weight = 0.5;     /* the learned startup overhead's EWMA weight */
 
     /* The cache always lends; there is no flag. It keeps the blocks in use plus a derived buffer
@@ -1421,4 +1429,7 @@ int  config_parse(int argc, char** argv, Config* c);
  * server sets it, so tools and tests parse the command line alone. */
 void config_set_default_file(const std::string& path);
 void config_usage(const char* argv0);
+/* --mem-arena-gen-buckets: comma-separated pixel counts, each at least 256 and above the one
+ * before. RAD_E_INVAL for anything else. */
+int  parse_pixel_buckets(const std::string& list, std::vector<int64_t>* out);
 }

@@ -61,6 +61,14 @@ public:
     bool    is_committed(int64_t off, int64_t bytes) const {
         return !elastic() || vm_.is_committed(off, bytes);
     }
+    /* Bytes of [off, off+bytes) not backed now (0 when not elastic). */
+    int64_t uncommitted_in(int64_t off, int64_t bytes) const {
+        if (!elastic() || bytes <= 0) return 0;
+        const int64_t lo = std::max<int64_t>(off, 0), hi = std::min<int64_t>(off + bytes, bytes_);
+        return hi > lo ? (hi - lo) - vm_.committed_in(lo, hi - lo) : 0;
+    }
+    /* Where the scratch tail starts: everything below it is the buffer plan's. */
+    int64_t scratch_offset() const { return scratch_off_; }
     /* The bytes restore() would back now. */
     int64_t parked_bytes() const { return elastic() ? std::max<int64_t>(0, align_up(bytes_, granule()) - vm_.committed()) : 0; }
     static int64_t granule() { const int64_t g = VMem::granularity(); return g > 0 ? g : 1; }

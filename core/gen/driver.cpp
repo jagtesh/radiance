@@ -568,6 +568,41 @@ int64_t Driver::running() const {
     return n;
 }
 
+int64_t Driver::job_rows_locked(const Job& j) const {
+    if (!joint()) return max_tok_;
+    int64_t need = 0;
+    for (int b = 0; b < j.n_branch; ++b) {
+        if (j.cond[b].lay.rows > 0) {
+            need += entry_rows(j, b);
+            continue;
+        }
+        /* Not laid out yet: the conditioning at its bound, and an identity edit's pictures at
+         * the target's grid each until the reference is prepared. */
+        int64_t refs = 0;
+        if (krea_edit_)
+            refs = j.krea_ready ? (int64_t)(j.krea_reference.rows.size() / 64)
+                 : (j.req->auxiliary ? (int64_t)j.req->auxiliary->references.size() : 0) * j.tokens;
+        need += j.tokens + std::min<int64_t>(decl_.cond_rows, max_tok_) + refs;
+    }
+    return std::min(need, max_tok_);
+}
+
+int64_t Driver::rows_needed() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    int64_t need = 0;
+    for (const auto& j : jobs_) {
+        if (j->failed || j->req->ticket->cancel.load(std::memory_order_acquire)) continue;
+        if (j->admitted && j->images_done >= j->req->n) continue;
+        need = std::max(need, job_rows_locked(*j));
+    }
+    return need;
+}
+
+void Driver::set_rows_cap(int64_t rows) {
+    std::lock_guard<std::mutex> lk(mu_);
+    rows_cap_ = rows > 0 ? rows : INT64_MAX;
+}
+
 bool Driver::busy() const {
     std::lock_guard<std::mutex> lk(mu_);
     return !jobs_.empty();
@@ -865,6 +900,10 @@ const RadBatch* Driver::next(int step) {
     for (int32_t l = 0; l < (int32_t)lanes_.size(); ++l) {
         Lane& ln = lanes_[(size_t)l];
         if (!ln.busy || ln.finished || ln.external_decoding.valid()) continue;
+        if (ln.preview_due || ln.final_due) {
+            const Job* j = job_locked(ln.job_id);
+            if (j && j->tokens > rows_cap_) continue;   /* waits for a larger arena level */
+        }
         if (ln.preview_due) return build_decode(l, true, step);
         if (ln.final_due) return build_decode(l, false, step);
     }
@@ -873,7 +912,7 @@ const RadBatch* Driver::next(int step) {
         Job& j = *jp;
         if (!j.admitted || j.failed) continue;
         for (int b = 0; b < j.n_branch; ++b)
-            if (!j.cond[b].encoded) return build_cond(j, b, step);
+            if (!j.cond[b].encoded && j.cond[b].lay.rows <= rows_cap_) return build_cond(j, b, step);
     }
     /* 3. A denoise step over what is in flight, oldest request first, with the oldest one's
      * adapters: a pass runs one runtime LoRA slot in every row. */
@@ -893,7 +932,7 @@ const RadBatch* Driver::next(int step) {
             if (ln.finished || ln.external_decoding.valid() || ln.final_due || ln.preview_due || ln.step >= n_steps) continue;
             int64_t need = 0;
             for (int b = 0; b < j.n_branch; ++b) need += entry_rows(j, b);
-            if (rows + need > max_tok_ || entries + j.n_branch > max_seqs_) break;
+            if (rows + need > std::min(max_tok_, rows_cap_) || entries + j.n_branch > max_seqs_) break;
             const int64_t refs = j.krea_reference.rows.size() / 64;
             if (krea_edit_ && (image_rows + j.tokens > external_ref_rows_ ||
                               reference_rows + refs > external_ref_rows_)) break;
