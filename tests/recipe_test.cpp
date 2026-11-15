@@ -132,8 +132,7 @@ bool has_opt(const RecipeRule* r, const char* k, const char* v) {
  * go to MXFP4, the head to block fp8, and the norms, the convolution, the a/b projection and the
  * embedding keep the checkpoint's form. */
 TEST(the_nvfp4_recipe_decides_the_model_it_was_written_for) {
-    std::string dir = __FILE__;
-    dir = dir.substr(0, dir.find_last_of('/')) + "/../data/recipes";
+    const std::string dir = RAD_SOURCE_DIR "/data/recipes";
     std::ifstream in(dir + "/q38-27b-nvfp4-df2.recipe");
     REQUIRE(in.good());
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -181,8 +180,7 @@ TEST(the_nvfp4_recipe_decides_the_model_it_was_written_for) {
  * the delta net's parameters, the norms, the embedding and the vision tower keep the
  * checkpoint's form. */
 TEST(the_sage_recipe_decides_the_model_it_was_written_for) {
-    std::string dir = __FILE__;
-    dir = dir.substr(0, dir.find_last_of('/')) + "/../data/recipes";
+    const std::string dir = RAD_SOURCE_DIR "/data/recipes";
     std::ifstream in(dir + "/sage-a1.5-fp8.recipe");
     REQUIRE(in.good());
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -235,8 +233,7 @@ TEST(the_sage_recipe_decides_the_model_it_was_written_for) {
  * drafter's `dflash.blk.*` names, and the drafter's norms, selector and convolution stay as the
  * checkpoint holds them. */
 TEST(the_sage_dflash2_recipes_decide_the_trunk_and_the_drafter) {
-    std::string dir = __FILE__;
-    dir = dir.substr(0, dir.find_last_of('/')) + "/../data/recipes";
+    const std::string dir = RAD_SOURCE_DIR "/data/recipes";
     struct Case { const char* file; const char* codes; const char* grid_key; const char* grid; };
     const Case cases[] = { { "sage-a1.5-fp8-df2.recipe", "fp8_e4m3", "block", "128x128" },
                            { "sage-a1.5-mxfp4-df2.recipe", "fp4_e2m1", "group", "32" } };
