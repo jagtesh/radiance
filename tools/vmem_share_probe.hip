@@ -15,6 +15,7 @@
 //   share      two workers map the same handles at once; each sees the other's writes
 //   release    M releases its handles while W maps them (refcount); sysfs after W unmaps;
 //              then the aliasing check across processes, with and without the 2 MiB flush
+//   remap      W swaps shared handle X for Y at the same VA (M keeps X): do W's writes reach X?
 //   account    sysfs, fdinfo of M and of the workers, as handles are created, exported, mapped
 //   ctx        M's own cost: RSS and fdinfo VRAM before/after hsa_init, after a handle
 //   interop    the alternative: hsa_amd_portable_export_dmabuf of a pool allocation in M,
@@ -441,38 +442,45 @@ static int t_release(int ng, int rounds) {
     // part 1: refcount
     {
         Set s = make_set(ng, G2);
-        long long u0 = sysfs_used();
         Child w = spawn();
         give(w, s);
         cmd(w, "fill 5");
+        settle();
+        long long u0 = sysfs_used();
         release_set(s);   // M lets go of handles and fds while W maps
         settle();
         long long u1 = sysfs_used();
         std::string c = cmd(w, "check 5");
         cmd(w, "fill 6"); std::string c2 = cmd(w, "check 6");
-        printf("  M released while W maps: sysfs %s; W's data %s; W rewrites %s\n", mib(u1 - u0).c_str(), c.c_str(), c2.c_str());
+        printf("  M released while W maps: sysfs %+.1f MiB; W's data %s; W rewrites %s\n", (u1 - u0) / (double)MiB, c.c_str(), c2.c_str());
         printf("  W fdinfo %s\n", fdi(w.pid).c_str());
         cmd(w, "unmap 1 1");
         settle();
         long long u2 = sysfs_used();
-        printf("  after W unmaps and releases: sysfs %s vs before (expect -%s)\n", mib(u2 - u0).c_str(), mib((long long)ng * G2).c_str());
+        printf("  after W unmaps and releases: sysfs %+.1f MiB vs W mapped (expect -%.0f MiB)\n", (u2 - u1) / (double)MiB, ng * 2.0);
+        printf("  W fdinfo %s\n", fdi(w.pid).c_str());
+        const long long freed = u1 - u2, want = (long long)ng * (long long)G2;
         printf("  RESULT refcount %s, freed-on-last-unmap %s\n", field(c, "bad") == 0 && field(c2, "bad") == 0 ? "PASS" : "FAIL",
-               (u0 - u2) > (long long)ng * G2 * 3 / 4 ? "PASS" : "UNCLEAR (Swift moves sysfs)");
+               freed > want * 3 / 4 && freed < want * 5 / 4 ? "PASS" : "UNCLEAR (Swift moves sysfs)");
         reap(w, false);
     }
     // part 2: aliasing
-    const char* orders[] = { "m_first", "w_first" };
+    const char* orders[] = { "w_own", "m_first", "w_first" };
     const char* flushes[] = { "none", "w", "m" };
     for (const char* ord : orders) for (const char* fl : flushes) {
-        if (!strcmp(ord, "m_first") && !strcmp(fl, "m")) continue;   // M has nothing left to free after W
+        if (strcmp(ord, "w_first") && !strcmp(fl, "m")) continue;   // M frees nothing in these orders
         int worst = 0, total = 0;
         for (int r = 0; r < rounds; ++r) {
-            Set s = make_set(ng, G2);
+            Set s;
             Child w = spawn();
-            give(w, s);
+            Child p = spawn();   // started before the release, so its own context does not take the freed pages
+            if (!strcmp(ord, "w_own")) cmd(w, "create " + std::to_string(ng) + " " + std::to_string(G2));   // control: no sharing
+            else { s = make_set(ng, G2); give(w, s); }
             cmd(w, "fillc 287454020");   // 0x11223344
             bool wflush = !strcmp(fl, "w");
-            if (!strcmp(ord, "m_first")) {
+            if (!strcmp(ord, "w_own")) {
+                cmd(w, wflush ? "unmap 1 1" : "unmap 0 1");
+            } else if (!strcmp(ord, "m_first")) {
                 release_set(s);
                 cmd(w, wflush ? "unmap 1 1" : "unmap 0 1");     // W's release frees the pages
             } else {
@@ -480,7 +488,7 @@ static int t_release(int ng, int rounds) {
                 release_set(s);                                  // M's release frees the pages
                 if (!strcmp(fl, "m")) flush_by_map();
             }
-            Child p = spawn();                                   // a third process takes fresh pages
+            // the third process takes fresh pages
             cmd(p, "create " + std::to_string(ng) + " " + std::to_string(G2));
             cmd(p, "fillc 572662306");   // 0x22222222
             // W maps new pages (its own) at its old VA and writes through it
@@ -492,6 +500,32 @@ static int t_release(int ng, int rounds) {
             reap(p, false); reap(w, false);
         }
         printf("  RESULT alias order=%s flush=%s: worst %d/%d granules, total %d over %d rounds\n", ord, fl, worst, ng, total, rounds);
+        fflush(stdout);
+    }
+    return 0;
+}
+
+/* remap: W unmaps shared handle X (M keeps it) and maps another shared handle Y at the same VA.
+ * Without a flush, do W's writes to Y land in X, which other workers still use? */
+static int t_remap(int ng, int rounds) {
+    printf("== remap: W swaps shared X for shared Y at the same VA; X intact for others? (%d x 2 MiB, %d rounds)\n", ng, rounds);
+    for (int fl = 0; fl < 2; ++fl) {
+        long long worst = 0; int hit = 0;
+        for (int r = 0; r < rounds; ++r) {
+            Set x = make_set(ng, G2), y = make_set(ng, G2);
+            Child w = spawn(), w2 = spawn();
+            give(w, x, true);
+            cmd(w, "fill 5");
+            cmd(w, fl ? "unmap 1 1" : "unmap 0 1");
+            give(w, y);                       // same count and size: W reuses its VA
+            cmd(w, "fill 9");
+            give(w2, x);
+            std::string c = cmd(w2, "check 5");
+            long long bad = (long long)field(c, "bad");
+            if (bad > worst) worst = bad; hit += bad > 0;
+            reap(w, false); reap(w2, false); release_set(x); release_set(y);
+        }
+        printf("  RESULT remap flush=%s: X corrupted in %d/%d rounds, worst %lld of %d words\n", fl ? "w" : "none", hit, rounds, worst, ng * (int)(G2 / 4));
         fflush(stdout);
     }
     return 0;
@@ -578,6 +612,7 @@ int main(int argc, char** argv) {
     if (t == "survive") return t_survive(argc > 2 ? atoi(argv[2]) : 1024);
     if (t == "share") return t_share();
     if (t == "release") return t_release(argc > 2 ? atoi(argv[2]) : 64, argc > 3 ? atoi(argv[3]) : 5);
+    if (t == "remap") return t_remap(argc > 2 ? atoi(argv[2]) : 64, argc > 3 ? atoi(argv[3]) : 5);
     if (t == "account") return t_account();
     if (t == "interop") return t_interop();
     printf("unknown test %s\n", t.c_str());
