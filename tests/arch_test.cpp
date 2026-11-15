@@ -13037,6 +13037,147 @@ TEST(kroma_enhance_uses_uploaded_state_and_circular_patch_sampler) {
     CHECK(d.issues.empty());
 }
 
+/* Stage 6b: one process, several pipelines (`pipeline.modes`). Each mode is its own declaration,
+ * in order, named by mode_name; the ops are the union of the modes', and a pass's mode
+ * (RadGenBatch::mode) picks its timestep rounding, attention, sampler step and decoder. A mode's
+ * own keys (pipeline.mode.NAME.KEY) win, `pipeline.KEY` is the first mode's. */
+TEST(krea2_modes_declare_one_generator_each_and_a_pass_runs_its_modes_ops) {
+    MetaKV mk = krea2_meta();
+    mk.set("pipeline._class_name", "Krea2TurboPipeline")
+      .set("pipeline.external_auxiliary", "1")
+      .set("pipeline.modes", "generate,identity_edit")
+      .set("pipeline.default_steps", "8")
+      .set("pipeline.default_width", "768")
+      .set("pipeline.mode.identity_edit.default_steps", "12");
+    RadBuilder b;
+    const auto ctx = qimg_ctx(0, 1);
+    REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
+    REQUIRE_EQ(b.generators.size(), size_t(2));
+    CHECK_EQ(b.generator_names[0], std::string("krea-2-turbo"));
+    CHECK_EQ(b.generator_names[1], std::string("krea2-edit"));
+    CHECK_EQ(b.generator_modes[0], std::string("generate"));
+    CHECK_EQ(b.generator_modes[1], std::string("identity_edit"));
+    CHECK_EQ(b.generators[0].cond_rows, 512);
+    CHECK_EQ(b.generators[1].cond_rows, 1536);
+    CHECK_EQ(b.generators[0].default_steps, 8);
+    CHECK_EQ(b.generators[1].default_steps, 12);
+    CHECK_EQ(b.generators[0].default_width, 768);
+    CHECK_EQ(b.generators[1].default_width, 848);    /* the first mode's key is not the edit's */
+    CHECK_EQ(b.generators[0].max_refs, 0);
+    CHECK_EQ(b.generators[1].max_refs, 2);
+    CHECK_EQ(b.generators[1].sigma_grid, 10000);
+    CHECK(b.generators[0].cond_opts != 0);
+    CHECK_EQ(b.generators[1].cond_opts, 0u);
+    CHECK_EQ(b.generators[0].image_out, b.generators[1].image_out);
+    REQUIRE(find_op(b, "attn_dense") != nullptr);
+    REQUIRE(find_op(b, "attn_dense_ref_bias") != nullptr);
+    REQUIRE(find_op(b, "flow_euler") != nullptr);
+    REQUIRE(find_op(b, "flow_euler_patch") != nullptr);
+    CHECK(buf_named(b, "dit.ref_input") > 0);
+    CHECK(buf_named(b, "vdec.lat2") > 0);
+
+    auto ops_of = [&](const RadCtx& c) {
+        std::set<std::string> o;
+        for (const auto& issue : c.issues) o.insert(b.ops[issue.op - 1].op);
+        return o;
+    };
+    auto rounds = [&](const RadCtx& c) {
+        std::set<int64_t> r;
+        for (const auto& issue : c.issues)
+            if (b.ops[issue.op - 1].op == "timestep_embed") r.insert(pint(&b.ops[issue.op - 1], "round"));
+        return r;
+    };
+    {   /* text to image */
+        auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 16);
+        pass->g.mode = 0;
+        RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+        krea2::step(&c, &pass->b);
+        CHECK(c.step_fail.empty());
+        const auto o = ops_of(c);
+        CHECK(o.count("attn_dense") == 1 && o.count("attn_dense_ref_bias") == 0);
+        CHECK(o.count("flow_euler") == 1 && o.count("flow_euler_patch") == 0);
+        CHECK(o.count("randn_lanes") == 1);
+        CHECK(rounds(c) == std::set<int64_t>{ 2 });
+        CHECK_LINT(b, &c);
+    }
+    {   /* the identity edit: the reference rows and the target's geometry */
+        auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 35);
+        const int32_t image_cu[] = {0, 25}, mode_cu[] = {0, 2, 10, 35};
+        const int64_t mode_rows[] = {2, 8, 25};
+        int32_t image_rows[25];
+        for (int i = 0; i < 25; ++i) image_rows[i] = i + 10;
+        float positions[4 * 35] = {}, size[] = {72, 72};
+        pass->g.n_img = 25;
+        pass->g.img_cu = image_cu;
+        pass->g.img_rows = image_rows;
+        pass->g.mode_cu = mode_cu;
+        pass->g.n_mode_h = mode_rows;
+        pass->g.rope_f = positions;
+        pass->g.size_px = size;
+        pass->g.mode = 1;
+        RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+        krea2::step(&c, &pass->b);
+        CHECK(c.step_fail.empty());
+        const auto o = ops_of(c);
+        CHECK(o.count("attn_dense_ref_bias") == 1 && o.count("attn_dense") == 0);
+        CHECK(o.count("flow_euler_patch") == 1 && o.count("flow_euler") == 0);
+        CHECK(o.count("randn_lanes") == 0);
+        CHECK(rounds(c) == std::set<int64_t>{ 0 });
+        CHECK_LINT(b, &c);
+    }
+    {   /* a mode the program did not declare fails the pass */
+        auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 16);
+        pass->g.mode = 2;
+        RadCtx c{.b=&b,.batch=&pass->b,.rank=0,.world=1};
+        krea2::step(&c, &pass->b);
+        CHECK(!c.step_fail.empty());
+    }
+    RadArchProbe probe{};
+    REQUIRE_EQ(krea2::probe(mk.meta(), &probe), RAD_OK);
+    CHECK_EQ(probe.gen_rows, (int64_t)2 * (2 * 9216 + 1536));   /* the largest mode's pass: the edit's */
+
+    MetaKV bad = krea2_meta();
+    bad.set("pipeline._class_name", "Krea2TurboPipeline").set("pipeline.external_auxiliary", "1")
+       .set("pipeline.modes", "generate generate");
+    RadBuilder bb;
+    CHECK_EQ(krea2::declare(&bb, bad.meta(), &ctx), RAD_E_INVAL);
+}
+
+TEST(kroma_generate_and_enhance_share_one_process) {
+    MetaKV mk = krea2_meta();
+    mk.set("pipeline._class_name", "Krea2TurboPipeline")
+      .set("pipeline.external_auxiliary", "1")
+      .set("pipeline.modes", "generate,enhance")
+      .set("pipeline.default_steps", "12");
+    RadBuilder b;
+    const auto ctx = qimg_ctx(0, 1);
+    REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
+    REQUIRE_EQ(b.generators.size(), size_t(2));
+    CHECK_EQ(b.generator_names[1], std::string("kroma-enhance"));
+    CHECK_EQ(b.generators[1].max_refs, 1);
+    CHECK_EQ(b.generators[1].default_steps, 12);
+    CHECK_EQ(b.generators[1].cfg_original, 0);
+    const RecOp* circ = nullptr;
+    for (const auto& op : b.ops) if (op.op == "flow_euler_patch") circ = &op;
+    REQUIRE(circ != nullptr);
+    CHECK_EQ(pint(circ, "circular"), 1);
+    CHECK(find_op(b, "attn_dense_ref_bias") == nullptr);
+    CHECK(buf_named(b, "lat_preview") > 0);
+    CHECK(buf_named(b, "vdec.lat2") > 0);
+    auto decode = gen_pass(b, RAD_GEN_PASS_DECODE, 0);
+    decode->g.mode = 1;                               /* the enhancement reads its latent back */
+    RadCtx d{.b=&b,.batch=&decode->b,.rank=0,.world=1};
+    krea2::step(&d, &decode->b);
+    CHECK(d.step_fail.empty());
+    CHECK(d.issues.empty());
+    auto decode0 = gen_pass(b, RAD_GEN_PASS_DECODE, 0);
+    decode0->g.mode = 0;                              /* text to image denormalises for the VAE */
+    RadCtx d0{.b=&b,.batch=&decode0->b,.rank=0,.world=1};
+    krea2::step(&d0, &decode0->b);
+    CHECK(d0.step_fail.empty());
+    CHECK(!d0.issues.empty());
+}
+
 /* Stage 6b: the arena's per-request levels. A sizing declare (shape_probe) at fewer rows names the
  * same buffers in the same order, changes only their rows, never grows one, and leaves the real
  * declare's model alone (the step function reads it). The probe says so. */

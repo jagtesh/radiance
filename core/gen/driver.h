@@ -47,9 +47,12 @@ public:
     /* `kv` is rank 0's KV manager: one block table serves every rank. */
     int  init(const Program& prog, IKVManager* kv, const std::vector<RankIO>& ranks);
     int enable_auxiliary(const Program&, std::unique_ptr<qwen::AuxiliaryPipeline>);
+    /* `mode`: the declaration (Program::gen_modes) the pipeline serves; 0 with one. */
     int enable_krea_auxiliary(const Program&, std::unique_ptr<krea::Pipeline>,
-                              std::unique_ptr<krea::EditPipeline> = {});
-    int enable_kroma_enhance(const Program&, std::unique_ptr<kroma_enhance::Pipeline>);
+                              std::unique_ptr<krea::EditPipeline> = {}, int mode = 0);
+    int enable_kroma_enhance(const Program&, std::unique_ptr<kroma_enhance::Pipeline>, int mode = 0);
+    /* The modes (declarations) the program serves, at least one. */
+    size_t modes() const { return modes_.size(); }
     void fini();
     ~Driver() { fini(); }
 
@@ -83,6 +86,20 @@ public:
     void    set_rows_cap(int64_t rows) override;
 
 private:
+    /* One declaration of the program (Stage 6b: several pipelines over one set of weights), and
+     * the external pipeline that prepares and decodes its requests. */
+    struct Mode {
+        RadGeneratorDecl decl{};
+        std::string      name;
+        std::vector<double> fixed;
+        DiscreteTable    table;
+        int64_t          max_rows = 0;   /* the longest conditioning this mode lays out */
+        std::shared_ptr<krea::Pipeline> krea;
+        std::shared_ptr<krea::EditPipeline> edit;
+        std::shared_ptr<kroma_enhance::Pipeline> kroma;
+        bool discrete() const { return decl.train_steps > 0; }
+    };
+    std::vector<Mode> modes_;
     struct Cond {
         Layout   lay;
         uint64_t seq = 0;          /* the KV manager's key */
@@ -94,6 +111,7 @@ private:
     struct Job {
         uint64_t id = 0;
         std::unique_ptr<Request> req;
+        int      mode = 0;               /* index into modes_ (Request::mode) */
         int      n_branch = 1;
         Cond     cond[2];
         int32_t  h_lat = 0, w_lat = 0;
@@ -140,6 +158,7 @@ private:
         std::vector<int32_t> lanes;   /* DENOISE: the lanes it stepped, one per image */
         std::vector<char>    marks;   /* ... and whether each was marked for a preview */
         int32_t  lora_slot = -1;      /* every image of a pass runs with the same adapters */
+        int32_t  mode = 0;            /* ... and the same mode */
     };
 
     /* Staging regions: their offsets in the host span and every rank's slab. */
@@ -157,7 +176,13 @@ private:
     void finish_batches(int64_t n_tok, int64_t n_seq, int32_t max_q, int step);
 
     int  admit_locked();
-    int configure_krea_buffers(const Program&, bool needs_state, bool needs_refs);
+    int configure_krea_buffers(const Program&, bool needs_state, bool needs_refs, bool needs_preview);
+    const Mode& mode_of(const Job& j) const { return modes_[(size_t)j.mode]; }
+    bool krea_any() const {
+        for (const Mode& m : modes_) if (m.krea || m.edit || m.kroma) return true;
+        return false;
+    }
+    void set_pass_mode(int32_t mode);
     int prepare_external(Job&);
     void poll_external_decodes();
     void publish_image(Job&, Lane&, Image&&, bool preview);
@@ -183,7 +208,8 @@ private:
     const RadBatch* build_denoise(const std::vector<int32_t>& lanes, int step);
     const RadBatch* build_decode(int32_t lane, bool preview, int step);
 
-    RadGeneratorDecl      decl_{};
+    RadGeneratorDecl      decl_{};           /* mode 0's; the geometry every mode shares */
+    int64_t               store_rows_ = 0;   /* a JOINT_STEP store's rows a lane and branch: the largest cond_rows */
     std::string           model_name_;
     std::vector<double>   fixed_;
     bool qwen_comfy() const {
@@ -210,9 +236,6 @@ private:
     std::vector<Readback> rb_;
     std::vector<Upload> uploads_;
     std::shared_ptr<qwen::AuxiliaryPipeline> auxiliary_;
-    std::shared_ptr<krea::Pipeline> krea_auxiliary_;
-    std::shared_ptr<krea::EditPipeline> krea_edit_;
-    std::shared_ptr<kroma_enhance::Pipeline> kroma_enhance_;
     rad_buf external_cond_ = 0, external_refs_ = 0, external_decode_ = 0;
     rad_buf external_state_ = 0, external_preview_ = 0;
     int64_t external_ref_rows_ = 0;

@@ -724,12 +724,22 @@ struct ImageGenInfo {
     int32_t  chunk_tokens = 0, chunk_bos = 0, chunk_eos = 0, chunk_pad = 0;
     /* The conditioning options a request may ask for (RadGeneratorDecl::cond_opts, RAD_GEN_COND_*). */
     uint32_t cond_opts = 0;
+    /* Stage 6b: the mode this info describes when one program serves several pipelines
+     * (RadGeneratorDecl::mode_name, the request's `mode`), "" with one; and its index
+     * (gen::Request::mode). */
+    std::string mode;
+    int32_t  mode_index = 0;
 };
 
 class IImageGen {
 public:
     virtual ~IImageGen() = default;
     virtual const ImageGenInfo& info() const = 0;
+    /* Every mode's info, the first info()'s (one entry, or none, for a single pipeline). */
+    virtual const std::vector<ImageGenInfo>& modes() const {
+        static const std::vector<ImageGenInfo> none;
+        return none;
+    }
     /* Queue a request; refused at once, with `why`, when it can never run. */
     virtual int submit(std::unique_ptr<gen::Request> r, std::string* why) = 0;
     /* A reference picture as the conditioning network's encoder reads it: RGB at the size it was

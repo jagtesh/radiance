@@ -291,6 +291,43 @@ TEST(external_krea_http_is_text_only_and_uses_normal_canvas_rounding) {
     CHECK_EQ(s.img.got.size(), submitted);
 }
 
+/* Stage 6b: one process, several pipelines. `mode` names one (its info decides the request:
+ * defaults, pictures, multiple) and reaches the generator as gen::Request::mode; without it an
+ * edit takes the first mode that reads pictures and a generation the first. An unknown mode is
+ * refused by field, as is any mode a single-pipeline model does not name. */
+TEST(the_mode_field_picks_the_pipeline_and_an_edit_defaults_to_one_with_pictures) {
+    if (!mm::decoder_available()) return;
+    Images s;
+    ImageGenInfo gen = s.img.inf, edit = s.img.inf;
+    gen.mode = "generate";
+    gen.mode_index = 0;
+    gen.max_refs = 0;
+    edit.mode = "edit2";
+    edit.mode_index = 1;
+    edit.default_width = 512;
+    s.img.inf = gen;
+    s.img.mode_infos = { gen, edit };
+    s.gen({{"prompt", "paint"}});
+    CHECK_EQ(s.last().mode, 0);
+    CHECK_EQ(s.last().width, 256);
+    s.gen({{"prompt", "paint"}, {"mode", "edit2"}});
+    CHECK_EQ(s.last().mode, 1);
+    CHECK_EQ(s.last().width, 512);
+    const auto e = s.post("/v1/images/edits", {{"prompt", "edit"}, {"image", data_url(png(64, 64, 255, 255))}});
+    CHECK_EQ(e.status, 200);
+    CHECK_EQ(s.last().mode, 1);
+    const auto g = s.post("/v1/images/edits", {{"prompt", "edit"}, {"mode", "generate"},
+                                               {"image", data_url(png(64, 64, 255, 255))}});
+    CHECK_EQ(g.status, 501);   /* the generation mode reads no pictures */
+    json bad = s.gen({{"prompt", "paint"}, {"mode", "nope"}}, 400);
+    CHECK_EQ(str_at(bad["error"], "param"), std::string("mode"));
+    s.img.mode_infos.clear();
+    json one = s.gen({{"prompt", "paint"}, {"mode", "edit2"}}, 400);
+    CHECK_EQ(str_at(one["error"], "param"), std::string("mode"));
+    s.gen({{"prompt", "paint"}, {"mode", "generate"}});   /* its own mode is accepted */
+    CHECK_EQ(s.last().mode, 0);
+}
+
 TEST(identity_edit_requires_and_composes_its_adapter) {
     if (!mm::decoder_available()) return;
     FakeImageGen img;

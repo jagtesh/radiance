@@ -512,6 +512,10 @@ typedef struct RadGenBatch {
     /* COND: the request's RAD_GEN_COND_* options, 0 for none and on every other pass. Only
      * options the plugin declares (RadGeneratorDecl::cond_opts) are set. */
     int32_t        cond_opts;
+    /* ---- appended in ABI 38 (several pipelines in one program) */
+    /* Every pass: the index of the declaration (rad_declare_generator's order, 0 the default)
+     * the pass's requests run; a pass carries one mode. 0 for a program with one. */
+    int32_t        mode;
 } RadGenBatch;
 
 /* A request's conditioning options on a COND pass (RadGenBatch::cond_opts). */

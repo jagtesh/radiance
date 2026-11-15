@@ -29,8 +29,23 @@ struct Sizes {
     bool    joint = false;
 };
 
+/* Several modes share one staging: sized for the largest conditioning, pictures and second
+ * tokenizer of any. */
+RadGeneratorDecl sizing_decl(const Program& prog) {
+    RadGeneratorDecl d = prog.generator;
+    for (const RadGeneratorDecl& m : prog.gen_modes) {
+        d.cond_rows = std::max(d.cond_rows, m.cond_rows);
+        d.max_refs = std::max(d.max_refs, m.max_refs);
+        d.ref_area = std::max(d.ref_area, m.ref_area);
+        d.aux_max_tokens = std::max(d.aux_max_tokens, m.aux_max_tokens);
+        if (m.aux_tokens) d.aux_tokens = 1;
+    }
+    return d;
+}
+
 Sizes sizes_of(const Program& prog, int64_t block_size) {
-    const RadGeneratorDecl& d = prog.generator;
+    const RadGeneratorDecl dd = sizing_decl(prog);
+    const RadGeneratorDecl& d = dd;
     Sizes z;
     z.T  = prog.ctx.max_tok;
     z.S  = prog.ctx.max_seqs;
@@ -124,20 +139,32 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
     kv_     = kv;
     ranks_  = ranks;
     table_  = DiscreteTable{};
-    if (decl_.cond_opts & ~(uint32_t)(RAD_GEN_COND_REBALANCE | RAD_GEN_COND_REBALANCE_PRESET)) {
-        RAD_ERR("image generator: '%s' declares conditioning options 0x%x, and this engine knows "
-                "only RAD_GEN_COND_REBALANCE (0x%x) and its preset (0x%x)",
-                decl_.name ? decl_.name : "", (unsigned)decl_.cond_opts, (unsigned)RAD_GEN_COND_REBALANCE,
-                (unsigned)RAD_GEN_COND_REBALANCE_PRESET);
-        return RAD_E_UNSUPPORTED;
-    }
-    if (discrete()) {
-        std::string why;
-        if (discrete_table(decl_, &table_, &why) < 0) {
-            RAD_ERR("image generator: %s", why.c_str());
-            return RAD_E_INVAL;
+    /* Every declaration a mode (one for most programs). */
+    modes_.clear();
+    const size_t nm = std::max<size_t>(prog.gen_modes.size(), 1);
+    for (size_t i = 0; i < nm; ++i) {
+        Mode md;
+        md.decl  = prog.gen_modes.empty() ? prog.generator : prog.gen_modes[i];
+        md.name  = prog.gen_modes.empty() ? prog.gen_str.name : prog.gen_mode_str[i].name;
+        md.fixed = prog.gen_modes.empty() ? prog.gen_str.sigmas : prog.gen_mode_str[i].sigmas;
+        const RadGeneratorDecl& d = md.decl;
+        if (d.cond_opts & ~(uint32_t)(RAD_GEN_COND_REBALANCE | RAD_GEN_COND_REBALANCE_PRESET)) {
+            RAD_ERR("image generator: '%s' declares conditioning options 0x%x, and this engine knows "
+                    "only RAD_GEN_COND_REBALANCE (0x%x) and its preset (0x%x)",
+                    md.name.c_str(), (unsigned)d.cond_opts, (unsigned)RAD_GEN_COND_REBALANCE,
+                    (unsigned)RAD_GEN_COND_REBALANCE_PRESET);
+            return RAD_E_UNSUPPORTED;
         }
+        if (md.discrete()) {
+            std::string why;
+            if (discrete_table(d, &md.table, &why) < 0) {
+                RAD_ERR("image generator: %s", why.c_str());
+                return RAD_E_INVAL;
+            }
+        }
+        modes_.push_back(std::move(md));
     }
+    table_ = modes_[0].table;
     /* Exactly one paged full-attention KV group, holding the conditioning; none in the joint
      * layout, where the conditioning rides in the steps. Group handles start at 1 (group 0 is the
      * null handle); the KV manager and a batch both index by handle. */
@@ -165,6 +192,11 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
     patch_dim_ = z.PD;
     max_rows_  = z.P;
     max_px_    = z.PX;
+    store_rows_ = 0;
+    for (Mode& md : modes_) {
+        md.max_rows = z.joint ? std::min(md.decl.cond_rows, z.T) : z.P;
+        store_rows_ = std::max(store_rows_, md.decl.cond_rows);
+    }
     max_blocks_ = z.NB;
     int64_t b[R_N][2];
     bytes_ = carve(z, decl_.pixel_channels, b, R_N);
@@ -200,7 +232,8 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
 }
 
 void Driver::fini() {
-    auxiliary_.reset(); krea_auxiliary_.reset(); krea_edit_.reset(); kroma_enhance_.reset();
+    auxiliary_.reset();
+    for (Mode& md : modes_) { md.krea.reset(); md.edit.reset(); md.kroma.reset(); }
     uploads_.clear();
     external_cond_ = external_refs_ = external_decode_ = external_state_ = external_preview_ = 0;
     for (size_t r = 0; r < dev_.size(); ++r)
@@ -244,25 +277,35 @@ int Driver::enable_auxiliary(const Program& p, std::unique_ptr<qwen::AuxiliaryPi
 }
 
 int Driver::enable_krea_auxiliary(const Program& p, std::unique_ptr<krea::Pipeline> pipeline,
-                                  std::unique_ptr<krea::EditPipeline> edit) {
-    if (bool(pipeline) == bool(edit) || bool(edit) != (decl_.max_refs > 0))
+                                  std::unique_ptr<krea::EditPipeline> edit, int mode) {
+    if (mode < 0 || (size_t)mode >= modes_.size()) return RAD_E_INVAL;
+    Mode& md = modes_[(size_t)mode];
+    if (bool(pipeline) == bool(edit) || bool(edit) != (md.decl.max_refs > 0) ||
+        md.krea || md.edit || md.kroma)
         return RAD_E_UNSUPPORTED;
-    RAD_TRY(configure_krea_buffers(p, bool(edit), bool(edit)));
-    krea_auxiliary_ = std::move(pipeline);
-    krea_edit_ = std::move(edit);
+    RAD_TRY(configure_krea_buffers(p, bool(edit), bool(edit), false));
+    md.krea = std::move(pipeline);
+    md.edit = std::move(edit);
     return RAD_OK;
 }
 
-int Driver::enable_kroma_enhance(const Program& p, std::unique_ptr<kroma_enhance::Pipeline> pipeline) {
-    if (!pipeline || decl_.max_refs != 1 || decl_.default_steps != 12 || discrete() || !fixed_.empty())
+int Driver::enable_kroma_enhance(const Program& p, std::unique_ptr<kroma_enhance::Pipeline> pipeline,
+                                 int mode) {
+    if (mode < 0 || (size_t)mode >= modes_.size()) return RAD_E_INVAL;
+    Mode& md = modes_[(size_t)mode];
+    if (!pipeline || md.decl.max_refs != 1 || md.decl.default_steps != 12 || md.discrete() ||
+        !md.fixed.empty() || md.krea || md.edit || md.kroma)
         return RAD_E_UNSUPPORTED;
-    RAD_TRY(configure_krea_buffers(p, true, false));
-    kroma_enhance_ = std::move(pipeline);
+    RAD_TRY(configure_krea_buffers(p, true, false, true));
+    md.kroma = std::move(pipeline);
     return RAD_OK;
 }
 
-int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool needs_refs) {
-    if (!joint() || auxiliary_ || krea_auxiliary_ || krea_edit_ || kroma_enhance_ ||
+/* The buffers the external pipelines read and write, found once each: several modes add what
+ * theirs need (an enhancement the preview latent, an edit the reference rows, text to image and
+ * an edit the denormalised decode rows). */
+int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool needs_refs, bool needs_preview) {
+    if (!joint() || auxiliary_ ||
         decl_.latent_channels != 64 || decl_.latent_scale != 16 || decl_.pixel_channels != 3 ||
         decl_.cond_rows <= 0)
         return RAD_E_UNSUPPORTED;
@@ -274,22 +317,22 @@ int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool need
         }
         return 0;
     };
-    external_cond_ = find("te.taps", 2560, decl_.cond_rows * 12);
+    if (!external_cond_) external_cond_ = find("te.taps", 2560, store_rows_ * 12);
     if (!external_cond_) return RAD_E_UNSUPPORTED;
-    if (needs_state && !needs_refs) {
-        external_preview_ = find("lat_preview", 64, decl_.max_tokens * decl_.max_lanes);
+    if (needs_preview) {
+        if (!external_preview_) external_preview_ = find("lat_preview", 64, decl_.max_tokens * decl_.max_lanes);
         if (!external_preview_) return RAD_E_UNSUPPORTED;
     } else {
-        external_decode_ = find("vdec.lat2", 64, decl_.max_tokens);
+        if (!external_decode_) external_decode_ = find("vdec.lat2", 64, decl_.max_tokens);
         if (!external_decode_) return RAD_E_UNSUPPORTED;
     }
-    if (needs_state) {
+    if (needs_state && !external_state_) {
         external_state_ = find("lat_state", 64, decl_.max_tokens * decl_.max_lanes);
         if (!external_state_) return RAD_E_UNSUPPORTED;
         try { (void)torch_cpu_noise_bchw(0, 16); }
         catch (const std::exception&) { return RAD_E_UNSUPPORTED; }
     }
-    if (needs_refs) {
+    if (needs_refs && !external_refs_) {
         // The reference staging buffer is bounded by the declared pass size,
         // which can be smaller than the model's maximum image. Preparation and
         // batching below enforce its actual row capacity for each request.
@@ -303,17 +346,18 @@ int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool need
 
 int Driver::prepare_external(Job& j) {
     auto& r = *j.req;
-    if (krea_auxiliary_ || krea_edit_ || kroma_enhance_) {
+    const Mode& M = mode_of(j);
+    if (M.krea || M.edit || M.kroma) {
         if (!r.auxiliary || j.krea_ready) return RAD_OK;
         try {
             std::array<krea::ConditioningRows, 2> prepared;
-            if (kroma_enhance_) {
+            if (M.kroma) {
                 if (!j.kroma_preparing.valid()) {
-                    auto pipeline = kroma_enhance_;
+                    auto pipeline = M.kroma;
                     auto input = r.auxiliary;
                     auto ticket = r.ticket;
-                    const int64_t bound = std::min<int64_t>(decl_.cond_rows, max_tok_);
-                    j.sigmas = kroma_enhance::sigmas(r.steps > 0 ? r.steps : decl_.default_steps);
+                    const int64_t bound = std::min<int64_t>(M.decl.cond_rows, max_tok_);
+                    j.sigmas = kroma_enhance::sigmas(r.steps > 0 ? r.steps : M.decl.default_steps);
                     const float sigma = j.sigmas.front();
                     j.kroma_preparing = std::async(std::launch::async,
                         [pipeline,input,ticket,bound,seed=r.seed,sigma] {
@@ -327,13 +371,13 @@ int Driver::prepare_external(Job& j) {
                 auto enhancement = j.kroma_preparing.get();
                 prepared[0] = std::move(enhancement.conditioning);
                 j.external_initial = std::move(enhancement.state);
-            } else if (krea_edit_) {
+            } else if (M.edit) {
                 if (!j.krea_edit_preparing.valid()) {
-                    auto pipeline = krea_edit_;
+                    auto pipeline = M.edit;
                     auto input = r.auxiliary;
                     auto ticket = r.ticket;
                     const krea::EditCanvas canvas{r.width, r.height};
-                    const int64_t bound = std::min<int64_t>(decl_.cond_rows, max_tok_);
+                    const int64_t bound = std::min<int64_t>(M.decl.cond_rows, max_tok_);
                     j.krea_edit_preparing = std::async(std::launch::async,
                         [pipeline,input,ticket,canvas,bound] {
                             return pipeline->prepare(input->references, canvas,
@@ -351,11 +395,11 @@ int Driver::prepare_external(Job& j) {
                 j.external_initial = krea::edit_noise(r.seed, {r.width, r.height});
                 r.auxiliary->references.clear();
             } else if (!j.krea_preparing.valid()) {
-                auto pipeline = krea_auxiliary_;
+                auto pipeline = M.krea;
                 auto input = r.auxiliary;
                 auto ticket = r.ticket;
                 const bool has_negative = r.has_neg;
-                const int64_t bound = std::min<int64_t>(decl_.cond_rows, max_tok_);
+                const int64_t bound = std::min<int64_t>(M.decl.cond_rows, max_tok_);
                 j.krea_preparing = std::async(std::launch::async,
                     [pipeline,input,ticket,has_negative,bound] {
                         return pipeline->prepare(input->prompt,input->negative,has_negative,
@@ -440,12 +484,17 @@ int Driver::prepare_external(Job& j) {
 /* ================================================================== requests */
 int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
     if (!r || !r->ticket) return RAD_E_INVAL;
-    const RadGeneratorDecl& d = decl_;
     auto no = [&](const std::string& w) {
         if (why) *why = w;
         return RAD_E_INVAL;
     };
-    if (bool(r->auxiliary) != bool(auxiliary_ || krea_auxiliary_ || krea_edit_ || kroma_enhance_))
+    if (r->mode < 0 || (size_t)r->mode >= modes_.size())
+        return no("the request names a mode this model does not serve");
+    const Mode& M = modes_[(size_t)r->mode];
+    const RadGeneratorDecl& d = M.decl;
+    const auto krea_edit_ = M.edit;
+    const auto kroma_enhance_ = M.kroma;
+    if (bool(r->auxiliary) != bool(auxiliary_ || krea_any()))
         return no("request auxiliary mode disagrees with the model");
     if (r->auxiliary && (r->inpaint || !r->refs.empty() ||
         int64_t(r->auxiliary->references.size()) > d.max_refs))
@@ -520,11 +569,11 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
                        r->inp_src.h != r->height))
         return no("the mask's picture is not at the size being made");
     if (r->previews < 0 || r->previews > 3) return no("partial_images must be 0..3");
-    if (discrete() && (r->sampler < 0 || r->sampler >= RAD_GEN_SAMPLER_COUNT ||
-                       !(decl_.samplers & (1u << r->sampler)) || r->scheduler < 0 ||
+    if (M.discrete() && (r->sampler < 0 || r->sampler >= RAD_GEN_SAMPLER_COUNT ||
+                       !(d.samplers & (1u << r->sampler)) || r->scheduler < 0 ||
                        r->scheduler >= RAD_GEN_SCHED_COUNT))
         return no("the sampler or scheduler is not one this model serves");
-    if ((uint32_t)r->cond_opts & ~decl_.cond_opts)
+    if ((uint32_t)r->cond_opts & ~d.cond_opts)
         return no("a conditioning option (rebalance) this model does not serve");
     r->ticket->t_submit_ns = (int64_t)rad_mono_ns();
     std::lock_guard<std::mutex> lk(mu_);
@@ -534,6 +583,7 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
     }
     auto j = std::make_unique<Job>();
     j->id = next_id_++;
+    j->mode = r->mode;
     j->n_branch = nb;
     j->tokens = tokens;
     j->h_lat = h_lat;
@@ -579,10 +629,10 @@ int64_t Driver::job_rows_locked(const Job& j) const {
         /* Not laid out yet: the conditioning at its bound, and an identity edit's pictures at
          * the target's grid each until the reference is prepared. */
         int64_t refs = 0;
-        if (krea_edit_)
+        if (mode_of(j).edit)
             refs = j.krea_ready ? (int64_t)(j.krea_reference.rows.size() / 64)
                  : (j.req->auxiliary ? (int64_t)j.req->auxiliary->references.size() : 0) * j.tokens;
-        need += j.tokens + std::min<int64_t>(decl_.cond_rows, max_tok_) + refs;
+        need += j.tokens + std::min<int64_t>(mode_of(j).decl.cond_rows, max_tok_) + refs;
     }
     return std::min(need, max_tok_);
 }
@@ -641,6 +691,8 @@ int Driver::admit_locked() {
         Job& j = *jp;
         if (j.admitted || j.failed) continue;
         Request& r = *j.req;
+        const Mode& M = mode_of(j);
+        const RadGeneratorDecl& md = M.decl;
         if ((int64_t)free_lanes_.size() < r.n) break;
         if (r.auxiliary) {
             const int status = prepare_external(j);
@@ -651,25 +703,25 @@ int Driver::admit_locked() {
         if (j.cond[0].lay.rows == 0) {
             j.ref_hw.clear();
             for (const Pixels& p : r.refs)
-                j.ref_hw.push_back({ (int32_t)(p.h / decl_.latent_scale),
-                                     (int32_t)(p.w / decl_.latent_scale) });
+                j.ref_hw.push_back({ (int32_t)(p.h / md.latent_scale),
+                                     (int32_t)(p.w / md.latent_scale) });
             int64_t step_rows = 0;
             for (int b = 0; b < j.n_branch; ++b) {
                 std::string why;
                 const int s = r.auxiliary && !joint()
                     ? (j.cond[b].lay = j.external[b].layout, RAD_OK) : joint()
-                    ? build_joint_layout(b ? r.neg : r.pos, decl_.pad_multiple,
-                                         decl_.rope_hw_scale, decl_.rope_text_l != 0, j.ref_hw,
+                    ? build_joint_layout(b ? r.neg : r.pos, md.pad_multiple,
+                                         md.rope_hw_scale, md.rope_text_l != 0, j.ref_hw,
                                          &j.cond[b].lay, &why)
-                    : build_layout(b ? r.neg : r.pos, decl_.slot_rows, j.ref_hw, &j.cond[b].lay,
+                    : build_layout(b ? r.neg : r.pos, md.slot_rows, j.ref_hw, &j.cond[b].lay,
                                    &why);
                 if (s < 0) { fail_locked(j, s, why); break; }
-                if (j.cond[b].lay.rows > max_rows_) {
+                if (j.cond[b].lay.rows > M.max_rows) {
                     fail_locked(j, RAD_E_INVAL, "the conditioning is " +
                                 std::to_string(j.cond[b].lay.rows) + " rows (the prompt" +
                                 std::string(r.refs.empty() ? "" : " and its pictures") +
                                 "); this model conditions on at most " +
-                                std::to_string(max_rows_));
+                                std::to_string(M.max_rows));
                     break;
                 }
                 step_rows += entry_rows(j, b);
@@ -712,19 +764,19 @@ int Driver::admit_locked() {
             // The production Qwen auxiliary workflows select Euler/simple with
             // ComfyUI's fixed ModelSamplingFlux mu, independently of image size.
             j.sigmas = qwen::comfy_sigmas(r.steps > 0 ? r.steps : 25);
-        } else if (discrete()) {
-            j.sigmas = schedule_discrete(decl_, table_, r.scheduler, r.steps);
+        } else if (M.discrete()) {
+            j.sigmas = schedule_discrete(md, M.table, r.scheduler, r.steps);
             j.tsteps.clear();
-            for (float sg : j.sigmas) j.tsteps.push_back(sg > 0 ? (float)table_.timestep(sg) : 0.0f);
-        } else if (!kroma_enhance_) {
-            j.sigmas = schedule(decl_, fixed_, r.steps, j.tokens);
+            for (float sg : j.sigmas) j.tsteps.push_back(sg > 0 ? (float)M.table.timestep(sg) : 0.0f);
+        } else if (!M.kroma) {
+            j.sigmas = schedule(md, M.fixed, r.steps, j.tokens);
         }
         const int32_t n_steps = (int32_t)j.sigmas.size() - 1;
         for (int b = 0; b < j.n_branch; ++b) {
             Cond& c = j.cond[b];
             if (joint()) {
                 c.rope_img_f.assign((size_t)(4 * j.tokens), 0.0f);
-                grid_rope_f(decl_.rope_hw_scale, 0.0f, j.h_lat, j.w_lat, c.rope_img_f.data(),
+                grid_rope_f(md.rope_hw_scale, 0.0f, j.h_lat, j.w_lat, c.rope_img_f.data(),
                             j.tokens);
             } else {
                 c.rope_img.assign((size_t)(3 * j.tokens), 0);
@@ -918,7 +970,7 @@ const RadBatch* Driver::next(int step) {
      * adapters: a pass runs one runtime LoRA slot in every row. */
     std::vector<int32_t> take;
     int64_t rows = 0, entries = 0, image_rows = 0, reference_rows = 0;
-    int32_t lora = -2;
+    int32_t lora = -2, mode = -1;
     for (auto& jp : jobs_) {
         Job& j = *jp;
         if (!j.admitted || j.failed) continue;
@@ -926,6 +978,7 @@ const RadBatch* Driver::next(int step) {
         for (int b = 0; b < j.n_branch; ++b) ready = ready && j.cond[b].encoded;
         if (!ready) continue;
         if (lora != -2 && j.req->lora_slot != lora) continue;
+        if (mode >= 0 && j.mode != mode) continue;   /* a pass runs one mode's ops */
         const int32_t n_steps = (int32_t)j.sigmas.size() - 1;
         for (int32_t l : j.lanes) {
             const Lane& ln = lanes_[(size_t)l];
@@ -934,7 +987,7 @@ const RadBatch* Driver::next(int step) {
             for (int b = 0; b < j.n_branch; ++b) need += entry_rows(j, b);
             if (rows + need > std::min(max_tok_, rows_cap_) || entries + j.n_branch > max_seqs_) break;
             const int64_t refs = j.krea_reference.rows.size() / 64;
-            if (krea_edit_ && (image_rows + j.tokens > external_ref_rows_ ||
+            if (mode_of(j).edit && (image_rows + j.tokens > external_ref_rows_ ||
                               reference_rows + refs > external_ref_rows_)) break;
             image_rows += j.tokens;
             reference_rows += refs;
@@ -942,12 +995,19 @@ const RadBatch* Driver::next(int step) {
             entries += j.n_branch;
             take.push_back(l);
             lora = j.req->lora_slot;
+            mode = j.mode;
         }
     }
     if (take.empty()) return nullptr;
     const RadBatch* b = build_denoise(take, step);
     pass_.lora_slot = lora;
+    if (b) set_pass_mode(mode);
     return b;
+}
+
+void Driver::set_pass_mode(int32_t mode) {
+    pass_.mode = mode;
+    for (RadGenBatch& G : gout_) G.mode = mode;
 }
 
 const RadBatch* Driver::batch_for(int rank) const {
@@ -1155,6 +1215,7 @@ const RadBatch* Driver::build_cond(Job& j, int branch, int step) {
         }
     }
     pass_.kind = RAD_GEN_PASS_COND;
+    set_pass_mode(j.mode);
     if (r.auxiliary) {
         const auto& embedding = j.external[branch].bf16;
         uploads_.push_back({external_cond_,0,int64_t(embedding.size()*2),embedding.data()});
@@ -1233,7 +1294,7 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
             /* [conditioning | image]: the conditioning's rows from the plugin's copy at this lane
              * and branch, the image's from the compact order. */
             const int64_t P = c.lay.rows;
-            const int64_t base = (2 * (int64_t)e.lane + e.branch) * decl_.cond_rows;
+            const int64_t base = (2 * (int64_t)e.lane + e.branch) * store_rows_;
             for (int64_t k = 0; k < P; ++k) {
                 src[row + k] = (int32_t)(base + k);
                 pos[row + k] = (int32_t)k;
@@ -1286,7 +1347,7 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
         sig[i] = j.sigmas[(size_t)ln.step];
         sign[i] = j.sigmas[(size_t)ln.step + 1];
         sigp[i] = ln.step > 0 ? j.sigmas[(size_t)ln.step - 1] : 0.0f;
-        tstep[i] = discrete() ? j.tsteps[(size_t)ln.step] : 0.0f;
+        tstep[i] = mode_of(j).discrete() ? j.tsteps[(size_t)ln.step] : 0.0f;
         samp[i] = j.req->sampler;
         stepi[i] = ln.step;
         size[2 * i] = (float)j.req->height;
@@ -1407,8 +1468,9 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
         }
     }
     pass_.kind = RAD_GEN_PASS_DENOISE;
-    if (qwen_comfy() || krea_edit_ || kroma_enhance_) for (const E& e : es) {
+    for (const E& e : es) {
         const Lane& ln = lanes_[(size_t)e.lane];
+        if (!qwen_comfy() && !mode_of(*e.j).edit && !mode_of(*e.j).kroma) continue;
         if (e.branch || ln.step != 0) continue;
         const auto& initial = e.j->external_initial;
         uploads_.push_back({external_state_, int64_t(e.lane) * decl_.max_tokens * 64 * 2,
@@ -1443,7 +1505,7 @@ const RadBatch* Driver::build_decode(int32_t l, bool preview, int step) {
     }
     dec_bytes_ = (int64_t)j->req->width * j->req->height * decl_.pixel_channels;
     rb_.assign(1, Readback{ decl_.image_out, dec_bytes_, img_host_ });
-    if (kroma_enhance_)
+    if (mode_of(*j).kroma)
         rb_.assign(1, Readback{preview ? external_preview_ : external_state_, j->tokens * 64 * 2,
                                external_decoded_.data(), int64_t(l) * decl_.max_tokens * 64 * 2});
     else if (j->req->auxiliary)
@@ -1452,6 +1514,7 @@ const RadBatch* Driver::build_decode(int32_t l, bool preview, int step) {
     pass_.job = j->id;
     pass_.lane = l;
     pass_.preview = preview;
+    set_pass_mode(j->mode);
     return &out_[0];
 }
 
@@ -1498,8 +1561,9 @@ int Driver::done() {
             try {
                 auto ticket = j->req->ticket;
                 ln.external_preview = pass_.preview;
-                if (kroma_enhance_) {
-                    auto pipeline = kroma_enhance_;
+                const Mode& M = mode_of(*j);
+                if (M.kroma) {
+                    auto pipeline = M.kroma;
                     std::vector<uint16_t> rows(external_decoded_.begin(),
                                                external_decoded_.begin() + j->tokens * 64);
                     auto input = j->req->auxiliary;
@@ -1507,8 +1571,8 @@ int Driver::done() {
                         [pipeline,ticket,input,rows=std::move(rows)] {
                             return pipeline->decode(rows.data(),input->references.front(),ticket->cancel);
                         }).share();
-                } else if (krea_edit_) {
-                    auto pipeline = krea_edit_;
+                } else if (M.edit) {
+                    auto pipeline = M.edit;
                     std::vector<uint16_t> rows(external_decoded_.begin(),
                                                external_decoded_.begin() + j->tokens * 64);
                     const krea::EditCanvas canvas{j->req->width, j->req->height};
@@ -1516,8 +1580,8 @@ int Driver::done() {
                         [pipeline,ticket,rows=std::move(rows),canvas] {
                             return pipeline->decode(rows.data(),canvas,ticket->cancel);
                         }).share();
-                } else if (krea_auxiliary_) {
-                    auto pipeline = krea_auxiliary_;
+                } else if (M.krea) {
+                    auto pipeline = M.krea;
                     std::vector<uint16_t> rows(external_decoded_.begin(),
                                                external_decoded_.begin() + j->tokens * 64);
                     const int32_t h = j->h_lat, w = j->w_lat;

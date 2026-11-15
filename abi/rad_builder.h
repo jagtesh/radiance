@@ -1078,6 +1078,17 @@ typedef struct RadGeneratorDecl {
     /* The RAD_GEN_COND_* options (rad_runtime.h) the plugin's COND pass serves, as a mask; a
      * request asking for another is refused. 0: none. */
     uint32_t    cond_opts;
+
+    /* ---- appended in ABI 38 (one process, several pipelines over the same weights) */
+    /* A program may call rad_declare_generator more than once, one declaration a mode: pipelines
+     * that share every weight but differ in their conditioning, sampler or ops (Krea 2's text to
+     * image, identity edit and Kroma enhancement). The first is the default. Every declaration
+     * must agree on the layout, the latent and pixel geometry, max_tokens, max_lanes and
+     * image_out; a JOINT_STEP conditioning store is laid out at the largest cond_rows of any mode
+     * (the driver's rows for lane l, branch b start at (2 l + b) times that). A request names its
+     * mode by `mode_name` (the images API's `mode`), and every pass carries its index
+     * (RadGenBatch::mode). NULL or "" for a program with one declaration. */
+    const char* mode_name;
 } RadGeneratorDecl;
 
 /* RadGeneratorDecl::beta_schedule: betas linear in sqrt(beta) (Stable Diffusion's
