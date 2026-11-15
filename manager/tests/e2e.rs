@@ -808,3 +808,64 @@ fn hot_cache_a_save_sent_to_the_directory_drops_the_older_hot_cache_save() {
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 0);
 }
+
+fn fake_card(tag: &str, total_gib: u64, used_gib: u64) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("rm-{tag}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mem_info_vram_total"), (total_gib << 30).to_string()).unwrap();
+    std::fs::write(dir.join("mem_info_vram_used"), (used_gib << 30).to_string()).unwrap();
+    dir
+}
+
+#[test]
+fn a_claim_short_of_an_active_engine_makes_it_yield_then_parks_it() {
+    // m1 holds 20 GiB of idle KV but is serving a 1.5 s request: the plan over idle engines needs
+    // it, so it yields (new requests held), and once the request finishes the park order follows.
+    let dir = fake_card("yield", 32, 30);
+    let m = Mgr::start(&format!(
+        "[global]\nmem-device = {}\nmem-credit-wait-extra-ms = 500\n[model:m1]\nfake-vram-gib = 20\nfake-vram-class = weights\n[model:m2]\nmem-arbiter = manager\nfake-claim-gib = 8\n",
+        dir.display()), "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    std::thread::scope(|s| {
+        let slow = s.spawn(|| m.post("/v1/chat/completions", json!({"model": "m1", "fake_delay_ms": 1500})).status);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+        m.wait_for("m1 yielding", |m| m.logs().contains("[manager] yielding: claim"));
+        assert_eq!(slow.join().unwrap(), 200);
+    });
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+    let logs = m.logs();
+    assert!(logs.contains("claim answered: GRANT"), "{logs}");
+    assert!(logs.contains("park order"), "{logs}");
+    assert!(logs.contains("yielding ended: claim"), "{logs}");
+    assert!(m.status("m1")["yielding"].is_null());
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_yield_that_would_lose_waiting_requests_ends_and_the_claim_times_out() {
+    let dir = fake_card("yield2", 32, 30);
+    let m = Mgr::start(&format!(
+        "[global]\nmem-device = {}\n[model:m1]\nmax-queued-requests = 4\nfake-vram-gib = 20\nfake-vram-class = weights\n[model:m2]\nmem-arbiter = manager\nmem-claim-timeout = 3\nfake-claim-gib = 8\n",
+        dir.display()), "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    std::thread::scope(|s| {
+        let slow = s.spawn(|| m.post("/v1/chat/completions", json!({"model": "m1", "fake_delay_ms": 1000})).status);
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+        m.wait_for("m1 yielding", |m| m.logs().contains("[manager] yielding: claim"));
+        // Held while m1 yields; served once the yield ends.
+        // (It outlasts the claim's 3 s timeout once released: m1 stays active and the claim is refused.)
+        let held = s.spawn(|| m.post("/v1/chat/completions", json!({"model": "m1", "fake_delay_ms": 4000})).status);
+        m.wait_for("held", |m| m.status("m1")["held"] == 1);
+        assert_eq!(slow.join().unwrap(), 200);
+        assert_eq!(held.join().unwrap(), 200);
+    });
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+    let logs = m.logs();
+    assert!(logs.contains("requests arrived while it drained"), "{logs}");
+    assert!(logs.contains("claim answered: REFUSE"), "{logs}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

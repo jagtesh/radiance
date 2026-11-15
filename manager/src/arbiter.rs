@@ -37,6 +37,7 @@ pub struct ArbCfg {
     pub settle_ms: u64,
     pub poll_ms: u64,
     pub exit_wait_ms: u64,
+    pub yield_after_ms: u64,
 }
 
 fn f(r: &Resolved, k: &str, d: f64) -> f64 {
@@ -59,6 +60,7 @@ impl ArbCfg {
             settle_ms: f(r, "--mem-commit-settle-ms", 20.0) as u64,
             poll_ms: f(r, "--mem-board-poll-ms", 250.0) as u64,
             exit_wait_ms: f(r, "--mem-exit-wait-ms", 30000.0) as u64,
+            yield_after_ms: f(r, "--mem-yield-after-ms", 0.0) as u64,
         }
     }
 }
@@ -155,7 +157,26 @@ pub struct Outcome {
 impl Manager {
     /// One claim (agent_board.cpp claim_sync's arbitration, from the manager's table).
     pub fn arbitrate(self: &Arc<Self>, claimer: &Arc<Worker>, id: &str, bytes: i64, why: &str, timeout: Duration) -> Outcome {
-        let _one = self.arb_lock.lock().unwrap();   // one claim at a time, in arrival order
+        let mut one = Some(self.arb_lock.lock().unwrap());   // one claim at a time
+        let o = self.arbitrate_locked(&mut one, claimer, id, bytes, why, timeout);
+        drop(one);
+        // The engines that yielded for this claim admit again.
+        let ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
+        for w in ws {
+            let ended = {
+                let mut i = w.inner.lock().unwrap();
+                if i.yielding.as_deref() == Some(id) { i.yielding = None; true } else { false }
+            };
+            if ended {
+                self.logs.line(&w.name, &format!("[manager] yielding ended: claim {id} {}", if o.granted { "granted" } else { "refused" }));
+                w.bump();
+            }
+        }
+        o
+    }
+
+    fn arbitrate_locked<'a>(self: &'a Arc<Self>, one: &mut Option<std::sync::MutexGuard<'a, ()>>, claimer: &Arc<Worker>, id: &str,
+                        bytes: i64, why: &str, timeout: Duration) -> Outcome {
         let t0 = Instant::now();
         let (cfg, calib, params) = {
             let i = claimer.inner.lock().unwrap();
@@ -180,6 +201,10 @@ impl Manager {
             return out;
         }
         let mut exhausted: BTreeMap<String, i32> = BTreeMap::new();
+        // §3.5 yields: when the claim began waiting on active engines; those whose yield failed.
+        let mut blocked_since: Option<Instant> = None;
+        let mut yield_failed: std::collections::BTreeSet<String> = Default::default();
+        let mut stepped_aside = false;
         let mut rounds_short = 0;
         let mut seq = 0u64;
         loop {
@@ -196,19 +221,45 @@ impl Manager {
             if need <= 0 {
                 break;
             }
+            // A yielding engine that drained while requests arrived cannot stop without losing
+            // them: its yield ends and this claim no longer waits on it (the board's rule).
+            for w in self.workers.read().unwrap().values() {
+                let failed = {
+                    let mut i = w.inner.lock().unwrap();
+                    if i.yielding.as_deref() == Some(id) && i.in_flight == i.held && i.held > 0 {
+                        i.yielding = None;
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if failed {
+                    yield_failed.insert(w.name.to_string());
+                    self.logs.line(&w.name, &format!("[manager] yielding ended: requests arrived while it drained (claim {id})"));
+                    w.bump();
+                }
+            }
             // The views: the claimer as engine 0, the others in model order; exhausted ones filtered.
             let ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
             let mut views: Vec<(EngineView, Option<(u16, u64)>, Arc<Worker>)> = Vec::new();
             let mut next_id = 1;
             for w in ws {
                 let me = Arc::ptr_eq(&w, claimer);
-                let (view, port, alive) = {
+                let (view, port, alive, running) = {
                     let i = w.inner.lock().unwrap();
-                    (i.view.clone(), i.port, i.pid.is_some())
+                    // Held requests count: they run on this engine once let through (a yield that
+                    // ends releases them; counting only the running ones parked an engine with a
+                    // request on its way). The board counts an engine's waiting requests the same way.
+                    (i.view.clone(), i.port, i.pid.is_some(), i.in_flight)
                 };
                 let Some((mut g, _)) = view else { continue };
                 if !alive {
                     continue;
+                }
+                // Active by the requests the manager has admitted and not seen finish (exact and
+                // immediate; the engine's own report lags by its publish interval).
+                if !me {
+                    g.in_flight = running as i32;
                 }
                 g.id = if me { 0 } else { next_id };
                 if !me {
@@ -233,6 +284,48 @@ impl Manager {
             }
             if plan.shortfall > 0 || (plan.items.is_empty() && plan.stop.is_empty()) {
                 out.why = format!("short {:.2} GiB, the plan covers {:.2} GiB", need as f64 / GIB, plan.freed as f64 / GIB);
+                // §3.5: the active engines a plan over idle ones would need; after
+                // mem-yield-after-ms they yield (new requests held, running ones finish).
+                let hyp: Vec<EngineView> = ev.iter().cloned().map(|mut e| { if e.id != 0 { e.in_flight = 0 } e }).collect();
+                let h = policy::plan_vram(need + slack, 0, &hyp, &calib, &params, now, true);
+                let mut need_ids: std::collections::BTreeSet<i32> = h.stop.iter().copied().collect();
+                need_ids.extend(h.items.iter().map(|it| it.engine));
+                let blocked: Vec<&Arc<Worker>> = views.iter()
+                    .filter(|v| v.0.id != 0 && v.0.in_flight > 0 && need_ids.contains(&v.0.id) && !yield_failed.contains(&*v.2.name))
+                    .map(|v| &v.2).collect();
+                if blocked.is_empty() {
+                    blocked_since = None;
+                } else {
+                    let since = *blocked_since.get_or_insert_with(Instant::now);
+                    // A blocked engine waiting on a claim of its own cannot drain: this claim
+                    // steps aside so that one is arbitrated (they would wait on each other).
+                    if blocked.iter().all(|w| w.inner.lock().unwrap().claims_waiting > 0) {
+                        if !stepped_aside {
+                            self.logs.line(&claimer.name, &format!(
+                                "[manager] claim {id}: {} waiting on a claim of its own; this claim steps aside",
+                                blocked.iter().map(|w| w.name.to_string()).collect::<Vec<_>>().join(", ")));
+                            stepped_aside = true;
+                        }
+                        *one = None;
+                        std::thread::sleep(Duration::from_millis(200));
+                        *one = Some(self.arb_lock.lock().unwrap());
+                        continue;
+                    }
+                    if since.elapsed() >= Duration::from_millis(cfg.yield_after_ms) {
+                        for w in &blocked {
+                            let started = {
+                                let mut i = w.inner.lock().unwrap();
+                                if i.yielding.is_none() { i.yielding = Some(id.to_string()); true } else { false }
+                            };
+                            if started {
+                                self.logs.line(&w.name, &format!(
+                                    "[manager] yielding: claim {id} by {} ({:.2} GiB) needs this engine; new requests are held until the running ones finish",
+                                    claimer.name, bytes as f64 / GIB));
+                                w.bump();
+                            }
+                        }
+                    }
+                }
                 rounds_short += 1;
                 std::thread::sleep(Duration::from_millis(if rounds_short >= cfg.rounds.max(1) { cfg.poll_ms } else { 50 }));
                 continue;

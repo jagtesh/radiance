@@ -379,6 +379,7 @@ fn main() {
     let shadow: Option<String> = opts.get("fake-shadow").cloned();
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
+    let weights = opts.get("fake-vram-class").map(|c| c == "weights").unwrap_or(false);
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
@@ -420,8 +421,10 @@ fn main() {
         if let (Some(_), Some((_, held))) = (link.as_ref(), st.vram.as_ref()) {
             use radiance_manager::policy::*;
             let g = *held.lock().unwrap();
-            let ext = Extent { id: 1, cls: CLASS_KV_IDLE, state: STATE_RESIDENT, vram_bytes: g, last_use_ns: 5,
-                               clean: true, source: SOURCE_LAYOUT_CACHE, owner_sub: 1, ..Default::default() };
+            // fake-vram-class = weights: layers (rung 3, an idle engine's only) instead of idle KV.
+            let ext = Extent { id: 1, cls: if weights { CLASS_WEIGHTS } else { CLASS_KV_IDLE }, state: STATE_RESIDENT,
+                               vram_bytes: g, last_use_ns: 5, clean: true, source: SOURCE_LAYOUT_CACHE, owner_sub: 1,
+                               weight: if weights { WEIGHT_LAYER } else { 0 }, ..Default::default() };
             let me = EngineView { model: st.served.clone(), last_active_ns: 1, committed: g, engine_epoch: 7,
                                   extents: vec![ext], ..Default::default() };
             let mut ev = serde_json::to_value(&me).unwrap();
