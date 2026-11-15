@@ -1906,6 +1906,30 @@ std::vector<std::vector<std::string>> proposals(const std::string& log, size_t n
  * drafts would differ and, rejected, change no token. The warm server runs --prefix-resume
  * nearest, which takes the tail snapshot a block short of the prompt's end; exact takes it where
  * the prompt's last chunk starts, more than the drafter's window short here. */
+/* Stage 6 (docs/MEMORY_PRESSURE.md §6.7): a text engine's idle arena parks (its transient region
+ * and scratch decommitted), the scheduler holds every step until the next request commits it
+ * again, and the greedy reply and its probabilities are the same as before the park. */
+TEST(a_text_engines_idle_arena_parks_and_the_next_reply_is_unchanged) {
+    Server s;
+    REQUIRE(s.start(world().qwen35, { "--num-speculative-tokens", "0", "--mem-manager", "on", "--mem-arena-park", "on",
+                                      "--mem-vram-decommit", "on", "--mem-activate-hold-ms", "0" }));
+    const std::vector<int32_t> p = prompt_ids(5, 120);
+    const json before = post(s.port, "/completion", completion(p, 16, 0.0, 0, 3));
+    REQUIRE(before.contains("completion_probabilities"));
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        int st = 0;
+        const json r = post(s.port, "/admin/mem/park", { { "order_id", "a" + std::to_string(cycle) },
+                                                         { "items", json::array({ { { "kind", "arena" } } }) } }, &st);
+        CHECK_EQ(st, 200);
+        CHECK(r.value("vram_freed", (int64_t)0) > 0);
+        if (r.value("vram_freed", (int64_t)0) <= 0) fprintf(stderr, "    park: %s\n", r.dump().c_str());
+        const json after = post(s.port, "/completion", completion(p, 16, 0.0, 0, 3));
+        CHECK(tokens_of(after) == tokens_of(before));
+        CHECK(after["completion_probabilities"] == before["completion_probabilities"]);
+    }
+    CHECK_EQ(s.stop(), 0);
+}
+
 TEST(a_block_drafter_after_a_prefix_hit_proposes_what_a_cold_run_does) {
     REQUIRE(world().ok);
     const std::vector<int32_t> first = prompt_ids(41, 300), repeat = prompt_ids(43, 200);
