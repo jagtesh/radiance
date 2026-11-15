@@ -165,6 +165,11 @@ private:
     std::string mem_delta_key_;               /* the stack whose delta the planes hold, "" none (lora_mu_) */
     int64_t  mem_delta_freed_ = 0;            /* what the delta park gave back */
     int64_t  mem_arena_freed_ = 0, mem_cond_freed_ = 0;   /* what the arena and pool parks gave back */
+    /* --mem-gen-park-state: an idle generator's request-scoped fixed buffers (latents, the
+     * conditioning store, references), decommitted with its arena (the LoRA delta planes stay). */
+    bool     mem_state_parked_ = false;
+    int64_t  mem_state_freed_ = 0;
+    std::vector<std::pair<int64_t, int64_t>> mem_state_ranges_;   /* decommitted, to commit again */
     /* The delta fields above are written under lora_mu_ and this; the loop's accounting reads them
      * under this alone, so a 10 s delta build never holds the loop. */
     mutable std::mutex mem_delta_mu_;

@@ -560,7 +560,7 @@ bool Engine::mem_quiesce_for_park(const char* why, std::string* refused) {
 }
 
 bool Engine::mem_any_parked() const {
-    return (xw_ && xw_->any_parked()) || mem_arena_parked_ || mem_arena_short_ > 0 || mem_cond_parked_;
+    return (xw_ && xw_->any_parked()) || mem_arena_parked_ || mem_arena_short_ > 0 || mem_cond_parked_ || mem_state_parked_;
 }
 
 void Engine::mem_after_park() {
@@ -578,7 +578,7 @@ int64_t Engine::mem_regions_parked() const {
         const int64_t need = gen_->rows_needed();
         arena = need > 0 ? gen_level_shortfall(gen_level_for(need)) : 0;
     }
-    return arena + (mem_cond_parked_ ? mem_cond_freed_ : 0);
+    return arena + (mem_cond_parked_ ? mem_cond_freed_ : 0) + (mem_state_parked_ ? mem_state_freed_ : 0);
 }
 
 void Engine::mem_find_delta_runs() {
@@ -733,6 +733,49 @@ void Engine::mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d) {
                          humanb(got).c_str(), humanb(r.program.arena_fixed_bytes).c_str(), w.why.c_str());
             }
             d->arena_freed += got;
+            /* --mem-gen-park-state: a generator with no request holds nothing in its fixed region
+             * but the LoRA delta planes (their own park): the latents, the conditioning store and
+             * the references are written by each request before they are read. */
+            if (gen_ && gen_->queued() + gen_->running() == 0 && cfg_.mem_gen_park_state == "on" && !mem_state_parked_) {
+                Arena& A = r.ctx.arena();
+                const int64_t g = Arena::granule();
+                /* Kept: the granules of every buffer an adapter owns, which outlive a request: the
+                 * delta planes (their own park), the runtime LoRA factors and scales, the LoKr
+                 * operands (krea2's stack: parking its LoKr operands changed the next image). */
+                std::vector<std::pair<int64_t, int64_t>> keep;
+                auto keep_buf = [&](rad_buf bf) {
+                    if (!bf || (size_t)bf >= r.program.buffers.size()) return;
+                    const BufferInfo& bi = r.program.buffers[(size_t)bf];
+                    if (bi.arena_offset < 0 || bi.decl.domain == RAD_DOMAIN_HOST) return;
+                    keep.push_back({ bi.arena_offset / g * g, (bi.arena_offset + bi.bytes + g - 1) / g * g });
+                };
+                for (const LoraPool& lp : r.program.lora_pools) {
+                    keep_buf(lp.a); keep_buf(lp.b); keep_buf(lp.scale);
+                    for (rad_buf d : lp.d_plane) keep_buf(d);
+                }
+                for (const LokrPool& kp : r.program.lokr_pools) { keep_buf(kp.w1); keep_buf(kp.w2); }
+                std::sort(keep.begin(), keep.end());
+                const int64_t end = r.program.arena_fixed_bytes / g * g;
+                int64_t at = 0, freed = 0;
+                mem_state_ranges_.clear();
+                auto drop = [&](int64_t lo, int64_t hi) {
+                    if (hi <= lo) return;
+                    const int64_t f = A.decommit_range(lo, hi - lo);
+                    if (f > 0) { freed += f; mem_state_ranges_.push_back({ lo, hi - lo }); }
+                };
+                for (const auto& [lo, hi] : keep) {
+                    drop(at, std::min(lo, end));
+                    at = std::max(at, hi);
+                }
+                drop(at, end);
+                if (freed > 0) {
+                    mem_state_parked_ = true;
+                    mem_state_freed_ = freed;
+                    d->arena_freed += freed;
+                    RAD_INFO("mem: park generator state %s (the fixed region's request-scoped buffers; no request is in "
+                             "flight) for %s [rung 0a]", humanb(freed).c_str(), w.why.c_str());
+                }
+            }
             /* Delta planes that hold no stack are contentless arena pages too. */
             if (!mem_delta_runs_.empty() && cfg_.mem_lora_park == "on") {
                 std::unique_lock<std::mutex> lk(lora_mu_, std::try_to_lock);
@@ -779,10 +822,20 @@ void Engine::mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d) {
 }
 
 int Engine::mem_restore_regions(const char* why) {
-    if (!mem_arena_parked_ && !mem_cond_parked_ && mem_arena_short_ == 0) return RAD_OK;
+    if (!mem_arena_parked_ && !mem_cond_parked_ && mem_arena_short_ == 0 && !mem_state_parked_) return RAD_OK;
     const uint64_t t0 = rad_mono_ns();
     Rank& r = *ranks_[0];
     const int64_t bytes = mem_regions_parked();
+    if (mem_state_parked_) {
+        for (const auto& [o, n] : mem_state_ranges_)
+            if (const int rc = r.ctx.arena().commit_range(o, n); rc < 0) {
+                RAD_WARN("mem: committing the generator's state again failed: %s", rad_strerror(rc));
+                return rc;
+            }
+        mem_state_parked_ = false;
+        mem_state_freed_ = 0;
+        mem_state_ranges_.clear();
+    }
     if (gen_levels_ && gen_ && (mem_arena_parked_ || mem_arena_short_ > 0)) {
         /* Stage 6b: the level the live requests need, committed alone. With none queued yet (a
          * request line was parsed) the arena waits parked for the request. */
@@ -827,7 +880,7 @@ int Engine::mem_restore_regions(const char* why) {
  * after a pause; three in a row stop the engine (llama-swap starts it afresh on its next request). */
 void Engine::mem_weights_tick() {
     const bool layers = xw_ && xw_->any_parked();
-    if (!layers && !mem_arena_parked_ && !mem_cond_parked_ && mem_arena_short_ == 0) return;
+    if (!layers && !mem_arena_parked_ && !mem_cond_parked_ && mem_arena_short_ == 0 && !mem_state_parked_) return;
     server::Server* srv = mem_srv_.load();
     const bool want = (srv && (srv->in_flight() > 0 || srv->waiting() > 0)) ||
                       (mem_agent_ && mem_agent_->activated_recently()) ||
