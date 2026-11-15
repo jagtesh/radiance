@@ -55,6 +55,9 @@ pub struct Inner {
     /// chunks the running worker was given to save into.
     pub adopt: Vec<u64>,
     pub save: Vec<u64>,
+    /// The running worker's exit save was refused chunks: it went to the directories, newer than
+    /// `adopt`, which is dropped at the exit.
+    pub saved_elsewhere: bool,
     /// Pool chunks holding the running worker's RAM copies of parked layers (§7.2).
     pub layers: Vec<u64>,
     /// RECLAIM orders waiting for their RECLAIMED: id -> reply.
@@ -428,6 +431,7 @@ impl Manager {
                     pending_restart: false,
                     retire: false,
                     adopt: Vec::new(),
+                    saved_elsewhere: false,
                     save: Vec::new(),
                     layers: Vec::new(),
                     reclaims: BTreeMap::new(),
@@ -877,6 +881,7 @@ impl Manager {
                     bytes as f64 / GIB,
                     { let s = pool.stats(); ((s.free_faulted + s.free_unfaulted) as u64 * cb) as f64 / GIB },
                     room as f64 / GIB));
+                w.inner.lock().unwrap().saved_elsewhere = true;
                 (Vec::new(), cb)
             }
         }
@@ -921,7 +926,11 @@ impl Manager {
         // chunks to save into are asked for on the control socket at the exit.
         let mut adopt_fds: Vec<OwnedFd> = Vec::new();
         if let (true, Some(pool)) = (cfg.manager.on("hot-cache"), self.pool.get()) {
-            let ids = w.inner.lock().unwrap().adopt.clone();
+            let ids = {
+                let mut i = w.inner.lock().unwrap();
+                i.saved_elsewhere = false;
+                i.adopt.clone()
+            };
             if let Some(f) = pool.dup(&ids) {
                 adopt_fds = f;
             }
@@ -1145,6 +1154,19 @@ impl Manager {
                 pool.release(&old);
             } else {
                 pool.release(&save);
+            }
+        }
+        // A save that went to the directories is newer than the hot cache's (which the worker
+        // adopted and partly gave back): the next start adopts the directory's, and the old one is
+        // neither handed over nor persisted.
+        if let Some(pool) = self.pool.get() {
+            let mut i = w.inner.lock().unwrap();
+            if std::mem::take(&mut i.saved_elsewhere) && !note.contains("handed to the next start") && !i.adopt.is_empty() {
+                let old = std::mem::take(&mut i.adopt);
+                i.last_save = None;
+                drop(i);
+                pool.release(&old);
+                note.push_str("; its save went to the directories, so the older hot-cache save is dropped");
             }
         }
         self.logs.line(

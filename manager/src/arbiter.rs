@@ -273,24 +273,31 @@ impl Manager {
                         Some((200, v)) => v.get("vram_freed").and_then(Value::as_i64).unwrap_or(0),
                         _ => 0,
                     };
-                    (name, planned, freed, r.map(|x| x.0))
+                    let stale = matches!(&r, Some((409, v)) if v.get("reason").and_then(Value::as_str) == Some("stale_epoch"));
+                    (name, planned, freed, r.map(|x| x.0), stale)
                 }));
             }
             let mut round_freed = 0;
             let mut lines = Vec::new();
+            let mut ordered: Vec<String> = Vec::new();
             for h in handles {
-                let (name, planned, freed, status) = h.join().unwrap();
+                let (name, planned, freed, status, stale) = h.join().unwrap();
                 round_freed += freed;
+                ordered.push(name.clone());
                 lines.push(match status {
                     Some(200) => format!("{name} parked {:.2} GiB", freed as f64 / GIB),
+                    Some(409) if stale => format!("{name}: the order was planned over an older report (409), re-planned"),
                     Some(s) => format!("{name}: park order answered {s}"),
                     None => format!("{name}: no answer to the park order"),
                 });
-                if planned > 0 && freed * 8 < planned {
+                // A stale order says nothing about what the engine can give (the board re-reads its
+                // reports each round; here the next round waits for a fresh one).
+                if planned > 0 && freed * 8 < planned && !stale {
                     let l = exhausted.entry(name).or_default();
                     *l += 1;
                 }
             }
+            let round_end = Instant::now();
             let mut exits = 0;
             for sid in &plan.stop {
                 let Some((g, port, w)) = views.iter().find(|v| v.0.id == *sid) else { continue };
@@ -330,6 +337,18 @@ impl Manager {
                 std::thread::sleep(Duration::from_millis(50));
             }
             let short_by = (want_free - free_now).max(0);
+            // The next plan reads the engines' reports after their parks: a park changes the
+            // engine's epoch and extents, and an order over the older report is refused (409).
+            if short_by > 0 {
+                let since = Instant::now();
+                let until = since + Duration::from_millis(2000);
+                let fresh = |n: &str| self.workers.read().unwrap().get(n)
+                    .map(|w| w.inner.lock().unwrap().view.as_ref().map(|v| v.1 >= round_end).unwrap_or(true))
+                    .unwrap_or(true);
+                while Instant::now() < until && !ordered.iter().all(|n| fresh(n)) {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
             self.logs.line(&claimer.name, &format!("[manager] claim {id}: round {}: {}; card free {:.2} GiB{}", out.rounds,
                 lines.join("; "), free_now as f64 / GIB, if short_by > 0 { format!(", short {:.2} GiB", short_by as f64 / GIB) } else { String::new() }));
             if short_by <= 0 {

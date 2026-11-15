@@ -785,3 +785,26 @@ fn a_claim_larger_than_the_card_is_refused_by_the_manager() {
     assert_eq!(m.get("/manager/status").json()["manager"]["arbiter"]["refused"], 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn hot_cache_a_save_sent_to_the_directory_drops_the_older_hot_cache_save() {
+    // Two 1 MiB chunks: m1's first save takes one; m2's layer copies take the other; m1's next save
+    // finds no room and goes to the directory, so the older save in the pool must not be handed to
+    // m1's next start nor persisted (its worker had adopted it and given pages back).
+    let m = Mgr::start("[model:m1]\n[model:m2]\nfake-layer-copy-mib = 1\n",
+                       "hot-cache-pool-initial-mib = 2\nhot-cache-pool-max-mib = 2\n");
+    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["chunks"] == 2);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    assert_eq!(m.status("m1")["hot_cache"]["entries"], 2);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("m2's layer chunk", |m| m.status("m2")["layer_copy_chunks"] == 1);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 2);
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    assert_eq!(std::fs::read_to_string(m.dir.join("kv/m1.dir-saved")).ok().as_deref(), Some("no-room"));
+    assert!(m.status("m1")["hot_cache"].is_null(), "{}", m.status("m1"));
+    assert!(m.logs().contains("the older hot-cache save is dropped"));
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 0);
+}

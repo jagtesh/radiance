@@ -309,7 +309,10 @@ The manager owns one anonymous memory file (`memfd_create`) per model:
    checksum, served name; the layout is in the contract, section 2.1). Complete: fd 4 becomes the model's adopt fd and the old one is closed
    (its remaining pages are freed). Not complete (a crash, a kill, nothing cached): fd 4 is
    closed and the old adopt fd is kept; records the dead worker had already loaded read back as
-   holes, fail their checksum and re-prefill, as a corrupt record does today.
+   holes, fail their checksum and re-prefill, as a corrupt record does today. A save the manager
+   refused chunks for went to the directories and is newer: the old adopt is dropped at that exit
+   (kept, it was persisted at the manager's stop under a newer name and shadowed the directory's
+   save, 15 Nov). A persisted save is named by its own creation time, not the persist's.
 5. **Only on a living manager's word.** A save goes into fd 4 only when the manager says it is
    alive on the control socket (fd 5): it writes `STOP` before its own SIGTERM, and a worker that
    leaves on its own (an exit order from the memory board) writes `ASK` and gets `ALIVE` within a
