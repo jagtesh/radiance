@@ -871,3 +871,13 @@ The overall result is shown by:
 - S1–S10 passing on the live machine;
 - `rad_mem_dropped_bytes_total` staying at 0 in normal traffic;
 - Swift no longer being restarted when images run (llama-swap's start count over 3 days, compared with today's 81).
+
+## Implementation notes
+
+Decisions taken while building the stages, where this blueprint was wrong, ambiguous or silent.
+
+**Stage 0** (results in [MEMORY_PRESSURE_STAGE0.md](MEMORY_PRESSURE_STAGE0.md))
+- **Where calib.json lives.** `mem-state-dir` (`/dev/shm/radiance-mem`) is cleared by a reboot, but calibration must survive one. It is kept at `runtime/llama-swap/mem/calib.json`, next to the raw results in `runtime/llama-swap/mem/stage0/`. `runtime/` is git-ignored, so the Stage 0 report holds every number.
+- **§3.1 attribution.** fdinfo's private resident (`drm-resident-vram - drm-shared-vram`, as `GpuLease::resident_bytes` computes it) misses every VMem-backed pool, because amdgpu reports `hsa_amd_vmem` handles as shared. Per-engine attribution must use resident including shared, or the engine's own `rad_dev_vmem_committed()`. `mp::resident_clients` reports both; `resident_bytes` keeps the old meaning so `GpuLease` is unchanged.
+- **§7 image sizes.** Image engines today commit an arena sized for `--image-gen-max-pixels` (krea2: 15.04 GiB), not the 1.9-4.2 GiB the table gives. krea2's LoRA delta does not show as a separate 6.5 GiB in its footprint. Stage 6 must re-measure both.
+- **Item 9 switch.** `RADIANCE_EXPERIMENT_ELASTIC_WEIGHTS=1`, read only in `core/mem/pools.cpp`, is marked experimental there. Stage 5 removes it.
