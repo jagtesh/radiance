@@ -804,6 +804,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--mem-kv-save", { "always" } }, { "--mem-kv-save-budget-ms", { "4000" } },
         { "--mem-kv-save-dir", { "/tmp/kv" } }, { "--mem-kv-save-shm-cap-mib", { "1024" } },
         { "--mem-kv-save-max-age-s", { "3600" } },
+        { "--mem-kv-save-fd", { "4" } }, { "--mem-kv-adopt-fd", { "3" } }, { "--mem-kv-save-fd-cap-mib", { "1024" } },
         { "--mem-weights-check-ms", { "50" } }, { "--mem-weights-check-rounds", { "2" } },
         { "--max-waiting-requests", { "16" } },
     };
