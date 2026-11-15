@@ -168,6 +168,11 @@ private:
     /* The delta fields above are written under lora_mu_ and this; the loop's accounting reads them
      * under this alone, so a 10 s delta build never holds the loop. */
     mutable std::mutex mem_delta_mu_;
+    /* A clean delta parks with its stack still published (lora_mu_ + mem_delta_mu_): the next
+     * request naming the stack re-reads only the planes from the cache before it holds the slot. */
+    std::string mem_delta_parked_stack_;
+    int      mem_delta_parked_slot_ = -1;
+    int      mem_delta_slot_ = -1;            /* the slot whose delta the planes hold */
     bool     delta_kept_ = false;             /* lora_delta_load: the delta was read from or kept in the cache (lora_mu_) */
     int64_t  mem_arena_parks_ = 0, mem_cond_parks_ = 0, mem_delta_parks_ = 0, mem_region_restores_ = 0;
     int64_t  mem_region_restore_us_ = 0;
@@ -180,7 +185,7 @@ private:
     void     mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d);
     int      mem_restore_regions(const char* why);
     int64_t  mem_park_delta_locked(const char* why, std::string* refused);   /* lora_mu_ held */
-    int      mem_ensure_delta_locked(std::string* err);                     /* lora_mu_ held; HTTP thread */
+    int      mem_ensure_delta_locked(std::string* err, bool keep_mark = false);   /* lora_mu_ held; HTTP thread */
     void     mem_find_delta_runs();
     /* serve()'s startup stall watch, released when the server listens (run_server) or the KL
      * mode starts (run_kld). */
@@ -313,9 +318,11 @@ private:
                   std::string* err);
     /* --lora-delta: the slot's adapters summed into each delta pool's MXFP4 planes (lora/delta.h).
      * `n` is the pools filled and `worst` the largest relative error of a stored delta. */
+    /* `cache_only` (Stage 6, a parked clean delta coming back): read the cache or fail with
+     * RAD_E_NOTFOUND, never build (`packed` may then be empty). */
     int lora_delta_load(int slot, const std::vector<lora::PackedSite>& packed,
                         const std::vector<lora::Strength>& ss, int64_t* n, double* worst,
-                        std::string* err);
+                        std::string* err, bool cache_only = false);
     bool                        lora_gen_ = false;
     std::unique_ptr<lora::KeyMap> lora_keys_;
     mutable std::mutex          lora_lib_mu_;
