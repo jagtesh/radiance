@@ -55,7 +55,7 @@ int XKv::copy_now(std::vector<TierJob>& jobs) {
                                   jobs.begin() + (long)std::min(jobs.size(), at + step));
         std::vector<int> st(d_.ranks.size(), 0);
         for (size_t i = 0; i < d_.ranks.size(); ++i) {
-            const int s = d_.ranks[i].tierx->issue_copy(part, d_.ranks[i].compute);
+            const int s = d_.ranks[i].tierx->issue_copy(part, d_.ranks[i].compute());
             if (s < 0) st[i] = s;
         }
         bool good = true;
@@ -101,7 +101,7 @@ bool XKv::flush_copies() {
         if (P.copy.empty()) break;
         P.copy_st.assign(d_.ranks.size(), 0);
         for (size_t i = 0; i < d_.ranks.size(); ++i) {
-            const int st = d_.ranks[i].tierx->issue_copy(P.copy, d_.ranks[i].compute);
+            const int st = d_.ranks[i].tierx->issue_copy(P.copy, d_.ranks[i].compute());
             if (st < 0) P.copy_st[i] = st;
         }
         if (d_.ranks.size() > 1) (void)rad_dev_set(d_.ranks[0].device);
@@ -119,6 +119,7 @@ XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
     PrefixCache* pc = d_.prefix;
     if (!pc || !pc->enabled() || bytes <= 0) return r;
     const uint64_t t0 = rad_mono_ns();
+    uint64_t t_plan = t0, t_copy = t0;
     const int64_t eb = pc->entry_pool_bytes();
     if (eb <= 0) return r;
 
@@ -154,33 +155,57 @@ XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
         IdleTiers& T = *d_.tiers;
         /* 1. Nothing pending: land the copy batch in flight. */
         land_pump();
-        /* 2. A targeted write-back of the candidates that have no host copy. */
-        std::vector<TierJob> jobs;
-        std::vector<BlockHash> refused, lost;
-        T.plan_writeback_for(cand, &jobs, &refused);
-        /* 3. The host ladder's stand-in: room from a cheaper host-only entry, else the entry is
-         * not kept. */
-        for (const BlockHash& k : refused) {
-            bool placed = false;
-            BlockHash v;
-            for (int tries = 0; tries < 64 && T.cheaper_host_entry(k, &v); ++tries) {
-                (void)drop({ v }, "host_full");
-                std::vector<BlockHash> again;
-                T.plan_writeback_for({ k }, &jobs, &again);
-                if (again.empty()) { placed = true; break; }
+        /* Slices of one copy pass: slots for the slice (pinning a host-store segment when one is
+         * needed, which on a host short of free memory costs 0.1-0.4 s a 64 MiB segment), the copy,
+         * then its entries leave VRAM. --mem-park-deadline-ms bounds the whole park: the rest
+         * stays resident (`deferred`) for the caller to ask again (I7: a park completes or stops
+         * under its own deadline). */
+        const uint64_t deadline = cfg_.park_deadline_ms > 0
+            ? t0 + (uint64_t)cfg_.park_deadline_ms * 1000000ull : UINT64_MAX;
+        const size_t step = (size_t)std::max<int64_t>(1, d_.pump->max_copy);
+        uint64_t slot_ns = 0, copy_ns = 0;
+        size_t at = 0;
+        while (at < cand.size()) {
+            if (at > 0 && rad_mono_ns() >= deadline) break;
+            const std::vector<BlockHash> slice(cand.begin() + (long)at,
+                                               cand.begin() + (long)std::min(cand.size(), at + step));
+            at += slice.size();
+            const uint64_t ts = rad_mono_ns();
+            /* 2. A targeted write-back of the entries that have no host copy. */
+            std::vector<TierJob> jobs;
+            std::vector<BlockHash> refused, lost;
+            T.plan_writeback_for(slice, &jobs, &refused);
+            /* 3. The host ladder's stand-in: room from a cheaper host-only entry, else the entry
+             * is not kept. */
+            for (const BlockHash& k : refused) {
+                bool placed = false;
+                BlockHash v;
+                for (int tries = 0; tries < std::max(1, d_.pump->slow_budget) &&
+                                    T.cheaper_host_entry(k, &v); ++tries) {
+                    (void)drop({ v }, "host_full");
+                    std::vector<BlockHash> again;
+                    T.plan_writeback_for({ k }, &jobs, &again);
+                    if (again.empty()) { placed = true; break; }
+                }
+                if (!placed) lost.push_back(k);
             }
-            if (!placed) lost.push_back(k);
+            const uint64_t tc = rad_mono_ns();
+            slot_ns += tc - ts;
+            r.copied += (int64_t)jobs.size();
+            (void)copy_now(jobs);
+            copy_ns += rad_mono_ns() - tc;
+            /* 4. Every entry of the slice now clean leaves VRAM. */
+            for (const BlockHash& k : slice)
+                if (pc->park_entry(k)) { ++r.entries; r.bytes += eb; }
+            if (!lost.empty()) {
+                const int64_t n = drop(lost, "host_full");
+                r.dropped += n;
+                r.dropped_bytes += n * eb;
+            }
         }
-        const int64_t copied = (int64_t)jobs.size();
-        (void)copy_now(jobs);
-        /* 4. Every candidate now clean leaves VRAM. */
-        for (const BlockHash& k : cand)
-            if (pc->park_entry(k)) { ++r.entries; r.bytes += eb; }
-        r.copied = copied;
-        if (!lost.empty()) {
-            r.dropped = drop(lost, "host_full");
-            r.dropped_bytes = r.dropped * eb;
-        }
+        r.deferred = (int64_t)(cand.size() - at);
+        t_plan = t0 + slot_ns;
+        t_copy = t_plan + copy_ns;
     }
     if (r.entries <= 0 && r.dropped <= 0) return r;
     const int64_t bs = pc->block_size();
@@ -191,7 +216,15 @@ XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
                            humanb(r.bytes).c_str(), (long long)r.copied,
                            (long long)std::max<int64_t>(0, r.entries - r.copied), ms,
                            why ? why : "a reclaim");
+    if (r.copied > 0)
+        line += fmt(" [slots %.1f ms, copy %.1f ms (%.2f GiB/s)]", (double)(t_plan - t0) / 1e6,
+                    (double)(t_copy - t_plan) / 1e6,
+                    t_copy > t_plan ? (double)(r.copied * eb) / (double)(1ull << 30) /
+                                          ((double)(t_copy - t_plan) / 1e9) : 0.0);
     if (r.dropped > 0) line += fmt("; %lld entries dropped, the host store full", (long long)r.dropped);
+    if (r.deferred > 0)
+        line += fmt("; %lld entries left resident at the --mem-park-deadline-ms of %lld ms",
+                    (long long)r.deferred, (long long)cfg_.park_deadline_ms);
     RAD_INFO("mem: %s", line.c_str());
     {
         std::lock_guard<std::mutex> lk(cmu_);
@@ -313,7 +346,7 @@ void XKv::tier_tick() {
         if (!P.copy.empty()) {
             P.copy_st.assign(d_.ranks.size(), 0);
             for (size_t i = 0; i < d_.ranks.size(); ++i) {
-                const int st = d_.ranks[i].tierx->issue_copy(P.copy, d_.ranks[i].compute);
+                const int st = d_.ranks[i].tierx->issue_copy(P.copy, d_.ranks[i].compute());
                 if (st < 0) P.copy_st[i] = st;
             }
             if (d_.ranks.size() > 1) (void)rad_dev_set(d_.ranks[0].device);
@@ -409,7 +442,7 @@ void XKv::slack_tick() {
     /* I6: nothing may still read a freed block. The engine is idle here; drain its streams. */
     for (const Rank& rk : d_.ranks) {
         if (d_.ranks.size() > 1) (void)rad_dev_set(rk.device);
-        (void)rad_stream_sync(rk.compute);
+        (void)rad_stream_sync(rk.compute());
         if (rk.tierx) rk.tierx->quiesce();
     }
     if (d_.ranks.size() > 1) (void)rad_dev_set(d_.ranks[0].device);

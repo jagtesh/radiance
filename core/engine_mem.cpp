@@ -126,9 +126,11 @@ int Engine::mem_open_kv(int64_t max_copy, int64_t slot_bytes) {
     c.max_tok = cfg_.max_tok;
     c.slack_idle_ms = cfg_.mem_slack_idle_ms;
     c.shadow_always = cfg_.mem_kv_shadow == "always";
+    c.park_deadline_ms = cfg_.mem_park_deadline_ms;
     mp::XKv::Deps d;
     for (auto& r : ranks_)
-        d.ranks.push_back({ &r->kv, &r->tierx, &r->mover, &r->heat, r->ctx.stream(), r->device });
+        d.ranks.push_back({ &r->kv, &r->tierx, &r->mover, &r->heat,
+                            [rk = r.get()] { return rk->ctx.stream(); }, r->device });
     d.prefix = &ranks_[0]->prefix;
     d.tiers = &ranks_[0]->tiers;
     if (max_copy > 0 && ranks_[0]->tierx.enabled()) {

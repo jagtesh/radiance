@@ -915,13 +915,14 @@ std::string Engine::memory_control_now(const std::string& body, const char* orig
      * admitted beside this one gets the VRAM and the conversation resumes from host on its next
      * turn. `evict_idle` parks every idle entry; without it only entries holding blocks above the
      * new cap are parked, when the resize finds one. */
-    int64_t evicted = 0, parked = 0;
+    int64_t evicted = 0, parked = 0, deferred = 0;
     auto park_idle = [&](const std::function<bool(const std::vector<int32_t>&)>& filter) {
         if (!xkv_) return;
         const auto r = xkv_->park(rad_mono_ns(), INT64_MAX,
                                   origin ? origin : "a memory control", nullptr, filter);
         parked += r.entries;
         evicted += r.dropped;
+        deferred += r.deferred;
     };
     if (request.value("evict_idle", false)) park_idle({});
     const int64_t before = kv.committed_bytes();
@@ -957,6 +958,11 @@ std::string Engine::memory_control_now(const std::string& body, const char* orig
     if (result < 0) {
         auto out = snapshot(); out["http_status"] = 409; out["error"] = rad_strerror(result);
         out["evicted_entries"] = evicted; out["parked_entries"] = parked;
+        /* A park stopped at its deadline: the caller retries (GpuLease does on a 409), and each
+         * call parks the next stretch. */
+        if (deferred > 0) out["error"] = "parking idle KV to host memory (" + std::to_string(deferred) +
+                                         " entries to go); retry";
+        out["deferred_entries"] = deferred;
         // If an unmap failed after lowering logical limits, publish the smaller
         // admission policy too. Never advertise a larger cap than the allocator.
         if (kv.runtime_tokens() > 0)
@@ -969,6 +975,9 @@ std::string Engine::memory_control_now(const std::string& body, const char* orig
     memory_context_limit_.store(context);
     auto out = snapshot(); out["released_bytes"] = before - kv.committed_bytes(); out["evicted_entries"] = evicted;
     out["parked_entries"] = parked;
+    /* Idle entries an evict_idle park left resident at its deadline: below the cap, so the resize
+     * stands; another call parks them. */
+    out["deferred_entries"] = deferred;
     return out.dump();
 }
 

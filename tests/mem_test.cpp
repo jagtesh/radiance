@@ -5646,7 +5646,7 @@ static void run_transfer(const TransferCase& tc) {
         mp::XKv::Deps d;
         for (int r = 0; r < world; ++r)
             d.ranks.push_back({ &fx[(size_t)r]->kv, x[(size_t)r].get(), nullptr, nullptr,
-                                compute[(size_t)r], 0 });
+                                [s = compute[(size_t)r]] { return s; }, 0 });
         d.prefix = &f.pc;
         d.tiers = &t;
         d.pump = std::make_unique<mp::TierPump>();
