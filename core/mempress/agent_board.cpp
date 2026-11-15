@@ -694,8 +694,11 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
         for (auto& x : views) {
             auto ex = exhausted.find(x.token);
             if (ex == exhausted.end()) continue;   /* the demander's own rungs too (0b, 1b) */
+            /* 1: its slack; 2: and its idle KV; 3: everything it reports (layers, arena, cond,
+             * delta), so the next plan takes another engine or stops this one (rung 4) instead of
+             * asking again for what it does not give. */
             x.v.extents.erase(std::remove_if(x.v.extents.begin(), x.v.extents.end(), [&](const Extent& e) {
-                return e.cls == Class::Slack || (ex->second >= 2 && e.cls == Class::KvIdle);
+                return ex->second >= 3 || e.cls == Class::Slack || (ex->second >= 2 && e.cls == Class::KvIdle);
             }), x.v.extents.end());
         }
         std::vector<EngineView> ev;
@@ -736,6 +739,30 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
                     c->blocked_since_ns = blocked.empty() ? 0 : now_ns();
                     return true;
                 });
+                /* An active engine this claim waits on may itself be waiting on a claim queued
+                 * behind this one (a parked engine restoring for its waiting request): it cannot
+                 * yield, so this claim steps to the back of the queue and lets that one arbitrate
+                 * (they would otherwise wait on each other until one times out). */
+                bool all_claiming = !blocked.empty();
+                for (const std::string& tok : blocked) {
+                    bool claiming = false;
+                    for (const BoardClaim& c : st.claims)
+                        if (c.token == tok && c.id != res.id && c.state == "waiting") claiming = true;
+                    all_claiming = all_claiming && claiming;
+                }
+                if (all_claiming) {
+                    board_.update([&](BoardState& s) {
+                        BoardClaim* c = s.claim(res.id);
+                        if (!c) return false;
+                        c->created_ns = now_ns();
+                        c->state = "waiting";
+                        return true;
+                    });
+                    RAD_INFO("mem: claim %s: %s %s waiting on a claim of its own; this claim goes to the back of the queue",
+                             res.id.c_str(), names.c_str(), blocked.size() == 1 ? "is" : "are");
+                    sleep_ms(cfg_.board_poll_ms);
+                    continue;
+                }
                 const std::string note = fmt("need %s, the idle engines can give %s%s%s", gib(pr.need + slack).c_str(),
                                              gib(plan.freed).c_str(), names.empty() ? "" : "; waiting on active ",
                                              names.c_str());
@@ -775,7 +802,7 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
                     const int lvl = ++exhausted[tok];
                     RAD_INFO("mem: claim %s: a park order planned %s and gave back %s; its %s left out of later rounds",
                              res.id.c_str(), gib(pf.first).c_str(), gib(pf.second).c_str(),
-                             lvl >= 2 ? "slack and idle KV are" : "slack is");
+                             lvl >= 3 ? "parkable extents are all" : lvl >= 2 ? "slack and idle KV are" : "slack is");
                 }
             res.exits += exits;
             ++res.rounds;
