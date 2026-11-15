@@ -36,6 +36,7 @@ struct St {
     requests: AtomicI64,
     in_flight: AtomicI64,
     hot_cache: bool,
+    link: std::sync::Mutex<Option<Arc<Link>>>,
 }
 
 fn full(v: Value) -> Response<RB> {
@@ -90,59 +91,118 @@ impl Body for Sse {
 
 use std::future::Future;
 
-/// The engine's ask (core/engine_mem.cpp ask_manager_chunks): `ASK <bytes>`, then `ALIVE <n>
-/// <chunk>` with n descriptors. None: no answer within a second (no manager).
-fn ask_chunks(bytes: u64) -> Option<(Vec<std::os::fd::OwnedFd>, u64)> {
-    use std::os::fd::FromRawFd;
-    let fd = FD_CONTROL;
-    let ask = format!("{ASK} {bytes}\n");
-    if unsafe { libc::send(fd, ask.as_ptr() as *const libc::c_void, ask.len(), libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) }
-        != ask.len() as isize
-    {
-        return None;
-    }
-    let until = std::time::Instant::now() + Duration::from_secs(1);
-    let mut line = Vec::new();
-    let mut fds = Vec::new();
-    while !line.contains(&b'\n') {
-        let ms = until.saturating_duration_since(std::time::Instant::now()).as_millis() as i32;
-        let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-        if ms <= 0 || unsafe { libc::poll(&mut p, 1, ms) } <= 0 {
-            return None;
-        }
-        let mut data = [0u8; 256];
-        let mut ctl = vec![0u8; unsafe { libc::CMSG_SPACE((MAX_CHUNKS * 4) as u32) } as usize];
-        let mut iov = libc::iovec { iov_base: data.as_mut_ptr() as *mut libc::c_void, iov_len: data.len() };
-        let mut m: libc::msghdr = unsafe { std::mem::zeroed() };
-        m.msg_iov = &mut iov;
-        m.msg_iovlen = 1;
-        m.msg_control = ctl.as_mut_ptr() as *mut libc::c_void;
-        m.msg_controllen = ctl.len() as _;
-        let n = unsafe { libc::recvmsg(fd, &mut m, libc::MSG_DONTWAIT | libc::MSG_CMSG_CLOEXEC) };
-        if n <= 0 {
-            return None;
-        }
-        unsafe {
-            let mut c = libc::CMSG_FIRSTHDR(&m);
-            while !c.is_null() {
-                if (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
-                    let k = ((*c).cmsg_len as usize - libc::CMSG_LEN(0) as usize) / 4;
-                    let p = libc::CMSG_DATA(c) as *const i32;
-                    for q in 0..k {
-                        fds.push(std::os::fd::OwnedFd::from_raw_fd(*p.add(q)));
+/// The engine's control link (core/mempress/mlink.cpp): a thread reading the socket, answers
+/// matched to requests by id, RECLAIM orders answered after dropping the layer chunks.
+struct Link {
+    next: std::sync::atomic::AtomicU64,
+    answers: std::sync::Mutex<std::collections::HashMap<u64, (Vec<std::os::fd::OwnedFd>, u64)>>,
+    cv: std::sync::Condvar,
+    dead: std::sync::atomic::AtomicBool,
+    layers: std::sync::Mutex<Vec<std::os::fd::OwnedFd>>,
+    reclaims: std::sync::atomic::AtomicI64,
+}
+
+fn send_line(l: &str) -> bool {
+    unsafe { libc::send(FD_CONTROL, l.as_ptr() as *const libc::c_void, l.len(), libc::MSG_NOSIGNAL) == l.len() as isize }
+}
+
+impl Link {
+    fn start() -> Arc<Link> {
+        let link = Arc::new(Link {
+            next: 1.into(),
+            answers: Default::default(),
+            cv: Default::default(),
+            dead: false.into(),
+            layers: Default::default(),
+            reclaims: 0.into(),
+        });
+        let l = link.clone();
+        std::thread::spawn(move || {
+            use std::os::fd::FromRawFd;
+            let mut buf = Vec::new();
+            let mut fds: std::collections::VecDeque<std::os::fd::OwnedFd> = Default::default();
+            loop {
+                let mut data = [0u8; 512];
+                let mut ctl = vec![0u8; unsafe { libc::CMSG_SPACE((MAX_CHUNKS * 4) as u32) } as usize];
+                let mut iov = libc::iovec { iov_base: data.as_mut_ptr() as *mut libc::c_void, iov_len: data.len() };
+                let mut m: libc::msghdr = unsafe { std::mem::zeroed() };
+                m.msg_iov = &mut iov;
+                m.msg_iovlen = 1;
+                m.msg_control = ctl.as_mut_ptr() as *mut libc::c_void;
+                m.msg_controllen = ctl.len() as _;
+                let n = unsafe { libc::recvmsg(FD_CONTROL, &mut m, libc::MSG_CMSG_CLOEXEC) };
+                if n <= 0 {
+                    l.dead.store(true, Ordering::SeqCst);
+                    l.cv.notify_all();
+                    return;
+                }
+                unsafe {
+                    let mut c = libc::CMSG_FIRSTHDR(&m);
+                    while !c.is_null() {
+                        if (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
+                            let k = ((*c).cmsg_len as usize - libc::CMSG_LEN(0) as usize) / 4;
+                            let p = libc::CMSG_DATA(c) as *const i32;
+                            for q in 0..k {
+                                fds.push_back(std::os::fd::OwnedFd::from_raw_fd(*p.add(q)));
+                            }
+                        }
+                        c = libc::CMSG_NXTHDR(&m, c);
                     }
                 }
-                c = libc::CMSG_NXTHDR(&m, c);
+                buf.extend_from_slice(&data[..n as usize]);
+                while let Some(nl) = buf.iter().position(|&b| b == b'\n') {
+                    let line: Vec<u8> = buf.drain(..=nl).collect();
+                    let line = String::from_utf8_lossy(&line).to_string();
+                    let w: Vec<&str> = line.split_whitespace().collect();
+                    match w.as_slice() {
+                        [ALIVE, id, n, cb] => {
+                            let n: usize = n.parse().unwrap_or(0);
+                            let mine: Vec<_> = (0..n).filter_map(|_| fds.pop_front()).collect();
+                            l.answers.lock().unwrap().insert(id.parse().unwrap_or(0), (mine, cb.parse().unwrap_or(0)));
+                            l.cv.notify_all();
+                        }
+                        [RECLAIM, id, purpose] => {
+                            let freed = if *purpose == PURPOSE_LAYERS {
+                                let mut v = l.layers.lock().unwrap();
+                                let b = v.len() as u64;
+                                v.clear();
+                                l.reclaims.fetch_add(1, Ordering::SeqCst);
+                                b
+                            } else {
+                                0
+                            };
+                            send_line(&format!("{RECLAIMED} {id} {freed}\n"));
+                        }
+                        _ => {}
+                    }
+                }
             }
+        });
+        link
+    }
+
+    /// `ASK <id> <purpose> <bytes>`: the chunks, or None with no answer within a second.
+    fn ask(&self, purpose: &str, bytes: u64) -> Option<(Vec<std::os::fd::OwnedFd>, u64)> {
+        let id = self.next.fetch_add(1, Ordering::SeqCst);
+        if self.dead.load(Ordering::SeqCst) || !send_line(&format!("{ASK} {id} {purpose} {bytes}\n")) {
+            return None;
         }
-        line.extend_from_slice(&data[..n as usize]);
+        let until = std::time::Instant::now() + Duration::from_secs(1);
+        let mut a = self.answers.lock().unwrap();
+        loop {
+            if let Some(x) = a.remove(&id) {
+                return Some(x);
+            }
+            if self.dead.load(Ordering::SeqCst) {
+                return None;
+            }
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            a = self.cv.wait_timeout(a, left).unwrap().0;
+        }
     }
-    let l = String::from_utf8_lossy(&line).to_string();
-    let w: Vec<&str> = l.split_whitespace().collect();
-    if w.len() < 3 || w[0] != ALIVE {
-        return None;
-    }
-    Some((fds, w[2].parse().unwrap_or(0)))
 }
 
 async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Response<RB> {
@@ -159,6 +219,8 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             "cancelled": st.cancelled.load(Ordering::SeqCst),
             "requests": st.requests.load(Ordering::SeqCst),
             "in_flight": st.in_flight.load(Ordering::SeqCst),
+            "layer_chunks": st.link.lock().unwrap().as_ref().map(|l| l.layers.lock().unwrap().len()).unwrap_or(0),
+            "reclaims": st.link.lock().unwrap().as_ref().map(|l| l.reclaims.load(Ordering::SeqCst)).unwrap_or(0),
         })),
         "/fake/crash" => std::process::exit(3),
         // Leaves on its own, as an exit order from the memory board does (rung 4): no STOP byte.
@@ -286,9 +348,11 @@ fn main() {
         requests: 0.into(),
         in_flight: 0.into(),
         hot_cache,
+        link: Default::default(),
     });
     let save_dir = opts.get("mem-kv-save-dir").cloned();
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
+    let layer_mib: Option<u64> = opts.get("fake-layer-copy-mib").and_then(|v| v.parse().ok());
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
@@ -311,6 +375,15 @@ fn main() {
                 });
             }
         });
+        // The control link, and the RAM copies of "parked layers" (fake-layer-copy-mib).
+        let link = if st.hot_cache { Some(Link::start()) } else { None };
+        if let (Some(l), Some(mib)) = (link.as_ref(), layer_mib) {
+            if let Some((fds, _)) = l.ask(PURPOSE_LAYERS, mib << 20) {
+                println!("I fake: holding {} layer-copy chunks", fds.len());
+                l.layers.lock().unwrap().extend(fds);
+            }
+        }
+        *st.link.lock().unwrap() = link.clone();
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
         term.recv().await;
         // The save at exit, one entry per request served plus one: into the chunks the manager
@@ -319,7 +392,7 @@ fn main() {
         let n = save_entries.unwrap_or(st.requests.load(Ordering::SeqCst) as u64 + 1);
         if st.hot_cache {
             let bytes = 4096 + n * 4096 + 4096;
-            let got = ask_chunks(bytes);
+            let got = link.as_ref().and_then(|l| l.ask(PURPOSE_KV, bytes));
             if let Some((fds, chunk)) = got.as_ref().filter(|(f, _)| !f.is_empty()) {
                 use std::os::fd::AsRawFd;
                 let raw: Vec<i32> = fds.iter().map(|f| f.as_raw_fd()).collect();

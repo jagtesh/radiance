@@ -18,6 +18,7 @@
 #include "rad_test.h"
 
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -541,3 +542,75 @@ TEST(with_decommits_off_a_decommit_gives_nothing_back) {
 }
 
 RAD_TEST_MAIN()
+
+/* The RAM copies (docs/MANAGER.md §7.2): a parked group is copied to host chunks from the manager's
+ * pool before its unmap and copied back at its restore instead of a read of the file; a copy that
+ * is still good makes the next park a bare decommit. Here the chunks are memfds as the pool hands
+ * them out, mapped with mmap (the host backend pins nothing). */
+TEST(parked_layers_restore_from_their_ram_copies_over_a_hundred_cycles_and_fall_back_to_the_file) {
+    Fixture f(6, scratch("xw-ram"));
+    REQUIRE(f.reference != 0);
+    const int64_t cb = 256 * KiB;   /* small chunks: groups straddle them */
+    int asks = 0;
+    std::vector<int> owned;   /* the "manager's" descriptors */
+    auto ask = [&](int64_t bytes) -> std::shared_ptr<mp::ChunkList> {
+        ++asks;
+        std::vector<int> fds;
+        for (int64_t got = 0; got < bytes; got += cb) {
+            const int fd = ::memfd_create("ram-chunk", MFD_CLOEXEC);
+            if (fd < 0 || ::fallocate(fd, 0, 0, cb) != 0) { CHECK(false); return nullptr; }
+            owned.push_back(fd);
+            fds.push_back(::fcntl(fd, F_DUPFD_CLOEXEC, 0));
+        }
+        return std::make_shared<mp::ChunkList>(fds, (uint64_t)cb);
+    };
+    int maps = 0, unmaps = 0;
+    f.xw.enable_ram();
+    f.xw.set_ram_source(ask);
+    f.xw.set_ram_mapper(
+        [&](int fd, int64_t bytes) -> void* {
+            void* p = ::mmap(nullptr, (size_t)bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+            if (p == MAP_FAILED) return nullptr;
+            ++maps;
+            return p;
+        },
+        [&](void* p, int64_t bytes) { ::munmap(p, (size_t)bytes); ++unmaps; });
+    std::mt19937 rng(11);
+    int64_t from_ram = 0, from_file = 0;
+    for (int cycle = 0; cycle < 100; ++cycle) {
+        const int64_t want = (int64_t)(rng() % 7 + 1) * granule() * 2;
+        const std::vector<int32_t> tail = f.xw.tail_for(want);
+        REQUIRE(!tail.empty());
+        const mp::XWeights::ParkResult p = f.xw.park(tail, "the test");
+        CHECK(p.refused.empty());
+        f.scribble_parked();
+        if (cycle == 40) CHECK(f.xw.drop_ram("the test") > 0);   /* the manager reclaims: the file again */
+        const mp::XWeights::RestoreResult r = f.xw.restore("the test");
+        CHECK_EQ(r.st, (int)RAD_OK);
+        CHECK_EQ(r.bytes, p.bytes);
+        from_ram += r.ram_bytes;
+        from_file += r.read_bytes;
+        if (cycle == 40) CHECK_EQ(r.ram_bytes, (int64_t)0);
+        CHECK_EQ(f.region_sum(), f.reference);
+    }
+    CHECK(from_ram > 0);
+    CHECK(from_file > 0);   /* the cycle after the reclaim */
+    CHECK(from_ram > 10 * from_file);
+    CHECK(asks >= 2);       /* once, and again after the reclaim */
+    CHECK_EQ(unmaps, maps - (int)f.xw.report()["ram"].value("chunks", (int64_t)0));
+    /* A RAM copy that went bad is caught by the restore check and read from the file. */
+    const auto t = f.xw.tail_for(INT64_MAX);
+    REQUIRE_EQ(f.xw.park(t, "the test").groups, (int)t.size());
+    for (int fd : owned) {   /* every chunk's first page flipped */
+        std::vector<char> junk(4096, (char)0x5a);
+        REQUIRE(::pwrite(fd, junk.data(), junk.size(), 0) == (ssize_t)junk.size());
+    }
+    f.scribble_parked();
+    const mp::XWeights::RestoreResult r = f.xw.restore("the test");
+    CHECK_EQ(r.st, (int)RAD_OK);
+    CHECK(r.reread_groups > 0);
+    CHECK_EQ(f.region_sum(), f.reference);
+    CHECK_EQ(f.xw.report().value("verify_failures", (int64_t)-1), (int64_t)0);
+    (void)f.xw.drop_ram("the test");
+    for (int fd : owned) ::close(fd);
+}

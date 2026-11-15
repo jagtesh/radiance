@@ -49,6 +49,7 @@ const char* layer_name(int32_t l, char* buf, size_t n) {
 }  /* namespace */
 
 XWeights::~XWeights() {
+    (void)drop_ram("the engine is stopping");
     if (stream_) {
         rad_stream_sync((RadStream)stream_);
         rad_stream_destroy((RadStream)stream_);
@@ -130,6 +131,13 @@ void XWeights::finish_load() {
              (int)groups_.size(), parkable, gib(pb).c_str(), gib(lc).c_str(), gib(ct).c_str(),
              rebuild > 0 ? fmt("; %s in groups with no restore source never park", gib(rebuild).c_str()).c_str() : "",
              names.empty() ? "" : ("; weights with no source: " + names).c_str());
+    /* The RAM copies are an image of the parkable tail, deepest group at 0: parks take the deepest
+     * first, so a pool short of room still holds the groups that park first. */
+    std::vector<Group*> by_depth;
+    for (Group& g : groups_) if (g.parkable) by_depth.push_back(&g);
+    std::sort(by_depth.begin(), by_depth.end(), [](const Group* a, const Group* b) { return a->off > b->off; });
+    int64_t at = 0;
+    for (Group* g : by_depth) { g->ram_off = at; at += g->bytes; }
 }
 
 int64_t XWeights::parkable_bytes() const {
@@ -306,6 +314,35 @@ XWeights::ParkResult XWeights::park(std::vector<int32_t> layers, const char* why
         }
     }
     todo.resize(ready);
+    /* The RAM copies (§7.2): every group without one is copied to host before the first unmap
+     * (a read, like the samples above); a group whose copy is still good needs nothing. */
+    std::unique_lock<std::mutex> ram_lk(ram_mu_);
+    if (cfg_.ram && !todo.empty()) {
+        const auto tc = std::chrono::steady_clock::now();
+        int64_t copied = 0;
+        std::vector<Group*> copying;
+        for (Group* g : todo) {
+            if (g->ram || g->ram_off < 0) continue;
+            if (!ram_room(g->ram_off + g->bytes)) continue;   /* deeper groups first: a shallower one may not fit */
+            if (ram_copy(*g, true) < 0) break;
+            copying.push_back(g);
+            copied += g->bytes;
+        }
+        if (!copying.empty()) {
+            if (rad_stream_sync((RadStream)stream_) < 0) {
+                RAD_WARN("mem: weights RAM copy failed on the stream; these layers restore from the file");
+            } else {
+                for (Group* g : copying) g->ram = true;
+                ++ram_copies_;
+                ram_copy_bytes_ += copied;
+                const double ms = ms_since(tc);
+                ram_copy_ms_ += ms;
+                RAD_INFO("mem: weights RAM copy: %zu groups, %s to host in %.1f ms (%.1f GiB/s)", copying.size(),
+                         gib(copied).c_str(), ms, ms > 0 ? (double)copied / (double)(1ll << 30) / (ms / 1000.0) : 0.0);
+            }
+        }
+    }
+    ram_lk.unlock();
     for (Group* g : todo) {
         const int st = pool_->decommit(g->off, g->bytes);
         if (st < 0) {
@@ -508,11 +545,36 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
     /* Nothing is written into a range just mapped until the driver has settled it (the same wait
      * a commit makes after a release, VMem::set_commit_settle_ns). */
     VMem::settle(true);
-    /* E5 (2-4): the reads, ascending layer order, then wait for every copy. */
+    /* E5 (2-4): the RAM copies back (H2D, §7.2), and the reads of the rest from the file,
+     * ascending layer order, then wait for every copy. */
+    std::unique_lock<std::mutex> ram_lk(ram_mu_);
     std::vector<const WeightRun*> runs;
-    for (Group* g : todo) for (const WeightRun& r : g->runs) runs.push_back(&r);
+    {
+        const auto tr = std::chrono::steady_clock::now();
+        int64_t from_ram = 0;
+        for (Group* g : todo) {
+            if (g->ram && g->ram_off >= 0 && g->ram_off + g->bytes <= ram_cap_ && ram_copy(*g, false) == RAD_OK) {
+                from_ram += g->bytes;
+                continue;
+            }
+            g->ram = false;
+            for (const WeightRun& r : g->runs) runs.push_back(&r);
+        }
+        if (from_ram > 0) {
+            if (rad_stream_sync((RadStream)stream_) < 0) {
+                /* Nothing trusted from the stream: every group from the file. */
+                runs.clear();
+                for (Group* g : todo) { g->ram = false; for (const WeightRun& r : g->runs) runs.push_back(&r); }
+                from_ram = 0;
+            }
+            res.ram_bytes = from_ram;
+            ram_restore_bytes_ += from_ram;
+            ram_restore_ms_ += ms_since(tr);
+        }
+    }
+    ram_lk.unlock();
     std::string err;
-    const int st = read_runs(runs, &res.read_bytes, &err);
+    const int st = runs.empty() ? RAD_OK : read_runs(runs, &res.read_bytes, &err);
     if (st < 0) {
         for (Group* g : todo) (void)pool_->decommit(g->off, g->bytes);
         res.st = st;
@@ -560,7 +622,10 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
                  bad.size() > 8 ? ",..." : "", (long long)cfg_.check_ms);
         res.reread_groups += (int)bad.size();
         check_rereads_ += (int64_t)bad.size();
-        for (Group* g : bad) for (const WeightRun& r : g->runs) again.push_back(&r);
+        for (Group* g : bad) {
+            g->ram = false;   /* its RAM copy is not trusted again: copied anew at the next park */
+            for (const WeightRun& r : g->runs) again.push_back(&r);
+        }
         int64_t rb = 0;
         std::string e2;
         if (read_runs(again, &rb, &e2) < 0) {
@@ -607,12 +672,72 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
     ++restores_;
     restore_bytes_ += res.bytes;
     last_restore_ms_ = res.ms;
-    last_restore_gibps_ = res.ms > 0 ? (double)res.read_bytes / (double)(1ll << 30) / (res.ms / 1000.0) : 0;
-    last_restore_ = fmt("%d groups, %s (%s read) in %.0f ms (commit %.0f ms), %.2f GiB/s, for %s; check: %s", res.groups,
-                        gib(res.bytes).c_str(), gib(res.read_bytes).c_str(), res.ms, res.commit_ms, last_restore_gibps_,
+    last_restore_gibps_ = res.ms > 0 ? (double)(res.read_bytes + res.ram_bytes) / (double)(1ll << 30) / (res.ms / 1000.0) : 0;
+    last_restore_ = fmt("%d groups, %s (%s from RAM, %s read from the file) in %.0f ms (commit %.0f ms), %.2f GiB/s, for %s; "
+                        "check: %s", res.groups, gib(res.bytes).c_str(), gib(res.ram_bytes).c_str(),
+                        gib(res.read_bytes).c_str(), res.ms, res.commit_ms, last_restore_gibps_,
                         why ? why : "a request", res.check.empty() ? "off" : res.check.c_str());
     RAD_INFO("mem: weights restored: %s", last_restore_.c_str());
     return res;
+}
+
+/* ------------------------------------------------------------------ the RAM copies (§7.2) */
+
+bool XWeights::ram_room(int64_t end) {
+    if (end <= ram_cap_) return true;
+    if (!ram_ask_) return false;
+    std::shared_ptr<ChunkList> got = ram_ask_(end - ram_cap_);
+    if (!got || got->count() == 0) return false;
+    if (ram_chunk_ == 0) ram_chunk_ = (int64_t)got->chunk_bytes();
+    if ((int64_t)got->chunk_bytes() != ram_chunk_) return false;
+    /* Each chunk pinned for the card once, kept while the engine lives (pinning pre-faulted pool
+     * pages costs ~0.04 s/GiB; H2D from them runs ~40 GiB/s against ~9.5 pageable). */
+    const auto tp = std::chrono::steady_clock::now();
+    for (size_t k = 0; k < got->count(); ++k) {
+        void* p = ram_map_ ? ram_map_(got->fd(k), ram_chunk_) : rad_dev_map_file(got->fd(k), 0, ram_chunk_);
+        if (!p) {
+            RAD_WARN("mem: weights RAM copy: pinning a %s chunk failed (%s); the copies stay at %s", gib(ram_chunk_).c_str(),
+                     rad_dev_last_error(), gib(ram_cap_).c_str());
+            break;
+        }
+        ram_maps_.push_back(p);
+        ram_cap_ += ram_chunk_;
+    }
+    ram_pin_ms_ += ms_since(tp);
+    ram_lists_.push_back(std::move(got));
+    return end <= ram_cap_;
+}
+
+int XWeights::ram_copy(const Group& g, bool to_host) {
+    char* dev = (char*)pool_->base() + g.off;
+    for (int64_t done = 0; done < g.bytes;) {
+        const int64_t at = g.ram_off + done, k = at / ram_chunk_, in = at % ram_chunk_;
+        const int64_t n = std::min(g.bytes - done, ram_chunk_ - in);
+        char* host = (char*)ram_maps_[(size_t)k] + in;
+        const int st = to_host ? rad_memcpy_async(host, dev + done, n, (RadStream)stream_)
+                               : rad_memcpy_async(dev + done, host, n, (RadStream)stream_);
+        if (st < 0) return st;
+        done += n;
+    }
+    return RAD_OK;
+}
+
+int64_t XWeights::drop_ram(const char* why) {
+    std::lock_guard<std::mutex> lk(ram_mu_);
+    if (ram_maps_.empty() && ram_lists_.empty()) return 0;
+    const int64_t bytes = ram_cap_;
+    for (void* p : ram_maps_) {   /* unpinned and unmapped first */
+        if (ram_unmap_) ram_unmap_(p, ram_chunk_);
+        else rad_dev_free(p, RAD_MEM_HOST_MAPPED);
+    }
+    ram_maps_.clear();
+    ram_lists_.clear();   /* closes the descriptors */
+    ram_cap_ = 0;
+    for (Group& g : groups_) g.ram = false;
+    ++ram_drops_;
+    RAD_INFO("mem: weights RAM copies dropped (%s, %s): parked layers restore from the file", gib(bytes).c_str(),
+             why ? why : "asked");
+    return bytes;
 }
 
 int XWeights::verify_committed() const {
@@ -651,7 +776,11 @@ nlohmann::ordered_json XWeights::report() const {
                 {"last_park", last_park_}, {"last_restore", last_restore_}, {"last_restore_ms", last_restore_ms_},
                 {"last_restore_gibps", last_restore_gibps_}, {"verify", cfg_.verify}, {"verify_failures", verify_fail_},
                 {"windows_pinned", (int64_t)n_windows_ * window_bytes_}, {"checks", checks_},
-                {"check_rereads", check_rereads_}};
+                {"check_rereads", check_rereads_},
+                {"ram", Json{{"on", cfg_.ram}, {"bytes", ram_cap_}, {"chunks", (int64_t)ram_maps_.size()},
+                             {"copies", ram_copies_}, {"copied_bytes", ram_copy_bytes_}, {"copy_ms", ram_copy_ms_},
+                             {"restored_bytes", ram_restore_bytes_}, {"restore_ms", ram_restore_ms_},
+                             {"pin_ms", ram_pin_ms_}, {"drops", ram_drops_}}}};
 }
 
 }  /* namespace rad::mp */

@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 2
+#define RAD_MANAGER_PROTOCOL_VERSION 3
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -36,16 +36,23 @@
 /* The chunks of the model's last save, inherited at start as descriptors CHUNK0, CHUNK0 + 1, ...
  * (RAD_MANAGER_FLAG_ADOPT_CHUNKS says how many). */
 #define RAD_MANAGER_FD_CHUNK0 10
-/* One end of a unix stream socketpair. Before a save, the worker asks for room and gets chunks:
- *   worker  -> manager  "ASK <bytes>\n"
- *   manager -> worker   "ALIVE <n> <chunk_bytes>\n" with n chunk descriptors (SCM_RIGHTS, n <= 250)
- * n = 0: no room in the pool, save to the directories. No answer within a second (a crashed or
- * dying manager): save to the directories. The worker writes its save across the n chunks in
- * order; the manager reads the header from the first and keeps the chunks the save fills. */
-#define RAD_MANAGER_FD_CONTROL  5
-#define RAD_MANAGER_ASK         "ASK"
-#define RAD_MANAGER_ALIVE       "ALIVE"
-#define RAD_MANAGER_MAX_CHUNKS  250
+/* One end of a unix stream socketpair: requests from the worker, answered in order, and orders
+ * from the manager, each a line; descriptors travel with the line that names them (SCM_RIGHTS).
+ *   worker  -> manager  "ASK <id> <purpose> <bytes>\n"
+ *   manager -> worker   "ALIVE <id> <n> <chunk_bytes>\n" with n chunks (n <= MAX_CHUNKS)
+ *       purpose kv:     the save at exit; all or nothing. n = 0: no room, save to the directories.
+ *       purpose layers: a RAM copy of parked weight layers; as many as the pool holds now (maybe 0).
+ *   manager -> worker   "RECLAIM <id> <purpose>\n": give every chunk of that purpose back now
+ *   worker  -> manager  "RECLAIMED <id> <bytes>\n": unpinned, unmapped and closed
+ * No answer to ASK within a second (a crashed or dying manager): save to the directories. */
+#define RAD_MANAGER_FD_CONTROL    5
+#define RAD_MANAGER_ASK           "ASK"
+#define RAD_MANAGER_ALIVE         "ALIVE"
+#define RAD_MANAGER_RECLAIM       "RECLAIM"
+#define RAD_MANAGER_RECLAIMED     "RECLAIMED"
+#define RAD_MANAGER_PURPOSE_KV    "kv"
+#define RAD_MANAGER_PURPOSE_LAYERS "layers"
+#define RAD_MANAGER_MAX_CHUNKS    250
 
 /* ---- worker routes the manager calls itself */
 #define RAD_MANAGER_ROUTE_HEALTH "/health"

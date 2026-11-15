@@ -503,6 +503,9 @@ static const Flag g_flags[] = {
                                     "read back from the layout cache or the container on the next request (rung 3a)" },
     { "--mem-weights-restore-threads", "N", "reader threads restoring parked layers through pinned windows, O_DIRECT (default 4)" },
     { "--mem-weights-window-mib", "N", "each restore reader's pinned window; two per thread, pinned at the first park and kept (default 16)" },
+    { "--mem-weights-ram", "MODE", "off (default) | on: a parked layer keeps a copy in host RAM from radiance manager's pool\n"
+                                   "(docs/MANAGER.md §7.2), pinned once; its restore copies it back to the card instead of reading\n"
+                                   "the file, which stays the source of a layer without a copy. Needs the manager (--mem-kv-hot-cache on)" },
     { "--mem-weights-check-ms", "MS", "a restore reads back 64 bytes every 256 KiB of the restored layers this long after\n"
                                       "writing them and compares them with what was parked (default 100)" },
     { "--mem-weights-check-rounds", "N", "how often a restored group that differs is read again before the restore fails\n"
@@ -1660,6 +1663,11 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         }
         else if (S("--mem-weights-restore-threads")) { if (!num(1, 64, &c->mem_weights_restore_threads)) return RAD_E_INVAL; }
         else if (S("--mem-weights-window-mib")) { if (!num(1, 1024, &c->mem_weights_window_mib)) return RAD_E_INVAL; }
+        else if (S("--mem-weights-ram")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-weights-ram takes on or off, not '%s'", v); return RAD_E_INVAL; }
+            c->mem_weights_ram = !std::strcmp(v, "on");
+        }
         else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-rounds")) { if (!num(0, 100, &c->mem_weights_check_rounds)) return RAD_E_INVAL; }
         else if (S("--mem-arena-park") || S("--mem-cond-park") || S("--mem-lora-park") || S("--mem-gen-weights-park")) {
@@ -2283,6 +2291,7 @@ const ShowRow kShow[] = {
     { "--mem-weights-park", [](const Config& c) { return c.mem_weights_park; } },
     { "--mem-weights-restore-threads", [](const Config& c) { return num(c.mem_weights_restore_threads); } },
     { "--mem-weights-window-mib", [](const Config& c) { return num(c.mem_weights_window_mib); } },
+    { "--mem-weights-ram", [](const Config& c) { return onoff(c.mem_weights_ram); } },
     { "--mem-arena-park", [](const Config& c) { return c.mem_arena_park; } },
     { "--mem-cond-park", [](const Config& c) { return c.mem_cond_park; } },
     { "--mem-lora-park", [](const Config& c) { return c.mem_lora_park; } },

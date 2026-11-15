@@ -4,7 +4,7 @@
 use crate::config::{self, Config};
 use crate::kvsave::{self, Peek};
 use crate::logs::Logs;
-use crate::pool::{HostPool, PoolOpts};
+use crate::pool::{HostPool, PoolOpts, Reclaim};
 use crate::protocol::*;
 use crate::resolve::{self, Resolved};
 use crate::routing::Routes;
@@ -55,6 +55,10 @@ pub struct Inner {
     /// chunks the running worker was given to save into.
     pub adopt: Vec<u64>,
     pub save: Vec<u64>,
+    /// Pool chunks holding the running worker's RAM copies of parked layers (§7.2).
+    pub layers: Vec<u64>,
+    /// RECLAIM orders waiting for their RECLAIMED: id -> reply.
+    pub reclaims: BTreeMap<u64, std::sync::mpsc::Sender<u64>>,
     /// The manager's end of the running worker's control socket.
     pub control: Option<OwnedFd>,
     pub last_save: Option<Peek>,
@@ -164,6 +168,51 @@ pub struct Manager {
 }
 
 const GIB: f64 = (1u64 << 30) as f64;
+
+impl Reclaim for Manager {
+    /// Layer copies, the workers holding the most first, until `need` is covered.
+    fn reclaim_layers(&self, need: u64) -> u64 {
+        let mut ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
+        ws.sort_by_key(|w| std::cmp::Reverse(w.inner.lock().unwrap().layers.len()));
+        let mut freed = 0;
+        for w in ws {
+            if freed >= need {
+                break;
+            }
+            freed += self.reclaim_from(&w, Duration::from_secs(3));
+        }
+        freed
+    }
+
+    /// Saved KV of stopped models, oldest save first: their next start prefills.
+    fn drop_saved(&self, need: u64) -> u64 {
+        let Some(pool) = self.pool.get() else { return 0 };
+        let mut ws: Vec<(u64, Arc<Worker>)> = self
+            .workers
+            .read()
+            .unwrap()
+            .values()
+            .filter_map(|w| {
+                let i = w.inner.lock().unwrap();
+                (i.state == State::Stopped && !i.adopt.is_empty())
+                    .then(|| (i.last_save.as_ref().map(|p| p.created_unix_ns).unwrap_or(0), w.clone()))
+            })
+            .collect();
+        ws.sort_by_key(|x| x.0);
+        let mut freed = 0;
+        for (_, w) in ws {
+            if freed >= need {
+                break;
+            }
+            let ids = std::mem::take(&mut w.inner.lock().unwrap().adopt);
+            pool.drop_held(&ids);
+            let b = ids.len() as u64 * pool.opts.chunk_bytes;
+            freed += b;
+            self.logs.line(&w.name, &format!("[manager] hot cache dropped: {:.2} GiB (host RAM short); its next start prefills", b as f64 / GIB));
+        }
+        freed
+    }
+}
 
 /// One message with descriptors attached (SCM_RIGHTS); best effort, the worker times out otherwise.
 fn send_fds(sock: RawFd, data: &[u8], fds: &[RawFd]) {
@@ -324,6 +373,8 @@ impl Manager {
                     retire: false,
                     adopt: Vec::new(),
                     save: Vec::new(),
+                    layers: Vec::new(),
+                    reclaims: BTreeMap::new(),
                     control: None,
                     last_save: None,
                     use_: m.use_.clone(),
@@ -517,6 +568,8 @@ impl Manager {
             Box::new(crate::pool::mem_available),
             Box::new(move |s| logs.line(&me, s)),
         );
+        let me: Arc<dyn Reclaim> = self.clone();
+        pool.set_reclaim(Arc::downgrade(&me));
         pool.start();
         let _ = self.pool.set(pool);
     }
@@ -538,18 +591,82 @@ impl Manager {
                 while let Some(nl) = line.iter().position(|&b| b == b'\n') {
                     let l: Vec<u8> = line.drain(..=nl).collect();
                     let l = String::from_utf8_lossy(&l);
-                    let mut it = l.split_whitespace();
-                    if it.next() != Some(ASK) {
-                        continue;
+                    let f: Vec<&str> = l.split_whitespace().collect();
+                    match f.as_slice() {
+                        [ASK, id, purpose, bytes] => {
+                            let bytes: u64 = bytes.parse().unwrap_or(0);
+                            let (chunks, cb) = if *purpose == PURPOSE_LAYERS {
+                                m.give_layer_chunks(&w, bytes)
+                            } else {
+                                m.give_chunks(&w, bytes)
+                            };
+                            let head = format!("{ALIVE} {id} {} {cb}\n", chunks.len());
+                            let fds: Vec<RawFd> = chunks.iter().map(|f| f.as_raw_fd()).collect();
+                            send_fds(c.as_raw_fd(), head.as_bytes(), &fds);
+                        }
+                        [RECLAIMED, id, bytes] => {
+                            let id: u64 = id.parse().unwrap_or(0);
+                            if let Some(tx) = w.inner.lock().unwrap().reclaims.remove(&id) {
+                                let _ = tx.send(bytes.parse().unwrap_or(0));
+                            }
+                        }
+                        _ => m.logs.line(&w.name, &format!("[manager] control: a line this manager does not read: {}", l.trim())),
                     }
-                    let bytes: u64 = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-                    let (chunks, cb) = m.give_chunks(&w, bytes);
-                    let head = format!("{ALIVE} {} {cb}\n", chunks.len());
-                    let fds: Vec<RawFd> = chunks.iter().map(|f| f.as_raw_fd()).collect();
-                    send_fds(c.as_raw_fd(), head.as_bytes(), &fds);
                 }
             }
         });
+    }
+
+    /// Chunks for `w`'s RAM copies of parked layers: as many as are free now (maybe none), the
+    /// pool growing for the rest at its next tick (the worker asks again at its next park).
+    fn give_layer_chunks(&self, w: &Worker, bytes: u64) -> (Vec<OwnedFd>, u64) {
+        let Some(pool) = self.pool.get() else { return (Vec::new(), 0) };
+        let cb = pool.opts.chunk_bytes;
+        let list = pool.take_some(&format!("{}:layers", w.name), bytes);
+        let (ids, fds): (Vec<u64>, Vec<OwnedFd>) = list.into_iter().unzip();
+        self.logs.line(&w.name, &format!(
+            "[manager] layer copies: {} chunks ({:.2} GiB) of {:.2} GiB asked",
+            ids.len(), (ids.len() as u64 * cb) as f64 / GIB, bytes as f64 / GIB));
+        w.inner.lock().unwrap().layers.extend(ids);
+        (fds, cb)
+    }
+
+    /// RECLAIM layers to `w`; waits up to `wait` for RECLAIMED (the worker unpinned, unmapped and
+    /// closed them), then drops the chunks. Bytes freed.
+    fn reclaim_from(&self, w: &Worker, wait: Duration) -> u64 {
+        let Some(pool) = self.pool.get() else { return 0 };
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (ids, sent) = {
+            let mut i = w.inner.lock().unwrap();
+            if i.layers.is_empty() {
+                return 0;
+            }
+            let fd = match (&i.control, i.pid) {
+                (Some(c), Some(_)) => Some(c.as_raw_fd()),
+                _ => None,
+            };
+            let sent = if let Some(fd) = fd {
+                i.reclaims.insert(id, tx);
+                let l = format!("{RECLAIM} {id} {PURPOSE_LAYERS}\n");
+                unsafe { libc::send(fd, l.as_ptr() as *const libc::c_void, l.len(), libc::MSG_NOSIGNAL) };
+                true
+            } else {
+                false
+            };
+            (i.layers.clone(), sent)
+        };
+        if sent && rx.recv_timeout(wait).is_err() {
+            w.inner.lock().unwrap().reclaims.remove(&id);
+            self.logs.line(&w.name, &format!("[manager] layer copies: no RECLAIMED within {} s; kept", wait.as_secs()));
+            return 0;
+        }
+        w.inner.lock().unwrap().layers.retain(|x| !ids.contains(x));
+        pool.drop_held(&ids);
+        let bytes = ids.len() as u64 * pool.opts.chunk_bytes;
+        self.logs.line(&w.name, &format!("[manager] layer copies taken back: {:.2} GiB (host RAM short)", bytes as f64 / GIB));
+        bytes
     }
 
     /// Chunks for a save of `bytes` by `w`, within hot-cache-cap-mib less the other models'
@@ -810,6 +927,11 @@ impl Manager {
                     .unwrap_or_default();
                 i.failure = Some((format!("exited during startup ({}): {tail}", describe(status)), Instant::now()));
             }
+            if let Some(pool) = self.pool.get() {
+                // The worker is gone, and its pins with it: its layer chunks go back to the pool.
+                pool.release(&std::mem::take(&mut i.layers));
+            }
+            i.reclaims.clear();
             (was, std::mem::take(&mut i.save), after)
         };
         // The hot cache: a complete save becomes the next start's adoption (the chunks it fills;
@@ -1059,6 +1181,7 @@ impl Manager {
             });
             hot += adopt.as_ref().map(|p| p.resident_bytes).unwrap_or(0);
             let chunks = i.adopt.len();
+            let layer_chunks = i.layers.len();
             ws.push(json!({
                 "model": k,
                 "use": i.use_,
@@ -1076,6 +1199,7 @@ impl Manager {
                 "restart_pending": i.pending_restart,
                 "retiring": i.retire,
                 "config_error": i.resolved.as_ref().err(),
+                "layer_copy_chunks": layer_chunks,
                 "hot_cache": adopt.map(|p| json!({
                     "chunks": chunks,
                     "complete": p.complete, "entries": p.entries, "snapshots": p.snapshots,
