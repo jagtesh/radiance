@@ -389,7 +389,16 @@ bool TierExec::blocks_backed(const std::vector<int32_t>& blocks, const char* wha
         const int32_t b = blocks[k];
         if (b < 0 || gi_[k].zero) continue;
         const int64_t live = kv_->live_blocks(gi_[k].g);
-        if (b < live) continue;
+        const int64_t cb = kv_->chunk_blocks(gi_[k].g);
+        if (b < live && (cb <= 0 || kv_->chunk_committed(gi_[k].g, b / cb))) continue;
+        if (b < live) {
+            /* An elastic chunk with no backing: a gather or scatter there faults the card. */
+            if (warned_unbacked_) return false;
+            warned_unbacked_ = true;
+            RAD_ERR("kv tier %s: block %d of group %d is in a chunk with no backing; the transfer "
+                    "is refused and the entry stays where it is.", what, (int)b, (int)gi_[k].g);
+            return false;
+        }
         if (warned_unbacked_) return false;
         warned_unbacked_ = true;
         RAD_ERR("kv tier %s: block %d of group %d is at or past this rank's live mark of %lld, so "
@@ -404,10 +413,14 @@ int TierExec::copy_runs(const std::vector<TierJob*>& order, size_t first, int64_
     int64_t k = 0;
     while (k < n) {
         const int32_t s0 = order[first + (size_t)k]->host_slot;
-        int64_t run = 1;
-        while (k + run < n && order[first + (size_t)(k + run)]->host_slot == s0 + run) ++run;
         char* host = (char*)tiers_->arena().at(s0);
         if (!host) return RAD_E_STATE;
+        /* A run is consecutive ids in one host-store segment: consecutive ids in two segments are
+         * not adjacent in memory (core/mempress/hoststore.h). */
+        int64_t run = 1;
+        while (k + run < n && order[first + (size_t)(k + run)]->host_slot == s0 + run &&
+               (char*)tiers_->arena().at(s0 + (int32_t)run) == host + run * slot_bytes_)
+            ++run;
         char* dev = (char*)stage_ + k * entry_bytes_;
         int st = RAD_OK;
         if (out) {

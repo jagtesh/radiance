@@ -14,6 +14,8 @@
 #include "mem/prefix.h"
 #include "mem/vram_budget.h"
 #include "mem/kvtier.h"
+#include "mempress/hoststore.h"
+#include "mempress/x_kv.h"
 #include "device/device.h"
 #include "plugin/registry.h"
 #include "runtime/tierexec.h"
@@ -90,6 +92,34 @@ static std::vector<KVGroupInfo> hybrid_groups(bool with_linear = true) {
     return g;
 }
 
+
+/* The fixed arena the stores used to be, as a host store of one segment of exactly its capacity
+ * (core/mempress/hoststore.h): a slot pool there hands out runs by HostArena's rule. */
+struct TestArena {
+    std::unique_ptr<mp::HostStore> st;           /* outlives p */
+    std::unique_ptr<mp::SlotPool>  p;
+    int open(int64_t slot, int64_t cap) {
+        p.reset();
+        if (slot <= 0 || cap < slot) return RAD_E_INVAL;
+        mp::HostStore::Options o;
+        o.segment_bytes = cap / slot * slot;
+        o.cap_bytes = o.segment_bytes;
+        st = std::make_unique<mp::HostStore>(std::move(o));
+        p = st->open("test", slot);
+        return p ? RAD_OK : RAD_E_NOMEM;
+    }
+    mp::SlotPool* pool() { return p.get(); }
+    int64_t capacity() const { return p ? p->capacity() : 0; }
+    int64_t used_slots() const { return p ? p->used_slots() : 0; }
+    int64_t free_slots() const { return p ? p->free_slots() : 0; }
+    bool    in_use(int32_t s) const { return p && p->in_use(s); }
+    bool    full() const { return !p || p->full(); }
+    int32_t alloc() { return p->alloc(); }
+    int32_t alloc_run(int32_t want, int32_t* got) { return p->alloc_run(want, got); }
+    void    free(int32_t s) { p->free(s); }
+    void*   at(int32_t s) const { return p->at(s); }
+};
+
 /* Pools over plain malloc for both slabs, as every test here builds them. */
 static int configure_pools(Pools& p, const Config& c, int64_t capacity = 0) {
     return p.configure(c, capacity, &rad_malloc_allocator(), &rad_malloc_allocator());
@@ -97,7 +127,7 @@ static int configure_pools(Pools& p, const Config& c, int64_t capacity = 0) {
 
 struct Fixture {
     Pools pools;
-    HostArena ck;              /* the engine's snapshot store, in miniature */
+    TestArena ck;              /* the engine's snapshot store, in miniature */
     KVManager kv;
     PrefixCache pc;
     Config cfg = small_config();
@@ -114,7 +144,7 @@ struct Fixture {
         if (kv.checkpoint_bytes() > 0 && cfg.checkpoint_slots > 0) {
             s = ck.open(kv.checkpoint_bytes(), kv.checkpoint_bytes() * cfg.checkpoint_slots);
             if (s < 0) return s;
-            kv.set_checkpoint_store(&ck, 0);
+            kv.set_checkpoint_store(ck.pool(), 0);
         }
         return pc.configure(cfg, &kv, cfg.checkpoint_interval);
     }
@@ -3966,10 +3996,10 @@ TEST(each_rank_addresses_its_own_window_of_a_shared_snapshot_slot) {
     CHECK_OK(lead.build(/*with_linear=*/true, /*ckpt_slots=*/0));
     CHECK_OK(follow.build(/*with_linear=*/true, /*ckpt_slots=*/0));
     const int64_t shard = lead.kv.checkpoint_bytes();
-    HostArena store;
+    TestArena store;
     CHECK_OK(store.open(2 * shard, 2 * shard * 3));
-    lead.kv.set_checkpoint_store(&store, 0);
-    follow.kv.set_checkpoint_store(&store, shard);
+    lead.kv.set_checkpoint_store(store.pool(), 0);
+    follow.kv.set_checkpoint_store(store.pool(), shard);
     int32_t s = -1;
     CHECK_OK(lead.kv.alloc_checkpoint(&s));
     CHECK((char*)lead.kv.checkpoint_ptr(s) == (char*)store.at(s));
@@ -4106,7 +4136,7 @@ TEST(a_batch_of_copies_takes_consecutive_arena_slots) {
 }
 
 TEST(host_arena_runs_stop_at_a_used_slot_and_wrap) {
-    HostArena a;
+    TestArena a;
     CHECK_OK(a.open(1024, 8 * 1024));
     REQUIRE_EQ(a.capacity(), 8);
     int32_t got = 0;
@@ -5503,6 +5533,10 @@ struct TransferCase {
     /* The key cache at 8-token blocks: an entry is one attention block and two key blocks, and
      * the slot, the staging entry and the jobs all go by the entry's blocks. */
     bool mixed = false;
+    /* Stage 3: the slots come from a host store of three-slot segments (runs break where a
+     * segment ends), and the copy out is the KV executor's park (x_kv), not a hand-driven plan. */
+    bool store = false;
+    bool xkv = false;
 };
 static void run_transfer(const TransferCase& tc) {
     const int world = tc.world;
@@ -5559,9 +5593,15 @@ static void run_transfer(const TransferCase& tc) {
     /* Forty slots. Fragmented, every other one is taken and the copy goes out as twenty runs of
      * one; whole, as one run of twenty, where a rank's pitch through the shared slots decides where
      * its rows land. */
+    mp::HostStore::Options so;
+    so.segment_bytes = 3 * slot;
+    so.cap_bytes = 42 * slot;
+    mp::HostStore seg_store(std::move(so));       /* outlives the tiers' slot pool */
     IdleTiers t;
-    CHECK_OK(t.configure(tier_config(40 * slot, slot)));
-    REQUIRE_EQ(t.arena().capacity(), 40);
+    IdleTiers::Config tcfg = tier_config(40 * slot, slot);
+    if (tc.store) tcfg.store = &seg_store;
+    CHECK_OK(t.configure(tcfg));
+    REQUIRE_EQ(t.arena().capacity(), tc.store ? 42 : 40);
     if (fragment) {
         for (int i = 0; i < 40; ++i) CHECK_EQ(t.arena().alloc(), i);
         for (int i = 1; i < 40; i += 2) t.arena().free(i);
@@ -5598,6 +5638,35 @@ static void run_transfer(const TransferCase& tc) {
 
     /* ---- out ---- */
     std::vector<TierJob> jobs;
+    if (tc.xkv) {
+        /* The executor's park: a targeted write-back of every idle entry, landed, then the blocks
+         * go back to the pool. Nothing is planned by hand. */
+        std::mutex lock;
+        mp::XKv xk;
+        mp::XKv::Deps d;
+        for (int r = 0; r < world; ++r)
+            d.ranks.push_back({ &fx[(size_t)r]->kv, x[(size_t)r].get(), nullptr, nullptr,
+                                compute[(size_t)r], 0 });
+        d.prefix = &f.pc;
+        d.tiers = &t;
+        d.pump = std::make_unique<mp::TierPump>();
+        d.pump->max_copy = 7;                      /* twenty entries cross in three passes */
+        d.pump->slow_budget = 64;
+        d.hold = [&lock] { return std::unique_lock<std::mutex>(lock); };
+        d.vram_level = [] { return mp::Level::None; };   /* no copy runs ahead */
+        xk.configure(mp::XKv::Config{}, std::move(d));
+        xk.tier_tick();
+        CHECK_EQ(t.stats().to_host, 0);            /* pressure NONE: nothing was copied on idle */
+        const mp::XKv::ParkResult pr = xk.park(rad_mono_ns(), INT64_MAX, "a test");
+        CHECK_EQ(pr.entries, 20);
+        CHECK_EQ(pr.copied, 20);
+        CHECK_EQ(pr.dropped, 0);
+        CHECK_EQ(t.stats().to_host, 20);
+        CHECK_EQ(f.pc.resident(), 0);
+        CHECK_EQ(f.pc.size(), 20);
+        for (auto& fp : fx) scribble(*fp);
+    }
+    if (!tc.xkv) {
     t.plan_writeback(64, &jobs);
     REQUIRE_EQ(jobs.size(), 20u);
     for (int r = 0; r < world; ++r)
@@ -5630,6 +5699,7 @@ static void run_transfer(const TransferCase& tc) {
     /* ---- the VRAM is dropped and overwritten ---- */
     CHECK_EQ(f.pc.drop_clean(), 20);
     for (auto& fp : fx) scribble(*fp);
+    }
     /* A new sequence takes the lowest blocks, so the chain cannot return to its old blocks. */
     CHECK_OK(f.kv.add_sequence(2));
     CHECK_OK(f.kv.ensure(2, 5 * 16));
@@ -5680,6 +5750,20 @@ TEST(a_conversation_restored_from_host_is_byte_identical_in_new_blocks) {
 TEST(each_rank_restores_its_own_window_of_a_shared_slot) {
     run_transfer({ 2, /*fragment=*/false });
     run_transfer({ 2, /*fragment=*/true });
+}
+/* Stage 3: the same round trip on the elastic host store, whose runs end at a segment boundary,
+ * and through the KV executor's park, on one rank and two. Every byte comes back. */
+TEST(a_conversation_parked_to_the_host_store_comes_back_byte_identical) {
+    for (int world : { 1, 2 })
+        for (bool fragment : { false, true })
+            for (bool xkv : { false, true }) {
+                TransferCase tc;
+                tc.world = world;
+                tc.fragment = fragment;
+                tc.store = true;
+                tc.xkv = xkv;
+                run_transfer(tc);
+            }
 }
 /* An entry over groups at different block sizes moves as its blocks: one attention block and two
  * key-cache blocks a slot, each through its own staging window, and every byte comes back. With a
@@ -5792,7 +5876,7 @@ struct Xorshift {
 TEST(the_host_arena_hands_out_runs_by_its_rule_across_word_boundaries) {
     const uint64_t seed = 0x51ed2701a3c4b5d7ull;
     for (int64_t cap : { 63, 64, 65, 200 }) {
-        HostArena a;
+        TestArena a;
         REQUIRE_EQ(a.open(16, 16 * cap), RAD_OK);
         REQUIRE_EQ(a.capacity(), cap);
         std::vector<char> used((size_t)cap, 0);
@@ -6761,10 +6845,10 @@ TEST(each_rank_restores_its_own_shard_of_a_shared_checkpoint) {
     REQUIRE_EQ(lead.build_groups(hybrid_conv_groups()), RAD_OK);
     REQUIRE_EQ(fol.build_groups(hybrid_conv_groups()), RAD_OK);
     const int64_t shard = lead.kv.checkpoint_bytes();
-    HostArena store;
+    TestArena store;
     REQUIRE_EQ(store.open(2 * shard, 2 * shard * 2), RAD_OK);
-    lead.kv.set_checkpoint_store(&store, 0);
-    fol.kv.set_checkpoint_store(&store, shard);
+    lead.kv.set_checkpoint_store(store.pool(), 0);
+    fol.kv.set_checkpoint_store(store.pool(), shard);
     for (Fixture* x : { &lead, &fol }) {
         CHECK_OK(x->kv.add_sequence(1));
         CHECK_OK(x->kv.add_sequence(2));
@@ -6807,9 +6891,9 @@ TEST(a_checkpoint_carries_the_window_page_by_page_and_skips_the_padding) {
     REQUIRE(p && p->win_snap);
     const int64_t page = p->bytes_per_block, lb = p->layer_bytes_per_block();
     REQUIRE_EQ(kv.checkpoint_bytes(), p->window_blocks * page);
-    HostArena store;
+    TestArena store;
     REQUIRE_EQ(store.open(kv.checkpoint_bytes(), kv.checkpoint_bytes() * 2), RAD_OK);
-    kv.set_checkpoint_store(&store, 0);
+    kv.set_checkpoint_store(store.pool(), 0);
     auto block = [&](int64_t l, int32_t b) {
         return (unsigned char*)p->base + l * p->layer_stride() + b * lb;
     };
@@ -8357,6 +8441,292 @@ TEST(runtime_kv_sequence_shrink_refuses_while_a_high_slot_is_held) {
     CHECK_EQ(f.kv.state_slot(3, G_GDN), 0);
     CHECK_EQ(f.kv.resize(maximum, 0), RAD_E_INVAL);
     CHECK_EQ(f.kv.resize(maximum, all + 1), RAD_E_INVAL);
+}
+
+/* ================================================================== elastic KV chunks (Stage 3)
+ *
+ * docs/MEMORY_PRESSURE.md §6.3: a full-attention group is committed a chunk at a time as blocks are
+ * taken, and free chunks are decommitted. On the host backend an unbacked range is PROT_NONE, so a
+ * held block whose chunk lost its backing faults the test at the first touch. */
+
+static Fixture* chunked_fixture(std::unique_ptr<Fixture>& f, bool linear = false, int64_t ahead = 0) {
+    f = std::make_unique<Fixture>();
+    f->cfg.vram_kv_mib = 64;
+    f->kv.set_elastic_chunks(true, ahead);
+    CHECK_OK(f->build(linear, linear ? 4 : 0));
+    return f.get();
+}
+
+/* Every byte of every held block, in every layer: faults if a held block is unbacked. */
+static int64_t touch_held(Fixture& f, int32_t g, uint8_t v) {
+    const KVGroupPlan* p = f.kv.plan(g);
+    int64_t n = 0;
+    for (int64_t b = 0; b < p->n_blocks; ++b) {
+        if (f.kv.block_refcount(g, (int32_t)b) <= 0) continue;
+        for (int64_t l = 0; l < p->n_layers; ++l)
+            std::memset((char*)p->base + l * p->layer_stride() + b * p->layer_bytes_per_block(), v,
+                        (size_t)p->layer_bytes_per_block());
+        ++n;
+    }
+    return n;
+}
+
+TEST(elastic_chunks_back_chunk_zero_at_the_carve_and_the_rest_as_blocks_are_taken) {
+    std::unique_ptr<Fixture> fp;
+    Fixture& f = *chunked_fixture(fp);
+    REQUIRE(f.kv.chunked(G_FULL));
+    const KVGroupPlan* p = f.kv.plan(G_FULL);
+    /* 1 KiB a layer's page and a 2 MiB granule: 2048 blocks a chunk. */
+    const int64_t C = f.kv.chunk_blocks(G_FULL);
+    CHECK_EQ(C, 2048);
+    CHECK_EQ(p->n_blocks % C, 0);
+    CHECK_EQ((int64_t)((uintptr_t)p->base % (2 << 20)), 0);
+    CHECK_EQ(p->layer_stride() % (2 << 20), 0);
+    const int64_t chunk = C * p->bytes_per_block;
+    CHECK_EQ(f.kv.committed_bytes(), chunk);              /* chunk 0 only */
+    CHECK(f.kv.chunk_committed(G_FULL, 0));
+    CHECK(!f.kv.chunk_committed(G_FULL, 1));
+
+    CHECK_OK(f.kv.add_sequence(1));
+    CHECK_OK(f.kv.ensure(1, C * 16));                     /* exactly chunk 0 */
+    CHECK_EQ(f.kv.committed_bytes(), chunk);
+    CHECK_OK(f.kv.ensure(1, C * 16 + 16));                /* one block into chunk 1 */
+    CHECK_EQ(f.kv.committed_bytes(), 2 * chunk);
+    CHECK_EQ(touch_held(f, G_FULL, 0x11), C + 1);
+    KVManager::ChunkStats st = f.kv.chunk_stats();
+    CHECK_EQ(st.committed, 2);
+    CHECK_EQ(st.held, 2);
+    CHECK_EQ(st.free, 0);
+    CHECK_EQ(f.kv.decommit_free_chunks(), 0);             /* nothing free */
+
+    f.kv.free_sequence(1);
+    st = f.kv.chunk_stats();
+    CHECK_EQ(st.free, 1);                                  /* chunk 1; chunk 0 always stays */
+    CHECK_EQ(st.free_bytes, chunk);
+    CHECK_EQ(f.kv.decommit_free_chunks(), chunk);
+    CHECK_EQ(f.kv.committed_bytes(), chunk);
+    CHECK(!f.kv.chunk_committed(G_FULL, 1));
+    /* The next take backs its chunk again. */
+    CHECK_OK(f.kv.add_sequence(2));
+    CHECK_OK(f.kv.ensure(2, C * 16 + 16));
+    CHECK_EQ(f.kv.committed_bytes(), 2 * chunk);
+    CHECK_EQ(touch_held(f, G_FULL, 0x22), C + 1);
+    CHECK_EQ(f.kv.chunk_stats().commits, 3);
+    CHECK_EQ(f.kv.chunk_stats().decommits, 1);
+}
+
+TEST(elastic_chunks_commit_ahead_of_a_growing_sequence) {
+    std::unique_ptr<Fixture> fp;
+    Fixture& f = *chunked_fixture(fp, false, /*ahead=*/1);
+    const int64_t C = f.kv.chunk_blocks(G_FULL);
+    const int64_t chunk = C * f.kv.plan(G_FULL)->bytes_per_block;
+    CHECK_OK(f.kv.add_sequence(1));
+    CHECK_OK(f.kv.ensure(1, 16));
+    CHECK_EQ(f.kv.committed_bytes(), 2 * chunk);          /* chunk 0, and one ahead */
+    CHECK_OK(f.kv.ensure(1, C * 16 + 16));
+    CHECK_EQ(f.kv.committed_bytes(), 3 * chunk);
+    CHECK_EQ(touch_held(f, G_FULL, 1), C + 1);
+}
+
+/* The invariant behind every decommit: over random sequences, prefix publishes, frees and parks,
+ * a decommit after every step never unbacks a held block, and the committed bytes are exactly the
+ * committed chunks. */
+TEST(chunk_decommit_never_unbacks_a_held_block) {
+    std::unique_ptr<Fixture> fp;
+    Fixture& f = *chunked_fixture(fp, /*linear=*/true);
+    const KVGroupPlan* p = f.kv.plan(G_FULL);
+    const int64_t C = f.kv.chunk_blocks(G_FULL);
+    const int64_t chunk = C * p->bytes_per_block;
+    const int64_t fixed = f.kv.committed_bytes() - chunk;   /* the linear state, backed whole */
+    Xorshift r(0x5eedc0ffeeull);
+    std::set<uint64_t> live;
+    uint64_t next = 1;
+    int64_t decommitted = 0;
+    for (int op = 0; op < 400; ++op) {
+        const uint32_t k = r.below(10);
+        if (k < 4 && live.size() < 6) {
+            const uint64_t id = next++;
+            const int64_t n = 16 * (1 + (int64_t)r.below((uint32_t)(p->n_blocks / 8)));
+            if (f.kv.add_sequence(id) != RAD_OK) continue;
+            if (f.kv.ensure(id, n) != RAD_OK) { f.kv.free_sequence(id); continue; }
+            if (r.below(4) == 0) {
+                std::vector<std::vector<int32_t>> bt;
+                for (int32_t g : f.pc.cached_groups()) bt.push_back(f.kv.block_table(id, g));
+                (void)f.pc.insert(id, tok_run((int32_t)(id * 7919), (int)n), {}, bt, n);
+            }
+            live.insert(id);
+        } else if (k < 7 && !live.empty()) {
+            auto it = live.begin();
+            std::advance(it, (long)r.below((uint32_t)live.size()));
+            f.kv.free_sequence(*it);
+            live.erase(it);
+        } else if (k < 8) {
+            /* Sometimes a little, sometimes everything the cache alone holds. */
+            (void)f.pc.evict_lru(r.below(3) ? 1 + (int64_t)r.below(64) : f.pc.size());
+        } else if (!live.empty()) {
+            const uint64_t id = *live.begin();
+            (void)f.kv.ensure(id, f.kv.seq_tokens(id) + 16 * (1 + (int64_t)r.below(300)));
+        }
+        decommitted += f.kv.decommit_free_chunks();
+        (void)touch_held(f, G_FULL, (uint8_t)op);
+        const KVManager::ChunkStats st = f.kv.chunk_stats();
+        if (f.kv.committed_bytes() != fixed + st.committed * chunk) {
+            CHECK_EQ(f.kv.committed_bytes(), fixed + st.committed * chunk);
+            break;
+        }
+        for (int64_t b = 0; b < p->n_blocks; ++b)
+            if (f.kv.block_refcount(G_FULL, (int32_t)b) > 0 && !f.kv.chunk_committed(G_FULL, b / C)) {
+                CHECK(!"a held block in a decommitted chunk");
+                op = 1 << 20;
+                break;
+            }
+    }
+    CHECK(decommitted > 0);
+}
+
+/* The legacy GpuLease resize on a chunked group: whole chunks above the cap go, nothing is backed
+ * on the way back up until a block is taken. */
+TEST(a_resize_of_a_chunked_group_decommits_whole_chunks_and_grows_lazily) {
+    std::unique_ptr<Fixture> fp;
+    Fixture& f = *chunked_fixture(fp);
+    const KVGroupPlan* p = f.kv.plan(G_FULL);
+    const int64_t C = f.kv.chunk_blocks(G_FULL);
+    const int64_t chunk = C * p->bytes_per_block;
+    CHECK_OK(f.kv.add_sequence(1));
+    CHECK_OK(f.kv.ensure(1, 3 * C * 16));
+    CHECK_EQ(f.kv.committed_bytes(), 3 * chunk);
+    CHECK_EQ(f.kv.resize_tokens(C * 16), RAD_E_FULL);    /* held above the cap */
+    f.kv.free_sequence(1);
+    CHECK_OK(f.kv.resize_tokens(C * 16 + 16));            /* two chunks' worth stay addressable */
+    CHECK(f.kv.committed_bytes() <= f.kv.bytes_for_tokens(C * 16 + 16));
+    CHECK_EQ(f.kv.committed_bytes(), 2 * chunk);          /* chunk 2 went; chunk 1 straddles */
+    const int64_t maximum = p->n_blocks * p->block_size;
+    CHECK_OK(f.kv.resize_tokens(maximum));
+    CHECK_EQ(f.kv.runtime_tokens(), 0);                   /* a cap at the whole carve is none */
+    CHECK_EQ(f.kv.committed_bytes(), 2 * chunk);          /* nothing backed ahead of a take */
+    CHECK_OK(f.kv.add_sequence(2));
+    CHECK_OK(f.kv.ensure(2, 4 * C * 16));
+    CHECK_EQ(touch_held(f, G_FULL, 3), 4 * C);
+}
+
+/* Loan and chunk decommit cannot meet: a lent chunk is backed before it is lent and is never
+ * decommitted while lent. */
+TEST(a_lent_chunk_is_backed_and_never_decommitted) {
+    std::unique_ptr<Fixture> fp;
+    Fixture& f = *chunked_fixture(fp);
+    const KVGroupPlan* p = f.kv.plan(G_FULL);
+    const int64_t C = f.kv.chunk_blocks(G_FULL);
+    const int64_t n = p->n_blocks / C;
+    REQUIRE(f.kv.lendable(G_FULL));
+    CHECK_OK(f.kv.set_loan(2 * C * p->block_size));       /* the top two chunks */
+    CHECK(f.kv.chunk_committed(G_FULL, n - 1));
+    CHECK(f.kv.chunk_committed(G_FULL, n - 2));
+    CHECK(!f.kv.chunk_committed(G_FULL, n - 3));
+    CHECK_EQ(f.kv.chunk_stats().lent, 2);
+    CHECK_EQ(f.kv.decommit_free_chunks(), 0);
+    /* The slab writes there: backed memory. */
+    for (int64_t l = 0; l < p->n_layers; ++l)
+        std::memset((char*)p->base + l * p->layer_stride() + (n - 2) * C * p->layer_bytes_per_block(),
+                    0x77, (size_t)(2 * C * p->layer_bytes_per_block()));
+    CHECK_OK(f.kv.set_loan(0));
+    CHECK_EQ(f.kv.chunk_stats().free, 2);
+    CHECK_EQ(f.kv.decommit_free_chunks(), 2 * C * p->bytes_per_block);
+}
+
+/* Snapshots on the host store: memory is pinned per snapshot taken, --checkpoint-slots is the
+ * retention count, and a freed snapshot's segment goes back after the idle time. */
+TEST(the_snapshot_store_pins_per_snapshot_and_keeps_its_retention) {
+    Fixture f;
+    CHECK_OK(f.build(/*with_linear=*/true, /*ckpt_slots=*/0));
+    const int64_t slot = f.kv.checkpoint_bytes();
+    REQUIRE(slot > 0);
+    uint64_t now = 1;
+    mp::HostStore::Options o;
+    o.segment_bytes = slot;                   /* one snapshot a segment */
+    o.idle_ms = 5;
+    o.now = [&now] { return now; };
+    mp::HostStore store(std::move(o));
+    std::unique_ptr<mp::SlotPool> pool = store.open("snapshot", slot);
+    f.kv.set_checkpoint_store(pool.get(), 0, /*retention=*/2);
+    CHECK_EQ(f.kv.checkpoint_slots(), 2);
+    CHECK_EQ(f.kv.free_checkpoint_slots(), 2);
+    CHECK_EQ(store.pinned_bytes(), 0);                     /* nothing up front */
+    int32_t a = -1, b = -1, c = -1;
+    CHECK_OK(f.kv.alloc_checkpoint(&a));
+    CHECK_EQ(store.pinned_bytes(), slot);
+    CHECK_OK(f.kv.alloc_checkpoint(&b));
+    CHECK_EQ(f.kv.checkpoint_held_bytes(), 2 * slot);
+    CHECK_EQ(f.kv.alloc_checkpoint(&c), RAD_E_FULL);      /* over the count: retention's turn */
+    CHECK_EQ(f.kv.free_checkpoint_slots(), 0);
+    std::memset(f.kv.checkpoint_ptr(a), 1, (size_t)slot);
+    std::memset(f.kv.checkpoint_ptr(b), 2, (size_t)slot);
+    f.kv.free_checkpoint(a);
+    CHECK_EQ(store.pinned_bytes(), 2 * slot);              /* kept for reuse ... */
+    now += 4000000;
+    CHECK_EQ(store.tick(), 0);
+    now += 2000000;
+    CHECK_EQ(store.tick(), 1);                             /* ... until idle for --mem-store-idle-ms */
+    CHECK_EQ(store.pinned_bytes(), slot);
+    CHECK_EQ(((unsigned char*)f.kv.checkpoint_ptr(b))[slot - 1], 2);
+    CHECK_OK(f.kv.alloc_checkpoint(&c));
+    CHECK_EQ(store.pinned_bytes(), 2 * slot);
+    f.kv.set_checkpoint_store(nullptr, 0);
+}
+
+/* The two entry points' halves in the cache and the tiers (x_kv's park and the host ladder's
+ * stand-in), with no bytes moving: candidates oldest first sparing live and spared entries, a
+ * targeted write-back, park keeps the entry off the device, drop forgets it wherever it is. */
+TEST(park_candidates_targeted_copies_and_drop_by_key) {
+    Fixture f;
+    CHECK_OK(f.build(/*with_linear=*/false, /*ckpt_slots=*/0));
+    IdleTiers t;
+    CHECK_OK(t.configure(tier_config(4 * 1024, 1024)));   /* four slots */
+    f.pc.set_tiers(&t);
+    const auto a = tok_run(100, 48), b = tok_run(900, 48);
+    publish(f, 1, a, 48);
+    f.kv.free_sequence(1);
+    publish(f, 2, b, 48);                                   /* still running: shared with live */
+    std::vector<BlockHash> cand;
+    f.pc.park_candidates(rad_mono_ns(), INT64_MAX, nullptr, &cand);
+    CHECK_EQ(cand.size(), 3u);                              /* a's three entries only */
+    std::unordered_set<BlockHash, BlockHashHash> spare(cand.begin(), cand.begin() + 1);
+    std::vector<BlockHash> some;
+    f.pc.park_candidates(rad_mono_ns(), INT64_MAX, &spare, &some);
+    CHECK_EQ(some.size(), 2u);
+    std::vector<TierJob> jobs;
+    std::vector<BlockHash> refused;
+    t.plan_writeback_for(cand, &jobs, &refused);
+    CHECK_EQ(jobs.size(), 3u);
+    CHECK(refused.empty());
+    CHECK(!f.pc.park_entry(cand[0]));                       /* not clean until the copy lands */
+    for (const TierJob& j : jobs) t.report(j, true);
+    for (const BlockHash& h : cand) CHECK(f.pc.park_entry(h));
+    CHECK_EQ(f.pc.resident(), 3);                           /* b's three */
+    CHECK_EQ(f.pc.size(), 6);
+    /* a comes back from host, less the last entry a hit always leaves to compute. */
+    CHECK_EQ(f.pc.restorable_from(a, {}).size(), 2u);
+    /* The host ladder's stand-in: b's entries are newer than a's host copies, so they take room
+     * from them; the last of a's entries is worth less than nothing on the host. */
+    f.kv.free_sequence(2);
+    std::vector<BlockHash> bc;
+    f.pc.park_candidates(rad_mono_ns(), INT64_MAX, nullptr, &bc);
+    REQUIRE_EQ(bc.size(), 3u);
+    jobs.clear(); refused.clear();
+    t.plan_writeback_for(bc, &jobs, &refused);
+    CHECK_EQ(jobs.size(), 1u);                              /* one free slot left */
+    CHECK_EQ(refused.size(), 2u);
+    BlockHash v;
+    REQUIRE(t.cheaper_host_entry(refused[0], &v));
+    CHECK(std::find(cand.begin(), cand.end(), v) != cand.end());   /* one of a's, older */
+    int64_t tok = 0, vb = 0, hb = 0;
+    CHECK_EQ(f.pc.drop({ v }, &tok, &vb, &hb), 1);
+    CHECK_EQ(tok, 16);
+    CHECK_EQ(vb, 0);
+    CHECK_EQ(hb, f.pc.entry_pool_bytes());
+    CHECK_EQ(f.pc.size(), 5);
+    CHECK(f.pc.restorable_from(a, {}).size() <= 2u);
+    for (const TierJob& j : jobs) t.report(j, true);
+    f.pc.set_tiers(nullptr);
 }
 
 RAD_TEST_MAIN()

@@ -19,6 +19,7 @@
 #include "build/rad_build.h"
 #include "lora/declare.h"
 #include "place/heat.h"
+#include "mempress/x_kv.h"
 #include "place/planner.h"
 #include "place/mover.h"
 #include "place/stager.h"
@@ -61,7 +62,8 @@ struct Engine::Rank {
     PrefixCache prefix;
     /* Idle session tiers (spec 7.3). Rank 0 owns the policy and session index, since a
      * conversation is not sharded; the transfer is per rank, since each holds its own shard of
-     * every KV block. Both are inert unless --prefix-cache-mib sizes the host tier. */
+     * every KV block. The host tier's slots come from the elastic host store
+     * (core/mempress/hoststore.h, docs/MEMORY_PRESSURE.md Stage 3). */
     IdleTiers tiers;
     TierExec  tierx;
     /* The activation arena's smaller levels, smallest step first (Engine::probe_arena_levels). */
@@ -95,15 +97,8 @@ struct Engine::Rank {
     int32_t   n_eog = 0;
 };
 
-/* The tiers' work in flight (Engine::tier_tick): one copy batch per rank's transfer stream at a
- * time. Each rank's result is kept until all ranks have one, so a landed rank is not polled again
- * and a failure is not lost. */
-struct TierPump {
-    std::vector<TierJob> copy;
-    std::vector<int>     copy_st;    /* per rank: 0 in flight, 1 landed, negative failed */
-    int64_t              max_copy = 0;
-    int                  slow_budget = 0;   /* capacity drops one plan may make */
-};
+/* The tiers' work in flight is the KV executor's (mp::TierPump, core/mempress/x_kv.h). */
+using mp::TierPump;
 
 /* The buffer probe (engine_probe.cpp): the buffers RADIANCE_DUMP_BUF names, at -vv only. The step
  * loop dumps after a trunk step, and each drafter after its own passes, since a drafter's buffers

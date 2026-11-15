@@ -471,8 +471,16 @@ struct PCBinding final : IPrefixCache {
         std::vector<BlockHash> want = m->restorable_from(r.prompt, mm_);
         const int64_t need = (int64_t)want.size() - m->restore_room();
         if (need <= 0) return want;
-        const int64_t k = m->trim_for(r.prompt, mm_, need);
-        if (k < need && flush_fn && flush_fn()) (void)m->trim_for(r.prompt, mm_, need - k);
+        if (park_spare_fn) {
+            /* The memory manager parks the oldest other entries to host (x_kv::park), sparing
+             * this chain and every chain a waiting request holds. */
+            spare_.clear();
+            m->restore_spare(r.prompt, mm_, &spare_);
+            (void)park_spare_fn(need, &spare_);
+        } else {
+            const int64_t k = m->trim_for(r.prompt, mm_, need);
+            if (k < need && flush_fn && flush_fn()) (void)m->trim_for(r.prompt, mm_, need - k);
+        }
         /* Landing copies may have moved records; take the chain again against the room made. */
         if (whole_only) {
             want = m->restorable_from(r.prompt, mm_);
@@ -510,10 +518,19 @@ struct PCBinding final : IPrefixCache {
     /* Installed by the engine when the idle tiers are on: lands every pending host copy now and
      * returns whether any landed. Runs on the step thread under the scheduler's lock. */
     std::function<bool()> flush_fn;
+    /* Installed by the engine with the memory manager's KV executor (docs/MEMORY_PRESSURE.md
+     * §6.6): give back up to `n` entries' blocks by parking the least recently used to host,
+     * through Agent::reclaim_local. Returns entries that left VRAM. When installed, evict() and
+     * trim() go through it and nothing is erased here. */
+    std::function<int64_t(int64_t n)> park_fn;
+    /* The same for a restore's room, sparing the given entries. */
+    std::function<int64_t(int64_t n, const std::unordered_set<BlockHash, BlockHashHash>*)> park_spare_fn;
+    mutable std::unordered_set<BlockHash, BlockHashHash> spare_;
     /* Under pressure, first drop entries whose host copy has landed (trim), then land pending
      * copies and trim again. Only the rest is erased; with tiers on, an erase is warned about,
      * since a later turn will prefill that conversation again. */
     int64_t evict(int64_t n) override {
+        if (park_fn) return park_fn(n);
         int64_t k = m->trim(n);
         if (k < n && flush_fn && flush_fn()) k += m->trim(n - k);
         if (k >= n) return k;
@@ -532,7 +549,7 @@ struct PCBinding final : IPrefixCache {
         }
         return k;
     }
-    int64_t trim(int64_t n) override { return m->trim(n); }
+    int64_t trim(int64_t n) override { return park_fn ? park_fn(n) : m->trim(n); }
     int64_t reset() override {
         const int64_t n = m->size();
         m->clear();

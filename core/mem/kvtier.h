@@ -16,7 +16,12 @@
  *                                        ^                                  |
  *                                        +------------(a hit restores)------+
  *
- * Host memory is the last tier. When a copy needs a slot and the arena is full, the least
+ * Host memory is the elastic host store (core/mempress/hoststore.h): slots of the "kv_entry" class,
+ * pinned a segment at a time as copies need them, within what the host can spare beside
+ * --mem-host-reserve-mib (docs/MEMORY_PRESSURE.md Stage 3). Until Stage 7's host ladder, a full
+ * store is handled here as before.
+ *
+ * Host memory is the last tier. When a copy needs a slot and the store is full, the least
  * valuable host-only entries are dropped, one per copy refused, and only ones less valuable than
  * that copy: older, or as old and deeper in their chain. A copy nothing can make room for is not
  * taken and its entry stays in VRAM only. A conversation larger than the tier so keeps its start
@@ -48,9 +53,9 @@
  * be planned again or be erased until the engine reports the job.
  */
 #pragma once
-#include "mem/hostarena.h"
 #include "mem/kv.h"
 #include "mem/prefix.h"
+#include "mempress/hoststore.h"
 #include "rad_core.h"
 
 #include <atomic>
@@ -95,14 +100,18 @@ struct TierJob {
 class IdleTiers {
 public:
     struct Config {
-        int64_t host_cap_bytes  = 0;   /* 0 is off */
+        /* The host store whose "kv_entry" slots hold the copies. Null: a private store with the
+         * fixed cap below, one segment of exactly that size (tests, and the old fixed arena's
+         * behaviour); with neither, the host tier is off. */
+        mp::HostStore* store    = nullptr;
+        int64_t host_cap_bytes  = 0;   /* without a store: the private store's cap. 0 is off */
         /* One host slot: every cached group's bytes_per_block, under tensor parallelism every
          * rank's own shard end to end and a replicated group once (TierExec::SlotLayout). */
         int64_t entry_bytes     = 0;
         /* ---- the linear half ----
          * `ckpt_bytes` is one snapshot including every rank's shard, like `entry_bytes`. The
          * snapshots live in the engine's checkpoint store, `ckpt_slots` deep; reported here, not
-         * allocated (--prefix-cache-mib covers blocks only). */
+         * allocated. */
         int64_t ckpt_bytes      = 0;
         int64_t ckpt_slots      = 0;   /* the checkpoint store's capacity, for the report and view */
         /* Tokens one entry covers (the cache's block size), for the report and the warning when
@@ -112,7 +121,7 @@ public:
 
     int  configure(const Config& c);
     void close();
-    bool host_on() const { return cfg_.host_cap_bytes > 0 && arena_.enabled(); }
+    bool host_on() const { return arena_ && arena_->enabled(); }
     std::string report() const;
 
     /* PrefixCache published this entry with these blocks. A record without a host copy is queued
@@ -146,7 +155,25 @@ public:
      * entry for it; otherwise it leaves the queue and its entry stays in VRAM only (Stats::
      * held_back, and a warning naming --prefix-cache-mib). */
     void plan_writeback(int64_t max_entries, std::vector<TierJob>* out);
+    /* Write-back for these keys only (x_kv::park, docs/MEMORY_PRESSURE.md §6.3): each record that
+     * still wants a copy gets a WriteBack job with a host slot, in the order given. A record the
+     * store has no slot for is listed in `*refused`; one already pending, clean or off the device
+     * is skipped. Records given here leave the copy queue's turn (it skips them later). */
+    void plan_writeback_for(const std::vector<BlockHash>& keys, std::vector<TierJob>* out,
+                            std::vector<BlockHash>* refused);
+    /* The host ladder until Stage 7 (docs/MEMORY_PRESSURE.md, Stage 3 notes): the least valuable
+     * host-only entry, if it is worth less than `than` (older, or as old and deeper). False when
+     * none is, or `than` is unknown. The caller drops it through x_kv::drop(host_full). */
+    bool cheaper_host_entry(const BlockHash& than, BlockHash* out) const;
+    /* plan()'s choice as keys rather than DropHost jobs: one host-only entry for each copy refused
+     * since the last plan, worth less than that copy, up to `budget`. Clears the refusals and
+     * counts the entries in Stats::host_drops; the caller drops them (x_kv::drop). */
+    void take_room(int budget, std::vector<BlockHash>* out);
     bool writeback_waiting() const;
+    /* While copies do not run ahead (x_kv: --mem-kv-shadow pressure at no pressure), the copy
+     * queue only grows: every publish queues its entries. Drop the keys whose records are gone or
+     * no longer want a copy once the queue is twice the records; returns how many went. */
+    int64_t compact_queue();
     /* The arena refused a copy since the last plan(), so a plan is due now. */
     bool starved() const;
 
@@ -289,7 +316,11 @@ public:
     void note_flush(int64_t ns)   { std::lock_guard lk(mu_); ++stats_.flushes;  stats_.flush_ns += ns; }
     /* A copy taken under the lock; HTTP threads read it while the engine moves records. */
     Stats        stats() const;
-    HostArena&   arena() { return arena_; }
+    /* Valid while host_on(). */
+    mp::SlotPool& arena() { return *arena_; }
+    const mp::SlotPool* arena_pool() const { return arena_.get(); }
+    /* Host bytes the copies hold, from the store (clean copies included). */
+    int64_t      host_bytes() const;
     /* Bytes per slot; under tensor parallelism one slot holds every rank's shard. */
     int64_t      entry_bytes() const { return cfg_.entry_bytes; }
 
@@ -386,7 +417,9 @@ private:
     mutable YieldingMutex mu_;
 
     Config   cfg_;
-    HostArena arena_;
+    /* Declared before arena_, which it must outlive. */
+    std::unique_ptr<mp::HostStore> own_store_;
+    std::unique_ptr<mp::SlotPool>  arena_;
     std::unordered_map<BlockHash, Rec, BlockHashHash> recs_;
     /* Host-only records by value, begin() least valuable (LruOrder). Keyed by the clock, not
      * arrival order: a record arrives when its VRAM copy goes, which says nothing about its last

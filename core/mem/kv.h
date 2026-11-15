@@ -21,8 +21,8 @@
  */
 #pragma once
 #include "kvstream/mirror.h"
-#include "mem/hostarena.h"
 #include "mem/pools.h"
+#include "mempress/hoststore.h"
 #include "rad_core.h"
 
 #include <functional>
@@ -290,6 +290,49 @@ public:
     const KVGroupPlan* plan(int32_t group) const;
     int32_t n_groups() const { return (int32_t)plans_.size(); }
     std::string report() const;
+
+    /* ---------------- elastic chunks (docs/MEMORY_PRESSURE.md §3.3, §6.3) ----------------
+     *
+     * With chunks on (set before carve; the engine turns them on with the memory manager, on a
+     * single-rank engine whose KV pool is VMem-backed), a FULL paged group that does not stream
+     * is committed a chunk at a time instead of whole at the carve. A chunk is C consecutive block
+     * ids of every layer: C = lcm(layer page, granule) / layer page (Swift's kv_attn: 64 blocks,
+     * 2 MiB a layer, 32 MiB over 16 layers, 1024 tokens). The group's base is granule-aligned and
+     * its block count rounded down to whole chunks, so every chunk of every layer is whole
+     * granules; a geometry whose lcm passes 4096 blocks is left committed whole (Stage 3).
+     *
+     * Every chunk is exactly one of: held (some block in it has a reference), free and committed,
+     * lent (some block in it is at or above the live mark: the expert slab's) or decommitted.
+     * Chunk 0 of each group is committed for the engine's life, so a stale or padded table entry
+     * naming block 0 always reads backed memory.
+     *
+     * grow_for() is the single growth point: before ensure() takes blocks it commits the chunks
+     * those blocks are in (the lowest free ids, the min-heap's order), plus
+     * --mem-kv-commit-ahead-chunks above them, so the take that follows cannot fail. A commit the
+     * card refuses is RAD_E_FULL, as a full pool is. A take outside ensure() (a restore's
+     * reservation) commits its block's chunk itself.
+     *
+     * decommit_free_chunks() gives back free committed chunks: never one with a held block, a lent
+     * block or chunk 0. The caller guarantees no stream can still read a block freed since its
+     * last barrier (I6): Engine calls it on the loop thread with every stream synchronised. */
+    void    set_elastic_chunks(bool on, int64_t commit_ahead = 1) {
+        chunks_on_ = on; commit_ahead_ = commit_ahead > 0 ? commit_ahead : 0;
+    }
+    bool    chunked(int32_t group) const;
+    /* Blocks a chunk holds in `group`, 0 when the group is not chunked. */
+    int64_t chunk_blocks(int32_t group) const;
+    bool    chunk_committed(int32_t group, int64_t chunk) const;
+    /* Free committed chunks wholly free for at least `min_idle_ns`, highest first, until `bytes`
+     * are given back (INT64_MAX: all). Returns the bytes decommitted. */
+    int64_t decommit_free_chunks(int64_t bytes = INT64_MAX, uint64_t min_idle_ns = 0);
+    struct ChunkStats {
+        /* Chunks, every group. `free` leaves out chunk 0, which is never decommitted. */
+        int64_t total = 0, committed = 0, held = 0, free = 0, lent = 0;
+        int64_t chunk_bytes = 0;            /* of the widest chunked group: one chunk, every layer */
+        int64_t free_bytes = 0;             /* committed and holding nothing: what decommit frees */
+        int64_t commits = 0, decommits = 0, commit_failures = 0;
+    };
+    ChunkStats chunk_stats() const;
 
     /* Runtime cap preserves the carve/strides. Call between GPU steps under the
      * scheduler lock, after evicting idle prefixes. No expert loans may be live. */
@@ -580,11 +623,18 @@ public:
      * The store is owned by the engine and shared by every rank: a slot holds each rank's shard
      * at its own offset (`rank_off`). Rank 0 hands out slot ids and the other ranks use them.
      * Without a store no slot is handed out and a hybrid model's prefix hits replay their linear
-     * layers from zero. `checkpoint_bytes()` is this rank's shard. */
-    void    set_checkpoint_store(HostArena* store, int64_t rank_off);
+     * layers from zero. `checkpoint_bytes()` is this rank's shard.
+     *
+     * The store is the host store's "snapshot" class (core/mempress/hoststore.h): memory is pinned
+     * per snapshot taken, not reserved up front. `retention` (--checkpoint-slots) is how many
+     * snapshots may be held at once; 0 or less means as many as the store can pin. A snapshot the
+     * store cannot pin is refused like one over the count, and retention makes room. */
+    void    set_checkpoint_store(mp::SlotPool* store, int64_t rank_off, int64_t retention = 0);
     int64_t checkpoint_bytes() const { return checkpoint_bytes_; }
-    int64_t checkpoint_slots() const { return ck_store_ ? ck_store_->capacity() : 0; }
-    int64_t free_checkpoint_slots() const { return ck_store_ ? ck_store_->free_slots() : 0; }
+    int64_t checkpoint_slots() const;
+    int64_t free_checkpoint_slots() const;
+    /* Bytes of pinned host memory the snapshots hold now (every rank's shard: the store's slot). */
+    int64_t checkpoint_held_bytes() const { return ck_store_ ? ck_store_->used_bytes() : 0; }
     int  alloc_checkpoint(int32_t* slot_out);
     void free_checkpoint(int32_t slot);
     void* checkpoint_ptr(int32_t slot) const;
@@ -700,8 +750,9 @@ private:
     std::unordered_map<uint64_t, Seq> seqs_;
     std::vector<BlockCopy> pending_;
 
-    HostArena* ck_store_ = nullptr;                   /* set_checkpoint_store */
+    mp::SlotPool* ck_store_ = nullptr;                /* set_checkpoint_store */
     int64_t   ck_rank_off_ = 0;
+    int64_t   ck_cap_ = 0;                            /* retention count; 0 is the store's */
     int64_t   checkpoint_bytes_ = 0;
     int64_t   window_ck_bytes_ = 0;   /* the window section of checkpoint_bytes_ */
     std::vector<StateClear> clears_;                  /* grabbed slots the engine must zero */
@@ -760,6 +811,27 @@ private:
     void     apply_loan(int64_t tokens);
     int  grow_for(int32_t g, int64_t blocks);
     void note_held(int32_t g, int32_t b, int delta);
+
+    /* ---- elastic chunks (see the public block) ---- */
+    struct ChunkGroup {
+        int64_t C = 0;                       /* blocks a chunk; 0: not chunked */
+        int64_t n = 0;                       /* chunks */
+        std::vector<int32_t>  held;          /* per chunk: blocks with a reference */
+        std::vector<uint8_t>  committed;
+        std::vector<uint64_t> free_since;    /* rad_mono_ns when `held` last reached 0 */
+    };
+    std::vector<ChunkGroup> chunks_;
+    bool    chunks_on_ = false;
+    int64_t commit_ahead_ = 1;
+    int64_t chunk_commits_ = 0, chunk_decommits_ = 0, chunk_commit_failures_ = 0;
+    int  commit_chunk(size_t g, int64_t c);
+    int  decommit_chunk(size_t g, int64_t c);
+    /* Commit the chunks the next `n` takes from group g's free list land in (grow_for). */
+    int  prepare_chunks(int32_t g, int64_t n);
+    /* The chunk of block b is committed, committing it if not (a take outside ensure). */
+    int  ensure_chunk(int32_t g, int32_t b);
+    /* Commit every chunk with a block in [lo, hi) (a loan lends them to the slab). */
+    int  commit_range(size_t g, int64_t lo, int64_t hi);
     bool      configured_ = false;
     static const std::vector<int32_t> kNoBlocks;
 };

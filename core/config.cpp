@@ -158,11 +158,9 @@ static const Flag g_flags[] = {
     "                                    container on disk (O_DIRECT) -- the file tier, units on\n"
     "                                    Tier::SSD; a routed expert is read a layer at\n"
     "                                    a time, so a step is paced by the drive" },
-    { "--prefix-cache-mib",   "N",      "copy finished conversations' KV to host memory, up to N MiB,\n"
-    "                                    so their VRAM can go to experts and a return restores\n"
-    "                                    instead of re-prefilling. A full tier drops its least\n"
-    "                                    recently used entries. 0 is off. Off while a KV group\n"
-    "                                    streams (--kv-resident)" },
+    { "--prefix-cache-mib",   "N",      "deprecated, sizes nothing: the host tier that keeps idle\n"
+    "                                    conversations' KV is always on and elastic (the host\n"
+    "                                    store: --mem-host-segment-mib, --mem-host-reserve-mib)" },
     { "--prefix-cache-ttl",   "S",      "seconds a cached conversation no request uses is kept, in VRAM\n"
     "                                    or host memory (default 3600). 0 keeps it until the memory\n"
     "                                    is wanted" },
@@ -1004,7 +1002,12 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             c->layout_cache_dir = dir;
         }
         else if (S("--layout-cache-max-gib"))  { if (!num(0, INT64_MAX >> 30, &c->layout_cache_max_gib)) return RAD_E_INVAL; }
-        else if (S("--prefix-cache-mib"))      { if (!num(0, INT32_MAX, &c->prefix_cache_mib)) return RAD_E_INVAL; }
+        else if (S("--prefix-cache-mib"))      {
+            if (!num(0, INT32_MAX, &c->prefix_cache_mib)) return RAD_E_INVAL;
+            RAD_WARN("--prefix-cache-mib is deprecated and sizes nothing: the host tier is always on "
+                     "and elastic (docs/MEMORY_PRESSURE.md: the host store, --mem-host-segment-mib "
+                     "segments pinned within --mem-host-reserve-mib)");
+        }
         else if (S("--prefix-cache-ttl"))      { if (!num(0, INT32_MAX, &c->prefix_cache_ttl)) return RAD_E_INVAL; }
         else if (S("--lora")) {
             if (!(v = need(i))) return RAD_E_INVAL;
@@ -1884,7 +1887,7 @@ const ShowRow kShow[] = {
     { "--layout-cache-max-gib", [](const Config& c) {
           return c.layout_cache_max_gib < 0 ? std::string("default") : num(c.layout_cache_max_gib); } },
     { "--prefix-cache-mib",   [](const Config& c) {
-          return c.prefix_cache_mib ? num(c.prefix_cache_mib) : std::string("0 (off)"); } },
+          return c.prefix_cache_mib ? num(c.prefix_cache_mib) + " (deprecated: ignored)" : std::string("0 (deprecated)"); } },
     { "--prefix-cache-ttl",   [](const Config& c) {
           return c.prefix_cache_ttl ? num(c.prefix_cache_ttl) + " s" : std::string("0 (never)"); } },
     { "--lora",               [](const Config& c) {

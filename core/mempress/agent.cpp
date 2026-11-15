@@ -223,8 +223,21 @@ Agent::Facts Agent::measure() const {
 
 void Agent::probe_now() {
     Facts f = measure();
+    const PolicyParams& prm = cfg_.params;
+    TierInput t{std::max<int64_t>(f.vram.total, 0), std::max<int64_t>(f.vram.free, 0), prm.vram_reserve, 0,
+                prm.vram_watermark_floor};
+    const Pressure pv = pressure(t, 0, 0, false, prm);
+    if (f.vram.total > 0) vram_level_.store((uint8_t)pv.level, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lk(mu_);
     facts_ = f;
+}
+
+int64_t Agent::reclaim_local(int64_t bytes, const char* why) {
+    if (!hooks_.reclaim || bytes <= 0) return 0;
+    const int64_t got = hooks_.reclaim(bytes, why);
+    reclaims_.fetch_add(1, std::memory_order_relaxed);
+    if (got > 0) reclaim_bytes_.fetch_add(got, std::memory_order_relaxed);
+    return got;
 }
 
 void Agent::control() {
@@ -466,7 +479,8 @@ Json Agent::build_report(const Facts& f, bool full) {
     std::string token = std::to_string(cfg_.pid) + "-" + process_identity(cfg_.pid, cfg_.roots.proc);
     Json j;
     j["schema"] = 2;
-    j["shadow"] = true;         /* Stage 2: accounting only; nothing is parked */
+    j["shadow"] = true;         /* plans across engines are logged only until Stage 4 */
+    j["executors"] = Json::array({"kv"});   /* Stage 3: this engine parks its own idle KV */
     j["model"] = cfg_.model;
     j["kind"] = cfg_.kind;
     j["token"] = token;
@@ -495,6 +509,7 @@ Json Agent::build_report(const Facts& f, bool full) {
                           {"bytes", r.bytes}, {"count", r.count}, {"file_bytes", r.file_bytes}});
     }
     for (const Extent& e : ext) if (e.cls == Class::KvIdle && e.vram_bytes == 0) store_snapshot += e.host_bytes;
+    (void)store_snapshot;
     int64_t ledger_pinned = 0, ledger_mapped = 0;
     rad_dev_alloc_totals(1 /* RAD_MEM_HOST_PINNED */, &ledger_pinned, nullptr);
     rad_dev_alloc_totals(3 /* RAD_MEM_HOST_MAPPED */, &ledger_mapped, nullptr);
@@ -502,7 +517,8 @@ Json Agent::build_report(const Facts& f, bool full) {
                      {"headroom", ph.headroom}, {"level", level_name(ph.level)}, {"cgroup_room", f.host.cgroup_room},
                      {"self", {{"pinned", host_budget().pinned()}, {"floor", host_budget().floor()},
                                {"peak", host_budget().peak()},
-                               {"store", {{"kv", 0}, {"snapshot", store_snapshot}, {"weights", 0}, {"delta", 0}}},
+                               {"store", {{"kv", s.store_kv}, {"snapshot", s.store_snapshot}, {"weights", 0}, {"delta", 0},
+                                          {"pinned", s.store_pinned}}},
                                /* The device layer's own count: more than `pinned` names an
                                 * allocation that bypassed the budget. */
                                {"ledger", ledger_pinned + ledger_mapped},
@@ -565,9 +581,14 @@ Json Agent::build_report(const Facts& f, bool full) {
     }
     j["extents_other"] = other;
     j["claims"] = Json::array();
-    j["counters"] = {{"parks", 0}, {"restores", 0}, {"spills", 0}, {"drops", 0}, {"park_bytes", 0}, {"restore_bytes", 0},
+    const Json& x = s.exec;
+    auto xi = [&](const char* k) { return x.is_object() ? x.value(k, (int64_t)0) : (int64_t)0; };
+    j["counters"] = {{"parks", xi("parks")}, {"restores", xi("restores")}, {"spills", 0}, {"drops", xi("drop_entries")},
+                     {"park_bytes", xi("park_bytes")}, {"restore_bytes", xi("restore_bytes")},
                      {"restore_ms_p50", 0}, {"restore_ms_p99", 0}, {"claims", 0}, {"claim_wait_ms_p99", 0}, {"refused", 0},
-                     {"exits_ordered", 0}, {"shadow_plans", shadow_plans_.load()}};
+                     {"exits_ordered", 0}, {"shadow_plans", shadow_plans_.load()},
+                     {"reclaims_local", reclaims_.load()}, {"reclaim_local_bytes", reclaim_bytes_.load()}};
+    if (x.is_object()) j["kv_exec"] = x;
     j["jobs"] = {{"ran", jobs_->ran()}, {"refused", jobs_->refused()}, {"failed", jobs_->failed()},
                  {"pending", (int64_t)jobs_->pending()}, {"capacity", (int64_t)jobs_->capacity()}};
     const Calib& c = cfg_.calib;

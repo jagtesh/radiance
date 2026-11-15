@@ -1,5 +1,6 @@
-/* engine_mem.cpp -- the engine's side of the memory pressure manager, Stage 2: shadow mode
- * (docs/MEMORY_PRESSURE.md §13, core/mempress/agent.h).
+/* engine_mem.cpp -- the engine's side of the memory pressure manager (docs/MEMORY_PRESSURE.md
+ * §13, core/mempress/agent.h): Stage 2's accounting and shadow plans, and Stage 3's KV executor
+ * (core/mempress/x_kv.h), which parks idle conversations to the elastic host store.
  *
  * mem_account() turns what this engine holds into extents, on the loop thread, from the objects
  * that own the memory: the pools, the activation arena, the KV manager's counters and the prefix
@@ -26,7 +27,9 @@
 #include "mempress/agent.h"
 #include "mempress/calib.h"
 #include "mempress/exec.h"
+#include "mempress/hoststore.h"
 #include "mempress/params.h"
+#include "mempress/x_kv.h"
 
 namespace rad {
 
@@ -65,6 +68,11 @@ void Engine::mem_open() {
     ac.report_conversations = (size_t)std::max<int64_t>(cfg_.mem_report_conversations, 0);
     mp::AgentHooks hooks;
     hooks.account = [this] { return mem_account(); };
+    /* Rung 1b: this engine's own idle KV, parked to host (x_kv). Loop thread, scheduler lock held. */
+    hooks.reclaim = [this](int64_t bytes, const char* why) -> int64_t {
+        if (!xkv_) return 0;
+        return xkv_->park(rad_mono_ns(), bytes, why).bytes;
+    };
     /* The other engines on the card, until Stage 4's board: GpuLease's ledger. */
     hooks.peers = [this] {
         std::vector<mp::Peer> out;
@@ -84,8 +92,9 @@ void Engine::mem_open() {
     const std::string calib = ac.calib_source;
     mem_agent_ = std::make_unique<mp::Agent>(std::move(ac), std::move(hooks), mem_jobs_.get());
     mem_agent_->start();
-    RAD_INFO("mem: agent in shadow mode (Stage 2): extents refreshed every %lld ms, tiers measured every "
-             "%lld ms on %s, GET /admin/mem; calibration from %s. Nothing is parked or restored.",
+    RAD_INFO("mem: agent (Stage 3): extents refreshed every %lld ms, tiers measured every %lld ms on "
+             "%s, GET /admin/mem; calibration from %s. Idle KV is parked to the host store and "
+             "restored on a hit; plans across engines are logged only (shadow).",
              (long long)cfg_.mem_account_ms, (long long)cfg_.mem_probe_ms,
              device.empty() ? "(no card found)" : device.c_str(), calib.c_str());
 }
@@ -98,7 +107,74 @@ void Engine::mem_close() {
 
 void Engine::mem_tick(bool quiescent) {
     if (quiescent && mem_jobs_) mem_jobs_->run();
+    /* The host store gives back idle segments, at most once per --mem-account-ms. */
+    if (quiescent) {
+        const uint64_t now = rad_mono_ns();
+        if (now - mem_store_tick_ns_ >= (uint64_t)std::max<int64_t>(cfg_.mem_account_ms, 1) * 1000000ull) {
+            mem_store_tick_ns_ = now;
+            (void)mp::host_store().tick();
+        }
+    }
     if (mem_agent_) mem_agent_->tick();
+}
+
+/* The KV executor (core/mempress/x_kv.h), after the tiers are configured. `max_copy` and
+ * `slot_bytes` are the tiers' pass size and slot, 0 when the host tier is off. */
+int Engine::mem_open_kv(int64_t max_copy, int64_t slot_bytes) {
+    mp::XKv::Config c;
+    c.ttl_s = cfg_.prefix_cache_ttl;
+    c.max_tok = cfg_.max_tok;
+    c.slack_idle_ms = cfg_.mem_slack_idle_ms;
+    c.shadow_always = cfg_.mem_kv_shadow == "always";
+    mp::XKv::Deps d;
+    for (auto& r : ranks_)
+        d.ranks.push_back({ &r->kv, &r->tierx, &r->mover, &r->heat, r->ctx.stream(), r->device });
+    d.prefix = &ranks_[0]->prefix;
+    d.tiers = &ranks_[0]->tiers;
+    if (max_copy > 0 && ranks_[0]->tierx.enabled()) {
+        d.pump = std::make_unique<mp::TierPump>();
+        d.pump->max_copy = max_copy;
+        /* A host-full plan drops up to 512 MiB of the oldest host-only entries. */
+        d.pump->slow_budget = (int)std::min<int64_t>(
+            1 << 20, std::max<int64_t>(64, (512ll << 20) / std::max<int64_t>(1, slot_bytes)));
+    }
+    d.lending = &lending_;
+    d.hold = [this] { return sched_.hold(); };
+    /* The agent is opened after the KV (mem_open, from serve()), so the level is read through it
+     * lazily; without one (--mem-manager off) copies run ahead as before the manager. */
+    if (cfg_.mem_manager != "off")
+        d.vram_level = [this] { return mem_agent_ ? mem_agent_->vram_level() : mp::Level::Low; };
+    xkv_ = std::make_unique<mp::XKv>();
+    xkv_->configure(c, std::move(d));
+    /* The tiers can drop an entry on their own (a failed restore that had started); the cache
+     * must hear of it or it would serve block ids it no longer owns, and the executor counts it. */
+    if (ranks_[0]->tiers.host_on())
+        ranks_[0]->tiers.set_drop_sink([this](const BlockHash& h) {
+            ranks_[0]->prefix.drop_offdevice(h);
+            if (xkv_) xkv_->note_dropped("restore_failed", 1);
+        });
+    return RAD_OK;
+}
+
+/* The scheduler's trim and evict give back blocks by parking idle KV to host through the agent
+ * (Agent::reclaim_local, rung 1b), and a restore's room parks other conversations sparing its own
+ * chain (docs/MEMORY_PRESSURE.md §6.6). */
+void Engine::mem_install_park(void* binding) {
+    auto* b = static_cast<PCBinding<PrefixCache>*>(binding);
+    if (!b || !xkv_ || !ranks_[0]->prefix.enabled()) return;
+    const int64_t eb = std::max<int64_t>(ranks_[0]->prefix.entry_pool_bytes(), 1);
+    b->park_fn = [this, eb](int64_t n) -> int64_t {
+        if (n <= 0) return 0;
+        const int64_t bytes = n > INT64_MAX / eb ? INT64_MAX : n * eb;
+        const int64_t got = mem_agent_ ? mem_agent_->reclaim_local(bytes, "the scheduler's KV reserve")
+                                       : xkv_->park(rad_mono_ns(), bytes, "the scheduler's KV reserve").bytes;
+        return got / eb;
+    };
+    b->park_spare_fn = [this, eb](int64_t n, const std::unordered_set<BlockHash, BlockHashHash>* spare) -> int64_t {
+        if (n <= 0) return 0;
+        const int64_t bytes = n > INT64_MAX / eb ? INT64_MAX : n * eb;
+        return xkv_->park(rad_mono_ns(), bytes, "room for a restore", spare).entries;
+    };
 }
 
 mp::Snapshot Engine::mem_account() {
@@ -171,9 +247,18 @@ mp::Snapshot Engine::mem_account() {
         named += committed;
         /* A commit rounds out to the granule, so it can pass the reservation by a granule. */
         if (kp.elastic()) s.va_reserved += std::max<int64_t>(0, kp.bytes() - committed);
-        s.kv_chunks.block_bytes = granule;
-        s.kv_chunks.total += kp.bytes() / granule;
-        s.kv_chunks.committed += committed / granule;
+        const KVManager::ChunkStats cs = r.kv.chunk_stats();
+        if (cs.total > 0) {
+            /* Elastic chunks (Stage 3): the chunked groups' own count. */
+            s.kv_chunks.block_bytes = cs.chunk_bytes;
+            s.kv_chunks.total += cs.total;
+            s.kv_chunks.committed += cs.committed;
+            s.kv_chunks.free += cs.free;
+        } else {
+            s.kv_chunks.block_bytes = granule;
+            s.kv_chunks.total += kp.bytes() / granule;
+            s.kv_chunks.committed += committed / granule;
+        }
         if (committed <= 0) continue;
 
         if (gen_) {
@@ -241,10 +326,10 @@ mp::Snapshot Engine::mem_account() {
         if (slots > 0)
             add(pre + "kv/free_states", "kv", Class::Slack, slots, [&](mp::Item& it) { it.e.slack = mp::SlackKind::StateSlots; });
         add(pre + "kv/free_chunks", "kv", Class::Slack, empty - slots, [&](mp::Item& it) { it.e.slack = mp::SlackKind::KvChunks; });
-        s.kv_chunks.free += (empty - slots) / granule;
+        if (cs.total <= 0) s.kv_chunks.free += (empty - slots) / granule;
 
-        /* Linear-state snapshots: pinned host memory, no VRAM. */
-        const int64_t ck = kv.checkpoint_slots() * kv.checkpoint_bytes();
+        /* Linear-state snapshots: pinned host memory as taken (the host store), no VRAM. */
+        const int64_t ck = kv.checkpoint_held_bytes();
         if (ri == 0 && ck > 0)
             add(pre + "snapshots", "snapshots", Class::KvIdle, 0, [&](mp::Item& it) {
                 it.e.tier = mp::Tier::HostPinned;
@@ -257,6 +342,18 @@ mp::Snapshot Engine::mem_account() {
      * Accounted, not parkable in v1 (§6.7). */
     const int64_t rest = std::max<int64_t>(0, s.device_bytes - named);
     add("staging", "staging and other buffers", Class::Working, rest, none);
+    /* Stage 3: the KV executor and the host store. */
+    if (xkv_) s.exec = xkv_->report();
+    const mp::HostStore::Stats hs = mp::host_store().stats();
+    s.store_pinned = hs.pinned_bytes;
+    for (const auto& c : hs.classes) {
+        if (c.name == "kv_entry") s.store_kv += c.used_bytes;
+        else if (c.name == "snapshot") s.store_snapshot += c.used_bytes;
+    }
+    if (s.exec.is_object())
+        s.exec["store"] = {{"pinned_bytes", hs.pinned_bytes}, {"used_bytes", hs.used_bytes},
+                           {"segments", hs.segments}, {"pins", hs.pins}, {"unpins", hs.unpins},
+                           {"refusals", hs.refusals}, {"trims", hs.trims}};
     return s;
 }
 

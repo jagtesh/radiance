@@ -64,6 +64,10 @@ struct Snapshot {
     int64_t     va_reserved = 0;    /* address space reserved and not committed (VMem pools) */
     struct { int64_t total = 0, committed = 0, free = 0, block_bytes = 0; } kv_chunks;
     int         weight_groups = 0;
+    /* Stage 3: the KV executor's counters and the host store (x_kv.h, hoststore.h), as the
+     * report's "counters" and tiers.host.self.store read them. */
+    nlohmann::ordered_json exec;
+    int64_t     store_kv = 0, store_snapshot = 0, store_pinned = 0;
 };
 
 /* Another engine on the card, from the GpuLease ledger (Stage 4: the board). */
@@ -96,6 +100,9 @@ struct AgentHooks {
     std::function<std::vector<Peer>()> peers;     /* any thread; absent: no peers */
     /* GET http://127.0.0.1:<port>/admin/mem; false on no answer. Absent: loopback HTTP. */
     std::function<bool(int port, int64_t timeout_ms, std::string* body)> fetch;
+    /* Loop thread: park this engine's own idle KV to host until `bytes` of VRAM are free for its
+     * own use (x_kv::park). Returns the bytes given back. Absent: nothing to reclaim. */
+    std::function<int64_t(int64_t bytes, const char* why)> reclaim;
 };
 
 /* GpuLease moved this engine's memory: what it did, and how many bytes it takes (> 0) or gives
@@ -129,7 +136,16 @@ public:
      * control thread. */
     void shadow(ShadowEvent ev);
 
+    /* A claim that needs only this engine's own memory (rungs 0b/1b, §5.3: it bypasses the
+     * board's queue). Stage 3: the scheduler's trim and evict, which need KV blocks back, park
+     * idle KV to host (rung 1b); free chunks (0b) give no block back and are left. Loop thread,
+     * under the scheduler's lock. Returns bytes given back. */
+    int64_t reclaim_local(int64_t bytes, const char* why);
+
     /* ---- any thread */
+    /* VRAM pressure at the last measurement (no claim): copy-on-idle and slack decommit read it
+     * on the loop thread, so it is one atomic load. */
+    Level vram_level() const { return (Level)vram_level_.load(std::memory_order_relaxed); }
     JobQueue& jobs() { return *jobs_; }
     Table&    table() { return table_; }
     /* GET /admin/mem. `fresh`: account on the loop thread first, waiting at most
@@ -192,6 +208,8 @@ private:
     Json        last_shadow_;
 
     std::atomic<int64_t> shadow_plans_{0};
+    std::atomic<uint8_t> vram_level_{(uint8_t)Level::None};
+    std::atomic<int64_t> reclaims_{0}, reclaim_bytes_{0};
     std::thread control_;
     std::mutex  cmu_;
     std::condition_variable ccv_;
