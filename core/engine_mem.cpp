@@ -290,9 +290,9 @@ void Engine::mem_close() {
  * per-sequence state. */
 int64_t Engine::mem_state_slot_bytes(Rank& r) {
     KVManager& kv = r.kv;
-    const int64_t n = kv.runtime_seqs();
+    const int64_t n = std::max<int64_t>(cfg_.max_seqs, 1);   /* the slots' size, whatever the limit now */
     if (n < 2 || !r.pools.kv().elastic()) return 0;
-    return std::max<int64_t>(0, (kv.bytes_for(0, n) - kv.bytes_for(0, n - 1)));
+    return std::max<int64_t>(0, (kv.bytes_for(0, n) - kv.bytes_for(0, 1)) / (n - 1));
 }
 
 /* Rung 0a for state slots (docs/MEMORY_PRESSURE.md §2.2): an idle engine lowers its sequence
