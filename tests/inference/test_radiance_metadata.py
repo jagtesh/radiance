@@ -1,4 +1,10 @@
-"""Check discovery through a private router using CPU-only HTTP backends."""
+"""Check what the router discovers from a Radiance engine, through a private router and CPU-only
+HTTP backends.
+
+Upstream llama-swap recognises `owned_by: radiance` and reads the context length from the engine's
+own /v1/models (`max_model_len`) when the model becomes ready, caching it in its store. The fork's
+Radiance prober (tools, vision and token limits from /server_info) went with the patch on
+2026-11-15; clients that need those read /upstream/<model>/server_info of a resident model."""
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -17,7 +23,7 @@ from support import ROOT, free_port
 
 
 class RadianceMetadataTests(unittest.TestCase):
-    def test_discovery_aliases_shared_limits_and_persistent_cache(self):
+    def test_context_discovery_alias_routing_and_persistent_cache(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
             engines, models = [], {}
@@ -42,7 +48,8 @@ class RadianceMetadataTests(unittest.TestCase):
                             def do_GET(self):
                                 calls[self.path] += 1
                                 if self.path == '/v1/models':
-                                    self.reply({'data': [{'id': model, 'owned_by': 'radiance'}]})
+                                    self.reply({'data': [{'id': model, 'owned_by': 'radiance',
+                                                          'max_model_len': ctx}]})
                                 elif self.path == '/server_info':
                                     self.reply({'server': {'max_model_len': ctx, 'max_num_seqs': 1,
                                                           'max_tokens_cap': None},
@@ -124,16 +131,8 @@ class RadianceMetadataTests(unittest.TestCase):
                             body = {'model': name + '-alias', 'messages': [{'role': 'user', 'content': 'hello'}],
                                     'max_tokens': 17, 'temperature': .25}
                             api('/v1/chat/completions', body)
-                            wait_for(lambda: cards()[name].get('limits'))
-                            card = cards()[name]
-                            self.assertEqual(card['context_length'], ctx)
-                            self.assertEqual(card['capabilities']['vision'], vision)
-                            self.assertEqual(card['capabilities']['video_input'], vision)
-                            self.assertFalse(card['capabilities']['parallel_tool_calls'])
-                            self.assertEqual(card['limits']['max_input_tokens'], ctx - 1)
-                            self.assertEqual(card['max_output_tokens'], ctx - 1)
-                            self.assertTrue(card['limits']['input_output_share_context'])
-                            self.assertIsNone(card['limits']['output_tokens_cap'])
+                            wait_for(lambda: cards()[name].get('context_length'))
+                            self.assertEqual(cards()[name]['context_length'], ctx)
                             received = engines[0 if name == 'swift' else 1][3][-1]
                             self.assertEqual(received, {**body, 'model': name})
                     finally:
@@ -144,8 +143,8 @@ class RadianceMetadataTests(unittest.TestCase):
                     process = start()
                     try:
                         restored = cards()
-                        self.assertTrue(restored['swift']['capabilities']['vision'])
-                        self.assertFalse(restored['glimmer']['capabilities']['vision'])
+                        self.assertEqual(restored['swift']['context_length'], 8192)
+                        self.assertEqual(restored['glimmer']['context_length'], 4096)
                         self.assertEqual(api('/running')['running'], [])
                         self.assertEqual([dict(engine[2]) for engine in engines], before)
                     finally:

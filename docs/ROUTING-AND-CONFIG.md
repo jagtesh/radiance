@@ -25,18 +25,20 @@ Use [the router runbook](../deploy/llama-swap/README.md) for installation, API a
 rollback commands. Context, concurrency, headroom, decode choice and queue policy
 belong in profiles/configuration. Profiles are resolved into each model's `cmd`
 when the configuration is generated, so an edited profile takes effect only after
-`config.yaml`/`active.yaml` is rendered again and the router reloads; staged files
+`config.yaml`/`active.yaml` is rendered again and the router restarts (which restarts every
+engine); staged files
 are not proof of the running binary or settings. Mode `--apply` operations restart
 services: use only with explicit restart authorization.
 
 ## Residency and admission
 
-Since 2026-11-13 the router keeps one model in memory at a time. The matrix has a
-single set, `exclusive-workflows: +auto:orphans`, so every model, text or image, is
-exclusive: loading one evicts whatever was resident. The earlier shared sets (an LLM
-beside one light image worker, or several image workers together) were removed; they
-forced small VRAM reservations, which in turn capped LoRA rank and image size.
-Inspect the actual YAML when changing policy.
+Since 2026-11-15 the router is unpatched upstream llama-swap and the matrix is one set with every
+model (`co-resident`), so the router never evicts one model for another; the engines share the
+card through the memory manager (docs/MEMORY_PRESSURE.md §5), which parks idle KV and, as a last
+resort, has the least recently used idle engine exit. Each model's `concurrencyLimit` is its
+engine's own bound, so the router adds no queue: the engine queues in order and answers 429 past
+it. See [the boundary](../deploy/llama-swap/README.md#boundary-router-and-radiance). The rollback
+(`mem-manager = off`) renders the old exclusive set, `exclusive-workflows: +auto:orphans`.
 Permission in the matrix does not guarantee memory fits or that a workflow works.
 
 Text uses shared dynamic KV capacity, not a fixed slice per request. Admission
@@ -71,7 +73,8 @@ runtime/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
 Authenticated `GET /running`, `/v1/models` and `/api/performance` can inspect
 catalog/state. Probe `/upstream/<model>/server_info` only when that model is
 already resident: an upstream request can otherwise load it and change residency.
-Native `/admin/memory` is a direct-loopback control, not a public free-slot promise.
+Native `/admin/memory` and `/admin/mem` are direct-loopback controls (403 through the router), not
+a public free-slot promise; `scripts/radiance-capacity.py` reads them on the host.
 
 Keep API credentials out of output and command arguments. Do not restart, unload,
 or discard KV as part of routine inspection. Historical deployment facts and

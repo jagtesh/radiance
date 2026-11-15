@@ -74,14 +74,11 @@ than silently shortening context.
 
 ## Runtime engine API
 
-The authenticated router also exposes `GET /capacity` without loading or swapping
-models. It reports each configured text-capable or unknown model's state and, for
-ready native LLMs, its maximum slots, running and waiting requests, conservative
-free-slot estimate and available memory snapshot. Null fields mean unknown; an
-unloaded model is not started for discovery. The estimate is not a reservation:
-KV demand, queueing and router limits can still prevent admission, and models can
-be mutually exclusive. There is no aggregate free-slot total. Router concurrency
-429 responses carry `Retry-After: 1` (seconds).
+The router no longer has a `GET /capacity` aggregator (it was part of the llama-swap patch,
+dropped on 2026-11-15 with the return to upstream). `scripts/radiance-capacity.py` gives the same
+picture on the host: every engine on the memory manager's board with its queue (`/capacity`) and
+memory (`/admin/mem`), and the router's other models as not loaded. Router concurrency 429
+responses carry `Retry-After: 1` (seconds); `concurrencyLimit` equals the engine's own bound.
 
 Native models expose `GET /capacity`, including through the authenticated
 router path `/upstream/<model>/capacity`. It reports the observation time,

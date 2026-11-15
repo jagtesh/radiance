@@ -91,9 +91,9 @@ Reapply file policy after regenerating mode profiles:
 python3 scripts/configure-request-waiting.py --runtime runtime/releases/request-wait-final-abi37-20261110
 ```
 
-The reviewed router patch is `deploy/llama-swap/radiance-discovery.patch`, pinned
-and fingerprinted by `deploy/llama-swap/build.json`. Rebuild with
-`python3 scripts/build-llama-swap.py --install`; this installs without restarting.
+The router is unpatched upstream llama-swap (deploy/llama-swap/README.md). It routes
+`/v1/images/edits` as multipart only; send a JSON edit with `images` to
+`/upstream/<model>/v1/images/edits`.
 
 Sources: [OpenAI image edits](https://developers.openai.com/api/reference/resources/images/methods/edit),
 [FireRed native reference count](https://github.com/FireRedTeam/FireRed-Image-Edit/blob/main/agent/image_tools.py),
