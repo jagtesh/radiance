@@ -928,6 +928,8 @@ TimingsOut Server::timings_of(const Sink* const* sinks, size_t n, int64_t receiv
         if (tf < 0) continue;
         t.valid = true;
         t.cache_n  += s.n_cached();
+        t.hit_matched += s.hit_matched();
+        if (!t.hit_cut) t.hit_cut = s.hit_cut();
         t.prompt_n += s.n_prompt() - s.n_cached();
         if (produced > 1) t.decode_n += produced - 1;
         const int64_t t0 = s.t_start_ns(), ta = s.t_admitted_ns();
@@ -1018,10 +1020,24 @@ void Server::record(const OaiRequest& r, const std::vector<Generation>& gens, Fi
     if (ttft >= 0) std::snprintf(ttft_s, sizeof ttft_s, "ttft=%.2fs", ttft);
     char rate_s[32] = "";
     if (rate > 0) std::snprintf(rate_s, sizeof rate_s, " %.1f tok/s", rate);
+    /* When the reuse fell short of what the attention cache matched, say how far the prompt
+     * matched and why less was reused: "matched 0" is a prompt that changed near its start (or a
+     * cache that lost it); a match with a cut is a missing or too-shallow snapshot. */
+    char cache_s[96];
+    const long long cached = t.valid ? (long long)t.cache_n : 0;
+    if (t.valid && t.hit_matched != t.cache_n) {
+        static const char* const kCut[] = {"snapshot below it", "no snapshot", "windowed group",
+                                           "adopt failed", "resumed below"};
+        const int c = t.hit_cut >= 0 && t.hit_cut < 5 ? t.hit_cut : 0;
+        std::snprintf(cache_s, sizeof cache_s, "cache %lld; matched %lld, %s", cached,
+                      (long long)t.hit_matched, kCut[c]);
+    } else {
+        std::snprintf(cache_s, sizeof cache_s, "cache %lld", cached);
+    }
     RAD_LOG_AT(quiet ? Log::Debug : Log::Info,
-               "req %s done%s finish=%s prompt=%lld (cache %lld) gen=%lld%s %s%s %.2fs",
+               "req %s done%s finish=%s prompt=%lld (%s) gen=%lld%s %s%s %.2fs",
                r.id.c_str(), from_peer(r.peer).c_str(), finish_reason_oai(overall),
-               (long long)n_prompt, (long long)(t.valid ? t.cache_n : 0), (long long)n_gen,
+               (long long)n_prompt, cache_s, (long long)n_gen,
                reason, ttft_s, rate_s, e2e);
 }
 

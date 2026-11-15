@@ -398,6 +398,10 @@ struct UsageOut {
 struct TimingsOut {
     bool    valid = false;       /* some choice produced a token; nothing is reported otherwise */
     int64_t prompt_n = 0, cache_n = 0;
+    /* The request log only: the attention-cache match before any cut and the cut's reason
+     * (SchedReq::HitCut), summed / taken from the choices. Not serialised. */
+    int64_t hit_matched = 0;
+    int32_t hit_cut = 0;
     double  prompt_ms = -1.0;    /* < 0: the engine did not report the admission */
     int64_t predicted_n = 0;
     int64_t decode_n = 0;        /* of predicted_n, the tokens after each choice's first */
