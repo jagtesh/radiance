@@ -110,6 +110,18 @@ values twice). The MCP adapter's unit is ordered after either router and wants n
   parked layers looped on a claim that never planned over the idle image engines (engine
   arbitration, handed to that work; a `POST /manager/stop?model=krea2` unblocked it).
 
+- 18:07 protocol 2 (the hot cache's pool) by a manager restart, Swift idle: the old Swift saved its
+  2.68 GiB into a fresh memfd in 1613 ms (1.66 GiB/s; that is the fresh-page baseline), the new
+  manager listened at once and pre-faulted its 10 GiB pool in the background in 1.76 s
+  (5.7 GiB/s).
+- The same 2.68 GiB (3233 entries, 7 snapshots, nothing copied from VRAM) saved into 11 pre-faulted
+  chunks in 878 ms (**3.05 GiB/s, 1.84x**), stop 1.4 s; adopted from the 11 chunks in 3.0 ms; the
+  restored turn (snapshot 64 ms, 1.57 GiB of entries 625 ms) had an engine TTFT of 1.01 s, 5.3 s
+  end to end with the 4.3 s start, byte-identical to the never-exited control; warm 0.19 s. The
+  save's own time is now mostly the per-entry checksum and copy out of pinned host slots.
+- The pool's options are read at the manager's start: a change to them takes a manager restart
+  (reload applies the rest).
+
 ## What changed for clients
 
 Nothing in the paths, keys, IDs or body formats (docs/MANAGER.md §4). Differences:
