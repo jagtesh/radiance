@@ -154,7 +154,7 @@ mp::Snapshot Engine::mem_account() {
             it.e.pins = busy;
         });
         named += w.committed();
-        if (w.elastic()) s.va_reserved += w.bytes() - w.committed();
+        if (w.elastic()) s.va_reserved += std::max<int64_t>(0, w.bytes() - w.committed());
         ++s.weight_groups;
 
         /* The activation arena. Image engines size it for --image-gen-max-pixels and commit it at
@@ -169,7 +169,8 @@ mp::Snapshot Engine::mem_account() {
         const Pool& kp = r.pools.kv();
         const int64_t committed = kp.committed();
         named += committed;
-        if (kp.elastic()) s.va_reserved += kp.bytes() - committed;
+        /* A commit rounds out to the granule, so it can pass the reservation by a granule. */
+        if (kp.elastic()) s.va_reserved += std::max<int64_t>(0, kp.bytes() - committed);
         s.kv_chunks.block_bytes = granule;
         s.kv_chunks.total += kp.bytes() / granule;
         s.kv_chunks.committed += committed / granule;

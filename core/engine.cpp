@@ -775,7 +775,7 @@ int Engine::fail_loop(int st) {
     return st;
 }
 
-std::string Engine::memory_control(const std::string& body) {
+std::string Engine::memory_control(const std::string& body, const char* origin) {
     {
         std::lock_guard<std::mutex> guard(memory_mu_);
         if (memory_pending_.load()) return R"({"http_status":409,"error":"memory control already pending"})";
@@ -785,8 +785,8 @@ std::string Engine::memory_control(const std::string& body) {
     if (!mem_jobs_) return R"({"http_status":503,"error":"engine not serving"})";
     /* On the loop thread, between steps (Engine::mem_tick). */
     std::string out;
-    const bool ran = mem_jobs_->call([this, &body, &out] {
-        try { out = memory_control_now(body); }
+    const bool ran = mem_jobs_->call([this, &body, &out, origin] {
+        try { out = memory_control_now(body, origin); }
         catch (const std::exception& e) {
             nlohmann::ordered_json error = {{"http_status", 400}, {"error", e.what()}};
             out = error.dump();
@@ -796,7 +796,7 @@ std::string Engine::memory_control(const std::string& body) {
     return out;
 }
 
-std::string Engine::memory_control_now(const std::string& body) {
+std::string Engine::memory_control_now(const std::string& body, const char* origin) {
     using J = nlohmann::ordered_json;
     const auto guard = sched_.hold();
     auto& rank = *ranks_[0];
@@ -888,7 +888,7 @@ std::string Engine::memory_control_now(const std::string& body) {
         for (int32_t g = 0; g < kv.n_groups(); ++g)
             if (const KVGroupPlan* p = kv.plan(g); p && p->paged()) idle += kv.cache_only_blocks(g) * p->bytes_per_block;
         mp::ShadowEvent ev;
-        ev.what = drain ? "a GpuLease admission" : "a GpuLease reconcile";
+        ev.what = origin ? origin : "memory control";
         ev.demand = before - target;
         ev.lease_did = fmt("resize the KV cache from %s to %s", humanb(before).c_str(), humanb(target).c_str());
         if (request.value("evict_idle", false))
@@ -3003,7 +3003,7 @@ int Engine::run_server() {
     if (!gen_ && !aud_gen_ && !vid_gen_ && !embedding_ && ranks_.size() == 1 &&
         ranks_[0]->pools.kv().elastic() && !lending_ && cfg_.prefix_cache_mib == 0) {
         const auto initial = nlohmann::ordered_json::parse(memory_control(image_first_kv_virtual_mib_ > 0
-            ? nlohmann::ordered_json{{"kv_budget_mib", cfg_.vram_kv_mib}}.dump() : "{}"));
+            ? nlohmann::ordered_json{{"kv_budget_mib", cfg_.vram_kv_mib}}.dump() : "{}", "the initial runtime admission"));
         const int status = initial.value("http_status", 200);
         if (status >= 400 && (status != 501 || image_first_kv_virtual_mib_ > 0)) {
             RAD_ERR("initial runtime memory admission failed: %s", initial.dump().c_str());
@@ -3020,7 +3020,7 @@ int Engine::run_server() {
     } lease_join{lease_stop, lease_thread};
     if (gpu_lease_ && gpu_lease_->held() && !gpu_lease_->image()) {
         const GpuLease::Control self = [this](const std::string& body) {
-            return GpuLease::Json::parse(memory_control(body.empty() ? std::string() : body));
+            return GpuLease::Json::parse(memory_control(body.empty() ? std::string() : body, "this engine's GpuLease (startup or reconcile)"));
         };
         std::string why;
         if (!gpu_lease_->ready(self, cfg_.image_first_virtual_kv, &why)) {
