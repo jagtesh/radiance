@@ -38,6 +38,7 @@ pub struct ArbCfg {
     pub poll_ms: u64,
     pub exit_wait_ms: u64,
     pub yield_after_ms: u64,
+    pub report_timeout_ms: u64,
 }
 
 fn f(r: &Resolved, k: &str, d: f64) -> f64 {
@@ -61,6 +62,7 @@ impl ArbCfg {
             poll_ms: f(r, "--mem-board-poll-ms", 250.0) as u64,
             exit_wait_ms: f(r, "--mem-exit-wait-ms", 30000.0) as u64,
             yield_after_ms: f(r, "--mem-yield-after-ms", 0.0) as u64,
+            report_timeout_ms: f(r, "--mem-report-timeout-ms", 750.0) as u64,
         }
     }
 }
@@ -98,6 +100,74 @@ pub fn post(port: u16, path: &str, body: &Value, timeout: Duration) -> Option<(u
     let status = t.split(' ').nth(1)?.parse().ok()?;
     let body = t.split("\r\n\r\n").nth(1).unwrap_or("");
     Some((status, serde_json::from_str(body).unwrap_or(Value::Null)))
+}
+
+/// GET from a worker's loopback port: (status, JSON body).
+pub fn get(port: u16, path: &str, timeout: Duration) -> Option<(u16, Value)> {
+    let mut s = std::net::TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), timeout).ok()?;
+    s.set_read_timeout(Some(timeout)).ok()?;
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes()).ok()?;
+    let mut out = Vec::new();
+    s.read_to_end(&mut out).ok()?;
+    let t = String::from_utf8_lossy(&out);
+    let status = t.split(' ').nth(1)?.parse().ok()?;
+    let body = t.split("\r\n\r\n").nth(1).unwrap_or("");
+    Some((status, serde_json::from_str(body).unwrap_or(Value::Null)))
+}
+
+/// A peer's view from its own report (GET /admin/mem, refreshed by the engine), as a board arbiter
+/// reads it (agent_board.cpp board_views): the extents its executors can give back, committed as
+/// at least its resident VRAM (an exit returns all of it), active while loading or exiting. None:
+/// no answer (planned as active, nothing of it taken).
+pub fn report_view(port: u16, model: &str, timeout: Duration) -> Option<(EngineView, u64)> {
+    let (status, j) = get(port, "/admin/mem", timeout)?;
+    if status != 200 || !j.is_object() {
+        return None;
+    }
+    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    let u = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let i = |v: &Value, k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
+    let execs: Vec<String> = j.get("executors").and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    let has = |x: &str| execs.iter().any(|e| e == x);
+    let mut g = EngineView { model: model.to_string(), in_flight: i(&j, "in_flight") as i32,
+                             last_active_ns: u(&j, "last_active_ns"), ..Default::default() };
+    let state = s(&j, "state");
+    if state == "loading" || state == "exiting" {
+        g.in_flight = g.in_flight.max(1);
+    }
+    let mut committed = 0i64;
+    for x in j.get("extents").and_then(Value::as_array).into_iter().flatten() {
+        let cls = match s(x, "class").as_str() { "slack" => CLASS_SLACK, "kv_idle" => CLASS_KV_IDLE, "cond" => CLASS_COND,
+                                                 "weights" => CLASS_WEIGHTS, _ => policy::CLASS_WORKING };
+        let e = policy::Extent {
+            id: u(x, "id"), gen: u(x, "gen") as u32, cls,
+            state: if s(x, "state") == "resident" { policy::STATE_RESIDENT } else { 1 },
+            vram_bytes: i(x, "vram_bytes"), host_bytes: i(x, "host_bytes"), last_use_ns: u(x, "last_use_ns"),
+            pins: u(x, "pins") as u32, clean: x.get("clean").and_then(Value::as_bool).unwrap_or(false),
+            source: ["None", "HostStore", "SpillFile", "LayoutCache", "Container", "Rebuild"].iter()
+                .position(|n| *n == s(x, "source")).unwrap_or(0) as u8,
+            owner_sub: u(x, "owner_sub"), slack: u(x, "slack") as u8, weight: u(x, "weight") as u8,
+            depth: u(x, "depth") as u32, last_restore_ns: u(x, "last_restore_ns"), ..Default::default()
+        };
+        committed += e.vram_bytes;
+        // agent_board.cpp executable(): what its executors can give back.
+        let ok = e.vram_bytes > 0 && match e.cls {
+            CLASS_KV_IDLE => has("kv"),
+            CLASS_SLACK => (has("kv") && (e.slack == policy::SLACK_KV_CHUNKS || e.slack == policy::SLACK_STATE_SLOTS))
+                || (e.slack == 3 && has("arena")),
+            CLASS_COND => has("cond"),
+            CLASS_WEIGHTS => (has("weights") && e.clean && (e.weight == policy::WEIGHT_LAYER || e.weight == policy::WEIGHT_MODEL_GROUP))
+                || (e.weight == policy::WEIGHT_LORA_DELTA && has("lora")),
+            _ => false,
+        };
+        if ok {
+            g.extents.push(e);
+        }
+    }
+    let resident = j.pointer("/tiers/vram/self/resident").and_then(Value::as_i64).unwrap_or(0);
+    g.committed = committed.max(resident);
+    Some((g, u(&j, "engine_epoch")))
 }
 
 /// The orders a plan makes, per engine (agent_board.cpp execute): the park order's items.
@@ -241,6 +311,18 @@ impl Manager {
             }
             // The views: the claimer as engine 0, the others in model order; exhausted ones filtered.
             let ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
+            // The other workers' own reports, read now in parallel (as a board arbiter does): a
+            // pushed view can be one sent while the engine ran (layers pinned, arena working).
+            let reports: BTreeMap<String, Option<(EngineView, u64)>> = std::thread::scope(|sc| {
+                let hs: Vec<_> = ws.iter().filter(|w| !Arc::ptr_eq(w, claimer)).filter_map(|w| {
+                    let (port, alive) = { let i = w.inner.lock().unwrap(); (i.port, i.pid.is_some() && i.state == crate::manager::State::Ready) };
+                    alive.then(|| {
+                        let (n, t) = (w.name.to_string(), Duration::from_millis(cfg.report_timeout_ms));
+                        sc.spawn(move || (n.clone(), report_view(port, &n, t)))
+                    })
+                }).collect();
+                hs.into_iter().map(|h| h.join().unwrap()).collect()
+            });
             let mut views: Vec<(EngineView, Option<(u16, u64)>, Arc<Worker>)> = Vec::new();
             let mut next_id = 1;
             for w in ws {
@@ -252,10 +334,28 @@ impl Manager {
                     // request on its way). The board counts an engine's waiting requests the same way.
                     (i.view.clone(), i.port, i.pid.is_some(), i.in_flight)
                 };
-                let Some((mut g, _)) = view else { continue };
                 if !alive {
                     continue;
                 }
+                let (mut g, rep_epoch) = if me {
+                    let Some((g, _)) = view else { continue };
+                    let e = g.engine_epoch;
+                    (g, e)
+                } else {
+                    match reports.get(&*w.name) {
+                        Some(Some((g, e))) => (g.clone(), *e),
+                        // No answer, or not ready: active, nothing of it planned (§5.4).
+                        _ => {
+                            let mut g = view.map(|v| v.0).unwrap_or_default();
+                            g.model = w.name.to_string();
+                            g.extents.clear();
+                            g.in_flight = g.in_flight.max(1);
+                            let e = g.engine_epoch;
+                            (g, e)
+                        }
+                    }
+                };
+                g.engine_epoch = rep_epoch;
                 // Active by the requests the manager has admitted and not seen finish (exact and
                 // immediate; the engine's own report lags by its publish interval).
                 // The larger of the manager's count and the engine's own: an engine counts itself
