@@ -763,7 +763,8 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
             int exits = 0;
             std::vector<std::string> done;
             std::map<std::string, std::pair<int64_t, int64_t>> per;
-            res.freed += execute(plan, views, res.id, &exits, &done, &per);
+            const int64_t round_freed = execute(plan, views, res.id, &exits, &done, &per);
+            res.freed += round_freed;
             for (const auto& [tok, pf] : per)
                 if (pf.first > 0 && pf.second * 8 < pf.first) {
                     const int lvl = ++exhausted[tok];
@@ -777,7 +778,13 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
             for (const auto& d : done) dl += (dl.empty() ? "" : "; ") + d;
             const int64_t credit = (int64_t)(cfg_.credit_wait_multiple * cfg_.calib.free_credit_ms) + cfg_.credit_wait_extra_ms;
             int64_t free_now = 0;
-            const int64_t short_by = wait_free(bytes + prm.vram_reserve + Q, credit, &free_now);
+            const int64_t want_free = bytes + prm.vram_reserve + Q;
+            /* With no exit, the victims' replies say what they gave back: wait for that much to be
+             * credited, not for memory no one freed (a short round would otherwise wait out the
+             * whole credit time before the next plan). */
+            const int64_t expect = exits == 0 ? std::min(want_free, v.free + round_freed) : want_free;
+            int64_t short_by = wait_free(expect, credit, &free_now);
+            if (expect < want_free) short_by = std::max<int64_t>(0, want_free - free_now);
             RAD_INFO("mem: claim %s: round %d: %s; card free %s%s", res.id.c_str(), res.rounds, dl.c_str(),
                      gib(free_now).c_str(), short_by > 0 ? (", short " + gib(short_by)).c_str() : "");
             grant = short_by <= 0;
