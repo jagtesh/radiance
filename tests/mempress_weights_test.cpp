@@ -565,7 +565,7 @@ TEST(parked_layers_restore_from_their_ram_copies_over_a_hundred_cycles_and_fall_
         return std::make_shared<mp::ChunkList>(fds, (uint64_t)cb);
     };
     int maps = 0, unmaps = 0;
-    f.xw.enable_ram();
+    f.xw.enable_ram(2);   /* the copy-back split over two streams; one stream is the live default */
     f.xw.set_ram_source(ask);
     f.xw.set_ram_mapper(
         [&](int fd, int64_t bytes) -> void* {

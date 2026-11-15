@@ -54,6 +54,10 @@ XWeights::~XWeights() {
         rad_stream_sync((RadStream)stream_);
         rad_stream_destroy((RadStream)stream_);
     }
+    if (stream2_) {
+        rad_stream_sync((RadStream)stream2_);
+        rad_stream_destroy((RadStream)stream2_);
+    }
     for (void* e : win_ev_) if (e) rad_event_destroy((RadEvent)e);
     if (windows_) unpin(windows_, RAD_MEM_HOST_PINNED);
     if (samples_) unpin(samples_, RAD_MEM_HOST_PINNED);
@@ -565,8 +569,30 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
             for (const WeightRun& r : g->runs) runs.push_back(&r);
         }
         if (from_ram > 0) {
-            if (rad_memcpy_list_async(segs.data(), (int)segs.size(), 0, (RadStream)stream_) < 0 ||
-                rad_stream_sync((RadStream)stream_) < 0) {
+            /* Two engines at once (ram_streams 2): about half the bytes to an SDMA list on the
+             * executor's stream, the rest to blits on a second stream. */
+            std::vector<RadCopySeg> blit;
+            if (cfg_.ram_streams >= 2) {
+                if (!stream2_) {
+                    RadStream s2 = nullptr;
+                    if (rad_stream_create(&s2, 0) == RAD_OK) stream2_ = s2;
+                }
+                if (stream2_) {
+                    std::vector<RadCopySeg> dma;
+                    int64_t a = 0, b = 0;
+                    for (const RadCopySeg& c : segs) {
+                        if (a <= b) { dma.push_back(c); a += c.bytes; }
+                        else { blit.push_back(c); b += c.bytes; }
+                    }
+                    segs.swap(dma);
+                }
+            }
+            bool ok = true;
+            for (const RadCopySeg& c : blit) ok = ok && rad_memcpy_async(c.dst, c.src, c.bytes, (RadStream)stream2_) == RAD_OK;
+            ok = ok && rad_memcpy_list_async(segs.data(), (int)segs.size(), 0, (RadStream)stream_) == RAD_OK;
+            ok = rad_stream_sync((RadStream)stream_) == RAD_OK && ok;
+            if (!blit.empty()) ok = rad_stream_sync((RadStream)stream2_) == RAD_OK && ok;
+            if (!ok) {
                 /* Nothing trusted from the stream: every group from the file. */
                 runs.clear();
                 for (Group* g : todo) { g->ram = false; for (const WeightRun& r : g->runs) runs.push_back(&r); }
