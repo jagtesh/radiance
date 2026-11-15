@@ -215,6 +215,17 @@ pub fn order_items(plan: &Plan, g: &EngineView, demander: bool) -> Vec<Value> {
     items
 }
 
+/// A grant the card may not show yet (Q).
+#[derive(Debug, Clone)]
+pub struct Grant {
+    pub bytes: i64,
+    pub at: Instant,
+    pub worker: String,
+    pub free_at: i64,
+    pub startup: bool,
+    pub done: bool,
+}
+
 pub struct Outcome {
     pub granted: bool,
     pub rounds: i32,
@@ -284,7 +295,7 @@ impl Manager {
                 return out;
             }
             let (_, free) = vram(&cfg.device).unwrap_or((total, 0));
-            let q = self.committing(&claimer.name);
+            let q = self.committing(&claimer.name, free);
             let headroom = free - cfg.vram_reserve - q;
             let watermark = cfg.watermark_floor.max((cfg.watermark_fraction * total as f64) as i64);
             let need = bytes - headroom;
@@ -572,19 +583,36 @@ impl Manager {
         } else {
             format!("{} rounds, {:.2} GiB given back, {} exits", out.rounds, out.freed as f64 / GIB, out.exits)
         };
-        self.grants.lock().unwrap().insert(id.to_string(), (bytes, Instant::now(), claimer.name.to_string()));
+        let free_at = vram(&cfg.device).map(|x| x.1).unwrap_or(0);
+        self.grants.lock().unwrap().insert(id.to_string(), Grant { bytes, at: Instant::now(), worker: claimer.name.to_string(),
+                                                                    free_at, startup: why.starts_with("the startup of"), done: false });
         self.logs.line(&claimer.name, &format!("[manager] claim {id} granted in {} ms: {} ({})", t0.elapsed().as_millis(), out.why, why));
         out
     }
 
-    /// Claims granted and not committed yet (Q), other workers' only (the board's
-    /// committing_bytes(token): an engine's own uncommitted grant is its own business, and its
-    /// startup claim stays uncommitted through its KV carve's claim); a grant older than a minute
-    /// is forgotten.
-    fn committing(&self, claimer: &str) -> i64 {
+    /// Grants the card does not show yet (Q): each counts until the card's free memory has dropped
+    /// by its bytes since it was granted, at most 10 s. A runtime claim's DONE comes right after its
+    /// grant, before the loop commits (krea2's LoRA-plane and layer-restore claims were granted one
+    /// after the other against the same free memory, the planes' commit failed, and recomposing
+    /// them on the host got krea2 OOM-killed). The claimer's own startup grant is left out: its
+    /// KV-carve claim already counts what of it is still to commit (the board's rule).
+    fn committing(&self, claimer: &str, free_now: i64) -> i64 {
         let mut g = self.grants.lock().unwrap();
-        g.retain(|_, v| v.1.elapsed() < Duration::from_secs(60));
-        g.values().filter(|v| v.2 != claimer).map(|v| v.0).sum()
+        g.retain(|_, v| v.at.elapsed() < Duration::from_secs(10) || (!v.done && v.at.elapsed() < Duration::from_secs(60)));
+        let mut by_time: Vec<&Grant> = g.values().collect();
+        by_time.sort_by_key(|v| v.at);
+        // What the card shows committed since the oldest grant, spread over the grants in order.
+        let mut seen = by_time.first().map(|o| (o.free_at - free_now).max(0)).unwrap_or(0);
+        let mut q = 0;
+        for v in by_time {
+            let shown = seen.min(v.bytes);
+            seen -= shown;
+            if v.worker == claimer && v.startup {
+                continue;
+            }
+            q += v.bytes - shown;
+        }
+        q
     }
 }
 

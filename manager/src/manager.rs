@@ -183,7 +183,9 @@ pub struct Manager {
     pub rolling: std::sync::atomic::AtomicBool,
     /// Phase 3c: one VRAM claim arbitrated at a time; claims granted and not committed (Q).
     pub arb_lock: Mutex<()>,
-    pub grants: Mutex<BTreeMap<String, (i64, Instant, String)>>,
+    /// Grants not yet seen on the card: id -> (bytes, when, worker, the card's free VRAM then,
+    /// a startup claim's).
+    pub grants: Mutex<BTreeMap<String, crate::arbiter::Grant>>,
     /// Claims arbitrated: granted, refused.
     pub arb_stats: Mutex<(u64, u64)>,
     /// The runtime, for stops ordered from the pool's thread (rung H4).
@@ -746,7 +748,9 @@ impl Manager {
                             });
                         }
                         [DONE, id] => {
-                            m.grants.lock().unwrap().remove(*id);
+                            // DONE comes right after a runtime claim's grant, before its commit:
+                            // the grant stays counted until the card shows it (arbiter::Grant).
+                            if let Some(g) = m.grants.lock().unwrap().get_mut(*id) { g.done = true; }
                         }
                         ["EVENT", kind, ..] => {
                             let body = l.splitn(3, ' ').nth(2).unwrap_or("").trim();
