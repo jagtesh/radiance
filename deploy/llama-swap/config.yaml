@@ -184,16 +184,8 @@ models:
       out:
       - image
   radiance-glimmer:
-    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/models/glimmer/glimmer-q5-m2xfp4-df2.rad
-      --host 127.0.0.1 --port ${PORT} --tp 1 --served-model-name radiance-glimmer
-      --max-model-len 0 --gpu-headroom-mib 4096 --kv-cache-dtype fp8 --max-num-seqs
-      1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests 5 --reasoning-effort
-      high --checkpoint-slots 8 --checkpoint-interval 2048 --prefix-cache-ttl 0 --override-chat-template
-      /opt/radiance/deploy/chat-templates/glimmer.jinja --temp 1.0 --top-p 0.95 --top-k
-      64 --tool-strict-level function --kernels libr4d --num-speculative-tokens 15
-      --draft-ngram-first off --draft-ngram-max 0 --draft-window fixed --default-max-tokens
-      auto --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start 8000 --thinking-wrapup-interval
-      1000 --admission-policy wait
+    cmd: /opt/radiance/build/bin/radiance --port ${PORT} --served-model-name radiance-glimmer
+      --gpu-headroom-mib 4096 --max-num-seqs 1 --max-queued-requests 5
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     name: Muse Glimmer 30B adaptive M2XFP4 + DFlash2
@@ -204,16 +196,10 @@ models:
     ttl: 0
     concurrencyLimit: 32
   radiance-qwen-amd:
-    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/models/qwen3.8-27b-amd-mxfp4/qwen3.8-27b-mxfp4.rad
-      --host 127.0.0.1 --port ${PORT} --tp 1 --kernels libr4d --served-model-name
-      radiance-qwen-amd --max-model-len 150000 --gpu-headroom-mib 9776 --kv-cache-dtype
-      fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 --max-n 1 --max-queued-requests
-      5 --reasoning-effort medium --checkpoint-slots 8 --checkpoint-interval 2048
-      --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency 1 --critic-queue-depth
-      8 --num-speculative-tokens 15 --draft-ngram-first off --draft-ngram-max 0 --draft-window
-      fixed --default-max-tokens auto --max-tokens-cap 0 --thinking-wrapup on --thinking-wrapup-start
-      8000 --thinking-wrapup-interval 1000 --admission-policy wait --shared-gpu-device
-      /sys/bus/pci/devices/0000:03:00.0 --shared-gpu-min-headroom-mib 128
+    cmd: /opt/radiance/build/bin/radiance --port ${PORT} --served-model-name radiance-qwen-amd
+      --max-model-len 150000 --gpu-headroom-mib 9776 --max-num-seqs 1 --max-queued-requests
+      5 --critic-concurrency 1 --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0
+      --shared-gpu-min-headroom-mib 128
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: radiance-qwen-amd
@@ -225,18 +211,10 @@ models:
         radiance-qwen-amd-critic-2k:
           request_class: critic
   radiance-swift:
-    cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad
-      --host 127.0.0.1 --port ${PORT} --tp 1 --kernels libr4d,spechub --served-model-name
-      radiance-swift --max-model-len 150000 --gpu-headroom-mib 9776 --kv-cache-dtype
-      fp8 --max-num-seqs 1 --max-num-batched-tokens 2048 --attn-prefill-fp8 both --max-n
-      1 --max-queued-requests 5 --reasoning-effort medium --checkpoint-slots 24 --checkpoint-interval
-      2048 --prefix-cache-ttl 0 --tool-strict-level function --critic-concurrency
-      1 --critic-queue-depth 8 --num-speculative-tokens 15 --draft-ngram-first on
-      --draft-ngram-max 0 --draft-window fixed --draft-short-from 4 --draft-coupling
-      off --loop-guard end_thinking --default-max-tokens auto --max-tokens-cap 0 --thinking-wrapup
-      on --thinking-wrapup-start 8000 --thinking-wrapup-interval 1000 --admission-policy
-      wait --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0 --shared-gpu-min-headroom-mib
-      128
+    cmd: /opt/radiance/build/bin/radiance --port ${PORT} --served-model-name radiance-swift
+      --max-model-len 150000 --gpu-headroom-mib 9776 --max-num-seqs 1 --max-queued-requests
+      5 --critic-concurrency 1 --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0
+      --shared-gpu-min-headroom-mib 128
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: radiance-swift

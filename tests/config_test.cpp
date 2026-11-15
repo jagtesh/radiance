@@ -129,6 +129,101 @@ TEST(an_unknown_option_is_refused) {
     CHECK_EQ(parse({ "positional" }, &c), RAD_E_INVAL);
 }
 
+/* ================================================================== the settings file */
+namespace {
+
+/* Writes `text` to a fresh file in a fresh directory and returns its path. */
+std::string write_conf(const std::string& text) {
+    char dir[] = "/tmp/radconf-XXXXXX";
+    if (!mkdtemp(dir)) return "";
+    const std::string path = std::string(dir) + "/radiance.conf";
+    FILE* f = std::fopen(path.c_str(), "w");
+    std::fputs(text.c_str(), f);
+    std::fclose(f);
+    return path;
+}
+
+const char* kConf =
+    "# shared settings\n"
+    "[global]\n"
+    "kv-cache-dtype = fp8      ; every engine\n"
+    "prefix-cache-ttl = 600\n"
+    "[text]\n"
+    "prefix-cache-ttl = 0\n"
+    "live = on\n"
+    "[model:swift]\n"
+    "use = text\n"
+    "max-num-seqs = 12\n";
+
+}  /* namespace */
+
+/* [global], then the section `use =` names, then [model:NAME]; the command line last. Each option
+ * reports the section it came from. */
+TEST(the_settings_file_applies_its_sections_in_order_under_the_command_line) {
+    const std::string conf = write_conf(kConf);
+    Config c;
+    CHECK_EQ(parse({ "--config", conf.c_str(), "--served-model-name", "swift", "--max-num-seqs", "4" }, &c), 0);
+    CHECK_EQ(c.kv_cache_dtype, std::string("fp8"));
+    CHECK_EQ(c.prefix_cache_ttl, (int64_t)0);       /* [text] over [global] */
+    CHECK(c.live_view);
+    CHECK_EQ(c.normal_max_seqs > 0 ? c.normal_max_seqs : c.max_seqs, (int64_t)4);   /* command line wins */
+    CHECK_EQ(c.given["--kv-cache-dtype"], std::string("radiance.conf [global]"));
+    CHECK_EQ(c.given["--prefix-cache-ttl"], std::string("radiance.conf [text]"));
+    CHECK_EQ(c.given["--max-num-seqs"], std::string("command line"));
+    CHECK_EQ(c.config_file, conf);
+
+    /* Another model gets [global] alone. */
+    Config o;
+    CHECK_EQ(parse({ "--config", conf.c_str(), "--served-model-name", "other" }, &o), 0);
+    CHECK_EQ(o.prefix_cache_ttl, (int64_t)600);
+    CHECK(!o.live_view);
+
+    /* --no-config reads nothing. */
+    Config n;
+    CHECK_EQ(parse({ "--config", conf.c_str(), "--no-config", "--served-model-name", "swift" }, &n), 0);
+    CHECK(n.kv_cache_dtype != "fp8" || n.given.find("--kv-cache-dtype") == n.given.end());
+    CHECK(n.config_file.empty());
+}
+
+/* A mistake in the file stops the start, as a mistyped flag does. */
+TEST(the_settings_file_refuses_what_the_command_line_would) {
+    LogGuard lg;
+    log_set_level(Log::Error);
+    auto refused = [](const std::string& text, const char* model = "swift") {
+        const std::string conf = write_conf(text);
+        Config c;
+        return parse({ "--config", conf.c_str(), "--served-model-name", model }, &c) == RAD_E_INVAL;
+    };
+    CHECK(refused("[global]\nnot-an-option = 1\n"));
+    CHECK(refused("[global]\nmax-num-seqs = lots\n"));
+    CHECK(refused("[global]\nlive = maybe\n"));
+    CHECK(refused("max-num-seqs = 2\n"));                           /* outside a section */
+    CHECK(refused("[model:swift]\nuse = nosuch\n"));               /* `use` names no section */
+    CHECK(refused("[global]\nserved-model-name = x\n"));           /* chosen on the command line */
+    Config c;
+    CHECK_EQ(parse({ "--config", "/nonexistent/radiance.conf" }, &c), RAD_E_INVAL);
+}
+
+/* A relative PATH that exists beside the file is resolved there; one that does not is kept as
+ * written (a hub repo id is owner/name). */
+TEST(the_settings_file_resolves_paths_beside_itself) {
+    const std::string conf = write_conf("[model:m]\nmodel = x.rad\n");
+    const std::string dir = conf.substr(0, conf.rfind('/'));
+    FILE* f = std::fopen((dir + "/x.rad").c_str(), "w");
+    std::fclose(f);
+    Config c;
+    std::vector<std::string> args{ "--config", conf, "--served-model-name", "m" };
+    Argv a(std::move(args));
+    CHECK_EQ(config_parse(a.argc(), a.argv.data(), &c), 0);
+    CHECK_EQ(c.model, dir + "/x.rad");
+    const std::string hub = write_conf("[model:m]\nmodel = owner/name\n");
+    Config h;
+    std::vector<std::string> hargs{ "--config", hub, "--served-model-name", "m" };
+    Argv ha(std::move(hargs));
+    CHECK_EQ(config_parse(ha.argc(), ha.argv.data(), &h), 0);
+    CHECK_EQ(h.model, std::string("owner/name"));
+}
+
 /* A retired flag is refused, not accepted and ignored. Each names a decision the engine does not
  * take from the operator: the KV cache is elastic and derives its own buffer, the activation arena
  * comes from the buffer plan, and a finished conversation is copied to host memory as soon as
@@ -566,7 +661,7 @@ std::vector<std::pair<std::string, std::string>> usage_options() {
         /* The help starts after the padded column; a metavariable is upper case. */
         const bool is_arg = !arg.empty() && line.find(name + " " + arg) == 2 &&
                             std::all_of(arg.begin(), arg.end(), [](char ch) {
-                                return (ch >= 'A' && ch <= 'Z') || ch == '_';
+                                return (ch >= 'A' && ch <= 'Z') || ch == '_' || ch == '=';
                             });
         out.emplace_back(name, is_arg ? arg : "");
     }
@@ -665,6 +760,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
                                              "/sys/bus/pci/devices/0000:03:00.0" } },
         { "--lora", { "a=/adapters/a" } },
         { "--lora-dir", { "/" } },
+        { "--config", { "/dev/null" } },
         { "--max-loras", { "2", "--lora-target-modules", "q_proj" } },
         { "--max-lora-rank", { "32", "--lora", "a=/adapters/a" } },
         { "--lora-delta", { "on", "--lora", "a=/adapters/a" } },

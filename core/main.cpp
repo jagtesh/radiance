@@ -9,12 +9,35 @@
 #include "mem/gpu_lease.h"
 #include "rad_internal.h"
 #include "util/stallwatch.h"
+#include "diag/diag.h"
+
+#include <string>
+#include <unistd.h>
 
 int main(int argc, char** argv) {
     rad::Config cfg;
+    /* radiance.conf two directories above the executable: the repo root for build/bin/radiance. */
+    {
+        char exe[4096];
+        const ssize_t n = ::readlink("/proc/self/exe", exe, sizeof exe - 1);
+        if (n > 0) {
+            exe[n] = 0;
+            std::string d = exe;
+            for (int up = 0; up < 3 && d.find('/') != std::string::npos; ++up) d.resize(d.rfind('/'));
+            rad::config_set_default_file(d + "/radiance.conf");
+        }
+    }
     int s = rad::config_parse(argc, argv, &cfg);
     if (s == 1) { rad::config_usage(argv[0]); return 0; }
     if (s < 0)  { rad::config_usage(argv[0]); return 2; }
+    if (cfg.print_config) {
+        /* Before any model resolution or device work: the options as parsed, for comparing two
+         * launches or checking what a settings file supplies. */
+        for (const auto& r : rad::diag::config_rows(cfg))
+            if (r.flag != "--print-config")
+                std::printf("%-34s %-48s [%s]\n", r.flag.c_str(), r.value.c_str(), r.source.c_str());
+        return 0;
+    }
     if (!cfg.disabled_model_reason.empty()) return rad::server::serve_disabled_model(cfg) < 0 ? 1 : 0;
     if (cfg.proceed_incompatible) rad::Engine::print_unsupported_banner();
 

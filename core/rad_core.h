@@ -1326,6 +1326,9 @@ struct Config {
      * line" or the supplying environment variable. Absent means default or resolved at startup;
      * the startup report (core/diag/diag.h) prints this beside every value. */
     std::map<std::string, std::string> given;
+    /* The settings file read (--config, or radiance.conf beside the build); empty for none. */
+    std::string config_file;
+    bool        print_config = false;   /* --print-config: report the resolved options and exit */
 };
 
 }  /* namespace rad */
@@ -1334,5 +1337,8 @@ struct Config {
  * so `rad-info --model X` and `radiance --model X` agree on what a flag means. */
 namespace rad {
 int  config_parse(int argc, char** argv, Config* c);
+/* The settings file config_parse reads when the command line names none and it exists. Only the
+ * server sets it, so tools and tests parse the command line alone. */
+void config_set_default_file(const std::string& path);
 void config_usage(const char* argv0);
 }
