@@ -177,7 +177,13 @@ pub fn persist(c: Chunks, dir: &Path, served: &str, punch: bool) -> io::Result<P
         return Err(io::Error::new(io::ErrorKind::InvalidData, "not a complete save"));
     }
     std::fs::create_dir_all(dir)?;
-    let ns = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    // Named by the save's own time, not the persist's: an engine adopts the newest name first, and
+    // a save its worker wrote to the directory after this one must win.
+    let ns = if p.created_unix_ns > 0 {
+        p.created_unix_ns as u128
+    } else {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+    };
     let name = format!("{}{}.{}.rkv", prefix(served), std::process::id(), ns);
     let final_path = dir.join(&name);
     let tmp = dir.join(format!("{name}.tmp"));
