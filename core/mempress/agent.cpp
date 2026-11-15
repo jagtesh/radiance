@@ -33,6 +33,20 @@ std::string existing_ancestor(std::string p) {
     return ".";
 }
 
+bool http_post(int port, const std::string& path, const std::string& body, int64_t timeout_ms, int* status,
+               std::string* reply) {
+    httplib::Client c("127.0.0.1", port);
+    const auto t = std::chrono::milliseconds(std::max<int64_t>(timeout_ms, 1));
+    c.set_connection_timeout(t);
+    c.set_read_timeout(t);
+    c.set_write_timeout(t);
+    const auto r = c.Post(path.c_str(), body, "application/json");
+    if (!r) return false;
+    *status = r->status;
+    *reply = r->body;
+    return true;
+}
+
 bool http_fetch(int port, int64_t timeout_ms, std::string* body) {
     httplib::Client c("127.0.0.1", port);
     const auto t = std::chrono::milliseconds(std::max<int64_t>(timeout_ms, 1));
@@ -105,6 +119,7 @@ Agent::Agent(AgentConfig cfg, AgentHooks hooks, JobQueue* jobs)
     jobs_ = jobs ? jobs : own_jobs_.get();
     if (cfg_.pid <= 0) cfg_.pid = (int64_t)::getpid();
     if (!hooks_.fetch) hooks_.fetch = http_fetch;
+    if (!hooks_.post) hooks_.post = http_post;
 }
 
 Agent::~Agent() { stop(); }
@@ -116,6 +131,11 @@ void Agent::start() {
         stop_ = false;
     }
     control_ = std::thread([this] { control(); });
+    {
+        std::lock_guard<std::mutex> lk(qmu_);
+        qstop_ = false;
+    }
+    if (!claimer_.joinable()) claimer_ = std::thread([this] { claimer(); });
 }
 
 void Agent::stop() {
@@ -125,6 +145,13 @@ void Agent::stop() {
     }
     ccv_.notify_all();
     if (control_.joinable()) control_.join();
+    {
+        std::lock_guard<std::mutex> lk(qmu_);
+        qstop_ = true;
+    }
+    qcv_.notify_all();
+    if (claimer_.joinable()) claimer_.join();
+    leave();
 }
 
 /* ------------------------------------------------------------------ loop thread */
@@ -243,23 +270,41 @@ int64_t Agent::reclaim_local(int64_t bytes, const char* why) {
 void Agent::control() {
     using Clock = std::chrono::steady_clock;
     auto next_probe = Clock::now();
+    auto next_board = Clock::now();
     for (;;) {
         Pending p;
         bool have = false;
+        uint64_t exit_at = 0;
         {
             std::unique_lock<std::mutex> lk(cmu_);
-            ccv_.wait_until(lk, next_probe, [&] { return stop_ || !pending_.empty(); });
+            const auto until = std::min(next_probe, on_board() ? next_board : next_probe);
+            ccv_.wait_until(lk, exit_at_mono_ ? std::min(until, Clock::now() + std::chrono::milliseconds(20)) : until,
+                            [&] { return stop_ || !pending_.empty() || publish_due_.load(); });
             if (stop_) return;
             if (!pending_.empty()) {
                 p = std::move(pending_.front());
                 pending_.pop_front();
                 have = true;
             }
+            exit_at = exit_at_mono_;
+        }
+        /* An accepted exit order (M7): the reply has gone; stop the engine. */
+        if (exit_at && mono_ns() >= exit_at) {
+            {
+                std::lock_guard<std::mutex> lk(cmu_);
+                exit_at_mono_ = 0;
+            }
+            if (hooks_.exit) hooks_.exit();
         }
         if (have) {
             try { run_shadow(p); }
             catch (const std::exception& e) { RAD_WARN("mem: shadow plan failed: %s", e.what()); }
             continue;
+        }
+        if (on_board() && (Clock::now() >= next_board || publish_due_.load())) {
+            try { board_tick(); }
+            catch (const std::exception& e) { RAD_WARN("mem: board: %s", e.what()); }
+            next_board = Clock::now() + std::chrono::milliseconds(std::max<int64_t>(cfg_.board_poll_ms, 1));
         }
         if (Clock::now() >= next_probe) {
             probe_now();
@@ -476,21 +521,31 @@ Json Agent::build_report(const Facts& f, bool full) {
     const int64_t draining = used >= 0 && f.clients_resident >= 0 ? std::max<int64_t>(0, used - f.clients_resident) : 0;
     const int64_t unaccounted = used >= 0 ? used - committed - others : 0;
 
-    std::string token = std::to_string(cfg_.pid) + "-" + process_identity(cfg_.pid, cfg_.roots.proc);
+    std::string token = token_.empty() ? std::to_string(cfg_.pid) + "-" + process_identity(cfg_.pid, cfg_.roots.proc) : token_;
+    const Load ld = load_now();
+    const bool is_busy = busy();
     Json j;
     j["schema"] = 2;
-    j["shadow"] = true;         /* plans across engines are logged only until Stage 4 */
-    j["executors"] = Json::array({"kv"});   /* Stage 3: this engine parks its own idle KV */
+    /* Stage 4: plans across engines are carried out when the engine is on the board. */
+    j["shadow"] = !on_board();
+    j["board"] = on_board() ? Json{{"path", board_.path()}, {"epoch", board_.peek_epoch()}} : Json();
+    j["executors"] = cfg_.executors;
     j["model"] = cfg_.model;
     j["kind"] = cfg_.kind;
     j["token"] = token;
     j["pid"] = cfg_.pid;
-    j["state"] = s.state;
-    j["runnable"] = true;
+    j["port"] = cfg_.port;
+    j["state"] = on_board() || ready_.load() || exiting_.load() ? model_state() : s.state;
+    j["runnable"] = ready_.load() && !exiting_.load();
     j["supported"] = s.supported;
-    j["in_flight"] = s.in_flight;
-    j["engine_epoch"] = 0;
-    j["last_active_ns"] = s.last_active_mono ? from_mono(s.last_active_mono, clock_offset_) : 0;
+    /* Admitted and waiting requests (a request line just parsed counts as one): what an arbiter
+     * reads as active (I1). */
+    j["in_flight"] = is_busy ? std::max<int64_t>({(int64_t)1, ld.admitted + ld.waiting, (int64_t)s.in_flight}) : 0;
+    j["admission"] = {{"admitted", ld.admitted}, {"waiting", ld.waiting}};
+    j["engine_epoch"] = engine_epoch_.load();
+    uint64_t last_active = s.last_active_mono ? from_mono(s.last_active_mono, clock_offset_) : 0;
+    if (const uint64_t a = last_activate_mono_.load()) last_active = std::max(last_active, from_mono(a, clock_offset_));
+    j["last_active_ns"] = last_active;
     j["now_ns"] = f.at_ns;
 
     Json vself = {{"committed", committed}, {"working", by_class[(int)Class::Working]}, {"slack", by_class[(int)Class::Slack]},
@@ -580,13 +635,46 @@ Json Agent::build_report(const Facts& f, bool full) {
         all.push_back(extent_json(e));
     }
     j["extents_other"] = other;
-    j["claims"] = Json::array();
+    Json claims = Json::array();
+    if (on_board() && full) {
+        BoardState bs;
+        if (board_.read(&bs))
+            for (const BoardClaim& c : bs.claims) {
+                Json blocked = Json::array();
+                for (const auto& t : c.blocked_on) {
+                    const BoardEngine* e = bs.engine(t);
+                    blocked.push_back(e ? e->model : t);
+                }
+                claims.push_back({{"id", c.id}, {"model", c.model}, {"tier", c.tier}, {"bytes", c.bytes},
+                                  {"age_ms", f.at_ns > c.created_ns ? (int64_t)((f.at_ns - c.created_ns) / 1000000) : 0},
+                                  {"state", c.state}, {"why", c.why}, {"blocked_on", blocked}, {"mine", c.token == token_}});
+            }
+    }
+    j["claims"] = claims;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        j["last_claim"] = last_claim_.is_null() ? Json::object() : last_claim_;
+    }
+    int64_t claim_p99 = 0;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        std::vector<int64_t> w(claim_waits_.begin(), claim_waits_.end());
+        if (!w.empty()) {
+            std::sort(w.begin(), w.end());
+            claim_p99 = w[std::min(w.size() - 1, (size_t)((double)w.size() * 0.99))];
+        }
+    }
     const Json& x = s.exec;
     auto xi = [&](const char* k) { return x.is_object() ? x.value(k, (int64_t)0) : (int64_t)0; };
     j["counters"] = {{"parks", xi("parks")}, {"restores", xi("restores")}, {"spills", 0}, {"drops", xi("drop_entries")},
                      {"park_bytes", xi("park_bytes")}, {"restore_bytes", xi("restore_bytes")},
-                     {"restore_ms_p50", 0}, {"restore_ms_p99", 0}, {"claims", 0}, {"claim_wait_ms_p99", 0}, {"refused", 0},
-                     {"exits_ordered", 0}, {"shadow_plans", shadow_plans_.load()},
+                     {"restore_ms_p50", 0}, {"restore_ms_p99", 0}, {"claims", claims_.load()},
+                     {"claims_granted", claims_granted_.load()}, {"claims_refused", claims_refused_.load()},
+                     {"claim_wait_ms_p99", claim_p99}, {"claim_wait_ms_max", claim_wait_ms_max_.load()}, {"claim_wait_ms_sum", claim_wait_ms_sum_.load()},
+                     {"claims_async_posted", async_posted_.load()},
+                     {"refused", orders_refused_.load()}, {"orders_in", orders_in_.load()}, {"orders_out", orders_out_.load()},
+                     {"exits_ordered", exits_ordered_.load()}, {"yields", yields_.load()},
+                     {"shadow_plans", shadow_plans_.load()},
                      {"reclaims_local", reclaims_.load()}, {"reclaim_local_bytes", reclaim_bytes_.load()}};
     if (x.is_object()) j["kv_exec"] = x;
     j["jobs"] = {{"ran", jobs_->ran()}, {"refused", jobs_->refused()}, {"failed", jobs_->failed()},
@@ -671,7 +759,8 @@ std::string Agent::metrics() {
         line("rad_mem_extent_bytes", "class=\"" + kv.first.first + "\",state=\"" + kv.first.second + "\"", (double)kv.second);
     head("rad_mem_model_state", "gauge", "1 for this engine's current state.");
     const std::string st = r.value("state", std::string());
-    for (const char* s : {"loading", "warm", "active"}) line("rad_mem_model_state", std::string("state=\"") + s + "\"", st == s ? 1 : 0);
+    for (const char* s : {"loading", "warm", "active", "yielding", "exiting"})
+        line("rad_mem_model_state", std::string("state=\"") + s + "\"", st == s ? 1 : 0);
     const Json& a = r["accounting"];
     head("rad_mem_unaccounted_vram_bytes", "gauge", "sysfs used beyond this engine's extents and other live clients: driver share plus draining.");
     line("rad_mem_unaccounted_vram_bytes", "", a.value("unaccounted", (int64_t)0));
@@ -689,6 +778,17 @@ std::string Agent::metrics() {
     line("rad_mem_jobs_total", "result=\"ran\"", (double)jobs_->ran());
     line("rad_mem_jobs_total", "result=\"refused\"", (double)jobs_->refused());
     line("rad_mem_jobs_total", "result=\"failed\"", (double)jobs_->failed());
+    head("rad_mem_claims_total", "counter", "VRAM claims this engine arbitrated, by result (Stage 4).");
+    line("rad_mem_claims_total", "result=\"granted\"", (double)claims_granted_.load());
+    line("rad_mem_claims_total", "result=\"refused\"", (double)claims_refused_.load());
+    head("rad_mem_claim_wait_seconds", "summary", "Time from a claim to its grant or refusal.");
+    line("rad_mem_claim_wait_seconds_sum", "", (double)claim_wait_ms_sum_.load() / 1000.0);
+    line("rad_mem_claim_wait_seconds_count", "", (double)(claims_granted_.load() + claims_refused_.load()));
+    head("rad_mem_orders_total", "counter", "Orders this engine received from arbiters, by result.");
+    line("rad_mem_orders_total", "result=\"received\"", (double)orders_in_.load());
+    line("rad_mem_orders_total", "result=\"refused\"", (double)orders_refused_.load());
+    head("rad_mem_exit_orders_total", "counter", "Exit orders (rung 4) this engine sent that were accepted.");
+    line("rad_mem_exit_orders_total", "", (double)exits_ordered_.load());
     return o;
 }
 

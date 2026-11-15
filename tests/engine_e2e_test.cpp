@@ -1839,11 +1839,19 @@ TEST(a_prompt_resumed_from_the_prefix_cache_returns_what_a_cold_run_does) {
      * engine's whole allocation ledger, and the cached chains are conversations: the shared head
      * and each prompt's own tail, idle once the replies are in. */
     {
-        Call c;
+        /* Stage 4: a request line keeps the engine active for --mem-activate-hold-ms (2 s) after
+         * it was parsed, so the report reads warm once that has passed. */
         std::string out;
-        REQUIRE(c.send(s.port, "GET", "/admin/mem", "") && c.read(&out) == 200);
-        const json m = json::parse(out, nullptr, false);
-        REQUIRE(m.is_object());
+        json m;
+        for (int k = 0; k < 40; ++k) {
+            Call c;
+            out.clear();
+            REQUIRE(c.send(s.port, "GET", "/admin/mem", "") && c.read(&out) == 200);
+            m = json::parse(out, nullptr, false);
+            REQUIRE(m.is_object());
+            if (m.value("state", std::string()) == "warm") break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
         CHECK_EQ(m["schema"].get<int>(), 2);
         CHECK_EQ(m["state"].get<std::string>(), std::string("warm"));
         CHECK_EQ(m["accounting"]["device_ledger_minus_extents"].get<int64_t>(), (int64_t)0);

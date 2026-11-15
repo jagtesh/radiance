@@ -795,11 +795,61 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--mem-max-body-kib", { "128" } },
         { "--mem-account-ms", { "2000" } }, { "--mem-probe-ms", { "500" } }, { "--mem-job-queue", { "16" } },
         { "--mem-report-conversations", { "8" } },
+        { "--mem-exit-wait-ms", { "60000" } }, { "--mem-activate-hold-ms", { "500" } },
+        { "--mem-free-poll-ms", { "20" } }, { "--mem-overhead-weight", { "0.25" } },
+        { "--max-waiting-requests", { "16" } },
     };
     return v;
 }
 
 }  /* namespace */
+
+/* Stage 4 of the memory manager: with it on, the GpuLease flags are accepted with one warning and
+ * ignored (the board arbitrates the card); with --mem-manager off they work as before, so a
+ * rollback needs no other change. */
+TEST(the_gpu_lease_flags_are_ignored_with_a_warning_while_the_memory_manager_is_on) {
+    LogGuard lg;
+    {
+        Config c;
+        int st = RAD_OK;
+        const std::string log = stderr_of([&] {
+            st = parse({ "--gpu-policy", "/p/gpu-policy.json", "--gpu-peak-mib", "24000", "--shared-gpu-device",
+                         "/sys/bus/pci/devices/0000:03:00.0", "--shared-gpu-min-headroom-mib", "128",
+                         "--image-first-virtual-kv" }, &c);
+        });
+        CHECK_EQ(st, (int)RAD_OK);
+        CHECK(c.gpu_policy.empty());
+        CHECK_EQ(c.gpu_peak_mib, 0ll);
+        CHECK(c.shared_gpu_device.empty());
+        CHECK_EQ(c.shared_gpu_min_headroom_mib, 0ll);
+        CHECK(!c.image_first_virtual_kv);
+        CHECK(log.find("--gpu-policy, --gpu-peak-mib, --image-first-virtual-kv, --shared-gpu-device, "
+                       "--shared-gpu-min-headroom-mib: deprecated and ignored") != std::string::npos);
+        CHECK(log.find("--mem-manager off restores") != std::string::npos);
+    }
+    {
+        Config c;
+        int st = RAD_OK;
+        const std::string log = stderr_of([&] {
+            st = parse({ "--mem-manager", "off", "--gpu-policy", "/p/gpu-policy.json", "--gpu-peak-mib", "24000" }, &c);
+        });
+        CHECK_EQ(st, (int)RAD_OK);
+        CHECK_EQ(c.gpu_policy, std::string("/p/gpu-policy.json"));
+        CHECK_EQ(c.gpu_peak_mib, 24000ll);
+        CHECK(log.find("deprecated") == std::string::npos);
+    }
+    {
+        /* Nothing to warn about without them. */
+        Config c;
+        const std::string log = stderr_of([&] { (void)parse({ "--max-waiting-requests", "48" }, &c); });
+        CHECK(log.find("deprecated") == std::string::npos);
+        CHECK_EQ(c.max_waiting_requests, 48ll);
+        Config d;
+        int st = RAD_OK;
+        (void)stderr_of([&] { st = parse({ "--max-waiting-requests", "49" }, &d); });
+        CHECK_EQ(st, (int)RAD_E_INVAL);
+    }
+}
 
 /* Every option the table lists parses with a legal value (a switch with none) and is reported as
  * given on the command line. --draft-model is listed to be refused by name, and --help is not a

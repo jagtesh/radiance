@@ -88,6 +88,21 @@ HttpResponse Server::handle_mem(const HttpRequest& req) {
     return HttpResponse::json_body(200, deps_.mem_report());
 }
 
+/* Stage 4: the orders engines on this card send each other (docs/MEMORY_PRESSURE.md §5.4): park,
+ * activate, exit, evict. Mutations, so loopback-only and never proxied (the router's upstream
+ * ignorePaths has ^/admin/mem). Idempotent by order_id (the agent keeps the last replies). */
+HttpResponse Server::handle_mem_order(const HttpRequest& req, const std::string& kind) {
+    if (!req.peer_is_loopback() || !req.header("X-Forwarded-For").empty() ||
+        !req.header("Forwarded").empty())
+        return HttpResponse::json_body(403, R"({"error":{"message":"/admin/mem orders require a direct loopback connection","type":"permission_error","code":"loopback_only"}})");
+    if (!deps_.mem_order)
+        return HttpResponse::json_body(501, R"j({"error":{"message":"the memory pressure manager is off (--mem-manager off)","type":"not_implemented_error","code":"mem_manager_off"}})j");
+    std::string reply;
+    const int status = deps_.mem_order(kind, req.body, &reply);
+    metrics_.observe_http(status);
+    return HttpResponse::json_body(status, reply.empty() ? std::string("{}") : reply);
+}
+
 /* A read-only, non-reserving snapshot. Unlike /admin/memory this is safe to
  * proxy: it never accepts a control body or invokes a mutation. */
 HttpResponse Server::handle_capacity(const HttpRequest&) {
@@ -95,6 +110,7 @@ HttpResponse Server::handle_capacity(const HttpRequest&) {
                 {"snapshot_only", true}, {"in_flight", in_flight()},
                 {"queue_cap", queue_depth_}, {"max_num_seqs", opt_.max_seqs},
                 {"admission_policy", opt_.admission_wait ? "wait" : "reject"},
+                {"waiting", waiting()}, {"max_waiting", opt_.max_waiting},
                 {"retry_after_seconds", opt_.retry_after_s}};
     if (deps_.images) {
         const auto& info = deps_.images->info();
@@ -131,6 +147,7 @@ HttpResponse Server::handle_load(const HttpRequest&) {
     o["queue_cap"]   = queue_depth_;
     o["critic_queue_cap"] = opt_.critic_concurrency > 0 ? opt_.critic_queue_depth : 0;
     o["critic_in_flight"] = admissions_->critic.load(std::memory_order_relaxed);
+    o["admission_waiting"] = waiting();
     if (deps_.sched) {
         const SchedMetrics m = deps_.sched->metrics();
         o["running"] = m.running;

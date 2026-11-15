@@ -240,6 +240,10 @@ struct TransportOptions {
      * X-Forwarded-For. Empty: no socket vouches for anything and peer always equals raw_peer.
      * Attribution rewrites the logged caller, never an authority -- see HttpRequest::peer. */
     std::vector<std::string> trusted_proxies;
+    /* Called once a request's line and headers are read and it passed the key gate, before its
+     * body is read (the memory manager's activation, docs/MEMORY_PRESSURE.md §4.2 M3). Must be
+     * cheap. Absent: nothing. */
+    std::function<void(const std::string& method, const std::string& path)> on_request;
 };
 
 /* Idle workers kept for TransportOptions::n_threads: that many, one per hardware thread for 0,

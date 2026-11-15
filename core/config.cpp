@@ -352,6 +352,10 @@ static const Flag g_flags[] = {
     "                                    --max-num-seqs)" },
     { "--max-queued-requests", "N",     "requests admitted and unfinished at once, past which the answer is 429\n"
     "                                    (default 8 x --max-num-seqs)" },
+    { "--max-waiting-requests", "N",    "requests that may wait, in arrival order, for an admission place once\n"
+    "                                    --max-queued-requests are admitted; past it the answer is 429 with\n"
+    "                                    Retry-After. 0..48: each waiter holds one of the HTTP pool's spare\n"
+    "                                    workers (default 32)" },
     { "--max-stop-strings",   "N",      "stop strings one request may send (default 64)" },
     { "--max-stop-bytes",     "N",      "bytes in one stop string (default 4096)" },
     { "--tool-strict-level", "LEVEL", "off | function (default) | parameter: tool-call grammar policy;\n"
@@ -490,6 +494,10 @@ static const Flag g_flags[] = {
     { "--mem-probe-ms", "MS", "how often the agent measures the tiers: sysfs, fdinfo, meminfo, statvfs (default 1000)" },
     { "--mem-job-queue", "N", "jobs that may wait at once for the engine loop; a post beyond it is refused (default 64)" },
     { "--mem-report-conversations", "N", "conversations /admin/mem lists, the most recently used first (default 64)" },
+    { "--mem-exit-wait-ms", "MS", "how long an arbiter waits for an engine it stopped (rung 4) to be gone (default 30000)" },
+    { "--mem-activate-hold-ms", "MS", "a parsed request line keeps the engine active this long before it is admitted (default 2000)" },
+    { "--mem-free-poll-ms", "MS", "how often an arbiter reads the card's free memory while it waits for it (default 50)" },
+    { "--mem-overhead-weight", "F", "weight of the newest start in the learned startup overhead, an EWMA (default 0.5)" },
     { "--live",               nullptr,  "the live view: cards, throughput, draft acceptance, the expert plane.\n"
     "                                    Redirected it prints one greppable key=value line instead" },
     { "-v",                   nullptr,  "verbose" },
@@ -1401,6 +1409,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--max-tokens-cap"))        { if (!num(0, INT32_MAX, &c->max_tokens_cap)) return RAD_E_INVAL; }
         else if (S("--max-n"))                 { if (!num(1, INT32_MAX, &c->max_n)) return RAD_E_INVAL; }
         else if (S("--max-queued-requests"))   { if (!num(1, INT32_MAX, &c->max_queued_requests)) return RAD_E_INVAL; }
+        else if (S("--max-waiting-requests"))  { if (!num(0, 48, &c->max_waiting_requests)) return RAD_E_INVAL; }
         else if (S("--max-stop-strings"))      { if (!num(1, INT32_MAX, &c->max_stop_strings)) return RAD_E_INVAL; }
         else if (S("--max-stop-bytes"))        { if (!num(1, INT32_MAX, &c->max_stop_bytes)) return RAD_E_INVAL; }
         else if (S("--tool-strict-level")) {
@@ -1571,6 +1580,13 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-probe-ms")) { if (!num(1, 86400000, &c->mem_probe_ms)) return RAD_E_INVAL; }
         else if (S("--mem-job-queue")) { if (!num(1, 1048576, &c->mem_job_queue)) return RAD_E_INVAL; }
         else if (S("--mem-report-conversations")) { if (!num(0, 1048576, &c->mem_report_conversations)) return RAD_E_INVAL; }
+        else if (S("--mem-exit-wait-ms")) { if (!num(0, 86400000, &c->mem_exit_wait_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-activate-hold-ms")) { if (!num(0, 86400000, &c->mem_activate_hold_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-free-poll-ms")) { if (!num(1, 60000, &c->mem_free_poll_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-overhead-weight")) {
+            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_overhead_weight)) return RAD_E_INVAL;
+            if (!(c->mem_overhead_weight >= 0.0 && c->mem_overhead_weight <= 1.0)) { RAD_ERR("--mem-overhead-weight must be in [0.0, 1.0]"); return RAD_E_INVAL; }
+        }
         else if (S("--expert-pin-top"))        {
             if (!(v = need(i))) return RAD_E_INVAL;
             char* e = nullptr;
@@ -1628,6 +1644,34 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
     if (c->model.empty() && c->disabled_model_reason.empty()) {
         RAD_ERR("--model is required");
         return RAD_E_INVAL;
+    }
+
+    /* Stage 4 of the memory manager (docs/MEMORY_PRESSURE.md §9.2): with the manager on, the board
+     * arbitrates the card, and the GpuLease flags are accepted with a warning and ignored (one
+     * release; Stage 4b removes the GpuLease path). --mem-manager off keeps them working, for a
+     * rollback. */
+    if (c->mem_manager != "off") {
+        std::string ignored;
+        auto drop = [&](const char* flag, bool set) {
+            if (!set) return;
+            ignored += (ignored.empty() ? "" : ", ");
+            ignored += flag;
+        };
+        drop("--gpu-policy", !c->gpu_policy.empty());
+        drop("--gpu-peak-mib", c->gpu_peak_mib > 0);
+        drop("--image-first-virtual-kv", c->image_first_virtual_kv);
+        drop("--shared-gpu-device", !c->shared_gpu_device.empty());
+        drop("--shared-gpu-min-headroom-mib", c->given.count("--shared-gpu-min-headroom-mib") != 0);
+        if (!ignored.empty()) {
+            RAD_WARN("%s: deprecated and ignored while the memory manager is on: engines claim the card from "
+                     "each other through the board (docs/MEMORY_PRESSURE.md §9.2); --mem-manager off restores "
+                     "the GpuLease path", ignored.c_str());
+            c->gpu_policy.clear();
+            c->gpu_peak_mib = 0;
+            c->image_first_virtual_kv = false;
+            c->shared_gpu_device.clear();
+            c->shared_gpu_min_headroom_mib = 0;
+        }
     }
 
     /* --gpu-memory-mib claims the card; --gpu-headroom-mib leaves it unclaimed. The alias
@@ -1963,7 +2007,9 @@ const ShowRow kShow[] = {
     { "--image-aux-config", [](const Config& c) { return or_none(c.image_aux_config, "local auxiliaries"); } },
     { "--image-gen-max-refs", [](const Config& c) { return c.image_gen_max_refs > 0 ? num(c.image_gen_max_refs) : std::string("the model's"); } },
     { "--image-min-available-ram-mib", [](const Config& c) { return num(c.image_min_available_ram_mib); } },
-    { "--gpu-policy",         [](const Config& c) { return or_none(c.gpu_policy, "none (this engine owns the card)"); } },
+    { "--gpu-policy",         [](const Config& c) {
+          return or_none(c.gpu_policy, c.mem_manager != "off" ? "none (the memory manager's board arbitrates the card)"
+                                                              : "none (this engine owns the card)"); } },
     { "--gpu-peak-mib",       [](const Config& c) { return c.gpu_peak_mib > 0 ? num(c.gpu_peak_mib) : std::string("n/a"); } },
     { "--image-first-virtual-kv", [](const Config& c) { return onoff(c.image_first_virtual_kv); } },
     { "--shared-gpu-device",  [](const Config& c) { return or_none(c.shared_gpu_device, "none"); } },
@@ -2009,6 +2055,7 @@ const ShowRow kShow[] = {
     { "--max-queued-requests", [](const Config& c) {
           return c.max_queued_requests > 0 ? num(c.max_queued_requests)
                                            : std::string("auto (8 x --max-num-seqs)"); } },
+    { "--max-waiting-requests", [](const Config& c) { return num(c.max_waiting_requests); } },
     { "--max-stop-strings",   [](const Config& c) { return num(c.max_stop_strings); } },
     { "--max-stop-bytes",     [](const Config& c) { return num(c.max_stop_bytes); } },
     { "--chat-template-kwargs", [](const Config& c) { return joined(c.chat_template_kwargs, "="); } },
@@ -2097,6 +2144,10 @@ const ShowRow kShow[] = {
     { "--mem-probe-ms", [](const Config& c) { return num(c.mem_probe_ms) + " ms"; } },
     { "--mem-job-queue", [](const Config& c) { return num(c.mem_job_queue); } },
     { "--mem-report-conversations", [](const Config& c) { return num(c.mem_report_conversations); } },
+    { "--mem-exit-wait-ms", [](const Config& c) { return num(c.mem_exit_wait_ms); } },
+    { "--mem-activate-hold-ms", [](const Config& c) { return num(c.mem_activate_hold_ms); } },
+    { "--mem-free-poll-ms", [](const Config& c) { return num(c.mem_free_poll_ms); } },
+    { "--mem-overhead-weight", [](const Config& c) { return fnum(c.mem_overhead_weight); } },
     { "--live",               [](const Config& c) { return onoff(c.live_view); } },
     { "-v",                   [](const Config& c) { return onoff(c.given.count("-v") > 0); } },
     { "-vv",                  [](const Config& c) { return onoff(c.given.count("-vv") > 0); } },

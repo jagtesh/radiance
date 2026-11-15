@@ -30,6 +30,9 @@
 #include "mempress/hoststore.h"
 #include "mempress/params.h"
 #include "mempress/x_kv.h"
+#include "server/server.h"
+
+#include <filesystem>
 
 namespace rad {
 
@@ -42,6 +45,7 @@ const char* generator_kind(bool image, bool audio, bool video, bool shape) {
 }  /* namespace */
 
 void Engine::mem_open() {
+    if (mem_jobs_) return;   /* opened already (plan()'s startup claim) */
     mem_jobs_ = std::make_unique<mp::JobQueue>((size_t)std::max<int64_t>(cfg_.mem_job_queue, 1));
     if (cfg_.mem_manager == "off") {
         RAD_INFO("mem: the memory pressure manager is off (--mem-manager off): no accounting, /admin/mem is 501");
@@ -49,12 +53,19 @@ void Engine::mem_open() {
     }
     mp::AgentConfig ac;
     ac.model = cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name;
-    ac.kind = gen_ ? generator_kind(img_gen_, aud_gen_, vid_gen_, shp_gen_) : embedding_ ? "embed" : "text";
-    std::string device = cfg_.mem_device;
-    if (device.empty() && !ranks_.empty()) {
-        const std::string pci = dev_pci_address(ranks_[0]->device);
-        if (!pci.empty()) device = "/sys/bus/pci/devices/" + pci;
+    {
+        /* serve() builds the generator; plan() only has the program. */
+        const Program* pg = ranks_.empty() ? nullptr : &ranks_[0]->program;
+        const bool img = gen_ ? img_gen_ != nullptr : pg && pg->is_generator();
+        const bool aud = gen_ ? aud_gen_ != nullptr : pg && pg->is_audio_generator();
+        const bool vid = gen_ ? vid_gen_ != nullptr : pg && pg->is_video_generator();
+        const bool shp = gen_ ? shp_gen_ != nullptr : pg && pg->is_shape_generator();
+        const bool emb = embedding_ || (pg && pg->pooled_buf != RAD_NULL_HANDLE);
+        ac.kind = (img || aud || vid || shp) ? generator_kind(img, aud, vid, shp) : emb ? "embed" : "text";
     }
+    std::string device = cfg_.mem_device;
+    const std::string pci = ranks_.empty() ? std::string() : dev_pci_address(ranks_[0]->device);
+    if (device.empty() && !pci.empty()) device = "/sys/bus/pci/devices/" + pci;
     ac.roots.device = device;
     ac.spill_dir = cfg_.mem_spill_dir;
     ac.params = mp::policy_params(cfg_);
@@ -66,6 +77,33 @@ void Engine::mem_open() {
     ac.report_timeout_ms = cfg_.mem_report_timeout_ms;
     ac.job_queue = (size_t)std::max<int64_t>(cfg_.mem_job_queue, 1);
     ac.report_conversations = (size_t)std::max<int64_t>(cfg_.mem_report_conversations, 0);
+    /* Stage 4: the board. Only an engine on a card the manager measures joins it: a host backend
+     * (no PCI address) or a card other than --mem-device stays standalone, so a test engine never
+     * enters production's ledger. */
+    std::string board_why;
+    if (pci.empty()) board_why = "this engine has no PCI card";
+    else if (!device.empty() && std::filesystem::path(device).filename().string() != pci)
+        board_why = "this engine runs on " + pci + ", not on --mem-device " + device;
+    else if (ranks_.size() != 1) board_why = "a tensor-parallel engine is not on the board in v1 (docs/MEMORY_PRESSURE.md §1)";
+    if (board_why.empty()) ac.board_dir = cfg_.mem_state_dir;
+    ac.port = cfg_.port;
+    ac.board_poll_ms = cfg_.mem_board_poll_ms;
+    ac.board_update_ms = cfg_.mem_board_update_ms;
+    ac.arbitration_rounds = (int)cfg_.mem_arbitration_rounds;
+    ac.park_deadline_ms = cfg_.mem_park_deadline_ms;
+    ac.credit_wait_multiple = cfg_.mem_credit_wait_multiple;
+    ac.credit_wait_extra_ms = cfg_.mem_credit_wait_extra_ms;
+    ac.claim_timeout_ms = cfg_.mem_claim_timeout_s * 1000;
+    ac.yield_after_ms = cfg_.mem_yield_after_ms;
+    ac.order_history = (size_t)std::max<int64_t>(cfg_.mem_order_history, 1);
+    ac.max_body = cfg_.mem_max_body_kib << 10;
+    ac.exit_wait_ms = cfg_.mem_exit_wait_ms;
+    ac.activate_hold_ms = cfg_.mem_activate_hold_ms;
+    ac.free_poll_ms = cfg_.mem_free_poll_ms;
+    ac.overhead_weight = cfg_.mem_overhead_weight;
+    /* The KV executor exists for a text engine with a prefix cache (mem_open_kv); its parks and
+     * chunk decommits are the only reclaim before Stage 5. */
+    if (ac.kind == "text") ac.executors.push_back("kv");
     mp::AgentHooks hooks;
     hooks.account = [this] { return mem_account(); };
     /* Rung 1b: this engine's own idle KV, parked to host (x_kv). Loop thread, scheduler lock held. */
@@ -73,7 +111,8 @@ void Engine::mem_open() {
         if (!xkv_) return 0;
         return xkv_->park(rad_mono_ns(), bytes, why).bytes;
     };
-    /* The other engines on the card, until Stage 4's board: GpuLease's ledger. */
+    /* With the board, peers come from it; the GpuLease ledger is read only for shadow plans,
+     * which a board engine does not make. */
     hooks.peers = [this] {
         std::vector<mp::Peer> out;
         if (!gpu_lease_) return out;
@@ -89,17 +128,135 @@ void Engine::mem_open() {
         }
         return out;
     };
+    /* A park order (§5.4), on the loop thread: idle KV to host, then free chunks back to the card
+     * once every stream has drained (I6). */
+    hooks.park = [this](const mp::ParkWork& w) {
+        mp::ParkDone d;
+        if (!xkv_) return d;
+        auto committed = [this] {
+            int64_t c = 0;
+            for (auto& r : ranks_) c += r->pools.kv().committed();
+            return c;
+        };
+        const int64_t before = committed();
+        if (w.kv_bytes > 0) {
+            const auto lk = sched_.hold();
+            const mp::XKv::ParkResult r = xkv_->park(w.kv_cutoff_mono ? w.kv_cutoff_mono : rad_mono_ns(), w.kv_bytes,
+                                                     w.why.c_str());
+            d.kv_entries = r.entries;
+            d.kv_bytes = r.bytes;
+            d.kv_dropped = r.dropped;
+            d.kv_deferred = r.deferred;
+        }
+        for (auto& r : ranks_) {
+            if (ranks_.size() > 1) (void)rad_dev_set(r->device);
+            (void)rad_stream_sync(r->ctx.stream());
+            r->tierx.quiesce();
+        }
+        if (ranks_.size() > 1) (void)rad_dev_set(ranks_[0]->device);
+        {
+            const auto lk = sched_.hold();
+            const int64_t want = w.slack_bytes == INT64_MAX || w.kv_bytes > INT64_MAX - std::max<int64_t>(w.slack_bytes, 0)
+                                     ? INT64_MAX : std::max<int64_t>(1, w.kv_bytes + w.slack_bytes);
+            d.decommitted = xkv_->decommit_slack(want, 0, w.why.c_str());
+        }
+        d.vram_freed = std::max<int64_t>(0, before - committed());
+        return d;
+    };
+    hooks.evict = [this](double idle_s) -> int64_t {
+        if (!xkv_ || ranks_.empty() || !ranks_[0]->prefix.enabled()) return 0;
+        const auto lk = sched_.hold();
+        std::vector<BlockHash> keys;
+        const uint64_t now = rad_mono_ns();
+        const uint64_t cut = idle_s < 0 ? now : now - std::min<uint64_t>(now, (uint64_t)(idle_s * 1e9));
+        ranks_[0]->prefix.expired_keys(cut, &keys);
+        return xkv_->drop(keys, "admin");
+    };
+    hooks.load = [this] {
+        mp::Load l;
+        if (server::Server* s = mem_srv_.load()) {
+            l.admitted = s->in_flight();
+            l.waiting = s->waiting();
+        }
+        return l;
+    };
+    hooks.hold = [this](bool on) {
+        if (server::Server* s = mem_srv_.load()) s->hold_admission(on);
+    };
+    hooks.try_exit = [this] {
+        server::Server* s = mem_srv_.load();
+        return s ? s->try_exit() : true;
+    };
+    hooks.exit = [this] { request_stop(); };
     const std::string calib = ac.calib_source;
+    const std::string board_dir = ac.board_dir;
     mem_agent_ = std::make_unique<mp::Agent>(std::move(ac), std::move(hooks), mem_jobs_.get());
+    std::string jerr;
+    if (!board_dir.empty() && !mem_agent_->join(&jerr)) {
+        RAD_ERR("mem: %s", jerr.c_str());
+        mem_board_error_ = jerr;
+    }
     mem_agent_->start();
-    RAD_INFO("mem: agent (Stage 3): extents refreshed every %lld ms, tiers measured every %lld ms on "
-             "%s, GET /admin/mem; calibration from %s. Idle KV is parked to the host store and "
-             "restored on a hit; plans across engines are logged only (shadow).",
-             (long long)cfg_.mem_account_ms, (long long)cfg_.mem_probe_ms,
-             device.empty() ? "(no card found)" : device.c_str(), calib.c_str());
+    /* A KV chunk the card refuses is claimed (§6.3). */
+    for (auto& r : ranks_)
+        r->kv.set_commit_short_hook([this](int64_t bytes) {
+            if (mem_agent_) mem_agent_->claim_async(bytes, "a KV chunk the card refused");
+        });
+    if (mem_agent_->on_board())
+        RAD_INFO("mem: agent (Stage 4): on the board %s; claims arbitrate across engines (idle KV parks, free KV "
+                 "chunks decommit, the least recently used idle engine stops when that is not enough); tiers measured "
+                 "every %lld ms on %s; calibration from %s",
+                 board_dir.c_str(), (long long)cfg_.mem_probe_ms, device.c_str(), calib.c_str());
+    else
+        RAD_INFO("mem: agent (Stage 4, standalone: %s): extents refreshed every %lld ms, GET /admin/mem; idle KV is "
+                 "parked to the host store and restored on a hit; calibration from %s",
+                 board_why.empty() ? (jerr.empty() ? "no board" : jerr.c_str()) : board_why.c_str(),
+                 (long long)cfg_.mem_account_ms, calib.c_str());
+}
+
+int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
+    if (cfg_.mem_manager == "off") return RAD_OK;
+    mem_open();
+    if (!mem_board_error_.empty()) {
+        RAD_ERR("startup stopped: the memory board refuses this engine: %s", mem_board_error_.c_str());
+        return RAD_E_STATE;
+    }
+    if (!mem_agent_ || !mem_agent_->on_board()) return RAD_OK;
+    const int64_t learned = mem_agent_->observed_overhead();
+    mem_startup_demand_ = demand;
+    const int64_t want = demand + learned;
+    const mp::ClaimResult r = mem_agent_->claim_sync(want, "the startup of " + (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name),
+                                                     cfg_.mem_claim_timeout_s * 1000);
+    if (!r.granted) {
+        RAD_ERR("startup stopped: the memory manager could not make room for this engine (M8): %s.\n"
+                "  startup demand  %s (%s)\n  learned overhead %s\n  short by        %s",
+                r.why.c_str(), humanb(demand).c_str(), detail.c_str(), humanb(learned).c_str(), humanb(r.shortfall).c_str());
+        return RAD_E_NOMEM;
+    }
+    mem_startup_id_ = r.id;
+    decide("startup claim",
+           fmt("%s granted in %lld ms (%s)", humanb(want).c_str(), (long long)r.waited_ms, r.why.c_str()),
+           fmt("demand %s: %s; learned overhead %s", humanb(demand).c_str(), detail.c_str(), humanb(learned).c_str()));
+    return RAD_OK;
+}
+
+void Engine::mem_serving(server::Server* srv) {
+    mem_srv_.store(srv);
+    if (!mem_agent_) return;
+    if (!mem_startup_id_.empty()) {
+        /* Everything the startup claim covered is committed by now: learn the overhead, and let
+         * the next claim count this engine's memory as spent rather than claimed. */
+        int64_t dev = 0;
+        rad_dev_alloc_totals(RAD_MEM_DEVICE, &dev, nullptr);
+        mem_agent_->record_startup(mem_startup_demand_, dev + rad_dev_vmem_committed());
+        mem_agent_->claim_done(mem_startup_id_);
+        mem_startup_id_.clear();
+    }
+    if (srv) mem_agent_->set_ready();
 }
 
 void Engine::mem_close() {
+    mem_srv_.store(nullptr);
     if (mem_agent_) mem_agent_->stop();
     mem_agent_.reset();
     if (mem_jobs_) mem_jobs_->close();

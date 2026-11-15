@@ -52,7 +52,7 @@ namespace mp { class Agent; class JobQueue; struct Snapshot; class SlotPool; cla
 class Kld;
 class StallWatch;
 namespace gen { class Driver; class AudioDriver; class VideoDriver; class ShapeDriver; struct IPassDriver; }
-namespace server { class Sink; }
+namespace server { class Sink; class Server; }
 struct TierJob;
 struct StepSlot;
 class ExpertStats;   /* place/xstats.h */
@@ -165,8 +165,20 @@ private:
      * issued ahead, so queued jobs may run. */
     void mem_tick(bool quiescent);
     mp::Snapshot mem_account();        /* loop thread */
-    void mem_open();                   /* serve(), before the loop starts */
+    void mem_open();                   /* plan() with the manager on (the startup claim), else serve(); idempotent */
     void mem_close();                  /* serve(), after the loop has stopped */
+    /* Stage 4 (docs/MEMORY_PRESSURE.md §4.2 M8): the startup claim, from plan() once the pools'
+     * sizes are known and before any is allocated. RAD_E_NOMEM with the shortfall named when the
+     * card cannot be had within --mem-claim-timeout. */
+    int  mem_startup_claim(int64_t demand, const std::string& detail);
+    /* Serve() has the server: the agent reads its admission and holds it while yielding. */
+    void mem_serving(server::Server* srv);
+    /* The engine's SIGTERM path, for an accepted exit order (M7). */
+    void request_stop();
+    std::atomic<server::Server*> mem_srv_{nullptr};
+    std::string mem_startup_id_;       /* the startup claim, committing until serve() */
+    int64_t     mem_startup_demand_ = 0;
+    std::string mem_board_error_;      /* join() refused (another schema): the startup claim stops */
     std::atomic<int64_t> memory_context_limit_{0};
     int64_t image_first_kv_virtual_mib_ = 0;
     Config cfg_;

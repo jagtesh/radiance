@@ -315,6 +315,10 @@ public:
      * decommit_free_chunks() gives back free committed chunks: never one with a held block, a lent
      * block or chunk 0. The caller guarantees no stream can still read a block freed since its
      * last barrier (I6): Engine calls it on the loop thread with every stream synchronised. */
+    /* Called (loop thread) with one chunk's bytes whenever the card refuses a chunk commit, so the
+     * memory manager can claim room for it (docs/MEMORY_PRESSURE.md §6.3, Stage 4). Must be
+     * cheap: it only queues. */
+    void    set_commit_short_hook(std::function<void(int64_t)> f) { on_commit_short_ = std::move(f); }
     void    set_elastic_chunks(bool on, int64_t commit_ahead = 1) {
         chunks_on_ = on; commit_ahead_ = commit_ahead > 0 ? commit_ahead : 0;
     }
@@ -824,6 +828,7 @@ private:
     bool    chunks_on_ = false;
     int64_t commit_ahead_ = 1;
     int64_t chunk_commits_ = 0, chunk_decommits_ = 0, chunk_commit_failures_ = 0;
+    std::function<void(int64_t)> on_commit_short_;
     int  commit_chunk(size_t g, int64_t c);
     int  decommit_chunk(size_t g, int64_t c);
     /* Commit the chunks the next `n` takes from group g's free list land in (grow_for). */

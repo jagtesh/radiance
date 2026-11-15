@@ -938,8 +938,9 @@ int HttpTransport::serve(const Router& router, const TransportOptions& o) {
      * it with a body to read: httplib hands its body reader only to a route's handler, so those
      * routes are registered below and left to it. A request no route takes is answered without
      * its body being read. */
-    svr.set_pre_routing_handler([&router, gate, socket_gate, bridge, who,
-                                 preflight](const httplib::Request& q, httplib::Response& s) {
+    const auto on_request = o.on_request;
+    svr.set_pre_routing_handler([&router, gate, socket_gate, bridge, who, preflight,
+                                 on_request](const httplib::Request& q, httplib::Response& s) {
         /* A security-relevant header sent twice is a request built to be read two ways: this
          * server reads the first copy, a proxy in front may read the last or join them, and any
          * disagreement over a key, an Origin or the Host the keyless routes pin to depends on
@@ -967,6 +968,7 @@ int HttpTransport::serve(const Router& router, const TransportOptions& o) {
             return httplib::Server::HandlerResponse::Handled;
         }
         if (!gate(q, s)) return httplib::Server::HandlerResponse::Handled;
+        if (on_request) on_request(q.method, q.path);
         if (q.method != "GET" && q.method != "HEAD" && router.allows(q.method, q.path))
             return httplib::Server::HandlerResponse::Unhandled;
         bridge(q, std::string(), s);

@@ -6,6 +6,7 @@
  */
 #include "engine_priv.h"
 #include "mempress/hostbudget.h"
+#include "mempress/probe.h"
 #include "rad_internal.h"
 #include "engine_hostmem.h"
 #include "kld.h"
@@ -40,6 +41,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <filesystem>
 
 #include <cstring>
 #include <fstream>
@@ -1966,6 +1968,27 @@ int Engine::plan() {
             rad_dev_props(r->device, &props);
             f.capacity = props.vram_bytes;
             f.free     = props.vram_free;
+            /* Stage 4 of the memory manager (docs/MEMORY_PRESSURE.md §6.5 row 1): an engine on the
+             * board sizes itself as if the card held only it. What other engines hold is theirs
+             * to give back when this one claims it (the startup claim below, and a claim for each
+             * KV chunk later), so it is not taken out of this engine's address space for good. */
+            if (cfg_.mem_manager != "off" && ranks_.size() == 1) {
+                const std::string pci = dev_pci_address(r->device);
+                const bool watched = !pci.empty() && (cfg_.mem_device.empty() ||
+                                     std::filesystem::path(cfg_.mem_device).filename().string() == pci);
+                if (watched) {
+                    const std::vector<int64_t> me{(int64_t)::getpid()};
+                    const int64_t all = mp::resident_total_bytes(pci, "/proc", nullptr);
+                    const int64_t self = mp::resident_total_bytes(pci, "/proc", &me);
+                    const int64_t others = std::max<int64_t>(0, all - self);
+                    if (others > 0 && f.capacity > 0) {
+                        RAD_INFO("mem: other engines hold %s of this card; the budget counts it as free, "
+                                 "since the startup claim takes it back if this engine needs it",
+                                 humanb(others).c_str());
+                        f.free = std::min(f.capacity, f.free + others);
+                    }
+                }
+            }
             /* Unified memory: the pinned host pool is the same RAM as the card, so the
              * budget charges it against the one ledger. */
             f.unified     = props.unified != 0;
@@ -2131,6 +2154,38 @@ int Engine::plan() {
                 facts[i].statics -= tower_pin_bytes(wfs[i], cfg_.embedding_resolved);
         VramBudget vb;
         RAD_TRY(vram_budget_resolve(cfg_, facts, &vb));
+        /* Stage 4 (§4.2 M8): the startup claim. Every pool's size is known now and none is
+         * allocated: the claim makes the card hold that much before load_weights allocates it.
+         * A text engine with elastic chunks commits only its state and the first request's
+         * context (--mem-min-context-tokens) at start; the rest of its cache is claimed chunk by
+         * chunk as it grows. */
+        if (cfg_.mem_manager != "off" && ranks_.size() == 1 && vb.capacity > 0) {
+            const Program& pg = ranks_[0]->program;
+            const bool generator = pg.is_generator() || pg.is_audio_generator() || pg.is_video_generator() ||
+                                   pg.is_shape_generator();
+            const int64_t kv_pool = cfg_.vram_kv_mib * ((int64_t)1 << 20);
+            int64_t kv_commit = vb.kv_ceiling > 0 ? std::min(kv_pool, vb.kv_ceiling) : kv_pool;
+            std::string kv_how = "the cache as carved";
+            if (!generator && VMem::supported() && !cfg_.kv_streams) {
+                const int64_t ctx_tokens = (int64_t)std::max<int64_t>(cfg_.max_seqs, 1) * std::max<int64_t>(ctx, 1);
+                const int64_t paged = std::max<int64_t>(0, vb.kv_ceiling - vb.kv_fixed);
+                const double per_token = (double)paged / (double)ctx_tokens;
+                const int64_t first = std::min<int64_t>(std::max<int64_t>(0, kv_pool - vb.kv_fixed),
+                                                        (int64_t)(per_token * (double)cfg_.mem_min_context_tokens));
+                kv_commit = std::min(kv_pool, vb.kv_fixed + first);
+                kv_how = fmt("state %s + %lld tokens of context", humanb(vb.kv_fixed).c_str(),
+                             (long long)cfg_.mem_min_context_tokens);
+            }
+            const int64_t weights_b = cfg_.vram_weights_mib * ((int64_t)1 << 20);
+            const int64_t demand = weights_b + vb.arena + vb.staging + vb.queues + vb.prefetch + vb.drift +
+                                   vb.stage + kv_commit;
+            const std::string detail =
+                fmt("weights %s, arena %s, staging %s, queues %s, prefetch %s, drift %s, KV %s (%s)",
+                    humanb(weights_b).c_str(), humanb(vb.arena).c_str(), humanb(vb.staging).c_str(),
+                    humanb(vb.queues).c_str(), humanb(vb.prefetch).c_str(), humanb(vb.drift).c_str(),
+                    humanb(kv_commit).c_str(), kv_how.c_str());
+            RAD_TRY(mem_startup_claim(demand, detail));
+        }
         /* The supervisor supplies only the lease envelope, never a free-memory
          * guess. Keep the ordinary physical split, but reserve a larger address
          * range which can be backed if those image leases later leave. */

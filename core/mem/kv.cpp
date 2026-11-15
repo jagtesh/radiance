@@ -1261,6 +1261,9 @@ int KVManager::commit_chunk(size_t g, int64_t c) {
             for (int64_t l = 0; l < layer; ++l)
                 (void)pool_->decommit(p.pool_offset + l * p.layer_stride() + c * span, span);
             ++chunk_commit_failures_;
+            /* Stage 4: the memory manager claims the card for it (Agent::claim_async); the
+             * caller sees RAD_E_FULL now and retries on a later step. */
+            if (on_commit_short_) on_commit_short_(cg.C * p.bytes_per_block);
             return rc;
         }
     }

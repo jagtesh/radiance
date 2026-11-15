@@ -1,16 +1,27 @@
-/* agent.h -- one engine's memory pressure agent (docs/MEMORY_PRESSURE.md §5.2, Stage 2).
- *
- * Stage 2 is shadow mode: the agent accounts and observes, and changes nothing.
+/* agent.h -- one engine's memory pressure agent (docs/MEMORY_PRESSURE.md §5.2).
  *
  *   loop thread     Engine::mem_tick() runs the job queue (exec.h) and calls tick(), which at most
  *                   every --mem-account-ms asks the engine for an accounting Snapshot and syncs the
- *                   extent table (table.h) with it. Registration only: nothing is parked,
- *                   restored or decommitted.
- *   control thread  measures the tiers every --mem-probe-ms (probe.h) and computes shadow plans:
- *                   whenever GpuLease moves this engine's memory, the plan policy::plan_vram would
- *                   make over the live reports, logged at Info as "mem: shadow ...". It never
- *                   touches a GPU object.
- *   any thread      report() is GET /admin/mem (§10.1), metrics() the /metrics lines (§10.2).
+ *                   extent table (table.h) with it. Park orders run here as jobs (I8).
+ *   control thread  measures the tiers every --mem-probe-ms (probe.h), keeps this engine's record
+ *                   on the board current (Stage 4, board.h), watches the board for foreign claims
+ *                   blocked on this engine (yield, §8.6) and carries out an accepted exit order.
+ *   claim thread    arbitrates claims posted from the loop thread (claim_async: a KV chunk the
+ *                   card refused), so the loop never waits on another process.
+ *   any thread      report() is GET /admin/mem (§10.1), metrics() the /metrics lines (§10.2),
+ *                   order() the POST /admin/mem/{park,activate,exit,evict} endpoints (§5.4).
+ *
+ * Stage 4 (board and arbitration, KV-only reclaim). A demander runs the arbitration of §5.4 (claim_sync) for its
+ * own claim: the startup claim before the pools are sized (claim_sync from Engine::plan) and a
+ * claim for each KV chunk the card refuses (claim_async). Victims give back free KV chunks (rungs
+ * 0a/0b) and idle KV (rungs 1a-1c, parked to the host store); what that cannot cover stops the
+ * least recently used idle engine (rung 4, POST /admin/mem/exit). Weights, arenas and conditioning
+ * pools are not parkable before Stages 5 and 6, so peers' extents of those classes never enter a
+ * plan.
+ *
+ * Model states (§4.2) with KV-only reclaim: loading -> warm <-> active; active -> yielding -> warm
+ * when a foreign claim is blocked on this engine; warm -> exiting on an exit order or SIGTERM.
+ * Parking and restoring touch idle KV only, which is an extent property, never a model state.
  *
  * Accounting (§3.1). The engine's own VRAM is its allocation ledger (rad_dev_alloc_totals plus
  * rad_dev_vmem_committed), split into extents; the kernel's count of the same process is fdinfo
@@ -18,6 +29,7 @@
  * beyond the live clients' resident memory ("draining") is the driver's own reservations plus VRAM
  * it has not yet taken back from exited processes: unaccounted, never reclaimable. */
 #pragma once
+#include "mempress/board.h"
 #include "mempress/calib.h"
 #include "mempress/exec.h"
 #include "mempress/params.h"
@@ -93,6 +105,48 @@ struct AgentConfig {
     int64_t      report_timeout_ms = 750;   /* --mem-report-timeout-ms */
     size_t       job_queue = 64;    /* --mem-job-queue */
     size_t       report_conversations = 64;   /* --mem-report-conversations */
+
+    /* ---- Stage 4: the board and arbitration. An empty board_dir means no board: the engine is
+     * standalone (tests, a host backend, a card the manager does not watch) and every claim is
+     * granted at once. */
+    std::string  board_dir;                /* --mem-state-dir */
+    int          port = 0;                 /* this engine's loopback port (orders, reports) */
+    int64_t      board_poll_ms = 250;      /* --mem-board-poll-ms */
+    int64_t      board_update_ms = 500;    /* --mem-board-update-ms */
+    int          arbitration_rounds = 5;   /* --mem-arbitration-rounds */
+    int64_t      park_deadline_ms = 4000;  /* --mem-park-deadline-ms */
+    double       credit_wait_multiple = 4; /* --mem-credit-wait-multiple */
+    int64_t      credit_wait_extra_ms = 2000;   /* --mem-credit-wait-extra-ms */
+    int64_t      claim_timeout_ms = 120000;     /* --mem-claim-timeout (seconds there) */
+    int64_t      yield_after_ms = 0;       /* --mem-yield-after-ms */
+    size_t       order_history = 64;       /* --mem-order-history */
+    int64_t      max_body = 64 << 10;      /* --mem-max-body-kib */
+    int64_t      exit_wait_ms = 30000;     /* --mem-exit-wait-ms */
+    int64_t      activate_hold_ms = 2000;  /* --mem-activate-hold-ms */
+    int64_t      free_poll_ms = 50;        /* --mem-free-poll-ms */
+    double       overhead_weight = 0.5;    /* --mem-overhead-weight */
+    /* Executors this engine has (§5.2): "kv" when idle KV parks. A peer's extents of a class no
+     * executor of its covers never enter a plan. */
+    std::vector<std::string> executors;
+};
+
+/* A park order's work, on the victim's loop thread (§5.4: kv_idle and slack items; Stage 4 has no
+ * other executor). */
+struct ParkWork {
+    uint64_t    kv_cutoff_mono = 0;   /* park idle KV last used at or before this (rad_mono_ns) */
+    int64_t     kv_bytes = 0;         /* ... until this much pool is given back */
+    int64_t     slack_bytes = 0;      /* free committed KV chunks to decommit; INT64_MAX: all */
+    std::string why;
+};
+struct ParkDone {
+    int64_t vram_freed = 0;           /* committed VRAM before minus after */
+    int64_t kv_entries = 0, kv_bytes = 0, kv_dropped = 0, kv_deferred = 0;
+    int64_t decommitted = 0;
+};
+/* The server's admission, as the agent reads it: admitted requests (running or queued in the
+ * scheduler) and requests waiting for an admission place. */
+struct Load {
+    int64_t admitted = 0, waiting = 0;
 };
 
 struct AgentHooks {
@@ -103,6 +157,40 @@ struct AgentHooks {
     /* Loop thread: park this engine's own idle KV to host until `bytes` of VRAM are free for its
      * own use (x_kv::park). Returns the bytes given back. Absent: nothing to reclaim. */
     std::function<int64_t(int64_t bytes, const char* why)> reclaim;
+
+    /* ---- Stage 4 */
+    /* POST http://127.0.0.1:<port><path> with a JSON body; false on no answer. Absent: loopback
+     * HTTP. Tests route it to another Agent's order(). */
+    std::function<bool(int port, const std::string& path, const std::string& body, int64_t timeout_ms,
+                       int* status, std::string* reply)> post;
+    /* Loop thread: carry out a park order (idle KV to host, then free chunks decommitted after
+     * every stream drained). Absent: nothing parks (an engine without the KV executor). */
+    std::function<ParkDone(const ParkWork&)> park;
+    /* Loop thread: drop idle KV for POST /admin/mem/evict; `idle_s` < 0 is all of it. Returns
+     * entries dropped. */
+    std::function<int64_t(double idle_s)> evict;
+    /* Any thread: the server's admission now. Absent: nothing is admitted or waiting. */
+    std::function<Load()> load;
+    /* Any thread: hold (true) or resume (false) admission while yielding (§8.6). */
+    std::function<void(bool)> hold;
+    /* Any thread: refuse new requests if nothing is admitted or waiting, atomically; false when
+     * the engine has work. Absent: always true. */
+    std::function<bool()> try_exit;
+    /* Any thread: begin the graceful stop (the engine's SIGTERM path) after an accepted exit. */
+    std::function<void()> exit;
+};
+
+/* A claim's outcome (Agent::claim_sync). */
+struct ClaimResult {
+    bool        granted = false;
+    std::string id;                 /* the board's claim id, for claim_done(); empty without one */
+    int64_t     bytes = 0;
+    int64_t     shortfall = 0;      /* when refused */
+    int64_t     waited_ms = 0;
+    int         rounds = 0;
+    int         exits = 0;          /* rung 4 orders that went through */
+    int64_t     freed = 0;          /* what victims reported freeing */
+    std::string why;                /* refused: the reason; granted: a one-line summary */
 };
 
 /* GpuLease moved this engine's memory: what it did, and how many bytes it takes (> 0) or gives
@@ -141,6 +229,41 @@ public:
      * idle KV to host (rung 1b); free chunks (0b) give no block back and are left. Loop thread,
      * under the scheduler's lock. Returns bytes given back. */
     int64_t reclaim_local(int64_t bytes, const char* why);
+    /* A KV chunk the card refused (KVManager's commit hook). Queued for the claim thread, which
+     * arbitrates need + slack; claims posted while one runs are folded into the next. Cheap. */
+    void claim_async(int64_t bytes, const char* why);
+
+    /* ---- Stage 4: board, claims, orders */
+    /* Join the board as `loading` (M8). False with *err when the board refuses (another schema);
+     * true and standalone when the agent has no board directory. */
+    bool join(std::string* err);
+    bool on_board() const { return board_.opened() && joined_.load(); }
+    /* The engine has loaded and serves: warm, runnable. */
+    void set_ready();
+    /* Leave the board (M7), dropping this engine's record and claims. */
+    void leave();
+    /* The arbitration of §5.4 for `bytes` of VRAM, on the calling thread (never the loop thread):
+     * queue on the board, plan over the live reports when at the head, order victims, wait for
+     * the measured free memory (I9). Granted: the claim stays `committing` until claim_done(). */
+    ClaimResult claim_sync(int64_t bytes, const std::string& why, int64_t timeout_ms);
+    void claim_done(const std::string& id);
+    /* The learned startup overhead of this model (board `observed`), 0 when none. */
+    int64_t observed_overhead();
+    /* Fold this start's overhead (committed after loading minus the startup demand) into it. */
+    void record_startup(int64_t demand, int64_t committed);
+    /* A request line was parsed (M3): the engine counts as active for --mem-activate-hold-ms
+     * even before the request is admitted, so no arbiter takes it for idle. */
+    void activate();
+    /* POST /admin/mem/<kind> (park | activate | exit | evict) from a direct loopback connection.
+     * Returns the HTTP status and fills *body. */
+    int order(const std::string& kind, const std::string& body, std::string* reply);
+    /* loading | warm | active | yielding | exiting */
+    std::string model_state();
+    uint64_t engine_epoch() const { return engine_epoch_.load(); }
+    bool exiting() const { return exiting_.load(); }
+    Board& board() { return board_; }
+    /* The token this engine has on the board: "<pid>-<starttime>". */
+    std::string token() const { return token_; }
 
     /* ---- any thread */
     /* VRAM pressure at the last measurement (no claim): copy-on-idle and slack decommit read it
@@ -164,6 +287,9 @@ public:
     int64_t shadow_plans() const { return shadow_plans_.load(); }
     Json    last_shadow() const;
     Json    report_json();
+    /* One pass of the control thread's board work: publish this engine's record when due and
+     * decide on yielding. */
+    void    board_tick();
 
     /* Extents to and from the report's "extents" array, which a peer's arbiter reads. */
     static Json   extent_json(const Extent& e);
@@ -188,6 +314,30 @@ private:
     void   control();
     void   run_shadow(const Pending& p);
     std::vector<EngineView> peer_views(int first_id, std::vector<std::string>* why);
+
+    /* Stage 4 */
+    struct View {               /* one engine as an arbitration round sees it */
+        EngineView  v;
+        std::string token;
+        int         port = 0;
+        int64_t     pid = 0;
+        std::string identity;
+        uint64_t    engine_epoch = 0;
+        bool        reachable = true;
+    };
+    bool    busy();
+    Load    load_now();
+    std::vector<View> board_views(const BoardState& st, std::vector<std::string>* notes);
+    View    self_view();
+    void    publish(bool force);
+    bool    wait_gone(int64_t pid, const std::string& identity, int64_t timeout_ms);
+    int64_t wait_free(int64_t want, int64_t timeout_ms, int64_t* free_now);
+    int64_t execute(const Plan& plan, const std::vector<View>& views, const std::string& claim_id, int* exits,
+                    std::vector<std::string>* notes);
+    int     handle_park(const Json& j, std::string* reply);
+    int     handle_exit(const Json& j, std::string* reply);
+    void    claimer();
+    void    remember(const std::string& order_id, int status, const std::string& reply);
 
     AgentConfig cfg_;
     AgentHooks  hooks_;
@@ -215,6 +365,35 @@ private:
     std::condition_variable ccv_;
     std::deque<Pending> pending_;
     bool        stop_ = false;
+
+    /* Stage 4 state */
+    Board       board_;
+    std::string token_, identity_;
+    std::atomic<bool>     joined_{false}, ready_{false}, exiting_{false}, yielding_{false};
+    std::atomic<uint64_t> engine_epoch_{0};
+    std::atomic<uint64_t> last_activate_mono_{0};
+    std::atomic<int>      claim_seq_{0};
+    std::atomic<bool>     publish_due_{false};
+    uint64_t    published_mono_ = 0;         /* control thread */
+    std::string published_sig_;              /* control thread */
+    std::string yield_claim_;                /* control thread: the claim being yielded to */
+    std::vector<std::string> yield_failed_;  /* control thread: claims a yield could not serve */
+    uint64_t    exit_at_mono_ = 0;           /* control thread: when to call hooks_.exit */
+    std::mutex  omu_;                        /* order history */
+    std::deque<std::pair<std::string, std::pair<int, std::string>>> orders_;
+    /* claim thread */
+    std::thread claimer_;
+    std::mutex  qmu_;
+    std::condition_variable qcv_;
+    int64_t     async_bytes_ = 0;
+    std::string async_why_;
+    bool        claiming_ = false;
+    bool        qstop_ = false;
+    std::atomic<int64_t> claims_{0}, claims_granted_{0}, claims_refused_{0}, claim_wait_ms_max_{0}, claim_wait_ms_sum_{0};
+    std::atomic<int64_t> orders_in_{0}, orders_refused_{0}, orders_out_{0}, exits_ordered_{0}, yields_{0};
+    std::atomic<int64_t> async_posted_{0};
+    Json        last_claim_;                 /* under mu_ */
+    std::deque<int64_t> claim_waits_;        /* under mu_: the last claims' waits, for the p99 */
 };
 
 }  /* namespace rad::mp */
