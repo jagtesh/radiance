@@ -62,11 +62,15 @@ bool get_bool_or(const json& b, const char* key, bool def) {
 HttpResponse Server::handle_memory(const HttpRequest& req) {
     if (!req.peer_is_loopback() || !req.header("X-Forwarded-For").empty() ||
         !req.header("Forwarded").empty())
-        return HttpResponse::json_body(403, R"({"error":"memory control requires a direct loopback connection"})");
+        return error_response(err_forbidden("memory control requires a direct loopback connection"),
+                              req.peer);
     if (!deps_.memory_control)
-        return HttpResponse::json_body(501, R"({"error":"runtime memory control unavailable"})");
-    if (req.body.size() > 4096)
-        return HttpResponse::json_body(413, R"({"error":"memory control body too large"})");
+        return error_response(err_not_implemented("runtime memory control unavailable"), req.peer);
+    if (req.body.size() > 4096) {
+        ApiError e = err_bad("", "memory control body too large (at most 4096 bytes)");
+        e.status = 413;
+        return error_response(e, req.peer);
+    }
     const std::string result = deps_.memory_control(req.method == "GET" ? "" : req.body);
     const auto value = json::parse(result);
     return HttpResponse::json_body(value.value("http_status", 200), result);
