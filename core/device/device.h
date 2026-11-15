@@ -460,6 +460,13 @@ public:
      * `or_map`): a GPU access to device memory right after a mapping changed nearby can read zeros
      * or lose its writes on this driver. */
     static void    settle(bool or_map = false);
+    /* Process-wide: with decommits off, decommit() unbacks nothing and returns RAD_OK (callers see
+     * committed() unchanged, so nothing is counted as freed). A safety switch: on the R9700 with
+     * ROCm 7.2 / kernel 7.0 an unmapped range still reaches its old pages on the GPU after the
+     * driver handed them out again (--mem-vram-decommit, docs/MEMORY_PRESSURE.md Stage 5 notes).
+     * release() still unmaps, at the pool's end of life. */
+    static void    set_decommit_enabled(bool on);
+    static bool    decommit_enabled();
 
     VMem() = default;
     ~VMem() { release(); }

@@ -1914,6 +1914,10 @@ int Engine::plan() {
     /* Before any pool exists: a VMem commit right after a release waits for the driver's wipe
      * (VMem::set_commit_settle_ns). */
     VMem::set_commit_settle_ns(cfg_.mem_commit_settle_ms * 1000000);
+    VMem::set_decommit_enabled(cfg_.mem_vram_decommit != "off");
+    if (cfg_.mem_vram_decommit == "off")
+        RAD_WARN("mem: --mem-vram-decommit off: no VRAM is given back by decommitting (KV chunks, state slots, layers); "
+                 "another engine's claim stops an idle engine instead");
     /* The budget is resolved once, for every rank, before any rank allocates. vram_budget_resolve
      * folds the smallest capacity with the largest program so one split fits every card, and
      * writes it into Config; per-rank resolution would let rank 1 measure a card rank 0 already
@@ -1941,7 +1945,8 @@ int Engine::plan() {
          * load (experts, the file tier, layer offload, LoRA deltas) or is not a text engine keeps
          * the whole allocation (`parkable: 0`). Decided here because the park groups' padding
          * enters the budget. */
-        elastic_weights_ = cfg_.mem_manager != "off" && cfg_.mem_weights_park == "on" && ranks_.size() == 1 &&
+        elastic_weights_ = cfg_.mem_manager != "off" && cfg_.mem_weights_park == "on" && cfg_.mem_vram_decommit != "off" &&
+                           ranks_.size() == 1 &&
                            VMem::supported() && VMem::granularity() > 0 && !device_is_host() &&
                            cfg_.placement != "layer_offload" && !cfg_.weights_disk_tier;
         for (auto& r : ranks_) {

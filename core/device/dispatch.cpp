@@ -253,6 +253,7 @@ namespace {
 std::atomic<int64_t> g_commit_settle_ns{0};   /* the engine sets --mem-commit-settle-ms */
 std::atomic<uint64_t> g_last_decommit_ns{0};
 std::atomic<uint64_t> g_last_commit_ns{0};
+std::atomic<bool> g_decommit_enabled{true};
 uint64_t mono_now_ns() {
     return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -261,6 +262,8 @@ uint64_t mono_now_ns() {
 
 void    VMem::set_commit_settle_ns(int64_t ns) { g_commit_settle_ns.store(ns < 0 ? 0 : ns); }
 int64_t VMem::commit_settle_ns() { return g_commit_settle_ns.load(); }
+void    VMem::set_decommit_enabled(bool on) { g_decommit_enabled.store(on); }
+bool    VMem::decommit_enabled() { return g_decommit_enabled.load(); }
 void    VMem::settle(bool or_map) {
     const int64_t settle = g_commit_settle_ns.load(std::memory_order_relaxed);
     if (settle <= 0) return;
@@ -395,6 +398,7 @@ int VMem::commit(int64_t off, int64_t bytes) {
 
 int VMem::decommit(int64_t off, int64_t bytes) {
     if (!base_ || bytes <= 0) return bytes <= 0 ? RAD_OK : RAD_E_INVAL;
+    if (!g_decommit_enabled.load(std::memory_order_relaxed)) return RAD_OK;   /* set_decommit_enabled */
     const int64_t g = granularity();
     if (g <= 0) return RAD_E_UNSUPPORTED;
     /* Round inward: a granule holding any byte outside the range stays. */
