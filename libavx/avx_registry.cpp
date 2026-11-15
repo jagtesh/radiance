@@ -192,7 +192,8 @@ static const RadParamSpec pMnD[]      = { P_INT("M"), P_INT("n"), P_STR("dtype")
 static const RadParamSpec pAdd[]      = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_F64O("div") };
 static const RadParamSpec pMulWeight[] = { P_INT("M"), P_INT("n"), P_STR("dtype"), P_INTO("scalar") };
 /* `cap` is required (as in libref's pMnCap). */
-static const RadParamSpec pMnCap[]    = { P_INT("M"), P_INT("n"), P_F64("cap"), P_STR("dtype") };
+static const RadParamSpec pMnCap[]    = { P_INT("M"), P_INT("n"), P_F64("cap"), P_F64O("mult"),
+                                          P_STR("dtype") };
 static const RadOperandSpec oBinary[] = { OPD("a"), OPD("b"), OUT("y") };
 static const RadOperandSpec oMulWeight[] = { OPD("x"), WGT("w"), OUT("y") };
 static const RadParamSpec pActMul[]   = { P_INT("M"), P_INT("n"), P_STR("act"), P_STR("dtype") };
@@ -1091,7 +1092,8 @@ static const RadOpSchema kSchemas[] = {
 { "silu", ARR(pMnD), ARR(oUnary), "silu." },
 { "sigmoid", ARR(pMnD), ARR(oUnary), "logistic sigmoid." },
 { "fill", ARR(pFill), ARR(oFill), "y = value over [M, n], rounded once to y's dtype (default 0)." },
-{ "logit_softcap", ARR(pMnCap), ARR(oUnary), "cap * tanh(x / cap), the final-logit softcap." },
+{ "logit_softcap", ARR(pMnCap), ARR(oUnary),
+  "cap * tanh(x * mult / cap), the final-logit softcap (mult defaults to 1)." },
 { "scale", ARR(pMnD), ARR(oScale), "y = x * s, s a [1] weight broadcast over every element." },
 { "ple_gate", ARR(pPleGate), ARR(oPleGate),
   "PLE gate: three grouped norms, a dot, a signed sqrt." },
