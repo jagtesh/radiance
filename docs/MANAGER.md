@@ -138,27 +138,27 @@ when that section drifts from its option table).
 
 | Option | Default | What |
 | --- | --- | --- |
-| `listen` | `0.0.0.0:8000` | address:port the manager serves |
-| `api-keys-file` | (none: no keys) | one key per line; a request needs one as `Authorization: Bearer`, `x-api-key`, or a Basic password. `/health` never needs one |
-| `presets` | (none) | JSON file of parameter-set IDs (3.2) |
-| `worker-port-base` | 18600 | first loopback port for workers |
-| `worker-start-timeout-s` | 600 | a start that has not answered `/health` 200 by then is killed and counted failed |
-| `worker-stop-timeout-s` | 45 | SIGTERM, then SIGKILL after this long (the KV save is bounded by `mem-kv-save-budget-ms`, 8 s) |
-| `worker-health-poll-ms` | 250 | readiness poll while a worker starts |
-| `hold-timeout-s` | 300 | how long a request waits for its worker to become ready before 503 + Retry-After |
-| `retry-after-s` | 5 | the Retry-After of a 503 from the manager |
-| `start-failure-backoff-s` | 10 | after a failed start, requests get 503 at once for this long (no crash loop) |
-| `max-body-mib` | 64 | the largest request body (multipart image edits included) |
-| `max-connections` | 1024 | client connections served at once; more are closed |
-| `client-idle-timeout-s` | 60 | keep-alive idle time of a client connection |
-| `client-read-timeout-s` | 60 | silence allowed while a request head or body is read |
-| `hot-cache` | on | the manager-held memfd per model (section 7). off: workers save to `mem-kv-save-dir` as before |
-| `hot-cache-cap-mib` | 16384 | all models' hot caches together; a worker's save is capped at what is left |
-| `persist-on-shutdown` | on | at the manager's own stop, each hot cache is written to `mem-kv-save-dir` as an ordinary save file so the next manager's workers adopt it |
-| `log-ring-lines` | 4000 | worker log lines kept in memory for `/logs` |
-| `log-timestamps` | off | prefix journal lines with a time (the journal has its own) |
-| `admin-loopback-only` | on | `/manager/*` mutations only from a loopback peer |
-| `default-retry-after-429-s` | 1 | the Retry-After the manager adds to its own 429 |
+| `listen` | 0.0.0.0:8000 | address:port the manager serves (clients, keys, routing) |
+| `api-keys-file` | (none) | one API key per line (mode 0600, outside version control); empty: no key needed. Sent as Authorization: Bearer, x-api-key or a Basic password |
+| `presets` | (none) | JSON file of parameter-set IDs: {"ID": {"model": BASE, "params": {...}}}; a key ending in ? is set only when the request lacks it |
+| `worker-binary` | (none) | the engine the workers run; empty: the radiance beside this executable (build/bin/radiance) |
+| `radiance-home` | (none) | RADIANCE_HOME of the workers; empty: radiance_home beside bin/ (build/radiance_home) |
+| `worker-port-base` | 18600 | first loopback port for workers; each model has a slot from here, the next free port if it is taken |
+| `worker-start-timeout-s` | 600 | a start that has not answered /health 200 by then is killed and counted failed |
+| `worker-stop-timeout-s` | 45 | SIGTERM, then SIGKILL after this long (the KV save is bounded by mem-kv-save-budget-ms) |
+| `worker-health-poll-ms` | 250 | readiness poll of a starting worker's /health |
+| `hold-timeout-s` | 300 | how long a request waits for its worker to become ready before 503 with Retry-After |
+| `retry-after-s` | 5 | Retry-After of a 503 from the manager (a worker starting, failed or unavailable) |
+| `retry-after-429-s` | 1 | Retry-After of the manager's own 429 (a worker's limit reached) |
+| `start-failure-backoff-s` | 10 | after a failed start, requests for that worker get 503 at once for this long |
+| `max-body-mib` | 64 | the largest request body, multipart image edits included (413 past it) |
+| `max-connections` | 1024 | client connections served at once; more wait in the listen backlog |
+| `client-header-timeout-s` | 60 | silence allowed while a request's head is read, and a keep-alive connection's idle time |
+| `hot-cache` | on | a manager-held memory file per model carries the KV a worker saves at exit to its next start (docs/MANAGER.md §7); off: the directories |
+| `hot-cache-cap-mib` | 16384 | all models' hot caches together; a worker's save is capped at what the others leave |
+| `persist-on-shutdown` | on | at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt |
+| `log-ring-lines` | 4000 | worker log lines kept in memory for /logs and /logs/stream |
+| `admin-loopback-only` | on | /manager/* changes (reload, restart, start, stop) only from a loopback peer |
 
 ### 3.2 `[manager:NAME]` options
 
