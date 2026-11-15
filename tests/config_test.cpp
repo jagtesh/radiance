@@ -761,6 +761,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--lora", { "a=/adapters/a" } },
         { "--lora-dir", { "/" } },
         { "--config", { "/dev/null" } },
+        { "--log-level", { "info" } },
         { "--max-loras", { "2", "--lora-target-modules", "q_proj" } },
         { "--max-lora-rank", { "32", "--lora", "a=/adapters/a" } },
         { "--lora-delta", { "on", "--lora", "a=/adapters/a" } },
