@@ -258,8 +258,11 @@ impl Manager {
                 }
                 // Active by the requests the manager has admitted and not seen finish (exact and
                 // immediate; the engine's own report lags by its publish interval).
+                // The larger of the manager's count and the engine's own: an engine counts itself
+                // active for mem-activate-hold-ms after a request (and its layers stay pinned in
+                // the report sent while it ran), where the manager's count is already 0.
                 if !me {
-                    g.in_flight = running as i32;
+                    g.in_flight = g.in_flight.max(running as i32);
                 }
                 g.id = if me { 0 } else { next_id };
                 if !me {
@@ -401,13 +404,20 @@ impl Manager {
                 seq += 1;
                 let body = json!({"order_id": format!("{id}/m{seq}"), "claim_id": id, "arbiter": "manager",
                                   "model": &*claimer.name, "engine_epoch": epoch});
-                if let Some((200, _)) = post(port, "/admin/mem/exit", &body, Duration::from_millis(5000)) {
+                let r = post(port, "/admin/mem/exit", &body, Duration::from_millis(5000));
+                if let Some((200, _)) = r {
                     exits += 1;
                     let until = Instant::now() + Duration::from_millis(cfg.exit_wait_ms);
                     while Instant::now() < until && w.inner.lock().unwrap().pid.is_some() {
                         std::thread::sleep(Duration::from_millis(50));
                     }
                     lines.push(format!("{} exited", g.model));
+                } else if let Some((409, v)) = &r {
+                    // Active (a request in flight or within its activate hold): says nothing about
+                    // what it can give; the next plan reads its fresh report.
+                    let why = v.get("reason").and_then(Value::as_str).unwrap_or("refused").to_string();
+                    lines.push(format!("{}: the exit order was refused ({why})", g.model));
+                    ordered.push(w.name.to_string());
                 } else {
                     lines.push(format!("{}: the exit order was refused", g.model));
                     let l = exhausted.entry(w.name.to_string()).or_default();
