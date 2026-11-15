@@ -1416,6 +1416,17 @@ impl Manager {
                 "in_flight": i.in_flight,
                 "yielding": i.yielding,
                 "held": i.held,
+                // The extents it last pushed (phase 3b/3c), resident VRAM by class.
+                "view": i.view.as_ref().map(|(g, at)| {
+                    let mut by = serde_json::Map::new();
+                    for e in g.extents.iter().filter(|e| e.state == crate::policy::STATE_RESIDENT) {
+                        let k = format!("cls{}", e.cls);
+                        let v = by.get(&k).and_then(|v| v.as_i64()).unwrap_or(0) + e.vram_bytes;
+                        by.insert(k, json!(v));
+                    }
+                    json!({"age_ms": at.elapsed().as_millis() as u64, "engine_epoch": g.engine_epoch, "extents": g.extents.len(),
+                           "in_flight": g.in_flight, "resident_by_class": by})
+                }),
                 "limit": self.limit(w, &i),
                 "starts": i.starts,
                 "last_exit": i.last_exit,
