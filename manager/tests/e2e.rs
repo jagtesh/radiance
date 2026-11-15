@@ -1,0 +1,544 @@
+//! The manager end to end with fake workers (src/bin/fake_worker.rs): no GPU. Each test runs its
+//! own radiance-manager on loopback ports with its own radiance.conf.
+
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const KEY: &str = "test-key-123";
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+struct Mgr {
+    child: Option<Child>,
+    port: u16,
+    dir: PathBuf,
+    log: PathBuf,
+}
+
+struct Resp {
+    status: u16,
+    headers: HashMap<String, String>,
+    body: Vec<u8>,
+}
+
+impl Resp {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or_else(|_| panic!("not JSON: {}", String::from_utf8_lossy(&self.body)))
+    }
+}
+
+fn dechunk(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < b.len() {
+        let Some(nl) = b[at..].windows(2).position(|w| w == b"\r\n") else { break };
+        let n = usize::from_str_radix(std::str::from_utf8(&b[at..at + nl]).unwrap().trim(), 16).unwrap_or(0);
+        at += nl + 2;
+        if n == 0 {
+            break;
+        }
+        out.extend_from_slice(&b[at..at + n]);
+        at += n + 2;
+    }
+    out
+}
+
+impl Mgr {
+    fn start(models: &str, manager_extra: &str) -> Mgr {
+        Self::start_env(models, manager_extra, &[])
+    }
+    fn start_env(models: &str, manager_extra: &str, env: &[(&str, &str)]) -> Mgr {
+        let port = free_port();
+        let base = free_port();
+        let dir = std::env::temp_dir().join(format!("rm-e2e-{}-{}", std::process::id(), port));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("keys"), format!("{KEY}\n")).unwrap();
+        std::fs::write(
+            dir.join("presets.json"),
+            r#"{"krea2-skye": {"model": "krea2", "params": {"lora_profile?": "skye"}},
+                "m1-fixed": {"model": "m1", "params": {"temperature": 0.7, "chat_template_kwargs": {"enable_thinking": false}}}}"#,
+        )
+        .unwrap();
+        let conf = format!(
+            "[global]\nmem-kv-save-dir = {kv}\n\n{models}\n[manager]\nlisten = 127.0.0.1:{port}\nworker-binary = {fake}\n\
+             worker-port-base = {base}\napi-keys-file = keys\nworker-health-poll-ms = 50\nworker-stop-timeout-s = 5\n{manager_extra}\n",
+            kv = dir.join("kv").display(),
+            fake = env!("CARGO_BIN_EXE_radiance-fake-worker"),
+        );
+        std::fs::write(dir.join("radiance.conf"), conf).unwrap();
+        let log = dir.join("manager.log");
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_radiance-manager"));
+        cmd.arg("--config").arg(dir.join("radiance.conf"));
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+        let child = cmd
+            .stdout(Stdio::from(std::fs::File::create(&log).unwrap()))
+            .stderr(Stdio::from(std::fs::File::create(dir.join("manager.err")).unwrap()))
+            .spawn()
+            .unwrap();
+        let m = Mgr { child: Some(child), port, dir, log };
+        let t0 = Instant::now();
+        while TcpStream::connect(("127.0.0.1", port)).is_err() {
+            assert!(t0.elapsed() < Duration::from_secs(10), "the manager did not listen: {}", m.logs());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        m
+    }
+
+    fn logs(&self) -> String {
+        std::fs::read_to_string(&self.log).unwrap_or_default()
+            + &std::fs::read_to_string(self.dir.join("manager.err")).unwrap_or_default()
+    }
+
+    fn raw(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
+        let mut s = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        let mut req = format!("{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+        for (k, v) in headers {
+            req += &format!("{k}: {v}\r\n");
+        }
+        req += "\r\n";
+        s.write_all(req.as_bytes()).unwrap();
+        s.write_all(body).unwrap();
+        let mut out = Vec::new();
+        s.read_to_end(&mut out).unwrap();
+        out
+    }
+
+    fn req(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Resp {
+        let out = self.raw(method, path, headers, body);
+        let split = out.windows(4).position(|w| w == b"\r\n\r\n").expect("a response head");
+        let head = String::from_utf8_lossy(&out[..split]).to_string();
+        let mut lines = head.split("\r\n");
+        let status: u16 = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
+        let mut h = HashMap::new();
+        for l in lines {
+            if let Some((k, v)) = l.split_once(':') {
+                h.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+            }
+        }
+        let raw = out[split + 4..].to_vec();
+        let body = if h.get("transfer-encoding").is_some_and(|v| v.contains("chunked")) { dechunk(&raw) } else { raw };
+        Resp { status, headers: h, body }
+    }
+
+    fn post(&self, path: &str, v: Value) -> Resp {
+        self.req("POST", path, &[("Authorization", &format!("Bearer {KEY}")), ("Content-Type", "application/json")],
+                 v.to_string().as_bytes())
+    }
+    fn get(&self, path: &str) -> Resp {
+        self.req("GET", path, &[("Authorization", &format!("Bearer {KEY}"))], b"")
+    }
+    fn control(&self, path: &str) -> Resp {
+        self.req("POST", path, &[], b"")
+    }
+    fn status(&self, model: &str) -> Value {
+        let s = self.get("/manager/status").json();
+        s["workers"].as_array().unwrap().iter().find(|w| w["model"] == model).cloned().unwrap()
+    }
+    fn wait_for(&self, what: &str, f: impl Fn(&Mgr) -> bool) {
+        let t0 = Instant::now();
+        while !f(self) {
+            assert!(t0.elapsed() < Duration::from_secs(15), "timed out waiting for {what}\n{}", self.logs());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    fn stop(&mut self) {
+        if let Some(mut c) = self.child.take() {
+            unsafe { libc::kill(c.id() as i32, libc::SIGTERM) };
+            let t0 = Instant::now();
+            while c.try_wait().unwrap().is_none() {
+                if t0.elapsed() > Duration::from_secs(20) {
+                    let _ = c.kill();
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+}
+
+impl Drop for Mgr {
+    fn drop(&mut self) {
+        self.stop();
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+const BASIC: &str = "[model:m1]\nmax-queued-requests = 4\nmax-waiting-requests = 2\n\
+                     [model:krea2]\n[model:qwen-image]\n[manager:qwen-image]\naliases = qwen-edit\ncapabilities-in = text,image\n";
+
+#[test]
+fn auth_models_aliases_presets_and_health() {
+    let m = Mgr::start(BASIC, "presets = presets.json\n");
+    let h = m.req("GET", "/health", &[], b"");
+    assert_eq!((h.status, h.body.as_slice()), (200, b"OK".as_slice()));
+    assert_eq!(m.req("GET", "/v1/models", &[], b"").status, 401);
+    assert_eq!(m.req("GET", "/v1/models", &[("Authorization", "Bearer nope")], b"").status, 401);
+    assert_eq!(m.req("GET", "/v1/models", &[("x-api-key", KEY)], b"").status, 200);
+    let ids: Vec<String> = m.get("/v1/models").json()["data"].as_array().unwrap().iter()
+        .map(|c| c["id"].as_str().unwrap().to_string()).collect();
+    for want in ["m1", "krea2", "krea2-skye", "m1-fixed", "qwen-image", "qwen-edit"] {
+        assert!(ids.contains(&want.to_string()), "{want} not in {ids:?}");
+    }
+    let card = m.get("/v1/models/qwen-edit").json();
+    assert_eq!(card["parent"], "qwen-image");
+    assert_eq!(card["capabilities"]["in"], json!(["text", "image"]));
+    assert_eq!(m.get("/v1/models/nope").status, 404);
+    // /v1/models never starts a worker.
+    assert_eq!(m.status("m1")["state"], "stopped");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "nope"})).status, 404);
+    assert_eq!(m.post("/v1/chat/completions", json!({"prompt": "x"})).status, 400);
+}
+
+#[test]
+fn presets_and_aliases_rewrite_the_body_and_reach_the_shared_worker() {
+    let m = Mgr::start(BASIC, "presets = presets.json\n");
+    let r = m.post("/v1/chat/completions", json!({"model": "m1-fixed", "temperature": 1.5, "chat_template_kwargs": {"x": 1}, "seed": 3}));
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let got = &r.json()["received"];
+    assert_eq!(got["model"], "m1");
+    assert_eq!(got["temperature"], 0.7);
+    assert_eq!(got["chat_template_kwargs"], json!({"enable_thinking": false}));
+    assert_eq!(got["seed"], 3);
+    assert_eq!(r.headers["x-radiance-worker"], "m1");
+    assert_eq!(r.json()["xff"], "127.0.0.1");
+    let r = m.post("/v1/images/generations", json!({"model": "krea2-skye", "prompt": "p"}));
+    assert_eq!(r.json()["received"]["lora_profile"], "skye");
+    assert_eq!(r.json()["received"]["model"], "krea2");
+    let r = m.post("/v1/images/generations", json!({"model": "krea2-skye", "lora_profile": "edit"}));
+    assert_eq!(r.json()["received"]["lora_profile"], "edit");
+    // The alias and its worker are one process.
+    let a = m.post("/v1/images/generations", json!({"model": "qwen-edit"}));
+    assert_eq!(a.json()["received"]["model"], "qwen-image");
+    assert_eq!(m.status("qwen-image")["starts"], 1);
+    m.post("/v1/images/generations", json!({"model": "qwen-image"}));
+    assert_eq!(m.status("qwen-image")["starts"], 1);
+}
+
+#[test]
+fn multipart_edit_passes_the_image_through_byte_for_byte_with_the_model_rewritten() {
+    let m = Mgr::start(BASIC, "presets = presets.json\n");
+    let bnd = "----radtest7MA4YWxk";
+    let img: Vec<u8> = (0..3_000_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+    let mut body = Vec::new();
+    body.extend_from_slice(format!("--{bnd}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nqwen-edit\r\n").as_bytes());
+    body.extend_from_slice(format!("--{bnd}\r\nContent-Disposition: form-data; name=\"image[]\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\n").as_bytes());
+    body.extend_from_slice(&img);
+    body.extend_from_slice(format!("\r\n--{bnd}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nred\r\n--{bnd}--\r\n").as_bytes());
+    let ct = format!("multipart/form-data; boundary={bnd}");
+    let r = m.req("POST", "/v1/images/edits", &[("Authorization", &format!("Bearer {KEY}")), ("Content-Type", &ct)], &body);
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    let v = r.json();
+    assert_eq!(v["fields"]["model"], "qwen-image");
+    assert_eq!(v["fields"]["prompt"], "red");
+    assert_eq!(v["files"][0]["bytes"], img.len());
+    assert_eq!(v["files"][0]["sum"], radiance_manager::kvsave::sum(&img).to_string());
+    // A preset on a form: scalar params become fields.
+    let mut b3 = Vec::new();
+    b3.extend_from_slice(format!("--{bnd}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nkrea2-skye\r\n--{bnd}--\r\n").as_bytes());
+    let r = m.req("POST", "/v1/images/edits", &[("Authorization", &format!("Bearer {KEY}")), ("Content-Type", &ct)], &b3);
+    assert_eq!(r.json()["fields"]["lora_profile"], "skye");
+    assert_eq!(r.json()["fields"]["model"], "krea2");
+    // Over max-body-mib: 413.
+    let m2 = Mgr::start(BASIC, "max-body-mib = 1\n");
+    let r = m2.req("POST", "/v1/images/edits", &[("Authorization", &format!("Bearer {KEY}")), ("Content-Type", &ct)], &body);
+    assert_eq!(r.status, 413);
+}
+
+#[test]
+fn sse_streams_through_and_a_client_disconnect_cancels_the_worker() {
+    let m = Mgr::start(BASIC, "");
+    let r = m.post("/v1/chat/completions", json!({"model": "m1", "stream": true, "fake_chunks": 4}));
+    assert_eq!(r.status, 200);
+    assert_eq!(r.headers["content-type"], "text/event-stream");
+    let text = String::from_utf8_lossy(&r.body);
+    assert_eq!(text.matches("data: ").count(), 5);
+    assert!(text.ends_with("data: [DONE]\n\n"));
+
+    // Chunks arrive as they are made, not at the end.
+    let mut s = TcpStream::connect(("127.0.0.1", m.port)).unwrap();
+    let body = json!({"model": "m1", "stream": true, "fake_chunks": 1000, "fake_delay_ms": 100}).to_string();
+    write!(s, "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {KEY}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    let mut rd = BufReader::new(s.try_clone().unwrap());
+    let t0 = Instant::now();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        rd.read_line(&mut line).unwrap();
+        if line.starts_with("data: ") {
+            break;
+        }
+    }
+    assert!(t0.elapsed() < Duration::from_secs(2));
+    drop(rd);
+    s.shutdown(std::net::Shutdown::Both).unwrap();
+    drop(s);
+    m.wait_for("the worker to see the stream cancelled", |m| {
+        m.get("/upstream/m1/fake/state").json()["cancelled"] == 1
+    });
+    // The lease went with it.
+    m.wait_for("in_flight 0", |m| m.status("m1")["in_flight"] == 0);
+
+    // A non-streaming request whose client leaves before the reply.
+    let mut s = TcpStream::connect(("127.0.0.1", m.port)).unwrap();
+    let body = json!({"model": "m1", "fake_delay_ms": 10000}).to_string();
+    write!(s, "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {KEY}\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+    m.wait_for("the request to reach the worker", |m| m.get("/upstream/m1/fake/state").json()["in_flight"] == 1);
+    drop(s);
+    m.wait_for("the worker to see the request cancelled", |m| {
+        m.get("/upstream/m1/fake/state").json()["cancelled"] == 2
+    });
+}
+
+#[test]
+fn requests_hold_while_a_worker_starts_and_time_out_with_503() {
+    let m = Mgr::start("[model:slow]\nfake-start-ms = 1200\nmax-queued-requests = 8\n[model:never]\nfake-start-ms = 60000\n",
+                       "hold-timeout-s = 3\nretry-after-s = 7\n");
+    let t0 = Instant::now();
+    let hs: Vec<_> = (0..4)
+        .map(|i| {
+            let port = m.port;
+            std::thread::spawn(move || {
+                let mm = Mgr { child: None, port, dir: PathBuf::from("/nonexistent"), log: PathBuf::new() };
+                let r = mm.post("/v1/chat/completions", json!({"model": "slow", "n": i}));
+                std::mem::forget(mm);
+                r.status
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_millis(300));
+    let st = m.status("slow");
+    assert_eq!(st["state"], "starting");
+    assert_eq!(st["held"], 4);
+    for h in hs {
+        assert_eq!(h.join().unwrap(), 200);
+    }
+    assert!(t0.elapsed() >= Duration::from_millis(1100));
+    assert_eq!(m.status("slow")["starts"], 1);
+    // A start that outlasts hold-timeout-s: 503 with Retry-After, not a 429 or a hang.
+    let t0 = Instant::now();
+    let r = m.post("/v1/chat/completions", json!({"model": "never"}));
+    assert_eq!(r.status, 503);
+    assert_eq!(r.headers["retry-after"], "7");
+    assert!(String::from_utf8_lossy(&r.body).contains("still starting"));
+    assert!(t0.elapsed() >= Duration::from_secs(3) && t0.elapsed() < Duration::from_secs(6));
+}
+
+#[test]
+fn the_limit_answers_429_past_queued_plus_waiting() {
+    let m = Mgr::start("[model:one]\nmax-queued-requests = 1\nmax-waiting-requests = 0\n", "retry-after-429-s = 2\n");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "one"})).status, 200);
+    let port = m.port;
+    let h = std::thread::spawn(move || {
+        let mm = Mgr { child: None, port, dir: PathBuf::from("/nonexistent"), log: PathBuf::new() };
+        let r = mm.post("/v1/chat/completions", json!({"model": "one", "fake_delay_ms": 1500}));
+        std::mem::forget(mm);
+        r.status
+    });
+    m.wait_for("one in flight", |m| m.status("one")["in_flight"] == 1);
+    let r = m.post("/v1/chat/completions", json!({"model": "one"}));
+    assert_eq!(r.status, 429);
+    assert_eq!(r.headers["retry-after"], "2");
+    assert_eq!(h.join().unwrap(), 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "one"})).status, 200);
+}
+
+#[test]
+fn a_crashed_worker_restarts_on_its_next_request_and_a_failing_one_backs_off() {
+    let m = Mgr::start("[model:m1]\nmax-queued-requests = 4\n[model:broken]\nfake-fail-start = on\n",
+                       "start-failure-backoff-s = 30\n");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    let pid1 = m.status("m1")["pid"].clone();
+    let r = m.req("POST", "/upstream/m1/fake/crash", &[("Authorization", &format!("Bearer {KEY}"))], b"");
+    assert_eq!(r.status, 502);
+    m.wait_for("the crash noticed", |m| m.status("m1")["state"] == "stopped");
+    assert_eq!(m.status("m1")["last_exit"]["code"], 3);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    let st = m.status("m1");
+    assert_eq!(st["starts"], 2);
+    assert_ne!(st["pid"], pid1);
+
+    let r = m.post("/v1/chat/completions", json!({"model": "broken"}));
+    assert_eq!(r.status, 503);
+    let msg = String::from_utf8_lossy(&r.body).to_string();
+    assert!(msg.contains("failed to start") && msg.contains("startup failed on purpose"), "{msg}");
+    let t0 = Instant::now();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "broken"})).status, 503);
+    assert!(t0.elapsed() < Duration::from_millis(500), "the backoff answers at once");
+    assert_eq!(m.status("broken")["starts"], 1);
+}
+
+#[test]
+fn admin_paths_are_never_proxied_and_some_paths_never_start_a_worker() {
+    let m = Mgr::start(BASIC, "");
+    let auth = [("Authorization", format!("Bearer {KEY}"))];
+    let a: Vec<(&str, &str)> = auth.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    assert_eq!(m.req("GET", "/upstream/m1/server_info", &a, b"").status, 409);
+    assert_eq!(m.status("m1")["state"], "stopped");
+    assert_eq!(m.req("GET", "/upstream/m1/admin/mem", &a, b"").status, 403);
+    assert_eq!(m.req("POST", "/admin/mem", &a, b"").status, 403);
+    assert_eq!(m.status("m1")["state"], "stopped");
+    // /upstream starts a worker; aliases work there; then server_info answers.
+    assert_eq!(m.req("GET", "/upstream/m1/health", &a, b"").status, 200);
+    assert_eq!(m.req("GET", "/upstream/m1/server_info", &a, b"").status, 200);
+    assert_eq!(m.req("GET", "/upstream/qwen-edit/server_info", &a, b"").status, 409);
+    let run = m.get("/running").json();
+    assert_eq!(run["running"][0]["model"], "m1");
+    assert_eq!(run["running"][0]["state"], "ready");
+    let u = m.req("POST", "/api/models/unload/m1", &a, b"");
+    assert_eq!(u.status, 200);
+    assert_eq!(m.status("m1")["state"], "stopped");
+    assert_eq!(m.get("/running").json()["running"], json!([]));
+}
+
+#[test]
+fn hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdown() {
+    let mut m = Mgr::start(BASIC, "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 0);
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    // The fake saved requests + 1 = 3 entries into descriptor 4; the manager kept it.
+    let hc = m.status("m1")["hot_cache"].clone();
+    assert_eq!(hc["complete"], true, "{hc}");
+    assert_eq!(hc["entries"], 3);
+    assert!(m.logs().contains("hot cache: 3 entries"));
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 3);
+    // A crash leaves no save: the previous one stays for the start after.
+    let a = format!("Bearer {KEY}");
+    m.req("POST", "/upstream/m1/fake/crash", &[("Authorization", &a)], b"");
+    m.wait_for("the crash", |m| m.status("m1")["state"] == "stopped");
+    assert_eq!(m.status("m1")["hot_cache"]["entries"], 3);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 3);
+    // At the manager's stop the hot cache becomes a save file for the next manager's workers.
+    let kv = m.dir.join("kv");
+    m.stop();
+    let files: Vec<_> = std::fs::read_dir(&kv).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert!(files[0].file_name().unwrap().to_str().unwrap().starts_with("m1."));
+    let f = std::fs::File::open(&files[0]).unwrap();
+    use std::os::fd::AsRawFd;
+    let p = radiance_manager::kvsave::peek(f.as_raw_fd());
+    // One request since the restart, plus one.
+    assert!(p.complete && p.served == "m1" && p.entries == 2, "{p:?}");
+}
+
+#[test]
+fn hot_cache_off_passes_no_descriptors() {
+    let m = Mgr::start(BASIC, "hot-cache = off\n");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], -1);
+    assert!(!m.logs().contains("--mem-kv-save-fd"));
+}
+
+#[test]
+fn reload_restarts_only_workers_whose_options_changed_and_only_when_idle() {
+    let m = Mgr::start("[model:a]\nmax-queued-requests = 4\n[model:b]\nmax-queued-requests = 4\n", "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "a"})).status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "b"})).status, 200);
+    let (pa, pb) = (m.status("a")["pid"].clone(), m.status("b")["pid"].clone());
+    // A long request on `a` keeps it busy across the reload.
+    let port = m.port;
+    let h = std::thread::spawn(move || {
+        let mm = Mgr { child: None, port, dir: PathBuf::from("/nonexistent"), log: PathBuf::new() };
+        let r = mm.post("/v1/chat/completions", json!({"model": "a", "fake_delay_ms": 1500}));
+        std::mem::forget(mm);
+        r.status
+    });
+    m.wait_for("a busy", |m| m.status("a")["in_flight"] == 1);
+    let conf = std::fs::read_to_string(m.dir.join("radiance.conf")).unwrap();
+    let conf = conf.replacen("[model:a]\nmax-queued-requests = 4", "[model:a]\nmax-queued-requests = 6", 1)
+        + "[manager:b]\naliases = bee\n";
+    std::fs::write(m.dir.join("radiance.conf"), conf).unwrap();
+    let r = m.control("/manager/reload");
+    assert_eq!(r.status, 200, "{}", String::from_utf8_lossy(&r.body));
+    assert!(r.json()["msg"].as_str().unwrap().contains("restart when idle: a"));
+    // Routing applies at once; `a` keeps serving until idle, then restarts; `b` never does.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "bee"})).json()["model"], "b");
+    assert_eq!(m.status("a")["restart_pending"], true);
+    assert_eq!(m.status("a")["pid"], pa);
+    assert_eq!(h.join().unwrap(), 200);
+    m.wait_for("a restarted", |m| {
+        let s = m.status("a");
+        s["state"] == "ready" && s["pid"] != pa
+    });
+    assert_eq!(m.status("a")["limit"], 6);
+    assert_eq!(m.status("a")["starts"], 2);
+    assert_eq!(m.status("b")["pid"], pb);
+    assert_eq!(m.status("b")["starts"], 1);
+    // A configuration that does not load is refused whole; the running one stays.
+    let conf = std::fs::read_to_string(m.dir.join("radiance.conf")).unwrap();
+    std::fs::write(m.dir.join("radiance.conf"), conf.clone() + "[model:c]\nbad-option = 1\n").unwrap();
+    let r = m.control("/manager/reload");
+    assert_eq!(r.status, 422);
+    assert!(String::from_utf8_lossy(&r.body).contains("bad-option"));
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "bee"})).status, 200);
+    // SIGHUP reloads too.
+    std::fs::write(m.dir.join("radiance.conf"), conf + "[manager:a]\naliases = ay\n").unwrap();
+    unsafe { libc::kill(m.child.as_ref().unwrap().id() as i32, libc::SIGHUP) };
+    m.wait_for("the SIGHUP reload", |m| m.post("/v1/chat/completions", json!({"model": "ay"})).status == 200);
+    assert_eq!(m.status("a")["starts"], 2);
+}
+
+#[test]
+fn rolling_restart_restarts_running_workers_one_at_a_time() {
+    let m = Mgr::start("[model:a]\n[model:b]\n[model:c]\n", "");
+    m.post("/v1/chat/completions", json!({"model": "a"}));
+    m.post("/v1/chat/completions", json!({"model": "b"}));
+    let (pa, pb) = (m.status("a")["pid"].clone(), m.status("b")["pid"].clone());
+    assert_eq!(m.control("/manager/restart").status, 202);
+    m.wait_for("both restarted", |m| {
+        let (a, b) = (m.status("a"), m.status("b"));
+        a["starts"] == 2 && b["starts"] == 2 && a["state"] == "ready" && b["state"] == "ready"
+    });
+    assert_ne!(m.status("a")["pid"], pa);
+    assert_ne!(m.status("b")["pid"], pb);
+    assert_eq!(m.status("c")["state"], "stopped"); // never loaded by a restart
+    assert_eq!(m.status("c")["starts"], 0);
+    m.wait_for("done", |m| m.get("/manager/status").json()["manager"]["rolling_restart"] == false);
+    // Only from loopback; this test is loopback, so check the route exists for a model.
+    assert_eq!(m.control("/manager/restart?model=nope").status, 404);
+}
+
+#[test]
+fn a_worker_build_with_another_protocol_is_refused() {
+    let m = Mgr::start_env(BASIC, "", &[("FAKE_PROTOCOL", "99")]);
+    let r = m.post("/v1/chat/completions", json!({"model": "m1"}));
+    assert_eq!(r.status, 503);
+    let msg = String::from_utf8_lossy(&r.body).to_string();
+    assert!(msg.contains("protocol 99") && msg.contains("rebuild"), "{msg}");
+    assert_eq!(m.status("m1")["starts"], 0);
+}
+
+#[test]
+fn logs_carry_the_worker_prefix_and_stream() {
+    let m = Mgr::start(BASIC, "");
+    m.post("/v1/chat/completions", json!({"model": "m1"}));
+    assert!(m.logs().contains("[m1] I fake worker m1"));
+    let t = String::from_utf8_lossy(&m.get("/logs?model=m1&lines=50").body).to_string();
+    assert!(t.contains("[m1] [manager] ready in"));
+    // /logs/stream/upstream: the tail, then live lines.
+    let mut s = TcpStream::connect(("127.0.0.1", m.port)).unwrap();
+    write!(s, "GET /logs/stream/upstream HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {KEY}\r\n\r\n").unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let mut rd = BufReader::new(s);
+    let mut seen = String::new();
+    let t0 = Instant::now();
+    while !seen.contains("fake worker m1") && t0.elapsed() < Duration::from_secs(5) {
+        let mut l = String::new();
+        if rd.read_line(&mut l).unwrap_or(0) == 0 {
+            break;
+        }
+        seen += &l;
+    }
+    assert!(seen.contains("fake worker m1"), "{seen}");
+}
