@@ -1,7 +1,8 @@
 {
-  "version": "v266",
-  "commit": "c099777",
-  "asset": "llama-swap_266_linux_amd64.tar.gz",
-  "url": "https://github.com/mostlygeek/llama-swap/releases/download/v266/llama-swap_266_linux_amd64.tar.gz",
-  "sha256": "7daa0170f997c1e60ebc749e8cb13f4ae9966fd73e9d5fca334770dcce5c4ab5"
+  "repository": "mostlygeek/llama-swap",
+  "version": "v273",
+  "commit": "30c7d67",
+  "asset": "llama-swap_273_linux_amd64.tar.gz",
+  "url": "https://github.com/mostlygeek/llama-swap/releases/download/v273/llama-swap_273_linux_amd64.tar.gz",
+  "sha256": "68ffcd890a89288d544be15436feadf41eed3ed7910193c112fffdf5f96dd22e"
 }
