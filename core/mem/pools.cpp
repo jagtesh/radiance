@@ -210,7 +210,17 @@ int Pools::configure(const Config& cfg, int64_t vram_capacity,
     int s;
     /* Order matters only for diagnostics: the two big pools go first so a failure names the one
      * that could not be served. */
-    if ((s = weights_.init("vram_weights", w,  RAD_MEM_DEVICE, device)) < 0) st = s;
+    /* EXPERIMENTAL, Stage 0 of docs/MEMORY_PRESSURE.md (item 9): RADIANCE_EXPERIMENT_ELASTIC_WEIGHTS=1
+     * backs the weights pool with a VMem range committed whole, to measure what VMem-backed weights
+     * cost decode. Default off; read only here. Stage 5 replaces it with per-layer park groups
+     * (x_weights) and this switch goes away then. */
+    const char* elastic_w = std::getenv("RADIANCE_EXPERIMENT_ELASTIC_WEIGHTS");
+    if (elastic_w && std::strcmp(elastic_w, "1") == 0 && VMem::supported()) {
+        if ((s = weights_.init_elastic("vram_weights", w, RAD_MEM_DEVICE, device)) < 0) st = s;
+        else if ((s = weights_.commit(0, w)) < 0) st = s;
+        else RAD_WARN("RADIANCE_EXPERIMENT_ELASTIC_WEIGHTS=1: the weights pool is a VMem range, "
+                      "%s committed whole (experimental)", humanb(weights_.committed()).c_str());
+    } else if ((s = weights_.init("vram_weights", w,  RAD_MEM_DEVICE, device)) < 0) st = s;
     /* The KV pool is always elastic. Its budget still caps what the cache may address; elasticity
      * only decides whether the unused part has VRAM behind it. What the cache releases, the
      * expert plane can promote into, so the split follows actual demand. There is no fixed-pool

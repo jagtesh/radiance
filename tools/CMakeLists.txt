@@ -39,6 +39,16 @@ endfunction()
 
 rad_add_tool(rad-info     rad_info.cpp)
 
+# rad-membench: Stage 0 of the memory pressure manager (docs/MEMORY_PRESSURE.md §13). Talks to HIP
+# directly, like vmemprobe.cpp, so it needs no rad_core and no plugins.
+if(RAD_HIP_FOUND)
+  add_executable(rad-membench rad_membench.cpp)
+  target_link_libraries(rad-membench PRIVATE rad_abi ${RAD_HIP_RUNTIME} Threads::Threads)
+  get_filename_component(_rad_hip_libdir "${RAD_HIP_RUNTIME}" DIRECTORY)
+  target_link_options(rad-membench PRIVATE "LINKER:-rpath,${_rad_hip_libdir}")
+  set_target_properties(rad-membench PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+endif()
+
 # The tokeniser's independent reference encoder (tokref.h), which core/text's pre-tokeniser is
 # checked against. A library because tests/tokenizer_test uses it too; core/ does not link it.
 add_library(rad_tokref STATIC ${CMAKE_CURRENT_SOURCE_DIR}/tokref.cpp)
