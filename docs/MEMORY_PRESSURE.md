@@ -1,0 +1,873 @@
+<!-- The design for one memory controller across every radiance process on the card: no fixed
+reservations; the model in operation gets what it needs; others give way, idle KV oldest first, then
+layers (parked, never run from RAM), then host to disk. Written 2026-11-15 from three code surveys;
+implemented in the stages of section 13. Decisions taken: O-1 literal (all idle KV before any layer),
+R-5 board on /dev/shm; O-3 (a roomier spill filesystem) is open. -->
+
+# Memory pressure manager
+
+Citations: a plain `file:line` was read by the design agent; one marked "(survey)" came from the code surveys and must be re-checked before building on it.
+
+**Facts verified while designing:**
+- Swift's attention KV is 16 layers × 32 KiB per 16-token block (`logs/swift-server.log:61`), so 64 blocks of one layer are exactly one 2 MiB granule.
+- `VMem` already supports sparse commit and decommit through a sorted extent list (`core/device/device.h:476-493`).
+- `/admin/memory` refuses anything that is not a direct loopback connection (`core/server/admin.cpp:62-73`).
+- llama-swap already survives an upstream process that exits on its own (`work/llama-swap-main/…/internal/process/process_command.go:257-276`).
+
+## 1. Goals, non-goals, invariants
+
+**Goals**
+- **G1.** One owner for every decision that moves bytes between VRAM, pinned host, pageable host, /dev/shm and disk, in every `radiance` process on the card.
+- **G2.** No fixed reservations or caps. Demand is computed from the request being admitted; supply is measured.
+- **G3.** Reclaim on demand in a fixed order: contentless slack, then idle KV oldest first, then weights, parking only as much as needed.
+- **G4.** Models coexist. An idle model keeps its process, and its conversations survive another model's use of the card.
+- **G5.** Everything is sized from numbers measured on this machine (Stage 0), stored in a calibration file.
+
+**Non-goals**
+- Running inference from host RAM.
+- Persisting KV across process restarts. The spill format leaves room for it later (O-9).
+- Multi-card and tensor-parallel engines in v1. They report `supported=false`, as `memory_control_now` does today (`core/engine.cpp:814`).
+- Replacing the MoE heat machinery. It becomes a client of the manager's budget.
+
+**Invariants** (each has a test, §12)
+
+| ID | Invariant |
+|---|---|
+| I1 | **Operation wins.** A model with a request in flight never has an extent in its working set parked, and never waits on another model that has no request in flight. |
+| I2 | **No unbacked read.** No kernel is issued while any extent it reads is not `Resident`, or `Restoring` with its ready event ordered ahead on the compute stream. Debug builds assert `VMem::is_committed` (`device.h:495-497`) for every weight group at the top of a step. |
+| I3 | **Nothing lost silently.** Dirty bytes leave a tier only after a verified copy exists elsewhere, or through an explicit `Dropped` transition that is logged with a reason, counted, and shown in `/admin/mem`. |
+| I4 | **Address stability.** A parked then restored extent has the same device address. `w_tmpl_` pointers (`core/runtime/issue.cpp:138-142`) and pass tapes stay valid; `dense_epoch_` (`issue.cpp:395-401`) is not bumped by park or restore. |
+| I5 | **KV before layers.** No weight extent of any model is parked while any idle KV extent of any model is still in VRAM and parkable. |
+| I6 | **Barrier before decommit.** A range is decommitted only after every stream that could name it has drained past a barrier recorded after the last reader. This is the mover's quarantine rule (`core/place/mover.h:22-31`). |
+| I7 | **A victim never waits for the arbiter.** A park order completes or aborts locally under its own deadline. A dead arbiter leaves victims safe and self-restoring. |
+| I8 | **One writer per extent.** Only the owning engine's loop thread changes an extent's state. Other processes ask. |
+| I9 | **Measured free is the truth.** Nothing is committed against memory another process reported freeing until the measured free counter shows it (as `GpuLease::wait_free` does today, `core/mem/gpu_lease.cpp:238-246`). |
+
+## 2. Vocabulary and object model
+
+Namespace `rad::mp`, directory `core/mempress/`.
+
+- **Manager (MPM):** the whole subsystem.
+- **Agent** (`mp::Agent`): one per engine process; a control thread plus executors.
+- **Board:** the shared cross-process ledger file and its lock.
+- **Arbiter:** a role, not a process. It belongs to the agent whose claim is at the head of the board's claim queue.
+- **Demander:** an engine that needs memory for a request it is admitting.
+- **Victim:** an engine asked to park.
+- **Claim:** a demander's queued request for N bytes of a tier.
+- **Order:** one arbiter-to-victim command.
+
+### 2.1 Extent (the unit the manager moves)
+
+```cpp
+// core/mempress/types.h
+enum class Tier  : uint8_t { Vram, HostPinned, HostPageable, Shm, Disk, None };
+enum class Class : uint8_t {            // ladder rank = numeric value
+  Slack = 0,    // committed, contentless
+  KvIdle = 1,   // KV of a conversation no running sequence references
+  Cond = 2,     // image conditioning pool (qwen kv_cond)
+  Weights = 3,  // layer groups, model group, LoRA delta, LoRA slots
+  Working = 9   // never reclaimable while pinned
+};
+enum class State : uint8_t { Resident, Parking, ParkedHost, Spilling, SpilledDisk,
+                             Restoring, Dropped, Absent };
+enum class Source : uint8_t { None, HostStore, SpillFile, LayoutCache, Container, Rebuild };
+struct Extent {
+  uint64_t id; uint32_t gen;           // gen bumps on every state change
+  Class cls; State state; Tier tier;
+  int64_t bytes, vram_bytes, host_bytes;
+  uint64_t last_use_ns;                // mp::now_ns()
+  uint32_t pins;                       // >0 => Working, not parkable
+  bool clean;                          // a durable source other than HostStore/SpillFile exists
+  Source source; int64_t restore_us, park_us;
+  uint64_t owner_sub;                  // chain root (KvIdle), layer index (Weights)
+};
+```
+
+### 2.2 What becomes an extent
+
+| Extent | Class | VRAM granule | Clean | Source |
+|---|---|---|---|---|
+| Free committed KV chunks; unheld state slots (`KVManager::release_idle_states`, `core/mem/kv.h:476`); arena, staging and scratch of an idle engine | Slack | chunk / slot / buffer | n/a | None |
+| KV of an idle conversation (prefix-cache entries) | KvIdle | block entries, reported per conversation | dirty | HostStore → SpillFile → Rebuild (re-prefill) |
+| qwen `kv_cond` pool when idle | Cond | pool | request-scoped (verify in Stage 6) | None |
+| Dense layer group (all units of one layer) | Weights | 2 MiB-aligned group | clean | LayoutCache or Container, optional HostStore copy |
+| Model group (all `layer<0` units) | Weights | one aligned group | clean | same |
+| LoRA delta (about 6.5 GiB for krea2) | Weights | per pool | clean only with `--lora-delta cache` | cache file / HostStore / Rebuild (about 10 s) |
+| LoRA slots | Weights | slot | clean | Rebuild (re-pack) |
+| Linear-state snapshots (160.88 MiB each, in host) | KvIdle, host only | HostStore slot | dirty | SpillFile, else Dropped |
+| Token embedding in pinned host (2.37 GiB) | Working while runnable | - | clean | Container |
+| Running sequences' KV, live arena, staging in use | Working | - | - | - |
+
+- **Pins.** The scheduler takes pins at admission (a prefix hit hands blocks to a sequence) and drops them at completion. Weight groups, arena and staging are pinned while `in_flight > 0`.
+- **Ownership.** Each extent belongs to one engine (board token + pid + start time, as `gpu_lease.cpp:89`, `:303`). KV extents also belong to a conversation (the chain root).
+- **The table.** `mp::Table` is engine-local and the only record of extents. It is rebuilt at startup and never persisted.
+
+## 3. Tiers, measurement, pressure, reclaim ladder
+
+### 3.1 Measurement
+
+`core/mempress/probe.*` is a pure function over injectable file roots (the `GpuLease::proc_root` seam, `gpu_lease.h:72-74`).
+
+| Tier | Capacity | Used / free (truth) | Attribution |
+|---|---|---|---|
+| Vram | sysfs `mem_info_vram_total` | total − `mem_info_vram_used` | per process: fdinfo drm-resident-vram (`GpuLease::resident_bytes`); in process: `rad_dev_alloc_totals` + `rad_dev_vmem_committed()` (`device.h:409-412`, `:500`) |
+| HostPinned | `min(amdgpu_pin_cap, MemTotal)` (`core/engine_bringup.cpp:315-327`) | Σ engine-reported pinned, cross-checked with MemAvailable | `mp::HostBudget` |
+| HostPageable | MemTotal | `available_host_ram()` (`core/engine_hostmem.h:23-26`); page cache counts as free | |
+| Shm | statvfs | same | counted as host RAM; **never a spill target** |
+| Disk | statvfs(`mem-spill-dir`) | same | per engine: its spill file |
+
+`unaccounted_vram = sysfs_used − Σ engines' reported VRAM`. It covers driver contexts and other clients and is not reclaimable. Its per-model EWMA is stored on the board as `observed.overhead_bytes` and replaces `peak_vram_mib`.
+
+### 3.2 Pressure
+
+```
+F_t = measured free;  R_t = reserve (the only static number, §9);  Q_t = Σ uncommitted claims
+H_t = F_t − R_t − Q_t                                   // headroom
+W_t = max(calib.watermark_floor_t, 0.03 × capacity_t)   // high watermark
+X_t(d) = Σ vram_bytes parkable for demander d;  need = N − H_t
+```
+
+| Level | Condition | Action |
+|---|---|---|
+| NONE | `H ≥ W` and no claim | nothing; opportunistic unpark allowed (§8.5) |
+| LOW | `0 ≤ H < W` | background prep only: give idle KV a clean host copy (the `IdleTiers` copy-on-idle rule). No decommit. |
+| HIGH | `0 < need ≤ X` | run the ladder for exactly `need + slack` |
+| CRITICAL | `need > X` | §3.5 |
+
+### 3.3 VRAM reclaim ladder
+
+Each rung is exhausted before the next starts (I5). "Others" are engines other than the demander with `in_flight == 0`.
+
+| Rung | What | Order within the rung | Cost |
+|---|---|---|---|
+| 0a | Slack of others: free KV chunks, unheld state slots, idle arena, staging, scratch | largest first | decommit only |
+| 0b | Slack of the demander and of active engines: free KV chunks and state slots only | largest first | decommit only |
+| 1a | KvIdle of others | global LRU (`last_use_ns` ascending across all engines); within a conversation, deepest blocks first (`kvtier.h:19-22`) | drop if a host copy exists, else D2H then drop |
+| 1b | KvIdle of the demander | LRU | same |
+| 1c | KvIdle of active engines (conversations no running sequence references) | LRU | same |
+| 2 | Cond pools of others | largest first | drop (request-scoped) |
+| 3a | Weights of others, clean: LoRA delta with a cache file, then layer groups, then the model group | victim score (§8.2); within a model, deepest layers first as a contiguous tail | decommit only |
+| 3b | Weights of others, dirty: LoRA delta without a cache | victim score | D2H to HostStore, or drop and rebuild when host is CRITICAL |
+| 4 | Stop: an `exit` order to the least recently used non-active engine | LRU | process restart later |
+
+**Why deepest layers first.** A dense model reads every layer every step, so no layer is cheaper to lose than another. Taking a contiguous tail means:
+- the restore is one sequential read;
+- per-layer pipelining becomes possible (Stage 8);
+- the choice is deterministic, so the kept prefix is never touched.
+
+For MoE models, rung 3a starts with the coldest experts by HeatEngine rank.
+
+**Granularity.**
+- Weight groups are 2 MiB-aligned, so a parked group frees exactly its padded size. Swift: about 251 MiB per layer group, at most 130 MiB of padding in total.
+- The KV decommit unit is a chunk of 64 consecutive block ids for Swift's `kv_attn`: 2 MiB per layer, 32 MiB across all layers, 1024 tokens. General rule: `C = lcm(lbpb, G)/lbpb` if that is ≤ 4096, else `ceil(8G/lbpb)`.
+- **Tail rule (best fit):** when the remaining need is smaller than every candidate on the current rung, take the smallest candidate that is at least as large as the need.
+
+### 3.4 Host and disk ladders
+
+Host (HostPinned and HostPageable together):
+
+| Rung | What | Order |
+|---|---|---|
+| H0 | HostStore copies of clean extents (they become SpilledDisk with no I/O) | largest first |
+| H1 | empty HostStore segments, idle O_DIRECT and stager windows | - |
+| H2 | host copies of KV that is also still Resident in VRAM | LRU |
+| H3 | spill parked KV to disk | LRU, deepest first |
+| H4 | spill snapshots, in geometric-backoff retention order (`core/mem/prefix.cpp:60-77`, survey) | retention order |
+| H5 | disk full or CRITICAL: **Drop** the oldest parked KV and snapshots, logged (the conversation re-prefills) | LRU |
+| H6 | fully park, then stop, the least recently used non-active engine | LRU |
+
+Disk (`R_disk` = 4 GiB, matching `kLayoutCacheDiskFree`, `core/format/layout_cache.h:104`):
+1. Refuse new spills, so H3/H4 fall through to H5.
+2. Then delete spilled extents, least recently used first.
+
+The layout cache keeps its own LRU but takes its free-space check from `probe`.
+
+### 3.5 When nothing more can be reclaimed
+
+1. **Queue.** The claim stays at the head; the request waits in the engine's own queue (`--admission-policy wait`).
+2. **Yield.** Active engines stop admitting new requests once the claim is older than `yield_after_ms`. In-flight requests finish, the engine goes Warm, and rungs 0a–3b apply.
+3. **Stop.** If every non-active engine is fully parked and the need still exceeds supply, send `exit` to the least recently used one.
+4. **Refuse.** After `claim_timeout_s` (120): 503 with the shortfall per tier. If demand exceeds the whole card even with everything else stopped: 507 at once.
+
+## 4. State machines
+
+### 4.1 Extent FSM
+
+```
+Absent --load--> Resident --park--> Parking --landed+barrier+decommit--> ParkedHost --spill--> Spilling --> SpilledDisk
+                   ^          (abort: touched/deadline -> Resident)          |                                  |
+                   +----------------- Restoring <-- restore ------------------+----------------------------------+
+any non-Resident --drop--> Dropped (terminal, logged)
+```
+
+Clean and Slack extents skip the copy. A clean extent with no HostStore copy goes straight to SpilledDisk (durable source) or Absent (Slack).
+
+| # | Transition | Trigger | Preconditions | Actions, in order | Failure |
+|---|---|---|---|---|---|
+| E1 | Resident→Parking | an order or the engine's own ladder | `pins==0`; not issuing ahead (`ahead==nullptr`, `engine.cpp:961`); no loan on the range; `gen` matches | state, `gen++`. Dirty with no host copy: reserve HostStore slots, D2H on the park stream (gather for KV, strided for a delta), record `Ec`. Otherwise go straight to E2. | no host room → `refused: host_full` |
+| E2 | Parking→ParkedHost / SpilledDisk / Absent | `rad_event_query(Ec)==1`, polled in `mem_tick` (never a host sync on a busy engine) | copy landed (debug: checksum) | (1) drop references (KV: the entry becomes host-tier, blocks freed); (2) record barrier `Eb` on every compute stream of the rank; (3) when `Eb` signals, `Pool::decommit` (`core/mem/pools.h:106-110`); (4) state, `gen++`, report `vram_freed`. An idle engine may `rad_stream_sync` instead (precedent `engine.cpp:881`). | decommit fails → stays backed, `refused: decommit_failed`, never counted as freed (`kv.cpp:1095-1096`) |
+| E3 | Parking→Resident (abort) | touched (a prefix hit) before E2 step 1, the deadline passes, or the engine gets its own request | not yet decommitted | cancel; keep a host copy that already landed; `gen++` | - |
+| E4 | ParkedHost→Spilling→SpilledDisk | host ladder H0/H3/H4 | host copy exists; disk headroom (or clean) | clean: free the host slots. Dirty: O_DIRECT `pwrite` at a 4 KiB-aligned offset, an index record with checksum, `fdatasync` in batches, then free the slots. | error / ENOSPC → stays ParkedHost; disk CRITICAL; fall through to H5 |
+| E5 | Parked→Restoring | activation needs it | VRAM claim granted | (1) `Pool::commit`; (2) copy on the park stream: HostStore→VRAM directly; File→pinned window ring (O_DIRECT `pread`)→H2D; KV scatters into fresh blocks (`ToDevice`, `kvtier.h:73-76`); (3) record `Er`; (4) `rad_event_wait(compute, Er)` on every compute stream before the next pass | commit fails → stays parked, re-claim (I9); read or checksum error → next Source, or E7 for dirty data |
+| E6 | Restoring→Resident | `Er` signalled | - | state, `gen++`; keep the HostStore copy of a clean extent only if host pressure is NONE | deadline `2×restore_us + 2 s` → next Source |
+| E7 | any→Dropped | H5, disk CRITICAL, TTL, admin evict, failed restore of dirty data | - | free storage in every tier; KV: `IdleTiers::forget` (`kvtier.h:118-120`); log `mem.drop` with reason; counter `rad_mem_dropped_bytes_total{class,reason}`. Clean weights never drop; they fall back to Rebuild. | - |
+
+**GPU ordering rules (normative)**
+1. One park stream per rank carries every park and restore copy. TierExec, LoRA upload and weight restore all move onto it. Today they are split between the transfer stream and the compute stream, and LoRA creates a new stream per load (`core/engine_lora.cpp:278`, `:562`).
+2. Restore: commit → copy → `Er` → stream wait → pass. Never a host sync (`core/runtime/residency.h:18-21`).
+3. Park: last reader → `Eb` on compute → `Eb` signalled → decommit. Decommit runs on the loop thread (VMem is not thread-safe, `device.h:440-441`).
+4. Addresses never change. No ResidencyTable for dense weights; `w_tmpl_` untouched.
+5. Debug guard `RADIANCE_DEBUG_MEM_VERIFY=1`: `is_committed` for every weight group and the arena at the top of `Ctx::run_step`, plus an FNV-1a sum per group across each park/restore cycle.
+
+### 4.2 Model process FSM
+
+```
+Stopped --spawn--> Loading --ready--> Warm <------ in_flight==0 ------ Active
+Warm --request--> Active;  Warm --park order(weights/arena/cond)--> Parking --> ParkedPartial --> ParkedFull
+Parked* --request--> Restoring --> Active;   Active --foreign claim older than yield_after_ms--> Yielding --> Warm
+Warm/Parked* --exit | SIGTERM--> Exiting --> Stopped
+```
+
+| State | Definition | Runnable |
+|---|---|---|
+| Loading | started; holds a startup claim (weights + arena + first-request KV + learned overhead) | no |
+| Active | `in_flight > 0` | yes |
+| Warm | `in_flight == 0`; every Weights, arena and Cond extent Resident (idle KV may be parked: that is an extent property, not a model state) | yes |
+| Parking | executing an order that touches Weights, arena or Cond; admission held | no |
+| ParkedPartial | at least one required extent not Resident | no |
+| ParkedFull | nothing committed beyond the driver context | no |
+| Restoring | claim granted; restoring required extents; requests queued | no |
+| Yielding | active, admitting nothing new because a foreign claim waits | in-flight only |
+| Exiting | graceful shutdown | no |
+
+| # | Transition | Trigger | Preconditions | Actions | Failure |
+|---|---|---|---|---|---|
+| M1 | Warm→Parking | order names Weights, arena or Cond | `in_flight==0` under `sched_.hold()` (`core/sched/scheduler.h:270`); `engine_epoch` matches | `runnable=false` (atomic; admission checks it); `rad_stream_sync` every stream of the rank; E1/E2 for each extent in order | a request arrives mid-order: finish items already past E2 step 1, refuse the rest (`activated`), go to M3 |
+| M2 | Parking→Parked* | items done | - | publish, `engine_epoch++`, reply | deadline: reply with what was done |
+| M3 | Warm / Parked*→Restoring | request line parsed (`Agent::activate()` fires before body read and tokenisation), or the activate hint | - | claim = non-Resident required bytes + this request's KV + arena plan for this request + learned overhead. On grant: E5 for weight groups in ascending layer order, then KV for this prefix hit only. | claim timeout → 503 to queued requests |
+| M4 | Restoring→Active | every `Er` enqueued | - | `runnable=true`; the first pass waits on `Er` | E6 failure → Rebuild (re-sweep the group from the container) |
+| M5 | Active→Warm | `in_flight` reaches 0 | - | stamp `last_active_ns`; nothing is moved eagerly | - |
+| M6 | Active→Yielding→Warm | board shows a foreign claim blocked on this engine, older than `yield_after_ms` | - | stop admitting new requests; in-flight finishes; queued requests become this engine's own claim, behind the one it yielded to | - |
+| M7 | *→Exiting→Stopped | `exit` order, SIGTERM, fatal error | `in_flight==0` for `exit` | drop the board record, delete the spill file, exit 0 (llama-swap handles a self-exit) | SIGKILL: §11 |
+| M8 | Stopped→Loading | llama-swap spawns the process | - | `Board::join`; startup claim; load | claim timeout → exit non-zero with the shortfall report |
+
+## 5. Architecture and placement of authority
+
+### 5.1 Decision: an agent in each engine, a shared board, and a claim queue whose head is the arbiter. No new process.
+
+- Every `radiance` process links `core/mempress`. The policy is a pure function, so every process computes the same plan from the same inputs. AGENTS.md's one-build rule is what makes this safe.
+- The demander arbitrates for its own demand ("the model in operation wins"). It exists exactly when a decision is needed.
+- It is the smallest step from `GpuLease::acquire`/`apply` (`gpu_lease.cpp:249-345`). Three changes from today:
+  - the flock is held only for a few microseconds of read-modify-write, instead of across HTTP retries for up to 120 s (`:272-292`);
+  - long arbitrations are serialised by the claim queue on the board;
+  - every kind of engine can give memory back, not only a text engine's KV.
+
+Considered and rejected:
+- **An arbiter inside llama-swap.** Byte-level policy in a Go fork, split across two languages, with no access to extents.
+- **A standalone daemon.** A new single point of failure and a startup-ordering problem, for no information the head-of-queue agent lacks.
+- **An elected leader.** It needs a failure detector and a handover; the claim queue gives mutual exclusion without one.
+
+No wrapper is introduced between router and engine, so AGENTS.md is respected.
+
+### 5.2 Components
+
+```
+core/mempress/
+  types.h clock.h calib.{h,cpp} probe.{h,cpp} policy.{h,cpp}(PURE) board.{h,cpp}
+  table.{h,cpp} agent.{h,cpp} exec.{h,cpp} hoststore.{h,cpp} spill.{h,cpp} hostbudget.{h,cpp}
+  x_kv.cpp x_weights.cpp x_arena.cpp x_lora.cpp x_cond.cpp      (executors)
+```
+
+**Threads.**
+- The agent control thread does HTTP to peers and board file I/O. It never touches GPU objects.
+- All extent state changes run on the engine loop thread, inside `Engine::mem_tick()`. This generalises `memory_control_tick` (`engine.cpp:795-800`): a FIFO job queue replaces the single pending slot, so the 409 "already pending" (`:780`) goes away.
+- `mem_tick` is called at today's tick sites (`engine.cpp:961`, `:991-993`, `:1325-1329`), in `gen_loop`'s idle branch, and between denoise passes (`core/engine_gen.cpp:54-59`).
+
+### 5.3 The board
+
+Directory `mem-state-dir` (recommend `/dev/shm/radiance-mem`, R-5) holds `board.json`, `board.lock` and `calib.json`. The old `leases.json` is not read. All engines restart together on a rebuild (AGENTS.md), and an engine that finds `schema != 2` refuses to start.
+
+```json
+{ "schema": 2, "epoch": 4711, "device": "/sys/bus/pci/devices/0000:03:00.0",
+  "engines": [{ "token": "…", "pid": 12345, "identity": "<starttime>", "model": "radiance-swift",
+    "kind": "text", "port": 18501, "state": "warm", "engine_epoch": 88, "runnable": true,
+    "in_flight": 0, "last_active_ns": 0, "joined_ns": 0,
+    "vram": {"committed": 0, "floor": 0, "parkable": {"slack":0,"kv_idle":0,"cond":0,"weights":0}},
+    "host": {"pinned": 0, "store": 0, "floor": 0}, "disk": {"spill": 0} }],
+  "claims": [{ "id": "c-…-17", "token": "…", "tier": "vram", "bytes": 0, "created_ns": 0,
+    "deadline_ns": 0, "state": "waiting|arbitrating|committing", "blocked_on": [], "granted": 0 }],
+  "observed": {"krea2": {"overhead_bytes": 0, "peak_bytes": 0, "n": 0}} }
+```
+
+**Rules**
+- **Every access:** open the lock, `flock(LOCK_EX)`, read, prune, mutate, write `board.json.tmp.<pid>`, rename, close. The lock is never held across network or GPU calls.
+- **Prune on every open:** engines and claims whose pid and start time no longer match `/proc` (`GpuLease::process_identity`, `gpu_lease.cpp:89`), orphaned spill files, and stale temp files.
+- **Epoch:** incremented on every write. Engines watch the board with inotify, falling back to a 250 ms poll.
+- **Updates:** an engine updates its own record only, on state transitions and at most every 500 ms. Extent detail is fetched live over HTTP.
+- **Queue order:** `created_ns`, then token. The head claim's owner is the arbiter. A claim that needs only the engine's own memory (rungs 0b/1b) bypasses the queue.
+
+### 5.4 IPC
+
+Loopback HTTP on each engine's port, direct connections only (`core/server/admin.cpp:62-66`). Bodies are JSON, at most 64 KiB.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /admin/mem` | engine report (§10.1) |
+| `POST /admin/mem/park` | arbiter → victim order |
+| `POST /admin/mem/activate` | hint that a request is coming (idempotent) |
+| `POST /admin/mem/exit` | graceful exit |
+| `POST /admin/mem/evict` | operator: drop named conversations or all idle KV |
+| `GET /admin/memory` | compatibility snapshot until Stage 4, then removed |
+
+**Park order:**
+```json
+{ "order_id": "c-…-17/3", "claim_id": "c-…-17", "arbiter": "<token>", "engine_epoch": 88, "deadline_ms": 4000,
+  "items": [ {"kind":"slack"}, {"kind":"kv_idle","older_than_ns":123400000000,"bytes":3221225472},
+             {"kind":"extent","id":4102,"gen":7}, {"kind":"weights_tail","bytes":6056574976} ] }
+```
+- `kv_idle` parks idle KV with `last_use_ns ≤ older_than_ns`, oldest first, until that many bytes are freed. The cutoff comes from the arbiter's global LRU merge.
+- `weights_tail` parks whole layer groups from the deepest resident one downward.
+
+**Reply:** `{order_id, engine_epoch, state, vram_freed, done:[…], refused:[{…, reason: stale_gen|pinned|activated|host_full|decommit_failed|deadline}]}`.
+
+**Status codes:**
+- `409 {"reason":"active"}`: the order asks more than rungs 0b/1c allow.
+- `409 {"reason":"stale_epoch"}`: the arbiter must refetch the report.
+- `410`: the engine is exiting.
+
+**Idempotency:** the last 64 `order_id → reply` pairs are kept, so a repeated order returns the stored reply.
+
+**Arbitration** (`Agent::arbitrate`, on the demander's control thread):
+```
+1 board: add claim(waiting); wait until it is the head (inotify/poll) or it expires
+2 board: claim.state = arbitrating
+3 probe tiers; GET /admin/mem from every live engine (750 ms each; no answer = treated as active)
+4 need = bytes − H_vram; if need <= 0 go to 8
+5 plan = policy::plan_vram(need + slack, demander, reports, calib); if short: set blocked_on,
+  wait for a board change or 250 ms, go to 3 (yield/stop thresholds per §3.5)
+6 send orders: victims in parallel, each victim's items in ladder order; sum vram_freed
+7 wait until measured free >= bytes + R_vram (50 ms poll; timeout calib.free_credit_ms×4 + 2 s);
+  shortfall -> go to 3 (at most 5 rounds, then §3.5)
+8 board: claim.state = committing; hand the grant to the loop thread (commit/restore)
+9 commit ok -> remove the claim, update the record; commit failed (memory taken) -> go to 3
+```
+
+**Crash recovery**
+
+| Who dies | Recovery |
+|---|---|
+| Demander, steps 1–8 | claim pruned at the next board open; victims stay parked and self-restore on their next request (I7) |
+| Victim, mid-park | the driver frees its VRAM; the arbiter's call fails and it re-probes |
+| Victim, while parked | the kernel frees its host memory; the spill file is deleted at the next prune |
+| Holder of the flock | the kernel drops the lock; `board.json` stays whole (written by rename) |
+| Every engine | the first one to start prunes all dead records |
+
+### 5.5 llama-swap changes
+
+1. **Co-residency.** Replace `exclusive-workflows: +auto:orphans` in `deploy/llama-swap/config.yaml:272-279` with one set that AND-joins every radiance model (`internal/matrix/doc.go:6-11`), generated by `scripts/setup-llama-swap.py`.
+2. **Profiles.** `scripts/radiance_profiles.py` stops emitting `--gpu-policy`, `--gpu-peak-mib`, `--gpu-headroom-mib` and `shared_gpu_memory`.
+3. **Health.** `/health` returns 200 in every state except Loading and Exiting, so the router proxies requests to a parked engine, which queues them during Restoring.
+4. **Timeouts.** The router's response-header timeout for these models (`mc.Timeouts`, patch line 1823) must be at least `mem-claim-timeout + 30 s`.
+5. **No router pre-notify in v1.** The request line reaching the engine is the notification, and `activate()` fires before the body is read. If Stage 0 justifies it, add a fire-and-forget `POST /admin/mem/activate` in `FIFO.grantHandler` (`fifo.go:292`).
+6. **Capacity aggregator.** `public_capacity.go` reads `/admin/mem` instead of `/admin/memory` (patch lines 1885-1888).
+7. **Last-resort stop** is engine-to-engine (`/admin/mem/exit`); the router is unchanged.
+
+## 6. In-engine integration
+
+### 6.1 Weights pool: VMem-backed, 2 MiB-aligned layer groups
+
+1. `Pools::configure` calls `weights_.init_elastic(...)` instead of the plain allocation (`core/mem/pools.cpp:206`). Without VMem it falls back to a whole allocation (`pools.h:98-100`) and the executor reports `parkable=0`.
+2. `Mover::init` gives each static VRAM unit a park group: its layer, or one model group for `layer<0`. Groups are laid out in ascending layer order, each starting at `align_up(off, VMem::granularity())`; units inside a group stay at `RAD_ALIGN_UNIT`, and each group's end is padded. Exported as `ParkGroup{layer, off, bytes, units}` via `Mover::park_groups()`. Today units are packed at `RAD_ALIGN_UNIT` in unit order (`core/place/mover.cpp:149-151`).
+3. The padding arithmetic lives in one function, `place::static_layout(plan, granule)`, used by both the planner footprint and `Mover::init`. Today `weight_footprint` mirrors the mover by hand.
+4. Bring-up commits each group just before `sweep_container` uploads into it. An engine starting under pressure takes its startup claim first.
+5. The slab region (expert slots and shadows) goes after the static groups, also granule-aligned.
+
+**Restore source recorded at load.** For each group the sweep records runs of `{Source, file, offset, bytes, dst}`: from the layout-cache entry table (`core/format/layout_cache.h:12-13`, `:67-68`), or from container plane offsets for weights used as stored. A group with neither is `Rebuild`: it parks only with a HostStore copy, or as a last resort re-sweeps the container on restore.
+
+**Host copy source.** The default park is **decommit only, no copy.** Parked layers come back from, in order of preference:
+- (a) an optional HostStore copy, made only when host pressure is NONE and `calib.h2d_bps ≥ 1.25 × calib.file_to_vram_bps`;
+- (b) the `.rlc` file's page cache;
+- (c) O_DIRECT reads through the existing pinned-window path.
+
+The host copy is the first thing host pressure reclaims (H0). Considered: always copying into pinned host would double Swift's pinned footprint for bytes already on disk, and a tmpfs layout cache would mean 14.43 GiB of unreclaimable shared memory on a host that is already swapping.
+
+### 6.2 Pause and resume
+
+- **Pause.** Under `sched_.hold()` with `in_flight==0`, set `runnable_=false`. `Scheduler::step()` then returns no batch: one check beside the existing runtime-policy gate (`scheduler.h:237-254`). The image driver's `gen_->next()` honours the same flag. HTTP requests are still accepted and queue as today.
+- **Drain.** Sync compute, lanes, drafter and park streams. This is legal because nothing is in flight.
+- **Resume.** The first queued request calls `activate()`. Admission stays held until every required `Er` is enqueued, then `runnable_=true`.
+- Parking KV never pauses a model.
+
+### 6.3 KV parks as prefix-cache block entries, not raw pages
+
+KV moves by gather into host slots and scatter back into fresh blocks. Why:
+1. The pool is layer-major and a block is 16 fragments (`kvtier.h:36-43`), so one granule holds many conversations' rows.
+2. Scatter moves restored blocks to the lowest free ids, which compacts the pool for free.
+3. `IdleTiers`/`TierExec` already implement and test this: copy on idle, clean on device, drop on demand, restore on a hit (`kvtier.h:8-17`).
+4. Raw pages would need per-conversation virtual ranges, which changes the kernels' block addressing.
+
+**`x_kv` changes**
+- **Elastic KV commit:**
+  - `carve` reserves VA for the full ceiling with granule-aligned layer bases;
+  - a chunk bitmap tracks blocks held per chunk;
+  - the first block handed out in a chunk commits it; `grow_for` (`kv.cpp:880-910`) becomes the single growth point and calls `Agent::claim` on a shortfall;
+  - rung 0 decommits fully free chunks.
+
+  This replaces `resize()`'s truncation from the top (`kv.cpp:1059-1119`) and its "no reference above the cap" refusal (`:1063-1070`).
+- **Allocator:** Stages 3–7 keep the lowest-first heap, so only chunks that are wholly free can be decommitted. Stage 8 adds chunk affinity: a sequence fills its own open chunk, then the fullest partly-used chunk, then the lowest empty committed one, then a new one.
+- **IdleTiers** keeps its records and jobs (`kvtier.h:86-125`) but takes slots from `mp::HostStore`. When an allocation fails, the agent runs the host ladder instead of the local DropHost. `host_cap_bytes` and `--prefix-cache-mib` go away.
+- **Park** is `PrefixCache::drop_clean()` limited to the ordered LRU cutoff (`core/mem/prefix.h:309`), then chunk decommit. Write-back runs ahead whenever pressure is LOW or higher, or always with `mem-kv-shadow=always`.
+- **Restore** is the existing prefix-hit `ToDevice` path at admission, after a claim for the hit's bytes. Only the requested conversation is restored.
+- **State slots** of sequences that are not running count as Slack (`release_idle_states`, `kv.h:476`; decommitted by `state_tails`, `kv.cpp:1042-1047`).
+- **Snapshots** move to a second HostStore slot class. `--checkpoint-slots` stays as a retention count, but memory is pinned per snapshot taken, not reserved up front.
+
+### 6.4 Folding in memory_control, the loans and IdleTiers
+
+- **`Engine::memory_control*`** (`engine.cpp:775-918`) is deleted in Stage 4. Its job marshalling becomes `mem_tick`'s queue. `runtime_policy` publication (`:913`) stays, as the way the agent tells the scheduler the context it can currently grant: `committed tokens + (H_vram + X_vram)/bytes_per_token`, recomputed on every board epoch.
+- **The gate** `ranks==1 && pool.elastic() && !lending_ && prefix_cache_mib==0` (`:814`) dissolves:
+  - the host tier is always on;
+  - expert lending becomes a low-priority in-process claim, satisfied only from the engine's own Slack and recalled first, before rung 0, whenever anyone claims.
+- **"Loan vs resize"** (`kv.cpp:891`, `:1061`, `set_loan` `:1041`) becomes one rule: every chunk is exactly one of held, free-committed, lent or decommitted.
+
+### 6.5 What happens to each existing mechanism
+
+| # | Mechanism | Becomes | Notes |
+|---|---|---|---|
+| 1 | `vram_budget_resolve` (`core/mem/vram_budget.cpp`) | Removed in Stage 5 → `startup_demand()` | statics + arena + first-request KV form the startup claim |
+| 2 | `Pools::configure` (`pools.cpp:163-238`) | Executor | both device pools elastic; "budgets do not fit" becomes a claim timeout |
+| 3 | Placement planner tiers | As-is | its VRAM input is the granted bytes |
+| 4 | startup `layer_offload` (`planner.cpp:580-650`) | As-is | such a model reports weights `parkable=0` in v1 |
+| 5 | `Mover::init` static region | Executor | park groups |
+| 6 | `sweep_container` + layout cache | Executor | records restore sources; reused as the restore reader |
+| 7 | `VMem` | As-is | the foundation |
+| 8 | heat swaps, Mover issue/balance/retire, Move FSM | As-is | slab total bounded by the agent's grant |
+| 9 | KV→expert loan (`engine.cpp:1926-1971`) | Absorbed | in-process low-priority claim |
+| 10 | arena→expert loan | Absorbed | arena top becomes a Slack extent with a lent state |
+| 11 | prefill stager | As-is | buffers registered: Working, or Slack when idle |
+| 12 | file stager / `--weights-disk-tier` | As-is | pinned windows via HostBudget; its reader shared with weight restore |
+| 13 | xprefetch | As-is | Slack when idle |
+| 14 | `IdleTiers` / `TierExec` | Executor (`x_kv`) | slots from HostStore |
+| 15 | scheduler trim / evict_lru / trim_for (`prefix.h:299-348`) | Absorbed | `Agent::reclaim_local`: park to host, not delete |
+| 16 | `expire_tick` TTL (`engine.cpp:2135`) | Executor | E7 with `reason=ttl`, the only time-based drop |
+| 17 | `evict_idle` = `prefix.clear()` (`engine.cpp:883-886`) | Removed | park, plus explicit `/admin/mem/evict` |
+| 18 | `drop_clean` (`engine.cpp:2112-2117`) | Executor | the KV park primitive |
+| 19 | tier DropHost (`engine.cpp:2119-2132`) | Absorbed | host rungs H3–H5 |
+| 20 | preemption by recompute | As-is | - |
+| 21 | checkpoint save/restore (`kv.h:584-610`) | Executor | slots from HostStore |
+| 22 | `memory_control_now` resize | Removed (Stage 4) | chunk commit/decommit |
+| 23 | LoRA slots | Executor (`x_lora`) | - |
+| 24 | LoRA delta build and scratch (`engine_lora.cpp:562-592`) | Executor | scratch by claim; upload on the park stream; the delta is an extent |
+| 25 | `--kv-resident` streaming | As-is | KV `parkable=0` in v1 |
+| 26 | `GpuLease` (`core/mem/gpu_lease.*`) | Removed (Stage 4) | → `mp::Board`; `resident_bytes` and `process_identity` move to `probe` |
+| 27 | lease reconcile thread (`engine.cpp:3009-3020`) | Removed | regrowth through on-demand claims |
+| 28 | image `wait_free` / peak envelope | Absorbed | arbitration step 7; computed demand + learned overhead |
+| 29 | `lockable_room`, `--image-min-available-ram-mib` | Absorbed | HostBudget + host claims |
+| 30 | exclusive matrix set | Removed (config) | §5.5 |
+
+### 6.6 The five prefix-eviction paths collapse to two functions
+
+Entries leave VRAM only through `x_kv::park(cutoff, bytes)` and stop existing only through `x_kv::drop(keys, reason)`:
+
+| Today | Becomes |
+|---|---|
+| scheduler trim/evict | `reclaim_local` → park |
+| `expire_tick` | `drop(ttl)` |
+| `evict_idle` | removed; `/admin/mem/evict` → `drop(admin)` |
+| `drop_clean` in `tier_tick` | park |
+| tier DropHost | H3 spill, then H5 `drop(host_full or disk_full)` |
+
+### 6.7 Arena and other VRAM outside the pools
+
+`Agent::register_vram(tag, ptr, bytes, Class, hooks)`.
+- **Arena** (`core/runtime/arena.h:31`) moves to a VMem range. An idle engine decommits it (Slack, rung 0a) and recommits it at activation with no copy. Image engines commit the arena for the request being admitted, not for `--image-gen-max-pixels`.
+- **Small buffers** (Swift's staging is about 77 MiB) are accounted, not parkable, in v1.
+
+### 6.8 One pinned-host ledger
+
+`mp::HostBudget::pin(tag, bytes, kind)` and `unpin` wrap `rad_dev_alloc(…HOST_PINNED|HOST_MAPPED)`. Every caller in `core/` goes through it: find them with `grep -rn "RAD_MEM_HOST_PINNED\|RAD_MEM_HOST_MAPPED\|rad_dev_map_file" core`.
+- Known callers: the host pool, embedding, prefix arena, snapshot store, step staging, O_DIRECT windows, file stager windows, kvstream mirrors, LoRA staging, kargs rings.
+- Each `pin` checks `lockable_room` and the pin cap; on a shortfall it posts a host claim and records the allocation for `/admin/mem`.
+- **Floor:** only what the model cannot run without (embedding, host pool for planned units, staging). Everything else is elastic through HostStore.
+- **HostStore:**
+  - segments of `calib.host_segment_bytes` (default 64 MiB), pinned on demand;
+  - a slot bitmap per class (`kv_entry`, `snapshot`, `weights`, `delta`);
+  - consecutive-run allocation preserved (`HostArena::alloc_run`, `hostarena.h:46-48`);
+  - a fully free segment is unpinned after `store_idle_ms` (5000), or at once under pressure.
+
+## 7. Image engines
+
+Image engines run the same agent. They are usually the model in operation, and they also park.
+
+**As demander:**
+
+`demand` = Σ non-Resident groups + arena plan for this request's pixel count + LoRA delta for the requested stack (if not Resident) + build scratch + cond pool (qwen) + `observed.overhead_bytes`.
+
+**As victim** (idle), in ladder order:
+
+| Extent | Size | Park | Restore |
+|---|---|---|---|
+| Arena | 1.9–4.2 GiB krea2, 1.36 GiB qwen | decommit (0a) | commit only |
+| `kv_cond` (qwen) | 6.00 GiB | drop if request-scoped (2) | commit only |
+| LoRA delta with cache file | about 6.5 GiB | decommit (3a) | read the cache |
+| Layer groups | 7.02 GiB krea2, 3.71 GiB qwen | decommit, deepest first (3a) | layout cache or container |
+| LoRA delta without cache | about 6.5 GiB | D2H to HostStore, or drop (3b) | H2D, or rebuild (about 10 s) |
+
+**Notes**
+- **Stage 6 check:** confirm in `core/gen/qwen_pipeline.cpp` that no conditioning is reused across requests. Anything reused becomes a dirty extent.
+- **krea2's "KV 8.42 GiB"** is VA only. It is reported as `va_reserved`, never as memory.
+- **Loop:** `gen_loop` (`core/engine_gen.cpp:42-59`) calls `mem_tick()` in its idle branch and between denoise passes, and `gen_->next()` honours `runnable_`. Orders against an active image engine are answered `409 active`. No mid-render pause in v1.
+- **LoRA:** recommend `lora-delta = cache` for the krea2 profiles once there is disk room (O-3). The delta is then clean, parking it is free, and the 10 s rebuild disappears.
+
+## 8. Policy details
+
+### 8.1 Clock and recency
+- `mp::now_ns()` is `CLOCK_BOOTTIME`, the same in every process. Engine stamps from `rad_mono_ns()` (`core/rad_internal.h:91`) are converted with an offset captured at agent start.
+- Recency sources:
+  - conversations: `PrefixCache::touch` and `IdleTiers::note_hits` (`prefix.h:491`, `kvtier.h:113-115`);
+  - models: `last_active_ns`, stamped at admission and completion;
+  - weight groups: their model's recency.
+
+### 8.2 Scoring
+- The class order is absolute (I5), and KvIdle is strict LRU, as specified.
+- Other rungs sort by descending `V(e) = idle_s(model) / (restore_s + park_s + 0.05)`:
+  - `restore_s = bytes/bw(source) + fixed(source)`, from `calib.json`;
+  - `park_s = clean ? 0 : bytes/d2h_bps`.
+- `V = 0` (taken last on its rung) if the extent's model has a claim queued.
+- `V = 0` within `T_hold = max(2 s, 4×restore_s)` of the extent's last restore (anti-thrash).
+
+### 8.3 Restore-ahead
+- At activation all weight groups restore in ascending layer order, overlapping body read and tokenisation.
+- KV restores for the specific prefix hit after lookup.
+- No speculative restore of other conversations.
+
+### 8.4 Hysteresis and slack
+- Claims ask for `need + slack`, with `slack = min(W/2, 256 MiB)`. Slack left over is ordinary free memory, not a reservation.
+- KV commits ahead by one chunk per running sequence.
+- Free chunks are decommitted only on rung 0, or after `slack_idle_ms` (30000) at LOW pressure or higher.
+
+### 8.5 Opportunistic unpark
+- A ParkedPartial engine restores in the background, most recently used model first, when `H_vram ≥ bytes + W`, no claim has existed for `unpark_quiet_ms` (30000), and host pressure is NONE.
+- Any claim cancels it.
+
+### 8.6 Fairness
+- Claims are served in FIFO order.
+- An active engine blocking a foreign claim yields at its next request boundary (`yield_after_ms` = 0). Its own queued requests form a claim behind the one it yielded to.
+- Swift and krea2 traffic therefore alternates strictly, at request boundaries.
+- No mid-request pause in v1 (O-5).
+
+### 8.7 Background bandwidth
+- KV write-back, spills and unpark share a token bucket: 25% of `d2h_bps` or `disk_write_bps` while any engine is Active, unlimited otherwise.
+- Background copies never use a compute stream.
+
+### 8.8 Worked sizing
+
+Bandwidths here are assumptions (4.8 GiB/s inferred from the cold load, 10 GiB/s a guess for PCIe 5); Stage 0 replaces them. Card 31.86 GiB, reserve 0.25 GiB.
+
+**A. Swift idle with 3 conversations of 60K tokens (5.49 GiB at 32 KiB/token); krea2 without LoRA (about 11.61 GiB)**
+- Swift without KV: 16.82 GiB. Room left for KV: 3.18 GiB.
+- Rung 0a takes the arena (0.82 GiB), leaving 4.00 GiB.
+- Rung 1a parks 1.49 GiB: about 46K tokens of the oldest conversation, tail first.
+- No layers move.
+- A later restore of those 1.49 GiB takes 0.15–0.31 s.
+
+**B. Same, krea2 with LoRA delta (21.23 GiB)**
+- Need 21.48 GiB. Swift with everything parkable parked except layers: about 16.0 GiB free is 15.86 GiB, so 5.62 GiB short.
+- Park all KV (to host), the arena, and 23 layer groups (layers 41–63, 5.64 GiB).
+- Swift's next request: about 1.2 s of layer restore at 4.8 GiB/s (0.56 s at 10 GiB/s) plus 0.2–0.4 s for that conversation's KV.
+- Today the same sequence is a full process restart with every conversation re-prefilled.
+
+**C. Host side of B**
+- 5.49 GiB of KV goes to HostStore. About 18 GiB of RAM is available.
+- Root has only about 4.5 GiB of usable spill room, so a full 13.9 GiB KV pool cannot be preserved today: the oldest conversations would be dropped (with a log line each). See O-3.
+
+## 9. Configuration
+
+### 9.1 New `radiance.conf` keys (`[global]` unless noted)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mem-manager` | on | `off`: standalone engine, local ladder only |
+| `mem-state-dir` | `/dev/shm/radiance-mem` | board, lock, calibration |
+| `mem-device` | first card's sysfs path | replaces policy `device` and `--shared-gpu-device` |
+| `mem-vram-reserve-mib` | 256 | `R_vram`, the only VRAM floor |
+| `mem-host-reserve-mib` | 4096 | `R_host` (replaces `--host-headroom-mib`) |
+| `mem-spill-dir` | `runtime/mem-spill` | disk tier; must not be tmpfs |
+| `mem-disk-reserve-gib` | 4 | `R_disk` |
+| `mem-claim-timeout` | 120 | seconds before a queued request is refused |
+| `mem-yield-after-ms` | 0 | §8.6 |
+| `mem-kv-shadow` | pressure | `pressure` or `always` |
+| `mem-min-context-tokens` (`[text]`) | 32768 | admission floor, not a memory reservation |
+
+No per-model memory numbers anywhere.
+
+### 9.2 Removed, and what replaces each
+
+| Removed | Replacement |
+|---|---|
+| `deploy/llama-swap/gpu-policy.json` | the `mem-*` keys; `text_concurrency_limits` moves to the profile generator |
+| `--gpu-policy`, `--gpu-peak-mib`, `--image-first-virtual-kv` | none; one release with a warning, then an error |
+| `peak_vram_mib` | `observed.*` on the board |
+| `--gpu-headroom-mib` | ignored with a warning; the global reserve applies |
+| `--gpu-memory-mib` | allowed only with `mem-manager=off` |
+| `--shared-gpu-device`, `--shared-gpu-min-headroom-mib` | removed |
+| `--prefix-cache-mib`, `--prefix-cache-host-mib` | ignored with a warning; the host tier is always on and elastic |
+| `--host-pool-mib` | kept for MoE expert tiering only |
+| `--host-headroom-mib`, `--image-min-available-ram-mib` | `mem-host-reserve-mib` |
+| `--vram-weights-mib`, `--vram-kv-mib` | rejected while the manager is on |
+| matrix `exclusive-workflows` | the co-resident set |
+
+`--print-config` gains a MEMORY table; `tests/config_test.cpp` covers the deprecations.
+
+## 10. Observability
+
+### 10.1 `GET /admin/mem`
+
+```json
+{ "schema": 2, "model": "radiance-swift", "token": "…", "state": "parked_partial", "runnable": false,
+  "in_flight": 0, "engine_epoch": 89, "last_active_ns": 0,
+  "tiers": { "vram": {"capacity":0,"free":0,"reserve":0,"claims":0,"headroom":0,"level":"high",
+                      "self":{"committed":0,"working":0,"slack":0,"kv_idle":0,"cond":0,"weights":0,"va_reserved":0,"unaccounted":0}},
+             "host": {"available":0,"reserve":0,"level":"none","self":{"pinned":0,"floor":0,"store":{"kv":0,"snapshot":0,"weights":0,"delta":0}}},
+             "shm": {"free":0}, "disk": {"free":0,"reserve":0,"level":"none","self":{"spill":0}} },
+  "weights": {"groups":65,"resident":42,"parked":[{"first":41,"last":63,"bytes":0,"source":"layout_cache"}]},
+  "kv": {"chunks":{"total":0,"committed":0,"free":0},
+         "conversations":[{"id":"…","tokens":60000,"last_use_ns":0,"vram_bytes":0,"host_bytes":0,"disk_bytes":0,"state":"parked_host","pins":0}]},
+  "extents_other":[{"id":7,"kind":"arena","class":"slack","state":"absent","bytes":0}],
+  "claims":[{"id":"…","tier":"vram","bytes":0,"age_ms":0,"state":"waiting","blocked_on":["krea2"]}],
+  "counters": {"parks":0,"restores":0,"spills":0,"drops":0,"park_bytes":0,"restore_bytes":0,"restore_ms_p50":0,"restore_ms_p99":0,"claims":0,"claim_wait_ms_p99":0,"refused":0,"exits_ordered":0},
+  "calib": {"h2d_bps":0,"d2h_bps":0,"file_to_vram_bps":0,"disk_write_bps":0,"commit_us_per_gib":0,"decommit_us_per_gib":0,"free_credit_ms":0,"measured_at":"…"} }
+```
+
+### 10.2 Metrics
+- `rad_mem_tier_free_bytes{tier}`, `rad_mem_tier_headroom_bytes{tier}`, `rad_mem_pressure_level{tier}`
+- `rad_mem_extent_bytes{class,state}`, `rad_mem_model_state{state}`
+- `rad_mem_transitions_total{class,from,to,reason}`, `rad_mem_moved_bytes_total{class,direction}`
+- `rad_mem_dropped_bytes_total{class,reason}` (alert on any increase)
+- `rad_mem_restore_seconds`, `rad_mem_claim_wait_seconds`
+- `rad_mem_orders_total{kind,result}`, `rad_mem_refused_total{reason}`, `rad_mem_exit_orders_total`, `rad_mem_unaccounted_vram_bytes`
+
+### 10.3 Logs
+
+One Info line per transition:
+```
+I mem: park   kv_idle  conv=3fa9… 46080 tok 1.49 GiB vram->host (shadow hit, 0 copied) for claim c-…-17 by krea2 [rung 1a, H_vram=-1.49 GiB]
+I mem: park   weights  layers 41..63 5.64 GiB decommit (source layout_cache) for claim c-…-17 by krea2 [rung 3a]
+I mem: restore weights layers 41..63 5.64 GiB in 1180 ms (4.78 GiB/s) on activation
+W mem: drop   kv_idle  conv=77b2… 120000 tok 3.66 GiB reason=disk_full (re-prefill on return)
+I mem: model  warm -> parked_partial (order c-…-17/3)
+```
+
+The startup `decide()` log gains a MEMORY section.
+
+### 10.4 Dashboard
+
+In `core/server/dashboard.cpp` and `deploy/grafana/radiance.json`:
+- **Card bar:** one stacked bar of the 31.86 GiB by model and class, with the reserve marked.
+- **Per model:** state badge; a 65-cell layer strip (resident or parked); conversations with tier pills and age.
+- **Host bar** and **disk bar.**
+- **Event feed:** the last 50 transitions with reasons.
+- **Claim queue.**
+- **Router view:** aggregates every engine's `/admin/mem`.
+
+## 11. Failure modes and safety
+
+| Failure | Behaviour |
+|---|---|
+| Two demanders race for freed VRAM | the queue serialises radiance engines; a foreign client is caught by commit failure → re-plan (5 rounds, then §3.5); a partial `VMem::commit` rolls back (`core/device/dispatch.cpp:342-356`) |
+| Victim killed (-9) mid-park | the arbiter's call fails; re-probe sees the freed VRAM; board pruned |
+| Victim killed while parked | its host memory is freed; the spill file is deleted at the next prune; its conversations are lost with it, as with any crash today |
+| Demander killed mid-claim | pruned; victims self-restore (I7) |
+| Crash during Restoring | llama-swap restarts the process on the next request |
+| Driver slow to credit freed memory | step 7 timeout (calibrated `free_credit_ms`), warning with sysfs vs fdinfo, re-plan; never commit on faith (I9) |
+| Decommit fails | stays backed, `decommit_failed`, not counted as freed |
+| Commit fails on restore | stays parked, re-claim; 503 after `mem-claim-timeout` |
+| Host RAM exhausted / cgroup limit | HostBudget pre-check; the host ladder runs; a D2H refused for lack of host room is refused before any VRAM is released |
+| Disk full / write error | stays ParkedHost; disk CRITICAL; H5 drop with `reason=disk_full` |
+| Spill corruption | per-record FNV-1a 64: dirty KV drops (`reason=corrupt`); clean weights use the next source |
+| Layout cache deleted while serving as a source | the fd stays open for the engine's life; fallback is a container re-sweep |
+| Partial failure mid-order | items are independent and idempotent; the arbiter re-plans the rest |
+| Board corrupt | treated as empty, error logged; engines re-register |
+| Stale plan | `gen` / `engine_epoch` mismatch → item refused, re-plan |
+| Request arrives for a victim mid-park | finish the current item, refuse the rest, queue a claim |
+| Kernel reads an unbacked range (bug) | debug guard fails loudly; in release, unreachable by construction (`runnable_` gate + stream wait on `Er`) |
+| Kernel OOM killer | `mem-host-reserve-mib`, and pins that would cross it are refused |
+
+## 12. Testing strategy
+
+**12.1 Unit tests (pure)**
+- `tests/mempress_policy_test.cpp`:
+  - pressure levels at every boundary;
+  - ladder order over random fleets of 1–4 engines (I5);
+  - global LRU for KV;
+  - best-fit tail; `T_hold`; the queued-claim exemption;
+  - golden plans A and B from §8.8;
+  - host ladder order, with Drop only when disk is CRITICAL.
+- `tests/mempress_board_test.cpp`, with a fake `/proc` as in `tests/gpu_lease_test.cpp`:
+  - join, prune and queue order;
+  - a reused pid with a different start time;
+  - a torn temp file; a schema mismatch;
+  - concurrent read-modify-write keeps the JSON valid and the epoch monotonic.
+- `tests/mempress_probe_test.cpp`: fake sysfs, fdinfo, meminfo and cgroup trees.
+
+**12.2 State-machine property tests** (`tests/mempress_fsm_test.cpp`)
+- Random event sequences: orders, touches, activations, copy-landed, barriers, deadlines, and injected errors at every action.
+- Checked after every step:
+  - I1–I8;
+  - every decommit is preceded by a barrier;
+  - no dirty extent leaves without a copy unless it is a logged Drop;
+  - bytes are conserved;
+  - no reachable deadlock.
+
+**12.3 Host-backend tests** (`tests/mempress_host_test.cpp`)
+- A weight group parked and restored compares byte for byte.
+- KV park and restore through IdleTiers/TierExec on HostStore continues token-exact (extending `tests/mem_test.cpp` and `tests/kv_window_test.cpp`).
+- Chunk decommit never unbacks a held block.
+- Spill and restore with checksums, ENOSPC and short writes.
+- Two engines on one board with fake transports (the `GpuLease::remote` pattern, `gpu_lease.h:72`).
+
+**12.4 GPU tests**
+- `mem_vmem_weights`: 100 park/restore cycles with generation in between give output bit-identical to a run that never parked (fixed seed, greedy), and the verify checksums pass.
+- `mem_barrier`: the decommit happens after the barrier.
+- `mem_cross_process`: time from a decommit in A to a successful commit in B.
+- Throughput with elastic weights within 1% of a plain allocation.
+
+**12.5 End-to-end** (`scripts/mem-e2e.py`, recording `/admin/mem`, sysfs free every 50 ms, and dmesg)
+
+| # | Scenario | Pass criteria |
+|---|---|---|
+| S1 | Swift with 3 idle conversations of about 60K tokens; a krea2 request (no LoRA) | krea2 renders; Swift stays up; bytes parked ≈ §8.8 A; 0 conversations dropped; no layers parked |
+| S2 | S1, then a turn on each conversation | every turn is a prefix hit; output matches a control run; restore ≤ 1.5 × bytes/bandwidth + 0.3 s |
+| S3 | krea2 with LoRA delta; Swift idle with a full KV pool | krea2 renders; Swift goes parked_partial with a contiguous layer tail; any drops are exactly the oldest conversations and are logged |
+| S4 | A Swift request during a krea2 render | render time within 3% of solo; Swift starts within remaining render + restore + 0.5 s |
+| S5 | Alternate Swift and krea2 × 50 | no process restarts; no OOM; per-switch cost ≤ restore estimate; bytes moved per switch don't grow; 0 bytes dropped |
+| S6 | Swift, krea2, qwen-edit round robin | as S5; `kv_cond` is dropped, never copied |
+| S7 | `kill -9` Swift while parked_partial; `kill -9` krea2 mid-arbitration | the board heals at the next prune; survivors serve their next request; no orphan spill files |
+| S8 | A memory hog takes MemAvailable down to the reserve | spill, then drop, in LRU order; no OOM kill; every drop logged |
+| S9 | Fill the spill dir | spills refused; engines keep serving; drops logged with `disk_full` |
+| S10 | 6 h soak of mixed traffic (`scripts/agentreplay.py` + images) | sysfs used never exceeds capacity − reserve at a commit; unaccounted VRAM stable; no leaks |
+
+## 13. Staged implementation
+
+Every stage ships on its own and leaves `build/` green. Behaviour changes sit behind `mem-manager`. Order: 0 → 1 → 2 → 3 → 4 → {5, 6, 7; 5 before 6 preferred} → 8. About 59 engineer-days in total. First user-visible win: Stage 3 (conversations survive an image model). Second: Stage 4 (no more process restarts).
+
+**Stage 0: Measure (3 d). No behaviour change.**
+- Create `tools/rad_membench.cpp` (beside `tools/vmemprobe.cpp`) and `scripts/mem-footprint.py` (from `scripts/drm_memory.py` and `scripts/measure-image-budget.py`). Results go to `calib.json`.
+- Measure:
+  1. H2D and D2H bandwidth at 2 MiB, 64 MiB, 1 GiB and 8 GiB; one copy and 4 at once; card idle and while Swift decodes.
+  2. H2D into a VMem range vs a plain allocation.
+  3. Commit and decommit latency per GiB.
+  4. Time from a decommit in process A to a successful commit in process B, and to sysfs credit.
+  5. Pin and unpin latency at 64 MiB and 1 GiB.
+  6. File → VRAM from `.rlc` and container: O_DIRECT vs buffered, cold vs cached, on this ZFS.
+  7. Spill-dir write bandwidth, and whether O_DIRECT works on ZFS.
+  8. Real per-model footprints, idle and peak: Swift; krea2 with and without LoRA at 512², 768², 1024², 2048²; qwen-edit; kroma.
+  9. Swift decode tok/s with VMem-backed weights.
+- **Exit:** the calibration file exists, plus a short report on (a) prompt cross-process credit, (b) under 1% throughput cost, (c) the fastest restore source. If (a) or (b) fails, stop and revisit Stages 4–5 with the user.
+
+**Stage 1: Core library and pure policy (5 d)**
+- Create `core/mempress/{types.h, clock.h, calib.*, probe.*, policy.*, table.*}` with the §12.1 tests.
+- Move `resident_bytes` and `process_identity` into `probe`.
+- Verify: unit tests, including the golden plans.
+
+**Stage 2: Accounting and observability in shadow mode (4 d)**
+- Create `agent.*`, `exec.*`, `hostbudget.*`.
+- Call `mem_tick` at `engine.cpp:961`, `:991`, `:1325` and in `engine_gen.cpp`'s idle branch.
+- Add `GET /admin/mem` (`core/server/server.cpp:245`); dashboard and Grafana panels.
+- Every pinned allocation goes through HostBudget, pass-through for now.
+- Register all pools, arena, staging and KV. The agent logs the plan it would make whenever GpuLease acts.
+- Verify: Σ extents + unaccounted equals sysfs used within 1% for each model.
+
+**Stage 3: KV executor inside one engine (10 d)**
+- Create `hoststore.*` and `x_kv.cpp`.
+- Modify:
+  - `core/mem/kv.{h,cpp}`: aligned bases, chunk bitmap, commit on allocate in `grow_for`, decommit of free chunks;
+  - `core/mem/kvtier.*` and `core/runtime/tierexec.cpp`: slots from HostStore;
+  - `core/mem/prefix.*`: the two entry points of §6.6;
+  - `core/engine.cpp`: tier_tick, expire_tick and loan_tick move behind `x_kv`;
+  - the snapshot store moves to HostStore.
+- The `/admin/memory` handler calls `x_kv::park` instead of `prefix.clear()`, so conversations stop being lost when an image model is admitted beside Swift.
+- Verify: the §12.3 KV tests, S2 in single-engine form, `scripts/kv-multiturn-recall.py`.
+- Removes: `--prefix-cache-mib` sizing, the fixed host arena, and the `!lending_` and `prefix_cache_mib==0` terms of the gate.
+
+**Stage 4: Board, arbitration, co-residency with KV-only reclaim (8 d)**
+- Create `board.*`, arbitration in the agent, and the `/admin/mem/{park, activate, exit, evict}` endpoints.
+- Modify:
+  - lease wiring in `core/main.cpp:85-87` and `engine.cpp:2986-3020`;
+  - the `mem-*` keys and deprecations in `core/config.cpp`;
+  - `scripts/radiance_profiles.py`, `scripts/setup-llama-swap.py`;
+  - the co-resident set in `deploy/llama-swap/config.yaml`;
+  - `public_capacity.go` in the patch;
+  - `radiance.conf`.
+- Without layer parking, krea2 with LoRA next to Swift still falls to rung 4 (exit), but only when the arithmetic requires it.
+- Verify: board tests; S1, S2, S4, S5 without LoRA; S7.
+- Removes: `core/mem/gpu_lease.*` (tests ported), `gpu-policy.json`, the reconcile thread, `memory_control*`, `--gpu-policy`, `--gpu-peak-mib`, `--image-first-virtual-kv`, `peak_vram_mib`, the `--gpu-headroom-mib` semantics, and the exclusive matrix.
+
+**Stage 5: Elastic weights and layer parking (10 d)**
+- Create `x_weights.cpp`.
+- Modify:
+  - `pools.cpp:206`: the elastic weights pool;
+  - `core/place/mover.*`: park groups, with `static_layout` shared with the planner;
+  - `core/engine_bringup.cpp`: commit per group, record restore sources, a `restore_group()` reader;
+  - `core/sched/scheduler.*`: the `runnable_` gate;
+  - `core/runtime/issue.cpp`: the debug guard;
+  - `vram_budget.cpp` reduced to `startup_demand()`.
+- Verify: §12.4 GPU tests; S3; S5 with LoRA; bit-identical output after 100 cycles.
+
+**Stage 6: Image engines as victims (7 d)**
+- Create `x_arena.cpp`, `x_lora.cpp`, `x_cond.cpp`.
+- Modify:
+  - `core/runtime/arena.*`: VMem-backed, committed per request;
+  - `core/engine_lora.cpp` (`:278`, `:562-592`): the park stream, scratch by claim, the delta as an extent;
+  - `core/engine_gen.cpp` and `core/gen/driver.*`;
+  - the qwen `kv_cond` check.
+- Verify: S6; krea2 ↔ qwen-edit alternation; a LoRA switch under pressure.
+
+**Stage 7: Host and disk tiers (6 d)**
+- Create `spill.*`.
+- The agent runs the host and disk ladders; HostBudget enforces the reserve; the layout cache takes its free-space check from `probe`.
+- Verify: spill tests; S8, S9, S10.
+
+**Stage 8: Refinements (6 d)**
+- Chunk-affine KV allocator.
+- Per-layer restore pipelining.
+- Opportunistic unpark.
+- Optional router pre-notify.
+- Unpinning the embedding of a ParkedFull engine.
+- Deleting the deprecated flags.
+
+## 14. Open questions and risks
+
+| ID | Item | Recommendation |
+|---|---|---|
+| R-1 | Freed VMem may be credited to other processes slowly or incompletely (`tools/vmemprobe.cpp:3-5`) | Stage 0 item 4. If it fails, layer parking falls back to free-and-reallocate per group, which loses address stability and needs a residency table for dense weights. Decide before Stage 5. |
+| R-2 | 2 MiB mappings may cost throughput | Stage 0 item 9. If over 1%, commit with the largest granule the driver offers and keep 2 MiB only as the alignment. |
+| R-3 | Syncing a victim, or a D2H during a foreign render, may stall the active model | measure copies under load in Stage 0; if it interferes, defer dirty parks to between passes and prefer clean parks |
+| O-1 | Do the demander's own idle KV go before other models' layers? | Literal reading: yes (rung 1b before 3). A one-line change if the user prefers otherwise. |
+| O-2 | A pinned RAM copy of parked layers by default? | No: clean decommit, and a copy only when host RAM is plentiful and it is measurably faster |
+| O-3 | Disk tier: 8.5 GiB free on root | point `mem-spill-dir` and the LoRA delta cache at a filesystem with 32 GiB or more, or accept logged drops of the oldest conversations (user's decision) |
+| O-4 | Is qwen `kv_cond` request-scoped? | verify in Stage 6; treat as dirty until then |
+| O-5 | Mid-request yielding | v1 yields only at request boundaries; an optional `mem-yield-quantum-ms` later, off by default |
+| O-6 | Router pre-notify | not in v1; the endpoint exists |
+| O-7 | Router proxy timeout | at least `mem-claim-timeout + 30 s`, checked in Stage 4 |
+| O-8 | Tensor-parallel and `--kv-resident` engines | join the board with `parkable=0`; they are only demanders or exit victims |
+| O-9 | KV that survives restarts | not in v1; the spill index carries a model/build key so a later stage can re-adopt spill files |
+| R-4 | KV fragmentation under 12 sequences | accepted until Stage 8's chunk affinity; bring it forward if S1 shows poor partial-park yield |
+| R-5 | Board on a 98%-full ZFS volume | put `mem-state-dir` on /dev/shm |
+| R-6 | Learned overhead wrong for a new model | seed from Stage 0 item 8; the retry loop and EWMA correct it |
+| R-7 | Scope | Stages 0–2 change no behaviour; Stage 3 is confined to one engine; Stage 4 is a single cut-over with all engines restarted together |
+
+**Critical files:**
+- `core/mem/gpu_lease.cpp`
+- `core/engine.cpp` (`memory_control*` 775-918; ticks 961, 991-993, 1325-1329; `tier_tick` 2054-2133; lease thread 3000-3021)
+- `core/mem/kv.cpp` (`grow_for` 880-910, `resize` 1059-1119)
+- `core/place/mover.cpp` (static region 115-252) with `core/mem/pools.cpp:206`
+- `core/device/device.h` (`VMem` 433-497)
+
+## Verification of the whole effort
+
+Each stage's tests (§12) pass before its commit, and the deploy follows the router-with-watchdog procedure.
+
+The overall result is shown by:
+- S1–S10 passing on the live machine;
+- `rad_mem_dropped_bytes_total` staying at 0 in normal traffic;
+- Swift no longer being restarted when images run (llama-swap's start count over 3 days, compared with today's 81).
