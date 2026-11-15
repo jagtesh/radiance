@@ -88,6 +88,15 @@ public:
 
     /* Admission accounting, set once by the scheduler when the prompt is placed. */
     void set_prompt_stats(int32_t n_prompt, int32_t n_cached);
+    /* What the prefix lookup matched in the attention cache before any cut, and why the reuse
+     * fell short of it (SchedReq::HitCut as an int; 0 none). Set once, at first admission, for
+     * the request log: "cache 0" alone cannot tell a changed prompt from a missing snapshot. */
+    void set_hit_detail(int32_t matched, int32_t cut) {
+        hit_matched_.store(matched, std::memory_order_release);
+        hit_cut_.store(cut, std::memory_order_release);
+    }
+    int32_t hit_matched() const { return hit_matched_.load(std::memory_order_acquire); }
+    int32_t hit_cut() const { return hit_cut_.load(std::memory_order_acquire); }
 
     /* Marks the first step the scheduler gives this request, where its prompt phase starts, so
      * queue time is not counted as prefill. A preempted request keeps its first mark. */
@@ -179,6 +188,8 @@ private:
 
     std::atomic<int32_t>  n_prompt_{0};
     std::atomic<int32_t>  n_cached_{0};
+    std::atomic<int32_t>  hit_matched_{0};
+    std::atomic<int32_t>  hit_cut_{0};
     std::atomic<int32_t>  prog_done_{-1};
     std::atomic<int32_t>  prog_total_{0};
     std::atomic<int32_t>  prog_cached_{0};
@@ -207,6 +218,9 @@ inline bool sink_cancelled(const void* s) {
 }
 inline void sink_prompt_stats(void* s, int32_t n_prompt, int32_t n_cached) {
     if (s) static_cast<Sink*>(s)->set_prompt_stats(n_prompt, n_cached);
+}
+inline void sink_hit_detail(void* s, int32_t matched, int32_t cut) {
+    if (s) static_cast<Sink*>(s)->set_hit_detail(matched, cut);
 }
 inline void sink_admitted(void* s) {
     if (s) static_cast<Sink*>(s)->mark_admitted();

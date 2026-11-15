@@ -1699,6 +1699,7 @@ int Scheduler::admit_one(SchedReq& s, int64_t budget, int64_t reserve) {
 
     /* Counted once per admission, here, where it is known to have happened. */
     if (s.hit_owed) {
+        server::sink_hit_detail(r.sink, s.hit_attn, (int32_t)s.hit_cut);
         m_.prompt_tokens += (int64_t)r.prompt.size();
         if (cfg_.prefix_cache) {
             m_.attn_cached_tokens += s.hit_attn;
