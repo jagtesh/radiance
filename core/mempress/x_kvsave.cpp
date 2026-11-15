@@ -294,6 +294,13 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
         pending_fence = w.queued();
         at = end;
     }
+    /* The last slice goes back too, once the writer has its records (it was left in the cache,
+     * mem_test's saved-conversation case). */
+    if (!drop_pending()) {
+        r.why = fmt("writing %s failed", w.path().c_str());
+        w.abort();
+        return r;
+    }
     if (at < items.size() && !r.budget_hit && !r.bytes_hit) r.skipped += (int64_t)(items.size() - at);
     if (em.empty()) {
         w.abort();
