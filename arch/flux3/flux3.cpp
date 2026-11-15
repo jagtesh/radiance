@@ -57,6 +57,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <memory>
 #include <vector>
 
 #ifndef FLUX3_NS
@@ -896,7 +897,10 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
 static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx) {
     if (!b || !meta || !ctx) return RAD_E_INVAL;
     if (ctx->rank < 0 || ctx->rank >= MAX_RANKS) return RAD_E_INVAL;
-    Model& m = g_model[ctx->rank];
+    /* A sizing declare (RadBuildCtx::shape_probe, the arena's per-request levels) runs beside the
+     * real one's state and must not touch it: it declares into a model of its own. */
+    std::unique_ptr<Model> sizing = ctx->shape_probe ? std::make_unique<Model>() : nullptr;
+    Model& m = sizing ? *sizing : g_model[ctx->rank];
     m = Model{};
     m.nm = Names(ctx->scope);
     RAD_ARCH_TRY(check_format(meta));
@@ -984,7 +988,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     RAD_ARCH_TRY(declare_dit(b, meta, m));
     RAD_ARCH_TRY(declare_decoder(b, meta, m));
 
-    if (!ctx->shape_probe) {
+    {   /* (in a sizing declare too: the core then sees a generator; only literals are pointed at) */
         RadGeneratorDecl d{};
         d.name = m.flow_map ? "flux-3-image-klein" : "flux-3-image-klein-base";
         d.layout = RAD_GEN_LAYOUT_JOINT_STEP;
@@ -1026,6 +1030,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                                             rad_meta_geti(meta, "text_config.pad_token_id", 151643));
         RAD_ARCH_TRY(rad_declare_generator(b, &d));
     }
+    if (ctx->shape_probe) return RAD_OK;
     rad_note(b, "rank %d/%d: FLUX.3 [klein]%s -- text encoder %d of %lld layers, DiT %zu x 3 early "
                 "+ %zu joint blocks (%lld heads a rank, ff %lld), %s linears",
              m.gt.rank, m.gt.world, m.flow_map ? " (flow map)" : " base", kTaps[kNTaps - 1],
@@ -1274,6 +1279,9 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
     if (!meta || !out) return RAD_E_INVAL;
     out->gen_rows = 2 * (image_tokens(out->gen_max_pixels) + kMaxText + ref_tokens_max());
     out->gen_patches = 0;
+    /* Its step buffers are sized by the step's rows (max_tok) alone; the rest are the largest
+     * image's: a sizing declare at fewer rows gives the arena's levels. */
+    out->shape_probe_ok = 1;
     return RAD_OK;
 }
 
