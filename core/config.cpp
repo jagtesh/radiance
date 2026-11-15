@@ -507,6 +507,16 @@ static const Flag g_flags[] = {
                                       "writing them and compares them with what was parked (default 100)" },
     { "--mem-weights-check-rounds", "N", "how often a restored group that differs is read again before the restore fails\n"
                                          "(default 3; 0: no check)" },
+    { "--mem-arena-park", "MODE", "off (default) | on: the activation arena is a VMem range; while the engine is idle its\n"
+                                  "transient region and scratch go back to the card under another engine's claim (rung 0a)\n"
+                                  "and are committed again, with no copy, before the next step or generator pass" },
+    { "--mem-cond-park", "MODE", "off (default) | on: a generator's KV pool, request-scoped conditioning (qwen's kv_cond),\n"
+                                 "is dropped (decommitted, never copied) while the engine is idle (rung 2) and committed again\n"
+                                 "before the next request" },
+    { "--mem-lora-park", "MODE", "off (default) | on: a generator's LoRA delta planes are given back while idle (rung 3a with\n"
+                                 "--lora-delta cache: the next request reads the cache; else rung 3b: it rebuilds them)" },
+    { "--mem-gen-weights-park", "MODE", "off (default) | on: an image generator's weights pool is laid out in layer groups that\n"
+                                        "park like a text engine's (rung 3a); needs --mem-weights-park on" },
     { "--mem-vram-flush", "MODE", "on (default) | off: after every VMem decommit, flush the card's stale translations\n"
                                   "before the pages go back (an ordinary 2 MiB allocation mapped and freed). off only\n"
                                   "to reproduce the aliasing it prevents on gfx1201 / kernel 7.0.14" },
@@ -1629,6 +1639,15 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-weights-window-mib")) { if (!num(1, 1024, &c->mem_weights_window_mib)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-rounds")) { if (!num(0, 100, &c->mem_weights_check_rounds)) return RAD_E_INVAL; }
+        else if (S("--mem-arena-park") || S("--mem-cond-park") || S("--mem-lora-park") || S("--mem-gen-weights-park")) {
+            const char* opt = argv[i];
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("%s takes on or off, not '%s'", opt, v); return RAD_E_INVAL; }
+            if (!std::strcmp(opt, "--mem-arena-park")) c->mem_arena_park = v;
+            else if (!std::strcmp(opt, "--mem-cond-park")) c->mem_cond_park = v;
+            else if (!std::strcmp(opt, "--mem-lora-park")) c->mem_lora_park = v;
+            else c->mem_gen_weights_park = v;
+        }
         else if (S("--mem-vram-flush")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-vram-flush takes on or off, not '%s'", v); return RAD_E_INVAL; }
@@ -2223,6 +2242,10 @@ const ShowRow kShow[] = {
     { "--mem-weights-park", [](const Config& c) { return c.mem_weights_park; } },
     { "--mem-weights-restore-threads", [](const Config& c) { return num(c.mem_weights_restore_threads); } },
     { "--mem-weights-window-mib", [](const Config& c) { return num(c.mem_weights_window_mib); } },
+    { "--mem-arena-park", [](const Config& c) { return c.mem_arena_park; } },
+    { "--mem-cond-park", [](const Config& c) { return c.mem_cond_park; } },
+    { "--mem-lora-park", [](const Config& c) { return c.mem_lora_park; } },
+    { "--mem-gen-weights-park", [](const Config& c) { return c.mem_gen_weights_park; } },
     { "--mem-vram-flush", [](const Config& c) { return c.mem_vram_flush; } },
     { "--mem-vram-decommit", [](const Config& c) { return c.mem_vram_decommit; } },
     { "--mem-commit-settle-ms", [](const Config& c) { return num(c.mem_commit_settle_ms); } },

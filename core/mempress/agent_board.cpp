@@ -41,10 +41,20 @@ bool executable(const Extent& e, const std::vector<std::string>& execs) {
     if (kv && e.cls == Class::Slack) return e.slack == SlackKind::KvChunks || e.slack == SlackKind::StateSlots;
     /* Stage 5: clean layer groups and the model group (x_weights); a LoRA delta or slots wait for
      * Stage 6. */
-    if (weights && e.cls == Class::Weights)
-        return e.clean && e.vram_bytes > 0 && (e.weight == WeightKind::Layer || e.weight == WeightKind::ModelGroup);
+    if (weights && e.cls == Class::Weights && e.clean && e.vram_bytes > 0 &&
+        (e.weight == WeightKind::Layer || e.weight == WeightKind::ModelGroup))
+        return true;
+    /* Stage 6: the idle arena (and contentless arena pages), a generator's conditioning pool, and
+     * its LoRA delta (clean with a cache file, else dropped and rebuilt). */
+    const auto has = [&](const char* x) { return std::find(execs.begin(), execs.end(), x) != execs.end(); };
+    if (e.cls == Class::Slack && e.slack == SlackKind::Arena) return has("arena") && e.vram_bytes > 0;
+    if (e.cls == Class::Cond) return has("cond") && e.vram_bytes > 0;
+    if (e.cls == Class::Weights && e.weight == WeightKind::LoraDelta) return has("lora") && e.vram_bytes > 0;
     return false;
 }
+
+/* Generator kinds: no mid-render pause (§7), so a park order against a busy one is 409 active. */
+bool generator_kind(const std::string& k) { return k == "image" || k == "audio" || k == "video" || k == "shape"; }
 
 }  /* namespace */
 
@@ -449,14 +459,21 @@ int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const s
             for (const Extent& e : v->v.extents)
                 if (e.id == it.extent) o.w.kv_cutoff_mono = std::max<uint64_t>(o.w.kv_cutoff_mono, e.last_use_ns);
         } else if (it.cls == Class::Slack) {
-            bool state = false;
+            SlackKind sk = SlackKind::KvChunks;
             for (const Extent& e : v->v.extents)
-                if (e.id == it.extent) state = e.slack == SlackKind::StateSlots;
-            (state ? o.w.state_bytes : o.w.slack_bytes) += it.bytes;
+                if (e.id == it.extent) sk = e.slack;
+            (sk == SlackKind::StateSlots ? o.w.state_bytes : sk == SlackKind::Arena ? o.w.arena_bytes : o.w.slack_bytes) += it.bytes;
+        } else if (it.cls == Class::Cond) {
+            o.w.cond_bytes += it.bytes;   /* rung 2: request-scoped, dropped */
         } else if (it.cls == Class::Weights) {
-            /* Rung 3a: a layer group (owner_sub is its layer; the model group's is -1). */
+            /* Rung 3a: a layer group (owner_sub is its layer; the model group's is -1), or 3a/3b a
+             * LoRA delta. */
             for (const Extent& e : v->v.extents)
                 if (e.id == it.extent) {
+                    if (e.weight == WeightKind::LoraDelta) {
+                        o.w.delta_bytes += it.bytes;
+                        continue;
+                    }
                     o.w.weight_layers.push_back(e.weight == WeightKind::ModelGroup ? -1 : (int32_t)e.owner_sub);
                     o.w.weight_bytes += it.bytes;
                 }
@@ -478,6 +495,7 @@ int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const s
                 ParkDone d;
                 pw.weight_layers.clear();   /* a demander never parks its own layers (rung 3 is others') */
                 pw.weight_bytes = 0;
+                pw.arena_bytes = pw.cond_bytes = pw.delta_bytes = 0;   /* nor what it is about to use */
                 if (hooks_.park)
                     jobs_->call([&] { d = hooks_.park(pw); }, cfg_.park_deadline_ms + 2000);
                 std::lock_guard<std::mutex> lk(lm);
@@ -491,6 +509,9 @@ int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const s
         if (o.w.state_bytes > 0) items.push_back({{"kind", "state_slots"}, {"bytes", o.w.state_bytes}});
         if (o.w.kv_bytes > 0)
             items.push_back({{"kind", "kv_idle"}, {"older_than_ns", o.w.kv_cutoff_mono}, {"bytes", o.w.kv_bytes}});
+        if (o.w.arena_bytes > 0) items.push_back({{"kind", "arena"}, {"bytes", o.w.arena_bytes}});
+        if (o.w.cond_bytes > 0) items.push_back({{"kind", "cond"}, {"bytes", o.w.cond_bytes}});
+        if (o.w.delta_bytes > 0) items.push_back({{"kind", "lora_delta"}, {"bytes", o.w.delta_bytes}});
         if (!o.w.weight_layers.empty())
             items.push_back({{"kind", "weights_tail"}, {"layers", o.w.weight_layers}, {"bytes", o.w.weight_bytes}});
         const Json body = {{"order_id", oid}, {"claim_id", claim_id}, {"arbiter", token_}, {"model", cfg_.model},
@@ -908,8 +929,17 @@ int Agent::handle_park(const Json& j, std::string* reply) {
         *reply = r.dump();
         return 409;
     }
+    /* §7: a generator is never paused mid-render, so a park order against a busy one is refused
+     * whole (the arbiter plans again without it). */
+    if (generator_kind(cfg_.kind) && busy()) {
+        Json r = err_body("active", "this engine is rendering or has requests waiting");
+        r["state"] = model_state();
+        *reply = r.dump();
+        return 409;
+    }
     ParkWork w;
     Json refused = Json::array(), done = Json::array();
+    const auto has_exec = [&](const char* x) { return std::find(cfg_.executors.begin(), cfg_.executors.end(), x) != cfg_.executors.end(); };
     if (j.contains("items") && j["items"].is_array())
         for (const auto& it : j["items"]) {
             const std::string k = it.is_object() ? it.value("kind", std::string()) : std::string();
@@ -931,8 +961,17 @@ int Agent::handle_park(const Json& j, std::string* reply) {
                 w.weight_bytes += std::max<int64_t>(0, it.value("bytes", (int64_t)0));
                 w.weight_verify = w.weight_verify || it.value("verify", false);
                 w.weight_probe_ms = std::max<int64_t>(w.weight_probe_ms, it.value("probe_ms", (int64_t)0));
+            } else if (k == "arena" && has_exec("arena")) {
+                const int64_t b = it.value("bytes", (int64_t)-1);
+                w.arena_bytes = b < 0 || w.arena_bytes == INT64_MAX ? INT64_MAX : w.arena_bytes + b;
+            } else if (k == "cond" && has_exec("cond")) {
+                const int64_t b = it.value("bytes", (int64_t)-1);
+                w.cond_bytes = b < 0 || w.cond_bytes == INT64_MAX ? INT64_MAX : w.cond_bytes + b;
+            } else if (k == "lora_delta" && has_exec("lora")) {
+                const int64_t b = it.value("bytes", (int64_t)-1);
+                w.delta_bytes = b < 0 || w.delta_bytes == INT64_MAX ? INT64_MAX : w.delta_bytes + b;
             } else {
-                /* Arenas and conditioning pools park from Stage 6. */
+                /* An item this engine has no executor for. */
                 Json r = it;
                 r["reason"] = "unsupported";
                 refused.push_back(r);
@@ -942,13 +981,20 @@ int Agent::handle_park(const Json& j, std::string* reply) {
     w.why = "claim " + j.value("claim_id", std::string("?")) + " by " + j.value("model", std::string("?"));
     ParkDone d;
     bool ran = true;
-    if (hooks_.park && (w.kv_bytes > 0 || w.slack_bytes > 0 || w.state_bytes > 0 || !w.weight_layers.empty()))
+    if (hooks_.park && (w.kv_bytes > 0 || w.slack_bytes > 0 || w.state_bytes > 0 || !w.weight_layers.empty() ||
+                        w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0))
         ran = jobs_->call([&] { d = hooks_.park(w); }, cfg_.park_deadline_ms + 1000);
     if (!ran) {
         if (w.kv_bytes > 0) refused.push_back({{"kind", "kv_idle"}, {"reason", "deadline"}});
         if (w.slack_bytes > 0) refused.push_back({{"kind", "slack"}, {"reason", "deadline"}});
         if (!w.weight_layers.empty()) refused.push_back({{"kind", "weights_tail"}, {"reason", "deadline"}});
+        if (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0) refused.push_back({{"kind", "arena"}, {"reason", "deadline"}});
     } else {
+        if (w.arena_bytes > 0) done.push_back({{"kind", "arena"}, {"bytes", d.arena_freed}});
+        if (w.cond_bytes > 0) done.push_back({{"kind", "cond"}, {"bytes", d.cond_freed}});
+        if (w.delta_bytes > 0) done.push_back({{"kind", "lora_delta"}, {"bytes", d.delta_freed}});
+        if (!d.regions_refused.empty() && (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0))
+            refused.push_back({{"kind", "arena"}, {"reason", d.regions_refused}});
         if (!w.weight_layers.empty()) {
             done.push_back({{"kind", "weights_tail"}, {"groups", d.weights_groups}, {"bytes", d.weights_freed}});
             if (!d.weights_refused.empty())
@@ -968,8 +1014,12 @@ int Agent::handle_park(const Json& j, std::string* reply) {
              oid.c_str(), w.why.c_str(), gib(d.vram_freed).c_str(), (long long)d.kv_entries, gib(d.kv_bytes).c_str(),
              gib(d.decommitted).c_str(), gib(d.state_released).c_str(),
              d.seqs > 0 ? fmt(", sequence limit %lld", (long long)d.seqs).c_str() : "",
-             w.weight_layers.empty() ? "" : fmt(", layers %d groups %s%s", d.weights_groups, gib(d.weights_freed).c_str(),
-                                                d.weights_refused.empty() ? "" : (" (" + d.weights_refused + ")").c_str()).c_str(),
+             (w.weight_layers.empty() ? std::string() : fmt(", layers %d groups %s%s", d.weights_groups, gib(d.weights_freed).c_str(),
+                                                d.weights_refused.empty() ? "" : (" (" + d.weights_refused + ")").c_str())) +
+             (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0
+                  ? fmt(", arena %s, cond %s, lora delta %s%s", gib(d.arena_freed).c_str(), gib(d.cond_freed).c_str(),
+                        gib(d.delta_freed).c_str(), d.regions_refused.empty() ? "" : (" (" + d.regions_refused + ")").c_str())
+                  : std::string()).c_str(),
              ran ? "" : "; the loop did not run it in time");
     *reply = Json{{"order_id", oid}, {"engine_epoch", ep}, {"state", model_state()}, {"vram_freed", d.vram_freed},
                   {"done", done}, {"refused", refused}}.dump();

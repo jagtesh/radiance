@@ -602,6 +602,7 @@ Json Agent::build_report(const Facts& f, bool full) {
 
     int lr = 0;
     for (const Extent& e : ext) if (e.cls == Class::Weights && e.state == State::Resident) ++lr;
+    if (s.regions.is_object()) j["regions"] = s.regions;
     if (s.weights.is_object()) j["weights"] = s.weights;
     else j["weights"] = {{"groups", s.weight_groups}, {"resident", lr}, {"parked", Json::array()}};
 

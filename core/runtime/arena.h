@@ -14,6 +14,9 @@
  */
 #pragma once
 #include "../rad_core.h"
+#include "../device/device.h"
+
+#include <algorithm>
 
 namespace rad {
 
@@ -31,6 +34,36 @@ public:
     int  init(int64_t plan_bytes, int64_t scratch_bytes, int kind, int regions = 1,
               int64_t scratch_bytes1 = -1);
     void release();
+
+    /* ---- elastic (docs/MEMORY_PRESSURE.md §6.7, Stage 6) ------------------------------------
+     *
+     * Asked before init(): a device arena then lives in a VMem range (device.h), committed whole
+     * at init, so its pages can go back to the card while nothing runs and come back with no copy.
+     * Only the arena's transient region and scratch are ever given back (park_from): every
+     * transient buffer is written before it is read inside one step (the buffer plan's liveness),
+     * so no step sees what was there before; the fixed region below (PERSIST and DERIVED buffers,
+     * a generator's LoRA delta planes) holds state across steps and is decommitted only by its
+     * owner through decommit_range(). Without VMem (or a host arena) the request is ignored and
+     * the arena is one allocation, as before. */
+    void    set_elastic(bool on) { want_elastic_ = on; }
+    bool    elastic()   const { return vm_.base() != nullptr; }
+    /* Bytes backed now: bytes() when not elastic. */
+    int64_t committed() const { return elastic() ? std::min<int64_t>(vm_.committed(), bytes_) : bytes_; }
+    /* Give back every granule wholly inside [off, bytes()) (rounds inward). Returns the bytes
+     * freed (0 when not elastic or already parked). The caller has drained every stream that
+     * could touch the range. */
+    int64_t park_from(int64_t off);
+    int64_t decommit_range(int64_t off, int64_t bytes);
+    /* Back every byte again (idempotent; rounds outward). RAD_OK, or the commit's failure with
+     * whatever did commit kept. A kernel may touch the arena only after this returns RAD_OK. */
+    int     restore();
+    int     commit_range(int64_t off, int64_t bytes);
+    bool    is_committed(int64_t off, int64_t bytes) const {
+        return !elastic() || vm_.is_committed(off, bytes);
+    }
+    /* The bytes restore() would back now. */
+    int64_t parked_bytes() const { return elastic() ? std::max<int64_t>(0, align_up(bytes_, granule()) - vm_.committed()) : 0; }
+    static int64_t granule() { const int64_t g = VMem::granularity(); return g > 0 ? g : 1; }
 
     char*   base()          const { return base_; }
     /* Region `r`, or region 0 when the arena holds fewer. */
@@ -58,6 +91,8 @@ private:
     int64_t scratch_bytes1_ = 0;    /* each region past 0 */
     int64_t scratch_pitch1_ = 0;
     int     scratch_regions_ = 1;
+    bool    want_elastic_ = false;
+    VMem    vm_;                    /* elastic only */
 };
 
 
