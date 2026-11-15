@@ -1,6 +1,7 @@
 /* kvsave.cpp -- the save file and an engine's adopted saves; see kvsave.h. */
 #include "mempress/kvsave.h"
 
+#include "manager_protocol.h"
 #include "rad_internal.h"
 
 #include <dirent.h>
@@ -14,6 +15,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
@@ -72,6 +74,21 @@ struct SnapRec {
 };
 #pragma pack(pop)
 static_assert(sizeof(FileHeader) == kHeaderBytes, "the save header is one page");
+/* radiance manager reads this header itself (core/manager_protocol.h). */
+static_assert(kHeaderBytes == RAD_KVSAVE_HEADER_BYTES && kVersion == RAD_KVSAVE_VERSION, "manager_protocol.h");
+static_assert(offsetof(FileHeader, version) == RAD_KVSAVE_OFF_VERSION, "manager_protocol.h");
+static_assert(offsetof(FileHeader, header_bytes) == RAD_KVSAVE_OFF_HEADER_BYTES, "manager_protocol.h");
+static_assert(offsetof(FileHeader, created_unix_ns) == RAD_KVSAVE_OFF_CREATED_NS, "manager_protocol.h");
+static_assert(offsetof(FileHeader, pid) == RAD_KVSAVE_OFF_PID, "manager_protocol.h");
+static_assert(offsetof(FileHeader, served) == RAD_KVSAVE_OFF_SERVED, "manager_protocol.h");
+static_assert(sizeof(FileHeader::served) == RAD_KVSAVE_LEN_SERVED, "manager_protocol.h");
+static_assert(offsetof(FileHeader, block_tokens) == RAD_KVSAVE_OFF_BLOCK_TOKENS, "manager_protocol.h");
+static_assert(offsetof(FileHeader, n_entries) == RAD_KVSAVE_OFF_N_ENTRIES, "manager_protocol.h");
+static_assert(offsetof(FileHeader, n_snaps) == RAD_KVSAVE_OFF_N_SNAPS, "manager_protocol.h");
+static_assert(offsetof(FileHeader, index_off) == RAD_KVSAVE_OFF_INDEX_OFF, "manager_protocol.h");
+static_assert(offsetof(FileHeader, index_bytes) == RAD_KVSAVE_OFF_INDEX_BYTES, "manager_protocol.h");
+static_assert(offsetof(FileHeader, data_bytes) == RAD_KVSAVE_OFF_DATA_BYTES, "manager_protocol.h");
+static_assert(offsetof(FileHeader, header_sum) == RAD_KVSAVE_OFF_HEADER_SUM, "manager_protocol.h");
 
 uint64_t up(uint64_t n) { return (n + kAlign - 1) / kAlign * kAlign; }
 
@@ -242,6 +259,39 @@ bool SaveWriter::open(const std::string& dir, const std::string& final_name, boo
     return true;
 }
 
+bool SaveWriter::open_fd(int fd, const std::string& label, std::string* why) {
+    final_ = label;
+    tmp_.clear();
+    disk_ = false;
+    direct_ = false;
+    to_fd_ = true;
+    fd_ = fd >= 0 ? ::fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
+    if (fd_ < 0) {
+        if (why) *why = fmt("%s: descriptor %d is not open: %s", label.c_str(), fd, std::strerror(errno));
+        return false;
+    }
+    /* A fresh file from the manager; emptied anyway, so no old header can survive a torn save. */
+    if (::ftruncate(fd_, 0) != 0) {
+        if (why) *why = fmt("%s: cannot empty it: %s", label.c_str(), std::strerror(errno));
+        ::close(fd_);
+        fd_ = -1;
+        return false;
+    }
+    if (!buf_) {
+        void* p = nullptr;
+        if (posix_memalign(&p, kAlign, kStaging) != 0) {
+            if (why) *why = "no memory for the write buffer";
+            abort();
+            return false;
+        }
+        buf_ = (char*)p;
+        cap_ = kStaging;
+    }
+    fill_ = 0;
+    pos_ = kHeaderBytes;
+    return true;
+}
+
 bool SaveWriter::flush(bool) {
     if (fill_ == 0) return true;
     /* Every record is padded to the page, so a flush is whole pages, as O_DIRECT needs. */
@@ -270,6 +320,15 @@ bool SaveWriter::put(const void* p, uint64_t n) {
 bool SaveWriter::add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum) {
     if (fd_ < 0 || !data) return false;
     *sum = kvsave_sum(data, bytes);
+    if (to_fd_) {
+        /* Straight from the caller's memory: the page allocation of the memory file is the cost
+         * (docs/MANAGER.md §7), a staging copy would only add to it. The padding stays a hole. */
+        if (!flush(true)) return false;
+        *off = pos_;
+        if (!pwrite_all(fd_, data, bytes, pos_)) return false;
+        pos_ += up(bytes);
+        return true;
+    }
     *off = pos_ + fill_;
     if (!put(data, bytes)) return false;
     const uint64_t pad = up(bytes) - bytes;
@@ -336,6 +395,7 @@ bool SaveWriter::finish(const SaveIdentity& id, const std::vector<SavedEntryMeta
     }
     ::close(fd_);
     fd_ = -1;
+    if (to_fd_) return true;   /* the header written last is what makes it complete */
     if (::rename(tmp_.c_str(), final_.c_str()) != 0) {
         if (why) *why = fmt("renaming %s: %s", tmp_.c_str(), std::strerror(errno));
         ::unlink(tmp_.c_str());
@@ -345,9 +405,10 @@ bool SaveWriter::finish(const SaveIdentity& id, const std::vector<SavedEntryMeta
 }
 
 void SaveWriter::abort() {
+    if (fd_ >= 0 && to_fd_) (void)::ftruncate(fd_, 0);
     if (fd_ >= 0) ::close(fd_);
     fd_ = -1;
-    if (!tmp_.empty()) ::unlink(tmp_.c_str());
+    if (!tmp_.empty() && !to_fd_) ::unlink(tmp_.c_str());
 }
 
 /* ------------------------------------------------------------------ reading */
@@ -374,6 +435,31 @@ std::unique_ptr<SavedFile> SavedFile::open(const std::string& path, const SaveId
         *why = fmt("cannot open: %s", std::strerror(errno));
         return nullptr;
     }
+    return open_open(std::move(f), want, entries, snaps, mismatch, why);
+}
+
+std::unique_ptr<SavedFile> SavedFile::open_fd(int fd, const std::string& label, const SaveIdentity& want,
+                                              std::vector<SavedEntryMeta>* entries,
+                                              std::vector<SavedSnapMeta>* snaps, bool* mismatch,
+                                              std::string* why) {
+    *mismatch = false;
+    entries->clear();
+    snaps->clear();
+    auto f = std::unique_ptr<SavedFile>(new SavedFile());
+    f->path_ = label;
+    f->linked_ = false;   /* nothing to unlink: the manager holds the file */
+    f->fd_ = fd >= 0 ? ::fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
+    if (f->fd_ < 0) {
+        *why = fmt("descriptor %d is not open: %s", fd, std::strerror(errno));
+        return nullptr;
+    }
+    return open_open(std::move(f), want, entries, snaps, mismatch, why);
+}
+
+std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, const SaveIdentity& want,
+                                                std::vector<SavedEntryMeta>* entries,
+                                                std::vector<SavedSnapMeta>* snaps, bool* mismatch,
+                                                std::string* why) {
     struct stat st {};
     if (::fstat(f->fd_, &st) != 0) {
         *why = fmt("cannot stat: %s", std::strerror(errno));
@@ -454,7 +540,7 @@ std::unique_ptr<SavedFile> SavedFile::open(const std::string& path, const SaveId
         snaps->push_back(s);
     }
     f->created_ns_ = h.created_unix_ns;
-    if (!f->shm_) f->dfd_ = ::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECT);
+    if (!f->shm_ && f->linked_) f->dfd_ = ::open(f->path_.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECT);
     return f;
 }
 

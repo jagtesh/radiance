@@ -99,6 +99,11 @@ public:
     ~SaveWriter();
     /* A temporary file in `dir` (created if missing) for `final_name`. `disk`: try O_DIRECT. */
     bool open(const std::string& dir, const std::string& final_name, bool disk, std::string* why);
+    /* Into an inherited memory file (radiance manager's hot cache, docs/MANAGER.md §7) instead:
+     * the file is emptied, records are written straight from the caller's memory (no staging
+     * copy), the header last, and nothing is renamed. `label` names it in logs. The caller's
+     * descriptor is duplicated, never closed. */
+    bool open_fd(int fd, const std::string& label, std::string* why);
     /* Appends one record, 4096-aligned and padded; `*off` and `*sum` say where and what. */
     bool add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum);
     /* Bytes the file holds so far, padding included. */
@@ -110,12 +115,13 @@ public:
     void abort();
     const std::string& path() const { return final_; }
     bool direct() const { return direct_; }
+    bool to_fd() const { return to_fd_; }
 
 private:
     bool flush(bool all);
     bool put(const void* p, uint64_t n);
     int         fd_ = -1;
-    bool        direct_ = false, disk_ = false;
+    bool        direct_ = false, disk_ = false, to_fd_ = false;
     std::string tmp_, final_;
     char*       buf_ = nullptr;        /* 4096-aligned staging */
     uint64_t    cap_ = 0, fill_ = 0;   /* staging bytes */
@@ -133,6 +139,13 @@ public:
                                            std::vector<SavedEntryMeta>* entries,
                                            std::vector<SavedSnapMeta>* snaps, bool* mismatch,
                                            std::string* why);
+    /* The same from an inherited memory file (the manager's hot cache): the descriptor is
+     * duplicated; nothing is unlinked; a mismatch is reported, never deleted (the manager owns
+     * the file). */
+    static std::unique_ptr<SavedFile> open_fd(int fd, const std::string& label, const SaveIdentity& want,
+                                              std::vector<SavedEntryMeta>* entries,
+                                              std::vector<SavedSnapMeta>* snaps, bool* mismatch,
+                                              std::string* why);
     /* Reads one record into `dst` and checks it. False on a short read or a checksum mismatch. */
     bool read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std::string* why);
     /* A tmpfs file gives a loaded record's pages back (a hole); no-op on disk. */
@@ -144,6 +157,10 @@ public:
     void     unlink_now();
 
 private:
+    static std::unique_ptr<SavedFile> open_open(std::unique_ptr<SavedFile> f, const SaveIdentity& want,
+                                                std::vector<SavedEntryMeta>* entries,
+                                                std::vector<SavedSnapMeta>* snaps, bool* mismatch,
+                                                std::string* why);
     int         fd_ = -1, dfd_ = -1;   /* buffered, and O_DIRECT for a disk file */
     std::string path_;
     bool        shm_ = false, linked_ = true;
@@ -234,12 +251,16 @@ struct SaveOptions {
     int64_t     max_age_s = 0;                 /* --mem-kv-save-max-age-s */
     /* Host RAM available now, bytes (null: available_host_ram()); for tests. */
     std::function<int64_t()> host_available;
+    /* radiance manager's hot cache (docs/MANAGER.md §7): -1 none. */
+    int         save_fd = -1;                  /* --mem-kv-save-fd, when its manager is still there */
+    int64_t     save_fd_cap_bytes = 0;         /* --mem-kv-save-fd-cap-mib; 0: RAM only */
+    int         adopt_fd = -1;                 /* --mem-kv-adopt-fd */
 };
 
 /* What a save did, for its log line and the tests. */
 struct SaveResult {
     bool        written = false;
-    std::string path, tier;          /* "shm" or "disk" */
+    std::string path, tier;          /* "shm", "disk" or "memfd" */
     int64_t     entries = 0, snaps = 0, conversations = 0, tokens = 0;
     int64_t     bytes = 0;           /* the file */
     int64_t     candidates = 0, snap_candidates = 0;
