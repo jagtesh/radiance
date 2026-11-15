@@ -623,13 +623,17 @@ impl Manager {
 
     /// Output pipes into the logs, and a waiter for the exit.
     fn watch_child(self: &Arc<Self>, w: Arc<Worker>, gen: u64, mut child: Child, control: Option<OwnedFd>) {
+        let mut readers = Vec::new();
         for pipe in [child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
                      child.stderr.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>)]
             .into_iter()
             .flatten()
         {
             let (logs, name) = (self.logs.clone(), w.name.clone());
+            let (done_tx, done_rx) = mpsc::channel::<()>();
+            readers.push(done_rx);
             std::thread::spawn(move || {
+                let _done = done_tx;
                 let mut r = BufReader::new(pipe);
                 let mut buf = Vec::new();
                 loop {
@@ -646,6 +650,12 @@ impl Manager {
         std::thread::spawn(move || {
             let status = child.wait();
             drop(control);
+            // Let the pipes drain, so a failed start's last words are in the log before the exit
+            // is reported (bounded: a grandchild may hold a pipe open).
+            let until = Instant::now() + Duration::from_millis(500);
+            for r in readers {
+                let _ = r.recv_timeout(until.saturating_duration_since(Instant::now()));
+            }
             rt.spawn(async move { m.exited(w, gen, status.ok()).await });
         });
     }
@@ -668,7 +678,15 @@ impl Manager {
                 after_s: after,
             });
             if was == State::Starting && i.failure.is_none() {
-                let tail = self.logs.tail(Some(&w.name), 1).pop().map(|l| l.text).unwrap_or_default();
+                // The last error line among the final ones, else the last line.
+                let lines = self.logs.tail(Some(&w.name), 20);
+                let tail = lines
+                    .iter()
+                    .rev()
+                    .find(|l| l.text.starts_with("E ") || l.text.contains("error"))
+                    .or(lines.last())
+                    .map(|l| l.text.clone())
+                    .unwrap_or_default();
                 i.failure = Some((format!("exited during startup ({}): {tail}", describe(status)), Instant::now()));
             }
             (was, i.save.take(), after)

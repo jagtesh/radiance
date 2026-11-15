@@ -11,8 +11,19 @@ use std::time::{Duration, Instant};
 
 const KEY: &str = "test-key-123";
 
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+/// A block of 16 ports of its own for each manager a test starts (its listen port, then its
+/// workers'), so parallel tests never take each other's: ephemeral ports would overlap.
+fn port_block() -> u16 {
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    // Below the kernel's ephemeral range (32768-60999), so no outgoing connection holds them.
+    let base = 12000 + (std::process::id() % 500) as u16 * 32;
+    loop {
+        let p = 12000 + (base - 12000 + NEXT.fetch_add(16, Ordering::SeqCst)) % 20000;
+        if std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
+            return p;
+        }
+    }
 }
 
 struct Mgr {
@@ -55,8 +66,8 @@ impl Mgr {
         Self::start_env(models, manager_extra, &[])
     }
     fn start_env(models: &str, manager_extra: &str, env: &[(&str, &str)]) -> Mgr {
-        let port = free_port();
-        let base = free_port();
+        let port = port_block();
+        let base = port + 1;
         let dir = std::env::temp_dir().join(format!("rm-e2e-{}-{}", std::process::id(), port));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("keys"), format!("{KEY}\n")).unwrap();
@@ -85,8 +96,9 @@ impl Mgr {
             .spawn()
             .unwrap();
         let m = Mgr { child: Some(child), port, dir, log };
+        // Ready when it says so: a connect could reach another process's port.
         let t0 = Instant::now();
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
+        while !std::fs::read_to_string(&m.log).unwrap_or_default().contains("listening on") {
             assert!(t0.elapsed() < Duration::from_secs(10), "the manager did not listen: {}", m.logs());
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -94,12 +106,15 @@ impl Mgr {
     }
 
     fn logs(&self) -> String {
-        std::fs::read_to_string(&self.log).unwrap_or_default()
+        format!("(dir {} exists {}; manager alive {:?})\n", self.dir.display(), self.dir.exists(),
+                self.child.as_ref().map(|c| unsafe { libc::kill(c.id() as i32, 0) } == 0))
+            + &std::fs::read_to_string(&self.log).unwrap_or_default()
             + &std::fs::read_to_string(self.dir.join("manager.err")).unwrap_or_default()
     }
 
     fn raw(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
-        let mut s = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        let mut s = TcpStream::connect(("127.0.0.1", self.port))
+            .unwrap_or_else(|e| panic!("connect {path}: {e}\n{}", self.logs()));
         let mut req = format!("{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
         for (k, v) in headers {
             req += &format!("{k}: {v}\r\n");
@@ -108,7 +123,7 @@ impl Mgr {
         s.write_all(req.as_bytes()).unwrap();
         s.write_all(body).unwrap();
         let mut out = Vec::new();
-        s.read_to_end(&mut out).unwrap();
+        s.read_to_end(&mut out).unwrap_or_else(|e| panic!("{method} {path}: {e}\n{}", self.logs()));
         out
     }
 
