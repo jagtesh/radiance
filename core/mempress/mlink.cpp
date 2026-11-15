@@ -33,6 +33,7 @@ struct ManagerLink::Impl {
         int64_t chunk_bytes = 0;
     };
     std::map<uint64_t, Answer> pending;
+    std::map<std::string, std::string> keyed;   /* request(): key -> its answer line, "" while waiting */
     std::function<int64_t(const std::string&)> reclaim;
     std::mutex send_mu;
 
@@ -114,6 +115,17 @@ struct ManagerLink::Impl {
                     }
                     const int64_t freed = f ? f(purpose) : 0;
                     (void)send_line(fmt("%s %llu %lld\n", RAD_MANAGER_RECLAIMED, id, (long long)freed));
+                } else if (std::sscanf(line.c_str(), "%15s", word) == 1 &&
+                           (!std::strcmp(word, RAD_MANAGER_GRANT) || !std::strcmp(word, RAD_MANAGER_REFUSE))) {
+                    const size_t a1 = line.find(' ');
+                    const size_t a2 = a1 == std::string::npos ? std::string::npos : line.find(' ', a1 + 1);
+                    const std::string key = a1 == std::string::npos ? "" : line.substr(a1 + 1, a2 == std::string::npos ? std::string::npos : a2 - a1 - 1);
+                    std::lock_guard<std::mutex> lk(mu);
+                    auto it = keyed.find(key);
+                    if (it != keyed.end()) {
+                        it->second = line;
+                        cv.notify_all();
+                    }
                 } else {
                     RAD_WARN("manager link: a line this build does not read: '%s'", line.c_str());
                 }
@@ -139,6 +151,23 @@ ManagerLink* ManagerLink::get() {
 bool ManagerLink::alive() const {
     std::lock_guard<std::mutex> lk(impl_->mu);
     return !impl_->dead && ::getppid() == impl_->parent;
+}
+
+std::string ManagerLink::request(const std::string& line, const std::string& key, int64_t timeout_ms) {
+    if (!alive()) return "";
+    {
+        std::lock_guard<std::mutex> lk(impl_->mu);
+        impl_->keyed[key] = "";
+    }
+    std::string got;
+    if (impl_->send_line(line)) {
+        std::unique_lock<std::mutex> lk(impl_->mu);
+        impl_->cv.wait_for(lk, std::chrono::milliseconds(timeout_ms), [&] { return impl_->dead || !impl_->keyed[key].empty(); });
+        got = impl_->keyed[key];
+    }
+    std::lock_guard<std::mutex> lk(impl_->mu);
+    impl_->keyed.erase(key);
+    return got;
 }
 
 bool ManagerLink::send(const std::string& line) {

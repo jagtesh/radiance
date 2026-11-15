@@ -169,12 +169,17 @@ pub struct Manager {
     /// Shadow plans (phase 3b): made, agreeing with the board, the last difference.
     pub shadow_stats: Mutex<(u64, u64, Option<String>)>,
     pub rolling: std::sync::atomic::AtomicBool,
+    /// Phase 3c: one VRAM claim arbitrated at a time; claims granted and not committed (Q).
+    pub arb_lock: Mutex<()>,
+    pub grants: Mutex<BTreeMap<String, (i64, Instant)>>,
+    /// Claims arbitrated: granted, refused.
+    pub arb_stats: Mutex<(u64, u64)>,
 }
 
 const GIB: f64 = (1u64 << 30) as f64;
 
 /// calib.json from the worker's resolved --mem-calib, over the defaults key by key (calib.cpp load).
-fn load_calib(r: &Resolved) -> crate::policy::Calib {
+pub(crate) fn load_calib(r: &Resolved) -> crate::policy::Calib {
     let mut c = crate::policy::Calib::default();
     let Some(path) = r.get("--mem-calib") else { return c };
     let Ok(t) = std::fs::read_to_string(path) else { return c };
@@ -196,8 +201,18 @@ fn load_calib(r: &Resolved) -> crate::policy::Calib {
     c
 }
 
+/// calib.json's free_credit_ms (decommit until sysfs shows it free), default 200.
+pub(crate) fn calib_free_credit_ms(r: &Resolved) -> f64 {
+    r.get("--mem-calib")
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|j| j.get("free_credit_ms").and_then(|v| v.as_f64()))
+        .filter(|v| *v > 0.0)
+        .unwrap_or(200.0)
+}
+
 /// The ladder's tunables from the worker's resolved options (params.cpp policy_params).
-fn params_of(r: &Resolved) -> crate::policy::Params {
+pub(crate) fn params_of(r: &Resolved) -> crate::policy::Params {
     let mut p = crate::policy::Params::default();
     let f = |k: &str| r.get(k).and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<f64>().ok());
     if let Some(v) = f("--mem-hold-min-ms") { p.hold_min_s = v / 1000.0 }
@@ -335,6 +350,9 @@ impl Manager {
             pool: std::sync::OnceLock::new(),
             shadow_stats: Mutex::new((0, 0, None)),
             rolling: false.into(),
+            arb_lock: Mutex::new(()),
+            grants: Mutex::new(BTreeMap::new()),
+            arb_stats: Mutex::new((0, 0)),
         });
         m
     }
@@ -654,6 +672,35 @@ impl Manager {
                             if let Some(tx) = w.inner.lock().unwrap().reclaims.remove(&id) {
                                 let _ = tx.send(bytes.parse().unwrap_or(0));
                             }
+                        }
+                        [CLAIM, id, bytes, ..] => {
+                            // Phase 3c: the manager arbitrates; answered from its own thread.
+                            let (m2, w2, id, bytes) = (m.clone(), w.clone(), id.to_string(), bytes.parse::<i64>().unwrap_or(0));
+                            let why = f.get(3..).map(|x| x.join(" ")).unwrap_or_default();
+                            let timeout = Duration::from_millis(
+                                w.inner.lock().unwrap().resolved.as_ref().ok()
+                                    .and_then(|r| r.get("--mem-claim-timeout").and_then(|v| v.parse::<u64>().ok()))
+                                    .unwrap_or(120) * 1000,
+                            );
+                            let keep = c.try_clone().ok();
+                            std::thread::spawn(move || {
+                                let o = m2.arbitrate(&w2, &id, bytes, &why, timeout);
+                                {
+                                    let mut s = m2.arb_stats.lock().unwrap();
+                                    if o.granted { s.0 += 1 } else { s.1 += 1 }
+                                }
+                                let line = if o.granted {
+                                    format!("{GRANT} {id} {bytes} {} {} {} {}\n", o.rounds, o.exits, o.freed, o.why.replace('\n', " "))
+                                } else {
+                                    format!("{REFUSE} {id} {} {}\n", o.shortfall, o.why.replace('\n', " "))
+                                };
+                                if let Some(k) = keep {
+                                    send_fds(k.as_raw_fd(), line.as_bytes(), &[]);
+                                }
+                            });
+                        }
+                        [DONE, id] => {
+                            m.grants.lock().unwrap().remove(*id);
                         }
                         ["EVENT", kind, ..] => {
                             let body = l.splitn(3, ' ').nth(2).unwrap_or("").trim();
@@ -1350,6 +1397,10 @@ impl Manager {
             let s = self.shadow_stats.lock().unwrap();
             json!({"plans": s.0, "agree": s.1, "last_difference": s.2})
         };
+        let arbiter = {
+            let s = self.arb_stats.lock().unwrap();
+            json!({"granted": s.0, "refused": s.1, "committing": self.grants.lock().unwrap().len()})
+        };
         json!({
             "manager": {
                 "pid": std::process::id(),
@@ -1361,6 +1412,7 @@ impl Manager {
                 "hot_cache_bytes": hot,
                 "pool": self.pool.get().map(|p| p.stats()),
                 "shadow": shadow,
+                "arbiter": arbiter,
                 "hot_cache_cap_bytes": (cfg.manager.int("hot-cache-cap-mib") as u64) << 20,
                 "rolling_restart": self.rolling.load(std::sync::atomic::Ordering::SeqCst),
                 "started_unix": self.started_unix,

@@ -13,7 +13,7 @@ namespace rad::mp {
 /* This engine's view: what an arbiter's EngineView holds for it (every extent, parkable or not;
  * the manager's policy filters as the board's does). */
 std::string mev_extents(const std::string& model, int in_flight, uint64_t last_active_ns, int64_t committed,
-                        const std::vector<Extent>& extents);
+                        uint64_t engine_epoch, const std::vector<Extent>& extents);
 
 /* A plan an arbiter chose: the views' ids and models (and how many extents each had, after the
  * arbiter's own filtering), what it asked for, its clock, and the plan. */

@@ -179,6 +179,8 @@ struct Load {
     int64_t admitted = 0, waiting = 0;
 };
 
+struct ClaimResult;
+
 struct AgentHooks {
     std::function<Snapshot()>          account;   /* loop thread; required */
     std::function<std::vector<Peer>()> peers;     /* any thread; absent: no peers */
@@ -211,6 +213,12 @@ struct AgentHooks {
     /* radiance manager's event stream (docs/MANAGER.md §12, mempress/mevents.h): this engine's
      * extents as it publishes them, and its arbiter's plans. Absent: no manager. */
     std::function<void(const std::string& line)> manager_event;
+    /* --mem-arbiter manager (phase 3c): a VRAM claim decided by radiance manager instead of the
+     * board. Fills `res` and returns true when the manager answered; false (no manager) falls back
+     * to the board. `manager_claim_done` tells it the granted memory is committed. */
+    std::function<bool(const std::string& id, int64_t bytes, const std::string& why, int64_t timeout_ms,
+                       ClaimResult* res)> manager_claim;
+    std::function<void(const std::string& id)> manager_claim_done;
 };
 
 /* A claim's outcome (Agent::claim_sync). */

@@ -246,7 +246,7 @@ void Agent::publish(bool force) {
     published_mono_ = now;
     /* The manager's copy of this engine's extents (phase 3b): when they changed, and every 5 s. */
     if (hooks_.manager_event) {
-        const std::string ev = mev_extents(cfg_.model, in_flight, last_active, committed, ext);
+        const std::string ev = mev_extents(cfg_.model, in_flight, last_active, committed, engine_epoch_.load(), ext);
         const size_t h = std::hash<std::string>{}(ev.substr(ev.find('{')));
         if (h != mev_hash_ || now - mev_sent_mono_ > 5000000000ull) {
             hooks_.manager_event(ev);
@@ -617,6 +617,17 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
         return res;
     };
     if (bytes <= 0) return finish(true);
+    /* --mem-arbiter manager: radiance manager decides (phase 3c), with or without a board; with no
+     * answer from it (no manager), the board below. */
+    if (hooks_.manager_claim) {
+        res.id = fmt("c-%lld-%d", (long long)cfg_.pid, claim_seq_.fetch_add(1) + 1);
+        if (hooks_.manager_claim(res.id, bytes, why, timeout_ms, &res)) {
+            RAD_INFO("mem: claim %s %s by the manager in %lld ms: %s", res.id.c_str(), res.granted ? "granted" : "refused",
+                     (long long)waited(), res.why.c_str());
+            return finish(res.granted);
+        }
+        res.id.clear();
+    }
     const PolicyParams& prm = cfg_.params;
     VramFacts v0 = probe_vram(cfg_.roots);
     if (!on_board() || v0.total <= 0) {
@@ -864,6 +875,7 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
 }
 
 void Agent::claim_done(const std::string& id) {
+    if (!id.empty() && hooks_.manager_claim_done) hooks_.manager_claim_done(id);
     if (id.empty() || !board_.opened()) return;
     board_.update([&](BoardState& s) {
         const size_t n = s.claims.size();

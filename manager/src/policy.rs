@@ -89,6 +89,9 @@ pub struct EngineView {
     pub last_active_ns: u64,
     #[serde(default)]
     pub committed: i64,
+    /// The engine's epoch (orders carry it; a restarted engine refuses an older one's).
+    #[serde(default)]
+    pub engine_epoch: u64,
     pub extents: Vec<Extent>,
 }
 

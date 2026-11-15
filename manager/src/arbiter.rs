@@ -1,0 +1,377 @@
+//! The manager as the arbiter of VRAM claims (docs/MANAGER.md §12, phase 3c). A worker started with
+//! --mem-arbiter manager sends its claim here instead of to the board; the manager plans it with the
+//! ladder (policy.rs) from its own table of pushed extents, carries the plan out with the engines'
+//! own orders (POST /admin/mem/park and /admin/mem/exit on their loopback ports, the bodies a board
+//! arbiter sends), waits for the card to show the memory free, and grants or refuses. The board's
+//! rules are kept (core/mempress/agent_board.cpp claim_sync): one claim at a time, the need net of
+//! the headroom and of claims granted and not committed, the slack as hysteresis only, engines whose
+//! orders gave back less than an eighth of their plan left out of later rounds in three steps, the
+//! credit wait, the commit settle.
+//!
+//! Not yet: asking active engines to yield (a board claim names them; here a claim short only of
+//! active engines' memory waits and retries until its timeout).
+
+use crate::manager::{Manager, Worker};
+use crate::policy::{self, EngineView, Plan, CLASS_COND, CLASS_KV_IDLE, CLASS_SLACK, CLASS_WEIGHTS};
+use crate::resolve::Resolved;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const GIB: f64 = (1u64 << 30) as f64;
+
+/// The arbitration's tunables, from the claimer's resolved options (the board reads the same).
+#[derive(Debug, Clone)]
+pub struct ArbCfg {
+    pub device: String,
+    pub vram_reserve: i64,
+    pub watermark_fraction: f64,
+    pub watermark_floor: i64,
+    pub slack_fraction: f64,
+    pub slack_cap: i64,
+    pub rounds: i32,
+    pub park_deadline_ms: u64,
+    pub credit_ms: u64,
+    pub settle_ms: u64,
+    pub poll_ms: u64,
+    pub exit_wait_ms: u64,
+}
+
+fn f(r: &Resolved, k: &str, d: f64) -> f64 {
+    r.get(k).and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse().ok()).unwrap_or(d)
+}
+
+impl ArbCfg {
+    pub fn from(r: &Resolved, calib_free_credit_ms: f64) -> ArbCfg {
+        let mib = |k: &str, d: f64| (f(r, k, d) * (1u64 << 20) as f64) as i64;
+        ArbCfg {
+            device: r.get("--mem-device").unwrap_or("").to_string(),
+            vram_reserve: mib("--mem-vram-reserve-mib", 256.0),
+            watermark_fraction: f(r, "--mem-watermark-fraction", 0.03),
+            watermark_floor: mib("--mem-vram-watermark-floor-mib", 512.0),
+            slack_fraction: f(r, "--mem-slack-fraction", 0.5),
+            slack_cap: mib("--mem-slack-cap-mib", 256.0),
+            rounds: f(r, "--mem-arbitration-rounds", 5.0) as i32,
+            park_deadline_ms: f(r, "--mem-park-deadline-ms", 4000.0) as u64,
+            credit_ms: (f(r, "--mem-credit-wait-multiple", 4.0) * calib_free_credit_ms + f(r, "--mem-credit-wait-extra-ms", 2000.0)) as u64,
+            settle_ms: f(r, "--mem-commit-settle-ms", 20.0) as u64,
+            poll_ms: f(r, "--mem-board-poll-ms", 250.0) as u64,
+            exit_wait_ms: f(r, "--mem-exit-wait-ms", 30000.0) as u64,
+        }
+    }
+}
+
+/// The card's VRAM (sysfs), bytes: (total, free). No device named: the first card with VRAM
+/// (the engine's default, probe_vram).
+pub fn vram(device: &str) -> Option<(i64, i64)> {
+    if device.is_empty() {
+        let mut cards: Vec<_> = std::fs::read_dir("/sys/class/drm").ok()?.flatten()
+            .map(|e| e.path().join("device"))
+            .filter(|p| p.join("mem_info_vram_total").exists())
+            .collect();
+        cards.sort();
+        return vram(cards.first()?.to_str()?);
+    }
+    let rd = |n: &str| std::fs::read_to_string(format!("{device}/{n}")).ok()?.trim().parse::<i64>().ok();
+    let (t, u) = (rd("mem_info_vram_total")?, rd("mem_info_vram_used")?);
+    Some((t, t - u))
+}
+
+/// POST to a worker's loopback port, no X-Forwarded-For (the engines' control routes are loopback
+/// only). (status, JSON body).
+pub fn post(port: u16, path: &str, body: &Value, timeout: Duration) -> Option<(u16, Value)> {
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+    s.set_read_timeout(Some(timeout)).ok()?;
+    let b = body.to_string();
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}",
+        b.len()
+    );
+    s.write_all(req.as_bytes()).ok()?;
+    let mut out = Vec::new();
+    s.read_to_end(&mut out).ok()?;
+    let t = String::from_utf8_lossy(&out);
+    let status = t.split(' ').nth(1)?.parse().ok()?;
+    let body = t.split("\r\n\r\n").nth(1).unwrap_or("");
+    Some((status, serde_json::from_str(body).unwrap_or(Value::Null)))
+}
+
+/// The orders a plan makes, per engine (agent_board.cpp execute): the park order's items.
+pub fn order_items(plan: &Plan, g: &EngineView, demander: bool) -> Vec<Value> {
+    let (mut slack, mut state, mut arena, mut kv, mut cond, mut delta, mut wbytes) = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
+    let mut cutoff = 0u64;
+    let mut layers: Vec<i64> = Vec::new();
+    for it in plan.items.iter().filter(|it| it.engine == g.id) {
+        let Some(e) = g.extents.iter().find(|e| e.id == it.extent) else { continue };
+        match it.cls {
+            CLASS_KV_IDLE => {
+                kv += it.bytes;
+                cutoff = cutoff.max(e.last_use_ns);
+            }
+            CLASS_SLACK => match e.slack {
+                policy::SLACK_STATE_SLOTS => state += it.bytes,
+                3 => arena += it.bytes,
+                _ => slack += it.bytes,
+            },
+            CLASS_COND => cond += it.bytes,
+            CLASS_WEIGHTS => {
+                if e.weight == policy::WEIGHT_LORA_DELTA {
+                    delta += it.bytes;
+                } else {
+                    layers.push(if e.weight == policy::WEIGHT_MODEL_GROUP { -1 } else { e.owner_sub as i64 });
+                    wbytes += it.bytes;
+                }
+            }
+            _ => {}
+        }
+    }
+    if demander {
+        // A demander never parks its own layers, arena, conditioning or delta (what it is about to use).
+        (arena, cond, delta, wbytes) = (0, 0, 0, 0);
+        layers.clear();
+    }
+    let mut items = Vec::new();
+    if slack > 0 { items.push(json!({"kind": "slack", "bytes": slack})) }
+    if state > 0 { items.push(json!({"kind": "state_slots", "bytes": state})) }
+    if kv > 0 { items.push(json!({"kind": "kv_idle", "older_than_ns": cutoff, "bytes": kv})) }
+    if arena > 0 { items.push(json!({"kind": "arena", "bytes": arena})) }
+    if cond > 0 { items.push(json!({"kind": "cond", "bytes": cond})) }
+    if delta > 0 { items.push(json!({"kind": "lora_delta", "bytes": delta})) }
+    if !layers.is_empty() { items.push(json!({"kind": "weights_tail", "layers": layers, "bytes": wbytes})) }
+    items
+}
+
+pub struct Outcome {
+    pub granted: bool,
+    pub rounds: i32,
+    pub exits: i32,
+    pub freed: i64,
+    pub shortfall: i64,
+    pub why: String,
+}
+
+impl Manager {
+    /// One claim (agent_board.cpp claim_sync's arbitration, from the manager's table).
+    pub fn arbitrate(self: &Arc<Self>, claimer: &Arc<Worker>, id: &str, bytes: i64, why: &str, timeout: Duration) -> Outcome {
+        let _one = self.arb_lock.lock().unwrap();   // one claim at a time, in arrival order
+        let t0 = Instant::now();
+        let (cfg, calib, params) = {
+            let i = claimer.inner.lock().unwrap();
+            match i.resolved.as_ref() {
+                Ok(r) => {
+                    let c = crate::manager::load_calib(r);
+                    let credit = crate::manager::calib_free_credit_ms(r);
+                    (ArbCfg::from(r, credit), c, crate::manager::params_of(r))
+                }
+                Err(_) => return Outcome { granted: true, rounds: 0, exits: 0, freed: 0, shortfall: 0, why: "no options".into() },
+            }
+        };
+        let mut out = Outcome { granted: false, rounds: 0, exits: 0, freed: 0, shortfall: 0, why: String::new() };
+        let Some((total, _)) = vram(&cfg.device) else {
+            out.granted = true;
+            out.why = "the card's memory is unreadable".into();
+            return out;
+        };
+        if bytes > total - cfg.vram_reserve {
+            out.shortfall = bytes - (total - cfg.vram_reserve);
+            out.why = format!("{:.2} GiB is more than the card less the reserve", bytes as f64 / GIB);
+            return out;
+        }
+        let mut exhausted: BTreeMap<String, i32> = BTreeMap::new();
+        let mut rounds_short = 0;
+        let mut seq = 0u64;
+        loop {
+            if t0.elapsed() > timeout {
+                out.why = format!("no memory within {} s: {}", timeout.as_secs(), out.why);
+                self.logs.line(&claimer.name, &format!("[manager] claim {id} refused: {}", out.why));
+                return out;
+            }
+            let (_, free) = vram(&cfg.device).unwrap_or((total, 0));
+            let q = self.committing(id);
+            let headroom = free - cfg.vram_reserve - q;
+            let watermark = cfg.watermark_floor.max((cfg.watermark_fraction * total as f64) as i64);
+            let need = bytes - headroom;
+            if need <= 0 {
+                break;
+            }
+            // The views: the claimer as engine 0, the others in model order; exhausted ones filtered.
+            let ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
+            let mut views: Vec<(EngineView, Option<(u16, u64)>, Arc<Worker>)> = Vec::new();
+            let mut next_id = 1;
+            for w in ws {
+                let me = Arc::ptr_eq(&w, claimer);
+                let (view, port, alive) = {
+                    let i = w.inner.lock().unwrap();
+                    (i.view.clone(), i.port, i.pid.is_some())
+                };
+                let Some((mut g, _)) = view else { continue };
+                if !alive {
+                    continue;
+                }
+                g.id = if me { 0 } else { next_id };
+                if !me {
+                    next_id += 1;
+                }
+                if let Some(lvl) = exhausted.get(&*w.name) {
+                    g.extents.retain(|e| !(*lvl >= 3 || e.cls == CLASS_SLACK || (*lvl >= 2 && e.cls == CLASS_KV_IDLE)));
+                }
+                let epoch = g_epoch(&g);
+                views.push((g, Some((port, epoch)), w));
+            }
+            views.sort_by_key(|v| v.0.id);
+            let ev: Vec<EngineView> = views.iter().map(|v| v.0.clone()).collect();
+            let slack = ((cfg.slack_fraction * watermark.max(0) as f64) as i64).min(cfg.slack_cap);
+            let now = board_now_ns();
+            let mut plan = policy::plan_vram(need + slack, 0, &ev, &calib, &params, now, true);
+            if !plan.stop.is_empty() || plan.shortfall > 0 {
+                let bare = policy::plan_vram(need, 0, &ev, &calib, &params, now, true);
+                if bare.shortfall == 0 && bare.stop.is_empty() {
+                    plan = bare;
+                }
+            }
+            if plan.shortfall > 0 || (plan.items.is_empty() && plan.stop.is_empty()) {
+                out.why = format!("short {:.2} GiB, the plan covers {:.2} GiB", need as f64 / GIB, plan.freed as f64 / GIB);
+                rounds_short += 1;
+                std::thread::sleep(Duration::from_millis(if rounds_short >= cfg.rounds.max(1) { cfg.poll_ms } else { 50 }));
+                continue;
+            }
+            // Orders: park orders in parallel, then exits one by one.
+            let mut took = Vec::new();
+            for it in &plan.items {
+                let m = ev.iter().find(|g| g.id == it.engine).map(|g| g.model.clone()).unwrap_or_default();
+                took.push(format!("rung {} {} {:.2} GiB", policy::RUNG_NAMES[it.rung as usize], m, it.bytes as f64 / GIB));
+            }
+            self.logs.line(&claimer.name, &format!(
+                "[manager] claim {id}: free {:.2} GiB, headroom {:.2} GiB (committing {:.2}): need {:.2} + {:.2} slack; plan: {}{}",
+                free as f64 / GIB, headroom as f64 / GIB, q as f64 / GIB, need as f64 / GIB, slack as f64 / GIB,
+                took.join(", "),
+                if plan.stop.is_empty() { String::new() } else {
+                    format!("; exit {:?}", plan.stop.iter().map(|s| ev.iter().find(|g| g.id == *s).map(|g| g.model.clone()).unwrap_or_default()).collect::<Vec<_>>())
+                }));
+            let mut handles = Vec::new();
+            for (g, port, w) in &views {
+                if plan.stop.contains(&g.id) {
+                    continue;
+                }
+                let items = order_items(&plan, g, g.id == 0);
+                if items.is_empty() {
+                    continue;
+                }
+                let planned: i64 = plan.items.iter().filter(|it| it.engine == g.id).map(|it| it.bytes).sum();
+                let (port, epoch) = port.unwrap();
+                seq += 1;
+                let body = json!({"order_id": format!("{id}/m{seq}"), "claim_id": id, "arbiter": "manager",
+                                  "model": &*claimer.name, "engine_epoch": epoch,
+                                  "deadline_ms": cfg.park_deadline_ms, "items": items});
+                let name = w.name.to_string();
+                let dl = Duration::from_millis(cfg.park_deadline_ms + 2000);
+                handles.push(std::thread::spawn(move || {
+                    let r = post(port, "/admin/mem/park", &body, dl);
+                    let freed = match &r {
+                        Some((200, v)) => v.get("vram_freed").and_then(Value::as_i64).unwrap_or(0),
+                        _ => 0,
+                    };
+                    (name, planned, freed, r.map(|x| x.0))
+                }));
+            }
+            let mut round_freed = 0;
+            let mut lines = Vec::new();
+            for h in handles {
+                let (name, planned, freed, status) = h.join().unwrap();
+                round_freed += freed;
+                lines.push(match status {
+                    Some(200) => format!("{name} parked {:.2} GiB", freed as f64 / GIB),
+                    Some(s) => format!("{name}: park order answered {s}"),
+                    None => format!("{name}: no answer to the park order"),
+                });
+                if planned > 0 && freed * 8 < planned {
+                    let l = exhausted.entry(name).or_default();
+                    *l += 1;
+                }
+            }
+            let mut exits = 0;
+            for sid in &plan.stop {
+                let Some((g, port, w)) = views.iter().find(|v| v.0.id == *sid) else { continue };
+                if *sid == 0 {
+                    continue;
+                }
+                let (port, epoch) = port.unwrap();
+                seq += 1;
+                let body = json!({"order_id": format!("{id}/m{seq}"), "claim_id": id, "arbiter": "manager",
+                                  "model": &*claimer.name, "engine_epoch": epoch});
+                if let Some((200, _)) = post(port, "/admin/mem/exit", &body, Duration::from_millis(5000)) {
+                    exits += 1;
+                    let until = Instant::now() + Duration::from_millis(cfg.exit_wait_ms);
+                    while Instant::now() < until && w.inner.lock().unwrap().pid.is_some() {
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    lines.push(format!("{} exited", g.model));
+                } else {
+                    lines.push(format!("{}: the exit order was refused", g.model));
+                    let l = exhausted.entry(w.name.to_string()).or_default();
+                    *l = 3;
+                }
+            }
+            out.exits += exits;
+            out.freed += round_freed;
+            out.rounds += 1;
+            // The freed memory, measured.
+            let want_free = bytes + cfg.vram_reserve + q;
+            let expect = if exits == 0 { want_free.min(free + round_freed) } else { want_free };
+            let until = Instant::now() + Duration::from_millis(cfg.credit_ms);
+            let mut free_now = free;
+            while Instant::now() < until {
+                free_now = vram(&cfg.device).map(|x| x.1).unwrap_or(free_now);
+                if free_now >= expect {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let short_by = (want_free - free_now).max(0);
+            self.logs.line(&claimer.name, &format!("[manager] claim {id}: round {}: {}; card free {:.2} GiB{}", out.rounds,
+                lines.join("; "), free_now as f64 / GIB, if short_by > 0 { format!(", short {:.2} GiB", short_by as f64 / GIB) } else { String::new() }));
+            if short_by <= 0 {
+                if cfg.settle_ms > 0 {
+                    std::thread::sleep(Duration::from_millis(cfg.settle_ms));
+                }
+                break;
+            }
+            out.why = format!("after round {} short {:.2} GiB", out.rounds, short_by as f64 / GIB);
+            rounds_short += 1;
+            if rounds_short >= cfg.rounds.max(1) {
+                std::thread::sleep(Duration::from_millis(cfg.poll_ms));
+            }
+        }
+        out.granted = true;
+        out.why = if out.rounds == 0 {
+            "the headroom covered it".into()
+        } else {
+            format!("{} rounds, {:.2} GiB given back, {} exits", out.rounds, out.freed as f64 / GIB, out.exits)
+        };
+        self.grants.lock().unwrap().insert(id.to_string(), (bytes, Instant::now()));
+        self.logs.line(&claimer.name, &format!("[manager] claim {id} granted in {} ms: {} ({})", t0.elapsed().as_millis(), out.why, why));
+        out
+    }
+
+    /// Claims granted and not committed yet (Q), but `except`; a grant older than a minute is
+    /// forgotten.
+    fn committing(&self, except: &str) -> i64 {
+        let mut g = self.grants.lock().unwrap();
+        g.retain(|_, v| v.1.elapsed() < Duration::from_secs(60));
+        g.iter().filter(|(k, _)| k.as_str() != except).map(|(_, v)| v.0).sum()
+    }
+}
+
+fn g_epoch(g: &EngineView) -> u64 {
+    g.engine_epoch
+}
+
+/// The board's clock: CLOCK_BOOTTIME in ns (core/mempress/clock.h now_ns), the time base of the
+/// engines' reported last-use and last-active stamps.
+pub fn board_now_ns() -> u64 {
+    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) };
+    ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+}

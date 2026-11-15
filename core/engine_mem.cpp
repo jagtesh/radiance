@@ -265,6 +265,43 @@ void Engine::mem_open() {
             hooks.manager_event = [link](const std::string& line) { (void)link->send(line); };
             /* Large pinned host allocations claim host RAM from the manager first (the pool gives
              * back before the engine allocates; a 1536^2 krea2 render was OOM-killed otherwise). */
+            /* --mem-arbiter manager (phase 3c): VRAM claims decided by the manager, not the board. */
+            if (cfg_.mem_arbiter == "manager") {
+                hooks.manager_claim = [link](const std::string& id, int64_t bytes, const std::string& why,
+                                             int64_t timeout_ms, mp::ClaimResult* res) -> bool {
+                    std::string w = why;
+                    for (char& c : w) if (c == '\n' || c == '\r') c = ' ';
+                    const std::string ans = link->request(fmt("%s %s %lld %s\n", RAD_MANAGER_CLAIM, id.c_str(),
+                                                              (long long)bytes, w.c_str()), id, timeout_ms + 5000);
+                    if (ans.empty()) {
+                        if (!link->alive()) return false;   /* no manager: the board decides */
+                        res->granted = false;
+                        res->why = "the manager did not answer within the claim timeout";
+                        return true;
+                    }
+                    char word[16] = {}, idb[64] = {};
+                    long long a = 0, b = 0, c = 0, d = 0;
+                    int pos = 0;
+                    if (std::sscanf(ans.c_str(), "%15s %63s %lld %lld %lld %lld %n", word, idb, &a, &b, &c, &d, &pos) >= 6 &&
+                        !std::strcmp(word, RAD_MANAGER_GRANT)) {
+                        res->granted = true;
+                        res->rounds = (int)b;
+                        res->exits = (int)c;
+                        res->freed = d;
+                        res->why = pos > 0 ? ans.substr((size_t)pos) : std::string("granted");
+                    } else {
+                        res->granted = false;
+                        std::sscanf(ans.c_str(), "%15s %63s %lld %n", word, idb, &a, &pos);
+                        res->shortfall = a;
+                        res->why = pos > 0 ? ans.substr((size_t)pos) : ans;
+                    }
+                    while (!res->why.empty() && (res->why.back() == '\n' || res->why.back() == ' ')) res->why.pop_back();
+                    return true;
+                };
+                hooks.manager_claim_done = [link](const std::string& id) {
+                    (void)link->send(fmt("%s %s\n", RAD_MANAGER_DONE, id.c_str()));
+                };
+            }
             mp::host_budget().set_claim(
                 [link](int64_t bytes, const char*) { (void)link->ask(RAD_MANAGER_PURPOSE_HOST, bytes, 3000); },
                 cfg_.mem_host_claim_min_mib << 20);
