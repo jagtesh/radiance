@@ -6,7 +6,8 @@ engines, starts an engine (a *worker*) on its first request, holds requests whil
 starts, proxies to it, keeps its logs, and owns the RAM that carries a worker's KV cache across
 its exit. systemd supervises only the manager.
 
-Status: phase 1 (this design) and phase 2 (the build) are in the tree; phase 3 (arbitration moving
+Status: phase 1 (this design) and phase 2 (the build) are in the tree, and the manager has served
+:8000 since 2026-11-15 17:24 UTC; phase 3 (arbitration moving
 from the memory board into the manager) is designed below and not built. The deploy runbook is
 [deploy/manager/README.md](../deploy/manager/README.md).
 
@@ -299,7 +300,16 @@ saves ~10-15 GiB at best, and the file belongs to nobody once the engine is gone
    (its remaining pages are freed). Not complete (a crash, a kill, nothing cached): fd 4 is
    closed and the old adopt fd is kept; records the dead worker had already loaded read back as
    holes, fail their checksum and re-prefill, as a corrupt record does today.
-5. The file path stays as the fallback: `hot-cache = off`, a worker started by hand, or a worker
+5. **Only on a living manager's word.** A save goes into fd 4 only when the manager says it is
+   alive on the control socket (fd 5): it writes `STOP` before its own SIGTERM, and a worker that
+   leaves on its own (an exit order from the memory board) writes `ASK` and gets `ALIVE` within a
+   second. A hang-up or no answer means the manager is gone or dying, and the save goes to the
+   directories. The parent pid cannot decide this: PDEATHSIG fires when the manager's forking thread
+   dies, while its other threads still hold the pid, and a SIGKILLed manager took over 500 ms to be
+   gone under load (the `a_crashed_manager` test). Workers also start with SIGPIPE ignored: at the
+   cut-over, llama-swap's engines were killed by a log line into the stopped router's pipe before
+   they could save.
+6. The file path stays as the fallback: `hot-cache = off`, a worker started by hand, or a worker
    whose manager is gone at its exit (it compares `getppid()` with the one it started under)
    saves to `mem-kv-save-dir` as before. A worker adopts from fd 3 and from the directories, so
    the first start after the cut-over adopts the files llama-swap's engines left.
@@ -364,8 +374,9 @@ the copy out of VRAM (~20 GiB/s) stays on the existing TierExec path. The remain
   `mem-kv-save-dir` as an ordinary `.rkv` file (chunked, punching the memfd behind the copy so RAM
   is not doubled); the next manager's workers adopt it from the directory. Workers die with the
   manager: acceptable, and the KV survives.
-- **Crash** of the manager: every worker gets SIGTERM from PDEATHSIG, sees that its parent is gone,
-  and saves to `mem-kv-save-dir` through the existing path. systemd restarts the manager
+- **Crash** of the manager: every worker gets SIGTERM from PDEATHSIG, gets no answer on the
+  control socket (section 7, step 5), and saves to `mem-kv-save-dir` through the existing path;
+  SIGPIPE is ignored, so the dead pipe does not kill it first. systemd restarts the manager
   (`Restart=on-failure`); the next workers adopt the files.
 - The unit uses `KillMode=mixed` (SIGTERM to the manager only, so it orders the shutdown; SIGKILL
   to whatever is left at `TimeoutStopSec`).
