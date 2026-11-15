@@ -792,6 +792,63 @@ TEST(own_slack_that_frees_nothing_is_left_out_and_the_plan_moves_on) {
     d.a->claim_done(r.id);
 }
 
+/* A peer whose park orders free nothing at all (its layers refuse, say) is not asked again and
+ * again: after three empty answers everything it reports is left out, and the claim stops it
+ * (rung 4) instead of looping a few hundred MiB short (seen live: krea2's claim, "radiance-swift
+ * parked 0.00 GiB ... short 0.07 GiB" every round). */
+TEST(a_peer_that_never_frees_anything_is_stopped_instead_of_asked_forever) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB);   /* headroom 0.75 GiB */
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "radiance-swift", 18510, {"kv", "weights"}, [&](mp::AgentHooks& h) {
+        h.park = [](const mp::ParkWork&) { return mp::ParkDone{}; };   /* gives nothing back */
+    });
+    v.snap.items.push_back(item("kv/free_chunks", "kv", mp::Class::Slack, 512 * MiB));
+    v.snap.items.back().e.slack = mp::SlackKind::KvChunks;
+    v.snap.items.push_back(item("kv/aaaa", "kv", mp::Class::KvIdle, 512 * MiB));
+    v.snap.items.back().e.unit = 32 * MiB;
+    for (int l = 0; l < 4; ++l) v.snap.items.push_back(layer(l, 1 * GiB));
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "krea2", 18520, {}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    const mp::ClaimResult r = d.a->claim_sync(1 * GiB + 512 * MiB, "restoring the parked arena", 3000);
+    REQUIRE(r.granted);
+    CHECK_EQ(r.exits, 1);
+    CHECK(v.exited.load());
+    CHECK(r.rounds <= 5);
+    d.a->claim_done(r.id);
+}
+
+/* A claim at the head that is short only because of an active engine, which is itself waiting on
+ * a claim of its own queued behind (a parked engine restoring for its waiting request), steps to
+ * the back of the queue: the restore is granted at once instead of both waiting for a timeout. */
+TEST(a_claim_blocked_on_an_engine_that_waits_on_its_own_claim_steps_aside) {
+    Tree t;
+    t.card(32 * GiB, 28 * GiB);   /* 4 GiB free, headroom 3.75 */
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "radiance-swift", 18510, {"kv", "weights"});
+    for (int l = 0; l < 4; ++l) v.snap.items.push_back(layer(l, 1 * GiB));
+    v.waiting.store(1);            /* a request waits for its parked layers */
+    v.snap.in_flight = 1;
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "krea2", 18520, {}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    std::atomic<bool> d_done{false};
+    std::thread dt([&] { const mp::ClaimResult r = d.a->claim_sync(6 * GiB, "the startup of krea2", 3000); if (r.granted) d.a->claim_done(r.id); d_done.store(true); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));   /* d is at the head, blocked on v */
+    const mp::ClaimResult rv = v.a->claim_sync(2 * GiB, "restoring parked layers", 3000);
+    CHECK(rv.granted);
+    CHECK(rv.waited_ms < 1500);
+    if (rv.granted) v.a->claim_done(rv.id);
+    v.waiting.store(0);
+    v.snap.in_flight = 0;
+    v.a->account_now();
+    dt.join();
+    CHECK(d_done.load());
+}
+
 TEST(rung_4_stops_the_least_recently_used_idle_engine_when_parks_cannot_cover) {
     Tree t;
     t.card(32 * GiB, 30 * GiB);
