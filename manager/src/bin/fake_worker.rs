@@ -1,10 +1,11 @@
 //! radiance-fake-worker: the worker side of the manager contract without a GPU, for the
 //! manager's integration tests (manager/tests/e2e.rs). It answers the handshake and
 //! `--print-config` from its `[model:NAME]` section, serves a few OpenAI-shaped routes, notices
-//! cancellations, adopts a hot cache from descriptor 3 and saves one into descriptor 4 at SIGTERM.
+//! cancellations, adopts a hot cache from the chunks it inherits (descriptor 10 on), and at SIGTERM
+//! asks the manager for chunks on the control socket and saves into them (protocol 2).
 //!
 //! Knobs, as keys of its [model:NAME] section: fake-start-ms (delay before it listens),
-//! fake-fail-start = on (exits 1 at start), bad-option (refused by --print-config, as an unknown
+//! fake-fail-start = on (exits 1 at start), fake-save-entries (the save's size in 4 KiB entries), bad-option (refused by --print-config, as an unknown
 //! engine option is), max-num-seqs, max-queued-requests, max-waiting-requests, mem-kv-save-dir.
 //! FAKE_PROTOCOL in the environment overrides the protocol version it answers.
 
@@ -34,7 +35,7 @@ struct St {
     cancelled: AtomicI64,
     requests: AtomicI64,
     in_flight: AtomicI64,
-    save_fd: i32,
+    hot_cache: bool,
 }
 
 fn full(v: Value) -> Response<RB> {
@@ -89,32 +90,59 @@ impl Body for Sse {
 
 use std::future::Future;
 
-/// The engine's check (core/engine_mem.cpp manager_alive): the stop byte, or an answer to ASK.
-fn manager_alive(parent: i32) -> bool {
-    if unsafe { libc::getppid() } != parent {
-        return false;
-    }
+/// The engine's ask (core/engine_mem.cpp ask_manager_chunks): `ASK <bytes>`, then `ALIVE <n>
+/// <chunk>` with n descriptors. None: no answer within a second (no manager).
+fn ask_chunks(bytes: u64) -> Option<(Vec<std::os::fd::OwnedFd>, u64)> {
+    use std::os::fd::FromRawFd;
     let fd = FD_CONTROL;
-    if unsafe { libc::send(fd, ASK_BYTE.as_ptr() as *const libc::c_void, 1, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) } != 1 {
-        return false;
+    let ask = format!("{ASK} {bytes}\n");
+    if unsafe { libc::send(fd, ask.as_ptr() as *const libc::c_void, ask.len(), libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) }
+        != ask.len() as isize
+    {
+        return None;
     }
     let until = std::time::Instant::now() + Duration::from_secs(1);
-    while std::time::Instant::now() < until {
+    let mut line = Vec::new();
+    let mut fds = Vec::new();
+    while !line.contains(&b'\n') {
+        let ms = until.saturating_duration_since(std::time::Instant::now()).as_millis() as i32;
         let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-        let ms = until.saturating_duration_since(std::time::Instant::now()).as_millis() as i32 + 1;
-        if unsafe { libc::poll(&mut p, 1, ms) } <= 0 {
-            return false;
+        if ms <= 0 || unsafe { libc::poll(&mut p, 1, ms) } <= 0 {
+            return None;
         }
-        let mut buf = [0u8; 64];
-        let n = unsafe { libc::recv(fd, buf.as_mut_ptr() as *mut libc::c_void, 64, libc::MSG_DONTWAIT) };
+        let mut data = [0u8; 256];
+        let mut ctl = vec![0u8; unsafe { libc::CMSG_SPACE((MAX_CHUNKS * 4) as u32) } as usize];
+        let mut iov = libc::iovec { iov_base: data.as_mut_ptr() as *mut libc::c_void, iov_len: data.len() };
+        let mut m: libc::msghdr = unsafe { std::mem::zeroed() };
+        m.msg_iov = &mut iov;
+        m.msg_iovlen = 1;
+        m.msg_control = ctl.as_mut_ptr() as *mut libc::c_void;
+        m.msg_controllen = ctl.len() as _;
+        let n = unsafe { libc::recvmsg(fd, &mut m, libc::MSG_DONTWAIT | libc::MSG_CMSG_CLOEXEC) };
         if n <= 0 {
-            return false;
+            return None;
         }
-        if buf[..n as usize].iter().any(|&b| b == STOP_BYTE.as_bytes()[0] || b == ALIVE_BYTE.as_bytes()[0]) {
-            return true;
+        unsafe {
+            let mut c = libc::CMSG_FIRSTHDR(&m);
+            while !c.is_null() {
+                if (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
+                    let k = ((*c).cmsg_len as usize - libc::CMSG_LEN(0) as usize) / 4;
+                    let p = libc::CMSG_DATA(c) as *const i32;
+                    for q in 0..k {
+                        fds.push(std::os::fd::OwnedFd::from_raw_fd(*p.add(q)));
+                    }
+                }
+                c = libc::CMSG_NXTHDR(&m, c);
+            }
         }
+        line.extend_from_slice(&data[..n as usize]);
     }
-    false
+    let l = String::from_utf8_lossy(&line).to_string();
+    let w: Vec<&str> = l.split_whitespace().collect();
+    if w.len() < 3 || w[0] != ALIVE {
+        return None;
+    }
+    Some((fds, w[2].parse().unwrap_or(0)))
 }
 
 async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Response<RB> {
@@ -240,13 +268,15 @@ fn main() {
         eprintln!("E fake: startup failed on purpose");
         std::process::exit(1);
     }
-    let adopt_fd = get(FLAG_ADOPT_FD).and_then(|v| v.parse::<i32>().ok()).unwrap_or(-1);
-    let save_fd = get(FLAG_SAVE_FD).and_then(|v| v.parse::<i32>().ok()).unwrap_or(-1);
-    let adopted = if adopt_fd >= 0 {
-        let p = kvsave::peek(adopt_fd);
-        if p.complete && p.served == served { p.entries as i64 } else { 0 }
-    } else {
+    let hot_cache = get(FLAG_HOT_CACHE).as_deref() == Some("on");
+    let n_adopt: i32 = get(FLAG_ADOPT_CHUNKS).and_then(|v| v.parse().ok()).unwrap_or(0);
+    let chunk: u64 = get(FLAG_CHUNK_MIB).and_then(|v| v.parse::<u64>().ok()).unwrap_or(256) << 20;
+    let adopted = if !hot_cache {
         -1
+    } else {
+        let fds: Vec<i32> = (0..n_adopt).map(|k| FD_CHUNK0 + k).collect();
+        let p = kvsave::peek_chunks(kvsave::Chunks { fds: &fds, chunk });
+        if p.complete && p.served == served { p.entries as i64 } else { 0 }
     };
     println!("I fake: adopted {adopted} entries");
     let st = Arc::new(St {
@@ -255,10 +285,10 @@ fn main() {
         cancelled: 0.into(),
         requests: 0.into(),
         in_flight: 0.into(),
-        save_fd,
+        hot_cache,
     });
-    let parent = unsafe { libc::getppid() };
     let save_dir = opts.get("mem-kv-save-dir").cloned();
+    let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
@@ -283,33 +313,30 @@ fn main() {
         });
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
         term.recv().await;
-        // Orphaned (the manager died: PDEATHSIG): log into the broken pipe, as an engine would,
-        // then save to the directory, as an engine's fallback does.
-        let alive = manager_alive(parent);
-        if let (Some(dir), Ok(t)) = (save_dir.as_ref(), std::env::var("FAKE_TRACE")) {
-            let _ = std::fs::create_dir_all(dir);
-            let mut st5: libc::stat = unsafe { std::mem::zeroed() };
-            let r = unsafe { libc::fstat(FD_CONTROL, &mut st5) };
-            let _ = std::fs::write(format!("{dir}/{t}"), format!("alive {alive} ppid {} parent {parent} fd5 {r} mode {:o}",
-                unsafe { libc::getppid() }, st5.st_mode));
-        }
-        if !alive {
+        // The save at exit, one entry per request served plus one: into the chunks the manager
+        // gives; with none (no room) or no answer (the manager died: PDEATHSIG), to the
+        // directory, as an engine's fallback does, after logging into a possibly dead pipe.
+        let n = save_entries.unwrap_or(st.requests.load(Ordering::SeqCst) as u64 + 1);
+        if st.hot_cache {
+            let bytes = 4096 + n * 4096 + 4096;
+            let got = ask_chunks(bytes);
+            if let Some((fds, chunk)) = got.as_ref().filter(|(f, _)| !f.is_empty()) {
+                use std::os::fd::AsRawFd;
+                let raw: Vec<i32> = fds.iter().map(|f| f.as_raw_fd()).collect();
+                let _ = kvsave::write_minimal(kvsave::Chunks { fds: &raw, chunk: *chunk }, &st.served, n);
+                println!("I fake: saved {n} entries to the hot cache ({} chunks)", raw.len());
+                std::process::exit(0);
+            }
+            let why = if got.is_none() { "orphan" } else { "no-room" };
             for _ in 0..64 {
                 // A failed write is ignored, as the engine's logger does (println! would panic).
                 use std::io::Write;
-                let _ = writeln!(std::io::stdout(), "I fake: orphaned, saving to the directory");
+                let _ = writeln!(std::io::stdout(), "I fake: saving to the directory ({why})");
             }
             if let Some(dir) = save_dir.as_ref() {
                 let _ = std::fs::create_dir_all(dir);
-                let _ = std::fs::write(format!("{dir}/{}.orphan-saved", st.served), b"1");
+                let _ = std::fs::write(format!("{dir}/{}.dir-saved", st.served), why);
             }
-            std::process::exit(0);
-        }
-        // The save at exit: into the manager's memory file, one entry per request served plus one.
-        if st.save_fd >= 0 {
-            let n = st.requests.load(Ordering::SeqCst) as u64 + 1;
-            let _ = kvsave::write_minimal(st.save_fd, &st.served, n);
-            println!("I fake: saved {n} entries to the hot cache");
         }
         std::process::exit(0);
     });

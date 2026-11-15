@@ -2,28 +2,25 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
 pub const FLAG_HOST: &str = "--host";
 pub const FLAG_PORT: &str = "--port";
-pub const FLAG_SAVE_FD: &str = "--mem-kv-save-fd";
-pub const FLAG_ADOPT_FD: &str = "--mem-kv-adopt-fd";
-pub const FLAG_SAVE_FD_CAP_MIB: &str = "--mem-kv-save-fd-cap-mib";
+pub const FLAG_HOT_CACHE: &str = "--mem-kv-hot-cache";
+pub const FLAG_ADOPT_CHUNKS: &str = "--mem-kv-adopt-chunks";
+pub const FLAG_CHUNK_MIB: &str = "--mem-kv-chunk-mib";
 pub const FLAG_PRINT_CONFIG: &str = "--print-config";
 pub const FLAG_PROTOCOL: &str = "--protocol-version";
 
-pub const FD_ADOPT: i32 = 3;
-pub const FD_SAVE: i32 = 4;
-/// Protocol 1: carries STOP_BYTE before a stop; a hang-up tells the worker the manager is gone.
-/// Reserved for phase 3 (docs/MANAGER.md §12).
+/// The last save's chunks are inherited from this descriptor on.
+pub const FD_CHUNK0: i32 = 10;
+/// The control socket: `ASK <bytes>\n` -> `ALIVE <n> <chunk_bytes>\n` + n chunk fds (SCM_RIGHTS).
 pub const FD_CONTROL: i32 = 5;
-/// Written on the control socket before the manager's SIGTERM: "a living manager stops you".
-pub const STOP_BYTE: &str = "T";
-/// A worker about to save into the hot cache asks; a living manager answers.
-pub const ASK_BYTE: &str = "Q";
-pub const ALIVE_BYTE: &str = "A";
+pub const ASK: &str = "ASK";
+pub const ALIVE: &str = "ALIVE";
+pub const MAX_CHUNKS: usize = 250;
 
 pub const ROUTE_HEALTH: &str = "/health";
 pub const ROUTE_ADMIN_PREFIX: &str = "/admin/";
@@ -84,16 +81,15 @@ mod tests {
             ("RAD_MANAGER_FLAG_SERVED", FLAG_SERVED),
             ("RAD_MANAGER_FLAG_HOST", FLAG_HOST),
             ("RAD_MANAGER_FLAG_PORT", FLAG_PORT),
-            ("RAD_MANAGER_FLAG_SAVE_FD", FLAG_SAVE_FD),
-            ("RAD_MANAGER_FLAG_ADOPT_FD", FLAG_ADOPT_FD),
-            ("RAD_MANAGER_FLAG_SAVE_FD_CAP_MIB", FLAG_SAVE_FD_CAP_MIB),
+            ("RAD_MANAGER_FLAG_HOT_CACHE", FLAG_HOT_CACHE),
+            ("RAD_MANAGER_FLAG_ADOPT_CHUNKS", FLAG_ADOPT_CHUNKS),
+            ("RAD_MANAGER_FLAG_CHUNK_MIB", FLAG_CHUNK_MIB),
             ("RAD_MANAGER_FLAG_PRINT_CONFIG", FLAG_PRINT_CONFIG),
             ("RAD_MANAGER_FLAG_PROTOCOL", FLAG_PROTOCOL),
             ("RAD_MANAGER_ROUTE_HEALTH", ROUTE_HEALTH),
             ("RAD_MANAGER_ROUTE_ADMIN_PREFIX", ROUTE_ADMIN_PREFIX),
-            ("RAD_MANAGER_STOP_BYTE", STOP_BYTE),
-            ("RAD_MANAGER_ASK_BYTE", ASK_BYTE),
-            ("RAD_MANAGER_ALIVE_BYTE", ALIVE_BYTE),
+            ("RAD_MANAGER_ASK", ASK),
+            ("RAD_MANAGER_ALIVE", ALIVE),
             ("RAD_KVSAVE_MAGIC", std::str::from_utf8(KVSAVE_MAGIC).unwrap()),
         ];
         for (name, want) in strs {
@@ -101,9 +97,9 @@ mod tests {
         }
         let nums: &[(&str, u64)] = &[
             ("RAD_MANAGER_PROTOCOL_VERSION", PROTOCOL_VERSION as u64),
-            ("RAD_MANAGER_FD_ADOPT", FD_ADOPT as u64),
-            ("RAD_MANAGER_FD_SAVE", FD_SAVE as u64),
+            ("RAD_MANAGER_FD_CHUNK0", FD_CHUNK0 as u64),
             ("RAD_MANAGER_FD_CONTROL", FD_CONTROL as u64),
+            ("RAD_MANAGER_MAX_CHUNKS", MAX_CHUNKS as u64),
             ("RAD_KVSAVE_VERSION", KVSAVE_VERSION as u64),
             ("RAD_KVSAVE_HEADER_BYTES", KVSAVE_HEADER_BYTES as u64),
             ("RAD_KVSAVE_OFF_VERSION", KVSAVE_OFF_VERSION as u64),

@@ -79,7 +79,10 @@ impl Mgr {
         .unwrap();
         let conf = format!(
             "[global]\nmem-kv-save-dir = {kv}\n\n{models}\n[manager]\nlisten = 127.0.0.1:{port}\nworker-binary = {fake}\n\
-             worker-port-base = {base}\napi-keys-file = keys\nworker-health-poll-ms = 50\nworker-stop-timeout-s = 5\n{manager_extra}\n",
+             worker-port-base = {base}\napi-keys-file = keys\nworker-health-poll-ms = 50\nworker-stop-timeout-s = 5\n\
+             hot-cache-pool-chunk-mib = 1\nhot-cache-pool-initial-mib = 8\nhot-cache-pool-grow-watermark-mib = 2\n\
+             hot-cache-pool-grow-step-mib = 4\nhot-cache-pool-max-mib = 32\nhot-cache-pool-shrink-below-mib = 0\n\
+             hot-cache-pool-check-ms = 50\n{manager_extra}\n",
             kv = dir.join("kv").display(),
             fake = env!("CARGO_BIN_EXE_radiance-fake-worker"),
         );
@@ -420,10 +423,11 @@ fn hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdo
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 0);
     assert_eq!(m.control("/manager/stop?model=m1").status, 200);
-    // The fake saved requests + 1 = 3 entries into descriptor 4; the manager kept it.
+    // The fake saved requests + 1 = 3 entries into the chunk the manager gave; the manager kept it.
     let hc = m.status("m1")["hot_cache"].clone();
     assert_eq!(hc["complete"], true, "{hc}");
     assert_eq!(hc["entries"], 3);
+    assert_eq!(hc["chunks"], 1);
     assert!(m.logs().contains("hot cache: 3 entries"));
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 3);
@@ -452,7 +456,7 @@ fn hot_cache_off_passes_no_descriptors() {
     let m = Mgr::start(BASIC, "hot-cache = off\n");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], -1);
-    assert!(!m.logs().contains("--mem-kv-save-fd"));
+    assert!(!m.logs().contains("--mem-kv-hot-cache"));
 }
 
 #[test]
@@ -560,7 +564,7 @@ fn logs_carry_the_worker_prefix_and_stream() {
 
 #[test]
 fn a_crashed_manager_takes_its_workers_down_and_they_save_to_the_directory() {
-    let mut m = Mgr::start_env(BASIC, "", &[("FAKE_TRACE", "trace")]);
+    let mut m = Mgr::start(BASIC, "");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     let pid = m.status("m1")["pid"].as_i64().unwrap() as i32;
     let mut c = m.child.take().unwrap();
@@ -573,8 +577,8 @@ fn a_crashed_manager_takes_its_workers_down_and_they_save_to_the_directory() {
         assert!(t0.elapsed() < Duration::from_secs(10), "the worker outlived its manager");
         std::thread::sleep(Duration::from_millis(20));
     }
-    assert!(m.dir.join("kv/m1.orphan-saved").exists(), "the orphan did not save: {:?}",
-            std::fs::read_to_string(m.dir.join("kv/trace")));
+    assert_eq!(std::fs::read_to_string(m.dir.join("kv/m1.dir-saved")).ok().as_deref(), Some("orphan"),
+               "the orphan did not save to the directory");
 }
 
 #[test]
@@ -589,7 +593,57 @@ fn hot_cache_a_worker_that_leaves_on_its_own_hands_its_save_over_after_asking() 
     let hc = m.status("m1")["hot_cache"].clone();
     assert_eq!(hc["complete"], true, "{hc}");
     assert_eq!(hc["entries"], 2); // one request + 1
-    assert!(!m.dir.join("kv/m1.orphan-saved").exists());
+    assert!(!m.dir.join("kv/m1.dir-saved").exists());
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 2);
+}
+
+#[test]
+fn hot_cache_pool_is_pre_faulted_a_big_save_spans_chunks_and_a_replaced_save_goes_back() {
+    let m = Mgr::start("[model:m1]\nfake-save-entries = 600\n", "");
+    // The initial 8 MiB, pre-faulted in the background.
+    m.wait_for("the pool filled", |m| {
+        let p = &m.get("/manager/status").json()["manager"]["pool"];
+        p["chunks"] == 8 && p["free_faulted"] == 8
+    });
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    // 600 entries of 4 KiB + header and index: three 1 MiB chunks.
+    let hc = m.status("m1")["hot_cache"].clone();
+    assert_eq!((hc["complete"].clone(), hc["entries"].clone(), hc["chunks"].clone()), (json!(true), json!(600), json!(3)), "{hc}");
+    let p = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert_eq!(p["held"], 3, "{p}");
+    assert_eq!(p["held_by"]["m1"], 3);
+    assert!(m.logs().contains("3 chunks handed to the next start"));
+    // The next start adopts the three chunks.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 600);
+    // Its own save replaces them: the old three go back to the pool, faulted again.
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    let p = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert_eq!(p["held"], 3, "{p}");
+    m.wait_for("returned chunks faulted again", |m| {
+        let p = &m.get("/manager/status").json()["manager"]["pool"];
+        p["free_unfaulted"] == 0 && p["free_faulted"].as_u64().unwrap() >= 2
+    });
+}
+
+#[test]
+fn hot_cache_an_exhausted_pool_sends_the_save_to_the_directory() {
+    let m = Mgr::start("[model:m1]\nfake-save-entries = 600\n",
+                       "hot-cache-pool-initial-mib = 2\nhot-cache-pool-max-mib = 2\n");
+    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["chunks"] == 2);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    assert!(m.status("m1")["hot_cache"].is_null());
+    assert_eq!(std::fs::read_to_string(m.dir.join("kv/m1.dir-saved")).ok().as_deref(), Some("no-room"));
+    assert!(m.logs().contains("no room for a save"));
+    let p = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert_eq!((p["held"].clone(), p["refused"].clone()), (json!(0), json!(1)), "{p}");
+    // hot-cache-cap-mib bounds it too, with room in the pool.
+    let m2 = Mgr::start("[model:m1]\nfake-save-entries = 600\n", "hot-cache-cap-mib = 1\n");
+    assert_eq!(m2.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m2.control("/manager/stop?model=m1").status, 200);
+    assert!(m2.status("m1")["hot_cache"].is_null());
+    assert_eq!(std::fs::read_to_string(m2.dir.join("kv/m1.dir-saved")).ok().as_deref(), Some("no-room"));
 }

@@ -23,9 +23,9 @@ const NOT_FINGERPRINTED: &[&str] = &[
     FLAG_HOST,
     FLAG_CONFIG,
     FLAG_PRINT_CONFIG,
-    FLAG_SAVE_FD,
-    FLAG_ADOPT_FD,
-    FLAG_SAVE_FD_CAP_MIB,
+    FLAG_HOT_CACHE,
+    FLAG_ADOPT_CHUNKS,
+    FLAG_CHUNK_MIB,
     "--no-config",
 ];
 
@@ -172,7 +172,7 @@ mod tests {
 --mem-host-reserve-mib             4096 MiB                                         [radiance.conf [global]]
 --mem-kv-save-dir                  /dev/shm/radiance-mem/kv [x]                     [radiance.conf [global]]
 --max-model-len                    0 (the model's training context)                 [default]
---mem-kv-save-fd                   4                                                [command line]
+--mem-kv-adopt-chunks               4                                                [command line]
 ";
 
     #[test]
@@ -182,7 +182,7 @@ mod tests {
         assert_eq!(r.get("--max-model-len"), Some("0 (the model's training context)"));
         assert_eq!(r.kv_save_dir().unwrap(), PathBuf::from("/dev/shm/radiance-mem/kv [x]"));
         assert!(r.fingerprint.contains("--max-num-seqs=12"));
-        assert!(!r.fingerprint.contains("--port") && !r.fingerprint.contains("--mem-kv-save-fd"));
+        assert!(!r.fingerprint.contains("--port") && !r.fingerprint.contains("--mem-kv-adopt-chunks"));
         // Only the worker's own options change the fingerprint.
         let moved = parse_print_config(&SAMPLE.replace("--port                             0", "--port                             9")).unwrap();
         assert_eq!(moved.fingerprint, r.fingerprint);
