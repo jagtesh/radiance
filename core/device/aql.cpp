@@ -3653,6 +3653,11 @@ int a_vmem_protect(void* addr, int64_t bytes) {
     return (!addr || bytes <= 0) ? RAD_E_INVAL : RAD_OK;
 }
 
+/* Unmaps only. The handle is kept until a_vmem_flush: on gfx1201 / kernel 7.0.14 an
+ * hsa_amd_vmem_unmap leaves the card's translation in place, and a page released before a flush can
+ * be handed out (to this process or another) while this range still reaches it
+ * (tools/vram_release_probe.hip, docs/MEMORY_PRESSURE.md Stage 5 notes). */
+std::vector<hsa_amd_vmem_alloc_handle_t> g_vunmapped;   /* under g_vres_mu */
 int a_vmem_decommit(void* addr, int64_t bytes) {
     if (!addr || bytes <= 0) return RAD_E_INVAL;
     loc_forget();
@@ -3667,8 +3672,40 @@ int a_vmem_decommit(void* addr, int64_t bytes) {
         device_set_error("vmem: an unmap of %lld bytes at %p failed", (long long)bytes, addr);
         return RAD_E_DEVICE;
     }
-    if (have) (void)hsa_amd_vmem_handle_release(h);
+    if (have) {
+        std::lock_guard<std::mutex> lk(g_vres_mu);
+        g_vunmapped.push_back(h);
+    }
     return RAD_OK;
+}
+
+/* The end of a decommit batch: flush, then release the handles unmapped since the last call. The
+ * flush is an ordinary 2 MiB allocation on each card, mapped and freed: freeing it brings a TLB
+ * flush that clears the unmapped ranges' stale translations (0 aliased in every probe run, under
+ * load; 0.06 ms). */
+int a_vmem_flush(int flush) {
+    std::vector<hsa_amd_vmem_alloc_handle_t> rel;
+    {
+        std::lock_guard<std::mutex> lk(g_vres_mu);
+        rel.swap(g_vunmapped);
+    }
+    if (rel.empty()) return RAD_OK;
+    int rc = RAD_OK;
+    if (flush) {
+        for (size_t d = 0; d < G().dev.size(); ++d) {
+            const Dev& dv = G().dev[d];
+            void* t = nullptr;
+            if (hsa_amd_memory_pool_allocate(dv.vram, 2u << 20, 0, &t) != HSA_STATUS_SUCCESS || !t) {
+                device_set_error("vmem: the flush allocation on device %zu failed", d);
+                rc = RAD_E_DEVICE;
+                continue;
+            }
+            if (hsa_amd_agents_allow_access(1, &dv.agent, nullptr, t) != HSA_STATUS_SUCCESS) rc = RAD_E_DEVICE;
+            (void)hsa_amd_memory_pool_free(t);
+        }
+    }
+    for (const auto& h : rel) (void)hsa_amd_vmem_handle_release(h);
+    return rc;
 }
 
 /* ------------------------------------------------------------------ pinned host memory, in pieces
@@ -4135,6 +4172,7 @@ const DeviceBackend* aql_backend_if_present(void) {
         g_aql.vmem_release = a_vmem_release;
         g_aql.vmem_commit = a_vmem_commit;
         g_aql.vmem_decommit = a_vmem_decommit;
+        g_aql.vmem_flush = a_vmem_flush;
         g_aql.vmem_protect = a_vmem_protect;
         g_aql.tape_begin = a_tape_begin;
         g_aql.tape_mark = a_tape_mark;

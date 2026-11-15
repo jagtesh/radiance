@@ -860,6 +860,7 @@ const DeviceBackend g_host = {
     nullptr,                     /* event_dma: no DMA queue */
     nullptr,                     /* map_file */
     nullptr,                     /* stuck_ms */
+    nullptr,                     /* vmem_flush: this backend's decommit unmaps for real */
     h_sum_ranges_async,
 };
 

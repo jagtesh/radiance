@@ -1915,6 +1915,10 @@ int Engine::plan() {
      * (VMem::set_commit_settle_ns). */
     VMem::set_commit_settle_ns(cfg_.mem_commit_settle_ms * 1000000);
     VMem::set_decommit_enabled(cfg_.mem_vram_decommit != "off");
+    VMem::set_flush_enabled(cfg_.mem_vram_flush != "off");
+    if (cfg_.mem_vram_flush == "off")
+        RAD_WARN("mem: --mem-vram-flush off: decommitted VRAM goes back without a flush; on gfx1201 / kernel 7.0.14 its old "
+                 "pages stay reachable (aliasing). For reproducing the bug only");
     if (cfg_.mem_vram_decommit == "off")
         RAD_WARN("mem: --mem-vram-decommit off: no VRAM is given back by decommitting (KV chunks, state slots, layers); "
                  "another engine's claim stops an idle engine instead");

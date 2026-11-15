@@ -507,6 +507,9 @@ static const Flag g_flags[] = {
                                       "writing them and compares them with what was parked (default 100)" },
     { "--mem-weights-check-rounds", "N", "how often a restored group that differs is read again before the restore fails\n"
                                          "(default 3; 0: no check)" },
+    { "--mem-vram-flush", "MODE", "on (default) | off: after every VMem decommit, flush the card's stale translations\n"
+                                  "before the pages go back (an ordinary 2 MiB allocation mapped and freed). off only\n"
+                                  "to reproduce the aliasing it prevents on gfx1201 / kernel 7.0.14" },
     { "--mem-vram-decommit", "MODE", "on (default) | off: off gives no VRAM back by decommitting (free KV chunks, state slots,\n"
                                      "parked layers, the legacy resize) and reports nothing reclaimable, so another engine's\n"
                                      "claim stops an idle engine instead (rung 4). A safety switch for drivers whose unmapped\n"
@@ -1608,6 +1611,11 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-weights-window-mib")) { if (!num(1, 1024, &c->mem_weights_window_mib)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-rounds")) { if (!num(0, 100, &c->mem_weights_check_rounds)) return RAD_E_INVAL; }
+        else if (S("--mem-vram-flush")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-vram-flush takes on or off, not '%s'", v); return RAD_E_INVAL; }
+            c->mem_vram_flush = v;
+        }
         else if (S("--mem-vram-decommit")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-vram-decommit takes on or off, not '%s'", v); return RAD_E_INVAL; }
@@ -2182,6 +2190,7 @@ const ShowRow kShow[] = {
     { "--mem-weights-park", [](const Config& c) { return c.mem_weights_park; } },
     { "--mem-weights-restore-threads", [](const Config& c) { return num(c.mem_weights_restore_threads); } },
     { "--mem-weights-window-mib", [](const Config& c) { return num(c.mem_weights_window_mib); } },
+    { "--mem-vram-flush", [](const Config& c) { return c.mem_vram_flush; } },
     { "--mem-vram-decommit", [](const Config& c) { return c.mem_vram_decommit; } },
     { "--mem-commit-settle-ms", [](const Config& c) { return num(c.mem_commit_settle_ms); } },
     { "--mem-weights-check-ms", [](const Config& c) { return num(c.mem_weights_check_ms); } },

@@ -1112,6 +1112,7 @@ struct Config {
     std::string mem_weights_park = "off";  /* on | off: a dense text engine's layers park (rung 3a); off: VMem decommit aliasing, Stage 5 notes */
     int64_t mem_weights_restore_threads = 4;   /* reader threads restoring parked layers (O_DIRECT) */
     int64_t mem_weights_window_mib = 16;   /* each reader's pinned window (two per thread, kept once made) */
+    std::string mem_vram_flush = "on";     /* off only to reproduce the decommit aliasing */
     std::string mem_vram_decommit = "on";  /* off: no VMem decommit anywhere; claims fall to rung 4 */
     int64_t mem_commit_settle_ms = 20;     /* a commit waits this long after a release (the driver's async wipe) */
     int64_t mem_weights_check_ms = 100;    /* a restore re-reads its samples this long after writing them */
