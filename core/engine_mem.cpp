@@ -455,7 +455,7 @@ static void wire_weights_ram(mp::XWeights* xw, const Config& cfg) {
     if (!xw || xw->ram_on() || !xw->enabled() || !cfg.mem_weights_ram || !cfg.mem_kv_hot_cache) return;
     mp::ManagerLink* link = mp::ManagerLink::get();
     if (!link) return;
-    xw->enable_ram();
+    xw->enable_ram((int)cfg.mem_weights_ram_streams);
     xw->set_ram_source([link](int64_t bytes) { return link->ask(RAD_MANAGER_PURPOSE_LAYERS, bytes, 1000); });
     link->on_reclaim([xw](const std::string& purpose) -> int64_t {
         return purpose == RAD_MANAGER_PURPOSE_LAYERS ? xw->drop_ram("the manager reclaimed it") : 0;

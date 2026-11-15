@@ -80,6 +80,10 @@ public:
          * (docs/MANAGER.md §7.2), and its restore copies it back (H2D) instead of reading the
          * file. The file stays the source of a group without a copy and of a check's re-read. */
         bool    ram = false;
+        /* --mem-weights-ram-streams: 2 splits a copy-back between the card's SDMA engine (on the
+         * executor's stream) and a blit on a second stream at once: ~35 GiB/s from the pool's
+         * memfd chunks against ~15.6 for either alone (tests/copy_path_bench_test.cpp). */
+        int     ram_streams = 1;
     };
     struct Group {
         int32_t layer = -1;                  /* -1: the model group */
@@ -162,7 +166,7 @@ public:
     /* Where room for them comes from: `ask(bytes)` returns the manager's chunks or null. Called on
      * the loop thread while a park runs, when the copies need more room than they have. */
     void set_ram_source(std::function<std::shared_ptr<ChunkList>(int64_t bytes)> ask) { ram_ask_ = std::move(ask); }
-    void enable_ram() { cfg_.ram = true; }
+    void enable_ram(int streams = 1) { cfg_.ram = true; cfg_.ram_streams = streams; }
     bool ram_on() const { return cfg_.ram; }
     /* Test seam: how a chunk is pinned and mapped, and unmapped (default rad_dev_map_file and
      * rad_dev_free(RAD_MEM_HOST_MAPPED)); a host-backend test maps with plain mmap. */
@@ -190,6 +194,7 @@ private:
      * one list (the card's DMA engine) and syncs. */
     void ram_segs(const Group& g, bool to_host, std::vector<RadCopySeg>* segs);
     std::function<std::shared_ptr<ChunkList>(int64_t)> ram_ask_;
+    void*   stream2_ = nullptr;              /* RadStream: the copy-back's blit half (ram_streams 2) */
     std::function<void*(int, int64_t)> ram_map_;
     std::function<void(void*, int64_t)> ram_unmap_;
     std::mutex ram_mu_;                      /* the chunks and maps: park/restore against drop_ram */

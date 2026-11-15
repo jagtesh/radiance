@@ -1119,6 +1119,7 @@ struct Config {
     int64_t mem_weights_restore_threads = 4;   /* reader threads restoring parked layers (O_DIRECT) */
     int64_t mem_weights_window_mib = 16;   /* each reader's pinned window (two per thread, kept once made) */
     bool    mem_weights_ram = false;       /* parked layers keep a copy in the manager's RAM pool (MANAGER.md §7.2) */
+    int64_t mem_weights_ram_streams = 1;   /* 2: a RAM copy-back splits SDMA and a blit on two streams */
     std::string mem_vram_flush = "on";     /* off only to reproduce the decommit aliasing */
     std::string mem_vram_decommit = "on";  /* off: no VMem decommit anywhere; claims fall to rung 4 */
     int64_t mem_commit_settle_ms = 20;     /* a commit waits this long after a release (the driver's async wipe) */
