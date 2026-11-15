@@ -319,6 +319,9 @@ public:
      * memory manager can claim room for it (docs/MEMORY_PRESSURE.md §6.3, Stage 4). Must be
      * cheap: it only queues. */
     void    set_commit_short_hook(std::function<void(int64_t)> f) { on_commit_short_ = std::move(f); }
+    /* Called once by carve() with the bytes it is about to back, before it backs any; an error
+     * stops the carve (the memory manager could not make room). */
+    void    set_carve_commit_hook(std::function<int(int64_t)> f) { on_carve_commit_ = std::move(f); }
     void    set_elastic_chunks(bool on, int64_t commit_ahead = 1) {
         chunks_on_ = on; commit_ahead_ = commit_ahead > 0 ? commit_ahead : 0;
     }
@@ -829,6 +832,7 @@ private:
     int64_t commit_ahead_ = 1;
     int64_t chunk_commits_ = 0, chunk_decommits_ = 0, chunk_commit_failures_ = 0;
     std::function<void(int64_t)> on_commit_short_;
+    std::function<int(int64_t)>  on_carve_commit_;
     int  commit_chunk(size_t g, int64_t c);
     int  decommit_chunk(size_t g, int64_t c);
     /* Commit the chunks the next `n` takes from group g's free list land in (grow_for). */

@@ -7,6 +7,7 @@
 #include "engine_priv.h"
 #include "mempress/hostbudget.h"
 #include "mempress/probe.h"
+#include "mempress/agent.h"
 #include "rad_internal.h"
 #include "engine_hostmem.h"
 #include "kld.h"
@@ -2156,34 +2157,17 @@ int Engine::plan() {
         RAD_TRY(vram_budget_resolve(cfg_, facts, &vb));
         /* Stage 4 (§4.2 M8): the startup claim. Every pool's size is known now and none is
          * allocated: the claim makes the card hold that much before load_weights allocates it.
-         * A text engine with elastic chunks commits only its state and the first request's
-         * context (--mem-min-context-tokens) at start; the rest of its cache is claimed chunk by
-         * chunk as it grows. */
+         * The KV cache is claimed separately when it is carved (mem_carve_claim): only the
+         * carve knows what it backs (a chunked text engine: its state and one chunk a group; a
+         * generator: what its driver plans), and later chunks are claimed as the cache grows. */
         if (cfg_.mem_manager != "off" && ranks_.size() == 1 && vb.capacity > 0) {
-            const Program& pg = ranks_[0]->program;
-            const bool generator = pg.is_generator() || pg.is_audio_generator() || pg.is_video_generator() ||
-                                   pg.is_shape_generator();
-            const int64_t kv_pool = cfg_.vram_kv_mib * ((int64_t)1 << 20);
-            int64_t kv_commit = vb.kv_ceiling > 0 ? std::min(kv_pool, vb.kv_ceiling) : kv_pool;
-            std::string kv_how = "the cache as carved";
-            if (!generator && VMem::supported() && !cfg_.kv_streams) {
-                const int64_t ctx_tokens = (int64_t)std::max<int64_t>(cfg_.max_seqs, 1) * std::max<int64_t>(ctx, 1);
-                const int64_t paged = std::max<int64_t>(0, vb.kv_ceiling - vb.kv_fixed);
-                const double per_token = (double)paged / (double)ctx_tokens;
-                const int64_t first = std::min<int64_t>(std::max<int64_t>(0, kv_pool - vb.kv_fixed),
-                                                        (int64_t)(per_token * (double)cfg_.mem_min_context_tokens));
-                kv_commit = std::min(kv_pool, vb.kv_fixed + first);
-                kv_how = fmt("state %s + %lld tokens of context", humanb(vb.kv_fixed).c_str(),
-                             (long long)cfg_.mem_min_context_tokens);
-            }
             const int64_t weights_b = cfg_.vram_weights_mib * ((int64_t)1 << 20);
-            const int64_t demand = weights_b + vb.arena + vb.staging + vb.queues + vb.prefetch + vb.drift +
-                                   vb.stage + kv_commit;
+            const int64_t demand = weights_b + vb.arena + vb.staging + vb.queues + vb.prefetch + vb.drift + vb.stage;
             const std::string detail =
-                fmt("weights %s, arena %s, staging %s, queues %s, prefetch %s, drift %s, KV %s (%s)",
+                fmt("weights %s, arena %s, staging %s, queues %s, prefetch %s, drift %s; the KV cache is claimed "
+                    "when it is carved",
                     humanb(weights_b).c_str(), humanb(vb.arena).c_str(), humanb(vb.staging).c_str(),
-                    humanb(vb.queues).c_str(), humanb(vb.prefetch).c_str(), humanb(vb.drift).c_str(),
-                    humanb(kv_commit).c_str(), kv_how.c_str());
+                    humanb(vb.queues).c_str(), humanb(vb.prefetch).c_str(), humanb(vb.drift).c_str());
             RAD_TRY(mem_startup_claim(demand, detail));
         }
         /* The supervisor supplies only the lease envelope, never a free-memory
@@ -3931,6 +3915,8 @@ int Engine::configure_kv() {
          * address whole (Stage 6 decides what it becomes). */
         const bool generator = r->program.is_generator() || r->program.is_audio_generator() ||
                                r->program.is_video_generator() || r->program.is_shape_generator();
+        if (mem_agent_ && mem_agent_->on_board())
+            r->kv.set_carve_commit_hook([this](int64_t bytes) { return mem_carve_claim(bytes); });
         r->kv.set_elastic_chunks(cfg_.mem_manager != "off" && ranks_.size() == 1 && !generator,
                                  cfg_.mem_kv_commit_ahead_chunks);
         RAD_TRY(r->kv.carve(r->pools.kv(), image_first_kv_virtual_mib_ > 0 ? cfg_.vram_kv_mib * (1ll << 20) : 0));

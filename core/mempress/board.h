@@ -84,8 +84,9 @@ struct BoardState {
     BoardClaim*        claim(const std::string& id);
     /* Claims waiting or arbitrating, in queue order (created_ns, then id). */
     std::vector<const BoardClaim*> queue() const;
-    /* Σ bytes of claims in state committing, except `but` (Q_t of §3.2). */
-    int64_t committing_bytes(const std::string& but = std::string()) const;
+    /* Σ bytes of claims in state committing, except those of engine `but_token` (Q_t of §3.2:
+     * an engine's own granted claims are memory it is already committing, not someone else's). */
+    int64_t committing_bytes(const std::string& but_token = std::string()) const;
 };
 
 nlohmann::ordered_json to_json(const BoardState& s);

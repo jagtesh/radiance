@@ -244,6 +244,22 @@ int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
     return RAD_OK;
 }
 
+/* The KV carve's share of the startup claim (M8): what the carve is about to back. Committing
+ * until serve(), like the startup claim. */
+int Engine::mem_carve_claim(int64_t bytes) {
+    if (!mem_agent_ || !mem_agent_->on_board() || bytes <= 0) return RAD_OK;
+    const mp::ClaimResult r = mem_agent_->claim_sync(bytes, "the KV carve of " + (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name),
+                                                     cfg_.mem_claim_timeout_s * 1000);
+    if (!r.granted) {
+        RAD_ERR("startup stopped: the memory manager could not make room for this engine's KV cache (%s): %s; short by %s",
+                humanb(bytes).c_str(), r.why.c_str(), humanb(r.shortfall).c_str());
+        return RAD_E_NOMEM;
+    }
+    mem_carve_id_ = r.id;
+    mem_startup_demand_ += bytes;
+    return RAD_OK;
+}
+
 void Engine::mem_serving(server::Server* srv) {
     mem_srv_.store(srv);
     if (!mem_agent_) return;
@@ -255,6 +271,10 @@ void Engine::mem_serving(server::Server* srv) {
         mem_agent_->record_startup(mem_startup_demand_, dev + rad_dev_vmem_committed());
         mem_agent_->claim_done(mem_startup_id_);
         mem_startup_id_.clear();
+    }
+    if (!mem_carve_id_.empty()) {
+        mem_agent_->claim_done(mem_carve_id_);
+        mem_carve_id_.clear();
     }
     if (srv) mem_agent_->set_ready();
 }

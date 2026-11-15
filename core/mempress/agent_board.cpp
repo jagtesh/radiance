@@ -592,7 +592,7 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
         });
         /* 3-4: what is free, and what others were granted and have not committed (Q). */
         const VramFacts v = probe_vram(cfg_.roots);
-        const int64_t Q = st.committing_bytes(res.id);
+        const int64_t Q = st.committing_bytes(token_);
         TierInput t{std::max<int64_t>(v.total, 0), std::max<int64_t>(v.free, 0), prm.vram_reserve, Q, prm.vram_watermark_floor};
         std::vector<std::string> notes;
         std::vector<View> views = board_views(st, &notes);

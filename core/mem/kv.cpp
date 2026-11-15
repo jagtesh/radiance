@@ -674,6 +674,19 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
             if ((size_t)p.index < chunks_.size() && chunks_[(size_t)p.index].C > 0)
                 skip.push_back({p.pool_offset, p.pool_offset + p.pool_bytes});
         std::sort(skip.begin(), skip.end());
+        /* Stage 4: the memory manager claims what this carve is about to back (the engine's
+         * startup claim does not size the cache: only the carve knows it). */
+        if (on_carve_commit_) {
+            int64_t need = 0, at0 = 0;
+            for (const auto& r : skip) {
+                if (r.first > at0) need += r.first - at0;
+                at0 = std::max(at0, r.second);
+            }
+            if (used > at0) need += used - at0;
+            for (size_t i = 0; i < chunks_.size(); ++i)
+                if (chunks_[i].C > 0) need += chunks_[i].C * plans_[i].bytes_per_block;
+            RAD_TRY(on_carve_commit_(need));
+        }
         int64_t at = 0;
         int rc = RAD_OK;
         for (const auto& r : skip) {
