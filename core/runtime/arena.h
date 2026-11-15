@@ -46,6 +46,12 @@ public:
      * owner through decommit_range(). Without VMem (or a host arena) the request is ignored and
      * the arena is one allocation, as before. */
     void    set_elastic(bool on) { want_elastic_ = on; }
+    /* Asked before init() with set_elastic: [lo, the scratch tail) is left uncommitted at init (an
+     * image generator starting at its smallest arena level, Stage 6b; the level switch commits what
+     * a larger one needs). Rounded inward to the granule. */
+    void    set_initial_hole_from(int64_t lo) { hole_lo_ = lo; }
+    /* Bytes init() left uncommitted that way (0 when none). */
+    int64_t initial_hole() const { return hole_bytes_; }
     bool    elastic()   const { return vm_.base() != nullptr; }
     /* Bytes backed now: bytes() when not elastic. */
     int64_t committed() const { return elastic() ? std::min<int64_t>(vm_.committed(), bytes_) : bytes_; }
@@ -100,6 +106,7 @@ private:
     int64_t scratch_pitch1_ = 0;
     int     scratch_regions_ = 1;
     bool    want_elastic_ = false;
+    int64_t hole_lo_ = -1, hole_bytes_ = 0;
     VMem    vm_;                    /* elastic only */
 };
 
