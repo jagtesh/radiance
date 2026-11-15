@@ -141,15 +141,24 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                 r.headers_mut().insert("content-type", "text/event-stream".parse().unwrap());
                 return r;
             }
-            st.in_flight.fetch_add(1, Ordering::SeqCst);
-            let cancelled = tokio::select! {
-                _ = tokio::time::sleep(delay) => false,
-                _ = gone.wait() => true,
-            };
-            st.in_flight.fetch_sub(1, Ordering::SeqCst);
-            if cancelled {
-                st.cancelled.fetch_add(1, Ordering::SeqCst);
+            // Counted cancelled when the wait ends early or the server drops this future (a
+            // closed connection), whichever comes first.
+            struct Pending(Arc<St>, bool);
+            impl Drop for Pending {
+                fn drop(&mut self) {
+                    self.0.in_flight.fetch_sub(1, Ordering::SeqCst);
+                    if !self.1 {
+                        self.0.cancelled.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
             }
+            st.in_flight.fetch_add(1, Ordering::SeqCst);
+            let mut p = Pending(st.clone(), false);
+            p.1 = tokio::select! {
+                _ = tokio::time::sleep(delay) => true,
+                _ = gone.wait() => false,
+            };
+            drop(p);
             full(json!({"model": st.served, "path": path, "received": v, "xff": xff}))
         }
     }
