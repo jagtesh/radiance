@@ -1,0 +1,455 @@
+//! radiance.conf as the manager reads it (docs/MANAGER.md §3): `[manager]`, one `[manager:NAME]`
+//! per model that needs routing keys, and the list of `[model:NAME]` sections, which is the
+//! registry. The engine reads the rest itself; the manager resolves each worker's options by
+//! running the engine (resolve.rs).
+//!
+//! The file rules are the engine's (core/config.cpp load_config_file): `[section]` headers,
+//! `name = value` lines, a comment starts a line with `#` or `;` or follows whitespace.
+
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, HashSet};
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Copy)]
+pub enum Kind {
+    Int(i64, i64),
+    Switch,
+    Text,
+    Path,
+    Addr,
+    List,
+}
+
+pub struct Spec {
+    pub name: &'static str,
+    pub default: &'static str,
+    pub kind: Kind,
+    pub help: &'static str,
+}
+
+const fn spec(name: &'static str, default: &'static str, kind: Kind, help: &'static str) -> Spec {
+    Spec { name, default, kind, help }
+}
+
+/// `[manager]`. Every option has a default and a comment; radiance.defaults.conf lists them
+/// (scripts/gen-defaults-conf.py from `radiance-manager --print-defaults`).
+pub static MANAGER_SPECS: &[Spec] = &[
+    spec("listen", "0.0.0.0:8000", Kind::Addr, "address:port the manager serves (clients, keys, routing)"),
+    spec("api-keys-file", "", Kind::Path, "one API key per line (mode 0600, outside version control); empty: no key needed. Sent as Authorization: Bearer, x-api-key or a Basic password"),
+    spec("presets", "", Kind::Path, "JSON file of parameter-set IDs: {\"ID\": {\"model\": BASE, \"params\": {...}}}; a key ending in ? is set only when the request lacks it"),
+    spec("worker-binary", "", Kind::Path, "the engine the workers run; empty: the radiance beside this executable (build/bin/radiance)"),
+    spec("radiance-home", "", Kind::Path, "RADIANCE_HOME of the workers; empty: radiance_home beside bin/ (build/radiance_home)"),
+    spec("worker-port-base", "18600", Kind::Int(1024, 65000), "first loopback port for workers; each model has a slot from here, the next free port if it is taken"),
+    spec("worker-start-timeout-s", "600", Kind::Int(1, 86400), "a start that has not answered /health 200 by then is killed and counted failed"),
+    spec("worker-stop-timeout-s", "45", Kind::Int(1, 3600), "SIGTERM, then SIGKILL after this long (the KV save is bounded by mem-kv-save-budget-ms)"),
+    spec("worker-health-poll-ms", "250", Kind::Int(10, 10000), "readiness poll of a starting worker's /health"),
+    spec("hold-timeout-s", "300", Kind::Int(1, 86400), "how long a request waits for its worker to become ready before 503 with Retry-After"),
+    spec("retry-after-s", "5", Kind::Int(1, 3600), "Retry-After of a 503 from the manager (a worker starting, failed or unavailable)"),
+    spec("retry-after-429-s", "1", Kind::Int(1, 3600), "Retry-After of the manager's own 429 (a worker's limit reached)"),
+    spec("start-failure-backoff-s", "10", Kind::Int(0, 3600), "after a failed start, requests for that worker get 503 at once for this long"),
+    spec("max-body-mib", "64", Kind::Int(1, 4096), "the largest request body, multipart image edits included (413 past it)"),
+    spec("max-connections", "1024", Kind::Int(1, 1000000), "client connections served at once; more wait in the listen backlog"),
+    spec("client-header-timeout-s", "60", Kind::Int(1, 3600), "silence allowed while a request's head is read, and a keep-alive connection's idle time"),
+    spec("hot-cache", "on", Kind::Switch, "a manager-held memory file per model carries the KV a worker saves at exit to its next start (docs/MANAGER.md §7); off: the directories"),
+    spec("hot-cache-cap-mib", "16384", Kind::Int(0, 1 << 30), "all models' hot caches together; a worker's save is capped at what the others leave"),
+    spec("persist-on-shutdown", "on", Kind::Switch, "at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt"),
+    spec("log-ring-lines", "4000", Kind::Int(0, 10000000), "worker log lines kept in memory for /logs and /logs/stream"),
+    spec("admin-loopback-only", "on", Kind::Switch, "/manager/* changes (reload, restart, start, stop) only from a loopback peer"),
+];
+
+/// `[manager:NAME]`.
+pub static MODEL_SPECS: &[Spec] = &[
+    spec("enabled", "on", Kind::Switch, "off: not served (the [model:NAME] section stays for a hand start)"),
+    spec("listed", "on", Kind::Switch, "in /v1/models"),
+    spec("aliases", "", Kind::List, "more IDs for this worker, comma-separated"),
+    spec("capabilities-in", "", Kind::List, "what /v1/models reports the model takes (text, image)"),
+    spec("capabilities-out", "", Kind::List, "what /v1/models reports the model gives (text, image)"),
+    spec("display-name", "", Kind::Text, "/v1/models name"),
+    spec("description", "", Kind::Text, "/v1/models description"),
+    spec("max-in-flight", "0", Kind::Int(0, 1000000), "requests passed through at once; 0: the worker's max-queued-requests + max-waiting-requests"),
+    spec("preload", "off", Kind::Switch, "start at manager start instead of on the first request"),
+    spec("start-requests", "on", Kind::Switch, "off: a request never starts this worker (only POST /manager/start)"),
+];
+
+#[derive(Debug, Clone)]
+pub struct Line {
+    pub key: String,
+    pub value: String,
+    pub line: usize,
+}
+
+/// Sections in file order, each with its lines.
+pub fn parse_ini(text: &str, path: &str) -> Result<Vec<(String, Vec<Line>)>, String> {
+    let mut out: Vec<(String, Vec<Line>)> = Vec::new();
+    for (i, raw) in text.lines().enumerate() {
+        let n = i + 1;
+        let mut s = raw.to_string();
+        let b = s.as_bytes();
+        let mut cut = None;
+        for k in 0..b.len() {
+            if (b[k] == b'#' || b[k] == b';') && (k == 0 || b[k - 1] == b' ' || b[k - 1] == b'\t') {
+                cut = Some(k);
+                break;
+            }
+        }
+        if let Some(k) = cut {
+            s.truncate(k);
+        }
+        let s = s.trim();
+        if s.is_empty() {
+            continue;
+        }
+        if s.starts_with('[') {
+            if !s.ends_with(']') {
+                return Err(format!("{path}:{n}: a section header ends with ']'"));
+            }
+            let name = s[1..s.len() - 1].trim().to_string();
+            if !out.iter().any(|(x, _)| *x == name) {
+                out.push((name, Vec::new()));
+            }
+            continue;
+        }
+        let Some(eq) = s.find('=') else {
+            return Err(format!("{path}:{n}: expected 'name = value' inside a [section]"));
+        };
+        let Some(last) = out.last_mut() else {
+            return Err(format!("{path}:{n}: expected 'name = value' inside a [section]"));
+        };
+        // A repeated section header appends to the first one, as the engine's map does.
+        let sec = last.0.clone();
+        let entry = out.iter_mut().find(|(x, _)| *x == sec).unwrap();
+        entry.1.push(Line { key: s[..eq].trim().to_string(), value: s[eq + 1..].trim().to_string(), line: n });
+    }
+    Ok(out)
+}
+
+/// Option values with where each came from.
+#[derive(Debug, Clone, Default)]
+pub struct Values {
+    pub v: BTreeMap<&'static str, (String, String)>,
+}
+
+impl Values {
+    fn new(specs: &'static [Spec]) -> Values {
+        let mut v = BTreeMap::new();
+        for s in specs {
+            v.insert(s.name, (s.default.to_string(), "default".to_string()));
+        }
+        Values { v }
+    }
+    pub fn get(&self, k: &str) -> &str {
+        &self.v.get(k).unwrap_or_else(|| panic!("no option {k}")).0
+    }
+    pub fn int(&self, k: &str) -> i64 {
+        self.get(k).parse().unwrap()
+    }
+    pub fn on(&self, k: &str) -> bool {
+        self.get(k) == "on"
+    }
+    pub fn list(&self, k: &str) -> Vec<String> {
+        self.get(k).split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()
+    }
+}
+
+fn switch_value(v: &str) -> Option<&'static str> {
+    match v {
+        "on" | "true" | "yes" | "1" => Some("on"),
+        "off" | "false" | "no" | "0" => Some("off"),
+        _ => None,
+    }
+}
+
+fn apply(specs: &'static [Spec], vals: &mut Values, lines: &[Line], src: &str, path: &str) -> Result<(), String> {
+    for l in lines {
+        let Some(s) = specs.iter().find(|s| s.name == l.key) else {
+            return Err(format!("{path}:{}: unknown option '{}' in [{src}]", l.line, l.key));
+        };
+        let v = match s.kind {
+            Kind::Switch => switch_value(&l.value)
+                .ok_or_else(|| format!("{path}:{}: {} is a switch: on or off", l.line, l.key))?
+                .to_string(),
+            Kind::Int(lo, hi) => {
+                let n: i64 = l
+                    .value
+                    .parse()
+                    .map_err(|_| format!("{path}:{}: {} takes a whole number, not '{}'", l.line, l.key, l.value))?;
+                if n < lo || n > hi {
+                    return Err(format!("{path}:{}: {} must be in [{lo}, {hi}]", l.line, l.key));
+                }
+                n.to_string()
+            }
+            Kind::Addr => {
+                l.value
+                    .parse::<SocketAddr>()
+                    .map_err(|_| format!("{path}:{}: {} takes address:port, not '{}'", l.line, l.key, l.value))?;
+                l.value.clone()
+            }
+            _ => l.value.clone(),
+        };
+        vals.v.insert(s.name, (v, format!("{} [{src}]", Path::new(path).file_name().unwrap().to_string_lossy())));
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct Preset {
+    pub model: String,
+    pub params: Map<String, Value>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ModelEntry {
+    pub name: String,
+    /// `use =` of its [model:NAME] section (text, image), for the report.
+    pub use_: String,
+    pub opts: Values,
+}
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub path: PathBuf,
+    pub manager: Values,
+    pub models: Vec<ModelEntry>,
+    pub presets: BTreeMap<String, Preset>,
+    pub api_keys: Vec<String>,
+}
+
+impl Config {
+    pub fn model(&self, name: &str) -> Option<&ModelEntry> {
+        self.models.iter().find(|m| m.name == name)
+    }
+    /// A path option: relative ones from the settings file's directory; None when empty.
+    pub fn path_opt(&self, k: &str) -> Option<PathBuf> {
+        let v = self.manager.get(k);
+        if v.is_empty() {
+            return None;
+        }
+        Some(resolve_path(&self.path, v))
+    }
+    pub fn listen(&self) -> SocketAddr {
+        self.manager.get("listen").parse().unwrap()
+    }
+}
+
+pub fn resolve_path(conf: &Path, v: &str) -> PathBuf {
+    let p = Path::new(v);
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        conf.parent().unwrap_or(Path::new(".")).join(p)
+    }
+}
+
+/// Reads and checks everything the manager owns in `path`, plus the presets and key files it
+/// names. Any error refuses the whole configuration.
+pub fn load(path: &Path) -> Result<Config, String> {
+    let ps = path.to_string_lossy().to_string();
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{ps}: cannot read: {e}"))?;
+    load_text(path, &text)
+}
+
+pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
+    let ps = path.to_string_lossy().to_string();
+    let secs = parse_ini(text, &ps)?;
+    let mut manager = Values::new(MANAGER_SPECS);
+    let mut models: Vec<ModelEntry> = Vec::new();
+    for (name, lines) in &secs {
+        if name == "manager" {
+            apply(MANAGER_SPECS, &mut manager, lines, name, &ps)?;
+        } else if let Some(m) = name.strip_prefix("model:") {
+            let use_ = lines.iter().rev().find(|l| l.key == "use").map(|l| l.value.clone()).unwrap_or_default();
+            models.push(ModelEntry { name: m.to_string(), use_, opts: Values::new(MODEL_SPECS) });
+        }
+    }
+    for (name, lines) in &secs {
+        if let Some(m) = name.strip_prefix("manager:") {
+            let Some(e) = models.iter_mut().find(|e| e.name == m) else {
+                return Err(format!("{ps}: [{name}] names no [model:{m}]"));
+            };
+            apply(MODEL_SPECS, &mut e.opts, lines, name, &ps)?;
+        }
+    }
+    models.retain(|m| m.opts.on("enabled"));
+    let mut cfg = Config { path: path.to_path_buf(), manager, models, presets: BTreeMap::new(), api_keys: Vec::new() };
+
+    // Every public ID names one worker.
+    let mut ids: HashSet<String> = HashSet::new();
+    for m in &cfg.models {
+        if !ids.insert(m.name.clone()) {
+            return Err(format!("{ps}: model {} twice", m.name));
+        }
+    }
+    for m in &cfg.models {
+        for a in m.opts.list("aliases") {
+            if !ids.insert(a.clone()) {
+                return Err(format!("{ps}: alias {a} of {} is already an ID", m.name));
+            }
+        }
+    }
+    if let Some(p) = cfg.path_opt("presets") {
+        let t = std::fs::read_to_string(&p).map_err(|e| format!("presets {}: {e}", p.display()))?;
+        let j: Value = serde_json::from_str(&t).map_err(|e| format!("presets {}: {e}", p.display()))?;
+        let Some(obj) = j.as_object() else { return Err(format!("presets {}: a JSON object", p.display())) };
+        for (id, v) in obj {
+            if id.starts_with('_') {
+                continue; // "_comment" and the like
+            }
+            let model = v.get("model").and_then(Value::as_str).unwrap_or("");
+            let params = v.get("params").and_then(Value::as_object).cloned().unwrap_or_default();
+            if cfg.model(model).is_none() {
+                return Err(format!("presets {}: {id} names model '{model}', which is not served", p.display()));
+            }
+            if !ids.insert(id.clone()) {
+                return Err(format!("presets {}: {id} is already an ID", p.display()));
+            }
+            cfg.presets.insert(id.clone(), Preset { model: model.to_string(), params });
+        }
+    }
+    if let Some(p) = cfg.path_opt("api-keys-file") {
+        let t = std::fs::read_to_string(&p).map_err(|e| format!("api-keys-file {}: {e}", p.display()))?;
+        cfg.api_keys = t
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(String::from)
+            .collect();
+        if cfg.api_keys.is_empty() {
+            return Err(format!("api-keys-file {}: no key in it (leave the option empty for no keys)", p.display()));
+        }
+    }
+    Ok(cfg)
+}
+
+/// `--print-config`: every [manager] option, then each model's, with value and source.
+pub fn print_config(cfg: &Config) -> String {
+    let mut s = String::new();
+    for spec in MANAGER_SPECS {
+        let (v, src) = &cfg.manager.v[spec.name];
+        let shown = if spec.name == "api-keys-file" && !v.is_empty() {
+            format!("{v} ({} keys)", cfg.api_keys.len())
+        } else {
+            v.clone()
+        };
+        s += &format!("{:<34} {:<48} [{}]\n", spec.name, shown, src);
+    }
+    for m in &cfg.models {
+        for spec in MODEL_SPECS {
+            let (v, src) = &m.opts.v[spec.name];
+            s += &format!("{:<34} {:<48} [{}]\n", format!("{}.{}", m.name, spec.name), v, src);
+        }
+    }
+    for (id, p) in &cfg.presets {
+        s += &format!("{:<34} {:<48} [presets]\n", format!("preset {id}"), p.model);
+    }
+    s
+}
+
+/// `--print-defaults`: the [manager] part of radiance.defaults.conf.
+pub fn print_defaults() -> String {
+    fn line(k: &str, v: &str, help: &str) -> String {
+        format!("{:<43} # {}\n", format!("{k} = {v}").trim_end(), help)
+    }
+    let mut s = String::from(
+        "# ---- radiance manager (manager/, docs/MANAGER.md): read only by build/bin/radiance-manager;\n\
+         # engines ignore these sections. Written by scripts/gen-defaults-conf.py from\n\
+         # `radiance-manager --print-defaults`; the manager's tests fail when it drifts.\n\n[manager]\n",
+    );
+    for sp in MANAGER_SPECS {
+        s += &line(sp.name, sp.default, sp.help);
+    }
+    s += "\n# One [manager:NAME] per model that needs routing keys; NAME is a [model:NAME] section.\n[manager:NAME]\n";
+    for sp in MODEL_SPECS {
+        s += &line(sp.name, sp.default, sp.help);
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn conf(text: &str) -> Result<Config, String> {
+        load_text(Path::new("/tmp/radiance.conf"), text)
+    }
+
+    #[test]
+    fn config_reads_the_registry_from_model_sections_and_routing_from_manager_sections() {
+        let c = conf(
+            "[global]\nhost = 127.0.0.1   # engine\n[model:radiance-swift]\nuse = text\nmodel = x.rad\n\
+             [model:qwen-image]\nuse = image\n[manager:qwen-image]\naliases = qwen-edit , other\n\
+             capabilities-in = text,image\n[manager]\nlisten = 127.0.0.1:9000\nmax-body-mib = 8\n",
+        )
+        .unwrap();
+        assert_eq!(c.models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["radiance-swift", "qwen-image"]);
+        assert_eq!(c.models[1].use_, "image");
+        assert_eq!(c.models[1].opts.list("aliases"), ["qwen-edit", "other"]);
+        assert_eq!(c.models[1].opts.list("capabilities-in"), ["text", "image"]);
+        assert_eq!(c.listen().port(), 9000);
+        assert_eq!(c.manager.int("max-body-mib"), 8);
+        assert_eq!(c.manager.int("hold-timeout-s"), 300);
+        assert!(print_config(&c).contains("radiance.conf [manager]"));
+    }
+
+    #[test]
+    fn config_refuses_unknown_options_bad_values_and_orphan_sections() {
+        assert!(conf("[manager]\nlisten = nowhere\n").unwrap_err().contains("address:port"));
+        assert!(conf("[manager]\nlisen = 1\n").unwrap_err().contains("unknown option 'lisen'"));
+        assert!(conf("[manager]\nhot-cache = maybe\n").unwrap_err().contains("switch"));
+        assert!(conf("[manager]\nmax-body-mib = 0\n").unwrap_err().contains("[1, 4096]"));
+        assert!(conf("[manager:ghost]\nlisted = off\n").unwrap_err().contains("names no [model:ghost]"));
+        assert!(conf("[model:a]\n[model:b]\n[manager:b]\naliases = a\n").unwrap_err().contains("already an ID"));
+        assert!(conf("key = 1\n").unwrap_err().contains("inside a [section]"));
+        assert!(conf("[manager\n").unwrap_err().contains("ends with ']'"));
+    }
+
+    #[test]
+    fn config_disabled_models_are_not_served() {
+        let c = conf("[model:a]\n[model:b]\n[manager:b]\nenabled = off\n").unwrap();
+        assert_eq!(c.models.len(), 1);
+    }
+
+    #[test]
+    fn config_presets_and_keys_files() {
+        let d = std::env::temp_dir().join(format!("rm-conf-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(
+            d.join("presets.json"),
+            r#"{"_comment": "x", "krea2-skye": {"model": "krea2", "params": {"lora_profile?": "skye"}}}"#,
+        )
+        .unwrap();
+        std::fs::write(d.join("keys"), "# keys\nk1\n\n k2 \n").unwrap();
+        let text = "[model:krea2]\n[manager]\npresets = presets.json\napi-keys-file = keys\n";
+        let c = load_text(&d.join("radiance.conf"), text).unwrap();
+        assert_eq!(c.presets["krea2-skye"].model, "krea2");
+        assert_eq!(c.api_keys, ["k1", "k2"]);
+        assert!(print_config(&c).contains("(2 keys)"));
+        assert!(!print_config(&c).contains("k1"));
+        std::fs::write(d.join("presets.json"), r#"{"x": {"model": "nope"}}"#).unwrap();
+        assert!(load_text(&d.join("radiance.conf"), text).unwrap_err().contains("not served"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// radiance.defaults.conf carries `--print-defaults` verbatim (config_test checks the engine's
+    /// part the same way).
+    #[test]
+    fn config_defaults_reference_file_lists_every_manager_option() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../radiance.defaults.conf");
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(
+            text.contains(&print_defaults()),
+            "radiance.defaults.conf's [manager] part differs from radiance-manager --print-defaults: \
+             run scripts/gen-defaults-conf.py"
+        );
+    }
+
+    #[test]
+    fn config_the_live_radiance_conf_loads() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../radiance.conf");
+        let c = load(Path::new(path)).map_err(|e| e.to_string());
+        // The key file is not in the tree; only its absence may fail.
+        if let Err(e) = &c {
+            assert!(e.contains("api-keys-file"), "{e}");
+        }
+    }
+}

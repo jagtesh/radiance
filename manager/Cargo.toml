@@ -1,0 +1,30 @@
+[package]
+name = "radiance-manager"
+version = "0.1.0"
+edition = "2021"
+description = "radiance manager: the one supervising process in front of every radiance engine (docs/MANAGER.md)"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "radiance-manager"
+path = "src/main.rs"
+
+# A stand-in engine for the integration tests: no GPU, the worker side of the contract.
+[[bin]]
+name = "radiance-fake-worker"
+path = "src/bin/fake_worker.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "signal", "sync", "time", "fs"] }
+hyper = { version = "1", features = ["server", "client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+libc = "0.2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+base64 = "0.22"

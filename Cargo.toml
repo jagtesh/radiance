@@ -1,0 +1,9 @@
+# The Rust workspace of this tree: radiance manager (docs/MANAGER.md). The engine is C++ (CMake);
+# `ninja -C build` builds both (manager/CMakeLists.txt runs cargo with --locked).
+[workspace]
+members = ["manager"]
+resolver = "2"
+
+[profile.release]
+debug = 1
+panic = "abort"

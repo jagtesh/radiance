@@ -1,0 +1,126 @@
+//! The manager-worker contract, mirrored by hand from `core/manager_protocol.h`
+//! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
+//! change on either side without the other breaks `cargo test`.
+
+pub const PROTOCOL_VERSION: u32 = 1;
+
+pub const FLAG_CONFIG: &str = "--config";
+pub const FLAG_SERVED: &str = "--served-model-name";
+pub const FLAG_HOST: &str = "--host";
+pub const FLAG_PORT: &str = "--port";
+pub const FLAG_SAVE_FD: &str = "--mem-kv-save-fd";
+pub const FLAG_ADOPT_FD: &str = "--mem-kv-adopt-fd";
+pub const FLAG_SAVE_FD_CAP_MIB: &str = "--mem-kv-save-fd-cap-mib";
+pub const FLAG_PRINT_CONFIG: &str = "--print-config";
+pub const FLAG_PROTOCOL: &str = "--protocol-version";
+
+pub const FD_ADOPT: i32 = 3;
+pub const FD_SAVE: i32 = 4;
+/// Reserved for phase 3 (docs/MANAGER.md §12); protocol 1 workers ignore it.
+pub const FD_CONTROL: i32 = 5;
+
+pub const ROUTE_HEALTH: &str = "/health";
+pub const ROUTE_ADMIN_PREFIX: &str = "/admin/";
+
+pub const KVSAVE_MAGIC: &[u8; 8] = b"RADKVSAV";
+pub const KVSAVE_VERSION: u32 = 1;
+pub const KVSAVE_HEADER_BYTES: usize = 4096;
+pub const KVSAVE_OFF_VERSION: usize = 8;
+pub const KVSAVE_OFF_HEADER_BYTES: usize = 12;
+pub const KVSAVE_OFF_CREATED_NS: usize = 16;
+pub const KVSAVE_OFF_PID: usize = 24;
+pub const KVSAVE_OFF_SERVED: usize = 32;
+pub const KVSAVE_LEN_SERVED: usize = 256;
+pub const KVSAVE_OFF_BLOCK_TOKENS: usize = 432;
+pub const KVSAVE_OFF_N_ENTRIES: usize = 448;
+pub const KVSAVE_OFF_N_SNAPS: usize = 456;
+pub const KVSAVE_OFF_INDEX_OFF: usize = 464;
+pub const KVSAVE_OFF_INDEX_BYTES: usize = 472;
+pub const KVSAVE_OFF_DATA_BYTES: usize = 488;
+pub const KVSAVE_OFF_HEADER_SUM: usize = 4088;
+pub const KVSAVE_SUM_VECTOR_1000: u64 = 0x18dc_f0b5_a2d6_0e05;
+pub const KVSAVE_SUM_VECTOR_0: u64 = 0xeffa_3501_7849_ae85;
+pub const KVSAVE_SUM_VECTOR_37: u64 = 0xc92c_6a20_dd97_f670;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn header() -> HashMap<String, String> {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/manager_protocol.h");
+        let text = std::fs::read_to_string(path).expect("core/manager_protocol.h");
+        let mut out = HashMap::new();
+        for line in text.lines() {
+            let mut it = line.split_whitespace();
+            if it.next() != Some("#define") {
+                continue;
+            }
+            let (Some(name), Some(value)) = (it.next(), it.next()) else { continue };
+            out.insert(name.to_string(), value.to_string());
+        }
+        out
+    }
+
+    fn num(v: &str) -> u64 {
+        let v = v.trim_end_matches("ull").trim_end_matches("u");
+        match v.strip_prefix("0x") {
+            Some(h) => u64::from_str_radix(h, 16).unwrap(),
+            None => v.parse().unwrap(),
+        }
+    }
+
+    #[test]
+    fn protocol_mirror_matches_core_manager_protocol_h() {
+        let h = header();
+        let strs: &[(&str, &str)] = &[
+            ("RAD_MANAGER_FLAG_CONFIG", FLAG_CONFIG),
+            ("RAD_MANAGER_FLAG_SERVED", FLAG_SERVED),
+            ("RAD_MANAGER_FLAG_HOST", FLAG_HOST),
+            ("RAD_MANAGER_FLAG_PORT", FLAG_PORT),
+            ("RAD_MANAGER_FLAG_SAVE_FD", FLAG_SAVE_FD),
+            ("RAD_MANAGER_FLAG_ADOPT_FD", FLAG_ADOPT_FD),
+            ("RAD_MANAGER_FLAG_SAVE_FD_CAP_MIB", FLAG_SAVE_FD_CAP_MIB),
+            ("RAD_MANAGER_FLAG_PRINT_CONFIG", FLAG_PRINT_CONFIG),
+            ("RAD_MANAGER_FLAG_PROTOCOL", FLAG_PROTOCOL),
+            ("RAD_MANAGER_ROUTE_HEALTH", ROUTE_HEALTH),
+            ("RAD_MANAGER_ROUTE_ADMIN_PREFIX", ROUTE_ADMIN_PREFIX),
+            ("RAD_KVSAVE_MAGIC", std::str::from_utf8(KVSAVE_MAGIC).unwrap()),
+        ];
+        for (name, want) in strs {
+            assert_eq!(h.get(*name).map(String::as_str), Some(format!("\"{want}\"").as_str()), "{name}");
+        }
+        let nums: &[(&str, u64)] = &[
+            ("RAD_MANAGER_PROTOCOL_VERSION", PROTOCOL_VERSION as u64),
+            ("RAD_MANAGER_FD_ADOPT", FD_ADOPT as u64),
+            ("RAD_MANAGER_FD_SAVE", FD_SAVE as u64),
+            ("RAD_MANAGER_FD_CONTROL", FD_CONTROL as u64),
+            ("RAD_KVSAVE_VERSION", KVSAVE_VERSION as u64),
+            ("RAD_KVSAVE_HEADER_BYTES", KVSAVE_HEADER_BYTES as u64),
+            ("RAD_KVSAVE_OFF_VERSION", KVSAVE_OFF_VERSION as u64),
+            ("RAD_KVSAVE_OFF_HEADER_BYTES", KVSAVE_OFF_HEADER_BYTES as u64),
+            ("RAD_KVSAVE_OFF_CREATED_NS", KVSAVE_OFF_CREATED_NS as u64),
+            ("RAD_KVSAVE_OFF_PID", KVSAVE_OFF_PID as u64),
+            ("RAD_KVSAVE_OFF_SERVED", KVSAVE_OFF_SERVED as u64),
+            ("RAD_KVSAVE_LEN_SERVED", KVSAVE_LEN_SERVED as u64),
+            ("RAD_KVSAVE_OFF_BLOCK_TOKENS", KVSAVE_OFF_BLOCK_TOKENS as u64),
+            ("RAD_KVSAVE_OFF_N_ENTRIES", KVSAVE_OFF_N_ENTRIES as u64),
+            ("RAD_KVSAVE_OFF_N_SNAPS", KVSAVE_OFF_N_SNAPS as u64),
+            ("RAD_KVSAVE_OFF_INDEX_OFF", KVSAVE_OFF_INDEX_OFF as u64),
+            ("RAD_KVSAVE_OFF_INDEX_BYTES", KVSAVE_OFF_INDEX_BYTES as u64),
+            ("RAD_KVSAVE_OFF_DATA_BYTES", KVSAVE_OFF_DATA_BYTES as u64),
+            ("RAD_KVSAVE_OFF_HEADER_SUM", KVSAVE_OFF_HEADER_SUM as u64),
+            ("RAD_KVSAVE_SUM_VECTOR_1000", KVSAVE_SUM_VECTOR_1000),
+            ("RAD_KVSAVE_SUM_VECTOR_0", KVSAVE_SUM_VECTOR_0),
+            ("RAD_KVSAVE_SUM_VECTOR_37", KVSAVE_SUM_VECTOR_37),
+        ];
+        for (name, want) in nums {
+            assert_eq!(h.get(*name).map(|v| num(v)), Some(*want), "{name}");
+        }
+        // Every RAD_ define is mirrored: a new one in the header must be added here too.
+        let mirrored: Vec<&str> = strs.iter().map(|x| x.0).chain(nums.iter().map(|x| x.0)).collect();
+        for k in h.keys() {
+            assert!(mirrored.contains(&k.as_str()), "{k} is in core/manager_protocol.h but not mirrored");
+        }
+    }
+}
