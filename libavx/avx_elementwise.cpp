@@ -909,7 +909,8 @@ AVX_KERNEL(fill) {
 }
 
 /* ------------------------------------------------------------------ logit_softcap */
-/* y = cap * tanh(x / cap). Not a unary<WHICH> because `cap` is a runtime parameter. The vector
+/* y = cap * tanh(x * mult / cap), mult 1 when absent (Glimmer scales its logits first). Not a
+ * unary<WHICH> because `cap` is a runtime parameter. The vector
  * path uses tanh(z) = 2*sigmoid(2z) - 1 on vf_sigmoid; the scalar tail uses libm's tanhf, as
  * libref does. */
 AVX_KERNEL(logit_softcap) {
@@ -918,6 +919,8 @@ AVX_KERNEL(logit_softcap) {
     const int64_t nel = numel(y);
     if (nel <= 0 || numel(x) < nel) return RAD_E_SHAPE;
     const float cap = p_f32(a, "cap", 30.0f);
+    const float mult = p_f32(a, "mult", 1.0f);
+    if (!std::isfinite(mult)) return RAD_E_INVAL;
     if (!(cap > 0.0f)) return RAD_E_INVAL;
 
     if (!dense_row(x) || !dense_row(y) || !rad_tensor_is_contiguous(x) ||
@@ -925,7 +928,7 @@ AVX_KERNEL(logit_softcap) {
         AVX_PARALLEL_FOR_IF(nel >= AVX_PAR_MIN)
         for (int64_t i = 0; i < nel; ++i) {
             const float v = ldt(x, offlin(x, i));
-            stt(y, offlin(y, i), cap * sc_tanh(v / cap));
+            stt(y, offlin(y, i), cap * sc_tanh((v * mult) / cap));
         }
         return RAD_OK;
     }
@@ -939,14 +942,14 @@ AVX_KERNEL(logit_softcap) {
         float* s  = scratch_f32((size_t)TILE);
         float* so = scratch_f32_b((size_t)TILE);
         const float* v = in_row(x, off, m, s);
-        const vf z = vf_set1(2.0f / cap);   /* sigmoid argument: 2x / cap */
+        const vf z = vf_set1(2.0f * mult / cap);  /* sigmoid argument: 2x*mult / cap */
         const vf c2 = vf_set1(2.0f * cap);  /* 2*cap * sigmoid(...)      */
         const vf c1 = vf_set1(-cap);        /* ... - cap                 */
         int64_t i = 0;
         for (; i + VF_N <= m; i += VF_N)
             vf_storeu(so + i, vf_fma(c2, vf_sigmoid(vf_mul(vf_loadu(v + i), z)), c1));
         for (; i < m; ++i)
-            so[i] = cap * sc_tanh(v[i] / cap);
+            so[i] = cap * sc_tanh((v[i] * mult) / cap);
         out_row(y, off, m, so);
     }
     return RAD_OK;
