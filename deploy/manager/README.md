@@ -52,12 +52,14 @@ engines decide that among themselves through the memory board (docs/MEMORY_PRESS
 
 ## The hot cache
 
-Each model's KV saved at a worker's exit is held by the manager in a memory file (`memfd`) and
-handed to the next start of that model (`--mem-kv-adopt-fd 3`); the worker saves into a fresh one
-(`--mem-kv-save-fd 4`). `/manager/status` shows each model's `hot_cache` (entries, snapshots, size,
-resident bytes, age) and the total against `hot-cache-cap-mib`. A worker whose manager is gone at
-its exit saves to `mem-kv-save-dir` as before, and every start also adopts from there, so nothing
-is lost across a cut-over, a manager restart or a rollback.
+Each model's KV saved at a worker's exit lives in the manager's host-RAM pool: pre-faulted 256 MiB
+memfd chunks (10 GiB filled at start in the background, grown ahead by 2 GiB under a 2 GiB
+watermark up to 20 GiB, shrunk above 10 GiB when host RAM runs short). At exit the worker asks for
+chunks on its control socket and writes its save into them; the next start of that model inherits
+them (`--mem-kv-adopt-chunks`). `/manager/status` shows the `pool` and each model's `hot_cache`
+(chunks, entries, snapshots, size, age). No room in the pool, or a worker whose manager is gone,
+saves to `mem-kv-save-dir` as before, and every start also adopts from there, so nothing is lost
+across a cut-over, a manager restart or a rollback.
 
 ## Cut-over and rollback
 
