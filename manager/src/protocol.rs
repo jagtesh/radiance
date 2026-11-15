@@ -2,7 +2,7 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
@@ -24,6 +24,7 @@ pub const RECLAIM: &str = "RECLAIM";
 pub const RECLAIMED: &str = "RECLAIMED";
 pub const PURPOSE_KV: &str = "kv";
 pub const PURPOSE_LAYERS: &str = "layers";
+pub const PURPOSE_HOST: &str = "host";
 pub const MAX_CHUNKS: usize = 250;
 
 pub const ROUTE_HEALTH: &str = "/health";
@@ -98,6 +99,7 @@ mod tests {
             ("RAD_MANAGER_RECLAIMED", RECLAIMED),
             ("RAD_MANAGER_PURPOSE_KV", PURPOSE_KV),
             ("RAD_MANAGER_PURPOSE_LAYERS", PURPOSE_LAYERS),
+            ("RAD_MANAGER_PURPOSE_HOST", PURPOSE_HOST),
             ("RAD_KVSAVE_MAGIC", std::str::from_utf8(KVSAVE_MAGIC).unwrap()),
         ];
         for (name, want) in strs {

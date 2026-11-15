@@ -74,8 +74,8 @@ struct Inner {
 /// What the pool may take back, in order, when host RAM runs short (docs/MANAGER.md §7.2): layer
 /// copies first (clean: the engines re-read the file), saved KV of stopped models last.
 pub trait Reclaim: Send + Sync {
-    /// Asks the workers holding layer copies to give them back; returns the bytes now free.
-    fn reclaim_layers(&self, need: u64) -> u64;
+    /// Asks the workers holding layer copies (but `skip`) to give them back; returns the bytes now free.
+    fn reclaim_layers(&self, need: u64, skip: &str) -> u64;
     /// Drops saved KV of stopped models, oldest first; returns the bytes freed.
     fn drop_saved(&self, need: u64) -> u64;
 }
@@ -272,7 +272,7 @@ impl HostPool {
         // itself, free chunks below it and the saved KV of stopped models, oldest first.
         if self.room() < 0 {
             if let Some(r) = self.reclaimer() {
-                let freed = r.reclaim_layers((-self.room()) as u64);
+                let freed = r.reclaim_layers((-self.room()) as u64, "");
                 if freed > 0 {
                     (self.log)(&format!("pool: host RAM short: {:.2} GiB of layer copies taken back (rung H0)", gib(freed)));
                 }
@@ -360,6 +360,42 @@ impl HostPool {
         drop(i);
         self.wake.notify_all();
         Some(out)
+    }
+
+    /// Room for an engine's host allocation of `bytes` (a host claim, docs/MANAGER.md §7.2), made
+    /// now, before the engine allocates: layer copies of other workers first, then free chunks
+    /// (below the initial size too: an engine needs the RAM now), then saved KV of stopped models.
+    /// Returns the bytes given back.
+    pub fn make_room(&self, bytes: u64, skip: &str) -> u64 {
+        let cb = self.opts.chunk_bytes;
+        let short = |me: &HostPool| bytes as i64 - me.room();
+        let mut freed = 0u64;
+        if short(self) <= 0 {
+            return 0;
+        }
+        if let Some(r) = self.reclaimer() {
+            freed += r.reclaim_layers(short(self).max(0) as u64, skip);
+        }
+        if short(self) > 0 {
+            let mut i = self.inner.lock().unwrap();
+            let mut dropped = 0u64;
+            while short(self) - (dropped * cb) as i64 > 0 {
+                let Some(k) = i.free.iter().enumerate().min_by_key(|(_, c)| c.since).map(|(k, _)| k) else { break };
+                i.free.remove(k);
+                i.stats.shrunk_chunks += 1;
+                dropped += 1;
+            }
+            freed += dropped * cb;
+        }
+        if short(self) > 0 {
+            if let Some(r) = self.reclaimer() {
+                freed += r.drop_saved(short(self).max(0) as u64);
+            }
+        }
+        if freed > 0 {
+            (self.log)(&format!("pool: {:.2} GiB given back for an engine's host claim of {:.2} GiB", gib(freed), gib(bytes)));
+        }
+        freed
     }
 
     /// Up to `bytes` of chunks for `owner`, as many as are free now (maybe none); asks the next
@@ -565,7 +601,7 @@ mod tests {
         avail: Arc<AtomicI64>,
     }
     impl Reclaim for Fake {
-        fn reclaim_layers(&self, _need: u64) -> u64 {
+        fn reclaim_layers(&self, _need: u64, _skip: &str) -> u64 {
             self.calls.lock().unwrap().push("layers");
             let ids: Vec<u64> = std::mem::take(&mut *self.layers.lock().unwrap());
             let p = self.pool.lock().unwrap().clone().unwrap();

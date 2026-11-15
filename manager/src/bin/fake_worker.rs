@@ -354,6 +354,7 @@ fn main() {
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
     let layer_mib: Option<u64> = opts.get("fake-layer-copy-mib").and_then(|v| v.parse().ok());
     let shadow: Option<String> = opts.get("fake-shadow").cloned();
+    let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
@@ -385,6 +386,12 @@ fn main() {
             }
         }
         *st.link.lock().unwrap() = link.clone();
+        // A host claim (fake-host-claim-mib): the manager makes room before the "allocation".
+        if let (Some(l), Some(mib)) = (link.as_ref(), host_claim_mib) {
+            let t0 = std::time::Instant::now();
+            let got = l.ask(PURPOSE_HOST, mib << 20);
+            println!("I fake: host claim of {mib} MiB answered {} in {} ms", got.is_some(), t0.elapsed().as_millis());
+        }
         // Phase 3b's event stream (fake-shadow = agree | differ): this worker's extents, then the
         // plan an arbiter would make for 2 GiB (the same ladder, or with one item changed).
         if let (Some(_), Some(mode)) = (link.as_ref(), shadow.as_deref()) {

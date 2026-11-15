@@ -208,8 +208,8 @@ fn params_of(r: &Resolved) -> crate::policy::Params {
 
 impl Reclaim for Manager {
     /// Layer copies, the workers holding the most first, until `need` is covered.
-    fn reclaim_layers(&self, need: u64) -> u64 {
-        let mut ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
+    fn reclaim_layers(&self, need: u64, skip: &str) -> u64 {
+        let mut ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().filter(|w| &*w.name != skip).cloned().collect();
         ws.sort_by_key(|w| std::cmp::Reverse(w.inner.lock().unwrap().layers.len()));
         let mut freed = 0;
         for w in ws {
@@ -636,6 +636,12 @@ impl Manager {
                             let bytes: u64 = bytes.parse().unwrap_or(0);
                             let (chunks, cb) = if *purpose == PURPOSE_LAYERS {
                                 m.give_layer_chunks(&w, bytes)
+                            } else if *purpose == PURPOSE_HOST {
+                                // A host claim: room made before the engine allocates, then n = 0.
+                                if let Some(pool) = m.pool.get() {
+                                    pool.make_room(bytes, &w.name);
+                                }
+                                (Vec::new(), 0)
                             } else {
                                 m.give_chunks(&w, bytes)
                             };

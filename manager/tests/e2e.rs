@@ -720,3 +720,27 @@ fn shadow_mode_plans_from_the_managers_table_and_logs_agreement_and_difference()
     assert!(diff.contains("differs from the board") && diff.contains("other#99@1b") && diff.contains("only the manager's [\"other#1@1b"), "{diff}");
     assert!(m.logs().contains("[same] [manager] shadow: agrees with the board"));
 }
+
+#[test]
+fn a_host_claim_makes_room_before_the_engine_allocates() {
+    // MemAvailable 30 MiB, reserve 16, shrink-below 4: room 10 MiB. m1 holds 6 MiB of layer
+    // copies; m2 claims 14 MiB of host RAM: m1's copies go back, then free chunks, then it answers.
+    let dir = std::env::temp_dir().join(format!("rm-claim-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let avail = dir.join("avail");
+    std::fs::write(&avail, (1u64 << 40).to_string()).unwrap();
+    let m = Mgr::start_env(
+        "[global]\nmem-host-reserve-mib = 16\n[model:m1]\nfake-layer-copy-mib = 6\n[model:m2]\nfake-host-claim-mib = 14\n",
+        "hot-cache-pool-shrink-below-mib = 4\n",
+        &[("RADIANCE_MANAGER_MEMAVAILABLE_FILE", avail.to_str().unwrap())],
+    );
+    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["free_faulted"] == 8);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("layer chunks held", |m| m.status("m1")["layer_copy_chunks"] == 6);
+    std::fs::write(&avail, (30u64 << 20).to_string()).unwrap();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("the claim answered", |m| m.logs().contains("host claim of 14 MiB answered true"));
+    assert_eq!(m.status("m1")["layer_copy_chunks"], 0);
+    assert!(m.logs().contains("given back for an engine's host claim"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

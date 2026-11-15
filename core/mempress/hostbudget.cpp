@@ -29,7 +29,19 @@ void HostBudget::note(void* p, Rec r) {
     live_[p] = std::move(r);
 }
 
+void HostBudget::set_claim(std::function<void(int64_t, const char*)> f, int64_t min_bytes) {
+    std::lock_guard<std::mutex> lk(mu_);
+    claim_ = std::move(f);
+    claim_min_ = min_bytes;
+}
+
 void* HostBudget::pin(const char* tag, int64_t bytes, int kind, PinUse use) {
+    std::function<void(int64_t, const char*)> claim;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (claim_ && pinned_kind(kind) && bytes >= claim_min_) claim = claim_;
+    }
+    if (claim) claim(bytes, tag);   /* the manager makes room first (advisory) */
     void* p = alloc_(bytes, kind);
     if (p && pinned_kind(kind) && bytes > 0) note(p, Rec{tag ? tag : "untagged", kind, use, bytes, false});
     return p;

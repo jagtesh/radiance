@@ -28,6 +28,7 @@
 #include "mempress/calib.h"
 #include "mempress/exec.h"
 #include "mempress/hoststore.h"
+#include "mempress/hostbudget.h"
 #include "mempress/kvsave.h"
 #include "mempress/mlink.h"
 #include "manager_protocol.h"
@@ -260,8 +261,14 @@ void Engine::mem_open() {
     /* radiance manager's event stream (docs/MANAGER.md §12, phase 3b): this engine's extents and
      * its arbiter's plans, for the manager's shadow plans. */
     if (cfg_.mem_kv_hot_cache)
-        if (mp::ManagerLink* link = mp::ManagerLink::get())
+        if (mp::ManagerLink* link = mp::ManagerLink::get()) {
             hooks.manager_event = [link](const std::string& line) { (void)link->send(line); };
+            /* Large pinned host allocations claim host RAM from the manager first (the pool gives
+             * back before the engine allocates; a 1536^2 krea2 render was OOM-killed otherwise). */
+            mp::host_budget().set_claim(
+                [link](int64_t bytes, const char*) { (void)link->ask(RAD_MANAGER_PURPOSE_HOST, bytes, 3000); },
+                cfg_.mem_host_claim_min_mib << 20);
+        }
     const std::string calib = ac.calib_source;
     const std::string board_dir = ac.board_dir;
     mem_agent_ = std::make_unique<mp::Agent>(std::move(ac), std::move(hooks), mem_jobs_.get());
