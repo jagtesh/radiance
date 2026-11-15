@@ -82,6 +82,32 @@ resolve the same; only `--model-meta` pairs of the image models appear twice, wh
 values twice). The MCP adapter's unit is ordered after either router and wants neither, since a
 `Wants=` would start the other router and the two conflict on :8000.
 
+## Live cut-over record (2026-11-15)
+
+- 17:24 UTC `deploy/manager/cutover.sh`: llama-swap stopped and disabled, the manager started and
+  serving in 2.9 s. llama-swap's engines left no save: they were killed by a log line into the
+  stopped router's pipe before saving (the reason workers now start with SIGPIPE ignored).
+- Checked through :8000: `/health` (loopback and LAN), the 13-ID `/v1/models` (401 without a key),
+  Swift non-streaming, SSE and `radiance-swift-ftp-nothink`, a 512² kroma image (11.2 s cold, Swift
+  stayed resident), krea2-skye -> krea2 and qwen-edit -> qwen-image (routing only, without loading
+  them), `/upstream/radiance-swift/admin/mem` 403, the MCP adapter restarted and healthy (it refuses
+  to start when an ID is missing), a client disconnect aborting a generation in the engine
+  (`finish=abort` after the client left).
+- 17:41 a manager restart onto the final build: Swift saved into the hot cache, the stopping
+  manager wrote it to `/dev/shm/radiance-mem/kv`, the next Swift adopted it (1.1 s restart).
+- Hot cache, a ~51.6K-token conversation: cold turn 1 TTFT 22.7 s; turn 2 on the never-exited
+  Swift (control, twice) TTFT 1.00 s. Forced stop: 5 conversations, 3232 entries, 7 snapshots,
+  2.68 GiB saved into the memfd in 1142 ms (3228 entries copied from VRAM), stop 1.7 s. The next
+  start adopted it from fd 3 in 2.8 ms; turn 2 restored 51200 tokens (snapshot 58 ms, 1.57 GiB of
+  entries 570 ms), engine TTFT 0.95 s, 11.5 s end to end with the 10.6 s start; the reply was
+  byte-identical to the control; warm again 0.20 s.
+- `systemctl reload radiance-manager` after a `[manager:radiance-swift]` edit: applied, "restart
+  when idle: none", Swift's pid unchanged.
+- Seen while the Stage 6 agent alternated Swift, krea2 and qwen-edit: the kernel OOM killer took
+  krea2 once (host RAM; the manager restarted it on demand), and a Swift restore of 15.8 GiB of
+  parked layers looped on a claim that never planned over the idle image engines (engine
+  arbitration, handed to that work; a `POST /manager/stop?model=krea2` unblocked it).
+
 ## What changed for clients
 
 Nothing in the paths, keys, IDs or body formats (docs/MANAGER.md §4). Differences:
