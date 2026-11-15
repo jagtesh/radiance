@@ -72,6 +72,18 @@ HttpResponse Server::handle_memory(const HttpRequest& req) {
     return HttpResponse::json_body(value.value("http_status", 200), result);
 }
 
+/* The memory pressure manager's report (docs/MEMORY_PRESSURE.md §10.1). Read-only, but it names
+ * every engine's conversations and allocations, so it is loopback-only like /admin/memory: the
+ * engines on this card ask each other for it, the router never proxies it. */
+HttpResponse Server::handle_mem(const HttpRequest& req) {
+    if (!req.peer_is_loopback() || !req.header("X-Forwarded-For").empty() ||
+        !req.header("Forwarded").empty())
+        return HttpResponse::json_body(403, R"({"error":{"message":"/admin/mem requires a direct loopback connection","type":"permission_error","code":"loopback_only"}})");
+    if (!deps_.mem_report)
+        return HttpResponse::json_body(501, R"j({"error":{"message":"the memory pressure manager is off (--mem-manager off)","type":"not_implemented_error","code":"mem_manager_off"}})j");
+    return HttpResponse::json_body(200, deps_.mem_report());
+}
+
 /* A read-only, non-reserving snapshot. Unlike /admin/memory this is safe to
  * proxy: it never accepts a control body or invokes a mutation. */
 HttpResponse Server::handle_capacity(const HttpRequest&) {

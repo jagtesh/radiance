@@ -32,6 +32,9 @@ class MemAllocator {
 public:
     virtual ~MemAllocator() = default;
     virtual void* alloc(int64_t bytes, int kind) = 0;   /* kind is RAD_MEM_* */
+    /* alloc() with a name for the pinned-host ledger (mp::HostBudget, core/mempress/hostbudget.h);
+     * an allocator with no ledger ignores it. */
+    virtual void* alloc_tagged(const char* tag, int64_t bytes, int kind) { (void)tag; return alloc(bytes, kind); }
     virtual void  free(void* p, int kind) = 0;
     virtual const char* name() const = 0;
 };

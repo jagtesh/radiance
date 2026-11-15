@@ -46,10 +46,11 @@ struct World {
             << pid << " (radi ance) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 " << start << " 0 0\n";
     }
     void kill(int64_t pid) { std::error_code ec; fs::remove_all(root / "proc" / std::to_string(pid), ec); }
-    void resident(int64_t pid, int64_t mib, const std::string& client = "7") {
+    /* `shared_mib` of it reported as drm-shared-vram, as amdgpu reports a VMem pool. */
+    void resident(int64_t pid, int64_t mib, const std::string& client = "7", int64_t shared_mib = 0) {
         std::ofstream(root / "proc" / std::to_string(pid) / "fdinfo" / "3")
             << "drm-pdev:\tdevice\ndrm-client-id:\t" << client << "\ndrm-resident-vram:\t" << mib * 1024
-            << " KiB\ndrm-shared-vram:\t0 KiB\n";
+            << " KiB\ndrm-shared-vram:\t" << shared_mib * 1024 << " KiB\n";
     }
     GpuLease lease(int64_t pid, int64_t peak_mib, int port = 1234) {
         process(pid, std::to_string(1000 + pid));
@@ -256,6 +257,19 @@ TEST(shared_headroom_credits_live_clients_once_and_keeps_the_minimum) {
     w.resident(301, 6000, "12");
     CHECK_EQ(GpuLease::shared_headroom(dev, 9648, 128, proc), 648);    /* credited at most what is used */
     CHECK_EQ(GpuLease::shared_headroom(dev, 2000, 128, proc), 128);
+}
+
+/* amdgpu reports a VMem pool (an elastic KV cache, qwen's kv_cond) under drm-shared-vram. The
+ * lease credits a live client with all it holds, shared included (docs/MEMORY_PRESSURE_STAGE0.md
+ * §8); subtracting shared credited qwen-edit with 6 GiB less than it held. */
+TEST(shared_headroom_credits_vmem_pools_reported_as_shared) {
+    World w;
+    w.vram(32768, 9000);
+    w.process(300, "1");
+    w.resident(300, 8000, "11", 6144);
+    const std::string dev = (w.root / "device").string(), proc = (w.root / "proc").string();
+    CHECK_EQ(GpuLease::shared_headroom(dev, 9648, 128, proc), 1648);
+    CHECK_EQ(GpuLease::resident_bytes("device", proc, nullptr), 1856 * MIB);   /* the private figure, unchanged */
 }
 
 TEST(a_policy_without_its_required_fields_is_refused) {

@@ -84,9 +84,17 @@ int64_t GpuLease::shared_headroom(const std::string& device, int64_t reserve_mib
     const int64_t capacity = std::strtoll(slurp(device + "/mem_info_vram_total").c_str(), nullptr, 10);
     if (capacity <= 0 || used < 0 || used > capacity) throw std::runtime_error("invalid shared GPU memory accounting");
     /* Device-wide usage can include retired allocations awaiting driver cleanup. Credit only
-     * private resident allocations belonging to live DRM clients. */
-    const int64_t resident = std::min(used, resident_bytes(fs::path(device).filename().string(), proc_root, nullptr));
+     * resident allocations belonging to live DRM clients, shared included: amdgpu reports VMem
+     * pools (an elastic KV cache, qwen's kv_cond) as shared, and leaving them out credited a
+     * client with less than it holds (docs/MEMORY_PRESSURE_STAGE0.md §8). */
+    const int64_t resident = std::min(used, mp::resident_total_bytes(fs::path(device).filename().string(), proc_root, nullptr));
     return std::max(minimum_mib, reserve_mib - resident / kMiB);
+}
+
+GpuLease::Json GpuLease::ledger() const {
+    if (dir_.empty()) return Json::array();
+    Json j = Json::parse(slurp(dir_ + "/leases.json"), nullptr, false);
+    return j.is_array() ? j : Json::array();
 }
 
 int64_t GpuLease::pid() const { return self_pid > 0 ? self_pid : (int64_t)::getpid(); }
@@ -178,7 +186,9 @@ int64_t GpuLease::unspent_images_mib(const Json& state) const {
     for (const auto& l : state) {
         if (l.value("kind", "") != "image") continue;
         const std::vector<int64_t> owner{l.value("pid", (int64_t)0)};
-        unspent += std::max<int64_t>(0, l.value("peak_mib", (int64_t)0) - resident_bytes(pci, proc_root, &owner) / kMiB);
+        /* Shared included: an image engine's VMem pool (qwen's 6 GiB kv_cond) is reported as
+         * shared, and is spent all the same. */
+        unspent += std::max<int64_t>(0, l.value("peak_mib", (int64_t)0) - mp::resident_total_bytes(pci, proc_root, &owner) / kMiB);
     }
     return unspent;
 }
@@ -262,7 +272,7 @@ bool GpuLease::acquire(int64_t* initial_images_mib, int64_t* extra_headroom_mib,
         /* Leave unclaimed what resident image engines have reserved and not yet allocated. */
         std::vector<int64_t> owners;
         for (const auto& l : state) if (l.value("kind", "") == "image") owners.push_back(l.value("pid", (int64_t)0));
-        const int64_t resident = resident_bytes(fs::path(device_).filename().string(), proc_root, &owners) / kMiB;
+        const int64_t resident = mp::resident_total_bytes(fs::path(device_).filename().string(), proc_root, &owners) / kMiB;
         *initial_images_mib = images;
         *extra_headroom_mib = std::max<int64_t>(0, images - resident);
         state.push_back(lease);

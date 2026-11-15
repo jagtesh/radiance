@@ -5,6 +5,7 @@
  * Separate from engine.cpp (the hot step loop), with which it shares only the Engine's fields.
  */
 #include "engine_priv.h"
+#include "mempress/hostbudget.h"
 #include "rad_internal.h"
 #include "engine_hostmem.h"
 #include "kld.h"
@@ -504,7 +505,7 @@ int Engine::copy_table(const uint8_t* src, int64_t n, int64_t foff, bool card, v
         TableShare s;
         int rc = table_share_open(cfg_.ngram_share_dir, id, n, &s, why);
         if (rc != RAD_OK) return rc;
-        base = rad_dev_map_file(s.fd, kTableShareHeader, n);
+        base = mp::map_file("n-gram table (shared file)", s.fd, kTableShareHeader, n);
         if (!base) {
             *why = fmt("pinning %s of %s: %s", humanb(n).c_str(), s.path.c_str(),
                        rad_dev_last_error());
@@ -521,7 +522,7 @@ int Engine::copy_table(const uint8_t* src, int64_t n, int64_t foff, bool card, v
                            why->c_str());
         }
         if (rc != RAD_OK) {
-            rad_dev_free(base, RAD_MEM_HOST_MAPPED);
+            mp::unpin(base, RAD_MEM_HOST_MAPPED);
             table_share_close(&s);
             return rc;
         }
@@ -531,14 +532,14 @@ int Engine::copy_table(const uint8_t* src, int64_t n, int64_t foff, bool card, v
                  "%s in %.1f s", humanb(n).c_str(), s.path.c_str(),
                  s.filler ? "filled" : "reused (probes match)", since());
     } else if (card) {
-        base = rad_dev_alloc(n, RAD_MEM_HOST_MAPPED);
+        base = mp::pin("n-gram table", n, RAD_MEM_HOST_MAPPED);
         if (!base) {
             *why = fmt("pinning %s: %s", humanb(n).c_str(), rad_dev_last_error());
             return RAD_E_NOMEM;
         }
         const int rc = table_copy_fill(*file_, src, n, foff, static_cast<uint8_t*>(base), why);
         if (rc != RAD_OK) {
-            rad_dev_free(base, RAD_MEM_HOST_MAPPED);
+            mp::unpin(base, RAD_MEM_HOST_MAPPED);
             return rc;
         }
         card_copies_.push_back(base);
@@ -2566,13 +2567,13 @@ private:
             for (Slot& s : slot)
                 for (size_t d = 0; d < s.ev.size(); ++d)
                     if (s.ev[d]) { rad_dev_set((int)d); rad_event_destroy(s.ev[d]); }
-            if (buf) rad_dev_free(buf, RAD_MEM_HOST_PINNED);
+            if (buf) mp::unpin(buf, RAD_MEM_HOST_PINNED);
         }
         /* The next slot, once the copy made out of it last time round has run. */
         int acquire(uint8_t** p) {
             if (!buf) {
                 StartupLoadSpan profile(trace_, "pinned_bounce_alloc", "", kSlots * kSlot);
-                buf = rad_dev_alloc(kSlots * kSlot, RAD_MEM_HOST_PINNED);
+                buf = mp::pin("load bounce buffer", kSlots * kSlot, RAD_MEM_HOST_PINNED);
                 if (!buf) return RAD_E_NOMEM;
             }
             Slot& s = slot[next];
@@ -2935,7 +2936,7 @@ static int sweep_container(RadFile* file, std::vector<LoadRun>& runs,
         RAD_TRY(dio.open(file->path(), RAD_DIO_READ | RAD_DIO_ALLOW_BUFFERED));
         for (int b = 0; b < kWin; ++b) {
             StartupLoadSpan alloc(startup_load_trace, "pinned_window_alloc", "", window + 2*kBlk);
-            buf[b] = rad_dev_alloc(window + 2 * kBlk, RAD_MEM_HOST_PINNED);
+            buf[b] = mp::pin("O_DIRECT load windows", window + 2 * kBlk, RAD_MEM_HOST_PINNED);
             if (!buf[b]) {
                 RAD_ERR("load: no %s pinned staging window (the load needs %d); free host memory",
                         humanb(window).c_str(), kWin);
@@ -3111,7 +3112,7 @@ static int sweep_container(RadFile* file, std::vector<LoadRun>& runs,
     file->drop_blob_cache();
     /* Drain before freeing: a sweep that failed part-way may have copies outstanding. */
     for (int b = 0; b < kWin; ++b) pool->drain(b);
-    for (int b = 0; b < kWin; ++b) if (buf[b]) rad_dev_free(buf[b], RAD_MEM_HOST_PINNED);
+    for (int b = 0; b < kWin; ++b) if (buf[b]) mp::unpin(buf[b], RAD_MEM_HOST_PINNED);
     for (size_t k = 0; k < ev.size(); ++k) if (ev[k]) rad_event_destroy(ev[k]);
     for (size_t k = 0; k < nr; ++k) if (st[k]) rad_stream_destroy(st[k]);
     *read_out = read_bytes;

@@ -5,6 +5,7 @@
  * declares which (rad_declare_drafter); nothing here depends on the model.
  */
 #include "engine_priv.h"
+#include "mempress/hostbudget.h"
 
 #include "sample/mtp_couple_evidence.h"
 #include "sched/mtp_couple_bind.h"
@@ -55,7 +56,7 @@ int Engine::step_state_init() {
         RAD_TRY(rad_stream_sync(rk->ctx.stream()));
     }
     if (!ranks_.empty()) RAD_TRY(rad_dev_set(ranks_[0]->device));
-    slots_host_ = static_cast<StepSlot*>(rad_dev_alloc(slot_bytes, RAD_MEM_HOST_PINNED));
+    slots_host_ = static_cast<StepSlot*>(mp::pin("draft staging: slots_host", slot_bytes, RAD_MEM_HOST_PINNED));
     if (!slots_host_) return RAD_E_NOMEM;
 
     /* --draft-coupling: the head's two planes, found by name in the declared program, and the
@@ -101,8 +102,8 @@ int Engine::step_state_init() {
         /* One entry per card slot, indexed by StepEntry::card as slots_host_ is. */
         couple_by_card_.assign((size_t)n_slot, RadMtpCoupleDraw{});
         couple_draw_stage_ = static_cast<RadMtpCoupleDraw*>(
-            rad_dev_alloc(n_slot * (int64_t)sizeof(RadMtpCoupleDraw), RAD_MEM_HOST_PINNED));
-        couple_readback_ = static_cast<RadMtpCoupleState*>(rad_dev_alloc(
+            mp::pin("draft staging: couple_draw_stage", n_slot * (int64_t)sizeof(RadMtpCoupleDraw), RAD_MEM_HOST_PINNED));
+        couple_readback_ = static_cast<RadMtpCoupleState*>(mp::pin("draft staging: couple_readback", 
             (int64_t)drafter_.depth * couple_rows_ * (int64_t)sizeof(RadMtpCoupleState),
             RAD_MEM_HOST_PINNED));
         if (!couple_draw_stage_ || !couple_readback_) return RAD_E_NOMEM;
@@ -128,10 +129,10 @@ void Engine::step_state_fini() {
         rk->step_slots = nullptr;
         rk->eog = nullptr;
     }
-    if (slots_host_) rad_dev_free(slots_host_, RAD_MEM_HOST_PINNED);
+    if (slots_host_) mp::unpin(slots_host_, RAD_MEM_HOST_PINNED);
     slots_host_ = nullptr;
-    if (couple_draw_stage_) rad_dev_free(couple_draw_stage_, RAD_MEM_HOST_PINNED);
-    if (couple_readback_) rad_dev_free(couple_readback_, RAD_MEM_HOST_PINNED);
+    if (couple_draw_stage_) mp::unpin(couple_draw_stage_, RAD_MEM_HOST_PINNED);
+    if (couple_readback_) mp::unpin(couple_readback_, RAD_MEM_HOST_PINNED);
     couple_draw_stage_ = nullptr;
     couple_readback_ = nullptr;
     if (step_end_) rad_event_destroy(step_end_);

@@ -48,6 +48,7 @@
 
 namespace rad {
 class GpuLease;
+namespace mp { class Agent; class JobQueue; struct Snapshot; }
 
 class Kld;
 class StallWatch;
@@ -144,12 +145,27 @@ private:
     std::vector<std::thread>           rank_threads_;
 
     GpuLease* gpu_lease_ = nullptr;
+    /* Runtime memory control (/admin/memory, GpuLease). The work runs on the loop thread through
+     * mem_jobs_; one call at a time, a second is answered 409 until Stage 4 removes it. */
     std::string memory_control(const std::string& body);
     std::string memory_control_now(const std::string& body);
-    void memory_control_tick();
     std::mutex memory_mu_;
-    std::function<void()> memory_work_;
     std::atomic<bool> memory_pending_{false};
+
+    /* The memory pressure manager (core/mempress, docs/MEMORY_PRESSURE.md), Stage 2: shadow mode
+     * (engine_mem.cpp). mem_jobs_ is the FIFO of work marshalled onto the loop thread; the agent
+     * accounts this engine's memory as extents, serves /admin/mem and logs the plans it would
+     * make. Both live from serve() until the loop has stopped; the agent is null with
+     * --mem-manager off. */
+    std::unique_ptr<mp::JobQueue> mem_jobs_;
+    std::unique_ptr<mp::Agent>    mem_agent_;
+    uint64_t mem_last_active_ = 0;     /* rad_mono_ns() when the engine was last seen with work */
+    /* Called from the loop at the sites of docs/MEMORY_PRESSURE.md §5.2. `quiescent`: no pass is
+     * issued ahead, so queued jobs may run. */
+    void mem_tick(bool quiescent);
+    mp::Snapshot mem_account();        /* loop thread */
+    void mem_open();                   /* serve(), before the loop starts */
+    void mem_close();                  /* serve(), after the loop has stopped */
     std::atomic<int64_t> memory_context_limit_{0};
     int64_t image_first_kv_virtual_mib_ = 0;
     Config cfg_;

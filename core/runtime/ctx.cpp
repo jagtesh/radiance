@@ -2,6 +2,7 @@
  * routing handoff and opt-in per-op timing. The hot path is issue.cpp.
  */
 #include <vector>
+#include "mempress/hostbudget.h"
 #include "ctx.h"
 #include "kvstream/bind.h"
 #include "kvstream/stage.h"
@@ -79,7 +80,7 @@ void Ctx::shutdown() {
         if (e) { rad_event_destroy(e); e = nullptr; }
     route_.clear();
 
-    if (route_pool_) { rad_dev_free(route_pool_, RAD_MEM_HOST_PINNED); route_pool_ = nullptr; }
+    if (route_pool_) { mp::unpin(route_pool_, RAD_MEM_HOST_PINNED); route_pool_ = nullptr; }
     if (route_dev_)  { rad_dev_free(route_dev_, RAD_MEM_DEVICE);        route_dev_  = nullptr; }
 
     /* After the syncs: the device half is a grouped GEMM operand, the host half a copy source. */
@@ -570,12 +571,12 @@ int Ctx::bind_routing() {
     const int64_t elems = n_layer * kRouteBanks * n_expert;
     const int64_t bytes = elems * (int64_t)sizeof(int32_t);
     const int64_t dbytes = n_layer * n_expert * (int64_t)sizeof(int32_t);
-    void* p = rad_dev_alloc(bytes, RAD_MEM_HOST_PINNED);
+    void* p = mp::pin("routing histograms", bytes, RAD_MEM_HOST_PINNED);
     void* d = rad_dev_alloc(dbytes, RAD_MEM_DEVICE);
     if (!p || !d) {
         RAD_ERR("routing: %s of %s staging failed: %s", humanb(p ? dbytes : bytes).c_str(),
                 p ? "device" : "pinned", rad_dev_last_error());
-        if (p) rad_dev_free(p, RAD_MEM_HOST_PINNED);
+        if (p) mp::unpin(p, RAD_MEM_HOST_PINNED);
         if (d) rad_dev_free(d, RAD_MEM_DEVICE);
         return RAD_E_NOMEM;
     }

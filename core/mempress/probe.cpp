@@ -110,6 +110,12 @@ int64_t resident_bytes(const std::string& pci_name, const std::string& proc_root
     return total;
 }
 
+int64_t resident_total_bytes(const std::string& pci_name, const std::string& proc_root, const std::vector<int64_t>* pids) {
+    int64_t total = 0;
+    for (const auto& c : resident_clients(pci_name, proc_root, pids)) total += c.resident;
+    return total;
+}
+
 VramFacts probe_vram(const Roots& r) {
     VramFacts v;
     v.total = read_int(r.device + "/mem_info_vram_total");
@@ -117,7 +123,12 @@ VramFacts probe_vram(const Roots& r) {
     if (v.total > 0 && v.used >= 0 && v.used <= v.total) v.free = v.total - v.used;
     else v.used = v.total = -1;
     const std::string pci = fs::path(r.device).filename().string();
-    if (!pci.empty()) v.resident_clients = resident_bytes(pci, r.proc, nullptr);
+    if (!pci.empty()) {
+        int64_t all = 0, priv = 0;
+        for (const auto& c : resident_clients(pci, r.proc, nullptr)) { all += c.resident; priv += c.bytes; }
+        v.resident_clients = all;
+        v.private_clients = priv;
+    }
     return v;
 }
 

@@ -477,6 +477,7 @@ int PrefixCache::insert(uint64_t session,
         e.tokens.assign(tokens.begin() + b * block_size_,
                         tokens.begin() + (b + 1) * block_size_);
         e.used_ns = now;
+        if (b > 0) e.parent = hs[(size_t)b - 1];
         lru_.push_back(h);
         e.lru = std::prev(lru_.end());
         e.in_lru = true;
@@ -1140,4 +1141,74 @@ int PrefixCache::release_session(const std::string& label, uint64_t id, int64_t 
     stats_.ckpt_released += out->snapshots;
     return RAD_OK;
 }
+/* ------------------------------------------------------------------ accounting */
+
+std::vector<PrefixCache::Segment> PrefixCache::segments() const {
+    std::vector<Segment> out;
+    if (!enabled_ || map_.empty() || !kv_) return out;
+    std::vector<int64_t> bpb(entry_groups_.size(), 0);
+    int64_t entry_bytes = 0;
+    for (size_t k = 0; k < entry_groups_.size(); ++k) {
+        const KVGroupPlan* p = kv_->plan(entry_groups_[k]);
+        bpb[k] = p ? p->bytes_per_block : 0;
+        entry_bytes += bpb[k];
+    }
+    /* Cached children per entry: a parent evicted before its child leaves the child a root. */
+    std::unordered_map<BlockHash, int32_t, BlockHashHash> kids;
+    kids.reserve(map_.size());
+    for (const auto& kv : map_)
+        if (kv.second.parent.valid() && map_.count(kv.second.parent)) ++kids[kv.second.parent];
+    auto parent_of = [&](const BlockHash& h) -> const BlockHash* {
+        auto it = map_.find(h);
+        if (it == map_.end() || !it->second.parent.valid() || !map_.count(it->second.parent)) return nullptr;
+        return &it->second.parent;
+    };
+    /* Depth and segment head of every entry, memoised, without recursion. */
+    std::unordered_map<BlockHash, std::pair<uint32_t, BlockHash>, BlockHashHash> memo;
+    memo.reserve(map_.size());
+    std::vector<BlockHash> path;
+    for (const auto& kv : map_) {
+        if (memo.count(kv.first)) continue;
+        path.clear();
+        BlockHash h = kv.first;
+        while (!memo.count(h)) {
+            path.push_back(h);
+            const BlockHash* p = parent_of(h);
+            if (!p) break;
+            h = *p;
+        }
+        for (auto it = path.rbegin(); it != path.rend(); ++it) {
+            const BlockHash* p = parent_of(*it);
+            if (!p) { memo[*it] = {0u, *it}; continue; }
+            const auto up = memo[*p];
+            /* A parent with one cached child continues the parent's segment; one with several
+             * starts a new segment at each child. */
+            memo[*it] = {up.first + 1, kids[*p] == 1 ? up.second : *it};
+        }
+    }
+    std::unordered_map<BlockHash, size_t, BlockHashHash> index;
+    for (const auto& kv : map_) {
+        const auto& m = memo[kv.first];
+        auto ins = index.emplace(m.second, out.size());
+        if (ins.second) {
+            Segment sg;
+            sg.head = m.second;
+            sg.depth = memo[m.second].first;
+            sg.entry_bytes = entry_bytes;
+            out.push_back(sg);
+        }
+        Segment& sg = out[ins.first->second];
+        const Entry& e = kv.second;
+        ++sg.entries;
+        sg.used_ns = std::max(sg.used_ns, e.used_ns);
+        if (!e.in_lru) continue;
+        ++sg.resident;
+        for (size_t k = 0; k < entry_groups_.size() && k < e.blocks.size(); ++k) {
+            if (kv_->block_refcount(entry_groups_[k], e.blocks[k]) > 1) sg.shared_bytes += bpb[k];
+            else sg.idle_bytes += bpb[k];
+        }
+    }
+    return out;
+}
+
 }  /* namespace rad */

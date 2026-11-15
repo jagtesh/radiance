@@ -244,6 +244,7 @@ void Server::register_routes() {
     router_.get ("/props",               [this](const HttpRequest& q) { return handle_props(q); });
     router_.get ("/admin/memory", [this](const HttpRequest& q) { return handle_memory(q); });
     router_.post("/admin/memory", [this](const HttpRequest& q) { return handle_memory(q); });
+    router_.get ("/admin/mem",    [this](const HttpRequest& q) { return handle_mem(q); });
     router_.get ("/diagnostics",         [this](const HttpRequest& q) { return handle_diagnostics(q); });
 
     router_.post("/tokenize",            [this](const HttpRequest& q) { return handle_tokenize(q); });
@@ -2483,6 +2484,7 @@ HttpResponse Server::handle_metrics(const HttpRequest&) {
      * without it some scrapers fall back to OpenMetrics and fail. */
     r.content_type = "text/plain; version=0.0.4; charset=utf-8";
     r.body = metrics_.render();
+    if (deps_.mem_metrics) r.body += deps_.mem_metrics();
     return r;
 }
 

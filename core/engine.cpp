@@ -3,7 +3,10 @@
  * their own files (engine_priv.h).
  */
 #include "mem/gpu_lease.h"
+#include "mempress/hostbudget.h"
 #include "engine_priv.h"
+#include "mempress/agent.h"
+#include "mempress/exec.h"
 #include "gen/driver.h"
 #include "gen/audio_driver.h"
 #include "gen/video_driver.h"
@@ -264,14 +267,14 @@ Engine::Engine(Config cfg)
 
 int32_t* Engine::Readback::reserve(int64_t count) {
     if (count <= n) return p;
-    if (p) rad_dev_free(p, RAD_MEM_HOST_PINNED);
-    p = static_cast<int32_t*>(rad_dev_alloc(count * (int64_t)sizeof(int32_t), RAD_MEM_HOST_PINNED));
+    if (p) mp::unpin(p, RAD_MEM_HOST_PINNED);
+    p = static_cast<int32_t*>(mp::pin("readback", count * (int64_t)sizeof(int32_t), RAD_MEM_HOST_PINNED));
     n = p ? count : 0;
     return p;
 }
 
 Engine::Readback::~Readback() {
-    if (p) rad_dev_free(p, RAD_MEM_HOST_PINNED);
+    if (p) mp::unpin(p, RAD_MEM_HOST_PINNED);
 }
 
 Engine::~Engine() {
@@ -290,10 +293,10 @@ Engine::~Engine() {
     /* --profile-ops prints its final table here, the last point where the program still holds
      * the op table the rows name. */
     if (cfg_.profile_ops) for (auto& r : ranks_) r->ctx.dump_profile();
-    if (stream_ctl_p_) rad_dev_free(stream_ctl_p_, RAD_MEM_HOST_PINNED);
-    for (float* p : kld_host_) if (p) rad_dev_free(p, RAD_MEM_HOST_PINNED);
-    if (pooled_host_) rad_dev_free(pooled_host_, RAD_MEM_HOST_PINNED);
-    for (auto& r : ranks_) if (r->score_host) rad_dev_free(r->score_host, RAD_MEM_HOST_PINNED);
+    if (stream_ctl_p_) mp::unpin(stream_ctl_p_, RAD_MEM_HOST_PINNED);
+    for (float* p : kld_host_) if (p) mp::unpin(p, RAD_MEM_HOST_PINNED);
+    if (pooled_host_) mp::unpin(pooled_host_, RAD_MEM_HOST_PINNED);
+    for (auto& r : ranks_) if (r->score_host) mp::unpin(r->score_host, RAD_MEM_HOST_PINNED);
     /* The tiering summary, here for the same reason, and only for a dynamic plan. Its per-layer
      * residency histogram shows whether the global ranking starved a layer, which a hit rate
      * cannot. */
@@ -323,7 +326,7 @@ Engine::~Engine() {
     table_copies_.clear();
     for (TableCopy& c : table_files_) ::munmap(c.base, c.bytes);
     table_files_.clear();
-    for (void* p : card_copies_) rad_dev_free(p, RAD_MEM_HOST_MAPPED);
+    for (void* p : card_copies_) mp::unpin(p, RAD_MEM_HOST_MAPPED);
     card_copies_.clear();
     for (TableShare& t : table_shares_) table_share_close(&t);
     table_shares_.clear();
@@ -773,30 +776,24 @@ int Engine::fail_loop(int st) {
 }
 
 std::string Engine::memory_control(const std::string& body) {
-    auto promise = std::make_shared<std::promise<std::string>>();
-    auto future = promise->get_future();
     {
         std::lock_guard<std::mutex> guard(memory_mu_);
         if (memory_pending_.load()) return R"({"http_status":409,"error":"memory control already pending"})";
-        memory_work_ = [this, body, promise] {
-            try { promise->set_value(memory_control_now(body)); }
-            catch (const std::exception& e) {
-                nlohmann::ordered_json error = {{"http_status", 400}, {"error", e.what()}};
-                promise->set_value(error.dump());
-            }
-        };
         memory_pending_.store(true);
     }
-    while (future.wait_for(std::chrono::milliseconds(100)) != std::future_status::ready) {
-        if (stopping_.load()) return R"({"http_status":503,"error":"engine stopping"})";
-    }
-    return future.get();
-}
-void Engine::memory_control_tick() {
-    if (!memory_pending_.load()) return;
-    std::lock_guard<std::mutex> guard(memory_mu_);
-    if (memory_work_) { memory_work_(); memory_work_ = {}; }
-    memory_pending_.store(false);
+    struct Clear { std::atomic<bool>& f; ~Clear() { f.store(false); } } clear{memory_pending_};
+    if (!mem_jobs_) return R"({"http_status":503,"error":"engine not serving"})";
+    /* On the loop thread, between steps (Engine::mem_tick). */
+    std::string out;
+    const bool ran = mem_jobs_->call([this, &body, &out] {
+        try { out = memory_control_now(body); }
+        catch (const std::exception& e) {
+            nlohmann::ordered_json error = {{"http_status", 400}, {"error", e.what()}};
+            out = error.dump();
+        }
+    }, -1, [this] { return stopping_.load(); });
+    if (!ran) return R"({"http_status":503,"error":"engine stopping"})";
+    return out;
 }
 
 std::string Engine::memory_control_now(const std::string& body) {
@@ -881,6 +878,24 @@ std::string Engine::memory_control_now(const std::string& body) {
         keep_draining();
         auto out = snapshot(); out["http_status"] = 409; out["error"] = "active request reservations prevent resize; retry after they finish"; return out.dump();
     }
+    /* Shadow mode (docs/MEMORY_PRESSURE.md Stage 2): GpuLease is about to resize this engine's
+     * cache. The agent logs the plan the manager would make instead, over extents taken now. */
+    if (mem_agent_ && request.contains("kv_budget_mib")) {
+        mem_agent_->account_now();
+        const int64_t target = request["kv_budget_mib"].get<int64_t>() * 1048576;
+        const int64_t before = kv.committed_bytes();
+        int64_t idle = 0;
+        for (int32_t g = 0; g < kv.n_groups(); ++g)
+            if (const KVGroupPlan* p = kv.plan(g); p && p->paged()) idle += kv.cache_only_blocks(g) * p->bytes_per_block;
+        mp::ShadowEvent ev;
+        ev.what = drain ? "a GpuLease admission" : "a GpuLease reconcile";
+        ev.demand = before - target;
+        ev.lease_did = fmt("resize the KV cache from %s to %s", humanb(before).c_str(), humanb(target).c_str());
+        if (request.value("evict_idle", false))
+            ev.lease_did += fmt(" and drop every cached prefix entry (%lld, %s of idle KV: each conversation re-prefills)",
+                                (long long)rank.prefix.size(), humanb(idle).c_str());
+        mem_agent_->shadow(std::move(ev));
+    }
     const int sync = rad_stream_sync(rank.ctx.stream());
     if (sync < 0) throw std::runtime_error("compute stream failed to synchronize");
     int64_t evicted = 0;
@@ -958,7 +973,7 @@ int Engine::step_loop() {
     rad::StallWatch step_watch("step", 20000);
     while (!stopping_.load(std::memory_order_acquire)) {
         step_watch.progress();
-        if (!ahead) memory_control_tick();
+        mem_tick(!ahead);
         lora_epoch_.fetch_add(1, std::memory_order_acq_rel);
         phase_t_ = std::chrono::steady_clock::now();
         /* Encode media for waiting requests while nothing is in flight. The scheduler issues no
@@ -991,6 +1006,7 @@ int Engine::step_loop() {
             tier_tick();
             expire_tick(rad_mono_ns());
             loan_tick(/*idle=*/true);
+            mem_tick(/*quiescent=*/true);
             if (idle < 200) ++idle;
             std::this_thread::sleep_for(std::chrono::microseconds(idle * 5));
             continue;
@@ -1324,6 +1340,7 @@ int Engine::step_loop() {
         sched_.step_finished();
         tier_tick();
         loan_tick(/*idle=*/false);
+        mem_tick(/*quiescent=*/false);
         const uint64_t now = rad_mono_ns();
         arena_tick(now);
         expire_tick(now);
@@ -1409,9 +1426,9 @@ int Engine::stream_probe_issue(const RadBatch* b) {
     if (!b || b->n_kv_groups <= 0 || ranks_.empty()) return RAD_OK;
     const size_t n = (size_t)b->n_kv_groups;
     if (stream_ctl_n_ < n) {
-        if (stream_ctl_p_) rad_dev_free(stream_ctl_p_, RAD_MEM_HOST_PINNED);
+        if (stream_ctl_p_) mp::unpin(stream_ctl_p_, RAD_MEM_HOST_PINNED);
         stream_ctl_p_ = static_cast<int32_t*>(
-            rad_dev_alloc((int64_t)n * 16 * (int64_t)sizeof(int32_t), RAD_MEM_HOST_PINNED));
+            mp::pin("engine staging: stream_ctl_p", (int64_t)n * 16 * (int64_t)sizeof(int32_t), RAD_MEM_HOST_PINNED));
         stream_ctl_n_ = stream_ctl_p_ ? n : 0;
         if (!stream_ctl_p_) {
             RAD_ERR("kv streaming: no pinned host memory for the resolve's counters");
@@ -1657,9 +1674,9 @@ int Engine::stage_scored_rows(const StepPlan& plan, const StepOut& so,
         }
         if (rows <= rk->score_rows_cap) continue;
         if (ranks_.size() > 1) RAD_TRY(rad_dev_set(rk->device));
-        if (rk->score_host) rad_dev_free(rk->score_host, RAD_MEM_HOST_PINNED);
+        if (rk->score_host) mp::unpin(rk->score_host, RAD_MEM_HOST_PINNED);
         rk->score_host = static_cast<float*>(
-            rad_dev_alloc(rows * width * (int64_t)sizeof(float), RAD_MEM_HOST_PINNED));
+            mp::pin("engine staging: score_host", rows * width * (int64_t)sizeof(float), RAD_MEM_HOST_PINNED));
         rk->score_rows_cap = rk->score_host ? rows : 0;
         if (!rk->score_host) { host_failed = true; failed_rows = rows; break; }
     }
@@ -2275,7 +2292,7 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
             }
         }
         pooled_host_ = static_cast<float*>(
-            rad_dev_alloc(cfg_.max_seqs * pooled_dim_ * (int64_t)sizeof(float),
+            mp::pin("engine staging: pooled_host", cfg_.max_seqs * pooled_dim_ * (int64_t)sizeof(float),
                           RAD_MEM_HOST_PINNED));
         if (!pooled_host_) {
             RAD_ERR("no pinned host memory for a step's pooled rows (%lld x %lld f32)",
@@ -2510,6 +2527,7 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
 
     rank_threads_.clear();
     for (int i = 0; i < cfg_.tp; ++i) rank_threads_.emplace_back([this, i] { rank_loop(i); });
+    mem_open();
     std::thread stepper([this] { if (gen_) gen_loop(); else step_loop(); });
 
     if (cfg_.kld() || cfg_.calib()) {
@@ -2526,6 +2544,7 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
     if (stepper.joinable()) stepper.join();
     for (auto& t : rank_threads_) if (t.joinable()) t.join();
     rank_threads_.clear();
+    mem_close();
     xstats_close();
     /* A step-loop error takes precedence over the transport's status. */
     const int ls = loop_status_.load(std::memory_order_acquire);
@@ -3034,6 +3053,11 @@ int Engine::run_server() {
         return runtime > 0 ? runtime : (cfg_.max_ctx > 0 ? cfg_.max_ctx : meta_.n_ctx_train);
     };
     d.memory_control = [this](const std::string& body) { return memory_control(body); };
+    if (mem_agent_) {
+        d.mem_report = [this] { return mem_agent_->report(/*fresh=*/true); };
+        d.mem_metrics = [this] { return mem_agent_->metrics(); };
+        d.mem_summary = [this] { return mem_agent_->summary(); };
+    }
     if (cvec_.loaded()) {
         d.control_vector.available  = [this] { return cvec_loaded(); };
         d.control_vector.get_default = [this] { return cvec_default_on(); };

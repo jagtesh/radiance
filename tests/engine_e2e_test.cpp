@@ -1836,6 +1836,23 @@ TEST(a_prompt_resumed_from_the_prefix_cache_returns_what_a_cold_run_does) {
     CHECK(c1 > 0);
     CHECK(c1 <= 200);
     CHECK(c2 > c1);
+    /* The memory manager's report (docs/MEMORY_PRESSURE.md Stage 2): its extents account for the
+     * engine's whole allocation ledger, and the cached chains are conversations: the shared head
+     * and each prompt's own tail, idle once the replies are in. */
+    {
+        Call c;
+        std::string out;
+        REQUIRE(c.send(s.port, "GET", "/admin/mem", "") && c.read(&out) == 200);
+        const json m = json::parse(out, nullptr, false);
+        REQUIRE(m.is_object());
+        CHECK_EQ(m["schema"].get<int>(), 2);
+        CHECK_EQ(m["state"].get<std::string>(), std::string("warm"));
+        CHECK_EQ(m["accounting"]["device_ledger_minus_extents"].get<int64_t>(), (int64_t)0);
+        CHECK(m["tiers"]["vram"]["self"]["weights"].get<int64_t>() > 0);
+        CHECK(m["tiers"]["vram"]["self"]["kv_idle"].get<int64_t>() > 0);
+        CHECK(m["kv"]["conversations_total"].get<int64_t>() >= 3);
+        if (m["kv"]["conversations_total"].get<int64_t>() < 3) fprintf(stderr, "    /admin/mem: %s\n", out.substr(0, 2000).c_str());
+    }
     REQUIRE(cold.contains("completion_probabilities"));
     CHECK_EQ(tokens_of(cold).size(), (size_t)24);
     for (const json* r : { &shared, &again }) {

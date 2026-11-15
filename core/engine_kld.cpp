@@ -1,6 +1,7 @@
 /* engine_kld.cpp -- the KL mode on the Engine: the driver that replaces the HTTP server, and the
  * copy of a step's scored rows off the cards. The arithmetic and files are core/kld.h's. */
 #include "engine_priv.h"
+#include "mempress/hostbudget.h"
 #include "kld.h"
 
 #include "device/device.h"
@@ -138,7 +139,7 @@ int Engine::run_kld() {
     kld_host_.assign(kld_width_.size(), nullptr);
     for (size_t r = 0; r < kld_width_.size(); ++r) {
         kld_host_[r] = static_cast<float*>(
-            rad_dev_alloc(cfg_.max_tok * kld_width_[r] * (int64_t)sizeof(float), RAD_MEM_HOST_PINNED));
+            mp::pin("kld logits: kld_host_[r]", cfg_.max_tok * kld_width_[r] * (int64_t)sizeof(float), RAD_MEM_HOST_PINNED));
         if (!kld_host_[r]) {
             RAD_ERR("kld: no pinned host memory for a step's logits (%lld MiB a rank); lower "
                     "--max-num-batched-tokens", (long long)(cfg_.max_tok * kld_width_[r] * 4 >> 20));

@@ -1,4 +1,5 @@
 #include "runtime/tierexec.h"
+#include "mempress/hostbudget.h"
 
 #include "rad_internal.h"
 
@@ -210,8 +211,8 @@ void TierExec::close() {
 void TierExec::release_device() {
     if (stage_)    { rad_dev_free(stage_, RAD_MEM_DEVICE); stage_ = nullptr; }
     if (idx_dev_)  { rad_dev_free(idx_dev_, RAD_MEM_DEVICE); idx_dev_ = nullptr; }
-    if (idx_host_) { rad_dev_free(idx_host_, RAD_MEM_HOST_PINNED); idx_host_ = nullptr; }
-    if (vrep_)     { rad_dev_free(vrep_, RAD_MEM_HOST_PINNED); vrep_ = nullptr; }
+    if (idx_host_) { mp::unpin(idx_host_, RAD_MEM_HOST_PINNED); idx_host_ = nullptr; }
+    if (vrep_)     { mp::unpin(vrep_, RAD_MEM_HOST_PINNED); vrep_ = nullptr; }
     for (int i = 0; i < kRing; ++i) {
         if (ring_ev_[i]) rad_event_destroy(ring_ev_[i]);
         ring_ev_[i] = nullptr;
@@ -236,14 +237,14 @@ int TierExec::device_init() {
     const int64_t idx_n = ng * (copy_idx_ + (int64_t)kRing * chain_idx_);
     stage_    = rad_dev_alloc((int64_t)max_batch_ * entry_bytes_, RAD_MEM_DEVICE);
     idx_dev_  = (int32_t*)rad_dev_alloc(idx_n * (int64_t)sizeof(int32_t), RAD_MEM_DEVICE);
-    idx_host_ = (int32_t*)rad_dev_alloc(idx_n * (int64_t)sizeof(int32_t), RAD_MEM_HOST_PINNED);
+    idx_host_ = (int32_t*)mp::pin("kv tier staging: idx_host", idx_n * (int64_t)sizeof(int32_t), RAD_MEM_HOST_PINNED);
     bool ev = rad_event_create(&ev_compute_) == RAD_OK && rad_event_create(&ev_copy_) == RAD_OK &&
               rad_event_create(&ev_restore_) == RAD_OK;
     for (int i = 0; i < kRing && ev; ++i) ev = rad_event_create(&ring_ev_[i]) == RAD_OK;
     /* The verify scratch is a diagnostic's: without it the replicated groups go unchecked, and
      * the tiers run as they would without RADIANCE_DEBUG_TIER_VERIFY. */
     if (verify_rep_) {
-        vrep_ = (char*)rad_dev_alloc(copy_idx_ * rep_bytes_, RAD_MEM_HOST_PINNED);
+        vrep_ = (char*)mp::pin("kv tier staging: vrep", copy_idx_ * rep_bytes_, RAD_MEM_HOST_PINNED);
         if (!vrep_) {
             RAD_WARN("kv tiers: RADIANCE_DEBUG_TIER_VERIFY: no pinned host memory (%s) for this "
                      "rank's copy of the replicated groups, so they are not compared",

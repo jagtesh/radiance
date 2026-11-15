@@ -321,6 +321,24 @@ public:
     /* Diagnostic: clean entries drop_clean() is waiting to recheck, each listed once. */
     size_t drop_waiting() const { return drop_wait_.size(); }
 
+    /* ---------------- accounting (core/mempress, docs/MEMORY_PRESSURE.md §2.2) ----------------
+     * The cached chains cut at every branch: a segment is a run of entries in which each has
+     * exactly one cached child, so a conversation's private tail is one segment and a prefix
+     * several conversations share (a system prompt) is another. The memory manager reports and
+     * parks KV per segment. O(entries); the loop thread calls it at most once per
+     * --mem-account-ms. */
+    struct Segment {
+        BlockHash head;                /* the first entry: a chain's root, or a branch's child */
+        uint32_t  depth = 0;           /* cached entries above the head */
+        int64_t   entries = 0;         /* every entry, on the card or off it */
+        int64_t   resident = 0;        /* entries holding blocks in the pool */
+        int64_t   idle_bytes = 0;      /* pool bytes only the cache holds: what parking it frees */
+        int64_t   shared_bytes = 0;    /* pool bytes a live sequence also reads */
+        int64_t   entry_bytes = 0;     /* pool bytes of one resident entry */
+        uint64_t  used_ns = 0;         /* the latest hit or publish of any entry, rad_mono_ns() */
+    };
+    std::vector<Segment> segments() const;
+
     /* ---------------- idle session tiers (core/mem/kvtier.h) ---------------- */
     /* Installed after configure() when the tiers are on. Null means a plain VRAM-only cache;
      * every use is guarded. */
@@ -469,6 +487,9 @@ private:
          * stamps it, so the list is in this order and expiry stops at the first entry it keeps. */
         uint64_t used_ns = 0;
         std::list<BlockHash>::iterator lru;
+        /* The entry before this one on its chain; invalid for a chain's first entry. Read only by
+         * segments(). */
+        BlockHash parent;
     };
     struct Ckpt {
         uint64_t  session = 0;

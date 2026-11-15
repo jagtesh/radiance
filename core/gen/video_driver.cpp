@@ -1,6 +1,7 @@
 /* video_driver.cpp -- the video generator's pass driver (video_driver.h), the ticket a caller
  * waits on, and a request's shape and schedule (video.h). */
 #include "video_driver.h"
+#include "mempress/hostbudget.h"
 #include "gen.h"
 #include "rad_internal.h"
 #include "rad_plugin.h"
@@ -302,10 +303,10 @@ int VideoDriver::init(const Program& prog, PositionsFn positions,
     audio_bytes_ = samples_of(decl_, (int32_t)(decl_.frames_per_chunk * decl_.max_chunks +
                                                decl_.frames_tail)) *
                    decl_.audio_channels * 4;
-    host_ = static_cast<char*>(rad_dev_alloc(bytes_, RAD_MEM_HOST_PINNED));
-    frames_host_ = static_cast<uint8_t*>(rad_dev_alloc(frames_bytes_, RAD_MEM_HOST_PINNED));
-    audio_host_ = static_cast<float*>(rad_dev_alloc(audio_bytes_, RAD_MEM_HOST_PINNED));
-    duration_host_ = static_cast<float*>(rad_dev_alloc(64, RAD_MEM_HOST_PINNED));
+    host_ = static_cast<char*>(mp::pin("video driver: host", bytes_, RAD_MEM_HOST_PINNED));
+    frames_host_ = static_cast<uint8_t*>(mp::pin("video driver: frames_host", frames_bytes_, RAD_MEM_HOST_PINNED));
+    audio_host_ = static_cast<float*>(mp::pin("video driver: audio_host", audio_bytes_, RAD_MEM_HOST_PINNED));
+    duration_host_ = static_cast<float*>(mp::pin("video driver: duration_host", 64, RAD_MEM_HOST_PINNED));
     if (!host_ || !frames_host_ || !audio_host_ || !duration_host_) {
         RAD_ERR("video generator: no pinned host memory for the pass staging and outputs (%lld + "
                 "%lld + %lld bytes)", (long long)bytes_, (long long)frames_bytes_,
@@ -339,10 +340,10 @@ void VideoDriver::fini() {
         }
     dev_.clear();
     if (!ranks_.empty()) rad_dev_set(ranks_[0].device);
-    if (host_) rad_dev_free(host_, RAD_MEM_HOST_PINNED);
-    if (frames_host_) rad_dev_free(frames_host_, RAD_MEM_HOST_PINNED);
-    if (audio_host_) rad_dev_free(audio_host_, RAD_MEM_HOST_PINNED);
-    if (duration_host_) rad_dev_free(duration_host_, RAD_MEM_HOST_PINNED);
+    if (host_) mp::unpin(host_, RAD_MEM_HOST_PINNED);
+    if (frames_host_) mp::unpin(frames_host_, RAD_MEM_HOST_PINNED);
+    if (audio_host_) mp::unpin(audio_host_, RAD_MEM_HOST_PINNED);
+    if (duration_host_) mp::unpin(duration_host_, RAD_MEM_HOST_PINNED);
     duration_host_ = nullptr;
     host_ = nullptr;
     frames_host_ = nullptr;

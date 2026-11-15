@@ -391,6 +391,7 @@ public:
         return c;
     }
     void*       arena_base()   const { return arena_.base(); }
+    int64_t     arena_bytes()  const { return arena_.bytes(); }   /* the device arena, scratch included */
     void*       scratch()      const { return arena_.scratch(); }
 
     /* ---- the arena's levels ------------------------------------------------------------------

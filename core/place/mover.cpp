@@ -5,6 +5,7 @@
  * applied by this thread at a layer boundary (see Mover::Move).
  */
 #include "mover.h"
+#include "mempress/hostbudget.h"
 #include "../device/device.h"
 
 #include <algorithm>
@@ -87,12 +88,12 @@ Mover::~Mover() {
     if (owns_memory_) {
         for (ClassPools& c : pools_) {
             if (c.slab_base) rad_dev_free(c.slab_base, RAD_MEM_DEVICE);
-            if (c.pool_base) rad_dev_free(c.pool_base, RAD_MEM_HOST_PINNED);
+            if (c.pool_base) mp::unpin(c.pool_base, RAD_MEM_HOST_PINNED);
         }
         if (static_vram_) rad_dev_free(static_vram_, RAD_MEM_DEVICE);
-        if (stage_) rad_dev_free(stage_, RAD_MEM_HOST_PINNED);
+        if (stage_) mp::unpin(stage_, RAD_MEM_HOST_PINNED);
         if (file_vram_) rad_dev_free(file_vram_, RAD_MEM_DEVICE);
-        if (windows_) rad_dev_free(windows_, RAD_MEM_HOST_PINNED);
+        if (windows_) mp::unpin(windows_, RAD_MEM_HOST_PINNED);
     }
     /* The pageable region is always ours: Pools has no pageable pool, since pageable memory is
      * not a device-visible budget and nothing else contends for it. */
@@ -109,7 +110,7 @@ void* Mover::reserve(const char* what, int64_t bytes, int kind) {
         return p.reserve(what, bytes, RAD_ALIGN_UNIT);
     }
     owns_memory_ = true;
-    return rad_dev_alloc(bytes, kind);
+    return mp::pin(what, bytes, kind);
 }
 
 int Mover::init(const Program& prog, const Plan& plan, const MoverConfig& cfg, Pools* budget) {

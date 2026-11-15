@@ -1,5 +1,6 @@
 /* driver.cpp -- the image generator's pass driver (driver.h). */
 #include "driver.h"
+#include "mempress/hostbudget.h"
 #include "qwen_comfy_schedule.h"
 #include "qwen_torch_noise.h"
 #include "rad_plugin.h"
@@ -169,9 +170,9 @@ int Driver::init(const Program& prog, IKVManager* kv, const std::vector<RankIO>&
     bytes_ = carve(z, decl_.pixel_channels, b, R_N);
     for (int r = 0; r < R_N; ++r) { reg_[r].off = b[r][0]; reg_[r].bytes = b[r][1]; reg_[r].used = 0; }
 
-    host_ = static_cast<char*>(rad_dev_alloc(bytes_, RAD_MEM_HOST_PINNED));
+    host_ = static_cast<char*>(mp::pin("image driver: host", bytes_, RAD_MEM_HOST_PINNED));
     img_bytes_ = decl_.max_tokens * decl_.latent_scale * decl_.latent_scale * decl_.pixel_channels;
-    img_host_ = rad_dev_alloc(img_bytes_, RAD_MEM_HOST_PINNED);
+    img_host_ = mp::pin("image driver: img_host", img_bytes_, RAD_MEM_HOST_PINNED);
     if (!host_ || !img_host_) {
         RAD_ERR("image generator: no pinned host memory for the pass staging (%lld + %lld bytes)",
                 (long long)bytes_, (long long)img_bytes_);
@@ -209,8 +210,8 @@ void Driver::fini() {
         }
     dev_.clear();
     if (!ranks_.empty()) rad_dev_set(ranks_[0].device);
-    if (host_) rad_dev_free(host_, RAD_MEM_HOST_PINNED);
-    if (img_host_) rad_dev_free(img_host_, RAD_MEM_HOST_PINNED);
+    if (host_) mp::unpin(host_, RAD_MEM_HOST_PINNED);
+    if (img_host_) mp::unpin(img_host_, RAD_MEM_HOST_PINNED);
     host_ = nullptr;
     img_host_ = nullptr;
 }

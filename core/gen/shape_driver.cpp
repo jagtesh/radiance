@@ -1,5 +1,6 @@
 /* shape_driver.cpp -- the shape generator's pass driver (shape_driver.h). */
 #include "shape_driver.h"
+#include "mempress/hostbudget.h"
 #include "rad_internal.h"
 
 #include <algorithm>
@@ -62,8 +63,8 @@ int ShapeDriver::init(const Program& prog, const std::vector<RankIO>& ranks) {
         reg_[r].bytes = b[r][1];
         reg_[r].used = 0;
     }
-    host_ = static_cast<char*>(rad_dev_alloc(bytes_, RAD_MEM_HOST_PINNED));
-    field_host_ = static_cast<float*>(rad_dev_alloc(decl_.max_query * 4, RAD_MEM_HOST_PINNED));
+    host_ = static_cast<char*>(mp::pin("shape driver: host", bytes_, RAD_MEM_HOST_PINNED));
+    field_host_ = static_cast<float*>(mp::pin("shape driver: field_host", decl_.max_query * 4, RAD_MEM_HOST_PINNED));
     if (!host_ || !field_host_) {
         RAD_ERR("shape generator: no pinned host memory for the pass staging and the field "
                 "(%lld + %lld bytes)", (long long)bytes_, (long long)(decl_.max_query * 4));
@@ -96,8 +97,8 @@ void ShapeDriver::fini() {
         }
     dev_.clear();
     if (!ranks_.empty()) rad_dev_set(ranks_[0].device);
-    if (host_) rad_dev_free(host_, RAD_MEM_HOST_PINNED);
-    if (field_host_) rad_dev_free(field_host_, RAD_MEM_HOST_PINNED);
+    if (host_) mp::unpin(host_, RAD_MEM_HOST_PINNED);
+    if (field_host_) mp::unpin(field_host_, RAD_MEM_HOST_PINNED);
     host_ = nullptr;
     field_host_ = nullptr;
 }

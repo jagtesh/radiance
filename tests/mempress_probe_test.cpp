@@ -76,7 +76,9 @@ TEST(vram_from_sysfs_and_fdinfo_counting_each_client_once) {
     CHECK_EQ(v.total, 32 * GiB);
     CHECK_EQ(v.used, 30 * GiB);
     CHECK_EQ(v.free, 2 * GiB);
-    CHECK_EQ(v.resident_clients, 6 * GiB + 2 * GiB);              /* private: (20 - 14) + 2 */
+    /* VMem pools show as shared (Stage 0), so the attribution counts shared memory too. */
+    CHECK_EQ(v.resident_clients, 20 * GiB + 2 * GiB);
+    CHECK_EQ(v.private_clients, 6 * GiB + 2 * GiB);               /* (20 - 14) + 2 */
     const auto rows = mp::resident_clients("0000:03:00.0", t.proc(), nullptr);
     REQUIRE_EQ(rows.size(), (size_t)2);
     CHECK_EQ(rows[0].client_id, std::string("41"));
@@ -86,6 +88,7 @@ TEST(vram_from_sysfs_and_fdinfo_counting_each_client_once) {
     CHECK_EQ(rows[0].bytes, 6 * GiB);
     const std::vector<int64_t> only200{200};
     CHECK_EQ(mp::resident_bytes("0000:03:00.0", t.proc(), &only200), 8 * GiB);
+    CHECK_EQ(mp::resident_total_bytes("0000:03:00.0", t.proc(), &only200), 22 * GiB);
     const std::vector<int64_t> gone{999};
     CHECK_EQ(mp::resident_bytes("0000:03:00.0", t.proc(), &gone), 0);
     CHECK_EQ(mp::unaccounted_vram(30 * GiB, 28 * GiB), 2 * GiB);
