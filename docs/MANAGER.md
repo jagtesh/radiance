@@ -70,21 +70,22 @@ systemd -> radiance-manager.service
 ### 2.1 The manager-worker contract and the handshake
 
 Two binaries can drift; the drift that matters is the protocol between them. It is written down
-in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`), as plain
+in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`, now 2), as plain
 `#define`s:
 
 - the worker command line the manager writes (`--config`, `--served-model-name`, `--host`,
-  `--port`, `--mem-kv-save-fd`, `--mem-kv-adopt-fd`, `--mem-kv-save-fd-cap-mib`), and
+  `--port`, `--mem-kv-hot-cache`, `--mem-kv-adopt-chunks`, `--mem-kv-chunk-mib`), and
   `--print-config`, which the manager runs to resolve a worker's options;
-- the descriptors a worker inherits (adopt 3, save 4, and the control socket 5, a unix socketpair
-  reserved for phase 3's event stream and descriptor passing; v1 workers ignore it);
+- the descriptors a worker inherits: the control socket (5, a unix socketpair: `ASK <bytes>` ->
+  `ALIVE <n> <chunk_bytes>` with n pool chunks by `SCM_RIGHTS`; phase 3's event stream later) and
+  the last save's pool chunks (10, 11, ...);
 - the worker routes the manager calls (`/health`) and the prefix it never proxies (`/admin/`);
 - the hot cache's save header layout (magic, version, field offsets, the checksum's test vectors)
   that the manager reads itself.
 
 Each side tests it: the engine with `static_assert`s on `FileHeader` (core/mempress/kvsave.cpp)
 and `tests/manager_protocol_test.cpp` (every flag parses, the checksum vectors, the memory-file
-save and adoption, a golden save at `tests/data/kvsave/hotcache-v1.rkv`); the manager with a
+save and adoption, a golden save at `tests/data/kvsave/hotcache-v2.rkv`, written through 16 KiB chunks); the manager with a
 hand-written mirror (`manager/src/protocol.rs`) whose test parses the header and fails on any
 difference, and reads the same golden save with its own header reader.
 
@@ -157,6 +158,13 @@ when that section drifts from its option table).
 | `client-header-timeout-s` | 60 | silence allowed while a request's head is read, and a keep-alive connection's idle time |
 | `hot-cache` | on | a manager-held memory file per model carries the KV a worker saves at exit to its next start (docs/MANAGER.md §7); off: the directories |
 | `hot-cache-cap-mib` | 16384 | all models' hot caches together; a worker's save is capped at what the others leave |
+| `hot-cache-pool-chunk-mib` | 256 | the host-RAM pool's chunk: one pre-faulted memory file; a save gets as many as it needs (at most 250) |
+| `hot-cache-pool-initial-mib` | 10240 | pool size filled and pre-faulted in the background at manager start, and kept under host pressure |
+| `hot-cache-pool-grow-watermark-mib` | 2048 | the pool grows when its free pre-faulted space falls below this |
+| `hot-cache-pool-grow-step-mib` | 2048 | how much the pool grows at a time, pre-faulted in the background |
+| `hot-cache-pool-max-mib` | 20480 | the pool never grows past this |
+| `hot-cache-pool-shrink-below-mib` | 4096 | MemAvailable less mem-host-reserve-mib under this: free chunks above the initial size are released, the longest unused first; growth leaves this much |
+| `hot-cache-pool-check-ms` | 1000 | how often the pool re-faults returned chunks, grows and shrinks |
 | `persist-on-shutdown` | on | at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt |
 | `log-ring-lines` | 4000 | worker log lines kept in memory for /logs and /logs/stream |
 | `admin-loopback-only` | on | /manager/* changes (reload, restart, start, stop) only from a loopback peer |
@@ -281,7 +289,8 @@ Today (O-9) an exiting engine writes its idle KV to a save file in `/dev/shm` (o
 next start adopts it. Measured live: ~1.9 GiB/s to tmpfs, ~1.3 GiB/s to disk, so an 8 s budget
 saves ~10-15 GiB at best, and the file belongs to nobody once the engine is gone.
 
-**Design.** The manager owns one anonymous memory file (`memfd_create`) per model:
+**Design (protocol 1, superseded by the pool of §7.1 in protocol 2; the life cycle is the same).**
+The manager owns one anonymous memory file (`memfd_create`) per model:
 
 1. At a worker's start the manager passes two descriptors: the model's last complete save
    (`--mem-kv-adopt-fd 3`, possibly empty) and a fresh memfd to save into
@@ -352,6 +361,39 @@ the copy out of VRAM (~20 GiB/s) stays on the existing TierExec path. The remain
   itself, so parked KV is already in the manager's RAM and the save only writes back resident
   entries and the index. That changes the host store's segment life cycle (pinning, idle unpin)
   and is a phase-3 item.
+
+### 7.1 The pool: the manager as a host-RAM allocator (protocol 2)
+
+Fresh shmem pages cap a save at ~3.6 GiB/s; pages that already exist take ~6.8 GiB/s (measured:
+256 MiB memfds, 0.5 MiB records, `fallocate` pre-faulting at ~6 GiB/s, refaulting 2 GiB of punched
+holes in 0.36 s). So the manager pre-faults the RAM before a save needs it.
+
+- **Chunks.** The pool is a set of memfds of `hot-cache-pool-chunk-mib` (256 MiB), each fully
+  allocated with `fallocate`. Per-chunk files rather than one file with extents: a worker can touch
+  only the chunks it was given, freeing a chunk is closing it, and a 12 GiB save is 48 descriptors,
+  under `SCM_RIGHTS`'s 253 a message.
+- **A save is a list of chunks.** At exit the worker writes `ASK <bytes>` on the control socket;
+  the manager answers `ALIVE <n> <chunk_bytes>` and n chunks (all or nothing, within
+  `hot-cache-cap-mib` less the other models' caches), or n = 0. The worker lays one logical save
+  file across them in order (offset L is chunk L / size at L % size), zeroing the old header first
+  since chunks are reused, header last. n = 0, or no answer within a second (a crashed or dying
+  manager), sends the save to the directories.
+- **Handoff.** After the exit the manager reads the header from the first chunk; a complete save
+  keeps the chunks it fills as the model's adoption, the unused ones and the previous save's go
+  back to the pool. The next start inherits the list from descriptor 10 on
+  (`--mem-kv-adopt-chunks n`) and adopts it as before (a loaded record punched out of its chunk).
+- **Fill, grow, shrink** (one background thread, every `hot-cache-pool-check-ms`): fill to
+  `hot-cache-pool-initial-mib` (10 GiB) at start without blocking it; grow by
+  `hot-cache-pool-grow-step-mib` when free pre-faulted space falls below
+  `hot-cache-pool-grow-watermark-mib`, never past `hot-cache-pool-max-mib` nor past MemAvailable -
+  `mem-host-reserve-mib` - `hot-cache-pool-shrink-below-mib`; when MemAvailable -
+  `mem-host-reserve-mib` falls below `hot-cache-pool-shrink-below-mib`, drop free chunks above the
+  initial size, the longest unused first (logged). Returned chunks are faulted again in the
+  background (their holder punched holes).
+- **The general allocator.** Owners are names, not models, and chunks know nothing of KV: phase 3
+  puts the engines' host store (parked KV, snapshots) on the same chunks (§12).
+- `/manager/status` reports the pool (chunks, free faulted/unfaulted, held by owner, grown, shrunk,
+  faulted bytes and seconds, refused asks) and each model's cache (chunks, entries, size).
 
 ## 8. Reload and rolling restart
 
