@@ -1,6 +1,6 @@
 # radiance manager
 
-`radiance manager` is the one supervising process in front of every radiance engine on this
+`radiance-manager` is the one supervising process in front of every radiance engine on this
 machine. It replaces llama-swap: it listens on :8000, authenticates, maps public model IDs to
 engines, starts an engine (a *worker*) on its first request, holds requests while that worker
 starts, proxies to it, keeps its logs, and owns the RAM that carries a worker's KV cache across
@@ -33,17 +33,24 @@ only.
 
 ```text
 systemd -> radiance-manager.service
-             `-- build/bin/radiance manager            :8000 (0.0.0.0), keys, routing, hold, logs
+             `-- build/bin/radiance-manager            :8000 (0.0.0.0), keys, routing, hold, logs
                    |-- build/bin/radiance --served-model-name radiance-swift --port 18600 ...
                    |-- build/bin/radiance --served-model-name kroma --port 18601 ...
                    `-- ...                              (127.0.0.1 only; started on demand)
 ```
 
-- **One binary.** `build/bin/radiance manager [--config PATH] [--print-config] [--check]`
-  (AGENTS.md: one binary, always `build/`). The manager executes workers from the path it was
-  itself started from (`/opt/radiance/build/bin/radiance`, resolved once at startup), with
+- **Two binaries, one tree, one build.** The manager is written in Rust (`manager/`, a cargo
+  workspace at the repository root: tokio and hyper for HTTP, serde for JSON, rustix for memfd,
+  prctl and descriptors). It is a new, network-facing, concurrency-heavy component with no GPU
+  code, which is where Rust is strongest; the engine stays C++. `ninja -C build` builds both: a
+  CMake custom target runs `cargo build --locked --release` and puts
+  `build/bin/radiance-manager` next to `build/bin/radiance`. Crates are pinned in
+  `manager/Cargo.lock` (committed). Production runs both from `build/` only, never a copy.
+  `radiance-manager [--config PATH] [--print-config] [--check]`; `--check` parses the
+  configuration, resolves every worker's options through the engine and exits. The manager execs
+  workers from `<root>/build/bin/radiance` (the `radiance` beside its own executable) with
   `RADIANCE_HOME=<root>/build/radiance_home`, so a worker started after a rebuild runs the new
-  build. `--check` parses the configuration, resolves every worker's options and exits.
+  build.
 - **Workers are child processes, not threads.** Crash isolation, and a process exit is the only
   VRAM release this card's driver always gets right (MEMORY_PRESSURE.md Stage 5 notes). Each
   worker gets `PR_SET_PDEATHSIG(SIGTERM)` and checks `getppid()` after setting it (the race where
@@ -58,6 +65,32 @@ systemd -> radiance-manager.service
   `log-ring-lines` lines are also kept in memory for `/logs` (section 6).
 - **No wrapper between manager and engine.** The manager execs `radiance` directly; there is no
   launcher script or Python layer.
+
+### 2.1 The manager-worker contract and the handshake
+
+Two binaries can drift; the drift that matters is the protocol between them. It is written down
+in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`), as plain
+`#define`s:
+
+- the worker command line the manager writes (`--config`, `--served-model-name`, `--host`,
+  `--port`, `--mem-kv-save-fd`, `--mem-kv-adopt-fd`, `--mem-kv-save-fd-cap-mib`), and
+  `--print-config`, which the manager runs to resolve a worker's options;
+- the descriptors a worker inherits (adopt 3, save 4);
+- the worker routes the manager calls (`/health`) and the prefix it never proxies (`/admin/`);
+- the hot cache's save header layout (magic, version, field offsets, the checksum's test vectors)
+  that the manager reads itself.
+
+Each side tests it: the engine with `static_assert`s on `FileHeader` (core/mempress/kvsave.cpp)
+and `tests/manager_protocol_test.cpp` (every flag parses, the checksum vectors, the memory-file
+save and adoption, a golden save at `tests/data/kvsave/hotcache-v1.rkv`); the manager with a
+hand-written mirror (`manager/src/protocol.rs`) whose test parses the header and fails on any
+difference, and reads the same golden save with its own header reader.
+
+**Handshake.** At startup and at every reload the manager runs `build/bin/radiance
+--protocol-version` (answered before any configuration is read) and refuses to start workers whose
+build answers anything else: requests get 503 naming both versions, the log says to rebuild, and
+`/manager/status` shows it. A rebuilt engine with a new protocol is therefore never started by an
+old manager.
 
 ## 3. Configuration: one file
 
@@ -83,9 +116,9 @@ build/bin/radiance --config /opt/radiance/radiance.conf --served-model-name NAME
                    [--mem-kv-adopt-fd 3 --mem-kv-save-fd 4 --mem-kv-save-fd-cap-mib N]   (hot cache)
 ```
 
-The manager computes each worker's limit from the same resolution the worker will do: it runs the
-engine's own option parser (`config_parse`) on that command line in-process, so a typo in
-`[model:NAME]` fails `radiance manager --check` and the reload, not the worker's start, and
+The manager computes each worker's limit from the same resolution the worker will do: it runs
+`radiance <worker command line> --print-config` and reads the resolved table, so a typo in
+`[model:NAME]` fails `radiance-manager --check` and the reload, not the worker's start, and
 `max-queued-requests + max-waiting-requests` is read from the resolved options rather than
 recomputed by a script. `scripts/radiance_profiles.py sync`, `scripts/inference-mode.py` and the
 generated `active.yaml` are not used by the manager (they stay for the llama-swap rollback).
@@ -97,10 +130,10 @@ are not in the checked-in file: `api-keys-file` names a file (one key per line, 
 
 ### 3.1 `[manager]` options
 
-Every option has a built-in default and a comment; `radiance manager --print-config` prints each
-with its value and source, and `radiance.defaults.conf` lists them (written by
-`scripts/gen-defaults-conf.py`, drift-checked by `tests/manager_test.cpp` as config_test does for
-the engine's).
+Every option has a built-in default and a comment; `radiance-manager --print-config` prints each
+with its value and source, and `radiance.defaults.conf` lists them under `[manager]` (written by
+`scripts/gen-defaults-conf.py` from `radiance-manager --print-defaults`; the manager's tests fail
+when that section drifts from its option table).
 
 | Option | Default | What |
 | --- | --- | --- |
@@ -260,8 +293,8 @@ saves ~10-15 GiB at best, and the file belongs to nobody once the engine is gone
    available beyond `mem-host-reserve-mib` (the same rule as the tmpfs save; host RAM is 62 GiB
    with swap usually full). Records are written with `pwrite` straight from the pinned host-store
    slot (no staging copy).
-4. After the worker has exited, the manager reads fd 4's header (`kvsave_peek`: magic, header
-   checksum, served name). Complete: fd 4 becomes the model's adopt fd and the old one is closed
+4. After the worker has exited, the manager reads fd 4's header itself (magic, version, header
+   checksum, served name; the layout is in the contract, section 2.1). Complete: fd 4 becomes the model's adopt fd and the old one is closed
    (its remaining pages are freed). Not complete (a crash, a kill, nothing cached): fd 4 is
    closed and the old adopt fd is kept; records the dead worker had already loaded read back as
    holes, fail their checksum and re-prefill, as a corrupt record does today.
@@ -352,52 +385,101 @@ the copy out of VRAM (~20 GiB/s) stays on the existing TierExec path. The remain
 
 ## 11. Cut-over and rollback
 
-- `deploy/manager/radiance-manager.service`: `ExecStart=/opt/radiance/build/bin/radiance manager`,
+- `deploy/manager/radiance-manager.service`: `ExecStart=/opt/radiance/build/bin/radiance-manager`,
   `WorkingDirectory=/opt/radiance`, `Environment=RADIANCE_HOME=/opt/radiance/build/radiance_home`,
   the ROCm PATH and VAE variables llama-swap's unit had, `KillMode=mixed`, `TimeoutStopSec=120`,
   `Restart=on-failure`, `ExecReload=/bin/kill -HUP $MAINPID`, `Conflicts=llama-swap.service`.
 - Cut-over (under `flock /tmp/radiance-deploy.lock`, Swift idle): copy llama-swap's keys into the
-  key file without printing them; `radiance manager --check`; stop and disable llama-swap; enable
+  key file without printing them; `radiance-manager --check`; stop and disable llama-swap; enable
   and start radiance-manager; verify (deploy/manager/README.md).
 - llama-swap stays installed (binary, `active.yaml`, unit) but disabled.
   `deploy/manager/rollback-to-llama-swap.sh` stops and disables the manager, enables and starts
   llama-swap and checks `/health` (one command; the engines restart under llama-swap and adopt the
   save files the manager persisted at its stop).
 
-## 12. Phase 3 (design only): arbitration in the manager
+## 12. Phase 3 (design only): the manager as the single memory authority
 
-Today each engine runs an agent on the shared board (`/dev/shm/radiance-mem`); an engine that
-needs memory claims it from the others (free chunks, then parks, then telling the least recently
-used idle engine to exit). With a manager that already knows every worker's state, requests in
-flight and held, and start costs, the decision belongs there:
+Today each engine runs an agent on the shared board (`/dev/shm/radiance-mem`, MEMORY_PRESSURE.md
+§5): an engine that needs memory claims it from the others (free chunks, then parks, then telling
+the least recently used idle engine to exit), and every engine reads every other's reports. With a
+manager that already knows every worker's state, its requests in flight and held, and its start
+cost, the decision belongs in one place. Not built now: v1 changes the router without changing
+arbitration, one moving part at a time.
 
-- the board stays as the engines' measurement and execution channel (they still park and restore
-  themselves, and report extents), but **victim selection and exit orders move to the manager**:
-  a worker that needs memory asks the manager over a loopback socket; the manager picks victims
-  by the same score (idle time over restore cost) plus what only it knows: held requests (a worker
-  with a request waiting is never a victim), the hot cache's size (a worker whose KV would not fit
-  in the cache costs more to stop), and recent start failures;
-- the manager may then **pre-start** a worker it is about to need (a held request for a stopped
-  model) by first ordering parks, and may stop a worker with SIGTERM itself instead of an exit
-  order through the board;
-- `mem-exit-wait-ms` and the arbiter's rounds move to `[manager]`; engines keep their own
-  emergency path when the manager is unreachable (a hand-started engine);
-- the hot cache becomes the parking tier: host-store segments backed by manager memfds (section
-  7), so a park is already in manager RAM and a stop saves only the index.
+**The global extent table.** The manager keeps a table mirroring every worker's `mp::Table`. A
+unit stays at the granularity the engines already use (a layer group, a conversation's KV, a pool's
+free chunks, an arena), never a tensor. Each unit records:
 
-Not built now because v1 changes the router without changing arbitration: one moving part at a
-time.
+| Field | What |
+| --- | --- |
+| id | stable: (worker instance, the worker's extent id); a restarted worker's units are new ids |
+| owner | the worker and model |
+| class | slack, kv_idle, cond, weights, working (`mp::Class`) |
+| weights | the layer index and its park-group order; groups park deepest first and only as a contiguous tail (a group parks only when every deeper group is parked, restores in the reverse order) |
+| KV | the conversation's chain root and its block ranges (depth), with the partial-park unit |
+| bytes | VRAM and host bytes |
+| state, tier | resident, parking, parked (host / spill), restoring, dropped; VRAM, pinned host, the hot cache, disk |
+| pins / in use | a pinned unit is working and never a candidate |
+| last_use | the worker's clock, rebased to the manager's at the event |
+| clean/dirty, restore source | whether a durable source exists (container, layout cache, rebuild) or the host copy is the only one (host store, spill file) |
+| park and restore cost | the worker's estimates from calibration (µs), updated from measured moves |
+| generation | the worker's `gen`, bumped on every state change |
+
+**Priority is computed, not stored.** The manager computes each candidate's order with the policy
+as a pure function of the table, the budgets and the time (the existing `mp::policy` rules: the
+ladder by class, the score idle / (restore + park + ε), the anti-thrash hold, the weights'
+deepest-first tail), ported to Rust and checked against the C++ rules by shared test vectors
+(the same scenario files, both sides asserting the same plan). Nothing in the table is a priority.
+
+**Workers stay the only writers of their own extents (I8).** A worker pushes every change as an
+event (`add`, `state` with the new generation, `touch`, `pin`/`unpin`, `remove`, `totals`) over one
+persistent loopback connection to the manager (a unix socket inherited at start, like the hot
+cache's descriptors), never polled. The manager plans and sends orders (`park`, `restore`,
+`decommit slack`, `exit`) naming the unit and the generation its plan saw; the worker executes on its
+loop thread and acknowledges with the new generation, or refuses a stale generation, in which case
+the manager re-plans from the newer events (MEMORY_PRESSURE.md §11 "Stale plan").
+
+**Budgets and allocators.**
+
+- **VRAM stays a budget the manager grants per worker.** A process's GPU memory cannot be handed to
+  another process, so the manager does not allocate VRAM: it grants each worker a ceiling, and a
+  worker that needs more (a start, a KV chunk, a restore) asks; the manager answers by ordering
+  parks or an exit elsewhere and then raising the grant by what was freed (measured by the card's
+  free memory, as the arbiter does now). A worker never commits past its grant.
+- **Host RAM for the hot cache is a real allocator in the manager.** The memfds of section 7 become
+  the parking tier: a worker's host-store segments are slices of manager-owned memfds, mapped and
+  registered by the worker, so a park lands in manager RAM, survives the worker, and a stop only
+  writes back resident entries and the index. The manager allocates and frees those slices against
+  `mem-host-reserve-mib` and `hot-cache-cap-mib`, so host RAM has one accountant.
+
+**What replaces the board.** The `/dev/shm/radiance-mem` board is removed: its reports become the
+event stream, its claims become requests to the manager, its exit orders become the manager's
+orders (or a SIGTERM from the manager itself), and `mem-exit-wait-ms`, the arbitration rounds, the
+watermarks and the slack settings move to `[manager]`. `scripts/radiance-capacity.py` reads
+`/manager/memory` instead.
+
+**A worker that loses the manager** (the socket closes, or no answer within a deadline) keeps the
+grant it has and parks nothing on anyone's behalf: it serves what fits in its current budget, its
+own allocations fail over budget as they would on a full card (requests wait or get 429/503 by the
+existing admission rules), and it gives nothing away until a manager is back. A hand-started engine
+with no manager runs with a budget of the card's free memory at its start, as a single engine does
+today without the board.
+
+**Order of work.** (1) The event stream and the mirrored table, read-only beside the board, with
+the manager's plan compared against the board's decisions in the log. (2) Orders from the manager,
+the board's arbiter off. (3) Host-store segments in manager memfds. (4) Remove the board.
 
 ## 13. Changes elsewhere
 
-- **AGENTS.md:** "llama-swap launches radiance directly" becomes "the manager launches workers":
-  `radiance manager` (the same binary) starts every engine as a child process with the command
-  line it owns; there is no wrapper between them; model options are in `[model:NAME]`, routing in
+- **AGENTS.md:** one engine binary plus one manager binary, both built from this tree by the same
+  build, never frozen copies; "llama-swap launches radiance directly" becomes "the manager launches
+  workers": `build/bin/radiance-manager` starts every engine as a child process with the command
+  line it owns, under the contract in `core/manager_protocol.h`; there is no wrapper between them; model options are in `[model:NAME]`, routing in
   `[manager]`/`[manager:NAME]`.
 - **radiance.conf:** a `[manager]` section, one `[manager:NAME]` per model that needs routing
   keys, and the router-owned engine flags moved into `[model:NAME]` (image models' whole command
   lines become sections; they need an `[image]` section).
-- **Engine:** `--mem-kv-save-fd`, `--mem-kv-adopt-fd`, `--mem-kv-save-fd-cap-mib`
-  (core/config.cpp), the fd modes of `SaveWriter` and `SavedFile` and `kvsave_peek`
-  (core/mempress/kvsave.*), and their use in `XKv::save`/`adopt` (core/mempress/x_kvsave.cpp).
+- **Engine:** `--protocol-version` (core/main.cpp), `core/manager_protocol.h`, `--mem-kv-save-fd`, `--mem-kv-adopt-fd`, `--mem-kv-save-fd-cap-mib`
+  (core/config.cpp), the fd modes of `SaveWriter` and `SavedFile` (core/mempress/kvsave.*), and
+  their use in `XKv::save`/`adopt` (core/mempress/x_kvsave.cpp).
 - **llama-swap** files stay for rollback; `deploy/llama-swap/README.md` says which router is live.
