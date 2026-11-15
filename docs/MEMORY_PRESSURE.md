@@ -881,3 +881,31 @@ Decisions taken while building the stages, where this blueprint was wrong, ambig
 - **§3.1 attribution.** fdinfo's private resident (`drm-resident-vram - drm-shared-vram`, as `GpuLease::resident_bytes` computes it) misses every VMem-backed pool, because amdgpu reports `hsa_amd_vmem` handles as shared. Per-engine attribution must use resident including shared, or the engine's own `rad_dev_vmem_committed()`. `mp::resident_clients` reports both; `resident_bytes` keeps the old meaning so `GpuLease` is unchanged.
 - **§7 image sizes.** Image engines today commit an arena sized for `--image-gen-max-pixels` (krea2: 15.04 GiB), not the 1.9-4.2 GiB the table gives. krea2's LoRA delta does not show as a separate 6.5 GiB in its footprint. Stage 6 must re-measure both.
 - **Item 9 switch.** `RADIANCE_EXPERIMENT_ELASTIC_WEIGHTS=1`, read only in `core/mem/pools.cpp`, is marked experimental there. Stage 5 removes it.
+
+**Stage 1** (`core/mempress/`, `tests/mempress_policy_test.cpp`, `tests/mempress_probe_test.cpp`)
+- **No tunable is hard-coded** (a standing requirement from the user). Every threshold, size, ratio, time and count the manager uses is a `--mem-*` option in `core/config.cpp`: help entry, parser branch, report row, and a `Config` field holding the built-in default. There are 39 of them:
+  - the eleven keys of §9.1, plus `--mem-calib` (the calibration path) and `--mem-max-body-kib`;
+  - the watermark floor per tier, and the 3% ratio as `--mem-watermark-fraction`;
+  - claim slack (`--mem-slack-fraction` 0.5, `--mem-slack-cap-mib` 256), `--mem-slack-idle-ms`;
+  - T_hold (`--mem-hold-min-ms` 2000, `--mem-hold-restore-multiple` 4) and the score's 0.05 s (`--mem-score-epsilon-ms`);
+  - `--mem-unpark-quiet-ms`, `--mem-store-idle-ms`, `--mem-host-segment-mib`, `--mem-background-share`;
+  - board poll and update intervals, report timeout, arbitration rounds, park deadline;
+  - the credit-wait and restore-deadline multiples and extras;
+  - `--mem-host-copy-ratio`, `--mem-kv-commit-ahead-chunks`, `--mem-order-history`.
+
+  The pure functions take them as `mp::PolicyParams` (`params.h`, built by `policy_params(const Config&)`), never as globals. `radiance.defaults.conf` lists every engine option with its default; `scripts/gen-defaults-conf.py` writes it and `config_test` fails if it drifts. `radiance.conf` states the `mem-*` values this machine runs. The options are parsed and reported, and nothing reads them before Stage 2. `mem-manager` defaults to `on` as §9.1 says, but it is inert until then.
+- **Calibration holds facts only.** The watermark floors and `host_segment_bytes` moved out of `Calib` into options. `mp::defaults()` keeps §8.8's assumed bandwidths and per-source fixed restore costs (2 ms for a file, 10 s for a LoRA rebuild) only as the fallback for a missing or partial `calib.json`. They are estimates of machine facts, not policy choices.
+- **`Extent` gained fields §2.1 did not list:**
+  - `slack` (which kind of Slack: rung 0b may take only free KV chunks and state slots);
+  - `weight` (delta, slots, layer or model group: the order inside rung 3);
+  - `depth` (a KV extent's position in its conversation);
+  - `unit` (more than 0: may park in part, in multiples of this; a conversation's KV parks only the blocks still needed, as golden plan A requires);
+  - `last_restore_ns` (for T_hold).
+- **Best-fit tail, generalised.** On the largest-first rungs (0a, 0b, 2), whenever some candidate covers what is still needed, the smallest such candidate is taken and the rung ends. The literal rule ("when the need is smaller than every candidate") is the special case. Without the generalisation, a need of 100 MiB beside candidates of 1000, 150 and 50 MiB would take the 1000. The rule does not apply to the LRU rungs (it would break LRU order) or to the weights rungs (it would break the contiguous tail).
+- **Global LRU unit.** A conversation's recency is the latest `last_use_ns` of its extents. Ties go by engine id, then chain root, then depth (deepest first).
+- **Rung 3 across victims.** Each victim's own order is fixed: delta, slots, layers deepest first, model group. Victims are interleaved by the score of each one's next extent. Ties go to the older `last_active_ns`, then to the lower id.
+- **Rung 4 accounting.** An exit is credited with the engine's `committed` VRAM minus what the plan already takes from it.
+- **Pressure with a claim that already fits** is LOW (§3.2 makes NONE require "no claim"). `need = N - H`, with N = 0 when there is no claim, so negative headroom alone is HIGH or CRITICAL.
+- **Golden plan A's token count.** 1.49 GiB at 32 KiB a token is about 48.8K tokens, not "about 46K"; the bytes match the blueprint. Golden plan B comes out exactly as written: 23 groups, layers 41-63, 5.64 GiB.
+- **Host ladder.** The first spill that does not fit the disk's headroom makes the disk CRITICAL, and no later spill is tried, even a smaller one ("refuse new spills"). An H6 stop is credited with the engine's host bytes minus what the plan already took from it.
+- **probe.** `ClientVram` carries `resident` and `shared` beside the private `bytes` (see Stage 0). `resident_bytes` and `process_identity` moved from `GpuLease` unchanged; `GpuLease`'s statics now call them. `parse_memory` also reads meminfo's `kB`. The cgroup walk takes the tightest `memory.max - memory.current` from the process's own level up to the mount's root.

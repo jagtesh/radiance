@@ -1057,6 +1057,49 @@ struct Config {
      * keeps everything until the memory is needed. */
     int64_t prefix_cache_ttl = 3600;
 
+    /* The memory pressure manager (docs/MEMORY_PRESSURE.md §9, core/mempress). Every tunable
+     * it uses is here, with its built-in default; nothing in core/mempress hard-codes one.
+     * radiance.defaults.conf lists them all and tests/config_test.cpp keeps it in step. */
+    std::string mem_manager = "on";
+    std::string mem_state_dir = "/dev/shm/radiance-mem";
+    std::string mem_calib = "runtime/llama-swap/mem/calib.json";
+    std::string mem_device = "";
+    int64_t mem_vram_reserve_mib = 256;
+    int64_t mem_host_reserve_mib = 4096;
+    std::string mem_spill_dir = "runtime/mem-spill";
+    int64_t mem_disk_reserve_gib = 4;
+    int64_t mem_claim_timeout_s = 120;
+    int64_t mem_yield_after_ms = 0;
+    std::string mem_kv_shadow = "pressure";
+    int64_t mem_min_context_tokens = 32768;
+    int64_t mem_vram_watermark_floor_mib = 512;
+    int64_t mem_host_watermark_floor_mib = 1024;
+    int64_t mem_disk_watermark_floor_mib = 1024;
+    double mem_watermark_fraction = 0.03;
+    double mem_slack_fraction = 0.5;
+    int64_t mem_slack_cap_mib = 256;
+    int64_t mem_slack_idle_ms = 30000;
+    int64_t mem_hold_min_ms = 2000;
+    double mem_hold_restore_multiple = 4.0;
+    int64_t mem_score_epsilon_ms = 50;
+    int64_t mem_unpark_quiet_ms = 30000;
+    int64_t mem_store_idle_ms = 5000;
+    int64_t mem_host_segment_mib = 64;
+    double mem_background_share = 0.25;
+    int64_t mem_board_poll_ms = 250;
+    int64_t mem_board_update_ms = 500;
+    int64_t mem_report_timeout_ms = 750;
+    int64_t mem_arbitration_rounds = 5;
+    int64_t mem_park_deadline_ms = 4000;
+    double mem_credit_wait_multiple = 4.0;
+    int64_t mem_credit_wait_extra_ms = 2000;
+    double mem_restore_deadline_multiple = 2.0;
+    int64_t mem_restore_deadline_extra_ms = 2000;
+    double mem_host_copy_ratio = 1.25;
+    int64_t mem_kv_commit_ahead_chunks = 1;
+    int64_t mem_order_history = 64;
+    int64_t mem_max_body_kib = 64;
+
     /* The cache always lends; there is no flag. It keeps the blocks in use plus a derived buffer
      * and lends the rest to the expert plane at addresses it already owns (core/mem/kv.h). The
      * buffer's size depends on the workload (a prefill chunk, the largest recent shortfall), so it

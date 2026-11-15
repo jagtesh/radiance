@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <regex>
 #include <sstream>
 #include <cstdio>
@@ -769,6 +770,29 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--kld-lora", { "a", "--lora", "a=/adapters/a", "--kld-ref", "/r" } },
         { "--kld-lora-sources", { "doc/", "--kld-lora", "a", "--lora", "a=/adapters/a",
                                   "--kld-ref", "/r" } },
+        { "--mem-manager", { "off" } }, { "--mem-state-dir", { "/tmp/radiance-mem" } },
+        { "--mem-calib", { "/c/calib.json" } },
+        { "--mem-device", { "/sys/bus/pci/devices/0000:03:00.0" } },
+        { "--mem-vram-reserve-mib", { "512" } }, { "--mem-host-reserve-mib", { "8192" } },
+        { "--mem-spill-dir", { "/s/spill" } }, { "--mem-disk-reserve-gib", { "8" } },
+        { "--mem-claim-timeout", { "240" } }, { "--mem-yield-after-ms", { "1" } },
+        { "--mem-kv-shadow", { "always" } }, { "--mem-min-context-tokens", { "65536" } },
+        { "--mem-vram-watermark-floor-mib", { "1024" } },
+        { "--mem-host-watermark-floor-mib", { "2048" } },
+        { "--mem-disk-watermark-floor-mib", { "2048" } },
+        { "--mem-watermark-fraction", { "0.015" } }, { "--mem-slack-fraction", { "0.25" } },
+        { "--mem-slack-cap-mib", { "512" } }, { "--mem-slack-idle-ms", { "60000" } },
+        { "--mem-hold-min-ms", { "4000" } }, { "--mem-hold-restore-multiple", { "2.0" } },
+        { "--mem-score-epsilon-ms", { "100" } }, { "--mem-unpark-quiet-ms", { "60000" } },
+        { "--mem-store-idle-ms", { "10000" } }, { "--mem-host-segment-mib", { "128" } },
+        { "--mem-background-share", { "0.125" } }, { "--mem-board-poll-ms", { "500" } },
+        { "--mem-board-update-ms", { "1000" } }, { "--mem-report-timeout-ms", { "1500" } },
+        { "--mem-arbitration-rounds", { "10" } }, { "--mem-park-deadline-ms", { "8000" } },
+        { "--mem-credit-wait-multiple", { "2.0" } }, { "--mem-credit-wait-extra-ms", { "4000" } },
+        { "--mem-restore-deadline-multiple", { "1.0" } },
+        { "--mem-restore-deadline-extra-ms", { "4000" } }, { "--mem-host-copy-ratio", { "0.625" } },
+        { "--mem-kv-commit-ahead-chunks", { "2" } }, { "--mem-order-history", { "128" } },
+        { "--mem-max-body-kib", { "128" } },
     };
     return v;
 }
@@ -1832,6 +1856,61 @@ TEST(disabled_model_mode_requires_an_explicit_name_and_reason_but_no_weights) {
         Config invalid;
         Argv a(std::move(args));
         CHECK(config_parse(a.argc(), a.argv.data(), &invalid) < 0);
+    }
+}
+
+/* radiance.defaults.conf lists every option with its built-in default (scripts/gen-defaults-conf.py
+ * writes it). It is a reference the engine never reads, so nothing else would notice it drifting:
+ * an option added without a line, or a default changed in the code and not in the file, fails here.
+ * Read from a copy in an empty directory, so relative paths are not resolved beside the file. */
+TEST(the_defaults_reference_file_lists_every_option_at_its_built_in_default) {
+    const std::string src = std::string(RAD_SOURCE_DIR) + "/radiance.defaults.conf";
+    std::FILE* in = std::fopen(src.c_str(), "r");
+    REQUIRE(in != nullptr);
+    std::string text;
+    char buf[4096];
+    for (size_t n; (n = std::fread(buf, 1, sizeof buf, in)) > 0;) text.append(buf, n);
+    std::fclose(in);
+    const std::string copy = radtest::tmp_path("defaults.conf");
+    std::FILE* out = std::fopen(copy.c_str(), "w");
+    REQUIRE(out != nullptr);
+    std::fwrite(text.data(), 1, text.size(), out);
+    std::fclose(out);
+
+    /* Every option has a line: `name = value`, or `#unset name` for a default that cannot be
+     * written (resolved at startup, an empty list, command line only). */
+    std::set<std::string> listed;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+        std::smatch m;
+        static const std::regex set_re(R"(^([A-Za-z0-9-]+)\s*=)"), unset_re(R"(^#unset\s+(-{0,2}[A-Za-z0-9-]+))");
+        if (std::regex_search(line, m, set_re) || std::regex_search(line, m, unset_re)) {
+            const std::string k = m[1];
+            listed.insert(k[0] == '-' ? k : "--" + k);
+        }
+    }
+    for (const std::string& flag : diag::config_option_names())
+        if (!listed.count(flag)) { CHECK(false); std::fprintf(stderr, "    radiance.defaults.conf lacks %s\n", flag.c_str()); }
+    for (const std::string& k : listed) {
+        const auto names = diag::config_option_names();
+        if (std::find(names.begin(), names.end(), k) == names.end()) {
+            CHECK(false);
+            std::fprintf(stderr, "    radiance.defaults.conf names %s, which is not an option\n", k.c_str());
+        }
+    }
+
+    /* And parsed, it is the defaults: every option shows the value a bare Config shows. */
+    Config d, f;
+    REQUIRE_EQ(parse({}, &d), RAD_OK);
+    REQUIRE_EQ(parse({ "--config", copy.c_str() }, &f), RAD_OK);
+    const auto want = diag::config_rows(d), got = diag::config_rows(f);
+    REQUIRE_EQ(want.size(), got.size());
+    for (size_t i = 0; i < want.size(); ++i) {
+        if (want[i].flag == "--config" || want[i].flag == "--no-config") continue;
+        if (want[i].value != got[i].value) {
+            CHECK_EQ(got[i].value, want[i].value);
+            std::fprintf(stderr, "    %s differs\n", want[i].flag.c_str());
+        }
     }
 }
 

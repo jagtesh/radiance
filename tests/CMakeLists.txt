@@ -260,7 +260,8 @@ foreach(t ${RAD_TESTS})
   endif()
   target_compile_definitions(${n} PRIVATE RAD_CHAT_FIXTURES="${RAD_CHAT_FIXTURES}"
                                           RAD_MEDIA_FIXTURES="${RAD_MEDIA_FIXTURES}"
-                                          RAD_GOLDEN_FIXTURES="${RAD_GOLDEN_FIXTURES}")
+                                          RAD_GOLDEN_FIXTURES="${RAD_GOLDEN_FIXTURES}"
+                                          RAD_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   # Normally inherited from rad_core; tests that do not link it still need the ABI headers.
   target_include_directories(${n} PRIVATE ${CMAKE_SOURCE_DIR}/core ${CMAKE_SOURCE_DIR}/abi
                                           ${CMAKE_BINARY_DIR}/rad_include)

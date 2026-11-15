@@ -309,8 +309,6 @@ def cmd_calib(args):
         "map_call_us": None,
         "free_credit_ms": round(max(r["child_sysfs_credit_ms"] for r in xc), 2) if xc else None,
         "xproc_commit_ms": round(max(r["commit_ok_ms"] for r in xp), 2) if xp else None,
-        "watermark_floor_vram": 512 << 20,
-        "host_segment_bytes": 64 << 20,
         "restore_fixed_us": {},
         "footprints": {},
         "raw_dir": str(d),
