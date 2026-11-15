@@ -1,0 +1,6 @@
+//! radiance manager (docs/MANAGER.md): the library behind the `radiance-manager` binary, split so
+//! the integration tests and the fake worker share it.
+pub mod config;
+pub mod kvsave;
+pub mod protocol;
+pub mod routing;

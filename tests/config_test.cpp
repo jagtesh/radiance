@@ -1941,7 +1941,11 @@ TEST(the_defaults_reference_file_lists_every_option_at_its_built_in_default) {
      * written (resolved at startup, an empty list, command line only). */
     std::set<std::string> listed;
     std::istringstream lines(text);
+    /* Only [global]: the [manager] sections are radiance manager's (manager/, its own drift test). */
+    bool global = true;
     for (std::string line; std::getline(lines, line);) {
+        if (!line.empty() && line[0] == '[') global = line.rfind("[global]", 0) == 0;
+        if (!global) continue;
         std::smatch m;
         static const std::regex set_re(R"(^([A-Za-z0-9-]+)\s*=)"), unset_re(R"(^#unset\s+(-{0,2}[A-Za-z0-9-]+))");
         if (std::regex_search(line, m, set_re) || std::regex_search(line, m, unset_re)) {
