@@ -2362,7 +2362,13 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
         for (auto& rk : ranks_) gio.push_back({ rk->device, rk->ctx.stream() });
         auto d = std::make_unique<gen::Driver>();
         RAD_TRY(d->init(ranks_[0]->program, kv_iface_.get(), gio));
-        const bool kroma_enhance = ranks_[0]->program.gen_str.name == "kroma-enhance";
+        /* Each mode's name (Program::gen_modes; one for most programs). */
+        const Program& gp = ranks_[0]->program;
+        std::vector<std::string> mode_names;
+        if (gp.gen_modes.empty()) mode_names.push_back(gp.gen_str.name);
+        for (const auto& gs : gp.gen_mode_str) mode_names.push_back(gs.name);
+        const bool kroma_enhance =
+            std::find(mode_names.begin(), mode_names.end(), "kroma-enhance") != mode_names.end();
         if (kroma_enhance && cfg_.image_aux_config.empty()) {
             RAD_ERR("Kroma enhancement requires --image-aux-config");
             return RAD_E_INVAL;
@@ -2371,18 +2377,20 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
             try {
                 auto settings = gen::qwen::load_settings(cfg_.image_aux_config);
                 if (meta_.arch_id && !std::strcmp(meta_.arch_id, "krea2")) {
-                    gen::krea::Settings krea{std::move(settings.conditioning),
-                                            std::move(settings.vae.http),
-                                            std::move(settings.vae.expected_sha256)};
-                    if (kroma_enhance)
-                        RAD_TRY(d->enable_kroma_enhance(ranks_[0]->program,
-                                    std::make_unique<gen::kroma_enhance::Pipeline>(std::move(krea))));
-                    else if (rad_meta_geti(&meta_, "pipeline.identity_edit", 0))
-                        RAD_TRY(d->enable_krea_auxiliary(ranks_[0]->program, {},
-                                    std::make_unique<gen::krea::EditPipeline>(std::move(krea))));
-                    else
-                        RAD_TRY(d->enable_krea_auxiliary(ranks_[0]->program,
-                                    std::make_unique<gen::krea::Pipeline>(std::move(krea))));
+                    /* One external pipeline a mode, all on the same encoder and VAE endpoints. */
+                    for (size_t mi = 0; mi < mode_names.size(); ++mi) {
+                        gen::krea::Settings krea{settings.conditioning, settings.vae.http,
+                                                 settings.vae.expected_sha256};
+                        if (mode_names[mi] == "kroma-enhance")
+                            RAD_TRY(d->enable_kroma_enhance(gp,
+                                        std::make_unique<gen::kroma_enhance::Pipeline>(std::move(krea)), (int)mi));
+                        else if (mode_names[mi] == "krea2-edit")
+                            RAD_TRY(d->enable_krea_auxiliary(gp, {},
+                                        std::make_unique<gen::krea::EditPipeline>(std::move(krea)), (int)mi));
+                        else
+                            RAD_TRY(d->enable_krea_auxiliary(gp,
+                                        std::make_unique<gen::krea::Pipeline>(std::move(krea)), {}, (int)mi));
+                    }
                 } else {
                     auto pipeline = std::make_unique<gen::qwen::AuxiliaryPipeline>(std::move(settings));
                     RAD_TRY(d->enable_auxiliary(ranks_[0]->program,std::move(pipeline)));
@@ -3470,9 +3478,11 @@ int Engine::run_server() {
         gen::Driver*         drv = nullptr;
         const mm::Processor* proc = nullptr;
         server::ImageGenInfo inf;
+        std::vector<server::ImageGenInfo> mode_infos;
         Tokenizer            aux;
         bool                 has_aux = false;
         const server::ImageGenInfo& info() const override { return inf; }
+        const std::vector<server::ImageGenInfo>& modes() const override { return mode_infos; }
         int encode_aux(const std::string& text, std::vector<int32_t>* out) const override {
             if (!has_aux) return RAD_E_UNSUPPORTED;
             out->clear();
@@ -3496,124 +3506,135 @@ int Engine::run_server() {
                  "ignored");
     if (img_gen_) {
         const Program& pg = ranks_[0]->program;
-        const RadGeneratorDecl& gd = pg.generator;
-        server::ImageGenInfo& in = image_bridge.inf;
-        in.external_auxiliary = !cfg_.image_aux_config.empty();
-        in.external_krea = in.external_auxiliary && meta_.arch_id && !std::strcmp(meta_.arch_id, "krea2");
-        /* Some plugins retain their fixed allocation. HTTP admission still enforces the
-         * configured bounds below, independently of that allocation. */
-        const int64_t px = gd.max_tokens * gd.latent_scale * gd.latent_scale;
-        if (cfg_.image_gen_max_pixels > 0 && px > cfg_.image_gen_max_pixels)
-            RAD_WARN("--image-gen-max-pixels %lld: '%s' retains buffers for %lld pixels; "
-                     "the HTTP request bound is enforced", (long long)cfg_.image_gen_max_pixels,
-                     pg.gen_str.name.c_str(), (long long)px);
-        if (cfg_.image_gen_max_refs > 0 && gd.max_refs > cfg_.image_gen_max_refs)
-            RAD_WARN("--image-gen-max-refs %lld: '%s' retains buffers for %lld reference pictures; "
-                     "the HTTP request bound is enforced", (long long)cfg_.image_gen_max_refs, pg.gen_str.name.c_str(),
-                     (long long)gd.max_refs);
-        in.name = pg.gen_str.name;
-        in.tmpl_text = pg.gen_str.tmpl_text;
-        in.tmpl_edit = pg.gen_str.tmpl_edit;
-        in.tmpl_image = pg.gen_str.tmpl_image;
-        in.tmpl_image_sep = pg.gen_str.tmpl_image_sep;
-        in.drop_prefix = pg.gen_str.drop_prefix;
-        in.tmpl_transparent = pg.gen_str.tmpl_transparent;
-        in.latent_scale = gd.latent_scale;
-        in.size_multiple = gd.size_multiple;
-        in.pixel_channels = gd.pixel_channels;
-        in.max_tokens = gd.max_tokens;
-        if (cfg_.image_gen_max_pixels > 0) {
-            if (gd.latent_scale <= 0 || cfg_.image_gen_max_pixels / gd.latent_scale / gd.latent_scale <= 0) {
-                RAD_ERR("--image-gen-max-pixels cannot hold one image latent token");
-                return RAD_E_INVAL;
+        /* Stage 6b: one info a mode (Program::gen_modes), each as the program of that one
+         * declaration would get; the first is the default and the one the bridge reports. */
+        const size_t n_modes = std::max<size_t>(pg.gen_modes.size(), 1);
+        image_bridge.mode_infos.assign(n_modes, server::ImageGenInfo{});
+        for (size_t mi = 0; mi < n_modes; ++mi) {
+            const RadGeneratorDecl& gd = pg.gen_modes.empty() ? pg.generator : pg.gen_modes[mi];
+            const Program::GenStrings& gs = pg.gen_modes.empty() ? pg.gen_str : pg.gen_mode_str[mi];
+            server::ImageGenInfo& in = image_bridge.mode_infos[mi];
+            in.mode = gs.mode;
+            in.mode_index = (int32_t)mi;
+            in.external_auxiliary = !cfg_.image_aux_config.empty();
+            in.external_krea = in.external_auxiliary && meta_.arch_id && !std::strcmp(meta_.arch_id, "krea2");
+            /* Some plugins retain their fixed allocation. HTTP admission still enforces the
+             * configured bounds below, independently of that allocation. */
+            const int64_t px = gd.max_tokens * gd.latent_scale * gd.latent_scale;
+            if (cfg_.image_gen_max_pixels > 0 && px > cfg_.image_gen_max_pixels)
+                RAD_WARN("--image-gen-max-pixels %lld: '%s' retains buffers for %lld pixels; "
+                         "the HTTP request bound is enforced", (long long)cfg_.image_gen_max_pixels,
+                         gs.name.c_str(), (long long)px);
+            if (cfg_.image_gen_max_refs > 0 && gd.max_refs > cfg_.image_gen_max_refs)
+                RAD_WARN("--image-gen-max-refs %lld: '%s' retains buffers for %lld reference pictures; "
+                         "the HTTP request bound is enforced", (long long)cfg_.image_gen_max_refs, gs.name.c_str(),
+                         (long long)gd.max_refs);
+            in.name = gs.name;
+            in.tmpl_text = gs.tmpl_text;
+            in.tmpl_edit = gs.tmpl_edit;
+            in.tmpl_image = gs.tmpl_image;
+            in.tmpl_image_sep = gs.tmpl_image_sep;
+            in.drop_prefix = gs.drop_prefix;
+            in.tmpl_transparent = gs.tmpl_transparent;
+            in.latent_scale = gd.latent_scale;
+            in.size_multiple = gd.size_multiple;
+            in.pixel_channels = gd.pixel_channels;
+            in.max_tokens = gd.max_tokens;
+            if (cfg_.image_gen_max_pixels > 0) {
+                if (gd.latent_scale <= 0 || cfg_.image_gen_max_pixels / gd.latent_scale / gd.latent_scale <= 0) {
+                    RAD_ERR("--image-gen-max-pixels cannot hold one image latent token");
+                    return RAD_E_INVAL;
+                }
+                in.max_tokens = std::min<int64_t>(in.max_tokens,
+                    cfg_.image_gen_max_pixels / gd.latent_scale / gd.latent_scale);
             }
-            in.max_tokens = std::min<int64_t>(in.max_tokens,
-                cfg_.image_gen_max_pixels / gd.latent_scale / gd.latent_scale);
-        }
-        /* Edits need the conditioning network to read pictures, unless only the generator's
-         * own encoder reads them. */
-        in.refs_encoder_only = gd.layout == RAD_GEN_LAYOUT_JOINT_STEP;
-        in.max_refs = in.external_auxiliary || mm_proc || in.refs_encoder_only ? gd.max_refs : 0;
-        if (cfg_.image_gen_max_refs > 0)
-            in.max_refs = std::min<int64_t>(in.max_refs, cfg_.image_gen_max_refs);
-        in.ref_shrink_only = gd.ref_shrink_only != 0;
-        in.ref_area = gd.ref_area;
-        in.default_width = gd.default_width;
-        in.default_height = gd.default_height;
-        in.default_steps = gd.default_steps;
-        if (in.external_krea) {
-            const auto settings=gen::qwen::load_settings(cfg_.image_aux_config);
-            in.lora_profiles=settings.lora_profiles;
-            in.default_lora_profile=settings.default_lora_profile;
-            if (!in.lora_profiles.empty()) {
-                if (!cfg_.lora.enabled()) { RAD_ERR("Krea LoRA profiles require --lora or --lora-dir"); return RAD_E_INVAL; }
-                const auto available=gen_lora_names();
-                for (const auto& profile:in.lora_profiles) for (const auto& adapter:profile.second)
-                    if (std::find(available.begin(),available.end(),adapter.first)==available.end()) {
-                        RAD_ERR("Krea profile '%s' names unregistered adapter '%s'",profile.first.c_str(),adapter.first.c_str());
+            /* Edits need the conditioning network to read pictures, unless only the generator's
+             * own encoder reads them. */
+            in.refs_encoder_only = gd.layout == RAD_GEN_LAYOUT_JOINT_STEP;
+            in.max_refs = in.external_auxiliary || mm_proc || in.refs_encoder_only ? gd.max_refs : 0;
+            if (cfg_.image_gen_max_refs > 0)
+                in.max_refs = std::min<int64_t>(in.max_refs, cfg_.image_gen_max_refs);
+            in.ref_shrink_only = gd.ref_shrink_only != 0;
+            in.ref_area = gd.ref_area;
+            in.default_width = gd.default_width;
+            in.default_height = gd.default_height;
+            in.default_steps = gd.default_steps;
+            if (in.external_krea) {
+                const auto settings=gen::qwen::load_settings(cfg_.image_aux_config);
+                in.lora_profiles=settings.lora_profiles;
+                in.default_lora_profile=settings.default_lora_profile;
+                if (!in.lora_profiles.empty()) {
+                    if (!cfg_.lora.enabled()) { RAD_ERR("Krea LoRA profiles require --lora or --lora-dir"); return RAD_E_INVAL; }
+                    const auto available=gen_lora_names();
+                    for (const auto& profile:in.lora_profiles) for (const auto& adapter:profile.second)
+                        if (std::find(available.begin(),available.end(),adapter.first)==available.end()) {
+                            RAD_ERR("Krea profile '%s' names unregistered adapter '%s'",profile.first.c_str(),adapter.first.c_str());
+                            return RAD_E_NOTFOUND;
+                        }
+                }
+            }
+            if (in.external_krea && in.name == "krea2-edit") {
+                in.size_multiple = 8;
+                in.default_width = 840;
+                in.default_height = 1256;
+                const auto settings = gen::qwen::load_settings(cfg_.image_aux_config);
+                in.identity_required_lora = settings.identity_required_lora;
+                in.identity_default_loras = settings.identity_default_loras;
+                if (in.identity_required_lora.first.empty() || !cfg_.lora.enabled()) {
+                    RAD_ERR("krea2-edit: configure identity_edit.required_lora and enable LoRA adapters");
+                    return RAD_E_INVAL;
+                }
+                const auto available = gen_lora_names();
+                for (const auto& entry : in.identity_default_loras)
+                    if (std::find(available.begin(), available.end(), entry.first) == available.end()) {
+                        RAD_ERR("krea2-edit: default LoRA '%s' is not registered", entry.first.c_str());
                         return RAD_E_NOTFOUND;
                     }
-            }
-        }
-        if (in.external_krea && in.name == "krea2-edit") {
-            in.size_multiple = 8;
-            in.default_width = 840;
-            in.default_height = 1256;
-            const auto settings = gen::qwen::load_settings(cfg_.image_aux_config);
-            in.identity_required_lora = settings.identity_required_lora;
-            in.identity_default_loras = settings.identity_default_loras;
-            if (in.identity_required_lora.first.empty() || !cfg_.lora.enabled()) {
-                RAD_ERR("krea2-edit: configure identity_edit.required_lora and enable LoRA adapters");
-                return RAD_E_INVAL;
-            }
-            const auto available = gen_lora_names();
-            for (const auto& entry : in.identity_default_loras)
-                if (std::find(available.begin(), available.end(), entry.first) == available.end()) {
-                    RAD_ERR("krea2-edit: default LoRA '%s' is not registered", entry.first.c_str());
+                if (std::find(available.begin(), available.end(), in.identity_required_lora.first) == available.end()) {
+                    RAD_ERR("krea2-edit: required LoRA '%s' is not registered", in.identity_required_lora.first.c_str());
                     return RAD_E_NOTFOUND;
                 }
-            if (std::find(available.begin(), available.end(), in.identity_required_lora.first) == available.end()) {
-                RAD_ERR("krea2-edit: required LoRA '%s' is not registered", in.identity_required_lora.first.c_str());
-                return RAD_E_NOTFOUND;
+            } else if (in.external_krea && in.name == "kroma-enhance") {
+                in.size_multiple = 1;
             }
-        } else if (in.external_krea && in.name == "kroma-enhance") {
-            in.size_multiple = 1;
-        }
-        in.max_lanes = gd.max_lanes;
-        in.max_cond_tokens = img_gen_->max_cond_tokens();
-        in.fixed_schedule = !pg.gen_str.sigmas.empty();
-        if (in.external_auxiliary && !in.external_krea && !in.fixed_schedule) {
-            in.default_width = std::min<int64_t>(1024, gd.default_width);
-            in.default_height = std::min<int64_t>(1024, gd.default_height);
-            in.default_steps = 25;
-        }
-        in.fixed_steps = (int64_t)pg.gen_str.sigmas.size();
-        in.default_cfg = gd.default_cfg;
-        in.cfg_original = gd.cfg_original != 0;
-        in.has_default_negative = pg.gen_str.has_default_negative;
-        in.default_negative = pg.gen_str.default_negative;
-        in.min_tokens = gd.min_tokens;
-        in.pad_token = gd.pad_token;
-        in.aux_tokens = gd.aux_tokens != 0;
-        in.aux_max_tokens = gd.aux_max_tokens;
-        if (in.aux_tokens) {
-            if (!aux_vocab_) {
-                RAD_ERR("images: '%s' reads its prompt through a second tokenizer and %s carries "
-                        "none; convert it with rad-convert --tokenizer2", in.name.c_str(),
-                        cfg_.model.c_str());
-                return RAD_E_FORMAT;
+            in.max_lanes = gd.max_lanes;
+            in.max_cond_tokens = img_gen_->max_cond_tokens();
+            in.fixed_schedule = !gs.sigmas.empty();
+            if (in.external_auxiliary && !in.external_krea && !in.fixed_schedule) {
+                in.default_width = std::min<int64_t>(1024, gd.default_width);
+                in.default_height = std::min<int64_t>(1024, gd.default_height);
+                in.default_steps = 25;
             }
-            RAD_TRY(image_bridge.aux.init(aux_vocab_));
-            image_bridge.has_aux = true;
+            in.fixed_steps = (int64_t)gs.sigmas.size();
+            in.default_cfg = gd.default_cfg;
+            in.cfg_original = gd.cfg_original != 0;
+            in.has_default_negative = gs.has_default_negative;
+            in.default_negative = gs.default_negative;
+            in.min_tokens = gd.min_tokens;
+            in.pad_token = gd.pad_token;
+            in.aux_tokens = gd.aux_tokens != 0;
+            in.aux_max_tokens = gd.aux_max_tokens;
+            if (in.aux_tokens) {
+                if (!aux_vocab_) {
+                    RAD_ERR("images: '%s' reads its prompt through a second tokenizer and %s carries "
+                            "none; convert it with rad-convert --tokenizer2", in.name.c_str(),
+                            cfg_.model.c_str());
+                    return RAD_E_FORMAT;
+                }
+                if (!image_bridge.has_aux) RAD_TRY(image_bridge.aux.init(aux_vocab_));
+                image_bridge.has_aux = true;
+            }
+            in.samplers = gd.train_steps > 0 ? gd.samplers : 0;
+            in.default_sampler = gd.default_sampler;
+            in.default_scheduler = gd.default_scheduler;
+            in.chunk_tokens = gd.chunk_tokens;
+            in.chunk_bos = gd.chunk_bos;
+            in.chunk_eos = gd.chunk_eos;
+            in.chunk_pad = gd.pad_token;
+            in.cond_opts = gd.cond_opts;
         }
-        in.samplers = gd.train_steps > 0 ? gd.samplers : 0;
-        in.default_sampler = gd.default_sampler;
-        in.default_scheduler = gd.default_scheduler;
-        in.chunk_tokens = gd.chunk_tokens;
-        in.chunk_bos = gd.chunk_bos;
-        in.chunk_eos = gd.chunk_eos;
-        in.chunk_pad = gd.pad_token;
-        in.cond_opts = gd.cond_opts;
+        image_bridge.inf = image_bridge.mode_infos[0];
+        const server::ImageGenInfo& in = image_bridge.inf;
         image_bridge.drv = img_gen_;
         image_bridge.proc = mm_proc.get();
         d.images = &image_bridge;

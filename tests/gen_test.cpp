@@ -1,6 +1,7 @@
 /* gen_test.cpp -- the image generator's request side (core/gen/gen.h) and its pass driver's
  * admission (core/gen/driver.h), against sched_fakes.h's KV manager and device layer.
  */
+#include <set>
 #include "sched_fakes.h"
 
 using namespace sched_fake;
@@ -902,6 +903,67 @@ TEST(the_driver_reports_the_rows_a_request_needs_and_honours_the_cap) {
     CHECK_OK(drv.done());
     ticket->cancel.store(true);
     CHECK_EQ(drv.rows_needed(), (int64_t)0);          /* a cancelled request needs nothing */
+}
+
+/* Stage 6b: one program, several declarations (modes). A request runs its mode's declaration (its
+ * conditioning bound, schedule), every pass carries the mode (RadGenBatch::mode), a denoising
+ * pass holds one mode, and the joint store is laid out at the largest cond_rows. */
+TEST(each_request_runs_its_modes_declaration_and_a_pass_holds_one_mode) {
+    Program prog;
+    RadGeneratorDecl d = decl_base();
+    d.layout = RAD_GEN_LAYOUT_JOINT_STEP;
+    d.cond_rows = 64;
+    d.rope_hw_scale = 1.0;
+    RadGeneratorDecl e = d;
+    e.cond_rows = 128;
+    e.default_steps = d.default_steps + 2;
+    prog.generator = d;
+    prog.gen_modes = { d, e };
+    prog.gen_mode_str.resize(2);
+    prog.gen_mode_str[0].name = "a";
+    prog.gen_mode_str[0].mode = "generate";
+    prog.gen_mode_str[1].name = "b";
+    prog.gen_mode_str[1].mode = "other";
+    prog.ctx.max_tok = 2048;
+    prog.ctx.max_seqs = 8;
+    prog.kv_groups.emplace_back();
+    gen::Driver drv;
+    REQUIRE_EQ(drv.init(prog, nullptr, { gen::Driver::RankIO{} }), (int)RAD_OK);
+    CHECK_EQ(drv.modes(), size_t(2));
+    auto req = [&](int mode) {
+        auto r = std::make_unique<gen::Request>();
+        r->width = 64;
+        r->height = 32;
+        r->n = 1;
+        r->pos.tokens = { 1, 2, 3 };
+        r->pos.n_drop = 1;
+        r->mode = mode;
+        r->ticket = std::make_shared<gen::Ticket>();
+        return r;
+    };
+    std::string why;
+    auto bad = req(2);
+    CHECK_EQ(drv.submit(std::move(bad), &why), (int)RAD_E_INVAL);
+    REQUIRE_EQ(drv.submit(req(0), &why), (int)RAD_OK);
+    REQUIRE_EQ(drv.submit(req(1), &why), (int)RAD_OK);
+    int conds = 0, denoise = 0;
+    std::set<int32_t> seen;
+    for (int step = 0; step < 400; ++step) {
+        const RadBatch* b = drv.next(step);
+        if (!b) break;
+        seen.insert(b->gen_b->mode);
+        if (b->gen == RAD_GEN_PASS_COND) ++conds;
+        if (b->gen == RAD_GEN_PASS_DENOISE) {
+            ++denoise;
+            CHECK_EQ(b->n_seq, (int64_t)1);                   /* never both modes in one pass */
+            const int32_t lane = b->gen_b->lane_dh[0];
+            CHECK_EQ(b->gen_b->src[0], (int32_t)(2 * lane * 128));   /* the largest cond_rows */
+        }
+        CHECK_OK(drv.done());
+    }
+    CHECK_EQ(conds, 2);
+    CHECK(denoise > 0);
+    CHECK(seen == std::set<int32_t>({ 0, 1 }));
 }
 
 /* A generator that reads its prompt through a second tokenizer (RadGeneratorDecl::aux_tokens):

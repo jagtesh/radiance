@@ -50,6 +50,7 @@
 #include <arch/rad_vae2d.h>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -70,6 +71,42 @@ enum { kMaxImageTokens = 16384 };
 enum { kCondRows = 512, kTeRows = kCondRows + 64 };
 /* A square 768-pixel Qwen3-VL image occupies 24x24 merged tokens by itself. */
 enum { kEditCondRows = 1536, kMaxEditImageTokens = (1536 / 16) * (1536 / 16) };
+/* The pipelines one set of weights serves (`pipeline.modes`, a declaration each in that order;
+ * without the key, the one `pipeline.identity_edit` / `pipeline.kroma_enhance` name):
+ *   generate       text to image
+ *   identity_edit  Krea 2 identity edit: the picture to edit (or a scene and a person) as reference
+ *                  rows with an attention bias, 1536 conditioning rows, ComfyUI's Flux schedule
+ *   enhance        Kroma 0.3 enhancement: the source's latent as the start, circular patches
+ * They differ in the conditioning bound, the timestep's rounding, the attention op, the sampler's
+ * step and the decoder; the rest is shared, so one process holds the weights once. */
+enum { kModeGenerate = 0, kModeEdit = 1, kModeEnhance = 2, kNModes = 3 };
+static const char* const kModeNames[kNModes] = { "generate", "identity_edit", "enhance" };
+
+/* The modes the container's metadata asks for, in order; empty with an unknown or repeated one. */
+static std::vector<int> modes_of(const RadModelMeta* meta, bool* listed) {
+    std::vector<int> out;
+    const std::string list = rad_meta_gets(meta, "pipeline.modes", "");
+    *listed = !list.empty();
+    if (list.empty()) {
+        out.push_back(rad_meta_geti(meta, "pipeline.identity_edit", 0) ? kModeEdit
+                      : rad_meta_geti(meta, "pipeline.kroma_enhance", 0) ? kModeEnhance
+                                                                         : kModeGenerate);
+        return out;
+    }
+    size_t at = 0;
+    while (at < list.size()) {
+        const size_t end = list.find_first_of(", ", at);
+        const std::string w = list.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        at = end == std::string::npos ? list.size() : end + 1;
+        if (w.empty()) continue;
+        int k = -1;
+        for (int i = 0; i < kNModes; ++i) if (w == kModeNames[i]) k = i;
+        if (k < 0 || std::find(out.begin(), out.end(), k) != out.end()) return {};
+        out.push_back(k);
+    }
+    return out;
+}
+
 /* Images in flight, and so the lanes of latent state. */
 enum { kMaxLanes = 8 };
 /* The language model's hidden states the generator reads: hidden_states[i] for these i, the
@@ -128,6 +165,7 @@ struct DitLayer {
     GateQuantFP8 gq{};
     rad_op     op_n1 = 0, op_n2 = 0, op_qkr = 0, op_attn = 0, op_gq = 0, op_sig = 0;
     rad_op     op_ar1 = 0, op_ar2 = 0;
+    rad_op     op_attn_ref = 0;   /* the identity edit's, with the reference bias */
 };
 
 /* Weight groups (movement units) by network. */
@@ -141,7 +179,11 @@ enum : int {
 struct Model {
     Names nm{""};
     Geom  gt{}, gf{}, gd{};    /* the language model's, the text fusion's and the DiT's geometry */
+    /* The modes served, in declaration order; identity_edit, kroma_enhance and generate say
+     * whether each is among them (its ops are declared). */
     bool  turbo = false, external_aux = false, identity_edit = false, kroma_enhance = false;
+    bool  generate = false, multi = false;
+    std::vector<int> modes;
     bool  comfy_source = false;
     const char* source(const char* diffusers, const char* comfy) const {
         return comfy_source ? comfy : diffusers;
@@ -176,6 +218,7 @@ struct Model {
     /* ---- the timestep: embedding, MLP, the shared modulation and every block's tables */
     rad_weight w_t1 = 0, b_t1 = 0, w_t2 = 0, b_t2 = 0, w_mod = 0, b_mod = 0, w_ftab = 0;
     rad_op  op_temb = 0, op_t1 = 0, op_tg = 0, op_t2 = 0, op_tg2 = 0, op_mod = 0, op_ftab = 0;
+    rad_op  op_temb0 = 0;      /* the identity edit's timestep, unrounded */
     rad_buf b_tproj = 0, b_te1 = 0, b_te1g = 0, b_temb = 0, b_tembg = 0, b_tmod = 0, b_mods = 0,
             b_fmod = 0;
 
@@ -191,6 +234,7 @@ struct Model {
     LinearFP8 qkv0{};
     rad_weight w_fn = 0, w_pout = 0, b_pout = 0;
     rad_op  op_fn = 0, op_pout = 0, op_euler = 0;
+    rad_op  op_euler_patch = 0, op_euler_circ = 0;   /* the identity edit's, the enhancement's */
     rad_buf b_fz = 0, b_v = 0;
 
     /* ---- the per-image state and the conditioning store (PERSIST) */
@@ -748,13 +792,16 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     m.b_tmod  = decl_b(b, nm.f("dit.tmod"), RAD_BF16, { S, 6 * D });
     m.b_mods  = decl_b(b, nm.f("dit.mods"), RAD_BF16, { S, L * 6 * D });
     m.b_fmod  = decl_b(b, nm.f("dit.fmod"), RAD_BF16, { S, 2 * D });
-    m.op_temb = rw(b, RAD_OP(b, "timestep_embed",
-                             RAD_PARAMS(RAD_RANGE("M", 1, S), RAD_INT("n", te),
-                                        RAD_F64("scale", 1000.0), RAD_F64("max_period", 10000.0),
-                                        RAD_INT("round", m.identity_edit ? 0 : 2),
-                                        RAD_STR("dtype", "bf16")),
-                             RAD_NOWEIGHTS),
-                   {}, { m.b_tproj });
+    auto temb = [&](int round) {
+        return rw(b, RAD_OP(b, "timestep_embed",
+                            RAD_PARAMS(RAD_RANGE("M", 1, S), RAD_INT("n", te),
+                                       RAD_F64("scale", 1000.0), RAD_F64("max_period", 10000.0),
+                                       RAD_INT("round", round), RAD_STR("dtype", "bf16")),
+                            RAD_NOWEIGHTS),
+                  {}, { m.b_tproj });
+    };
+    if (m.generate || m.kroma_enhance) m.op_temb = temb(2);
+    if (m.identity_edit) m.op_temb0 = temb(0);
     m.op_t1 = dense_bias(b, nm, "dit.t1", m.source("transformer.time_embed.linear_1", "transformer.tmlp.0"),
                          D, te, S, m.b_tproj,
                          m.b_te1, &m.w_t1, &m.b_t1, RAD_ACCESS_PER_TOKEN, gx);
@@ -791,7 +838,7 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                         RAD_STR("dtype", "bf16")),
                              RAD_WEIGHTS(m.w_ftab)),
                    { m.b_temb }, { m.b_fmod });
-    if (!m.op_temb || !m.op_t1 || !m.op_tg || !m.op_t2 || !m.op_tg2 || !m.op_mod || !m.w_ftab ||
+    if ((!m.op_temb && !m.op_temb0) || !m.op_t1 || !m.op_tg || !m.op_t2 || !m.op_tg2 || !m.op_mod || !m.w_ftab ||
         !m.op_ftab)
         return RAD_E_INVAL;
 
@@ -936,13 +983,16 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                       { m.b_qkv }, { m.b_qkv });
         // The reference writes log(4) into a BF16 attention-bias tensor.
         const float identity_bias = rad_bf16_to_f32(rad_f32_to_bf16(std::log(4.0f)));
-        B.op_attn = m.identity_edit ? rw(b, RAD_OP(b, "attn_dense_ref_bias",
+        if (m.identity_edit)
+            B.op_attn_ref = rw(b, RAD_OP(b, "attn_dense_ref_bias",
                                  RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("head_dim", hd),
                                             RAD_INT("gqa", g.gqa()), RAD_INT("causal", 0),
                                             RAD_STR("dtype", "bf16"), RAD_F64("ref_bias", identity_bias),
                                             RAD_F64("scale", 1.0 / std::sqrt((double)hd))),
                                  RAD_NOWEIGHTS),
-                       { m.b_qkv }, { m.a_attn.x }) : rw(b, RAD_OP(b, "attn_dense",
+                       { m.b_qkv }, { m.a_attn.x });
+        if (m.generate || m.kroma_enhance)
+            B.op_attn = rw(b, RAD_OP(b, "attn_dense",
                                  RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("head_dim", hd),
                                             RAD_INT("gqa", g.gqa()), RAD_INT("causal", 0),
                                             RAD_STR("dtype", "bf16"),
@@ -965,7 +1015,10 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                     grp_layer(grp), { nm.ckpt("%s.%s", pre, src.down) }, m.a_ffn,
                                     m.b_ao));
         B.op_ar2 = all_reduce(b, g, m.b_ao, T);
-        if (!B.op_n1 || !B.op_qkr || !B.op_attn || !B.op_gq || !B.op_n2) return RAD_E_INVAL;
+        if (!B.op_n1 || !B.op_qkr || (!B.op_attn && !B.op_attn_ref) || !B.op_gq || !B.op_n2)
+            return RAD_E_INVAL;
+        if ((m.identity_edit && !B.op_attn_ref) || ((m.generate || m.kroma_enhance) && !B.op_attn))
+            return RAD_E_INVAL;
     }
 
     /* ---- the output: the last block's feed-forward gated in, the image's rows picked out, the
@@ -995,26 +1048,32 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
     m.op_pout = dense_bias(b, nm, "dit.proj_out",
                            m.source("transformer.final_layer.linear", "transformer.last.linear"), C, D, NI,
                            m.b_fz, m.b_v, &m.w_pout, &m.b_pout, RAD_ACCESS_PER_TOKEN, gx);
-    const rad_op euler = m.kroma_enhance
-        ? RAD_OP(b, "flow_euler_patch",
+    auto step_op = [&](rad_op op) { return rw(b, op, { m.b_v, m.b_state, m.b_prev }, { m.b_state, m.b_prev }); };
+    if (m.kroma_enhance)
+        m.op_euler_circ = step_op(RAD_OP(b, "flow_euler_patch",
                  RAD_PARAMS(RAD_RANGE("M", 1, NI), RAD_INT("n", C),
                             RAD_INT("stride", (int64_t)kMaxImageTokens), RAD_INT("circular", 1),
-                            RAD_STR("dtype", "bf16")), RAD_NOWEIGHTS)
-        : RAD_OP(b, m.identity_edit ? "flow_euler_patch" : "flow_euler",
+                            RAD_STR("dtype", "bf16")), RAD_NOWEIGHTS));
+    if (m.identity_edit)
+        m.op_euler_patch = step_op(RAD_OP(b, "flow_euler_patch",
                  RAD_PARAMS(RAD_RANGE("M", 1, NI), RAD_INT("n", C),
                             RAD_INT("stride", (int64_t)kMaxImageTokens), RAD_STR("dtype", "bf16")),
-                 RAD_NOWEIGHTS);
-    m.op_euler = rw(b, euler,
-                    { m.b_v, m.b_state, m.b_prev }, { m.b_state, m.b_prev });
-    return m.op_g2 && m.op_gimg && m.w_fn && m.op_fn && m.op_pout && m.op_euler ? RAD_OK
-                                                                               : RAD_E_INVAL;
+                 RAD_NOWEIGHTS));
+    if (m.generate)
+        m.op_euler = step_op(RAD_OP(b, "flow_euler",
+                 RAD_PARAMS(RAD_RANGE("M", 1, NI), RAD_INT("n", C),
+                            RAD_INT("stride", (int64_t)kMaxImageTokens), RAD_STR("dtype", "bf16")),
+                 RAD_NOWEIGHTS));
+    const bool steps = (!m.generate || m.op_euler) && (!m.identity_edit || m.op_euler_patch) &&
+                       (!m.kroma_enhance || m.op_euler_circ);
+    return m.op_g2 && m.op_gimg && m.w_fn && m.op_fn && m.op_pout && steps ? RAD_OK : RAD_E_INVAL;
 }
 
 /* The decoder: the latent denormalised, the 2 x 2 tokens unpacked to the VAE's 16 channels, then
  * Wan 2.1's decoder on one frame. Its resblock, conv_in, conv_out and post_quant_conv convolutions
  * are causal 3-D ones read at their last tap; the attention's and the upsamplers' are 2-D. */
 static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
-    if (m.kroma_enhance) {
+    if (m.kroma_enhance && !m.generate && !m.identity_edit) {
         // The driver reads back the selected normalized state/preview lane.
         m.b_img = decl_b(b, m.nm.f("image_out"), RAD_U8,
                          {(int64_t)kMaxImageTokens * 256 * 3}, RAD_BUF_PERSIST);
@@ -1183,11 +1242,20 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                    ? "model.language_model" : "language_model";
     m.turbo = std::strstr(rad_meta_gets(meta, "pipeline._class_name", ""), "Turbo") != nullptr ||
               rad_meta_geti(meta, "pipeline.is_distilled", 0) != 0;
-    m.identity_edit = rad_meta_geti(meta, "pipeline.identity_edit", 0) != 0;
-    m.kroma_enhance = rad_meta_geti(meta, "pipeline.kroma_enhance", 0) != 0;
+    m.modes = modes_of(meta, &m.multi);
+    if (m.modes.empty()) {
+        fprintf(stderr, "radiance: krea2: pipeline.modes '%s' names a mode twice or one that is "
+                        "not generate, identity_edit or enhance\n", rad_meta_gets(meta, "pipeline.modes", ""));
+        return RAD_E_INVAL;
+    }
+    for (int k : m.modes) {
+        m.generate      |= k == kModeGenerate;
+        m.identity_edit |= k == kModeEdit;
+        m.kroma_enhance |= k == kModeEnhance;
+    }
     if ((m.identity_edit || m.kroma_enhance) && (!m.external_aux || !m.turbo))
         return RAD_E_UNSUPPORTED;
-    if (m.identity_edit && m.kroma_enhance) return RAD_E_UNSUPPORTED;
+    /* The conditioning store holds the largest mode's rows (RadGeneratorDecl::mode_name). */
     if (m.identity_edit) m.cond_rows = kEditCondRows;
 
     /* ---- the text fusion's and the DiT's geometry, off the transformer's config */
@@ -1252,7 +1320,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     RAD_ARCH_TRY(declare_lora_names(b, m));
     if (m.external_aux) {
         if (m.gt.n_embd != gf.n_embd) return RAD_E_UNSUPPORTED;
-        const int64_t tap_rows = m.identity_edit ? m.cond_rows : int64_t(kTeRows);
+        const int64_t tap_rows = std::max<int64_t>(m.identity_edit ? kEditCondRows : 0, kTeRows);
         m.b_taps = decl_b(b, nm.f("te.taps"), RAD_BF16,
                           { tap_rows * kNTaps, gf.n_embd }, RAD_BUF_PERSIST);
         if (!m.b_taps) return RAD_E_INVAL;
@@ -1261,16 +1329,29 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     RAD_ARCH_TRY(declare_dit(b, meta, m));
     RAD_ARCH_TRY(declare_decoder(b, meta, m));
 
-    /* ---- what the core drives. A sizing declare names the generator too: it is the builder's
-     * record, which the core's LoRA declare reads (a generator's adapters), not plugin state. */
-    {
-        static thread_local std::string tmpl, drop;
-        tmpl = std::string("<|im_start|>system\n") + kSysPrompt +
-               "<|im_end|>\n<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n";
-        drop = std::string("<|im_start|>system\n") + kSysPrompt + "<|im_end|>\n<|im_start|>user\n";
+    /* ---- what the core drives: one declaration a mode, in `pipeline.modes` order. A sizing
+     * declare names them too: they are the builder's record, which the core's LoRA declare reads
+     * (a generator's adapters), not plugin state. */
+    static thread_local std::string tmpl, drop;
+    tmpl = std::string("<|im_start|>system\n") + kSysPrompt +
+           "<|im_end|>\n<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n";
+    drop = std::string("<|im_start|>system\n") + kSysPrompt + "<|im_end|>\n<|im_start|>user\n";
+    for (size_t mi = 0; mi < m.modes.size(); ++mi) {
+        const int mode = m.modes[mi];
+        const bool edit = mode == kModeEdit, enhance = mode == kModeEnhance;
+        /* A mode's own key (pipeline.mode.NAME.KEY) wins; `pipeline.KEY` is the first mode's, as
+         * it is the only mode's without `pipeline.modes`. */
+        auto mode_i = [&](const char* key, long long dflt) {
+            char k[96];
+            std::snprintf(k, sizeof k, "pipeline.mode.%s.%s", kModeNames[mode], key);
+            const long long own = rad_meta_geti(meta, k, LLONG_MIN);
+            if (own != LLONG_MIN) return own;
+            std::snprintf(k, sizeof k, "pipeline.%s", key);
+            return mi == 0 ? rad_meta_geti(meta, k, dflt) : dflt;
+        };
         RadGeneratorDecl d{};
-        d.name = m.kroma_enhance ? "kroma-enhance" : m.identity_edit ? "krea2-edit" :
-                 m.turbo ? "krea-2-turbo" : "krea-2";
+        d.name = enhance ? "kroma-enhance" : edit ? "krea2-edit" : m.turbo ? "krea-2-turbo" : "krea-2";
+        d.mode_name = m.multi ? kModeNames[mode] : nullptr;
         d.layout = RAD_GEN_LAYOUT_JOINT_STEP;
         d.tmpl_text = tmpl.c_str();
         d.tmpl_edit = tmpl.c_str();
@@ -1282,15 +1363,15 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         d.slot_rows = 1;
         d.max_tokens = kMaxImageTokens;
         /* An identity edit takes the picture to edit, or a scene and the person to place in it. */
-        d.max_refs = m.identity_edit ? 2 : m.kroma_enhance ? 1 : 0;
+        d.max_refs = edit ? 2 : enhance ? 1 : 0;
         d.ref_area = 1;
         /* The ABI declares whole DiT patch grids. The image API reports the
          * identity edit's requested, pre-pad dimensions. */
-        d.default_width = rad_meta_geti(meta, "pipeline.default_width", m.identity_edit ? 848 : 1024);
-        d.default_height = rad_meta_geti(meta, "pipeline.default_height", m.identity_edit ? 1264 : 1024);
+        d.default_width = mode_i("default_width", edit ? 848 : 1024);
+        d.default_height = mode_i("default_height", edit ? 1264 : 1024);
         /* Raw: 28 steps on the resolution-shifted schedule, guidance 4.5 in the card's terms.
          * Turbo: 8 steps at a fixed mu of 1.15 (base and max shift equal), no guidance. */
-        d.default_steps = rad_meta_geti(meta, "pipeline.default_steps", m.kroma_enhance ? 12 : m.identity_edit ? 10 : m.turbo ? 8 : 28);
+        d.default_steps = mode_i("default_steps", enhance ? 12 : edit ? 10 : m.turbo ? 8 : 28);
         d.n_sigmas = 0;
         d.sigmas = nullptr;
         d.shift = rad_meta_getf(meta, "scheduler.shift", 1.0);
@@ -1302,7 +1383,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         d.base_seq = rad_meta_geti(meta, "scheduler.base_image_seq_len", 256);
         d.max_seq = rad_meta_geti(meta, "scheduler.max_image_seq_len", 6400);
         d.shift_terminal = rad_meta_getf(meta, "scheduler.shift_terminal", 0.0);
-        if (m.identity_edit) {
+        if (edit) {
             /* ComfyUI Krea2 is ModelSamplingFlux: shift is the exponential
              * mu, and simple selects from its 10000-entry sigma table. */
             d.dyn_shift = 1;
@@ -1313,16 +1394,16 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
             d.shift_terminal = 0.0;
             d.sigma_grid = 10000;
         }
-        d.cfg_original = m.identity_edit || m.kroma_enhance ? 0 : 1;
-        d.default_cfg = m.identity_edit || m.kroma_enhance ? 1.0 : m.turbo ? 0.0 : 4.5;
+        d.cfg_original = edit || enhance ? 0 : 1;
+        d.default_cfg = edit || enhance ? 1.0 : m.turbo ? 0.0 : 4.5;
         d.default_negative = "";
         d.max_lanes = kMaxLanes;
         d.image_out = m.b_img;
-        d.cond_rows = m.cond_rows;
+        /* The mode's own bound; the store is laid out at the largest (m.cond_rows). */
+        d.cond_rows = edit ? kEditCondRows : kCondRows;
         d.rope_hw_scale = 1.0;
         d.rope_text_l = 0;
-        d.cond_opts = m.identity_edit || m.kroma_enhance ? 0 :
-                      RAD_GEN_COND_REBALANCE | RAD_GEN_COND_REBALANCE_PRESET;
+        d.cond_opts = edit || enhance ? 0 : RAD_GEN_COND_REBALANCE | RAD_GEN_COND_REBALANCE_PRESET;
         RAD_ARCH_TRY(rad_declare_generator(b, &d));
     }
     if (ctx->shape_probe) return RAD_OK;
@@ -1442,12 +1523,13 @@ static void step_cond(RadCtx* c, const RadBatch* batch, const Model& m) {
 
 /* One denoising step: the entries' modulation, the joint rows, the blocks, and the image rows'
  * output through the sampler. */
-static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
+static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int mode) {
     const RadGenBatch* G = batch->gen_b;
     const Geom& g = m.gd;
+    const bool edit = mode == kModeEdit, enhance = mode == kModeEnhance;
     const int64_t N = batch->n_tok, S = batch->n_seq, NI = G->n_img;
-    const int64_t NR = m.identity_edit && G->n_mode_h ? G->n_mode_h[1] : 0;
-    if (m.identity_edit && (NR < 1 || NR > N - NI || !G->mode_cu || !G->size_px)) {
+    const int64_t NR = edit && G->n_mode_h ? G->n_mode_h[1] : 0;
+    if (edit && (NR < 1 || NR > N - NI || !G->mode_cu || !G->size_px)) {
         rad_step_fail(c, "krea2 identity edit: denoise pass is missing reference or target geometry");
         return;
     }
@@ -1459,7 +1541,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
     const int64_t LR = (int64_t)kMaxLanes * kMaxImageTokens;
 
     /* ---- modulation: the timestep MLP, the shared projection, each block's table, the final */
-    RAD_ISSUE_N(c, m.op_temb, S, praw(G->sigma, RAD_F32, S), brows(m.b_tproj, S));
+    RAD_ISSUE_N(c, edit ? m.op_temb0 : m.op_temb, S, praw(G->sigma, RAD_F32, S), brows(m.b_tproj, S));
     RAD_ISSUE_N(c, m.op_t1, S, brows(m.b_tproj, S), RAD_W(m.w_t1), RAD_W(m.b_t1), RAD_NONE,
                 brows(m.b_te1, S));
     RAD_ISSUE_N(c, m.op_tg, S, brows(m.b_te1, S), brows(m.b_te1g, S));
@@ -1471,7 +1553,7 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
     RAD_ISSUE_N(c, m.op_ftab, S, brows(m.b_temb, S), RAD_W(m.w_ftab), brows(m.b_fmod, S));
 
     /* ---- the rows: the images' latents (noise on a first step), img_in, joined with the text */
-    if (!m.identity_edit && !m.kroma_enhance)
+    if (!edit && !enhance)
         RAD_ISSUE_N(c, m.op_randn, NI, praw(G->flags, RAD_I32, S), praw(G->seed, RAD_U32, 2 * S),
                     lanes, icu, brows(m.b_state, LR));
     RAD_ISSUE_N(c, m.op_lgather, NI, brows(m.b_state, LR), lanes, icu, brows(m.b_lat, NI));
@@ -1505,8 +1587,8 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
         B.qkv.step(c, m.a_hm, m.b_qkv, N);
         B.gate.step(c, m.a_hm, m.b_g, N);
         RAD_ISSUE_N(c, B.op_qkr, N, brows(m.b_qkv, N), pos, RAD_W(B.w_qn), RAD_W(B.w_kn));
-        if (m.identity_edit)
-            RAD_ISSUE_N(c, B.op_attn, N, bcol(m.b_qkv, 0, qd, N), bcol(m.b_qkv, qd, kvd, N),
+        if (edit)
+            RAD_ISSUE_N(c, B.op_attn_ref, N, bcol(m.b_qkv, 0, qd, N), bcol(m.b_qkv, qd, kvd, N),
                         bcol(m.b_qkv, qd + kvd, kvd, N), cu, brows(m.a_attn.x, N),
                         praw(G->mode_cu, RAD_I32, 3 * S + 1));
         else
@@ -1546,8 +1628,8 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
                 brows(m.b_hi, NI), brows(m.b_fz, NI));
     RAD_ISSUE_N(c, m.op_pout, NI, brows(m.b_fz, NI), RAD_W(m.w_pout), RAD_W(m.b_pout), RAD_NONE,
                 brows(m.b_v, NI));
-    if (m.identity_edit || m.kroma_enhance)
-        RAD_ISSUE_N(c, m.op_euler, NI, brows(m.b_v, NI), praw(G->sigma, RAD_F32, S),
+    if (edit || enhance)
+        RAD_ISSUE_N(c, edit ? m.op_euler_patch : m.op_euler_circ, NI, brows(m.b_v, NI), praw(G->sigma, RAD_F32, S),
                 praw(G->sigma_next, RAD_F32, S), praw(G->cfg, RAD_F32, S),
                 praw(G->pair, RAD_I32, S), lanes, praw(G->flags, RAD_I32, S),
                 praw(G->seed, RAD_U32, 2 * S), icu, RAD_NONE, RAD_NONE, brows(m.b_state, LR),
@@ -1562,8 +1644,8 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m) {
 
 /* One image's latent to RGB: denormalised, unpacked to the VAE's grid, decoded (in row bands
  * with more than one rank). */
-static void step_decode(RadCtx* c, const RadBatch* batch, const Model& m) {
-    if (m.kroma_enhance) return;
+static void step_decode(RadCtx* c, const RadBatch* batch, const Model& m, int mode) {
+    if (mode == kModeEnhance) return;
     const RadGenBatch* G = batch->gen_b;
     const int64_t H = (G->dec_height + 15) / 16, W = (G->dec_width + 15) / 16, n = H * W, C = m.C;
     const rad_buf src = G->dec_preview ? m.b_prev : m.b_state;
@@ -1606,10 +1688,16 @@ static void step(RadCtx* c, const RadBatch* batch) {
         rad_step_fail(c, "krea2 is an image generator and runs generator passes only");
         return;
     }
+    /* The pass's mode (RadGenBatch::mode): an index into the declarations, in m.modes' order. */
+    if (batch->gen_b->mode < 0 || batch->gen_b->mode >= (int32_t)m.modes.size()) {
+        rad_step_fail(c, "krea2: a pass names a mode this program did not declare");
+        return;
+    }
+    const int mode = m.modes[(size_t)batch->gen_b->mode];
     switch (batch->gen) {
     case RAD_GEN_PASS_COND:    step_cond(c, batch, m); return;
-    case RAD_GEN_PASS_DENOISE: step_denoise(c, batch, m); return;
-    case RAD_GEN_PASS_DECODE:  step_decode(c, batch, m); return;
+    case RAD_GEN_PASS_DENOISE: step_denoise(c, batch, m, mode); return;
+    case RAD_GEN_PASS_DECODE:  step_decode(c, batch, m, mode); return;
     default: rad_step_fail(c, "krea2: a generator pass of a kind this plugin does not know");
     }
 }
@@ -1618,9 +1706,14 @@ static void step(RadCtx* c, const RadBatch* batch) {
 /* The rows a pass carries: one image at the largest size with guidance, its text both ways. */
 static int probe(const RadModelMeta* meta, RadArchProbe* out) {
     if (!meta || !out) return RAD_E_INVAL;
-    const bool edit = rad_meta_geti(meta, "pipeline.identity_edit", 0) != 0;
-    out->gen_rows = edit ? 2 * (2 * (int64_t)kMaxEditImageTokens + kEditCondRows)
-                         : 2 * ((int64_t)kMaxImageTokens + kCondRows);
+    bool listed = false;
+    const std::vector<int> modes = modes_of(meta, &listed);
+    out->gen_rows = 0;
+    for (int k : modes)
+        out->gen_rows = std::max<int64_t>(out->gen_rows, k == kModeEdit
+                            ? 2 * (2 * (int64_t)kMaxEditImageTokens + kEditCondRows)
+                            : 2 * ((int64_t)kMaxImageTokens + kCondRows));
+    if (modes.empty()) return RAD_E_INVAL;
     out->gen_patches = 0;
     /* Every buffer the declare sizes from the step is sized by its rows alone (the rest are the
      * largest image's), so a sizing declare at fewer rows gives the arena's per-request levels. */

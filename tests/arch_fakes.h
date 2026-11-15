@@ -142,6 +142,9 @@ struct RadBuilder {
     /* The image generator's declaration (rad_declare_generator), if any. */
     RadGeneratorDecl generator{};
     std::string      generator_name;
+    /* Every declaration, in order (a program of several modes, RadGeneratorDecl::mode_name). */
+    std::vector<RadGeneratorDecl> generators;
+    std::vector<std::string>      generator_names, generator_modes;
 
     /* Adapter key names (rad_lora_root, rad_lora_alias): (native, spellings), and each alias as
      * (native, from, to, from_lo, from_hi, to_lo). */
@@ -326,8 +329,13 @@ extern "C" int rad_declare_plugin_words(RadBuilder* b, int64_t max_words) {
 /* An image generator's declaration, recorded whole; it too excludes logits. */
 extern "C" int rad_declare_generator(RadBuilder* b, const RadGeneratorDecl* d) {
     if (!b || !d || !d->image_out || b->logits || b->pooled) return RAD_E_INVAL;
-    b->generator = *d;
-    b->generator_name = d->name ? d->name : "";
+    if (b->generators.empty()) {
+        b->generator = *d;
+        b->generator_name = d->name ? d->name : "";
+    }
+    b->generators.push_back(*d);
+    b->generator_names.push_back(d->name ? d->name : "");
+    b->generator_modes.push_back(d->mode_name ? d->mode_name : "");
     return RAD_OK;
 }
 

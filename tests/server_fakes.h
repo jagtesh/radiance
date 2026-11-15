@@ -648,6 +648,9 @@ struct FakeImageGen : IImageGen {
         inf.max_cond_tokens = 4096;
     }
     const ImageGenInfo& info() const override { return inf; }
+    /* Several pipelines (Stage 6b): empty for one. */
+    std::vector<ImageGenInfo> mode_infos;
+    const std::vector<ImageGenInfo>& modes() const override { return mode_infos; }
     int submit(std::unique_ptr<gen::Request> r, std::string* why) override {
         if (on_submit) on_submit();
         if (submit_status < 0) { *why = submit_why; return submit_status; }

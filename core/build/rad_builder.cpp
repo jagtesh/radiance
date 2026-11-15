@@ -1366,10 +1366,33 @@ int Builder::declare_generator(const RadGeneratorDecl* d) {
     if (finished_) { err(RAD_E_STATE, "declare_generator after declare finished"); return RAD_E_STATE; }
     if (!d) { err(RAD_E_INVAL, "declare_generator: null declaration"); return RAD_E_INVAL; }
     const char* nm = d->name && *d->name ? d->name : "(unnamed)";
+    /* Stage 6b: a second declaration is another mode of the same weights (RadGeneratorDecl::
+     * mode_name), which every declaration must then name; the geometry the driver's staging and
+     * the plugin's state are sized by is shared. */
     if (prog_.generator.layout != 0) {
-        err(RAD_E_STATE, "declare_generator: '%s' was already declared; '%s' is a second one",
-            prog_.gen_str.name.c_str(), nm);
-        return RAD_E_STATE;
+        const RadGeneratorDecl& a = prog_.gen_modes.empty() ? prog_.generator : prog_.gen_modes[0];
+        const std::string& first_mode = prog_.gen_mode_str.empty() ? prog_.gen_str.mode : prog_.gen_mode_str[0].mode;
+        if (first_mode.empty() || !d->mode_name || !*d->mode_name) {
+            err(RAD_E_STATE, "declare_generator: '%s' was already declared; '%s' is a second one, "
+                             "and only declarations that each name a mode (mode_name) may share a "
+                             "program", prog_.gen_str.name.c_str(), nm);
+            return RAD_E_STATE;
+        }
+        for (const auto& g : prog_.gen_mode_str)
+            if (g.mode == d->mode_name) {
+                err(RAD_E_STATE, "declare_generator '%s': mode '%s' is declared twice", nm, d->mode_name);
+                return RAD_E_STATE;
+            }
+        if (d->mode_name == first_mode ||
+            d->layout != a.layout || d->latent_channels != a.latent_channels ||
+            d->latent_scale != a.latent_scale || d->pixel_channels != a.pixel_channels ||
+            d->max_tokens != a.max_tokens || d->max_lanes != a.max_lanes ||
+            d->image_out != a.image_out) {
+            err(RAD_E_INVAL, "declare_generator '%s' (mode '%s'): a mode repeats one, or differs "
+                             "from the first in its layout, latent or pixel geometry, max_tokens, "
+                             "max_lanes or image_out, which the modes share", nm, d->mode_name);
+            return RAD_E_INVAL;
+        }
     }
     if (prog_.logits_buf != RAD_NULL_HANDLE || prog_.pooled_buf != RAD_NULL_HANDLE ||
         prog_.is_audio_generator() || prog_.is_video_generator() || prog_.is_shape_generator()) {
@@ -1494,7 +1517,15 @@ int Builder::declare_generator(const RadGeneratorDecl* d) {
             prog_.buffers[d->image_out].name.c_str(), (long long)px, (long long)d->pixel_channels);
         return RAD_E_INVAL;
     }
-    Program::GenStrings& g = prog_.gen_str;
+    const bool another = prog_.generator.layout != 0;
+    if (another && prog_.gen_modes.empty()) {
+        /* The first declaration becomes mode 0 of the list. */
+        prog_.gen_modes.push_back(prog_.generator);
+        prog_.gen_mode_str.push_back(prog_.gen_str);
+    }
+    Program::GenStrings gs;
+    Program::GenStrings& g = another ? gs : prog_.gen_str;
+    g.mode             = d->mode_name ? d->mode_name : "";
     g.name             = nm;
     g.tmpl_text        = d->tmpl_text;
     g.tmpl_edit        = d->tmpl_edit;
@@ -1505,13 +1536,19 @@ int Builder::declare_generator(const RadGeneratorDecl* d) {
     g.has_default_negative = d->default_negative != nullptr;
     g.default_negative = d->default_negative ? d->default_negative : "";
     g.sigmas.assign(d->sigmas, d->sigmas + d->n_sigmas);
-    prog_.generator = *d;
+    RadGeneratorDecl c = *d;
     /* The Program is moved after declare, which would invalidate pointers into gen_str, so the
-     * decl's string fields are cleared; read them only through gen_str. */
-    RadGeneratorDecl& c = prog_.generator;
+     * decl's string fields are cleared; read them only through gen_str (gen_mode_str). */
     c.name = c.tmpl_text = c.tmpl_edit = c.tmpl_image = c.tmpl_image_sep = nullptr;
     c.drop_prefix = c.tmpl_transparent = c.default_negative = nullptr;
     c.sigmas = nullptr;
+    c.mode_name = nullptr;
+    if (another) {
+        prog_.gen_modes.push_back(c);
+        prog_.gen_mode_str.push_back(std::move(gs));
+    } else {
+        prog_.generator = c;
+    }
     return RAD_OK;
 }
 

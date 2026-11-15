@@ -1,4 +1,4 @@
-/* abi_layout_table.h -- every abi/ struct's size and field offsets at RAD_ABI_VERSION 37 and
+/* abi_layout_table.h -- every abi/ struct's size and field offsets at RAD_ABI_VERSION 38 and
  * RAD_FORMAT_VER 2, as { type, field, offset, size } rows ("" is the struct itself). A snapshot
  * of the headers on x86-64 Linux, which abi_layout_test.cpp holds the layout to; regenerate it
  * from the test's printout only together with a version bump. */
@@ -35,7 +35,7 @@
 { "RadArgs", "world_size", 60, 4 },
 { "RadArgs", "kv_used_max_h", 64, 4 },
 { "RadArgs", "wgp_count", 68, 4 },
-{ "RadBatch", "", 0, 480 },
+{ "RadBatch", "", 0, 496 },
 { "RadBatch", "phase", 0, 4 },
 { "RadBatch", "step", 4, 4 },
 { "RadBatch", "n_tok", 8, 8 },
@@ -101,6 +101,8 @@
 { "RadBatch", "bidi_seq", 456, 8 },
 { "RadBatch", "bidi_used", 464, 8 },
 { "RadBatch", "anchor_rows", 472, 8 },
+{ "RadBatch", "spec_path", 480, 8 },
+{ "RadBatch", "spec_path_w", 488, 4 },
 { "RadBufDecl", "", 0, 80 },
 { "RadBufDecl", "dtype", 0, 4 },
 { "RadBufDecl", "rank", 4, 4 },
@@ -311,7 +313,7 @@
 { "RadEncPlane", "kind", 28, 4 },
 { "RadEncPlane", "block", 32, 16 },
 { "RadEncPlane", "extent", 48, 16 },
-{ "RadEncoderDecl", "", 0, 56 },
+{ "RadEncoderDecl", "", 0, 64 },
 { "RadEncoderDecl", "name", 0, 8 },
 { "RadEncoderDecl", "modalities", 8, 4 },
 { "RadEncoderDecl", "patch_dim", 16, 8 },
@@ -320,6 +322,7 @@
 { "RadEncoderDecl", "n_embd", 40, 8 },
 { "RadEncoderDecl", "out", 48, 4 },
 { "RadEncoderDecl", "one_grid", 52, 4 },
+{ "RadEncoderDecl", "bidirectional", 56, 4 },
 { "RadEncoding", "", 0, 568 },
 { "RadEncoding", "scheme", 0, 24 },
 { "RadEncoding", "transform", 24, 24 },
@@ -441,7 +444,8 @@
 { "RadGenBatch", "entry_h", 384, 8 },
 { "RadGenBatch", "tokens_h", 392, 8 },
 { "RadGenBatch", "cond_opts", 400, 4 },
-{ "RadGeneratorDecl", "", 0, 376 },
+{ "RadGenBatch", "mode", 404, 4 },
+{ "RadGeneratorDecl", "", 0, 384 },
 { "RadGeneratorDecl", "name", 0, 8 },
 { "RadGeneratorDecl", "layout", 8, 4 },
 { "RadGeneratorDecl", "tmpl_text", 16, 8 },
@@ -498,6 +502,7 @@
 { "RadGeneratorDecl", "chunk_bos", 364, 4 },
 { "RadGeneratorDecl", "chunk_eos", 368, 4 },
 { "RadGeneratorDecl", "cond_opts", 372, 4 },
+{ "RadGeneratorDecl", "mode_name", 376, 8 },
 { "RadKVGroupBatch", "", 0, 88 },
 { "RadKVGroupBatch", "group", 0, 4 },
 { "RadKVGroupBatch", "slot_mapping", 8, 8 },

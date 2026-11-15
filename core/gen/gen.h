@@ -125,6 +125,9 @@ struct Request {
     std::shared_ptr<void> lora_hold;
     /* RAD_GEN_COND_* for the plugin's COND passes (`rebalance`: Krea 2's tap gains). */
     int32_t              cond_opts = 0;
+    /* The declaration the request runs (Program::gen_modes; the images API's `mode`), 0 with
+     * one. */
+    int32_t              mode = 0;
     std::shared_ptr<Ticket> ticket;
 };
 

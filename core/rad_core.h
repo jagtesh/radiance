@@ -476,6 +476,7 @@ public:
     struct GenStrings {
         std::string name, tmpl_text, tmpl_edit, tmpl_image, tmpl_image_sep, drop_prefix,
                     tmpl_transparent, default_negative;
+        std::string mode;      /* RadGeneratorDecl::mode_name, "" for a program with one */
         bool        has_default_negative = false;
         std::vector<double> sigmas;
     } gen_str;

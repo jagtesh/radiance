@@ -173,17 +173,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         return error_response(err_not_implemented(
             "the images API requires an image generation model; this one generates text"),
             req.peer);
-    const ImageGenInfo empty_info;
-    const ImageGenInfo& info = deps_.upscale ? empty_info : deps_.images->info();
     const char* ep = edit ? "/v1/images/edits" : "/v1/images/generations";
-    const bool identity_edit = info.external_krea && info.name == "krea2-edit";
-    const bool kroma_enhance = info.external_krea && info.name == "kroma-enhance";
-    const bool krea_source = identity_edit || kroma_enhance;
-    if (edit && !deps_.upscale && (info.max_refs <= 0 || (info.external_krea && !krea_source)))
-        return error_response(err_not_implemented("this model makes images from text only"),
-                              req.peer);
-    if (!edit && krea_source)
-        return error_response(err_not_implemented("this model requires one edit reference"), req.peer);
 
     /* ---- the body, JSON or (an edit's usual form) multipart, as one JSON object */
     json body = json::object();
@@ -324,6 +314,49 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         return HttpResponse::json_body(200, json_dump(out));
     }
 
+    /* ---- the mode (Stage 6b): one process may serve several pipelines over the same weights
+     * (ImageGenInfo::mode). `mode` names one; without it an edit takes the first that reads
+     * pictures and a generation the first (the default). */
+    const ImageGenInfo* sel = &deps_.images->info();
+    {
+        const std::vector<ImageGenInfo>& ms = deps_.images->modes();
+        std::string want;
+        if (body.contains("mode") && !body["mode"].is_null()) {
+            if (!body["mode"].is_string())
+                return error_response(err_bad("mode", "expected a string"), req.peer);
+            want = body["mode"].get<std::string>();
+        }
+        if (ms.size() > 1) {
+            if (!want.empty()) {
+                sel = nullptr;
+                std::string names;
+                for (const ImageGenInfo& m : ms) {
+                    if (m.mode == want) sel = &m;
+                    names += (names.empty() ? "" : ", ") + m.mode;
+                }
+                if (!sel)
+                    return error_response(err_bad("mode", "unknown mode '" + want + "'; this model serves " +
+                                                          names), req.peer);
+            } else if (edit) {
+                for (const ImageGenInfo& m : ms)
+                    if (m.max_refs > 0) { sel = &m; break; }
+            }
+        } else if (!want.empty() && want != sel->mode) {
+            return error_response(err_bad("mode", "this model serves one pipeline" +
+                                                  (sel->mode.empty() ? std::string() : " ('" + sel->mode + "')") +
+                                                  "; mode '" + want + "' is not it"), req.peer);
+        }
+    }
+    const ImageGenInfo& info = *sel;
+    const bool identity_edit = info.external_krea && info.name == "krea2-edit";
+    const bool kroma_enhance = info.external_krea && info.name == "kroma-enhance";
+    const bool krea_source = identity_edit || kroma_enhance;
+    if (edit && (info.max_refs <= 0 || (info.external_krea && !krea_source)))
+        return error_response(err_not_implemented("this model makes images from text only"),
+                              req.peer);
+    if (!edit && krea_source)
+        return error_response(err_not_implemented("this model requires one edit reference"), req.peer);
+
     /* ---- the fields */
     ImgReq r;
     r.edit = edit;
@@ -333,7 +366,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         "style", "user", "input_fidelity", "seed", "negative_prompt", "true_cfg_scale",
         "guidance_scale",
         "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler",
-        "rebalance",
+        "rebalance", "mode",
     };
     for (auto it = body.begin(); it != body.end(); ++it) {
         bool known = false;
@@ -761,6 +794,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     g->seed = r.seed;
     g->previews = r.previews;
     g->cond_opts = r.rebalance;
+    g->mode = info.mode_index;
     /* The driver guides as uncond + cfg (cond - uncond); a card's cond + s (cond - uncond) is
      * that at s + 1. */
     g->cfg = (float)(info.cfg_original ? r.cfg + 1.0 : r.cfg);
