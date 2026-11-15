@@ -1400,8 +1400,10 @@ TEST(op_vocabulary) {
         "gemm_nt", "gemm_nt_bias", "gemm_nt_q", "gemm_nt_q_bias", "grid_embed",
         /* Runtime LoRA's two halves, issued by the core beside a trunk GEMM. */
         "lora_shrink", "lora_expand", "lora_expand_mm", "lokr_mix",
+        /* lora_shrink over an fp8/int8 activation whose scale groups start `group_offset` in. */
+        "lora_shrink_offset",
         "grid_embed_aa", "grid_embed_cpe",
-        "attn_paged", "attn_dense", "kv_store", "kv_store_streamed", "rope", "rope_table",
+        "attn_paged", "attn_dense", "attn_dense_ref_bias", "kv_store", "kv_store_streamed", "rope", "rope_table",
         "attn_paged_sink",
         "qk_norm_rope", "qsa_block_key",
         /* libr4d's row-form names, served by the base op's row. */
@@ -1425,7 +1427,7 @@ TEST(op_vocabulary) {
         /* The image generator's (arch/qwenimage21): a DiT's modulation and gates, the per-lane
          * sampler state, the VAE's convolutions and shortcuts, attention over a cached prefix. */
         "ln_mod", "gate_add", "timestep_embed", "gather_rows2", "lane_gather", "lane_store",
-        "randn_lanes", "flow_euler", "chan_affine", "conv2d_nhwc", "im2col_nhwc", "l2norm_chan",
+        "randn_lanes", "flow_euler", "flow_euler_patch", "chan_affine", "conv2d_nhwc", "im2col_nhwc", "l2norm_chan",
         "d2s_add", "s2d_avg_add", "to_rgba8", "gelu_tanh", "scatter_add_rows", "attn_prefix_self",
         "ln_mod_quant_fp8",
         /* SDXL's (arch/sdxl): CLIP-L's activation and the k-diffusion sampler over a
@@ -10633,6 +10635,9 @@ std::vector<Geo> geometries() {
                                     .s("dtype", "fp8a8")),
         G("lora_shrink", "M", 3, a.i("M", R).i("K", 40).i("R", 8).i("S", 2).s("dtype", "f32")),
         G("lora_expand", "M", 3, a.i("M", R).i("N", 20).i("R", 8).i("S", 2).s("dtype", "f32")),
+        G("lora_shrink_offset", "M", 3, a.i("M", R).i("K", 40).i("R", 8).i("S", 2).i("group", 16)
+                                        .i("group_offset", 4).s("dtype", "f32")),
+        G("lokr_mix", "M", 3, a.i("M", R).i("A", 4).i("B", 3).i("C", 5).i("S", 2).s("dtype", "f32")),
         G("lora_expand_mm", "M", 3, a.i("M", R).i("N", 20).i("R", 8).i("S", 2).s("dtype", "f32")),
         G("attn_paged", "q_len", 3, a.i("q_len", R).i("head_dim", 8).i("gqa", 2).i("block_size", 4)
                                     .i("causal", 1).i("window", 0).s("q_dtype", "f32")
@@ -10650,6 +10655,9 @@ std::vector<Geo> geometries() {
                                          .i("ctx", 9)),
         G("attn_dense", "M", 6, a.i("M", R).i("head_dim", 8).i("gqa", 2).i("causal", 1)
                                 .s("dtype", "f32").i("n_head", 4)),
+        /* One entry: mode_cu cuts its six rows into text, reference and target runs of two. */
+        G("attn_dense_ref_bias", "M", 6, a.i("M", R).i("head_dim", 8).i("gqa", 2).i("causal", 0)
+                                         .s("dtype", "f32").d("ref_bias", 4.0)),
         /* One-row segments, so M is also the segment count (n_seq, the description's hint for
          * cu_seqlens). The real grids are op_sam_attn_*'s. */
         G("sam_attn", "M", 3, a.i("M", R).i("head_dim", 8).i("n_head", 2).i("grid_h", 1)
@@ -10772,6 +10780,7 @@ std::vector<Geo> geometries() {
         G("lane_store", "M", 4, a.i("M", R).i("n", 8).i("stride", 8).s("dtype", "bf16")),
         G("randn_lanes", "M", 4, a.i("M", R).i("n", 8).i("stride", 4).s("dtype", "bf16")),
         G("flow_euler", "M", 4, a.i("M", R).i("n", 8).i("stride", 4).s("dtype", "bf16")),
+        G("flow_euler_patch", "M", 4, a.i("M", R).i("n", 8).i("stride", 4).s("dtype", "bf16")),
         G("kd_input", "M", 4, a.i("M", R).i("n", 4).i("stride", 4).s("dtype", "bf16")),
         G("kd_step", "M", 4, a.i("M", R).i("n", 4).i("stride", 4).s("pred", "eps")
                              .s("dtype", "bf16")),
@@ -10938,6 +10947,9 @@ bool undrawable(const char* op) {
     return !std::strcmp(op, "givens_dense_quant") || !std::strcmp(op, "givens_rotate") ||
            !std::strcmp(op, "sample_merge_topk") || !std::strcmp(op, "gather_rows2") ||
            !std::strcmp(op, "pixtral_merge") ||
+           /* its size_px and cu_seqlens must describe one patch grid, so libref declines a
+            * description (ref_flow_euler_patch_shape) */
+           !std::strcmp(op, "flow_euler_patch") ||
            /* sample_logprobs rows (sorted pairs, positive sums): avx_check_hand.cpp builds them */
            !std::strcmp(op, "lili_cand");
 }

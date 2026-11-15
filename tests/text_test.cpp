@@ -599,8 +599,9 @@ TEST(gguf_reader) {
 
 TEST(gguf_rejects_non_gguf) {
     GgufFile g;
-    /* Something that exists and is not a GGUF: this source file. */
-    const int s = g.open(__FILE__);
+    /* Something that exists and is not a GGUF: this source file. RAD_SOURCE_DIR, not __FILE__,
+     * which ccache's base_dir makes relative to the build directory. */
+    const int s = g.open(RAD_SOURCE_DIR "/tests/text_test.cpp");
     CHECK(s == RAD_E_FORMAT);
     CHECK(!g.is_open());
 

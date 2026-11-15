@@ -55,6 +55,8 @@ std::vector<Case> build_cases() {
             EB(6, 645, w, 1));
         add("logit_softcap", { HI("M", 6), HI("n", 645), HF("cap", 30.0), HS("dtype", dt) },
                               EB(6, 645, w, 2));
+        add("logit_softcap", { HI("M", 6), HI("n", 645), HF("cap", 30.0), HF("mult", 0.75),
+                               HS("dtype", dt) }, EB(6, 645, w, 2));
         add("scale",         { HI("M", 6), HI("n", 645), HS("dtype", dt) }, EB(6, 645, w, 2));
         add("softmax",     { HI("M", 6), HI("n", 645), HS("dtype", dt) }, EB(6, 645, w, 2));
         add("gather_rows", { HI("M", 6), HI("n", 640), HS("dtype", dt) }, EB(6, 640, w, 2));
