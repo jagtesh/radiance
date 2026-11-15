@@ -68,6 +68,8 @@ pub struct Inner {
     pub saved_elsewhere: bool,
     /// Pool chunks holding the running worker's RAM copies of parked layers (§7.2).
     pub layers: Vec<u64>,
+    /// Pool chunks holding the running worker's host-store segments (phase 3d).
+    pub store: Vec<u64>,
     /// RECLAIM orders waiting for their RECLAIMED: id -> reply.
     pub reclaims: BTreeMap<u64, std::sync::mpsc::Sender<u64>>,
     /// The worker's extents as it last pushed them (phase 3b), and when.
@@ -249,6 +251,9 @@ impl Reclaim for Manager {
                 break;
             }
             freed += self.reclaim_from(&w, Duration::from_secs(3));
+            if freed < need {
+                freed += self.reclaim_store(&w, Duration::from_secs(3));
+            }
         }
         freed
     }
@@ -297,6 +302,35 @@ impl Reclaim for Manager {
 }
 
 /// One message with descriptors attached (SCM_RIGHTS); best effort, the worker times out otherwise.
+/// recv on a control socket, the descriptors attached (SCM_RIGHTS) queued on `fds`.
+fn recv_with_fds(sock: RawFd, buf: &mut [u8], fds: &mut std::collections::VecDeque<OwnedFd>) -> isize {
+    use std::os::fd::FromRawFd;
+    unsafe {
+        let mut ctl = vec![0u8; libc::CMSG_SPACE((16 * std::mem::size_of::<RawFd>()) as u32) as usize];
+        let mut iov = libc::iovec { iov_base: buf.as_mut_ptr() as *mut libc::c_void, iov_len: buf.len() };
+        let mut m: libc::msghdr = std::mem::zeroed();
+        m.msg_iov = &mut iov;
+        m.msg_iovlen = 1;
+        m.msg_control = ctl.as_mut_ptr() as *mut libc::c_void;
+        m.msg_controllen = ctl.len() as _;
+        let n = libc::recvmsg(sock, &mut m, libc::MSG_CMSG_CLOEXEC);
+        if n > 0 {
+            let mut c = libc::CMSG_FIRSTHDR(&m);
+            while !c.is_null() {
+                if (*c).cmsg_level == libc::SOL_SOCKET && (*c).cmsg_type == libc::SCM_RIGHTS {
+                    let k = ((*c).cmsg_len as usize - libc::CMSG_LEN(0) as usize) / std::mem::size_of::<RawFd>();
+                    let p = libc::CMSG_DATA(c) as *const RawFd;
+                    for q in 0..k {
+                        fds.push_back(OwnedFd::from_raw_fd(*p.add(q)));
+                    }
+                }
+                c = libc::CMSG_NXTHDR(&m, c);
+            }
+        }
+        n
+    }
+}
+
 fn send_fds(sock: RawFd, data: &[u8], fds: &[RawFd]) {
     unsafe {
         let mut iov = libc::iovec { iov_base: data.as_ptr() as *mut libc::c_void, iov_len: data.len() };
@@ -466,6 +500,7 @@ impl Manager {
                     saved_elsewhere: false,
                     save: Vec::new(),
                     layers: Vec::new(),
+                    store: Vec::new(),
                     reclaims: BTreeMap::new(),
                     view: None,
                     control: None,
@@ -685,8 +720,10 @@ impl Manager {
         std::thread::spawn(move || {
             let mut line = Vec::new();
             let mut buf = [0u8; 256];
+            // Descriptors a GIVE line carries (SCM_RIGHTS), in arrival order.
+            let mut given: std::collections::VecDeque<OwnedFd> = Default::default();
             loop {
-                let n = unsafe { libc::recv(c.as_raw_fd(), buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0) };
+                let n = recv_with_fds(c.as_raw_fd(), &mut buf, &mut given);
                 if n <= 0 {
                     return;
                 }
@@ -700,6 +737,8 @@ impl Manager {
                             let bytes: u64 = bytes.parse().unwrap_or(0);
                             let (chunks, cb) = if *purpose == PURPOSE_LAYERS {
                                 m.give_layer_chunks(&w, bytes)
+                            } else if *purpose == PURPOSE_STORE {
+                                m.give_store_chunk(&w, bytes)
                             } else if *purpose == PURPOSE_HOST {
                                 // A host claim: room made before the engine allocates, then n = 0.
                                 if let Some(pool) = m.pool.get() {
@@ -746,6 +785,12 @@ impl Manager {
                                     send_fds(k.as_raw_fd(), line.as_bytes(), &[]);
                                 }
                             });
+                        }
+                        [GIVE, purpose, n] => {
+                            // Chunks handed back (the worker unmapped them first), known by inode.
+                            let n: usize = n.parse().unwrap_or(0);
+                            let fds: Vec<OwnedFd> = (0..n).filter_map(|_| given.pop_front()).collect();
+                            m.take_back(&w, purpose, &fds);
                         }
                         [DONE, id] => {
                             // DONE comes right after a runtime claim's grant, before its commit:
@@ -864,6 +909,76 @@ impl Manager {
             ids.len(), (ids.len() as u64 * cb) as f64 / GIB, bytes as f64 / GIB));
         w.inner.lock().unwrap().layers.extend(ids);
         (fds, cb)
+    }
+
+    /// One pool chunk for a host-store segment of `bytes` (phase 3d), or none.
+    fn give_store_chunk(&self, w: &Worker, bytes: u64) -> (Vec<OwnedFd>, u64) {
+        let Some(pool) = self.pool.get() else { return (Vec::new(), 0) };
+        let cb = pool.opts.chunk_bytes;
+        if bytes > cb {
+            return (Vec::new(), cb);
+        }
+        let list = pool.take_some(&format!("{}:store", w.name), bytes);
+        let (ids, fds): (Vec<u64>, Vec<OwnedFd>) = list.into_iter().unzip();
+        w.inner.lock().unwrap().store.extend(ids);
+        (fds, cb)
+    }
+
+    /// Chunks a worker handed back with GIVE: released to the pool (their pages are faulted again).
+    fn take_back(&self, w: &Worker, purpose: &str, fds: &[OwnedFd]) {
+        let Some(pool) = self.pool.get() else { return };
+        let mut ids = Vec::new();
+        {
+            let mut i = w.inner.lock().unwrap();
+            let held = if purpose == PURPOSE_STORE { &mut i.store } else { &mut i.layers };
+            for f in fds {
+                let mut st: libc::stat = unsafe { std::mem::zeroed() };
+                if unsafe { libc::fstat(f.as_raw_fd(), &mut st) } != 0 {
+                    continue;
+                }
+                if let Some(id) = pool.id_of_inode(held, st.st_ino as u64) {
+                    held.retain(|x| *x != id);
+                    ids.push(id);
+                }
+            }
+        }
+        if ids.len() != fds.len() {
+            self.logs.line(&w.name, &format!("[manager] GIVE {purpose}: {} of {} descriptors are not its chunks", fds.len() - ids.len(), fds.len()));
+        }
+        pool.release(&ids);
+    }
+
+    /// RECLAIM store to `w`: its idle host-store segments come back as GIVE lines before RECLAIMED.
+    /// Bytes given back.
+    fn reclaim_store(&self, w: &Worker, wait: Duration) -> u64 {
+        let Some(pool) = self.pool.get() else { return 0 };
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 40);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let before = {
+            let mut i = w.inner.lock().unwrap();
+            if i.store.is_empty() {
+                return 0;
+            }
+            let fd = match (&i.control, i.pid) {
+                (Some(c), Some(_)) => c.as_raw_fd(),
+                _ => return 0,
+            };
+            i.reclaims.insert(id, tx);
+            let l = format!("{RECLAIM} {id} {PURPOSE_STORE}\n");
+            unsafe { libc::send(fd, l.as_ptr() as *const libc::c_void, l.len(), libc::MSG_NOSIGNAL) };
+            i.store.len()
+        };
+        if rx.recv_timeout(wait).is_err() {
+            w.inner.lock().unwrap().reclaims.remove(&id);
+            return 0;
+        }
+        let after = w.inner.lock().unwrap().store.len();
+        let bytes = before.saturating_sub(after) as u64 * pool.opts.chunk_bytes;
+        if bytes > 0 {
+            self.logs.line(&w.name, &format!("[manager] host-store segments given back: {:.2} GiB (host RAM short)", bytes as f64 / GIB));
+        }
+        bytes
     }
 
     /// RECLAIM layers to `w`; waits up to `wait` for RECLAIMED (the worker unpinned, unmapped and
@@ -1170,6 +1285,7 @@ impl Manager {
             if let Some(pool) = self.pool.get() {
                 // The worker is gone, and its pins with it: its layer chunks go back to the pool.
                 pool.release(&std::mem::take(&mut i.layers));
+                pool.release(&std::mem::take(&mut i.store));
             }
             i.reclaims.clear();
             (was, std::mem::take(&mut i.save), after)
@@ -1465,6 +1581,7 @@ impl Manager {
                 "retiring": i.retire,
                 "config_error": i.resolved.as_ref().err(),
                 "layer_copy_chunks": layer_chunks,
+                "store_chunks": i.store.len(),
                 "hot_cache": adopt.map(|p| json!({
                     "chunks": chunks,
                     "complete": p.complete, "entries": p.entries, "snapshots": p.snapshots,

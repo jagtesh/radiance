@@ -883,3 +883,25 @@ fn a_workers_own_uncommitted_grant_does_not_hold_up_its_next_claim() {
     assert!(!m.logs().contains("granted in 1"), "{}", m.logs());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn host_store_chunks_come_from_the_pool_go_back_with_give_and_on_reclaim() {
+    let dir = std::env::temp_dir().join(format!("rm-store-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let avail = dir.join("avail");
+    std::fs::write(&avail, (1u64 << 40).to_string()).unwrap();
+    let m = Mgr::start_env("[global]\nmem-host-reserve-mib = 16\n[model:m1]\nfake-store-mib = 3\n",
+                           "hot-cache-pool-shrink-below-mib = 4\n",
+                           &[("RADIANCE_MANAGER_MEMAVAILABLE_FILE", avail.to_str().unwrap())]);
+    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["free_faulted"] == 8);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("3 store chunks held", |m| m.logs().contains("holding 3 store chunks"));
+    // One handed back with GIVE: the manager knows it by inode and releases it.
+    m.wait_for("one given back", |m| m.status("m1")["store_chunks"] == 2);
+    assert!(!m.logs().contains("are not its chunks"), "{}", m.logs());
+    // Host pressure: RECLAIM store takes the rest back (after layer copies, of which there are none).
+    std::fs::write(&avail, (18u64 << 20).to_string()).unwrap();
+    m.wait_for("store reclaimed", |m| m.status("m1")["store_chunks"] == 0);
+    assert!(m.logs().contains("host-store segments given back"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

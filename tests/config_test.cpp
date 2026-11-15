@@ -805,7 +805,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--mem-kv-save", { "always" } }, { "--mem-kv-save-budget-ms", { "4000" } },
         { "--mem-kv-save-dir", { "/tmp/kv" } }, { "--mem-kv-save-shm-cap-mib", { "1024" } },
         { "--mem-kv-save-max-age-s", { "3600" } },
-        { "--mem-weights-ram", { "on" } }, { "--mem-weights-ram-streams", { "2" } }, { "--mem-host-claim-min-mib", { "128" } }, { "--mem-arbiter", { "manager" } }, { "--mem-gen-park-state", { "on" } }, { "--mem-kv-hot-cache", { "on" } }, { "--mem-kv-adopt-chunks", { "3" } }, { "--mem-kv-chunk-mib", { "64" } },
+        { "--mem-weights-ram", { "on" } }, { "--mem-weights-ram-streams", { "2" } }, { "--mem-host-claim-min-mib", { "128" } }, { "--mem-arbiter", { "manager" } }, { "--mem-gen-park-state", { "on" } }, { "--mem-host-store-pool", { "on" } }, { "--mem-kv-hot-cache", { "on" } }, { "--mem-kv-adopt-chunks", { "3" } }, { "--mem-kv-chunk-mib", { "64" } },
         { "--mem-weights-check-ms", { "50" } }, { "--mem-weights-check-rounds", { "2" } },
         { "--max-waiting-requests", { "16" } },
     };

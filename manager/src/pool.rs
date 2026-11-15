@@ -458,6 +458,18 @@ impl HostPool {
         self.wake.notify_all();
     }
 
+    /// The held chunk among `ids` whose memfd is the inode `ino` (a chunk a worker hands back).
+    pub fn id_of_inode(&self, ids: &[u64], ino: u64) -> Option<u64> {
+        let i = self.inner.lock().unwrap();
+        ids.iter().copied().find(|id| {
+            i.held.get(id).map(|(_, c)| {
+                let mut st: libc::stat = unsafe { std::mem::zeroed() };
+                let rc = unsafe { libc::fstat(c.fd.as_raw_fd(), &mut st) };
+                rc == 0 && st.st_ino as u64 == ino
+            }).unwrap_or(false)
+        })
+    }
+
     /// Duplicates of held chunks' descriptors, in the order asked (to hand to a worker).
     pub fn dup(&self, ids: &[u64]) -> Option<Vec<OwnedFd>> {
         let i = self.inner.lock().unwrap();

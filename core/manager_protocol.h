@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 5
+#define RAD_MANAGER_PROTOCOL_VERSION 6
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -53,7 +53,12 @@
  *   manager -> worker   "GRANT <claim-id> <bytes> <rounds> <exits> <freed> <why>\n" or "REFUSE <claim-id> <shortfall> <why>\n"
  *   worker  -> manager  "DONE <claim-id>\n" once the granted memory is committed
  * The manager carries a plan out with the engines' own orders (POST /admin/mem/park, /admin/mem/exit
- * on their loopback ports), as a board arbiter does. Events: "EVENT extents|plan <json>\n". */
+ * on their loopback ports), as a board arbiter does. Events: "EVENT extents|plan <json>\n".
+ * The host store on the pool (protocol 6, --mem-host-store-pool): "ASK <id> store <bytes>" gives one
+ * chunk at a time; the worker maps slices of it as pinned host-store segments and hands a wholly
+ * free chunk back with "GIVE store <n>\n" and its n descriptors attached (the manager knows them by
+ * inode). "RECLAIM <id> store" asks for the free segments back (they come as GIVE lines, then
+ * RECLAIMED). */
 #define RAD_MANAGER_FD_CONTROL    5
 #define RAD_MANAGER_ASK           "ASK"
 #define RAD_MANAGER_ALIVE         "ALIVE"
@@ -63,9 +68,11 @@
 #define RAD_MANAGER_GRANT         "GRANT"
 #define RAD_MANAGER_REFUSE        "REFUSE"
 #define RAD_MANAGER_DONE          "DONE"
+#define RAD_MANAGER_GIVE          "GIVE"
 #define RAD_MANAGER_PURPOSE_KV    "kv"
 #define RAD_MANAGER_PURPOSE_LAYERS "layers"
 #define RAD_MANAGER_PURPOSE_HOST  "host"
+#define RAD_MANAGER_PURPOSE_STORE "store"
 #define RAD_MANAGER_MAX_CHUNKS    250
 
 /* ---- worker routes the manager calls itself */

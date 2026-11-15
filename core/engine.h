@@ -47,7 +47,7 @@
 
 namespace rad {
 class GpuLease;
-namespace mp { class Agent; class JobQueue; struct Snapshot; class SlotPool; class XKv; class XWeights; struct ParkWork; struct ParkDone; }
+namespace mp { class Agent; class StorePool; class JobQueue; struct Snapshot; class SlotPool; class XKv; class XWeights; struct ParkWork; struct ParkDone; }
 
 class Kld;
 class StallWatch;
@@ -167,6 +167,7 @@ private:
     int64_t  mem_arena_freed_ = 0, mem_cond_freed_ = 0;   /* what the arena and pool parks gave back */
     /* --mem-gen-park-state: an idle generator's request-scoped fixed buffers (latents, the
      * conditioning store, references), decommitted with its arena (the LoRA delta planes stay). */
+    std::shared_ptr<mp::StorePool> mem_store_pool_;   /* --mem-host-store-pool: the host store on the manager's pool */
     bool     mem_state_parked_ = false;
     int64_t  mem_state_freed_ = 0;
     std::vector<std::pair<int64_t, int64_t>> mem_state_ranges_;   /* decommitted, to commit again */
