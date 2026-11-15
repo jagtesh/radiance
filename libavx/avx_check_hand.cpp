@@ -1162,7 +1162,7 @@ void format_cases(std::vector<Hand>& hs) {
 
     /* ---- the grouped GEMM over 4-bit experts, and over a finer activation grid --------------- *
      * Token t's slot j goes to expert (t + 2j) % 4; rows are grouped by expert. Experts are int4
-     * with an f16 scale per 128 of K, or e2m1 with an E4M3 scale per 32, against the E4M3
+     * with a bf16 scale per 128 of K (libref's and libr3d's w4a8 experts), or e2m1 with an E4M3 scale per 32, against the E4M3
      * activation and its scale per 128; or fp8 per channel against an activation scale per 64. */
     {
         const int64_t M = 5, TOPK = 2, NE = 4, T = M * TOPK, N = 32, K = 256;
@@ -1177,10 +1177,10 @@ void format_cases(std::vector<Hand>& hs) {
         for (int form : { 0, 1, 2 }) {
             const bool fine = form == 2;
             const uint32_t wdt = form == 0 ? RAD_I4 : form == 1 ? RAD_FP4E2M1 : RAD_F8E4M3;
-            const uint32_t sdt = form == 0 ? RAD_F16 : form == 1 ? RAD_F8E4M3 : RAD_BF16;
+            const uint32_t sdt = form == 0 ? RAD_BF16 : form == 1 ? RAD_F8E4M3 : RAD_BF16;
             const int64_t sk = form == 0 ? K / 128 : form == 1 ? K / 32 : 1;
             const int64_t ag = fine ? 64 : 128;
-            Hand h(form == 0 ? "int4 experts, f16 scales per 128"
+            Hand h(form == 0 ? "int4 experts, bf16 scales per 128"
                    : form == 1 ? "e2m1 experts, E4M3 scales per 32"
                                : "activation scale per 64 against per-channel experts",
                    "moe_gemm_q", 8e-3);
