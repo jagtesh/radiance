@@ -184,7 +184,10 @@ int Engine::gen_level_apply(int level, const char* why) {
 void Engine::gen_level_tick() {
     if (!gen_levels_ || !gen_ || mem_arena_parked_) return;
     const int64_t need = gen_->rows_needed();
-    if (need <= 0) return;
+    if (need <= 0) {
+        mem_arena_short_ = 0;   /* the request that wanted more is gone */
+        return;
+    }
     const int level = gen_level_for(need);
     if (level == gen_level_ && mem_arena_short_ == 0) return;
     const int64_t short_bytes = gen_level_shortfall(level);
