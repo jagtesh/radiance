@@ -13059,7 +13059,7 @@ TEST(krea2_sizing_declare_changes_rows_only_and_keeps_the_model) {
         sctx.max_tok = 1024;
         sctx.shape_probe = 1;
         REQUIRE_EQ(krea2::declare(&small, mk.meta(), &sctx), RAD_OK);
-        CHECK_EQ(small.generator.layout, 0);     /* no generator from a sizing declare */
+        CHECK_EQ(small.generator.layout, full.generator.layout);   /* the core's LoRA declare reads it */
         REQUIRE_EQ(small.bufs.size(), full.bufs.size());
         bool shrank = false;
         for (size_t i = 0; i < full.bufs.size(); ++i) {
