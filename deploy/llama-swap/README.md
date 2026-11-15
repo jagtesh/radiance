@@ -360,3 +360,16 @@ explicitly unload an existing worker if needed.
 
 The production reload receipt and CPU-only worker-preservation checks are in
 [`results/router-reload-20261111`](../../results/router-reload-20261111/production.json).
+
+## Engine output and the router's drop-in
+
+`logToStdout: proxy,upstream` (config.yaml) sends every engine's output to the journal as well as
+the in-memory `/logs/stream/upstream` buffer: `journalctl -u llama-swap` keeps a failed start's
+error. The unit's drop-ins live in `llama-swap.service.d/` here and `scripts/deploy-llama-swap.sh`
+installs them (`30-vae.conf`: the Mac VAE origins the `/vae` proxy uses).
+
+Boundary with the memory pressure manager (docs/MEMORY_PRESSURE.md): the router owns the public
+endpoint, keys, the name-to-process map and starting a process on demand; it never evicts, applies
+no TTL and does not limit concurrency for admission. Engines own admission and queueing; the
+manager owns residency. The radiance-discovery patch is frozen: no new features; the plan is to
+return to upstream llama-swap once co-residency (Stage 4) lands.

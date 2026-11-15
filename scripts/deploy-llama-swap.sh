@@ -28,6 +28,9 @@ for container in comfy-simplegen-concurrent comfy-simplegen-v046 comfy-mcp comfy
 done
 systemctl disable --now "${legacy[@]}"
 install -m 0644 "$ROOT/deploy/llama-swap/llama-swap.service" /etc/systemd/system/llama-swap.service
+# Drop-ins live in the repo too (AGENTS.md: launch configuration under deploy/).
+install -d /etc/systemd/system/llama-swap.service.d
+install -m 0644 "$ROOT"/deploy/llama-swap/llama-swap.service.d/*.conf /etc/systemd/system/llama-swap.service.d/
 systemctl daemon-reload
 systemctl enable --now llama-swap.service
 echo "Rollback inventory: $backup"
