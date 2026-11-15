@@ -50,6 +50,14 @@ struct IPassDriver {
     /* Fail every request queued or in flight, and refuse new ones. */
     virtual void shutdown(const char* why, int status) = 0;
 
+    /* Stage 6b, the arena's per-request levels (docs/MEMORY_PRESSURE.md): the rows of the
+     * largest pass any request queued or in flight still needs (exact once its conditioning is
+     * known, an upper bound before), 0 with nothing to run; and the most rows the engine lets a
+     * pass carry, which next() honours by building no pass larger (a request that needs more
+     * waits until the cap is raised). A driver without levels needs the full plan. */
+    virtual int64_t rows_needed() const { return INT64_MAX; }
+    virtual void    set_rows_cap(int64_t rows) { (void)rows; }
+
     /* For /health, /stats and the dashboard. */
     virtual int64_t queued() const = 0;
     virtual int64_t running() const = 0;

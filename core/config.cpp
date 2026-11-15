@@ -517,6 +517,12 @@ static const Flag g_flags[] = {
                                  "--lora-delta cache: the next request reads the cache; else rung 3b: it rebuilds them)" },
     { "--mem-gen-weights-park", "MODE", "off (default) | on: an image generator's weights pool is laid out in layer groups that\n"
                                         "park like a text engine's (rung 3a); needs --mem-weights-park on" },
+    { "--mem-arena-gen-levels", "MODE", "off (default) | on: an image generator's elastic arena (--mem-arena-park on) is committed\n"
+                                        "per request: only the level for its largest pass (the pixel buckets below), not the whole\n"
+                                        "transient region for --image-gen-max-pixels; needs a plugin that declares at fewer rows" },
+    { "--mem-arena-gen-buckets", "LIST", "the pixel counts the image arena levels are planned for, comma-separated, ascending\n"
+                                         "(default 262144,589824,1048576,1572864,2359296: 512, 768, 1024, ~1254 and 1536 squared);\n"
+                                         "a request runs at the smallest level that holds its largest pass" },
     { "--mem-vram-flush", "MODE", "on (default) | off: after every VMem decommit, flush the card's stale translations\n"
                                   "before the pages go back (an ordinary 2 MiB allocation mapped and freed). off only\n"
                                   "to reproduce the aliasing it prevents on gfx1201 / kernel 7.0.14" },
@@ -593,6 +599,24 @@ static bool parse_num(const char* flag, const char* v, double* out) {
     }
     *out = d;
     return true;
+}
+
+int parse_pixel_buckets(const std::string& list, std::vector<int64_t>* out) {
+    std::vector<int64_t> v;
+    size_t at = 0;
+    while (at <= list.size()) {
+        const size_t comma = list.find(',', at);
+        const std::string item = list.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+        char* end = nullptr;
+        const long long x = std::strtoll(item.c_str(), &end, 10);
+        if (item.empty() || !end || *end || x < 256 || (!v.empty() && x <= v.back())) return RAD_E_INVAL;
+        v.push_back(x);
+        if (comma == std::string::npos) break;
+        at = comma + 1;
+    }
+    if (v.empty()) return RAD_E_INVAL;
+    if (out) *out = std::move(v);
+    return RAD_OK;
 }
 
 static bool parse_int(const char* flag, const char* v, int64_t lo, int64_t hi, int64_t* out) {
@@ -1647,6 +1671,20 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             else if (!std::strcmp(opt, "--mem-lora-park")) c->mem_lora_park = v;
             else c->mem_gen_weights_park = v;
         }
+        else if (S("--mem-arena-gen-levels")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-arena-gen-levels takes on or off, not '%s'", v); return RAD_E_INVAL; }
+            c->mem_arena_gen_levels = v;
+        }
+        else if (S("--mem-arena-gen-buckets")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            std::vector<int64_t> px;
+            if (parse_pixel_buckets(v, &px) < 0) {
+                RAD_ERR("--mem-arena-gen-buckets takes ascending pixel counts of at least 256, comma-separated, not '%s'", v);
+                return RAD_E_INVAL;
+            }
+            c->mem_arena_gen_buckets = v;
+        }
         else if (S("--mem-vram-flush")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-vram-flush takes on or off, not '%s'", v); return RAD_E_INVAL; }
@@ -2249,6 +2287,8 @@ const ShowRow kShow[] = {
     { "--mem-cond-park", [](const Config& c) { return c.mem_cond_park; } },
     { "--mem-lora-park", [](const Config& c) { return c.mem_lora_park; } },
     { "--mem-gen-weights-park", [](const Config& c) { return c.mem_gen_weights_park; } },
+    { "--mem-arena-gen-levels", [](const Config& c) { return c.mem_arena_gen_levels; } },
+    { "--mem-arena-gen-buckets", [](const Config& c) { return c.mem_arena_gen_buckets; } },
     { "--mem-vram-flush", [](const Config& c) { return c.mem_vram_flush; } },
     { "--mem-vram-decommit", [](const Config& c) { return c.mem_vram_decommit; } },
     { "--mem-commit-settle-ms", [](const Config& c) { return num(c.mem_commit_settle_ms); } },

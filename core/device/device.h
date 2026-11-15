@@ -522,6 +522,8 @@ public:
     /* Whether every byte of [off, off+bytes) is backed; check before handing a range to a
      * kernel. */
     bool is_committed(int64_t off, int64_t bytes) const;
+    /* Bytes of [off, off+bytes) backed now. */
+    int64_t committed_in(int64_t off, int64_t bytes) const;
 
 private:
     void*   base_ = nullptr;

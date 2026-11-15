@@ -858,6 +858,52 @@ TEST(the_joint_layout_carries_the_conditioning_in_every_step) {
     CHECK_OK(drv.done());
 }
 
+/* Stage 6b: the arena's per-request levels. The driver reports the largest pass a live request
+ * needs (the conditioning's bound before it is laid out, the exact rows after) and builds no pass
+ * past the engine's cap: the request waits until the cap is raised, then runs unchanged. */
+TEST(the_driver_reports_the_rows_a_request_needs_and_honours_the_cap) {
+    Program prog;
+    prog.generator = decl_base();
+    RadGeneratorDecl& d = prog.generator;
+    d.layout = RAD_GEN_LAYOUT_JOINT_STEP;
+    d.cond_rows = 64;
+    d.pad_multiple = 8;
+    d.pad_token = 99;
+    d.rope_hw_scale = 1.0;
+    prog.ctx.max_tok = 2048;
+    prog.ctx.max_seqs = 8;
+    prog.kv_groups.emplace_back();
+    gen::Driver drv;
+    REQUIRE_EQ(drv.init(prog, nullptr, { gen::Driver::RankIO{} }), (int)RAD_OK);
+    CHECK_EQ(drv.rows_needed(), (int64_t)0);
+    auto r = std::make_unique<gen::Request>();
+    r->width = 64;
+    r->height = 32;
+    r->n = 1;
+    r->pos.tokens = { 1, 2, 3, 4, 5 };
+    r->pos.n_drop = 1;
+    r->ticket = std::make_shared<gen::Ticket>();
+    auto ticket = r->ticket;
+    std::string why;
+    REQUIRE_EQ(drv.submit(std::move(r), &why), (int)RAD_OK);
+    CHECK_EQ(drv.rows_needed(), (int64_t)(8 + 64));   /* 2 x 4 tokens and the conditioning's bound */
+    drv.set_rows_cap(10);
+    const RadBatch* b = drv.next(0);                  /* the conditioning: 8 rows, under the cap */
+    REQUIRE(b != nullptr);
+    REQUIRE_EQ(b->gen, (int32_t)RAD_GEN_PASS_COND);
+    CHECK_OK(drv.done());
+    CHECK_EQ(drv.rows_needed(), (int64_t)(8 + 8));    /* exact now: 8 image and 8 text rows */
+    CHECK(drv.next(1) == nullptr);                    /* a 16-row step waits under a cap of 10 */
+    drv.set_rows_cap(16);
+    b = drv.next(2);
+    REQUIRE(b != nullptr);
+    REQUIRE_EQ(b->gen, (int32_t)RAD_GEN_PASS_DENOISE);
+    CHECK_EQ(b->n_tok, (int64_t)16);
+    CHECK_OK(drv.done());
+    ticket->cancel.store(true);
+    CHECK_EQ(drv.rows_needed(), (int64_t)0);          /* a cancelled request needs nothing */
+}
+
 /* A generator that reads its prompt through a second tokenizer (RadGeneratorDecl::aux_tokens):
  * each branch's COND pass carries that branch's ids and {0, n} on the device, and no other pass
  * does; a branch with none, or more than declared, is refused at submission. */

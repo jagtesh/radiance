@@ -1823,14 +1823,24 @@ void Engine::probe_arena_levels() {
     while (lo < rows_min) lo <<= 1;
     lo = std::max<int64_t>(lo, 256);
     std::vector<int64_t> want;
-    for (int64_t R = lo; R < cfg_.max_tok; R *= 4) want.push_back(R);
     arena_span_rows_ = 0;
-    const int64_t span_rows = cfg_.prefill_span > 1 ? prefill_shared_tok(cfg_) : 0;
-    if (span_rows >= lo && span_rows < cfg_.max_tok &&
-        std::find(want.begin(), want.end(), span_rows) == want.end()) {
-        want.push_back(span_rows);
-        std::sort(want.begin(), want.end());
+    /* Stage 6b: an image generator's levels are its pixel buckets (gen_bucket_rows): a request
+     * commits the level of its largest pass, not the arena planned for the largest image. */
+    const bool gen_levels = gen_levels_wanted();
+    /* A generator's passes lend nothing to an expert slab: only its pixel-bucket levels. */
+    if (!gen_levels && ranks_[0]->program.is_generator()) return;
+    if (gen_levels) {
+        want = gen_bucket_rows();
+    } else {
+        for (int64_t R = lo; R < cfg_.max_tok; R *= 4) want.push_back(R);
+        const int64_t span_rows = cfg_.prefill_span > 1 ? prefill_shared_tok(cfg_) : 0;
+        if (span_rows >= lo && span_rows < cfg_.max_tok &&
+            std::find(want.begin(), want.end(), span_rows) == want.end()) {
+            want.push_back(span_rows);
+            std::sort(want.begin(), want.end());
+        }
     }
+    const int64_t span_rows = gen_levels ? 0 : (cfg_.prefill_span > 1 ? prefill_shared_tok(cfg_) : 0);
 
     /* One sizing declare per (level, rank), all in parallel: they select and initialise nothing,
      * so they share no state. */
@@ -1887,7 +1897,12 @@ void Engine::probe_arena_levels() {
         said += fmt("%s%lld tokens use %s", said.empty() ? "" : ", ", (long long)R,
                     humanb(ranks_[0]->arena_levels.back().end).c_str());
     }
-    if (!said.empty())
+    if (!said.empty() && gen_levels)
+        RAD_INFO("image arena levels: passes of %s of %s (the fixed region is %s); a request "
+                 "commits its level's transients only", said.c_str(),
+                 humanb(ranks_[0]->program.arena_bytes).c_str(),
+                 humanb(ranks_[0]->program.arena_fixed_bytes).c_str());
+    else if (!said.empty())
         RAD_INFO("activation arena: %s of %s (the fixed region is %s); the rest is lent to the "
                  "expert slab while the steps are that small", said.c_str(),
                  humanb(ranks_[0]->program.arena_bytes).c_str(),
@@ -4651,7 +4666,9 @@ int Engine::start() {
      * The guard (1 MiB) catches a kernel writing past its rows, which would otherwise corrupt a
      * resident expert's weights. */
     arena_rows_.clear();
-    if (!ranks_.empty() && !ranks_[0]->arena_levels.empty() && ranks_[0]->heat.enabled()) {
+    /* Stage 6b: an image generator's levels commit per request instead of lending. */
+    gen_levels_bind();
+    if (!gen_levels_ && !ranks_.empty() && !ranks_[0]->arena_levels.empty() && ranks_[0]->heat.enabled()) {
         bool ok = true;
         for (auto& r : ranks_) {
             RAD_TRY(rad_dev_set(r->device));

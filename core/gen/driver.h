@@ -78,6 +78,9 @@ public:
 
     int64_t queued() const override;
     int64_t running() const override;
+    /* Stage 6b (pass.h): the joint layout's largest pass a live request needs, and the cap. */
+    int64_t rows_needed() const override;
+    void    set_rows_cap(int64_t rows) override;
 
 private:
     struct Cond {
@@ -169,6 +172,12 @@ private:
     int64_t entry_rows(const Job& j, int branch) const {
         return j.tokens + (joint() ? j.cond[branch].lay.rows + j.krea_reference.rows.size() / 64 : 0);
     }
+
+    /* The rows of the largest pass `j` needs: a denoising step of one of its images, every
+     * branch (exact once its conditioning is laid out, else bounded by cond_rows and its
+     * pictures); the full step outside the joint layout. */
+    int64_t job_rows_locked(const Job& j) const;
+    int64_t rows_cap_ = INT64_MAX;   /* under mu_ */
 
     const RadBatch* build_cond(Job& j, int branch, int step);
     const RadBatch* build_denoise(const std::vector<int32_t>& lanes, int step);

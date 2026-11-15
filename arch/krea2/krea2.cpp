@@ -54,6 +54,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -1164,7 +1165,11 @@ static int declare_decoder(RadBuilder* b, const RadModelMeta* meta, Model& m) {
 static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* ctx) {
     if (!b || !meta || !ctx) return RAD_E_INVAL;
     if (ctx->rank < 0 || ctx->rank >= MAX_RANKS) return RAD_E_INVAL;
-    Model& m = g_model[ctx->rank];
+    /* A sizing declare (RadBuildCtx::shape_probe, the arena's smaller levels) runs beside the
+     * real one's state and must not touch it: it declares into a model of its own, which nothing
+     * issues from. */
+    std::unique_ptr<Model> sizing = ctx->shape_probe ? std::make_unique<Model>() : nullptr;
+    Model& m = sizing ? *sizing : g_model[ctx->rank];
     m = Model{};
     m.nm = Names(ctx->scope);
     m.external_aux = rad_meta_geti(meta, "pipeline.external_auxiliary", 0) != 0;
@@ -1319,6 +1324,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
                       RAD_GEN_COND_REBALANCE | RAD_GEN_COND_REBALANCE_PRESET;
         RAD_ARCH_TRY(rad_declare_generator(b, &d));
     }
+    if (ctx->shape_probe) return RAD_OK;
     rad_note(b, "rank %d/%d: Krea 2%s -- text encoder %d of %lld layers, text fusion %zu + %zu "
                 "blocks, DiT %lld blocks (%lld/%lld heads a rank, ff %lld), %s linears",
              m.gt.rank, m.gt.world, m.turbo ? " Turbo" : "", kTaps[kNTaps - 1],
@@ -1615,6 +1621,9 @@ static int probe(const RadModelMeta* meta, RadArchProbe* out) {
     out->gen_rows = edit ? 2 * (2 * (int64_t)kMaxEditImageTokens + kEditCondRows)
                          : 2 * ((int64_t)kMaxImageTokens + kCondRows);
     out->gen_patches = 0;
+    /* Every buffer the declare sizes from the step is sized by its rows alone (the rest are the
+     * largest image's), so a sizing declare at fewer rows gives the arena's per-request levels. */
+    out->shape_probe_ok = 1;
     return RAD_OK;
 }
 
