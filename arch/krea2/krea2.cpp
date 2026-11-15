@@ -1261,8 +1261,9 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
     RAD_ARCH_TRY(declare_dit(b, meta, m));
     RAD_ARCH_TRY(declare_decoder(b, meta, m));
 
-    /* ---- what the core drives */
-    if (!ctx->shape_probe) {
+    /* ---- what the core drives. A sizing declare names the generator too: it is the builder's
+     * record, which the core's LoRA declare reads (a generator's adapters), not plugin state. */
+    {
         static thread_local std::string tmpl, drop;
         tmpl = std::string("<|im_start|>system\n") + kSysPrompt +
                "<|im_end|>\n<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n";
