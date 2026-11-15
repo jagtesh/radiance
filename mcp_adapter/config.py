@@ -37,8 +37,30 @@ class Blueprint:
         return result
 
 
+def router_ids(router):
+    """Every ID the router config answers to: models, their aliases and their setParamsByID IDs."""
+    ids = set()
+    for name, spec in (router.get('models') or {}).items():
+        ids.add(name)
+        ids.update(spec.get('aliases') or [])
+        ids.update(((spec.get('filters') or {}).get('setParamsByID') or {}).keys())
+    return ids
+
+
+def listed_ids(router_url, api_key, timeout=5):
+    """The IDs the running router lists in /v1/models (aliases included), or None if it is down."""
+    import urllib.request
+    request = urllib.request.Request(router_url.rstrip('/') + '/v1/models',
+                                     headers={'Authorization': 'Bearer ' + api_key})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return {entry['id'] for entry in json.loads(response.read())['data']}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 class Registry:
-    def __init__(self, settings, router):
+    def __init__(self, settings, router, catalog=None):
         self.default_blueprint = settings['default_workflow']
         self.blueprints = {}
         for name, spec in settings['workflows'].items():
@@ -49,10 +71,15 @@ class Registry:
                 default = resolve_profile(profiles, spec.get('default_lora_profile', 'default'))
                 spec.update(lora_profiles=tuple(profiles), default_lora_profile=default)
             self.blueprints[name] = Blueprint(name, **spec)
-        self.aliases = {alias: name for name, spec in router['models'].items() for alias in spec.get('aliases', [])}
-        self.aliases.update(settings.get('aliases', {}))
-        if not set(self.blueprints) <= set(router['models']):
-            raise ValueError('MCP workflows must be present in the router catalog')
+        # A workflow name is a router ID and goes to the router as it is: the router resolves its own
+        # aliases and per-ID parameter sets (qwen-edit and krea2-skye are IDs of the qwen-image and
+        # krea2 processes), so router aliases must not turn one workflow into another here.
+        self.aliases = dict(settings.get('aliases', {}))
+        # The catalog is the router's /v1/models when it answers, else what its config routes.
+        known = catalog if catalog is not None else router_ids(router)
+        if not set(self.blueprints) <= known:
+            raise ValueError('MCP workflows must be present in the router catalog: '
+                             + ', '.join(sorted(set(self.blueprints) - known)))
         self.resolve(self.default_blueprint)
 
     def resolve(self, name):
@@ -68,4 +95,5 @@ def load(path):
     for key in ('wait_seconds', 'request_timeout', 'max_active_jobs', 'max_response_bytes'):
         if type(settings[key]) not in (int, float) or settings[key] <= 0:
             raise ValueError(f'{key} must be positive')
-    return settings, router, Registry(settings, router)
+    catalog = listed_ids(settings['router_url'], (router.get('apiKeys') or [''])[0])
+    return settings, router, Registry(settings, router, catalog)

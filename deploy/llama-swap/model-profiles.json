@@ -1,11 +1,9 @@
 {
   "krea2-edit": "native-krea2-edit.json",
   "krea2": "native-krea2.json",
-  "krea2-skye": "native-krea2-skye.json",
   "kroma": "native-kroma.json",
   "kroma-031": "native-kroma-031.json",
   "kroma-enhance": "native-kroma-enhance.json",
-  "qwen-edit": "native-qwen-edit.json",
   "qwen-image": "native-qwen-image.json",
   "radiance-glimmer": "radiance-glimmer.json",
   "radiance-qwen-amd": "radiance-qwen-amd.json",
