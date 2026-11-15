@@ -1108,6 +1108,11 @@ struct Config {
     int64_t mem_exit_wait_ms = 30000;      /* an arbiter waits this long for a stopped engine to go */
     int64_t mem_activate_hold_ms = 2000;   /* a parsed request line keeps the engine active this long */
     int64_t mem_free_poll_ms = 50;         /* how often an arbiter reads sysfs while waiting for free VRAM */
+    /* Stage 5: elastic weights and layer parking (core/mempress/x_weights.h). */
+    std::string mem_weights_park = "on";   /* on | off: a dense text engine's layers park (rung 3a) */
+    int64_t mem_weights_restore_threads = 4;   /* reader threads restoring parked layers (O_DIRECT) */
+    int64_t mem_weights_window_mib = 16;   /* each reader's pinned window (two per thread, kept once made) */
+    int64_t mem_commit_settle_ms = 20;     /* a commit waits this long after a release (the driver's async wipe) */
     double  mem_overhead_weight = 0.5;     /* the learned startup overhead's EWMA weight */
 
     /* The cache always lends; there is no flag. It keeps the blocks in use plus a derived buffer

@@ -9,6 +9,8 @@
 #include "device.h"
 #include "../rad_internal.h"
 
+#include <thread>
+#include <chrono>
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -247,6 +249,18 @@ std::atomic<int64_t> g_vmem_committed{0};
 
 int64_t rad_dev_vmem_committed(void) { return g_vmem_committed.load(std::memory_order_relaxed); }
 
+namespace {
+std::atomic<int64_t> g_commit_settle_ns{0};   /* the engine sets --mem-commit-settle-ms */
+std::atomic<uint64_t> g_last_decommit_ns{0};
+uint64_t mono_now_ns() {
+    return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}  /* namespace */
+
+void    VMem::set_commit_settle_ns(int64_t ns) { g_commit_settle_ns.store(ns < 0 ? 0 : ns); }
+int64_t VMem::commit_settle_ns() { return g_commit_settle_ns.load(); }
+
 /* Both checks: a backend may have the entries on a driver with no virtual memory manager
  * (granularity 0). Checking only the pointers would reserve a range that can never be backed. */
 bool    VMem::supported()   { return dev()->vmem_reserve != nullptr && VMem::granularity() > 0; }
@@ -288,6 +302,7 @@ void VMem::release() {
                 (void)dev()->vmem_decommit((char*)base_ + o, g);
         g_vmem_committed.fetch_sub(e.second, std::memory_order_relaxed);
     }
+    if (!ext_.empty()) g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
     if (dev()->vmem_release) dev()->vmem_release(base_, size_);
     base_ = nullptr;
     size_ = 0;
@@ -326,6 +341,15 @@ int VMem::commit(int64_t off, int64_t bytes) {
     for (int64_t o = lo; o < hi; o += g)
         if (!is_committed(o, g)) want.push_back(o);
     if (want.empty()) return RAD_OK;
+
+    /* A block this process just released may still be awaiting the driver's asynchronous wipe;
+     * mapping it now would let that wipe zero what is written next (set_commit_settle_ns). */
+    if (const int64_t settle = g_commit_settle_ns.load(std::memory_order_relaxed)) {
+        const uint64_t last = g_last_decommit_ns.load(std::memory_order_acquire);
+        const uint64_t now = mono_now_ns();
+        if (last && now < last + (uint64_t)settle)
+            std::this_thread::sleep_for(std::chrono::nanoseconds(last + (uint64_t)settle - now));
+    }
 
     /* On a failure part way, what already mapped stays mapped and recorded: a partial grow is
      * usable, untracked mappings are not. */
@@ -378,6 +402,7 @@ int VMem::decommit(int64_t off, int64_t bytes) {
         if (rc < 0) return rc;
         drop_extent(o, g);
     }
+    if (!drop.empty()) g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
     return RAD_OK;
 }
 

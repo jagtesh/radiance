@@ -436,6 +436,13 @@ public:
      * configuration; see DeviceBackend). */
     static bool    supported();
     static int64_t granularity();          /* 0 when unsupported */
+    /* How long a commit waits after the process's last decommit (0: not at all). amdgpu wipes a
+     * released VRAM block asynchronously, about 1-2 ms after the release, and can hand the same
+     * block to a commit before that wipe has run: bytes written into it in that window are zeroed
+     * afterwards (measured on the R9700, ROCm 7.2, kernel 7.0; docs/MEMORY_PRESSURE.md Stage 5
+     * notes). Process-wide; set once at startup (--mem-commit-settle-ms). */
+    static void    set_commit_settle_ns(int64_t ns);
+    static int64_t commit_settle_ns();
 
     VMem() = default;
     ~VMem() { release(); }

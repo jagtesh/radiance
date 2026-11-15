@@ -19,6 +19,7 @@
 #include "metrics.h"
 #include "ngram.h"
 
+#include <atomic>
 #include <chrono>
 #ifdef RAD_ENABLE_KV_ROLLBACK_TEST_HOOK
 #include <functional>
@@ -252,6 +253,16 @@ public:
     }
     int64_t runtime_granularity() const { return runtime_granularity_; }
     bool runtime_draining() const { return runtime_draining_; }
+
+    /* The memory manager's pause (docs/MEMORY_PRESSURE.md §6.2): while not runnable, step() plans
+     * nothing and returns null, so no pass reads weights that are parked. Requests are still
+     * submitted and wait in the queue; the engine makes it runnable again once every parked layer
+     * is restored. Set only with nothing running (the engine checks under hold()). Any thread. */
+    void set_runnable(bool r) { runnable_.store(r, std::memory_order_release); }
+    /* Not runnable, atomically with submissions, only if nothing runs or waits; false otherwise
+     * (and nothing changes). */
+    bool pause_if_idle();
+    bool runnable() const { return runnable_.load(std::memory_order_acquire); }
 
     /* ---------------------------------------------------------- the lock, for the engine
      *
@@ -717,6 +728,7 @@ private:
     int64_t runtime_context_ = 0, runtime_capacity_ = 0, runtime_granularity_ = 1;
     bool runtime_draining_ = false;
     int64_t runtime_seqs_ = 0;
+    std::atomic<bool> runnable_{true};
     int64_t  ctx_limit_ = 0;
     /* The longest sequence the KV pool can ever hold alone, when that is less than ctx_limit_,
      * else -1; and the refusal a longer prompt gets, naming it (a sink keeps the pointer, so it

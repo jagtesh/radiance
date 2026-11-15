@@ -1801,6 +1801,8 @@ bool Scheduler::preempt_wait_overdue(const SchedReq& s) const {
 /* ------------------------------------------------------------------ the step */
 const RadBatch* Scheduler::step() {
     std::lock_guard<std::mutex> lk(mu_);
+    /* Parked weights (Scheduler::set_runnable): nothing is planned until they are restored. */
+    if (!runnable_.load(std::memory_order_acquire)) return nullptr;
     /* A cycle opens here, so its head depth is chosen here (scheduler.h, draft_cycle). */
     draft_cycle();
 
@@ -3588,6 +3590,13 @@ int32_t Scheduler::conv_window() const {
 }
 
 /* ------------------------------------------------------------------ metrics */
+bool Scheduler::pause_if_idle() {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!running_.empty() || !waiting_.empty()) return false;
+    runnable_.store(false, std::memory_order_release);
+    return true;
+}
+
 SchedMetrics Scheduler::metrics() const {
     std::lock_guard<std::mutex> lk(mu_);
     return metrics_locked();

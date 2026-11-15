@@ -313,6 +313,10 @@ struct MoverConfig {
     /* Pinned staging buffers for file-tier reads, one class stride each; the count the planner
      * charged to --host-pool-mib. */
     int stage_slots = RAD_PLACE_FILE_STAGE_SLOTS;
+    /* The VMem commit granule when the weights pool is elastic and its static region is laid out
+     * in park groups (place::static_layout, docs/MEMORY_PRESSURE.md §6.1); 0 packs the static
+     * units at RAD_ALIGN_UNIT as one group. */
+    int64_t park_granule = 0;
 };
 
 /* ------------------------------------------------------------------ the loan */
@@ -440,6 +444,19 @@ public:
      * spends the budget twice, and reserving from Pools::weights() keeps promotions out of KV
      * blocks (mem/pools.h). Null is the standalone-test path and logs a warning. */
     int init(const Program& prog, const Plan& plan, const MoverConfig& cfg, Pools* budget = nullptr);
+
+    /* The static region's park groups (place::static_layout), ascending layer order, with `off`
+     * from the weights pool's base (or from the region's own base without a Pools). Empty before
+     * init() and when nothing is statically placed. */
+    struct ParkGroup {
+        int32_t layer = -1;          /* -1: the model group */
+        int64_t off = 0, bytes = 0, used = 0;
+        std::vector<int32_t> units;  /* plan unit indices */
+    };
+    const std::vector<ParkGroup>& park_groups() const { return park_groups_; }
+    /* The static region: its base and size. */
+    void*   static_base() const { return static_vram_; }
+    int64_t static_bytes() const { return static_bytes_; }
 
     /* The compute stream this rank issues on. Transfers are ordered against it and the
      * quarantine barrier is recorded on it; without one the mover refuses to move. */
@@ -792,6 +809,7 @@ private:
 
     void*   static_vram_ = nullptr;
     int64_t static_bytes_ = 0;
+    std::vector<ParkGroup> park_groups_;
     void*   pageable_ = nullptr;
     int64_t pageable_bytes_ = 0;
 
@@ -858,7 +876,7 @@ private:
     int  retire(HeatEngine* heat);
     int  record_gate();
     void republish(int32_t unit);
-    void* reserve(const char* what, int64_t bytes, int kind);
+    void* reserve(const char* what, int64_t bytes, int kind, int64_t align = RAD_ALIGN_UNIT);
     int  free_move_record() const;
     int  start_stage(int32_t unit, int64_t slab_slot);
     void release_slot(int32_t unit);

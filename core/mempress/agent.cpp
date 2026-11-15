@@ -145,12 +145,14 @@ void Agent::stop() {
     }
     ccv_.notify_all();
     if (control_.joinable()) control_.join();
+    abort_claims_.store(true);
     {
         std::lock_guard<std::mutex> lk(qmu_);
         qstop_ = true;
     }
     qcv_.notify_all();
     if (claimer_.joinable()) claimer_.join();
+    if (restore_claimer_.joinable()) restore_claimer_.join();
     leave();
 }
 
@@ -536,7 +538,7 @@ Json Agent::build_report(const Facts& f, bool full) {
     j["pid"] = cfg_.pid;
     j["port"] = cfg_.port;
     j["state"] = on_board() || ready_.load() || exiting_.load() ? model_state() : s.state;
-    j["runnable"] = ready_.load() && !exiting_.load();
+    j["runnable"] = ready_.load() && !exiting_.load() && weights_state() == Weights::Resident;
     j["supported"] = s.supported;
     /* Admitted and waiting requests (a request line just parsed counts as one): what an arbiter
      * reads as active (I1). */
@@ -600,7 +602,8 @@ Json Agent::build_report(const Facts& f, bool full) {
 
     int lr = 0;
     for (const Extent& e : ext) if (e.cls == Class::Weights && e.state == State::Resident) ++lr;
-    j["weights"] = {{"groups", s.weight_groups}, {"resident", lr}, {"parked", Json::array()}};
+    if (s.weights.is_object()) j["weights"] = s.weights;
+    else j["weights"] = {{"groups", s.weight_groups}, {"resident", lr}, {"parked", Json::array()}};
 
     /* Conversations: the most recently used first, at most --mem-report-conversations. */
     std::vector<std::pair<const Extent*, const Item*>> convs;

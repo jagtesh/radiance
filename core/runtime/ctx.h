@@ -23,6 +23,7 @@
 #include "stager.h"
 #include "device/device.h"
 
+#include <functional>
 #include <atomic>
 #include <memory>
 #include <string>
@@ -231,6 +232,10 @@ public:
      * (spec §1). Returns RAD_OK or the first refusing kernel's status, latched because
      * rad_arch_step is void. */
     int run_step(const RadBatch* b);
+    /* Called at the top of every run_step when set; a negative return refuses the step. The
+     * memory manager's debug guard (RADIANCE_DEBUG_MEM_VERIFY=1, docs/MEMORY_PRESSURE.md §4.1
+     * rule 5) checks every resident weight group is backed. */
+    std::function<int()> step_guard;
 
     /* Call once on the rank thread before its first run_step: the backend's current device is
      * thread-local, and init may have run on another thread. */

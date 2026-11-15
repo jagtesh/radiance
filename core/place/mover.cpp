@@ -103,11 +103,11 @@ Mover::~Mover() {
 /* The one place the mover asks for memory. Device and pinned memory come out of the resolved
  * budgets (spec §6); the direct allocation is for the placement test, which runs without a Pools
  * (init() warns). */
-void* Mover::reserve(const char* what, int64_t bytes, int kind) {
+void* Mover::reserve(const char* what, int64_t bytes, int kind, int64_t align) {
     if (bytes <= 0) return nullptr;
     if (budget_) {
         Pool& p = kind == RAD_MEM_DEVICE ? budget_->weights() : budget_->host_pinned();
-        return p.reserve(what, bytes, RAD_ALIGN_UNIT);
+        return p.reserve(what, bytes, std::max<int64_t>(align, RAD_ALIGN_UNIT));
     }
     owns_memory_ = true;
     return mp::pin(what, bytes, kind);
@@ -134,6 +134,9 @@ int Mover::init(const Program& prog, const Plan& plan, const MoverConfig& cfg, P
     /* ---- how many slots each class needs, counted before anything is allocated ------------- */
     std::vector<int64_t> n_slab(plan.classes.size(), 0), n_pool(plan.classes.size(), 0);
     int64_t static_need = 0, pageable_need = 0;
+    std::vector<int32_t> static_units;
+    std::vector<place::StaticUnit> static_in;
+    park_groups_.clear();
     for (size_t u = 0; u < plan.units.size(); ++u) {
         const MoveUnit& mu = plan.units[u];
         UnitState& us = unit_[u];
@@ -146,8 +149,9 @@ int Mover::init(const Program& prog, const Plan& plan, const MoverConfig& cfg, P
             n_slab[(size_t)mu.slab_class] = std::max(n_slab[(size_t)mu.slab_class],
                                                      (int64_t)mu.slab_slot + 1);
         } else if (mu.tier == Tier::VRAM) {
-            us.static_off = align_up(static_need, RAD_ALIGN_UNIT);
-            static_need = us.static_off + mu.bytes;
+            /* Laid out below, all at once (place::static_layout). */
+            static_units.push_back((int32_t)u);
+            static_in.push_back({mu.layer, mu.bytes});
         } else if (mu.tier == Tier::HostPinned) {
             us.pool_slot = n_pool[(size_t)mu.slab_class]++;
             pool_layer_[(size_t)mu.slab_class].push_back(mu.layer);
@@ -156,6 +160,10 @@ int Mover::init(const Program& prog, const Plan& plan, const MoverConfig& cfg, P
             pageable_need = us.static_off + mu.bytes;
         }
     }
+
+    const place::StaticLayout layout = place::static_layout(static_in, cfg.park_granule);
+    for (size_t i = 0; i < static_units.size(); ++i) unit_[(size_t)static_units[i]].static_off = layout.off[i];
+    static_need = layout.total;
 
     /* ---- allocate ------------------------------------------------------------------------- */
     int64_t total_shadow = 0, total_turn = 0, total_slab = 0, total_pool = 0;
@@ -226,7 +234,8 @@ int Mover::init(const Program& prog, const Plan& plan, const MoverConfig& cfg, P
     }
 
     if (static_need > 0) {
-        static_vram_ = reserve("static weights", static_need, RAD_MEM_DEVICE);
+        static_vram_ = reserve("static weights", static_need, RAD_MEM_DEVICE,
+                               cfg.park_granule > 0 ? cfg.park_granule : RAD_ALIGN_UNIT);
         if (!static_vram_) {
             /* Log the budget arithmetic too: the slab, with its shadow and staging slots, was
              * reserved first, so this failure means the budget covered the resident set but not
@@ -242,6 +251,21 @@ int Mover::init(const Program& prog, const Plan& plan, const MoverConfig& cfg, P
             return RAD_E_NOMEM;
         }
         static_bytes_ = static_need;
+        const int64_t base_off = budget_ && budget_->weights().base()
+            ? (int64_t)((char*)static_vram_ - (char*)budget_->weights().base()) : 0;
+        for (const place::ParkGroup& g : layout.groups) {
+            ParkGroup pg;
+            pg.layer = g.layer;
+            pg.off = base_off + g.off;
+            pg.bytes = g.bytes;
+            pg.used = g.used;
+            for (size_t i : g.units) pg.units.push_back(static_units[i]);
+            park_groups_.push_back(std::move(pg));
+        }
+        if (cfg.park_granule > 0)
+            RAD_INFO("mover: static weights in %zu park groups of %s granules: %s, %s of it padding",
+                     park_groups_.size(), humanb(cfg.park_granule).c_str(), humanb(static_need).c_str(),
+                     humanb(layout.padding).c_str());
     }
     if (pageable_need > 0) {
         pageable_ = rad_dev_alloc(pageable_need, RAD_MEM_HOST);

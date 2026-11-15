@@ -1,0 +1,426 @@
+/* mempress_weights_test.cpp -- Stage 5 of the memory pressure manager (docs/MEMORY_PRESSURE.md
+ * §12.4): the park groups' layout (place::static_layout) and the weights executor
+ * (core/mempress/x_weights.h) over a real weights pool.
+ *
+ * The unit entry runs on the host backend, where a pool is a whole allocation and a decommit
+ * gives nothing back: there each parked group is overwritten with garbage before its restore, so
+ * the restore must bring every byte back from its source. The card entry (mempress_weights_test
+ * _card) runs the same cases on the card, where the pool is a VMem range and a park really
+ * decommits: the restore must then commit and refill it. Either way each case checks the bytes
+ * against a run that never parked, byte for byte (an FNV-1a sum over the region read back), after
+ * every cycle: `mem_vmem_weights`'s 100 park/restore cycles with a reader in between. */
+#include "format/layout_cache.h"
+#include "mem/pools.h"
+#include "mempress/x_weights.h"
+#include "place/planner.h"
+#include "rad_core.h"
+#include "rad_internal.h"
+#include "rad_test.h"
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <random>
+#include <vector>
+
+using namespace rad;
+
+namespace {
+
+constexpr int64_t KiB = 1024, MiB = 1024 * 1024;
+
+int64_t granule() { return VMem::granularity() > 0 ? VMem::granularity() : 2 * MiB; }
+
+uint64_t fnv(const uint8_t* p, int64_t n, uint64_t h = 1469598103934665603ull) {
+    for (int64_t i = 0; i < n; ++i) { h ^= p[i]; h *= 1099511628211ull; }
+    return h;
+}
+
+/* A weights pool with a static region in park groups: a model group of two units and `layers`
+ * layers of two units each, half of the units from a layout cache, half from a container file. */
+struct Fixture {
+    Config cfg;
+    Pools pools;
+    RadStream st = nullptr;
+    place::StaticLayout layout;
+    std::vector<place::StaticUnit> units;
+    std::vector<std::vector<uint8_t>> data;    /* each unit's bytes, as the source holds them */
+    int64_t region_off = 0;                    /* the region's offset in the pool */
+    std::string dir, container;
+    std::vector<LayoutCacheEntry> entries;
+    std::shared_ptr<LayoutCache> lc;
+    mp::XWeights xw;
+    uint64_t reference = 0;
+    bool card = false;
+
+    explicit Fixture(int layers, const std::string& where) {
+        RadDeviceProps props{};
+        (void)rad_dev_props(0, &props);
+        card = !props.is_host_backend;
+        VMem::set_commit_settle_ns(20000000);   /* as the engine sets it (--mem-commit-settle-ms) */
+        std::mt19937_64 rng(12345);
+        units.push_back({-1, 75 * KiB + 128});
+        units.push_back({-1, 260 * KiB + 4 * KiB});
+        for (int l = 0; l < layers; ++l) {
+            units.push_back({l, 330 * KiB + 64 * (l + 1)});
+            units.push_back({l, 180 * KiB});
+        }
+        layout = place::static_layout(units, granule());
+        cfg.vram_weights_mib = (layout.total + granule()) / MiB + 2;
+        cfg.vram_kv_mib = 2;
+        cfg.host_pool_mib = 0;
+        REQUIRE(pools.configure(cfg, 0, nullptr, nullptr, 0, true) == RAD_OK);
+        int64_t off = 0;
+        REQUIRE(pools.weights().reserve("static weights", layout.total, granule(), &off) != nullptr);
+        region_off = off;
+        REQUIRE(pools.weights().commit(0, pools.weights().used()) == RAD_OK);
+        REQUIRE(rad_stream_create(&st, 0) == RAD_OK);
+
+        /* Sources: even units in a layout cache, odd ones in a container at 4 KiB-aligned offsets
+         * (one deliberately unaligned, which takes the buffered path). */
+        dir = where;
+        std::filesystem::create_directories(dir);
+        container = dir + "/container.bin";
+        data.resize(units.size());
+        for (size_t i = 0; i < units.size(); ++i) {
+            data[i].resize((size_t)units[i].bytes);
+            for (auto& b : data[i]) b = (uint8_t)rng();
+        }
+        std::vector<int64_t> coff(units.size(), -1);
+        {
+            const int fd = ::open(container.c_str(), O_CREAT | O_TRUNC | O_WRONLY, 0600);
+            REQUIRE(fd >= 0);
+            int64_t at = 4096;
+            for (size_t i = 1; i < units.size(); i += 2) {
+                coff[i] = i == 3 ? at + 512 : at;
+                REQUIRE(::pwrite(fd, data[i].data(), data[i].size(), (off_t)coff[i]) == (ssize_t)data[i].size());
+                at = align_up(coff[i] + units[i].bytes, 4096);
+            }
+            ::close(fd);
+        }
+        std::vector<size_t> lc_units;
+        for (size_t i = 0; i < units.size(); i += 2) {
+            LayoutCacheEntry e;
+            e.name = "w" + std::to_string(i);
+            e.form = "test";
+            e.bytes = units[i].bytes;
+            entries.push_back(e);
+            lc_units.push_back(i);
+        }
+        {
+            LayoutCache fill;
+            std::string why;
+            REQUIRE(fill.begin(dir, "xwtest", entries, 0, &why));
+            for (size_t k = 0; k < lc_units.size(); ++k) fill.put(k, data[lc_units[k]].data());
+            REQUIRE(fill.commit(&why));
+        }
+        lc = std::make_shared<LayoutCache>();
+        {
+            std::string why;
+            REQUIRE(lc->open(dir, "xwtest", entries, &why));
+        }
+
+        /* The load: every unit's bytes to its place. */
+        for (size_t i = 0; i < units.size(); ++i) {
+            REQUIRE(rad_memcpy_async(dst(i), data[i].data(), units[i].bytes, st) == RAD_OK);
+            REQUIRE(rad_stream_sync(st) == RAD_OK);
+        }
+        std::vector<mp::XWeights::Group> groups;
+        for (const place::ParkGroup& g : layout.groups) {
+            mp::XWeights::Group xg;
+            xg.layer = g.layer;
+            xg.off = region_off + g.off;
+            xg.bytes = g.bytes;
+            groups.push_back(xg);
+        }
+        mp::XWeights::Config xc;
+        xc.threads = 3;
+        xc.window = 64 * KiB;
+        xc.verify = true;
+        xw.configure(xc, &pools.weights(), std::move(groups));
+        xw.set_container(container);
+        xw.set_layout_cache(lc);
+        size_t k = 0;
+        for (size_t i = 0; i < units.size(); ++i) {
+            const int64_t d = region_off + layout.off[i];
+            if (i % 2 == 0) xw.note(d, units[i].bytes, mp::Source::LayoutCache, (int32_t)k++, 0);
+            else xw.note(d, units[i].bytes, mp::Source::Container, -1, coff[i]);
+        }
+        xw.finish_load();
+        reference = region_sum();
+    }
+    ~Fixture() {
+        if (st) rad_stream_destroy(st);
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+    uint8_t* dst(size_t i) { return (uint8_t*)pools.weights().base() + region_off + layout.off[i]; }
+    /* The reader between cycles: every unit's bytes read back, summed in unit order. */
+    uint64_t region_sum() {
+        uint64_t h = 1469598103934665603ull;
+        std::vector<uint8_t> buf;
+        for (size_t i = 0; i < units.size(); ++i) {
+            buf.assign((size_t)units[i].bytes, 0);
+            if (rad_memcpy_async(buf.data(), dst(i), units[i].bytes, st) != RAD_OK || rad_stream_sync(st) != RAD_OK) return 0;
+            h = fnv(buf.data(), units[i].bytes, h);
+        }
+        return h;
+    }
+    /* What a decommit loses, made visible on the host backend (where nothing is lost). */
+    void scribble_parked() {
+        if (pools.weights().elastic()) return;   /* a real decommit (the card, or the host backend's VMem) */
+        for (const auto& g : xw.groups())
+            if (g.parked) {
+                REQUIRE(rad_memset_async((uint8_t*)pools.weights().base() + g.off, 0xa5, g.bytes, st) == RAD_OK);
+                REQUIRE(rad_stream_sync(st) == RAD_OK);
+            }
+    }
+};
+
+std::string scratch(const char* leaf) {
+    return radtest::tmp_path(leaf);
+}
+
+/* A directory on a drive (not a tmpfs), for O_DIRECT reads: beside the test binary. */
+std::string drive_scratch(const char* leaf) {
+    return std::string(RAD_SOURCE_DIR) + "/build/tests/" + leaf + "-" + std::to_string((long long)::getpid());
+}
+
+}  /* namespace */
+
+/* ================================================================== place::static_layout */
+
+TEST(static_layout_without_a_granule_packs_like_the_mover_did) {
+    std::vector<place::StaticUnit> u{ {3, 5000}, {-1, 100}, {0, 4096}, {3, 1} };
+    const place::StaticLayout l = place::static_layout(u, 0);
+    REQUIRE_EQ(l.off.size(), (size_t)4);
+    CHECK_EQ(l.off[0], (int64_t)0);
+    CHECK_EQ(l.off[1], align_up(5000, RAD_ALIGN_UNIT));
+    CHECK_EQ(l.off[2], align_up(l.off[1] + 100, RAD_ALIGN_UNIT));
+    CHECK_EQ(l.off[3], align_up(l.off[2] + 4096, RAD_ALIGN_UNIT));
+    CHECK_EQ(l.total, l.off[3] + 1);
+    CHECK_EQ(l.groups.size(), (size_t)1);
+    CHECK_EQ(l.padding, (int64_t)0);
+}
+
+TEST(static_layout_puts_each_layer_in_its_own_granule_aligned_group_in_ascending_order) {
+    const int64_t G = 2 * MiB;
+    std::vector<place::StaticUnit> u{ {1, 3 * MiB}, {-1, 100}, {0, 1 * MiB}, {1, 4096}, {-2, 5000}, {0, 1} };
+    const place::StaticLayout l = place::static_layout(u, G);
+    REQUIRE_EQ(l.groups.size(), (size_t)3);
+    /* The model group (every layer < 0) first, then layers 0 and 1. */
+    CHECK_EQ(l.groups[0].layer, -1);
+    CHECK_EQ(l.groups[1].layer, 0);
+    CHECK_EQ(l.groups[2].layer, 1);
+    int64_t end = 0;
+    for (const auto& g : l.groups) {
+        CHECK_EQ(g.off % G, (int64_t)0);
+        CHECK_EQ(g.bytes % G, (int64_t)0);
+        CHECK(g.off >= end);
+        CHECK(g.used <= g.bytes);
+        CHECK(g.bytes - g.used < G);
+        for (size_t i : g.units) {
+            CHECK(l.off[i] >= g.off);
+            CHECK(l.off[i] + u[i].bytes <= g.off + g.bytes);
+            CHECK_EQ(l.off[i] % RAD_ALIGN_UNIT, (int64_t)0);
+        }
+        end = g.off + g.bytes;
+    }
+    CHECK_EQ(l.total, end);
+    /* Units of one group keep their given order. */
+    CHECK(l.off[1] < l.off[4]);
+    CHECK(l.off[0] < l.off[3]);
+    int64_t packed = 0;
+    for (const auto& x : u) packed = align_up(packed, RAD_ALIGN_UNIT) + x.bytes;
+    CHECK_EQ(l.padding, l.total - packed);
+    CHECK(l.padding < (int64_t)l.groups.size() * G);
+}
+
+/* ================================================================== the weights executor */
+
+TEST(every_group_with_a_source_for_every_byte_is_parkable) {
+    Fixture f(6, scratch("xw-sources"));
+    CHECK_EQ(f.xw.n_groups(), 7);
+    for (const auto& g : f.xw.groups()) CHECK(g.parkable);
+    int64_t all = 0;
+    for (const auto& g : f.xw.groups()) all += g.bytes;
+    CHECK_EQ(f.xw.parkable_bytes(), all);
+    CHECK_EQ(f.xw.verify_committed(), (int)RAD_OK);
+}
+
+/* §12.4 mem_vmem_weights: 100 park/restore cycles, each a tail of a different depth, with a
+ * reader between them, give back the never-parked bytes exactly; the executor's own FNV guard
+ * agrees. On a drive the layout cache and the container are read O_DIRECT. */
+TEST(a_hundred_park_and_restore_cycles_give_back_the_never_parked_bytes) {
+    for (int drive = 0; drive < 2; ++drive) {
+        Fixture f(6, drive ? drive_scratch("xw-cycles") : scratch("xw-cycles"));
+        REQUIRE(f.reference != 0);
+        std::mt19937 rng(7);
+        int64_t parked_total = 0;
+        for (int cycle = 0; cycle < 100; ++cycle) {
+            const int64_t want = (int64_t)(rng() % 7 + 1) * granule() * 2;
+            const std::vector<int32_t> tail = f.xw.tail_for(want);
+            REQUIRE(!tail.empty());
+            const mp::XWeights::ParkResult p = f.xw.park(tail, "the test");
+            CHECK(p.refused.empty());
+            CHECK_EQ(p.groups, (int)tail.size());
+            CHECK(p.bytes >= std::min(want, f.xw.parked_bytes()));
+            CHECK_EQ(f.xw.parked_bytes(), p.bytes);
+            parked_total += p.bytes;
+            if (f.pools.weights().elastic())
+                for (const auto& g : f.xw.groups())
+                    if (g.parked) CHECK(!f.pools.weights().is_committed(g.off, g.bytes));
+            f.scribble_parked();
+            const mp::XWeights::RestoreResult r = f.xw.restore("the test");
+            CHECK_EQ(r.st, (int)RAD_OK);
+            CHECK_EQ(r.bytes, p.bytes);
+            CHECK(!f.xw.any_parked());
+            CHECK_EQ(f.xw.verify_committed(), (int)RAD_OK);
+            CHECK_EQ(f.region_sum(), f.reference);
+        }
+        CHECK(parked_total > 0);
+        CHECK_EQ(f.xw.report().value("verify_failures", (int64_t)-1), (int64_t)0);
+        CHECK_EQ(f.xw.report().value("restores", (int64_t)0), (int64_t)100);
+    }
+}
+
+/* Parks are a contiguous tail: a group above a resident one is refused, the model group last. */
+TEST(a_park_is_refused_above_a_resident_group) {
+    Fixture f(4, scratch("xw-tail"));
+    mp::XWeights::ParkResult p = f.xw.park({1}, "the test");
+    CHECK_EQ(p.groups, 0);
+    CHECK(!p.refused.empty());
+    p = f.xw.park({-1}, "the test");
+    CHECK_EQ(p.groups, 0);
+    p = f.xw.park({3, 2}, "the test");
+    CHECK_EQ(p.groups, 2);
+    CHECK_EQ(p.first, 2);
+    CHECK_EQ(p.last, 3);
+    /* Now 1 is at the tail. */
+    p = f.xw.park({1}, "the test");
+    CHECK_EQ(p.groups, 1);
+    const auto rep = f.xw.report();
+    REQUIRE(rep["parked"].is_array());
+    REQUIRE_EQ(rep["parked"].size(), (size_t)1);
+    CHECK_EQ(rep["parked"][0].value("first", -9), 1);
+    CHECK_EQ(rep["parked"][0].value("last", -9), 3);
+    f.scribble_parked();
+    CHECK_EQ(f.xw.restore("the test").st, (int)RAD_OK);
+    CHECK_EQ(f.region_sum(), f.reference);
+}
+
+/* A group with any byte that has no restore source (a Rebuild group) never parks, and nothing
+ * above it can: the parkable tail ends there. */
+TEST(a_group_without_a_source_ends_the_parkable_tail) {
+    Fixture f(4, scratch("xw-rebuild"));
+    mp::XWeights g2;
+    std::vector<mp::XWeights::Group> groups;
+    for (const auto& g : f.xw.groups()) {
+        mp::XWeights::Group x;
+        x.layer = g.layer;
+        x.off = g.off;
+        x.bytes = g.bytes;
+        groups.push_back(x);
+    }
+    mp::XWeights::Config xc;
+    xc.threads = 2;
+    xc.window = 256 * KiB;
+    g2.configure(xc, &f.pools.weights(), std::move(groups));
+    g2.set_container(f.container);
+    g2.set_layout_cache(f.lc);
+    size_t k = 0;
+    for (size_t i = 0; i < f.units.size(); ++i) {
+        const int64_t d = f.region_off + f.layout.off[i];
+        if (f.units[i].layer == 2) g2.note(d, f.units[i].bytes, mp::Source::None, -1, 0);
+        else if (i % 2 == 0) g2.note(d, f.units[i].bytes, mp::Source::LayoutCache, (int32_t)k++, 0);
+        else g2.note(d, f.units[i].bytes, mp::Source::Container, -1, 0);
+        if (f.units[i].layer == 2 && i % 2 == 0) ++k;
+    }
+    g2.finish_load();
+    int64_t tail = 0;
+    for (const auto& g : g2.groups()) if (g.layer == 3) tail = g.bytes;
+    CHECK_EQ(g2.parkable_bytes(), tail);
+    const std::vector<int32_t> t = g2.tail_for(INT64_MAX);
+    REQUIRE_EQ(t.size(), (size_t)1);
+    CHECK_EQ(t[0], 3);
+    /* 3 parks; 2 has no source and is refused with a reason. */
+    const mp::XWeights::ParkResult p = g2.park({3, 2}, "the test");
+    CHECK_EQ(p.groups, 1);
+    CHECK_EQ(p.first, 3);
+    CHECK(p.refused.find("no restore source") != std::string::npos);
+    CHECK(g2.tail_for(INT64_MAX).empty());
+}
+
+/* §12.4 mem_barrier: the engine drains every stream that could read a group before it parks it
+ * (a copy queued out of the group lands with the group's bytes), and the decommit follows. */
+TEST(a_reader_queued_before_the_park_reads_the_backed_bytes) {
+    Fixture f(3, scratch("xw-barrier"));
+    const size_t last = f.units.size() - 1;
+    std::vector<uint8_t> out((size_t)f.units[last].bytes, 0);
+    REQUIRE(rad_memcpy_async(out.data(), f.dst(last), f.units[last].bytes, f.st) == RAD_OK);
+    REQUIRE(rad_stream_sync(f.st) == RAD_OK);   /* the barrier: the last reader has run */
+    const mp::XWeights::ParkResult p = f.xw.park(f.xw.tail_for(1), "the test");
+    CHECK_EQ(p.groups, 1);
+    CHECK(std::memcmp(out.data(), f.data[last].data(), out.size()) == 0);
+    f.scribble_parked();
+    CHECK_EQ(f.xw.restore("the test").st, (int)RAD_OK);
+    CHECK_EQ(f.region_sum(), f.reference);
+}
+
+/* A read that fails leaves the groups parked (decommitted again), never half restored. */
+TEST(a_failed_restore_leaves_the_layers_parked) {
+    Fixture f(3, scratch("xw-fail"));
+    const auto t = f.xw.tail_for(INT64_MAX);
+    CHECK_EQ(f.xw.park(t, "the test").groups, (int)t.size());
+    std::filesystem::remove(f.container);
+    f.xw.set_container(f.dir + "/no-such-container");
+    const mp::XWeights::RestoreResult r = f.xw.restore("the test");
+    CHECK(r.st < 0);
+    CHECK(f.xw.any_parked());
+    CHECK(!r.why.empty());
+}
+
+
+
+/* The driver wipes a released VRAM block asynchronously, about 1-2 ms after the release, and can
+ * hand the block to the next commit before the wipe has run: what is written into it then is
+ * zeroed afterwards (seen on the R9700 in 2 of 16 granules in 3 of 12 rounds). A commit waits
+ * --mem-commit-settle-ms after the process's last release (VMem::set_commit_settle_ns), and with
+ * the wait what is written survives. On the host backend this checks only the bookkeeping. */
+TEST(a_commit_right_after_a_release_keeps_what_is_written_into_it) {
+    const int64_t G = granule();
+    const int n = 16;
+    const int64_t keep = VMem::commit_settle_ns();
+    VMem::set_commit_settle_ns(20000000);
+    VMem v;
+    if (v.reserve(n * G) != RAD_OK) { VMem::set_commit_settle_ns(keep); return; }
+    RadStream s = nullptr;
+    REQUIRE(rad_stream_create(&s, 0) == RAD_OK);
+    uint8_t* pin = (uint8_t*)rad_dev_alloc(G, RAD_MEM_HOST_PINNED);
+    uint8_t* rb = (uint8_t*)rad_dev_alloc(n * 64, RAD_MEM_HOST_PINNED);
+    REQUIRE(pin && rb);
+    std::memset(pin, 0x77, (size_t)G);
+    REQUIRE(v.commit(0, n * G) == RAD_OK);
+    int64_t lost = 0;
+    for (int round = 0; round < 12; ++round) {
+        REQUIRE(v.decommit(0, n * G) == RAD_OK);
+        REQUIRE(v.commit(0, n * G) == RAD_OK);
+        for (int g = 0; g < n; ++g) REQUIRE(rad_memcpy_async((char*)v.base() + g * G, pin, G, s) == RAD_OK);
+        REQUIRE(rad_stream_sync(s) == RAD_OK);
+        usleep(10000);   /* past the wipe */
+        for (int g = 0; g < n; ++g) REQUIRE(rad_memcpy_async(rb + g * 64, (char*)v.base() + g * G, 64, s) == RAD_OK);
+        REQUIRE(rad_stream_sync(s) == RAD_OK);
+        for (int g = 0; g < n; ++g) lost += rb[g * 64] != 0x77;
+    }
+    CHECK_EQ(lost, (int64_t)0);
+    rad_dev_free(pin, RAD_MEM_HOST_PINNED);
+    rad_dev_free(rb, RAD_MEM_HOST_PINNED);
+    rad_stream_destroy(s);
+    VMem::set_commit_settle_ns(keep);
+}
+
+RAD_TEST_MAIN()

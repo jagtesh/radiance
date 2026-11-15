@@ -1406,6 +1406,10 @@ int Ctx::run_step(const RadBatch* b) {
         RAD_WARN("Ctx::run_step: no architecture step function was installed");
         return RAD_E_STATE;
     }
+    if (step_guard) {
+        const int g = step_guard();
+        if (g < 0) return g;
+    }
 
     /* Before the residency sync, which carries any weights a declining stager gave back into the
      * tables (runtime/stager.h). */

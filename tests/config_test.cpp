@@ -797,6 +797,8 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--mem-report-conversations", { "8" } },
         { "--mem-exit-wait-ms", { "60000" } }, { "--mem-activate-hold-ms", { "500" } },
         { "--mem-free-poll-ms", { "20" } }, { "--mem-overhead-weight", { "0.25" } },
+        { "--mem-weights-park", { "off" } }, { "--mem-weights-restore-threads", { "8" } },
+        { "--mem-weights-window-mib", { "32" } }, { "--mem-commit-settle-ms", { "5" } },
         { "--max-waiting-requests", { "16" } },
     };
     return v;
