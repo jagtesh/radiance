@@ -1,7 +1,8 @@
 [Unit]
-Description=Legacy-client MCP adapter to llama-swap inference APIs
-After=network.target llama-swap.service
-Wants=llama-swap.service
+Description=Legacy-client MCP adapter to the :8000 inference APIs (radiance manager, or llama-swap after a rollback)
+# Ordered after whichever router runs, wanting neither: a Wants= would start the other one, and the
+# two conflict on :8000 (deploy/manager/README.md).
+After=network.target radiance-manager.service llama-swap.service
 
 [Service]
 Type=simple
