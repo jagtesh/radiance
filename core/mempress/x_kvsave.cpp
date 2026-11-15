@@ -146,6 +146,7 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     r.tier = to_chunks ? "pool" : disk ? "disk" : "shm";
     const std::string name = kvsave_prefix(id.served) + std::to_string((long long)::getpid()) + "." +
                              std::to_string((unsigned long long)unix_now_ns()) + ".rkv";
+    const uint64_t setup_ns = rad_mono_ns() - t0;   /* streams drained, items listed, room asked */
     SaveWriter w;
     if (to_chunks) {
         const std::string label = fmt("the manager's hot cache (%zu chunks of %s)", chunks->count(),
@@ -315,11 +316,11 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     r.ms = (double)(rad_mono_ns() - t0) / 1e6;
     const int64_t left = r.candidates - r.entries;
     RAD_INFO("kv save: %lld conversations (%lld entries, %lld tokens, %lld snapshots, %s) saved to %s (%s%s) "
-             "in %.0f ms (checksums %.0f ms, writes %.0f ms beside them, waits for the writer %.0f ms, copies "
+             "in %.0f ms (setup %.0f ms, checksums %.0f ms, writes %.0f ms beside them, waits for the writer %.0f ms, copies "
              "from VRAM %.0f ms, reads of the last save %.0f ms, drops %.0f ms); %lld copied from VRAM%s%s",
              (long long)r.conversations, (long long)r.entries, (long long)r.tokens, (long long)r.snaps,
              gib(r.bytes).c_str(), r.path.c_str(), r.tier.c_str(), w.direct() ? ", O_DIRECT" : "", r.ms,
-             w.timing().sum_ns / 1e6, w.timing().write_ns / 1e6, w.timing().wait_ns / 1e6, copy_ns / 1e6,
+             setup_ns / 1e6, w.timing().sum_ns / 1e6, w.timing().write_ns / 1e6, w.timing().wait_ns / 1e6, copy_ns / 1e6,
              read_ns / 1e6, drop_ns / 1e6, (long long)r.copied,
              r.budget_hit ? fmt("; --mem-kv-save-budget-ms (%lld) ran out, %lld older entries not saved",
                                 (long long)o.budget_ms, (long long)left).c_str() : "",
