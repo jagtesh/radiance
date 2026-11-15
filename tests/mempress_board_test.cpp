@@ -485,6 +485,31 @@ TEST(two_agents_slack_then_idle_kv_parks_in_ladder_order) {
     d.a->claim_done(r.id);
 }
 
+/* Unheld linear-state slots are rung 0a Slack too: the order names them apart from free chunks,
+ * since the victim releases them by lowering its sequence limit. */
+TEST(state_slots_are_ordered_as_their_own_item) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB);
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "radiance-swift", 18510, {"kv"});
+    v.snap.items.push_back(item("weights", "weights", mp::Class::Weights, 15 * GiB));
+    v.snap.items.push_back(item("kv/free_states", "kv", mp::Class::Slack, 3 * GiB));
+    v.snap.items.back().e.slack = mp::SlackKind::StateSlots;
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "kroma", 18530, {}, [&](mp::AgentHooks& h) {
+        wire(h, &peers);
+        (void)h;
+    });
+    d.ready();
+    /* The fake gives back only chunks and KV, so the claim is not granted; the order is what
+     * this checks. */
+    (void)d.a->claim_sync(2 * GiB, "the startup of kroma", 300);
+    CHECK(v.parks.load() >= 1);
+    CHECK_EQ(v.last.state_bytes, 3 * GiB);   /* one extent, taken whole on rung 0a */
+    CHECK_EQ(v.last.slack_bytes, (int64_t)0);
+}
+
 TEST(rung_4_stops_the_least_recently_used_idle_engine_when_parks_cannot_cover) {
     Tree t;
     t.card(32 * GiB, 30 * GiB);

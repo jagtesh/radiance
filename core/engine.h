@@ -178,7 +178,11 @@ private:
     std::atomic<server::Server*> mem_srv_{nullptr};
     std::string mem_startup_id_;       /* the startup claim, committing until serve() */
     int64_t     mem_startup_demand_ = 0;
-    std::string mem_board_error_;      /* join() refused (another schema): the startup claim stops */
+    std::string mem_board_error_;
+    uint64_t    mem_regrow_ns_ = 0;
+    int64_t mem_state_slot_bytes(Rank& r);
+    int64_t mem_release_states(int64_t bytes, const char* why, int64_t* seqs_out);
+    void    mem_regrow_states();      /* join() refused (another schema): the startup claim stops */
     std::atomic<int64_t> memory_context_limit_{0};
     int64_t image_first_kv_virtual_mib_ = 0;
     Config cfg_;
