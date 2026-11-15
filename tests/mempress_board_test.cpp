@@ -184,6 +184,16 @@ struct Eng {
             d.kv_bytes = std::min(kv, w.kv_bytes);
             d.decommitted = std::min(slack, w.slack_bytes);
             d.vram_freed = d.kv_bytes + d.decommitted;
+            /* Layer groups named by a weights_tail item (Stage 5): their bytes come back. */
+            for (int32_t l : w.weight_layers)
+                for (auto& it : snap.items)
+                    if (it.e.cls == mp::Class::Weights && it.e.vram_bytes > 0 &&
+                        ((l < 0 && it.e.weight == mp::WeightKind::ModelGroup) ||
+                         (l >= 0 && it.e.weight == mp::WeightKind::Layer && it.e.owner_sub == (uint64_t)l))) {
+                        d.weights_freed += it.e.vram_bytes;
+                        ++d.weights_groups;
+                    }
+            d.vram_freed += d.weights_freed;
             t.give_back(d.vram_freed);
             return d;
         };
@@ -546,6 +556,72 @@ TEST(the_slack_alone_never_stops_an_engine) {
     CHECK_EQ(r.exits, 0);
     CHECK(!v.exited.load());
     CHECK_EQ(v.last.kv_bytes, 1 * GiB);
+}
+
+/* Stage 5: a peer with the weights executor gives its idle KV first (I5), then its deepest layer
+ * groups as a contiguous tail (rung 3a) in one weights_tail item, before any engine is stopped. */
+mp::Item layer(int32_t l, int64_t bytes) {
+    mp::Item it = item(l < 0 ? "weights/model" : "weights/L" + std::to_string(l), "weights", mp::Class::Weights, bytes);
+    it.e.weight = l < 0 ? mp::WeightKind::ModelGroup : mp::WeightKind::Layer;
+    it.e.owner_sub = l < 0 ? (uint64_t)-1 : (uint64_t)l;
+    it.e.clean = true;
+    it.e.source = mp::Source::LayoutCache;
+    return it;
+}
+
+TEST(weights_park_after_every_idle_kv_byte_as_the_deepest_tail) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB);   /* 1 GiB free: headroom 0.75 */
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "radiance-swift", 18510, {"kv", "weights"});
+    v.snap.items.push_back(layer(-1, 256 * MiB));
+    for (int l = 0; l < 4; ++l) v.snap.items.push_back(layer(l, 512 * MiB));
+    v.snap.items.push_back(item("kv/aaaa", "kv", mp::Class::KvIdle, 1 * GiB));
+    v.snap.items.back().e.unit = 32 * MiB;
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "kroma", 18530, {}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    /* need = 3 GiB - 0.75 = 2.25 GiB, + 0.25 slack = 2.5: all idle KV (1 GiB), then layers 3, 2, 1
+     * (1.5 GiB); layer 0 and the model group stay. */
+    const mp::ClaimResult r = d.a->claim_sync(3 * GiB, "the startup of kroma", 3000);
+    REQUIRE(r.granted);
+    CHECK_EQ(r.exits, 0);
+    CHECK(!v.exited.load());
+    CHECK_EQ(v.last.kv_bytes, 1 * GiB);
+    REQUIRE_EQ(v.last.weight_layers.size(), (size_t)3);
+    CHECK_EQ(v.last.weight_layers[0], 3);
+    CHECK_EQ(v.last.weight_layers[1], 2);
+    CHECK_EQ(v.last.weight_layers[2], 1);
+    CHECK_EQ(v.last.weight_bytes, 1536 * MiB);
+    d.a->claim_done(r.id);
+}
+
+/* Without the weights executor a peer's layer extents never enter a plan, and a weights_tail item
+ * sent anyway is refused as unsupported. */
+TEST(an_engine_without_the_weights_executor_is_never_asked_for_layers) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB);
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "radiance-swift", 18510, {"kv"});
+    for (int l = 0; l < 4; ++l) v.snap.items.push_back(layer(l, 512 * MiB));
+    v.snap.items.push_back(item("kv/aaaa", "kv", mp::Class::KvIdle, 1 * GiB));
+    v.snap.items.back().e.unit = 32 * MiB;
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "kroma", 18530, {}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    const mp::ClaimResult r = d.a->claim_sync(3 * GiB, "the startup of kroma", 3000);
+    CHECK(v.last.weight_layers.empty());
+    CHECK(r.exits == 1 || !r.granted);   /* rung 4 instead */
+    std::string reply;
+    Eng w(t, 300, "radiance-glimmer", 18520, {"kv"});
+    w.ready();
+    const int st = w.a->order("park", R"({"order_id":"x","items":[{"kind":"weights_tail","layers":[3],"bytes":1}]})", &reply);
+    CHECK_EQ(st, 200);
+    CHECK(reply.find("unsupported") != std::string::npos);
+    CHECK_EQ(w.parks.load(), 0);
+    if (r.granted) d.a->claim_done(r.id);
 }
 
 TEST(rung_4_stops_the_least_recently_used_idle_engine_when_parks_cannot_cover) {
