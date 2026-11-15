@@ -16,6 +16,11 @@ models are served by the same `radiance` executable.
   line generated from its profile (`scripts/radiance_profiles.py`). There is no
   Python launcher layer; do not add a wrapper process between the router and the
   engine.
+- llama-swap is unpatched upstream, the release pinned in `deploy/llama-swap/upstream.json`
+  (`scripts/setup-llama-swap.py` installs it). Do not patch or fork it: the router routes,
+  authenticates, starts engines and keeps logs; memory, queueing and admission belong to radiance
+  (`deploy/llama-swap/README.md`, boundary section). A feature the router lacks goes to
+  `deploy/llama-swap/upstream-proposals/` or into radiance.
 - Engine options live in `radiance.conf` at the repository root (checked in): `[global]`,
   `[text]`/`[image]` and one `[model:NAME]` section a served model. Profiles pass only what the
   router owns (port, served name, the mode's concurrency and queue, GPU headroom, the lease); add

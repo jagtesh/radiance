@@ -5,14 +5,16 @@ and [Swift mode switching](../../docs/SWIFT_DECODE_MODES.md)
 for the persistent selector, matched bundle and next-load behavior.
 
 llama-swap remains the public router on port **8000** and starts
-`build/bin/radiance` directly for every model, text and image. There is no Python
-launcher, gateway or shared request queue between the router and the engine; each
-engine process owns its bounded queue and takes its own GPU lease.
+`build/bin/radiance` directly for every model, text and image. Since 2026-11-15 it is
+unpatched upstream llama-swap (v273), used as a thin proxy: routing, auth, starting and
+restarting engines, logs. There is no Python launcher, gateway or shared request queue
+between the router and the engine; each engine owns its bounded queue, and the engines
+share the card through the memory manager (see [the boundary](#boundary-router-and-radiance)).
 
 ## Architecture and ownership
 
 ```text
-Clients -> llama-swap (routing, aliases, readiness, process residency)
+Clients -> llama-swap (routing, auth, IDs, starting engines, logs)
            |-- LLM -> radiance (text model)
            |           `-- native queue/scheduler, generation and KV cache
            `-- Image -> radiance (image model)
@@ -25,49 +27,49 @@ profile in `profiles/`, with `RADIANCE_HOME` supplied through the model's `env`.
 
 | Component | Owns |
 | --- | --- |
-| llama-swap | Model selection/aliases, proxy admission limits, readiness, backend startup/shutdown and residency policy |
+| llama-swap | Model IDs, aliases and per-ID parameter sets, API keys, readiness, starting an engine on demand, logs |
 | Radiance server | Native LLM admission queue and scheduler, generation/cancellation, context allocation and in-memory KV cache |
 | Native image engine | C++ model execution, image bounds, sampling, cancellation and media responses |
 | Local/remote encoder | Text or image-conditioned encoding requested by the media workflow; no ownership of Radiance's queue or KV cache |
 
-The router's proxy concurrency limit is separate from each backend's inference
-queue. KV state belongs to the resident Radiance process: unloading/stopping that
-process loses it. The current matrix policy keeps Radiance alongside one selected light image
-backend; heavy workflows or manual unload can evict it. Router reload can retire
-backends. Keeping llama-swap running does
-not preserve a stopped backend's KV cache. Persistent KV restoration remains unvalidated; representative Radiance/Qwen
-coexistence passed. See [allowed combinations](../../docs/ROUTING-AND-CONFIG.md#residency-and-admission).
+The router's `concurrencyLimit` per model equals the engine's own bound, so it adds no queue
+of its own. KV state belongs to the resident Radiance process: stopping that process (a manual
+unload, a router restart or reload, or the memory manager's last resort) loses it. See [allowed combinations](../../docs/ROUTING-AND-CONFIG.md#residency-and-admission).
 
 ## Model catalog
 
-The live router lists all 20 models after the authorized 2026-10-25 reload.
-The router PID stayed 2068841; resident backends were retired and their KV lost.
-No backend is preloaded. No Heretic entry exists here.
+The router lists 11 IDs served by 9 engine processes. No backend is preloaded.
 
 | Model ID | Inference workflow |
 | --- | --- |
 | radiance-glimmer | Muse Glimmer 30B adaptive M2XFP4/DFlash2; text/tools/reasoning, standalone |
 | radiance-swift | Swift MXFP4/DFlash2, full 262144-token context |
 | krea2 | Krea Turbo Q4, three LoRAs, Mac text encoder |
-| krea2-skye | The same Krea Turbo worker as `krea2`, with the `skye` LoRA profile as its default (trigger word `rlyskye`) |
-| qwen-image | Qwen Image 2.1 Q4 generation |
-| qwen-edit | Qwen Image 2.1 Q4 editing |
+| krea2-skye | An ID of the `krea2` process, not a process of its own: the router sets `lora_profile: skye` when the request names no `lora_profile` (`filters.setParamsByID`, `lora_profile?`; trigger word `rlyskye`). A request on it that sends explicit `loras` gets 400 (a profile and explicit LoRAs together); use `krea2` for that |
+| qwen-image | Qwen Image 2.1 Q4 generation and editing |
+| qwen-edit | An alias of the `qwen-image` process (same weights and flags); send edits to `/v1/images/edits` |
 | kroma-031 | Kroma 0.3.1 Q4 text-to-image |
 | kroma | Kroma 0.3 text-to-image, with CPU text encoder |
 | kroma-enhance | Kroma 0.3 image-to-image refinement: redraws a source picture's fine detail at the same size (see below) |
-| krea2-edit | Grounded identity edit and reference-model patch. Runs alone (evicts the LLM). LoRA profile `edit` is the identity adapter only |
+| krea2-edit | Grounded identity edit and reference-model patch. LoRA profile `edit` is the identity adapter only |
 
 The router lists only models that run: the ten disabled entries (Flux2, MOSS, Z-Image, the Anygles
 pair, FireRed, ESRGAN, Spaceship and the two LTX video workflows) were removed on 2026-11-14, with
-their profiles and their MCP workflows. The router has no aliases: each model answers to its ID
-only (removed 2026-11-13), and the MCP adapter uses the same names. The
-fixed-sampling Swift IDs (`radiance-swift-ftp`, `-ftp-nothink`) are parameter sets, not aliases, and remain.
+their profiles and their MCP workflows. The legacy aliases were removed on 2026-11-13. Since
+2026-11-15 two pairs share a process because one engine serves both: `krea2-skye` (a parameter set
+on `krea2`) and `qwen-edit` (an alias of `qwen-image`); the fixed-sampling Swift IDs
+(`radiance-swift-ftp`, `-ftp-nothink`) are parameter sets on `radiance-swift`. All are listed in
+`/v1/models` (`includeAliasesInList`) and the MCP adapter uses the same names. Two Krea processes
+never fit on the card together, so the merge costs only the delta rebuild (about 8-14 s) when a
+loaded Krea switches between the default and Skye stacks.
 
-All six previous image-service IDs remain aliases. Aliases share their canonical
-service process. Qwen Image/Edit, Kreation, Krea Edit and Kroma use native C++
-release profiles. Mac conditioning and VAE remain HTTP auxiliaries. Retired
-PyTorch serving profiles and local-Qwen aliases have been removed; unsupported
-native workflows retain explicit disabled API routes.
+Not merged, because the engine fixes the pipeline at load from the model name: `kroma` and
+`kroma-enhance` (same `kroma-enhance.rad`; an engine named `kroma-enhance` refuses
+`/v1/images/generations` and one named `kroma` refuses edits), and `krea2` and `krea2-edit`
+(same `krea2-edit.rad`; identity-edit mode is a load-time setting). Serving both from one process
+needs an engine change: choose the Kroma enhancement / Krea identity path per request by endpoint.
+`kroma-031` is other weights. The profiles `native-krea2-skye.json` and `native-qwen-edit.json`
+are no longer referenced by `model-profiles.json`.
 
 Since Stage 4 of the memory pressure manager (2026-11-15) the matrix is one co-resident set
 (`co-resident: krea2-edit & krea2 & ... & radiance-swift`, generated by
@@ -147,7 +149,8 @@ and loaded bundle identity; older 1.3/1.12 deployments are historical. Use match
 engine/architecture/kernel bundles. [Current configuration sources](../../docs/ROUTING-AND-CONFIG.md)
 and [decode selection](../../docs/SWIFT_DECODE_MODES.md) are the operating guides.
 
-- `config.yaml`: public model IDs, aliases, readiness paths, GPU grouping and API keys.
+- `config.yaml`: public model IDs, aliases and per-ID parameter sets, readiness paths, the
+  co-resident matrix set and API keys.
   Its `cmd`/`env` values are generated: after editing a profile run
   `python3 scripts/radiance_profiles.py sync` (`sync --check` verifies).
 - `model-profiles.json`: which profile each model ID launches in `config.yaml`.
@@ -176,10 +179,10 @@ profile keys become engine flags when the command is generated
 repository root and `{port}` becomes llama-swap's `${PORT}`.
 
 Native concurrency and KV limits come from the active profile and `/server_info`.
-Router `/capacity` reports LLM slots; memory admission can still refuse a request.
-A profile edit reaches a worker only through a regenerated command: render the
-configuration again, then use the reload procedure below. A changed `cmd` retires
-that worker at reload; unchanged workers stay resident.
+`scripts/radiance-capacity.py` reports each resident engine's queue and memory (the router's
+`/capacity` went with the fork). A profile edit reaches a worker only through a regenerated
+command: render the configuration again, then restart the router as in
+[Applying a configuration change](#applying-a-configuration-change); that restarts every engine.
 
 ## API
 
@@ -234,6 +237,12 @@ Qwen and FireRed edits honor explicit `size` and use black bands to preserve ref
 `expand_prompt`. ESRGAN has fixed 4x scaling and no sampling-step override.
 Multipart booleans, where applicable, are strings `true`/`false`.
 
+Upstream llama-swap routes `/v1/images/edits` as multipart only: a JSON edit (`images` as data
+URLs) sent there gets 400 `expects multipart/form-data`. Send JSON edits to
+`/upstream/<model>/v1/images/edits` (aliases work there too); the engine accepts both forms.
+`setParamsByID` rewrites JSON bodies only, so `krea2-skye`'s default profile applies to
+`/v1/images/generations`, which is JSON.
+
 Pinned llama-swap v266 lacks model dispatch for `/v1/videos`. Use its existing
 passthrough: `/upstream/ltx-text-video/v1/videos` with JSON or
 `/upstream/ltx-image-video/v1/videos` with multipart image. Include the canonical
@@ -263,61 +272,90 @@ discard their KV cache.
 
 ## Setup and verification
 
-Router builds now follow upstream `main`, resolved in `build.json`, with the
-reviewed `radiance-discovery.patch`. The adapter reads loaded model facts from
-Radiance's API and retains them in the configured SQLite discovery store. LLM
-capabilities are no longer duplicated in YAML. See the
-[metadata ownership contract](../../docs/ROUTING-AND-CONFIG.md#radiance-metadata-ownership-and-discovery)
-for modalities, input/output budgets, cache lifetime and the current activation
-status. Upstream `main` alone does not supply this Radiance adapter.
-
-The authorized restart on 2026-10-26 activated `main+f803258+radiance`.
-Health, version, 20-model catalog and SQLite store checks passed. Backends load
-on demand; capability discovery refreshes as each model becomes ready.
+The router is **unpatched upstream llama-swap**, the release pinned in `upstream.json`
+(v273, SHA-256 from the release's checksums file). Until 2026-11-15 it was a fork
+(`main+f803258` plus `radiance-discovery.patch`); see [Upstream router and rollback](#upstream-router-and-rollback).
 
 ```sh
-python3 scripts/setup-llama-swap.py
-# Resolve latest upstream main, build/test and install on disk without restarting:
-python3 scripts/build-llama-swap.py --refresh --install
-runtime/llama-swap/llama-swap -config deploy/llama-swap/config.yaml -validate
+python3 scripts/setup-llama-swap.py                  # download, verify, validate active.yaml; installs nothing
+python3 scripts/setup-llama-swap.py --install        # ... and replace runtime/llama-swap/llama-swap atomically
+python3 scripts/setup-llama-swap.py --release v274   # pin a newer release (reads its checksums), then as above
+runtime/llama-swap/llama-swap -config runtime/llama-swap/active.yaml -validate
 python3 scripts/radiance_profiles.py sync --check
 python3 -m unittest discover -s tests/inference -t tests/inference -v
+LLAMA_SWAP_BIN=/path/to/candidate python3 -m unittest discover -s tests/inference -t tests/inference -p 'test_matrix.py'
 ```
 
-`setup-llama-swap.py --refresh` also resolves the upstream branch. Without
-`--refresh`, builds reproduce the last resolved source and reviewed patch.
-`upstream.json` is the previous v266 release receipt for rollback. Installation
-uses atomic replacement, leaving any running router's executable inode and
-backend processes intact. New code requires a planned router start; it is not
-applied by replacing the file or sending SIGHUP.
+`--install` keeps the binary it replaces as `llama-swap.previous-<version>` and never
+signals the router: a new binary runs from the next planned `systemctl restart llama-swap`
+(which restarts every engine; see below). `test_matrix.py` runs the router binary with CPU
+fake workers: the co-resident set never evicts, `krea2-skye`/`qwen-edit` reach their shared
+processes, and `concurrencyLimit` admits that many at once and answers 429 past it.
 
-These setup/validation commands never start or restart inference services. The
-tests need only the system Python with PyYAML; the router setup no longer creates
-a Python environment. `python3 scripts/radiance_profiles.py show <profile>`
-validates a profile and prints its `cmd` and `env` without launching.
-Existing encoder tunnels/render-device setup remain in use.
-No model files or legacy containers/volumes are deleted.
+These commands never start or restart inference services; the tests need only the system
+Python with PyYAML. `python3 scripts/radiance_profiles.py show <profile>` validates a profile
+and prints its `cmd` and `env` without launching.
 
 The host cutover command `sudo bash scripts/deploy-llama-swap.sh` is disruptive.
 It saves the unit inventory, stops/disables competing legacy inference units,
 stops old image containers, installs the router unit and starts it. Do not use
 that script merely to apply a profile edit.
 
-## Changes and rollback
+## Upstream router and rollback
 
-Current image routes use native C++ releases. Route/configuration changes use
-`systemctl reload llama-swap`; unchanged worker processes remain resident. See
-the reload procedure below. Keep release artifacts and rollback snapshots intact.
+On 2026-11-15 at 13:10 UTC the live router moved from the fork to upstream v273 (an idle
+restart: Swift restarted, warm in 18 s). Checked after the switch: `/health`, the
+13-ID `/v1/models` (401 without a key), Swift chat, streaming and `radiance-swift-ftp-nothink`
+through :8000, a `kroma-enhance` edit (200, 10.5 s cold) with Swift staying resident under the
+same PID (the memory manager parked 3.1 GiB of Swift's state slots for it; the router stopped
+nothing), `/upstream/radiance-swift/admin/mem` and `/admin/memory` 403 `loopback_only`,
+`/upstream/kroma/admin/mem` 409 without loading kroma, engine output in `journalctl -u llama-swap`,
+and the MCP adapter restarted against the new `/v1/models`.
 
-The ComfyUI rollback catalog (`config.comfyui.yaml`, `comfy-*` profiles and
-workflow JSON) was removed with the Python launcher that served it; it is in git
-history only.
+Kept for rollback, in `runtime/llama-swap/`:
 
-The original pre-llama-swap host/unit inventory remains under
-`runtime/llama-swap/rollback/<timestamp>/`. Returning to that older ownership model
-requires stopping/disabling llama-swap, restoring recorded unit settings and
-starting only the intended legacy engine/containers. Do not run both lifecycle
-owners together. That host rollback does not restore a discarded LLM cache.
+| File | What |
+| --- | --- |
+| `llama-swap.fork-f803258-radiance` | the fork binary (`main+f803258+radiance-graceful-reload`); also `llama-swap.previous-main+f803258+...` |
+| `active.pre-upstream-20261115T131023Z.yaml` | the fork's last live config (krea2-skye and qwen-edit as processes, `encoderOrigins`) |
+
+Roll back (restarts the router and every engine; do it when Swift is idle):
+
+```sh
+sudo deploy/llama-swap/rollback-to-fork.sh            # newest active.pre-upstream-*.yaml
+# by hand, the same steps:
+flock /tmp/radiance-deploy.lock sh -c '
+  cd /opt/radiance/runtime/llama-swap &&
+  ./llama-swap.fork-f803258-radiance -config active.pre-upstream-20261115T131023Z.yaml -validate &&
+  cp -a llama-swap.fork-f803258-radiance llama-swap.tmp && mv -f llama-swap.tmp llama-swap &&
+  cp -a active.pre-upstream-20261115T131023Z.yaml active.yaml &&
+  systemctl restart llama-swap'
+curl -fsS http://127.0.0.1:8000/health
+```
+
+The fork's source patch and build script were removed from the tree after the switch passed;
+they are in git history (`deploy/llama-swap/radiance-discovery.patch`, `build.json`,
+`scripts/build-llama-swap.py`, before commit "Router: drop the fork patch").
+
+### What the fork had, and where each piece went
+
+| Fork feature | Upstream v273 | Decision |
+| --- | --- | --- |
+| Matrix sets, `evict_costs` | upstream | kept: one co-resident set |
+| `filters.setParamsByID` (with `key?` set-if-undefined) | upstream; its IDs are listed and routed as aliases | kept: fixed-sampling Swift IDs, `krea2-skye` |
+| `upstream.ignorePaths` | upstream | kept (`^/admin/mem`, `^/admin/memory$`, `^/server_info$`, `^/internal/critic/`) |
+| `logToStdout`, `store`, `captureBuffer`, performance | upstream | kept |
+| `capabilities:` in the config (image models' in/out) | upstream (`/v1/models`, UI model classes) | kept for the image models |
+| Radiance capability prober (tools, reasoning, limits, live context in `/v1/models`) | not upstream; upstream's default prober recognises `owned_by: radiance` and reads the context from `/v1/models` | dropped; no consumer found in the repo or the MCP adapter. Clients read `/upstream/<model>/server_info` of a resident model |
+| `GET /capacity` aggregator (read `/server_info`, `/load`, `/admin/memory`) | not upstream | dropped; no consumer besides docs and agent notes. `scripts/radiance-capacity.py` reads the board and each engine's `/capacity` and `/admin/mem` on loopback |
+| `encoderOrigins` + `POST /encode/{id}`, `POST /vae`, `/vae/unload`, VAE unload on `/unload` | not upstream | dropped: the engines' `--image-aux-config` files already call the Mac (192.0.2.249:8199/8201) directly; Mac clients go to the Mac. `/unload` no longer unloads the Mac VAE registry: `POST http://192.0.2.249:8199/vae/unload` does |
+| `/v1/images/edits` accepted as JSON (`images` data URLs) | upstream treats it as multipart only (400 for JSON) | multipart through `/v1/images/edits` (the MCP adapter sends multipart); JSON edits through `/upstream/<model>/v1/images/edits`. Proposal: `upstream-proposals/json-image-edits.md` |
+| `concurrencyLimit` waits instead of 429; global limit waits | upstream answers 429 + `Retry-After: 1` past the limit | upstream behaviour is what we want now (see the boundary section) |
+| Unload re-queues waiting callers instead of failing them | upstream fails them | nothing to do: the router never unloads (co-resident set, no TTL) |
+| Reload adopting unchanged workers, reload gate | upstream reload restarts every engine | proposal: `upstream-proposals/graceful-reload.md`; until then reload = restart |
+| Reload skips startup preloads | n/a | no preloads configured |
+| Per-model timeouts | upstream (`timeouts.responseHeader` default 0) | unchanged, none set |
+
 
 ## GPU monitoring
 
@@ -351,44 +389,74 @@ disabled. The Glimmer cutover preserved router PID and credentials. See
 [the runbook](../../TASKS.md) and
 [validation receipt](../../docs/glimmer-validation.json).
 
-## Reload configuration without restarting
+## Applying a configuration change
 
-After atomically updating `runtime/llama-swap/active.yaml`, run
-`systemctl reload llama-swap`. This sends SIGHUP; check the service journal for
-`configuration reloaded`. File watching stays disabled so a multi-file edit does
-not trigger an intermediate publication.
+Render, validate, then restart, holding the deploy lock other agents use:
 
-The router validates the candidate first, then gives existing HTTP requests up to
-10 seconds to finish. During the handoff new admissions receive 503 with
-`Retry-After: 1`. If inference, a websocket, startup preload or scheduler swap is
-still active, reload is deferred and the old configuration remains live; retry
-when idle. UI event/log streams reconnect after successful publication.
+```sh
+flock /tmp/radiance-deploy.lock sh -c '
+  cd /opt/radiance && cp -a runtime/llama-swap/active.yaml runtime/llama-swap/active.pre-change-$(date -u +%Y%m%dT%H%M%SZ).yaml &&
+  python3 scripts/inference-mode.py shared --output runtime/llama-swap/active.yaml.next &&
+  runtime/llama-swap/llama-swap -config runtime/llama-swap/active.yaml.next -validate &&
+  mv runtime/llama-swap/active.yaml.next runtime/llama-swap/active.yaml &&
+  systemctl restart llama-swap'
+```
 
-Processes with identical complete effective model configuration retain their
-PID, TTL and lifetime. Changed or removed workers retire after the drain; new
-commands start on demand. Routes, aliases and authentication publish together.
-Invalid configuration leaves the previous generation intact. Reload does not
-run startup preloads. A rebuilt executable is consumed on a worker's next launch;
-explicitly unload an existing worker if needed.
+Upstream has no graceful reload: `systemctl reload llama-swap` (SIGHUP) builds the new
+configuration, switches to it and shuts the old one down, which stops **every** engine, unchanged
+or not, cutting off any request in flight; a restart does the same. So apply a change only when
+the engines are idle (`scripts/radiance-capacity.py --brief`: `in_flight 0 waiting 0`), send one
+warm Swift request afterwards, and restore the copy if `/health` does not pass within about three
+minutes. File watching stays off (`-watch-config=false`). The fork's reload, which kept unchanged
+workers and their KV, is written up for upstream in `upstream-proposals/graceful-reload.md`.
 
-The production reload receipt and CPU-only worker-preservation checks are in
-[`results/router-reload-20261111`](../../results/router-reload-20261111/production.json).
+A rebuilt engine binary is picked up by each engine at its next start; restarting the router
+restarts them all.
 
 ## Engine output and the router's drop-in
 
 `logToStdout: proxy,upstream` (config.yaml) sends every engine's output to the journal as well as
 the in-memory `/logs/stream/upstream` buffer: `journalctl -u llama-swap` keeps a failed start's
 error. The unit's drop-ins live in `llama-swap.service.d/` here and `scripts/deploy-llama-swap.sh`
-installs them (`30-vae.conf`: the Mac VAE origins the `/vae` proxy uses).
+installs them. `30-vae.conf` (the Mac VAE origins for the fork's `/vae` proxy) is unused by
+upstream llama-swap; it stays installed until its removal is approved.
 
-Boundary with the memory pressure manager (docs/MEMORY_PRESSURE.md): the router owns the public
-endpoint, keys, the name-to-process map and starting a process on demand; it never evicts, applies
-no TTL and does not limit concurrency for admission. Engines own admission and queueing; the
-manager owns residency. The radiance-discovery patch is frozen: no new features; the plan is to
-return to upstream llama-swap now that co-residency (Stage 4) has landed. Upstream `ignorePaths`
-carries `^/admin/mem` (the manager's report and orders, loopback-only) and `^/admin/memory$`
-(GpuLease, while the rollback path exists). The patched `/capacity` aggregator still reads
-`/admin/memory` (switching it to `/admin/mem` is a patch change, left for the return to upstream);
-`/admin/memory` keeps answering with the manager on. The models' `timeouts.responseHeader` is
-llama-swap's default 0 (none), which covers a request queued behind a claim
-(`mem-claim-timeout` 120 s, §5.5 item 4).
+## Boundary: router and radiance
+
+**The router routes; radiance decides memory, queueing and admission.**
+
+| llama-swap (upstream, unpatched) | radiance |
+| --- | --- |
+| Public endpoint :8000, API keys, model IDs, aliases and per-ID parameter sets | Admission: a FIFO of `--max-queued-requests`, then up to `--max-waiting-requests` waiters in arrival order, then 429 + Retry-After |
+| Starting an engine on its first request, and again after it exits | Continuous batching (`--max-num-seqs`) for text; one generation at a time for an image engine, the rest queued in order |
+| Proxying, request filters, logs (`journalctl -u llama-swap`, `/logs/stream/upstream`), activity, UI | Memory: the board in `/dev/shm/radiance-mem`, parking idle KV, and as a last resort telling the least recently used idle engine to exit (docs/MEMORY_PRESSURE.md §5) |
+
+How upstream v273 treats concurrent requests to one model (`internal/router/scheduler/fifo.go`,
+checked in its source and with `tests/inference/test_matrix.py`):
+
+- **No serialising.** A request for a ready model is handed to the engine at once; the router
+  holds up to `concurrencyLimit` requests per model in flight together (per process: requests for
+  `krea2-skye` count against `krea2`). Requests that arrive while the engine starts wait for it to
+  be ready and are then all forwarded; that is the only router-side wait.
+- **429 past the limit, no router queue.** Request number `concurrencyLimit + 1` gets 429 with
+  `Retry-After: 1` immediately. `concurrencyLimit` is generated as the engine's
+  `--max-queued-requests + --max-waiting-requests` (Swift 24 + 32 = 56, Krea/kroma 4 + 32 = 36,
+  qwen/kroma-031/kroma-enhance 32 + 32 = 64), the point where the engine itself answers 429, so the
+  router neither queues ahead of the engine nor rejects a request the engine would have queued.
+  (The fork waited instead of answering 429; with the engine's own bounded FIFO that wait is no
+  longer wanted.) No global `concurrencyLimit` is set.
+- **No eviction by name.** The matrix is one set with every model AND-joined (`co-resident`), and
+  matrix sets have subset semantics, so `EvictionFor` is empty for every request: loading an
+  image model never stops Swift through the router. `ttl: 0` and `globalTTL: 0`: no idle unload.
+  The router stops engines only on `/unload`, `/api/models/unload*`, a restart or a reload.
+- **An engine that exits on its own** (the memory manager's last resort) leaves the router's
+  running set; its next request starts it again.
+
+`ignorePaths` does not hide a path: it only stops a request under `/upstream/<model>/` from
+starting a stopped model (409). `/admin/mem` and its orders, and `/admin/memory`, stay private
+because the engine refuses them unless the connection is direct loopback without
+`X-Forwarded-For`, and the router's upstream proxy always sets that header (403 `loopback_only`).
+
+`/capacity` is no longer a router endpoint: `scripts/radiance-capacity.py` gives the same picture
+from the engines (queue and memory), and each engine answers `GET /capacity` itself
+(`/upstream/<model>/capacity` for a resident model).
