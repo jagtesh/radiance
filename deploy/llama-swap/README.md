@@ -1,5 +1,10 @@
 # Unified local inference
 
+> **Since 2026-11-15 17:24 UTC the router on :8000 is radiance manager, not llama-swap**
+> ([deploy/manager/README.md](../manager/README.md), [docs/MANAGER.md](../../docs/MANAGER.md)).
+> llama-swap stays installed and disabled as the rollback: `sudo deploy/manager/rollback-to-llama-swap.sh`.
+> The rest of this file describes llama-swap as it ran until then, and still applies after a rollback.
+
 Downloaded DFlash models default to **neural DF16**. See [model coverage](../../docs/DFLASH_DEFAULTS.md)
 and [Swift mode switching](../../docs/SWIFT_DECODE_MODES.md)
 for the persistent selector, matched bundle and next-load behavior.
