@@ -19,7 +19,10 @@ struct Roots {
 
 struct VramFacts {
     int64_t total = -1, used = -1, free = -1;   /* sysfs mem_info_vram_{total,used} */
-    int64_t resident_clients = -1;              /* Σ private resident VRAM of live DRM clients (fdinfo) */
+    /* Σ resident VRAM of live DRM clients (fdinfo drm-resident-vram), shared included: amdgpu
+     * reports VMem-backed pools as shared, so the private figure misses them (Stage 0). */
+    int64_t resident_clients = -1;
+    int64_t private_clients = -1;               /* the same, less drm-shared-vram */
 };
 
 struct HostFacts {
@@ -53,6 +56,10 @@ VramFacts probe_vram(const Roots& r);
 HostFacts probe_host(const Roots& r, int64_t pid = 0);
 FsFacts   probe_fs(const std::string& path);
 
+/* Resident VRAM, shared included (drm-resident-vram), on PCI device `pci_name` of the given
+ * processes, or of every process when pids is null; each DRM client counted once. This is the
+ * attribution to use (Stage 0: VMem pools show as shared). */
+int64_t resident_total_bytes(const std::string& pci_name, const std::string& proc_root, const std::vector<int64_t>* pids);
 /* Private resident VRAM (drm-resident-vram - drm-shared-vram) on PCI device `pci_name` of the given
  * processes, or of every process when pids is null. A DRM client visible through several
  * descriptors and processes is counted once. Moved here from GpuLease (§6.5 row 26). */

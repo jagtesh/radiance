@@ -1,6 +1,7 @@
 /* audio_driver.cpp -- the audio generator's pass driver (audio_driver.h), and the ticket a caller
  * waits on (audio.h). */
 #include "audio_driver.h"
+#include "mempress/hostbudget.h"
 #include "sched/mem_iface.h"
 
 #include <algorithm>
@@ -221,11 +222,11 @@ int AudioDriver::init(const Program& prog, IKVManager* kv, const std::vector<Ran
     bytes_ = carve(z, b, R_N);
     for (int r = 0; r < R_N; ++r) { reg_[r].off = b[r][0]; reg_[r].bytes = b[r][1]; reg_[r].used = 0; }
 
-    host_ = static_cast<char*>(rad_dev_alloc(bytes_, RAD_MEM_HOST_PINNED));
-    status_host_ = static_cast<int32_t*>(rad_dev_alloc(decl_.max_lanes * 4, RAD_MEM_HOST_PINNED));
+    host_ = static_cast<char*>(mp::pin("audio driver: host", bytes_, RAD_MEM_HOST_PINNED));
+    status_host_ = static_cast<int32_t*>(mp::pin("audio driver: status_host", decl_.max_lanes * 4, RAD_MEM_HOST_PINNED));
     audio_bytes_ = (chunked() ? decl_.voc_chunk : win_latents(decl_.win_frames)) *
                    decl_.samples_per_latent * decl_.channels * 4;
-    audio_host_ = static_cast<float*>(rad_dev_alloc(audio_bytes_, RAD_MEM_HOST_PINNED));
+    audio_host_ = static_cast<float*>(mp::pin("audio driver: audio_host", audio_bytes_, RAD_MEM_HOST_PINNED));
     if (!host_ || !status_host_ || !audio_host_) {
         RAD_ERR("audio generator: no pinned host memory for the pass staging (%lld + %lld bytes)",
                 (long long)bytes_, (long long)audio_bytes_);
@@ -259,9 +260,9 @@ void AudioDriver::fini() {
         }
     dev_.clear();
     if (!ranks_.empty()) rad_dev_set(ranks_[0].device);
-    if (host_) rad_dev_free(host_, RAD_MEM_HOST_PINNED);
-    if (status_host_) rad_dev_free(status_host_, RAD_MEM_HOST_PINNED);
-    if (audio_host_) rad_dev_free(audio_host_, RAD_MEM_HOST_PINNED);
+    if (host_) mp::unpin(host_, RAD_MEM_HOST_PINNED);
+    if (status_host_) mp::unpin(status_host_, RAD_MEM_HOST_PINNED);
+    if (audio_host_) mp::unpin(audio_host_, RAD_MEM_HOST_PINNED);
     host_ = nullptr;
     status_host_ = nullptr;
     audio_host_ = nullptr;

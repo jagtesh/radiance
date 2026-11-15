@@ -1,5 +1,6 @@
 /* stager.cpp -- see stager.h. */
 #include "place/stager.h"
+#include "mempress/hostbudget.h"
 
 #include <algorithm>
 
@@ -371,7 +372,7 @@ FileStager::~FileStager() {
         if (done_[b]) rad_event_destroy(done_[b]);
         if (free_[b]) rad_event_destroy(free_[b]);
     }
-    if (scratch_) rad_dev_free(scratch_, RAD_MEM_HOST_PINNED);
+    if (scratch_) mp::unpin(scratch_, RAD_MEM_HOST_PINNED);
 }
 
 int FileStager::init(const Program& prog, const Plan& plan, Mover* mover,
@@ -387,7 +388,7 @@ int FileStager::init(const Program& prog, const Plan& plan, Mover* mover,
     scratch_n_ = 0;
     if (routes_ && prog.meta.n_expert > 0) {
         scratch_n_ = prog.meta.n_expert;
-        scratch_ = (int32_t*)rad_dev_alloc((size_t)scratch_n_ * sizeof(int32_t),
+        scratch_ = (int32_t*)mp::pin("file stager: scratch", (size_t)scratch_n_ * sizeof(int32_t),
                                            RAD_MEM_HOST_PINNED);
         if (!scratch_) { scratch_n_ = 0; routes_ = nullptr; }
     }

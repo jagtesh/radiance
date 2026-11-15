@@ -2,6 +2,7 @@
  * array once per step, issue the chain. No sampler is implemented here; see sampler.h.
  */
 #include "sampler.h"
+#include "mempress/hostbudget.h"
 #include "gbnf.h"
 #include "../sched/draft.h"   /* RAD_SCHED_MAX_SPEC */
 
@@ -353,30 +354,30 @@ int Sampler::stage_alloc() {
 
     /* Pinned: uploaded every step, and a pageable source turns the async copy into a staged one
      * with a host bounce (spec §8). */
-    params_stage_ = (DeviceSampleParams*)rad_dev_alloc(
+    params_stage_ = (DeviceSampleParams*)mp::pin("sampler staging: params_stage", 
         rows * (int64_t)sizeof(DeviceSampleParams), RAD_MEM_HOST_PINNED);
-    greedy_stage_ = (DeviceSampleParams*)rad_dev_alloc(
+    greedy_stage_ = (DeviceSampleParams*)mp::pin("sampler staging: greedy_stage", 
         rows * (int64_t)sizeof(DeviceSampleParams), RAD_MEM_HOST_PINNED);
-    late_stage_   = (DeviceSampleParams*)rad_dev_alloc(
+    late_stage_   = (DeviceSampleParams*)mp::pin("sampler staging: late_stage", 
         rows * (int64_t)sizeof(DeviceSampleParams), RAD_MEM_HOST_PINNED);
     greedy_ready_ = false;
-    hist_stage_   = (int32_t*)rad_dev_alloc(rows * cfg_.max_hist * 4, RAD_MEM_HOST_PINNED);
-    brk_stage_    = (uint8_t*)rad_dev_alloc(rows * cfg_.max_hist, RAD_MEM_HOST_PINNED);
-    ngram_stage_  = (int32_t*)rad_dev_alloc(rows * 2 * 4, RAD_MEM_HOST_PINNED);
-    ngram_wl_stage_ = (uint32_t*)rad_dev_alloc(rows * mask_words_ * 4, RAD_MEM_HOST_PINNED);
-    mask_stage_   = (uint32_t*)rad_dev_alloc(rows * mask_words_ * 4, RAD_MEM_HOST_PINNED);
+    hist_stage_   = (int32_t*)mp::pin("sampler staging: hist_stage", rows * cfg_.max_hist * 4, RAD_MEM_HOST_PINNED);
+    brk_stage_    = (uint8_t*)mp::pin("sampler staging: brk_stage", rows * cfg_.max_hist, RAD_MEM_HOST_PINNED);
+    ngram_stage_  = (int32_t*)mp::pin("sampler staging: ngram_stage", rows * 2 * 4, RAD_MEM_HOST_PINNED);
+    ngram_wl_stage_ = (uint32_t*)mp::pin("sampler staging: ngram_wl_stage", rows * mask_words_ * 4, RAD_MEM_HOST_PINNED);
+    mask_stage_   = (uint32_t*)mp::pin("sampler staging: mask_stage", rows * mask_words_ * 4, RAD_MEM_HOST_PINNED);
     /* The coupled rows, pinned: uploaded every coupled step, and a pageable source would turn the
      * async copy into a staged one with a host bounce (spec §8). */
     if (couple_)
-        couple_stage_ = (RadMtpCoupleState*)rad_dev_alloc(
+        couple_stage_ = (RadMtpCoupleState*)mp::pin("sampler staging: couple_stage", 
             rows * (int64_t)sizeof(RadMtpCoupleState), RAD_MEM_HOST_PINNED);
 
     /* Logprobs readback; only rank 0 reads it. */
     if (cfg_.rank == 0) {
         const int64_t w = lp_width() * (vocab_parallel() ? cfg_.world_size : 1);
-        lp_host_    = (float*)rad_dev_alloc(rows * w * 4, RAD_MEM_HOST_PINNED);
-        lp_ci_host_ = (int32_t*)rad_dev_alloc(rows * cfg_.max_candidates * 4, RAD_MEM_HOST_PINNED);
-        lp_cv_host_ = (float*)rad_dev_alloc(rows * cfg_.max_candidates * 4, RAD_MEM_HOST_PINNED);
+        lp_host_    = (float*)mp::pin("sampler staging: lp_host", rows * w * 4, RAD_MEM_HOST_PINNED);
+        lp_ci_host_ = (int32_t*)mp::pin("sampler staging: lp_ci_host", rows * cfg_.max_candidates * 4, RAD_MEM_HOST_PINNED);
+        lp_cv_host_ = (float*)mp::pin("sampler staging: lp_cv_host", rows * cfg_.max_candidates * 4, RAD_MEM_HOST_PINNED);
         if (!lp_host_ || !lp_ci_host_ || !lp_cv_host_) {
             RAD_ERR("sampler: could not pin %s for the logprobs readback",
                     humanb(rows * (w + 2 * cfg_.max_candidates) * 4).c_str());
@@ -397,19 +398,19 @@ int Sampler::stage_alloc() {
 }
 
 void Sampler::stage_free() {
-    if (params_stage_) rad_dev_free(params_stage_, RAD_MEM_HOST_PINNED);
-    if (greedy_stage_) rad_dev_free(greedy_stage_, RAD_MEM_HOST_PINNED);
-    if (late_stage_)   rad_dev_free(late_stage_,   RAD_MEM_HOST_PINNED);
-    if (hist_stage_)   rad_dev_free(hist_stage_,   RAD_MEM_HOST_PINNED);
-    if (brk_stage_)    rad_dev_free(brk_stage_,    RAD_MEM_HOST_PINNED);
-    if (ngram_stage_)    rad_dev_free(ngram_stage_,    RAD_MEM_HOST_PINNED);
-    if (ngram_wl_stage_) rad_dev_free(ngram_wl_stage_, RAD_MEM_HOST_PINNED);
-    if (mask_stage_)   rad_dev_free(mask_stage_,   RAD_MEM_HOST_PINNED);
-    if (couple_stage_) rad_dev_free(couple_stage_, RAD_MEM_HOST_PINNED);
+    if (params_stage_) mp::unpin(params_stage_, RAD_MEM_HOST_PINNED);
+    if (greedy_stage_) mp::unpin(greedy_stage_, RAD_MEM_HOST_PINNED);
+    if (late_stage_)   mp::unpin(late_stage_, RAD_MEM_HOST_PINNED);
+    if (hist_stage_)   mp::unpin(hist_stage_, RAD_MEM_HOST_PINNED);
+    if (brk_stage_)    mp::unpin(brk_stage_, RAD_MEM_HOST_PINNED);
+    if (ngram_stage_)    mp::unpin(ngram_stage_, RAD_MEM_HOST_PINNED);
+    if (ngram_wl_stage_) mp::unpin(ngram_wl_stage_, RAD_MEM_HOST_PINNED);
+    if (mask_stage_)   mp::unpin(mask_stage_, RAD_MEM_HOST_PINNED);
+    if (couple_stage_) mp::unpin(couple_stage_, RAD_MEM_HOST_PINNED);
     couple_stage_ = nullptr;
-    if (lp_host_)      rad_dev_free(lp_host_,      RAD_MEM_HOST_PINNED);
-    if (lp_ci_host_)   rad_dev_free(lp_ci_host_,   RAD_MEM_HOST_PINNED);
-    if (lp_cv_host_)   rad_dev_free(lp_cv_host_,   RAD_MEM_HOST_PINNED);
+    if (lp_host_)      mp::unpin(lp_host_, RAD_MEM_HOST_PINNED);
+    if (lp_ci_host_)   mp::unpin(lp_ci_host_, RAD_MEM_HOST_PINNED);
+    if (lp_cv_host_)   mp::unpin(lp_cv_host_, RAD_MEM_HOST_PINNED);
     lp_host_      = nullptr;
     lp_ci_host_   = nullptr;
     lp_cv_host_   = nullptr;

@@ -55,6 +55,11 @@ public:
      * regrow now rather than at its next reconcile. */
     void abandon();
 
+    /* The ledger as last written (renamed into place, so a read without the lock sees a whole
+     * file), for the memory agent's view of the other engines on the card. An empty array when
+     * there is none. */
+    Json ledger() const;
+
     bool image() const { return opt_.peak_mib > 0; }
     bool held() const { return !token_.empty(); }
 

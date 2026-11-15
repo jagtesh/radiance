@@ -793,6 +793,8 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--mem-restore-deadline-extra-ms", { "4000" } }, { "--mem-host-copy-ratio", { "0.625" } },
         { "--mem-kv-commit-ahead-chunks", { "2" } }, { "--mem-order-history", { "128" } },
         { "--mem-max-body-kib", { "128" } },
+        { "--mem-account-ms", { "2000" } }, { "--mem-probe-ms", { "500" } }, { "--mem-job-queue", { "16" } },
+        { "--mem-report-conversations", { "8" } },
     };
     return v;
 }

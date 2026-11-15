@@ -54,6 +54,8 @@ int Engine::gen_loop() {
         const RadBatch* b = gen_->next(step);
         if (!b) {
             step_batch_.store(nullptr, std::memory_order_release);
+            /* Nothing is in flight on the card: queued memory jobs may run (§5.2). */
+            mem_tick(/*quiescent=*/true);
             if (idle < 200) ++idle;
             std::this_thread::sleep_for(std::chrono::microseconds(idle * 50));
             continue;
@@ -117,6 +119,8 @@ int Engine::gen_loop() {
         }
         dump_buffers(ranks_[0]->ctx, step, pass_name(b->gen));
         gen_->done();
+        /* Between passes: accounting only (a render's arena and conditioning are in use). */
+        mem_tick(/*quiescent=*/false);
         ++step;
     }
     return RAD_OK;

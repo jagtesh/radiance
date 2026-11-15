@@ -6760,6 +6760,34 @@ TEST(runtime_memory_control_is_local_and_context_metadata_changes_without_restar
     CHECK_EQ(f.post("/capacity", "{}").status, 405);
 }
 
+TEST(admin_mem_is_loopback_only_and_metrics_carry_the_manager_lines) {
+    {
+        Fixture off;                                   /* --mem-manager off: no report */
+        CHECK_EQ(off.get("/admin/mem").status, 501);
+        CHECK(off.get("/metrics").body.find("rad_mem_") == std::string::npos);
+    }
+    int reports = 0;
+    Fixture f(Fixture::Tweak{[&](ServerOptions&, Deps& d) {
+        d.mem_report = [&] { ++reports; return json({{"schema", 2}, {"model", "m"}, {"shadow", true}}).dump(); };
+        d.mem_metrics = [] { return std::string("# TYPE rad_mem_tier_free_bytes gauge\nrad_mem_tier_free_bytes{tier=\"vram\"} 1\n"); };
+    }});
+    const auto r = f.get("/admin/mem");
+    CHECK_EQ(r.status, 200);
+    CHECK_EQ(json::parse(r.body)["schema"].get<int>(), 2);
+    CHECK_EQ(f.post("/admin/mem", "{}").status, 405);
+    auto req = HttpRequest{}; req.path = "/admin/mem";
+    req.peer = req.raw_peer = "192.0.2.1:1234";
+    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
+    req.peer = "127.0.0.1:1234";                       /* an attributed peer cannot override the socket's */
+    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
+    req.raw_peer = req.peer; req.headers["X-Forwarded-For"] = "192.0.2.1";
+    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
+    req.headers.clear(); req.headers["Forwarded"] = "for=192.0.2.1";
+    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
+    CHECK_EQ(reports, 1);                              /* refused requests never reach the engine */
+    CHECK(f.get("/metrics").body.find("rad_mem_tier_free_bytes{tier=\"vram\"} 1") != std::string::npos);
+}
+
 TEST(capacity_reports_effective_image_bounds_without_memory_control) {
     FakeImageGen images;
     images.inf.max_tokens = 1024;

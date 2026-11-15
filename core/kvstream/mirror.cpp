@@ -113,7 +113,7 @@ int KVStreamStore::alloc(const std::vector<KVGroupPlan>& plans, int64_t max_ctx,
         m.block_bytes       = p.layer_bytes_per_block();
         m.host_layer_stride = blocks * m.block_bytes;
         m.host_bytes        = blocks * p.bytes_per_block;
-        m.host = static_cast<uint8_t*>(host_alloc.alloc(m.host_bytes, RAD_MEM_HOST_MAPPED));
+        m.host = static_cast<uint8_t*>(host_alloc.alloc_tagged("kv stream host mirror", m.host_bytes, RAD_MEM_HOST_MAPPED));
         if (!m.host) {
             RAD_ERR("KV group '%s': the host mirror of %s (%lld blocks of %s) could not be "
                     "allocated", p.name.c_str(), humanb(m.host_bytes).c_str(), (long long)blocks,

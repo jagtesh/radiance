@@ -1,5 +1,6 @@
 /* arena.cpp -- one allocation, sized once. See arena.h for why there is no allocate(). */
 #include "arena.h"
+#include "mempress/hostbudget.h"
 
 #include <algorithm>
 
@@ -22,7 +23,8 @@ int Arena::init(int64_t plan_bytes, int64_t scratch_bytes, int kind, int regions
     /* Never zero bytes: a null base would turn a plan bug into an anonymous segfault. */
     if (total == 0) total = RAD_ALIGN_UNIT;
 
-    void* p = rad_dev_alloc(total, kind);
+    /* The host budget records it when the arena is pinned host memory (RAD_MEM_HOST_MAPPED). */
+    void* p = mp::pin("host activation arena", total, kind);
     if (!p) {
         RAD_ERR("arena: %s of %s failed: %s",
                 kind == RAD_MEM_DEVICE ? "device allocation" : "host allocation",
@@ -43,7 +45,7 @@ int Arena::init(int64_t plan_bytes, int64_t scratch_bytes, int kind, int regions
 }
 
 void Arena::release() {
-    if (base_) rad_dev_free(base_, kind_);
+    if (base_) mp::unpin(base_, kind_);
     base_          = nullptr;
     bytes_         = 0;
     scratch_off_   = 0;

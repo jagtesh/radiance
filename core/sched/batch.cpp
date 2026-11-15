@@ -1,6 +1,7 @@
 /* batch.cpp -- builds the step batch once per step. See batch.h.
  */
 #include "batch.h"
+#include "mempress/hostbudget.h"
 #include "mm/processor.h"
 #include "derive.h"
 #include "device/device.h"
@@ -220,7 +221,7 @@ int BatchBuilder::alloc_set(Set& s, const std::vector<KVGroupInfo>& groups) {
     const int64_t worst_ranges = worst_pay / k_range_max + max_seqs_ * (int64_t)s.groups.size() + 1;
     ranges_.reserve((size_t)worst_ranges);
     ring_.bytes = 3 * (s.host_bytes + worst_ranges * (int64_t)sizeof(RadCopyRange) + k_carve_align);
-    ring_.host = static_cast<char*>(rad_dev_alloc(ring_.bytes, RAD_MEM_HOST_PINNED));
+    ring_.host = static_cast<char*>(mp::pin("batch staging: host", ring_.bytes, RAD_MEM_HOST_PINNED));
     if (!ring_.host) {
         RAD_ERR("step batch staging: could not reserve %s of pinned host staging",
                 humanb(ring_.bytes).c_str());
@@ -284,7 +285,7 @@ void BatchBuilder::free_set(Set& s) {
     }
     if (!ranks_.empty()) rad_dev_set(ranks_[0].device);
     s.dev.clear();
-    if (ring_.host) { rad_dev_free(ring_.host, RAD_MEM_HOST_PINNED); ring_.host = nullptr; }
+    if (ring_.host) { mp::unpin(ring_.host, RAD_MEM_HOST_PINNED); ring_.host = nullptr; }
     ring_.first = 0;
     ring_.live = 0;
     s.groups.clear();
@@ -531,10 +532,10 @@ int BatchBuilder::alloc_media() {
         }
     }
     RAD_TRY(rad_dev_set(ranks_[0].device));
-    mm_host_        = static_cast<uint16_t*>(rad_dev_alloc(mm_bytes, RAD_MEM_HOST_PINNED));
-    enc_pix_host_   = static_cast<uint16_t*>(rad_dev_alloc(pix_bytes, RAD_MEM_HOST_PINNED));
-    enc_coord_host_ = static_cast<int32_t*>(rad_dev_alloc(crd_bytes, RAD_MEM_HOST_PINNED));
-    enc_cu_host_    = static_cast<int32_t*>(rad_dev_alloc(cu_bytes, RAD_MEM_HOST_PINNED));
+    mm_host_        = static_cast<uint16_t*>(mp::pin("batch staging: mm_host", mm_bytes, RAD_MEM_HOST_PINNED));
+    enc_pix_host_   = static_cast<uint16_t*>(mp::pin("batch staging: enc_pix_host", pix_bytes, RAD_MEM_HOST_PINNED));
+    enc_coord_host_ = static_cast<int32_t*>(mp::pin("batch staging: enc_coord_host", crd_bytes, RAD_MEM_HOST_PINNED));
+    enc_cu_host_    = static_cast<int32_t*>(mp::pin("batch staging: enc_cu_host", cu_bytes, RAD_MEM_HOST_PINNED));
     if (!mm_host_ || !enc_pix_host_ || !enc_coord_host_ || !enc_cu_host_) {
         RAD_ERR("media staging: could not reserve %s of pinned host staging",
                 humanb(mm_bytes + pix_bytes + crd_bytes + cu_bytes).c_str());
@@ -557,10 +558,10 @@ void BatchBuilder::free_media() {
     }
     if (!ranks_.empty()) rad_dev_set(ranks_[0].device);
     mm_dev_.clear(); enc_pix_dev_.clear(); enc_coord_dev_.clear(); enc_cu_dev_.clear();
-    if (mm_host_)        rad_dev_free(mm_host_, RAD_MEM_HOST_PINNED);
-    if (enc_pix_host_)   rad_dev_free(enc_pix_host_, RAD_MEM_HOST_PINNED);
-    if (enc_coord_host_) rad_dev_free(enc_coord_host_, RAD_MEM_HOST_PINNED);
-    if (enc_cu_host_)    rad_dev_free(enc_cu_host_, RAD_MEM_HOST_PINNED);
+    if (mm_host_)        mp::unpin(mm_host_, RAD_MEM_HOST_PINNED);
+    if (enc_pix_host_)   mp::unpin(enc_pix_host_, RAD_MEM_HOST_PINNED);
+    if (enc_coord_host_) mp::unpin(enc_coord_host_, RAD_MEM_HOST_PINNED);
+    if (enc_cu_host_)    mp::unpin(enc_cu_host_, RAD_MEM_HOST_PINNED);
     mm_host_ = nullptr; enc_pix_host_ = nullptr; enc_coord_host_ = nullptr; enc_cu_host_ = nullptr;
     if (mm_ev_) { rad_event_destroy(mm_ev_); mm_ev_ = nullptr; }
     mm_ev_live_ = false;

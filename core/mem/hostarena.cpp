@@ -1,5 +1,6 @@
 /* hostarena.cpp -- see hostarena.h. */
 #include "mem/hostarena.h"
+#include "mempress/hostbudget.h"
 
 #include "rad_internal.h"
 
@@ -13,7 +14,7 @@ int HostArena::open(int64_t slot_bytes, int64_t cap_bytes) {
     const int64_t n = cap_bytes / slot_bytes;
     /* Pinned or nothing: an async copy to pageable memory serialises against the stream, so a
      * pageable fallback would run the store at a fraction of its budgeted rate. */
-    base_ = rad_dev_alloc(n * slot_bytes, RAD_MEM_HOST_PINNED);
+    base_ = mp::pin("checkpoint snapshot store: base", n * slot_bytes, RAD_MEM_HOST_PINNED, mp::PinUse::Elastic);
     if (!base_) return RAD_E_NOMEM;
     slot_bytes_ = slot_bytes;
     used_ = 0;
@@ -24,7 +25,7 @@ int HostArena::open(int64_t slot_bytes, int64_t cap_bytes) {
 }
 
 void HostArena::close() {
-    if (base_) rad_dev_free(base_, RAD_MEM_HOST_PINNED);
+    if (base_) mp::unpin(base_, RAD_MEM_HOST_PINNED);
     base_ = nullptr;
     slot_bytes_ = 0;
     used_ = 0;

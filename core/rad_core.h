@@ -1099,6 +1099,11 @@ struct Config {
     int64_t mem_kv_commit_ahead_chunks = 1;
     int64_t mem_order_history = 64;
     int64_t mem_max_body_kib = 64;
+    /* Stage 2: the agent's accounting and observation (core/mempress/agent.h). */
+    int64_t mem_account_ms = 1000;
+    int64_t mem_probe_ms = 1000;
+    int64_t mem_job_queue = 64;
+    int64_t mem_report_conversations = 64;
 
     /* The cache always lends; there is no flag. It keeps the blocks in use plus a derived buffer
      * and lends the rest to the expert plane at addresses it already owns (core/mem/kv.h). The

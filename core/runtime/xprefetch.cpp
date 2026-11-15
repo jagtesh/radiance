@@ -1,5 +1,6 @@
 /* xprefetch.cpp -- the expert prefetch's host half: Ctx::xp_*. See xprefetch.h for what it does. */
 #include "ctx.h"
+#include "mempress/hostbudget.h"
 #include "xp_state.h"
 #include "rad_internal.h"
 
@@ -56,7 +57,7 @@ void Ctx::xp_free(XpState& x) {
                     (void*)x.places})
         if (p) rad_dev_free(p, RAD_MEM_DEVICE);
     for (void* p : {(void*)x.box, (void*)x.done, (void*)x.stats_h})
-        if (p) rad_dev_free(p, RAD_MEM_HOST_PINNED);
+        if (p) mp::unpin(p, RAD_MEM_HOST_PINNED);
     if (x.tail) rad_event_destroy(x.tail);
     if (x.sync) rad_event_destroy(x.sync);
     if (x.stream) rad_stream_destroy(x.stream);
@@ -92,9 +93,9 @@ void Ctx::xp_open(const uint64_t* lo, const uint64_t* hi, const uint64_t* stride
     x->logits = (float*)rad_dev_alloc(4 * (int64_t)kXpGroups * kXpMaxRows * kXpMaxNe, RAD_MEM_DEVICE);
     x->maps   = (void**)rad_dev_alloc(nl * kXpMaxNe * kXpParts * (int64_t)sizeof(void*), RAD_MEM_DEVICE);
     x->places = (int32_t*)rad_dev_alloc(nl * kXpMaxNe * 4, RAD_MEM_DEVICE);
-    x->box    = (XpBox*)rad_dev_alloc((int64_t)sizeof(XpBox) * kXpGroups, RAD_MEM_HOST_PINNED);
-    x->done   = (uint32_t*)rad_dev_alloc(4 * kXpGroups, RAD_MEM_HOST_PINNED);
-    x->stats_h = (XpStats*)rad_dev_alloc((int64_t)sizeof(XpStats), RAD_MEM_HOST_PINNED);
+    x->box    = (XpBox*)mp::pin("expert prefetch: box", (int64_t)sizeof(XpBox) * kXpGroups, RAD_MEM_HOST_PINNED);
+    x->done   = (uint32_t*)mp::pin("expert prefetch: done", 4 * kXpGroups, RAD_MEM_HOST_PINNED);
+    x->stats_h = (XpStats*)mp::pin("expert prefetch: stats_h", (int64_t)sizeof(XpStats), RAD_MEM_HOST_PINNED);
     const bool ok = x->ring && x->rec && x->nrec && x->stats && x->logits && x->maps && x->places && x->box &&
                     x->done && x->stats_h && rad_xp_stream_create(&x->stream) >= 0 &&
                     rad_event_create_local(&x->tail) >= 0 && rad_event_create_local(&x->sync) >= 0 &&

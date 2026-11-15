@@ -1,5 +1,6 @@
 /* pools.cpp -- see pools.h. */
 #include "mem/pools.h"
+#include "mempress/hostbudget.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -13,8 +14,10 @@ namespace {
 
 class DeviceAllocator final : public MemAllocator {
 public:
-    void* alloc(int64_t bytes, int kind) override { return rad_dev_alloc(bytes, kind); }
-    void  free(void* p, int kind) override { rad_dev_free(p, kind); }
+    /* Pinned kinds go through the host budget's ledger; the others straight to the device. */
+    void* alloc(int64_t bytes, int kind) override { return mp::pin("device allocator", bytes, kind); }
+    void* alloc_tagged(const char* tag, int64_t bytes, int kind) override { return mp::pin(tag, bytes, kind); }
+    void  free(void* p, int kind) override { mp::unpin(p, kind); }
     const char* name() const override { return "device"; }
 };
 
@@ -80,7 +83,7 @@ int Pool::init(std::string_view nm, int64_t bytes, int kind, MemAllocator* a) {
     reset(nm, bytes, kind, a);
     if (bytes_ <= 0) return RAD_OK;
 
-    base_ = a->alloc(bytes_, kind);
+    base_ = a->alloc_tagged(name_.c_str(), bytes_, kind);
     if (!base_) {
         /* Refuse; never retry smaller (spec §6). Record the driver's reason. */
         const char* why = a == &rad_device_allocator() ? rad_dev_last_error() : nullptr;

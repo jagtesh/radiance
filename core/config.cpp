@@ -488,6 +488,10 @@ static const Flag g_flags[] = {
     { "--mem-kv-commit-ahead-chunks", "N", "KV chunks committed ahead of each running sequence (default 1)" },
     { "--mem-order-history", "N", "park orders whose replies an engine keeps, so a repeated order gets the same answer (default 64)" },
     { "--mem-max-body-kib", "KIB", "largest body on the manager's loopback endpoints (default 64)" },
+    { "--mem-account-ms", "MS", "how often the engine loop refreshes its extent table between steps (default 1000)" },
+    { "--mem-probe-ms", "MS", "how often the agent measures the tiers: sysfs, fdinfo, meminfo, statvfs (default 1000)" },
+    { "--mem-job-queue", "N", "jobs that may wait at once for the engine loop; a post beyond it is refused (default 64)" },
+    { "--mem-report-conversations", "N", "conversations /admin/mem lists, the most recently used first (default 64)" },
     { "--live",               nullptr,  "the live view: cards, throughput, draft acceptance, the expert plane.\n"
     "                                    Redirected it prints one greppable key=value line instead" },
     { "-v",                   nullptr,  "verbose" },
@@ -1560,6 +1564,10 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-kv-commit-ahead-chunks")) { if (!num(0, 1048576, &c->mem_kv_commit_ahead_chunks)) return RAD_E_INVAL; }
         else if (S("--mem-order-history")) { if (!num(1, 1048576, &c->mem_order_history)) return RAD_E_INVAL; }
         else if (S("--mem-max-body-kib")) { if (!num(1, 1048576, &c->mem_max_body_kib)) return RAD_E_INVAL; }
+        else if (S("--mem-account-ms")) { if (!num(1, 86400000, &c->mem_account_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-probe-ms")) { if (!num(1, 86400000, &c->mem_probe_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-job-queue")) { if (!num(1, 1048576, &c->mem_job_queue)) return RAD_E_INVAL; }
+        else if (S("--mem-report-conversations")) { if (!num(0, 1048576, &c->mem_report_conversations)) return RAD_E_INVAL; }
         else if (S("--expert-pin-top"))        {
             if (!(v = need(i))) return RAD_E_INVAL;
             char* e = nullptr;
@@ -2082,6 +2090,10 @@ const ShowRow kShow[] = {
     { "--mem-kv-commit-ahead-chunks", [](const Config& c) { return num(c.mem_kv_commit_ahead_chunks); } },
     { "--mem-order-history", [](const Config& c) { return num(c.mem_order_history); } },
     { "--mem-max-body-kib", [](const Config& c) { return num(c.mem_max_body_kib) + " KiB"; } },
+    { "--mem-account-ms", [](const Config& c) { return num(c.mem_account_ms) + " ms"; } },
+    { "--mem-probe-ms", [](const Config& c) { return num(c.mem_probe_ms) + " ms"; } },
+    { "--mem-job-queue", [](const Config& c) { return num(c.mem_job_queue); } },
+    { "--mem-report-conversations", [](const Config& c) { return num(c.mem_report_conversations); } },
     { "--live",               [](const Config& c) { return onoff(c.live_view); } },
     { "-v",                   [](const Config& c) { return onoff(c.given.count("-v") > 0); } },
     { "-vv",                  [](const Config& c) { return onoff(c.given.count("-vv") > 0); } },

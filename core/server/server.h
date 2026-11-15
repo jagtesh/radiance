@@ -55,6 +55,11 @@ struct Deps {
     LiveView::Source  live;
     std::function<std::string(const std::string&)> memory_control;
     std::function<int64_t()> memory_context;
+    /* The memory pressure manager's report (GET /admin/mem, docs/MEMORY_PRESSURE.md §10.1) and its
+     * Prometheus lines (§10.2), appended to /metrics. Absent with --mem-manager off. */
+    std::function<std::string()> mem_report;
+    std::function<std::string()> mem_metrics;
+    std::function<std::string()> mem_summary;   /* the dashboard's figures (/stats "mem") */
 
     /* How long the device has been stuck, in ms (dev_stuck_ms): a hung queue or a faulted one.
      * Past a minute (kStuckMs, admin.cpp) /health answers 503, so a supervisor can restart a server
@@ -389,6 +394,7 @@ private:
         return limits;
     }
     HttpResponse handle_memory(const HttpRequest& req);
+    HttpResponse handle_mem(const HttpRequest& req);
     HttpResponse handle_diagnostics(const HttpRequest& req);
     HttpResponse handle_lora_admin(const HttpRequest& req, bool load);
     /* What this deployment can do (chat, tools, reasoning, grammar, media, logprobs, reasoning

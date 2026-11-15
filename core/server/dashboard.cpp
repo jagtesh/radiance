@@ -392,6 +392,13 @@ HttpResponse Server::handle_stats(const HttpRequest&) {
         o["requests"] = std::move(reqs);
     }
 
+    /* The memory manager's view of the card (docs/MEMORY_PRESSURE.md §10.4): this engine's VRAM
+     * by class, the other engines and the unaccounted rest. Absent with --mem-manager off. */
+    if (deps_.mem_summary) {
+        json m = json::parse(deps_.mem_summary(), nullptr, false);
+        if (m.is_object()) o["mem"] = std::move(m);
+    }
+
     /* The engine's snapshot. Absent without a snapshot function, and the page then omits those
      * panels rather than drawing zeroes (an empty VRAM bar would read as "no memory used"). */
     if (deps_.live) {
@@ -1923,6 +1930,12 @@ mKv.wrap.appendChild(mKvSub);
 const mKvMax = el("div", "ksub");
 mKv.wrap.appendChild(mKvMax);
 const mPc = meter($("mem"), "meter", "Prefix hits");
+/* THE CARD AS THE MEMORY MANAGER SEES IT (docs/MEMORY_PRESSURE.md §10.4, shadow mode): solid is
+   what this engine cannot give back while it runs (weights, working KV, staging), pale what it
+   could (idle conversations, free KV chunks, an idle arena). The line under it names every owner
+   of the card's used bytes, so an unexplained share shows up as "unaccounted". Built on the first
+   /stats that carries it. */
+let mMgr = null, mMgrSub = null, mMgrShadow = null;
 /* `hot` is for a meter whose ceiling is a FAILURE -- KV utilisation near 100% preempts. A device
  * VRAM bar near 100% is the engine doing its job, so it passes false and stays neutral. */
 function setBar(i, f, hot) {
@@ -2612,6 +2625,29 @@ function update(s, dt) {
     setBar(devs[i].i, c.vram_total ? c.vram_used / c.vram_total : 0, false);
     devs[i].v.textContent = hbOf(c.vram_used, c.vram_total, " / ");
   });
+
+  /* ---- the memory manager: the card by owner and class. */
+  const mm = s.mem;
+  if (mm && !mMgr) {
+    mMgr = meter($("mem"), "meter", "Card, by class", undefined, true);
+    mMgrSub = el("div", "ksub");
+    mMgrShadow = el("div", "ksub");
+    mMgr.wrap.appendChild(mMgrSub);
+    mMgr.wrap.appendChild(mMgrShadow);
+  }
+  if (mm && mMgr) {
+    const give = (mm.kv_idle || 0) + (mm.slack || 0);
+    setSplit(mMgr, Math.max(0, (mm.committed || 0) - give), give, mm.capacity || 0);
+    mMgr.v.textContent = hbOf(mm.used || 0, mm.capacity || 0, " / ") + " · " + (mm.level || "–");
+    mMgrSub.textContent = "weights " + hb(mm.weights || 0) + " · working " + hb(mm.working || 0) +
+      " · idle kv " + hb(mm.kv_idle || 0) + " in " + cnt(mm.conversations || 0) + " · slack " + hb(mm.slack || 0) +
+      (mm.cond ? " · cond " + hb(mm.cond) : "") + " · other engines " + hb(mm.others || 0) +
+      " · unaccounted " + hb(mm.unaccounted || 0) + (mm.draining ? " (draining " + hb(mm.draining) + ")" : "") +
+      " · free " + hb(mm.free || 0);
+    const ls = mm.last_shadow;
+    mMgrShadow.textContent = (mm.shadow_plans || 0) + " shadow plan(s)" +
+      (ls ? "; last: " + ls.what + " took " + hb(ls.demand || 0) + ", the manager would free " + hb(ls.freed || 0) : "");
+  }
 
   /* ---- the experts, when the model has any.
    *

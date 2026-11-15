@@ -10,6 +10,7 @@
  * the host. See ctx.h for the cost budget (spec §3.2).
  */
 #include <algorithm>
+#include "mempress/hostbudget.h"
 #include <cstdint>
 #include <chrono>
 #include <functional>
@@ -180,10 +181,10 @@ int Ctx::ensure_weight_table(uint64_t key, rad_weight first, int64_t n, size_t* 
     t.key   = key;
     t.first = first;
     t.n     = n;
-    t.host  = (void**)rad_dev_alloc(n * (int64_t)sizeof(void*), RAD_MEM_HOST_PINNED);
+    t.host  = (void**)mp::pin("kernel args: host", n * (int64_t)sizeof(void*), RAD_MEM_HOST_PINNED);
     t.dev   = rad_dev_alloc(n * (int64_t)sizeof(void*), RAD_MEM_DEVICE);
     if (!t.host || !t.dev) {
-        if (t.host) rad_dev_free(t.host, RAD_MEM_HOST_PINNED);
+        if (t.host) mp::unpin(t.host, RAD_MEM_HOST_PINNED);
         if (t.dev)  rad_dev_free(t.dev,  RAD_MEM_DEVICE);
         return RAD_E_NOMEM;
     }
@@ -433,7 +434,7 @@ int Ctx::weight_table_tensor(rad_op h, int operand, const WeightTable& t, const 
 
 void Ctx::free_weight_tables() {
     for (WeightTable& t : wtabs_) {
-        if (t.host) rad_dev_free(t.host, RAD_MEM_HOST_PINNED);
+        if (t.host) mp::unpin(t.host, RAD_MEM_HOST_PINNED);
         if (t.dev)  rad_dev_free(t.dev,  RAD_MEM_DEVICE);
     }
     wtabs_.clear();
