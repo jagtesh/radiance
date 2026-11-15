@@ -19,6 +19,10 @@
 #include "lora/lokr.h"
 #include "lora/mix.h"
 #include "mempress/agent.h"
+#include "mempress/hostbudget.h"
+
+#include <cinttypes>
+#include <cstdio>
 
 #include <nlohmann/json.hpp>
 
@@ -623,7 +627,33 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
     std::condition_variable cv;
     std::deque<std::pair<size_t, std::unique_ptr<Out>>> ready;
     std::atomic<size_t> next{ 0 };
-    const unsigned hw = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
+    unsigned hw = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
+    /* Host RAM for the workers: a pool's planes (about 0.6 N K bytes) a worker on the card, and on
+     * the host its dense float delta and encoding besides (about 5.2 N K), plus the 4 pools waiting
+     * for upload. The manager makes room first (a host claim); then only as many workers as
+     * MemAvailable less mem-host-reserve-mib holds (a host build of 12 at once got krea2
+     * OOM-killed). */
+    {
+        int64_t nk = 0;
+        for (size_t p : pools) nk = std::max(nk, P.lora_pools[p].N * P.lora_pools[p].K);
+        const int64_t per = gpu.on ? nk * 6 / 10 : nk * 52 / 10, queued = 4 * nk * 6 / 10;
+        mp::host_budget().claim_room(per * (int64_t)hw + queued, "the LoRA delta build");
+        int64_t avail = -1;
+        if (FILE* f = std::fopen("/proc/meminfo", "r")) {
+            char line[256];
+            while (std::fgets(line, sizeof line, f))
+                if (std::sscanf(line, "MemAvailable: %" SCNd64, &avail) == 1) { avail *= 1024; break; }
+            std::fclose(f);
+        }
+        if (avail >= 0 && per > 0) {
+            const int64_t room = avail - (cfg_.mem_host_reserve_mib << 20) - queued;
+            const unsigned fit = (unsigned)std::clamp<int64_t>(room / per, 1, (int64_t)hw);
+            if (fit < hw)
+                RAD_INFO("lora: the delta build of %s on %u workers, not %u: %s of host memory available, %s a worker %s",
+                         stack.c_str(), fit, hw, humanb(avail).c_str(), humanb(per).c_str(), gpu.on ? "on the card" : "on the host");
+            hw = fit;
+        }
+    }
     std::vector<std::thread> th;
     for (unsigned t = 0; t < hw && t < pools.size(); ++t)
         th.emplace_back([&] {

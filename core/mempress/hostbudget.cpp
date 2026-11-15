@@ -35,6 +35,15 @@ void HostBudget::set_claim(std::function<void(int64_t, const char*)> f, int64_t 
     claim_min_ = min_bytes;
 }
 
+void HostBudget::claim_room(int64_t bytes, const char* tag) {
+    std::function<void(int64_t, const char*)> claim;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        claim = claim_;
+    }
+    if (claim && bytes > 0) claim(bytes, tag);
+}
+
 void* HostBudget::pin(const char* tag, int64_t bytes, int kind, PinUse use) {
     std::function<void(int64_t, const char*)> claim;
     {
