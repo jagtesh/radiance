@@ -3,8 +3,16 @@
 
 Profiles under deploy/llama-swap/profiles stay the source of truth. Generators call
 `launch()` and write its result into a model's `cmd` and `env`; nothing sits between
-llama-swap and the engine at run time. The engine takes its GPU lease itself from
-the flags appended here.
+llama-swap and the engine at run time.
+
+With the memory manager on (radiance.conf `mem-manager = on`, docs/MEMORY_PRESSURE.md
+Stage 4) the engines arbitrate the card among themselves through the board, so no
+lease flag is appended and every model may coexist: the router's matrix is one
+co-resident set and each model's concurrencyLimit is what the engine itself admits
+plus what it lets wait (--max-queued-requests + --max-waiting-requests), so the
+router never queues ahead of the engine. With `mem-manager = off` (a rollback) the
+GpuLease flags (--gpu-policy, --gpu-peak-mib, --image-first-virtual-kv,
+--shared-gpu-device) are appended from the profile keys as before.
 
     radiance_profiles.py show PROFILE      print the resolved cmd and env
     radiance_profiles.py sync [--check]    rewrite deploy/llama-swap/config.yaml
@@ -61,6 +69,47 @@ def settings(served_name, root=ROOT):
                 if key != 'use':
                     out['--' + key] = value
     return out
+
+
+def mem_manager(root=ROOT):
+    """radiance.conf's [global] mem-manager: 'on' (the built-in default) or 'off'."""
+    value = settings(None, root).get('--mem-manager', 'on')
+    if value not in ('on', 'off'):
+        raise ProfileError(f'{SETTINGS}: mem-manager must be on or off, not {value!r}')
+    return value
+
+
+def option(command, name, default, served=None, root=ROOT):
+    """An integer option as the engine will see it: the command line, else radiance.conf."""
+    from_file = settings(served if served is not None else served_name(command), root)
+    if name in command:
+        index = command.index(name)
+        text = command[index + 1] if index + 1 < len(command) else ''
+    elif name in from_file:
+        text = from_file[name]
+    else:
+        return default
+    try:
+        return int(text)
+    except ValueError:
+        raise ProfileError(f'{name} requires an integer value') from None
+
+
+def concurrency_limit(command, root=ROOT):
+    """What the engine admits plus what it lets wait in order: the router's concurrencyLimit with
+    the memory manager on, so the router never queues ahead of the engine and the engine sees
+    every request line (--max-queued-requests defaults to 8 x --max-num-seqs, and
+    --max-waiting-requests to 32, as in core/config.cpp)."""
+    seqs = option(command, '--max-num-seqs', 256, root=root)
+    queued = option(command, '--max-queued-requests', 0, root=root) or 8 * max(1, seqs)
+    waiting = option(command, '--max-waiting-requests', 32, root=root)
+    return queued + waiting
+
+
+def coresident(names):
+    """The matrix set every model is in: subset semantics (internal/matrix/doc.go) make any
+    combination of them allowed to run at once, so the router never evicts one for another."""
+    return {'co-resident': ' & '.join(names)}
 
 
 def served_name(command):
@@ -199,8 +248,9 @@ def load(path):
     return profile
 
 
-def arguments(profile, port, *, root=ROOT):
-    """Resolved argv for one launch, including the flags derived from profile keys."""
+def arguments(profile, port, *, root=ROOT, manager=None):
+    """Resolved argv for one launch, including the flags derived from profile keys. `manager` is
+    radiance.conf's mem-manager when None; only 'off' appends the GpuLease flags."""
     validate(profile, profile.get('config_path'))
     if not profile.get('enabled', True):
         raise ProfileError('service is disabled: ' + profile.get('disabled_reason', 'disabled in profile'))
@@ -208,6 +258,8 @@ def arguments(profile, port, *, root=ROOT):
     if 'config_path' not in profile and any('{config_path}' in part for part in profile['command']):
         raise ProfileError('{config_path} needs a profile loaded from a file')
     command = [_fill(part, values) for part in profile['command']]
+    if (manager or mem_manager(root)) != 'off':
+        return command
     policy = profile.get('dynamic_gpu_policy')
     if policy is not None:
         command += ['--gpu-policy', policy]
@@ -228,7 +280,7 @@ def environment(profile, *, root=ROOT):
     return {key: _fill(value, {'root': str(root)}) for key, value in profile.get('environment', {}).items()}
 
 
-def launch(profile, *, root=ROOT):
+def launch(profile, *, root=ROOT, manager=None):
     """Return (cmd, env) for a llama-swap model entry.
 
     cmd is one shell-quoted line with the listening port left as llama-swap's
@@ -236,7 +288,7 @@ def launch(profile, *, root=ROOT):
     """
     if any(_PORT in part for part in profile.get('command', ()) if isinstance(part, str)):
         raise ProfileError('reserved text ' + _PORT + ' in command')
-    command = arguments(profile, _PORT, root=root)
+    command = arguments(profile, _PORT, root=root, manager=manager)
     env = [f'{key}={value}' for key, value in environment(profile, root=root).items()]
     for text in (*command, *env):
         # llama-swap expands ${NAME} textually before it splits the command and
@@ -249,9 +301,11 @@ def launch(profile, *, root=ROOT):
     return shlex.join(command).replace(_PORT, PORT_MACRO), env
 
 
-def apply(model, profile, *, root=ROOT):
-    """Return a copy of a llama-swap model entry whose cmd/env launch this profile."""
-    cmd, env = launch(profile, root=root)
+def apply(model, profile, *, root=ROOT, manager=None):
+    """Return a copy of a llama-swap model entry whose cmd/env launch this profile. With the
+    memory manager on, its concurrencyLimit is the engine's own admission plus its waiters."""
+    manager = manager or mem_manager(root)
+    cmd, env = launch(profile, root=root, manager=manager)
     result = {}
     for key, value in model.items():
         if key == 'env':
@@ -261,6 +315,9 @@ def apply(model, profile, *, root=ROOT):
             result['env'] = env
     if 'cmd' not in model:
         result = {'cmd': cmd, **({'env': env} if env else {}), **result}
+    if manager != 'off' and profile.get('enabled', True):
+        limit = concurrency_limit(arguments(profile, _PORT, root=root, manager=manager), root)
+        result['concurrencyLimit'] = limit
     return result
 
 
@@ -280,11 +337,15 @@ def render_catalog(root=ROOT):
     if set(profiles) != set(config['models']):
         raise ProfileError('model-profiles.json and config.yaml list different models: '
                            + ', '.join(sorted(set(profiles) ^ set(config['models']))))
+    manager = mem_manager(root)
     for name, model in config['models'].items():
         profile = load(profiles[name])
         if profile['id'] != name:
             raise ProfileError(f'{profiles[name].name}: profile id {profile["id"]!r} does not match model {name!r}')
-        config['models'][name] = apply(model, profile)
+        config['models'][name] = apply(model, profile, root=root, manager=manager)
+    if manager != 'off':
+        matrix = config.setdefault('routing', {}).setdefault('router', {}).setdefault('settings', {}).setdefault('matrix', {})
+        matrix['sets'] = coresident(list(config['models']))
     return path, yaml.safe_dump(config, sort_keys=False)
 
 
