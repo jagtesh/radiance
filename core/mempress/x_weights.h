@@ -160,6 +160,7 @@ public:
      * the loop thread while a park runs, when the copies need more room than they have. */
     void set_ram_source(std::function<std::shared_ptr<ChunkList>(int64_t bytes)> ask) { ram_ask_ = std::move(ask); }
     void enable_ram() { cfg_.ram = true; }
+    bool ram_on() const { return cfg_.ram; }
     /* Test seam: how a chunk is pinned and mapped, and unmapped (default rad_dev_map_file and
      * rad_dev_free(RAD_MEM_HOST_MAPPED)); a host-backend test maps with plain mmap. */
     void set_ram_mapper(std::function<void*(int fd, int64_t bytes)> map, std::function<void(void*, int64_t)> unmap) {

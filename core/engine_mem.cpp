@@ -127,19 +127,6 @@ void Engine::mem_open() {
      * text engine on one card). Decided before the pools exist; if the mover does not lay them out
      * in groups after all, no layer extent is ever reported and nothing parks. */
     if (elastic_weights_ && decommit) ac.executors.push_back("weights");
-    /* Parked layers keep a RAM copy in radiance manager's pool (docs/MANAGER.md §7.2): room asked
-     * for on the control socket at a park; the manager takes it back with RECLAIM layers. */
-    if (xw_ && xw_->enabled() && cfg_.mem_weights_ram && cfg_.mem_kv_hot_cache) {
-        if (mp::ManagerLink* link = mp::ManagerLink::get()) {
-            xw_->enable_ram();
-            xw_->set_ram_source([link](int64_t bytes) { return link->ask(RAD_MANAGER_PURPOSE_LAYERS, bytes, 1000); });
-            mp::XWeights* xw = xw_.get();
-            link->on_reclaim([xw](const std::string& purpose) -> int64_t {
-                return purpose == RAD_MANAGER_PURPOSE_LAYERS ? xw->drop_ram("the manager reclaimed it") : 0;
-            });
-            RAD_INFO("mem: parked layers keep a RAM copy in the manager's pool (--mem-weights-ram on)");
-        }
-    }
     /* Stage 6: the idle arena, a generator's conditioning pool, its LoRA delta. */
     {
         const Program* pg = ranks_.empty() ? nullptr : &ranks_[0]->program;
@@ -456,9 +443,25 @@ void Engine::mem_regrow_states() {
  * request is admitted, waiting or just arrived (I1); otherwise the scheduler stops planning
  * (atomically with submissions), every stream that could read a weight drains (I6), and the named
  * groups are decommitted deepest first. Returns the groups parked. */
+/* Parked layers keep a RAM copy in radiance manager's pool (docs/MANAGER.md §7.2): room asked for on
+ * the control socket at a park; the manager takes it back with RECLAIM layers. Wired at the first
+ * park (the weights executor exists only after the load, the board before it). */
+static void wire_weights_ram(mp::XWeights* xw, const Config& cfg) {
+    if (!xw || xw->ram_on() || !xw->enabled() || !cfg.mem_weights_ram || !cfg.mem_kv_hot_cache) return;
+    mp::ManagerLink* link = mp::ManagerLink::get();
+    if (!link) return;
+    xw->enable_ram();
+    xw->set_ram_source([link](int64_t bytes) { return link->ask(RAD_MANAGER_PURPOSE_LAYERS, bytes, 1000); });
+    link->on_reclaim([xw](const std::string& purpose) -> int64_t {
+        return purpose == RAD_MANAGER_PURPOSE_LAYERS ? xw->drop_ram("the manager reclaimed it") : 0;
+    });
+    RAD_INFO("mem: parked layers keep a RAM copy in the manager's pool (--mem-weights-ram on)");
+}
+
 int Engine::mem_weights_park(const std::vector<int32_t>& layers, const char* why, int64_t* freed, std::string* refused) {
     if (freed) *freed = 0;
     if (!xw_ || !xw_->enabled()) { if (refused) *refused = "unsupported"; return 0; }
+    wire_weights_ram(xw_.get(), cfg_);
     std::string why_not;
     if (!mem_quiesce_for_park(why, &why_not)) {
         if (refused) *refused = why_not;
