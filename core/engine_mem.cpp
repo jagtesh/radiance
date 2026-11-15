@@ -180,6 +180,8 @@ void Engine::mem_open() {
         /* Rung 3a last (I5: every idle KV byte goes before a layer). */
         if (!w.weight_layers.empty()) {
             int64_t freed = 0;
+            if (w.weight_verify && xw_) xw_->set_verify(true);
+            if (w.weight_probe_ms > 0 && xw_) xw_->set_probe_ms(w.weight_probe_ms);
             d.weights_groups = mem_weights_park(w.weight_layers, w.why.c_str(), &freed, &d.weights_refused);
             d.weights_freed = freed;
             d.vram_freed += freed;

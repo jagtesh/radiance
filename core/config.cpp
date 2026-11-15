@@ -503,6 +503,10 @@ static const Flag g_flags[] = {
                                     "read back from the layout cache or the container on the next request (rung 3a)" },
     { "--mem-weights-restore-threads", "N", "reader threads restoring parked layers through pinned windows, O_DIRECT (default 4)" },
     { "--mem-weights-window-mib", "N", "each restore reader's pinned window; two per thread, pinned at the first park and kept (default 16)" },
+    { "--mem-weights-check-ms", "MS", "a restore reads back 64 bytes every 256 KiB of the restored layers this long after\n"
+                                      "writing them and compares them with what was parked (default 100)" },
+    { "--mem-weights-check-rounds", "N", "how often a restored group that differs is read again before the restore fails\n"
+                                         "(default 3; 0: no check)" },
     { "--mem-commit-settle-ms", "MS", "a VMem commit waits this long after the last release, and a claim this long after the\n"
                                       "parks it ordered, before memory is written: the driver wipes a released block about\n"
                                       "1-2 ms after the release and may hand it out before (default 20; 0 turns it off)" },
@@ -1598,6 +1602,8 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         }
         else if (S("--mem-weights-restore-threads")) { if (!num(1, 64, &c->mem_weights_restore_threads)) return RAD_E_INVAL; }
         else if (S("--mem-weights-window-mib")) { if (!num(1, 1024, &c->mem_weights_window_mib)) return RAD_E_INVAL; }
+        else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-weights-check-rounds")) { if (!num(0, 100, &c->mem_weights_check_rounds)) return RAD_E_INVAL; }
         else if (S("--mem-commit-settle-ms")) { if (!num(0, 10000, &c->mem_commit_settle_ms)) return RAD_E_INVAL; }
         else if (S("--mem-overhead-weight")) {
             if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_overhead_weight)) return RAD_E_INVAL;
@@ -2168,6 +2174,8 @@ const ShowRow kShow[] = {
     { "--mem-weights-restore-threads", [](const Config& c) { return num(c.mem_weights_restore_threads); } },
     { "--mem-weights-window-mib", [](const Config& c) { return num(c.mem_weights_window_mib); } },
     { "--mem-commit-settle-ms", [](const Config& c) { return num(c.mem_commit_settle_ms); } },
+    { "--mem-weights-check-ms", [](const Config& c) { return num(c.mem_weights_check_ms); } },
+    { "--mem-weights-check-rounds", [](const Config& c) { return num(c.mem_weights_check_rounds); } },
     { "--live",               [](const Config& c) { return onoff(c.live_view); } },
     { "-v",                   [](const Config& c) { return onoff(c.given.count("-v") > 0); } },
     { "-vv",                  [](const Config& c) { return onoff(c.given.count("-vv") > 0); } },

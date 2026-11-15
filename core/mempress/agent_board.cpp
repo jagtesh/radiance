@@ -906,6 +906,8 @@ int Agent::handle_park(const Json& j, std::string* reply) {
                 if (it.contains("layers") && it["layers"].is_array())
                     for (const auto& l : it["layers"]) if (l.is_number_integer()) w.weight_layers.push_back(l.get<int32_t>());
                 w.weight_bytes += std::max<int64_t>(0, it.value("bytes", (int64_t)0));
+                w.weight_verify = w.weight_verify || it.value("verify", false);
+                w.weight_probe_ms = std::max<int64_t>(w.weight_probe_ms, it.value("probe_ms", (int64_t)0));
             } else {
                 /* Arenas and conditioning pools park from Stage 6. */
                 Json r = it;

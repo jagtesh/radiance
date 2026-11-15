@@ -58,6 +58,16 @@ struct RadCopyRange {
 extern "C" int rad_memcpy_ranges_async(void* dst, const void* src, int64_t prefix,
                                        const RadCopyRange* ranges, int n, RadStream s);
 
+/* A 64-bit sum of each range's bytes (from `base + src`, `bytes` a multiple of 4; `dst` unused) into
+ * out[i], computed where the memory is: a kernel reading device memory as the kernels that use it
+ * do. The sum mixes each word with its position, so a moved or zeroed piece changes it. `ranges`
+ * and `out` must be device-reachable (pinned host memory) and stay until the stream passes the
+ * call. The memory pressure manager's restore check compares the sums of parked weights with the
+ * sums of the restored ones (core/mempress/x_weights.cpp). RAD_E_UNSUPPORTED on a backend without
+ * it. */
+extern "C" int rad_dev_sum_ranges_async(const void* base, const RadCopyRange* ranges, int n, uint64_t* out,
+                                        RadStream s);
+
 /* One copy of a list: `bytes` from `src` to `dst`, both absolute addresses. */
 struct RadCopySeg {
     const void* src;
@@ -355,6 +365,9 @@ struct DeviceBackend {
 
     /* ---- see dev_stuck_ms. Null on a backend that cannot tell. */
     int64_t (*stuck_ms)(void);
+
+    /* ---- see rad_dev_sum_ranges_async. Null on a backend without it. */
+    int     (*sum_ranges_async)(const void* base, const RadCopyRange* ranges, int n, uint64_t* out, RadStream s);
 };
 
 
@@ -443,6 +456,10 @@ public:
      * notes). Process-wide; set once at startup (--mem-commit-settle-ms). */
     static void    set_commit_settle_ns(int64_t ns);
     static int64_t commit_settle_ns();
+    /* Sleep out what is left of the settle time after the process's last release (or map, with
+     * `or_map`): a GPU access to device memory right after a mapping changed nearby can read zeros
+     * or lose its writes on this driver. */
+    static void    settle(bool or_map = false);
 
     VMem() = default;
     ~VMem() { release(); }

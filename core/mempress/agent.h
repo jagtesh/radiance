@@ -144,6 +144,8 @@ struct ParkWork {
      * (-1 the model group); idle engine only. */
     std::vector<int32_t> weight_layers;
     int64_t     weight_bytes = 0;
+    bool        weight_verify = false;   /* debug: sum each group at park, check at restore */
+    int64_t     weight_probe_ms = 0;     /* debug: the next restore logs differing groups over time */
     std::string why;
 };
 struct ParkDone {

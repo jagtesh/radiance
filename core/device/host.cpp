@@ -619,6 +619,22 @@ int h_memcpy_ranges_async(void* dst, const void* src, int64_t prefix, const RadC
     return stream_push((HostStream*)st, t);
 }
 
+/* The range sums on the host: the stream is drained first, then summed here (the same mixing as
+ * the card's kernel, aql_blit.hip aql_sum_ranges, though the two never meet). */
+int h_sum_ranges_async(const void* base, const RadCopyRange* ranges, int n, uint64_t* out, RadStream st) {
+    RAD_TRY(check_stream(st, "rad_dev_sum_ranges_async"));
+    if (!base || n < 0 || (n > 0 && (!ranges || !out))) return RAD_E_INVAL;
+    RAD_TRY(h_stream_sync(st));
+    for (int i = 0; i < n; ++i) {
+        const uint32_t* w = (const uint32_t*)((const char*)base + ranges[i].src);
+        const int64_t nw = ranges[i].bytes / 4;
+        uint64_t h = 0;
+        for (int64_t k = 0; k < nw; ++k) h += ((uint64_t)w[k] ^ ((uint64_t)k * 0x9E3779B97F4A7C15ull)) * (2ull * (uint64_t)k + 1ull);
+        out[i] = h;
+    }
+    return RAD_OK;
+}
+
 /* One copy task per segment, in list order. The list is read at the call, as on the device. */
 int h_memcpy_list_async(const RadCopySeg* segs, int n, unsigned, RadStream st) {
     RAD_TRY(check_stream(st, "rad_memcpy_list_async"));
@@ -842,6 +858,9 @@ const DeviceBackend g_host = {
 
     h_stream_gate, h_gate_open, h_gate_room,
     nullptr,                     /* event_dma: no DMA queue */
+    nullptr,                     /* map_file */
+    nullptr,                     /* stuck_ms */
+    h_sum_ranges_async,
 };
 
 }  /* namespace */
