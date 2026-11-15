@@ -56,7 +56,7 @@
     "--max-lora-rank",
     "320",
     "--lora-delta",
-    "on"
+    "cache"
   ],
   "environment": {
     "RADIANCE_HOME": "{root}/build/radiance_home"
