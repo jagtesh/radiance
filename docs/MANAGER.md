@@ -443,31 +443,57 @@ the manager re-plans from the newer events (MEMORY_PRESSURE.md §11 "Stale plan"
 
 **Budgets and allocators.**
 
-- **The manager owns the physical VRAM blocks** (conditional on the feasibility probe,
-  [VMEM_SHARING_PROBE.md](VMEM_SHARING_PROBE.md); the budget model below is the fallback). The
-  manager, in native Rust, creates physical blocks with `hsa_amd_vmem_handle_create`, exports each
-  with `hsa_amd_vmem_export_shareable_handle` as a dmabuf fd, and passes the fds to workers over the
-  control socket (`SCM_RIGHTS`). Workers (C++) import, map, set access and compute on them as on
-  their own. A block held by the manager outlives a worker's exit, so weights and KV survive a
-  restart in VRAM, and workers of the same weights can map one shared copy. Reclaim is: the manager
-  orders, the worker unmaps (with the 2 MiB flush workaround of MEMORY_PRESSURE.md Stage 5, so no
-  stale translation reaches a page that goes back), acknowledges, and only then the manager calls
-  `hsa_amd_vmem_handle_release`.
-  - The Rust side calls HSA through bindgen-generated bindings to
-    `/opt/rocm/core-10.0/include/hsa` (a small `hsa-sys`-style module), needing only `hsa_init`
-    and the agent and pool lookup, not the engine's device layer. Safe wrappers encode the order in
-    their ownership types: a handle releases on drop; an export borrows its handle and cannot
-    outlive it; a handle carries the set of workers that map it and cannot be released (dropped)
-    while that set is non-empty, only after every mapper has acknowledged its unmap.
-  - One shared test runs both sides, the Rust manager and a C++ worker, through
-    create → export → import/map → write → unmap with the flush → release → reuse, checking that no
-    write through a stale mapping reaches the reused block.
-  - **Fallback, if cross-process sharing does not work on this card: VRAM stays a budget the manager
-    grants per worker.** A process's GPU memory then cannot be handed across processes, so the
-    manager grants each worker a ceiling; a worker that needs more (a start, a KV chunk, a restore)
+- **The manager owns the physical VRAM blocks.** The feasibility probe passed
+  ([VMEM_SHARING_PROBE.md](VMEM_SHARING_PROBE.md): import, map and kernel writes in a worker; data
+  intact across a worker's exit and SIGKILL; two workers sharing one handle; the manager at 0 VRAM
+  and 6 MiB RSS). The manager, in native Rust, creates physical blocks with
+  `hsa_amd_vmem_handle_create`, exports each with `hsa_amd_vmem_export_shareable_handle` as a
+  dma-buf fd, and passes the fds to workers over the control socket (`SCM_RIGHTS`). Workers (C++)
+  import (`hsa_amd_vmem_import_shareable_handle`), reserve VA, map, set access and compute on them
+  as on their own. A block held by the manager outlives a worker's exit, so weights and KV survive
+  a restart in VRAM, and workers of the same weights map one shared copy.
+  - **The flush rule** (mandatory while the kernel's unmap defect stands, MEMORY_PRESSURE.md
+    Stage 5). A worker that unmaps any handle, shared or its own, runs the 2 MiB flush
+    (`flush_by_map`: a 2 MiB `pool_allocate`, `allow_access`, `pool_free`) **in its own process**,
+    after the unmaps, before it reuses that VA and before it reports the handle dropped. The stale
+    translation lives in the unmapping process's GPU VM: a flush in the manager does nothing for
+    the worker (probe 4e aliases), and holding the pages in the manager does not make an unmap safe
+    (4f: a worker that reuses the VA overwrites the old, still shared, pages 100% of the time). The
+    manager frees or re-lends pages only after the worker's report, or after the worker has exited
+    (an exit was not seen to leave stale translations, 2a/2b).
+  - **Release is refcounted.** Releasing a handle in the manager frees nothing while any worker
+    maps it (4a/4b). So reclaim is: the manager asks; the worker unmaps and flushes; the worker
+    reports with the new generation; the manager releases, and the pages go back to the card when
+    the last reference does.
+  - **Handle sizes.** Weights go in a few large handles (import + map 0.05-0.3 ms/GiB at 64 MiB-1 GiB
+    per handle); 2 MiB handles only for elastic KV, where the granularity is the point (7-27 ms/GiB,
+    most of it a step in `import` past ~32 handles a batch).
+  - **Accounting from the manager's own handle ledger.** sysfs `mem_info_vram_used` counts shared
+    memory once; fdinfo counts it in full in every holder (the manager and each mapper, marked
+    `drm-shared-vram`), so the board's fdinfo attribution would count it N+1 times. A worker's
+    private part is its fdinfo minus `drm-shared-vram`. The engine needs a separate counter for
+    imported bytes (`rad_dev_vmem_imported`, beside `rad_dev_vmem_committed`), or its
+    ledger-against-fdinfo check is off by every imported byte.
+  - **Mechanics.** At most 253 fds per `SCM_RIGHTS` message (`SCM_MAX_FD`), so large hand-offs are
+    batched. Exports are CLOEXEC, so a worker gets an fd only through the socket; the manager may
+    export a fresh fd per hand-off and close it after (the handle needs no long-lived fd, 2c). All
+    HSA calls run on one dedicated thread in the manager (`handle_create` can block), with
+    `hsa_init` (45-53 ms) at startup; the manager creates no queue and runs no kernel, so its
+    context costs 0 VRAM.
+  - The Rust side reuses `tools/vmem-share-probe/`: bindgen bindings to
+    `/opt/rocm/core-10.0/include/hsa` (`hsa.h`, `hsa_ext_amd.h`) and safe wrappers whose ownership
+    encodes the order: `Runtime` (hsa_init/shut_down) → `Gpu` (agent and pool lookup) →
+    `VmemHandle` (released on drop; borrows the runtime, so it cannot outlive it) → an export fd
+    (`OwnedFd`, CLOEXEC). To add: a handle carries the set of workers that map it and cannot be
+    dropped while that set is non-empty, only after each mapper's unmap-and-flush report.
+  - One shared test runs both sides, the Rust manager and the C++ worker
+    (`tools/vmem_share_probe.hip`), through create → export → import/map → write → unmap → flush →
+    report → release → reuse by a third process, and fails on any word of the third process's
+    memory that the worker's stale mapping reached (the probe's 4c/4d cases as a regression test).
+  - **Fallback** (a driver or card where sharing fails): VRAM stays a budget the manager grants per
+    worker. Each worker allocates its own; the manager grants a ceiling, and a worker that needs more
     asks, and the manager orders parks or an exit elsewhere and raises the grant by what was freed
-    (measured from the card's free memory, as the arbiter does now). A worker never commits past its
-    grant.
+    (from the card's free memory, as the arbiter does now). A worker never commits past its grant.
 - **Host RAM for the hot cache is a real allocator in the manager.** The memfds of section 7 become
   the parking tier: a worker's host-store segments are slices of manager-owned memfds, mapped and
   registered by the worker, so a park lands in manager RAM, survives the worker, and a stop only
