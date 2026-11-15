@@ -2137,8 +2137,7 @@ int Engine::plan() {
          * range which can be backed if those image leases later leave. */
         const std::string lease_mib = cfg_.initial_image_reservation_mib > 0
                                           ? std::to_string(cfg_.initial_image_reservation_mib) : std::string();
-        const char* env_mib = std::getenv("RADIANCE_INITIAL_IMAGE_RESERVATION_MIB");
-        if (const char* value = !lease_mib.empty() ? lease_mib.c_str() : env_mib) {
+        if (const char* value = !lease_mib.empty() ? lease_mib.c_str() : nullptr) {
             char* end = nullptr;
             const long long image_mib = std::strtoll(value, &end, 10);
             if (!*value || *end || image_mib <= 0 || image_mib > 1048576 ||

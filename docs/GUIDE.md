@@ -2127,6 +2127,15 @@ by 0.002-0.003 nats.
 
 `radiance --help` prints these. Grouped by purpose:
 
+**Settings and logging**
+
+| flag | |
+|---|---|
+| `--config PATH` | the settings file (§4.1). Default `radiance.conf` two directories above the executable, when it exists |
+| `--no-config` | read no settings file |
+| `--print-config` | print every option, its value and where it came from, and exit without loading anything |
+| `--log-level LEVEL` | `error`, `warn`, `info`, `debug` or `trace`; default `info`, or `RADIANCE_LOG`. `-v` and `-vv` are `debug` and `trace` |
+
 **Model and plugins**
 
 | flag | |
@@ -4158,7 +4167,7 @@ rad-kbench --home $RADIANCE_HOME --max-cases 1   # are the kernels correct?
 |---|---|
 | `RADIANCE_HOME` | where `kernels/`, `architectures/` and `quantizers/` live; a `:`-separated search path, the first home winning. Same as `--radiance-home`; set but empty is unset |
 | `RADIANCE_KERNELS` | default kernel libraries, separated by `,` or `:`. Same as `--kernels`, read by the engine and every tool by one rule, so a plugin validated with `rad-kbench` serves the same way without editing launchers; set but empty is unset |
-| `RADIANCE_LOG` | `error` \| `warn` \| `info` \| `debug` \| `trace` (default `info`) |
+| `RADIANCE_LOG` | `error` \| `warn` \| `info` \| `debug` \| `trace` (default `info`); `--log-level` wins over it |
 | `ROCM_PATH` | where ROCm lives, if not `/opt/rocm` (build time) |
 | `HF_TOKEN` | for `scripts/hfget.sh` and `--model <owner/name>` on a gated or private repo |
 | `XDG_CACHE_HOME` | where `--model <owner/name>` fetches to without `--download-dir` (`$XDG_CACHE_HOME/radiance/hf`, else `~/.cache/radiance/hf`) |

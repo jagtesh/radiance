@@ -46,14 +46,16 @@ static const std::string g_draft_window_help =
     draft_window_name(kDraftWindowDefault);
 
 static const Flag g_flags[] = {
-    { "--esrgan-host",        "",       "serve the original 4x-ESRGAN checkpoint on the host (experimental)" },
     { "--model",              "PATH",   "the .rad container, a checkpoint served as it stands, or a\n"
                                         "Hugging Face repo id (owner/name), fetched before startup" },
+    { "--esrgan-host",        "",       "serve the original 4x-ESRGAN checkpoint on the host (experimental)" },
     { "--config",             "PATH",   "a settings file (radiance.conf: [global], [model:NAME] chosen by\n"
                                         "--served-model-name, and the section its `use =` names); the\n"
                                         "command line wins over it. Default radiance.conf two directories\n"
                                         "above the executable, when it exists" },
     { "--no-config",          "",       "read no settings file" },
+    { "--log-level",          "LEVEL",  "error | warn | info | debug | trace (default info, or RADIANCE_LOG);\n"
+                                        "-v and -vv are debug and trace" },
     { "--print-config",       "",       "print every option, the value in force and where it came from\n"
                                         "(default, settings file section, environment, command line), and\n"
                                         "exit without loading anything" },
@@ -759,6 +761,19 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--config"))                { if (!(v = need(i))) return RAD_E_INVAL; continue; }
         else if (S("--no-config"))             { /* read before the loop */ }
         else if (S("--print-config"))          { c->print_config = true; }
+        else if (S("--log-level")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            static const std::pair<const char*, Log> kLevels[] = {
+                {"error", Log::Error}, {"warn", Log::Warn}, {"info", Log::Info},
+                {"debug", Log::Debug}, {"trace", Log::Trace}};
+            bool found = false;
+            for (const auto& [name, lvl] : kLevels)
+                if (!std::strcmp(v, name)) { log_set_level(lvl); found = true; }
+            if (!found) {
+                RAD_ERR("--log-level '%s' is not error, warn, info, debug or trace", v);
+                return RAD_E_INVAL;
+            }
+        }
         else if (S("--model"))                 { if (!(v = need(i))) return RAD_E_INVAL; c->model = v; }
         else if (S("--download-dir"))          { if (!(v = need(i))) return RAD_E_INVAL; c->download_dir = v; }
         else if (S("--model-revision"))        { if (!(v = need(i))) return RAD_E_INVAL; c->model_revision = v; }
@@ -1692,9 +1707,13 @@ struct ShowRow { const char* flag; Show show; };
  * at startup" (-1, 0, empty) are shown by meaning; the engine's decisions replace them. */
 const ShowRow kShow[] = {
     { "--model",              [](const Config& c) { return c.model; } },
+    { "--esrgan-host",        [](const Config& c) { return onoff(c.esrgan_host); } },
     { "--config",             [](const Config& c) { return or_none(c.config_file, "none"); } },
     { "--no-config",          [](const Config& c) { return onoff(c.config_file.empty()); } },
     { "--print-config",       [](const Config& c) { return onoff(c.print_config); } },
+    { "--log-level",          [](const Config&) {
+          static const char* const kNames[] = {"error", "warn", "info", "debug", "trace"};
+          return std::string(kNames[(int)log_level()]); } },
     { "--download-dir",       [](const Config& c) { return or_none(c.download_dir, "the XDG cache (~/.cache/radiance/hf)"); } },
     { "--model-revision",     [](const Config& c) { return or_none(c.model_revision, "the repo's main branch"); } },
     { "--radiance-home",      [](const Config& c) { return c.radiance_home; } },

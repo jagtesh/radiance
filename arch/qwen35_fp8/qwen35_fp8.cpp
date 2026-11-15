@@ -345,15 +345,10 @@ static int declare_dflash2(RadBuilder* b, const RadModelMeta* meta, const RadBui
      * on Swift at 15 nodes, one stream, against the exact chain of 15 (8.2 tokens a step on code,
      * 3.55 on reasoning at temperature 1), the trained block gives 6.85 and 3.83, the 16-row block
      * 8.70 and 4.18. A tree over the long block is a chain where the drafter is sure and branches
-     * where it is not; over the short one it cannot go past seven. RADIANCE_DFLASH_TREE_BLOCK
-     * names another block length (8 for MegaCapybara's). */
+     * where it is not; over the short one it cannot go past seven. */
     const int64_t trained_block = rad_meta_geti(meta, "draft.dflash_config.block_size", 0);
     if (m.tree && trained_block > 1) {
         dc.tree_nodes = ctx->max_spec;
-        if (const char* e = std::getenv("RADIANCE_DFLASH_TREE_BLOCK")) {
-            const long long v = std::atoll(e);
-            if (v >= 2 && v <= ctx->max_spec + 1) dc.block = v;
-        }
     } else {
         m.tree = false;
     }
