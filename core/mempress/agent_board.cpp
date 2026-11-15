@@ -604,7 +604,13 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
             /* 5: the plan. */
             const int64_t slack = claim_slack(pr.watermark, prm);
             const uint64_t now = now_ns();
-            const Plan plan = plan_vram(pr.need + slack, 0, ev, cfg_.calib, prm, now, true);
+            Plan plan = plan_vram(pr.need + slack, 0, ev, cfg_.calib, prm, now, true);
+            /* The slack is hysteresis (§8.4), never a reason to stop an engine: when the need
+             * alone is covered without rung 4, plan for the need. */
+            if (!plan.stop.empty() || !plan.ok()) {
+                const Plan bare = plan_vram(pr.need, 0, ev, cfg_.calib, prm, now, true);
+                if (bare.ok() && bare.stop.empty()) plan = bare;
+            }
             if (!plan.ok() || (plan.items.empty() && plan.stop.empty())) {
                 /* Short: name the active engines a plan over idle ones would need (§3.5: queue,
                  * then they yield at their next request boundary). */

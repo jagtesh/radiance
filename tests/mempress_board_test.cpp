@@ -527,6 +527,27 @@ TEST(state_slots_are_ordered_as_their_own_item) {
     CHECK_EQ(v.last.slack_bytes, (int64_t)0);
 }
 
+/* The claim slack never forces a stop: parks that cover the need alone are preferred to rung 4. */
+TEST(the_slack_alone_never_stops_an_engine) {
+    Tree t;
+    t.card(32 * GiB, 30 * GiB);   /* 2 GiB free: headroom 1.75 */
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "radiance-swift", 18510, {"kv"});
+    v.snap.items.push_back(item("weights", "weights", mp::Class::Weights, 15 * GiB));
+    v.snap.items.push_back(item("kv/aaaa", "kv", mp::Class::KvIdle, 1 * GiB + 100 * MiB));
+    v.snap.items.back().e.unit = 2 * MiB;
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "kroma", 18530, {}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    /* need = 2.75 - 1.75 = 1 GiB; with the 256 MiB slack it would be 1.25 GiB > 1.1 GiB parkable. */
+    const mp::ClaimResult r = d.a->claim_sync(2 * GiB + 768 * MiB, "the startup of kroma", 2000);
+    CHECK(r.granted);
+    CHECK_EQ(r.exits, 0);
+    CHECK(!v.exited.load());
+    CHECK_EQ(v.last.kv_bytes, 1 * GiB);
+}
+
 TEST(rung_4_stops_the_least_recently_used_idle_engine_when_parks_cannot_cover) {
     Tree t;
     t.card(32 * GiB, 30 * GiB);
