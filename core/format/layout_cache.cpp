@@ -23,7 +23,7 @@ namespace rad {
 namespace {
 
 constexpr char     kMagic[8] = { 'R', 'A', 'D', 'L', 'A', 'Y', 'C', '1' };
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;   /* 2: the header names the lineage */
 constexpr int64_t  kPage = 4096;
 constexpr int64_t  kSample = 4096;
 constexpr long     kTmpfsMagic = 0x01021994;
@@ -37,6 +37,7 @@ struct Header {
     uint32_t n_entries;
     uint64_t file_bytes;
     char     key[24];      /* the 16 hex digits and a NUL */
+    char     lineage[24];  /* layout_cache_lineage: the key without the code; "" for none */
 };
 struct Slot {
     uint64_t off, bytes;
@@ -153,6 +154,19 @@ int64_t layout_cache_default_ram_cap() {
     return (int64_t)kb * 1024 / 4;
 }
 
+std::string layout_cache_lineage(const std::string& container_path, int tp,
+                                 const std::vector<LayoutCacheEntry>& entries) {
+    uint64_t h = fnv("lineage", 7);
+    if (!fnv_file(container_path, &h)) return "";
+    h = fnv_i64(tp, h);
+    h = fnv_i64((int64_t)entries.size(), h);
+    for (const LayoutCacheEntry& e : entries) {
+        h = fnv_i64((int64_t)ident_of(e), h);
+        h = fnv_i64(e.bytes, h);
+    }
+    return fmt("%016llx", (unsigned long long)h);
+}
+
 std::string layout_cache_key(const std::string& container_path,
                              const std::vector<std::string>& code, int tp,
                              const std::vector<LayoutCacheEntry>& entries) {
@@ -266,8 +280,10 @@ bool LayoutCache::read(size_t i, int64_t off, uint8_t* dst, int64_t n, bool dire
 
 bool LayoutCache::begin(const std::string& dir, const std::string& key,
                         const std::vector<LayoutCacheEntry>& entries, int64_t max_bytes,
-                        std::string* why) {
+                        std::string* why, const std::string& lineage) {
     discard();
+    lineage_ = lineage;
+    superseded_.clear();
     const int64_t need = plan(entries, &offs_);
     if (max_bytes > 0 && need > max_bytes) {
         *why = fmt("its %s is over the cache's %s cap", humanb(need).c_str(), humanb(max_bytes).c_str());
@@ -289,6 +305,22 @@ bool LayoutCache::begin(const std::string& dir, const std::string& key,
             if (is_dead_temporary(e->d_name)) { ::unlink(p.c_str()); continue; }
             struct stat st{};
             if (!is_cache_file(e->d_name) || p == path_ || ::stat(p.c_str(), &st) != 0) continue;
+            /* A file this engine can never read (an older format) is deleted now; one of the
+             * same lineage (this model and weights, an earlier build of the code) is deleted
+             * once this fill is published, since no load of this build will ever hit it. */
+            Header oh{};
+            const int ofd = ::open(p.c_str(), O_RDONLY | O_CLOEXEC);
+            const bool hdr = ofd >= 0 && ::pread(ofd, &oh, sizeof oh, 0) == (ssize_t)sizeof oh &&
+                             !std::memcmp(oh.magic, kMagic, sizeof kMagic);
+            if (ofd >= 0) ::close(ofd);
+            if (hdr && oh.version != kVersion) {
+                RAD_INFO("layout cache: %s (%s) deleted: written by an older engine (format %u)",
+                         p.c_str(), humanb((int64_t)st.st_size).c_str(), oh.version);
+                ::unlink(p.c_str());
+                continue;
+            }
+            if (hdr && !lineage_.empty() && !std::strncmp(oh.lineage, lineage_.c_str(), sizeof oh.lineage))
+                superseded_.push_back(p);
             old.push_back({ p, (int64_t)st.st_size, st.st_mtim });
             held += st.st_size;
         }
@@ -376,6 +408,7 @@ bool LayoutCache::commit(std::string* why) {
         h.n_entries = (uint32_t)sizes_.size();
         h.file_bytes = (uint64_t)file_bytes_;
         std::snprintf(h.key, sizeof h.key, "%s", key_.c_str());
+        std::snprintf(h.lineage, sizeof h.lineage, "%s", lineage_.c_str());
         std::vector<Slot> slots(sizes_.size());
         for (size_t i = 0; i < slots.size(); ++i)
             slots[i] = { (uint64_t)offs_[i], (uint64_t)sizes_[i], idents_[i], samples_[i] };
@@ -388,6 +421,14 @@ bool LayoutCache::commit(std::string* why) {
              (tmpfs || ::fdatasync(fd_) == 0) && ::rename(tmp_.c_str(), path_.c_str()) == 0;
         if (!ok) *why = fmt("publishing it: %s", errno_text().c_str());
         else tmp_.clear();
+        if (ok)
+            for (const std::string& p : superseded_) {
+                struct stat st{};
+                if (::stat(p.c_str(), &st) != 0) continue;
+                RAD_INFO("layout cache: %s (%s) deleted: an earlier build's file for this model, "
+                         "replaced by %s", p.c_str(), humanb((int64_t)st.st_size).c_str(), path_.c_str());
+                ::unlink(p.c_str());
+            }
     }
     discard();
     return ok;
