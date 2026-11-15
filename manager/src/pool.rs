@@ -17,7 +17,8 @@
 //!   - grow by `grow-step` when faulted free space is under `grow-watermark`, never past `max`
 //!     nor past MemAvailable - mem-host-reserve-mib - `shrink-below` (host RAM is tight);
 //!   - shrink when MemAvailable - mem-host-reserve-mib is under `shrink-below`: free chunks above
-//!     the initial size are dropped, the longest unused first.
+//!     the initial size are dropped, the longest unused first; when MemAvailable is under
+//!     mem-host-reserve-mib itself, free chunks below the initial size go too (logged).
 
 use std::collections::{BTreeMap, VecDeque};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -237,11 +238,16 @@ impl HostPool {
                 gib(grown) / s.max(1e-9)
             ));
         }
-        // Shrink under host pressure: free chunks above the initial size, longest unused first.
+        // Shrink under host pressure: free chunks above the initial size, longest unused first;
+        // under severe pressure (MemAvailable below mem-host-reserve-mib itself) below it too.
         if self.room() < 0 {
+            let avail = (self.avail)();
+            let severe = avail >= 0 && (avail as u64) < self.opts.reserve_bytes;
+            let floor = if severe { 0 } else { self.opts.initial_bytes };
             let mut dropped = 0u64;
             let mut i = self.inner.lock().unwrap();
-            while (self.room() + (dropped * cb) as i64) < 0 && (Self::total(&i) as u64) * cb > self.opts.initial_bytes {
+            let before = Self::total(&i) as u64 * cb;
+            while (self.room() + (dropped * cb) as i64) < 0 && (Self::total(&i) as u64) * cb > floor {
                 let Some(k) = i.free.iter().enumerate().min_by_key(|(_, c)| c.since).map(|(k, _)| k) else { break };
                 i.free.remove(k);
                 i.stats.shrunk_chunks += 1;
@@ -250,11 +256,18 @@ impl HostPool {
             let total = Self::total(&i) as u64 * cb;
             drop(i);
             if dropped > 0 {
+                let below = before.min(self.opts.initial_bytes).saturating_sub(total.max(0));
                 (self.log)(&format!(
-                    "pool: host RAM short, released {} free chunks ({:.2} GiB), now {:.2} GiB",
+                    "pool: host RAM short (MemAvailable {:.2} GiB), released {} free chunks ({:.2} GiB), now {:.2} GiB{}",
+                    gib(avail.max(0) as u64),
                     dropped,
                     gib(dropped * cb),
-                    gib(total)
+                    gib(total),
+                    if below > 0 {
+                        format!("; {:.2} GiB of it below the initial size: MemAvailable is under mem-host-reserve-mib", gib(below))
+                    } else {
+                        String::new()
+                    }
                 ));
             }
         }
@@ -468,5 +481,31 @@ mod tests {
         p.tick();
         assert_eq!(p.stats().chunks, 2, "down to the initial size, the held ones");
         drop(a);
+    }
+
+    #[test]
+    fn pool_releases_below_the_initial_size_only_under_severe_pressure() {
+        let avail = Arc::new(AtomicI64::new(1 << 40));
+        let p = pool(6, 20, avail.clone());
+        p.tick();
+        let held = p.take("swift", 2 * C).unwrap();
+        // Pressure, but MemAvailable (12 chunks) above the reserve (10): the initial 6 stay.
+        avail.store(12 * C as i64, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(p.stats().chunks, 6);
+        // Severe: MemAvailable (8) under the reserve (10): free chunks below the initial size go,
+        // held ones never.
+        avail.store(8 * C as i64, Ordering::SeqCst);
+        p.tick();
+        let s = p.stats();
+        assert_eq!((s.chunks, s.held), (2, 2), "{s:?}");
+        assert_eq!(s.shrunk_chunks, 4);
+        // The fill to the initial size waits for room.
+        p.tick();
+        assert_eq!(p.stats().chunks, 2);
+        avail.store(1 << 40, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(p.stats().chunks, 6);
+        drop(held);
     }
 }

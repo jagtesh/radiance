@@ -262,6 +262,7 @@ void ChunkList::punch(uint64_t off, uint64_t n) const {
 
 SaveWriter::~SaveWriter() {
     if (fd_ >= 0) abort();
+    stop_writer();
     std::free(buf_);
 }
 
@@ -314,6 +315,28 @@ bool SaveWriter::open_chunks(std::shared_ptr<ChunkList> chunks, const std::strin
         return false;
     }
     chunks_ = std::move(chunks);
+    writer_stop_ = writer_failed_ = writer_busy_ = false;
+    jobs_.clear();
+    timing_ = Timing{};
+    writer_ = std::thread([this] {
+        std::unique_lock<std::mutex> lk(wmu_);
+        for (;;) {
+            wcv_.wait(lk, [this] { return writer_stop_ || !jobs_.empty(); });
+            if (jobs_.empty()) return;   /* stopped and drained */
+            const Job j = jobs_.front();
+            jobs_.pop_front();
+            writer_busy_ = true;
+            lk.unlock();
+            const uint64_t t0 = rad_mono_ns();
+            const bool ok = chunks_->write(j.p, j.n, j.off);
+            const uint64_t dt = rad_mono_ns() - t0;
+            lk.lock();
+            timing_.write_ns += dt;
+            writer_failed_ = writer_failed_ || !ok;
+            writer_busy_ = false;
+            wcv_.notify_all();
+        }
+    });
     /* Chunks are reused: an older save's header must not survive a torn one. */
     static const char zero[kHeaderBytes] = {};
     if (!chunks_->write(zero, kHeaderBytes, 0)) {
@@ -338,6 +361,28 @@ bool SaveWriter::open_chunks(std::shared_ptr<ChunkList> chunks, const std::strin
 
 bool SaveWriter::put_at(const void* p, uint64_t n, uint64_t off) {
     return chunks_ ? chunks_->write(p, n, off) : pwrite_all(fd_, p, n, off);
+}
+
+/* The writer keeps a few records in flight: enough to hide one checksum behind one write. */
+constexpr size_t kWriterDepth = 8;
+
+bool SaveWriter::drain() {
+    if (!writer_.joinable()) return !writer_failed_;
+    const uint64_t t0 = rad_mono_ns();
+    std::unique_lock<std::mutex> lk(wmu_);
+    wcv_.wait(lk, [this] { return jobs_.empty() && !writer_busy_; });
+    timing_.wait_ns += rad_mono_ns() - t0;
+    return !writer_failed_;
+}
+
+void SaveWriter::stop_writer() {
+    if (!writer_.joinable()) return;
+    {
+        std::lock_guard<std::mutex> lk(wmu_);
+        writer_stop_ = true;
+    }
+    wcv_.notify_all();
+    writer_.join();
 }
 
 bool SaveWriter::flush(bool) {
@@ -367,13 +412,24 @@ bool SaveWriter::put(const void* p, uint64_t n) {
 
 bool SaveWriter::add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum) {
     if (fd_ < 0 || !data) return false;
+    const uint64_t t0 = rad_mono_ns();
     *sum = kvsave_sum(data, bytes);
+    timing_.sum_ns += rad_mono_ns() - t0;
     if (chunks_) {
         /* Straight from the caller's memory into the manager's pre-faulted pages (docs/MANAGER.md
          * §7): a staging copy would only add a pass. The padding is left as it is. */
         if (!flush(true)) return false;
         *off = pos_;
-        if (!put_at(data, bytes, pos_)) return false;
+        if (pos_ + bytes > chunks_->capacity()) return false;
+        {
+            const uint64_t tw = rad_mono_ns();
+            std::unique_lock<std::mutex> lk(wmu_);
+            wcv_.wait(lk, [this] { return jobs_.size() < kWriterDepth; });
+            timing_.wait_ns += rad_mono_ns() - tw;
+            if (writer_failed_) return false;
+            jobs_.push_back({ data, bytes, pos_ });
+        }
+        wcv_.notify_all();
         pos_ += up(bytes);
         return true;
     }
@@ -386,6 +442,13 @@ bool SaveWriter::add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* 
 bool SaveWriter::finish(const SaveIdentity& id, const std::vector<SavedEntryMeta>& entries,
                         const std::vector<SavedSnapMeta>& snaps, std::string* why) {
     if (fd_ < 0) return false;
+    /* Every record written before the index and the header that make the save complete. */
+    if (!drain()) {
+        if (why) *why = final_ + ": a record could not be written";
+        abort();
+        return false;
+    }
+    stop_writer();
     std::vector<char> index;
     index.reserve(entries.size() * (sizeof(EntryRec) + (size_t)id.block_tokens * 4) +
                   snaps.size() * sizeof(SnapRec));
@@ -453,6 +516,7 @@ bool SaveWriter::finish(const SaveIdentity& id, const std::vector<SavedEntryMeta
 }
 
 void SaveWriter::abort() {
+    stop_writer();
     if (fd_ >= 0 && chunks_) {
         static const char zero[kHeaderBytes] = {};
         (void)chunks_->write(zero, kHeaderBytes, 0);
