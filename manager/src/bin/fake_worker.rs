@@ -452,7 +452,9 @@ fn main() {
         }
         // Phase 3c (fake-claim-gib): a claim for VRAM, arbitrated by the manager.
         if let (Some(_), Some(g)) = (link.as_ref(), claim_gib) {
-            send_line(&format!("{CLAIM} c-{}-1 {} fake claim\n", std::process::id(), g << 30));
+            // (With fake-claim-twice the first is a startup claim, as an engine's is before its carve's.)
+            let why = if claim_twice { "the startup of fake" } else { "fake claim" };
+            send_line(&format!("{CLAIM} c-{}-1 {} {why}\n", std::process::id(), g << 30));
             // fake-claim-twice: a second claim before the first's DONE (a startup claim, then the
             // KV carve's): the GRANT handler's DONE is held back for claim 1.
             if claim_twice {
