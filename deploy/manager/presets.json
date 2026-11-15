@@ -60,5 +60,17 @@
         "xtc"
       ]
     }
+  },
+  "krea2-edit": {
+    "model": "krea2",
+    "params": {
+      "mode": "identity_edit"
+    }
+  },
+  "kroma-enhance": {
+    "model": "kroma",
+    "params": {
+      "mode": "enhance"
+    }
   }
 }
