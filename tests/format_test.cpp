@@ -631,6 +631,57 @@ TEST(the_layout_cache_serves_only_what_was_stored_and_stays_under_its_cap) {
     CHECK(kept.open(dir, key2, other, &why));
 }
 
+/* A rebuild of the code changes the key but not the lineage: the new build's fill deletes the
+ * earlier build's file once it is published, keeps another model's, and clears a file of an
+ * older format at once. A fill that never publishes deletes nothing. */
+TEST(a_new_build_of_the_code_replaces_its_own_layout_cache_file) {
+    const std::string dir = radtest::tmp_path("layout-lineage");
+    const std::string container = write_tmp("lineage-container", ramp(8192, 1));
+    const std::string other_model = write_tmp("lineage-container-2", ramp(8192, 9));
+    const std::string code1 = write_tmp("lineage-code-1", ramp(4096, 2));
+    const std::string code2 = write_tmp("lineage-code-2", ramp(4096, 3));
+    REQUIRE(!container.empty() && !other_model.empty() && !code1.empty() && !code2.empty());
+    std::vector<LayoutCacheEntry> ent{ { "blk.0.w", 0, "frag", 8192 } };
+    const std::string lin = layout_cache_lineage(container, 1, ent);
+    CHECK_EQ(lin.size(), (size_t)16);
+    CHECK_EQ(layout_cache_lineage(container, 1, ent), lin);
+    CHECK(layout_cache_lineage(container, 2, ent) != lin);
+    CHECK(layout_cache_lineage(other_model, 1, ent) != lin);
+    const std::vector<uint8_t> bytes = ramp(8192, 5);
+    std::string why;
+    auto fill = [&](const std::string& model, const std::string& code, bool publish) -> std::string {
+        const std::string key = layout_cache_key(model, { code }, 1, ent);
+        LayoutCache c;
+        const bool began = c.begin(dir, key, ent, 0, &why, layout_cache_lineage(model, 1, ent));
+        CHECK(began);
+        if (!began) return "";
+        if (publish) c.put(0, bytes.data());
+        const bool ok = c.commit(&why);
+        CHECK_EQ(ok, publish);
+        return dir + "/layout-" + key + ".rlc";
+    };
+    const std::string old_build = fill(container, code1, true);
+    const std::string other = fill(other_model, code1, true);
+    /* An older format's file: the same magic, another version. */
+    const std::string ancient = dir + "/layout-00000000000000aa.rlc";
+    {
+        std::vector<uint8_t> h(4096, 0);
+        std::memcpy(h.data(), "RADLAYC1", 8);
+        h[8] = 1;
+        const int fd = ::open(ancient.c_str(), O_WRONLY | O_CREAT, 0600);
+        REQUIRE(fd >= 0);
+        REQUIRE_EQ(::write(fd, h.data(), h.size()), (ssize_t)h.size());
+        ::close(fd);
+    }
+    fill(container, code2, false);                  /* never published: nothing goes */
+    CHECK(::access(old_build.c_str(), F_OK) == 0);
+    CHECK(::access(ancient.c_str(), F_OK) != 0);    /* unreadable by this engine: gone at once */
+    const std::string new_build = fill(container, code2, true);
+    CHECK(::access(new_build.c_str(), F_OK) == 0);
+    CHECK(::access(old_build.c_str(), F_OK) != 0);  /* replaced */
+    CHECK(::access(other.c_str(), F_OK) == 0);      /* another model's stays */
+}
+
 /* --ngram-placement ram=DIR: the first holder to open the file fills it, a later one finds it
  * ready (a second descriptor in one process is a second holder, since flock locks belong to the
  * open file description), and the file goes when the last holder leaves. A file whose header is

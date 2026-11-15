@@ -47,6 +47,12 @@ std::string layout_cache_key(const std::string& container_path,
                              const std::vector<std::string>& code, int tp,
                              const std::vector<LayoutCacheEntry>& entries);
 
+/* The key without the code: the same model, tensor parallelism and weights under any build. A
+ * fill deletes the files of its own lineage once it is published (an earlier build's, which no
+ * load of this build can hit), and every file of an older format, which none can read. */
+std::string layout_cache_lineage(const std::string& container_path, int tp,
+                                 const std::vector<LayoutCacheEntry>& entries);
+
 class LayoutCache {
 public:
     LayoutCache() = default;
@@ -74,7 +80,8 @@ public:
      * cap, the drive lacks the space even with every other cache file gone (for a tmpfs: the
      * machine lacks twice the file in available memory), or the temporary cannot be created. */
     bool begin(const std::string& dir, const std::string& key,
-               const std::vector<LayoutCacheEntry>& entries, int64_t max_bytes, std::string* why);
+               const std::vector<LayoutCacheEntry>& entries, int64_t max_bytes, std::string* why,
+               const std::string& lineage = "");
     bool filling() const { return filling_; }
     /* Entry i's stored bytes. Any thread; each entry once. A failed write fails the fill. */
     void put(size_t i, const uint8_t* src);
@@ -93,7 +100,8 @@ private:
     bool        filling_ = false;
     uint8_t*    map_ = nullptr;
     int64_t     file_bytes_ = 0;
-    std::string key_;
+    std::string key_, lineage_;
+    std::vector<std::string> superseded_;
     std::vector<int64_t>  offs_, sizes_;
     std::vector<uint64_t> idents_, samples_;
     std::atomic<int64_t>  put_{0};

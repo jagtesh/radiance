@@ -3569,7 +3569,8 @@ int Engine::load_weights() {
             staged_bytes = 0;
         } else {
             const std::string miss = why;
-            if (lcache.begin(dir, key, entries, cap, &why)) {
+            if (lcache.begin(dir, key, entries, cap, &why,
+                             layout_cache_lineage(file_->path(), cfg_.tp, entries))) {
                 for (size_t k = 0; k < staged.size(); ++k) {
                     staged[k].cache = &lcache;
                     staged[k].cache_i = k;
