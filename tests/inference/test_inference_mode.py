@@ -27,9 +27,9 @@ def copy_deployment(root):
 
 
 class InferenceModeTest(unittest.TestCase):
-    def render(self, root, mode, concurrency=None):
+    def render(self, root, mode, concurrency=None, manager='off'):
         with patch.object(inference_mode, 'ROOT', root):
-            return inference_mode.render(mode, concurrency)
+            return inference_mode.render(mode, concurrency, manager)
 
     def test_shared_disabled_native_has_no_gpu_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -57,7 +57,10 @@ class InferenceModeTest(unittest.TestCase):
             policy_path = copy_deployment(root)
             original = yaml.safe_load((ROOT / 'deploy/llama-swap/config.yaml').read_text())
             rendered = self.render(root, 'shared')
-            self.assertEqual(rendered['routing'], original['routing'])
+            # The rollback (mem-manager off) restores the exclusive matrix.
+            self.assertEqual(rendered['routing']['router']['settings']['matrix']['sets'], inference_mode.LEGACY_SETS)
+            self.assertEqual(rendered['routing']['router']['settings']['matrix']['evict_costs'],
+                             original['routing']['router']['settings']['matrix']['evict_costs'])
             self.assertEqual(list(rendered['models']), list(original['models']))
             self.assertIn('^/admin/memory$', rendered['upstream']['ignorePaths'])
             policy = json.loads(policy_path.read_text())
@@ -83,6 +86,30 @@ class InferenceModeTest(unittest.TestCase):
                 self.assertEqual(command[command.index('--max-num-seqs') + 1], str(limit))
                 self.assertEqual(model['concurrencyLimit'], limit)
                 self.assertNotIn('filters', model)
+
+    def test_shared_with_the_memory_manager_is_one_coresident_set_and_engine_limits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            copy_deployment(root)
+            rendered = self.render(root, 'shared', manager='on')
+            names = list(rendered['models'])
+            self.assertEqual(rendered['routing']['router']['settings']['matrix']['sets'],
+                             {'co-resident': ' & '.join(names)})
+            self.assertIn('^/admin/mem', rendered['upstream']['ignorePaths'])
+            self.assertIn('^/admin/memory$', rendered['upstream']['ignorePaths'])
+            waiting = radiance_profiles.option([], '--max-waiting-requests', 32)
+            for name, model in rendered['models'].items():
+                command = shlex.split(model['cmd'])
+                self.assertFalse(set(radiance_profiles.DERIVED_FLAGS) & set(command), name)
+                served = command[command.index('--served-model-name') + 1]
+                queued = radiance_profiles.option(command, '--max-queued-requests', 0, served)
+                if not queued:
+                    queued = 8 * radiance_profiles.option(command, '--max-num-seqs', 256, served)
+                self.assertEqual(model['concurrencyLimit'], queued + waiting, name)
+            swift = shlex.split(rendered['models']['radiance-swift']['cmd'])
+            self.assertEqual(swift[swift.index('--max-num-seqs') + 1], '12')
+            self.assertEqual(swift[swift.index('--max-queued-requests') + 1], '24')
+            self.assertEqual(rendered['models']['radiance-swift']['concurrencyLimit'], 24 + waiting)
 
     def test_text_mode_keeps_only_text_models_with_overridden_concurrency(self):
         with tempfile.TemporaryDirectory() as tmp:

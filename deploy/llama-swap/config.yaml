@@ -28,14 +28,13 @@ models:
       wait --image-aux-config /opt/radiance/deploy/macpro/krea2-edit-native-adapters.json
       --max-num-batched-tokens 32768 --max-model-len 128 --image-gen-max-pixels 2359296
       --gpu-headroom-mib 256 --placement all_vram --lora-dir /opt/radiance/models/loras
-      --max-loras 1 --max-lora-rank 320 --lora-delta on --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 25000
+      --max-loras 1 --max-lora-rank 320 --lora-delta on
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: krea2-edit
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 36
     capabilities:
       in:
       - text
@@ -52,14 +51,13 @@ models:
       /opt/radiance/deploy/macpro/krea2-native-adapters.json --max-num-batched-tokens
       32768 --max-model-len 128 --image-gen-max-pixels 4194304 --gpu-headroom-mib
       256 --placement all_vram --lora-dir /opt/radiance/models/loras --max-loras 1
-      --max-lora-rank 320 --lora-delta on --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 24000
+      --max-lora-rank 320 --lora-delta on
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: krea2
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 36
     capabilities: &id001
       in:
       - text
@@ -75,14 +73,13 @@ models:
       wait --image-aux-config /opt/radiance/deploy/macpro/krea2-skye-native-adapters.json
       --max-num-batched-tokens 32768 --max-model-len 128 --image-gen-max-pixels 4194304
       --gpu-headroom-mib 256 --placement all_vram --lora-dir /opt/radiance/models/loras
-      --max-loras 1 --max-lora-rank 320 --lora-delta on --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 24000
+      --max-loras 1 --max-lora-rank 320 --lora-delta on
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: krea2-skye
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 36
     capabilities: *id001
   kroma:
     cmd: /opt/radiance/build/bin/radiance --model /opt/radiance/models/kroma/kroma-enhance.rad
@@ -93,14 +90,13 @@ models:
       --max-num-seqs 1 --max-n 1 --max-queued-requests 4 --admission-policy wait --image-aux-config
       /opt/radiance/deploy/macpro/kroma-native-adapters.json --max-num-batched-tokens
       32768 --max-model-len 128 --image-gen-max-pixels 4194304 --gpu-headroom-mib
-      256 --placement all_vram --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 15600
+      256 --placement all_vram
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: kroma
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 36
     capabilities:
       in:
       - text
@@ -112,14 +108,13 @@ models:
       /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
       1 --max-queued-requests 32 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/kroma-031-native-adapters.json
       --max-num-batched-tokens 32768 --max-model-len 128 --image-gen-max-pixels 4194304
-      --image-gen-max-refs 1 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 15600
+      --image-gen-max-refs 1
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: kroma-031
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 64
     capabilities:
       in:
       - text
@@ -131,14 +126,13 @@ models:
       /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
       1 --max-queued-requests 32 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/kroma-031-native-adapters.json
       --max-num-batched-tokens 16384 --max-model-len 128 --image-gen-max-pixels 2359296
-      --image-gen-max-refs 1 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 12100
+      --image-gen-max-refs 1
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: kroma-enhance
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 64
     capabilities:
       in:
       - text
@@ -151,14 +145,13 @@ models:
       /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
       1 --max-queued-requests 32 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/qwen-native-adapters.json
       --max-num-batched-tokens 32768 --max-model-len 12288 --image-gen-max-pixels
-      2359296 --image-gen-max-refs 2 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 16800
+      2359296 --image-gen-max-refs 2
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: qwen-edit
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 64
     capabilities:
       in:
       - text
@@ -171,14 +164,13 @@ models:
       /opt/radiance/build/radiance_home --kernels libr4d --max-num-seqs 1 --max-n
       1 --max-queued-requests 32 --admission-policy wait --image-aux-config /opt/radiance/deploy/macpro/qwen-native-adapters.json
       --max-num-batched-tokens 32768 --max-model-len 12288 --image-gen-max-pixels
-      2359296 --image-gen-max-refs 2 --gpu-policy /opt/radiance/deploy/llama-swap/gpu-policy.json
-      --gpu-peak-mib 16800
+      2359296 --image-gen-max-refs 2
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: qwen-image
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 64
     capabilities:
       in:
       - text
@@ -195,18 +187,17 @@ models:
     useModelName: radiance-glimmer
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 37
   radiance-qwen-amd:
     cmd: /opt/radiance/build/bin/radiance --port ${PORT} --served-model-name radiance-qwen-amd
       --max-model-len 150000 --gpu-headroom-mib 9776 --max-num-seqs 1 --max-queued-requests
-      5 --critic-concurrency 1 --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0
-      --shared-gpu-min-headroom-mib 128
+      5 --critic-concurrency 1
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: radiance-qwen-amd
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 37
     filters:
       setParamsByID:
         radiance-qwen-amd-critic-2k:
@@ -214,14 +205,13 @@ models:
   radiance-swift:
     cmd: /opt/radiance/build/bin/radiance --port ${PORT} --served-model-name radiance-swift
       --max-model-len 150000 --gpu-headroom-mib 9776 --max-num-seqs 1 --max-queued-requests
-      5 --critic-concurrency 1 --shared-gpu-device /sys/bus/pci/devices/0000:03:00.0
-      --shared-gpu-min-headroom-mib 128
+      5 --critic-concurrency 1
     env:
     - RADIANCE_HOME=/opt/radiance/build/radiance_home
     useModelName: radiance-swift
     checkEndpoint: /health
     ttl: 0
-    concurrencyLimit: 32
+    concurrencyLimit: 37
     filters:
       setParamsByID:
         radiance-swift-critic-2k:
@@ -277,10 +267,13 @@ routing:
           radiance-swift: 100
           radiance-qwen-amd: 100
         sets:
-          exclusive-workflows: +auto:orphans
+          co-resident: krea2-edit & krea2 & krea2-skye & kroma & kroma-031 & kroma-enhance
+            & qwen-edit & qwen-image & radiance-glimmer & radiance-qwen-amd & radiance-swift
 includeAliasesInList: true
 upstream:
   ignorePaths:
   - .*\.(js|json|css|png|gif|jpg|jpeg|ico|txt)$
   - ^/internal/critic/
   - ^/server_info$
+  - ^/admin/memory$
+  - ^/admin/mem

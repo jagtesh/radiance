@@ -18,16 +18,21 @@ import radiance_profiles
 
 
 class MatrixTests(unittest.TestCase):
+    def test_the_deployed_matrix_is_one_coresident_set(self):
+        # docs/MEMORY_PRESSURE.md §5.5: the router never evicts by name; the engines arbitrate.
+        import yaml
+        config = yaml.safe_load((ROOT / 'deploy/llama-swap/config.yaml').read_text())
+        sets = config['routing']['router']['settings']['matrix']['sets']
+        self.assertEqual(sets, radiance_profiles.coresident(list(config['models'])))
+
     def test_one_model_at_a_time(self):
+        # The rollback matrix (mem-manager off): each request evicts whatever was resident.
         policy = {
             'evict_costs': {'radiance-swift': 100, 'radiance-qwen-amd': 100},
             'sets': {
                 'exclusive-workflows': '+auto:orphans',
             },
         }
-        deployed = ' '.join((ROOT / 'deploy/llama-swap/config.yaml').read_text().split())
-        for expression in policy['sets'].values():
-            self.assertTrue(expression in deployed, "deployed matrix rule differs: " + expression)
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
             models = {}
@@ -38,7 +43,7 @@ class MatrixTests(unittest.TestCase):
                                        '--port', '{port}', '--expect-env', 'FAKE_HOME={root}/a b'],
                            'environment': {'FAKE_HOME': '{root}/a b'}}
                 models[name] = radiance_profiles.apply(
-                    {'useModelName': name, 'checkEndpoint': '/health', 'ttl': 0}, profile)
+                    {'useModelName': name, 'checkEndpoint': '/health', 'ttl': 0}, profile, manager='off')
                 self.assertIn('--port ${PORT}', models[name]['cmd'])
             port = free_port()
             config = {'startPort': free_port(), 'healthCheckTimeout': 15, 'models': models,

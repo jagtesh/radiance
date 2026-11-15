@@ -15,9 +15,10 @@ HOME = f'RADIANCE_HOME={ROOT}/build/radiance_home'
 
 
 class DeployedProfileTests(unittest.TestCase):
+    # The GpuLease flags are appended only for the rollback configuration (mem-manager = off).
     def test_text_dynamic_profile_names_the_policy_and_no_image_peak(self):
         profile = load(PROFILES / 'radiance-swift-dynamic.json')
-        cmd, env = launch(profile)
+        cmd, env = launch(profile, manager='off')
         command = shlex.split(cmd)
         self.assertEqual(command[0], RADIANCE)
         self.assertEqual(command[command.index('--port') + 1], '${PORT}')
@@ -30,7 +31,7 @@ class DeployedProfileTests(unittest.TestCase):
 
     def test_image_profile_carries_policy_and_peak(self):
         profile = load(PROFILES / 'native-qwen-image.json')
-        cmd, env = launch(profile)
+        cmd, env = launch(profile, manager='off')
         command = shlex.split(cmd)
         self.assertEqual(command[0], RADIANCE)
         self.assertEqual(command[-4:], ['--gpu-policy', profile['dynamic_gpu_policy'],
@@ -39,11 +40,36 @@ class DeployedProfileTests(unittest.TestCase):
 
     def test_shared_gpu_memory_profile(self):
         profile = load(PROFILES / 'radiance-swift-with-critic.json')
-        command = shlex.split(launch(profile)[0])
+        command = shlex.split(launch(profile, manager='off')[0])
         shared = profile['shared_gpu_memory']
         self.assertEqual(command[-4:], ['--shared-gpu-device', shared['device'],
                                         '--shared-gpu-min-headroom-mib', str(shared['minimum_headroom_mib'])])
         self.assertNotIn('--gpu-policy', command)
+
+    def test_with_the_memory_manager_on_no_lease_flag_is_emitted(self):
+        # Stage 4 (docs/MEMORY_PRESSURE.md §5.5): the engines arbitrate the card through the board.
+        for name in ('radiance-swift-dynamic.json', 'native-qwen-image.json', 'native-krea2.json',
+                     'radiance-swift-with-critic.json'):
+            with self.subTest(profile=name):
+                profile = load(PROFILES / name)
+                command = shlex.split(launch(profile, manager='on')[0])
+                self.assertFalse(set(radiance_profiles.DERIVED_FLAGS) & set(command), command)
+                source = [part.replace('{root}', str(ROOT)).replace('{port}', '${PORT}') for part in profile['command']]
+                self.assertEqual(command, source)
+
+    def test_with_the_memory_manager_on_the_router_limit_is_the_engines_admission(self):
+        # --max-queued-requests + --max-waiting-requests (radiance.conf), so the router never
+        # queues ahead of the engine.
+        waiting = radiance_profiles.option([], '--max-waiting-requests', 32)
+        profile = load(PROFILES / 'native-krea2.json')
+        model = radiance_profiles.apply({'ttl': 0, 'concurrencyLimit': 32}, profile, manager='on')
+        self.assertEqual(model['concurrencyLimit'], 4 + waiting)
+        model = radiance_profiles.apply({'ttl': 0, 'concurrencyLimit': 32}, profile, manager='off')
+        self.assertEqual(model['concurrencyLimit'], 32)
+        self.assertEqual(radiance_profiles.concurrency_limit(['radiance', '--max-num-seqs', '12']), 96 + waiting)
+
+    def test_coresident_set_names_every_model(self):
+        self.assertEqual(radiance_profiles.coresident(['a', 'b', 'c']), {'co-resident': 'a & b & c'})
 
     def test_disabled_route_profile_quotes_its_reason_and_has_no_lease(self):
         profile = load(PROFILES / 'disabled-kroma.json')
@@ -103,9 +129,9 @@ class ProfileTests(unittest.TestCase):
 
     def test_image_first_virtual_kv_is_a_bare_flag_after_the_policy(self):
         command = shlex.split(launch(self.text(dynamic_gpu_policy=str(self.policy),
-                                               image_first_virtual_kv=True))[0])
+                                               image_first_virtual_kv=True), manager='off')[0])
         self.assertEqual(command[-3:], ['--gpu-policy', str(self.policy), '--image-first-virtual-kv'])
-        self.assertNotIn('--image-first-virtual-kv', launch(self.text(dynamic_gpu_policy=str(self.policy)))[0])
+        self.assertNotIn('--image-first-virtual-kv', launch(self.text(dynamic_gpu_policy=str(self.policy)), manager='off')[0])
         for profile in (self.text(image_first_virtual_kv=True),
                         self.text(image_first_virtual_kv=1, dynamic_gpu_policy=str(self.policy)),
                         self.image(image_first_virtual_kv=True, dynamic_gpu_policy=str(self.policy))):
@@ -115,7 +141,7 @@ class ProfileTests(unittest.TestCase):
     def test_all_lease_flags_together_in_a_fixed_order(self):
         profile = self.text(dynamic_gpu_policy=str(self.policy), image_first_virtual_kv=True,
                             shared_gpu_memory={'device': '/sys/devices/gpu', 'minimum_headroom_mib': 128})
-        self.assertEqual(shlex.split(launch(profile)[0])[7:],
+        self.assertEqual(shlex.split(launch(profile, manager='off')[0])[7:],
                          ['--gpu-policy', str(self.policy), '--image-first-virtual-kv',
                           '--shared-gpu-device', '/sys/devices/gpu', '--shared-gpu-min-headroom-mib', '128'])
 
@@ -137,17 +163,21 @@ class ProfileTests(unittest.TestCase):
 
     def test_apply_replaces_command_and_environment_in_place(self):
         model = {'cmd': 'python -m old', 'env': ['STALE=1'], 'useModelName': 'native', 'ttl': 0}
-        updated = radiance_profiles.apply(model, self.image(environment={'A': 'b'}))
+        updated = radiance_profiles.apply(model, self.image(environment={'A': 'b'}), manager='off')
         self.assertEqual(list(updated), ['cmd', 'env', 'useModelName', 'ttl'])
         self.assertEqual(updated['env'], ['A=b'])
         self.assertEqual(model['env'], ['STALE=1'])
-        self.assertNotIn('env', radiance_profiles.apply(model, self.image()))
-        self.assertEqual(list(radiance_profiles.apply({'ttl': 0}, self.image())), ['cmd', 'ttl'])
+        self.assertNotIn('env', radiance_profiles.apply(model, self.image(), manager='off'))
+        self.assertEqual(list(radiance_profiles.apply({'ttl': 0}, self.image(), manager='off')), ['cmd', 'ttl'])
+        # With the manager on, the router limit is added.
+        self.assertEqual(list(radiance_profiles.apply({'ttl': 0}, self.image(), manager='on')),
+                         ['cmd', 'ttl', 'concurrencyLimit'])
 
     def test_resolved_arguments_for_direct_launch(self):
         profile = self.image(dynamic_gpu_policy=str(self.policy))
-        self.assertEqual(radiance_profiles.arguments(profile, 5899),
+        self.assertEqual(radiance_profiles.arguments(profile, 5899, manager='off'),
                          [RADIANCE, '--port', '5899', '--gpu-policy', str(self.policy), '--gpu-peak-mib', '4096'])
+        self.assertEqual(radiance_profiles.arguments(profile, 5899, manager='on'), [RADIANCE, '--port', '5899'])
 
     def test_retired_kinds_are_rejected(self):
         comfy = {'id': 'comfy-kroma', 'kind': 'comfyui', 'engine': {'command': ['python', 'main.py']}}
