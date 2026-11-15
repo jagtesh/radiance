@@ -245,6 +245,10 @@ void Server::register_routes() {
     router_.get ("/admin/memory", [this](const HttpRequest& q) { return handle_memory(q); });
     router_.post("/admin/memory", [this](const HttpRequest& q) { return handle_memory(q); });
     router_.get ("/admin/mem",    [this](const HttpRequest& q) { return handle_mem(q); });
+    /* Stage 4: orders between the engines on this card (docs/MEMORY_PRESSURE.md §5.4). */
+    for (const char* k : {"park", "activate", "exit", "evict"})
+        router_.post(std::string("/admin/mem/") + k,
+                     [this, kind = std::string(k)](const HttpRequest& q) { return handle_mem_order(q, kind); });
     router_.get ("/diagnostics",         [this](const HttpRequest& q) { return handle_diagnostics(q); });
 
     router_.post("/tokenize",            [this](const HttpRequest& q) { return handle_tokenize(q); });
@@ -303,6 +307,12 @@ int Server::run() {
     t.max_body_bytes = opt_.max_body_bytes;
     t.max_inflight_body_bytes = opt_.max_inflight_body_bytes;
     t.trusted_proxies = opt_.trusted_proxies;
+    /* A request for work makes the engine active before its body is read (§4.2 M3), so no
+     * arbiter takes it for idle while the body arrives. */
+    if (deps_.mem_activate)
+        t.on_request = [act = deps_.mem_activate](const std::string& m, const std::string& path) {
+            if (m == "POST" && path.compare(0, 7, "/admin/") != 0) act();
+        };
     return transport_.serve(router_, t);
 }
 
@@ -397,6 +407,11 @@ std::string Server::check_thinking_budget() const {
 
 void Server::stop() {
     stopping_.store(true);
+    {
+        std::lock_guard<std::mutex> lk(admissions_->m);
+        admissions_->stopping = true;
+    }
+    admissions_->cv.notify_all();
     transport_.stop();
     stop_videos();
     stop_shapes();
@@ -405,13 +420,16 @@ void Server::stop() {
 
 /* ------------------------------------------------------------------ admission */
 
+/* How often a waiter looks at its socket: a client that left is noticed within this, since a
+ * closed peer wakes nothing. Places, holds and shutdown wake waiters at once. */
+static constexpr int kPeerPollMs = 100;
+
 std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, ApiShape shape,
                                           const char* field, bool critic, const HttpRequest* request) {
     sweep_abandoned();
     if (critic && opt_.critic_concurrency <= 0)
         return error_response(err_unsupported("request_class", "the critic lane is disabled"), peer, shape);
     const int64_t cap = critic ? opt_.critic_queue_depth : queue_depth_;
-    auto& lane = critic ? admissions_->critic : admissions_->normal;
     if (n > cap)
         return error_response(err_bad(field, "this request needs " + std::to_string(n) +
                                                  " admission places, and this server admits at "
@@ -419,25 +437,70 @@ std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, Ap
                                                  " requests at once (--max-queued-requests); "
                                                  "split it"),
                               peer, shape);
-    for (;;) {
-        if (request && request->peer_gone()) return HttpResponse::text(499, "client closed request\n");
-        if (stopping_.load()) return error_response(err_overloaded("the server is shutting down"), peer, shape);
-        int64_t cur = lane.load(std::memory_order_acquire);
-        if (cur + n <= cap) {
-            if (lane.compare_exchange_weak(cur, cur + n, std::memory_order_acq_rel)) break;
-            continue;
-        }
-        if (!opt_.admission_wait) {
-            metrics_.observe_rejected();
-            return error_response(err_overloaded("the admission queue is full; retry after " +
-                                                 std::to_string(opt_.retry_after_s) + "s"), peer, shape);
-        }
-        if (request && request->peer_gone()) return HttpResponse::text(499, "client closed request\n");
-        if (stopping_.load()) return error_response(err_overloaded("the server is shutting down"), peer, shape);
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    AdmissionCounts& ac = *admissions_;
+    auto& lane = critic ? ac.critic : ac.normal;
+    auto& q = critic ? ac.wait_critic : ac.wait_normal;
+    auto exiting = [&] {
+        ApiError e = err_overloaded("this engine is handing the card to another model; retry after " +
+                                    std::to_string(opt_.retry_after_s) + "s");
+        e.status = 503;
+        e.type = "service_unavailable";
+        e.code = "engine_exiting";
+        return error_response(e, peer, shape);
+    };
+    std::unique_lock<std::mutex> lk(ac.m);
+    if (ac.exiting) { lk.unlock(); return exiting(); }
+    if (stopping_.load() || ac.stopping) {
+        lk.unlock();
+        return error_response(err_overloaded("the server is shutting down"), peer, shape);
     }
-    admissions_->total.fetch_add(n, std::memory_order_acq_rel);
-    return std::nullopt;
+    /* At once only when nobody is waiting ahead: a later request never overtakes an earlier one. */
+    if (q.empty() && !ac.held && lane.load(std::memory_order_acquire) + n <= cap) {
+        lane.fetch_add(n, std::memory_order_acq_rel);
+        ac.total.fetch_add(n, std::memory_order_acq_rel);
+        return std::nullopt;
+    }
+    if (!opt_.admission_wait) {
+        lk.unlock();
+        metrics_.observe_rejected();
+        return error_response(err_overloaded("the admission queue is full; retry after " +
+                                             std::to_string(opt_.retry_after_s) + "s"), peer, shape);
+    }
+    if ((int64_t)q.size() >= opt_.max_waiting) {
+        lk.unlock();
+        metrics_.observe_rejected();
+        return error_response(err_overloaded("the admission queue is full and " + std::to_string(opt_.max_waiting) +
+                                             " requests are already waiting (--max-waiting-requests); retry after " +
+                                             std::to_string(opt_.retry_after_s) + "s"), peer, shape);
+    }
+    const uint64_t ticket = ++ac.next_ticket;
+    q.push_back(ticket);
+    auto leave_queue = [&] {
+        auto it = std::find(q.begin(), q.end(), ticket);
+        if (it != q.end()) q.erase(it);
+        ac.cv.notify_all();   /* the next one may be the head now */
+    };
+    for (;;) {
+        if (ac.exiting) { leave_queue(); lk.unlock(); return exiting(); }
+        if (stopping_.load() || ac.stopping) {
+            leave_queue();
+            lk.unlock();
+            return error_response(err_overloaded("the server is shutting down"), peer, shape);
+        }
+        if (!ac.held && !q.empty() && q.front() == ticket && lane.load(std::memory_order_acquire) + n <= cap) {
+            q.pop_front();
+            lane.fetch_add(n, std::memory_order_acq_rel);
+            ac.total.fetch_add(n, std::memory_order_acq_rel);
+            ac.cv.notify_all();   /* the next waiter may fit too */
+            return std::nullopt;
+        }
+        if (request && request->peer_gone()) {
+            leave_queue();
+            lk.unlock();
+            return HttpResponse::text(499, "client closed request\n");
+        }
+        ac.cv.wait_for(lk, std::chrono::milliseconds(kPeerPollMs));
+    }
 }
 
 void Server::release(int64_t n, bool critic) {
@@ -445,8 +508,36 @@ void Server::release(int64_t n, bool critic) {
 }
 
 void Server::AdmissionCounts::release(int64_t n, bool is_critic) {
-    total.fetch_sub(n, std::memory_order_acq_rel);
-    (is_critic ? critic : normal).fetch_sub(n, std::memory_order_acq_rel);
+    {
+        std::lock_guard<std::mutex> lk(m);
+        total.fetch_sub(n, std::memory_order_acq_rel);
+        (is_critic ? critic : normal).fetch_sub(n, std::memory_order_acq_rel);
+    }
+    cv.notify_all();
+}
+
+int64_t Server::waiting() const {
+    std::lock_guard<std::mutex> lk(admissions_->m);
+    return (int64_t)(admissions_->wait_normal.size() + admissions_->wait_critic.size());
+}
+
+void Server::hold_admission(bool on) {
+    {
+        std::lock_guard<std::mutex> lk(admissions_->m);
+        admissions_->held = on;
+    }
+    admissions_->cv.notify_all();
+}
+
+bool Server::try_exit() {
+    {
+        std::lock_guard<std::mutex> lk(admissions_->m);
+        if (admissions_->total.load() > 0 || !admissions_->wait_normal.empty() || !admissions_->wait_critic.empty())
+            return false;
+        admissions_->exiting = true;
+    }
+    admissions_->cv.notify_all();
+    return true;
 }
 
 void Server::sweep_abandoned() {
@@ -486,7 +577,7 @@ HttpResponse Server::error_response(const ApiError& e, const std::string& peer, 
                  msg.c_str());
     HttpResponse r = HttpResponse::json_body(
         e.status, shape == ApiShape::Anthropic ? anthropic_error_body(e) : e.dump());
-    if (e.status == 429) r.set_header("Retry-After", std::to_string(opt_.retry_after_s));
+    if (e.status == 429 || e.status == 503) r.set_header("Retry-After", std::to_string(opt_.retry_after_s));
     return r;
 }
 

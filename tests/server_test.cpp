@@ -2367,6 +2367,174 @@ TEST(full_admission_parks_until_release_and_drops_canceled_waiters) {
     CHECK_EQ(f.srv->in_flight(),0);
 }
 
+/* The admission queue is strictly first come, first served: waiters are admitted in the order
+ * they arrived, one release at a time, never by whoever polls first. */
+TEST(waiters_are_admitted_in_arrival_order) {
+    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.queue_depth = 1; o.max_waiting = 8; }});
+    f.sched.manual = true;
+    auto request = [] {
+        HttpRequest q; q.method = "POST"; q.path = "/v1/completions";
+        q.body = R"({"prompt":"hi","stream":true})"; return q;
+    };
+    HttpResponse first = f.srv->router().dispatch(request());
+    REQUIRE_EQ(first.status, 200);
+    constexpr int N = 6;
+    std::vector<HttpResponse> resp(N);
+    std::vector<int> order;
+    std::mutex m;
+    std::vector<std::thread> th;
+    for (int i = 0; i < N; ++i) {
+        th.emplace_back([&, i] {
+            HttpResponse r = f.srv->router().dispatch(request());
+            std::lock_guard<std::mutex> lk(m);
+            resp[i] = std::move(r);
+            order.push_back(i);
+        });
+        /* Arrival order is the order the threads reach the queue. */
+        for (int k = 0; k < 200 && f.srv->waiting() < i + 1; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        REQUIRE_EQ(f.srv->waiting(), (int64_t)(i + 1));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    CHECK(order.empty());
+    HttpResponse* live = &first;
+    for (int n = 1; n <= N; ++n) {
+        if (live->on_close) live->on_close(false);
+        for (int k = 0; k < 500; ++k) {
+            { std::lock_guard<std::mutex> lk(m); if ((int)order.size() >= n) break; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        std::lock_guard<std::mutex> lk(m);
+        REQUIRE_EQ((int)order.size(), n);
+        CHECK_EQ(order.back(), n - 1);
+        CHECK_EQ(resp[(size_t)order.back()].status, 200);
+        live = &resp[(size_t)order.back()];
+    }
+    if (live->on_close) live->on_close(false);
+    for (auto& t : th) t.join();
+    CHECK_EQ(f.srv->in_flight(), 0LL);
+    CHECK_EQ(f.srv->waiting(), 0LL);
+}
+
+/* A waiter whose client leaves gives up its place without holding up the ones behind it. */
+TEST(a_cancelled_waiter_leaves_the_queue_and_the_next_one_moves_up) {
+    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.queue_depth = 1; }});
+    f.sched.manual = true;
+    auto request = [] {
+        HttpRequest q; q.method = "POST"; q.path = "/v1/completions";
+        q.body = R"({"prompt":"hi","stream":true})"; return q;
+    };
+    HttpResponse first = f.srv->router().dispatch(request());
+    REQUIRE_EQ(first.status, 200);
+    std::atomic<bool> gone{false};
+    HttpResponse a, b;
+    std::thread ta([&] { auto q = request(); q.closed = [&] { return gone.load(); }; a = f.srv->router().dispatch(q); });
+    for (int k = 0; k < 200 && f.srv->waiting() < 1; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    std::thread tb([&] { b = f.srv->router().dispatch(request()); });
+    for (int k = 0; k < 200 && f.srv->waiting() < 2; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    REQUIRE_EQ(f.srv->waiting(), 2LL);
+    gone.store(true);
+    ta.join();
+    CHECK_EQ(a.status, 499);
+    CHECK_EQ(f.srv->waiting(), 1LL);
+    if (first.on_close) first.on_close(false);
+    tb.join();
+    CHECK_EQ(b.status, 200);
+    if (b.on_close) b.on_close(false);
+    CHECK_EQ(f.srv->in_flight(), 0LL);
+}
+
+/* Waiters are bounded (--max-waiting-requests): one past the bound is answered 429 with
+ * Retry-After at once, so the router never needs to queue ahead of the engine. */
+TEST(waiters_past_the_bound_are_429_with_retry_after) {
+    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.queue_depth = 1; o.max_waiting = 2; o.retry_after_s = 3; }});
+    f.sched.manual = true;
+    auto request = [] {
+        HttpRequest q; q.method = "POST"; q.path = "/v1/completions";
+        q.body = R"({"prompt":"hi","stream":true})"; return q;
+    };
+    HttpResponse first = f.srv->router().dispatch(request());
+    REQUIRE_EQ(first.status, 200);
+    HttpResponse w[2];
+    std::atomic<bool> got[2] = {false, false};
+    std::thread t1([&] { w[0] = f.srv->router().dispatch(request()); got[0].store(true); });
+    std::thread t2([&] { w[1] = f.srv->router().dispatch(request()); got[1].store(true); });
+    for (int k = 0; k < 500 && f.srv->waiting() < 2; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    REQUIRE_EQ(f.srv->waiting(), 2LL);
+    HttpResponse over = f.srv->router().dispatch(request());
+    CHECK_EQ(over.status, 429);
+    std::string retry;
+    for (auto& h : over.headers) if (h.first == "Retry-After") retry = h.second;
+    CHECK_EQ(retry, std::string("3"));
+    CHECK(over.body.find("--max-waiting-requests") != std::string::npos);
+    /* Unwind: release each admitted request in turn. */
+    if (first.on_close) first.on_close(false);
+    bool closed[2] = {false, false};
+    for (int k = 0; k < 2000 && !(closed[0] && closed[1]); ++k) {
+        for (int i = 0; i < 2; ++i)
+            if (got[i].load() && !closed[i]) {
+                CHECK_EQ(w[i].status, 200);
+                if (w[i].on_close) w[i].on_close(false);
+                closed[i] = true;
+            }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    t1.join();
+    t2.join();
+    CHECK_EQ(f.srv->in_flight(), 0LL);
+}
+
+/* The memory manager's yield holds admission; resuming admits the head. An accepted exit refuses
+ * everything after it with 503 and Retry-After, and only when nothing is admitted or waiting. */
+TEST(a_held_admission_waits_and_an_exit_refuses_with_503) {
+    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.queue_depth = 2; }});
+    f.sched.manual = true;
+    auto request = [] {
+        HttpRequest q; q.method = "POST"; q.path = "/v1/completions";
+        q.body = R"({"prompt":"hi","stream":true})"; return q;
+    };
+    f.srv->hold_admission(true);
+    HttpResponse held;
+    std::atomic<bool> done{false};
+    std::thread t([&] { held = f.srv->router().dispatch(request()); done.store(true); });
+    for (int k = 0; k < 500 && f.srv->waiting() < 1; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(!done.load());
+    CHECK(!f.srv->try_exit());           /* a waiter: the exit is refused */
+    f.srv->hold_admission(false);
+    t.join();
+    CHECK_EQ(held.status, 200);
+    CHECK(!f.srv->try_exit());           /* an admitted request: refused too */
+    if (held.on_close) held.on_close(false);
+    CHECK_EQ(f.srv->in_flight(), 0LL);
+    CHECK(f.srv->try_exit());
+    HttpResponse after = f.srv->router().dispatch(request());
+    CHECK_EQ(after.status, 503);
+    bool retry = false;
+    for (auto& h : after.headers) if (h.first == "Retry-After") retry = true;
+    CHECK(retry);
+}
+
+/* Shutdown wakes every waiter at once instead of leaving it to a poll. */
+TEST(stop_wakes_waiters) {
+    Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.queue_depth = 1; }});
+    f.sched.manual = true;
+    auto request = [] {
+        HttpRequest q; q.method = "POST"; q.path = "/v1/completions";
+        q.body = R"({"prompt":"hi","stream":true})"; return q;
+    };
+    HttpResponse first = f.srv->router().dispatch(request());
+    REQUIRE_EQ(first.status, 200);
+    HttpResponse w;
+    std::thread t([&] { w = f.srv->router().dispatch(request()); });
+    for (int k = 0; k < 500 && f.srv->waiting() < 1; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    const auto t0 = std::chrono::steady_clock::now();
+    f.srv->stop();
+    t.join();
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1000));
+    CHECK_EQ(w.status, 429);
+    if (first.on_close) first.on_close(false);
+}
+
 TEST(a_full_admission_queue_is_429_with_retry_after) {
     Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.admission_wait = false; }});
     f.sched.reply = "abcdefgh";

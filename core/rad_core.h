@@ -1104,6 +1104,11 @@ struct Config {
     int64_t mem_probe_ms = 1000;
     int64_t mem_job_queue = 64;
     int64_t mem_report_conversations = 64;
+    /* Stage 4: the board and arbitration (core/mempress/agent.h). */
+    int64_t mem_exit_wait_ms = 30000;      /* an arbiter waits this long for a stopped engine to go */
+    int64_t mem_activate_hold_ms = 2000;   /* a parsed request line keeps the engine active this long */
+    int64_t mem_free_poll_ms = 50;         /* how often an arbiter reads sysfs while waiting for free VRAM */
+    double  mem_overhead_weight = 0.5;     /* the learned startup overhead's EWMA weight */
 
     /* The cache always lends; there is no flag. It keeps the blocks in use plus a derived buffer
      * and lends the rest to the expert plane at addresses it already owns (core/mem/kv.h). The
@@ -1286,6 +1291,9 @@ struct Config {
     /* --max-queued-requests: requests admitted and unfinished at once, beyond which the answer is
      * 429. 0 is 8 x --max-num-seqs. */
     int64_t max_queued_requests = 0;
+    /* --max-waiting-requests: requests that may wait, in arrival order, for an admission place
+     * once --max-queued-requests are admitted; past it, 429. Each holds an HTTP worker. */
+    int64_t max_waiting_requests = 32;
     /* --max-stop-strings / --max-stop-bytes: count and length limits on a request's stop strings.
      * Every stop string is searched in all generated text, so these bound that scan's cost. */
     int64_t max_stop_strings = 64;

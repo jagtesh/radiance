@@ -2585,6 +2585,14 @@ std::string Engine::engine_info() const {
 namespace {
 std::atomic<bool> g_signalled{false};
 void on_signal(int) { g_signalled.store(true, std::memory_order_relaxed); }
+}  /* namespace */
+
+/* An accepted exit order (docs/MEMORY_PRESSURE.md §4.2 M7) takes the same path as SIGTERM: the
+ * watcher stops the server, in-flight work (none, or the order was refused) drains, ~Engine runs
+ * and main returns 0, which llama-swap treats as a process that stopped on its own. */
+void Engine::request_stop() { g_signalled.store(true, std::memory_order_relaxed); }
+
+namespace {
 
 /* ================================================================== sampling defaults */
 /* The sampler for a request that sends no sampler settings. Parsing and range checks live in
@@ -2941,6 +2949,10 @@ int Engine::run_server() {
     };
     d.memory_control = [this](const std::string& body) { return memory_control(body); };
     if (mem_agent_) {
+        d.mem_order = [this](const std::string& kind, const std::string& body, std::string* reply) {
+            return mem_agent_->order(kind, body, reply);
+        };
+        d.mem_activate = [this] { mem_agent_->activate(); };
         d.mem_report = [this] { return mem_agent_->report(/*fresh=*/true); };
         d.mem_metrics = [this] { return mem_agent_->metrics(); };
         d.mem_summary = [this] { return mem_agent_->summary(); };
@@ -3102,6 +3114,7 @@ int Engine::run_server() {
     }
     o.max_tokens_cap  = cfg_.max_tokens_cap;
     o.queue_depth     = cfg_.max_queued_requests;      /* 0: the server's 8 x max_seqs */
+    o.max_waiting     = cfg_.max_waiting_requests;    /* waiters, in arrival order, past it 429 */
     o.max_stops       = cfg_.max_stop_strings;
     o.max_stop_bytes  = cfg_.max_stop_bytes;
     o.default_template_kwargs = cfg_.chat_template_kwargs;
@@ -3891,6 +3904,10 @@ int Engine::run_server() {
     /* Startup ends here; a quiet server from now on is an idle one. */
     startup_watch_.reset();
     srv.note_ready(startup_begin_ns_);
+    /* The memory agent reads the admission from here on and the engine counts as warm (§4.2);
+     * cleared below before the server goes. */
+    mem_serving(&srv);
+    struct SrvClear { std::atomic<server::Server*>& p; ~SrvClear() { p.store(nullptr); } } srv_clear{mem_srv_};
     const int rc = srv.run();
     /* The watcher tests `watching` first, so clearing it ends the thread without a second stop;
      * run() has already torn the transport down. Joining costs up to one sleep interval. */

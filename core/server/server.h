@@ -13,6 +13,8 @@
  * KV blocks immediately.
  */
 #pragma once
+#include <deque>
+#include <condition_variable>
 #include <functional>
 #include "http.h"
 #include "iface.h"
@@ -60,6 +62,10 @@ struct Deps {
     std::function<std::string()> mem_report;
     std::function<std::string()> mem_metrics;
     std::function<std::string()> mem_summary;   /* the dashboard's figures (/stats "mem") */
+    /* Stage 4: POST /admin/mem/{park,activate,exit,evict} (loopback only); returns the status and
+     * fills the reply. And the hint that a request line was parsed (Agent::activate, §4.2 M3). */
+    std::function<int(const std::string& kind, const std::string& body, std::string* reply)> mem_order;
+    std::function<void()> mem_activate;
 
     /* How long the device has been stuck, in ms (dev_stuck_ms): a hung queue or a faulted one.
      * Past a minute (kStuckMs, admin.cpp) /health answers 503, so a supervisor can restart a server
@@ -135,6 +141,10 @@ struct ServerOptions {
     int64_t     critic_queue_depth = 8;
     int         retry_after_s = 1;
     bool        admission_wait = true;
+    /* Requests that may wait for an admission place, in arrival order, per lane
+     * (--max-waiting-requests); past it, 429 with Retry-After. Each waiter holds an HTTP worker,
+     * so it is bounded well inside the pool's spare workers (kSpareWorkers). */
+    int64_t     max_waiting = 32;
 
     int64_t     max_ctx = 0;
     int draft_ngram_max = 0;
@@ -270,6 +280,14 @@ public:
     int  port() const { return transport_.port(); }   /* 0 until run() is accepting */
 
     int64_t  in_flight() const { return admissions_->total.load(std::memory_order_relaxed); }
+    /* Requests waiting for an admission place, every lane. */
+    int64_t  waiting() const;
+    /* The memory manager's yield (docs/MEMORY_PRESSURE.md §8.6): while held, no waiter is
+     * admitted and new requests wait in arrival order; resuming wakes them. */
+    void     hold_admission(bool on);
+    /* An accepted exit order: true, and from then on every request is refused 503 with
+     * Retry-After, when nothing is admitted or waiting; false (nothing changes) otherwise. */
+    bool     try_exit();
     /* The admission ceiling as resolved: ServerOptions::queue_depth, or 8 x max_seqs for 0. */
     int64_t  queue_cap() const { return queue_depth_; }
 
@@ -395,6 +413,7 @@ private:
     }
     HttpResponse handle_memory(const HttpRequest& req);
     HttpResponse handle_mem(const HttpRequest& req);
+    HttpResponse handle_mem_order(const HttpRequest& req, const std::string& kind);
     HttpResponse handle_diagnostics(const HttpRequest& req);
     HttpResponse handle_lora_admin(const HttpRequest& req, bool load);
     /* What this deployment can do (chat, tools, reasoning, grammar, media, logprobs, reasoning
@@ -479,8 +498,18 @@ private:
 
     /* Image driver jobs can retire after the HTTP server is destroyed. Their queue hold
      * owns just these counters so that retirement never calls back into the server. */
+    /* The admission places and the FIFO of requests waiting for one, per lane. A request takes
+     * a ticket when it cannot be admitted at once and is admitted only at the head of its lane's
+     * queue, so admission follows arrival order strictly; a release, a cancellation or the end
+     * of a hold wakes the waiters (no polling for places; a waiter still looks at its socket
+     * every kPeerPollMs to notice a client that left). */
     struct AdmissionCounts {
         std::atomic<int64_t> total{0}, normal{0}, critic{0};
+        std::mutex m;
+        std::condition_variable cv;
+        std::deque<uint64_t> wait_normal, wait_critic;   /* tickets in arrival order */
+        uint64_t next_ticket = 0;
+        bool     held = false, exiting = false, stopping = false;
         void release(int64_t n, bool is_critic);
     };
     struct ImageAdmissionHold {
