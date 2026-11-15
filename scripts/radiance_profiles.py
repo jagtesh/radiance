@@ -47,7 +47,9 @@ def settings(served_name, root=ROOT):
     path = Path(root) / SETTINGS
     if not path.exists():
         return {}
-    parser = configparser.ConfigParser(inline_comment_prefixes=('#', ';'), interpolation=None)
+    # strict=False: a repeatable option (model-meta) may appear several times in a section; this
+    # reader needs only scalar settings, and keeps the last.
+    parser = configparser.ConfigParser(inline_comment_prefixes=('#', ';'), interpolation=None, strict=False)
     parser.optionxform = str
     try:
         parser.read_string(path.read_text())
