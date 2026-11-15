@@ -1,5 +1,6 @@
 /* gpu_lease.cpp -- see gpu_lease.h. */
 #include "mem/gpu_lease.h"
+#include "mempress/probe.h"
 
 #include "cpp-httplib/httplib.h"
 
@@ -11,7 +12,6 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <map>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -30,24 +30,6 @@ std::string slurp(const std::string& path) {
     std::stringstream s;
     s << f.rdbuf();
     return f ? s.str() : std::string();
-}
-
-int64_t memory_bytes(const std::string& value) {
-    std::istringstream in(value);
-    int64_t amount = 0;
-    std::string unit;
-    if (!(in >> amount)) return 0;
-    in >> unit;
-    if (unit == "KiB") return amount * 1024;
-    if (unit == "MiB") return amount * kMiB;
-    if (unit == "GiB") return amount * kMiB * 1024;
-    return amount;
-}
-
-std::string trim(std::string s) {
-    const auto b = s.find_first_not_of(" \t\r\n");
-    const auto e = s.find_last_not_of(" \t\r\n");
-    return b == std::string::npos ? std::string() : s.substr(b, e - b + 1);
 }
 
 /* A competing control operation has not submitted this request; retrying the explicit busy
@@ -86,48 +68,14 @@ int64_t sum_images(const Json& state) {
 
 /* ------------------------------------------------------------------ process and device facts */
 
+/* Both moved to core/mempress/probe (docs/MEMORY_PRESSURE.md §6.5 row 26); same behaviour. */
 std::string GpuLease::process_identity(int64_t pid, const std::string& proc_root) {
-    /* comm may contain spaces or parentheses; starttime is field 22. */
-    const std::string stat = slurp(proc_root + "/" + std::to_string(pid) + "/stat");
-    const auto close = stat.rfind(')');
-    if (close == std::string::npos) return {};
-    std::istringstream in(stat.substr(close + 1));
-    std::string field;
-    for (int i = 0; i < 20; ++i) if (!(in >> field)) return {};
-    return field;
+    return mp::process_identity(pid, proc_root);
 }
 
 int64_t GpuLease::resident_bytes(const std::string& pci_name, const std::string& proc_root,
                                  const std::vector<int64_t>* pids) {
-    std::vector<std::string> dirs;
-    std::error_code ec;
-    if (pids) {
-        for (int64_t p : *pids) dirs.push_back(proc_root + "/" + std::to_string(p));
-    } else {
-        for (const auto& e : fs::directory_iterator(proc_root, ec)) {
-            const std::string name = e.path().filename().string();
-            if (!name.empty() && std::all_of(name.begin(), name.end(), ::isdigit)) dirs.push_back(e.path().string());
-        }
-    }
-    /* One DRM client can be visible through several descriptors and processes; count it once. */
-    std::map<std::string, int64_t> clients;
-    for (const std::string& dir : dirs) {
-        std::error_code e2;
-        for (const auto& info : fs::directory_iterator(dir + "/fdinfo", e2)) {
-            std::ifstream f(info.path());
-            std::map<std::string, std::string> fields;
-            for (std::string line; std::getline(f, line);) {
-                const auto colon = line.find(':');
-                if (colon != std::string::npos) fields[line.substr(0, colon)] = trim(line.substr(colon + 1));
-            }
-            if (fields["drm-pdev"] != pci_name || !fields.count("drm-client-id")) continue;
-            clients[fields["drm-client-id"]] = std::max<int64_t>(
-                0, memory_bytes(fields["drm-resident-vram"]) - memory_bytes(fields["drm-shared-vram"]));
-        }
-    }
-    int64_t total = 0;
-    for (const auto& c : clients) total += c.second;
-    return total;
+    return mp::resident_bytes(pci_name, proc_root, pids);
 }
 
 int64_t GpuLease::shared_headroom(const std::string& device, int64_t reserve_mib, int64_t minimum_mib,
