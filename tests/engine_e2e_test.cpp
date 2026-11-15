@@ -25,6 +25,7 @@
 
 #include "mm/media.h"
 #include "server/oai.h"
+#include "mempress/types.h"
 
 #include <nlohmann/json.hpp>
 
@@ -33,6 +34,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <condition_variable>
 #include <cstring>
@@ -2356,6 +2358,74 @@ TEST(qwen_image_generates_on_libavx_alone_as_on_libref) {
             CHECK(same > 40.0);
             CHECK(other < 30.0);
         }
+}
+
+/* Stage 6 (docs/MEMORY_PRESSURE.md §7): an idle image engine parks its arena's transient region,
+ * drops its conditioning pool (kv_cond: request-scoped) and parks its layer groups, and the next
+ * request brings them back by commit (arena, pool) and by reading the container (layers); the
+ * fixed-seed picture is the same byte for byte before and after every park, three cycles over. */
+TEST(an_image_engines_arena_conditioning_and_layers_park_and_the_picture_stays_identical) {
+    if (!rad::mm::decoder_available()) SKIP("this build has no image codec");
+    const QwenImageContainers& q = qwen_image();
+    REQUIRE(!q.bf16.empty());
+    Server s;
+    s.serving = false;
+    REQUIRE(s.start(q.bf16, { "--kernels", "libref", "--mem-manager", "on", "--mem-arena-park", "on",
+                              "--mem-cond-park", "on", "--mem-weights-park", "on", "--mem-gen-weights-park", "on",
+                              "--mem-vram-decommit", "on", "--mem-activate-hold-ms", "0" },
+                    device_env(2048)));
+    const json req = { { "prompt", "a red cat on a blue mat" }, { "size", "64x64" }, { "seed", 11 },
+                       { "num_inference_steps", 2 }, { "output_format", "png" } };
+    auto render = [&]() -> std::string {
+        int st = 0;
+        const json r = post(s.port, "/v1/images/generations", req, &st);
+        if (st != 200 || !r.is_object() || !r.contains("data")) return std::string();
+        return r["data"][0].value("b64_json", std::string());
+    };
+    auto mem = [&]() -> json {
+        Call c;
+        std::string out;
+        if (!c.send(s.port, "GET", "/admin/mem", "") || c.read(&out) != 200) return json();
+        return json::parse(out, nullptr, false);
+    };
+    const std::string first = render();
+    REQUIRE(!first.empty());
+    const json m0 = mem();
+    REQUIRE(m0.is_object());
+    CHECK(m0.contains("regions") && m0["regions"]["arena"].value("elastic", false));
+    std::vector<int32_t> layers;
+    if (m0.contains("extents"))
+        for (const auto& e : m0["extents"])
+            if (e.value("weight", 0) == (int)rad::mp::WeightKind::Layer && e.value("vram_bytes", (int64_t)0) > 0)
+                layers.push_back((int32_t)e.value("owner_sub", (uint64_t)0));
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        json items = json::array({ { { "kind", "arena" } }, { { "kind", "cond" } } });
+        int st = 0;
+        const json r = post(s.port, "/admin/mem/park", { { "order_id", "t" + std::to_string(cycle) }, { "items", items } }, &st);
+        REQUIRE_EQ(st, 200);
+        CHECK(r.value("vram_freed", (int64_t)0) > 0);
+        const json m = mem();
+        if (cycle == 0) fprintf(stderr, "    park: %s\n    regions: %s\n", r.dump().c_str(), m["regions"].dump().c_str());
+        CHECK(m["regions"]["arena"].value("parked", false));
+        CHECK(m["regions"]["cond"].value("parked", false));
+        CHECK_EQ(m.value("state", std::string()), std::string("parked_partial"));
+        CHECK(render() == first);
+        const json m2 = mem();
+        CHECK(!m2["regions"]["arena"].value("parked", true));
+        CHECK(m2["regions"].value("restores", (int64_t)0) >= cycle + 1);
+    }
+    if (!layers.empty()) {
+        std::sort(layers.rbegin(), layers.rend());
+        int st = 0;
+        const json r = post(s.port, "/admin/mem/park", { { "order_id", "w" }, { "items", json::array({
+            { { "kind", "arena" } }, { { "kind", "weights_tail" }, { "layers", layers }, { "bytes", 1 } } }) } }, &st);
+        CHECK_EQ(st, 200);
+        fprintf(stderr, "    park with %zu layer groups: %s\n", layers.size(), r.dump().c_str());
+        CHECK(render() == first);
+    } else {
+        fprintf(stderr, "    the tiny pipeline's weights report no parkable layer groups\n");
+    }
+    CHECK_EQ(s.stop(), 0);
 }
 
 /* A diffusers pipeline served as it is, unconverted: its tokenizer sits in the pipeline's own

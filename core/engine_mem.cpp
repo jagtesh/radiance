@@ -125,12 +125,15 @@ void Engine::mem_open() {
     {
         const Program* pg = ranks_.empty() ? nullptr : &ranks_[0]->program;
         const bool image = pg && pg->is_generator();
-        if (mem_arena_elastic_ && decommit) ac.executors.push_back("arena");
+        /* plan() opens the agent before the arena exists: the same predicate bring-up uses
+         * (engine_bringup.cpp, before Ctx::init); a park finds it not elastic and frees nothing. */
+        const bool arena_ok = cfg_.mem_arena_park == "on" && ranks_.size() == 1 && VMem::supported();
+        if ((mem_arena_elastic_ || arena_ok) && decommit) ac.executors.push_back("arena");
         if (image && decommit && cfg_.mem_cond_park == "on" && !pg->kv_groups.empty() && ranks_.size() == 1)
             ac.executors.push_back("cond");
         bool planes = false;
         if (pg) for (const LoraPool& lp : pg->lora_pools) planes = planes || lp.d_plane[0];
-        if (image && planes && mem_arena_elastic_ && decommit && cfg_.mem_lora_park == "on")
+        if (image && planes && (mem_arena_elastic_ || arena_ok) && decommit && cfg_.mem_lora_park == "on")
             ac.executors.push_back("lora");
     }
     mp::AgentHooks hooks;
