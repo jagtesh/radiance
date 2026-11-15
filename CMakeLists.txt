@@ -365,6 +365,8 @@ if(RAD_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
 endif()
+# radiance manager (docs/MANAGER.md), a Rust crate built by cargo into build/bin/radiance-manager.
+add_subdirectory(manager)
 
 # ---------------------------------------------------------------- the installed package
 # Install-only rules for `find_package(radiance)`; they do not affect the build tree.

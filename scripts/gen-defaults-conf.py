@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Write radiance.defaults.conf: every engine option with its built-in default, from the binary.
+"""Write radiance.defaults.conf: every engine option with its built-in default, from the binary, then
+radiance manager's [manager] options (`radiance-manager --print-defaults`).
 
     scripts/gen-defaults-conf.py [--binary build/bin/radiance] [--out radiance.defaults.conf]
 
@@ -117,6 +118,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--binary", type=Path, default=ROOT / "build/bin/radiance")
     ap.add_argument("--out", type=Path, default=ROOT / "radiance.defaults.conf")
+    ap.add_argument("--manager-binary", type=Path, default=ROOT / "build/bin/radiance-manager",
+                    help="radiance-manager, whose --print-defaults is appended as the [manager] part")
     args = ap.parse_args()
     base = run(args.binary, [])
     if base is None:
@@ -193,6 +196,12 @@ def main():
         bad = [f for f in base if f not in ("--config", "--no-config") and got.get(f) != base[f]]
         if bad:
             sys.exit("parsed back with different values: " + ", ".join(bad))
+    # radiance manager's sections (docs/MANAGER.md), which engines ignore; its own test
+    # (manager/src/config.rs) checks them as config_test checks the part above.
+    m = subprocess.run([str(args.manager_binary), "--print-defaults"], capture_output=True, text=True)
+    if m.returncode != 0:
+        sys.exit(f"{args.manager_binary} --print-defaults failed (build it: ninja -C build radiance_manager)")
+    text += "\n" + m.stdout
     args.out.write_text(text)
     print(f"wrote {args.out}: {len(table) - 1} options, {len(unwritable)} unset ({', '.join(unwritable)})")
 
