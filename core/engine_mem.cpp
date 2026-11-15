@@ -104,11 +104,15 @@ void Engine::mem_open() {
     ac.commit_settle_ms = cfg_.mem_commit_settle_ms;
     /* The KV executor exists for a text engine with a prefix cache (mem_open_kv); its parks and
      * chunk decommits are the only reclaim before Stage 5. */
-    if (ac.kind == "text") ac.executors.push_back("kv");
+    /* --mem-vram-decommit off: nothing this engine parks gives VRAM back to the card, so it
+     * advertises no executor and a foreign claim plans rung 4 (an exit) for it. Its own
+     * scheduler still parks idle KV to host for blocks (reclaim_local). */
+    const bool decommit = cfg_.mem_vram_decommit != "off";
+    if (ac.kind == "text" && decommit) ac.executors.push_back("kv");
     /* Stage 5: the weights executor, for an engine plan() gave an elastic weights pool (a dense
      * text engine on one card). Decided before the pools exist; if the mover does not lay them out
      * in groups after all, no layer extent is ever reported and nothing parks. */
-    if (elastic_weights_) ac.executors.push_back("weights");
+    if (elastic_weights_ && decommit) ac.executors.push_back("weights");
     mp::AgentHooks hooks;
     hooks.account = [this] { return mem_account(); };
     /* Rung 1b: this engine's own idle KV, parked to host (x_kv). Loop thread, scheduler lock held. */

@@ -459,4 +459,77 @@ TEST(the_restore_check_reads_a_group_that_came_back_wrong_again) {
     f.xw.set_after_write({});
 }
 
+/* Diagnostic, run by hand on a card (XW_TLB=<granules>): does a decommitted range stop reaching its
+ * pages? On the R9700 with ROCm 7.2 / kernel 7.0 it does not: after A's decommit, B's commit gets
+ * A's old pages and A still reads and writes them (docs/MEMORY_PRESSURE.md, Stage 5 notes). Not a
+ * pass/fail test until the driver path is fixed: it prints what it finds. */
+TEST(diag_a_decommitted_range_still_reaches_its_old_pages) {
+    if (!getenv("XW_TLB")) return;
+    const int64_t G = granule();
+    const int n = atoi(getenv("XW_TLB"));   /* granules */
+    const int64_t bytes = n * G;
+    VMem a, b;
+    REQUIRE(a.reserve(bytes) == RAD_OK);
+    REQUIRE(b.reserve(bytes) == RAD_OK);
+    RadStream s = nullptr;
+    REQUIRE(rad_stream_create(&s, 0) == RAD_OK);
+    uint8_t* pin = (uint8_t*)rad_dev_alloc(G, RAD_MEM_HOST_PINNED);
+    uint8_t* rb = (uint8_t*)rad_dev_alloc((int64_t)n * 64, RAD_MEM_HOST_PINNED);
+    auto fill = [&](VMem& v, uint8_t val) {
+        std::memset(pin, val, (size_t)G);
+        rad_dev_host_wrote();
+        for (int g = 0; g < n; ++g) REQUIRE(rad_memcpy_async((char*)v.base() + (int64_t)g * G, pin, G, s) == RAD_OK);
+        REQUIRE(rad_stream_sync(s) == RAD_OK);
+    };
+    auto count = [&](VMem& v, uint8_t val) -> int {
+        for (int g = 0; g < n; ++g) if (rad_memcpy_2d_async(rb + (int64_t)g * 64, 64, (char*)v.base() + (int64_t)g * G, 4096, 64, 1, s) != RAD_OK) return -1;
+        if (rad_stream_sync(s) != RAD_OK) return -1;
+        int c = 0;
+        for (int g = 0; g < n; ++g) c += rb[g * 64] == val;
+        return c;
+    };
+    for (int round = 0; round < 4; ++round) {
+        REQUIRE(a.commit(0, bytes) == RAD_OK);
+        fill(a, 0x11);
+        (void)count(a, 0x11);               /* touch a's translations */
+        REQUIRE(a.decommit(0, bytes) == RAD_OK);
+        usleep(getenv("XW_TLB_GAP") ? atoi(getenv("XW_TLB_GAP")) * 1000 : 30000);
+        REQUIRE(b.commit(0, bytes) == RAD_OK);   /* likely gets a's old pages */
+        usleep(30000);
+        fill(b, 0x22);
+        {
+            const int a22 = count(a, 0x22);   /* a is unmapped now */
+            fprintf(stderr, "round %d: a (decommitted) reads b's 0x22 in %d of %d granules\n", round, a22, n);
+        }
+        REQUIRE(a.commit(0, bytes) == RAD_OK);
+        usleep(30000);
+        fill(a, 0x33);
+        usleep(30000);
+        const int b22 = count(b, 0x22), b33 = count(b, 0x33), a33 = count(a, 0x33);
+        fprintf(stderr, "round %d: b holds its own 0x22 in %d of %d granules, a's 0x33 in %d; a holds 0x33 in %d\n",
+                round, b22, n, b33, a33);
+        REQUIRE(a.decommit(0, bytes) == RAD_OK);
+        REQUIRE(b.decommit(0, bytes) == RAD_OK);
+        usleep(30000);
+    }
+    rad_dev_free(pin, RAD_MEM_HOST_PINNED);
+    rad_dev_free(rb, RAD_MEM_HOST_PINNED);
+    rad_stream_destroy(s);
+}
+
+/* --mem-vram-decommit off: decommit unbacks nothing and nothing is counted as freed. */
+TEST(with_decommits_off_a_decommit_gives_nothing_back) {
+    const int64_t G = granule();
+    VMem v;
+    if (v.reserve(4 * G) != RAD_OK) return;
+    REQUIRE(v.commit(0, 4 * G) == RAD_OK);
+    VMem::set_decommit_enabled(false);
+    CHECK_EQ(v.decommit(0, 2 * G), (int)RAD_OK);
+    CHECK_EQ(v.committed(), 4 * G);
+    CHECK(v.is_committed(0, 4 * G));
+    VMem::set_decommit_enabled(true);
+    CHECK_EQ(v.decommit(0, 2 * G), (int)RAD_OK);
+    CHECK_EQ(v.committed(), 2 * G);
+}
+
 RAD_TEST_MAIN()

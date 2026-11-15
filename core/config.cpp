@@ -498,7 +498,7 @@ static const Flag g_flags[] = {
     { "--mem-activate-hold-ms", "MS", "a parsed request line keeps the engine active this long before it is admitted (default 2000)" },
     { "--mem-free-poll-ms", "MS", "how often an arbiter reads the card's free memory while it waits for it (default 50)" },
     { "--mem-overhead-weight", "F", "weight of the newest start in the learned startup overhead, an EWMA (default 0.5)" },
-    { "--mem-weights-park", "MODE", "on (default) | off: a dense text engine's weights pool is a VMem range in 2 MiB-aligned\n"
+    { "--mem-weights-park", "MODE", "off (default) | on: a dense text engine's weights pool is a VMem range in 2 MiB-aligned\n"
                                     "layer groups, which park (decommit) deepest first under another engine's claim and are\n"
                                     "read back from the layout cache or the container on the next request (rung 3a)" },
     { "--mem-weights-restore-threads", "N", "reader threads restoring parked layers through pinned windows, O_DIRECT (default 4)" },
@@ -507,6 +507,10 @@ static const Flag g_flags[] = {
                                       "writing them and compares them with what was parked (default 100)" },
     { "--mem-weights-check-rounds", "N", "how often a restored group that differs is read again before the restore fails\n"
                                          "(default 3; 0: no check)" },
+    { "--mem-vram-decommit", "MODE", "on (default) | off: off gives no VRAM back by decommitting (free KV chunks, state slots,\n"
+                                     "parked layers, the legacy resize) and reports nothing reclaimable, so another engine's\n"
+                                     "claim stops an idle engine instead (rung 4). A safety switch for drivers whose unmapped\n"
+                                     "ranges still reach their old pages" },
     { "--mem-commit-settle-ms", "MS", "a VMem commit waits this long after the last release, and a claim this long after the\n"
                                       "parks it ordered, before memory is written: the driver wipes a released block about\n"
                                       "1-2 ms after the release and may hand it out before (default 20; 0 turns it off)" },
@@ -1604,6 +1608,11 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-weights-window-mib")) { if (!num(1, 1024, &c->mem_weights_window_mib)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-rounds")) { if (!num(0, 100, &c->mem_weights_check_rounds)) return RAD_E_INVAL; }
+        else if (S("--mem-vram-decommit")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-vram-decommit takes on or off, not '%s'", v); return RAD_E_INVAL; }
+            c->mem_vram_decommit = v;
+        }
         else if (S("--mem-commit-settle-ms")) { if (!num(0, 10000, &c->mem_commit_settle_ms)) return RAD_E_INVAL; }
         else if (S("--mem-overhead-weight")) {
             if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_overhead_weight)) return RAD_E_INVAL;
@@ -2173,6 +2182,7 @@ const ShowRow kShow[] = {
     { "--mem-weights-park", [](const Config& c) { return c.mem_weights_park; } },
     { "--mem-weights-restore-threads", [](const Config& c) { return num(c.mem_weights_restore_threads); } },
     { "--mem-weights-window-mib", [](const Config& c) { return num(c.mem_weights_window_mib); } },
+    { "--mem-vram-decommit", [](const Config& c) { return c.mem_vram_decommit; } },
     { "--mem-commit-settle-ms", [](const Config& c) { return num(c.mem_commit_settle_ms); } },
     { "--mem-weights-check-ms", [](const Config& c) { return num(c.mem_weights_check_ms); } },
     { "--mem-weights-check-rounds", [](const Config& c) { return num(c.mem_weights_check_rounds); } },
