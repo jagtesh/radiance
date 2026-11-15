@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <deque>
 #include <cstdlib>
 #include <memory>
 #include <cstring>
@@ -45,13 +46,15 @@ std::vector<char> blob(int64_t n, int seed) {
     return v;
 }
 
-/* `ne` entries in one chain and `ns` snapshots, through `w` (already open). */
+/* `ne` entries in one chain and `ns` snapshots, through `w` (already open). The records stay alive
+ * until finish(): into chunks a writer thread reads them after add() returns. */
 bool fill(mp::SaveWriter& w, const mp::SaveIdentity& id, int ne, int ns) {
     std::vector<mp::SavedEntryMeta> em;
     std::vector<mp::SavedSnapMeta> sm;
+    std::deque<std::vector<char>> keep;
     for (int i = 0; i < ne; ++i) {
         mp::SavedEntryMeta m;
-        const std::vector<char> b = blob(id.entry_bytes, i);
+        const std::vector<char>& b = keep.emplace_back(blob(id.entry_bytes, i));
         if (!w.add(b.data(), (uint64_t)b.size(), &m.off, &m.sum)) return false;
         m.key = BlockHash{ (uint64_t)i + 1, 77 };
         if (i > 0) m.parent = BlockHash{ (uint64_t)i, 77 };
@@ -62,7 +65,7 @@ bool fill(mp::SaveWriter& w, const mp::SaveIdentity& id, int ne, int ns) {
     }
     for (int i = 0; i < ns; ++i) {
         mp::SavedSnapMeta q;
-        const std::vector<char> b = blob(id.snapshot_bytes, 1000 + i);
+        const std::vector<char>& b = keep.emplace_back(blob(id.snapshot_bytes, 1000 + i));
         if (!w.add(b.data(), (uint64_t)b.size(), &q.off, &q.sum)) return false;
         q.key = BlockHash{ (uint64_t)i + 1, 77 };
         q.pos = 16 * (i + 1);
@@ -190,6 +193,50 @@ TEST(hot_cache_a_save_across_chunks_is_adopted_from_them_and_loaded_records_give
     }
     CHECK(mp::SavedFile::open_chunks(dup_list(fds, cb), "aborted", id, &em, &sm, &mismatch, &why) == nullptr);
     CHECK(mismatch);
+    for (int fd : fds) ::close(fd);
+}
+
+TEST(hot_cache_the_writer_thread_keeps_records_in_order_and_drain_frees_the_source) {
+    /* 200 records through one reused buffer (as the save's bounce buffer is), draining before each
+     * reuse; the checksum is computed on the caller while the previous record is written. */
+    mp::SaveIdentity id = id_of("radiance-swift");
+    id.snapshot_bytes = 0;
+    const uint64_t cb = 1 << 20;
+    const std::vector<int> fds = pool(4, cb);
+    std::string why;
+    std::vector<char> buf((size_t)id.entry_bytes);
+    std::vector<mp::SavedEntryMeta> em;
+    {
+        mp::SaveWriter w;
+        REQUIRE(w.open_chunks(dup_list(fds, cb), "drain", &why));
+        for (int i = 0; i < 200; ++i) {
+            REQUIRE(w.drain());
+            const std::vector<char> b = blob(id.entry_bytes, i);
+            std::memcpy(buf.data(), b.data(), b.size());
+            mp::SavedEntryMeta m;
+            REQUIRE(w.add(buf.data(), buf.size(), &m.off, &m.sum));
+            m.key = BlockHash{ (uint64_t)i + 1, 9 };
+            if (i > 0) m.parent = BlockHash{ (uint64_t)i, 9 };
+            m.depth = (uint32_t)i;
+            m.bytes = buf.size();
+            for (int t = 0; t < id.block_tokens; ++t) m.tokens.push_back(t);
+            em.push_back(m);
+        }
+        REQUIRE(w.finish(id, em, {}, &why));
+        CHECK(w.timing().sum_ns > 0);
+        CHECK(w.timing().write_ns > 0);
+    }
+    std::vector<mp::SavedEntryMeta> got;
+    std::vector<mp::SavedSnapMeta> sm;
+    bool mismatch = true;
+    auto f = mp::SavedFile::open_chunks(dup_list(fds, cb), "drain", id, &got, &sm, &mismatch, &why);
+    REQUIRE(f != nullptr);
+    REQUIRE_EQ(got.size(), 200u);
+    std::vector<char> r((size_t)id.entry_bytes);
+    for (int i = 0; i < 200; i += 37) {
+        CHECK(f->read(got[(size_t)i].off, got[(size_t)i].bytes, got[(size_t)i].sum, r.data(), &why));
+        CHECK(r == blob(id.entry_bytes, i));
+    }
     for (int fd : fds) ::close(fd);
 }
 

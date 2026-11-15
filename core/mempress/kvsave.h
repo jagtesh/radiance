@@ -45,11 +45,14 @@
 #include <nlohmann/json.hpp>
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -129,8 +132,17 @@ public:
      * staging copy), the header last, nothing is renamed, and the capacity bounds the save.
      * `label` names it in logs. */
     bool open_chunks(std::shared_ptr<ChunkList> chunks, const std::string& label, std::string* why);
-    /* Appends one record, 4096-aligned and padded; `*off` and `*sum` say where and what. */
+    /* Appends one record, 4096-aligned and padded; `*off` and `*sum` say where and what. Into
+     * chunks the write runs on a writer thread while the caller checksums the next record, so
+     * `data` must stay valid until drain() (or finish()) returns. */
     bool add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum);
+    /* Waits until every record handed to add() is written; false if a write failed. Call before
+     * the memory behind those records is reused or freed. */
+    bool drain();
+    /* Where the time went (ns): checksums on the caller's thread, writes on the writer's, and the
+     * caller's waits for the writer. */
+    struct Timing { uint64_t sum_ns = 0, write_ns = 0, wait_ns = 0; };
+    Timing timing() const { return timing_; }
     /* Bytes the file holds so far, padding included. */
     uint64_t size() const { return pos_ + fill_; }
     /* Writes the index and the header, syncs a disk file, and renames it into place. */
@@ -146,7 +158,16 @@ private:
     bool flush(bool all);
     bool put(const void* p, uint64_t n);
     bool put_at(const void* p, uint64_t n, uint64_t off);
+    void stop_writer();
     std::shared_ptr<ChunkList> chunks_;
+    /* The writer thread (chunks only): jobs in order, at most kWriterDepth queued. */
+    struct Job { const void* p; uint64_t n, off; };
+    std::thread writer_;
+    std::mutex wmu_;
+    std::condition_variable wcv_;
+    std::deque<Job> jobs_;
+    bool writer_busy_ = false, writer_stop_ = false, writer_failed_ = false;
+    Timing timing_;
     int         fd_ = -1;
     bool        direct_ = false, disk_ = false;
     std::string tmp_, final_;

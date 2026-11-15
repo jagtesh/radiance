@@ -162,6 +162,7 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     std::vector<SavedSnapMeta> sm;
     std::unordered_set<BlockHash, BlockHashHash> written;
     std::vector<char> bounce;
+    uint64_t copy_ns = 0, read_ns = 0, drop_ns = 0;   /* the loop's own time, for the log line */
     int64_t index_bytes = 0;
     bool stop = false;
     const uint64_t now = rad_mono_ns();
@@ -185,7 +186,9 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
             std::vector<BlockHash> refused;
             T.plan_writeback_for(wb, &jobs, &refused);
             r.copied += (int64_t)jobs.size();
+            const uint64_t tc = rad_mono_ns();
             (void)copy_now(jobs);
+            copy_ns += rad_mono_ns() - tc;
         }
         for (size_t i = at; i < end && !stop; ++i) {
             const PrefixCache::SaveItem& it = items[i];
@@ -199,7 +202,11 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
                 std::string why;
                 if (saved_->entry(it.key, &ref)) {
                     bounce.resize((size_t)eb);
-                    if (saved_->read(ref, bounce.data(), &why)) src = bounce.data();
+                    (void)w.drain();   /* the bounce buffer may still be in the writer's queue */
+                    const uint64_t tr = rad_mono_ns();
+                    const bool got = saved_->read(ref, bounce.data(), &why);
+                    read_ns += rad_mono_ns() - tr;
+                    if (got) src = bounce.data();
                     else RAD_WARN("kv save: %s; the entry is left out", why.c_str());
                 }
             }
@@ -232,6 +239,7 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
                     std::string why;
                     if (saved_->snap(s.key, &ss)) {
                         bounce.resize((size_t)std::max<int64_t>(sb, eb));
+                        (void)w.drain();
                         if (saved_->read(ss.ref, bounce.data(), &why)) ssrc = bounce.data();
                         else RAD_WARN("kv save: %s; the snapshot is left out", why.c_str());
                     }
@@ -255,7 +263,15 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
         /* The slice is written (or left out): its host slots go back for the next slice, which so
          * reuses the segments pinned for this one. The engine is exiting; nothing reads the cache
          * again. */
+        /* The writer may still read this slice's host slots: wait for it before they go back. */
+        if (!w.drain()) {
+            r.why = fmt("writing %s failed", w.path().c_str());
+            w.abort();
+            return r;
+        }
+        const uint64_t td = rad_mono_ns();
         (void)pc->drop(slice);
+        drop_ns += rad_mono_ns() - td;
         at = end;
     }
     if (at < items.size() && !r.budget_hit && !r.bytes_hit) r.skipped += (int64_t)(items.size() - at);
@@ -280,10 +296,12 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     r.ms = (double)(rad_mono_ns() - t0) / 1e6;
     const int64_t left = r.candidates - r.entries;
     RAD_INFO("kv save: %lld conversations (%lld entries, %lld tokens, %lld snapshots, %s) saved to %s (%s%s) "
-             "in %.0f ms; %lld copied from VRAM%s%s",
+             "in %.0f ms (checksums %.0f ms, writes %.0f ms beside them, waits for the writer %.0f ms, copies "
+             "from VRAM %.0f ms, reads of the last save %.0f ms, drops %.0f ms); %lld copied from VRAM%s%s",
              (long long)r.conversations, (long long)r.entries, (long long)r.tokens, (long long)r.snaps,
              gib(r.bytes).c_str(), r.path.c_str(), r.tier.c_str(), w.direct() ? ", O_DIRECT" : "", r.ms,
-             (long long)r.copied,
+             w.timing().sum_ns / 1e6, w.timing().write_ns / 1e6, w.timing().wait_ns / 1e6, copy_ns / 1e6,
+             read_ns / 1e6, drop_ns / 1e6, (long long)r.copied,
              r.budget_hit ? fmt("; --mem-kv-save-budget-ms (%lld) ran out, %lld older entries not saved",
                                 (long long)o.budget_ms, (long long)left).c_str() : "",
              r.bytes_hit ? fmt("; room ran out at %s, %lld older entries not saved", gib(limit).c_str(),
