@@ -37,6 +37,10 @@ pub fn leading_int(v: &str) -> Option<i64> {
 
 pub fn parse_print_config(text: &str) -> Result<Resolved, String> {
     let mut rows = BTreeMap::new();
+    // Options set by the settings file or the command line: the fingerprint's. A default is left
+    // out, so a rebuild that adds options (or shows a default differently) never restarts a worker
+    // on a reload; a new build reaches workers by a rolling restart.
+    let mut set = std::collections::BTreeSet::new();
     for line in text.lines() {
         // "%-34s %-48s [%s]": flag, value (may hold spaces), source in brackets at the end.
         let Some(flag_end) = line.find(' ') else { continue };
@@ -70,14 +74,18 @@ pub fn parse_print_config(text: &str) -> Result<Resolved, String> {
             continue;
         }
         let value = line[flag_end..open].trim();
+        let source = line[open + 1..b.len() - 1].trim();
         rows.insert(flag.to_string(), value.to_string());
+        if source != "default" {
+            set.insert(flag.to_string());
+        }
     }
     if rows.is_empty() {
         return Err("the engine printed no configuration".into());
     }
     let mut fingerprint = String::new();
     for (k, v) in &rows {
-        if !NOT_FINGERPRINTED.contains(&k.as_str()) {
+        if set.contains(k) && !NOT_FINGERPRINTED.contains(&k.as_str()) {
             fingerprint += &format!("{k}={v}\n");
         }
     }
@@ -189,6 +197,13 @@ mod tests {
         let changed = parse_print_config(&SAMPLE.replace("24      ", "25      ")).unwrap();
         assert_ne!(changed.fingerprint, r.fingerprint);
         assert_eq!(changed.limit, 57);
+        // A newer build's new option at its default, or a default shown differently: no restart.
+        let newer = parse_print_config(&(SAMPLE.to_string()
+            + "--mem-new-thing                    7                                                [default]\n"))
+            .unwrap();
+        assert_eq!(newer.fingerprint, r.fingerprint);
+        let shown = parse_print_config(&SAMPLE.replace("0 (the model's training context)", "0 (training context)")).unwrap();
+        assert_eq!(shown.fingerprint, r.fingerprint);
     }
 
     #[test]
