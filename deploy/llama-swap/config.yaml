@@ -1,4 +1,5 @@
 logLevel: info
+logToStdout: proxy,upstream
 captureBuffer: 0
 store:
   path: /opt/radiance/runtime/llama-swap/state.sqlite
