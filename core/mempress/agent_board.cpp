@@ -433,7 +433,7 @@ int64_t Agent::wait_free(int64_t want, int64_t timeout_ms, int64_t* free_now) {
 /* ------------------------------------------------------------------ orders out (§5.4 step 6) */
 
 int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const std::string& claim_id, int* exits,
-                       std::vector<std::string>* notes) {
+                       std::vector<std::string>* notes, std::map<std::string, std::pair<int64_t, int64_t>>* per) {
     std::set<int> stop(plan.stop.begin(), plan.stop.end());
     struct Order { const View* v; ParkWork w; std::vector<std::string> kinds; };
     std::map<int, Order> by;
@@ -496,13 +496,16 @@ int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const s
         const Json body = {{"order_id", oid}, {"claim_id", claim_id}, {"arbiter", token_}, {"model", cfg_.model},
                            {"engine_epoch", o.v->engine_epoch}, {"deadline_ms", cfg_.park_deadline_ms}, {"items", items}};
         const View* v = o.v;
-        fut.push_back(std::async(std::launch::async, [this, v, body, &lines, &lm]() -> int64_t {
+        int64_t planned = 0;
+        for (const PlanItem& it : plan.items) if (it.engine == id) planned += it.bytes;
+        fut.push_back(std::async(std::launch::async, [this, v, body, planned, per, &lines, &lm]() -> int64_t {
             int status = 0;
             std::string reply;
             const bool ok = hooks_.post(v->port, "/admin/mem/park", body.dump(), cfg_.park_deadline_ms + 2000, &status, &reply);
             const Json r = ok ? Json::parse(reply, nullptr, false) : Json();
             int64_t freed = r.is_object() ? r.value("vram_freed", (int64_t)0) : 0;
             std::lock_guard<std::mutex> lk(lm);
+            if (per) (*per)[v->token] = {planned, status == 200 ? freed : 0};
             if (!ok) lines.push_back(v->v.model + ": no answer to the park order");
             else if (status != 200)
                 lines.push_back(fmt("%s: park order answered %d %s", v->v.model.c_str(), status,
@@ -623,6 +626,11 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
 
     int rounds_short = 0;
     std::string last_note;
+    /* A peer whose park order gave back almost nothing of what was planned (Slack it reports but
+     * cannot decommit: a chunk with a held block; idle KV the deadline left resident): in later
+     * rounds of this claim its Slack is left out, then its idle KV too, so the plan moves on to its
+     * layers and then to rung 4 instead of repeating an order that frees nothing. */
+    std::map<std::string, int> exhausted;
     for (;;) {
         if (abort_claims_.load()) {
             remove();
@@ -657,6 +665,13 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
         TierInput t{std::max<int64_t>(v.total, 0), std::max<int64_t>(v.free, 0), prm.vram_reserve, Q, prm.vram_watermark_floor};
         std::vector<std::string> notes;
         std::vector<View> views = board_views(st, &notes);
+        for (auto& x : views) {
+            auto ex = exhausted.find(x.token);
+            if (ex == exhausted.end() || x.v.id == 0) continue;
+            x.v.extents.erase(std::remove_if(x.v.extents.begin(), x.v.extents.end(), [&](const Extent& e) {
+                return e.cls == Class::Slack || (ex->second >= 2 && e.cls == Class::KvIdle);
+            }), x.v.extents.end());
+        }
         std::vector<EngineView> ev;
         for (const auto& x : views) ev.push_back(x.v);
         const Pressure pr = pressure(t, bytes, parkable_vram(0, ev), true, prm);
@@ -726,7 +741,15 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
                      gib(slack).c_str(), took.c_str());
             int exits = 0;
             std::vector<std::string> done;
-            res.freed += execute(plan, views, res.id, &exits, &done);
+            std::map<std::string, std::pair<int64_t, int64_t>> per;
+            res.freed += execute(plan, views, res.id, &exits, &done, &per);
+            for (const auto& [tok, pf] : per)
+                if (pf.first > 0 && pf.second * 8 < pf.first) {
+                    const int lvl = ++exhausted[tok];
+                    RAD_INFO("mem: claim %s: a park order planned %s and gave back %s; its %s left out of later rounds",
+                             res.id.c_str(), gib(pf.first).c_str(), gib(pf.second).c_str(),
+                             lvl >= 2 ? "slack and idle KV are" : "slack is");
+                }
             res.exits += exits;
             ++res.rounds;
             std::string dl;

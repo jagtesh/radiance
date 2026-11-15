@@ -147,8 +147,13 @@ void IdleTiers::queue_clean(const BlockHash& key, Rec& r) {
 void IdleTiers::adopt_saved(const BlockHash& key, int64_t depth, uint64_t used_ns) {
     if (!host_on()) return;
     std::lock_guard lk(mu_);
+    /* A record that already holds the entry's bytes (in the pool or a slot) keeps them. A record
+     * note_snapshot made for the session view holds neither. */
+    auto old = recs_.find(key);
+    if (old != recs_.end() &&
+        (old->second.pending || old->second.host_slot >= 0 || !old->second.blocks.empty()))
+        return;
     Rec& r = recs_[key];
-    if (r.pending || r.tier == KVTier::Device || r.host_slot >= 0) return;
     unlist(r);
     r.tier = KVTier::Host;
     r.saved = true;

@@ -800,6 +800,9 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--mem-weights-park", { "off" } }, { "--mem-weights-restore-threads", { "8" } },
         { "--mem-weights-window-mib", { "32" } }, { "--mem-commit-settle-ms", { "5" } }, { "--mem-vram-decommit", { "off" } },
         { "--mem-vram-flush", { "off" } },
+        { "--mem-kv-save", { "always" } }, { "--mem-kv-save-budget-ms", { "4000" } },
+        { "--mem-kv-save-dir", { "/tmp/kv" } }, { "--mem-kv-save-shm-cap-mib", { "1024" } },
+        { "--mem-kv-save-max-age-s", { "3600" } },
         { "--mem-weights-check-ms", { "50" } }, { "--mem-weights-check-rounds", { "2" } },
         { "--max-waiting-requests", { "16" } },
     };

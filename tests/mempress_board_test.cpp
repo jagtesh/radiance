@@ -597,6 +597,37 @@ TEST(weights_park_after_every_idle_kv_byte_as_the_deepest_tail) {
     d.a->claim_done(r.id);
 }
 
+/* Slack a victim reports but cannot give back (a chunk with a held block) must not hold a claim in
+ * a loop of orders that free nothing: after an order gives back almost nothing, the next round
+ * leaves that engine's slack out and takes its layers. */
+TEST(slack_that_frees_nothing_is_left_out_of_the_next_round) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB);   /* headroom 0.75 GiB */
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "radiance-swift", 18510, {"kv", "weights"}, [&](mp::AgentHooks& h) {
+        auto inner = h.park;
+        h.park = [inner](const mp::ParkWork& w) {
+            mp::ParkWork only = w;
+            only.slack_bytes = 0;        /* the free chunks never decommit */
+            return inner(only);
+        };
+    });
+    for (int l = 0; l < 4; ++l) v.snap.items.push_back(layer(l, 512 * MiB));
+    v.snap.items.push_back(item("kv/free_chunks", "kv", mp::Class::Slack, 1 * GiB));
+    v.snap.items.back().e.slack = mp::SlackKind::KvChunks;
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "kroma", 18530, {}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    const mp::ClaimResult r = d.a->claim_sync(1 * GiB + 512 * MiB, "the startup of kroma", 3000);
+    REQUIRE(r.granted);
+    CHECK_EQ(r.exits, 0);
+    CHECK(r.rounds >= 2);
+    CHECK(!v.last.weight_layers.empty());
+    CHECK_EQ(v.last.weight_layers[0], 3);
+    d.a->claim_done(r.id);
+}
+
 /* Without the weights executor a peer's layer extents never enter a plan, and a weights_tail item
  * sent anyway is refused as unsupported. */
 TEST(an_engine_without_the_weights_executor_is_never_asked_for_layers) {
