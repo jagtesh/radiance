@@ -257,6 +257,11 @@ void Engine::mem_open() {
         return s ? s->try_exit() : true;
     };
     hooks.exit = [this] { request_stop(); };
+    /* radiance manager's event stream (docs/MANAGER.md §12, phase 3b): this engine's extents and
+     * its arbiter's plans, for the manager's shadow plans. */
+    if (cfg_.mem_kv_hot_cache)
+        if (mp::ManagerLink* link = mp::ManagerLink::get())
+            hooks.manager_event = [link](const std::string& line) { (void)link->send(line); };
     const std::string calib = ac.calib_source;
     const std::string board_dir = ac.board_dir;
     mem_agent_ = std::make_unique<mp::Agent>(std::move(ac), std::move(hooks), mem_jobs_.get());

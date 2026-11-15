@@ -35,6 +35,10 @@ public:
 
     bool alive() const;
 
+    /* One line to the manager, not waiting for anything (an EVENT, mempress/mevents.h); false when
+     * the link is dead or the socket refuses it. */
+    bool send(const std::string& line);
+
     struct Impl;
 
 private:

@@ -208,6 +208,9 @@ struct AgentHooks {
     std::function<bool()> try_exit;
     /* Any thread: begin the graceful stop (the engine's SIGTERM path) after an accepted exit. */
     std::function<void()> exit;
+    /* radiance manager's event stream (docs/MANAGER.md §12, mempress/mevents.h): this engine's
+     * extents as it publishes them, and its arbiter's plans. Absent: no manager. */
+    std::function<void(const std::string& line)> manager_event;
 };
 
 /* A claim's outcome (Agent::claim_sync). */
@@ -383,6 +386,8 @@ private:
 
     AgentConfig cfg_;
     AgentHooks  hooks_;
+    size_t      mev_hash_ = 0;             /* the last extents event sent to the manager */
+    uint64_t    mev_sent_mono_ = 0;
     Table       table_;
     std::unique_ptr<JobQueue> own_jobs_;
     JobQueue*   jobs_;
