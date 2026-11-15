@@ -23,6 +23,14 @@ Run it on the host; it starts each arm's server in the toolchain container, with
 Not in CI: it needs a model, both cards, and ~6 minutes. Exit 0 only if every arm is correct and
 both arms are proven to have hit the cache; 2 if an arm did not come up or did not answer.
 
+--saved (docs/MEMORY_PRESSURE.md, saved KV across exit) runs through the router (--router, the key
+in the environment variable --key-env) against the model the router serves: "cold" and "warm"
+passes as below, then a "saved" pass in which the engine is stopped by an exit order (POST
+/admin/mem/exit on its own port, read from the memory board, as an arbiter's rung 4 does) before
+each turn named by --exit-turns; the router starts it again on the turn, the new process adopts the
+save the old one wrote at its exit, and the turn must be a hit restored from it that answers byte
+for byte as the warm pass did.
+
 --live PORT (docs/MEMORY_PRESSURE.md Stage 3) runs against an engine already serving on PORT
 instead of starting one: a "cold" pass fills the cache, a "warm" pass plays the transcript again
 from VRAM hits, and a "parked" pass plays it a third time with every idle conversation parked to
@@ -31,7 +39,7 @@ the cache's whole size). Each parked turn must be served from the host copy (cac
 /admin/mem showing parked_host before and resident after) and answer byte for byte as the warm pass
 did, which hit at the same depths.
 """
-import argparse, json, os, subprocess, sys, time, urllib.request
+import argparse, json, os, subprocess, sys, time, urllib.error, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.environ.get("BUILD", "/src/build")
@@ -289,6 +297,114 @@ def main_live(port, model):
     return 0
 
 
+# ---------------------------------------------------------------- --saved: across a forced exit
+
+BOARD = os.environ.get("RADIANCE_BOARD", "/dev/shm/radiance-mem/board.json")
+
+
+def router_chat(url, key, body, timeout=3600):
+    req = urllib.request.Request(f"{url}/v1/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read())
+
+
+def board_engine(model):
+    try:
+        b = json.load(open(BOARD))
+    except Exception:
+        return None
+    for e in b.get("engines", []):
+        if e.get("model") == model:
+            return e
+    return None
+
+
+def force_exit(model, tag):
+    """An exit order to the engine, as an arbiter's rung 4 sends it; waits until the process is
+    gone. Retried while the engine is still active from the previous turn (409)."""
+    t0 = time.time()
+    while time.time() - t0 < 60:
+        e = board_engine(model)
+        if not e:
+            raise SystemExit(f"{tag}: {model} is not on the board")
+        try:
+            r = admin(e["port"], "/admin/mem/exit",
+                      {"order_id": f"recall-{int(time.time() * 1000)}", "claim_id": "kv-multiturn-recall",
+                       "model": "kv-multiturn-recall"})
+        except urllib.error.HTTPError as err:
+            if err.code == 409:
+                time.sleep(0.5)
+                continue
+            raise
+        if r.get("state") != "exiting":
+            raise SystemExit(f"{tag}: exit order answered {r}")
+        pid = e["pid"]
+        while os.path.exists(f"/proc/{pid}"):
+            time.sleep(0.1)
+        return time.time() - t0
+    raise SystemExit(f"{tag}: the engine never accepted the exit order")
+
+
+def run_router(url, key, model, exits, tag):
+    msgs, rows, answers = [], [], {}
+    for t in range(1, N_TURNS + 1):
+        msgs.append({"role": "user", "content": turn_text(t)})
+        exit_s = force_exit(model, tag) if t in exits else None
+        t0 = time.time()
+        a = router_chat(url, key, {"model": model, "temperature": 0, "seed": 12345, "max_tokens": MAX_TOKENS,
+                                   "ignore_eos": True, "chat_template_kwargs": {"enable_thinking": False},
+                                   "messages": msgs})
+        dt = time.time() - t0
+        saved = {}
+        if exit_s is not None:
+            e = board_engine(model)
+            if e:
+                saved = (admin(e["port"], "/admin/mem").get("kv_exec", {}) or {}).get("saved", {})
+        u = a.get("usage", {})
+        txt = a["choices"][0]["message"]["content"]
+        answers[t] = txt
+        rows.append({"turn": t, "prompt": u.get("prompt_tokens"),
+                     "cached": (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
+                     "seconds": round(dt, 2), "exit_s": exit_s,
+                     "restored": (saved.get("restored") or {}).get("requests"),
+                     "adopted": (saved.get("adopted") or {}).get("entries")})
+        log(f"[{tag}] turn {t:2d} prompt={rows[-1]['prompt']} cached={rows[-1]['cached']} {dt:.1f}s"
+            + (f" after an exit ({exit_s:.1f}s): adopted {rows[-1]['adopted']} entries, "
+               f"{rows[-1]['restored']} request(s) restored from the save" if exit_s is not None else ""))
+        msgs.append({"role": "assistant", "content": txt})
+    return {"tag": tag, "rows": rows, "answers": answers}
+
+
+def main_saved(url, key, model, exits):
+    """cold fills the cache, warm plays the transcript again from VRAM hits, saved plays it a third
+    time with the engine stopped before each turn in `exits`: those turns are served by a new
+    process from the save. warm and saved hit at the same depths, so they must agree byte for
+    byte."""
+    os.makedirs(OUT, exist_ok=True)
+    res = {"cold": run_router(url, key, model, set(), "cold"), "warm": run_router(url, key, model, set(), "warm"),
+           "saved": run_router(url, key, model, exits, "saved")}
+    json.dump(res, open(f"{OUT}/multiturn-saved.json", "w"), indent=1)
+    bad = []
+    for tag, r in res.items():
+        if not check(tag, r["answers"][N_TURNS]):
+            bad.append(f"{tag}: wrong facts")
+    agree = sum(res["saved"]["answers"][t] == res["warm"]["answers"][t] for t in range(1, N_TURNS + 1))
+    depth = sum(res["saved"]["rows"][i]["cached"] == res["warm"]["rows"][i]["cached"] for i in range(N_TURNS))
+    log(f"[*] saved and warm agree byte for byte on {agree}/{N_TURNS} turns (same hit depth on {depth})")
+    if agree != N_TURNS:
+        bad.append("saved and warm differ")
+    for row in res["saved"]["rows"]:
+        if row["exit_s"] is not None and (not row["cached"] or not row["restored"]):
+            bad.append(f"saved: turn {row['turn']} after an exit was not restored from the save")
+    log("FINAL saved:", repr(res["saved"]["answers"][N_TURNS][:200]))
+    if bad:
+        log("FAIL: " + "; ".join(bad))
+        return 1
+    log("PASS")
+    return 0
+
+
 def check(name, text):
     """Both values, compared case- and punctuation-insensitively, so formatting cannot hide a wrong
     fact and cannot fail a right one. The surname is the recorded failure: 'Ilse Koch' came back for
@@ -302,8 +418,18 @@ def main():
     ap.add_argument("--only", choices=("on", "off"), help="run one arm")
     ap.add_argument("--port", type=int, default=8181)
     ap.add_argument("--live", type=int, help="the port of an engine already serving (Stage 3 park test)")
-    ap.add_argument("--model", default="radiance-swift", help="--live: the served model name")
+    ap.add_argument("--model", default="radiance-swift", help="--live, --saved: the served model name")
+    ap.add_argument("--saved", action="store_true", help="through the router, with forced exits (saved KV)")
+    ap.add_argument("--router", default="http://127.0.0.1:8000", help="--saved: the router")
+    ap.add_argument("--key-env", default="RADIANCE_ROUTER_KEY", help="--saved: the variable holding its API key")
+    ap.add_argument("--exit-turns", default="2,8,14,20", help="--saved: turns preceded by a forced exit")
     args = ap.parse_args()
+    if args.saved:
+        key = os.environ.get(args.key_env, "")
+        if not key:
+            raise SystemExit(f"--saved: set {args.key_env} to the router's API key")
+        exits = {int(x) for x in args.exit_turns.split(",") if x.strip()}
+        return main_saved(args.router.rstrip("/"), key, args.model, exits)
     if args.live:
         return main_live(args.live, args.model)
     os.makedirs(OUT, exist_ok=True)
