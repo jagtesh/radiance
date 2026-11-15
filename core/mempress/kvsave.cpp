@@ -316,6 +316,7 @@ bool SaveWriter::open_chunks(std::shared_ptr<ChunkList> chunks, const std::strin
     }
     chunks_ = std::move(chunks);
     writer_stop_ = writer_failed_ = writer_busy_ = false;
+    queued_ = written_ = 0;
     jobs_.clear();
     timing_ = Timing{};
     writer_ = std::thread([this] {
@@ -332,6 +333,7 @@ bool SaveWriter::open_chunks(std::shared_ptr<ChunkList> chunks, const std::strin
             const uint64_t dt = rad_mono_ns() - t0;
             lk.lock();
             timing_.write_ns += dt;
+            ++written_;
             writer_failed_ = writer_failed_ || !ok;
             writer_busy_ = false;
             wcv_.notify_all();
@@ -371,6 +373,15 @@ bool SaveWriter::drain() {
     const uint64_t t0 = rad_mono_ns();
     std::unique_lock<std::mutex> lk(wmu_);
     wcv_.wait(lk, [this] { return jobs_.empty() && !writer_busy_; });
+    timing_.wait_ns += rad_mono_ns() - t0;
+    return !writer_failed_;
+}
+
+bool SaveWriter::wait_written(uint64_t n) {
+    if (!writer_.joinable()) return !writer_failed_;
+    const uint64_t t0 = rad_mono_ns();
+    std::unique_lock<std::mutex> lk(wmu_);
+    wcv_.wait(lk, [this, n] { return written_ >= n || writer_failed_; });
     timing_.wait_ns += rad_mono_ns() - t0;
     return !writer_failed_;
 }
@@ -428,6 +439,7 @@ bool SaveWriter::add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* 
             timing_.wait_ns += rad_mono_ns() - tw;
             if (writer_failed_) return false;
             jobs_.push_back({ data, bytes, pos_ });
+            ++queued_;
         }
         wcv_.notify_all();
         pos_ += up(bytes);
