@@ -655,6 +655,10 @@ void Engine::mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d) {
         if (!lk.owns_lock()) refused = "a LoRA stack is loading";
         else d->delta_freed += mem_park_delta_locked(w.why.c_str(), &refused);
     }
+    if (w.arena_bytes > 0 && d->arena_freed == 0)
+        RAD_INFO("mem: the arena gave nothing back for %s: %s", w.why.c_str(),
+                 !mem_arena_elastic_ ? "it is not elastic" : mem_arena_parked_ ? "it is parked already"
+                 : !refused.empty() ? refused.c_str() : "no whole granule above the fixed region");
     d->regions_refused = refused;
     mem_after_park();
 }
@@ -1197,6 +1201,10 @@ mp::Snapshot Engine::mem_account() {
         /* One sequence's state is the floor a park order leaves (mem_release_states): Working.
          * Only a single-rank elastic pool can lower its sequence limit at all. */
         const int64_t per_slot = ranks_.size() == 1 ? mem_state_slot_bytes(r) : 0;
+        /* Slots above the sequence limit are already given back: what is free beyond the limit's
+         * slots is free chunks (a state_slots order could not release it, and the claim would ask
+         * for it round after round). */
+        if (per_slot > 0) slots = std::min(slots, per_slot * std::max<int64_t>(kv.runtime_seqs(), 1));
         const int64_t floor = per_slot > 0 ? std::min(slots, per_slot) : slots;
         if (floor > 0) add(pre + "kv/state_floor", "kv", Class::Working, floor, none);
         slots -= floor;

@@ -1014,12 +1014,12 @@ int Agent::handle_park(const Json& j, std::string* reply) {
              oid.c_str(), w.why.c_str(), gib(d.vram_freed).c_str(), (long long)d.kv_entries, gib(d.kv_bytes).c_str(),
              gib(d.decommitted).c_str(), gib(d.state_released).c_str(),
              d.seqs > 0 ? fmt(", sequence limit %lld", (long long)d.seqs).c_str() : "",
-             (w.weight_layers.empty() ? std::string() : fmt(", layers %d groups %s%s", d.weights_groups, gib(d.weights_freed).c_str(),
+             ((w.weight_layers.empty() ? std::string() : fmt(", layers %d groups %s%s", d.weights_groups, gib(d.weights_freed).c_str(),
                                                 d.weights_refused.empty() ? "" : (" (" + d.weights_refused + ")").c_str())) +
-             (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0
+              (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0
                   ? fmt(", arena %s, cond %s, lora delta %s%s", gib(d.arena_freed).c_str(), gib(d.cond_freed).c_str(),
                         gib(d.delta_freed).c_str(), d.regions_refused.empty() ? "" : (" (" + d.regions_refused + ")").c_str())
-                  : std::string()).c_str(),
+                  : std::string())).c_str(),
              ran ? "" : "; the loop did not run it in time");
     *reply = Json{{"order_id", oid}, {"engine_epoch", ep}, {"state", model_state()}, {"vram_freed", d.vram_freed},
                   {"done", done}, {"refused", refused}}.dump();
