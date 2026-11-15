@@ -55,6 +55,11 @@ public:
      * counted in `untracked_frees`. */
     void  unpin(void* p, int kind);
 
+    /* radiance manager's host claim (docs/MANAGER.md §7.2): called before a pinned allocation of
+     * at least `min_bytes`, so the manager frees host RAM first; advisory (the allocation follows
+     * whatever it answers). Absent: no manager. */
+    void set_claim(std::function<void(int64_t bytes, const char* tag)> f, int64_t min_bytes);
+
     int64_t pinned() const;                     /* live bytes of every pinned kind */
     int64_t floor() const;                      /* of which PinUse::Floor */
     int64_t peak() const;                       /* the most pinned at once */
@@ -67,6 +72,8 @@ private:
 
     AllocFn alloc_;
     FreeFn  free_;
+    std::function<void(int64_t, const char*)> claim_;
+    int64_t claim_min_ = 0;
     mutable std::mutex mu_;
     std::unordered_map<void*, Rec> live_;
     int64_t pinned_ = 0, floor_ = 0, peak_ = 0, untracked_ = 0;
