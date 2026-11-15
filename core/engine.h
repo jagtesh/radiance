@@ -180,6 +180,8 @@ private:
     int64_t     mem_startup_demand_ = 0;
     std::string mem_board_error_;
     uint64_t    mem_regrow_ns_ = 0;
+    std::string mem_carve_id_;         /* the carve's claim, committing until serve() */
+    int  mem_carve_claim(int64_t bytes);
     int64_t mem_state_slot_bytes(Rank& r);
     int64_t mem_release_states(int64_t bytes, const char* why, int64_t* seqs_out);
     void    mem_regrow_states();      /* join() refused (another schema): the startup claim stops */

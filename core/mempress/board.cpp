@@ -65,9 +65,10 @@ std::vector<const BoardClaim*> BoardState::queue() const {
     return q;
 }
 
-int64_t BoardState::committing_bytes(const std::string& but) const {
+int64_t BoardState::committing_bytes(const std::string& but_token) const {
     int64_t n = 0;
-    for (const auto& c : claims) if (c.state == "committing" && c.id != but) n += std::max<int64_t>(c.granted, c.bytes);
+    for (const auto& c : claims)
+        if (c.state == "committing" && (but_token.empty() || c.token != but_token)) n += std::max<int64_t>(c.granted, c.bytes);
     return n;
 }
 

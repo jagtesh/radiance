@@ -273,7 +273,8 @@ TEST(board_join_prune_and_queue_order) {
     REQUIRE(b.read(&s));
     CHECK_EQ(s.queue().front()->id, std::string("c-100-1"));
     CHECK_EQ(s.committing_bytes(), 3 * GiB);
-    CHECK_EQ(s.committing_bytes("c-200-1"), (int64_t)0);
+    CHECK_EQ(s.committing_bytes("200-6000"), (int64_t)0);   /* the owner's own grants are not Q */
+    CHECK_EQ(s.committing_bytes("100-5000"), 3 * GiB);
     /* The process goes: its record and its claims are pruned at the next access. */
     t.kill(200);
     REQUIRE(b.read(&s));
@@ -452,6 +453,22 @@ TEST(a_claim_the_headroom_covers_is_granted_without_orders) {
     d.a->claim_done(r.id);
     REQUIRE(d.a->board().read(&s));
     CHECK(s.claims.empty());
+}
+
+/* A startup claim stays committing until serve(); the same engine's carve claim must not count it
+ * as someone else's memory (it is already being allocated). */
+TEST(an_engines_own_committing_claim_is_not_counted_against_its_next_claim) {
+    Tree t;
+    t.card(32 * GiB, 10 * GiB);
+    std::vector<Eng*> peers;
+    Eng d(t, 200, "radiance-swift", 18510, {"kv"}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    const mp::ClaimResult a = d.a->claim_sync(16 * GiB, "the startup of radiance-swift", 1000);
+    REQUIRE(a.granted);
+    t.give_back(-16 * GiB);   /* the pools are allocated */
+    const mp::ClaimResult b = d.a->claim_sync(4 * GiB, "the KV carve of radiance-swift", 1000);
+    CHECK(b.granted);
+    CHECK_EQ(b.rounds, 0);
 }
 
 TEST(two_agents_slack_then_idle_kv_parks_in_ladder_order) {
