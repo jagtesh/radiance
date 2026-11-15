@@ -1,0 +1,16 @@
+[package]
+name = "vmem-share-probe"
+version = "0.1.0"
+edition = "2021"
+description = "Feasibility probe: a native Rust owner of GPU physical memory (hsa_amd_vmem) that hands it to other processes (docs/VMEM_SHARING_PROBE.md)"
+license = "Apache-2.0"
+publish = false
+
+# Standalone: not part of the manager's crate or any workspace.
+[workspace]
+
+[dependencies]
+libc = "0.2"
+
+[build-dependencies]
+bindgen = "0.71"

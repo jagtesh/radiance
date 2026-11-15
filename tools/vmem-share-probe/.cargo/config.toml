@@ -1,0 +1,4 @@
+# bindgen needs a libclang; ROCm ships one. Override with LIBCLANG_PATH / ROCM_PATH in the environment.
+[env]
+LIBCLANG_PATH = { value = "/opt/rocm/core-10.0/lib/llvm/lib", force = false }
+ROCM_PATH = { value = "/opt/rocm/core-10.0", force = false }
