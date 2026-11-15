@@ -3,9 +3,9 @@
  * adoption (core/mempress/kvsave.*, docs/MANAGER.md §7).
  *
  * The manager's side (manager/src/protocol.rs) parses the same header and reads
- * tests/data/kvsave/hotcache-v1.rkv, the golden save this test checks the engine still reads. To
+ * tests/data/kvsave/hotcache-v2.rkv, the golden save this test checks the engine still reads. To
  * write it again after a format change (and bump RAD_MANAGER_PROTOCOL_VERSION):
- *   RAD_KVSAVE_WRITE_GOLDEN=tests/data/kvsave/hotcache-v1.rkv build/tests/manager_protocol_test golden
+ *   RAD_KVSAVE_WRITE_GOLDEN=tests/data/kvsave/hotcache-v2.rkv build/tests/manager_protocol_test golden
  */
 #include "manager_protocol.h"
 #include "mempress/kvsave.h"
@@ -17,7 +17,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdlib>
+#include <memory>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -94,8 +96,8 @@ TEST(protocol_checksum_vectors_match_the_header) {
 TEST(protocol_every_worker_flag_the_manager_writes_is_an_engine_option) {
     struct { const char* flag; const char* value; } flags[] = {
         { RAD_MANAGER_FLAG_SERVED, "m" },     { RAD_MANAGER_FLAG_HOST, "127.0.0.1" },
-        { RAD_MANAGER_FLAG_PORT, "18600" },   { RAD_MANAGER_FLAG_SAVE_FD, "4" },
-        { RAD_MANAGER_FLAG_ADOPT_FD, "3" },   { RAD_MANAGER_FLAG_SAVE_FD_CAP_MIB, "1024" },
+        { RAD_MANAGER_FLAG_PORT, "18600" },   { RAD_MANAGER_FLAG_HOT_CACHE, "on" },
+        { RAD_MANAGER_FLAG_ADOPT_CHUNKS, "3" }, { RAD_MANAGER_FLAG_CHUNK_MIB, "256" },
     };
     for (const auto& f : flags) {
         Config c;
@@ -105,42 +107,58 @@ TEST(protocol_every_worker_flag_the_manager_writes_is_an_engine_option) {
         CHECK_EQ(config_parse((int)argv.size(), argv.data(), &c), 0);
     }
     Config c;
-    std::vector<std::string> a = { "radiance", "--no-config", "--model", "x", RAD_MANAGER_FLAG_SAVE_FD, "4",
-                                   RAD_MANAGER_FLAG_ADOPT_FD, "3", RAD_MANAGER_FLAG_SAVE_FD_CAP_MIB, "64" };
+    std::vector<std::string> a = { "radiance", "--no-config", "--model", "x", RAD_MANAGER_FLAG_HOT_CACHE, "on",
+                                   RAD_MANAGER_FLAG_ADOPT_CHUNKS, "3", RAD_MANAGER_FLAG_CHUNK_MIB, "64" };
     std::vector<char*> argv;
     for (std::string& s : a) argv.push_back(s.data());
     REQUIRE_EQ(config_parse((int)argv.size(), argv.data(), &c), 0);
-    CHECK_EQ(c.mem_kv_save_fd, (int64_t)4);
-    CHECK_EQ(c.mem_kv_adopt_fd, (int64_t)3);
-    CHECK_EQ(c.mem_kv_save_fd_cap_mib, (int64_t)64);
+    CHECK(c.mem_kv_hot_cache);
+    CHECK_EQ(c.mem_kv_adopt_chunks, (int64_t)3);
+    CHECK_EQ(c.mem_kv_chunk_mib, (int64_t)64);
 }
 
-TEST(hot_cache_a_save_into_a_memory_file_is_adopted_from_it_and_loaded_records_give_pages_back) {
+/* `n` pre-faulted memory files of `bytes` each, as the manager's pool hands them out. */
+std::vector<int> pool(int n, uint64_t bytes) {
+    std::vector<int> fds;
+    for (int k = 0; k < n; ++k) {
+        const int fd = ::memfd_create("pool-chunk", MFD_CLOEXEC);
+        if (fd < 0 || ::fallocate(fd, 0, 0, (off_t)bytes) != 0) return {};
+        fds.push_back(fd);
+    }
+    return fds;
+}
+
+std::shared_ptr<mp::ChunkList> dup_list(const std::vector<int>& fds, uint64_t bytes) {
+    std::vector<int> d;
+    for (int fd : fds) d.push_back(::fcntl(fd, F_DUPFD_CLOEXEC, 0));
+    return std::make_shared<mp::ChunkList>(d, bytes);
+}
+
+TEST(hot_cache_a_save_across_chunks_is_adopted_from_them_and_loaded_records_give_pages_back) {
     const mp::SaveIdentity id = id_of("radiance-swift");
-    const int save_fd = ::memfd_create("hot-cache-test", MFD_CLOEXEC);
-    REQUIRE(save_fd >= 0);
+    /* 16 KiB chunks: records (5000 bytes padded to 8192, snapshots to 12288) straddle chunk ends. */
+    const uint64_t cb = 16 << 10;
+    const std::vector<int> fds = pool(8, cb);
+    REQUIRE_EQ(fds.size(), 8u);
+    /* A later save into reused chunks: zero the old header first, so a torn save never shows it. */
     {
         mp::SaveWriter w;
         std::string why;
-        REQUIRE(w.open_fd(save_fd, "test hot cache", &why));
-        CHECK(w.to_fd());
+        REQUIRE(w.open_chunks(dup_list(fds, cb), "test pool", &why));
+        CHECK(w.to_chunks());
         REQUIRE(fill(w, id, 5, 2));
     }
-    /* The writer closed only its duplicate; the manager's descriptor holds the save. */
-    REQUIRE(size_of(save_fd) > 4096);
     char magic[8] = {};
-    REQUIRE_EQ(::pread(save_fd, magic, 8, 0), (ssize_t)8);
+    REQUIRE_EQ(::pread(fds[0], magic, 8, 0), (ssize_t)8);
     CHECK(std::memcmp(magic, RAD_KVSAVE_MAGIC, 8) == 0);
 
-    /* The next worker adopts it from the inherited descriptor. */
     std::vector<mp::SavedEntryMeta> em;
     std::vector<mp::SavedSnapMeta> sm;
     bool mismatch = true;
     std::string why;
-    auto f = mp::SavedFile::open_fd(save_fd, "adopt", id, &em, &sm, &mismatch, &why);
+    auto f = mp::SavedFile::open_chunks(dup_list(fds, cb), "adopt", id, &em, &sm, &mismatch, &why);
     REQUIRE(f != nullptr);
     CHECK(!mismatch);
-    CHECK(f->shm());   /* a memory file is tmpfs: loaded records can be punched out */
     REQUIRE_EQ(em.size(), 5u);
     REQUIRE_EQ(sm.size(), 2u);
     for (int i = 0; i < 5; ++i) {
@@ -151,72 +169,81 @@ TEST(hot_cache_a_save_into_a_memory_file_is_adopted_from_it_and_loaded_records_g
     std::vector<char> s1((size_t)id.snapshot_bytes);
     CHECK(f->read(sm[1].off, sm[1].bytes, sm[1].sum, s1.data(), &why));
     CHECK(s1 == blob(id.snapshot_bytes, 1001));
-    const int64_t before = blocks(save_fd);
-    f->release(em[0].off, em[0].bytes);
-    CHECK(blocks(save_fd) < before);
-    /* A released record reads back as a hole and fails its checksum: what a worker that crashed
-     * after loading leaves for the next one, which re-prefills from there. */
+    /* A loaded record's pages go back from the chunk(s) it lies in, and it reads as a hole. */
+    int64_t before = 0, after = 0;
+    for (int fd : fds) before += blocks(fd);
+    f->release(em[1].off, em[1].bytes);
+    for (int fd : fds) after += blocks(fd);
+    CHECK(after < before);
     std::vector<char> got((size_t)id.entry_bytes);
-    CHECK(!f->read(em[0].off, em[0].bytes, em[0].sum, got.data(), &why));
+    CHECK(!f->read(em[1].off, em[1].bytes, em[1].sum, got.data(), &why));
     CHECK(f->read(em[4].off, em[4].bytes, em[4].sum, got.data(), &why));
-    f->unlink_now();   /* nothing to unlink: a no-op */
-    f.reset();
-    CHECK(size_of(save_fd) > 4096);   /* still the manager's */
-    ::close(save_fd);
-}
 
-TEST(hot_cache_an_empty_or_torn_memory_file_is_refused_and_another_model_is_a_mismatch) {
-    const mp::SaveIdentity id = id_of("radiance-swift");
-    std::vector<mp::SavedEntryMeta> em;
-    std::vector<mp::SavedSnapMeta> sm;
-    bool mismatch = false;
-    std::string why;
-    const int empty = ::memfd_create("empty", MFD_CLOEXEC);
-    REQUIRE(empty >= 0);
-    CHECK(mp::SavedFile::open_fd(empty, "empty", id, &em, &sm, &mismatch, &why) == nullptr);
-    CHECK_EQ(why, std::string("shorter than a header"));
-
-    /* An aborted save leaves the file empty, never a header. */
-    const int torn = ::memfd_create("torn", MFD_CLOEXEC);
-    REQUIRE(torn >= 0);
+    /* An aborted save into the same chunks leaves no header behind. */
     {
         mp::SaveWriter w;
-        REQUIRE(w.open_fd(torn, "torn", &why));
+        REQUIRE(w.open_chunks(dup_list(fds, cb), "again", &why));
         const std::vector<char> b = blob(id.entry_bytes, 0);
         uint64_t off = 0, sum = 0;
         REQUIRE(w.add(b.data(), b.size(), &off, &sum));
         w.abort();
     }
-    CHECK_EQ(size_of(torn), (int64_t)0);
+    CHECK(mp::SavedFile::open_chunks(dup_list(fds, cb), "aborted", id, &em, &sm, &mismatch, &why) == nullptr);
+    CHECK(mismatch);
+    for (int fd : fds) ::close(fd);
+}
 
-    const int other = ::memfd_create("other", MFD_CLOEXEC);
-    REQUIRE(other >= 0);
+TEST(hot_cache_a_save_that_outgrows_its_chunks_fails_cleanly_and_another_model_is_a_mismatch) {
+    const mp::SaveIdentity id = id_of("radiance-swift");
+    const uint64_t cb = 16 << 10;
+    const std::vector<int> small = pool(2, cb);   /* 32 KiB: the header and two records at most */
+    std::string why;
     {
         mp::SaveWriter w;
-        REQUIRE(w.open_fd(other, "other", &why));
+        REQUIRE(w.open_chunks(dup_list(small, cb), "small", &why));
+        CHECK(!fill(w, id, 6, 0));   /* add() refuses past the capacity */
+    }
+    std::vector<mp::SavedEntryMeta> em;
+    std::vector<mp::SavedSnapMeta> sm;
+    bool mismatch = false;
+    CHECK(mp::SavedFile::open_chunks(dup_list(small, cb), "small", id, &em, &sm, &mismatch, &why) == nullptr);
+    const std::vector<int> other = pool(4, cb);
+    {
+        mp::SaveWriter w;
+        REQUIRE(w.open_chunks(dup_list(other, cb), "other", &why));
         REQUIRE(fill(w, id_of("kroma"), 2, 0));
     }
-    CHECK(mp::SavedFile::open_fd(other, "other", id, &em, &sm, &mismatch, &why) == nullptr);
+    CHECK(mp::SavedFile::open_chunks(dup_list(other, cb), "other", id, &em, &sm, &mismatch, &why) == nullptr);
     CHECK(mismatch);
-    CHECK(size_of(other) > 0);   /* reported, never deleted: the manager owns it */
-    CHECK(mp::SavedFile::open_fd(-1, "none", id, &em, &sm, &mismatch, &why) == nullptr);
-    ::close(empty);
-    ::close(torn);
-    ::close(other);
+    CHECK(mp::SavedFile::open_chunks(nullptr, "none", id, &em, &sm, &mismatch, &why) == nullptr);
+    for (int fd : small) ::close(fd);
+    for (int fd : other) ::close(fd);
 }
 
 TEST(hot_cache_golden_save_the_manager_reads_still_opens) {
     const mp::SaveIdentity id = id_of("radiance-swift");
     const char* write_to = std::getenv("RAD_KVSAVE_WRITE_GOLDEN");
-    const std::string golden = std::string(RAD_SOURCE_DIR) + "/tests/data/kvsave/hotcache-v1.rkv";
+    const std::string golden = std::string(RAD_SOURCE_DIR) + "/tests/data/kvsave/hotcache-v2.rkv";
     if (write_to && *write_to) {
-        const int fd = ::open(write_to, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-        REQUIRE(fd >= 0);
+        /* Through 16 KiB chunks, then laid end to end: what the manager persists. */
+        const uint64_t cb = 16 << 10;
+        const std::vector<int> fds = pool(4, cb);
+        REQUIRE_EQ(fds.size(), 4u);
         mp::SaveWriter w;
         std::string why;
-        REQUIRE(w.open_fd(fd, write_to, &why));
+        REQUIRE(w.open_chunks(dup_list(fds, cb), write_to, &why));
         REQUIRE(fill(w, id, 3, 1));
-        ::close(fd);
+        const uint64_t used = w.size();
+        const int out = ::open(write_to, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        REQUIRE(out >= 0);
+        std::vector<char> buf(cb);
+        for (uint64_t off = 0; off < used; off += cb) {
+            REQUIRE_EQ(::pread(fds[off / cb], buf.data(), cb, 0), (ssize_t)cb);
+            REQUIRE_EQ(::pwrite(out, buf.data(), std::min<uint64_t>(cb, used - off), (off_t)off),
+                       (ssize_t)std::min<uint64_t>(cb, used - off));
+        }
+        ::close(out);
+        for (int fd : fds) ::close(fd);
     }
     std::vector<mp::SavedEntryMeta> em;
     std::vector<mp::SavedSnapMeta> sm;

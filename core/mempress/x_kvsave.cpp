@@ -129,16 +129,11 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     int64_t limit = 0;
     bool disk = false;
     const int64_t least = 4096 + per_entry + idx_entry;
-    /* radiance manager's hot cache first (docs/MANAGER.md §7): host RAM beyond the reserve, and the
-     * manager's cap. What does not fit there is left out, as for tmpfs: the directories are only
-     * the fallback when the memory file takes nothing. */
-    int64_t fd_limit = -1;
-    if (o.save_fd >= 0) {
-        const int64_t room = avail < 0 ? -1 : avail - o.host_reserve_bytes;
-        fd_limit = std::max<int64_t>(0, o.save_fd_cap_bytes > 0 ? std::min(room, o.save_fd_cap_bytes) : room);
-    }
-    const bool to_fd = fd_limit >= least;
-    if (to_fd) { limit = fd_limit; }
+    /* radiance manager's hot cache first (docs/MANAGER.md §7): its pool's pre-faulted chunks, as
+     * many as the estimate needs. No room there, or no manager to answer: the directories. */
+    std::shared_ptr<ChunkList> chunks = o.ask_chunks ? o.ask_chunks(est) : nullptr;
+    const bool to_chunks = chunks && (int64_t)chunks->capacity() >= least;
+    if (to_chunks) { limit = (int64_t)chunks->capacity(); }
     else if (shm_limit >= est) { dir = o.shm_dir; limit = shm_limit; }
     else if (disk_limit >= least) { dir = o.disk_dir; limit = disk_limit; disk = true; }
     else if (shm_limit >= least) { dir = o.shm_dir; limit = shm_limit; }
@@ -148,12 +143,14 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
                     gib(std::max<int64_t>(shm_limit, 0)).c_str(), gib(std::max<int64_t>(disk_limit, 0)).c_str());
         return r;
     }
-    r.tier = to_fd ? "memfd" : disk ? "disk" : "shm";
+    r.tier = to_chunks ? "pool" : disk ? "disk" : "shm";
     const std::string name = kvsave_prefix(id.served) + std::to_string((long long)::getpid()) + "." +
                              std::to_string((unsigned long long)unix_now_ns()) + ".rkv";
     SaveWriter w;
-    if (to_fd) {
-        if (!w.open_fd(o.save_fd, "the manager's hot cache (fd " + std::to_string(o.save_fd) + ")", &r.why)) return r;
+    if (to_chunks) {
+        const std::string label = fmt("the manager's hot cache (%zu chunks of %s)", chunks->count(),
+                                      gib((int64_t)chunks->chunk_bytes()).c_str());
+        if (!w.open_chunks(chunks, label, &r.why)) return r;
     } else if (!w.open(dir, name, disk, &r.why)) {
         return r;
     }
@@ -274,7 +271,7 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     r.snaps = (int64_t)sm.size();
     r.conversations = leaves(em);
     struct stat st {};
-    if (to_fd) { if (::fstat(o.save_fd, &st) == 0) r.bytes = (int64_t)st.st_size; }
+    if (to_chunks) r.bytes = (int64_t)w.size();
     else if (::stat(r.path.c_str(), &st) == 0) r.bytes = (int64_t)st.st_size;
     /* Older saves of this model are superseded by this one. */
     for (const std::string& d : { o.shm_dir, o.disk_dir })
@@ -313,7 +310,7 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
         }
     std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     /* The manager's hot cache is the newest of all (docs/MANAGER.md §7): "" names it below. */
-    if (o.adopt_fd >= 0) files.insert(files.begin(), { INT64_MAX, std::string() });
+    if (o.adopt) files.insert(files.begin(), { INT64_MAX, std::string() });
 
     int64_t n_entries = 0, n_snaps = 0, bytes = 0, rejected = 0, conversations = 0;
     double age_s = 0;
@@ -322,12 +319,12 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
     const uint64_t ttl = cfg_.ttl_s > 0 ? (uint64_t)cfg_.ttl_s * 1000000000ull : 0;
     for (const auto& fp : files) {
         const bool from_fd = fp.second.empty();
-        const std::string path = from_fd ? "the manager's hot cache (fd " + std::to_string(o.adopt_fd) + ")" : fp.second;
+        const std::string path = from_fd ? fmt("the manager's hot cache (%zu chunks)", o.adopt->count()) : fp.second;
         std::vector<SavedEntryMeta> em;
         std::vector<SavedSnapMeta> sm;
         bool mismatch = false;
         std::string why;
-        std::unique_ptr<SavedFile> f = from_fd ? SavedFile::open_fd(o.adopt_fd, path, id, &em, &sm, &mismatch, &why)
+        std::unique_ptr<SavedFile> f = from_fd ? SavedFile::open_chunks(o.adopt, path, id, &em, &sm, &mismatch, &why)
                                                : SavedFile::open(path, id, &em, &sm, &mismatch, &why);
         if (!f) {
             if (from_fd) {
@@ -372,7 +369,7 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
         conversations += leaves(adopted);
         if (from.empty()) {
             from = path;
-            tier = from_fd ? "memfd" : shm ? "shm" : "disk";
+            tier = from_fd ? "pool" : shm ? "shm" : "disk";
             age_s = (double)since / 1e9;
         }
         /* The data lives in the engine now: the name goes, and the open file with its pages stays
