@@ -33,9 +33,15 @@
 /* ---- descriptors a worker inherits (the hot cache, docs/MANAGER.md §7) */
 #define RAD_MANAGER_FD_ADOPT 3
 #define RAD_MANAGER_FD_SAVE  4
-/* One end of a unix socketpair: reserved for phase 3's event stream and descriptor passing
- * (docs/MANAGER.md §12). Protocol 1 workers ignore it. */
-#define RAD_MANAGER_FD_CONTROL 5
+/* One end of a unix socketpair. Protocol 1: before it saves into RAD_MANAGER_FD_SAVE, a worker
+ * makes sure the manager that will keep the file is alive. The manager writes STOP before it sends
+ * SIGTERM; otherwise the worker writes ASK and the manager answers ALIVE. Without one of the two
+ * within a second (a crashed or dying manager), the save goes to the directories. Reserved for
+ * phase 3's event stream and descriptor passing (docs/MANAGER.md §12). */
+#define RAD_MANAGER_FD_CONTROL  5
+#define RAD_MANAGER_STOP_BYTE   "T"
+#define RAD_MANAGER_ASK_BYTE    "Q"
+#define RAD_MANAGER_ALIVE_BYTE  "A"
 
 /* ---- worker routes the manager calls itself */
 #define RAD_MANAGER_ROUTE_HEALTH "/health"
