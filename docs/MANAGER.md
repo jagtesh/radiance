@@ -70,15 +70,16 @@ systemd -> radiance-manager.service
 ### 2.1 The manager-worker contract and the handshake
 
 Two binaries can drift; the drift that matters is the protocol between them. It is written down
-in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`, now 2), as plain
+in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`, now 3), as plain
 `#define`s:
 
 - the worker command line the manager writes (`--config`, `--served-model-name`, `--host`,
   `--port`, `--mem-kv-hot-cache`, `--mem-kv-adopt-chunks`, `--mem-kv-chunk-mib`), and
   `--print-config`, which the manager runs to resolve a worker's options;
-- the descriptors a worker inherits: the control socket (5, a unix socketpair: `ASK <bytes>` ->
-  `ALIVE <n> <chunk_bytes>` with n pool chunks by `SCM_RIGHTS`; phase 3's event stream later) and
-  the last save's pool chunks (10, 11, ...);
+- the descriptors a worker inherits: the control socket (5, a unix socketpair: `ASK <id> kv|layers
+  <bytes>` -> `ALIVE <id> <n> <chunk_bytes>` with n pool chunks by `SCM_RIGHTS`, and the manager's
+  `RECLAIM <id> layers` -> `RECLAIMED <id> <bytes>`; phase 3's event stream next) and the last
+  save's pool chunks (10, 11, ...);
 - the worker routes the manager calls (`/health`) and the prefix it never proxies (`/admin/`);
 - the hot cache's save header layout (magic, version, field offsets, the checksum's test vectors)
   that the manager reads itself.
@@ -400,6 +401,42 @@ holes in 0.36 s). So the manager pre-faults the RAM before a save needs it.
   adopted from the chunks in 3.0 ms, the restored turn byte-identical to the control. What is left of
   the save's time is the engine's per-entry checksum and copy out of pinned host slots.
 - The pool's options are read at start (a manager restart applies them; a reload does not).
+
+### 7.2 RAM copies of parked layers (protocol 3)
+
+A parked layer used to be decommitted and read back from its `.rlc` at ~3.3-4.5 GiB/s (Swift's
+15.8 GiB in 2.8-3.6 s). Host RAM is the faster tier: measured on this card, D2H ~50 GiB/s, H2D
+40.6 GiB/s from registered pages against 9.5 GiB/s pageable, and registering pre-faulted pool
+pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
+
+- **The copy.** With `mem-weights-ram = on` the weights executor (core/mempress/x_weights.*) keeps a
+  RAM copy of each parked group in chunks from the manager's pool: at a park, before the first unmap,
+  it copies the group to host (D2H, from VRAM that is being freed anyway); at the restore, after the
+  commit, it copies it back (H2D) instead of reading the file. A copy stays good after the restore
+  (weights do not change), so the next park of that group is a bare decommit.
+- **Layout.** The copies are an image of the parkable tail, deepest group at offset 0: parks take the
+  deepest first, so a pool short of room still holds the groups that park first; groups without a
+  copy restore from the file in the same restore.
+- **Room.** At a park the engine asks the manager on the control socket (`ASK <id> layers <bytes>`)
+  through its link thread (core/mempress/mlink.*); the manager gives what the pool has now, partial
+  answers allowed, and grows for the rest (the next park asks again). Each chunk is pinned once with
+  `rad_dev_map_file` (the engine's own userptr pin, so its copies take the DMA path) and kept while
+  the worker lives; the worker never pins more than it was given.
+- **Integrity.** The restore check stays: its card-side sums of each group, taken at park, are
+  compared after the copy-back; a group that differs is read again from the file and its RAM copy is
+  dropped (re-copied at its next park). The `.rlc` stays the source of record.
+- **Never to disk.** Copies live in the pool's memfds only; nothing writes layers anywhere.
+- **Reclaim (rung H0).** Copies are clean, so under host pressure they are the first thing the pool
+  takes back: the manager sends `RECLAIM <id> layers`; the worker, under its executor's lock, unpins
+  and unmaps every chunk and closes it, answers `RECLAIMED <id> <bytes>`, and its parked layers
+  restore from the file from then on; the manager then drops the chunks. Order under pressure:
+  layer copies, then free chunks above the initial size, then (MemAvailable under
+  `mem-host-reserve-mib`, which the hypervisor can bring about at any time) free chunks below it and
+  the saved KV of stopped models, oldest first. A worker's layer chunks return to the pool at its
+  exit.
+- **Sizing.** `hot-cache-pool-initial-mib` 20 GiB, `hot-cache-pool-max-mib` 48 GiB (12 GiB of saved
+  KV plus Swift 15.8, kroma 7.1, krea2 7.0 and qwen 3.7 GiB of layers), always within MemAvailable -
+  `mem-host-reserve-mib` - `hot-cache-pool-shrink-below-mib`.
 
 ## 8. Reload and rolling restart
 
