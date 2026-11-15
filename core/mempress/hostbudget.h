@@ -59,6 +59,9 @@ public:
      * at least `min_bytes`, so the manager frees host RAM first; advisory (the allocation follows
      * whatever it answers). Absent: no manager. */
     void set_claim(std::function<void(int64_t bytes, const char* tag)> f, int64_t min_bytes);
+    /* Room for a large pageable working set (a LoRA delta build on the host): the manager is asked
+     * to make it, as for a pinned allocation, whatever its size (advisory; no manager: nothing). */
+    void claim_room(int64_t bytes, const char* tag);
 
     int64_t pinned() const;                     /* live bytes of every pinned kind */
     int64_t floor() const;                      /* of which PinUse::Floor */
