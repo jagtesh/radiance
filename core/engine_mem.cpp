@@ -300,6 +300,11 @@ int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
         return RAD_E_NOMEM;
     }
     mem_startup_id_ = r.id;
+    {
+        int64_t dev = 0;
+        rad_dev_alloc_totals(RAD_MEM_DEVICE, &dev, nullptr);
+        mem_startup_base_ = dev + rad_dev_vmem_committed();
+    }
     decide("startup claim",
            fmt("%s granted in %lld ms (%s)", humanb(want).c_str(), (long long)r.waited_ms, r.why.c_str()),
            fmt("demand %s: %s; learned overhead %s", humanb(demand).c_str(), detail.c_str(), humanb(learned).c_str()));
@@ -310,7 +315,18 @@ int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
  * until serve(), like the startup claim. */
 int Engine::mem_carve_claim(int64_t bytes) {
     if (!mem_agent_ || !mem_agent_->on_board() || bytes <= 0) return RAD_OK;
-    const mp::ClaimResult r = mem_agent_->claim_sync(bytes, "the KV carve of " + (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name),
+    /* The startup claim's part not committed yet (the arena is allocated after the carve, at
+     * Ctx::init): an engine's own committing claim is not counted against its next claim, so the
+     * carve would otherwise be granted the room the arena was promised, and the arena's commit
+     * would then fail. */
+    int64_t pending = 0;
+    if (!mem_startup_id_.empty()) {
+        int64_t dev = 0;
+        rad_dev_alloc_totals(RAD_MEM_DEVICE, &dev, nullptr);
+        pending = std::max<int64_t>(0, mem_startup_demand_ - (dev + rad_dev_vmem_committed() - mem_startup_base_));
+    }
+    const mp::ClaimResult r = mem_agent_->claim_sync(bytes + pending, "the KV carve of " + (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name) +
+                                                     (pending > 0 ? " (with " + humanb(pending) + " of the startup claim still to commit)" : std::string()),
                                                      cfg_.mem_claim_timeout_s * 1000);
     if (!r.granted) {
         RAD_ERR("startup stopped: the memory manager could not make room for this engine's KV cache (%s): %s; short by %s",
