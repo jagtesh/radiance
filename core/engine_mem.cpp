@@ -160,6 +160,10 @@ void Engine::mem_open() {
                                      ? INT64_MAX : std::max<int64_t>(1, w.kv_bytes + w.slack_bytes);
             d.decommitted = xkv_->decommit_slack(want, 0, w.why.c_str());
         }
+        if (w.state_bytes > 0) {
+            const int64_t got = mem_release_states(w.state_bytes, w.why.c_str(), &d.seqs);
+            d.state_released = std::max<int64_t>(0, got);
+        }
         d.vram_freed = std::max<int64_t>(0, before - committed());
         return d;
     };
@@ -262,6 +266,78 @@ void Engine::mem_close() {
     if (mem_jobs_) mem_jobs_->close();
 }
 
+/* One sequence's linear-state backing (every stateful group, every copy), 0 for a model with no
+ * per-sequence state. */
+int64_t Engine::mem_state_slot_bytes(Rank& r) {
+    KVManager& kv = r.kv;
+    const int64_t n = kv.runtime_seqs();
+    if (n < 2 || !r.pools.kv().elastic()) return 0;
+    return std::max<int64_t>(0, (kv.bytes_for(0, n) - kv.bytes_for(0, n - 1)));
+}
+
+/* Rung 0a for state slots (docs/MEMORY_PRESSURE.md §2.2): an idle engine lowers its sequence
+ * limit so the slots above it lose their backing (KVManager::resize through memory_control_now,
+ * which also tells the scheduler), keeping at least one. Loop thread. Returns bytes released. */
+int64_t Engine::mem_release_states(int64_t bytes, const char* why, int64_t* seqs_out) {
+    if (ranks_.size() != 1 || bytes <= 0) return 0;
+    Rank& r = *ranks_[0];
+    const int64_t per = mem_state_slot_bytes(r);
+    const int64_t n = r.kv.runtime_seqs();
+    if (per <= 0 || n <= 1) return 0;
+    const int64_t drop = std::min<int64_t>(n - 1, (bytes + per - 1) / per);
+    const int64_t want = n - drop;
+    const int64_t before = r.pools.kv().committed();
+    std::string out;
+    try {
+        out = memory_control_now(nlohmann::ordered_json{{"max_sequences", want}}.dump(), why);
+    } catch (const std::exception& e) {
+        RAD_WARN("mem: releasing state slots for %s failed: %s", why ? why : "a park order", e.what());
+        return 0;
+    }
+    const auto j = nlohmann::ordered_json::parse(out, nullptr, false);
+    const int status = j.is_object() ? j.value("http_status", 200) : 500;
+    const int64_t got = std::max<int64_t>(0, before - r.pools.kv().committed());
+    if (status >= 400) {
+        RAD_INFO("mem: state slots for %s not released: %s", why ? why : "a park order",
+                 j.is_object() ? j.value("error", std::string("?")).c_str() : out.c_str());
+        return got;
+    }
+    if (seqs_out) *seqs_out = r.kv.runtime_seqs();
+    RAD_INFO("mem: park slack state_slots %s: sequence limit %lld -> %lld for %s [rung 0a]", humanb(got).c_str(),
+             (long long)n, (long long)r.kv.runtime_seqs(), why ? why : "a park order");
+    return got;
+}
+
+/* The sequence limit comes back when requests wait for it: the slots are recommitted, and a
+ * commit the card refuses becomes a claim (§6.3), retried at most once a second. Loop thread. */
+void Engine::mem_regrow_states() {
+    if (!mem_agent_ || ranks_.size() != 1 || gen_) return;
+    Rank& r = *ranks_[0];
+    const int64_t max_seqs = std::max<int64_t>(cfg_.max_seqs, 1);
+    const int64_t n = r.kv.runtime_seqs();
+    if (n >= max_seqs) return;
+    const SchedMetrics m = sched_.observed_metrics();
+    if (m.queue_depth <= 0 || m.running < sched_.runtime_seqs()) return;
+    const uint64_t now = rad_mono_ns();
+    if (now - mem_regrow_ns_ < 1000000000ull) return;
+    mem_regrow_ns_ = now;
+    const int64_t want = std::min<int64_t>(max_seqs, n + std::max<int64_t>(1, m.queue_depth));
+    std::string out;
+    try {
+        out = memory_control_now(nlohmann::ordered_json{{"max_sequences", want}}.dump(), "requests waiting for a sequence");
+    } catch (const std::exception& e) {
+        out = std::string("{\"http_status\":500,\"error\":\"") + e.what() + "\"}";
+    }
+    const auto j = nlohmann::ordered_json::parse(out, nullptr, false);
+    if (j.is_object() && j.value("http_status", 200) < 400) {
+        RAD_INFO("mem: sequence limit %lld -> %lld: %lld requests were waiting", (long long)n,
+                 (long long)r.kv.runtime_seqs(), (long long)m.queue_depth);
+        return;
+    }
+    const int64_t per = std::max<int64_t>(mem_state_slot_bytes(r), 1 << 20);
+    mem_agent_->claim_async(per * (want - n), "state slots for waiting requests");
+}
+
 void Engine::mem_tick(bool quiescent) {
     if (quiescent && mem_jobs_) mem_jobs_->run();
     /* The host store gives back idle segments, at most once per --mem-account-ms. */
@@ -273,6 +349,7 @@ void Engine::mem_tick(bool quiescent) {
         }
     }
     if (mem_agent_) mem_agent_->tick();
+    if (quiescent && mem_agent_ && mem_agent_->on_board()) mem_regrow_states();
 }
 
 /* The KV executor (core/mempress/x_kv.h), after the tiers are configured. `max_copy` and
@@ -481,11 +558,17 @@ mp::Snapshot Engine::mem_account() {
          * bounded by what is committed, since a resized pool's free blocks above its commit line
          * cost nothing. */
         const int64_t empty = std::max<int64_t>(0, committed - working - idle_conv - idle_rest - lent);
-        const int64_t slots = std::min(state_free, empty);
+        int64_t slots = std::min(state_free, empty);
+        /* One sequence's state is the floor a park order leaves (mem_release_states): Working.
+         * Only a single-rank elastic pool can lower its sequence limit at all. */
+        const int64_t per_slot = ranks_.size() == 1 ? mem_state_slot_bytes(r) : 0;
+        const int64_t floor = per_slot > 0 ? std::min(slots, per_slot) : slots;
+        if (floor > 0) add(pre + "kv/state_floor", "kv", Class::Working, floor, none);
+        slots -= floor;
         if (slots > 0)
             add(pre + "kv/free_states", "kv", Class::Slack, slots, [&](mp::Item& it) { it.e.slack = mp::SlackKind::StateSlots; });
-        add(pre + "kv/free_chunks", "kv", Class::Slack, empty - slots, [&](mp::Item& it) { it.e.slack = mp::SlackKind::KvChunks; });
-        if (cs.total <= 0) s.kv_chunks.free += (empty - slots) / granule;
+        add(pre + "kv/free_chunks", "kv", Class::Slack, empty - slots - floor, [&](mp::Item& it) { it.e.slack = mp::SlackKind::KvChunks; });
+        if (cs.total <= 0) s.kv_chunks.free += (empty - slots - floor) / granule;
 
         /* Linear-state snapshots: pinned host memory as taken (the host store), no VRAM. */
         const int64_t ck = kv.checkpoint_held_bytes();

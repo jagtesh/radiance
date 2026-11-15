@@ -136,12 +136,15 @@ struct ParkWork {
     uint64_t    kv_cutoff_mono = 0;   /* park idle KV last used at or before this (rad_mono_ns) */
     int64_t     kv_bytes = 0;         /* ... until this much pool is given back */
     int64_t     slack_bytes = 0;      /* free committed KV chunks to decommit; INT64_MAX: all */
+    int64_t     state_bytes = 0;      /* unheld linear-state slots to release (rung 0a), idle engine only */
     std::string why;
 };
 struct ParkDone {
     int64_t vram_freed = 0;           /* committed VRAM before minus after */
     int64_t kv_entries = 0, kv_bytes = 0, kv_dropped = 0, kv_deferred = 0;
     int64_t decommitted = 0;
+    int64_t state_released = 0;       /* state-slot backing given back */
+    int64_t seqs = 0;                 /* the sequence limit after the order (0: unchanged) */
 };
 /* The server's admission, as the agent reads it: admitted requests (running or queued in the
  * scheduler) and requests waiting for an admission place. */

@@ -36,7 +36,9 @@ bool executable(const Extent& e, const std::vector<std::string>& execs) {
     const bool kv = std::find(execs.begin(), execs.end(), "kv") != execs.end();
     if (!kv) return false;
     if (e.cls == Class::KvIdle) return e.vram_bytes > 0;
-    if (e.cls == Class::Slack) return e.slack == SlackKind::KvChunks;
+    /* Free chunks, and the backing of state slots no sequence holds (the engine lowers its
+     * sequence limit and takes it back when a request needs it). */
+    if (e.cls == Class::Slack) return e.slack == SlackKind::KvChunks || e.slack == SlackKind::StateSlots;
     return false;
 }
 
@@ -402,7 +404,10 @@ int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const s
             for (const Extent& e : v->v.extents)
                 if (e.id == it.extent) o.w.kv_cutoff_mono = std::max<uint64_t>(o.w.kv_cutoff_mono, e.last_use_ns);
         } else if (it.cls == Class::Slack) {
-            o.w.slack_bytes += it.bytes;
+            bool state = false;
+            for (const Extent& e : v->v.extents)
+                if (e.id == it.extent) state = e.slack == SlackKind::StateSlots;
+            (state ? o.w.state_bytes : o.w.slack_bytes) += it.bytes;
         }
     }
     const int seq = orders_out_.fetch_add((int64_t)by.size() + (int64_t)stop.size());
@@ -429,6 +434,7 @@ int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const s
         }
         Json items = Json::array();
         if (o.w.slack_bytes > 0) items.push_back({{"kind", "slack"}, {"bytes", o.w.slack_bytes}});
+        if (o.w.state_bytes > 0) items.push_back({{"kind", "state_slots"}, {"bytes", o.w.state_bytes}});
         if (o.w.kv_bytes > 0)
             items.push_back({{"kind", "kv_idle"}, {"older_than_ns", o.w.kv_cutoff_mono}, {"bytes", o.w.kv_bytes}});
         const Json body = {{"order_id", oid}, {"claim_id", claim_id}, {"arbiter", token_}, {"model", cfg_.model},
@@ -817,6 +823,8 @@ int Agent::handle_park(const Json& j, std::string* reply) {
             if (k == "slack") {
                 const int64_t b = it.value("bytes", (int64_t)-1);
                 w.slack_bytes = b < 0 || w.slack_bytes == INT64_MAX ? INT64_MAX : w.slack_bytes + b;
+            } else if (k == "state_slots") {
+                w.state_bytes += std::max<int64_t>(0, it.value("bytes", (int64_t)0));
             } else if (k == "kv_idle") {
                 w.kv_bytes += std::max<int64_t>(0, it.value("bytes", (int64_t)0));
                 const uint64_t c = it.value("older_than_ns", (uint64_t)0);
@@ -835,7 +843,7 @@ int Agent::handle_park(const Json& j, std::string* reply) {
     w.why = "claim " + j.value("claim_id", std::string("?")) + " by " + j.value("model", std::string("?"));
     ParkDone d;
     bool ran = true;
-    if (hooks_.park && (w.kv_bytes > 0 || w.slack_bytes > 0))
+    if (hooks_.park && (w.kv_bytes > 0 || w.slack_bytes > 0 || w.state_bytes > 0))
         ran = jobs_->call([&] { d = hooks_.park(w); }, cfg_.park_deadline_ms + 1000);
     if (!ran) {
         if (w.kv_bytes > 0) refused.push_back({{"kind", "kv_idle"}, {"reason", "deadline"}});
@@ -845,12 +853,16 @@ int Agent::handle_park(const Json& j, std::string* reply) {
             done.push_back({{"kind", "kv_idle"}, {"entries", d.kv_entries}, {"bytes", d.kv_bytes}, {"dropped", d.kv_dropped},
                             {"deferred", d.kv_deferred}});
         if (w.slack_bytes > 0 || d.decommitted > 0) done.push_back({{"kind", "slack"}, {"bytes", d.decommitted}});
+        if (w.state_bytes > 0)
+            done.push_back({{"kind", "state_slots"}, {"bytes", d.state_released}, {"sequence_limit", d.seqs}});
     }
     const uint64_t ep = engine_epoch_.fetch_add(1) + 1;
     publish_due_.store(true);
     ccv_.notify_all();
-    RAD_INFO("mem: park order %s (%s): %s freed (idle KV %lld entries %s, free chunks %s)%s", oid.c_str(), w.why.c_str(),
-             gib(d.vram_freed).c_str(), (long long)d.kv_entries, gib(d.kv_bytes).c_str(), gib(d.decommitted).c_str(),
+    RAD_INFO("mem: park order %s (%s): %s freed (idle KV %lld entries %s, free chunks %s, state slots %s%s)%s",
+             oid.c_str(), w.why.c_str(), gib(d.vram_freed).c_str(), (long long)d.kv_entries, gib(d.kv_bytes).c_str(),
+             gib(d.decommitted).c_str(), gib(d.state_released).c_str(),
+             d.seqs > 0 ? fmt(", sequence limit %lld", (long long)d.seqs).c_str() : "",
              ran ? "" : "; the loop did not run it in time");
     *reply = Json{{"order_id", oid}, {"engine_epoch", ep}, {"state", model_state()}, {"vram_freed", d.vram_freed},
                   {"done", done}, {"refused", refused}}.dump();
