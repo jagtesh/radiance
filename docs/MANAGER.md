@@ -75,7 +75,8 @@ in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION
 - the worker command line the manager writes (`--config`, `--served-model-name`, `--host`,
   `--port`, `--mem-kv-save-fd`, `--mem-kv-adopt-fd`, `--mem-kv-save-fd-cap-mib`), and
   `--print-config`, which the manager runs to resolve a worker's options;
-- the descriptors a worker inherits (adopt 3, save 4);
+- the descriptors a worker inherits (adopt 3, save 4, and the control socket 5, a unix socketpair
+  reserved for phase 3's event stream and descriptor passing; v1 workers ignore it);
 - the worker routes the manager calls (`/health`) and the prefix it never proxies (`/admin/`);
 - the hot cache's save header layout (magic, version, field offsets, the checksum's test vectors)
   that the manager reads itself.
@@ -433,19 +434,40 @@ deepest-first tail), ported to Rust and checked against the C++ rules by shared 
 
 **Workers stay the only writers of their own extents (I8).** A worker pushes every change as an
 event (`add`, `state` with the new generation, `touch`, `pin`/`unpin`, `remove`, `totals`) over one
-persistent loopback connection to the manager (a unix socket inherited at start, like the hot
-cache's descriptors), never polled. The manager plans and sends orders (`park`, `restore`,
+persistent connection to the manager, never polled: the control socket, one end of a unix
+`socketpair` every worker already inherits in v1 as descriptor 5 (`RAD_MANAGER_FD_CONTROL`, unused
+by v1 workers), which can also carry descriptors (`SCM_RIGHTS`). The manager plans and sends orders (`park`, `restore`,
 `decommit slack`, `exit`) naming the unit and the generation its plan saw; the worker executes on its
 loop thread and acknowledges with the new generation, or refuses a stale generation, in which case
 the manager re-plans from the newer events (MEMORY_PRESSURE.md §11 "Stale plan").
 
 **Budgets and allocators.**
 
-- **VRAM stays a budget the manager grants per worker.** A process's GPU memory cannot be handed to
-  another process, so the manager does not allocate VRAM: it grants each worker a ceiling, and a
-  worker that needs more (a start, a KV chunk, a restore) asks; the manager answers by ordering
-  parks or an exit elsewhere and then raising the grant by what was freed (measured by the card's
-  free memory, as the arbiter does now). A worker never commits past its grant.
+- **The manager owns the physical VRAM blocks** (conditional on the feasibility probe,
+  [VMEM_SHARING_PROBE.md](VMEM_SHARING_PROBE.md); the budget model below is the fallback). The
+  manager, in native Rust, creates physical blocks with `hsa_amd_vmem_handle_create`, exports each
+  with `hsa_amd_vmem_export_shareable_handle` as a dmabuf fd, and passes the fds to workers over the
+  control socket (`SCM_RIGHTS`). Workers (C++) import, map, set access and compute on them as on
+  their own. A block held by the manager outlives a worker's exit, so weights and KV survive a
+  restart in VRAM, and workers of the same weights can map one shared copy. Reclaim is: the manager
+  orders, the worker unmaps (with the 2 MiB flush workaround of MEMORY_PRESSURE.md Stage 5, so no
+  stale translation reaches a page that goes back), acknowledges, and only then the manager calls
+  `hsa_amd_vmem_handle_release`.
+  - The Rust side calls HSA through bindgen-generated bindings to
+    `/opt/rocm/core-10.0/include/hsa` (a small `hsa-sys`-style module), needing only `hsa_init`
+    and the agent and pool lookup, not the engine's device layer. Safe wrappers encode the order in
+    their ownership types: a handle releases on drop; an export borrows its handle and cannot
+    outlive it; a handle carries the set of workers that map it and cannot be released (dropped)
+    while that set is non-empty, only after every mapper has acknowledged its unmap.
+  - One shared test runs both sides, the Rust manager and a C++ worker, through
+    create → export → import/map → write → unmap with the flush → release → reuse, checking that no
+    write through a stale mapping reaches the reused block.
+  - **Fallback, if cross-process sharing does not work on this card: VRAM stays a budget the manager
+    grants per worker.** A process's GPU memory then cannot be handed across processes, so the
+    manager grants each worker a ceiling; a worker that needs more (a start, a KV chunk, a restore)
+    asks, and the manager orders parks or an exit elsewhere and raises the grant by what was freed
+    (measured from the card's free memory, as the arbiter does now). A worker never commits past its
+    grant.
 - **Host RAM for the hot cache is a real allocator in the manager.** The memfds of section 7 become
   the parking tier: a worker's host-store segments are slices of manager-owned memfds, mapped and
   registered by the worker, so a park lands in manager RAM, survives the worker, and a stop only
@@ -458,7 +480,7 @@ orders (or a SIGTERM from the manager itself), and `mem-exit-wait-ms`, the arbit
 watermarks and the slack settings move to `[manager]`. `scripts/radiance-capacity.py` reads
 `/manager/memory` instead.
 
-**A worker that loses the manager** (the socket closes, or no answer within a deadline) keeps the
+**A worker that loses the manager** (the control socket closes, or no answer within a deadline) keeps the
 grant it has and parks nothing on anyone's behalf: it serves what fits in its current budget, its
 own allocations fail over budget as they would on a full card (requests wait or get 429/503 by the
 existing admission rules), and it gives nothing away until a manager is back. A hand-started engine
