@@ -385,6 +385,7 @@ void XKv::expire_tick(uint64_t now_ns) {
     pc->expired_keys(now_ns - ttl, &keys);
     (void)drop(keys, "ttl");
     (void)pc->expire_snapshots(now_ns - ttl);
+    if (saved_) (void)saved_->expire_snaps(now_ns - ttl);
 }
 
 /* The KV loan (KVManager's loan block): kept as it was (Stage 3). The cache moves first when the
@@ -488,6 +489,7 @@ nlohmann::ordered_json XKv::report() const {
     }
     j["shadow"] = cfg_.shadow_always ? "always" : "pressure";
     j["shadow_now"] = shadow_wanted();
+    if (saved_) j["saved"] = saved_->report();
     return j;
 }
 

@@ -153,4 +153,15 @@ struct RankSplit {
 RankSplit vram_budget_rank_split(int64_t common_weights_mib, int64_t common_kv_mib,
                                  int64_t need_kv_mib, int64_t weights_cap_bytes);
 
+/* The startup claim of the memory manager (docs/MEMORY_PRESSURE.md §6.5 row 1, M8): what this engine
+ * must hold before its first request, from the resolved budget: the weights pool, the arena, the
+ * step staging, the hardware queues, the expert prefetch, the driver drift and the prefill staging.
+ * The KV cache is claimed when it is carved. `detail` names every term for the startup report. On
+ * the board the pools' split above is address space; this is what the card must give. */
+struct StartupDemand {
+    int64_t     bytes = 0;
+    std::string detail;
+};
+StartupDemand startup_demand(const VramBudget& b, int64_t weights_bytes);
+
 }  /* namespace rad */

@@ -667,6 +667,13 @@ private:
     void mem_configure_store();
     int  mem_open_kv(int64_t max_copy, int64_t slot_bytes);
     void mem_install_park(void* pc_binding);
+    /* Saved KV across an exit (docs/MEMORY_PRESSURE.md O-9, core/mempress/kvsave.h): serve()
+     * adopts this model's saves before the server starts, and saves at the end of a stop (an exit
+     * order or a signal) once the step loop has stopped. */
+    void mem_adopt_kv();
+    void mem_save_kv();
+    bool mem_kv_identity(void* id_out, std::string* why) const;
+    bool mem_kv_save_on_ = false;   /* --mem-kv-save, decided at adoption */
     int  run_server();
     /* KL mode (core/kld.h), replacing run_server: submits the corpus documents as scoring
      * requests and hands every step's scored rows, copied to the host, to `kld_`. One pinned

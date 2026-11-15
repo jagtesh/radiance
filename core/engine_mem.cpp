@@ -28,10 +28,15 @@
 #include "mempress/calib.h"
 #include "mempress/exec.h"
 #include "mempress/hoststore.h"
+#include "mempress/kvsave.h"
 #include "mempress/params.h"
 #include "mempress/x_kv.h"
 #include "server/server.h"
 
+#include <sys/stat.h>
+
+#include <climits>
+#include <cstdlib>
 #include <filesystem>
 
 namespace rad {
@@ -520,8 +525,14 @@ int Engine::mem_open_kv(int64_t max_copy, int64_t slot_bytes) {
      * lazily; without one (--mem-manager off) copies run ahead as before the manager. */
     if (cfg_.mem_manager != "off")
         d.vram_level = [this] { return mem_agent_ ? mem_agent_->vram_level() : mp::Level::Low; };
+    d.snapshots = ck_store_.get();
     xkv_ = std::make_unique<mp::XKv>();
     xkv_->configure(c, std::move(d));
+    /* A saved entry that goes without being loaded gives its save's pages back. */
+    if (ranks_[0]->tiers.host_on())
+        ranks_[0]->tiers.set_saved_sink([this](const BlockHash& h) {
+            if (xkv_ && xkv_->saved()) xkv_->saved()->release_entry(h);
+        });
     /* The tiers can drop an entry on their own (a failed restore that had started); the cache
      * must hear of it or it would serve block ids it no longer owns, and the executor counts it. */
     if (ranks_[0]->tiers.host_on())
@@ -530,6 +541,108 @@ int Engine::mem_open_kv(int64_t max_copy, int64_t slot_bytes) {
             if (xkv_) xkv_->note_dropped("restore_failed", 1);
         });
     return RAD_OK;
+}
+
+/* ------------------------------------------------------------------ saved KV across exit
+ *
+ * docs/MEMORY_PRESSURE.md O-9 and core/mempress/kvsave.h. The identity a save must match: the
+ * served name, the weights (the container's path, size and modification time, and the ranks) and
+ * a description of everything that decides what a slot's bytes mean. */
+namespace {
+
+std::string weights_lineage(const Config& cfg) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    auto mix = [&h](const std::string& v) { for (unsigned char c : v) h = (h ^ c) * 0x100000001b3ull; h = (h ^ 0xff) * 0x100000001b3ull; };
+    char real[PATH_MAX];
+    struct stat st {};
+    if (::realpath(cfg.model.c_str(), real) && ::stat(real, &st) == 0) {
+        mix(real);
+        mix(std::to_string((long long)st.st_size));
+        mix(std::to_string((long long)st.st_mtim.tv_sec) + "." + std::to_string((long long)st.st_mtim.tv_nsec));
+    } else {
+        mix(cfg.model);
+    }
+    for (const auto& kv : cfg.model_meta) mix(kv.first + "=" + kv.second);
+    mix("tp=" + std::to_string(cfg.tp));
+    return fmt("%016llx", (unsigned long long)h);
+}
+
+mp::SaveOptions save_options(const Config& cfg) {
+    mp::SaveOptions o;
+    o.budget_ms = cfg.mem_kv_save_budget_ms;
+    o.shm_dir = cfg.mem_kv_save_dir;
+    o.shm_cap_bytes = cfg.mem_kv_save_shm_cap_mib << 20;
+    o.disk_dir = cfg.mem_spill_dir.empty() ? std::string() : cfg.mem_spill_dir + "/kv";
+    o.host_reserve_bytes = cfg.mem_host_reserve_mib << 20;
+    o.disk_reserve_bytes = cfg.mem_disk_reserve_gib << 30;
+    o.max_age_s = cfg.mem_kv_save_max_age_s;
+    return o;
+}
+
+}  /* namespace */
+
+bool Engine::mem_kv_identity(void* id_out, std::string* why) const {
+    auto* id = static_cast<mp::SaveIdentity*>(id_out);
+    if (ranks_.empty() || !ranks_[0]->prefix.enabled()) { *why = "no prefix cache"; return false; }
+    const PrefixCache& pc = ranks_[0]->prefix;
+    const IdleTiers& T = ranks_[0]->tiers;
+    if (!T.host_on()) { *why = "no host tier"; return false; }
+    id->served = cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name;
+    id->lineage = weights_lineage(cfg_);
+    id->entry_bytes = T.entry_bytes();
+    id->block_tokens = pc.block_size();
+    id->snapshot_bytes = ck_store_ ? ck_store_->slot_bytes() : 0;
+    std::string L = fmt("v1 arch=%s kv=%s tp=%d ranks=%zu block=%lld cvec=%016llx entry_groups=",
+                        plugins_.arch_plugin.c_str(), cfg_.kv_cache_dtype.c_str(), cfg_.tp, ranks_.size(),
+                        (long long)pc.block_size(), (unsigned long long)cvec_salt_);
+    for (int32_t g : pc.entry_groups()) L += fmt("%d,", g);
+    for (size_t r = 0; r < ranks_.size(); ++r) {
+        const KVManager& kv = ranks_[r]->kv;
+        L += fmt(" | rank %zu ck=%lld win=%lld", r, (long long)kv.checkpoint_bytes(),
+                 (long long)(kv.has_window_snapshot() ? 1 : 0));
+        for (const KVGroupPlan& p : kv.plans())
+            L += fmt("; %s k%d L%lld B%lld bpb%lld bps%lld cv%lld w%lld%s%s%s%s", p.name.c_str(), p.kind,
+                     (long long)p.n_layers, (long long)p.block_size, (long long)p.bytes_per_block,
+                     (long long)p.bytes_per_state, (long long)p.conv_slots, (long long)p.window_blocks,
+                     p.win_snap ? " ws" : "", p.zero ? " z" : "", p.replicated ? " rep" : "",
+                     p.drafter ? " d" : "");
+    }
+    id->layout = L;
+    return true;
+}
+
+void Engine::mem_adopt_kv() {
+    mem_kv_save_on_ = false;
+    if (!xkv_ || cfg_.mem_kv_save == "off" || ranks_.empty() || !ranks_[0]->prefix.enabled()) return;
+    if (cfg_.mem_kv_save == "on" && !(mem_agent_ && mem_agent_->on_board())) {
+        RAD_INFO("kv save: off for this engine (--mem-kv-save on saves only an engine on the memory board; "
+                 "always saves any)");
+        return;
+    }
+    mp::SaveIdentity id;
+    std::string why;
+    if (!mem_kv_identity(&id, &why)) {
+        RAD_INFO("kv save: off for this engine: %s", why.c_str());
+        return;
+    }
+    mem_kv_save_on_ = true;
+    const auto lk = sched_.hold();
+    (void)xkv_->adopt(save_options(cfg_), id);
+}
+
+void Engine::mem_save_kv() {
+    if (!mem_kv_save_on_ || !xkv_) return;
+    if (lora_table_.ever_published()) {
+        RAD_INFO("kv save: not saved: a LoRA adapter was loaded, and its cache keys name this process's "
+                 "adapter numbering");
+        return;
+    }
+    mp::SaveIdentity id;
+    std::string why;
+    if (!mem_kv_identity(&id, &why)) return;
+    const mp::SaveResult r = xkv_->save(save_options(cfg_), id);
+    if (!r.written && r.why != "nothing is cached")
+        RAD_WARN("kv save: nothing saved at exit: %s", r.why.c_str());
 }
 
 /* The scheduler's trim and evict give back blocks by parking idle KV to host through the agent

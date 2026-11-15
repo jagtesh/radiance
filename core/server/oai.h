@@ -402,6 +402,7 @@ struct TimingsOut {
      * (SchedReq::HitCut), summed / taken from the choices. Not serialised. */
     int64_t hit_matched = 0;
     int32_t hit_cut = 0;
+    int64_t from_save = 0;       /* entries restored from a save at an earlier exit */
     double  prompt_ms = -1.0;    /* < 0: the engine did not report the admission */
     int64_t predicted_n = 0;
     int64_t decode_n = 0;        /* of predicted_n, the tokens after each choice's first */

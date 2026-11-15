@@ -219,6 +219,25 @@ public:
      * releasing blocks. */
     void set_drop_sink(std::function<void(const BlockHash&)> f) { on_drop_ = std::move(f); }
 
+    /* ---------------- saved KV across exit (core/mempress/kvsave.h) ----------------
+     *
+     * An entry adopted from a save file is a host record with no slot yet ("saved"): off the
+     * device for every lookup (resident_off_device), on the host list for expiry, never a victim
+     * of a capacity drop (it frees nothing) and never promoted until its bytes are loaded into a
+     * slot (fill_saved). The sink hears of every saved record that goes without being loaded, so
+     * the save's pages can be given back. */
+    void    adopt_saved(const BlockHash& key, int64_t depth, uint64_t used_ns);
+    bool    is_saved(const BlockHash& key) const;
+    /* A slot for a saved entry's bytes, -1 when the store refuses; give it back with free_slot if
+     * the load fails. */
+    int32_t alloc_slot();
+    void    free_slot(int32_t slot);
+    /* The bytes are in `slot`: the record is an ordinary host record from here on. */
+    void    fill_saved(const BlockHash& key, int32_t slot);
+    void    set_saved_sink(std::function<void(const BlockHash&)> f) { on_saved_gone_ = std::move(f); }
+    /* The entry's host slot (a clean device record's copy, or a host record's bytes), -1 if none. */
+    int32_t host_slot_of(const BlockHash& key) const;
+
     /* ---------------- the linear half of an idle session ----------------
      *
      * Called by PrefixCache::commit_checkpoint and retire_ckpt so the session view can show which
@@ -350,6 +369,8 @@ private:
         bool     queued  = false;   /* in wb_q_: waiting for a copy */
         bool     clean_q = false;   /* in clean_q_: a drop the cache has not been asked about */
         bool     listed  = false;   /* on host_lru_; `it` is valid */
+        bool     saved   = false;   /* adopted from a save: a host record whose bytes are still in
+                                     * the save file (host_slot < 0 until fill_saved) */
         std::vector<int32_t> blocks;
         /* ---- the linear half ----
          * Snapshot store slot and token position, for the session view. `ck_slot` is -1 for most
@@ -446,6 +467,7 @@ private:
     std::unordered_map<BlockHash, std::vector<uint64_t>, BlockHashHash> roots_;
     std::string model_;
     std::function<void(const BlockHash&)> on_drop_;
+    std::function<void(const BlockHash&)> on_saved_gone_;
     Stats    stats_;
     std::string report_;
 };

@@ -95,6 +95,10 @@ public:
         hit_matched_.store(matched, std::memory_order_release);
         hit_cut_.store(cut, std::memory_order_release);
     }
+    /* Entries the restore loaded from a save an earlier process wrote at its exit
+     * (core/mempress/kvsave.h), for the request log's "restored from save". */
+    void set_restored_from_save(int32_t n) { from_save_.fetch_add(n, std::memory_order_acq_rel); }
+    int32_t restored_from_save() const { return from_save_.load(std::memory_order_acquire); }
     int32_t hit_matched() const { return hit_matched_.load(std::memory_order_acquire); }
     int32_t hit_cut() const { return hit_cut_.load(std::memory_order_acquire); }
 
@@ -189,6 +193,7 @@ private:
     std::atomic<int32_t>  n_prompt_{0};
     std::atomic<int32_t>  n_cached_{0};
     std::atomic<int32_t>  hit_matched_{0};
+    std::atomic<int32_t>  from_save_{0};
     std::atomic<int32_t>  hit_cut_{0};
     std::atomic<int32_t>  prog_done_{-1};
     std::atomic<int32_t>  prog_total_{0};
@@ -221,6 +226,9 @@ inline void sink_prompt_stats(void* s, int32_t n_prompt, int32_t n_cached) {
 }
 inline void sink_hit_detail(void* s, int32_t matched, int32_t cut) {
     if (s) static_cast<Sink*>(s)->set_hit_detail(matched, cut);
+}
+inline void sink_restored_from_save(void* s, int32_t n) {
+    if (s) static_cast<Sink*>(s)->set_restored_from_save(n);
 }
 inline void sink_admitted(void* s) {
     if (s) static_cast<Sink*>(s)->mark_admitted();

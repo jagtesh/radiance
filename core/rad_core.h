@@ -1115,6 +1115,12 @@ struct Config {
     std::string mem_vram_flush = "on";     /* off only to reproduce the decommit aliasing */
     std::string mem_vram_decommit = "on";  /* off: no VMem decommit anywhere; claims fall to rung 4 */
     int64_t mem_commit_settle_ms = 20;     /* a commit waits this long after a release (the driver's async wipe) */
+    /* Saved KV across an exit (docs/MEMORY_PRESSURE.md O-9, core/mempress/kvsave.h). */
+    std::string mem_kv_save = "off";       /* off | on (engines on the board) | always */
+    int64_t mem_kv_save_budget_ms = 8000;  /* the save at exit stops after this long, newest first */
+    std::string mem_kv_save_dir = "/dev/shm/radiance-mem/kv";   /* tmpfs; else <mem-spill-dir>/kv */
+    int64_t mem_kv_save_shm_cap_mib = 8192;    /* every model's saves in mem-kv-save-dir together */
+    int64_t mem_kv_save_max_age_s = 86400;     /* older saves are removed at any start */
     int64_t mem_weights_check_ms = 100;    /* a restore re-reads its samples this long after writing them */
     int64_t mem_weights_check_rounds = 3;  /* ... and reads a group that differs again at most this often */
     double  mem_overhead_weight = 0.5;     /* the learned startup overhead's EWMA weight */
