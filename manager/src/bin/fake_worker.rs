@@ -89,6 +89,34 @@ impl Body for Sse {
 
 use std::future::Future;
 
+/// The engine's check (core/engine_mem.cpp manager_alive): the stop byte, or an answer to ASK.
+fn manager_alive(parent: i32) -> bool {
+    if unsafe { libc::getppid() } != parent {
+        return false;
+    }
+    let fd = FD_CONTROL;
+    if unsafe { libc::send(fd, ASK_BYTE.as_ptr() as *const libc::c_void, 1, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) } != 1 {
+        return false;
+    }
+    let until = std::time::Instant::now() + Duration::from_secs(1);
+    while std::time::Instant::now() < until {
+        let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        let ms = until.saturating_duration_since(std::time::Instant::now()).as_millis() as i32 + 1;
+        if unsafe { libc::poll(&mut p, 1, ms) } <= 0 {
+            return false;
+        }
+        let mut buf = [0u8; 64];
+        let n = unsafe { libc::recv(fd, buf.as_mut_ptr() as *mut libc::c_void, 64, libc::MSG_DONTWAIT) };
+        if n <= 0 {
+            return false;
+        }
+        if buf[..n as usize].iter().any(|&b| b == STOP_BYTE.as_bytes()[0] || b == ALIVE_BYTE.as_bytes()[0]) {
+            return true;
+        }
+    }
+    false
+}
+
 async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Response<RB> {
     let path = req.uri().path().to_string();
     let ct = req.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
@@ -105,6 +133,11 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             "in_flight": st.in_flight.load(Ordering::SeqCst),
         })),
         "/fake/crash" => std::process::exit(3),
+        // Leaves on its own, as an exit order from the memory board does (rung 4): no STOP byte.
+        "/fake/exit" => {
+            unsafe { libc::kill(libc::getpid(), libc::SIGTERM) };
+            full(json!({"exiting": true}))
+        }
         p if p.starts_with("/admin/") => full(json!({"reached": "admin"})),
         "/v1/images/edits" => {
             st.requests.fetch_add(1, Ordering::SeqCst);
@@ -224,6 +257,8 @@ fn main() {
         in_flight: 0.into(),
         save_fd,
     });
+    let parent = unsafe { libc::getppid() };
+    let save_dir = opts.get("mem-kv-save-dir").cloned();
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
@@ -248,6 +283,28 @@ fn main() {
         });
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
         term.recv().await;
+        // Orphaned (the manager died: PDEATHSIG): log into the broken pipe, as an engine would,
+        // then save to the directory, as an engine's fallback does.
+        let alive = manager_alive(parent);
+        if let (Some(dir), Ok(t)) = (save_dir.as_ref(), std::env::var("FAKE_TRACE")) {
+            let _ = std::fs::create_dir_all(dir);
+            let mut st5: libc::stat = unsafe { std::mem::zeroed() };
+            let r = unsafe { libc::fstat(FD_CONTROL, &mut st5) };
+            let _ = std::fs::write(format!("{dir}/{t}"), format!("alive {alive} ppid {} parent {parent} fd5 {r} mode {:o}",
+                unsafe { libc::getppid() }, st5.st_mode));
+        }
+        if !alive {
+            for _ in 0..64 {
+                // A failed write is ignored, as the engine's logger does (println! would panic).
+                use std::io::Write;
+                let _ = writeln!(std::io::stdout(), "I fake: orphaned, saving to the directory");
+            }
+            if let Some(dir) = save_dir.as_ref() {
+                let _ = std::fs::create_dir_all(dir);
+                let _ = std::fs::write(format!("{dir}/{}.orphan-saved", st.served), b"1");
+            }
+            std::process::exit(0);
+        }
         // The save at exit: into the manager's memory file, one entry per request served plus one.
         if st.save_fd >= 0 {
             let n = st.requests.load(Ordering::SeqCst) as u64 + 1;

@@ -557,3 +557,39 @@ fn logs_carry_the_worker_prefix_and_stream() {
     }
     assert!(seen.contains("fake worker m1"), "{seen}");
 }
+
+#[test]
+fn a_crashed_manager_takes_its_workers_down_and_they_save_to_the_directory() {
+    let mut m = Mgr::start_env(BASIC, "", &[("FAKE_TRACE", "trace")]);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    let pid = m.status("m1")["pid"].as_i64().unwrap() as i32;
+    let mut c = m.child.take().unwrap();
+    c.kill().unwrap(); // SIGKILL: no shutdown, no persist
+    c.wait().unwrap();
+    // PDEATHSIG stops the worker; with SIGPIPE ignored it survives logging into the dead pipe
+    // and takes the directory path.
+    let t0 = Instant::now();
+    while unsafe { libc::kill(pid, 0) } == 0 {
+        assert!(t0.elapsed() < Duration::from_secs(10), "the worker outlived its manager");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(m.dir.join("kv/m1.orphan-saved").exists(), "the orphan did not save: {:?}",
+            std::fs::read_to_string(m.dir.join("kv/trace")));
+}
+
+#[test]
+fn hot_cache_a_worker_that_leaves_on_its_own_hands_its_save_over_after_asking() {
+    // An exit order from the memory board (rung 4): the manager sent no STOP; the worker asks
+    // and the living manager answers, so the save goes into the hot cache.
+    let m = Mgr::start(BASIC, "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    let a = format!("Bearer {KEY}");
+    m.req("POST", "/upstream/m1/fake/exit", &[("Authorization", &a)], b"");
+    m.wait_for("the exit", |m| m.status("m1")["state"] == "stopped");
+    let hc = m.status("m1")["hot_cache"].clone();
+    assert_eq!(hc["complete"], true, "{hc}");
+    assert_eq!(hc["entries"], 2); // one request + 1
+    assert!(!m.dir.join("kv/m1.orphan-saved").exists());
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 2);
+}

@@ -16,8 +16,14 @@ pub const FLAG_PROTOCOL: &str = "--protocol-version";
 
 pub const FD_ADOPT: i32 = 3;
 pub const FD_SAVE: i32 = 4;
-/// Reserved for phase 3 (docs/MANAGER.md §12); protocol 1 workers ignore it.
+/// Protocol 1: carries STOP_BYTE before a stop; a hang-up tells the worker the manager is gone.
+/// Reserved for phase 3 (docs/MANAGER.md §12).
 pub const FD_CONTROL: i32 = 5;
+/// Written on the control socket before the manager's SIGTERM: "a living manager stops you".
+pub const STOP_BYTE: &str = "T";
+/// A worker about to save into the hot cache asks; a living manager answers.
+pub const ASK_BYTE: &str = "Q";
+pub const ALIVE_BYTE: &str = "A";
 
 pub const ROUTE_HEALTH: &str = "/health";
 pub const ROUTE_ADMIN_PREFIX: &str = "/admin/";
@@ -85,6 +91,9 @@ mod tests {
             ("RAD_MANAGER_FLAG_PROTOCOL", FLAG_PROTOCOL),
             ("RAD_MANAGER_ROUTE_HEALTH", ROUTE_HEALTH),
             ("RAD_MANAGER_ROUTE_ADMIN_PREFIX", ROUTE_ADMIN_PREFIX),
+            ("RAD_MANAGER_STOP_BYTE", STOP_BYTE),
+            ("RAD_MANAGER_ASK_BYTE", ASK_BYTE),
+            ("RAD_MANAGER_ALIVE_BYTE", ALIVE_BYTE),
             ("RAD_KVSAVE_MAGIC", std::str::from_utf8(KVSAVE_MAGIC).unwrap()),
         ];
         for (name, want) in strs {

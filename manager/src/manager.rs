@@ -54,6 +54,8 @@ pub struct Inner {
     /// worker saves into.
     pub adopt: Option<OwnedFd>,
     pub save: Option<OwnedFd>,
+    /// The manager's end of the running worker's control socket.
+    pub control: Option<OwnedFd>,
     pub last_save: Option<Peek>,
     pub use_: String,
 }
@@ -295,6 +297,7 @@ impl Manager {
                     retire: false,
                     adopt,
                     save: None,
+                    control: None,
                     last_save: None,
                     use_: m.use_.clone(),
                 }),
@@ -549,6 +552,10 @@ impl Manager {
                 if libc::getppid() != parent {
                     libc::_exit(1);
                 }
+                // A worker outlives a crashed manager long enough to save its KV to the
+                // directories (PDEATHSIG's SIGTERM); its output pipe is then broken, and a log
+                // line must not kill it with SIGPIPE first. Ignored stays ignored across exec.
+                libc::signal(libc::SIGPIPE, libc::SIG_IGN);
                 // The descriptors to 3, 4, 5: first out of the way (they may be 3..5 already),
                 // then into place; dup2 leaves the new ones inheritable.
                 let mut high = [-1; 3];
@@ -585,11 +592,28 @@ impl Manager {
             i.started = Some(Instant::now());
             i.ready_s = None;
             i.save = save_fd;
+            i.control = ours;
             i.running_fp = Some(resolved.fingerprint.clone());
             i.pending_restart = false;
         }
         self.logs.line(&w.name, &format!("[manager] starting: pid {pid}, port {port}: {} {}", self.binary.display(), args.join(" ")));
-        self.watch_child(w.clone(), gen, child, ours);
+        self.watch_child(w.clone(), gen, child);
+        // The control socket's answering side (core/manager_protocol.h): ASK -> ALIVE. Ends when
+        // the worker's end closes.
+        if let Some(c) = w.inner.lock().unwrap().control.as_ref().and_then(|c| c.try_clone().ok()) {
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 64];
+                loop {
+                    let n = unsafe { libc::recv(c.as_raw_fd(), buf.as_mut_ptr() as *mut libc::c_void, buf.len(), 0) };
+                    if n <= 0 {
+                        return;
+                    }
+                    if buf[..n as usize].contains(&ASK_BYTE.as_bytes()[0]) {
+                        unsafe { libc::send(c.as_raw_fd(), ALIVE_BYTE.as_ptr() as *const libc::c_void, 1, libc::MSG_NOSIGNAL) };
+                    }
+                }
+            });
+        }
 
         // Ready when /health answers 200; failed when it exits first or times out.
         let timeout = Duration::from_secs(cfg.manager.int("worker-start-timeout-s") as u64);
@@ -622,7 +646,7 @@ impl Manager {
     }
 
     /// Output pipes into the logs, and a waiter for the exit.
-    fn watch_child(self: &Arc<Self>, w: Arc<Worker>, gen: u64, mut child: Child, control: Option<OwnedFd>) {
+    fn watch_child(self: &Arc<Self>, w: Arc<Worker>, gen: u64, mut child: Child) {
         let mut readers = Vec::new();
         for pipe in [child.stdout.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>),
                      child.stderr.take().map(|p| Box::new(p) as Box<dyn std::io::Read + Send>)]
@@ -649,7 +673,6 @@ impl Manager {
         let rt = tokio::runtime::Handle::current();
         std::thread::spawn(move || {
             let status = child.wait();
-            drop(control);
             // Let the pipes drain, so a failed start's last words are in the log before the exit
             // is reported (bounded: a grandchild may hold a pipe open).
             let until = Instant::now() + Duration::from_millis(500);
@@ -671,6 +694,7 @@ impl Manager {
             i.pid = None;
             i.state = State::Stopped;
             i.running_fp = None;
+            i.control = None;
             i.last_exit = Some(ExitInfo {
                 code: status.and_then(|s| s.code()),
                 signal: status.and_then(|s| s.signal()),
@@ -731,6 +755,10 @@ impl Manager {
                 (_, None) => (None, i.gen),
                 (_, Some(p)) => {
                     i.state = State::Stopping;
+                    // "A living manager stops you": the worker saves into the hot cache.
+                    if let Some(c) = &i.control {
+                        unsafe { libc::send(c.as_raw_fd(), STOP_BYTE.as_ptr() as *const libc::c_void, 1, libc::MSG_DONTWAIT | libc::MSG_NOSIGNAL) };
+                    }
                     (Some(p), i.gen)
                 }
             }
