@@ -28,8 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'deploy/llama-swap/lora-profiles/krea2.json'
 LORAS = ROOT / 'models/loras'
 ROUTER = 'http://127.0.0.1:8000'
-# The models that read the profiles file, and the profile each uses when a request names none.
-MODELS = ('krea2', 'krea2-skye', 'krea2-edit')
+# The engine processes that read the profiles file. krea2-skye is not one: it is an ID of the krea2
+# process whose router parameter set makes `skye` the default lora_profile.
+MODELS = ('krea2', 'krea2-edit')
 SUFFIX = '.safetensors'
 
 

@@ -99,6 +99,14 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sorted(self.registry.blueprints), ['krea2', 'krea2-edit', 'krea2-skye', 'kroma', 'kroma-031',
                                                             'kroma-enhance', 'qwen-edit', 'qwen-image'])
         self.assertEqual(self.registry.aliases, {})
+        # qwen-edit and krea2-skye are router IDs of the qwen-image and krea2 processes; each stays
+        # its own workflow here and reaches the router under its own name.
+        self.assertEqual(self.registry.resolve('qwen-edit'), 'qwen-edit')
+        self.assertEqual(self.registry.blueprints['qwen-edit'].capability, 'image-to-image')
+        self.assertEqual(self.registry.resolve('krea2-skye'), 'krea2-skye')
+        with self.assertRaisesRegex(ValueError, 'router catalog: krea2-skye'):
+            Registry(self.settings, {}, catalog={'krea2', 'krea2-edit', 'kroma', 'kroma-031', 'kroma-enhance',
+                                                 'qwen-edit', 'qwen-image'})
         result = await self.tool('list_capabilities', {})
         data = json.loads(result['content'][0]['text'])
         self.assertEqual(len(data['capabilities']), 8)

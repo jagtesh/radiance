@@ -3,6 +3,7 @@ import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import time
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--port', required=True, type=int)
@@ -30,8 +31,15 @@ class Handler(BaseHTTPRequestHandler):
         self.reply({'data': []} if self.path == '/v1/models' else {'status': 'ready'})
 
     def do_POST(self):
-        self.rfile.read(int(self.headers.get('Content-Length', 0)))
-        self.reply({'data': [{'b64_json': 'iVBORw0KGgo='}]})
+        body = self.rfile.read(int(self.headers.get('Content-Length', 0)))
+        try:
+            fields = json.loads(body) if 'json' in self.headers.get('Content-Type', '') else {}
+        except ValueError:
+            fields = {}
+        # A test can hold a request open to fill the router's admission bound.
+        time.sleep(min(float(fields.get('hold_seconds', 0)), 30))
+        # The request as this process received it, after the router's filters.
+        self.reply({'data': [{'b64_json': 'iVBORw0KGgo='}], 'received': fields, 'port': args.port})
 
 
 ThreadingHTTPServer(('127.0.0.1', args.port), Handler).serve_forever()

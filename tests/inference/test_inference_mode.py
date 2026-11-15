@@ -72,7 +72,7 @@ class InferenceModeTest(unittest.TestCase):
                 self.assertEqual({k: v for k, v in model.items() if k not in ('cmd', 'env', 'concurrencyLimit', 'filters')},
                                  {k: v for k, v in original['models'][name].items()
                                   if k not in ('cmd', 'env', 'concurrencyLimit', 'filters')}, name)
-            for name in ('qwen-image', 'qwen-edit'):
+            for name in ('qwen-image',):
                 source = radiance_profiles.load(ROOT / 'deploy/llama-swap/profiles' / f'native-{name}.json')
                 command = shlex.split(rendered['models'][name]['cmd'])
                 self.assertEqual(command[-4:], ['--gpu-policy', str(policy_path),
@@ -85,7 +85,13 @@ class InferenceModeTest(unittest.TestCase):
                 self.assertNotIn('--gpu-peak-mib', command)
                 self.assertEqual(command[command.index('--max-num-seqs') + 1], str(limit))
                 self.assertEqual(model['concurrencyLimit'], limit)
-                self.assertNotIn('filters', model)
+                # Per-ID parameter sets (the fixed-sampling Swift IDs) stay; the critic's
+                # request_class route goes with --critic-concurrency 0.
+                by_id = (model.get('filters') or {}).get('setParamsByID') or {}
+                self.assertFalse([k for k, v in by_id.items() if 'request_class' in v], name)
+                self.assertEqual(by_id, {k: v for k, v in ((original['models'][name].get('filters') or {})
+                                                            .get('setParamsByID') or {}).items()
+                                         if 'request_class' not in v}, name)
 
     def test_shared_with_the_memory_manager_is_one_coresident_set_and_engine_limits(self):
         with tempfile.TemporaryDirectory() as tmp:

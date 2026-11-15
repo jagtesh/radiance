@@ -209,7 +209,8 @@ class ProfileTests(unittest.TestCase):
                  self.image(command=['native', '{port}', '--gpu-peak-mib', '1']),
                  self.text(command=['radiance', '--port', '{port}', '--gpu-policy', str(self.policy)]),
                  self.text(id=''), self.text(enabled='yes'),
-                 self.text(command=['radiance', '--port', '{port}', '--max-num-seqs', '1',
+                 # --max-n spelled out: radiance.conf's [global] max-n would otherwise apply.
+                 self.text(command=['radiance', '--port', '{port}', '--max-num-seqs', '1', '--max-n', '8',
                                     '--max-queued-requests', '5']),
                  self.text(shared_gpu_memory={'device': 'relative', 'minimum_headroom_mib': 128}),
                  self.text(shared_gpu_memory={'device': '/sys/gpu', 'minimum_headroom_mib': 0}),
