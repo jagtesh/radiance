@@ -22,6 +22,7 @@
 #include "mempress/hostbudget.h"
 
 #include <cinttypes>
+#include <malloc.h>
 #include <cstdio>
 
 #include <nlohmann/json.hpp>
@@ -695,6 +696,9 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
     for (std::thread& t : th) t.join();
     rad_stream_destroy(st);
     gpu_free();
+    /* The workers' per-thread malloc arenas keep what they freed (krea2 held 10.6 GiB of them
+     * while resident): give it back to the host. */
+    (void)malloc_trim(0);
     if (rc < 0) return rc;
     if (fill) {
         if (cache.commit(&why)) {
@@ -968,6 +972,10 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
             return s;
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
+    /* The composition below holds gigabytes on the host in pieces the allocator keeps once freed
+     * (krea2 grew 1.5-3 GiB a stack switch while resident): handed back when this returns, after
+     * `packed` and the composites are gone. */
+    struct TrimAtExit { ~TrimAtExit() { (void)malloc_trim(0); } } trim_after_compose;
     const int rank = cfg_.lora.rank(true);
     std::map<std::string, lora::Composite> comp;
     lora::ComposeReport rep;

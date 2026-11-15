@@ -30,6 +30,7 @@
 #include "text/tokenizer.h"
 #include "util/stallwatch.h"
 
+#include <malloc.h>
 #include <atomic>
 #include <future>
 #include <chrono>
@@ -2114,6 +2115,8 @@ void Engine::clear_fresh_states() {
 namespace { bool stop_signalled(); }
 
 int Engine::serve(std::unique_ptr<StallWatch> watch) {
+    /* The load's host buffers are freed by now; what the allocator kept goes back to the host. */
+    (void)malloc_trim(0);
     startup_watch_ = std::move(watch);
     if (ranks_.empty() || !ranks_[0]->ctx.program()) {
         RAD_ERR("serve: start() has not run, or stopped at --debug-graph");

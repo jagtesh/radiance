@@ -12,6 +12,7 @@
 #include "diag/diag.h"
 #include "manager_protocol.h"
 
+#include <malloc.h>
 #include <cstdio>
 #include <cstring>
 
@@ -24,6 +25,10 @@ int main(int argc, char** argv) {
         std::printf("%d\n", RAD_MANAGER_PROTOCOL_VERSION);
         return 0;
     }
+    /* A fixed mmap threshold: blocks of 16 MiB and more are mapped and given back when freed
+     * (glibc otherwise raises the threshold after the first such free, and a freed block then stays
+     * in a per-thread arena for the life of the process). */
+    (void)mallopt(M_MMAP_THRESHOLD, 16 << 20);
     rad::Config cfg;
     /* radiance.conf two directories above the executable: the repo root for build/bin/radiance. */
     {
