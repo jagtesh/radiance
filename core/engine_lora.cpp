@@ -328,7 +328,7 @@ int Engine::lora_copy(int slot, const std::vector<std::vector<lora::PackedSite>>
 
 int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packed,
                             const std::vector<lora::Strength>& ss, int64_t* n_out, double* worst_out,
-                            std::string* err) {
+                            std::string* err, bool cache_only) {
     *n_out = 0;
     *worst_out = 0.0;
     delta_kept_ = false;
@@ -554,8 +554,17 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
             RAD_INFO("lora: delta weights of %s read from %s", stack.c_str(), cache.path().c_str());
             return RAD_OK;
         }
+        if (cache_only) {
+            *err = "the cached delta weights could not be read";
+            return RAD_E_NOTFOUND;
+        }
         RAD_WARN("lora: the cached delta weights at %s could not be read; building them", cache.path().c_str());
         if (rad_stream_create(&st, 0) < 0) { *err = "no copy stream"; return RAD_E_DEVICE; }
+    }
+    if (cache_only) {
+        rad_stream_destroy(st);
+        *err = "no cached delta weights for " + stack;
+        return RAD_E_NOTFOUND;
     }
     const bool fill = !cache_key.empty() && cache.begin(cache_dir, cache_key, entries, 0, &why);
     if (!cache_key.empty() && !fill)
@@ -830,7 +839,73 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     if (uses.size() > 16) { *err = fmt("%zu adapters in one request; at most 16", uses.size()); return RAD_E_INVAL; }
     const std::string key = combo_key(uses);
     uint64_t uid = 0;
-    if (lora_table_.acquire(key, slot, &uid, hold) == RAD_OK) return RAD_OK;
+    /* Stage 6: a clean delta parked with its stack published comes back from the cache before any
+     * request may hold the slot. The check and the fast acquire are one step under mem_delta_mu_,
+     * which the park also holds while it marks the stack parked and checks for holds. */
+    {
+        bool reload = false;
+        {
+            std::lock_guard<std::mutex> dk(mem_delta_mu_);
+            reload = mem_delta_parked_ && mem_delta_parked_stack_ == key;
+            if (!reload && lora_table_.acquire(key, slot, &uid, hold) == RAD_OK) return RAD_OK;
+        }
+        if (reload) {
+            std::lock_guard<std::mutex> lk(lora_mu_);
+            int psl = -1;
+            {
+                std::lock_guard<std::mutex> dk(mem_delta_mu_);
+                reload = mem_delta_parked_ && mem_delta_parked_stack_ == key;
+                psl = mem_delta_parked_slot_;
+            }
+            if (reload) {
+                const auto t0 = std::chrono::steady_clock::now();
+                std::vector<lora::Strength> ss;
+                int rc = RAD_OK;
+                for (const LoraUse& u : uses) {
+                    lora::Strength st;
+                    st.name = u.name;
+                    st.weight = u.weight;
+                    if (rc == RAD_OK) rc = gen_lora_open(u.name, &st.file, err);
+                    ss.push_back(std::move(st));
+                }
+                int64_t pools = 0;
+                double worst = 0.0;
+                if (rc == RAD_OK) rc = mem_ensure_delta_locked(err, /*keep_mark=*/true);
+                if (rc == RAD_OK) rc = lora_delta_load(psl, {}, ss, &pools, &worst, err, /*cache_only=*/true);
+                {
+                    std::lock_guard<std::mutex> dk(mem_delta_mu_);
+                    mem_delta_parked_stack_.clear();
+                    mem_delta_parked_slot_ = -1;
+                    /* The planes are committed whenever the commit succeeded, whatever the read did. */
+                    bool committed = true;
+                    for (const auto& run : mem_delta_runs_)
+                        committed = committed && ranks_[0]->ctx.arena().is_committed(run.first, run.second);
+                    if (committed) {
+                        mem_delta_parked_ = false;
+                        mem_delta_freed_ = 0;
+                    }
+                    if (rc == RAD_OK && pools > 0) {
+                        mem_delta_key_ = key;
+                        mem_delta_clean_ = true;
+                        mem_delta_slot_ = psl;
+                    }
+                }
+                if (rc == RAD_OK && pools > 0) {
+                    RAD_INFO("lora: slot %d: the parked delta of %s came back from the cache in %.0f ms", psl, key.c_str(),
+                             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+                } else {
+                    /* No cache after all: compose the stack again below. */
+                    RAD_WARN("lora: the parked delta of %s could not be read back (%s); composing the stack again", key.c_str(),
+                             err && !err->empty() ? err->c_str() : "no pools");
+                    int in_flight = 0;
+                    std::string ue;
+                    (void)lora_table_.unload(key, &in_flight, &ue);
+                    if (err) err->clear();
+                }
+            }
+        }
+        if (lora_table_.acquire(key, slot, &uid, hold) == RAD_OK) return RAD_OK;
+    }
 
     std::lock_guard<std::mutex> lk(lora_mu_);
     if (lora_table_.acquire(key, slot, &uid, hold) == RAD_OK) return RAD_OK;
@@ -933,6 +1008,7 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
             std::lock_guard<std::mutex> dk(mem_delta_mu_);
             mem_delta_key_ = key;
             mem_delta_clean_ = delta_kept_;
+            mem_delta_slot_ = sl;
         }
     }
     if (delta_pools) {

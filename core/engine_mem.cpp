@@ -29,10 +29,13 @@
 #include "mempress/exec.h"
 #include "mempress/hoststore.h"
 #include "mempress/kvsave.h"
+#include "manager_protocol.h"
 #include "mempress/params.h"
 #include "mempress/x_kv.h"
 #include "server/server.h"
 
+#include <poll.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -523,11 +526,25 @@ int64_t Engine::mem_park_delta_locked(const char* why, std::string* refused) {
     if (mem_delta_runs_.empty() || mem_delta_parked_ || !mem_arena_elastic_) return 0;
     Rank& r = *ranks_[0];
     std::string key;
+    bool keep_published = false;
     {
         std::lock_guard<std::mutex> lk(mem_delta_mu_);
         key = mem_delta_key_;
+        /* A clean delta keeps its stack published: marked parked here, with no hold on it, in one
+         * step under mem_delta_mu_, so gen_lora_acquire either sees the mark (and reads the planes
+         * back first) or its hold is seen here. */
+        if (!key.empty() && mem_delta_clean_ && mem_delta_slot_ >= 0) {
+            if (lora_table_.in_flight(key) > 0) {
+                if (refused) *refused = "a request holds the LoRA stack";
+                return 0;
+            }
+            mem_delta_parked_ = true;
+            mem_delta_parked_stack_ = key;
+            mem_delta_parked_slot_ = mem_delta_slot_;
+            keep_published = true;
+        }
     }
-    if (!key.empty()) {
+    if (!key.empty() && !keep_published) {
         if (lora_table_.in_flight(key) > 0) {
             if (refused) *refused = "a request holds the LoRA stack";
             return 0;
@@ -561,7 +578,7 @@ int64_t Engine::mem_park_delta_locked(const char* why, std::string* refused) {
 
 /* HTTP thread, lora_mu_ held, before a delta is written into the planes: commit them again, under
  * a claim when the engine is on the board. */
-int Engine::mem_ensure_delta_locked(std::string* err) {
+int Engine::mem_ensure_delta_locked(std::string* err, bool keep_mark) {
     bool parked;
     {
         std::lock_guard<std::mutex> lk(mem_delta_mu_);
@@ -590,9 +607,15 @@ int Engine::mem_ensure_delta_locked(std::string* err) {
         if (err) *err = std::string("committing the LoRA delta planes failed: ") + rad_strerror(rc);
         return rc;
     }
+    if (keep_mark) return RAD_OK;   /* the caller clears the mark once the planes are read back */
     std::lock_guard<std::mutex> lk(mem_delta_mu_);
     mem_delta_parked_ = false;
     mem_delta_freed_ = 0;
+    /* A stack parked published whose planes are now being written by another load is gone. */
+    if (!mem_delta_parked_stack_.empty()) {
+        mem_delta_parked_stack_.clear();
+        mem_delta_parked_slot_ = -1;
+    }
     return RAD_OK;
 }
 
@@ -865,6 +888,33 @@ std::string weights_lineage(const Config& cfg) {
 /* The parent at startup, for the hot cache's check in save_options. */
 pid_t g_kv_parent = ::getppid();
 
+/* Whether radiance manager is still there to keep the hot cache (core/manager_protocol.h,
+ * RAD_MANAGER_FD_CONTROL). Only an answer counts: the worker asks (RAD_MANAGER_ASK_BYTE) and a
+ * living manager answers (RAD_MANAGER_ALIVE_BYTE) within a second; a manager that stopped this
+ * worker has already written RAD_MANAGER_STOP_BYTE. A hang-up, or no answer, saves to the
+ * directories. The pid alone is not enough: a PDEATHSIG stop arrives while the dying manager's
+ * other threads still hold the parent pid, and its teardown can take longer than any fixed wait
+ * (seen in the manager's a_crashed_manager test). Not a socket there (an engine started by hand):
+ * the pid decides. */
+bool manager_alive() {
+    if (g_kv_parent <= 1 || ::getppid() != g_kv_parent) return false;
+    const int fd = RAD_MANAGER_FD_CONTROL;
+    struct stat st {};
+    if (::fstat(fd, &st) != 0 || !S_ISSOCK(st.st_mode)) return true;
+    if (::send(fd, RAD_MANAGER_ASK_BYTE, 1, MSG_DONTWAIT | MSG_NOSIGNAL) != 1) return false;
+    const uint64_t until = rad_mono_ns() + 1000000000ull;
+    for (uint64_t now = rad_mono_ns(); now < until; now = rad_mono_ns()) {
+        struct pollfd p { fd, POLLIN, 0 };
+        if (::poll(&p, 1, (int)((until - now) / 1000000ull) + 1) <= 0) return false;
+        char buf[64];
+        const ssize_t n = ::recv(fd, buf, sizeof buf, MSG_DONTWAIT);
+        if (n <= 0) return false;   /* the manager's end closed */
+        for (ssize_t k = 0; k < n; ++k)
+            if (buf[k] == RAD_MANAGER_STOP_BYTE[0] || buf[k] == RAD_MANAGER_ALIVE_BYTE[0]) return true;
+    }
+    return false;
+}
+
 mp::SaveOptions save_options(const Config& cfg) {
     mp::SaveOptions o;
     o.budget_ms = cfg.mem_kv_save_budget_ms;
@@ -874,11 +924,11 @@ mp::SaveOptions save_options(const Config& cfg) {
     o.host_reserve_bytes = cfg.mem_host_reserve_mib << 20;
     o.disk_reserve_bytes = cfg.mem_disk_reserve_gib << 30;
     o.max_age_s = cfg.mem_kv_save_max_age_s;
-    /* radiance manager's hot cache (docs/MANAGER.md §7). A save goes there only while the process
-     * that started this engine is still its parent: a manager that crashed takes the memory file
-     * with it, so an orphan saves to the directories. */
+    /* radiance manager's hot cache (docs/MANAGER.md §7). A save goes there only while the manager
+     * that started this engine is still there (manager_alive): a manager that crashed takes the
+     * memory file with it, so an orphan saves to the directories. */
     o.adopt_fd = (int)cfg.mem_kv_adopt_fd;
-    if (cfg.mem_kv_save_fd >= 0 && g_kv_parent > 1 && ::getppid() == g_kv_parent) {
+    if (cfg.mem_kv_save_fd >= 0 && manager_alive()) {
         o.save_fd = (int)cfg.mem_kv_save_fd;
         o.save_fd_cap_bytes = cfg.mem_kv_save_fd_cap_mib << 20;
     }
