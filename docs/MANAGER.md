@@ -657,6 +657,19 @@ all wait on claims of their own steps aside (releases the arbiter for 200 ms) so
 first. The board still carries the reports the board arbiters read, so both kinds of engine share
 the card during the change.
 
+*Planning from fresh reports, and what counts against a claim.* The arbiter reads each other ready
+worker's own report (`GET /admin/mem`) when it plans, as a board arbiter does: the extents its
+executors can give back, committed as at least its resident VRAM, active while loading, exiting or
+not answering, and active by the larger of the manager's admitted requests and the engine's own count
+(an engine counts itself active for `mem-activate-hold-ms` after a request). A pushed view could be one
+sent mid-render, with layers pinned. A grant counts against later claims until the card's free memory
+has dropped by its bytes (10 s at most), the claimer's own grants included but for its startup claim
+(its KV-carve claim counts that); a runtime claim's DONE comes before its commit. A 409 to an exit
+order (active) waits for a fresh report rather than counting as nothing to give. Since 15 Nov every
+model runs `mem-arbiter = manager` ([global]); with image engines parking instead of exiting (Stage 6c
+in MEMORY_PRESSURE.md), host RAM per resident engine became the limit (§7.2's shrink order and rung
+H4).
+
 ## 13. Changes elsewhere
 
 - **AGENTS.md:** one engine binary plus one manager binary, both built from this tree by the same
