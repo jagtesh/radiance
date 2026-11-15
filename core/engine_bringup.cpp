@@ -6,6 +6,9 @@
  */
 #include "engine_priv.h"
 #include "mempress/hostbudget.h"
+#include "mempress/mlink.h"
+#include "mempress/storepool.h"
+#include "manager_protocol.h"
 #include "mempress/probe.h"
 #include "mempress/agent.h"
 #include "mempress/x_weights.h"
@@ -3907,6 +3910,31 @@ void Engine::mem_configure_store() {
         memo->pinned_at = pinned + mapped;
         return r;
     };
+    /* Phase 3d (--mem-host-store-pool): segments are slices of radiance manager's pool chunks; the
+     * pool decides the room (its chunks are host RAM it already holds). A segment the pool cannot
+     * give (larger than a chunk, or no room) is pinned the ordinary way under the room rule above. */
+    if (cfg_.mem_host_store_pool == "on" && cfg_.mem_kv_hot_cache)
+        if (mp::ManagerLink* link = mp::ManagerLink::get()) {
+            mp::StorePool::Ops ops;
+            ops.ask = [link](int64_t bytes) { return link->ask(RAD_MANAGER_PURPOSE_STORE, bytes, 1000); };
+            ops.give = [link](int fd) { return link->give(RAD_MANAGER_PURPOSE_STORE, fd); };
+            ops.map = [](int fd, int64_t off, int64_t bytes) { return rad_dev_map_file(fd, off, bytes); };
+            ops.unmap = [](void* p) { rad_dev_free(p, RAD_MEM_HOST_MAPPED); };
+            auto sp = std::make_shared<mp::StorePool>(std::move(ops));
+            std::function<int64_t()> room = o.room;
+            o.pin = [sp, room](const char* tag, int64_t bytes) -> void* {
+                if (void* p = sp->pin(bytes)) return p;
+                if (room && room() < bytes) return nullptr;
+                return mp::pin(tag, bytes, RAD_MEM_HOST_PINNED, mp::PinUse::Elastic);
+            };
+            o.unpin = [sp](void* p) { if (!sp->unpin(p)) mp::unpin(p, RAD_MEM_HOST_PINNED); };
+            o.room = [] { return INT64_MAX / 4; };
+            link->on_reclaim([](const std::string& purpose) -> int64_t {
+                return purpose == RAD_MANAGER_PURPOSE_STORE ? mp::host_store().trim_idle() : 0;
+            });
+            mem_store_pool_ = sp;
+            RAD_INFO("mem: the host store's segments are slices of the manager's pool chunks (--mem-host-store-pool on)");
+        }
     mp::host_store().configure(std::move(o));
 }
 

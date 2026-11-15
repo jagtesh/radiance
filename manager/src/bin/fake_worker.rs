@@ -103,7 +103,28 @@ struct Link {
     cv: std::sync::Condvar,
     dead: std::sync::atomic::AtomicBool,
     layers: std::sync::Mutex<Vec<std::os::fd::OwnedFd>>,
+    store: std::sync::Mutex<Vec<std::os::fd::OwnedFd>>,
     reclaims: std::sync::atomic::AtomicI64,
+}
+
+/// GIVE <purpose> 1 with `fd` attached (the engine's ManagerLink::give).
+fn give_fd(purpose: &str, fd: i32) -> bool {
+    let l = format!("{GIVE} {purpose} 1\n");
+    unsafe {
+        let mut ctl = vec![0u8; libc::CMSG_SPACE(4) as usize];
+        let mut iov = libc::iovec { iov_base: l.as_ptr() as *mut libc::c_void, iov_len: l.len() };
+        let mut m: libc::msghdr = std::mem::zeroed();
+        m.msg_iov = &mut iov;
+        m.msg_iovlen = 1;
+        m.msg_control = ctl.as_mut_ptr() as *mut libc::c_void;
+        m.msg_controllen = ctl.len() as _;
+        let c = libc::CMSG_FIRSTHDR(&m);
+        (*c).cmsg_level = libc::SOL_SOCKET;
+        (*c).cmsg_type = libc::SCM_RIGHTS;
+        (*c).cmsg_len = libc::CMSG_LEN(4) as _;
+        *(libc::CMSG_DATA(c) as *mut i32) = fd;
+        libc::sendmsg(FD_CONTROL, &m, libc::MSG_NOSIGNAL) == l.len() as isize
+    }
 }
 
 fn send_line(l: &str) -> bool {
@@ -118,6 +139,7 @@ impl Link {
             cv: Default::default(),
             dead: false.into(),
             layers: Default::default(),
+            store: Default::default(),
             reclaims: 0.into(),
         });
         let l = link.clone();
@@ -172,7 +194,15 @@ impl Link {
                             }
                         }
                         [RECLAIM, id, purpose] => {
-                            let freed = if *purpose == PURPOSE_LAYERS {
+                            let freed = if *purpose == PURPOSE_STORE {
+                                // Its "idle segments": every store chunk, handed back before RECLAIMED.
+                                use std::os::fd::AsRawFd;
+                                let mut v = l.store.lock().unwrap();
+                                for f in v.iter() { give_fd(PURPOSE_STORE, f.as_raw_fd()); }
+                                let b = v.len() as u64;
+                                v.clear();
+                                b
+                            } else if *purpose == PURPOSE_LAYERS {
                                 let mut v = l.layers.lock().unwrap();
                                 let b = v.len() as u64;
                                 v.clear();
@@ -396,6 +426,7 @@ fn main() {
     let shadow: Option<String> = opts.get("fake-shadow").cloned();
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
+    let store_mib: Option<u64> = opts.get("fake-store-mib").and_then(|v| v.parse().ok());
     let weights = opts.get("fake-vram-class").map(|c| c == "weights").unwrap_or(false);
     let claim_twice = opts.get("fake-claim-twice").is_some();
     CLAIM_TWICE.store(claim_twice, Ordering::SeqCst);
@@ -449,6 +480,26 @@ fn main() {
             let mut ev = serde_json::to_value(&me).unwrap();
             ev.as_object_mut().unwrap().remove("id");
             send_line(&format!("EVENT extents {ev}\n"));
+        }
+        // Phase 3d (fake-store-mib): host-store segments on the pool, one chunk an ASK; the first
+        // is handed back after 300 ms (GIVE), the rest stay until a RECLAIM store.
+        if let (Some(l), Some(mib)) = (link.as_ref(), store_mib) {
+            for _ in 0..mib {
+                if let Some((fds, _)) = l.ask(PURPOSE_STORE, 1 << 20) {
+                    l.store.lock().unwrap().extend(fds);
+                }
+            }
+            println!("I fake: holding {} store chunks", l.store.lock().unwrap().len());
+            let l2 = l.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                use std::os::fd::AsRawFd;
+                let f = l2.store.lock().unwrap().pop();
+                if let Some(f) = f {
+                    give_fd(PURPOSE_STORE, f.as_raw_fd());
+                    println!("I fake: gave one store chunk back");
+                }
+            });
         }
         // Phase 3c (fake-claim-gib): a claim for VRAM, arbitrated by the manager.
         if let (Some(_), Some(g)) = (link.as_ref(), claim_gib) {

@@ -9,6 +9,7 @@
  */
 #include "manager_protocol.h"
 #include "mempress/kvsave.h"
+#include "mempress/storepool.h"
 #include "rad_core.h"
 #include "rad_test.h"
 
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <deque>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <cstring>
 #include <string>
@@ -303,6 +305,61 @@ TEST(hot_cache_golden_save_the_manager_reads_still_opens) {
     std::vector<char> got((size_t)id.entry_bytes);
     CHECK(f->read(em[2].off, em[2].bytes, em[2].sum, got.data(), &why));
     CHECK(got == blob(id.entry_bytes, 2));
+}
+
+
+/* Phase 3d: host-store segments are slices of pool chunks, one chunk an ask; a chunk wholly free
+ * goes back (GIVE) at once; a segment larger than a chunk, or one the manager has no room for, is
+ * refused (the caller pins it the ordinary way). */
+TEST(store_pool_slices_chunks_and_hands_a_free_one_back) {
+    const int64_t C = 8ll << 20;
+    int asks = 0, room = 2;
+    std::vector<ino_t> given;
+    rad::mp::StorePool::Ops ops;
+    ops.ask = [&](int64_t bytes) -> std::shared_ptr<rad::mp::ChunkList> {
+        ++asks;
+        if (bytes > C || room <= 0) return nullptr;
+        --room;
+        const int fd = ::memfd_create("store-test", MFD_CLOEXEC);
+        if (fd < 0 || ::ftruncate(fd, C) != 0) return nullptr;
+        return std::make_shared<rad::mp::ChunkList>(std::vector<int>{ fd }, (uint64_t)C);
+    };
+    ops.give = [&](int fd) { struct stat st {}; ::fstat(fd, &st); given.push_back(st.st_ino); ++room; return true; };
+    ops.map = [](int fd, int64_t off, int64_t bytes) -> void* {
+        void* p = ::mmap(nullptr, (size_t)bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, off);
+        return p == MAP_FAILED ? nullptr : p;
+    };
+    std::map<void*, int64_t> lens;
+    ops.unmap = [](void* p) { (void)p; };   /* the test unmaps below with the length it knows */
+    rad::mp::StorePool sp(ops);
+    /* Four 2 MiB slices fill one chunk; the fifth takes a second. */
+    std::vector<void*> a;
+    for (int k = 0; k < 5; ++k) {
+        void* p = sp.pin(2ll << 20);
+        REQUIRE(p != nullptr);
+        std::memset(p, k + 1, 2 << 20);
+        a.push_back(p);
+    }
+    CHECK_EQ(sp.chunks(), (int64_t)2);
+    CHECK_EQ(asks, 2);
+    CHECK_EQ(sp.mapped_bytes(), (int64_t)(10ll << 20));
+    /* Larger than a chunk: refused without an ask. */
+    CHECK(sp.pin(C + 1) == nullptr);
+    /* No room: refused. */
+    for (int k = 0; k < 3; ++k) CHECK(sp.pin(2ll << 20) != nullptr);   /* the second chunk fills */
+    CHECK(sp.pin(2ll << 20) == nullptr);
+    /* Freeing the first chunk's four slices hands it back once, after the last. */
+    for (int k = 0; k < 3; ++k) CHECK(sp.unpin(a[(size_t)k]));
+    CHECK(given.empty());
+    CHECK(sp.unpin(a[3]));
+    CHECK_EQ(given.size(), (size_t)1);
+    CHECK_EQ(sp.chunks(), (int64_t)1);
+    /* The room it gave back is asked for again by the next segment; a pointer it never gave is
+     * not its own. */
+    CHECK(sp.pin(2ll << 20) != nullptr);
+    int x = 0;
+    CHECK(!sp.unpin(&x));
+    for (void* p : a) ::munmap(p, 2 << 20);
 }
 
 RAD_TEST_MAIN()

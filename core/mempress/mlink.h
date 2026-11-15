@@ -29,9 +29,13 @@ public:
      * or null when it gives none, does not answer within `timeout_ms`, or is gone. */
     std::shared_ptr<ChunkList> ask(const char* purpose, int64_t bytes, int timeout_ms);
 
-    /* The handler of RECLAIM <purpose>: gives every chunk of that purpose back (unpinned,
-     * unmapped, closed) and returns their bytes. Without one, a reclaim answers 0. */
+    /* A handler of RECLAIM <purpose>: gives the chunks of that purpose it can back (unpinned,
+     * unmapped, closed) and returns their bytes (0 for a purpose it does not own). Several may be
+     * added; a reclaim answers their sum. */
     void on_reclaim(std::function<int64_t(const std::string& purpose)> f);
+
+    /* Hands one chunk back: "GIVE <purpose> 1" with `fd` attached (the caller closes its own). */
+    bool give(const char* purpose, int fd);
 
     bool alive() const;
 

@@ -34,7 +34,7 @@ struct ManagerLink::Impl {
     };
     std::map<uint64_t, Answer> pending;
     std::map<std::string, std::string> keyed;   /* request(): key -> its answer line, "" while waiting */
-    std::function<int64_t(const std::string&)> reclaim;
+    std::vector<std::function<int64_t(const std::string&)>> reclaim;
     std::mutex send_mu;
 
     bool send_line(const std::string& l) {
@@ -108,12 +108,13 @@ struct ManagerLink::Impl {
                     cv.notify_all();
                 } else if (std::sscanf(line.c_str(), "%15s %llu %31s", word, &id, purpose) == 3 &&
                            !std::strcmp(word, RAD_MANAGER_RECLAIM)) {
-                    std::function<int64_t(const std::string&)> f;
+                    std::vector<std::function<int64_t(const std::string&)>> fs;
                     {
                         std::lock_guard<std::mutex> lk(mu);
-                        f = reclaim;
+                        fs = reclaim;
                     }
-                    const int64_t freed = f ? f(purpose) : 0;
+                    int64_t freed = 0;
+                    for (const auto& f : fs) freed += f(purpose);
                     (void)send_line(fmt("%s %llu %lld\n", RAD_MANAGER_RECLAIMED, id, (long long)freed));
                 } else if (std::sscanf(line.c_str(), "%15s", word) == 1 &&
                            (!std::strcmp(word, RAD_MANAGER_GRANT) || !std::strcmp(word, RAD_MANAGER_REFUSE))) {
@@ -176,7 +177,26 @@ bool ManagerLink::send(const std::string& line) {
 
 void ManagerLink::on_reclaim(std::function<int64_t(const std::string&)> f) {
     std::lock_guard<std::mutex> lk(impl_->mu);
-    impl_->reclaim = std::move(f);
+    impl_->reclaim.push_back(std::move(f));
+}
+
+bool ManagerLink::give(const char* purpose, int fd) {
+    if (!alive() || fd < 0) return false;
+    const std::string line = fmt("%s %s 1\n", RAD_MANAGER_GIVE, purpose);
+    char ctl[CMSG_SPACE(sizeof(int))] = {};
+    struct iovec iov { (void*)line.data(), line.size() };
+    struct msghdr m {};
+    m.msg_iov = &iov;
+    m.msg_iovlen = 1;
+    m.msg_control = ctl;
+    m.msg_controllen = sizeof ctl;
+    struct cmsghdr* c = CMSG_FIRSTHDR(&m);
+    c->cmsg_level = SOL_SOCKET;
+    c->cmsg_type = SCM_RIGHTS;
+    c->cmsg_len = CMSG_LEN(sizeof(int));
+    std::memcpy(CMSG_DATA(c), &fd, sizeof(int));
+    std::lock_guard<std::mutex> lk(impl_->send_mu);
+    return ::sendmsg(impl_->fd, &m, MSG_NOSIGNAL) == (ssize_t)line.size();
 }
 
 std::shared_ptr<ChunkList> ManagerLink::ask(const char* purpose, int64_t bytes, int timeout_ms) {
