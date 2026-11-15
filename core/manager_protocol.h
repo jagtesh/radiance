@@ -33,6 +33,9 @@
 /* ---- descriptors a worker inherits (the hot cache, docs/MANAGER.md §7) */
 #define RAD_MANAGER_FD_ADOPT 3
 #define RAD_MANAGER_FD_SAVE  4
+/* One end of a unix socketpair: reserved for phase 3's event stream and descriptor passing
+ * (docs/MANAGER.md §12). Protocol 1 workers ignore it. */
+#define RAD_MANAGER_FD_CONTROL 5
 
 /* ---- worker routes the manager calls itself */
 #define RAD_MANAGER_ROUTE_HEALTH "/health"
