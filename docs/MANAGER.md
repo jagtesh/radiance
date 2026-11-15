@@ -330,6 +330,12 @@ manager can persist it at its own stop; and no tmpfs file is left behind by anyo
 | rewrite of pages already allocated in the memfd | 7.0 |
 | copy between anonymous buffers | 7.2 |
 
+Live (2026-11-15, Swift through the manager): a save of 5 conversations, 3232 entries and 7
+snapshots, 2.68 GiB, went into the memfd in 1142 ms with 3228 of the entries copied out of VRAM
+first (2.35 GiB/s all in, against 1.9 GiB/s for the tmpfs file); the next start adopted it in
+2.8 ms and a turn restored 51200 tokens with an engine TTFT of 0.95 s, byte-identical to the
+never-exited control (deploy/manager/README.md, live record).
+
 The limit is the kernel allocating and zeroing fresh shmem pages (~3.5 GiB/s, and it does not
 scale with threads here: 3.68 / 3.46 / 3.42 / 3.23 GiB/s for 1/2/4/8 writers), not the copy. So
 "copy device to host straight into the mapped memfd" does not beat `pwrite`: mapping is slower,
