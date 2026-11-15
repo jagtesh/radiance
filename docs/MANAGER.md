@@ -394,6 +394,12 @@ holes in 0.36 s). So the manager pre-faults the RAM before a save needs it.
   puts the engines' host store (parked KV, snapshots) on the same chunks (§12).
 - `/manager/status` reports the pool (chunks, free faulted/unfaulted, held by owner, grown, shrunk,
   faulted bytes and seconds, refused asks) and each model's cache (chunks, entries, size).
+- **Live** (2026-11-15, Swift): the 10 GiB pool pre-faulted in 1.76 s (5.7 GiB/s) in the background
+  at start. One 2.68 GiB save (3233 entries, 7 snapshots, nothing copied from VRAM): 1613 ms into a
+  fresh memfd (1.66 GiB/s, protocol 1) against 878 ms into 11 pre-faulted chunks (3.05 GiB/s);
+  adopted from the chunks in 3.0 ms, the restored turn byte-identical to the control. What is left of
+  the save's time is the engine's per-entry checksum and copy out of pinned host slots.
+- The pool's options are read at start (a manager restart applies them; a reload does not).
 
 ## 8. Reload and rolling restart
 
