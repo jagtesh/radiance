@@ -14,6 +14,8 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <condition_variable>
+#include <deque>
 #include <map>
 #include <thread>
 
@@ -51,7 +53,9 @@ XWeights::~XWeights() {
         rad_stream_sync((RadStream)stream_);
         rad_stream_destroy((RadStream)stream_);
     }
+    for (void* e : win_ev_) if (e) rad_event_destroy((RadEvent)e);
     if (windows_) unpin(windows_, RAD_MEM_HOST_PINNED);
+    if (samples_) unpin(samples_, RAD_MEM_HOST_PINNED);
 }
 
 void XWeights::configure(const Config& c, Pool* pool, std::vector<Group> groups) {
@@ -63,7 +67,7 @@ void XWeights::configure(const Config& c, Pool* pool, std::vector<Group> groups)
     std::sort(groups_.begin(), groups_.end(), [](const Group& a, const Group& b) { return a.off < b.off; });
 }
 
-void XWeights::note(int64_t dst, int64_t bytes, Source src, int32_t entry, int64_t foff) {
+void XWeights::note(int64_t dst, int64_t bytes, Source src, int32_t entry, int64_t foff, const char* name) {
     if (bytes <= 0) return;
     /* Groups are sorted by offset and disjoint. */
     auto it = std::upper_bound(groups_.begin(), groups_.end(), dst, [](int64_t d, const Group& g) { return d < g.off; });
@@ -73,13 +77,42 @@ void XWeights::note(int64_t dst, int64_t bytes, Source src, int32_t entry, int64
     g.need += bytes;
     if (src == Source::None) { g.unsourced = true; return; }
     g.covered += bytes;
-    g.runs.push_back({src, entry, foff, bytes, dst});
+    g.runs.push_back({src, entry, foff, bytes, dst, name, 0});
+}
+
+void XWeights::expect(int64_t dst, int64_t bytes, const std::string& name) {
+    if (bytes <= 0) return;
+    auto it = std::upper_bound(groups_.begin(), groups_.end(), dst, [](int64_t d, const Group& g) { return d < g.off; });
+    if (it == groups_.begin()) return;
+    Group& g = *(it - 1);
+    if (dst < g.off || dst >= g.off + g.bytes) return;
+    g.expected.push_back({dst, bytes, name});
 }
 
 void XWeights::finish_load() {
     int parkable = 0;
     int64_t pb = 0, lc = 0, ct = 0, rebuild = 0;
     for (Group& g : groups_) {
+        /* Every placed weight's bytes must lie inside the union of the runs. */
+        if (!g.expected.empty()) {
+            std::vector<std::pair<int64_t, int64_t>> iv;
+            for (const WeightRun& r : g.runs) iv.push_back({r.dst, r.dst + r.bytes});
+            std::sort(iv.begin(), iv.end());
+            std::vector<std::pair<int64_t, int64_t>> merged;
+            for (const auto& x : iv) {
+                if (!merged.empty() && x.first <= merged.back().second) merged.back().second = std::max(merged.back().second, x.second);
+                else merged.push_back(x);
+            }
+            for (const Group::Expect& e : g.expected) {
+                bool ok = false;
+                auto m = std::upper_bound(merged.begin(), merged.end(), std::make_pair(e.dst, INT64_MAX));
+                if (m != merged.begin()) { --m; ok = m->first <= e.dst && e.dst + e.bytes <= m->second; }
+                if (!ok) {
+                    g.unsourced = true;
+                    if (g.uncovered.empty()) g.uncovered = e.name;
+                }
+            }
+        }
         int64_t by_lc = 0, by_ct = 0;
         for (const WeightRun& r : g.runs) (r.src == Source::LayoutCache ? by_lc : by_ct) += r.bytes;
         g.source = g.runs.empty() ? Source::Rebuild : by_lc >= by_ct ? Source::LayoutCache : Source::Container;
@@ -89,9 +122,14 @@ void XWeights::finish_load() {
         if (g.parkable) { ++parkable; pb += g.bytes; lc += by_lc; ct += by_ct; }
         else rebuild += g.bytes;
     }
-    RAD_INFO("mem: weights executor: %d park groups, %d parkable (%s: %s from the layout cache, %s from the container)%s",
+    std::string names;
+    int shown = 0;
+    for (const Group& g : groups_)
+        if (!g.uncovered.empty() && shown++ < 4) names += fmt("%s layer %d: '%s'", names.empty() ? "" : ",", g.layer, g.uncovered.c_str());
+    RAD_INFO("mem: weights executor: %d park groups, %d parkable (%s: %s from the layout cache, %s from the container)%s%s",
              (int)groups_.size(), parkable, gib(pb).c_str(), gib(lc).c_str(), gib(ct).c_str(),
-             rebuild > 0 ? fmt("; %s in groups with no restore source never park", gib(rebuild).c_str()).c_str() : "");
+             rebuild > 0 ? fmt("; %s in groups with no restore source never park", gib(rebuild).c_str()).c_str() : "",
+             names.empty() ? "" : ("; weights with no source: " + names).c_str());
 }
 
 int64_t XWeights::parkable_bytes() const {
@@ -124,6 +162,11 @@ int XWeights::ensure_windows() {
     windows_ = p;
     window_bytes_ = cfg_.window;
     n_windows_ = n;
+    for (int w = 0; w < n; ++w) {
+        RadEvent e = nullptr;
+        if (rad_event_create(&e) < 0) return RAD_E_STATE;
+        win_ev_.push_back(e);
+    }
     if (!stream_) {
         RadStream s = nullptr;
         if (rad_stream_create(&s, 0) < 0) return RAD_E_STATE;
@@ -132,13 +175,16 @@ int XWeights::ensure_windows() {
     return RAD_OK;
 }
 
-uint64_t XWeights::checksum(const Group& g, std::string* why) {
+uint64_t XWeights::checksum(Group& g, std::string* why, bool per_run, bool compare) {
     /* Over the weights' bytes only (the runs, in order): a group's padding is whatever a fresh
-     * commit holds. */
+     * commit holds. `per_run`: each run's own sum too, kept at park and (`compare`) checked at
+     * restore, naming the first runs that differ. */
     uint64_t h = 1469598103934665603ull;
     if (ensure_windows() < 0) { if (why) *why = "no pinned window"; return 0; }
     uint8_t* w = (uint8_t*)windows_;
-    for (const WeightRun& r : g.runs)
+    int named = 0;
+    for (WeightRun& r : g.runs) {
+        uint64_t rh = 1469598103934665603ull;
         for (int64_t off = 0; off < r.bytes; off += window_bytes_) {
             const int64_t n = std::min(window_bytes_, r.bytes - off);
             if (rad_memcpy_async(w, (char*)pool_->base() + r.dst + off, n, (RadStream)stream_) < 0 ||
@@ -146,9 +192,71 @@ uint64_t XWeights::checksum(const Group& g, std::string* why) {
                 if (why) *why = "a device copy failed";
                 return 0;
             }
-            for (int64_t i = 0; i < n; ++i) { h ^= w[i]; h *= 1099511628211ull; }
+            for (int64_t i = 0; i < n; ++i) { h ^= w[i]; h *= 1099511628211ull; rh ^= w[i]; rh *= 1099511628211ull; }
         }
+        if (per_run && compare && r.fnv && r.fnv != rh && named++ < 8)
+            RAD_ERR("mem: weights verify: layer %d: '%s' (%s, %s at +%lld) came back different", g.layer,
+                    r.name ? r.name : "?", name(r.src), humanb(r.bytes).c_str(), (long long)r.dst);
+        if (per_run && !compare) r.fnv = rh;
+    }
     return h;
+}
+
+/* The group's fingerprint as the pool holds it now: a 64-bit sum of every 1 MiB piece of its runs,
+ * computed on the card (rad_dev_sum_ranges_async), or, on a backend without that, 64 bytes every
+ * `sample_stride`. */
+int XWeights::sample(const Group& g, std::vector<uint8_t>* out) {
+    constexpr int64_t kPiece = 1ll << 20;
+    if (sums_ok_) {
+        std::vector<RadCopyRange> rs;
+        for (const WeightRun& r : g.runs)
+            for (int64_t at = 0; at + 4 <= r.bytes; at += kPiece) {
+                const int64_t n = std::min(kPiece, r.bytes - at) / 4 * 4;
+                rs.push_back({r.dst + at, 0, n});
+            }
+        const int64_t need = (int64_t)rs.size() * (int64_t)(sizeof(RadCopyRange) + sizeof(uint64_t));
+        if (need > samples_bytes_) {
+            if (samples_) unpin(samples_, RAD_MEM_HOST_PINNED);
+            samples_bytes_ = std::max<int64_t>(need, 1 << 20);
+            samples_ = pin("weights restore check", samples_bytes_, RAD_MEM_HOST_PINNED);
+            if (!samples_) { samples_bytes_ = 0; return RAD_E_NOMEM; }
+        }
+        RadCopyRange* rp = (RadCopyRange*)samples_;
+        uint64_t* sums = (uint64_t*)(rp + rs.size());
+        std::memcpy(rp, rs.data(), rs.size() * sizeof(RadCopyRange));
+        rad_dev_host_wrote();
+        const int st = rad_dev_sum_ranges_async(pool_->base(), rp, (int)rs.size(), sums, (RadStream)stream_);
+        if (st == RAD_E_UNSUPPORTED) {
+            sums_ok_ = false;
+        } else {
+            RAD_TRY(st);
+            RAD_TRY(rad_stream_sync((RadStream)stream_));
+            out->assign((const uint8_t*)sums, (const uint8_t*)(sums + rs.size()));
+            return RAD_OK;
+        }
+    }
+    constexpr int64_t W = 64;
+    const int64_t S = std::max<int64_t>(cfg_.sample_stride, W);
+    int64_t n = 0;
+    for (const WeightRun& r : g.runs) n += r.bytes >= W ? (r.bytes - W) / S + 1 : 0;
+    if (n * W > samples_bytes_) {
+        if (samples_) unpin(samples_, RAD_MEM_HOST_PINNED);
+        samples_bytes_ = std::max<int64_t>(n * W, 1 << 20);
+        samples_ = pin("weights restore check", samples_bytes_, RAD_MEM_HOST_PINNED);
+        if (!samples_) { samples_bytes_ = 0; return RAD_E_NOMEM; }
+    }
+    /* One strided copy a run: 64 bytes every S. */
+    int64_t at = 0;
+    for (const WeightRun& r : g.runs) {
+        if (r.bytes < W) continue;
+        const int64_t rows = (r.bytes - W) / S + 1;
+        RAD_TRY(rad_memcpy_2d_async((uint8_t*)samples_ + at * W, W, (char*)pool_->base() + r.dst, S, W, rows,
+                                    (RadStream)stream_));
+        at += rows;
+    }
+    RAD_TRY(rad_stream_sync((RadStream)stream_));
+    out->assign((const uint8_t*)samples_, (const uint8_t*)samples_ + n * W);
+    return RAD_OK;
 }
 
 XWeights::ParkResult XWeights::park(std::vector<int32_t> layers, const char* why) {
@@ -180,12 +288,25 @@ XWeights::ParkResult XWeights::park(std::vector<int32_t> layers, const char* why
     }
     const uint64_t now = rad_mono_ns();
     const auto t0 = std::chrono::steady_clock::now();
-    for (Group* g : todo) {
+    /* Every read of the groups (the restore check's samples, the debug sums) before the first
+     * unmap: a GPU read of a mapped range right after an unmap beside it can come back zero on this
+     * driver (seen as samples of zeros), so nothing is read between unmaps. */
+    VMem::settle(true);   /* and nothing right after a mapping changed elsewhere (a KV chunk) */
+    size_t ready = 0;
+    for (; ready < todo.size(); ++ready) {
+        Group* g = todo[ready];
         if (cfg_.verify) {
             std::string w;
-            g->fnv = checksum(*g, &w);
+            g->fnv = checksum(*g, &w, true, false);
             if (!w.empty()) RAD_WARN("mem: weights verify: layer %d's sum could not be taken: %s", g->layer, w.c_str());
         }
+        if (cfg_.check_rounds > 0 && sample(*g, &g->samples) < 0) {
+            res.refused = fmt("layer %d's restore-check samples could not be read", g->layer);
+            break;
+        }
+    }
+    todo.resize(ready);
+    for (Group* g : todo) {
         const int st = pool_->decommit(g->off, g->bytes);
         if (st < 0) {
             res.refused = fmt("decommit of layer %d failed: %s", g->layer, rad_strerror(st));
@@ -214,6 +335,9 @@ XWeights::ParkResult XWeights::park(std::vector<int32_t> layers, const char* why
     return res;
 }
 
+/* Reader threads only read files into pinned windows; every device call (the copies to the card,
+ * the events that free a window again, the final wait) is made by this, the calling thread, so
+ * the stream is never used from two threads. */
 int XWeights::read_runs(const std::vector<const WeightRun*>& runs, int64_t* read_bytes, std::string* why) {
     /* Pieces of at most one window, in the given (ascending layer) order. */
     struct Piece { const WeightRun* r; int64_t at, n; };
@@ -221,6 +345,7 @@ int XWeights::read_runs(const std::vector<const WeightRun*>& runs, int64_t* read
     for (const WeightRun* r : runs)
         for (int64_t at = 0; at < r->bytes; at += window_bytes_)
             pieces.push_back({r, at, std::min(window_bytes_, r->bytes - at)});
+    if (pieces.empty()) { if (read_bytes) *read_bytes = 0; return RAD_OK; }
     int cfd = -1, cdirect = -1;
     bool need_c = false;
     for (const WeightRun* r : runs) need_c = need_c || r->src == Source::Container;
@@ -233,91 +358,128 @@ int XWeights::read_runs(const std::vector<const WeightRun*>& runs, int64_t* read
             return RAD_E_IO;
         }
     }
-    std::atomic<size_t> next{0};
-    std::atomic<int> failed{0};
-    std::atomic<int64_t> got{0};
-    std::mutex smu, emu;
-    std::string err;
-    const int threads = std::min<int>(cfg_.threads, std::max<int>(1, (int)pieces.size()));
-    auto worker = [&](int t) {
-        (void)rad_dev_set(cfg_.device);
-        RadEvent ev[2] = { nullptr, nullptr };
-        bool live[2] = { false, false };
-        for (RadEvent& e : ev) if (rad_event_create(&e) < 0) { failed.store(1); }
-        int slot = 0;
-        auto fail = [&](const std::string& m) {
-            failed.store(1);
-            std::lock_guard<std::mutex> lk(emu);
-            if (err.empty()) err = m;
-        };
-        while (!failed.load()) {
-            const size_t i = next.fetch_add(1);
-            if (i >= pieces.size()) break;
-            const Piece& p = pieces[i];
-            uint8_t* w = (uint8_t*)windows_ + (int64_t)(2 * t + slot) * window_bytes_;
-            if (live[slot]) {
-                if (rad_event_sync(ev[slot]) < 0) { fail("a copy to the card failed"); break; }
-                live[slot] = false;
+    auto read_piece = [&](const Piece& p, uint8_t* w, std::string* err) -> bool {
+        if (p.r->src == Source::LayoutCache) {
+            if (const uint8_t* m = lc_->data((size_t)p.r->entry)) {
+                std::memcpy(w, m + p.r->foff + p.at, (size_t)p.n);
+                return true;
             }
-            bool ok = false;
-            if (p.r->src == Source::LayoutCache) {
-                if (const uint8_t* m = lc_->data((size_t)p.r->entry)) {
-                    std::memcpy(w, m + p.r->foff + p.at, (size_t)p.n);
-                    ok = true;
-                } else {
-                    /* Entry offsets are window multiples, so a direct read stays aligned. */
-                    ok = lc_->read((size_t)p.r->entry, p.r->foff + p.at, w, p.n, (p.r->foff + p.at) % kPage == 0);
-                }
-            } else {
-                const int64_t off = p.r->foff + p.at;
-                const int64_t lo = off / kPage * kPage, hi = align_up(off + p.n, kPage);
-                if (cdirect >= 0 && off == lo && hi - lo <= window_bytes_) {
-                    /* A read past EOF comes back short; read what is there. */
-                    ok = true;
-                    for (int64_t g = 0; g < p.n;) {
-                        const ssize_t r = ::pread(cdirect, w + g, (size_t)(hi - lo - g), (off_t)(lo + g));
-                        if (r < 0 && errno == EINTR) continue;
-                        if (r <= 0) { ok = false; break; }
-                        g += r;
-                    }
-                    if (!ok) ok = pread_all(cfd, w, p.n, off);
-                } else {
-                    ok = pread_all(cfd, w, p.n, off);
-                }
-            }
-            if (!ok) { fail(fmt("a read of %s at offset %lld failed: %s", p.r->src == Source::LayoutCache ? "the layout cache" : "the container",
-                                (long long)(p.r->foff + p.at), std::strerror(errno))); break; }
-            {
-                std::lock_guard<std::mutex> lk(smu);
-                if (rad_memcpy_async((char*)pool_->base() + p.r->dst + p.at, w, p.n, (RadStream)stream_) < 0 ||
-                    rad_event_record(ev[slot], (RadStream)stream_) < 0) {
-                    fail("queueing a copy to the card failed");
-                    break;
-                }
-            }
-            live[slot] = true;
-            got.fetch_add(p.n);
-            slot ^= 1;
+            /* Entry offsets are window multiples, so a direct read stays aligned. */
+            if (lc_->read((size_t)p.r->entry, p.r->foff + p.at, w, p.n, (p.r->foff + p.at) % kPage == 0)) return true;
+            *err = fmt("a read of the layout cache's entry %d at %lld failed: %s", p.r->entry, (long long)(p.r->foff + p.at),
+                       std::strerror(errno));
+            return false;
         }
-        for (int s = 0; s < 2; ++s) {
-            if (live[s] && rad_event_sync(ev[s]) < 0) fail("a copy to the card failed");
-            if (ev[s]) rad_event_destroy(ev[s]);
+        const int64_t off = p.r->foff + p.at;
+        const int64_t lo = off / kPage * kPage, hi = align_up(off + p.n, kPage);
+        if (cdirect >= 0 && off == lo && hi - lo <= window_bytes_) {
+            /* A read past EOF comes back short; read what is there. */
+            bool ok = true;
+            for (int64_t g = 0; g < p.n;) {
+                const ssize_t r = ::pread(cdirect, w + g, (size_t)(hi - lo - g), (off_t)(lo + g));
+                if (r < 0 && errno == EINTR) continue;
+                if (r <= 0) { ok = false; break; }
+                g += r;
+            }
+            if (ok) return true;
         }
+        if (pread_all(cfd, w, p.n, off)) return true;
+        *err = fmt("a read of the container at %lld failed: %s", (long long)off, std::strerror(errno));
+        return false;
     };
+
+    /* The reader pool: jobs (piece, window) in, completions out. */
+    struct Done { size_t piece; int win; bool ok; };
+    std::mutex mu;
+    std::condition_variable cv_job, cv_done;
+    std::deque<std::pair<size_t, int>> jobs;
+    std::deque<Done> done;
+    bool quit = false;
+    std::string err;
+    const int threads = std::min<int>(cfg_.threads, (int)pieces.size());
     std::vector<std::thread> pool;
-    for (int t = 1; t < threads; ++t) pool.emplace_back(worker, t);
-    worker(0);
+    for (int t = 0; t < threads; ++t)
+        pool.emplace_back([&] {
+            for (;;) {
+                std::pair<size_t, int> j;
+                {
+                    std::unique_lock<std::mutex> lk(mu);
+                    cv_job.wait(lk, [&] { return quit || !jobs.empty(); });
+                    if (jobs.empty()) return;
+                    j = jobs.front();
+                    jobs.pop_front();
+                }
+                std::string e;
+                const bool ok = read_piece(pieces[j.first], (uint8_t*)windows_ + (int64_t)j.second * window_bytes_, &e);
+                std::lock_guard<std::mutex> lk(mu);
+                if (!ok && err.empty()) err = e;
+                done.push_back({j.first, j.second, ok});
+                cv_done.notify_one();
+            }
+        });
+
+    std::vector<int> free_w;
+    for (int w = n_windows_ - 1; w >= 0; --w) free_w.push_back(w);
+    std::deque<int> copying;                 /* windows whose copy is queued, oldest first */
+    size_t next = 0, finished = 0, reading = 0;
+    int64_t got = 0;
+    int st = RAD_OK;
+    while (finished < pieces.size() && st == RAD_OK) {
+        /* Windows whose copies have landed are free again. */
+        while (!copying.empty() && rad_event_query((RadEvent)win_ev_[(size_t)copying.front()]) == 1) {
+            free_w.push_back(copying.front());
+            copying.pop_front();
+        }
+        if (free_w.empty() && reading == 0) {
+            if (rad_event_sync((RadEvent)win_ev_[(size_t)copying.front()]) < 0) { st = RAD_E_DEVICE; err = "a copy to the card failed"; break; }
+            free_w.push_back(copying.front());
+            copying.pop_front();
+        }
+        {
+            std::lock_guard<std::mutex> lk(mu);
+            while (!free_w.empty() && next < pieces.size()) {
+                jobs.push_back({next++, free_w.back()});
+                free_w.pop_back();
+                ++reading;
+            }
+        }
+        cv_job.notify_all();
+        Done d{};
+        {
+            std::unique_lock<std::mutex> lk(mu);
+            /* Wake now and then to recycle windows whose copies landed meanwhile. */
+            cv_done.wait_for(lk, std::chrono::milliseconds(2), [&] { return !done.empty(); });
+            if (done.empty()) continue;
+            d = done.front();
+            done.pop_front();
+        }
+        --reading;
+        if (!d.ok) { st = RAD_E_IO; break; }
+        const Piece& p = pieces[d.piece];
+        if (rad_memcpy_async((char*)pool_->base() + p.r->dst + p.at, (uint8_t*)windows_ + (int64_t)d.win * window_bytes_, p.n,
+                             (RadStream)stream_) < 0 ||
+            rad_event_record((RadEvent)win_ev_[(size_t)d.win], (RadStream)stream_) < 0) {
+            st = RAD_E_DEVICE;
+            err = "queueing a copy to the card failed";
+            break;
+        }
+        copying.push_back(d.win);
+        got += p.n;
+        ++finished;
+    }
+    {
+        std::lock_guard<std::mutex> lk(mu);
+        quit = true;
+        jobs.clear();
+    }
+    cv_job.notify_all();
     for (std::thread& th : pool) th.join();
     if (cfd >= 0) ::close(cfd);
     if (cdirect >= 0) ::close(cdirect);
-    (void)rad_dev_set(cfg_.device);
-    if (rad_stream_sync((RadStream)stream_) < 0 && !failed.load()) { failed.store(1); err = "the copy stream failed"; }
-    if (read_bytes) *read_bytes = got.load();
-    if (failed.load()) {
-        if (why) *why = err;
-        return RAD_E_IO;
-    }
-    return RAD_OK;
+    if (rad_stream_sync((RadStream)stream_) < 0 && st == RAD_OK) { st = RAD_E_DEVICE; err = "the copy stream failed"; }
+    if (read_bytes) *read_bytes = got;
+    if (st < 0 && why) *why = err;
+    return st;
 }
 
 XWeights::RestoreResult XWeights::restore(const char* why) {
@@ -343,6 +505,9 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
         }
     }
     res.commit_ms = ms_since(t0);
+    /* Nothing is written into a range just mapped until the driver has settled it (the same wait
+     * a commit makes after a release, VMem::set_commit_settle_ns). */
+    VMem::settle(true);
     /* E5 (2-4): the reads, ascending layer order, then wait for every copy. */
     std::vector<const WeightRun*> runs;
     for (Group* g : todo) for (const WeightRun& r : g->runs) runs.push_back(&r);
@@ -355,11 +520,75 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
         RAD_ERR("mem: weights restore for %s failed: %s; the layers stay parked", why ? why : "a request", err.c_str());
         return res;
     }
+    if (after_write_) after_write_();
+    if (probe_ms_ > 0) {
+        std::vector<uint8_t> now_s;
+        std::string line;
+        int last = -1;
+        while (ms_since(t0) < (double)probe_ms_) {
+            int bad = 0;
+            for (Group* g : todo) if (!g->samples.empty() && (sample(*g, &now_s) < 0 || now_s != g->samples)) ++bad;
+            if (bad != last) line += fmt(" t=%.0f ms: %d;", ms_since(t0), bad);
+            last = bad;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        RAD_WARN("mem: weights restore probe (groups differing, from the first commit):%s", line.c_str());
+        probe_ms_ = 0;
+    }
+    /* The restore check: what was read must still be there once the driver has settled every
+     * block the commit handed over (a block can be wiped after it was mapped, see
+     * VMem::set_commit_settle_ns); a group that differs is read again. */
+    for (int round = 0; round < cfg_.check_rounds; ++round) {
+        if (cfg_.check_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(cfg_.check_ms));
+        std::vector<const WeightRun*> again;
+        std::vector<Group*> bad;
+        std::vector<uint8_t> now_s;
+        for (Group* g : todo) {
+            if (g->samples.empty()) continue;
+            if (sample(*g, &now_s) < 0) { bad.push_back(g); continue; }
+            if (now_s != g->samples) {
+                bad.push_back(g);
+            }
+        }
+        ++checks_;
+        res.check += fmt("%sround %d: %zu of %zu groups differ", res.check.empty() ? "" : "; ", round + 1, bad.size(), todo.size());
+        if (bad.empty()) break;
+        std::string names;
+        for (size_t i = 0; i < bad.size() && i < 8; ++i) names += fmt("%s%d", i ? "," : "", bad[i]->layer);
+        RAD_WARN("mem: weights restore check, round %d: %zu group(s) (layers %s%s) differ from what was parked %lld ms "
+                 "after the restore wrote them; reading them again", round + 1, bad.size(), names.c_str(),
+                 bad.size() > 8 ? ",..." : "", (long long)cfg_.check_ms);
+        res.reread_groups += (int)bad.size();
+        check_rereads_ += (int64_t)bad.size();
+        for (Group* g : bad) for (const WeightRun& r : g->runs) again.push_back(&r);
+        int64_t rb = 0;
+        std::string e2;
+        if (read_runs(again, &rb, &e2) < 0) {
+            for (Group* g : todo) (void)pool_->decommit(g->off, g->bytes);
+            res.st = RAD_E_IO;
+            res.why = e2;
+            return res;
+        }
+        res.read_bytes += rb;
+        if (round + 1 == cfg_.check_rounds) {
+            /* Checked once more: still different after the last read is a failure. */
+            if (cfg_.check_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(cfg_.check_ms));
+            int still = 0;
+            for (Group* g : bad) if (sample(*g, &now_s) < 0 || now_s != g->samples) ++still;
+            if (still) {
+                for (Group* g : todo) (void)pool_->decommit(g->off, g->bytes);
+                res.st = RAD_E_STATE;
+                res.why = fmt("%d group(s) still differ after %d reads", still, cfg_.check_rounds + 1);
+                RAD_ERR("mem: weights restore for %s: %s; the layers stay parked", why ? why : "a request", res.why.c_str());
+                return res;
+            }
+        }
+    }
     const uint64_t now = rad_mono_ns();
     for (Group* g : todo) {
         if (cfg_.verify && g->fnv) {
             std::string w;
-            const uint64_t h = checksum(*g, &w);
+            const uint64_t h = checksum(*g, &w, true, true);
             if (h != g->fnv) {
                 ++verify_fail_;
                 RAD_ERR("mem: weights verify: layer %d came back different (FNV %016llx, was %016llx)%s", g->layer,
@@ -379,9 +608,9 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
     restore_bytes_ += res.bytes;
     last_restore_ms_ = res.ms;
     last_restore_gibps_ = res.ms > 0 ? (double)res.read_bytes / (double)(1ll << 30) / (res.ms / 1000.0) : 0;
-    last_restore_ = fmt("%d groups, %s (%s read) in %.0f ms (commit %.0f ms), %.2f GiB/s, for %s", res.groups,
+    last_restore_ = fmt("%d groups, %s (%s read) in %.0f ms (commit %.0f ms), %.2f GiB/s, for %s; check: %s", res.groups,
                         gib(res.bytes).c_str(), gib(res.read_bytes).c_str(), res.ms, res.commit_ms, last_restore_gibps_,
-                        why ? why : "a request");
+                        why ? why : "a request", res.check.empty() ? "off" : res.check.c_str());
     RAD_INFO("mem: weights restored: %s", last_restore_.c_str());
     return res;
 }
@@ -421,7 +650,8 @@ nlohmann::ordered_json XWeights::report() const {
                 {"parks", parks_}, {"park_bytes", park_bytes_}, {"restores", restores_}, {"restore_bytes", restore_bytes_},
                 {"last_park", last_park_}, {"last_restore", last_restore_}, {"last_restore_ms", last_restore_ms_},
                 {"last_restore_gibps", last_restore_gibps_}, {"verify", cfg_.verify}, {"verify_failures", verify_fail_},
-                {"windows_pinned", (int64_t)n_windows_ * window_bytes_}};
+                {"windows_pinned", (int64_t)n_windows_ * window_bytes_}, {"checks", checks_},
+                {"check_rereads", check_rereads_}};
 }
 
 }  /* namespace rad::mp */

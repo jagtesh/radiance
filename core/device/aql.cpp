@@ -2499,6 +2499,28 @@ int a_memcpy_2d_async(void* dst, int64_t dpitch, const void* src, int64_t spitch
 
 /* No pageable form: the kernel reads the range list and the source in place, so both must be
  * card-reachable; bouncing them would put a host wait inside the copy. */
+int a_sum_ranges_async(const void* base, const RadCopyRange* ranges, int n, uint64_t* out, RadStream rs) {
+    Stream* s = ours(rs);
+    if (!s) { device_set_error("rad_dev_sum_ranges_async: not a stream of this backend"); return RAD_E_INVAL; }
+    if (n <= 0) return n == 0 ? RAD_OK : RAD_E_INVAL;
+    const void* gb = nullptr;
+    const void* gr = nullptr;
+    const void* go = nullptr;
+    const Loc lb = locate(base, s, &gb);
+    const Loc lr = locate(ranges, s, &gr);
+    const Loc lo = locate(out, s, &go);
+    if (lb == kPageable || lr == kPageable || lo == kPageable) {
+        device_set_error("rad_dev_sum_ranges_async: the base, the ranges and the sums must be memory the card reaches");
+        return RAD_E_UNSUPPORTED;
+    }
+    /* Acquire at system scope: the ranges are host-written, and the sums must see what the
+     * card's own writes left in memory, not a line cached before. */
+    set_next_fence(kFenceAcquireSystem | (lo != kDevLocal ? kFenceReleaseSystem : 0));
+    const int rc = rad_aql_blit_sum_ranges(gb, (const RadCopyRange*)gr, n, (uint64_t*)go, s);
+    set_next_fence(0);
+    return rc < 0 ? RAD_E_DEVICE : RAD_OK;
+}
+
 int a_memcpy_ranges_async(void* dst, const void* src, int64_t prefix, const RadCopyRange* ranges,
                           int n, RadStream rs) {
     Stream* s = ours(rs);
@@ -4130,6 +4152,7 @@ const DeviceBackend* aql_backend_if_present(void) {
         g_aql.gate_open = a_gate_open;
         g_aql.gate_room = a_gate_room;
         g_aql.event_dma = a_event_dma;
+        g_aql.sum_ranges_async = a_sum_ranges_async;
         return &g_aql;
     }();
     return b;

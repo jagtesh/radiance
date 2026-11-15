@@ -155,6 +155,29 @@ __global__ __launch_bounds__(kThreads) void aql_copy_ranges(const u32x4* __restr
     }
 }
 
+/* One workgroup a range: a 64-bit sum of its 32-bit words, each mixed with its index so a moved
+ * or zeroed piece changes the sum (rad_dev_sum_ranges_async). Addition commutes, so the threads'
+ * partial sums add up to the sequential sum the host backend computes. */
+__global__ __launch_bounds__(kThreads) void aql_sum_ranges(const unsigned char* __restrict__ base,
+                                                           const RadCopyRange* __restrict__ r,
+                                                           unsigned long long* __restrict__ out) {
+    const RadCopyRange g = r[blockIdx.x];
+    const unsigned* w = (const unsigned*)(base + g.src);
+    const long long nw = g.bytes / 4;
+    unsigned long long h = 0;
+    for (long long k = threadIdx.x; k < nw; k += kThreads)
+        h += ((unsigned long long)w[k] ^ ((unsigned long long)k * 0x9E3779B97F4A7C15ull)) *
+             (2ull * (unsigned long long)k + 1ull);
+    __shared__ unsigned long long part[kThreads];
+    part[threadIdx.x] = h;
+    __syncthreads();
+    for (int s = kThreads / 2; s > 0; s >>= 1) {
+        if ((int)threadIdx.x < s) part[threadIdx.x] += part[threadIdx.x + s];
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) out[blockIdx.x] = part[0];
+}
+
 __global__ __launch_bounds__(kThreads) void aql_fill16(u32x4* __restrict__ dst, unsigned v,
                                                        uint64_t n) {
     const uint64_t stride = (uint64_t)gridDim.x * kThreads;
@@ -227,6 +250,14 @@ extern "C" int rad_aql_blit_ranges(void* dst, const void* src, uint64_t prefix,
     if (pb == 0 && n == 0) return 0;
     hipLaunchKernelGGL(aql_copy_ranges, dim3(pb + (unsigned)n), dim3(kThreads), 0,
                        (hipStream_t)stream, (const u32x4*)src, (u32x4*)dst, n16, pb, ranges);
+    return launched();
+}
+
+extern "C" int rad_aql_blit_sum_ranges(const void* base, const RadCopyRange* ranges, int n,
+                                       uint64_t* out, void* stream) {
+    if (n <= 0) return 0;
+    hipLaunchKernelGGL(aql_sum_ranges, dim3((unsigned)n), dim3(kThreads), 0, (hipStream_t)stream,
+                       (const unsigned char*)base, ranges, (unsigned long long*)out);
     return launched();
 }
 

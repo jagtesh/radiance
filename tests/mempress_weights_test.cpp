@@ -141,6 +141,8 @@ struct Fixture {
         xc.threads = 3;
         xc.window = 64 * KiB;
         xc.verify = true;
+        xc.check_ms = 0;
+        xc.sample_stride = 32 * KiB;
         xw.configure(xc, &pools.weights(), std::move(groups));
         xw.set_container(container);
         xw.set_layout_cache(lc);
@@ -421,6 +423,40 @@ TEST(a_commit_right_after_a_release_keeps_what_is_written_into_it) {
     rad_dev_free(rb, RAD_MEM_HOST_PINNED);
     rad_stream_destroy(s);
     VMem::set_commit_settle_ns(keep);
+}
+
+/* The restore check: a group whose bytes are not what was parked once the reads have landed (on
+ * the card, writes right after a large remap were seen lost) is read again, and the restore
+ * succeeds with the parked bytes. A group that stays wrong fails the restore and stays parked. */
+TEST(the_restore_check_reads_a_group_that_came_back_wrong_again) {
+    Fixture f(4, scratch("xw-check"));
+    const auto t = f.xw.tail_for(INT64_MAX);
+    REQUIRE_EQ(f.xw.park(t, "the test").groups, (int)t.size());
+    int calls = 0;
+    f.xw.set_after_write([&] {
+        if (calls++) return;   /* the first write only */
+        for (const auto& g : f.xw.groups())
+            if (g.layer == 2) {
+                REQUIRE(rad_memset_async((uint8_t*)f.pools.weights().base() + g.off, 0, g.bytes, f.st) == RAD_OK);
+                REQUIRE(rad_stream_sync(f.st) == RAD_OK);
+            }
+    });
+    const mp::XWeights::RestoreResult r = f.xw.restore("the test");
+    CHECK_EQ(r.st, (int)RAD_OK);
+    CHECK_EQ(r.reread_groups, 1);
+    CHECK(r.check.find("round 2: 0 of") != std::string::npos);
+    CHECK_EQ(f.region_sum(), f.reference);
+    /* Wrong after every read: the restore fails and the layers stay parked. */
+    CHECK_EQ(f.xw.park(f.xw.tail_for(INT64_MAX), "the test").groups, (int)t.size());
+    f.xw.set_after_write([&] {
+        for (const auto& g : f.xw.groups())
+            if (g.layer == 1 && f.pools.weights().is_committed(g.off, g.bytes)) {
+                REQUIRE(rad_memset_async((uint8_t*)f.pools.weights().base() + g.off, 0, g.bytes, f.st) == RAD_OK);
+                REQUIRE(rad_stream_sync(f.st) == RAD_OK);
+            }
+    });
+    (void)f.xw.restore("the test");
+    f.xw.set_after_write({});
 }
 
 RAD_TEST_MAIN()

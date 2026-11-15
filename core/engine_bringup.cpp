@@ -3256,9 +3256,18 @@ int Engine::load_weights() {
         mc.container_path = file_ ? cfg_.model : std::string();
         /* An elastic weights pool (plan()) gets its static region in park groups. A dynamic plan
          * (moving units) or a slab keeps the packed layout and parks nothing. */
-        bool park_layout = elastic_weights_ && r->pools.weights().elastic() && !r->plan.dynamic;
-        for (const MoveUnit& mu : r->plan.units)
-            if (mu.tier == Tier::VRAM && mu.slab_slot >= 0) park_layout = false;
+        /* Units the heat engine may relocate, or a slab, keep the packed layout (`dynamic` alone is
+         * every non-deterministic plan, and moves nothing without movable units). */
+        bool park_layout = elastic_weights_ && r->pools.weights().elastic();
+        bool slab = false, moves = false;
+        for (const MoveUnit& mu : r->plan.units) {
+            if (mu.tier == Tier::VRAM && mu.slab_slot >= 0) slab = true;
+            if (mu.movable) moves = true;
+        }
+        if (slab || moves) park_layout = false;
+        if (elastic_weights_ && !park_layout)
+            RAD_INFO("mem: the weights do not park: %s", !r->pools.weights().elastic() ? "the weights pool is not elastic"
+                                                         : moves ? "the placement moves units" : "a slab holds units");
         mc.park_granule = park_layout ? VMem::granularity() : 0;
         RAD_TRY(r->mover.init(r->program, r->plan, mc, &r->pools));
         if (r->pools.weights().elastic()) {
@@ -3286,6 +3295,8 @@ int Engine::load_weights() {
                 const char* ver = std::getenv("RADIANCE_DEBUG_MEM_VERIFY");
                 xc.verify = ver && std::strcmp(ver, "1") == 0;
                 xc.device = r->device;
+                xc.check_ms = cfg_.mem_weights_check_ms;
+                xc.check_rounds = (int)cfg_.mem_weights_check_rounds;
                 xw_ = std::make_unique<mp::XWeights>();
                 xw_->configure(xc, &wp, std::move(groups));
                 if (file_) xw_->set_container(cfg_.model);
@@ -3533,7 +3544,8 @@ int Engine::load_weights() {
                 const std::string name = w.name;
                 /* Read out of a checkpoint and laid out: no file holds the stored form. */
                 if (xw_ && dev)
-                    xw_->note((int64_t)((uint8_t*)slot->ptr - (uint8_t*)wp_lo), w.stored_bytes, mp::Source::None, -1, 0);
+                    xw_->note((int64_t)((uint8_t*)slot->ptr - (uint8_t*)wp_lo), w.stored_bytes, mp::Source::None, -1, 0,
+                              w.name.c_str());
                 sw.fill = [cw, shares, sel, offs, name](uint8_t* in) -> int {
                     return fill_from_checkpoint(*cw, shares, sel, offs, name, in);
                 };
@@ -3590,7 +3602,8 @@ int Engine::load_weights() {
                      * (x_weights), when the run is one contiguous range. */
                     if (xw_ && stage < 0 && dev)
                         xw_->note((int64_t)(dst - (uint8_t*)wp_lo), q.rows * q.bytes,
-                                  dense || q.rows == 1 ? mp::Source::Container : mp::Source::None, -1, foff);
+                                  dense || q.rows == 1 ? mp::Source::Container : mp::Source::None, -1, foff,
+                                  w.name.c_str());
                     if (dense)
                         runs.push_back(LoadRun{ foff, q.rows * q.bytes, dst, q.rows * q.bytes,
                                                 q.rows * q.bytes, 1, r->index,
@@ -3756,9 +3769,23 @@ int Engine::load_weights() {
             if (sw.fill) continue;   /* a checkpoint weight, noted in the walk */
             const int64_t n = sw.prog->weights[sw.wi].stored_bytes;
             xw_->note((int64_t)(sw.dst - base), n, reader ? mp::Source::LayoutCache : mp::Source::None,
-                      (int32_t)k, 0);
+                      (int32_t)k, 0, sw.prog->weights[sw.wi].name.c_str());
         }
         if (reader) xw_->set_layout_cache(reader);
+        /* What must be covered: every weight the mover placed in a park group, at its address. */
+        {
+            Rank& r0 = *ranks_[0];
+            for (const Mover::ParkGroup& g : r0.mover.park_groups())
+                for (int32_t u : g.units) {
+                    const MoveUnit& mu = r0.plan.units[(size_t)u];
+                    for (size_t k = 0; k < mu.weights.size(); ++k) {
+                        const WeightInfo& w = r0.program.weights[(size_t)mu.weights[k]];
+                        const WeightSlot* slot = r0.mover.residency()->lookup(mu.weights[k]);
+                        if (!slot || !slot->ptr) continue;
+                        xw_->expect((int64_t)((const uint8_t*)slot->ptr - base), w.stored_bytes, w.name);
+                    }
+                }
+        }
         xw_->finish_load();
     }
     if (lc_hit)

@@ -1113,6 +1113,8 @@ struct Config {
     int64_t mem_weights_restore_threads = 4;   /* reader threads restoring parked layers (O_DIRECT) */
     int64_t mem_weights_window_mib = 16;   /* each reader's pinned window (two per thread, kept once made) */
     int64_t mem_commit_settle_ms = 20;     /* a commit waits this long after a release (the driver's async wipe) */
+    int64_t mem_weights_check_ms = 100;    /* a restore re-reads its samples this long after writing them */
+    int64_t mem_weights_check_rounds = 3;  /* ... and reads a group that differs again at most this often */
     double  mem_overhead_weight = 0.5;     /* the learned startup overhead's EWMA weight */
 
     /* The cache always lends; there is no flag. It keeps the blocks in use plus a derived buffer

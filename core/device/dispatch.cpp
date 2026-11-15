@@ -252,6 +252,7 @@ int64_t rad_dev_vmem_committed(void) { return g_vmem_committed.load(std::memory_
 namespace {
 std::atomic<int64_t> g_commit_settle_ns{0};   /* the engine sets --mem-commit-settle-ms */
 std::atomic<uint64_t> g_last_decommit_ns{0};
+std::atomic<uint64_t> g_last_commit_ns{0};
 uint64_t mono_now_ns() {
     return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -260,6 +261,15 @@ uint64_t mono_now_ns() {
 
 void    VMem::set_commit_settle_ns(int64_t ns) { g_commit_settle_ns.store(ns < 0 ? 0 : ns); }
 int64_t VMem::commit_settle_ns() { return g_commit_settle_ns.load(); }
+void    VMem::settle(bool or_map) {
+    const int64_t settle = g_commit_settle_ns.load(std::memory_order_relaxed);
+    if (settle <= 0) return;
+    uint64_t last = g_last_decommit_ns.load(std::memory_order_acquire);
+    if (or_map) last = std::max(last, g_last_commit_ns.load(std::memory_order_acquire));
+    const uint64_t now = mono_now_ns();
+    if (last && now < last + (uint64_t)settle)
+        std::this_thread::sleep_for(std::chrono::nanoseconds(last + (uint64_t)settle - now));
+}
 
 /* Both checks: a backend may have the entries on a driver with no virtual memory manager
  * (granularity 0). Checking only the pointers would reserve a range that can never be backed. */
@@ -361,6 +371,7 @@ int VMem::commit(int64_t off, int64_t bytes) {
         add_extent(want[took], g);
     }
 
+    if (took > 0) g_last_commit_ns.store(mono_now_ns(), std::memory_order_release);
     /* Grant access even if the grow stopped short, so the granules that did map are usable. */
     int prc = RAD_OK;
     if (took > 0 && dev()->vmem_protect) {
@@ -651,6 +662,11 @@ int rad_memcpy_2d_async(void* dst, int64_t dpitch, const void* src, int64_t spit
 int rad_memset_async(void* dst, int value, int64_t bytes, RadStream s) {
     return dev()->memset_async(dst, value, bytes, s);
 }
+int rad_dev_sum_ranges_async(const void* base, const RadCopyRange* ranges, int n, uint64_t* out, RadStream s) {
+    if (!dev()->sum_ranges_async) return RAD_E_UNSUPPORTED;
+    return dev()->sum_ranges_async(base, ranges, n, out, s);
+}
+
 int rad_memcpy_ranges_async(void* dst, const void* src, int64_t prefix,
                             const RadCopyRange* ranges, int n, RadStream s) {
     return dev()->memcpy_ranges_async(dst, src, prefix, ranges, n, s);

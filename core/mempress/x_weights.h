@@ -35,6 +35,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -54,6 +55,8 @@ struct WeightRun {
     int64_t foff = 0;             /* Container: the file offset; LayoutCache: offset inside the entry */
     int64_t bytes = 0;
     int64_t dst = 0;              /* offset into the weights pool */
+    const char* name = nullptr;   /* the weight (for the debug guard's report) */
+    uint64_t fnv = 0;             /* the debug guard's sum of the run at park */
 };
 
 class XWeights {
@@ -63,6 +66,13 @@ public:
         int64_t window = 16ll << 20;         /* --mem-weights-window-mib */
         bool    verify = false;              /* RADIANCE_DEBUG_MEM_VERIFY=1 */
         int     device = 0;
+        /* The restore check: a sum of every 1 MiB of each run, computed on the card, is kept at
+         * park and computed again `check_ms` after the restore; a group whose sums differ is read
+         * again (at most `check_rounds` times). 0 rounds: no check. A backend that cannot sum on
+         * the card keeps 64 bytes every `sample_stride` instead. */
+        int64_t sample_stride = 256ll << 10;
+        int64_t check_ms = 100;
+        int     check_rounds = 3;
     };
     struct Group {
         int32_t layer = -1;                  /* -1: the model group */
@@ -75,7 +85,11 @@ public:
         Source  source = Source::None;       /* the main source (most bytes) */
         uint64_t last_park_mono = 0, last_restore_mono = 0;
         uint64_t fnv = 0;                    /* the debug guard's sum at park */
+        std::vector<uint8_t> samples;        /* the restore check's samples, taken at park */
         std::vector<WeightRun> runs;
+        struct Expect { int64_t dst, bytes; std::string name; };
+        std::vector<Expect> expected;        /* the placed weights (finish_load checks coverage) */
+        std::string uncovered;               /* the first weight with no source, if any */
     };
     struct ParkResult {
         int     groups = 0;
@@ -90,6 +104,8 @@ public:
         double  ms = 0, commit_ms = 0;
         int     st = 0;                      /* RAD_OK or the first failure */
         std::string why;
+        int     reread_groups = 0;           /* groups the restore check read again */
+        std::string check;                   /* what the restore check found, by round */
     };
 
     XWeights() = default;
@@ -103,7 +119,18 @@ public:
     /* Note `bytes` of weights placed at pool offset `dst`, and where they come back from. A
      * source of None marks the group a Rebuild group. Runs outside every group are ignored (the
      * slab, the file tier's buffers). */
-    void note(int64_t dst, int64_t bytes, Source src, int32_t entry, int64_t foff);
+    void note(int64_t dst, int64_t bytes, Source src, int32_t entry, int64_t foff, const char* name = nullptr);
+    /* The debug guard (sums across park/restore) on or off from now on. */
+    void set_verify(bool on) { cfg_.verify = on; }
+    /* Debug: the next restore samples its groups every 100 ms for `ms` after its commits, logging
+     * how many differ, before its check. */
+    void set_probe_ms(int64_t ms) { probe_ms_ = ms; }
+    /* Test seam: called once the restore's reads have landed, before its check. */
+    void set_after_write(std::function<void()> f) { after_write_ = std::move(f); }
+    bool verify() const { return cfg_.verify; }
+    /* A weight the mover placed in the pool at `dst` (every weight of every static unit): its
+     * bytes must all be covered by noted sources, or its group is a Rebuild group. */
+    void expect(int64_t dst, int64_t bytes, const std::string& name);
     void set_container(const std::string& path) { container_ = path; }
     void set_layout_cache(std::shared_ptr<LayoutCache> lc) { lc_ = std::move(lc); }
     /* Decide which groups may park; logs the summary. */
@@ -131,7 +158,15 @@ public:
 private:
     int  ensure_windows();
     int  read_runs(const std::vector<const WeightRun*>& runs, int64_t* read_bytes, std::string* why);
-    uint64_t checksum(const Group& g, std::string* why);
+    uint64_t checksum(Group& g, std::string* why, bool per_run, bool compare);
+    /* The restore check's samples of `g` as the pool holds them now, into `out`. */
+    int  sample(const Group& g, std::vector<uint8_t>* out);
+    void*   samples_ = nullptr;              /* pinned: the samples of one group read back */
+    int64_t samples_bytes_ = 0;
+    int64_t checks_ = 0, check_rereads_ = 0;
+    int64_t probe_ms_ = 0;
+    bool    sums_ok_ = true;                 /* the backend sums ranges on the card */
+    std::function<void()> after_write_;
 
     Config  cfg_;
     Pool*   pool_ = nullptr;
@@ -145,6 +180,7 @@ private:
     int64_t window_bytes_ = 0;
     int     n_windows_ = 0;
     void*   stream_ = nullptr;               /* RadStream: the executor's own copy stream */
+    std::vector<void*> win_ev_;              /* RadEvent a window: its copy has landed */
     /* Counters for /admin/mem. */
     int64_t parks_ = 0, park_bytes_ = 0, restores_ = 0, restore_bytes_ = 0, verify_fail_ = 0;
     double  last_restore_ms_ = 0, last_restore_gibps_ = 0;
