@@ -321,15 +321,17 @@ XWeights::ParkResult XWeights::park(std::vector<int32_t> layers, const char* why
         const auto tc = std::chrono::steady_clock::now();
         int64_t copied = 0;
         std::vector<Group*> copying;
+        std::vector<RadCopySeg> segs;
         for (Group* g : todo) {
             if (g->ram || g->ram_off < 0) continue;
             if (!ram_room(g->ram_off + g->bytes)) continue;   /* deeper groups first: a shallower one may not fit */
-            if (ram_copy(*g, true) < 0) break;
+            ram_segs(*g, true, &segs);
             copying.push_back(g);
             copied += g->bytes;
         }
         if (!copying.empty()) {
-            if (rad_stream_sync((RadStream)stream_) < 0) {
+            if (rad_memcpy_list_async(segs.data(), (int)segs.size(), 0, (RadStream)stream_) < 0 ||
+                rad_stream_sync((RadStream)stream_) < 0) {
                 RAD_WARN("mem: weights RAM copy failed on the stream; these layers restore from the file");
             } else {
                 for (Group* g : copying) g->ram = true;
@@ -552,8 +554,10 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
     {
         const auto tr = std::chrono::steady_clock::now();
         int64_t from_ram = 0;
+        std::vector<RadCopySeg> segs;
         for (Group* g : todo) {
-            if (g->ram && g->ram_off >= 0 && g->ram_off + g->bytes <= ram_cap_ && ram_copy(*g, false) == RAD_OK) {
+            if (g->ram && g->ram_off >= 0 && g->ram_off + g->bytes <= ram_cap_) {
+                ram_segs(*g, false, &segs);
                 from_ram += g->bytes;
                 continue;
             }
@@ -561,15 +565,17 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
             for (const WeightRun& r : g->runs) runs.push_back(&r);
         }
         if (from_ram > 0) {
-            if (rad_stream_sync((RadStream)stream_) < 0) {
+            if (rad_memcpy_list_async(segs.data(), (int)segs.size(), 0, (RadStream)stream_) < 0 ||
+                rad_stream_sync((RadStream)stream_) < 0) {
                 /* Nothing trusted from the stream: every group from the file. */
                 runs.clear();
                 for (Group* g : todo) { g->ram = false; for (const WeightRun& r : g->runs) runs.push_back(&r); }
                 from_ram = 0;
             }
             res.ram_bytes = from_ram;
+            res.ram_ms = ms_since(tr);
             ram_restore_bytes_ += from_ram;
-            ram_restore_ms_ += ms_since(tr);
+            ram_restore_ms_ += res.ram_ms;
         }
     }
     ram_lk.unlock();
@@ -673,8 +679,8 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
     restore_bytes_ += res.bytes;
     last_restore_ms_ = res.ms;
     last_restore_gibps_ = res.ms > 0 ? (double)(res.read_bytes + res.ram_bytes) / (double)(1ll << 30) / (res.ms / 1000.0) : 0;
-    last_restore_ = fmt("%d groups, %s (%s from RAM, %s read from the file) in %.0f ms (commit %.0f ms), %.2f GiB/s, for %s; "
-                        "check: %s", res.groups, gib(res.bytes).c_str(), gib(res.ram_bytes).c_str(),
+    last_restore_ = fmt("%d groups, %s (%s from RAM in %.0f ms, %s read from the file) in %.0f ms (commit %.0f ms), %.2f GiB/s, "
+                        "for %s; check: %s", res.groups, gib(res.bytes).c_str(), gib(res.ram_bytes).c_str(), res.ram_ms,
                         gib(res.read_bytes).c_str(), res.ms, res.commit_ms, last_restore_gibps_,
                         why ? why : "a request", res.check.empty() ? "off" : res.check.c_str());
     RAD_INFO("mem: weights restored: %s", last_restore_.c_str());
@@ -708,18 +714,16 @@ bool XWeights::ram_room(int64_t end) {
     return end <= ram_cap_;
 }
 
-int XWeights::ram_copy(const Group& g, bool to_host) {
+void XWeights::ram_segs(const Group& g, bool to_host, std::vector<RadCopySeg>* segs) {
     char* dev = (char*)pool_->base() + g.off;
     for (int64_t done = 0; done < g.bytes;) {
         const int64_t at = g.ram_off + done, k = at / ram_chunk_, in = at % ram_chunk_;
         const int64_t n = std::min(g.bytes - done, ram_chunk_ - in);
         char* host = (char*)ram_maps_[(size_t)k] + in;
-        const int st = to_host ? rad_memcpy_async(host, dev + done, n, (RadStream)stream_)
-                               : rad_memcpy_async(dev + done, host, n, (RadStream)stream_);
-        if (st < 0) return st;
+        if (to_host) segs->push_back({ dev + done, host, n });
+        else segs->push_back({ host, dev + done, n });
         done += n;
     }
-    return RAD_OK;
 }
 
 int64_t XWeights::drop_ram(const char* why) {

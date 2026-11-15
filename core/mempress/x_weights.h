@@ -35,6 +35,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "device/device.h"
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -113,6 +115,7 @@ public:
         std::string why;
         int     reread_groups = 0;           /* groups the restore check read again */
         int64_t ram_bytes = 0;               /* copied back from the RAM copies */
+        double  ram_ms = 0;                  /* ... in this long (one list on the DMA engine) */
         std::string check;                   /* what the restore check found, by round */
     };
 
@@ -183,8 +186,9 @@ private:
     int  ensure_windows();
     /* Room in the RAM copies for [0, end): asks for more when short. False if there is none. */
     bool ram_room(int64_t end);
-    /* Copies `g` to (true) or from its RAM copy on the executor's stream; the caller syncs. */
-    int  ram_copy(const Group& g, bool to_host);
+    /* The copy list of `g` to (true) or from its RAM copy, appended to `segs`; the caller submits
+     * one list (the card's DMA engine) and syncs. */
+    void ram_segs(const Group& g, bool to_host, std::vector<RadCopySeg>* segs);
     std::function<std::shared_ptr<ChunkList>(int64_t)> ram_ask_;
     std::function<void*(int, int64_t)> ram_map_;
     std::function<void(void*, int64_t)> ram_unmap_;
