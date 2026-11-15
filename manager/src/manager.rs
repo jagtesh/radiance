@@ -43,6 +43,8 @@ pub struct Inner {
     pub ready_s: Option<f64>,
     pub in_flight: usize,
     pub held: usize,
+    /// When its last request finished (rung H4 stops the least recently used idle worker).
+    pub last_done: Option<Instant>,
     /// Phase 3c: yielding for a claim the manager arbitrates (its id): new requests are held here
     /// while the running ones finish, so the engine can be parked or stopped (§3.5).
     pub yielding: Option<String>,
@@ -118,6 +120,7 @@ impl Drop for Lease {
         let idle_restart = {
             let mut i = self.w.inner.lock().unwrap();
             i.in_flight -= 1;
+            i.last_done = Some(Instant::now());
             if self.held {
                 i.held -= 1;
             }
@@ -183,6 +186,9 @@ pub struct Manager {
     pub grants: Mutex<BTreeMap<String, (i64, Instant, String)>>,
     /// Claims arbitrated: granted, refused.
     pub arb_stats: Mutex<(u64, u64)>,
+    /// The runtime, for stops ordered from the pool's thread (rung H4).
+    pub rt: std::sync::OnceLock<tokio::runtime::Handle>,
+    weak: std::sync::OnceLock<std::sync::Weak<Manager>>,
 }
 
 const GIB: f64 = (1u64 << 30) as f64;
@@ -243,6 +249,19 @@ impl Reclaim for Manager {
             freed += self.reclaim_from(&w, Duration::from_secs(3));
         }
         freed
+    }
+
+    /// Rung H4: the least recently used Ready worker with nothing in flight, stopped (it saves).
+    fn stop_idle(&self) -> Option<String> {
+        let rt = self.rt.get()?.clone();
+        let ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
+        let w = ws.into_iter()
+            .filter(|w| { let i = w.inner.lock().unwrap(); i.state == State::Ready && i.in_flight == 0 && i.yielding.is_none() })
+            .min_by_key(|w| w.inner.lock().unwrap().last_done)?;
+        let mgr = self.weak.get()?.upgrade()?;
+        let w2 = w.clone();
+        rt.spawn(async move { mgr.stop(&w2, "host RAM short (rung H4)").await });
+        Some(w.name.to_string())
     }
 
     /// Saved KV of stopped models, oldest save first: their next start prefills.
@@ -362,6 +381,8 @@ impl Manager {
             arb_lock: Mutex::new(()),
             grants: Mutex::new(BTreeMap::new()),
             arb_stats: Mutex::new((0, 0)),
+            rt: std::sync::OnceLock::new(),
+            weak: std::sync::OnceLock::new(),
         });
         m
     }
@@ -427,6 +448,7 @@ impl Manager {
                     started: None,
                     ready_s: None,
                     in_flight: 0,
+                    last_done: None,
                     yielding: None,
                     claims_waiting: 0,
                     held: 0,
@@ -620,6 +642,10 @@ impl Manager {
     /// The host-RAM pool (docs/MANAGER.md §7.1), from [manager] and the workers' resolved
     /// mem-host-reserve-mib; filled and kept in the background.
     pub fn start_pool(self: &Arc<Self>, reserve_bytes: u64) {
+        if let Ok(h) = tokio::runtime::Handle::try_current() {
+            let _ = self.rt.set(h);
+        }
+        let _ = self.weak.set(Arc::downgrade(self));
         let cfg = self.cfg();
         let m = &cfg.manager;
         if !m.on("hot-cache") {

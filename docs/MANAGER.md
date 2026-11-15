@@ -391,8 +391,8 @@ holes in 0.36 s). So the manager pre-faults the RAM before a save needs it.
   `hot-cache-pool-grow-step-mib` when free pre-faulted space falls below
   `hot-cache-pool-grow-watermark-mib`, never past `hot-cache-pool-max-mib` nor past MemAvailable -
   `mem-host-reserve-mib` - `hot-cache-pool-shrink-below-mib`; when MemAvailable -
-  `mem-host-reserve-mib` falls below `hot-cache-pool-shrink-below-mib`, drop free chunks above the
-  initial size, the longest unused first (logged). Returned chunks are faulted again in the
+  `mem-host-reserve-mib` falls below `hot-cache-pool-shrink-below-mib`, drop free chunks, the
+  longest unused first, below the initial size too (logged). Returned chunks are faulted again in the
   background (their holder punched holes).
 - **The general allocator.** Owners are names, not models, and chunks know nothing of KV: phase 3
   puts the engines' host store (parked KV, snapshots) on the same chunks (§12).
@@ -433,10 +433,13 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   takes back: the manager sends `RECLAIM <id> layers`; the worker, under its executor's lock, unpins
   and unmaps every chunk and closes it, answers `RECLAIMED <id> <bytes>`, and its parked layers
   restore from the file from then on; the manager then drops the chunks. Order under pressure:
-  layer copies, then free chunks above the initial size, then (MemAvailable under
-  `mem-host-reserve-mib`, which the hypervisor can bring about at any time) free chunks below it and
-  the saved KV of stopped models, oldest first. A worker's layer chunks return to the pool at its
-  exit.
+  layer copies, then free chunks (below the initial size too: free chunks are room kept ahead, never
+  worth an engine; krea2 was OOM-killed twice beside 14 GiB of them in a Swift/kroma/krea2
+  alternation with all three resident), then (MemAvailable under `mem-host-reserve-mib`, which the
+  hypervisor can bring about at any time) the saved KV of stopped models, oldest first, and last
+  (rung H4, still under the reserve with nothing of the pool left) the least recently used idle
+  worker, stopped cleanly with its save, one a check. A worker's layer chunks return to the pool at
+  its exit.
 - **Sizing.** `hot-cache-pool-initial-mib` 20 GiB, `hot-cache-pool-max-mib` 48 GiB (12 GiB of saved
   KV plus Swift 15.8, kroma 7.1, krea2 7.0 and qwen 3.7 GiB of layers), always within MemAvailable -
   `mem-host-reserve-mib` - `hot-cache-pool-shrink-below-mib`.

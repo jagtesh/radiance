@@ -78,6 +78,9 @@ pub trait Reclaim: Send + Sync {
     fn reclaim_layers(&self, need: u64, skip: &str) -> u64;
     /// Drops saved KV of stopped models, oldest first; returns the bytes freed.
     fn drop_saved(&self, need: u64) -> u64;
+    /// Last rung (H4): stops the least recently used idle worker, cleanly (it saves its KV), so
+    /// the kernel does not kill one; returns its name, or None with no idle worker.
+    fn stop_idle(&self) -> Option<String> { None }
 }
 
 pub struct HostPool {
@@ -280,8 +283,11 @@ impl HostPool {
         }
         if self.room() < 0 {
             let avail = (self.avail)();
+            // Free chunks are room kept ahead for saves and layer copies, never worth an engine:
+            // under pressure they go, below the initial size too (krea2 was OOM-killed beside
+            // 14 GiB of free chunks the old floor kept). The pool grows back once room allows.
+            let floor = 0u64;
             let severe = avail >= 0 && (avail as u64) < self.opts.reserve_bytes;
-            let floor = if severe { 0 } else { self.opts.initial_bytes };
             let mut dropped = 0u64;
             let mut i = self.inner.lock().unwrap();
             let before = Self::total(&i) as u64 * cb;
@@ -302,7 +308,7 @@ impl HostPool {
                     gib(dropped * cb),
                     gib(total),
                     if below > 0 {
-                        format!("; {:.2} GiB of it below the initial size: MemAvailable is under mem-host-reserve-mib", gib(below))
+                        format!("; {:.2} GiB of it below the initial size", gib(below))
                     } else {
                         String::new()
                     }
@@ -313,6 +319,19 @@ impl HostPool {
                     let freed = r.drop_saved((-self.room()) as u64);
                     if freed > 0 {
                         (self.log)(&format!("pool: host RAM short: {:.2} GiB of saved KV of stopped models dropped", gib(freed)));
+                    }
+                }
+            }
+            // Still under the reserve with nothing of the pool's left to give: an idle engine
+            // goes, one a tick, before the kernel's OOM killer takes one mid-request.
+            let avail = (self.avail)();
+            if avail >= 0 && (avail as u64) < self.opts.reserve_bytes {
+                let free_left = self.inner.lock().unwrap().free.len();
+                if free_left == 0 {
+                    if let Some(name) = self.reclaimer().and_then(|r| r.stop_idle()) {
+                        (self.log)(&format!(
+                            "pool: host RAM short (MemAvailable {:.2} GiB under mem-host-reserve-mib) with the pool's free chunks gone: stopping {name}, the least recently used idle worker (rung H4)",
+                            gib(avail as u64)));
                     }
                 }
             }
@@ -616,6 +635,10 @@ mod tests {
             self.pool.lock().unwrap().clone().unwrap().drop_held(&ids);
             ids.len() as u64 * C
         }
+        fn stop_idle(&self) -> Option<String> {
+            self.calls.lock().unwrap().push("stop");
+            Some("kroma".into())
+        }
     }
 
     #[test]
@@ -643,26 +666,28 @@ mod tests {
         p.tick();
         assert_eq!(*fake.calls.lock().unwrap(), ["layers"]);
         assert_eq!(p.stats().held, 2, "the saved KV stays");
-        // Severe (MemAvailable 5 < reserve 10): free chunks, below the initial size too, then saved KV.
+        // Severe (MemAvailable 5 < reserve 10): free chunks, below the initial size too, then saved
+        // KV, then (still under the reserve, nothing of the pool left) an idle worker (H4).
         avail.store(5 * C as i64, Ordering::SeqCst);
         p.tick();
         let s = p.stats();
-        assert_eq!(*fake.calls.lock().unwrap(), ["layers", "layers", "saved"]);
+        assert_eq!(*fake.calls.lock().unwrap(), ["layers", "layers", "saved", "stop"]);
         assert_eq!((s.chunks, s.held), (0, 0), "{s:?}");
     }
 
     #[test]
-    fn pool_releases_below_the_initial_size_only_under_severe_pressure() {
+    fn pool_releases_free_chunks_below_the_initial_size_under_pressure() {
         let avail = Arc::new(AtomicI64::new(1 << 40));
         let p = pool(6, 20, avail.clone());
         p.tick();
         let held = p.take("swift", 2 * C).unwrap();
-        // Pressure, but MemAvailable (12 chunks) above the reserve (10): the initial 6 stay.
+        // Pressure: MemAvailable 12 chunks, reserve 10 + shrink-below 4: room -2, so 2 free chunks
+        // go, below the initial 6 (free chunks are never worth an engine's RAM).
         avail.store(12 * C as i64, Ordering::SeqCst);
         p.tick();
-        assert_eq!(p.stats().chunks, 6);
-        // Severe: MemAvailable (8) under the reserve (10): free chunks below the initial size go,
-        // held ones never.
+        assert_eq!(p.stats().chunks, 4);
+        // Severe: MemAvailable (8) under the reserve (10): the rest of the free chunks go, held
+        // ones never.
         avail.store(8 * C as i64, Ordering::SeqCst);
         p.tick();
         let s = p.stats();
