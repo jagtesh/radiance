@@ -1,5 +1,12 @@
 # Routing and configuration
 
+> **Since 2026-11-15 the router is radiance manager** (`build/bin/radiance-manager`,
+> [MANAGER.md](MANAGER.md), [deploy/manager/README.md](../deploy/manager/README.md)): model IDs,
+> aliases, parameter sets and every engine option are in `radiance.conf` (`[model:NAME]`,
+> `[manager]`, `[manager:NAME]`) and `deploy/manager/presets.json`. The llama-swap sources below
+> apply only after a rollback (`deploy/manager/rollback-to-llama-swap.sh`).
+
+
 llama-swap owns model IDs, proxying, backend processes and allowed residency
 combinations. Radiance owns text admission, batching and its in-process KV cache.
 llama-swap starts the `radiance` engine directly for every model; there is no
