@@ -47,7 +47,7 @@
 
 namespace rad {
 class GpuLease;
-namespace mp { class Agent; class JobQueue; struct Snapshot; class SlotPool; class XKv; class XWeights; }
+namespace mp { class Agent; class JobQueue; struct Snapshot; class SlotPool; class XKv; class XWeights; struct ParkWork; struct ParkDone; }
 
 class Kld;
 class StallWatch;
@@ -148,6 +148,40 @@ private:
     bool     mem_restore_claiming_ = false;
     int      mem_restore_failures_ = 0;
     uint64_t mem_restore_retry_ns_ = 0;
+    /* Stage 6 (docs/MEMORY_PRESSURE.md §6.7, §7): the activation arena's transient region (rung
+     * 0a), a generator's request-scoped conditioning pool (rung 2) and its LoRA delta planes (rung
+     * 3a/3b) park while the engine is idle; the arena and the pool come back with the parked
+     * layers before the next step or pass (mem_weights_tick), the delta when a request next names
+     * its stack (gen_lora_acquire). Loop thread unless noted. */
+    bool     mem_arena_elastic_ = false;      /* plan(): the arena is a VMem range */
+    bool     mem_arena_parked_ = false;       /* its transient region is given back */
+    bool     mem_cond_parked_ = false;        /* the generator's KV pool is given back */
+    int64_t  mem_cond_used_ = 0;              /* what the carve backed, recommitted on restore */
+    /* The LoRA delta planes' runs in rank 0's arena (offset, bytes), contiguous across the fixed
+     * region's buffers; empty without delta planes. Under lora_mu_ once serving. */
+    std::vector<std::pair<int64_t, int64_t>> mem_delta_runs_;
+    bool     mem_delta_parked_ = false;       /* under lora_mu_ */
+    bool     mem_delta_clean_ = false;        /* the loaded delta was read from or kept in the cache (lora_mu_) */
+    std::string mem_delta_key_;               /* the stack whose delta the planes hold, "" none (lora_mu_) */
+    int64_t  mem_delta_freed_ = 0;            /* what the delta park gave back */
+    int64_t  mem_arena_freed_ = 0, mem_cond_freed_ = 0;   /* what the arena and pool parks gave back */
+    /* The delta fields above are written under lora_mu_ and this; the loop's accounting reads them
+     * under this alone, so a 10 s delta build never holds the loop. */
+    mutable std::mutex mem_delta_mu_;
+    bool     delta_kept_ = false;             /* lora_delta_load: the delta was read from or kept in the cache (lora_mu_) */
+    int64_t  mem_arena_parks_ = 0, mem_cond_parks_ = 0, mem_delta_parks_ = 0, mem_region_restores_ = 0;
+    int64_t  mem_region_restore_us_ = 0;
+    int64_t  mem_regions_parked() const;     /* bytes the arena and pool restore would commit */
+    bool     mem_any_parked() const;          /* layers, arena or pool: nothing may run */
+    /* The engine is idle and stays so until restored: no request admitted, waiting or just arrived,
+     * and the scheduler paused (a text engine). False with the reason. */
+    bool     mem_quiesce_for_park(const char* why, std::string* refused);
+    void     mem_after_park();               /* runnable again unless something stays parked */
+    void     mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d);
+    int      mem_restore_regions(const char* why);
+    int64_t  mem_park_delta_locked(const char* why, std::string* refused);   /* lora_mu_ held */
+    int      mem_ensure_delta_locked(std::string* err);                     /* lora_mu_ held; HTTP thread */
+    void     mem_find_delta_runs();
     /* serve()'s startup stall watch, released when the server listens (run_server) or the KL
      * mode starts (run_kld). */
     std::unique_ptr<StallWatch> startup_watch_;

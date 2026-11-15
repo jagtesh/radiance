@@ -18,6 +18,7 @@
 #include "rad_plugin.h"
 #include "lora/lokr.h"
 #include "lora/mix.h"
+#include "mempress/agent.h"
 
 #include <nlohmann/json.hpp>
 
@@ -330,6 +331,7 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
                             std::string* err) {
     *n_out = 0;
     *worst_out = 0.0;
+    delta_kept_ = false;
     Rank& r = *ranks_[0];
     Program& P = r.program;
     std::vector<size_t> pools;
@@ -548,6 +550,7 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
             for (size_t p : pools) P.lora_pools[p].delta_slot = slot;
             *n_out = (int64_t)pools.size();
             *worst_out = -1.0;   /* from the cache: the build's error was reported when it was made */
+            delta_kept_ = true;  /* clean (Stage 6): a park reads it back from the cache */
             RAD_INFO("lora: delta weights of %s read from %s", stack.c_str(), cache.path().c_str());
             return RAD_OK;
         }
@@ -559,6 +562,8 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
         RAD_INFO("lora: the delta weights of %s will not be kept between loads: %s", stack.c_str(), why.c_str());
     std::map<size_t, size_t> pool_at;
     for (size_t i = 0; i < pools.size(); ++i) pool_at[pools[i]] = i;
+    std::string scratch_claim;
+    bool skip_gpu = false;
     if (!device_is_host()) {
         int64_t mbs = 0, ma = 0, mw1 = 0, mw2 = 0, mcodes = 0, mexps = 0, mstats = 0;
         for (size_t p : pools) {
@@ -579,7 +584,17 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
             mw1 = std::max(mw1, s1);
             mw2 = std::max(mw2, s2);
         }
-        const auto get = [](int64_t n) { return rad_dev_alloc(std::max<int64_t>(n, 256), RAD_MEM_DEVICE); };
+        /* Stage 6: the build's scratch is taken by a claim when the engine is on the memory board
+         * (§4.1), so it never takes memory another engine's claim counted on. */
+        if (mem_agent_ && mem_agent_->on_board() && cfg_.mem_lora_park == "on") {
+            const int64_t want = mbs + ma + mw1 + mw2 + mcodes + mexps + mstats + 7 * 256;
+            const mp::ClaimResult cr = mem_agent_->claim_sync(want, "the LoRA delta build's scratch",
+                                                              cfg_.mem_claim_timeout_s * 1000);
+            if (cr.granted) scratch_claim = cr.id;
+            else RAD_WARN("lora: no claim for the delta build's scratch (%s); building on the host", cr.why.c_str());
+            skip_gpu = !cr.granted;
+        }
+        const auto get = [&](int64_t n) { return skip_gpu ? nullptr : rad_dev_alloc(std::max<int64_t>(n, 256), RAD_MEM_DEVICE); };
         gpu.bs = get(mbs); gpu.a = get(ma); gpu.w1 = get(mw1); gpu.w2 = get(mw2);
         gpu.codes = get(mcodes); gpu.exps = get(mexps); gpu.stats = get(mstats);
         gpu.on = gpu.bs && gpu.a && gpu.w1 && gpu.w2 && gpu.codes && gpu.exps && gpu.stats &&
@@ -590,6 +605,8 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
         for (void* q : { gpu.bs, gpu.a, gpu.w1, gpu.w2, gpu.codes, gpu.exps, gpu.stats })
             if (q) rad_dev_free(q, RAD_MEM_DEVICE);
         if (gpu.on) rad_stream_destroy(gpu.st);
+        if (!scratch_claim.empty() && mem_agent_) mem_agent_->claim_done(scratch_claim);
+        scratch_claim.clear();
     };
     /* Workers build; this thread uploads each pool as it is ready and frees it, so the host
      * holds a few pools' planes at a time and never the whole delta. */
@@ -641,8 +658,11 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
     gpu_free();
     if (rc < 0) return rc;
     if (fill) {
-        if (cache.commit(&why)) RAD_INFO("lora: delta weights of %s kept at %s (%s)", stack.c_str(),
-                                         cache.path().c_str(), humanb(cache.file_bytes()).c_str());
+        if (cache.commit(&why)) {
+            delta_kept_ = true;
+            RAD_INFO("lora: delta weights of %s kept at %s (%s)", stack.c_str(), cache.path().c_str(),
+                     humanb(cache.file_bytes()).c_str());
+        }
         else RAD_WARN("lora: the delta weights of %s were not kept: %s", stack.c_str(), why.c_str());
     }
     RAD_DEBUG("lora: delta build %s over %u threads, summed across them: %.1f s summing adapters, "
@@ -899,7 +919,22 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     int64_t delta_pools = 0;
     double delta_worst = 0.0;
     const auto td = std::chrono::steady_clock::now();
-    if (cfg_.lora.delta) RAD_TRY(lora_delta_load(sl, packed[0], ss, &delta_pools, &delta_worst, err));
+    if (cfg_.lora.delta) {
+        /* Stage 6: the planes may be parked (decommitted); commit them, under a claim, before a
+         * byte is written. Until the load ends they hold no stack. */
+        RAD_TRY(mem_ensure_delta_locked(err));
+        {
+            std::lock_guard<std::mutex> dk(mem_delta_mu_);
+            mem_delta_key_.clear();
+            mem_delta_clean_ = false;
+        }
+        RAD_TRY(lora_delta_load(sl, packed[0], ss, &delta_pools, &delta_worst, err));
+        if (delta_pools) {
+            std::lock_guard<std::mutex> dk(mem_delta_mu_);
+            mem_delta_key_ = key;
+            mem_delta_clean_ = delta_kept_;
+        }
+    }
     if (delta_pools) {
         const double dms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - td).count();
         if (delta_worst < 0.0)
