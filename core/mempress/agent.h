@@ -360,7 +360,7 @@ private:
     bool    wait_gone(int64_t pid, const std::string& identity, int64_t timeout_ms);
     int64_t wait_free(int64_t want, int64_t timeout_ms, int64_t* free_now);
     int64_t execute(const Plan& plan, const std::vector<View>& views, const std::string& claim_id, int* exits,
-                    std::vector<std::string>* notes);
+                    std::vector<std::string>* notes, std::map<std::string, std::pair<int64_t, int64_t>>* per = nullptr);
     int     handle_park(const Json& j, std::string* reply);
     int     handle_exit(const Json& j, std::string* reply);
     void    claimer();

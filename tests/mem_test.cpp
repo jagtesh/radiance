@@ -15,6 +15,7 @@
 #include "mem/vram_budget.h"
 #include "mem/kvtier.h"
 #include "mempress/hoststore.h"
+#include "mempress/kvsave.h"
 #include "mempress/x_kv.h"
 #include "device/device.h"
 #include "plugin/registry.h"
@@ -27,6 +28,9 @@
 #include "sched_fakes.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <fcntl.h>
+#include <mutex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -8727,6 +8731,456 @@ TEST(park_candidates_targeted_copies_and_drop_by_key) {
     CHECK(f.pc.restorable_from(a, {}).size() <= 2u);
     for (const TierJob& j : jobs) t.report(j, true);
     f.pc.set_tiers(nullptr);
+}
+
+/* ================================================================== saved KV across an exit
+ *
+ * docs/MEMORY_PRESSURE.md O-9 (core/mempress/kvsave.h). An engine saves its idle KV and snapshots
+ * at exit; another engine instance adopts the file and restores each conversation on a hit. On
+ * the host backend with the real TierExec, so the bytes take the same path as on the card:
+ * gather out of the pool into a host slot, into the file, back into a slot, scattered into new
+ * blocks. Every byte of every layer is compared against what the first engine held.
+ */
+namespace {
+
+/* Two paged groups (the transfer's rows plugin moves them) beside a linear group, so the cache
+ * keeps snapshots and the engine's snapshot store exists. */
+std::vector<KVGroupInfo> save_groups() {
+    std::vector<KVGroupInfo> g = two_paged_groups();
+    KVGroupInfo k;
+    k.name = "gdn";
+    k.decl.kind = RAD_KV_LINEAR;
+    k.decl.dtype = RAD_F32;
+    k.decl.n_head_kv = 4;
+    k.decl.state_dim[0] = 16;
+    k.decl.state_dim[1] = 16;
+    k.layers = { 5, 6 };
+    g.push_back(k);
+    return g;
+}
+
+unsigned char snap_pat(int64_t pos, int64_t i) { return pat(7, pos, (int32_t)(pos >> 4), i); }
+
+/* The tmpfs side under /dev/shm (a loaded record's pages are punched out there), the disk side
+ * under /var/tmp. */
+std::string fresh_dir(const char* tag) {
+    char t[128];
+    std::snprintf(t, sizeof t, "%s/radiance-kvsave-%s-XXXXXX",
+                  std::strcmp(tag, "shm") == 0 ? "/dev/shm" : "/var/tmp", tag);
+    const char* d = mkdtemp(t);
+    return d ? std::string(d) : std::string();
+}
+
+int count_files(const std::string& dir) {
+    int n = 0;
+    std::error_code ec;
+    for (auto it = std::filesystem::directory_iterator(dir, ec); !ec && it != std::filesystem::directory_iterator(); ++it) ++n;
+    return n;
+}
+
+/* One engine instance in miniature: cache, tiers on a host store, the transfer, the executor. */
+struct SaveSide {
+    Fixture f;
+    std::unique_ptr<mp::HostStore> store;
+    IdleTiers t;
+    TierExec x;
+    RadStream compute = nullptr;
+    std::mutex lock;
+    mp::XKv xk;
+    mp::SaveIdentity id;
+
+    int build(Registry& reg) {
+        f.cfg.checkpoint_slots = 8;
+        int s = f.build_groups(save_groups());
+        if (s < 0) return s;
+        const std::vector<int32_t>& cg = f.pc.entry_groups();
+        TierExec::SlotLayout L;
+        s = TierExec::slot_layout({ &f.kv }, cg, &L);
+        if (s < 0) return s;
+        mp::HostStore::Options so;
+        so.segment_bytes = 3 * L.slot_bytes;
+        so.cap_bytes = 400 * L.slot_bytes;
+        store = std::make_unique<mp::HostStore>(std::move(so));
+        IdleTiers::Config tc = tier_config(0, L.slot_bytes);
+        tc.store = store.get();
+        if ((s = t.configure(tc)) < 0) return s;
+        f.pc.set_tiers(&t);
+        if ((s = rad_stream_create(&compute, 0)) < 0) return s;
+        s = x.configure(&reg, &f.kv, &t, cg, /*max_batch=*/3, /*max_copy=*/64, /*max_chain=*/128,
+                        /*leader=*/true, /*device=*/0, /*slot_off=*/0, /*shared=*/nullptr);
+        if (s < 0) return s;
+        mp::XKv::Deps d;
+        d.ranks.push_back({ &f.kv, &x, nullptr, nullptr, [c = compute] { return c; }, 0 });
+        d.prefix = &f.pc;
+        d.tiers = &t;
+        d.pump = std::make_unique<mp::TierPump>();
+        d.pump->max_copy = 7;
+        d.pump->slow_budget = 64;
+        d.hold = [this] { return std::unique_lock<std::mutex>(lock); };
+        d.vram_level = [] { return mp::Level::None; };
+        d.snapshots = f.ck.pool();
+        xk.configure(mp::XKv::Config{}, std::move(d));
+        t.set_saved_sink([this](const BlockHash& h) { if (xk.saved()) xk.saved()->release_entry(h); });
+        t.set_drop_sink([this](const BlockHash& h) { f.pc.drop_offdevice(h); });
+        id.served = "kvsave-test";
+        id.lineage = "lineage-1";
+        id.layout = "v1 two paged groups + gdn";
+        id.entry_bytes = L.slot_bytes;
+        id.block_tokens = f.pc.block_size();
+        id.snapshot_bytes = f.ck.pool() ? f.ck.pool()->slot_bytes() : 0;
+        return RAD_OK;
+    }
+    ~SaveSide() {
+        x.close();
+        if (compute) rad_stream_destroy(compute);
+        f.pc.set_tiers(nullptr);
+    }
+
+    /* A conversation: 320 tokens published (20 entries), and a snapshot at token 64. */
+    std::vector<std::vector<int32_t>> publish_conv(uint64_t id_, const std::vector<int32_t>& prompt) {
+        publish(f, id_, prompt, 320);
+        f.kv.free_sequence(id_);
+        std::vector<std::vector<int32_t>> hit;
+        CHECK_EQ(f.pc.lookup(prompt, {}, &hit).n_attn_tokens, 320);
+        const BlockHash key = f.pc.chain(prompt, {}, 4).back();
+        int32_t slot = -1;
+        CHECK_OK(f.pc.reserve_checkpoint(1000 + id_, 64, key, &slot));
+        if (slot >= 0) {
+            unsigned char* p = (unsigned char*)f.ck.pool()->at(slot);
+            for (int64_t i = 0; i < f.ck.pool()->slot_bytes(); ++i) p[i] = snap_pat(64 + (int64_t)id_ * 1000, i);
+        }
+        f.pc.commit_checkpoint(key);
+        f.pc.begin_step();
+        return hit;
+    }
+
+    /* The restore an admission makes: saved snapshot, saved entries, ToDevice, rebind. Returns
+     * entries brought back. */
+    int64_t restore(const std::vector<int32_t>& prompt, int64_t* from_save = nullptr) {
+        (void)xk.load_saved_snapshot(prompt, {});
+        const std::vector<BlockHash> want = f.pc.restorable_from(prompt, {});
+        const int64_t loaded = xk.load_saved(want);
+        if (from_save) *from_save = loaded;
+        std::vector<TierJob> up;
+        for (const BlockHash& k : want) {
+            TierJob j;
+            if (!x.plan_promote(k, &j)) break;
+            up.push_back(j);
+        }
+        if (up.empty()) return 0;
+        std::vector<char> ok;
+        CHECK_OK(x.issue_restore(up, compute, &ok));
+        x.report_pass(up, ok, rad_mono_ns());
+        int64_t n = 0;
+        for (size_t i = 0; i < up.size(); ++i)
+            if (ok[i] && f.pc.rebind(up[i].key, up[i].blocks) == RAD_OK) ++n;
+        CHECK_OK(rad_stream_sync(compute));
+        return n;
+    }
+};
+
+mp::SaveOptions save_opts(const std::string& shm, const std::string& disk) {
+    mp::SaveOptions o;
+    o.budget_ms = 60000;
+    o.shm_dir = shm;
+    o.disk_dir = disk;
+    o.shm_cap_bytes = 1ll << 40;
+    o.host_reserve_bytes = 0;
+    o.disk_reserve_bytes = 0;
+    o.max_age_s = 0;
+    o.host_available = [] { return (int64_t)1 << 40; };
+    return o;
+}
+
+/* Entries of the restored chain whose bytes in `b` (blocks `now`) are what engine A's blocks `was`
+ * held: fill(A, 0) wrote pat(0, g*16+l, block, i) by A's block ids. */
+int64_t same_as_saved(Fixture& b, const std::vector<std::vector<int32_t>>& was,
+                      const std::vector<std::vector<int32_t>>& now) {
+    const std::vector<int32_t>& cg = b.pc.cached_groups();
+    int64_t good = 0;
+    for (size_t k = 0; k < was[0].size() && k < now[0].size(); ++k) {
+        bool same = true;
+        for (size_t gi = 0; gi < cg.size() && same; ++gi) {
+            const KVGroupPlan* p = b.kv.plan(cg[gi]);
+            const int64_t per = b.pc.blocks_per_entry(gi);
+            for (int64_t j = 0; j < per && same; ++j) {
+                const int32_t wb = was[gi][(size_t)(k * per + j)], nb = now[gi][(size_t)(k * per + j)];
+                const int64_t frag = p->layer_bytes_per_block();
+                for (int64_t l = 0; l < p->n_layers && same; ++l) {
+                    const unsigned char* row = (const unsigned char*)p->base + l * p->layer_stride() + nb * frag;
+                    for (int64_t i = 0; i < frag; ++i)
+                        if (row[i] != pat(0, cg[gi] * 16 + l, wb, i)) { same = false; break; }
+                }
+            }
+        }
+        good += same ? 1 : 0;
+    }
+    return good;
+}
+
+bool save_world_ok(Registry& reg) {
+    if (!device_is_host()) {
+        std::printf("  SKIP  the save round trip needs the host backend (%s here)\n", device_backend_name());
+        return false;
+    }
+    return reg.load_plugin(rows_plugin(), 0) == RAD_OK && reg.check_complete() == RAD_OK;
+}
+
+}  /* namespace */
+
+TEST(a_saved_conversation_comes_back_byte_identical_in_a_new_engine_with_its_snapshot) {
+    Registry reg;
+    if (!save_world_ok(reg)) return;
+    const std::string shm = fresh_dir("shm"), disk = fresh_dir("disk");
+    REQUIRE(!shm.empty() && !disk.empty());
+    std::vector<std::vector<int32_t>> prompts = { tok_run(4100, 336), tok_run(9100, 336), tok_run(15100, 336) };
+    std::vector<std::vector<std::vector<int32_t>>> was;
+    mp::SaveResult sr;
+    {
+        SaveSide a;
+        REQUIRE_EQ(a.build(reg), RAD_OK);
+        for (size_t i = 0; i < prompts.size(); ++i) was.push_back(a.publish_conv(i + 1, prompts[i]));
+        fill(a.f, 0);
+        /* One conversation already parked to host: its entries are saved from their host copies. */
+        CHECK(a.xk.park(rad_mono_ns(), 5 * a.f.pc.entry_pool_bytes(), "a test").entries > 0);
+        sr = a.xk.save(save_opts(shm, disk), a.id);
+        CHECK(sr.written);
+        CHECK_EQ(sr.tier, std::string("shm"));
+        CHECK_EQ(sr.entries, 60);
+        CHECK_EQ(sr.snaps, 3);
+        CHECK_EQ(sr.conversations, 3);
+        CHECK(!sr.budget_hit && !sr.bytes_hit);
+        CHECK_EQ(a.f.pc.size(), 0);           /* emptied as it went */
+        CHECK_EQ(count_files(shm), 1);
+    }
+    SaveSide b;
+    REQUIRE_EQ(b.build(reg), RAD_OK);
+    CHECK_EQ(b.xk.adopt(save_opts(shm, disk), b.id), 60);
+    CHECK_EQ(b.f.pc.size(), 60);
+    CHECK_EQ(b.f.pc.resident(), 0);
+    CHECK_EQ(count_files(shm), 0);            /* unlinked once adopted; the engine holds it open */
+    REQUIRE(b.xk.saved());
+    CHECK_EQ(b.xk.saved()->entries_held(), 60);
+    CHECK_EQ(b.xk.saved()->snaps_held(), 3);
+    /* A new sequence takes the lowest blocks, so nothing returns to its old ids by accident. */
+    CHECK_OK(b.f.kv.add_sequence(99));
+    CHECK_OK(b.f.kv.ensure(99, 5 * 16));
+    for (size_t i = 0; i < prompts.size(); ++i) {
+        int64_t from_save = 0;
+        CHECK_EQ(b.restore(prompts[i], &from_save), 20);
+        CHECK_EQ(from_save, 20);
+        std::vector<std::vector<int32_t>> now;
+        const CacheHit h = b.f.pc.lookup(prompts[i], {}, &now);
+        CHECK_EQ(h.n_attn_tokens, 320);
+        CHECK_EQ(h.n_linear_tokens, 64);      /* the saved snapshot */
+        REQUIRE(h.checkpoint_slot >= 0);
+        const unsigned char* sp = (const unsigned char*)b.f.ck.pool()->at(h.checkpoint_slot);
+        int64_t bad = 0;
+        for (int64_t k = 0; k < b.f.ck.pool()->slot_bytes(); ++k) bad += sp[k] != snap_pat(64 + (int64_t)(i + 1) * 1000, k);
+        CHECK_EQ(bad, 0);
+        CHECK_EQ(same_as_saved(b.f, was[i], now), 20);
+        b.f.pc.begin_step();
+    }
+    const mp::SavedKv::Stats st = b.xk.saved()->stats();
+    CHECK_EQ(st.loaded_entries, 60);
+    CHECK_EQ(st.loaded_snaps, 3);
+    CHECK_EQ(st.corrupt_entries, 0);
+    CHECK_EQ(b.xk.saved()->entries_held(), 0);
+    std::filesystem::remove_all(shm);
+    std::filesystem::remove_all(disk);
+}
+
+TEST(a_save_of_other_weights_or_another_layout_is_deleted_not_adopted) {
+    Registry reg;
+    if (!save_world_ok(reg)) return;
+    for (int which = 0; which < 2; ++which) {
+        const std::string shm = fresh_dir("shm");
+        REQUIRE(!shm.empty());
+        {
+            SaveSide a;
+            REQUIRE_EQ(a.build(reg), RAD_OK);
+            a.publish_conv(1, tok_run(4100, 336));
+            CHECK(a.xk.save(save_opts(shm, ""), a.id).written);
+        }
+        SaveSide b;
+        REQUIRE_EQ(b.build(reg), RAD_OK);
+        if (which == 0) b.id.lineage = "lineage-2";
+        else b.id.layout += " kv=fp8";
+        CHECK_EQ(count_files(shm), 1);
+        CHECK_EQ(b.xk.adopt(save_opts(shm, ""), b.id), 0);
+        CHECK_EQ(b.f.pc.size(), 0);
+        CHECK_EQ(count_files(shm), 0);         /* deleted */
+        CHECK_EQ(b.xk.saved()->stats().rejected_files, 1);
+        std::filesystem::remove_all(shm);
+    }
+}
+
+TEST(a_corrupt_saved_entry_is_dropped_at_restore_and_the_rest_prefills) {
+    Registry reg;
+    if (!save_world_ok(reg)) return;
+    const std::string shm = fresh_dir("shm");
+    REQUIRE(!shm.empty());
+    const auto prompt = tok_run(4100, 336);
+    std::vector<std::vector<int32_t>> was;
+    {
+        SaveSide a;
+        REQUIRE_EQ(a.build(reg), RAD_OK);
+        was = a.publish_conv(1, prompt);
+        fill(a.f, 0);
+        REQUIRE(a.xk.save(save_opts(shm, ""), a.id).written);
+    }
+    /* Flip one byte of the sixth entry's record. */
+    const std::vector<std::string> files = mp::kvsave_files(shm, "kvsave-test");
+    REQUIRE_EQ(files.size(), 1u);
+    {
+        SaveSide probe;
+        REQUIRE_EQ(probe.build(reg), RAD_OK);
+        std::vector<mp::SavedEntryMeta> em;
+        std::vector<mp::SavedSnapMeta> sm;
+        bool mismatch = false;
+        std::string why;
+        auto f = mp::SavedFile::open(files[0], probe.id, &em, &sm, &mismatch, &why);
+        REQUIRE(f != nullptr);
+        const BlockHash sixth = probe.f.pc.chain(prompt, {}, 6).back();
+        uint64_t off = 0;
+        for (const auto& e : em) if (e.key == sixth) off = e.off;
+        REQUIRE(off > 0);
+        const int fd = ::open(files[0].c_str(), O_RDWR);
+        REQUIRE(fd >= 0);
+        unsigned char c = 0;
+        CHECK_EQ(::pread(fd, &c, 1, (off_t)off + 17), (ssize_t)1);
+        c ^= 0x5a;
+        CHECK_EQ(::pwrite(fd, &c, 1, (off_t)off + 17), (ssize_t)1);
+        ::close(fd);
+    }
+    SaveSide b;
+    REQUIRE_EQ(b.build(reg), RAD_OK);
+    CHECK_EQ(b.xk.adopt(save_opts(shm, ""), b.id), 20);
+    int64_t from_save = 0;
+    CHECK_EQ(b.restore(prompt, &from_save), 5);   /* the five before it */
+    CHECK_EQ(from_save, 5);
+    const mp::SavedKv::Stats st = b.xk.saved()->stats();
+    CHECK_EQ(st.corrupt_entries, 1);
+    CHECK_EQ(b.f.pc.size(), 19);                  /* the corrupt one dropped */
+    std::vector<std::vector<int32_t>> now;
+    const CacheHit h = b.f.pc.lookup(prompt, {}, &now);
+    CHECK_EQ(h.n_attn_tokens, 80);
+    CHECK_EQ(h.n_linear_tokens, 64);
+    CHECK_EQ(same_as_saved(b.f, was, now), 5);
+    std::filesystem::remove_all(shm);
+}
+
+TEST(when_room_runs_out_the_most_recently_used_conversation_is_saved_first) {
+    Registry reg;
+    if (!save_world_ok(reg)) return;
+    const std::string shm = fresh_dir("shm");
+    REQUIRE(!shm.empty());
+    const auto old_p = tok_run(4100, 336), mid_p = tok_run(9100, 336), new_p = tok_run(15100, 336);
+    {
+        SaveSide a;
+        REQUIRE_EQ(a.build(reg), RAD_OK);
+        a.publish_conv(1, old_p);
+        a.publish_conv(2, mid_p);
+        a.publish_conv(3, new_p);
+        /* The oldest conversation is used again: it is now the most recent. */
+        std::vector<std::vector<int32_t>> hit;
+        CHECK_EQ(a.f.pc.lookup(old_p, {}, &hit).n_attn_tokens, 320);
+        mp::SaveOptions o = save_opts(shm, "");
+        /* Room for about one and a half conversations (20 entries, a snapshot each). */
+        const int64_t per = (int64_t)((a.id.entry_bytes + 4095) / 4096 * 4096) + 72 + 16 * 4;
+        const int64_t snap = (a.id.snapshot_bytes + 4095) / 4096 * 4096 + 56;
+        o.shm_cap_bytes = 4096 * 2 + 30 * per + snap;
+        const mp::SaveResult r = a.xk.save(o, a.id);
+        CHECK(r.written);
+        CHECK(r.bytes_hit);
+        CHECK(r.entries >= 20 && r.entries < 40);
+    }
+    SaveSide b;
+    REQUIRE_EQ(b.build(reg), RAD_OK);
+    CHECK(b.xk.adopt(save_opts(shm, ""), b.id) >= 20);
+    CHECK_EQ(b.restore(old_p), 20);               /* the most recent, whole */
+    CHECK_EQ(b.restore(new_p) + b.restore(mid_p) < 20, true);
+    std::filesystem::remove_all(shm);
+}
+
+TEST(a_save_too_large_for_the_tmpfs_cap_goes_to_disk_and_comes_back) {
+    Registry reg;
+    if (!save_world_ok(reg)) return;
+    const std::string shm = fresh_dir("shm"), disk = fresh_dir("disk");
+    REQUIRE(!shm.empty() && !disk.empty());
+    const auto prompt = tok_run(4100, 336);
+    std::vector<std::vector<int32_t>> was;
+    {
+        SaveSide a;
+        REQUIRE_EQ(a.build(reg), RAD_OK);
+        was = a.publish_conv(1, prompt);
+        fill(a.f, 0);
+        mp::SaveOptions o = save_opts(shm, disk);
+        o.shm_cap_bytes = 64 << 10;
+        const mp::SaveResult r = a.xk.save(o, a.id);
+        CHECK(r.written);
+        CHECK_EQ(r.tier, std::string("disk"));
+        CHECK_EQ(r.path.compare(0, disk.size(), disk), 0);
+        CHECK_EQ(count_files(shm), 0);
+        CHECK_EQ(count_files(disk), 1);
+        /* Host RAM short of the reserve: disk too. */
+        o = save_opts(shm, disk);
+        o.host_reserve_bytes = 1ll << 41;
+        SaveSide a2;
+        REQUIRE_EQ(a2.build(reg), RAD_OK);
+        a2.publish_conv(2, tok_run(9100, 336));
+        CHECK_EQ(a2.xk.save(o, a2.id).tier, std::string("disk"));
+    }
+    /* The second save superseded the first; adopt it and the first conversation is not there,
+     * so save it once more and adopt that. */
+    {
+        SaveSide a;
+        REQUIRE_EQ(a.build(reg), RAD_OK);
+        was = a.publish_conv(1, prompt);
+        fill(a.f, 0);
+        mp::SaveOptions o = save_opts(shm, disk);
+        o.shm_cap_bytes = 0;
+        REQUIRE(a.xk.save(o, a.id).written);
+    }
+    CHECK_EQ(count_files(disk), 1);
+    SaveSide b;
+    REQUIRE_EQ(b.build(reg), RAD_OK);
+    CHECK_EQ(b.xk.adopt(save_opts(shm, disk), b.id), 20);
+    CHECK_EQ(b.xk.saved()->stats().adopted_tier, std::string("disk"));
+    CHECK_EQ(b.restore(prompt), 20);
+    std::vector<std::vector<int32_t>> now;
+    CHECK_EQ(b.f.pc.lookup(prompt, {}, &now).n_attn_tokens, 320);
+    CHECK_EQ(same_as_saved(b.f, was, now), 20);
+    std::filesystem::remove_all(shm);
+    std::filesystem::remove_all(disk);
+}
+
+TEST(saved_entries_expire_with_the_ttl_and_a_capacity_drop_never_takes_one) {
+    Registry reg;
+    if (!save_world_ok(reg)) return;
+    const std::string shm = fresh_dir("shm");
+    REQUIRE(!shm.empty());
+    const auto prompt = tok_run(4100, 336);
+    {
+        SaveSide a;
+        REQUIRE_EQ(a.build(reg), RAD_OK);
+        a.publish_conv(1, prompt);
+        REQUIRE(a.xk.save(save_opts(shm, ""), a.id).written);
+    }
+    SaveSide b;
+    REQUIRE_EQ(b.build(reg), RAD_OK);
+    CHECK_EQ(b.xk.adopt(save_opts(shm, ""), b.id), 20);
+    /* No slot held, so nothing to take room from. */
+    BlockHash v;
+    CHECK(!b.t.cheaper_host_entry(b.f.pc.chain(prompt, {}, 1).back(), &v));
+    /* Saved records are on the host list for expiry, and their pages go back when they go. */
+    std::vector<BlockHash> keys;
+    b.f.pc.expired_keys(rad_mono_ns() + 1, &keys);
+    CHECK_EQ((int64_t)keys.size(), 20);
+    CHECK_EQ(b.xk.drop(keys, "ttl"), 20);
+    CHECK_EQ(b.xk.saved()->entries_held(), 0);
+    CHECK_EQ(b.f.pc.size(), 0);
+    std::filesystem::remove_all(shm);
 }
 
 RAD_TEST_MAIN()

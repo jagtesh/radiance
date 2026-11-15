@@ -5,11 +5,17 @@
  * /admin/mem reports. A fake pin backend counts every pin; no device. The KV executor's tests are
  * in mem_test (park and restore through IdleTiers/TierExec, elastic chunks). */
 #include "mempress/hoststore.h"
+#include "mempress/kvsave.h"
 #include "rad_core.h"
 #include "rad_test.h"
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <vector>
 
@@ -187,6 +193,220 @@ TEST(a_failed_pin_is_a_refusal_not_a_crash) {
     CHECK_EQ(got, 0);
     CHECK_EQ(p->refusals(), 1);
     CHECK_EQ(st.stats().refusals, 1);
+}
+
+
+/* ================================================================== the KV save file (kvsave.h)
+ *
+ * The format alone, no cache: records written and read back with their checksums, every way a
+ * file is refused (another model, other weights, another layout, a torn write, a damaged
+ * header), a damaged record caught at read, and the housekeeping of a save directory. */
+namespace {
+
+std::string kv_dir() {
+    char t[] = "/dev/shm/radiance-kvsave-host-XXXXXX";
+    const char* d = mkdtemp(t);
+    return d ? d : "";
+}
+
+mp::SaveIdentity kv_id() {
+    mp::SaveIdentity id;
+    id.served = "swift.v2";
+    id.lineage = "0123456789abcdef";
+    id.layout = "v1 arch=test kv=fp8";
+    id.entry_bytes = 5000;          /* not a page multiple: padding is exercised */
+    id.block_tokens = 16;
+    id.snapshot_bytes = 9000;
+    return id;
+}
+
+std::vector<char> blob(int64_t n, int seed) {
+    std::vector<char> v((size_t)n);
+    for (int64_t i = 0; i < n; ++i) v[(size_t)i] = (char)((i * 131 + seed * 7919) ^ (i >> 7));
+    return v;
+}
+
+/* Writes `ne` entries and `ns` snapshots; returns the file. */
+std::string write_save(const std::string& dir, const mp::SaveIdentity& id, int ne, int ns,
+                       const std::string& name = "swift_v2.1.100.rkv") {
+    mp::SaveWriter w;
+    std::string why;
+    if (!w.open(dir, name, false, &why)) return "";
+    std::vector<mp::SavedEntryMeta> em;
+    std::vector<mp::SavedSnapMeta> sm;
+    for (int i = 0; i < ne; ++i) {
+        mp::SavedEntryMeta m;
+        const std::vector<char> b = blob(id.entry_bytes, i);
+        if (!w.add(b.data(), (uint64_t)b.size(), &m.off, &m.sum)) return "";
+        m.key = BlockHash{ (uint64_t)i + 1, 77 };
+        if (i > 0) m.parent = BlockHash{ (uint64_t)i, 77 };
+        m.depth = (uint32_t)i;
+        m.age_ns = 1000ull * (uint64_t)i;
+        m.bytes = (uint64_t)b.size();
+        for (int t = 0; t < id.block_tokens; ++t) m.tokens.push_back(i * 100 + t);
+        em.push_back(m);
+    }
+    for (int i = 0; i < ns; ++i) {
+        mp::SavedSnapMeta q;
+        const std::vector<char> b = blob(id.snapshot_bytes, 1000 + i);
+        if (!w.add(b.data(), (uint64_t)b.size(), &q.off, &q.sum)) return "";
+        q.key = BlockHash{ (uint64_t)i + 1, 77 };
+        q.pos = 16 * (i + 1);
+        q.bytes = (uint64_t)b.size();
+        sm.push_back(q);
+    }
+    if (!w.finish(id, em, sm, &why)) return "";
+    return w.path();
+}
+
+}  /* namespace */
+
+TEST(kv_save_records_come_back_with_their_tokens_links_and_checksums) {
+    const std::string dir = kv_dir();
+    REQUIRE(!dir.empty());
+    const mp::SaveIdentity id = kv_id();
+    const std::string path = write_save(dir, id, 5, 2);
+    REQUIRE(!path.empty());
+    CHECK(!std::filesystem::exists(path + ".tmp"));
+    std::vector<mp::SavedEntryMeta> em;
+    std::vector<mp::SavedSnapMeta> sm;
+    bool mismatch = true;
+    std::string why;
+    auto f = mp::SavedFile::open(path, id, &em, &sm, &mismatch, &why);
+    REQUIRE(f != nullptr);
+    CHECK(!mismatch);
+    CHECK(f->shm());
+    REQUIRE_EQ(em.size(), 5u);
+    REQUIRE_EQ(sm.size(), 2u);
+    for (int i = 0; i < 5; ++i) {
+        CHECK(em[(size_t)i].key == (BlockHash{ (uint64_t)i + 1, 77 }));
+        CHECK_EQ(em[(size_t)i].parent.valid(), i > 0);
+        CHECK_EQ(em[(size_t)i].tokens[3], i * 100 + 3);
+        CHECK_EQ((int64_t)(em[(size_t)i].off % 4096), (int64_t)0);
+        std::vector<char> got((size_t)id.entry_bytes);
+        CHECK(f->read(em[(size_t)i].off, em[(size_t)i].bytes, em[(size_t)i].sum, got.data(), &why));
+        CHECK(got == blob(id.entry_bytes, i));
+    }
+    std::vector<char> s1((size_t)id.snapshot_bytes);
+    CHECK(f->read(sm[1].off, sm[1].bytes, sm[1].sum, s1.data(), &why));
+    CHECK(s1 == blob(id.snapshot_bytes, 1001));
+    CHECK_EQ(sm[1].pos, (int64_t)32);
+    /* A loaded record's pages go back (tmpfs), and the file still reads elsewhere. */
+    struct stat a {}, b {};
+    REQUIRE_EQ(::stat(path.c_str(), &a), 0);
+    f->release(em[0].off, em[0].bytes);
+    REQUIRE_EQ(::stat(path.c_str(), &b), 0);
+    CHECK(b.st_blocks < a.st_blocks);
+    CHECK_EQ(b.st_size, a.st_size);
+    std::vector<char> got((size_t)id.entry_bytes);
+    CHECK(f->read(em[4].off, em[4].bytes, em[4].sum, got.data(), &why));
+    std::filesystem::remove_all(dir);
+}
+
+TEST(kv_save_of_another_model_weights_or_layout_is_refused_as_a_mismatch) {
+    const std::string dir = kv_dir();
+    REQUIRE(!dir.empty());
+    const std::string path = write_save(dir, kv_id(), 3, 1);
+    REQUIRE(!path.empty());
+    for (int which = 0; which < 5; ++which) {
+        mp::SaveIdentity want = kv_id();
+        if (which == 0) want.served = "swift";
+        if (which == 1) want.lineage = "fedcba9876543210";
+        if (which == 2) want.layout += " block=32";
+        if (which == 3) want.entry_bytes = 5004;
+        if (which == 4) want.snapshot_bytes = 0;
+        std::vector<mp::SavedEntryMeta> em;
+        std::vector<mp::SavedSnapMeta> sm;
+        bool mismatch = false;
+        std::string why;
+        CHECK(mp::SavedFile::open(path, want, &em, &sm, &mismatch, &why) == nullptr);
+        CHECK(mismatch);
+        CHECK(!why.empty());
+    }
+    std::filesystem::remove_all(dir);
+}
+
+TEST(kv_save_torn_or_damaged_files_are_refused_and_a_damaged_record_fails_its_read) {
+    const std::string dir = kv_dir();
+    REQUIRE(!dir.empty());
+    const mp::SaveIdentity id = kv_id();
+    const std::string path = write_save(dir, id, 4, 1);
+    REQUIRE(!path.empty());
+    std::vector<mp::SavedEntryMeta> em;
+    std::vector<mp::SavedSnapMeta> sm;
+    bool mismatch = false;
+    std::string why;
+    auto f = mp::SavedFile::open(path, id, &em, &sm, &mismatch, &why);
+    REQUIRE(f != nullptr);
+    /* One byte of the third record. */
+    const int fd = ::open(path.c_str(), O_RDWR);
+    REQUIRE(fd >= 0);
+    char c = 0;
+    REQUIRE_EQ(::pread(fd, &c, 1, (off_t)em[2].off + 4999), (ssize_t)1);
+    c ^= 1;
+    REQUIRE_EQ(::pwrite(fd, &c, 1, (off_t)em[2].off + 4999), (ssize_t)1);
+    std::vector<char> got((size_t)id.entry_bytes);
+    CHECK(!f->read(em[2].off, em[2].bytes, em[2].sum, got.data(), &why));
+    CHECK(why.find("checksum") != std::string::npos);
+    CHECK(f->read(em[1].off, em[1].bytes, em[1].sum, got.data(), &why));
+    /* A damaged header. */
+    REQUIRE_EQ(::pread(fd, &c, 1, 300), (ssize_t)1);
+    c ^= 4;
+    REQUIRE_EQ(::pwrite(fd, &c, 1, 300), (ssize_t)1);
+    CHECK(mp::SavedFile::open(path, id, &em, &sm, &mismatch, &why) == nullptr);
+    CHECK(mismatch);
+    ::close(fd);
+    /* A torn write: the index is past the end. */
+    const std::string p2 = write_save(dir, id, 4, 1, "swift_v2.1.200.rkv");
+    REQUIRE(!p2.empty());
+    REQUIRE_EQ(::truncate(p2.c_str(), 4096 * 3), 0);
+    CHECK(mp::SavedFile::open(p2, id, &em, &sm, &mismatch, &why) == nullptr);
+    CHECK(mismatch);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(kv_save_directories_list_a_models_saves_newest_first_and_prune_stale_ones) {
+    const std::string dir = kv_dir();
+    REQUIRE(!dir.empty());
+    const mp::SaveIdentity id = kv_id();
+    CHECK(mp::kvsave_prefix("swift.v2") == "swift_v2.");
+    REQUIRE(!write_save(dir, id, 1, 0, "swift_v2.10.100.rkv").empty());
+    REQUIRE(!write_save(dir, id, 1, 0, "swift_v2.11.300.rkv").empty());
+    REQUIRE(!write_save(dir, id, 1, 0, "swift_v2.12.200.rkv").empty());
+    REQUIRE(!write_save(dir, id, 1, 0, "swift_v2_b.13.900.rkv").empty());   /* another model */
+    const std::vector<std::string> mine = mp::kvsave_files(dir, "swift.v2");
+    REQUIRE_EQ(mine.size(), 3u);
+    CHECK(mine[0] == dir + "/swift_v2.11.300.rkv");
+    CHECK(mine[2] == dir + "/swift_v2.10.100.rkv");
+    CHECK(mp::kvsave_dir_bytes(dir) > 4 * 3 * 4096);
+    /* A writer that is gone left a temporary file; one that is alive (this process) keeps it. */
+    const std::string dead = dir + "/swift_v2.999999999.5.rkv.tmp";
+    const std::string live = dir + "/swift_v2." + std::to_string(::getpid()) + ".6.rkv.tmp";
+    for (const std::string& p : { dead, live }) { const int fd = ::creat(p.c_str(), 0644); REQUIRE(fd >= 0); ::close(fd); }
+    CHECK_EQ(mp::kvsave_prune(dir, 0), 1);
+    CHECK(!std::filesystem::exists(dead));
+    CHECK(std::filesystem::exists(live));
+    /* An old save goes past the age limit. */
+    const std::string old = mine[2];
+    struct timespec ts[2] = { { 1000, 0 }, { 1000, 0 } };
+    REQUIRE_EQ(::utimensat(AT_FDCWD, old.c_str(), ts, 0), 0);
+    CHECK_EQ(mp::kvsave_prune(dir, 3600), 1);
+    CHECK(!std::filesystem::exists(old));
+    CHECK_EQ(mp::kvsave_files(dir, "swift.v2").size(), 2u);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(kv_save_checksum_sees_one_flipped_bit_anywhere) {
+    std::vector<char> b = blob(4096 + 13, 3);
+    const uint64_t h = mp::kvsave_sum(b.data(), b.size());
+    for (size_t at : { (size_t)0, (size_t)7, (size_t)31, (size_t)32, (size_t)2049, b.size() - 1 })
+        for (int bit : { 0, 7 }) {
+            b[at] ^= (char)(1 << bit);
+            CHECK(mp::kvsave_sum(b.data(), b.size()) != h);
+            b[at] ^= (char)(1 << bit);
+        }
+    CHECK_EQ(mp::kvsave_sum(b.data(), b.size()), h);
+    CHECK(mp::kvsave_sum(b.data(), b.size() - 1) != h);
 }
 
 RAD_TEST_MAIN()
