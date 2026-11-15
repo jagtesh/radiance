@@ -139,6 +139,11 @@ public:
     /* Waits until every record handed to add() is written; false if a write failed. Call before
      * the memory behind those records is reused or freed. */
     bool drain();
+    /* Records handed to add() so far, and a wait until the first `n` of them are written (false
+     * if a write failed): a fence finer than drain(), so the caller frees one batch's memory while
+     * the next batch is still being written. */
+    uint64_t queued() const { return queued_; }
+    bool wait_written(uint64_t n);
     /* Where the time went (ns): checksums on the caller's thread, writes on the writer's, and the
      * caller's waits for the writer. */
     struct Timing { uint64_t sum_ns = 0, write_ns = 0, wait_ns = 0; };
@@ -167,6 +172,7 @@ private:
     std::condition_variable wcv_;
     std::deque<Job> jobs_;
     bool writer_busy_ = false, writer_stop_ = false, writer_failed_ = false;
+    uint64_t queued_ = 0, written_ = 0;   /* records handed to the writer, and written */
     Timing timing_;
     int         fd_ = -1;
     bool        direct_ = false, disk_ = false;

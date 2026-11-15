@@ -163,6 +163,19 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
     std::unordered_set<BlockHash, BlockHashHash> written;
     std::vector<char> bounce;
     uint64_t copy_ns = 0, read_ns = 0, drop_ns = 0;   /* the loop's own time, for the log line */
+    /* The slice before this one: dropped once its records are written (a fence on the writer), so
+     * the writer goes on with this slice's records meanwhile instead of draining at each slice. */
+    std::vector<BlockHash> pending_drop;
+    uint64_t pending_fence = 0;
+    auto drop_pending = [&]() -> bool {
+        if (pending_drop.empty()) return true;
+        if (!w.wait_written(pending_fence)) return false;
+        const uint64_t td = rad_mono_ns();
+        (void)pc->drop(pending_drop);
+        drop_ns += rad_mono_ns() - td;
+        pending_drop.clear();
+        return true;
+    };
     int64_t index_bytes = 0;
     bool stop = false;
     const uint64_t now = rad_mono_ns();
@@ -182,6 +195,12 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
                 wb.push_back(items[i].key);
         }
         if (!wb.empty()) {
+            /* Copies from VRAM need host slots: give the previous slice's back first. */
+            if (!drop_pending()) {
+                r.why = fmt("writing %s failed", w.path().c_str());
+                w.abort();
+                return r;
+            }
             std::vector<TierJob> jobs;
             std::vector<BlockHash> refused;
             T.plan_writeback_for(wb, &jobs, &refused);
@@ -263,15 +282,15 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
         /* The slice is written (or left out): its host slots go back for the next slice, which so
          * reuses the segments pinned for this one. The engine is exiting; nothing reads the cache
          * again. */
-        /* The writer may still read this slice's host slots: wait for it before they go back. */
-        if (!w.drain()) {
+        /* The writer may still read this slice's host slots: the previous slice goes back now
+         * (its records are written by the time the fence passes), this one at the next. */
+        if (!drop_pending()) {
             r.why = fmt("writing %s failed", w.path().c_str());
             w.abort();
             return r;
         }
-        const uint64_t td = rad_mono_ns();
-        (void)pc->drop(slice);
-        drop_ns += rad_mono_ns() - td;
+        pending_drop = std::move(slice);
+        pending_fence = w.queued();
         at = end;
     }
     if (at < items.size() && !r.budget_hit && !r.bytes_hit) r.skipped += (int64_t)(items.size() - at);
