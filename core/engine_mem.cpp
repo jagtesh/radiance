@@ -34,6 +34,7 @@
 #include "mempress/x_kv.h"
 #include "server/server.h"
 
+#include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -42,6 +43,7 @@
 #include <climits>
 #include <cstdlib>
 #include <filesystem>
+#include <cstdio>
 #include <mutex>
 #include <set>
 
@@ -904,31 +906,85 @@ std::string weights_lineage(const Config& cfg) {
 /* The parent at startup, for the hot cache's check in save_options. */
 pid_t g_kv_parent = ::getppid();
 
-/* Whether radiance manager is still there to keep the hot cache (core/manager_protocol.h,
- * RAD_MANAGER_FD_CONTROL). Only an answer counts: the worker asks (RAD_MANAGER_ASK_BYTE) and a
- * living manager answers (RAD_MANAGER_ALIVE_BYTE) within a second; a manager that stopped this
- * worker has already written RAD_MANAGER_STOP_BYTE. A hang-up, or no answer, saves to the
- * directories. The pid alone is not enough: a PDEATHSIG stop arrives while the dying manager's
- * other threads still hold the parent pid, and its teardown can take longer than any fixed wait
- * (seen in the manager's a_crashed_manager test). Not a socket there (an engine started by hand):
- * the pid decides. */
-bool manager_alive() {
-    if (g_kv_parent <= 1 || ::getppid() != g_kv_parent) return false;
+/* radiance manager's hot cache (core/manager_protocol.h, docs/MANAGER.md §7): asks the manager on
+ * the control socket for room for `bytes` and receives its pool's chunks. Null (the directories)
+ * when the manager has no room, does not answer within a second (crashed or dying: a PDEATHSIG
+ * stop arrives while the dying manager's other threads still hold the parent pid), or the parent
+ * is gone. */
+std::shared_ptr<mp::ChunkList> ask_manager_chunks(int64_t bytes) {
+    if (g_kv_parent <= 1 || ::getppid() != g_kv_parent) return nullptr;
     const int fd = RAD_MANAGER_FD_CONTROL;
     struct stat st {};
-    if (::fstat(fd, &st) != 0 || !S_ISSOCK(st.st_mode)) return true;
-    if (::send(fd, RAD_MANAGER_ASK_BYTE, 1, MSG_DONTWAIT | MSG_NOSIGNAL) != 1) return false;
+    if (::fstat(fd, &st) != 0 || !S_ISSOCK(st.st_mode)) return nullptr;
+    const std::string ask = fmt("%s %lld\n", RAD_MANAGER_ASK, (long long)bytes);
+    if (::send(fd, ask.data(), ask.size(), MSG_DONTWAIT | MSG_NOSIGNAL) != (ssize_t)ask.size()) return nullptr;
+    std::string line;
+    std::vector<int> fds;
+    auto drop = [&fds]() -> std::shared_ptr<mp::ChunkList> {
+        for (int f : fds) ::close(f);
+        return nullptr;
+    };
     const uint64_t until = rad_mono_ns() + 1000000000ull;
-    for (uint64_t now = rad_mono_ns(); now < until; now = rad_mono_ns()) {
+    while (line.find('\n') == std::string::npos) {
+        const uint64_t now = rad_mono_ns();
+        if (now >= until) return drop();
         struct pollfd p { fd, POLLIN, 0 };
-        if (::poll(&p, 1, (int)((until - now) / 1000000ull) + 1) <= 0) return false;
-        char buf[64];
-        const ssize_t n = ::recv(fd, buf, sizeof buf, MSG_DONTWAIT);
-        if (n <= 0) return false;   /* the manager's end closed */
-        for (ssize_t k = 0; k < n; ++k)
-            if (buf[k] == RAD_MANAGER_STOP_BYTE[0] || buf[k] == RAD_MANAGER_ALIVE_BYTE[0]) return true;
+        if (::poll(&p, 1, (int)((until - now) / 1000000ull) + 1) <= 0) return drop();
+        char data[256];
+        alignas(struct cmsghdr) char ctl[CMSG_SPACE(sizeof(int) * RAD_MANAGER_MAX_CHUNKS)];
+        struct iovec iov { data, sizeof data };
+        struct msghdr m {};
+        m.msg_iov = &iov;
+        m.msg_iovlen = 1;
+        m.msg_control = ctl;
+        m.msg_controllen = sizeof ctl;
+        const ssize_t n = ::recvmsg(fd, &m, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
+        if (n <= 0) return drop();   /* the manager's end closed */
+        for (struct cmsghdr* c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c))
+            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
+                const size_t k = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+                const int* got = (const int*)CMSG_DATA(c);
+                for (size_t q = 0; q < k; ++q) fds.push_back(got[q]);
+            }
+        line.append(data, (size_t)n);
     }
-    return false;
+    long long count = -1, chunk = 0;
+    char word[16] = {};
+    if (std::sscanf(line.c_str(), "%15s %lld %lld", word, &count, &chunk) != 3 || std::string(word) != RAD_MANAGER_ALIVE ||
+        count < 0 || (size_t)count != fds.size() || (count > 0 && chunk <= 0)) {
+        RAD_WARN("kv save: the manager's answer '%s' (with %zu descriptors) is not one this build reads",
+                 line.substr(0, line.find('\n')).c_str(), fds.size());
+        return drop();
+    }
+    if (count == 0) {
+        RAD_INFO("kv save: the manager's pool has no room for %s; the save goes to the directories",
+                 humanb(bytes).c_str());
+        return nullptr;
+    }
+    return std::make_shared<mp::ChunkList>(std::move(fds), (uint64_t)chunk);
+}
+
+/* The last save's chunks, inherited from RAD_MANAGER_FD_CHUNK0 on: taken once, kept for the
+ * process's life (adoption reads from them, and so does a save of what is still unloaded). */
+std::shared_ptr<mp::ChunkList> adopt_chunks(const Config& cfg) {
+    static std::once_flag once;
+    static std::shared_ptr<mp::ChunkList> held;
+    std::call_once(once, [&cfg] {
+        if (!cfg.mem_kv_hot_cache || cfg.mem_kv_adopt_chunks <= 0) return;
+        std::vector<int> fds;
+        for (int64_t k = 0; k < cfg.mem_kv_adopt_chunks; ++k) {
+            const int fd = RAD_MANAGER_FD_CHUNK0 + (int)k;
+            if (::fcntl(fd, F_GETFD) < 0) {
+                RAD_WARN("kv save: --mem-kv-adopt-chunks %lld, but descriptor %d is not open; nothing adopted from the "
+                         "manager", (long long)cfg.mem_kv_adopt_chunks, fd);
+                return;
+            }
+            (void)::fcntl(fd, F_SETFD, FD_CLOEXEC);
+            fds.push_back(fd);
+        }
+        held = std::make_shared<mp::ChunkList>(std::move(fds), (uint64_t)cfg.mem_kv_chunk_mib << 20);
+    });
+    return held;
 }
 
 mp::SaveOptions save_options(const Config& cfg) {
@@ -940,13 +996,12 @@ mp::SaveOptions save_options(const Config& cfg) {
     o.host_reserve_bytes = cfg.mem_host_reserve_mib << 20;
     o.disk_reserve_bytes = cfg.mem_disk_reserve_gib << 30;
     o.max_age_s = cfg.mem_kv_save_max_age_s;
-    /* radiance manager's hot cache (docs/MANAGER.md §7). A save goes there only while the manager
-     * that started this engine is still there (manager_alive): a manager that crashed takes the
-     * memory file with it, so an orphan saves to the directories. */
-    o.adopt_fd = (int)cfg.mem_kv_adopt_fd;
-    if (cfg.mem_kv_save_fd >= 0 && manager_alive()) {
-        o.save_fd = (int)cfg.mem_kv_save_fd;
-        o.save_fd_cap_bytes = cfg.mem_kv_save_fd_cap_mib << 20;
+    /* radiance manager's hot cache (docs/MANAGER.md §7): adopt from its chunks, save into the ones
+     * it gives at the exit. A manager that crashed answers nothing, so an orphan saves to the
+     * directories. */
+    if (cfg.mem_kv_hot_cache) {
+        o.adopt = adopt_chunks(cfg);
+        o.ask_chunks = [](int64_t bytes) { return ask_manager_chunks(bytes); };
     }
     return o;
 }

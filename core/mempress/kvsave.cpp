@@ -219,6 +219,45 @@ std::string kvsave_prefix(const std::string& served) {
     return out + ".";
 }
 
+/* ------------------------------------------------------------------ the manager's chunks */
+
+ChunkList::~ChunkList() {
+    for (int fd : fds_)
+        if (fd >= 0) ::close(fd);
+}
+
+/* Calls f(fd, chunk offset, buffer offset, length) for each chunk piece of [off, off + n). */
+template <class F>
+static bool each_piece(const std::vector<int>& fds, uint64_t cb, uint64_t off, uint64_t n, F&& f) {
+    if (cb == 0 || off + n > (uint64_t)fds.size() * cb) return false;
+    for (uint64_t done = 0; done < n;) {
+        const uint64_t at = off + done, k = at / cb, in = at % cb, len = std::min(n - done, cb - in);
+        if (!f(fds[(size_t)k], in, done, len)) return false;
+        done += len;
+    }
+    return true;
+}
+
+bool ChunkList::write(const void* p, uint64_t n, uint64_t off) const {
+    return each_piece(fds_, bytes_, off, n, [p](int fd, uint64_t in, uint64_t done, uint64_t len) {
+        return pwrite_all(fd, (const char*)p + done, len, in);
+    });
+}
+
+bool ChunkList::read(void* p, uint64_t n, uint64_t off) const {
+    return each_piece(fds_, bytes_, off, n, [p](int fd, uint64_t in, uint64_t done, uint64_t len) {
+        return pread_all(fd, (char*)p + done, len, in);
+    });
+}
+
+void ChunkList::punch(uint64_t off, uint64_t n) const {
+    n = std::min(n, capacity() > off ? capacity() - off : 0);
+    (void)each_piece(fds_, bytes_, off, n, [](int fd, uint64_t in, uint64_t, uint64_t len) {
+        (void)::fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, (off_t)in, (off_t)len);
+        return true;
+    });
+}
+
 /* ------------------------------------------------------------------ writing */
 
 SaveWriter::~SaveWriter() {
@@ -259,22 +298,27 @@ bool SaveWriter::open(const std::string& dir, const std::string& final_name, boo
     return true;
 }
 
-bool SaveWriter::open_fd(int fd, const std::string& label, std::string* why) {
+bool SaveWriter::open_chunks(std::shared_ptr<ChunkList> chunks, const std::string& label, std::string* why) {
     final_ = label;
     tmp_.clear();
     disk_ = false;
     direct_ = false;
-    to_fd_ = true;
-    fd_ = fd >= 0 ? ::fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
-    if (fd_ < 0) {
-        if (why) *why = fmt("%s: descriptor %d is not open: %s", label.c_str(), fd, std::strerror(errno));
+    if (!chunks || chunks->count() == 0 || chunks->capacity() < 2 * kHeaderBytes) {
+        if (why) *why = label + ": no room in the chunks";
         return false;
     }
-    /* A fresh file from the manager; emptied anyway, so no old header can survive a torn save. */
-    if (::ftruncate(fd_, 0) != 0) {
-        if (why) *why = fmt("%s: cannot empty it: %s", label.c_str(), std::strerror(errno));
-        ::close(fd_);
-        fd_ = -1;
+    /* A descriptor of the first chunk keeps the writer's open/closed state as for a file. */
+    fd_ = ::fcntl(chunks->fd(0), F_DUPFD_CLOEXEC, 0);
+    if (fd_ < 0) {
+        if (why) *why = fmt("%s: the first chunk is not open: %s", label.c_str(), std::strerror(errno));
+        return false;
+    }
+    chunks_ = std::move(chunks);
+    /* Chunks are reused: an older save's header must not survive a torn one. */
+    static const char zero[kHeaderBytes] = {};
+    if (!chunks_->write(zero, kHeaderBytes, 0)) {
+        if (why) *why = label + ": cannot write the first chunk";
+        abort();
         return false;
     }
     if (!buf_) {
@@ -292,12 +336,16 @@ bool SaveWriter::open_fd(int fd, const std::string& label, std::string* why) {
     return true;
 }
 
+bool SaveWriter::put_at(const void* p, uint64_t n, uint64_t off) {
+    return chunks_ ? chunks_->write(p, n, off) : pwrite_all(fd_, p, n, off);
+}
+
 bool SaveWriter::flush(bool) {
     if (fill_ == 0) return true;
     /* Every record is padded to the page, so a flush is whole pages, as O_DIRECT needs. */
     const uint64_t n = up(fill_);
     if (n > fill_) std::memset(buf_ + fill_, 0, n - fill_);
-    if (!pwrite_all(fd_, buf_, n, pos_)) return false;
+    if (!put_at(buf_, n, pos_)) return false;
     pos_ += n;
     fill_ = 0;
     return true;
@@ -320,12 +368,12 @@ bool SaveWriter::put(const void* p, uint64_t n) {
 bool SaveWriter::add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum) {
     if (fd_ < 0 || !data) return false;
     *sum = kvsave_sum(data, bytes);
-    if (to_fd_) {
-        /* Straight from the caller's memory: the page allocation of the memory file is the cost
-         * (docs/MANAGER.md §7), a staging copy would only add to it. The padding stays a hole. */
+    if (chunks_) {
+        /* Straight from the caller's memory into the manager's pre-faulted pages (docs/MANAGER.md
+         * §7): a staging copy would only add a pass. The padding is left as it is. */
         if (!flush(true)) return false;
         *off = pos_;
-        if (!pwrite_all(fd_, data, bytes, pos_)) return false;
+        if (!put_at(data, bytes, pos_)) return false;
         pos_ += up(bytes);
         return true;
     }
@@ -388,14 +436,14 @@ bool SaveWriter::finish(const SaveIdentity& id, const std::vector<SavedEntryMeta
     h->tier = disk_ ? 1 : 0;
     copy_str(h->layout, sizeof h->layout, id.layout);
     h->header_sum = kvsave_sum(h, offsetof(FileHeader, header_sum));
-    if (!pwrite_all(fd_, h, kHeaderBytes, 0) || (disk_ && ::fdatasync(fd_) != 0)) {
+    if (!put_at(h, kHeaderBytes, 0) || (disk_ && ::fdatasync(fd_) != 0)) {
         if (why) *why = fmt("writing %s: %s", tmp_.c_str(), std::strerror(errno));
         abort();
         return false;
     }
     ::close(fd_);
     fd_ = -1;
-    if (to_fd_) return true;   /* the header written last is what makes it complete */
+    if (chunks_) return true;   /* the header written last is what makes it complete */
     if (::rename(tmp_.c_str(), final_.c_str()) != 0) {
         if (why) *why = fmt("renaming %s: %s", tmp_.c_str(), std::strerror(errno));
         ::unlink(tmp_.c_str());
@@ -405,10 +453,13 @@ bool SaveWriter::finish(const SaveIdentity& id, const std::vector<SavedEntryMeta
 }
 
 void SaveWriter::abort() {
-    if (fd_ >= 0 && to_fd_) (void)::ftruncate(fd_, 0);
+    if (fd_ >= 0 && chunks_) {
+        static const char zero[kHeaderBytes] = {};
+        (void)chunks_->write(zero, kHeaderBytes, 0);
+    }
     if (fd_ >= 0) ::close(fd_);
     fd_ = -1;
-    if (!tmp_.empty() && !to_fd_) ::unlink(tmp_.c_str());
+    if (!tmp_.empty() && !chunks_) ::unlink(tmp_.c_str());
 }
 
 /* ------------------------------------------------------------------ reading */
@@ -438,22 +489,31 @@ std::unique_ptr<SavedFile> SavedFile::open(const std::string& path, const SaveId
     return open_open(std::move(f), want, entries, snaps, mismatch, why);
 }
 
-std::unique_ptr<SavedFile> SavedFile::open_fd(int fd, const std::string& label, const SaveIdentity& want,
-                                              std::vector<SavedEntryMeta>* entries,
-                                              std::vector<SavedSnapMeta>* snaps, bool* mismatch,
-                                              std::string* why) {
+std::unique_ptr<SavedFile> SavedFile::open_chunks(std::shared_ptr<ChunkList> chunks, const std::string& label,
+                                                  const SaveIdentity& want, std::vector<SavedEntryMeta>* entries,
+                                                  std::vector<SavedSnapMeta>* snaps, bool* mismatch,
+                                                  std::string* why) {
     *mismatch = false;
     entries->clear();
     snaps->clear();
-    auto f = std::unique_ptr<SavedFile>(new SavedFile());
-    f->path_ = label;
-    f->linked_ = false;   /* nothing to unlink: the manager holds the file */
-    f->fd_ = fd >= 0 ? ::fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
-    if (f->fd_ < 0) {
-        *why = fmt("descriptor %d is not open: %s", fd, std::strerror(errno));
+    if (!chunks || chunks->count() == 0) {
+        *why = "no chunks";
         return nullptr;
     }
+    auto f = std::unique_ptr<SavedFile>(new SavedFile());
+    f->path_ = label;
+    f->linked_ = false;   /* nothing to unlink: the manager holds the chunks */
+    f->fd_ = ::fcntl(chunks->fd(0), F_DUPFD_CLOEXEC, 0);
+    if (f->fd_ < 0) {
+        *why = fmt("the first chunk is not open: %s", std::strerror(errno));
+        return nullptr;
+    }
+    f->chunks_ = std::move(chunks);
     return open_open(std::move(f), want, entries, snaps, mismatch, why);
+}
+
+bool SavedFile::get_at(void* p, uint64_t n, uint64_t off) const {
+    return chunks_ ? chunks_->read(p, n, off) : pread_all(fd_, p, n, off);
 }
 
 std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, const SaveIdentity& want,
@@ -465,15 +525,15 @@ std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, co
         *why = fmt("cannot stat: %s", std::strerror(errno));
         return nullptr;
     }
-    f->file_bytes_ = (uint64_t)st.st_size;
-    f->shm_ = on_tmpfs(f->fd_);
+    f->file_bytes_ = f->chunks_ ? f->chunks_->capacity() : (uint64_t)st.st_size;
+    f->shm_ = f->chunks_ ? true : on_tmpfs(f->fd_);
     auto bad = [&](const std::string& w) -> std::unique_ptr<SavedFile> {
         *mismatch = true;
         *why = w;
         return nullptr;
     };
     FileHeader h {};
-    if (f->file_bytes_ < kHeaderBytes || !pread_all(f->fd_, &h, sizeof h, 0))
+    if (f->file_bytes_ < kHeaderBytes || !f->get_at(&h, sizeof h, 0))
         return bad("shorter than a header");
     if (std::memcmp(h.magic, kMagic, sizeof kMagic) != 0) return bad("not a save file");
     if (h.version != kVersion || h.header_bytes != kHeaderBytes)
@@ -498,7 +558,7 @@ std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, co
         h.index_bytes > (1ull << 34))
         return bad("the index lies outside the file (a torn write)");
     std::vector<char> index((size_t)h.index_bytes);
-    if (!pread_all(f->fd_, index.data(), h.index_bytes, h.index_off))
+    if (!f->get_at(index.data(), h.index_bytes, h.index_off))
         return bad("the index cannot be read");
     if (kvsave_sum(index.data(), index.size()) != h.index_sum) return bad("the index's checksum does not match");
     const uint64_t data_end = h.index_off;
@@ -562,7 +622,7 @@ bool SavedFile::read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std:
             if (!ok) { ::close(dfd_); dfd_ = -1; }   /* O_DIRECT refused after all: buffered */
         }
     }
-    if (!ok) ok = pread_all(fd_, dst, bytes, off);
+    if (!ok) ok = get_at(dst, bytes, off);
     if (!ok) {
         if (why) *why = fmt("%s: a short read at %llu", path_.c_str(), (unsigned long long)off);
         return false;
@@ -576,6 +636,7 @@ bool SavedFile::read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std:
 }
 
 void SavedFile::release(uint64_t off, uint64_t bytes) {
+    if (chunks_) { chunks_->punch(off, up(bytes)); return; }
     if (!shm_ || fd_ < 0) return;
     (void)::fallocate(fd_, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, (off_t)off, (off_t)up(bytes));
 }

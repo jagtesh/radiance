@@ -93,17 +93,42 @@ struct SavedSnapMeta {
     uint64_t  off = 0, bytes = 0, sum = 0;
 };
 
+/* ------------------------------------------------------------------ the manager's chunks */
+/* A save laid across radiance manager's host-RAM chunks (core/manager_protocol.h,
+ * docs/MANAGER.md §7): logical offset L is chunk L / chunk_bytes at L % chunk_bytes. Owns its
+ * descriptors (closed by the destructor; the manager keeps its own). */
+class ChunkList {
+public:
+    ChunkList(std::vector<int> fds, uint64_t chunk_bytes) : fds_(std::move(fds)), bytes_(chunk_bytes) {}
+    ~ChunkList();
+    ChunkList(const ChunkList&) = delete;
+    ChunkList& operator=(const ChunkList&) = delete;
+    uint64_t capacity() const { return (uint64_t)fds_.size() * bytes_; }
+    size_t   count() const { return fds_.size(); }
+    uint64_t chunk_bytes() const { return bytes_; }
+    int      fd(size_t i) const { return fds_[i]; }
+    /* False past the capacity or on a failed call. */
+    bool write(const void* p, uint64_t n, uint64_t off) const;
+    bool read(void* p, uint64_t n, uint64_t off) const;
+    /* Gives the range's pages back (a hole in each chunk it covers). */
+    void punch(uint64_t off, uint64_t n) const;
+
+private:
+    std::vector<int> fds_;
+    uint64_t bytes_ = 0;
+};
+
 /* ------------------------------------------------------------------ writing */
 class SaveWriter {
 public:
     ~SaveWriter();
     /* A temporary file in `dir` (created if missing) for `final_name`. `disk`: try O_DIRECT. */
     bool open(const std::string& dir, const std::string& final_name, bool disk, std::string* why);
-    /* Into an inherited memory file (radiance manager's hot cache, docs/MANAGER.md §7) instead:
-     * the file is emptied, records are written straight from the caller's memory (no staging
-     * copy), the header last, and nothing is renamed. `label` names it in logs. The caller's
-     * descriptor is duplicated, never closed. */
-    bool open_fd(int fd, const std::string& label, std::string* why);
+    /* Into radiance manager's chunks instead (docs/MANAGER.md §7): the old header is zeroed
+     * first (chunks are reused), records are written straight from the caller's memory (no
+     * staging copy), the header last, nothing is renamed, and the capacity bounds the save.
+     * `label` names it in logs. */
+    bool open_chunks(std::shared_ptr<ChunkList> chunks, const std::string& label, std::string* why);
     /* Appends one record, 4096-aligned and padded; `*off` and `*sum` say where and what. */
     bool add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum);
     /* Bytes the file holds so far, padding included. */
@@ -115,13 +140,15 @@ public:
     void abort();
     const std::string& path() const { return final_; }
     bool direct() const { return direct_; }
-    bool to_fd() const { return to_fd_; }
+    bool to_chunks() const { return chunks_ != nullptr; }
 
 private:
     bool flush(bool all);
     bool put(const void* p, uint64_t n);
+    bool put_at(const void* p, uint64_t n, uint64_t off);
+    std::shared_ptr<ChunkList> chunks_;
     int         fd_ = -1;
-    bool        direct_ = false, disk_ = false, to_fd_ = false;
+    bool        direct_ = false, disk_ = false;
     std::string tmp_, final_;
     char*       buf_ = nullptr;        /* 4096-aligned staging */
     uint64_t    cap_ = 0, fill_ = 0;   /* staging bytes */
@@ -139,13 +166,13 @@ public:
                                            std::vector<SavedEntryMeta>* entries,
                                            std::vector<SavedSnapMeta>* snaps, bool* mismatch,
                                            std::string* why);
-    /* The same from an inherited memory file (the manager's hot cache): the descriptor is
-     * duplicated; nothing is unlinked; a mismatch is reported, never deleted (the manager owns
-     * the file). */
-    static std::unique_ptr<SavedFile> open_fd(int fd, const std::string& label, const SaveIdentity& want,
-                                              std::vector<SavedEntryMeta>* entries,
-                                              std::vector<SavedSnapMeta>* snaps, bool* mismatch,
-                                              std::string* why);
+    /* The same from radiance manager's chunks (the hot cache): nothing is unlinked; a mismatch is
+     * reported, never deleted (the manager owns the chunks); a loaded record's pages are punched
+     * out of its chunks. */
+    static std::unique_ptr<SavedFile> open_chunks(std::shared_ptr<ChunkList> chunks, const std::string& label,
+                                                  const SaveIdentity& want, std::vector<SavedEntryMeta>* entries,
+                                                  std::vector<SavedSnapMeta>* snaps, bool* mismatch,
+                                                  std::string* why);
     /* Reads one record into `dst` and checks it. False on a short read or a checksum mismatch. */
     bool read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std::string* why);
     /* A tmpfs file gives a loaded record's pages back (a hole); no-op on disk. */
@@ -161,6 +188,8 @@ private:
                                                 std::vector<SavedEntryMeta>* entries,
                                                 std::vector<SavedSnapMeta>* snaps, bool* mismatch,
                                                 std::string* why);
+    bool        get_at(void* p, uint64_t n, uint64_t off) const;
+    std::shared_ptr<ChunkList> chunks_;
     int         fd_ = -1, dfd_ = -1;   /* buffered, and O_DIRECT for a disk file */
     std::string path_;
     bool        shm_ = false, linked_ = true;
@@ -251,10 +280,11 @@ struct SaveOptions {
     int64_t     max_age_s = 0;                 /* --mem-kv-save-max-age-s */
     /* Host RAM available now, bytes (null: available_host_ram()); for tests. */
     std::function<int64_t()> host_available;
-    /* radiance manager's hot cache (docs/MANAGER.md §7): -1 none. */
-    int         save_fd = -1;                  /* --mem-kv-save-fd, when its manager is still there */
-    int64_t     save_fd_cap_bytes = 0;         /* --mem-kv-save-fd-cap-mib; 0: RAM only */
-    int         adopt_fd = -1;                 /* --mem-kv-adopt-fd */
+    /* radiance manager's hot cache (docs/MANAGER.md §7). `ask_chunks` (null: no manager) asks it
+     * for room for `bytes` and returns chunks, or null for none (no room, no answer): then the
+     * directories. `adopt` holds the last save's chunks (null: none). */
+    std::function<std::shared_ptr<ChunkList>(int64_t bytes)> ask_chunks;
+    std::shared_ptr<ChunkList> adopt;
 };
 
 /* What a save did, for its log line and the tests. */
