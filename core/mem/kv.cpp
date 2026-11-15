@@ -1,6 +1,8 @@
 /* kv.cpp -- see kv.h. */
 #include "mem/kv.h"
 
+#include <numeric>
+
 #include "kvstream/carve.h"
 #include "kvstream/plan.h"
 
@@ -417,6 +419,7 @@ void KVManager::forget() {
     plans_.clear(); free_blocks_.clear(); refcount_.clear(); free_states_.clear();
     live_.clear(); free_usable_.clear(); bucket_blocks_.clear(); held_hist_.clear();
     chunk_blocks_.clear(); short_peak_.clear();
+    chunks_.clear();
     pool_ = nullptr;
     clears_.clear();
     seqs_.clear(); pending_.clear();
@@ -564,6 +567,44 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
         }
     }
 
+    /* ---- elastic chunks (see kv.h): a chunked group starts on a granule and holds whole
+     * chunks, so every chunk of every layer is whole granules. The rounding costs less than one
+     * chunk a group, and one more when the granule alignment would not otherwise fit the pool.
+     * One block table serves every rank, so the engine turns chunks on only for a single rank,
+     * where no other rank's block count must match. ---- */
+    chunks_.assign(plans_.size(), ChunkGroup{});
+    const int64_t gran = std::max<int64_t>(VMem::granularity(), 0);
+    if (chunks_on_ && kv_pool.elastic() && gran > 0 && initial_budget_bytes <= 0) {
+        int64_t used = kv_pool.used();
+        for (auto& p : plans_) {
+            const int64_t lbpb = p.paged() ? p.layer_bytes_per_block() : 0;
+            const bool want = p.kind == RAD_KV_FULL && !p.zero && !p.streamed() && lbpb > 0 &&
+                              p.n_layers > 0 && p.bytes_per_block == lbpb * p.n_layers;
+            int64_t C = 0;
+            if (want) {
+                const int64_t l = std::lcm(lbpb, gran) / lbpb;
+                if (l <= 4096) C = l;
+            }
+            if (C > 0 && p.n_blocks >= 2 * C) {
+                int64_t nb = p.n_blocks / C * C;
+                if (align_up(used, gran) + nb * p.bytes_per_block > kv_pool.bytes()) nb -= C;
+                if (nb >= 2 * C) {
+                    p.n_blocks = nb;
+                    p.n_slots = nb;
+                    ChunkGroup& cg = chunks_[(size_t)p.index];
+                    cg.C = C;
+                    cg.n = nb / C;
+                    cg.held.assign((size_t)cg.n, 0);
+                    cg.committed.assign((size_t)cg.n, 0);
+                    cg.free_since.assign((size_t)cg.n, 0);
+                    used = align_up(used, gran) + kv_pool_bytes(p);
+                    continue;
+                }
+            }
+            if (!p.zero) used = align_up(used, (int64_t)RAD_ALIGN_UNIT) + kv_pool_bytes(p);
+        }
+    }
+
     /* ---- carve. Every reservation comes from the KV pool only; the mover works inside the
      * weight slab and cannot reach it (spec §6). ---- */
     for (auto& p : plans_) {
@@ -579,7 +620,8 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
             continue;
         }
         int64_t off = 0;
-        void* ptr = kv_pool.reserve(p.name, bytes, RAD_ALIGN_UNIT, &off);
+        const bool ck = (size_t)p.index < chunks_.size() && chunks_[(size_t)p.index].C > 0;
+        void* ptr = kv_pool.reserve(p.name, bytes, ck ? gran : (int64_t)RAD_ALIGN_UNIT, &off);
         if (!ptr) {
             RAD_ERR("KV group '%s': %s did not fit the KV pool", p.name.c_str(),
                     humanb(bytes).c_str());
@@ -625,7 +667,22 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
      * and non-full groups remain backed. Runtime limits keep unbacked blocks unavailable. */
     if (pool_ && pool_->elastic() && initial_budget_bytes <= 0) {
         const int64_t used = pool_->used();
-        const int rc = pool_->commit(0, used);
+        /* Everything but the chunked groups, which back chunk 0 now and the rest as blocks are
+         * taken (elastic chunks, kv.h). */
+        std::vector<std::pair<int64_t, int64_t>> skip;
+        for (const auto& p : plans_)
+            if ((size_t)p.index < chunks_.size() && chunks_[(size_t)p.index].C > 0)
+                skip.push_back({p.pool_offset, p.pool_offset + p.pool_bytes});
+        std::sort(skip.begin(), skip.end());
+        int64_t at = 0;
+        int rc = RAD_OK;
+        for (const auto& r : skip) {
+            if (rc == RAD_OK && r.first > at) rc = pool_->commit(at, r.first - at);
+            at = std::max(at, r.second);
+        }
+        if (rc == RAD_OK && used > at) rc = pool_->commit(at, used - at);
+        for (size_t i = 0; rc == RAD_OK && i < chunks_.size(); ++i)
+            if (chunks_[i].C > 0) rc = commit_chunk(i, 0);
         if (rc < 0) {
             RAD_ERR("KV pool: the carve reserved %s of address space and the card would not back "
                     "it", humanb(used).c_str());
@@ -694,6 +751,13 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
                            (long long)(p.n_blocks * p.block_size));
             if (p.streamed())
                 report_ += kvstream_report_line(p);
+            if ((size_t)p.index < chunks_.size() && chunks_[(size_t)p.index].C > 0)
+                report_ += fmt("    %-14s elastic: %lld chunks of %lld blocks (%s, %lld tokens), "
+                               "committed as blocks are taken\n", p.name.c_str(),
+                               (long long)chunks_[(size_t)p.index].n,
+                               (long long)chunks_[(size_t)p.index].C,
+                               humanb(chunks_[(size_t)p.index].C * p.bytes_per_block).c_str(),
+                               (long long)(chunks_[(size_t)p.index].C * p.block_size));
         } else
             report_ += fmt("    %-14s %-6s %3lld layers  state %8s  %7lld slots = %9s\n",
                            p.name.c_str(), kind_of(p), (long long)p.n_layers,
@@ -748,6 +812,12 @@ int KVManager::grab_block(int32_t g, int32_t* out) {
                     (long long)free_usable_[(size_t)g]);
             return RAD_E_STATE;
         }
+        /* Normally committed already by grow_for; a take outside ensure() commits here. */
+        if (ensure_chunk(g, b) != RAD_OK) {
+            fl.push_back(b);
+            std::push_heap(fl.begin(), fl.end(), std::greater<int32_t>());
+            return RAD_E_FULL;
+        }
         refcount_[(size_t)g][(size_t)b] = 1;
         --free_usable_[(size_t)g];
         note_held(g, b, +1);
@@ -780,6 +850,14 @@ void KVManager::add_ref(size_t g, int32_t b) {
 
 /* Maintains held_hist_ (see kv.h). */
 void KVManager::note_held(int32_t g, int32_t b, int delta) {
+    if ((size_t)g < chunks_.size() && chunks_[(size_t)g].C > 0) {
+        ChunkGroup& cg = chunks_[(size_t)g];
+        const int64_t c = (int64_t)b / cg.C;
+        if (c >= 0 && c < cg.n) {
+            cg.held[(size_t)c] += delta;
+            if (cg.held[(size_t)c] == 0) cg.free_since[(size_t)c] = rad_mono_ns();
+        }
+    }
     auto& h = held_hist_[(size_t)g];
     if (h.empty()) return;
     const int64_t bucket = (int64_t)b / bucket_blocks_[(size_t)g];
@@ -882,7 +960,7 @@ int KVManager::grow_for(int32_t g, int64_t blocks) {
     const KVGroupPlan& p = plans_[(size_t)g];
     if (!p.paged()) return RAD_OK;
     const int64_t short_by = blocks - free_usable_[(size_t)g];
-    if (short_by <= 0) return RAD_OK;
+    if (short_by <= 0) return prepare_chunks(g, blocks);
 
     /* Record the shortfall, not the recall (see short_peak_ in kv.h). */
     if ((size_t)g < short_peak_.size() && short_by > short_peak_[(size_t)g])
@@ -906,7 +984,8 @@ int KVManager::grow_for(int32_t g, int64_t blocks) {
         }
     }
     RAD_TRY(set_loan(keep));
-    return free_usable_[(size_t)g] >= blocks ? RAD_OK : RAD_E_FULL;
+    if (free_usable_[(size_t)g] < blocks) return RAD_E_FULL;
+    return prepare_chunks(g, blocks);
 }
 
 int64_t KVManager::spare_tokens() {
@@ -938,6 +1017,12 @@ int KVManager::set_loan(int64_t tokens) {
                     (long long)(held_top(i) - bucket_blocks_[i]));
             return RAD_E_STATE;
         }
+    }
+    /* A lent block holds expert weights the slab writes, so its chunk must be backed first. */
+    for (size_t i = 0; i < plans_.size(); ++i) {
+        if (!lendable(plans_[i].index)) continue;
+        const int64_t live = plans_[i].n_blocks - lent_blocks(i, tokens);
+        if (live < live_[i]) RAD_TRY(commit_range(i, live, live_[i]));
     }
     apply_loan(tokens);
     return RAD_OK;
@@ -1086,6 +1171,8 @@ int KVManager::resize(int64_t tokens, int64_t seqs) {
             continue;
         }
         if (p.kind != RAD_KV_FULL) continue;
+        /* A chunked group backs a chunk when a block in it is taken, not here. */
+        if (chunked(p.index)) continue;
         const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
         for (int64_t layer = 0; layer < p.n_layers; ++layer) {
             const int64_t off = p.pool_offset + layer * p.layer_stride();
@@ -1126,12 +1213,178 @@ int KVManager::resize(int64_t tokens, int64_t seqs) {
         }
         if (p.kind != RAD_KV_FULL) continue;
         const int64_t keep = std::min(p.n_blocks, blocks_for(p.index, tokens));
+        if (chunked(p.index)) {
+            /* Whole chunks above the cap; nothing in them is held (checked above). */
+            const ChunkGroup& cg = chunks_[(size_t)p.index];
+            for (int64_t c = std::max<int64_t>(1, ceil_div(keep, cg.C)); c < cg.n; ++c)
+                RAD_TRY(decommit_chunk((size_t)p.index, c));
+            continue;
+        }
         for (int64_t layer = 0; layer < p.n_layers; ++layer) {
             const int64_t off = p.pool_offset + layer * p.layer_stride() + keep * p.layer_bytes_per_block();
             RAD_TRY(pool_->decommit(off, (p.n_blocks - keep) * p.layer_bytes_per_block()));
         }
     }
+    /* A token cap at the whole carve is no cap: the loan may lend again (it is refused while a
+     * cap stands). The sequence count stays as set. */
+    bool whole = true;
+    for (const auto& p : plans_)
+        if (p.kind == RAD_KV_FULL && !p.zero && blocks_for(p.index, tokens) < p.n_blocks) whole = false;
+    if (whole) runtime_tokens_ = 0;
     return RAD_OK;
+}
+
+/* ------------------------------------------------------------------ elastic chunks */
+
+bool KVManager::chunked(int32_t g) const {
+    return g >= 0 && (size_t)g < chunks_.size() && chunks_[(size_t)g].C > 0;
+}
+
+int64_t KVManager::chunk_blocks(int32_t g) const { return chunked(g) ? chunks_[(size_t)g].C : 0; }
+
+bool KVManager::chunk_committed(int32_t g, int64_t c) const {
+    /* A group that is not chunked is backed whole below its live mark. */
+    if (!chunked(g)) return plan(g) != nullptr;
+    const ChunkGroup& cg = chunks_[(size_t)g];
+    return c >= 0 && c < cg.n && cg.committed[(size_t)c];
+}
+
+int KVManager::commit_chunk(size_t g, int64_t c) {
+    ChunkGroup& cg = chunks_[g];
+    if (c < 0 || c >= cg.n || cg.committed[(size_t)c]) return RAD_OK;
+    const KVGroupPlan& p = plans_[g];
+    const int64_t span = cg.C * p.layer_bytes_per_block();
+    for (int64_t layer = 0; layer < p.n_layers; ++layer) {
+        const int rc = pool_->commit(p.pool_offset + layer * p.layer_stride() + c * span, span);
+        if (rc < 0) {
+            /* Roll back the layers already backed, so the chunk is one state or the other. */
+            for (int64_t l = 0; l < layer; ++l)
+                (void)pool_->decommit(p.pool_offset + l * p.layer_stride() + c * span, span);
+            ++chunk_commit_failures_;
+            return rc;
+        }
+    }
+    cg.committed[(size_t)c] = 1;
+    ++chunk_commits_;
+    return RAD_OK;
+}
+
+int KVManager::decommit_chunk(size_t g, int64_t c) {
+    ChunkGroup& cg = chunks_[g];
+    if (c <= 0 || c >= cg.n || !cg.committed[(size_t)c]) return RAD_OK;
+    const KVGroupPlan& p = plans_[g];
+    /* Never a held block: the count says so, and the refcounts are checked as well, since an
+     * unbacked held block is a kernel fault at a valid address (I2). */
+    if (cg.held[(size_t)c] != 0) return RAD_E_STATE;
+    for (int64_t b = c * cg.C; b < (c + 1) * cg.C; ++b)
+        if (refcount_[g][(size_t)b] != 0) {
+            RAD_ERR("KV group '%s': chunk %lld counts no held block but block %lld has %d "
+                    "references; it stays backed", p.name.c_str(), (long long)c, (long long)b,
+                    (int)refcount_[g][(size_t)b]);
+            return RAD_E_STATE;
+        }
+    const int64_t span = cg.C * p.layer_bytes_per_block();
+    int st = RAD_OK;
+    for (int64_t layer = 0; layer < p.n_layers; ++layer) {
+        const int rc = pool_->decommit(p.pool_offset + layer * p.layer_stride() + c * span, span);
+        if (rc < 0 && st == RAD_OK) st = rc;
+    }
+    /* A layer that failed stays backed; the chunk is marked so only when every layer went, and
+     * the next commit backs whatever did go (commit is idempotent). */
+    if (st == RAD_OK) { cg.committed[(size_t)c] = 0; ++chunk_decommits_; }
+    return st;
+}
+
+int KVManager::ensure_chunk(int32_t g, int32_t b) {
+    if (!chunked(g)) return RAD_OK;
+    const int64_t c = (int64_t)b / chunks_[(size_t)g].C;
+    return commit_chunk((size_t)g, c);
+}
+
+int KVManager::commit_range(size_t g, int64_t lo, int64_t hi) {
+    if (!chunked((int32_t)g) || hi <= lo) return RAD_OK;
+    const ChunkGroup& cg = chunks_[g];
+    for (int64_t c = lo / cg.C; c * cg.C < hi && c < cg.n; ++c) RAD_TRY(commit_chunk(g, c));
+    return RAD_OK;
+}
+
+int KVManager::prepare_chunks(int32_t g, int64_t n) {
+    if (!chunked(g) || n <= 0) return RAD_OK;
+    ChunkGroup& cg = chunks_[(size_t)g];
+    auto& fl = free_blocks_[(size_t)g];
+    const int64_t live = live_[(size_t)g];
+    /* The next n takes are the n lowest free ids below the mark: pop them, back their chunks,
+     * and push them back. Stale entries (taken out of the middle) are dropped as grab_block
+     * drops them. */
+    std::vector<int32_t> tmp;
+    tmp.reserve((size_t)std::min<int64_t>(n, (int64_t)fl.size()));
+    int64_t top = -1;
+    int rc = RAD_OK;
+    while ((int64_t)tmp.size() < n && !fl.empty()) {
+        std::pop_heap(fl.begin(), fl.end(), std::greater<int32_t>());
+        const int32_t b = fl.back();
+        fl.pop_back();
+        if (refcount_[(size_t)g][(size_t)b] != 0) continue;
+        tmp.push_back(b);
+        if (b >= live) break;
+        const int64_t c = (int64_t)b / cg.C;
+        top = std::max(top, c);
+        if (!cg.committed[(size_t)c] && (rc = commit_chunk((size_t)g, c)) != RAD_OK) break;
+    }
+    for (int32_t b : tmp) {
+        fl.push_back(b);
+        std::push_heap(fl.begin(), fl.end(), std::greater<int32_t>());
+    }
+    if (rc != RAD_OK) return RAD_E_FULL;
+    /* Commit ahead (--mem-kv-commit-ahead-chunks): the free chunks right above the last one this
+     * growth needs, so a sequence growing a block at a time commits once a chunk ahead. A refusal
+     * here costs nothing; the chunk is committed when it is reached. */
+    for (int64_t c = top + 1; top >= 0 && c <= top + commit_ahead_ && c < cg.n; ++c) {
+        if (cg.committed[(size_t)c] || cg.held[(size_t)c] != 0 || (c + 1) * cg.C > live) continue;
+        if (commit_chunk((size_t)g, c) != RAD_OK) break;
+    }
+    return RAD_OK;
+}
+
+int64_t KVManager::decommit_free_chunks(int64_t bytes, uint64_t min_idle_ns) {
+    if (bytes <= 0) return 0;
+    const uint64_t now = rad_mono_ns();
+    int64_t done = 0;
+    for (size_t g = 0; g < chunks_.size() && done < bytes; ++g) {
+        ChunkGroup& cg = chunks_[g];
+        if (cg.C <= 0) continue;
+        const int64_t chunk = cg.C * plans_[g].bytes_per_block;
+        const int64_t live = live_[g];
+        for (int64_t c = cg.n - 1; c >= 1 && done < bytes; --c) {
+            if (!cg.committed[(size_t)c] || cg.held[(size_t)c] != 0) continue;
+            if ((c + 1) * cg.C > live) continue;                 /* lent, or above a resize cap */
+            if (min_idle_ns > 0 && now - cg.free_since[(size_t)c] < min_idle_ns) continue;
+            if (decommit_chunk(g, c) == RAD_OK) done += chunk;
+        }
+    }
+    return done;
+}
+
+KVManager::ChunkStats KVManager::chunk_stats() const {
+    ChunkStats st;
+    st.commits = chunk_commits_;
+    st.decommits = chunk_decommits_;
+    st.commit_failures = chunk_commit_failures_;
+    for (size_t g = 0; g < chunks_.size(); ++g) {
+        const ChunkGroup& cg = chunks_[g];
+        if (cg.C <= 0) continue;
+        const int64_t chunk = cg.C * plans_[g].bytes_per_block;
+        st.chunk_bytes = std::max(st.chunk_bytes, chunk);
+        st.total += cg.n;
+        for (int64_t c = 0; c < cg.n; ++c) {
+            if (!cg.committed[(size_t)c]) continue;
+            ++st.committed;
+            if ((c + 1) * cg.C > live_[g]) ++st.lent;
+            else if (cg.held[(size_t)c] > 0) ++st.held;
+            else if (c > 0) { ++st.free; st.free_bytes += chunk; }   /* chunk 0 stays */
+        }
+    }
+    return st;
 }
 
 bool KVManager::can_ever_fit(int64_t n_tokens) const {
@@ -1422,6 +1675,7 @@ int KVManager::reserve_specific_block(int32_t g, int32_t b) {
      * 0 picks below its own mark, so a refusal here means this rank's loan is deeper. */
     if (b >= live_[(size_t)g]) return RAD_E_STATE;
     if (refcount_[(size_t)g][(size_t)b] != 0) return RAD_E_STATE;
+    RAD_TRY(ensure_chunk(g, b));
     /* The heap entry is left behind; grab_block skips it. */
     refcount_[(size_t)g][(size_t)b] = 1;
     --free_usable_[(size_t)g];
@@ -1705,13 +1959,28 @@ int KVManager::make_room(uint64_t id, int64_t n_tokens,
 
 /* A disabled store counts as none. A full store makes alloc_checkpoint return RAD_E_FULL, which
  * the caller handles by running its retention policy and retrying. */
-void KVManager::set_checkpoint_store(HostArena* store, int64_t rank_off) {
+void KVManager::set_checkpoint_store(mp::SlotPool* store, int64_t rank_off, int64_t retention) {
     ck_store_ = store && store->enabled() ? store : nullptr;
     ck_rank_off_ = rank_off;
+    ck_cap_ = retention > 0 ? retention : 0;
+}
+
+int64_t KVManager::checkpoint_slots() const {
+    if (!ck_store_) return 0;
+    return ck_cap_ > 0 ? ck_cap_ : ck_store_->capacity();
+}
+
+int64_t KVManager::free_checkpoint_slots() const {
+    if (!ck_store_) return 0;
+    const int64_t used = ck_store_->used_slots();
+    const int64_t store_free = ck_store_->free_slots();
+    if (ck_cap_ <= 0) return store_free;
+    return std::max<int64_t>(0, std::min(ck_cap_ - used, store_free));
 }
 
 int KVManager::alloc_checkpoint(int32_t* slot_out) {
     if (!ck_store_ || checkpoint_bytes_ <= 0) return RAD_E_FULL;
+    if (ck_cap_ > 0 && ck_store_->used_slots() >= ck_cap_) return RAD_E_FULL;
     const int32_t slot = ck_store_->alloc();
     if (slot < 0) return RAD_E_FULL;
     *slot_out = slot;

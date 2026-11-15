@@ -22,6 +22,13 @@ Run it on the host; it starts each arm's server in the toolchain container, with
 
 Not in CI: it needs a model, both cards, and ~6 minutes. Exit 0 only if every arm is correct and
 both arms are proven to have hit the cache; 2 if an arm did not come up or did not answer.
+
+--live PORT (docs/MEMORY_PRESSURE.md Stage 3) runs against an engine already serving on PORT
+instead of starting one: a "resident" arm plays the transcript, then a "parked" arm plays it again
+with every idle conversation parked to host memory before each turn (POST /admin/memory with
+evict_idle, the legacy GpuLease shrink, at the cache's whole size). Each parked turn must be served
+from the host copy (cached tokens, /admin/mem showing parked_host before and resident after) and
+answer byte for byte as the resident arm did.
 """
 import argparse, json, os, subprocess, sys, time, urllib.request
 
@@ -189,6 +196,81 @@ def run_arm(tag, port, flags):
     return {"tag": tag, "rows": rows, "answers": answers}
 
 
+def admin(port, path, body=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"}, method="GET" if body is None else "POST")
+    with urllib.request.urlopen(req, timeout=600) as r:
+        return json.loads(r.read())
+
+
+def park_all(port):
+    """Every idle conversation to host: the legacy shrink with evict_idle, at the whole cache."""
+    snap = admin(port, "/admin/memory")
+    mib = snap["kv_max_bytes"] // (1 << 20)
+    return admin(port, "/admin/memory", {"kv_budget_mib": mib, "evict_idle": True})
+
+
+def conv_states(port):
+    r = admin(port, "/admin/mem")
+    out = {}
+    for c in r.get("kv", {}).get("conversations", []):
+        out[c["state"]] = out.get(c["state"], 0) + c.get("tokens", 0)
+    return out, r.get("kv_exec", {})
+
+
+def run_live(port, model, park):
+    tag = "parked" if park else "resident"
+    msgs, rows, answers = [], [], {}
+    for t in range(1, N_TURNS + 1):
+        msgs.append({"role": "user", "content": turn_text(t)})
+        before = None
+        if park and t > 1:
+            res = park_all(port)
+            before, _ = conv_states(port)
+        t0 = time.time()
+        a = http(port, "/v1/chat/completions",
+                 {"model": model, "temperature": 0, "seed": 12345, "max_tokens": MAX_TOKENS,
+                  "ignore_eos": True, "chat_template_kwargs": {"enable_thinking": False},
+                  "messages": msgs})
+        dt = time.time() - t0
+        after, ex = conv_states(port) if park else ({}, {})
+        u = a.get("usage", {})
+        txt = a["choices"][0]["message"]["content"]
+        answers[t] = txt
+        rows.append({"turn": t, "prompt": u.get("prompt_tokens"),
+                     "cached": (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
+                     "seconds": round(dt, 2), "before": before, "after": after,
+                     "parked_entries": res.get("parked_entries") if park and t > 1 else None,
+                     "restores": ex.get("restores"), "drops": ex.get("drop_entries")})
+        log(f"[{tag}] turn {t:2d} prompt={rows[-1]['prompt']} cached={rows[-1]['cached']} "
+            f"{dt:.1f}s parked={rows[-1]['parked_entries']} before={before} after={after}")
+        msgs.append({"role": "assistant", "content": txt})
+    return {"tag": tag, "rows": rows, "answers": answers}
+
+
+def main_live(port, model):
+    os.makedirs(OUT, exist_ok=True)
+    res = {"resident": run_live(port, model, False), "parked": run_live(port, model, True)}
+    json.dump(res, open(f"{OUT}/multiturn-live.json", "w"), indent=1)
+    bad = []
+    for tag, r in res.items():
+        if not check(tag, r["answers"][N_TURNS]):
+            bad.append(f"{tag}: wrong facts")
+    same = sum(res["resident"]["answers"][t] == res["parked"]["answers"][t] for t in range(1, N_TURNS + 1))
+    log(f"[*] parked and resident agree byte for byte on {same}/{N_TURNS} turns")
+    if same != N_TURNS:
+        bad.append("parked and resident differ")
+    hits = sum(1 for row in res["parked"]["rows"][1:] if row["cached"] > 0)
+    if hits < N_TURNS - 1:
+        bad.append(f"parked: only {hits} turns served from the host copy")
+    log("FINAL parked:", repr(res["parked"]["answers"][N_TURNS]))
+    if bad:
+        log("FAIL: " + "; ".join(bad))
+        return 1
+    log("PASS")
+    return 0
+
+
 def check(name, text):
     """Both values, compared case- and punctuation-insensitively, so formatting cannot hide a wrong
     fact and cannot fail a right one. The surname is the recorded failure: 'Ilse Koch' came back for
@@ -201,7 +283,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", choices=("on", "off"), help="run one arm")
     ap.add_argument("--port", type=int, default=8181)
+    ap.add_argument("--live", type=int, help="the port of an engine already serving (Stage 3 park test)")
+    ap.add_argument("--model", default="radiance-swift", help="--live: the served model name")
     args = ap.parse_args()
+    if args.live:
+        return main_live(args.live, args.model)
     os.makedirs(OUT, exist_ok=True)
     # A ring at the floor (32 768 tokens, 8 192 blocks) under a context that outgrows it: every
     # turn past 32 768 tokens has history the ring cannot hold, so a hit can only be served from the

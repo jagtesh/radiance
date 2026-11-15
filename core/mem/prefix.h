@@ -307,6 +307,39 @@ public:
      * reading it. Used when the memory has a better use (the expert slab's loan). Entries still
      * shared are retried after a sequence frees blocks. Returns how many entries left VRAM. */
     int64_t drop_clean();
+
+    /* ---------------- the memory manager's two entry points (docs/MEMORY_PRESSURE.md §6.6) ----
+     * Entries leave VRAM only through x_kv::park and stop existing only through x_kv::drop; these
+     * are the cache's halves of them. */
+    /* Resident entries a park may take, least recently used first: used at or before `cutoff_ns`,
+     * no running sequence reading them, not in `spare`. Up to `max_entries`. Changes nothing. */
+    void park_candidates(uint64_t cutoff_ns, int64_t max_entries,
+                         const std::unordered_set<BlockHash, BlockHashHash>* spare,
+                         std::vector<BlockHash>* out) const;
+    /* Give up the entry's VRAM copy now that its host copy has landed (the tiers say droppable):
+     * the blocks go back to the pool and the entry stays in the index, off the device. False
+     * when it is not resident, not clean, or a running sequence reads it. */
+    bool    park_entry(const BlockHash& key);
+    /* Forget these entries, wherever they are: VRAM blocks back to the pool, host copies back to
+     * the store. Returns how many existed; `*tokens` and `*vram_bytes`/`*host_bytes`, when given,
+     * add up what went. Snapshots on the keys stay for retention and expiry, as at any erase. */
+    int64_t drop(const std::vector<BlockHash>& keys, int64_t* tokens = nullptr,
+                 int64_t* vram_bytes = nullptr, int64_t* host_bytes = nullptr);
+    /* Entries no request has used since `cutoff_ns`, in VRAM (oldest first, stopping at the
+     * first kept) and only in host memory. Changes nothing. */
+    void    expired_keys(uint64_t cutoff_ns, std::vector<BlockHash>* out) const;
+    /* Snapshots no request has used since `cutoff_ns` are retired; returns how many. */
+    int64_t expire_snapshots(uint64_t cutoff_ns);
+    /* Pool bytes one resident entry holds: every entry group's block. */
+    int64_t entry_pool_bytes() const;
+    /* A resident entry's blocks (entry_groups() order), null when it is not resident. */
+    const std::vector<int32_t>* entry_blocks(const BlockHash& key) const;
+    /* x_kv::drop(ttl) counts its entries as expired, as expire() does. */
+    void    note_expired(int64_t n) { stats_.expired += n; }
+    /* What a restore of this prompt must not park: its own chain and every chain a waiting
+     * request holds (trim_for's spare set). */
+    void    restore_spare(const std::vector<int32_t>& tokens, const std::vector<MMContentKey>& mm,
+                          std::unordered_set<BlockHash, BlockHashHash>* out) const;
     int64_t size() const { return (int64_t)map_.size(); }
     /* Entries holding blocks in the pool, as opposed to only a copy off the card. */
     int64_t resident() const { return (int64_t)lru_.size(); }

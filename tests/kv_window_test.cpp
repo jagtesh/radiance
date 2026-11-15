@@ -16,6 +16,7 @@
 #include "rad_internal.h"
 
 #include <algorithm>
+#include <cstring>
 #include <map>
 #include <set>
 #include <vector>
@@ -267,6 +268,37 @@ TEST(fixed_window_group_is_unchanged) {
     CHECK_EQ(kv.free_blocks(G_WIN), n0 - 5);
     kv.free_sequence(1);
     CHECK_EQ(kv.free_blocks(G_WIN), n0);
+}
+
+/* Elastic chunks (docs/MEMORY_PRESSURE.md Stage 3) cover only full-attention groups: a window
+ * group stays backed whole from the carve, recycles exactly as before, and every block it can hand
+ * out is backed memory (a write anywhere in its pool lands). */
+TEST(a_window_group_is_never_chunked_and_stays_backed) {
+    const KVGroupInfo grp = window_group(16, 64);
+    const std::vector<KVGroupInfo> g = groups_of(grp);
+    Config cfg = window_config();
+    cfg.max_tok = 64;
+    Pools pools;
+    CHECK_OK(configure_pools(pools, cfg));
+    KVManager kv;
+    kv.set_elastic_chunks(true, 1);
+    CHECK_OK(kv.configure(g, cfg, pools.kv()));
+    CHECK(!kv.chunked(G_WIN));
+    CHECK_EQ(kv.chunk_blocks(G_WIN), 0ll);
+    CHECK_EQ(kv.chunk_stats().total, 0ll);
+    const KVGroupPlan* p = kv.plan(G_WIN);
+    CHECK(kv.committed_bytes() >= p->pool_bytes);
+    std::memset(p->base, 0x3c, (size_t)p->pool_bytes);
+    CHECK_EQ(kv.decommit_free_chunks(), 0ll);
+    /* The same walk as fixed_window_group_is_unchanged. */
+    CHECK_OK(kv.add_sequence(1));
+    CHECK_OK(kv.ensure(1, 80));
+    CHECK_OK(kv.ensure(1, 400));
+    CHECK_EQ(kv.first_block_pos(1, G_WIN), 16ll);
+    CHECK_OK(kv.ensure(1, 401));
+    CHECK_EQ(kv.first_block_pos(1, G_WIN), 336ll);
+    CHECK_EQ((long long)kv.block_table(1, G_WIN).size(), 5ll);
+    kv.free_sequence(1);
 }
 
 /* A sequence with a runtime window is excluded from every reuse path that assumes the declare-time

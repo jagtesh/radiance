@@ -1010,40 +1010,40 @@ void PrefixCache::release(uint64_t req) {
 int64_t PrefixCache::expire(uint64_t now_ns, uint64_t ttl_ns) {
     if (!enabled_ || ttl_ns == 0 || now_ns <= ttl_ns) return 0;
     const uint64_t cutoff = now_ns - ttl_ns;
-    int64_t n = 0;
+    std::vector<BlockHash> keys;
+    expired_keys(cutoff, &keys);
+    const int64_t n = drop(keys);
+    stats_.expired += n;
+    (void)expire_snapshots(cutoff);
+    return n;
+}
 
+void PrefixCache::expired_keys(uint64_t cutoff, std::vector<BlockHash>* out) const {
+    if (!enabled_) return;
     /* ---- in VRAM: the LRU is in clock order, so stop at the first entry kept. A block a running
-     * sequence also holds stays allocated; that sequence republishes it when it ends. */
-    while (!lru_.empty()) {
-        const BlockHash h = lru_.front();
+     * sequence also holds stays allocated when the entry goes; that sequence republishes it when
+     * it ends. */
+    for (const BlockHash& h : lru_) {
         auto it = map_.find(h);
-        if (it == map_.end()) { lru_.pop_front(); continue; }
-        Entry& e = it->second;
-        if (e.used_ns >= cutoff) break;
-        lru_.pop_front();
-        e.in_lru = false;
-        release_blocks(e);
-        /* The host copy goes with it: an expired entry is not demoted. */
-        if (tiers_) tiers_->forget(h);
-        map_.erase(it);
-        ++n;
+        if (it == map_.end()) continue;
+        if (it->second.used_ns >= cutoff) break;
+        out->push_back(h);
     }
-
     /* ---- only in host memory: the tiers keep these in clock order too. */
     if (tiers_) {
         std::vector<BlockHash> keys;
         tiers_->expired(cutoff, (size_t)-1, &keys);
         for (const BlockHash& h : keys) {
-            tiers_->forget(h);
             auto it = map_.find(h);
             if (it == map_.end() || it->second.in_lru) continue;
-            map_.erase(it);
-            ++n;
+            out->push_back(h);
         }
     }
+}
 
-    /* ---- snapshots: skip uncommitted reservations, ones handed out this step and ones a save
-     * is pending on. At most --checkpoint-slots of them, so walk the whole index. */
+int64_t PrefixCache::expire_snapshots(uint64_t cutoff) {
+    /* Skip uncommitted reservations, ones handed out this step and ones a save is pending on. At
+     * most --checkpoint-slots of them, so walk the whole index. */
     std::vector<BlockHash> gone;
     for (const auto& kvp : ck_by_prefix_) {
         const Ckpt& c = kvp.second;
@@ -1058,8 +1058,90 @@ int64_t PrefixCache::expire(uint64_t now_ns, uint64_t ttl_ns) {
         retire_ckpt(it);
         unindex_ckpt(session, h);
     }
-    stats_.expired += n;
     stats_.ckpt_expired += (int64_t)gone.size();
+    return (int64_t)gone.size();
+}
+
+int64_t PrefixCache::entry_pool_bytes() const {
+    if (!kv_) return 0;
+    int64_t b = 0;
+    for (int32_t g : entry_groups_) {
+        const KVGroupPlan* p = kv_->plan(g);
+        if (p) b += p->bytes_per_block;
+    }
+    return b;
+}
+
+const std::vector<int32_t>* PrefixCache::entry_blocks(const BlockHash& key) const {
+    auto it = map_.find(key);
+    if (it == map_.end() || !it->second.in_lru) return nullptr;
+    return &it->second.blocks;
+}
+
+void PrefixCache::restore_spare(const std::vector<int32_t>& tokens,
+                                const std::vector<MMContentKey>& mm,
+                                std::unordered_set<BlockHash, BlockHashHash>* out) const {
+    if (!enabled_ || block_size_ <= 0) return;
+    const std::vector<BlockHash> hs = chain_all(tokens, mm, (int64_t)tokens.size() / block_size_);
+    out->insert(hs.begin(), hs.end());
+    for (const auto& h : held_) out->insert(h.first);
+}
+
+void PrefixCache::park_candidates(uint64_t cutoff_ns, int64_t max_entries,
+                                  const std::unordered_set<BlockHash, BlockHashHash>* spare,
+                                  std::vector<BlockHash>* out) const {
+    if (!enabled_ || max_entries <= 0) return;
+    int64_t n = 0;
+    for (const BlockHash& h : lru_) {
+        if (n >= max_entries) break;
+        auto it = map_.find(h);
+        if (it == map_.end()) continue;
+        const Entry& e = it->second;
+        /* The list is in clock order, except for shared entries a walk moved to the back with a
+         * fresh stamp; nothing past the cutoff is older. */
+        if (e.used_ns > cutoff_ns) break;
+        if (spare && spare->count(h)) continue;
+        if (shared_with_live(e)) continue;
+        out->push_back(h);
+        ++n;
+    }
+}
+
+bool PrefixCache::park_entry(const BlockHash& key) {
+    auto it = map_.find(key);
+    if (it == map_.end() || !tiers_) return false;
+    Entry& e = it->second;
+    if (!e.in_lru || !tiers_->droppable(key) || shared_with_live(e)) return false;
+    release_blocks(e);
+    lru_.erase(e.lru);
+    e.in_lru = false;
+    ++stats_.drops;
+    tiers_->drop_commit(key);
+    return true;
+}
+
+int64_t PrefixCache::drop(const std::vector<BlockHash>& keys, int64_t* tokens, int64_t* vram_bytes,
+                          int64_t* host_bytes) {
+    int64_t n = 0;
+    const int64_t eb = entry_pool_bytes();
+    for (const BlockHash& h : keys) {
+        auto it = map_.find(h);
+        if (it == map_.end()) continue;
+        Entry& e = it->second;
+        if (e.in_lru) {
+            lru_.erase(e.lru);
+            e.in_lru = false;
+            release_blocks(e);
+            if (vram_bytes) *vram_bytes += eb;
+        } else if (host_bytes && tiers_ && tiers_->resident_off_device(h)) {
+            *host_bytes += eb;
+        }
+        if (tiers_) tiers_->forget(h);
+        /* A key left in drop_wait_ is skipped by drop_clean once it is gone from the map. */
+        map_.erase(it);
+        if (tokens) *tokens += block_size_;
+        ++n;
+    }
     return n;
 }
 

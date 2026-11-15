@@ -23,42 +23,50 @@ int IdleTiers::configure(const Config& c) {
     reset();
     cfg_ = c;
 
-    if (cfg_.host_cap_bytes > 0 && cfg_.entry_bytes > 0) {
-        const int st = arena_.open(cfg_.entry_bytes, cfg_.host_cap_bytes);
-        if (st != RAD_OK) {
-            RAD_WARN("kv tiers: no pinned host memory for %s, the host tier is off",
-                     humanb(cfg_.host_cap_bytes).c_str());
-            cfg_.host_cap_bytes = 0;
+    if (cfg_.entry_bytes > 0 && (cfg_.store || cfg_.host_cap_bytes >= cfg_.entry_bytes)) {
+        mp::HostStore* store = cfg_.store;
+        if (!store) {
+            /* The fixed arena's behaviour: one segment of the whole cap, pinned at the first copy. */
+            mp::HostStore::Options o;
+            o.segment_bytes = cfg_.host_cap_bytes / cfg_.entry_bytes * cfg_.entry_bytes;
+            o.cap_bytes = o.segment_bytes;
+            own_store_ = std::make_unique<mp::HostStore>(std::move(o));
+            store = own_store_.get();
         }
-    } else {
-        cfg_.host_cap_bytes = 0;
+        arena_ = store->open("kv_entry", cfg_.entry_bytes);
     }
 
     char buf[512];
     if (!host_on()) {
-        report_ = "kv tiers: off (no --prefix-cache-mib); a finished conversation's KV stays in "
-                  "VRAM until the cache evicts it";
+        report_ = "kv tiers: off (no host store); a finished conversation's KV stays in VRAM until "
+                  "the cache evicts it";
     } else {
         std::snprintf(buf, sizeof buf,
-                      "kv tiers: a finished conversation's KV is copied to host memory at once "
-                      "(%s, %lld entries, %lld tokens of context) and its VRAM is given up when "
-                      "the expert loan or a request wants it; a full host tier drops its least "
-                      "recently used entries, the end of a conversation before its start. One "
-                      "entry is %s",
-                      humanb(arena_.cap_bytes()).c_str(), (long long)arena_.capacity(),
-                      (long long)(arena_.capacity() * cfg_.block_tokens),
+                      "kv tiers: a finished conversation's KV is kept in the elastic host store "
+                      "when VRAM wants it back (%s now, %lld entries, %lld tokens of context; "
+                      "segments of %s pinned as copies need them) and restored on its next "
+                      "turn; a full store drops its least recently used entries, the end of a "
+                      "conversation before its start. One entry is %s",
+                      humanb(arena_->cap_bytes()).c_str(), (long long)arena_->capacity(),
+                      (long long)(arena_->capacity() * cfg_.block_tokens),
+                      humanb(arena_->segment_bytes()).c_str(),
                       humanb(cfg_.entry_bytes).c_str());
         report_ = buf;
         if (cfg_.ckpt_bytes > 0) {
             std::snprintf(buf, sizeof buf,
-                          "\nkv tiers: a session's linear state is saved to host memory -- %lld "
-                          "snapshot slot(s) of %s -- and a full store retires the least recently "
-                          "used",
+                          "\nkv tiers: a session's linear state is saved to host memory -- up to "
+                          "%lld snapshot(s) of %s, pinned as they are taken -- and a full store "
+                          "retires the least recently used",
                           (long long)cfg_.ckpt_slots, humanb(cfg_.ckpt_bytes).c_str());
             report_ += buf;
         }
     }
     return RAD_OK;
+}
+
+int64_t IdleTiers::host_bytes() const {
+    std::lock_guard lk(mu_);
+    return arena_ ? arena_->used_slots() * cfg_.entry_bytes : 0;
 }
 
 void IdleTiers::close() {
@@ -75,7 +83,8 @@ void IdleTiers::reset() {
     clean_q_.clear();
     room_.clear();
     wb_stuck_ = false;
-    arena_.close();
+    arena_.reset();
+    own_store_.reset();
     cfg_ = Config{};
     report_.clear();
 }
@@ -117,8 +126,8 @@ void IdleTiers::queue_copy(const BlockHash& key, Rec& r) {
 }
 
 void IdleTiers::give_slot(int32_t slot) {
-    if (slot < 0) return;
-    arena_.free(slot);
+    if (slot < 0 || !arena_) return;
+    arena_->free(slot);
     wb_stuck_ = false;
 }
 
@@ -206,7 +215,7 @@ IdleTiers::Stats IdleTiers::stats() const {
     std::lock_guard lk(mu_);
     Stats s = stats_;
     /* Derived from the arena, clean copies included, so no separate counter can drift. */
-    s.host_bytes = arena_.used_slots() * cfg_.entry_bytes;
+    s.host_bytes = arena_ ? arena_->used_slots() * cfg_.entry_bytes : 0;
     return s;
 }
 
@@ -254,8 +263,23 @@ bool IdleTiers::writeback_waiting() const {
     std::lock_guard lk(mu_);
     /* Not while nothing can move: an arena full of copies of entries still in VRAM offers nothing
      * to drop, so wait until a slot is freed or a VRAM copy is given up. */
-    if (wb_stuck_ && arena_.full()) return false;
+    if (wb_stuck_ && (!arena_ || arena_->full())) return false;
     return !wb_q_.empty() && host_on();
+}
+
+int64_t IdleTiers::compact_queue() {
+    std::lock_guard lk(mu_);
+    if (wb_q_.size() <= 2 * recs_.size() + 1024) return 0;
+    const size_t before = wb_q_.size();
+    std::deque<BlockHash> keep;
+    for (const BlockHash& k : wb_q_) {
+        auto it = recs_.find(k);
+        if (it == recs_.end() || !it->second.queued) continue;
+        if (!wants_copy(it->second)) { it->second.queued = false; continue; }
+        keep.push_back(k);
+    }
+    wb_q_.swap(keep);
+    return (int64_t)(before - wb_q_.size());
 }
 
 bool IdleTiers::starved() const {
@@ -290,7 +314,7 @@ void IdleTiers::plan_writeback(int64_t max_entries, std::vector<TierJob>* out) {
     slots.reserve((size_t)want);
     while ((int64_t)slots.size() < want) {
         int32_t got = 0;
-        const int32_t s = arena_.alloc_run((int32_t)(want - (int64_t)slots.size()), &got);
+        const int32_t s = arena_->alloc_run((int32_t)(want - (int64_t)slots.size()), &got);
         if (s < 0) break;
         for (int32_t k = 0; k < got; ++k) slots.push_back(s + k);
     }
@@ -354,14 +378,76 @@ void IdleTiers::plan_writeback(int64_t max_entries, std::vector<TierJob>* out) {
     if (held_back_warned_ns_ == 0 || now - held_back_warned_ns_ >= 60ull * 1000000000ull) {
         held_back_warned_ns_ = now;
         RAD_WARN("kv tiers: %lld entries (%lld tokens of context) got no host copy: the host "
-                 "tier (--prefix-cache-mib, %s, %lld tokens) is full of context used more "
-                 "recently or nearer the start of its conversation. They stay in VRAM only and "
-                 "are prefilled again once VRAM gives them up; a larger --prefix-cache-mib holds "
-                 "more. Counted in /sessions moved.held_back",
+                 "store (%s, %lld tokens, what the host can pin beside --mem-host-reserve-mib) "
+                 "is full of context used more recently or nearer the start of its "
+                 "conversation. They stay in VRAM only and are prefilled again once VRAM gives "
+                 "them up. Counted in /sessions moved.held_back",
                  (long long)held, (long long)(held * cfg_.block_tokens),
-                 humanb(arena_.cap_bytes()).c_str(),
-                 (long long)(arena_.capacity() * cfg_.block_tokens));
+                 humanb(arena_->cap_bytes()).c_str(),
+                 (long long)(arena_->capacity() * cfg_.block_tokens));
     }
+}
+
+void IdleTiers::plan_writeback_for(const std::vector<BlockHash>& keys, std::vector<TierJob>* out,
+                                   std::vector<BlockHash>* refused) {
+    if (!host_on() || keys.empty()) return;
+    std::lock_guard lk(mu_);
+    for (const BlockHash& key : keys) {
+        auto it = recs_.find(key);
+        if (it == recs_.end()) continue;
+        Rec& r = it->second;
+        if (!wants_copy(r)) continue;
+        int32_t got = 0;
+        const int32_t s = arena_->alloc_run(1, &got);
+        if (s < 0) {
+            if (refused) refused->push_back(key);
+            continue;
+        }
+        TierJob j;
+        j.kind = TierJob::Kind::WriteBack;
+        j.key = key;
+        j.bytes = cfg_.entry_bytes;
+        j.blocks = r.blocks;
+        j.host_slot = s;
+        unlist(r);
+        r.pending = true;
+        out->push_back(std::move(j));
+    }
+}
+
+bool IdleTiers::cheaper_host_entry(const BlockHash& than, BlockHash* out) const {
+    std::lock_guard lk(mu_);
+    auto it = recs_.find(than);
+    if (it == recs_.end() || host_lru_.empty()) return false;
+    const LruOrder less;
+    const LruKey mine{ it->second.used_ns, it->second.depth };
+    for (auto h = host_lru_.begin(); h != host_lru_.end(); ++h) {
+        if (!less(h->first, mine)) return false;
+        auto ri = recs_.find(h->second);
+        if (ri == recs_.end() || ri->second.pending) continue;
+        *out = h->second;
+        return true;
+    }
+    return false;
+}
+
+void IdleTiers::take_room(int budget, std::vector<BlockHash>* out) {
+    if (!host_on() || budget <= 0) return;
+    std::lock_guard lk(mu_);
+    /* plan()'s rule: room_ runs most valuable first and the list least valuable first, so the
+     * first pair that fails ends it. */
+    const int64_t want = std::min<int64_t>((int64_t)room_.size(), budget);
+    const LruOrder less;
+    int64_t k = 0;
+    for (auto h = host_lru_.begin(); k < want && h != host_lru_.end(); ++h) {
+        if (!less(h->first, room_[(size_t)k])) break;
+        auto ri = recs_.find(h->second);
+        if (ri == recs_.end() || ri->second.pending) continue;
+        out->push_back(h->second);
+        ++stats_.host_drops;
+        ++k;
+    }
+    room_.clear();
 }
 
 void IdleTiers::take_clean(std::vector<BlockHash>* out) {
@@ -743,10 +829,10 @@ std::vector<IdleTiers::SessionInfo> IdleTiers::sessions(Occupancy* occ) const {
               });
     if (occ) {
         Slice lk(mu_);
-        occ->host_bytes = arena_.used_slots() * cfg_.entry_bytes +
+        occ->host_bytes = (arena_ ? arena_->used_slots() * cfg_.entry_bytes : 0) +
                           (int64_t)host_snaps.size() * cfg_.ckpt_bytes;
         /* Block arena plus snapshot store, the same scope as `host_bytes`. */
-        occ->host_cap_bytes = (host_on() ? cfg_.host_cap_bytes : 0) +
+        occ->host_cap_bytes = (host_on() ? arena_->cap_bytes() : 0) +
                               cfg_.ckpt_slots * cfg_.ckpt_bytes;
     }
     return out;

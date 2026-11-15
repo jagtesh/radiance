@@ -808,7 +808,10 @@ std::string Engine::memory_control_now(const std::string& body, const char* orig
         if (p.kind == RAD_KV_FULL && !p.zero) maximum = std::min(maximum, p.n_blocks * p.block_size);
         if (p.paged()) granularity = std::max(granularity, p.block_size);
     }
-    const bool supported = ranks_.size() == 1 && pool.elastic() && !lending_ && cfg_.prefix_cache_mib == 0 && maximum != INT64_MAX;
+    /* Stage 3 (docs/MEMORY_PRESSURE.md): the host tier no longer stands in the way (an idle
+     * conversation is parked to host, not erased, and in-flight copies are landed first), nor
+     * does the expert loan (recalled before a resize, and not lent while a cap stands). */
+    const bool supported = ranks_.size() == 1 && pool.elastic() && maximum != INT64_MAX;
     // Per-sequence state is elastic too: its floor is one sequence, not max_seqs of them.
     const int64_t max_seqs = std::max<int64_t>(cfg_.max_seqs, 1);
     auto snapshot = [&] {
@@ -824,7 +827,7 @@ std::string Engine::memory_control_now(const std::string& body, const char* orig
                  {"draining", sched_.runtime_draining()}, {"block_tokens", granularity}};
     };
     if (body.empty()) return snapshot().dump();
-    if (!supported) { auto out = snapshot(); out["http_status"] = 501; out["error"] = "requires single-rank elastic KV, no expert loan, and no host prefix tier"; return out.dump(); }
+    if (!supported) { auto out = snapshot(); out["http_status"] = 501; out["error"] = "requires single-rank elastic KV"; return out.dump(); }
     const auto request = J::parse(body);
     if (!request.is_object()) throw std::invalid_argument("expected an object");
     for (auto it = request.begin(); it != request.end(); ++it)
@@ -892,19 +895,54 @@ std::string Engine::memory_control_now(const std::string& body, const char* orig
         ev.demand = before - target;
         ev.lease_did = fmt("resize the KV cache from %s to %s", humanb(before).c_str(), humanb(target).c_str());
         if (request.value("evict_idle", false))
-            ev.lease_did += fmt(" and drop every cached prefix entry (%lld, %s of idle KV: each conversation re-prefills)",
-                                (long long)rank.prefix.size(), humanb(idle).c_str());
+            ev.lease_did += fmt(" and park every idle cached prefix entry to host (%lld, %s of idle KV)",
+                                (long long)rank.prefix.resident(), humanb(idle).c_str());
         mem_agent_->shadow(std::move(ev));
     }
     const int sync = rad_stream_sync(rank.ctx.stream());
     if (sync < 0) throw std::runtime_error("compute stream failed to synchronize");
-    int64_t evicted = 0;
-    if (request.value("evict_idle", false)) {
-        evicted = rank.prefix.size();
-        rank.prefix.clear();
+    /* The expert loan is taken back before a resize (KVManager::resize refuses one), and stays
+     * so while the cap stands (XKv::loan_tick). */
+    if (kv.loan_tokens() > 0 && request.contains("kv_budget_mib")) {
+        for (auto& r : ranks_) {
+            if (rad_dev_set(r->device) < 0) continue;
+            (void)r->mover.reclaim(Mover::kLendKV, 0, &r->heat);
+        }
+        (void)rad_dev_set(rank.device);
+        if (kv.set_loan(0) < 0) throw std::runtime_error("the expert loan could not be taken back");
     }
+    /* An idle conversation is parked to host memory, not erased (x_kv::park): the image engine
+     * admitted beside this one gets the VRAM and the conversation resumes from host on its next
+     * turn. `evict_idle` parks every idle entry; without it only entries holding blocks above the
+     * new cap are parked, when the resize finds one. */
+    int64_t evicted = 0, parked = 0;
+    auto park_idle = [&](const std::function<bool(const std::vector<int32_t>&)>& filter) {
+        if (!xkv_) return;
+        const auto r = xkv_->park(rad_mono_ns(), INT64_MAX,
+                                  origin ? origin : "a memory control", nullptr, filter);
+        parked += r.entries;
+        evicted += r.dropped;
+    };
+    if (request.value("evict_idle", false)) park_idle({});
     const int64_t before = kv.committed_bytes();
     int result = kv.resize(capacity, seqs);
+    if (result == RAD_E_FULL && xkv_) {
+        /* A cached block above the cap: park the entries holding one, and try once more. */
+        const PrefixCache& pc = rank.prefix;
+        std::vector<int64_t> keep(pc.entry_groups().size(), 0);
+        for (size_t k = 0; k < keep.size(); ++k) {
+            const int32_t g = pc.entry_groups()[k];
+            const KVGroupPlan* p = kv.plan(g);
+            keep[k] = p && p->kind == RAD_KV_FULL ? std::min(p->n_blocks, kv.blocks_for(g, capacity)) : INT64_MAX;
+        }
+        const int64_t before_parked = parked;
+        park_idle([&keep](const std::vector<int32_t>& blocks) {
+            for (size_t k = 0; k < blocks.size() && k < keep.size(); ++k)
+                if (blocks[k] >= keep[k]) return true;
+            return false;
+        });
+        if (parked > before_parked) result = kv.resize(capacity, seqs);
+    }
     // With no request waiting, running or preempted, a slot above the count is a leftover
     // (the scheduler's own rule for an idle engine); put it back and try once more.
     if (result == RAD_E_FULL && seqs < kv.runtime_seqs() && sched_.runtime_reserved() == 0 &&
@@ -913,12 +951,12 @@ std::string Engine::memory_control_now(const std::string& body, const char* orig
     if (result == RAD_E_FULL && seqs < kv.runtime_seqs()) {
         // Nothing was changed: a live sequence holds a state slot above the new count.
         keep_draining();
-        auto out = snapshot(); out["http_status"] = 409; out["evicted_entries"] = evicted;
+        auto out = snapshot(); out["http_status"] = 409; out["evicted_entries"] = evicted; out["parked_entries"] = parked;
         out["error"] = "active sequences hold state above the new sequence limit; retry after they finish"; return out.dump();
     }
     if (result < 0) {
         auto out = snapshot(); out["http_status"] = 409; out["error"] = rad_strerror(result);
-        out["evicted_entries"] = evicted;
+        out["evicted_entries"] = evicted; out["parked_entries"] = parked;
         // If an unmap failed after lowering logical limits, publish the smaller
         // admission policy too. Never advertise a larger cap than the allocator.
         if (kv.runtime_tokens() > 0)
@@ -930,6 +968,7 @@ std::string Engine::memory_control_now(const std::string& body, const char* orig
     sched_.runtime_policy(context, capacity, granularity, false, seqs);
     memory_context_limit_.store(context);
     auto out = snapshot(); out["released_bytes"] = before - kv.committed_bytes(); out["evicted_entries"] = evicted;
+    out["parked_entries"] = parked;
     return out.dump();
 }
 
@@ -1006,6 +1045,7 @@ int Engine::step_loop() {
             tier_tick();
             expire_tick(rad_mono_ns());
             loan_tick(/*idle=*/true);
+            if (xkv_) xkv_->slack_tick();
             mem_tick(/*quiescent=*/true);
             if (idle < 200) ++idle;
             std::this_thread::sleep_for(std::chrono::microseconds(idle * 5));
@@ -1941,47 +1981,7 @@ int Engine::collect_step(const RadBatch* b, StepOut& so) {
  * A request that cannot wait for a shrink takes the blocks at once through a callback into every
  * slab (KVManager::set_reclaim, installed in start()). */
 void Engine::loan_tick(bool idle) {
-    if (!lending_) return;
-    const uint64_t now = rad_mono_ns();
-    if (now - loan_last_ns_ < 100000000ull) return;    /* 100 ms */
-    loan_last_ns_ = now;
-
-    /* Under the scheduler's lock: the loan moves rank 0's live mark and free count, which an HTTP
-     * thread's cancel changes and /metrics reads under that lock. */
-    const auto lk = sched_.hold();
-    Rank& lead = *ranks_[0];
-
-    /* tier_tick has already released every entry whose host copy landed, so `spare` counts
-     * finished conversations. The loan grows only in steps of at least a prefill chunk, so small
-     * fluctuations do not move the boundary; it shrinks at once, the cache regaining blocks as the
-     * slabs vacate them. */
-    const int64_t cur   = lead.kv.loan_tokens();
-    const int64_t spare = lead.kv.spare_tokens();
-    const int64_t chunk = std::max<int64_t>(cfg_.max_tok, 1);
-    int64_t offer = cur;
-    if (spare < cur || spare >= cur + chunk) offer = spare;
-    int64_t held = 0;
-    for (auto& r : ranks_) held = std::max(held, r->mover.loan_held(Mover::kLendKV));
-
-    /* The cache moves first when the loan grows, the slabs first when it shrinks, so no block is
-     * ever both a cache block and a slab slot. */
-    if (lead.kv.set_loan(std::max(offer, held)) < 0) {
-        RAD_ERR("kv loan: the cache refused a loan of %lld tokens it said it could spare; lending "
-                "stops", (long long)std::max(offer, held));
-        lending_ = false;
-        return;
-    }
-    for (size_t i = 1; i < ranks_.size(); ++i) (void)ranks_[i]->kv.follow(lead.kv);
-    for (auto& r : ranks_) {
-        if (rad_dev_set(r->device) < 0) continue;
-        (void)r->mover.set_loan(Mover::kLendKV, offer);
-        if (idle) {
-            const int st = r->mover.idle_tick(&r->heat);
-            if (st < 0) RAD_WARN("rank %d: filling the lent slots while idle: %s", r->index,
-                                 rad_strerror(st));
-        }
-    }
-    (void)rad_dev_set(ranks_[0]->device);
+    if (xkv_) xkv_->loan_tick(idle);
 }
 
 /* ------------------------------------------------------------------ the arena's level */
@@ -2059,143 +2059,18 @@ void Engine::arena_tick(uint64_t now_ns) {
     if (ranks_.size() > 1) (void)rad_dev_set(ranks_[0]->device);
 }
 
-/* ------------------------------------------------------------------ the idle-tier tick */
-/* Runs every iteration, busy or idle. A host copy is reported once its event signals, so the
- * first tick after it lands collects it and hands out the next; a slower clock would only delay
- * releasing a finished conversation's VRAM. When the host tier has refused a copy for lack of
- * arena room, room is made at once.
- *
- * The scheduler's lock covers only the bookkeeping (planning and reporting touch rank 0's
- * manager, the prefix cache and the index an HTTP cancel changes). Issuing and polling touch none
- * of that, and a transfer's records stay pending while it is out. */
+/* ------------------------------------------------------------------ the idle-tier ticks */
+/* The bodies are the KV executor's (core/mempress/x_kv.cpp, docs/MEMORY_PRESSURE.md Stage 3). */
 void Engine::tier_tick() {
-    Rank& lead = *ranks_[0];
-    if (!pump_ || !lead.tierx.enabled()) return;
-    TierPump& P = *pump_;
-    const uint64_t now = rad_mono_ns();
-
-    /* ---- a copy that has landed on every rank is reported ---------------------------------- */
-    if (!P.copy.empty()) {
-        bool all = true, good = true;
-        for (size_t i = 0; i < ranks_.size(); ++i) {
-            if (P.copy_st[i] == 0) P.copy_st[i] = ranks_[i]->tierx.copy_state();
-            if (P.copy_st[i] == 0) all = false;
-            else if (P.copy_st[i] < 0) good = false;
-        }
-        if (ranks_.size() > 1) (void)rad_dev_set(lead.device);
-        if (all) {
-            /* RADIANCE_DEBUG_TIER_VERIFY: now that every rank's window has landed, each
-             * follower's hash of the replicated groups it gathered is held against the window
-             * the leader wrote (rad_kv_group_replicated's claim). The sums are taken either way,
-             * so a failed batch leaves none behind. */
-            if (lead.tierx.verifying_replicated()) {
-                for (size_t i = 1; i < ranks_.size(); ++i)
-                    for (const TierJob& j : P.copy) {
-                        uint64_t sum = 0;
-                        if (ranks_[i]->tierx.take_replicated_sum(j.key, &sum) && good)
-                            (void)lead.tierx.verify_replicated(j, (int)i, sum);
-                    }
-            }
-            /* A copy is good only if every rank's shard landed; otherwise the host copy is
-             * partly stale, so the whole batch fails and every slot goes back. */
-            const std::vector<char> ok(P.copy.size(), good ? 1 : 0);
-            {
-                const auto lk = sched_.hold();
-                lead.tierx.report_pass(P.copy, ok, now);
-            }
-            P.copy.clear();
-        }
-    }
-
-    /* ---- the next copy ---------------------------------------------------------------------- */
-    if (P.copy.empty() && lead.tiers.writeback_waiting()) {
-        {
-            const auto lk = sched_.hold();
-            lead.tiers.plan_writeback(P.max_copy, &P.copy);
-        }
-        if (!P.copy.empty()) {
-            P.copy_st.assign(ranks_.size(), 0);
-            for (size_t i = 0; i < ranks_.size(); ++i) {
-                const int st = ranks_[i]->tierx.issue_copy(P.copy, ranks_[i]->ctx.stream());
-                if (st < 0) P.copy_st[i] = st;
-            }
-            if (ranks_.size() > 1) (void)rad_dev_set(lead.device);
-        }
-    }
-
-    /* ---- what is not live leaves VRAM -------------------------------------------------------- */
-    /* Release an entry once its host copy has landed, if the expert slab can use the blocks; a
-     * later turn restores it with a copy. Otherwise (no lending, or the loan already covers every
-     * slab slot) it stays in VRAM, and a request needing room takes it through trim. Snapshots
-     * are already in host memory. */
-    if (lending_) {
-        int64_t ceiling = 0;
-        for (auto& r : ranks_) ceiling = std::max(ceiling, r->mover.loan_ceiling(Mover::kLendKV));
-        const auto lk = sched_.hold();
-        if (lead.kv.loan_tokens() < ceiling) (void)lead.prefix.drop_clean();
-    }
-
-    /* ---- capacity ---------------------------------------------------------------------------- */
-    /* When the host arena refused copies, drop host-only entries worth less than them to make
-     * room (IdleTiers::plan). Drops move no bytes, so the plan is reported at once. */
-    if (lead.tiers.starved()) {
-        std::vector<TierJob> jobs;
-        lead.tiers.plan(P.slow_budget, &jobs);
-        if (!jobs.empty()) {
-            const std::vector<char> ok(jobs.size(), 1);
-            const auto lk = sched_.hold();
-            lead.tierx.report_pass(jobs, ok, now);
-        }
-    }
+    if (xkv_) xkv_->tier_tick();
 }
 
 void Engine::expire_tick(uint64_t now_ns) {
-    if (cfg_.prefix_cache_ttl <= 0 || now_ns - expire_last_ns_ < 1000000000ull) return;
-    expire_last_ns_ = now_ns;
-    PrefixCache& pc = ranks_[0]->prefix;
-    if (!pc.enabled()) return;
-    const auto lk = sched_.hold();
-    (void)pc.expire(now_ns, (uint64_t)cfg_.prefix_cache_ttl * 1000000000ull);
+    if (xkv_) xkv_->expire_tick(now_ns);
 }
 
 bool Engine::flush_copies() {
-    if (!pump_ || !ranks_[0]->tierx.enabled()) return false;
-    TierPump& P = *pump_;
-    Rank& lead = *ranks_[0];
-    bool landed = false;
-    const uint64_t t0 = rad_mono_ns();
-    /* Counted only when something was in flight or waiting. */
-    struct Note {
-        IdleTiers& t; uint64_t t0; bool worked = false;
-        ~Note() { if (worked) t.note_flush((int64_t)(rad_mono_ns() - t0)); }
-    } note{lead.tiers, t0};
-    /* Bounded: each round lands one batch of P.max_copy entries; a larger shortfall cannot be
-     * relieved in one step. */
-    for (int round = 0; round < 64; ++round) {
-        if (!P.copy.empty()) {
-            note.worked = true;
-            bool good = true;
-            for (size_t i = 0; i < ranks_.size(); ++i) {
-                if (P.copy_st[i] == 0) P.copy_st[i] = ranks_[i]->tierx.wait_copy();
-                if (P.copy_st[i] < 0) good = false;
-            }
-            if (ranks_.size() > 1) (void)rad_dev_set(lead.device);
-            const std::vector<char> ok(P.copy.size(), good ? 1 : 0);
-            lead.tierx.report_pass(P.copy, ok, rad_mono_ns());
-            P.copy.clear();
-            landed = landed || good;
-        }
-        if (!lead.tiers.writeback_waiting()) break;
-        lead.tiers.plan_writeback(P.max_copy, &P.copy);
-        if (P.copy.empty()) break;
-        P.copy_st.assign(ranks_.size(), 0);
-        for (size_t i = 0; i < ranks_.size(); ++i) {
-            const int st = ranks_[i]->tierx.issue_copy(P.copy, ranks_[i]->ctx.stream());
-            if (st < 0) P.copy_st[i] = st;
-        }
-        if (ranks_.size() > 1) (void)rad_dev_set(lead.device);
-    }
-    return landed;
+    return xkv_ ? xkv_->flush_copies() : false;
 }
 
 /* Drop the sampler's per-request state for requests that reached a terminal state. The server
@@ -2410,6 +2285,9 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
          * free enough: all waiting copies are landed now, so those entries can leave VRAM. */
         b->flush_fn = [this]() -> bool { return flush_copies(); };
     }
+    /* The scheduler's trim and evict park to host through the memory manager (x_kv), instead of
+     * erasing (docs/MEMORY_PRESSURE.md §6.6). */
+    if (xkv_) mem_install_park(static_cast<PCBinding<PrefixCache>*>(pc_iface_.get()));
     /* Per-rank card, stream and program. The batch is built once and shared by pointer on the
      * host (spec §1), but its device side is staged per rank: reading another card's staging is a
      * PCIe read and unordered against the copies that fill it (see Set in batch.h). */
@@ -3001,7 +2879,7 @@ int Engine::run_server() {
     // model loaded beside an image may have less context than its configured
     // maximum; the first proxied request must see the affordable ceiling too.
     if (!gen_ && !aud_gen_ && !vid_gen_ && !embedding_ && ranks_.size() == 1 &&
-        ranks_[0]->pools.kv().elastic() && !lending_ && cfg_.prefix_cache_mib == 0) {
+        ranks_[0]->pools.kv().elastic()) {
         const auto initial = nlohmann::ordered_json::parse(memory_control(image_first_kv_virtual_mib_ > 0
             ? nlohmann::ordered_json{{"kv_budget_mib", cfg_.vram_kv_mib}}.dump() : "{}", "the initial runtime admission"));
         const int status = initial.value("http_status", 200);

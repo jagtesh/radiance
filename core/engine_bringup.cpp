@@ -642,8 +642,7 @@ int Engine::resolve_table_placement(const std::vector<VramFacts>& facts,
     /* Host memory the table would pin (each rank its shard) after the pools and the prefix cache's
      * host tier still to be allocated; no memlock check, since card-read pins are not charged. */
     const int64_t emb_pin = (int64_t)cfg_.tp * align_up(emb_max, (int64_t)MiB);
-    const int64_t pools_still = (int64_t)cfg_.tp * cfg_.host_pool_mib * MiB +
-                                cfg_.prefix_cache_mib * MiB + host_late;
+    const int64_t pools_still = (int64_t)cfg_.tp * cfg_.host_pool_mib * MiB + host_late;
     std::string emb_room_why;
     auto emb_room = [&]() {
         return lockable_room(emb_pin, pools_still, host_headroom_bytes(), false, &emb_room_why);
@@ -716,8 +715,7 @@ int Engine::resolve_table_placement(const std::vector<VramFacts>& facts,
     std::string ng_why;
     /* The fastest tier with room: the card (every rank holds the whole table), then a RAM copy,
      * then the container. */
-    const int64_t still = (int64_t)cfg_.tp * cfg_.host_pool_total_mib() * MiB +
-                          cfg_.prefix_cache_mib * MiB + host_late;
+    const int64_t still = (int64_t)cfg_.tp * cfg_.host_pool_total_mib() * MiB + host_late;
     int64_t need = align_up(ngram_bytes, (int64_t)2 << 20);
     const char* copy = ngram_device ? "a pinned copy the card reads" : "a locked copy";
     /* ram=DIR: the copy is a file other engines map too. One already complete costs this engine
@@ -2045,7 +2043,7 @@ int Engine::plan() {
              * The cached groups are settled later, so every paged group is counted (an upper
              * bound), each with the blocks an entry at the lcm of their block sizes holds
              * (PrefixCache::entry_groups). */
-            if (cfg_.prefix_cache_mib > 0) {
+            if (cfg_.prefix_cache) {
                 int64_t entry = 0, bs = 0;
                 int ng = 0;
                 for (size_t g = 0; g < r->program.kv_groups.size(); ++g) {
@@ -2142,9 +2140,9 @@ int Engine::plan() {
             char* end = nullptr;
             const long long image_mib = std::strtoll(value, &end, 10);
             if (!*value || *end || image_mib <= 0 || image_mib > 1048576 ||
-                ranks_.size() != 1 || !VMem::supported() || cfg_.prefix_cache_mib != 0 ||
+                ranks_.size() != 1 || !VMem::supported() ||
                 vb.experts < vb.expert_ceiling || facts[0].unified) {
-                RAD_ERR("image-first elastic KV requires a valid reservation, single-rank discrete VMM, no host prefix tier and no streamed experts");
+                RAD_ERR("image-first elastic KV requires a valid reservation, single-rank discrete VMM and no streamed experts");
                 return RAD_E_UNSUPPORTED;
             }
             const int64_t ceiling_mib = (facts[0].kv_ceiling + ((1ll << 20) - 1)) >> 20;
@@ -3655,6 +3653,45 @@ int Engine::load_weights() {
  *
  * Runs after load, since it takes what the weight pool left, and before Ctx::init, which would
  * otherwise resolve every RAD_OPK_KV operand to null. */
+/* The elastic host store (core/mempress/hoststore.h, docs/MEMORY_PRESSURE.md Stage 3): idle KV
+ * entries and linear-state snapshots, pinned a segment at a time as they are taken. A segment is
+ * pinned only while the host can still lock it with --mem-host-reserve-mib held free (MemAvailable
+ * and every memory cgroup) and the amdgpu pin cap leaves room. The answer is kept for
+ * --mem-probe-ms (the agent measures the host as often): the store asks on every new segment and
+ * every capacity figure. */
+void Engine::mem_configure_store() {
+    mp::HostStore::Options o;
+    o.segment_bytes = std::max<int64_t>(cfg_.mem_host_segment_mib, 1) << 20;
+    o.idle_ms = cfg_.mem_store_idle_ms;
+    const int64_t reserve = cfg_.mem_host_reserve_mib << 20;
+    const bool host_dev = device_is_host();
+    struct Memo { std::mutex m; uint64_t at = 0; int64_t room = 0, pinned_at = 0; };
+    auto memo = std::make_shared<Memo>();
+    const uint64_t keep_ns = (uint64_t)std::max<int64_t>(cfg_.mem_probe_ms, 0) * 1000000ull;
+    o.room = [reserve, host_dev, memo, keep_ns]() -> int64_t {
+        std::lock_guard<std::mutex> lk(memo->m);
+        int64_t pinned = 0, mapped = 0;
+        rad_dev_alloc_totals(RAD_MEM_HOST_PINNED, &pinned, nullptr);
+        rad_dev_alloc_totals(RAD_MEM_HOST_MAPPED, &mapped, nullptr);
+        const uint64_t now = rad_mono_ns();
+        /* A kept answer less what this process pinned since, so a burst of pins cannot overrun it. */
+        if (memo->at != 0 && now - memo->at < keep_ns)
+            return std::max<int64_t>(0, memo->room - (pinned + mapped - memo->pinned_at));
+        std::string why;
+        int64_t r = lockable_bytes(0, reserve, &why);
+        if (!host_dev) {
+            bool lifted = false;
+            if (const int64_t cap = amdgpu_pin_cap(&lifted); cap > 0)
+                r = std::min(r, std::max<int64_t>(cap - pinned - mapped, 0));
+        }
+        memo->at = now;
+        memo->room = r;
+        memo->pinned_at = pinned + mapped;
+        return r;
+    };
+    mp::host_store().configure(std::move(o));
+}
+
 /* --checkpoint-slots auto, resolved into cfg_.checkpoint_slots once a slot's size is known
  * (checkpoint_slots_auto in core/mem/prefix.h). The store is pinned for the life of the process,
  * so it takes at most an eighth of host memory, leaving the rest to the page cache a model's
@@ -3674,7 +3711,7 @@ int Engine::size_checkpoint_store(int64_t slot, const char* what) {
     const std::unique_ptr<CheckpointPolicy> pol =
         make_checkpoint_policy(cfg_.checkpoint_policy, interval);
 
-    int64_t still = cfg_.prefix_cache_mib * ((int64_t)1 << 20);
+    int64_t still = 0;
     for (const auto& r : ranks_) still += arena_host_bytes(r->program);
     /* The fewest snapshots the store means to hold, in bytes: the count below which prefix reuse
      * is not worth the pinning. It is what the reserve below must not decide away, and it scales
@@ -3743,7 +3780,7 @@ int Engine::size_checkpoint_store(int64_t slot, const char* what) {
     if (c.slots == 0) {
         RAD_WARN("checkpoint slots: the host cannot pin one %s snapshot of %s: %s%s. Every prefix "
                  "hit on this model prefills from the start. Free host memory, or lower "
-                 "--host-pool-mib, --prefix-cache-mib or --host-headroom-mib", what,
+                 "--host-pool-mib or --host-headroom-mib", what,
                  humanb(slot).c_str(), limit.c_str(), gave_way.c_str());
         return RAD_OK;
     }
@@ -3807,7 +3844,7 @@ int Engine::configure_kv() {
     for (auto& r : ranks_) kvstream_host_add(&stream_host, r->kv);
     if (stream_host.sum.host_bytes > 0) {
         const int64_t MiB = (int64_t)1 << 20;
-        int64_t still = cfg_.prefix_cache_mib * MiB;
+        int64_t still = 0;
         for (auto& r : ranks_) still += arena_host_bytes(r->program);
         if (cfg_.checkpoint_slots > 0) {
             int64_t slot = 0;
@@ -3832,6 +3869,15 @@ int Engine::configure_kv() {
         const KVManager::StreamCost sc = r->kv.stream_cost();
         if (sc.groups > 0)
             RAD_TRY(r->kv.alloc_stream(rad_device_allocator(), r->pools.kv()));
+        /* Elastic chunks (docs/MEMORY_PRESSURE.md §6.3): with the memory manager on, a single
+         * rank commits its full-attention cache a chunk at a time as blocks are taken. One block
+         * table serves every rank, and a chunk's rounding could differ between uneven shards. */
+        /* Text engines only: a generator's pool is request-scoped conditioning its driver may
+         * address whole (Stage 6 decides what it becomes). */
+        const bool generator = r->program.is_generator() || r->program.is_audio_generator() ||
+                               r->program.is_video_generator() || r->program.is_shape_generator();
+        r->kv.set_elastic_chunks(cfg_.mem_manager != "off" && ranks_.size() == 1 && !generator,
+                                 cfg_.mem_kv_commit_ahead_chunks);
         RAD_TRY(r->kv.carve(r->pools.kv(), image_first_kv_virtual_mib_ > 0 ? cfg_.vram_kv_mib * (1ll << 20) : 0));
         if (sc.groups > 0) RAD_TRY(kvstream_fill(r->kv));   /* the maps, after the elastic pool */
         /* Without virtual memory management the cache cannot lend: everything still works, but
@@ -3842,6 +3888,9 @@ int Engine::configure_kv() {
                      "given the card first and the cache one full-length sequence.");
         if (cfg_.debug_placement) fputs(r->kv.report().c_str(), stderr);
     }
+
+    /* The elastic host store, before anything takes slots from it. */
+    mem_configure_store();
 
     /* ---------------- the linear-state snapshot store ---------------- */
     /* Pinned host memory, not VRAM: no kernel reads a snapshot; it is copied out after the step
@@ -3867,10 +3916,12 @@ int Engine::configure_kv() {
         if (sized_auto) RAD_TRY(size_checkpoint_store(slot, what));
         const int64_t n = cfg_.checkpoint_slots > 0 ? cfg_.checkpoint_slots : 0;
         if (slot > 0 && n > 0 && cfg_.prefix_cache) {
-            /* Pinned all at once and outside every pool. A store larger than the memory left would
-             * push the process into reclaim, which stalls it without a word; one that cannot be had
-             * would leave every prefix hit on this model prefilling from the start, which no counter
-             * makes visible. Either stops startup. */
+            /* The host store's "snapshot" class: pinned per snapshot taken, not reserved up front
+             * (docs/MEMORY_PRESSURE.md §6.3); --checkpoint-slots is how many may be held at once.
+             * A count the host could never hold still stops the start: one that cannot be had
+             * would leave the store refusing and every prefix hit prefilling from the start, which
+             * no counter makes visible. A snapshot the host cannot pin later is refused like one
+             * over the count, and retention makes room. */
             const bool sized = n <= INT64_MAX / slot;
             auto refuse = [&](const std::string& reason) {
                 RAD_ERR("checkpoint slots: %lld %s snapshot(s)%s of %s are %s of pinned host "
@@ -3884,28 +3935,25 @@ int Engine::configure_kv() {
                 return RAD_E_NOMEM;
             };
             if (!sized) return refuse("no host has");
-            std::string why;
-            /* The same reserve rule the sizing used, or a count that auto could fit by giving the
-             * reserve back would be refused a few lines after it was chosen. */
-            std::string guard_why;
+            std::string why, guard_why;
             const int64_t want_bytes = slot * n;
             const int64_t marg = host_reserve_for_floor(
                 want_bytes, lockable_bytes(0, host_headroom_bytes(), &guard_why),
                 host_headroom_bytes());
             if (!lockable_room(want_bytes, 0, marg, false, &why))
                 return refuse("does not fit: " + why);
-            if (ck_store_.open(slot, slot * n) != RAD_OK)
-                return refuse(std::string("the host did not pin: ") + rad_dev_last_error());
+            ck_store_ = mp::host_store().open("snapshot", slot);
             if (!sized_auto)
-                RAD_INFO("checkpoint slots: %lld %s snapshot(s) of %s in pinned host memory (%s), "
-                         "none of it on the card", (long long)n, what, humanb(slot).c_str(),
-                         humanb(ck_store_.cap_bytes()).c_str());
+                RAD_INFO("checkpoint slots: %lld %s snapshot(s) of %s in pinned host memory (%s at "
+                         "most, pinned as they are taken in the elastic host store), none of it on "
+                         "the card", (long long)n, what, humanb(slot).c_str(),
+                         humanb(slot * n).c_str());
         } else if (slot > 0 && cfg_.prefix_cache && !sized_auto) {
             RAD_INFO("checkpoint slots: --checkpoint-slots 0 keeps no %s snapshot, so every "
                      "prefix hit on this model prefills from the start", what);
         }
         for (auto& r : ranks_)
-            r->kv.set_checkpoint_store(&ck_store_, shard_off[(size_t)(&r - &ranks_[0])]);
+            r->kv.set_checkpoint_store(ck_store_.get(), shard_off[(size_t)(&r - &ranks_[0])], n);
     }
     for (auto& r : ranks_) {
         LogRank lr(r->index);
@@ -3914,11 +3962,12 @@ int Engine::configure_kv() {
 
     /* ---------------- the idle session tiers (spec §7.3) ---------------- */
     /* After the prefix cache, since the tiers are sized in cache entries and only the configured
-     * cache knows which groups an entry covers. No memory is committed unless the host tier has a
-     * size, but the tiers are configured anyway because they also hold the session record the
-     * sessions view reads. The flags gate only the mover, below. */
+     * cache knows which groups an entry covers. The host tier is always on (docs/MEMORY_PRESSURE.md
+     * Stage 3): its slots come from the elastic host store, pinned as copies need them, so nothing
+     * is pinned until a conversation leaves VRAM. The tiers are configured even when nothing can
+     * move, because they also hold the session record the sessions view reads. */
+    int64_t tier_max_copy = 0, tier_slot_bytes = 0;
     {
-        const bool tier_asked = cfg_.prefix_cache_mib > 0;
         /* An entry's blocks, one group per block: a cached group whose blocks are shorter than
          * the entry appears once for each of its blocks (PrefixCache::entry_groups). */
         const std::vector<int32_t>& cg = ranks_[0]->prefix.entry_groups();
@@ -3934,24 +3983,21 @@ int Engine::configure_kv() {
         const std::vector<int64_t>& entry_off = layout.own_off;
         const int64_t entry_bytes = layout.entry_bytes, slot_bytes = layout.slot_bytes;
 
-        /* Snapshots live in the checkpoint store (--checkpoint-slots); --prefix-cache-mib is for
-         * blocks only. */
-        const int64_t ck_slot_bytes = ck_store_.enabled() ? ck_store_.slot_bytes() : 0;
-        if (cg.empty() || entry_bytes <= 0) {
-            /* Warn only when a tier was asked for. */
-            if (tier_asked)
-                RAD_WARN("kv tiers: the prefix cache indexes no paged group, so there is nothing "
-                         "to move. --prefix-cache-mib does nothing here.");
-        } else {
+        /* Snapshots live in the checkpoint store; the tiers only report them. */
+        const int64_t ck_slot_bytes = ck_store_ ? ck_store_->slot_bytes() : 0;
+        if (!cg.empty() && entry_bytes > 0) {
             IdleTiers::Config tc;
             /* Unified memory: the host tier is the same RAM as the device tier, so the
-             * tiers collapse to resident -- no capacity on the host side, nothing moves. */
+             * tiers collapse to resident -- no capacity on the host side, nothing moves. A
+             * streamed group's entries cannot be demoted (PrefixCache::demotable). */
             RadDeviceProps tprops{};
             rad_dev_props(ranks_[0]->device, &tprops);
-            tc.host_cap_bytes  = tprops.unified ? 0 : (cfg_.prefix_cache_mib << 20);
+            const bool host_tier = !tprops.unified && ranks_[0]->prefix.demotable();
+            tc.store           = host_tier ? &mp::host_store() : nullptr;
+            tc.host_cap_bytes  = 0;
             tc.entry_bytes     = slot_bytes;
             tc.ckpt_bytes      = ck_slot_bytes;
-            tc.ckpt_slots      = ck_store_.capacity();
+            tc.ckpt_slots      = cfg_.checkpoint_slots > 0 && ck_store_ ? cfg_.checkpoint_slots : 0;
             tc.block_tokens    = ranks_[0]->prefix.block_size();
 
             /* Policy on rank 0 (a session is not sharded); every rank moves its own shard. */
@@ -3959,36 +4005,15 @@ int Engine::configure_kv() {
             RAD_TRY(T.configure(tc));
             T.set_model(meta_.name && meta_.name[0] ? meta_.name : "(unnamed)");
             if (T.host_on()) {
-                /* A conversation longer than the tier keeps only its start on the host; the rest
-                 * is prefilled again once VRAM gives it up, which on a card whose experts do not
-                 * fit is right after the turn. */
-                const int64_t held = T.arena().capacity() * tc.block_tokens;
-                const int64_t ctx = cfg_.max_ctx > 0 ? cfg_.max_ctx : meta_.n_ctx_train;
                 if (layout.rep_bytes > 0 && ranks_.size() > 1) {
-                    /* What the slot would be with every rank's copy of the replicated groups. */
-                    const int64_t each = slot_bytes + layout.rep_bytes * (int64_t)(ranks_.size() - 1);
                     std::string names;
                     for (const std::string& n : layout.replicated)
                         names += (names.empty() ? "" : ", ") + n;
                     RAD_INFO("kv tiers: %s (%s of each entry) is the same on every rank and held "
-                             "once a slot: %s a slot rather than %s, so --prefix-cache-mib %lld "
-                             "holds %lld tokens rather than %lld",
-                             names.c_str(), humanb(layout.rep_bytes).c_str(),
-                             humanb(slot_bytes).c_str(), humanb(each).c_str(),
-                             (long long)cfg_.prefix_cache_mib, (long long)held,
-                             (long long)(tc.host_cap_bytes / each * tc.block_tokens));
+                             "once a slot: %s a slot rather than %s", names.c_str(),
+                             humanb(layout.rep_bytes).c_str(), humanb(slot_bytes).c_str(),
+                             humanb(slot_bytes + layout.rep_bytes * (int64_t)(ranks_.size() - 1)).c_str());
                 }
-                if (held < ctx)
-                    RAD_WARN("kv tiers: --prefix-cache-mib %lld holds %lld tokens of context (%s "
-                             "per %lld-token block), less than one --max-model-len %lld "
-                             "conversation: a longer one keeps its first %lld tokens in host "
-                             "memory and is prefilled again past them once VRAM gives it up. "
-                             "%lld MiB would hold one.",
-                             (long long)cfg_.prefix_cache_mib, (long long)held,
-                             humanb(slot_bytes).c_str(), (long long)tc.block_tokens,
-                             (long long)ctx, (long long)held,
-                             (long long)((ctx + tc.block_tokens - 1) / tc.block_tokens *
-                                         slot_bytes / (1 << 20) + 1));
                 /* Pass sizes are in bytes, not entries: an entry (one block per cached group) is
                  * 29 KiB on a 4-token-block hybrid and 4x that at 16 tokens, and a fixed 64-entry
                  * batch would take ~13 minutes to move a 200K session. A batch is 16 MiB of device
@@ -4024,31 +4049,25 @@ int Engine::configure_kv() {
                 if (!all) {
                     /* The mover is off but the bookkeeping stays: close() forgets the entry and
                      * snapshot sizes that session sizes are computed from, so re-configure with
-                     * zero caps. */
+                     * no store. */
                     T.close();
-                    tc.host_cap_bytes = 0;
+                    tc.store = nullptr;
                     RAD_TRY(T.configure(tc));
                 } else {
-                    /* The tiers can drop an entry on their own (capacity drop, failed promotion);
-                     * the cache must hear of it or it would serve block ids it no longer owns. */
-                    T.set_drop_sink([this](const BlockHash& h) {
-                        ranks_[0]->prefix.drop_offdevice(h);
-                    });
-                    /* A capacity plan drops up to 512 MiB of the oldest host-only entries. */
-                    pump_ = std::make_unique<TierPump>();
-                    pump_->max_copy = max_copy;
-                    pump_->slow_budget = (int)std::min<int64_t>(
-                        1 << 20, std::max<int64_t>(64, (512ll << 20) / std::max<int64_t>(1, slot_bytes)));
+                    tier_max_copy = max_copy;
+                    tier_slot_bytes = slot_bytes;
                     RAD_INFO("%s", ranks_[0]->tierx.report().c_str());
                 }
             }
             /* Attached even when nothing moves: a null `tiers_` would also disable the session
-             * record. With zero caps every call is bookkeeping only. */
+             * record. With no store every call is bookkeeping only. */
             ranks_[0]->prefix.set_tiers(&T);
             /* Logged whether the tiers are on or off. */
             RAD_INFO("%s", T.report().c_str());
         }
     }
+    /* The KV executor: parks and drops idle KV, and runs the tier, TTL and loan ticks. */
+    RAD_TRY(mem_open_kv(tier_max_copy, tier_slot_bytes));
 
     RAD_INFO("kv: %s", ranks_[0]->kv.report().c_str());
     kvstream_report(stream, stream_host, (int)ranks_.size());

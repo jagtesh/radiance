@@ -25,7 +25,6 @@
 #include <set>
 #include "build/startup.h"
 #include "diag/diag.h"
-#include "mem/hostarena.h"
 #include "runtime/ctx.h"   /* KVStageRun */
 #include "sched/mem_iface.h"
 #include "sched/scheduler.h"
@@ -48,13 +47,12 @@
 
 namespace rad {
 class GpuLease;
-namespace mp { class Agent; class JobQueue; struct Snapshot; }
+namespace mp { class Agent; class JobQueue; struct Snapshot; class SlotPool; class XKv; }
 
 class Kld;
 class StallWatch;
 namespace gen { class Driver; class AudioDriver; class VideoDriver; class ShapeDriver; struct IPassDriver; }
 namespace server { class Sink; }
-struct TierPump;
 struct TierJob;
 struct StepSlot;
 class ExpertStats;   /* place/xstats.h */
@@ -134,8 +132,9 @@ private:
     /* Per KV group, the ranges a staged pass of the next step copies (kvstream_step_runs), refilled
      * in place each step. */
     std::vector<std::vector<KVStageRun>> stage_runs_;
-    /* The tiers' work in flight: the host-memory copies the transfer streams are running. */
-    std::unique_ptr<TierPump> pump_;
+    /* The KV executor (core/mempress/x_kv.h): parks and drops idle KV, runs the tier, TTL and
+     * loan ticks, and holds the host copies in flight. Null before configure_kv. */
+    std::unique_ptr<mp::XKv> xkv_;
     /* serve()'s startup stall watch, released when the server listens (run_server) or the KL
      * mode starts (run_kld). */
     std::unique_ptr<StallWatch> startup_watch_;
@@ -631,7 +630,12 @@ private:
     /* Linear-state snapshot store: pinned host memory, --checkpoint-slots slots, each holding every
      * rank's shard of one snapshot (KVManager::set_checkpoint_store). Off the card because no
      * kernel reads a snapshot; it is only copied back into a sequence's state. */
-    HostArena ck_store_;
+    std::unique_ptr<mp::SlotPool> ck_store_;
+    uint64_t mem_store_tick_ns_ = 0;
+    /* The memory manager's host store wiring and the KV executor (engine_mem.cpp). */
+    void mem_configure_store();
+    int  mem_open_kv(int64_t max_copy, int64_t slot_bytes);
+    void mem_install_park(void* pc_binding);
     int  run_server();
     /* KL mode (core/kld.h), replacing run_server: submits the corpus documents as scoring
      * requests and hands every step's scored rows, copied to the host, to `kld_`. One pinned
