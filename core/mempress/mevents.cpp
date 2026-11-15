@@ -19,12 +19,12 @@ json ext_json(const Extent& e) {
 }  /* namespace */
 
 std::string mev_extents(const std::string& model, int in_flight, uint64_t last_active_ns, int64_t committed,
-                        const std::vector<Extent>& extents) {
+                        uint64_t engine_epoch, const std::vector<Extent>& extents) {
     json xs = json::array();
     for (const Extent& e : extents) xs.push_back(ext_json(e));
     return "EVENT extents " +
            json{ { "model", model }, { "in_flight", in_flight }, { "last_active_ns", last_active_ns },
-                 { "committed", committed }, { "extents", xs } }.dump() + "\n";
+                 { "committed", committed }, { "engine_epoch", engine_epoch }, { "extents", xs } }.dump() + "\n";
 }
 
 std::string mev_plan(const std::string& demander, int64_t need, uint64_t now_ns, const std::vector<EngineView>& views,

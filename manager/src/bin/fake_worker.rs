@@ -37,6 +37,7 @@ struct St {
     in_flight: AtomicI64,
     hot_cache: bool,
     link: std::sync::Mutex<Option<Arc<Link>>>,
+    vram: Option<(String, std::sync::Mutex<i64>)>,
 }
 
 fn full(v: Value) -> Response<RB> {
@@ -161,6 +162,12 @@ impl Link {
                             l.answers.lock().unwrap().insert(id.parse().unwrap_or(0), (mine, cb.parse().unwrap_or(0)));
                             l.cv.notify_all();
                         }
+                        [w0, ..] if *w0 == GRANT || *w0 == REFUSE => {
+                            println!("I fake: claim answered: {}", line.trim());
+                            if *w0 == GRANT {
+                                send_line(&format!("{DONE} {}\n", w.get(1).unwrap_or(&"")));
+                            }
+                        }
                         [RECLAIM, id, purpose] => {
                             let freed = if *purpose == PURPOSE_LAYERS {
                                 let mut v = l.layers.lock().unwrap();
@@ -227,6 +234,20 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
         "/fake/exit" => {
             unsafe { libc::kill(libc::getpid(), libc::SIGTERM) };
             full(json!({"exiting": true}))
+        }
+        // A park order (phase 3c, fake-vram-gib): what it names comes off the fake card's "used".
+        "/admin/mem/park" if st.vram.is_some() => {
+            let (dev, held) = st.vram.as_ref().unwrap();
+            let j: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            let want: i64 = j["items"].as_array().map(|a| a.iter().filter_map(|i| i["bytes"].as_i64()).sum()).unwrap_or(0);
+            let mut h = held.lock().unwrap();
+            let freed = want.min(*h);
+            *h -= freed;
+            let used_p = format!("{dev}/mem_info_vram_used");
+            let used: i64 = std::fs::read_to_string(&used_p).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+            let _ = std::fs::write(&used_p, (used - freed).to_string());
+            println!("I fake: park order {} freed {freed}", j["order_id"]);
+            full(json!({"vram_freed": freed}))
         }
         p if p.starts_with("/admin/") => full(json!({"reached": "admin"})),
         "/v1/images/edits" => {
@@ -349,12 +370,15 @@ fn main() {
         in_flight: 0.into(),
         hot_cache,
         link: Default::default(),
+        vram: opts.get("fake-vram-gib").and_then(|v| v.parse::<i64>().ok())
+            .map(|g| (opts.get("mem-device").cloned().unwrap_or_default(), std::sync::Mutex::new(g << 30))),
     });
     let save_dir = opts.get("mem-kv-save-dir").cloned();
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
     let layer_mib: Option<u64> = opts.get("fake-layer-copy-mib").and_then(|v| v.parse().ok());
     let shadow: Option<String> = opts.get("fake-shadow").cloned();
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
+    let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
@@ -391,6 +415,22 @@ fn main() {
             let t0 = std::time::Instant::now();
             let got = l.ask(PURPOSE_HOST, mib << 20);
             println!("I fake: host claim of {mib} MiB answered {} in {} ms", got.is_some(), t0.elapsed().as_millis());
+        }
+        // Phase 3c (fake-vram-gib): this worker's idle KV pushed as extents, parkable.
+        if let (Some(_), Some((_, held))) = (link.as_ref(), st.vram.as_ref()) {
+            use radiance_manager::policy::*;
+            let g = *held.lock().unwrap();
+            let ext = Extent { id: 1, cls: CLASS_KV_IDLE, state: STATE_RESIDENT, vram_bytes: g, last_use_ns: 5,
+                               clean: true, source: SOURCE_LAYOUT_CACHE, owner_sub: 1, ..Default::default() };
+            let me = EngineView { model: st.served.clone(), last_active_ns: 1, committed: g, engine_epoch: 7,
+                                  extents: vec![ext], ..Default::default() };
+            let mut ev = serde_json::to_value(&me).unwrap();
+            ev.as_object_mut().unwrap().remove("id");
+            send_line(&format!("EVENT extents {ev}\n"));
+        }
+        // Phase 3c (fake-claim-gib): a claim for VRAM, arbitrated by the manager.
+        if let (Some(_), Some(g)) = (link.as_ref(), claim_gib) {
+            send_line(&format!("{CLAIM} c-{}-1 {} fake claim\n", std::process::id(), g << 30));
         }
         // Phase 3b's event stream (fake-shadow = agree | differ): this worker's extents, then the
         // plan an arbiter would make for 2 GiB (the same ladder, or with one item changed).

@@ -500,7 +500,7 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   llama-swap and checks `/health` (one command; the engines restart under llama-swap and adopt the
   save files the manager persisted at its stop).
 
-## 12. Phase 3 (design only): the manager as the single memory authority
+## 12. Phase 3: the manager as the single memory authority
 
 Today each engine runs an agent on the shared board (`/dev/shm/radiance-mem`, MEMORY_PRESSURE.md
 §5): an engine that needs memory claims it from the others (free chunks, then parks, then telling
@@ -618,6 +618,28 @@ today without the board.
 **Order of work.** (1) The event stream and the mirrored table, read-only beside the board, with
 the manager's plan compared against the board's decisions in the log. (2) Orders from the manager,
 the board's arbiter off. (3) Host-store segments in manager memfds. (4) Remove the board.
+
+**Built (3c): the manager arbitrates, per worker, the board kept as the rollback.** A worker with
+`mem-arbiter = manager` (protocol 5) sends its VRAM claim on the control socket,
+`CLAIM <id> <bytes> <why>`, instead of posting it to the board, and waits for
+`GRANT <id> <bytes> <rounds> <exits> <freed> <why>` or `REFUSE <id> <shortfall> <why>`; it sends
+`DONE <id>` once the memory is committed. The manager (`manager/src/arbiter.rs`) runs the board
+arbiter's loop from its own table of pushed extents (`EVENT extents`, which now carries the
+engine's epoch): one claim at a time; the need net of the card's free memory (sysfs, the claimer's
+`--mem-device`), the reserve and the claims granted and not committed; the ladder with the slack as
+hysteresis only (`policy.rs`, held to the C++ by the vectors); park orders in parallel and exits one
+by one, with the bodies a board arbiter sends to `/admin/mem/park` and `/admin/mem/exit` on the
+workers' loopback ports, stamped with each engine's epoch; the credit wait for the card to show the
+memory free and the commit settle; and an engine whose park gave back less than an eighth of its plan
+left out of later rounds in three steps (slack, then idle KV, then everything), as the board does.
+The tunables are the claimer's own resolved options (`mem-arbitration-rounds`, `mem-park-deadline-ms`,
+`mem-credit-wait-*`, `mem-exit-wait-ms`, the watermark and slack settings), not yet `[manager]` keys.
+If the control link is dead (a hand-started engine, or no manager), the claim goes to the board as
+before; if the manager does not answer within the claim timeout plus 5 s, the claim is refused.
+`/manager/status` counts claims granted and refused, and how many are committing. Not yet: asking an
+active engine to yield (a board claim names it; here a claim short only of active engines' memory
+retries until its timeout), and the board still carries the reports the board arbiters read, so
+both kinds of engine can share the card during the change.
 
 ## 13. Changes elsewhere
 

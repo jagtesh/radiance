@@ -506,6 +506,9 @@ static const Flag g_flags[] = {
     { "--mem-weights-ram", "MODE", "off (default) | on: a parked layer keeps a copy in host RAM from radiance manager's pool\n"
                                    "(docs/MANAGER.md §7.2), pinned once; its restore copies it back to the card instead of reading\n"
                                    "the file, which stays the source of a layer without a copy. Needs the manager (--mem-kv-hot-cache on)" },
+    { "--mem-arbiter", "MODE", "board (default) | manager: who decides a claim for VRAM: the board's arbiters (each engine\n"
+                               "plans from the others' reports), or radiance manager from its own table, carrying the plan out\n"
+                               "with the same orders (docs/MANAGER.md §12, phase 3c). Without an answer from the manager, the board" },
     { "--mem-host-claim-min-mib", "MIB", "with radiance manager, a pinned host allocation of at least this many MiB asks the\n"
                                          "manager for host room first (it shrinks its pool before answering); default 64" },
     { "--mem-weights-ram-streams", "N", "1 (default) | 2: a RAM copy-back runs on the SDMA engine alone, or split between it and a blit\n"
@@ -1672,6 +1675,11 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-weights-ram takes on or off, not '%s'", v); return RAD_E_INVAL; }
             c->mem_weights_ram = !std::strcmp(v, "on");
         }
+        else if (S("--mem-arbiter")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v, "board") && std::strcmp(v, "manager")) { RAD_ERR("--mem-arbiter takes board or manager, not '%s'", v); return RAD_E_INVAL; }
+            c->mem_arbiter = v;
+        }
         else if (S("--mem-host-claim-min-mib")) { if (!num(1, 1 << 20, &c->mem_host_claim_min_mib)) return RAD_E_INVAL; }
         else if (S("--mem-weights-ram-streams")) { if (!num(1, 2, &c->mem_weights_ram_streams)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
@@ -2300,6 +2308,7 @@ const ShowRow kShow[] = {
     { "--mem-weights-ram", [](const Config& c) { return onoff(c.mem_weights_ram); } },
     { "--mem-weights-ram-streams", [](const Config& c) { return num(c.mem_weights_ram_streams); } },
     { "--mem-host-claim-min-mib", [](const Config& c) { return num(c.mem_host_claim_min_mib); } },
+    { "--mem-arbiter", [](const Config& c) { return c.mem_arbiter; } },
     { "--mem-arena-park", [](const Config& c) { return c.mem_arena_park; } },
     { "--mem-cond-park", [](const Config& c) { return c.mem_cond_park; } },
     { "--mem-lora-park", [](const Config& c) { return c.mem_lora_park; } },

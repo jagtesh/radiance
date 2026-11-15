@@ -744,3 +744,44 @@ fn a_host_claim_makes_room_before_the_engine_allocates() {
     assert!(m.logs().contains("given back for an engine's host claim"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn the_manager_arbitrates_a_claim_with_park_orders() {
+    // A fake card of 32 GiB with 30 used: m1 holds 20 GiB of idle KV (pushed as extents); m2 claims
+    // 8 GiB with --mem-arbiter manager. The manager plans rung 1 on m1, orders the park, sees the
+    // card's free memory rise, and grants.
+    let dir = std::env::temp_dir().join(format!("rm-arb-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mem_info_vram_total"), (32u64 << 30).to_string()).unwrap();
+    std::fs::write(dir.join("mem_info_vram_used"), (30u64 << 30).to_string()).unwrap();
+    let d = dir.to_str().unwrap();
+    let m = Mgr::start(&format!(
+        "[global]\nmem-device = {d}\nmem-credit-wait-extra-ms = 500\n[model:m1]\nfake-vram-gib = 20\n[model:m2]\nmem-arbiter = manager\nfake-claim-gib = 8\n"
+    ), "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("m1's extents", |m| m.logs().contains("[m1]") );
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+    let logs = m.logs();
+    assert!(logs.contains("claim answered: GRANT"), "{logs}");
+    assert!(logs.contains("park order"), "{logs}");
+    let used: u64 = std::fs::read_to_string(dir.join("mem_info_vram_used")).unwrap().trim().parse().unwrap();
+    assert!(used <= 24u64 << 30, "used {used}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_claim_larger_than_the_card_is_refused_by_the_manager() {
+    let dir = std::env::temp_dir().join(format!("rm-arb2-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mem_info_vram_total"), (32u64 << 30).to_string()).unwrap();
+    std::fs::write(dir.join("mem_info_vram_used"), (1u64 << 30).to_string()).unwrap();
+    let d = dir.to_str().unwrap();
+    let m = Mgr::start(&format!("[global]\nmem-device = {d}\n[model:m2]\nmem-arbiter = manager\nfake-claim-gib = 40\n"), "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+    assert!(m.logs().contains("claim answered: REFUSE"), "{}", m.logs());
+    assert_eq!(m.get("/manager/status").json()["manager"]["arbiter"]["refused"], 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

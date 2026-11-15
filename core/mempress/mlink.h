@@ -39,6 +39,10 @@ public:
      * the link is dead or the socket refuses it. */
     bool send(const std::string& line);
 
+    /* Sends `line` and waits up to `timeout_ms` for the manager's answer naming `key` as its
+     * second word (GRANT <key> ... / REFUSE <key> ...); "" on no answer or a dead link. */
+    std::string request(const std::string& line, const std::string& key, int64_t timeout_ms);
+
     struct Impl;
 
 private:
