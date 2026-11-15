@@ -43,6 +43,12 @@ pub struct Inner {
     pub ready_s: Option<f64>,
     pub in_flight: usize,
     pub held: usize,
+    /// Phase 3c: yielding for a claim the manager arbitrates (its id): new requests are held here
+    /// while the running ones finish, so the engine can be parked or stopped (§3.5).
+    pub yielding: Option<String>,
+    /// Claims this worker sent that wait for the arbiter (a yielding engine waiting on one of its
+    /// own cannot drain).
+    pub claims_waiting: usize,
     pub starts: u64,
     pub gen: u64,
     pub last_exit: Option<ExitInfo>,
@@ -78,7 +84,7 @@ pub struct Worker {
 }
 
 impl Worker {
-    fn bump(&self) {
+    pub(crate) fn bump(&self) {
         self.changed.send_modify(|v| *v += 1);
     }
     pub fn state(&self) -> State {
@@ -421,6 +427,8 @@ impl Manager {
                     started: None,
                     ready_s: None,
                     in_flight: 0,
+                    yielding: None,
+                    claims_waiting: 0,
                     held: 0,
                     starts: 0,
                     gen: 0,
@@ -523,6 +531,8 @@ impl Manager {
             {
                 let mut i = w.inner.lock().unwrap();
                 match i.state {
+                    // Yielding (3c): held like a start, until the claim is served or the yield ends.
+                    State::Ready if i.yielding.is_some() => {}
                     State::Ready => {
                         if lease.held {
                             i.held -= 1;
@@ -574,8 +584,12 @@ impl Manager {
             tokio::select! {
                 r = rx.changed() => { if r.is_err() { return Err(Refusal::Unavailable("worker gone".into())); } }
                 _ = tokio::time::sleep_until(deadline) => {
-                    return Err(Refusal::Unavailable(format!("{} is still {} after {} s (hold-timeout-s)",
-                        w.name, match w.state() { State::Stopping => "stopping", _ => "starting" }, hold.as_secs())));
+                    let what = match w.state() {
+                        State::Stopping => "stopping",
+                        State::Ready => "yielding its memory",
+                        _ => "starting",
+                    };
+                    return Err(Refusal::Unavailable(format!("{} is still {what} after {} s (hold-timeout-s)", w.name, hold.as_secs())));
                 }
                 _ = gone.wait() => return Err(Refusal::Gone),
             }
@@ -687,8 +701,10 @@ impl Manager {
                                     .unwrap_or(120) * 1000,
                             );
                             let keep = c.try_clone().ok();
+                            w.inner.lock().unwrap().claims_waiting += 1;
                             std::thread::spawn(move || {
                                 let o = m2.arbitrate(&w2, &id, bytes, &why, timeout);
+                                w2.inner.lock().unwrap().claims_waiting -= 1;
                                 {
                                     let mut s = m2.arb_stats.lock().unwrap();
                                     if o.granted { s.0 += 1 } else { s.1 += 1 }
@@ -1398,6 +1414,7 @@ impl Manager {
                 "uptime_s": i.started.filter(|_| i.pid.is_some()).map(|t| t.elapsed().as_secs_f64()),
                 "ready_after_s": i.ready_s,
                 "in_flight": i.in_flight,
+                "yielding": i.yielding,
                 "held": i.held,
                 "limit": self.limit(w, &i),
                 "starts": i.starts,

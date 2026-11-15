@@ -639,10 +639,20 @@ The tunables are the claimer's own resolved options (`mem-arbitration-rounds`, `
 `mem-credit-wait-*`, `mem-exit-wait-ms`, the watermark and slack settings), not yet `[manager]` keys.
 If the control link is dead (a hand-started engine, or no manager), the claim goes to the board as
 before; if the manager does not answer within the claim timeout plus 5 s, the claim is refused.
-`/manager/status` counts claims granted and refused, and how many are committing. Not yet: asking an
-active engine to yield (a board claim names it; here a claim short only of active engines' memory
-retries until its timeout), and the board still carries the reports the board arbiters read, so
-both kinds of engine can share the card during the change.
+`/manager/status` counts claims granted and refused, and how many are committing, and shows a
+yielding worker.
+
+*Yields (§3.5).* The manager counts an engine active by the requests it has admitted to it and not
+seen finish, held ones included (exact and immediate, where the engine's report lags). A plan that
+comes up short is planned again as if the other engines were idle; the active engines that plan
+needs, once the claim has waited on them for the claimer's `mem-yield-after-ms`, yield: the manager
+holds their new requests (as during a start; `/manager/status` shows `yielding`) while the running
+ones finish, and the next plan parks or stops them. A yield ends when the claim is granted or
+refused, or, as on the board, when the engine drained while requests arrived (a stop would lose
+them): those go through and the claim stops waiting on that engine. A claim whose blocking engines
+all wait on claims of their own steps aside (releases the arbiter for 200 ms) so theirs can go
+first. The board still carries the reports the board arbiters read, so both kinds of engine share
+the card during the change.
 
 ## 13. Changes elsewhere
 
