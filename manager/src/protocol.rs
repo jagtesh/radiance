@@ -2,7 +2,7 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
@@ -16,10 +16,14 @@ pub const FLAG_PROTOCOL: &str = "--protocol-version";
 
 /// The last save's chunks are inherited from this descriptor on.
 pub const FD_CHUNK0: i32 = 10;
-/// The control socket: `ASK <bytes>\n` -> `ALIVE <n> <chunk_bytes>\n` + n chunk fds (SCM_RIGHTS).
+/// The control socket (core/manager_protocol.h): ASK/ALIVE with ids and purposes, RECLAIM/RECLAIMED.
 pub const FD_CONTROL: i32 = 5;
 pub const ASK: &str = "ASK";
 pub const ALIVE: &str = "ALIVE";
+pub const RECLAIM: &str = "RECLAIM";
+pub const RECLAIMED: &str = "RECLAIMED";
+pub const PURPOSE_KV: &str = "kv";
+pub const PURPOSE_LAYERS: &str = "layers";
 pub const MAX_CHUNKS: usize = 250;
 
 pub const ROUTE_HEALTH: &str = "/health";
@@ -90,6 +94,10 @@ mod tests {
             ("RAD_MANAGER_ROUTE_ADMIN_PREFIX", ROUTE_ADMIN_PREFIX),
             ("RAD_MANAGER_ASK", ASK),
             ("RAD_MANAGER_ALIVE", ALIVE),
+            ("RAD_MANAGER_RECLAIM", RECLAIM),
+            ("RAD_MANAGER_RECLAIMED", RECLAIMED),
+            ("RAD_MANAGER_PURPOSE_KV", PURPOSE_KV),
+            ("RAD_MANAGER_PURPOSE_LAYERS", PURPOSE_LAYERS),
             ("RAD_KVSAVE_MAGIC", std::str::from_utf8(KVSAVE_MAGIC).unwrap()),
         ];
         for (name, want) in strs {

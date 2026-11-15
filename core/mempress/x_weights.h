@@ -30,6 +30,7 @@
  * Threads: the engine's loop thread only (VMem is not thread-safe; I8). restore() runs its reader
  * threads inside the call and joins them before it returns. */
 #pragma once
+#include "mempress/kvsave.h"
 #include "mempress/types.h"
 
 #include <nlohmann/json.hpp>
@@ -73,6 +74,10 @@ public:
         int64_t sample_stride = 256ll << 10;
         int64_t check_ms = 100;
         int     check_rounds = 3;
+        /* --mem-weights-ram: a parked group keeps a copy in host RAM from radiance manager's pool
+         * (docs/MANAGER.md §7.2), and its restore copies it back (H2D) instead of reading the
+         * file. The file stays the source of a group without a copy and of a check's re-read. */
+        bool    ram = false;
     };
     struct Group {
         int32_t layer = -1;                  /* -1: the model group */
@@ -85,6 +90,8 @@ public:
         Source  source = Source::None;       /* the main source (most bytes) */
         uint64_t last_park_mono = 0, last_restore_mono = 0;
         uint64_t fnv = 0;                    /* the debug guard's sum at park */
+        int64_t ram_off = -1;                /* where its RAM copy goes (an image of the parkable tail) */
+        bool    ram = false;                 /* the RAM copy holds the group's bytes */
         std::vector<uint8_t> samples;        /* the restore check's samples, taken at park */
         std::vector<WeightRun> runs;
         struct Expect { int64_t dst, bytes; std::string name; };
@@ -105,6 +112,7 @@ public:
         int     st = 0;                      /* RAD_OK or the first failure */
         std::string why;
         int     reread_groups = 0;           /* groups the restore check read again */
+        int64_t ram_bytes = 0;               /* copied back from the RAM copies */
         std::string check;                   /* what the restore check found, by round */
     };
 
@@ -147,6 +155,21 @@ public:
     /* RAD_OK when every resident group is backed (the debug guard at the top of a step). */
     int  verify_committed() const;
 
+    /* ---- the RAM copies (Config::ram) */
+    /* Where room for them comes from: `ask(bytes)` returns the manager's chunks or null. Called on
+     * the loop thread while a park runs, when the copies need more room than they have. */
+    void set_ram_source(std::function<std::shared_ptr<ChunkList>(int64_t bytes)> ask) { ram_ask_ = std::move(ask); }
+    void enable_ram() { cfg_.ram = true; }
+    /* Test seam: how a chunk is pinned and mapped, and unmapped (default rad_dev_map_file and
+     * rad_dev_free(RAD_MEM_HOST_MAPPED)); a host-backend test maps with plain mmap. */
+    void set_ram_mapper(std::function<void*(int fd, int64_t bytes)> map, std::function<void(void*, int64_t)> unmap) {
+        ram_map_ = std::move(map);
+        ram_unmap_ = std::move(unmap);
+    }
+    /* Gives every RAM chunk back (unpinned, unmapped, closed; the copies are forgotten) and returns
+     * their bytes. Any thread: waits for a park or restore using them. */
+    int64_t drop_ram(const char* why);
+
     bool    enabled() const { return pool_ != nullptr && !groups_.empty(); }
     bool    any_parked() const { return parked_bytes_ > 0; }
     int64_t parked_bytes() const { return parked_bytes_; }
@@ -157,6 +180,20 @@ public:
 
 private:
     int  ensure_windows();
+    /* Room in the RAM copies for [0, end): asks for more when short. False if there is none. */
+    bool ram_room(int64_t end);
+    /* Copies `g` to (true) or from its RAM copy on the executor's stream; the caller syncs. */
+    int  ram_copy(const Group& g, bool to_host);
+    std::function<std::shared_ptr<ChunkList>(int64_t)> ram_ask_;
+    std::function<void*(int, int64_t)> ram_map_;
+    std::function<void(void*, int64_t)> ram_unmap_;
+    std::mutex ram_mu_;                      /* the chunks and maps: park/restore against drop_ram */
+    std::vector<std::shared_ptr<ChunkList>> ram_lists_;
+    std::vector<void*> ram_maps_;            /* one pinned mapping a chunk, in order */
+    int64_t ram_chunk_ = 0;
+    int64_t ram_cap_ = 0;
+    int64_t ram_copies_ = 0, ram_copy_bytes_ = 0, ram_restore_bytes_ = 0, ram_drops_ = 0;
+    double  ram_copy_ms_ = 0, ram_restore_ms_ = 0, ram_pin_ms_ = 0;
     int  read_runs(const std::vector<const WeightRun*>& runs, int64_t* read_bytes, std::string* why);
     uint64_t checksum(Group& g, std::string* why, bool per_run, bool compare);
     /* The restore check's samples of `g` as the pool holds them now, into `out`. */

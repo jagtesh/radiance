@@ -71,8 +71,20 @@ struct Inner {
     stop: bool,
 }
 
+/// What the pool may take back, in order, when host RAM runs short (docs/MANAGER.md §7.2): layer
+/// copies first (clean: the engines re-read the file), saved KV of stopped models last.
+pub trait Reclaim: Send + Sync {
+    /// Asks the workers holding layer copies to give them back; returns the bytes now free.
+    fn reclaim_layers(&self, need: u64) -> u64;
+    /// Drops saved KV of stopped models, oldest first; returns the bytes freed.
+    fn drop_saved(&self, need: u64) -> u64;
+}
+
 pub struct HostPool {
     pub opts: PoolOpts,
+    reclaim: Mutex<Option<std::sync::Weak<dyn Reclaim>>>,
+    /// Growth asked for by a short partial take (layer copies), done at the next tick.
+    wanted: std::sync::atomic::AtomicU64,
     inner: Mutex<Inner>,
     wake: Condvar,
     /// MemAvailable in bytes (tests inject their own).
@@ -80,8 +92,12 @@ pub struct HostPool {
     log: Box<dyn Fn(&str) + Send + Sync>,
 }
 
-/// MemAvailable from /proc/meminfo, bytes; -1 when unreadable.
+/// MemAvailable from /proc/meminfo, bytes; -1 when unreadable. Tests set
+/// RADIANCE_MANAGER_MEMAVAILABLE_FILE to a file holding the bytes to read instead.
 pub fn mem_available() -> i64 {
+    if let Ok(f) = std::env::var("RADIANCE_MANAGER_MEMAVAILABLE_FILE") {
+        return std::fs::read_to_string(f).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(-1);
+    }
     let Ok(t) = std::fs::read_to_string("/proc/meminfo") else { return -1 };
     for l in t.lines() {
         if let Some(v) = l.strip_prefix("MemAvailable:") {
@@ -115,10 +131,20 @@ impl HostPool {
         Arc::new(HostPool {
             opts,
             inner: Mutex::new(Inner { free: VecDeque::new(), held: BTreeMap::new(), next_id: 1, stats, stop: false }),
+            reclaim: Mutex::new(None),
+            wanted: std::sync::atomic::AtomicU64::new(0),
             wake: Condvar::new(),
             avail,
             log,
         })
+    }
+
+    pub fn set_reclaim(&self, r: std::sync::Weak<dyn Reclaim>) {
+        *self.reclaim.lock().unwrap() = Some(r);
+    }
+
+    fn reclaimer(&self) -> Option<Arc<dyn Reclaim>> {
+        self.reclaim.lock().unwrap().as_ref().and_then(|w| w.upgrade())
     }
 
     /// Bytes the host can still give the pool: MemAvailable - reserve - shrink-below.
@@ -189,6 +215,7 @@ impl HostPool {
             let i = self.inner.lock().unwrap();
             (Self::total(&i) as u64 * cb, i.free.iter().filter(|c| c.faulted).count() as u64 * cb)
         };
+        let asked = self.wanted.swap(0, std::sync::atomic::Ordering::SeqCst);
         let want = if total < self.opts.initial_bytes {
             self.opts.initial_bytes - total
         } else if faulted_free < self.opts.grow_watermark_bytes {
@@ -196,6 +223,7 @@ impl HostPool {
         } else {
             0
         };
+        let want = want.max(asked.div_ceil(cb) * cb);
         let want = want.min(self.opts.max_bytes.saturating_sub(total));
         let mut grown = 0u64;
         let t0 = Instant::now();
@@ -238,8 +266,18 @@ impl HostPool {
                 gib(grown) / s.max(1e-9)
             ));
         }
-        // Shrink under host pressure: free chunks above the initial size, longest unused first;
-        // under severe pressure (MemAvailable below mem-host-reserve-mib itself) below it too.
+        // Shrink under host pressure (docs/MANAGER.md §7.2), MemAvailable read anew each time (the
+        // hypervisor may take this guest's RAM back at any moment): layer copies first (clean), then
+        // free chunks above the initial size, then, when MemAvailable is under mem-host-reserve-mib
+        // itself, free chunks below it and the saved KV of stopped models, oldest first.
+        if self.room() < 0 {
+            if let Some(r) = self.reclaimer() {
+                let freed = r.reclaim_layers((-self.room()) as u64);
+                if freed > 0 {
+                    (self.log)(&format!("pool: host RAM short: {:.2} GiB of layer copies taken back (rung H0)", gib(freed)));
+                }
+            }
+        }
         if self.room() < 0 {
             let avail = (self.avail)();
             let severe = avail >= 0 && (avail as u64) < self.opts.reserve_bytes;
@@ -256,7 +294,7 @@ impl HostPool {
             let total = Self::total(&i) as u64 * cb;
             drop(i);
             if dropped > 0 {
-                let below = before.min(self.opts.initial_bytes).saturating_sub(total.max(0));
+                let below = before.min(self.opts.initial_bytes).saturating_sub(total);
                 (self.log)(&format!(
                     "pool: host RAM short (MemAvailable {:.2} GiB), released {} free chunks ({:.2} GiB), now {:.2} GiB{}",
                     gib(avail.max(0) as u64),
@@ -269,6 +307,14 @@ impl HostPool {
                         String::new()
                     }
                 ));
+            }
+            if severe && self.room() < 0 {
+                if let Some(r) = self.reclaimer() {
+                    let freed = r.drop_saved((-self.room()) as u64);
+                    if freed > 0 {
+                        (self.log)(&format!("pool: host RAM short: {:.2} GiB of saved KV of stopped models dropped", gib(freed)));
+                    }
+                }
             }
         }
     }
@@ -314,6 +360,34 @@ impl HostPool {
         drop(i);
         self.wake.notify_all();
         Some(out)
+    }
+
+    /// Up to `bytes` of chunks for `owner`, as many as are free now (maybe none); asks the next
+    /// tick to grow by the rest. For layer copies, which are useful in part.
+    pub fn take_some(&self, owner: &str, bytes: u64) -> Vec<(u64, OwnedFd)> {
+        let cb = self.opts.chunk_bytes;
+        let want = (bytes.div_ceil(cb) as usize).min(crate::protocol::MAX_CHUNKS);
+        let free = self.inner.lock().unwrap().free.len();
+        let n = want.min(free);
+        if n < want {
+            self.wanted.fetch_add((want - n) as u64 * cb, std::sync::atomic::Ordering::SeqCst);
+        }
+        if n == 0 {
+            self.wake.notify_all();
+            return Vec::new();
+        }
+        self.take(owner, n as u64 * cb).unwrap_or_default()
+    }
+
+    /// Held chunks dropped from the pool (closed: their pages go once no worker maps them). For
+    /// what host pressure takes back: layer copies, saved KV.
+    pub fn drop_held(&self, ids: &[u64]) {
+        let mut i = self.inner.lock().unwrap();
+        for id in ids {
+            if i.held.remove(id).is_some() {
+                i.stats.shrunk_chunks += 1;
+            }
+        }
     }
 
     /// Chunks back to the pool (a save replaced, a worker gone without one). They are faulted
@@ -481,6 +555,64 @@ mod tests {
         p.tick();
         assert_eq!(p.stats().chunks, 2, "down to the initial size, the held ones");
         drop(a);
+    }
+
+    struct Fake {
+        pool: Mutex<Option<Arc<HostPool>>>,
+        layers: Mutex<Vec<u64>>,
+        saved: Mutex<Vec<u64>>,
+        calls: Mutex<Vec<&'static str>>,
+        avail: Arc<AtomicI64>,
+    }
+    impl Reclaim for Fake {
+        fn reclaim_layers(&self, _need: u64) -> u64 {
+            self.calls.lock().unwrap().push("layers");
+            let ids: Vec<u64> = std::mem::take(&mut *self.layers.lock().unwrap());
+            let p = self.pool.lock().unwrap().clone().unwrap();
+            p.drop_held(&ids);
+            // The host gets the pages back.
+            self.avail.fetch_add(ids.len() as i64 * C as i64, Ordering::SeqCst);
+            ids.len() as u64 * C
+        }
+        fn drop_saved(&self, _need: u64) -> u64 {
+            self.calls.lock().unwrap().push("saved");
+            let ids: Vec<u64> = std::mem::take(&mut *self.saved.lock().unwrap());
+            self.pool.lock().unwrap().clone().unwrap().drop_held(&ids);
+            ids.len() as u64 * C
+        }
+    }
+
+    #[test]
+    fn pool_under_pressure_takes_layer_copies_first_then_free_chunks_then_saved_kv() {
+        let avail = Arc::new(AtomicI64::new(1 << 40));
+        let p = pool(4, 40, avail.clone());
+        p.tick();
+        let saved: Vec<u64> = p.take("swift", 2 * C).unwrap().into_iter().map(|x| x.0).collect();
+        let layers: Vec<u64> = p.take_some("swift:layers", 5 * C).into_iter().map(|x| x.0).collect();
+        assert_eq!(layers.len(), 2, "partial: only 2 free");
+        p.tick(); // grows for the rest the layers asked for (3) and the watermark
+        let more: Vec<u64> = p.take_some("swift:layers", 3 * C).into_iter().map(|x| x.0).collect();
+        assert_eq!(more.len(), 3, "{:?}", p.stats());
+        let fake = Arc::new(Fake {
+            pool: Mutex::new(Some(p.clone())),
+            layers: Mutex::new([layers, more].concat()),
+            saved: Mutex::new(saved),
+            calls: Mutex::new(Vec::new()),
+            avail: avail.clone(),
+        });
+        let w: std::sync::Weak<dyn Reclaim> = Arc::downgrade(&(fake.clone() as Arc<dyn Reclaim>));
+        p.set_reclaim(w);
+        // Mild pressure (room -1 chunk): layer copies give back 5, enough; nothing else goes.
+        avail.store(13 * C as i64, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(*fake.calls.lock().unwrap(), ["layers"]);
+        assert_eq!(p.stats().held, 2, "the saved KV stays");
+        // Severe (MemAvailable 5 < reserve 10): free chunks, below the initial size too, then saved KV.
+        avail.store(5 * C as i64, Ordering::SeqCst);
+        p.tick();
+        let s = p.stats();
+        assert_eq!(*fake.calls.lock().unwrap(), ["layers", "layers", "saved"]);
+        assert_eq!((s.chunks, s.held), (0, 0), "{s:?}");
     }
 
     #[test]

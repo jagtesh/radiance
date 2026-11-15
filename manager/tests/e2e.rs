@@ -647,3 +647,63 @@ fn hot_cache_an_exhausted_pool_sends_the_save_to_the_directory() {
     assert!(m2.status("m1")["hot_cache"].is_null());
     assert_eq!(std::fs::read_to_string(m2.dir.join("kv/m1.dir-saved")).ok().as_deref(), Some("no-room"));
 }
+
+#[test]
+fn layer_copies_take_what_the_pool_has_and_go_back_when_the_worker_exits() {
+    let m = Mgr::start("[model:m1]\nfake-layer-copy-mib = 3\n", "");
+    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["free_faulted"] == 8);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("layer chunks held", |m| m.get("/upstream/m1/fake/state").json()["layer_chunks"] == 3);
+    assert_eq!(m.status("m1")["layer_copy_chunks"], 3);
+    assert_eq!(m.get("/manager/status").json()["manager"]["pool"]["held_by"]["m1:layers"], 3);
+    assert!(m.logs().contains("layer copies: 3 chunks"));
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    let p = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert!(p["held_by"].get("m1:layers").is_none(), "{p}");
+    assert_eq!(m.status("m1")["layer_copy_chunks"], 0);
+}
+
+#[test]
+fn host_pressure_takes_layer_copies_first_then_free_chunks_then_saved_kv_of_stopped_models() {
+    // MemAvailable from a file the test changes; mem-host-reserve-mib 16 comes from [global].
+    let dir = std::env::temp_dir().join(format!("rm-avail-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let avail = dir.join("avail");
+    std::fs::write(&avail, (1u64 << 40).to_string()).unwrap();
+    let mib = |n: u64| (n << 20).to_string();
+    let m = Mgr::start_env(
+        "[global]\nmem-host-reserve-mib = 16\n[model:m1]\nfake-layer-copy-mib = 6\n[model:m2]\n",
+        "hot-cache-pool-shrink-below-mib = 4\n",
+        &[("RADIANCE_MANAGER_MEMAVAILABLE_FILE", avail.to_str().unwrap())],
+    );
+    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["free_faulted"] == 8);
+    // m2 saves and stops (its KV held); m1 runs, holding layer copies.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    assert_eq!(m.control("/manager/stop?model=m2").status, 200);
+    assert_eq!(m.status("m2")["hot_cache"]["complete"], true);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("layer chunks held", |m| m.status("m1")["layer_copy_chunks"] == 6);
+    m.wait_for("the pool grew past its initial size", |m| {
+        m.get("/manager/status").json()["manager"]["pool"]["chunks"].as_u64().unwrap() > 8
+    });
+    // Mild: MemAvailable 18 MiB - reserve 16 - shrink-below 4 = -2 MiB. Layer copies go first
+    // (and free chunks above the initial size, if any were left); the saved KV stays.
+    std::fs::write(&avail, mib(18)).unwrap();
+    m.wait_for("the layer copies taken back", |m| m.status("m1")["layer_copy_chunks"] == 0);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["reclaims"], 1);
+    // The six layer chunks left the pool; it does not grow back while room is short.
+    m.wait_for("the pool at or under its initial size", |m| {
+        m.get("/manager/status").json()["manager"]["pool"]["chunks"].as_u64().unwrap() <= 8
+    });
+    assert_eq!(m.status("m2")["hot_cache"]["complete"], true, "saved KV is not taken under mild pressure");
+    // Severe: MemAvailable under the reserve itself. Free chunks below the initial size go, then the
+    // saved KV of the stopped model; the running m1 keeps working.
+    std::fs::write(&avail, mib(10)).unwrap();
+    m.wait_for("the saved KV dropped", |m| m.status("m2")["hot_cache"].is_null());
+    let l = m.logs();
+    let (a, b, c) = (l.find("layer copies taken back").unwrap(), l.find("released").unwrap(), l.find("hot cache dropped").unwrap());
+    assert!(a < b && b < c, "order: layer copies, free chunks, saved KV");
+    assert!(l.contains("below the initial size"));
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -29,6 +29,7 @@
 #include "mempress/exec.h"
 #include "mempress/hoststore.h"
 #include "mempress/kvsave.h"
+#include "mempress/mlink.h"
 #include "manager_protocol.h"
 #include "mempress/params.h"
 #include "mempress/x_kv.h"
@@ -126,6 +127,19 @@ void Engine::mem_open() {
      * text engine on one card). Decided before the pools exist; if the mover does not lay them out
      * in groups after all, no layer extent is ever reported and nothing parks. */
     if (elastic_weights_ && decommit) ac.executors.push_back("weights");
+    /* Parked layers keep a RAM copy in radiance manager's pool (docs/MANAGER.md §7.2): room asked
+     * for on the control socket at a park; the manager takes it back with RECLAIM layers. */
+    if (xw_ && xw_->enabled() && cfg_.mem_weights_ram && cfg_.mem_kv_hot_cache) {
+        if (mp::ManagerLink* link = mp::ManagerLink::get()) {
+            xw_->enable_ram();
+            xw_->set_ram_source([link](int64_t bytes) { return link->ask(RAD_MANAGER_PURPOSE_LAYERS, bytes, 1000); });
+            mp::XWeights* xw = xw_.get();
+            link->on_reclaim([xw](const std::string& purpose) -> int64_t {
+                return purpose == RAD_MANAGER_PURPOSE_LAYERS ? xw->drop_ram("the manager reclaimed it") : 0;
+            });
+            RAD_INFO("mem: parked layers keep a RAM copy in the manager's pool (--mem-weights-ram on)");
+        }
+    }
     /* Stage 6: the idle arena, a generator's conditioning pool, its LoRA delta. */
     {
         const Program* pg = ranks_.empty() ? nullptr : &ranks_[0]->program;
@@ -926,62 +940,19 @@ std::string weights_lineage(const Config& cfg) {
 /* The parent at startup, for the hot cache's check in save_options. */
 pid_t g_kv_parent = ::getppid();
 
-/* radiance manager's hot cache (core/manager_protocol.h, docs/MANAGER.md §7): asks the manager on
- * the control socket for room for `bytes` and receives its pool's chunks. Null (the directories)
- * when the manager has no room, does not answer within a second (crashed or dying: a PDEATHSIG
- * stop arrives while the dying manager's other threads still hold the parent pid), or the parent
- * is gone. */
+/* radiance manager's hot cache (core/manager_protocol.h, docs/MANAGER.md §7): room for the save
+ * at exit from the manager's pool, through the control socket (mempress/mlink.h). Null (the
+ * directories) when the manager has no room, does not answer within a second (crashed or dying:
+ * a PDEATHSIG stop arrives while the dying manager's other threads still hold the parent pid), or
+ * the parent is gone. */
 std::shared_ptr<mp::ChunkList> ask_manager_chunks(int64_t bytes) {
-    if (g_kv_parent <= 1 || ::getppid() != g_kv_parent) return nullptr;
-    const int fd = RAD_MANAGER_FD_CONTROL;
-    struct stat st {};
-    if (::fstat(fd, &st) != 0 || !S_ISSOCK(st.st_mode)) return nullptr;
-    const std::string ask = fmt("%s %lld\n", RAD_MANAGER_ASK, (long long)bytes);
-    if (::send(fd, ask.data(), ask.size(), MSG_DONTWAIT | MSG_NOSIGNAL) != (ssize_t)ask.size()) return nullptr;
-    std::string line;
-    std::vector<int> fds;
-    auto drop = [&fds]() -> std::shared_ptr<mp::ChunkList> {
-        for (int f : fds) ::close(f);
-        return nullptr;
-    };
-    const uint64_t until = rad_mono_ns() + 1000000000ull;
-    while (line.find('\n') == std::string::npos) {
-        const uint64_t now = rad_mono_ns();
-        if (now >= until) return drop();
-        struct pollfd p { fd, POLLIN, 0 };
-        if (::poll(&p, 1, (int)((until - now) / 1000000ull) + 1) <= 0) return drop();
-        char data[256];
-        alignas(struct cmsghdr) char ctl[CMSG_SPACE(sizeof(int) * RAD_MANAGER_MAX_CHUNKS)];
-        struct iovec iov { data, sizeof data };
-        struct msghdr m {};
-        m.msg_iov = &iov;
-        m.msg_iovlen = 1;
-        m.msg_control = ctl;
-        m.msg_controllen = sizeof ctl;
-        const ssize_t n = ::recvmsg(fd, &m, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
-        if (n <= 0) return drop();   /* the manager's end closed */
-        for (struct cmsghdr* c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c))
-            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
-                const size_t k = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
-                const int* got = (const int*)CMSG_DATA(c);
-                for (size_t q = 0; q < k; ++q) fds.push_back(got[q]);
-            }
-        line.append(data, (size_t)n);
-    }
-    long long count = -1, chunk = 0;
-    char word[16] = {};
-    if (std::sscanf(line.c_str(), "%15s %lld %lld", word, &count, &chunk) != 3 || std::string(word) != RAD_MANAGER_ALIVE ||
-        count < 0 || (size_t)count != fds.size() || (count > 0 && chunk <= 0)) {
-        RAD_WARN("kv save: the manager's answer '%s' (with %zu descriptors) is not one this build reads",
-                 line.substr(0, line.find('\n')).c_str(), fds.size());
-        return drop();
-    }
-    if (count == 0) {
-        RAD_INFO("kv save: the manager's pool has no room for %s; the save goes to the directories",
+    mp::ManagerLink* link = mp::ManagerLink::get();
+    if (!link || g_kv_parent <= 1 || ::getppid() != g_kv_parent) return nullptr;
+    auto c = link->ask(RAD_MANAGER_PURPOSE_KV, bytes, 1000);
+    if (!c)
+        RAD_INFO("kv save: no room from the manager for %s (or no answer); the save goes to the directories",
                  humanb(bytes).c_str());
-        return nullptr;
-    }
-    return std::make_shared<mp::ChunkList>(std::move(fds), (uint64_t)chunk);
+    return c;
 }
 
 /* The last save's chunks, inherited from RAD_MANAGER_FD_CHUNK0 on: taken once, kept for the
