@@ -766,6 +766,32 @@ TEST(a_busy_image_engine_answers_park_orders_409_active) {
     CHECK_EQ(w.parks.load(), 0);
 }
 
+/* The demander's own free chunks that will not decommit (rung 0b) are left out after one round
+ * that freed nothing, so the plan moves on to a peer's layers instead of looping on them
+ * (seen live: 354 rounds of "self freed 0.00 GiB"). */
+TEST(own_slack_that_frees_nothing_is_left_out_and_the_plan_moves_on) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB);   /* headroom 0.75 GiB */
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "kroma", 18530, {"weights"}, {}, "image");   /* its arena is parked already */
+    for (int l = 0; l < 4; ++l) v.snap.items.push_back(layer(l, 1 * GiB));
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "radiance-swift", 18510, {"kv"}, [&](mp::AgentHooks& h) {
+        wire(h, &peers);
+        h.park = [](const mp::ParkWork&) { return mp::ParkDone{}; };   /* its free chunks never decommit */
+    });
+    d.snap.items.push_back(item("kv/free_chunks", "kv", mp::Class::Slack, 1 * GiB));
+    d.snap.items.back().e.slack = mp::SlackKind::KvChunks;
+    d.ready();
+    const mp::ClaimResult r = d.a->claim_sync(1 * GiB, "restoring parked layers", 3000);
+    REQUIRE(r.granted);
+    CHECK(r.rounds >= 2);
+    CHECK(r.rounds <= 4);
+    CHECK(!v.last.weight_layers.empty());
+    d.a->claim_done(r.id);
+}
+
 TEST(rung_4_stops_the_least_recently_used_idle_engine_when_parks_cannot_cover) {
     Tree t;
     t.card(32 * GiB, 30 * GiB);

@@ -488,7 +488,9 @@ int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const s
         const std::string oid = claim_id + "/" + std::to_string(seq + (n++));
         if (id == 0) {
             /* The demander's own rungs (0b, 1b) run on its own loop thread. */
-            fut.push_back(std::async(std::launch::async, [this, w = o.w, oid, &lines, &lm]() -> int64_t {
+            int64_t planned_self = 0;
+            for (const PlanItem& it : plan.items) if (it.engine == 0) planned_self += it.bytes;
+            fut.push_back(std::async(std::launch::async, [this, w = o.w, oid, planned_self, per, &lines, &lm]() -> int64_t {
                 ParkWork pw = w;
                 pw.kv_cutoff_mono = pw.kv_cutoff_mono ? (uint64_t)((int64_t)pw.kv_cutoff_mono - clock_offset_) : 0;
                 pw.why = "this engine's own claim " + oid;
@@ -500,6 +502,9 @@ int64_t Agent::execute(const Plan& plan, const std::vector<View>& views, const s
                     jobs_->call([&] { d = hooks_.park(pw); }, cfg_.park_deadline_ms + 2000);
                 std::lock_guard<std::mutex> lk(lm);
                 lines.push_back(fmt("self freed %s", gib(d.vram_freed).c_str()));
+                /* Counted like a peer's: own slack that frees nothing is left out of later rounds
+                 * (it looped a claim forever on undecommittable free chunks). */
+                if (per) (*per)[token_] = {planned_self, d.vram_freed};
                 return d.vram_freed;
             }));
             continue;
@@ -688,7 +693,7 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
         std::vector<View> views = board_views(st, &notes);
         for (auto& x : views) {
             auto ex = exhausted.find(x.token);
-            if (ex == exhausted.end() || x.v.id == 0) continue;
+            if (ex == exhausted.end()) continue;   /* the demander's own rungs too (0b, 1b) */
             x.v.extents.erase(std::remove_if(x.v.extents.begin(), x.v.extents.end(), [&](const Extent& e) {
                 return e.cls == Class::Slack || (ex->second >= 2 && e.cls == Class::KvIdle);
             }), x.v.extents.end());
