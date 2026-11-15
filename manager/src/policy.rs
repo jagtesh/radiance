@@ -76,12 +76,18 @@ impl Extent {
 /// One engine as the arbiter sees it (mp::EngineView).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct EngineView {
+    /// The arbiter's id for it; a worker's own extents event carries none.
+    #[serde(default)]
     pub id: i32,
     #[serde(default)]
     pub model: String,
+    #[serde(default)]
     pub in_flight: i32,
+    #[serde(default)]
     pub claim_queued: bool,
+    #[serde(default)]
     pub last_active_ns: u64,
+    #[serde(default)]
     pub committed: i64,
     pub extents: Vec<Extent>,
 }

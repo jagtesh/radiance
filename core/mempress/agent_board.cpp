@@ -2,6 +2,7 @@
  * board record, claims and their arbitration, the orders an engine takes from an arbiter, and
  * yielding. See agent.h. */
 #include "mempress/agent.h"
+#include "mempress/mevents.h"
 
 #include "mempress/clock.h"
 #include "rad_internal.h"
@@ -243,6 +244,16 @@ void Agent::publish(bool force) {
         return;
     published_sig_ = sig;
     published_mono_ = now;
+    /* The manager's copy of this engine's extents (phase 3b): when they changed, and every 5 s. */
+    if (hooks_.manager_event) {
+        const std::string ev = mev_extents(cfg_.model, in_flight, last_active, committed, ext);
+        const size_t h = std::hash<std::string>{}(ev.substr(ev.find('{')));
+        if (h != mev_hash_ || now - mev_sent_mono_ > 5000000000ull) {
+            hooks_.manager_event(ev);
+            mev_hash_ = h;
+            mev_sent_mono_ = now;
+        }
+    }
     std::string why;
     board_.update([&](BoardState& s) {
         BoardEngine* e = s.engine(token_);
@@ -716,6 +727,8 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
                 const Plan bare = plan_vram(pr.need, 0, ev, cfg_.calib, prm, now, true);
                 if (bare.ok() && bare.stop.empty()) plan = bare;
             }
+            /* The manager plans the same claim from its own table and logs where it differs. */
+            if (hooks_.manager_event) hooks_.manager_event(mev_plan(cfg_.model, plan.need, now, ev, plan));
             if (!plan.ok() || (plan.items.empty() && plan.stop.empty())) {
                 /* Short: name the active engines a plan over idle ones would need (§3.5: queue,
                  * then they yield at their next request boundary). */

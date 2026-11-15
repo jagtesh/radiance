@@ -707,3 +707,16 @@ fn host_pressure_takes_layer_copies_first_then_free_chunks_then_saved_kv_of_stop
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn shadow_mode_plans_from_the_managers_table_and_logs_agreement_and_difference() {
+    let m = Mgr::start("[model:same]\nfake-shadow = agree\n[model:other]\nfake-shadow = differ\n", "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "same"})).status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "other"})).status, 200);
+    m.wait_for("two shadow plans", |m| m.get("/manager/status").json()["manager"]["shadow"]["plans"] == 2);
+    let sh = m.get("/manager/status").json()["manager"]["shadow"].clone();
+    assert_eq!(sh["agree"], 1, "{sh}");
+    let diff = sh["last_difference"].as_str().unwrap().to_string();
+    assert!(diff.contains("differs from the board") && diff.contains("other#99@1b") && diff.contains("only the manager's [\"other#1@1b"), "{diff}");
+    assert!(m.logs().contains("[same] [manager] shadow: agrees with the board"));
+}

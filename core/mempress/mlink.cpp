@@ -141,6 +141,10 @@ bool ManagerLink::alive() const {
     return !impl_->dead && ::getppid() == impl_->parent;
 }
 
+bool ManagerLink::send(const std::string& line) {
+    return alive() && impl_->send_line(line);
+}
+
 void ManagerLink::on_reclaim(std::function<int64_t(const std::string&)> f) {
     std::lock_guard<std::mutex> lk(impl_->mu);
     impl_->reclaim = std::move(f);

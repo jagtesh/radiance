@@ -353,6 +353,7 @@ fn main() {
     let save_dir = opts.get("mem-kv-save-dir").cloned();
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
     let layer_mib: Option<u64> = opts.get("fake-layer-copy-mib").and_then(|v| v.parse().ok());
+    let shadow: Option<String> = opts.get("fake-shadow").cloned();
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
@@ -384,6 +385,26 @@ fn main() {
             }
         }
         *st.link.lock().unwrap() = link.clone();
+        // Phase 3b's event stream (fake-shadow = agree | differ): this worker's extents, then the
+        // plan an arbiter would make for 2 GiB (the same ladder, or with one item changed).
+        if let (Some(_), Some(mode)) = (link.as_ref(), shadow.as_deref()) {
+            use radiance_manager::policy::*;
+            let ext = |id, cls, bytes: i64, last| Extent { id, cls, state: STATE_RESIDENT, vram_bytes: bytes, last_use_ns: last,
+                                                         clean: true, source: SOURCE_LAYOUT_CACHE, owner_sub: id, ..Default::default() };
+            let me = EngineView { id: 0, model: st.served.clone(), last_active_ns: 1, committed: 8 << 30,
+                                  extents: vec![ext(1, CLASS_KV_IDLE, 1 << 30, 5), ext(2, CLASS_KV_IDLE, 3 << 30, 9)], ..Default::default() };
+            let mut extents_ev = serde_json::to_value(&me).unwrap();
+            extents_ev.as_object_mut().unwrap().remove("id");
+            send_line(&format!("EVENT extents {extents_ev}\n"));
+            let mut plan = plan_vram(2 << 30, 0, std::slice::from_ref(&me), &Calib::default(), &Params::default(), 100_000_000_000, true);
+            if mode == "differ" {
+                plan.items[0].extent = 99;
+            }
+            let ev = serde_json::json!({"demander": st.served, "need": 2i64 << 30, "now": 100_000_000_000u64,
+                "views": [{"id": 0, "model": st.served, "in_flight": 0, "claim_queued": false, "extents": 2}], "plan": plan});
+            std::thread::sleep(Duration::from_millis(100));
+            send_line(&format!("EVENT plan {ev}\n"));
+        }
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
         term.recv().await;
         // The save at exit, one entry per request served plus one: into the chunks the manager

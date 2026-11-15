@@ -59,6 +59,8 @@ pub struct Inner {
     pub layers: Vec<u64>,
     /// RECLAIM orders waiting for their RECLAIMED: id -> reply.
     pub reclaims: BTreeMap<u64, std::sync::mpsc::Sender<u64>>,
+    /// The worker's extents as it last pushed them (phase 3b), and when.
+    pub view: Option<(crate::policy::EngineView, Instant)>,
     /// The manager's end of the running worker's control socket.
     pub control: Option<OwnedFd>,
     pub last_save: Option<Peek>,
@@ -164,10 +166,45 @@ pub struct Manager {
     pub shutting_down: std::sync::atomic::AtomicBool,
     /// The host-RAM pool behind the hot cache (hot-cache on).
     pub pool: std::sync::OnceLock<Arc<HostPool>>,
+    /// Shadow plans (phase 3b): made, agreeing with the board, the last difference.
+    pub shadow_stats: Mutex<(u64, u64, Option<String>)>,
     pub rolling: std::sync::atomic::AtomicBool,
 }
 
 const GIB: f64 = (1u64 << 30) as f64;
+
+/// calib.json from the worker's resolved --mem-calib, over the defaults key by key (calib.cpp load).
+fn load_calib(r: &Resolved) -> crate::policy::Calib {
+    let mut c = crate::policy::Calib::default();
+    let Some(path) = r.get("--mem-calib") else { return c };
+    let Ok(t) = std::fs::read_to_string(path) else { return c };
+    let Ok(j) = serde_json::from_str::<serde_json::Value>(&t) else { return c };
+    let num = |k: &str| j.get(k).and_then(|v| v.as_f64()).filter(|v| *v > 0.0);
+    if let Some(v) = num("h2d_bps") { c.h2d_bps = v as i64 }
+    if let Some(v) = num("d2h_bps") { c.d2h_bps = v as i64 }
+    if let Some(v) = num("file_to_vram_bps") { c.file_to_vram_bps = v as i64 }
+    if let Some(v) = num("container_to_vram_bps") { c.container_to_vram_bps = v as i64 }
+    if let Some(v) = num("commit_us_per_gib") { c.commit_us_per_gib = v }
+    if let Some(v) = num("map_call_us") { c.map_call_us = v }
+    if let Some(f) = j.get("restore_fixed_us") {
+        for (k, name) in ["None", "HostStore", "SpillFile", "LayoutCache", "Container", "Rebuild"].iter().enumerate() {
+            if let Some(v) = f.get(*name).and_then(|v| v.as_f64()).filter(|v| *v > 0.0) {
+                c.restore_fixed_us[k] = v as i64;
+            }
+        }
+    }
+    c
+}
+
+/// The ladder's tunables from the worker's resolved options (params.cpp policy_params).
+fn params_of(r: &Resolved) -> crate::policy::Params {
+    let mut p = crate::policy::Params::default();
+    let f = |k: &str| r.get(k).and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<f64>().ok());
+    if let Some(v) = f("--mem-hold-min-ms") { p.hold_min_s = v / 1000.0 }
+    if let Some(v) = f("--mem-hold-restore-multiple") { p.hold_multiple = v }
+    if let Some(v) = f("--mem-score-epsilon-ms") { p.score_epsilon_s = v / 1000.0 }
+    p
+}
 
 impl Reclaim for Manager {
     /// Layer copies, the workers holding the most first, until `need` is covered.
@@ -296,6 +333,7 @@ impl Manager {
             me: "manager".into(),
             shutting_down: false.into(),
             pool: std::sync::OnceLock::new(),
+            shadow_stats: Mutex::new((0, 0, None)),
             rolling: false.into(),
         });
         m
@@ -375,6 +413,7 @@ impl Manager {
                     save: Vec::new(),
                     layers: Vec::new(),
                     reclaims: BTreeMap::new(),
+                    view: None,
                     control: None,
                     last_save: None,
                     use_: m.use_.clone(),
@@ -610,11 +649,104 @@ impl Manager {
                                 let _ = tx.send(bytes.parse().unwrap_or(0));
                             }
                         }
+                        ["EVENT", kind, ..] => {
+                            let body = l.splitn(3, ' ').nth(2).unwrap_or("").trim();
+                            m.event(&w, kind, body);
+                        }
                         _ => m.logs.line(&w.name, &format!("[manager] control: a line this manager does not read: {}", l.trim())),
                     }
                 }
             }
         });
+    }
+
+    /// An event from a worker (phase 3b, core/mempress/mevents.h).
+    fn event(&self, w: &Worker, kind: &str, body: &str) {
+        match kind {
+            "extents" => match serde_json::from_str::<crate::policy::EngineView>(body) {
+                Ok(v) => w.inner.lock().unwrap().view = Some((v, Instant::now())),
+                Err(e) => self.logs.line(&w.name, &format!("[manager] an extents event this manager cannot read: {e}")),
+            },
+            "plan" => self.shadow(w, body),
+            _ => {}
+        }
+    }
+
+    /// Shadow mode (phase 3b): the plan the manager would make for the claim the worker's arbiter
+    /// just planned, from the manager's own table of pushed extents, compared with the board's.
+    fn shadow(&self, w: &Worker, body: &str) {
+        use crate::policy::{plan_vram, EngineView, Plan, RUNG_NAMES};
+        #[derive(serde::Deserialize)]
+        struct V {
+            id: i32,
+            model: String,
+            #[serde(default)]
+            claim_queued: bool,
+            #[serde(default)]
+            extents: usize,
+        }
+        #[derive(serde::Deserialize)]
+        struct Ev {
+            need: i64,
+            now: u64,
+            views: Vec<V>,
+            plan: Plan,
+        }
+        let ev: Ev = match serde_json::from_str(body) {
+            Ok(e) => e,
+            Err(e) => return self.logs.line(&w.name, &format!("[manager] shadow: a plan event this manager cannot read: {e}")),
+        };
+        let (calib, params) = {
+            let i = w.inner.lock().unwrap();
+            let r = i.resolved.as_ref().ok();
+            (r.map(|r| load_calib(r)).unwrap_or_default(), r.map(params_of).unwrap_or_default())
+        };
+        let ws = self.workers.read().unwrap();
+        let mut views: Vec<EngineView> = Vec::new();
+        let mut notes = Vec::new();
+        for v in &ev.views {
+            let src = if v.id == 0 { Some(w) } else { ws.get(&v.model).map(|x| x.as_ref()) };
+            let got = src.and_then(|x| x.inner.lock().unwrap().view.clone());
+            match got {
+                Some((mut g, at)) => {
+                    g.id = v.id;
+                    g.claim_queued = v.claim_queued;
+                    if g.extents.len() != v.extents {
+                        notes.push(format!("{}: board {} extents, manager {} ({:.1} s old)", v.model, v.extents, g.extents.len(), at.elapsed().as_secs_f64()));
+                    }
+                    views.push(g);
+                }
+                None => notes.push(format!("{}: no table in the manager", v.model)),
+            }
+        }
+        drop(ws);
+        let mine = plan_vram(ev.need, 0, &views, &calib, &params, ev.now, true);
+        let name = |id: i32| ev.views.iter().find(|v| v.id == id).map(|v| v.model.clone()).unwrap_or_else(|| id.to_string());
+        let key = |p: &Plan| {
+            let mut v: Vec<String> = p.items.iter().map(|i| format!("{}#{}@{}:{}", name(i.engine), i.extent, RUNG_NAMES[i.rung as usize], i.bytes)).collect();
+            v.sort();
+            let mut st: Vec<String> = p.stop.iter().map(|&i| name(i)).collect();
+            st.sort();
+            (v, st)
+        };
+        let (a, b) = (key(&ev.plan), key(&mine));
+        let agree = a == b;
+        let gib = |p: &Plan| p.freed as f64 / GIB;
+        let line = if agree {
+            format!("[manager] shadow: agrees with the board: {} items, {} stops, {:.2} GiB for {:.2} GiB", a.0.len(), a.1.len(), gib(&mine), ev.need as f64 / GIB)
+        } else {
+            let only_board: Vec<&String> = a.0.iter().filter(|x| !b.0.contains(x)).take(6).collect();
+            let only_mine: Vec<&String> = b.0.iter().filter(|x| !a.0.contains(x)).take(6).collect();
+            format!(
+                "[manager] shadow: differs from the board for {:.2} GiB: board {} items {:.2} GiB stops {:?}, manager {} items {:.2} GiB stops {:?}; only the board's {:?}; only the manager's {:?}{}",
+                ev.need as f64 / GIB, a.0.len(), gib(&ev.plan), a.1, b.0.len(), gib(&mine), b.1, only_board, only_mine,
+                if notes.is_empty() { String::new() } else { format!("; tables: {}", notes.join("; ")) }
+            )
+        };
+        self.logs.line(&w.name, &line);
+        let mut sh = self.shadow_stats.lock().unwrap();
+        sh.0 += 1;
+        if agree { sh.1 += 1 } else { sh.2 = Some(line) }
     }
 
     /// Chunks for `w`'s RAM copies of parked layers: as many as are free now (maybe none), the
@@ -1208,6 +1340,10 @@ impl Manager {
                 })),
             }));
         }
+        let shadow = {
+            let s = self.shadow_stats.lock().unwrap();
+            json!({"plans": s.0, "agree": s.1, "last_difference": s.2})
+        };
         json!({
             "manager": {
                 "pid": std::process::id(),
@@ -1218,6 +1354,7 @@ impl Manager {
                 "listen": cfg.manager.get("listen"),
                 "hot_cache_bytes": hot,
                 "pool": self.pool.get().map(|p| p.stats()),
+                "shadow": shadow,
                 "hot_cache_cap_bytes": (cfg.manager.int("hot-cache-cap-mib") as u64) << 20,
                 "rolling_restart": self.rolling.load(std::sync::atomic::Ordering::SeqCst),
                 "started_unix": self.started_unix,
