@@ -1,0 +1,250 @@
+/* kvsave.h -- conversations survive an engine exit (docs/MEMORY_PRESSURE.md O-9, "Implementation
+ * notes -- saved KV across exit").
+ *
+ * With --mem-vram-decommit off (the R9700's VMem aliasing defect, Stage 5 notes) a running engine
+ * never gives VRAM back: when another model needs the card, an idle engine is stopped (rung 4) and
+ * llama-swap starts it again on its next request. Before this, the stop threw away every cached
+ * conversation, and the next turn of each re-prefilled tens of thousands of tokens.
+ *
+ * Now an engine that exits with nothing in flight (an exit order, or SIGTERM: a router restart)
+ * writes its idle KV -- the prefix cache's entries, one host slot each -- and the linear-state
+ * snapshots a hybrid model needs for a hit, to a save file, most recently used first, under a time
+ * budget (--mem-kv-save-budget-ms) well inside the arbiter's --mem-exit-wait-ms. Copying VRAM to
+ * host is a plain read and is not touched by the driver defect.
+ *
+ * The next start of the same served model with the same weights and KV layout adopts the file:
+ * every entry enters the prefix cache off the device ("saved": a host-tier record with no slot yet)
+ * and every snapshot is indexed. Nothing is read until a prompt hits: the restore path loads the
+ * hit's entries into host-store slots (checksum verified; a mismatch drops the entry and the
+ * request re-prefills from there) and then restores them as any parked entry (the prefix-hit
+ * ToDevice path), and loads the deepest saved snapshot on the chain into the snapshot store. The
+ * file is unlinked as soon as it is adopted and kept open, so its pages go with the process
+ * whatever way it ends; an entry's range is punched out of a tmpfs file once loaded.
+ *
+ * Where: a tmpfs directory (--mem-kv-save-dir, under /dev/shm) when host RAM available beyond
+ * --mem-host-reserve-mib and the --mem-kv-save-shm-cap-mib cap cover the estimate; otherwise
+ * <--mem-spill-dir>/kv on disk (O_DIRECT where it works), within the disk's free space beyond
+ * --mem-disk-reserve-gib; if neither will take everything, as much as fits.
+ *
+ * Format (little-endian, version 1):
+ *   [0, 4096)        FileHeader: magic, version, served name, weights lineage, a hash and a
+ *                    description of the KV layout, counts, the index's place and checksum, the
+ *                    header's own checksum; room reserved for Stage 7's spill files.
+ *   [4096, data_end) records, each 4096-aligned and padded: an entry's slot bytes, a snapshot's.
+ *   [index_off, ..)  the index: an EntryRec plus the entry's token ids for every entry, most
+ *                    recently used first and every parent before its children; then a SnapRec for
+ *                    every snapshot. Each record carries its data's offset, length and checksum.
+ * The file is written under a temporary name and renamed when complete.
+ *
+ * Threads: the save runs on the main thread after the step loop has stopped; adoption runs before
+ * the server starts; loads run on the loop thread under the scheduler's lock. Counters are read by
+ * HTTP threads under a mutex. */
+#pragma once
+#include "mem/prefix.h"
+
+#include <nlohmann/json.hpp>
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace rad::mp {
+
+/* ------------------------------------------------------------------ checksum */
+/* FNV-1a 64 over 64-bit words in four lanes (about 8 GB/s here, against 1 GB/s byte-wise), folded
+ * with the length; a tail shorter than a word is folded byte by byte. */
+uint64_t kvsave_sum(const void* p, size_t n);
+
+/* ------------------------------------------------------------------ identity */
+/* What a save must match to be adopted. `layout` is a description of everything that decides what
+ * a slot's bytes mean (the KV groups' geometry and dtype, the slot layout, block size, snapshot
+ * layout, ranks, the plugin, the control vector); its hash is compared, and the text is logged on a
+ * mismatch. */
+struct SaveIdentity {
+    std::string served;          /* --served-model-name, or the model path */
+    std::string lineage;         /* the weights: container path, size and mtime, tp */
+    std::string layout;          /* see above */
+    int64_t     entry_bytes = 0; /* one prefix-cache entry's host slot */
+    int64_t     block_tokens = 0;
+    int64_t     snapshot_bytes = 0;  /* one snapshot-store slot; 0 for a model without */
+    uint64_t    layout_hash() const;
+};
+
+/* The file name's prefix for a served name: [A-Za-z0-9._-] kept, others '_', plus '.'. */
+std::string kvsave_prefix(const std::string& served);
+
+/* ------------------------------------------------------------------ records */
+struct SavedEntryMeta {
+    BlockHash key, parent;
+    uint64_t  age_ns = 0;        /* unused for this long when the file was written */
+    uint32_t  depth = 0;
+    uint64_t  off = 0, bytes = 0, sum = 0;
+    std::vector<int32_t> tokens;
+};
+struct SavedSnapMeta {
+    BlockHash key;
+    int64_t   pos = 0;
+    uint64_t  age_ns = 0;
+    uint64_t  off = 0, bytes = 0, sum = 0;
+};
+
+/* ------------------------------------------------------------------ writing */
+class SaveWriter {
+public:
+    ~SaveWriter();
+    /* A temporary file in `dir` (created if missing) for `final_name`. `disk`: try O_DIRECT. */
+    bool open(const std::string& dir, const std::string& final_name, bool disk, std::string* why);
+    /* Appends one record, 4096-aligned and padded; `*off` and `*sum` say where and what. */
+    bool add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum);
+    /* Bytes the file holds so far, padding included. */
+    uint64_t size() const { return pos_ + fill_; }
+    /* Writes the index and the header, syncs a disk file, and renames it into place. */
+    bool finish(const SaveIdentity& id, const std::vector<SavedEntryMeta>& entries,
+                const std::vector<SavedSnapMeta>& snaps, std::string* why);
+    /* Removes the temporary file. */
+    void abort();
+    const std::string& path() const { return final_; }
+    bool direct() const { return direct_; }
+
+private:
+    bool flush(bool all);
+    bool put(const void* p, uint64_t n);
+    int         fd_ = -1;
+    bool        direct_ = false, disk_ = false;
+    std::string tmp_, final_;
+    char*       buf_ = nullptr;        /* 4096-aligned staging */
+    uint64_t    cap_ = 0, fill_ = 0;   /* staging bytes */
+    uint64_t    pos_ = 0;              /* file offset of buf_[0] */
+};
+
+/* ------------------------------------------------------------------ reading */
+class SavedFile {
+public:
+    ~SavedFile();
+    /* Opens and checks a save against `want`. On a mismatch (another served name, other weights,
+     * another layout) or a damaged header or index, returns null with `*mismatch` true (the caller
+     * deletes the file) and `*why` saying what differed. */
+    static std::unique_ptr<SavedFile> open(const std::string& path, const SaveIdentity& want,
+                                           std::vector<SavedEntryMeta>* entries,
+                                           std::vector<SavedSnapMeta>* snaps, bool* mismatch,
+                                           std::string* why);
+    /* Reads one record into `dst` and checks it. False on a short read or a checksum mismatch. */
+    bool read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std::string* why);
+    /* A tmpfs file gives a loaded record's pages back (a hole); no-op on disk. */
+    void release(uint64_t off, uint64_t bytes);
+    const std::string& path() const { return path_; }
+    bool     shm() const { return shm_; }
+    uint64_t created_unix_ns() const { return created_ns_; }
+    uint64_t file_bytes() const { return file_bytes_; }
+    void     unlink_now();
+
+private:
+    int         fd_ = -1, dfd_ = -1;   /* buffered, and O_DIRECT for a disk file */
+    std::string path_;
+    bool        shm_ = false, linked_ = true;
+    uint64_t    created_ns_ = 0, file_bytes_ = 0;
+    char*       bounce_ = nullptr;     /* O_DIRECT reads */
+    uint64_t    bounce_cap_ = 0;
+};
+
+/* Every save of `served` in `dir`, newest first (by the time in the name). */
+std::vector<std::string> kvsave_files(const std::string& dir, const std::string& served);
+
+/* Housekeeping for one directory: removes temporary files whose writer is gone, saves older than
+ * `max_age_s` (0: no limit) of any model. Returns how many files went; `bytes` adds their size. */
+int kvsave_prune(const std::string& dir, int64_t max_age_s, int64_t* bytes = nullptr);
+
+/* Bytes the save files in `dir` take (every model's), for the tmpfs cap. */
+int64_t kvsave_dir_bytes(const std::string& dir);
+
+/* ------------------------------------------------------------------ an engine's adopted saves */
+class SavedKv {
+public:
+    struct Ref {
+        int32_t  file = -1;
+        uint64_t off = 0, bytes = 0, sum = 0;
+    };
+    struct Snap {
+        Ref      ref;
+        int64_t  pos = 0;
+        uint64_t used_ns = 0;    /* the engine's monotonic clock */
+    };
+
+    int32_t add_file(std::unique_ptr<SavedFile> f);
+    void    add_entry(const BlockHash& key, const Ref& r) { entries_[key] = r; }
+    void    add_snap(const BlockHash& key, const Snap& s) { snaps_[key] = s; }
+    bool    entry(const BlockHash& key, Ref* out) const;
+    bool    snap(const BlockHash& key, Snap* out) const;
+    const std::unordered_map<BlockHash, Snap, BlockHashHash>& snaps() const { return snaps_; }
+    /* Reads the record into `dst`, verifying it. */
+    bool    read(const Ref& r, void* dst, std::string* why);
+    /* The record is no longer needed (loaded, or its entry went): forget it and give a tmpfs
+     * file's pages back. */
+    void    release_entry(const BlockHash& key);
+    void    release_snap(const BlockHash& key);
+    /* Snapshots no lookup can resume from any more: unused since `cutoff_ns` (the TTL). */
+    int64_t expire_snaps(uint64_t cutoff_ns);
+    bool    empty() const { return entries_.empty() && snaps_.empty(); }
+    int64_t entries_held() const { return (int64_t)entries_.size(); }
+    int64_t snaps_held() const { return (int64_t)snaps_.size(); }
+    /* Bytes still held by unread records. */
+    int64_t bytes_held() const;
+
+    /* ---- counters, for /admin/mem (any thread) */
+    struct Stats {
+        /* the last save this process wrote (at exit: only its log line sees it) and adoption */
+        int64_t adopted_entries = 0, adopted_snaps = 0, adopted_bytes = 0, adopted_conversations = 0;
+        double  adopt_ms = 0, saved_age_s = 0;
+        std::string adopted_from, adopted_tier;
+        int64_t rejected_files = 0, pruned_files = 0, pruned_bytes = 0;
+        int64_t loaded_entries = 0, loaded_bytes = 0, loaded_snaps = 0, loaded_snap_bytes = 0;
+        int64_t load_calls = 0;
+        double  load_ms = 0;
+        int64_t corrupt_entries = 0, corrupt_snaps = 0, load_refused = 0;
+        int64_t requests_restored = 0;
+        std::string last_error;
+    };
+    Stats stats() const { std::lock_guard<std::mutex> lk(mu_); return st_; }
+    template <class F> void update(F&& f) { std::lock_guard<std::mutex> lk(mu_); f(st_); }
+    nlohmann::ordered_json report() const;
+
+private:
+    std::vector<std::unique_ptr<SavedFile>> files_;
+    std::unordered_map<BlockHash, Ref, BlockHashHash> entries_;
+    std::unordered_map<BlockHash, Snap, BlockHashHash> snaps_;
+    mutable std::mutex mu_;
+    Stats st_;
+};
+
+/* ------------------------------------------------------------------ options */
+struct SaveOptions {
+    int64_t     budget_ms = 8000;              /* --mem-kv-save-budget-ms */
+    std::string shm_dir;                       /* --mem-kv-save-dir */
+    int64_t     shm_cap_bytes = 0;             /* --mem-kv-save-shm-cap-mib */
+    std::string disk_dir;                      /* <--mem-spill-dir>/kv; empty: no disk */
+    int64_t     host_reserve_bytes = 0;        /* --mem-host-reserve-mib */
+    int64_t     disk_reserve_bytes = 0;        /* --mem-disk-reserve-gib */
+    int64_t     max_age_s = 0;                 /* --mem-kv-save-max-age-s */
+    /* Host RAM available now, bytes (null: available_host_ram()); for tests. */
+    std::function<int64_t()> host_available;
+};
+
+/* What a save did, for its log line and the tests. */
+struct SaveResult {
+    bool        written = false;
+    std::string path, tier;          /* "shm" or "disk" */
+    int64_t     entries = 0, snaps = 0, conversations = 0, tokens = 0;
+    int64_t     bytes = 0;           /* the file */
+    int64_t     candidates = 0, snap_candidates = 0;
+    int64_t     copied = 0;          /* entries copied VRAM -> host for it */
+    int64_t     skipped = 0;         /* entries left out (no slot, unreachable, unreadable) */
+    bool        budget_hit = false, bytes_hit = false;
+    double      ms = 0;
+    std::string why;                 /* when not written */
+};
+
+}  /* namespace rad::mp */

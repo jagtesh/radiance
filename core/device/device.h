@@ -366,6 +366,13 @@ struct DeviceBackend {
     /* ---- see dev_stuck_ms. Null on a backend that cannot tell. */
     int64_t (*stuck_ms)(void);
 
+    /* ---- the end of a batch of vmem_decommit calls: on the AQL backend vmem_decommit only unmaps
+     * and keeps the handle; this flushes the card's stale translations (when `flush`: an ordinary
+     * 2 MiB allocation mapped and freed, which brings the TLB flush hsa_amd_vmem_unmap lacks on
+     * gfx1201 / kernel 7.0.14) and then releases the kept handles, so no page goes back to the
+     * driver while this process can still reach it. Null on a backend whose decommit releases. */
+    int     (*vmem_flush)(int flush);
+
     /* ---- see rad_dev_sum_ranges_async. Null on a backend without it. */
     int     (*sum_ranges_async)(const void* base, const RadCopyRange* ranges, int n, uint64_t* out, RadStream s);
 };
@@ -467,6 +474,9 @@ public:
      * release() still unmaps, at the pool's end of life. */
     static void    set_decommit_enabled(bool on);
     static bool    decommit_enabled();
+    /* The flush after every decommit (DeviceBackend::vmem_flush; --mem-vram-flush). On by default;
+     * off only to reproduce the aliasing. */
+    static void    set_flush_enabled(bool on);
 
     VMem() = default;
     ~VMem() { release(); }

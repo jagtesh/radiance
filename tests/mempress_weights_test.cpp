@@ -459,14 +459,16 @@ TEST(the_restore_check_reads_a_group_that_came_back_wrong_again) {
     f.xw.set_after_write({});
 }
 
-/* Diagnostic, run by hand on a card (XW_TLB=<granules>): does a decommitted range stop reaching its
- * pages? On the R9700 with ROCm 7.2 / kernel 7.0 it does not: after A's decommit, B's commit gets
- * A's old pages and A still reads and writes them (docs/MEMORY_PRESSURE.md, Stage 5 notes). Not a
- * pass/fail test until the driver path is fixed: it prints what it finds. */
-TEST(diag_a_decommitted_range_still_reaches_its_old_pages) {
-    if (!getenv("XW_TLB")) return;
+/* A decommitted range must not reach its old pages once they belong to someone else. On gfx1201 /
+ * kernel 7.0.14 hsa_amd_vmem_unmap alone leaves the translation (A recommitted wrote into B, 64/64),
+ * so a decommit batch ends with a flush before the handles are released
+ * (DeviceBackend::vmem_flush). XW_TLB_NOFLUSH=1 turns the flush off to show the bug (reported, not
+ * checked); XW_TLB=<granules> sets the size (default 64). */
+TEST(a_decommitted_range_never_reaches_pages_given_to_another) {
     const int64_t G = granule();
-    const int n = atoi(getenv("XW_TLB"));   /* granules */
+    const int n = getenv("XW_TLB") ? atoi(getenv("XW_TLB")) : 64;   /* granules */
+    const bool noflush = getenv("XW_TLB_NOFLUSH") != nullptr;
+    VMem::set_flush_enabled(!noflush);
     const int64_t bytes = n * G;
     VMem a, b;
     REQUIRE(a.reserve(bytes) == RAD_OK);
@@ -493,20 +495,11 @@ TEST(diag_a_decommitted_range_still_reaches_its_old_pages) {
         fill(a, 0x11);
         (void)count(a, 0x11);               /* touch a's translations */
         REQUIRE(a.decommit(0, bytes) == RAD_OK);
-        if (getenv("XW_TLB_FLUSH")) {
-            /* Candidate workaround: an ordinary allocation allocated, touched and freed (the probe
-             * tools/vram_release_probe.hip found this clears the stale translations). */
-            void* t = rad_dev_alloc(2 << 20, RAD_MEM_DEVICE);
-            REQUIRE(t != nullptr);
-            REQUIRE(rad_memset_async(t, 0, 2 << 20, s) == RAD_OK);
-            REQUIRE(rad_stream_sync(s) == RAD_OK);
-            rad_dev_free(t, RAD_MEM_DEVICE);
-        }
         usleep(getenv("XW_TLB_GAP") ? atoi(getenv("XW_TLB_GAP")) * 1000 : 30000);
         REQUIRE(b.commit(0, bytes) == RAD_OK);   /* likely gets a's old pages */
         usleep(30000);
         fill(b, 0x22);
-        if (!getenv("XW_TLB_FLUSH")) {   /* with the flush, reading the unmapped range faults, as it should */
+        if (noflush) {   /* with the flush, reading the unmapped range faults, as it should */
             const int a22 = count(a, 0x22);   /* a is unmapped now */
             fprintf(stderr, "round %d: a (decommitted) reads b's 0x22 in %d of %d granules\n", round, a22, n);
         }
@@ -517,6 +510,11 @@ TEST(diag_a_decommitted_range_still_reaches_its_old_pages) {
         const int b22 = count(b, 0x22), b33 = count(b, 0x33), a33 = count(a, 0x33);
         fprintf(stderr, "round %d: b holds its own 0x22 in %d of %d granules, a's 0x33 in %d; a holds 0x33 in %d\n",
                 round, b22, n, b33, a33);
+        if (!noflush) {
+            CHECK_EQ(b22, n);
+            CHECK_EQ(b33, 0);
+            CHECK_EQ(a33, n);
+        }
         REQUIRE(a.decommit(0, bytes) == RAD_OK);
         REQUIRE(b.decommit(0, bytes) == RAD_OK);
         usleep(30000);
@@ -524,6 +522,7 @@ TEST(diag_a_decommitted_range_still_reaches_its_old_pages) {
     rad_dev_free(pin, RAD_MEM_HOST_PINNED);
     rad_dev_free(rb, RAD_MEM_HOST_PINNED);
     rad_stream_destroy(s);
+    VMem::set_flush_enabled(true);
 }
 
 /* --mem-vram-decommit off: decommit unbacks nothing and nothing is counted as freed. */

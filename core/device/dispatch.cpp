@@ -254,6 +254,7 @@ std::atomic<int64_t> g_commit_settle_ns{0};   /* the engine sets --mem-commit-se
 std::atomic<uint64_t> g_last_decommit_ns{0};
 std::atomic<uint64_t> g_last_commit_ns{0};
 std::atomic<bool> g_decommit_enabled{true};
+std::atomic<bool> g_flush_enabled{true};
 uint64_t mono_now_ns() {
     return (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -263,6 +264,10 @@ uint64_t mono_now_ns() {
 void    VMem::set_commit_settle_ns(int64_t ns) { g_commit_settle_ns.store(ns < 0 ? 0 : ns); }
 int64_t VMem::commit_settle_ns() { return g_commit_settle_ns.load(); }
 void    VMem::set_decommit_enabled(bool on) { g_decommit_enabled.store(on); }
+void    VMem::set_flush_enabled(bool on) { g_flush_enabled.store(on); }
+static int vmem_flush_now() {
+    return dev()->vmem_flush ? dev()->vmem_flush(g_flush_enabled.load(std::memory_order_relaxed) ? 1 : 0) : RAD_OK;
+}
 bool    VMem::decommit_enabled() { return g_decommit_enabled.load(); }
 void    VMem::settle(bool or_map) {
     const int64_t settle = g_commit_settle_ns.load(std::memory_order_relaxed);
@@ -315,7 +320,10 @@ void VMem::release() {
                 (void)dev()->vmem_decommit((char*)base_ + o, g);
         g_vmem_committed.fetch_sub(e.second, std::memory_order_relaxed);
     }
-    if (!ext_.empty()) g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
+    if (!ext_.empty()) {
+        (void)vmem_flush_now();
+        g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
+    }
     if (dev()->vmem_release) dev()->vmem_release(base_, size_);
     base_ = nullptr;
     size_ = 0;
@@ -391,6 +399,7 @@ int VMem::commit(int64_t off, int64_t bytes) {
             if (dev()->vmem_decommit) (void)dev()->vmem_decommit((char*)base_ + want[i], g);
             drop_extent(want[i], g);
         }
+        if (took > 0) (void)vmem_flush_now();
         return prc;
     }
     return rc;
@@ -412,13 +421,19 @@ int VMem::decommit(int64_t off, int64_t bytes) {
     for (int64_t o = lo; o < hi; o += g)
         if (is_committed(o, g)) drop.push_back(o);
 
+    int rc = RAD_OK;
     for (const int64_t o : drop) {
-        const int rc = dev()->vmem_decommit((char*)base_ + o, g);
-        if (rc < 0) return rc;
+        rc = dev()->vmem_decommit((char*)base_ + o, g);
+        if (rc < 0) break;
         drop_extent(o, g);
     }
-    if (!drop.empty()) g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
-    return RAD_OK;
+    /* One flush for the batch, then the pages go back (DeviceBackend::vmem_flush). */
+    if (!drop.empty()) {
+        const int fr = vmem_flush_now();
+        if (rc == RAD_OK && fr < 0) rc = fr;
+        g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
+    }
+    return rc;
 }
 
 void VMem::add_extent(int64_t off, int64_t bytes) {
