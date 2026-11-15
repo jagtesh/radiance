@@ -11779,7 +11779,7 @@ struct ArchCases {
             embgemma2::step, 0, {}, 0xac72c705bc97d2b3ull);
         add("qwenimage21", [this](RadBuilder* b) {
                 auto c = qimg_ctx(0, 1); return qwenimage21::declare(b, qimg.meta(), &c); },
-            nullptr, 0, {}, 0xd7990ce44671b171ull);
+            nullptr, 0, {}, 0xfc20655cae0ac5e7ull);
     }
 };
 
@@ -12961,8 +12961,8 @@ TEST(krea2_identity_edit_declares_reference_attention_and_patch_sampler) {
     RadBuilder b;
     const auto ctx = qimg_ctx(0, 1);
     REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
-    CHECK_EQ(b.generator.max_refs, 1);
-    CHECK_EQ(b.generator.cond_rows, 1024);
+    CHECK_EQ(b.generator.max_refs, 2);       /* the scene, then the person (5f13a5af) */
+    CHECK_EQ(b.generator.cond_rows, 1536);
     CHECK_EQ(b.generator.sigma_grid, 10000);
     CHECK_EQ(b.generator.dyn_shift, 1);
     CHECK_EQ(b.generator.shift_exp, 1);
