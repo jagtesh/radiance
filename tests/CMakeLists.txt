@@ -312,7 +312,7 @@ set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES
 # card, one at a time: a test that commits device memory fails beside another holding it, or beside
 # a server.
 if(RAD_HIP_FOUND)
-  foreach(n device_test mem_test place_test runtime_test quant_tcq_gpu_test)
+  foreach(n device_test mem_test place_test runtime_test quant_tcq_gpu_test mempress_weights_test)
     add_test(NAME ${n}_card COMMAND ${n} -perf_)
     set_tests_properties(${n}_card PROPERTIES
       LABELS gpu

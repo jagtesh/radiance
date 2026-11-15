@@ -392,13 +392,17 @@ struct WeightFootprint {
     /* A host kernel gathers it, so it can stay in the container (--ngram-placement disk). */
     bool    ngram_host = false;
     int64_t n_units = 0;
+    /* With a granule given (Stage 5's elastic weights): `statics` laid out in park groups by
+     * place::static_layout, plus one granule (the model group may lose a table to a host
+     * placement after this count, which can move its padding by up to one granule). 0 without. */
+    int64_t statics_grouped = 0;
 };
 /* `embedding` is the token embedding's resolved placement; only Ram moves it out of the statics.
  * `ngram` is the n-gram table's; only Vram puts it in the statics, and only where a device kernel
  * reads it. `host_backend` and `container` mean what they do in PlannerInput; every caller passes
  * them so the budget and the planner count alike. */
 void weight_footprint(const Program& prog, WeightFootprint* out, TablePlacement embedding,
-                      TablePlacement ngram, bool host_backend, bool container);
+                      TablePlacement ngram, bool host_backend, bool container, int64_t granule = 0);
 
 /* The bytes --vision-tower-placement ram moves off one rank's card. With the embedding in RAM,
  * pin_embedding pins the towers' lookup tables first and pin_towers skips them, so they count
@@ -446,5 +450,37 @@ inline bool is_ngram_table(const Program& prog, rad_weight w) {
 /* "blk.12.ffn_gate_exps.3.weight" -> "blk.*.ffn_gate_exps.*.weight": the report's per-class
  * grouping key (spec §16). */
 std::string weight_class_key(const std::string& name);
+
+/* ------------------------------------------------------------------ the static region's layout
+ *
+ * Where the statically placed VRAM units sit in the weights pool (docs/MEMORY_PRESSURE.md §6.1).
+ * With a granule (the VMem commit granule, Stage 5's layer parking) the units are laid out in park
+ * groups: one group a layer, plus one model group for every unit with layer < 0, in ascending
+ * layer order (the model group first). Each group starts at a multiple of the granule and its end
+ * is padded to one, so a group commits and decommits on its own and a parked group frees exactly
+ * its padded size; units inside a group sit at RAD_ALIGN_UNIT in their given order. Without a
+ * granule (0) the units are packed at RAD_ALIGN_UNIT in their given order as one group: the
+ * layout every engine had before Stage 5. One function, used by Mover::init (the offsets) and by
+ * weight_footprint (the padded total the budget charges), so the two cannot drift apart. */
+namespace place {
+struct StaticUnit {
+    int32_t layer = -1;     /* MoveUnit::layer; < 0 joins the model group */
+    int64_t bytes = 0;      /* the unit's size in the pool */
+};
+struct ParkGroup {
+    int32_t layer = -1;     /* -1: the model group */
+    int64_t off = 0;        /* from the region's start, a multiple of the granule */
+    int64_t bytes = 0;      /* padded to the granule */
+    int64_t used = 0;       /* bytes of units in it (their RAD_ALIGN_UNIT gaps included) */
+    std::vector<size_t> units;   /* indices into the input */
+};
+struct StaticLayout {
+    std::vector<int64_t>   off;      /* per input unit, from the region's start */
+    std::vector<ParkGroup> groups;   /* ascending layer order */
+    int64_t total = 0;               /* the region's size */
+    int64_t padding = 0;             /* total minus the unpadded packing */
+};
+StaticLayout static_layout(const std::vector<StaticUnit>& units, int64_t granule);
+}  /* namespace place */
 
 }  /* namespace rad */

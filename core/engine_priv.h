@@ -20,6 +20,7 @@
 #include "lora/declare.h"
 #include "place/heat.h"
 #include "mempress/x_kv.h"
+#include "mempress/x_weights.h"
 #include "place/planner.h"
 #include "place/mover.h"
 #include "place/stager.h"

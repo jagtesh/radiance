@@ -107,6 +107,12 @@ public:
     /* Release the pages. Rounds inward, so a granule with any byte still in use stays backed. */
     int  decommit(int64_t off, int64_t bytes);
 
+    /* Whether every byte of [off, off+bytes) is backed (always, inside a fixed pool). */
+    bool is_committed(int64_t off, int64_t bytes) const {
+        if (!elastic_) return off >= 0 && bytes >= 0 && off + bytes <= bytes_;
+        return vm_.is_committed(off, bytes);
+    }
+
     const std::vector<Shortfall>& shortfalls() const { return shortfalls_; }
 
     std::string report() const;
@@ -147,9 +153,13 @@ public:
      *   - if weights + kv exceeds the card;
      *   - if a pool's backing allocation fails.
      */
+    /* `elastic_weights` (Stage 5 of docs/MEMORY_PRESSURE.md): the weights pool is a VMem range
+     * with nothing committed; the owner commits what it reserves (the engine: every park group,
+     * after Mover::init) and may decommit and recommit park groups later. Without VMem it is a
+     * whole allocation, as before. */
     int configure(const Config& cfg, int64_t vram_capacity,
                   MemAllocator* device = nullptr, MemAllocator* host = nullptr,
-                  int64_t kv_virtual_mib = 0);
+                  int64_t kv_virtual_mib = 0, bool elastic_weights = false);
 
     Pool& weights()     { return weights_; }
     Pool& kv()          { return kv_; }

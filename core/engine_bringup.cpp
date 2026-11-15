@@ -8,6 +8,7 @@
 #include "mempress/hostbudget.h"
 #include "mempress/probe.h"
 #include "mempress/agent.h"
+#include "mempress/x_weights.h"
 #include "rad_internal.h"
 #include "engine_hostmem.h"
 #include "kld.h"
@@ -1910,6 +1911,9 @@ static int declare_ring_windows(KVManager& kv, const Program& prog) {
 }
 
 int Engine::plan() {
+    /* Before any pool exists: a VMem commit right after a release waits for the driver's wipe
+     * (VMem::set_commit_settle_ns). */
+    VMem::set_commit_settle_ns(cfg_.mem_commit_settle_ms * 1000000);
     /* The budget is resolved once, for every rank, before any rank allocates. vram_budget_resolve
      * folds the smallest capacity with the largest program so one split fits every card, and
      * writes it into Config; per-rank resolution would let rank 1 measure a card rank 0 already
@@ -1931,6 +1935,21 @@ int Engine::plan() {
         int64_t ck_slot = 0, host_arenas = 0;
         bool ngram_device = false, ngram_host = false;
         const int64_t ctx = cfg_.max_ctx ? cfg_.max_ctx : meta_.n_ctx_train;
+        /* Stage 5 of the memory manager (docs/MEMORY_PRESSURE.md §6.1): a dense text engine on one
+         * card with VMem gets an elastic weights pool laid out in park groups, so its layers can
+         * park under another engine's claim. Anything that moves or rewrites weights after the
+         * load (experts, the file tier, layer offload, LoRA deltas) or is not a text engine keeps
+         * the whole allocation (`parkable: 0`). Decided here because the park groups' padding
+         * enters the budget. */
+        elastic_weights_ = cfg_.mem_manager != "off" && cfg_.mem_weights_park == "on" && ranks_.size() == 1 &&
+                           VMem::supported() && VMem::granularity() > 0 && !device_is_host() &&
+                           cfg_.placement != "layer_offload" && !cfg_.weights_disk_tier;
+        for (auto& r : ranks_) {
+            const Program& pg = r->program;
+            if (pg.is_generator() || pg.is_audio_generator() || pg.is_video_generator() || pg.is_shape_generator() ||
+                pg.pooled_buf != RAD_NULL_HANDLE || !pg.lora_pools.empty())
+                elastic_weights_ = false;
+        }
         for (auto& r : ranks_) {
             RAD_TRY(rad_dev_set(r->device));
             VramFacts f{};
@@ -1952,7 +1971,9 @@ int Engine::plan() {
              * under TP. */
             WeightFootprint wf;
             weight_footprint(r->program, &wf, TablePlacement::Vram, TablePlacement::Disk,
-                             device_is_host(), file_ != nullptr);
+                             device_is_host(), file_ != nullptr,
+                             elastic_weights_ ? VMem::granularity() : 0);
+            if (wf.experts > 0 || wf.routed) elastic_weights_ = false;
             /* The expert prefetch's stream, ring and buffers, when it can run: experts in a pinned
              * pool, not --deterministic, and a spare DMA engine (asked before the free reading
              * below, so its queue is already counted there). */
@@ -2002,7 +2023,10 @@ int Engine::plan() {
                 if (pages > 0 && page > 0) f.host_reserve = (int64_t)pages * page / 8;
             }
             arena_plan_bytes(r->program, nullptr, &f.arena);
-            f.statics = wf.statics;
+            /* With park groups each layer starts on a granule and is padded to one: the budget
+             * covers the padded layout (place::static_layout), which costs address space only
+             * beyond what is placed, since the pool commits what the mover reserves. */
+            f.statics = elastic_weights_ ? wf.statics_grouped : wf.statics;
             f.experts = wf.experts;
             wfs.push_back(wf);
             /* The cache lends where units move and the pool can return blocks in place. */
@@ -2309,7 +2333,8 @@ int Engine::plan() {
 
         /* Every pool is budgeted explicitly, with no profiling pass or utilisation fraction
          * (spec §6). Pools refuses by name and amount rather than shrinking anything. */
-        int s = r->pools.configure(rc, props.vram_bytes, nullptr, nullptr, image_first_kv_virtual_mib_);
+        int s = r->pools.configure(rc, props.vram_bytes, nullptr, nullptr, image_first_kv_virtual_mib_,
+                                   elastic_weights_);
         RAD_INFO("pools:\n%s", r->pools.fit_report().c_str());
         if (s < 0) {
             report_pool_refusal(r->index, r->device, r->pools, rc);
@@ -3229,7 +3254,48 @@ int Engine::load_weights() {
          * aligned (rad_format.h), DirectFile's alignment, so stages take the no-bounce path. */
         MoverConfig mc{};
         mc.container_path = file_ ? cfg_.model : std::string();
+        /* An elastic weights pool (plan()) gets its static region in park groups. A dynamic plan
+         * (moving units) or a slab keeps the packed layout and parks nothing. */
+        bool park_layout = elastic_weights_ && r->pools.weights().elastic() && !r->plan.dynamic;
+        for (const MoveUnit& mu : r->plan.units)
+            if (mu.tier == Tier::VRAM && mu.slab_slot >= 0) park_layout = false;
+        mc.park_granule = park_layout ? VMem::granularity() : 0;
         RAD_TRY(r->mover.init(r->program, r->plan, mc, &r->pools));
+        if (r->pools.weights().elastic()) {
+            /* Back everything the mover reserved before the first byte is written: the park groups
+             * (and whatever else it carved). Pages past the reservations stay address space. */
+            Pool& wp = r->pools.weights();
+            const int cs = wp.commit(0, wp.used());
+            if (cs < 0) {
+                RAD_ERR("rank %d: committing the weights pool's %s failed: %s", r->index, humanb(wp.used()).c_str(),
+                        rad_strerror(cs));
+                return cs;
+            }
+            if (park_layout && !r->mover.park_groups().empty()) {
+                std::vector<mp::XWeights::Group> groups;
+                for (const Mover::ParkGroup& g : r->mover.park_groups()) {
+                    mp::XWeights::Group xg;
+                    xg.layer = g.layer;
+                    xg.off = g.off;
+                    xg.bytes = g.bytes;
+                    groups.push_back(std::move(xg));
+                }
+                mp::XWeights::Config xc;
+                xc.threads = (int)cfg_.mem_weights_restore_threads;
+                xc.window = cfg_.mem_weights_window_mib << 20;
+                const char* ver = std::getenv("RADIANCE_DEBUG_MEM_VERIFY");
+                xc.verify = ver && std::strcmp(ver, "1") == 0;
+                xc.device = r->device;
+                xw_ = std::make_unique<mp::XWeights>();
+                xw_->configure(xc, &wp, std::move(groups));
+                if (file_) xw_->set_container(cfg_.model);
+                if (xc.verify) {
+                    r->ctx.step_guard = [this] { return xw_ ? xw_->verify_committed() : RAD_OK; };
+                    RAD_WARN("RADIANCE_DEBUG_MEM_VERIFY=1: every step checks the weight groups are backed, and every "
+                             "park and restore sums each group (slow; debugging only)");
+                }
+            }
+        }
         /* What the mover took, before the first copy. Its slabs are allocated in init, so the pool
          * is as full as it will get; a load stopping with zero free is a placement failure, not
          * a loader one. */
@@ -3465,6 +3531,9 @@ int Engine::load_weights() {
                 std::vector<int> sel(w.sel, w.sel + w.n_sel);
                 std::vector<int64_t> offs(sw.plane_off, sw.plane_off + w.n_sel);
                 const std::string name = w.name;
+                /* Read out of a checkpoint and laid out: no file holds the stored form. */
+                if (xw_ && dev)
+                    xw_->note((int64_t)((uint8_t*)slot->ptr - (uint8_t*)wp_lo), w.stored_bytes, mp::Source::None, -1, 0);
                 sw.fill = [cw, shares, sel, offs, name](uint8_t* in) -> int {
                     return fill_from_checkpoint(*cw, shares, sel, offs, name, in);
                 };
@@ -3517,6 +3586,11 @@ int Engine::load_weights() {
                     }
                     uint8_t* dst = stage >= 0 ? (uint8_t*)(intptr_t)doff : (uint8_t*)slot->ptr + doff;
                     const bool dense = q.byte0 == 0 && q.bytes == sh[k].row_bytes;
+                    /* Stored as the container holds it: the container is its restore source
+                     * (x_weights), when the run is one contiguous range. */
+                    if (xw_ && stage < 0 && dev)
+                        xw_->note((int64_t)(dst - (uint8_t*)wp_lo), q.rows * q.bytes,
+                                  dense || q.rows == 1 ? mp::Source::Container : mp::Source::None, -1, foff);
                     if (dense)
                         runs.push_back(LoadRun{ foff, q.rows * q.bytes, dst, q.rows * q.bytes,
                                                 q.rows * q.bytes, 1, r->index,
@@ -3549,11 +3623,13 @@ int Engine::load_weights() {
     /* The layout cache: the staged weights' stored form from an earlier load of this container by
      * this code, or a fill that keeps it for the next. Whatever goes wrong with it, the weights
      * come from the container as they would with the cache off. */
-    LayoutCache lcache;
+    auto lcache_sp = std::make_shared<LayoutCache>();
+    LayoutCache& lcache = *lcache_sp;
     bool lc_hit = false;
     int64_t lc_bytes = 0;
+    std::vector<LayoutCacheEntry> entries;
+    std::string lc_dir, lc_key;
     if (file_ && !staged.empty() && cfg_.layout_cache != "off") {
-        std::vector<LayoutCacheEntry> entries;
         entries.reserve(staged.size());
         for (const StagedWeight& sw : staged) {
             const WeightInfo& w = sw.prog->weights[sw.wi];
@@ -3587,6 +3663,8 @@ int Engine::load_weights() {
         const int64_t cap = cfg_.layout_cache_max_gib >= 0 ? cfg_.layout_cache_max_gib << 30
                           : ram ? layout_cache_default_ram_cap() : 0;
         const std::string key = layout_cache_key(file_->path(), code, cfg_.tp, entries);
+        lc_dir = dir;
+        lc_key = key;
         std::string why;
         if (key.empty()) {
             RAD_INFO("layout cache: off for this load -- the container or a plugin could not be "
@@ -3646,13 +3724,42 @@ int Engine::load_weights() {
     const int pool_st = pool.finish();
     RAD_TRY(sw_st);
     RAD_TRY(pool_st);
+    bool lc_kept = false;
     if (lcache.filling()) {
         std::string why;
-        if (lcache.commit(&why))
+        if ((lc_kept = lcache.commit(&why)))
             RAD_INFO("layout cache: %s of rearranged weights kept in %s for the next load",
                      humanb(lc_bytes).c_str(), lcache.path().c_str());
         else
             RAD_WARN("layout cache: this load's rearranged weights were not kept: %s", why.c_str());
+    }
+    /* The weights executor's restore sources (docs/MEMORY_PRESSURE.md §6.1): a staged weight comes
+     * back from its layout cache entry, which this engine keeps open (an evicted file stays
+     * readable through it), or has none. */
+    if (xw_) {
+        std::shared_ptr<LayoutCache> reader;
+        if (lc_hit) {
+            reader = lcache_sp;
+        } else if (lc_kept) {
+            reader = std::make_shared<LayoutCache>();
+            std::string why;
+            if (!reader->open(lc_dir, lc_key, entries, &why)) {
+                RAD_WARN("mem: the layout cache just written cannot be reopened for restores (%s); layers laid out "
+                         "for their kernels will not park", why.c_str());
+                reader.reset();
+            }
+        }
+        const uint8_t* base = (const uint8_t*)ranks_[0]->pools.weights().base();
+        for (size_t k = 0; k < staged.size(); ++k) {
+            const StagedWeight& sw = staged[k];
+            if (!sw.dev) continue;
+            if (sw.fill) continue;   /* a checkpoint weight, noted in the walk */
+            const int64_t n = sw.prog->weights[sw.wi].stored_bytes;
+            xw_->note((int64_t)(sw.dst - base), n, reader ? mp::Source::LayoutCache : mp::Source::None,
+                      (int32_t)k, 0);
+        }
+        if (reader) xw_->set_layout_cache(reader);
+        xw_->finish_load();
     }
     if (lc_hit)
         RAD_INFO("load: %zu weight(s), %s, uploaded in their stored form from the layout cache "

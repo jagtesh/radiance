@@ -1026,7 +1026,7 @@ int Engine::step_loop() {
         phase_t_ = std::chrono::steady_clock::now();
         /* Encode media for waiting requests while nothing is in flight. The scheduler issues no
          * step ahead while a request waits, and a request with unencoded media waits. */
-        if (!ahead && sched_.encodes_pending()) {
+        if (!ahead && sched_.runnable() && sched_.encodes_pending()) {
             if (const int es = run_encodes(); es < 0) return fail_loop(es);
         }
         const bool issued = ahead != nullptr;
@@ -1041,7 +1041,7 @@ int Engine::step_loop() {
             drain_completed();
             sched_.publish(/*idle=*/true);
             /* Work is waiting only on the encoder: loop immediately. */
-            if (sched_.encodes_pending()) { idle = 0; continue; }
+            if (sched_.runnable() && sched_.encodes_pending()) { idle = 0; continue; }
             /* Release deferred by the last step. A request cancelled while a drafter pass was being
              * built keeps its blocks until the passes naming them run (Scheduler::cancel), and
              * commit() normally releases them; an idle engine makes no commit, and those blocks

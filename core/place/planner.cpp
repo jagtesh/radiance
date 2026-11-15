@@ -162,7 +162,7 @@ static void resolve_sites(const Program& prog, std::vector<uint8_t>* host_ok,
 /* Planner::build_units and pin_mapped replayed without a Plan, for the budget resolver that runs
  * before a Planner exists. Keep in step with those two; resolve_sites is shared. */
 void weight_footprint(const Program& prog, WeightFootprint* out, TablePlacement embedding,
-                      TablePlacement ngram, bool host_backend, bool container) {
+                      TablePlacement ngram, bool host_backend, bool container, int64_t granule) {
     if (!out) return;
     *out = WeightFootprint{};
 
@@ -217,6 +217,7 @@ void weight_footprint(const Program& prog, WeightFootprint* out, TablePlacement 
     for (U& mu : units) mu.mapped = mapped_unit(mu.mapped, container && mu.direct, host_backend);
     std::map<int32_t, int64_t> layer_experts;
     std::set<int64_t> expert_strides;
+    std::vector<place::StaticUnit> grouped_units;
     bool ngram_host = true;
     for (const U& mu : units) if (mu.ngram && !mu.host) ngram_host = false;
     for (const U& mu : units) {
@@ -251,10 +252,14 @@ void weight_footprint(const Program& prog, WeightFootprint* out, TablePlacement 
                 out->draft_unit_max = std::max(out->draft_unit_max, b);
             }
         }
-        else                     out->statics += b;
+        else {
+            out->statics += b;
+            if (granule > 0) grouped_units.push_back({mu.layer, b});
+        }
         if (mu.layer >= 0 && !mu.mapped) out->layer_unit_max = std::max(out->layer_unit_max, b);
         if (mu.expert >= 0 && mu.layer >= 0) out->routed = true;
     }
+    if (granule > 0) out->statics_grouped = place::static_layout(grouped_units, granule).total + granule;
     /* build_classes: one expert slab class a stride. */
     for (int64_t s : expert_strides)
         out->expert_spare += (int64_t)(RAD_PLACE_SHADOW_SLOTS + RAD_PLACE_STAGE_RING) * s +
@@ -1423,3 +1428,52 @@ std::string Plan::report(const Program& prog) const {
 }
 
 }  /* namespace rad */
+
+namespace rad::place {
+
+StaticLayout static_layout(const std::vector<StaticUnit>& units, int64_t granule) {
+    StaticLayout l;
+    l.off.assign(units.size(), 0);
+    int64_t packed = 0;
+    for (const StaticUnit& u : units) packed = align_up(packed, (int64_t)RAD_ALIGN_UNIT) + u.bytes;
+    if (granule <= 0) {
+        ParkGroup g;
+        int64_t off = 0;
+        for (size_t i = 0; i < units.size(); ++i) {
+            off = align_up(off, (int64_t)RAD_ALIGN_UNIT);
+            l.off[i] = off;
+            off += units[i].bytes;
+            g.units.push_back(i);
+        }
+        g.bytes = g.used = off;
+        if (!units.empty()) l.groups.push_back(std::move(g));
+        l.total = off;
+        return l;
+    }
+    /* Ascending layer order, the model group (every layer < 0) first; inside a group the given
+     * order. */
+    std::map<int32_t, std::vector<size_t>> by_layer;
+    for (size_t i = 0; i < units.size(); ++i) by_layer[units[i].layer < 0 ? -1 : units[i].layer].push_back(i);
+    int64_t off = 0;
+    for (auto& [layer, idx] : by_layer) {
+        ParkGroup g;
+        g.layer = layer;
+        g.off = align_up(off, granule);
+        int64_t at = g.off;
+        for (size_t i : idx) {
+            at = align_up(at, (int64_t)RAD_ALIGN_UNIT);
+            l.off[i] = at;
+            at += units[i].bytes;
+        }
+        g.used = at - g.off;
+        g.bytes = align_up(at, granule) - g.off;
+        g.units = idx;
+        off = g.off + g.bytes;
+        l.groups.push_back(std::move(g));
+    }
+    l.total = off;
+    l.padding = l.total - packed;
+    return l;
+}
+
+}  /* namespace rad::place */

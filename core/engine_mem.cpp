@@ -101,9 +101,14 @@ void Engine::mem_open() {
     ac.activate_hold_ms = cfg_.mem_activate_hold_ms;
     ac.free_poll_ms = cfg_.mem_free_poll_ms;
     ac.overhead_weight = cfg_.mem_overhead_weight;
+    ac.commit_settle_ms = cfg_.mem_commit_settle_ms;
     /* The KV executor exists for a text engine with a prefix cache (mem_open_kv); its parks and
      * chunk decommits are the only reclaim before Stage 5. */
     if (ac.kind == "text") ac.executors.push_back("kv");
+    /* Stage 5: the weights executor, for an engine plan() gave an elastic weights pool (a dense
+     * text engine on one card). Decided before the pools exist; if the mover does not lay them out
+     * in groups after all, no layer extent is ever reported and nothing parks. */
+    if (elastic_weights_) ac.executors.push_back("weights");
     mp::AgentHooks hooks;
     hooks.account = [this] { return mem_account(); };
     /* Rung 1b: this engine's own idle KV, parked to host (x_kv). Loop thread, scheduler lock held. */
@@ -132,7 +137,14 @@ void Engine::mem_open() {
      * once every stream has drained (I6). */
     hooks.park = [this](const mp::ParkWork& w) {
         mp::ParkDone d;
-        if (!xkv_) return d;
+        if (!xkv_) {
+            if (!w.weight_layers.empty()) {
+                int64_t freed = 0;
+                d.weights_groups = mem_weights_park(w.weight_layers, w.why.c_str(), &freed, &d.weights_refused);
+                d.weights_freed = d.vram_freed = freed;
+            }
+            return d;
+        }
         auto committed = [this] {
             int64_t c = 0;
             for (auto& r : ranks_) c += r->pools.kv().committed();
@@ -165,6 +177,13 @@ void Engine::mem_open() {
             d.state_released = std::max<int64_t>(0, got);
         }
         d.vram_freed = std::max<int64_t>(0, before - committed());
+        /* Rung 3a last (I5: every idle KV byte goes before a layer). */
+        if (!w.weight_layers.empty()) {
+            int64_t freed = 0;
+            d.weights_groups = mem_weights_park(w.weight_layers, w.why.c_str(), &freed, &d.weights_refused);
+            d.weights_freed = freed;
+            d.vram_freed += freed;
+        }
         return d;
     };
     hooks.evict = [this](double idle_s) -> int64_t {
@@ -358,8 +377,103 @@ void Engine::mem_regrow_states() {
     mem_agent_->claim_async(per * (want - n), "state slots for waiting requests");
 }
 
+/* Rung 3a on this engine (M1/M2), on the loop thread with nothing issued ahead: refused if a
+ * request is admitted, waiting or just arrived (I1); otherwise the scheduler stops planning
+ * (atomically with submissions), every stream that could read a weight drains (I6), and the named
+ * groups are decommitted deepest first. Returns the groups parked. */
+int Engine::mem_weights_park(const std::vector<int32_t>& layers, const char* why, int64_t* freed, std::string* refused) {
+    if (freed) *freed = 0;
+    if (!xw_ || !xw_->enabled()) { if (refused) *refused = "unsupported"; return 0; }
+    server::Server* srv = mem_srv_.load();
+    const bool requests = srv && (srv->in_flight() > 0 || srv->waiting() > 0);
+    if (requests || (mem_agent_ && mem_agent_->activated_recently()) || !sched_.pause_if_idle()) {
+        if (refused) *refused = "activated";
+        RAD_INFO("mem: weights park for %s refused: this engine has a request (I1)", why ? why : "a park order");
+        return 0;
+    }
+    if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Parking);
+    for (auto& r : ranks_) {
+        (void)rad_stream_sync(r->ctx.stream());
+        if (RadStream ms = r->mover.transfer_stream()) (void)rad_stream_sync(ms);
+        r->tierx.quiesce();
+    }
+    const mp::XWeights::ParkResult pr = xw_->park(layers, why);
+    if (refused) *refused = pr.refused;
+    if (freed) *freed = pr.bytes;
+    if (!xw_->any_parked()) {
+        sched_.set_runnable(true);
+        if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Resident);
+    } else if (mem_agent_) {
+        mem_agent_->set_weights_state(mp::Agent::Weights::Parked);
+    }
+    return pr.groups;
+}
+
+/* M3/M4: parked layers come back when a request waits (or a request line was just parsed, so the
+ * read overlaps the body and tokenisation, §8.3). The claim for their bytes arbitrates on the
+ * agent's own thread; once granted, the groups are committed and read here, in ascending layer
+ * order, and the scheduler plans again. A restore that fails leaves them parked and is retried
+ * after a pause; three in a row stop the engine (llama-swap starts it afresh on its next request). */
+void Engine::mem_weights_tick() {
+    if (!xw_ || !xw_->any_parked()) return;
+    server::Server* srv = mem_srv_.load();
+    const bool want = (srv && (srv->in_flight() > 0 || srv->waiting() > 0)) ||
+                      (mem_agent_ && mem_agent_->activated_recently()) || sched_.observed_metrics().queue_depth > 0;
+    const uint64_t now = rad_mono_ns();
+    if (!mem_restore_claiming_) {
+        if (!want || now < mem_restore_retry_ns_) return;
+        if (mem_agent_ && mem_agent_->on_board()) {
+            if (mem_agent_->claim_restore(xw_->parked_bytes(), "restoring " + humanb(xw_->parked_bytes()) + " of parked layers"))
+                mem_restore_claiming_ = true;
+            if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Restoring);
+            return;
+        }
+    }
+    std::string claim_id;
+    if (mem_restore_claiming_) {
+        mp::ClaimResult r;
+        if (!mem_agent_->restore_claim(&r)) return;   /* still arbitrating */
+        mem_restore_claiming_ = false;
+        claim_id = r.id;
+        if (!r.granted) {
+            RAD_WARN("mem: the claim for parked layers was refused (%s); retried in %lld ms", r.why.c_str(),
+                     (long long)cfg_.mem_board_poll_ms);
+            mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_board_poll_ms, 1) * 1000000ull;
+            mem_agent_->set_weights_state(mp::Agent::Weights::Parked);
+            return;
+        }
+    }
+    if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Restoring);
+    const mp::XWeights::RestoreResult rr = xw_->restore(srv && srv->waiting() + srv->in_flight() > 0 ? "a request" : "a request line");
+    if (mem_agent_ && !claim_id.empty()) mem_agent_->claim_done(claim_id);
+    if (rr.st < 0 || xw_->any_parked()) {
+        ++mem_restore_failures_;
+        mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_board_poll_ms, 1) * 1000000ull;
+        if (mem_agent_) mem_agent_->set_weights_state(xw_->any_parked() ? mp::Agent::Weights::Parked : mp::Agent::Weights::Resident);
+        if (!xw_->any_parked()) {
+            /* Restored but failed its checksum: never run on it. */
+            RAD_ERR("mem: restored layers failed verification (%s); this engine stops", rr.why.c_str());
+            request_stop();
+            return;
+        }
+        if (mem_restore_failures_ >= 3 && rr.st != RAD_E_NOMEM && rr.st != RAD_E_FULL) {
+            RAD_ERR("mem: parked layers could not be restored %d times (%s); this engine stops so llama-swap starts it "
+                    "afresh", mem_restore_failures_, rr.why.c_str());
+            request_stop();
+        }
+        return;
+    }
+    mem_restore_failures_ = 0;
+    sched_.set_runnable(true);
+    if (mem_agent_) {
+        mem_agent_->set_weights_state(mp::Agent::Weights::Resident);
+        mem_agent_->account_now();
+    }
+}
+
 void Engine::mem_tick(bool quiescent) {
     if (quiescent && mem_jobs_) mem_jobs_->run();
+    if (quiescent) mem_weights_tick();
     /* The host store gives back idle segments, at most once per --mem-account-ms. */
     if (quiescent) {
         const uint64_t now = rad_mono_ns();
@@ -477,17 +591,53 @@ mp::Snapshot Engine::mem_account() {
         Rank& r = *ranks_[ri];
         const std::string pre = ranks_.size() > 1 ? "r" + std::to_string(ri) + "/" : std::string();
 
-        /* Weights: one extent per pool until Stage 5 lays it out in park groups. */
         const Pool& w = r.pools.weights();
-        add(pre + "weights", "weights", Class::Weights, w.committed(), [&](mp::Item& it) {
-            it.e.weight = mp::WeightKind::ModelGroup;
-            it.e.clean = true;
-            it.e.source = cfg_.layout_cache == "off" ? mp::Source::Container : mp::Source::LayoutCache;
-            it.e.pins = busy;
-        });
+        if (ri == 0 && xw_ && xw_->enabled()) {
+            /* Stage 5: one extent a park group (x_weights). A group in the parkable tail is a clean
+             * Weights extent (rung 3a); one above a group with no restore source cannot park and
+             * joins the rest of the pool as Working. */
+            int64_t groups_committed = 0;
+            bool tail = true;
+            const auto& gs = xw_->groups();
+            for (auto it = gs.rbegin(); it != gs.rend(); ++it) {
+                const mp::XWeights::Group& g = *it;
+                if (!g.parkable) tail = false;
+                const int64_t vb = g.parked ? 0 : g.bytes;
+                groups_committed += vb;
+                if (!tail) {
+                    add(pre + "weights/L" + std::to_string(g.layer), "weights (no restore source)", Class::Working, vb, none);
+                    ++s.weight_groups;
+                    continue;
+                }
+                add(pre + "weights/L" + std::to_string(g.layer), "weights", Class::Weights, vb, [&](mp::Item& item) {
+                    item.e.weight = g.layer < 0 ? mp::WeightKind::ModelGroup : mp::WeightKind::Layer;
+                    item.e.owner_sub = g.layer < 0 ? (uint64_t)-1 : (uint64_t)g.layer;
+                    item.e.clean = true;
+                    item.e.bytes = g.bytes;
+                    item.e.source = g.source;
+                    item.e.state = g.parked ? mp::State::SpilledDisk : mp::State::Resident;
+                    item.e.tier = g.parked ? mp::Tier::Disk : mp::Tier::Vram;
+                    item.e.pins = busy;
+                    item.e.last_restore_ns = g.last_restore_mono;
+                });
+                ++s.weight_groups;
+            }
+            /* Whatever else the pool committed (nothing, for a dense static plan). */
+            const int64_t rest = std::max<int64_t>(0, w.committed() - groups_committed);
+            if (rest > 0) add(pre + "weights/rest", "weights", Class::Working, rest, none);
+            s.weights = xw_->report();
+        } else {
+            /* One extent for the pool: an engine whose weights do not park. */
+            add(pre + "weights", "weights", Class::Weights, w.committed(), [&](mp::Item& it) {
+                it.e.weight = mp::WeightKind::ModelGroup;
+                it.e.clean = true;
+                it.e.source = cfg_.layout_cache == "off" ? mp::Source::Container : mp::Source::LayoutCache;
+                it.e.pins = busy;
+            });
+            ++s.weight_groups;
+        }
         named += w.committed();
         if (w.elastic()) s.va_reserved += std::max<int64_t>(0, w.bytes() - w.committed());
-        ++s.weight_groups;
 
         /* The activation arena. Image engines size it for --image-gen-max-pixels and commit it at
          * start (Stage 0 §8); Stage 6 commits it per request. */
@@ -570,7 +720,7 @@ mp::Snapshot Engine::mem_account() {
         add(pre + "kv/working", "kv", Class::Working, working, none);
         if (lent > 0)
             add(pre + "kv/lent", "kv lent to experts", Class::Weights, lent, [&](mp::Item& it) {
-                it.e.weight = mp::WeightKind::Layer;
+                it.e.weight = mp::WeightKind::None;   /* not a layer group: no executor takes it */
                 it.e.clean = true;
                 it.e.source = mp::Source::Container;
             });

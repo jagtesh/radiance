@@ -47,7 +47,7 @@
 
 namespace rad {
 class GpuLease;
-namespace mp { class Agent; class JobQueue; struct Snapshot; class SlotPool; class XKv; }
+namespace mp { class Agent; class JobQueue; struct Snapshot; class SlotPool; class XKv; class XWeights; }
 
 class Kld;
 class StallWatch;
@@ -135,6 +135,19 @@ private:
     /* The KV executor (core/mempress/x_kv.h): parks and drops idle KV, runs the tier, TTL and
      * loan ticks, and holds the host copies in flight. Null before configure_kv. */
     std::unique_ptr<mp::XKv> xkv_;
+    /* The weights executor (core/mempress/x_weights.h, Stage 5): the elastic weights pool's park
+     * groups, their restore sources, park and restore. Null unless plan() made the pool elastic
+     * (elastic_weights_) and the mover laid it out in groups. Declared after ranks_, so it goes
+     * before the pools it names. */
+    std::unique_ptr<mp::XWeights> xw_;
+    bool elastic_weights_ = false;
+    /* Loop thread: restore parked layers once a request waits (M3/M4): claim, commit, read,
+     * runnable again. */
+    void mem_weights_tick();
+    int  mem_weights_park(const std::vector<int32_t>& layers, const char* why, int64_t* freed, std::string* refused);
+    bool     mem_restore_claiming_ = false;
+    int      mem_restore_failures_ = 0;
+    uint64_t mem_restore_retry_ns_ = 0;
     /* serve()'s startup stall watch, released when the server listens (run_server) or the KL
      * mode starts (run_kld). */
     std::unique_ptr<StallWatch> startup_watch_;

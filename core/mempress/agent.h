@@ -80,6 +80,8 @@ struct Snapshot {
      * report's "counters" and tiers.host.self.store read them. */
     nlohmann::ordered_json exec;
     int64_t     store_kv = 0, store_snapshot = 0, store_pinned = 0;
+    /* Stage 5: the weights executor (x_weights.h), as the report's "weights" reads it. */
+    nlohmann::ordered_json weights;
 };
 
 /* Another engine on the card, from the GpuLease ledger (Stage 4: the board). */
@@ -125,6 +127,7 @@ struct AgentConfig {
     int64_t      activate_hold_ms = 2000;  /* --mem-activate-hold-ms */
     int64_t      free_poll_ms = 50;        /* --mem-free-poll-ms */
     double       overhead_weight = 0.5;    /* --mem-overhead-weight */
+    int64_t      commit_settle_ms = 0;     /* --mem-commit-settle-ms: a grant after parks waits this long */
     /* Executors this engine has (§5.2): "kv" when idle KV parks. A peer's extents of a class no
      * executor of its covers never enter a plan. */
     std::vector<std::string> executors;
@@ -137,6 +140,10 @@ struct ParkWork {
     int64_t     kv_bytes = 0;         /* ... until this much pool is given back */
     int64_t     slack_bytes = 0;      /* free committed KV chunks to decommit; INT64_MAX: all */
     int64_t     state_bytes = 0;      /* unheld linear-state slots to release (rung 0a), idle engine only */
+    /* Stage 5 (rung 3a): layer groups to park, a contiguous tail of the resident groups, by layer
+     * (-1 the model group); idle engine only. */
+    std::vector<int32_t> weight_layers;
+    int64_t     weight_bytes = 0;
     std::string why;
 };
 struct ParkDone {
@@ -145,6 +152,9 @@ struct ParkDone {
     int64_t decommitted = 0;
     int64_t state_released = 0;       /* state-slot backing given back */
     int64_t seqs = 0;                 /* the sequence limit after the order (0: unchanged) */
+    int64_t weights_freed = 0;        /* layer groups decommitted */
+    int     weights_groups = 0;
+    std::string weights_refused;      /* why some named group did not park ("activated", ...) */
 };
 /* The server's admission, as the agent reads it: admitted requests (running or queued in the
  * scheduler) and requests waiting for an admission place. */
@@ -260,8 +270,20 @@ public:
     /* POST /admin/mem/<kind> (park | activate | exit | evict) from a direct loopback connection.
      * Returns the HTTP status and fills *body. */
     int order(const std::string& kind, const std::string& body, std::string* reply);
-    /* loading | warm | active | yielding | exiting */
+    /* loading | warm | active | yielding | parked_partial | restoring | exiting */
     std::string model_state();
+    /* ---- Stage 5: layer parking (M1-M4) */
+    enum class Weights : int { Resident = 0, Parking = 1, Parked = 2, Restoring = 3 };
+    /* The engine's weights state, any thread: Parked and Restoring make it not runnable on the
+     * board and name the model state. */
+    void set_weights_state(Weights w);
+    Weights weights_state() const { return (Weights)weights_state_.load(); }
+    /* A request line parsed within --mem-activate-hold-ms (restore-ahead, §8.3). */
+    bool activated_recently() const;
+    /* The claim for parked layers' restore (M3), arbitrated on its own thread; at most one at a
+     * time (false while one runs). restore_claim() hands its result over once it is done. */
+    bool claim_restore(int64_t bytes, const std::string& why);
+    bool restore_claim(ClaimResult* out);
     uint64_t engine_epoch() const { return engine_epoch_.load(); }
     bool exiting() const { return exiting_.load(); }
     Board& board() { return board_; }
@@ -395,6 +417,13 @@ private:
     std::atomic<int64_t> claims_{0}, claims_granted_{0}, claims_refused_{0}, claim_wait_ms_max_{0}, claim_wait_ms_sum_{0};
     std::atomic<int64_t> orders_in_{0}, orders_refused_{0}, orders_out_{0}, exits_ordered_{0}, yields_{0};
     std::atomic<int64_t> async_posted_{0};
+    /* Stage 5 */
+    std::atomic<int>  weights_state_{0};
+    std::thread       restore_claimer_;
+    std::mutex        rmu_;
+    bool              restore_running_ = false, restore_ready_ = false;
+    ClaimResult       restore_res_;
+    std::atomic<bool> abort_claims_{false};
     Json        last_claim_;                 /* under mu_ */
     std::deque<int64_t> claim_waits_;        /* under mu_: the last claims' waits, for the p99 */
 };

@@ -498,6 +498,14 @@ static const Flag g_flags[] = {
     { "--mem-activate-hold-ms", "MS", "a parsed request line keeps the engine active this long before it is admitted (default 2000)" },
     { "--mem-free-poll-ms", "MS", "how often an arbiter reads the card's free memory while it waits for it (default 50)" },
     { "--mem-overhead-weight", "F", "weight of the newest start in the learned startup overhead, an EWMA (default 0.5)" },
+    { "--mem-weights-park", "MODE", "on (default) | off: a dense text engine's weights pool is a VMem range in 2 MiB-aligned\n"
+                                    "layer groups, which park (decommit) deepest first under another engine's claim and are\n"
+                                    "read back from the layout cache or the container on the next request (rung 3a)" },
+    { "--mem-weights-restore-threads", "N", "reader threads restoring parked layers through pinned windows, O_DIRECT (default 4)" },
+    { "--mem-weights-window-mib", "N", "each restore reader's pinned window; two per thread, pinned at the first park and kept (default 16)" },
+    { "--mem-commit-settle-ms", "MS", "a VMem commit waits this long after the last release, and a claim this long after the\n"
+                                      "parks it ordered, before memory is written: the driver wipes a released block about\n"
+                                      "1-2 ms after the release and may hand it out before (default 20; 0 turns it off)" },
     { "--live",               nullptr,  "the live view: cards, throughput, draft acceptance, the expert plane.\n"
     "                                    Redirected it prints one greppable key=value line instead" },
     { "-v",                   nullptr,  "verbose" },
@@ -1583,6 +1591,14 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-exit-wait-ms")) { if (!num(0, 86400000, &c->mem_exit_wait_ms)) return RAD_E_INVAL; }
         else if (S("--mem-activate-hold-ms")) { if (!num(0, 86400000, &c->mem_activate_hold_ms)) return RAD_E_INVAL; }
         else if (S("--mem-free-poll-ms")) { if (!num(1, 60000, &c->mem_free_poll_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-weights-park")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-weights-park takes on or off, not '%s'", v); return RAD_E_INVAL; }
+            c->mem_weights_park = v;
+        }
+        else if (S("--mem-weights-restore-threads")) { if (!num(1, 64, &c->mem_weights_restore_threads)) return RAD_E_INVAL; }
+        else if (S("--mem-weights-window-mib")) { if (!num(1, 1024, &c->mem_weights_window_mib)) return RAD_E_INVAL; }
+        else if (S("--mem-commit-settle-ms")) { if (!num(0, 10000, &c->mem_commit_settle_ms)) return RAD_E_INVAL; }
         else if (S("--mem-overhead-weight")) {
             if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_overhead_weight)) return RAD_E_INVAL;
             if (!(c->mem_overhead_weight >= 0.0 && c->mem_overhead_weight <= 1.0)) { RAD_ERR("--mem-overhead-weight must be in [0.0, 1.0]"); return RAD_E_INVAL; }
@@ -2148,6 +2164,10 @@ const ShowRow kShow[] = {
     { "--mem-activate-hold-ms", [](const Config& c) { return num(c.mem_activate_hold_ms); } },
     { "--mem-free-poll-ms", [](const Config& c) { return num(c.mem_free_poll_ms); } },
     { "--mem-overhead-weight", [](const Config& c) { return fnum(c.mem_overhead_weight); } },
+    { "--mem-weights-park", [](const Config& c) { return c.mem_weights_park; } },
+    { "--mem-weights-restore-threads", [](const Config& c) { return num(c.mem_weights_restore_threads); } },
+    { "--mem-weights-window-mib", [](const Config& c) { return num(c.mem_weights_window_mib); } },
+    { "--mem-commit-settle-ms", [](const Config& c) { return num(c.mem_commit_settle_ms); } },
     { "--live",               [](const Config& c) { return onoff(c.live_view); } },
     { "-v",                   [](const Config& c) { return onoff(c.given.count("-v") > 0); } },
     { "-vv",                  [](const Config& c) { return onoff(c.given.count("-vv") > 0); } },
