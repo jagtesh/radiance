@@ -3,6 +3,7 @@
  * agent (agent.h): extent registration, the /admin/mem report's schema (§10.1), its accounting
  * against fake sysfs and fdinfo trees, the metrics (§10.2) and the shadow plans. No device. */
 #include "mempress/agent.h"
+#include "mempress/clock.h"
 #include "mempress/exec.h"
 #include "mempress/hostbudget.h"
 #include "rad_core.h"
@@ -305,8 +306,11 @@ TEST(agent_registers_extents_by_key_keeping_ids_and_dropping_what_vanished) {
 
 TEST(admin_mem_report_has_the_section_10_1_schema_and_its_accounting) {
     Tree t;
-    /* The card: 30 GiB used. This engine (pid 100) holds 30.5 GiB by its ledger... */
-    mp::Snapshot snap = swift_like(1, 2);
+    /* The card: 30 GiB used. This engine (pid 100) holds 30.5 GiB by its ledger... Real monotonic
+     * stamps: the agent adds the measured BOOTTIME - MONOTONIC offset, about 0 here with a few ns
+     * of jitter either way, and a stamp of 1 or 2 ns wrapped below zero (1 run in 3 failed). */
+    const uint64_t now_mono = mp::mono_ns();
+    mp::Snapshot snap = swift_like(now_mono - 20000000000ull, now_mono - 10000000000ull);
     const int64_t extents = total_vram(snap);
     /* ...the kernel counts it 230 MiB more (driver context), 13 GiB of it shared (VMem KV); one
      * other client holds 512 MiB; 300 MiB is still draining from a process that exited. */
