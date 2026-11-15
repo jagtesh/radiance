@@ -4,3 +4,7 @@ pub mod config;
 pub mod kvsave;
 pub mod protocol;
 pub mod routing;
+pub mod logs;
+pub mod manager;
+pub mod resolve;
+pub mod server;
