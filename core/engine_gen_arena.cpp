@@ -36,7 +36,8 @@ bool Engine::gen_levels_wanted() const {
         cfg_.mem_vram_decommit == "off" || ranks_.size() != 1)
         return false;
     const Program& p = ranks_[0]->program;
-    return p.is_generator() && p.generator.layout == RAD_GEN_LAYOUT_JOINT_STEP;
+    return p.is_generator() &&
+           (p.generator.layout == RAD_GEN_LAYOUT_JOINT_STEP || p.generator.layout == RAD_GEN_LAYOUT_JOINT_GRID);
 }
 
 /* The rows of each bucket's largest pass, for every mode the program serves: a denoising step of
@@ -58,6 +59,12 @@ std::vector<int64_t> Engine::gen_bucket_rows() const {
         for (int64_t P : px) {
             const int64_t side = (int64_t)std::ceil(std::sqrt((double)P));
             const int64_t g = (side + ls - 1) / ls, t = g * g;
+            if (d->layout == RAD_GEN_LAYOUT_JOINT_GRID) {
+                /* A cached prefix: a denoising entry is the image's tokens, the conditioning its
+                 * own pass (one branch at a time); references ride in the conditioning. */
+                rows.push_back(std::max(branches * t, cond));
+                continue;
+            }
             rows.push_back(branches * (t + cond));
             if (d->max_refs > 0) rows.push_back(branches * (2 * t + cond));
         }

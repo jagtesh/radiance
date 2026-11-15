@@ -619,7 +619,17 @@ int64_t Driver::running() const {
 }
 
 int64_t Driver::job_rows_locked(const Job& j) const {
-    if (!joint()) return max_tok_;
+    if (!joint()) {
+        /* JOINT_GRID: a denoising step of one image, every branch, its tokens each; a conditioning
+         * pass, one branch, its rows (bounded by cond_rows until laid out); the decode, its tokens. */
+        int64_t den = 0, cond = 0;
+        for (int b = 0; b < j.n_branch; ++b) {
+            den += j.tokens;
+            cond = std::max<int64_t>(cond, j.cond[b].lay.rows > 0 ? j.cond[b].lay.rows
+                                                                 : std::min<int64_t>(mode_of(j).decl.cond_rows, max_tok_));
+        }
+        return std::min(std::max(den, cond), max_tok_);
+    }
     int64_t need = 0;
     for (int b = 0; b < j.n_branch; ++b) {
         if (j.cond[b].lay.rows > 0) {
