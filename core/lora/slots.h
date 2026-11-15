@@ -69,6 +69,10 @@ public:
     std::vector<std::string> names() const;
     /* Requests holding the adapter `name` (draining or not), 0 for none or no such adapter. */
     int  in_flight(const std::string& name) const;
+    /* Whether any adapter was ever published in this process. Uids are a per-process count, so
+     * a prefix-cache key salted with one means nothing to the next process (the KV save at exit
+     * stands down). */
+    bool ever_published() const { std::lock_guard<std::mutex> lk(mu_); return next_uid_ > 1; }
 
 private:
     struct Slot {

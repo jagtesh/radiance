@@ -1225,6 +1225,116 @@ int PrefixCache::release_session(const std::string& label, uint64_t id, int64_t 
 }
 /* ------------------------------------------------------------------ accounting */
 
+/* ------------------------------------------------------------------ saved KV across exit */
+
+void PrefixCache::save_items(std::vector<SaveItem>* out) const {
+    out->clear();
+    if (!enabled_) return;
+    out->reserve(map_.size());
+    std::unordered_map<BlockHash, size_t, BlockHashHash> at;
+    at.reserve(map_.size());
+    for (const auto& kv : map_) {
+        SaveItem it;
+        it.key = kv.first;
+        it.parent = kv.second.parent;
+        it.tokens = kv.second.tokens;
+        it.used_ns = kv.second.used_ns;
+        it.resident = kv.second.in_lru;
+        at.emplace(kv.first, out->size());
+        out->push_back(std::move(it));
+    }
+    /* Depth by walking parents, each entry once: a path is followed up to the first entry whose
+     * depth is known, a root, or a missing parent (then nothing below it is reachable). */
+    std::vector<int64_t> depth(out->size(), -1);
+    std::vector<char> reach(out->size(), 1);
+    std::vector<size_t> path;
+    for (size_t i = 0; i < out->size(); ++i) {
+        if (depth[i] >= 0) continue;
+        path.clear();
+        size_t cur = i;
+        int64_t base = 0;
+        bool ok = true;
+        for (;;) {
+            path.push_back(cur);
+            const BlockHash& p = (*out)[cur].parent;
+            if (!p.valid()) { base = 0; break; }
+            auto f = at.find(p);
+            if (f == at.end()) { base = 0; ok = false; break; }
+            if (depth[f->second] >= 0) { base = depth[f->second] + 1; ok = reach[f->second] != 0; break; }
+            if (path.size() > out->size()) { ok = false; break; }   /* a cycle cannot happen; guard */
+            cur = f->second;
+        }
+        for (size_t k = path.size(); k-- > 0;) {
+            depth[path[k]] = base++;
+            reach[path[k]] = ok ? 1 : 0;
+        }
+    }
+    for (size_t i = 0; i < out->size(); ++i) {
+        (*out)[i].depth = depth[i];
+        (*out)[i].reachable = reach[i] != 0;
+    }
+    /* A prefix is as recent as anything it leads to: deepest first, each entry lifts its parent. */
+    std::vector<size_t> order(out->size());
+    for (size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return depth[a] > depth[b]; });
+    for (size_t i : order) {
+        const BlockHash& p = (*out)[i].parent;
+        if (!p.valid()) continue;
+        auto f = at.find(p);
+        if (f != at.end()) (*out)[f->second].used_ns = std::max((*out)[f->second].used_ns, (*out)[i].used_ns);
+    }
+}
+
+void PrefixCache::snapshot_items(std::vector<SnapItem>* out) const {
+    out->clear();
+    for (const auto& kv : ck_by_prefix_) {
+        const Ckpt& c = kv.second;
+        if (!c.valid || c.slot < 0 || c.pos <= 0 || !kv_ || !kv_->checkpoint_held(c.slot)) continue;
+        out->push_back({ kv.first, c.pos, c.slot, c.used_ns });
+    }
+}
+
+int PrefixCache::adopt_saved(const BlockHash& key, const BlockHash& parent,
+                             const std::vector<int32_t>& tokens, uint64_t used_ns, int64_t depth) {
+    if (!enabled_ || !tiers_ || !tiers_->host_on() || !demotable_) return RAD_E_STATE;
+    if ((int64_t)tokens.size() != block_size_) return RAD_E_SHAPE;
+    if (map_.count(key)) return RAD_E_DUPLICATE;
+    auto p = parent.valid() ? map_.find(parent) : map_.end();
+    if (parent.valid() && p == map_.end()) return RAD_E_NOTFOUND;
+    Entry e;
+    e.tokens = tokens;
+    e.used_ns = used_ns;
+    e.parent = parent;
+    map_.emplace(key, std::move(e));
+    if (p != map_.end() && p->second.n_children < 255) ++p->second.n_children;
+    tiers_->adopt_saved(key, depth, used_ns);
+    return RAD_OK;
+}
+
+int64_t PrefixCache::reachable(const std::vector<BlockHash>& hs,
+                               const std::vector<int32_t>& tokens) const {
+    int64_t b = 0;
+    for (; b < (int64_t)hs.size() && (b + 1) * block_size_ <= (int64_t)tokens.size(); ++b) {
+        auto it = map_.find(hs[(size_t)b]);
+        if (it == map_.end() || !same_tokens(it->second, tokens.data() + b * block_size_)) break;
+    }
+    return b;
+}
+
+int64_t PrefixCache::deepest_snapshot(const std::vector<BlockHash>& hs, int64_t limit) const {
+    const auto it = deepest_ckpt(hs, limit);
+    return it == ck_by_prefix_.end() ? 0 : it->second.pos;
+}
+
+void PrefixCache::discard_checkpoint(const BlockHash& prefix) {
+    reserved_.erase(std::remove(reserved_.begin(), reserved_.end(), prefix), reserved_.end());
+    auto it = ck_by_prefix_.find(prefix);
+    if (it == ck_by_prefix_.end()) return;
+    const uint64_t session = it->second.session;
+    retire_ckpt(it);
+    unindex_ckpt(session, prefix);
+}
+
 std::vector<PrefixCache::Segment> PrefixCache::segments() const {
     std::vector<Segment> out;
     if (!enabled_ || map_.empty() || !kv_) return out;

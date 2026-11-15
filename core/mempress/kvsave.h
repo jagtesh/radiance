@@ -44,6 +44,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -175,8 +176,8 @@ public:
     };
 
     int32_t add_file(std::unique_ptr<SavedFile> f);
-    void    add_entry(const BlockHash& key, const Ref& r) { entries_[key] = r; }
-    void    add_snap(const BlockHash& key, const Snap& s) { snaps_[key] = s; }
+    void    add_entry(const BlockHash& key, const Ref& r);
+    void    add_snap(const BlockHash& key, const Snap& s);
     bool    entry(const BlockHash& key, Ref* out) const;
     bool    snap(const BlockHash& key, Snap* out) const;
     const std::unordered_map<BlockHash, Snap, BlockHashHash>& snaps() const { return snaps_; }
@@ -216,6 +217,8 @@ private:
     std::vector<std::unique_ptr<SavedFile>> files_;
     std::unordered_map<BlockHash, Ref, BlockHashHash> entries_;
     std::unordered_map<BlockHash, Snap, BlockHashHash> snaps_;
+    /* The maps' sizes for the report, which an HTTP thread reads while the loop changes them. */
+    std::atomic<int64_t> held_entries_{0}, held_snaps_{0};
     mutable std::mutex mu_;
     Stats st_;
 };

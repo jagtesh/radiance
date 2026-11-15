@@ -1021,6 +1021,7 @@ TimingsOut Server::timings_of(const Sink* const* sinks, size_t n, int64_t receiv
         t.valid = true;
         t.cache_n  += s.n_cached();
         t.hit_matched += s.hit_matched();
+        t.from_save += s.restored_from_save();
         if (!t.hit_cut) t.hit_cut = s.hit_cut();
         t.prompt_n += s.n_prompt() - s.n_cached();
         if (produced > 1) t.decode_n += produced - 1;
@@ -1125,6 +1126,11 @@ void Server::record(const OaiRequest& r, const std::vector<Generation>& gens, Fi
                       (long long)t.hit_matched, kCut[c]);
     } else {
         std::snprintf(cache_s, sizeof cache_s, "cache %lld", cached);
+    }
+    /* The hit came back from a save an earlier process wrote at its exit (kvsave.h). */
+    if (t.valid && t.from_save > 0) {
+        const size_t n = std::strlen(cache_s);
+        std::snprintf(cache_s + n, sizeof cache_s - n, ", restored from save");
     }
     RAD_LOG_AT(quiet ? Log::Debug : Log::Info,
                "req %s done%s finish=%s prompt=%lld (%s) gen=%lld%s %s%s %.2fs",

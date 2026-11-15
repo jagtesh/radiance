@@ -142,6 +142,55 @@ void IdleTiers::queue_clean(const BlockHash& key, Rec& r) {
     r.clean_q = true;
 }
 
+/* ------------------------------------------------------------------ saved KV across exit */
+
+void IdleTiers::adopt_saved(const BlockHash& key, int64_t depth, uint64_t used_ns) {
+    if (!host_on()) return;
+    std::lock_guard lk(mu_);
+    Rec& r = recs_[key];
+    if (r.pending || r.tier == KVTier::Device || r.host_slot >= 0) return;
+    unlist(r);
+    r.tier = KVTier::Host;
+    r.saved = true;
+    r.depth = depth;
+    r.used_ns = used_ns;
+    r.blocks.clear();
+    relist(key, r);
+}
+
+bool IdleTiers::is_saved(const BlockHash& key) const {
+    std::lock_guard lk(mu_);
+    auto it = recs_.find(key);
+    return it != recs_.end() && it->second.saved && it->second.host_slot < 0;
+}
+
+int32_t IdleTiers::alloc_slot() {
+    std::lock_guard lk(mu_);
+    return arena_ ? arena_->alloc() : -1;
+}
+
+void IdleTiers::free_slot(int32_t slot) {
+    std::lock_guard lk(mu_);
+    give_slot(slot);
+}
+
+void IdleTiers::fill_saved(const BlockHash& key, int32_t slot) {
+    std::lock_guard lk(mu_);
+    auto it = recs_.find(key);
+    if (it == recs_.end() || !it->second.saved || it->second.host_slot >= 0 || it->second.pending) {
+        give_slot(slot);
+        return;
+    }
+    it->second.host_slot = slot;
+    it->second.saved = false;
+}
+
+int32_t IdleTiers::host_slot_of(const BlockHash& key) const {
+    std::lock_guard lk(mu_);
+    auto it = recs_.find(key);
+    return it == recs_.end() || it->second.pending ? -1 : it->second.host_slot;
+}
+
 /* ------------------------------------------------------------------ the linear half */
 
 void IdleTiers::note_snapshot(const BlockHash& key, int32_t slot, int64_t pos) {
@@ -198,6 +247,8 @@ void IdleTiers::rebound(const BlockHash& key, const std::vector<int32_t>& blocks
     if (r.pending) return;
     unlist(r);
     free_host(r);
+    if (r.saved && on_saved_gone_) on_saved_gone_(key);
+    r.saved = false;
     r.tier = KVTier::Device;
     r.blocks = blocks;
     r.used_ns = now_ns;
@@ -241,6 +292,7 @@ void IdleTiers::forget(const BlockHash& key) {
     }
     unlist(r);
     free_host(r);
+    if (r.saved && on_saved_gone_) on_saved_gone_(key);
     recs_.erase(it);
 }
 
@@ -424,7 +476,8 @@ bool IdleTiers::cheaper_host_entry(const BlockHash& than, BlockHash* out) const 
     for (auto h = host_lru_.begin(); h != host_lru_.end(); ++h) {
         if (!less(h->first, mine)) return false;
         auto ri = recs_.find(h->second);
-        if (ri == recs_.end() || ri->second.pending) continue;
+        /* A saved record holds no slot: dropping it makes no room. */
+        if (ri == recs_.end() || ri->second.pending || ri->second.host_slot < 0) continue;
         *out = h->second;
         return true;
     }
@@ -442,7 +495,7 @@ void IdleTiers::take_room(int budget, std::vector<BlockHash>* out) {
     for (auto h = host_lru_.begin(); k < want && h != host_lru_.end(); ++h) {
         if (!less(h->first, room_[(size_t)k])) break;
         auto ri = recs_.find(h->second);
-        if (ri == recs_.end() || ri->second.pending) continue;
+        if (ri == recs_.end() || ri->second.pending || ri->second.host_slot < 0) continue;
         out->push_back(h->second);
         ++stats_.host_drops;
         ++k;
@@ -492,11 +545,15 @@ void IdleTiers::plan(int budget, std::vector<TierJob>* out) {
      * the tier, since a queued drop frees its slot only when the engine reports it. */
     const int64_t want = std::min<int64_t>((int64_t)room_.size(), budget);
     const LruOrder less;
-    for (int64_t k = 0; k < want && !host_lru_.empty();) {
-        if (!less(host_lru_.begin()->first, room_[(size_t)k])) break;
-        auto ri = recs_.find(host_lru_.begin()->second);
-        if (ri == recs_.end()) { host_lru_.erase(host_lru_.begin()); continue; }
+    int64_t k = 0;
+    for (auto h = host_lru_.begin(); k < want && h != host_lru_.end();) {
+        if (!less(h->first, room_[(size_t)k])) break;
+        auto ri = recs_.find(h->second);
+        if (ri == recs_.end()) { h = host_lru_.erase(h); continue; }
         Rec& r = ri->second;
+        /* A saved record holds no slot: dropping it would make no room. */
+        if (r.host_slot < 0) { ++h; continue; }
+        ++h;                 /* unlist() below erases the record's own node */
         TierJob j;
         j.kind = TierJob::Kind::DropHost;
         j.key = ri->first;
@@ -524,6 +581,8 @@ bool IdleTiers::plan_promote(const BlockHash& key, TierJob* out) {
     if (it == recs_.end()) return false;
     Rec& r = it->second;
     if (r.pending || r.doomed || r.tier != KVTier::Host) return false;
+    /* A saved record's bytes are still in the save file: loaded first (fill_saved), or not at all. */
+    if (r.host_slot < 0) return false;
 
     *out = TierJob{};
     out->kind = TierJob::Kind::ToDevice;

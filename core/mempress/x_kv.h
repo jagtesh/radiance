@@ -40,6 +40,7 @@
  * hold the scheduler's lock; the ticks take it themselves around the bookkeeping. */
 #pragma once
 #include "mem/kvtier.h"
+#include "mempress/kvsave.h"
 #include "mempress/policy.h"
 #include "rad_core.h"
 
@@ -104,6 +105,9 @@ public:
         /* VRAM pressure as the agent measured it; null (no agent) counts as LOW, so copies run
          * ahead as they did before the manager. */
         std::function<Level()> vram_level;
+        /* The snapshot store (every rank's shard in one slot), for the save at exit; null for a
+         * model without linear state. */
+        SlotPool* snapshots = nullptr;
     };
 
     void configure(Config c, Deps d);
@@ -147,6 +151,23 @@ public:
     /* For /admin/mem: counters and the host store's figures. Any thread. */
     nlohmann::ordered_json report() const;
 
+    /* ---- saved KV across exit (kvsave.h; x_kvsave.cpp) */
+    /* At exit, with the step loop stopped: every idle entry and snapshot to a save file, most
+     * recently used first, within the options' time budget and the room found. The cache is
+     * emptied as it goes (an entry's host slot is reused by the next). Logs one line. */
+    SaveResult save(const SaveOptions& o, const SaveIdentity& id);
+    /* At start, before the server: removes stale files and adopts this model's saves (entries
+     * off the device, snapshots indexed). Logs one line. Returns entries adopted. */
+    int64_t adopt(const SaveOptions& o, const SaveIdentity& id);
+    /* Restore path, scheduler lock held: loads the saved entries among `want` (a restore's chain,
+     * in order) into host slots, stopping at the first that cannot be (no slot; a checksum
+     * mismatch drops it, reason corrupt). Returns entries loaded. */
+    int64_t load_saved(const std::vector<BlockHash>& want);
+    /* Before a restore is planned: the deepest saved snapshot on this prompt's reachable chain,
+     * if deeper than any in the store, into the snapshot store. True when one was loaded. */
+    bool    load_saved_snapshot(const std::vector<int32_t>& tokens, const std::vector<MMContentKey>& mm);
+    SavedKv* saved() { return saved_.get(); }
+
 private:
     bool shadow_wanted() const;
     /* Land the pump's batch in flight (wait and report). Caller holds the lock. */
@@ -165,6 +186,8 @@ private:
     int64_t decommits_ = 0, decommit_bytes_ = 0;
     std::map<std::string, Reason> by_reason_;
     std::string last_park_, last_drop_;
+    std::unique_ptr<SavedKv> saved_;
+    uint64_t saved_sessions_ = 0;   /* synthetic snapshot sessions for loaded saves */
 };
 
 }  /* namespace rad::mp */

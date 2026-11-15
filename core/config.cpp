@@ -514,6 +514,17 @@ static const Flag g_flags[] = {
                                      "parked layers, the legacy resize) and reports nothing reclaimable, so another engine's\n"
                                      "claim stops an idle engine instead (rung 4). A safety switch for drivers whose unmapped\n"
                                      "ranges still reach their old pages" },
+    { "--mem-kv-save", "MODE", "off (default) | on | always: an engine that exits with nothing in flight (an exit order,\n"
+                               "SIGTERM) saves its idle KV and linear-state snapshots, most recently used first, and the\n"
+                               "next start of the same model adopts them, restoring each conversation on its next turn\n"
+                               "(docs/MEMORY_PRESSURE.md O-9). on: only an engine on the memory board (a card the\n"
+                               "manager measures); always: any engine with a prefix cache and a host tier" },
+    { "--mem-kv-save-budget-ms", "MS", "how long the save at exit may take; what is left (the least recently used) is not\n"
+                                       "saved. Keep it well inside --mem-exit-wait-ms (default 8000)" },
+    { "--mem-kv-save-dir", "DIR", "the tmpfs directory saves go to while host RAM allows (default /dev/shm/radiance-mem/kv);\n"
+                                  "otherwise <--mem-spill-dir>/kv on disk" },
+    { "--mem-kv-save-shm-cap-mib", "MIB", "the most every model's saves together may take in --mem-kv-save-dir (default 8192)" },
+    { "--mem-kv-save-max-age-s", "S", "a save older than this is removed at any engine's start (default 86400; 0: no limit)" },
     { "--mem-commit-settle-ms", "MS", "a VMem commit waits this long after the last release, and a claim this long after the\n"
                                       "parks it ordered, before memory is written: the driver wipes a released block about\n"
                                       "1-2 ms after the release and may hand it out before (default 20; 0 turns it off)" },
@@ -1622,6 +1633,18 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             c->mem_vram_decommit = v;
         }
         else if (S("--mem-commit-settle-ms")) { if (!num(0, 10000, &c->mem_commit_settle_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-kv-save")) {
+            if (!(v = need(i))) return RAD_E_INVAL;
+            if (std::strcmp(v, "on") && std::strcmp(v, "off") && std::strcmp(v, "always")) {
+                RAD_ERR("--mem-kv-save takes off, on or always, not '%s'", v);
+                return RAD_E_INVAL;
+            }
+            c->mem_kv_save = v;
+        }
+        else if (S("--mem-kv-save-budget-ms")) { if (!num(0, 600000, &c->mem_kv_save_budget_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-kv-save-dir")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_kv_save_dir = v; }
+        else if (S("--mem-kv-save-shm-cap-mib")) { if (!num(0, 1073741824, &c->mem_kv_save_shm_cap_mib)) return RAD_E_INVAL; }
+        else if (S("--mem-kv-save-max-age-s")) { if (!num(0, 31536000, &c->mem_kv_save_max_age_s)) return RAD_E_INVAL; }
         else if (S("--mem-overhead-weight")) {
             if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_overhead_weight)) return RAD_E_INVAL;
             if (!(c->mem_overhead_weight >= 0.0 && c->mem_overhead_weight <= 1.0)) { RAD_ERR("--mem-overhead-weight must be in [0.0, 1.0]"); return RAD_E_INVAL; }
@@ -2193,6 +2216,11 @@ const ShowRow kShow[] = {
     { "--mem-vram-flush", [](const Config& c) { return c.mem_vram_flush; } },
     { "--mem-vram-decommit", [](const Config& c) { return c.mem_vram_decommit; } },
     { "--mem-commit-settle-ms", [](const Config& c) { return num(c.mem_commit_settle_ms); } },
+    { "--mem-kv-save", [](const Config& c) { return c.mem_kv_save; } },
+    { "--mem-kv-save-budget-ms", [](const Config& c) { return num(c.mem_kv_save_budget_ms); } },
+    { "--mem-kv-save-dir", [](const Config& c) { return c.mem_kv_save_dir; } },
+    { "--mem-kv-save-shm-cap-mib", [](const Config& c) { return num(c.mem_kv_save_shm_cap_mib) + " MiB"; } },
+    { "--mem-kv-save-max-age-s", [](const Config& c) { return num(c.mem_kv_save_max_age_s); } },
     { "--mem-weights-check-ms", [](const Config& c) { return num(c.mem_weights_check_ms); } },
     { "--mem-weights-check-rounds", [](const Config& c) { return num(c.mem_weights_check_rounds); } },
     { "--live",               [](const Config& c) { return onoff(c.live_view); } },

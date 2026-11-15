@@ -372,6 +372,48 @@ public:
     };
     std::vector<Segment> segments() const;
 
+    /* ---------------- saved KV across exit (core/mempress/kvsave.h) ----------------
+     * The engine's save at exit walks every entry and snapshot; the next start adopts them as
+     * entries off the device whose bytes are still in the save file ("saved" host records in the
+     * tiers), and a hit loads them back. */
+    struct SaveItem {
+        BlockHash key, parent;
+        std::vector<int32_t> tokens;
+        /* The latest use of the entry or of anything after it on a chain, so a prefix is never
+         * older than what it leads to (a restore stamps a chain's entries one by one). */
+        uint64_t  used_ns = 0;
+        int64_t   depth = 0;         /* cached entries above it */
+        bool      resident = false;  /* holds blocks in the pool */
+        bool      reachable = true;  /* every entry above it is cached, so a lookup can reach it */
+    };
+    void save_items(std::vector<SaveItem>* out) const;
+    /* Valid snapshots in the store, keyed as the cache keys them. */
+    struct SnapItem {
+        BlockHash key;
+        int64_t   pos = 0;
+        int32_t   slot = -1;
+        uint64_t  used_ns = 0;
+    };
+    void snapshot_items(std::vector<SnapItem>* out) const;
+    /* A saved entry enters the index off the device: no blocks, its tiers record "saved"
+     * (IdleTiers::adopt_saved). Its parent must already be cached (adopt in chain order).
+     * RAD_E_STATE without host tiers, RAD_E_DUPLICATE when the key is cached, RAD_E_NOTFOUND
+     * when the parent is not. */
+    int  adopt_saved(const BlockHash& key, const BlockHash& parent, const std::vector<int32_t>& tokens,
+                     uint64_t used_ns, int64_t depth);
+    /* The chained hashes of the first `n_blocks` entries of a prompt. */
+    std::vector<BlockHash> chain(const std::vector<int32_t>& tokens, const std::vector<MMContentKey>& mm,
+                                 int64_t n_blocks) const {
+        return chain_all(tokens, mm, n_blocks);
+    }
+    /* How many leading entries of the chain `hs` are cached with these tokens, on the card or
+     * off it. */
+    int64_t reachable(const std::vector<BlockHash>& hs, const std::vector<int32_t>& tokens) const;
+    /* The position of the deepest valid snapshot on `hs` at or below `limit` tokens, 0 if none. */
+    int64_t deepest_snapshot(const std::vector<BlockHash>& hs, int64_t limit) const;
+    /* A snapshot reserved and never filled (a saved one that failed its checksum) goes. */
+    void    discard_checkpoint(const BlockHash& prefix);
+
     /* ---------------- idle session tiers (core/mem/kvtier.h) ---------------- */
     /* Installed after configure() when the tiers are on. Null means a plain VRAM-only cache;
      * every use is guarded. */

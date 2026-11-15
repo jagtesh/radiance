@@ -2111,6 +2111,8 @@ void Engine::clear_fresh_states() {
     ranks_[0]->kv.clear_state_clears();
 }
 
+namespace { bool stop_signalled(); }
+
 int Engine::serve(std::unique_ptr<StallWatch> watch) {
     startup_watch_ = std::move(watch);
     if (ranks_.empty() || !ranks_[0]->ctx.program()) {
@@ -2245,9 +2247,20 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
              * list cannot hold would otherwise come back only as far as it reaches. One block
              * table serves every rank, so what rank 0's cache gives up is room on every rank. */
             RestoreResult res = RestoreResult::Whole;
+            /* A conversation adopted from a save (core/mempress/kvsave.h): its deepest snapshot
+             * goes into the store before the plan, so a chain cut for room is cut at it. */
+            if (xkv_) (void)xkv_->load_saved_snapshot(
+                req.prompt, b->media_of(req, cvec_salt_for(req.sp.use_control_vector)));
             const std::vector<BlockHash> want = b->restore_plan(
                 req, cvec_salt_for(req.sp.use_control_vector), whole_only, &res);
             if (want.empty()) return res;
+            /* ... and its entries' bytes into host slots, verified; one that cannot be loaded
+             * ends the chain there (plan_promote refuses it). */
+            const int64_t from_save = xkv_ ? xkv_->load_saved(want) : 0;
+            if (from_save > 0) {
+                server::sink_restored_from_save(req.sink, (int32_t)from_save);
+                xkv_->saved()->update([](mp::SavedKv::Stats& st) { ++st.requests_restored; });
+            }
             /* The whole chain in one restore. With 4-token blocks a long conversation is tens of
              * thousands of entries; batched, it is one launch per (group, layer) per staging batch
              * and one copy per run of arena slots instead of a round trip per entry. */
@@ -2415,6 +2428,9 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
     rank_threads_.clear();
     for (int i = 0; i < cfg_.tp; ++i) rank_threads_.emplace_back([this, i] { rank_loop(i); });
     mem_open();
+    /* Conversations an earlier process saved at its exit come back into the cache (off the
+     * device) before the first request. */
+    mem_adopt_kv();
     std::thread stepper([this] { if (gen_) gen_loop(); else step_loop(); });
 
     if (cfg_.kld() || cfg_.calib()) {
@@ -2431,10 +2447,13 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
     if (stepper.joinable()) stepper.join();
     for (auto& t : rank_threads_) if (t.joinable()) t.join();
     rank_threads_.clear();
-    mem_close();
-    xstats_close();
     /* A step-loop error takes precedence over the transport's status. */
     const int ls = loop_status_.load(std::memory_order_acquire);
+    /* A stop asked for (an exit order, SIGTERM) with the loop healthy and nothing in flight: the
+     * idle KV is saved for the next start (core/mempress/kvsave.h). */
+    if (ls >= 0 && stop_signalled()) mem_save_kv();
+    mem_close();
+    xstats_close();
     return ls < 0 ? ls : s;
 }
 
@@ -2585,6 +2604,7 @@ std::string Engine::engine_info() const {
 namespace {
 std::atomic<bool> g_signalled{false};
 void on_signal(int) { g_signalled.store(true, std::memory_order_relaxed); }
+bool stop_signalled() { return g_signalled.load(std::memory_order_relaxed); }
 }  /* namespace */
 
 /* An accepted exit order (docs/MEMORY_PRESSURE.md §4.2 M7) takes the same path as SIGTERM: the

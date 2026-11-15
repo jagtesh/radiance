@@ -464,6 +464,12 @@ struct PCBinding final : IPrefixCache {
      * quarter can go to it; the reserve's trim after the next publish frees it again. `*res`
      * says whether the chain was cut; with `whole_only`, a chain that would be cut comes back
      * empty and Declined, and the room made stays for the next attempt. */
+    /* The request's media keys under `salt`, as restore_plan computes them; valid until the
+     * binding's next call. */
+    const std::vector<MMContentKey>& media_of(const Request& r, uint64_t salt) {
+        media_keys(r, &mm_, salt);
+        return mm_;
+    }
     std::vector<BlockHash> restore_plan(const Request& r, uint64_t salt, bool whole_only = false,
                                         RestoreResult* res = nullptr) {
         if (res) *res = RestoreResult::Whole;

@@ -1943,6 +1943,7 @@ int Engine::plan() {
         int64_t ck_slot = 0, host_arenas = 0;
         bool ngram_device = false, ngram_host = false;
         const int64_t ctx = cfg_.max_ctx ? cfg_.max_ctx : meta_.n_ctx_train;
+        bool board_engine = false;   /* on a card the memory manager watches (set below) */
         /* Stage 5 of the memory manager (docs/MEMORY_PRESSURE.md §6.1): a dense text engine on one
          * card with VMem gets an elastic weights pool laid out in park groups, so its layers can
          * park under another engine's claim. Anything that moves or rewrites weights after the
@@ -2008,6 +2009,7 @@ int Engine::plan() {
                 const bool watched = !pci.empty() && (cfg_.mem_device.empty() ||
                                      std::filesystem::path(cfg_.mem_device).filename().string() == pci);
                 if (watched) {
+                    board_engine = true;
                     const std::vector<int64_t> me{(int64_t)::getpid()};
                     const int64_t all = mp::resident_total_bytes(pci, "/proc", nullptr);
                     const int64_t self = mp::resident_total_bytes(pci, "/proc", &me);
@@ -2186,6 +2188,21 @@ int Engine::plan() {
         if (cfg_.tower_resolved == TablePlacement::Ram)
             for (size_t i = 0; i < facts.size(); ++i)
                 facts[i].statics -= tower_pin_bytes(wfs[i], cfg_.embedding_resolved);
+        /* §9.2: on the board the global reserve is the only VRAM floor. --gpu-headroom-mib is ignored
+         * with a warning (the budget leaves --mem-vram-reserve-mib), and --gpu-memory-mib, which
+         * fixes this engine's share, is refused; both keep their meaning with --mem-manager off. */
+        if (board_engine) {
+            if (cfg_.given.count("--gpu-memory-mib") && cfg_.gpu_memory_mib > 0) {
+                RAD_ERR("--gpu-memory-mib fixes this engine's share of the card, which the memory manager decides while "
+                        "it is on (docs/MEMORY_PRESSURE.md §9.2); drop it, or run with --mem-manager off");
+                return RAD_E_INVAL;
+            }
+            if (cfg_.given.count("--gpu-headroom-mib") && cfg_.gpu_headroom_mib != cfg_.mem_vram_reserve_mib)
+                RAD_WARN("--gpu-headroom-mib %lld is deprecated and ignored while the memory manager is on: the card's "
+                         "only floor is --mem-vram-reserve-mib %lld (docs/MEMORY_PRESSURE.md §9.2)",
+                         (long long)cfg_.gpu_headroom_mib, (long long)cfg_.mem_vram_reserve_mib);
+            cfg_.gpu_headroom_mib = cfg_.mem_vram_reserve_mib;
+        }
         VramBudget vb;
         RAD_TRY(vram_budget_resolve(cfg_, facts, &vb));
         /* Stage 4 (§4.2 M8): the startup claim. Every pool's size is known now and none is
@@ -2194,14 +2211,8 @@ int Engine::plan() {
          * carve knows what it backs (a chunked text engine: its state and one chunk a group; a
          * generator: what its driver plans), and later chunks are claimed as the cache grows. */
         if (cfg_.mem_manager != "off" && ranks_.size() == 1 && vb.capacity > 0) {
-            const int64_t weights_b = cfg_.vram_weights_mib * ((int64_t)1 << 20);
-            const int64_t demand = weights_b + vb.arena + vb.staging + vb.queues + vb.prefetch + vb.drift + vb.stage;
-            const std::string detail =
-                fmt("weights %s, arena %s, staging %s, queues %s, prefetch %s, drift %s; the KV cache is claimed "
-                    "when it is carved",
-                    humanb(weights_b).c_str(), humanb(vb.arena).c_str(), humanb(vb.staging).c_str(),
-                    humanb(vb.queues).c_str(), humanb(vb.prefetch).c_str(), humanb(vb.drift).c_str());
-            RAD_TRY(mem_startup_claim(demand, detail));
+            const StartupDemand sd = startup_demand(vb, cfg_.vram_weights_mib * ((int64_t)1 << 20));
+            RAD_TRY(mem_startup_claim(sd.bytes, sd.detail));
         }
         /* The supervisor supplies only the lease envelope, never a free-memory
          * guess. Keep the ordinary physical split, but reserve a larger address

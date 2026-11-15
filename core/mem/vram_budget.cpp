@@ -427,4 +427,15 @@ RankSplit vram_budget_rank_split(int64_t common_weights_mib, int64_t common_kv_m
     return s;
 }
 
+StartupDemand startup_demand(const VramBudget& b, int64_t weights_bytes) {
+    StartupDemand d;
+    d.bytes = weights_bytes + b.arena + b.staging + b.queues + b.prefetch + b.drift + b.stage;
+    d.detail = fmt("weights %s, arena %s, staging %s, queues %s, prefetch %s, drift %s%s; the KV cache is claimed when "
+                   "it is carved",
+                   humanb(weights_bytes).c_str(), humanb(b.arena).c_str(), humanb(b.staging).c_str(),
+                   humanb(b.queues).c_str(), humanb(b.prefetch).c_str(), humanb(b.drift).c_str(),
+                   b.stage > 0 ? (", prefill staging " + humanb(b.stage)).c_str() : "");
+    return d;
+}
+
 }  /* namespace rad */
