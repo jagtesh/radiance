@@ -30,8 +30,18 @@ def mem(port):
 
 
 def park_all(port):
+    """Every idle conversation to host. A park stops at --mem-park-deadline-ms and answers 409 with
+    the entries still to go (GpuLease retries the same way); ask again until none is left."""
     snap = req(port, "/admin/memory")
-    return req(port, "/admin/memory", {"kv_budget_mib": snap["kv_max_bytes"] // (1 << 20), "evict_idle": True})
+    total, calls = 0, 0
+    while True:
+        r = req(port, "/admin/memory", {"kv_budget_mib": snap["kv_max_bytes"] // (1 << 20), "evict_idle": True})
+        total += r.get("parked_entries", 0) or 0
+        calls += 1
+        if not r.get("deferred_entries"):
+            r["parked_entries"] = total
+            r["calls"] = calls
+            return r
 
 
 def states(port):
@@ -94,7 +104,7 @@ def main():
     pr = park_all(P)
     park_s = time.time() - t0
     s1, x1, m1 = states(P)
-    print(f"park: {pr.get('parked_entries')} entries in {park_s:.2f} s; states {s0} -> {s1}; "
+    print(f"park: {pr.get('parked_entries')} entries in {park_s:.2f} s over {pr.get('calls')} call(s); states {s0} -> {s1}; "
           f"committed KV {pr.get('kv_committed_bytes')}", flush=True)
     out["park"] = {"entries": pr.get("parked_entries"), "evicted": pr.get("evicted_entries"),
                    "seconds": round(park_s, 3), "before": s0, "after": s1,

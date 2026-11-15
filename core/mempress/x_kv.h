@@ -83,7 +83,8 @@ public:
         TierExec*   tierx = nullptr;
         Mover*      mover = nullptr;
         HeatEngine* heat = nullptr;
-        RadStream   compute = nullptr;
+        /* The rank's compute stream, read when used: the engine's is created after the executor. */
+        std::function<RadStream()> compute;
         int         device = 0;
     };
     struct Config {
@@ -91,6 +92,7 @@ public:
         int64_t max_tok = 1;             /* --max-num-batched-tokens: the loan grows in these steps */
         int64_t slack_idle_ms = 30000;   /* --mem-slack-idle-ms */
         bool    shadow_always = false;   /* --mem-kv-shadow always */
+        int64_t park_deadline_ms = 0;    /* --mem-park-deadline-ms; 0 is none */
     };
     struct Deps {
         std::vector<Rank> ranks;
@@ -114,6 +116,7 @@ public:
         int64_t copied = 0;         /* of them, entries copied by this park (the rest were clean) */
         int64_t dropped = 0;        /* entries dropped because the host had no room */
         int64_t dropped_bytes = 0;
+        int64_t deferred = 0;       /* candidates left resident when the deadline passed */
     };
     /* `spare`: entries a park must not take (a restore's own chain). `filter`, when given, takes
      * an entry's block list and says whether parking it helps (a resize below a cap). `copy`

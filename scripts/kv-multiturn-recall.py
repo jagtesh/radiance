@@ -24,11 +24,12 @@ Not in CI: it needs a model, both cards, and ~6 minutes. Exit 0 only if every ar
 both arms are proven to have hit the cache; 2 if an arm did not come up or did not answer.
 
 --live PORT (docs/MEMORY_PRESSURE.md Stage 3) runs against an engine already serving on PORT
-instead of starting one: a "resident" arm plays the transcript, then a "parked" arm plays it again
-with every idle conversation parked to host memory before each turn (POST /admin/memory with
-evict_idle, the legacy GpuLease shrink, at the cache's whole size). Each parked turn must be served
-from the host copy (cached tokens, /admin/mem showing parked_host before and resident after) and
-answer byte for byte as the resident arm did.
+instead of starting one: a "cold" pass fills the cache, a "warm" pass plays the transcript again
+from VRAM hits, and a "parked" pass plays it a third time with every idle conversation parked to
+host memory before each turn (POST /admin/memory with evict_idle, the legacy GpuLease shrink, at
+the cache's whole size). Each parked turn must be served from the host copy (cached tokens,
+/admin/mem showing parked_host before and resident after) and answer byte for byte as the warm pass
+did, which hit at the same depths.
 """
 import argparse, json, os, subprocess, sys, time, urllib.request
 
@@ -207,7 +208,13 @@ def park_all(port):
     """Every idle conversation to host: the legacy shrink with evict_idle, at the whole cache."""
     snap = admin(port, "/admin/memory")
     mib = snap["kv_max_bytes"] // (1 << 20)
-    return admin(port, "/admin/memory", {"kv_budget_mib": mib, "evict_idle": True})
+    total = 0
+    while True:   # a park stops at --mem-park-deadline-ms with entries to go: ask again
+        r = admin(port, "/admin/memory", {"kv_budget_mib": mib, "evict_idle": True})
+        total += r.get("parked_entries", 0) or 0
+        if not r.get("deferred_entries"):
+            r["parked_entries"] = total
+            return r
 
 
 def conv_states(port):
@@ -218,12 +225,11 @@ def conv_states(port):
     return out, r.get("kv_exec", {})
 
 
-def run_live(port, model, park):
-    tag = "parked" if park else "resident"
+def run_live(port, model, park, tag):
     msgs, rows, answers = [], [], {}
     for t in range(1, N_TURNS + 1):
         msgs.append({"role": "user", "content": turn_text(t)})
-        before = None
+        before, res = None, {}
         if park and t > 1:
             res = park_all(port)
             before, _ = conv_states(port)
@@ -240,7 +246,7 @@ def run_live(port, model, park):
         rows.append({"turn": t, "prompt": u.get("prompt_tokens"),
                      "cached": (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
                      "seconds": round(dt, 2), "before": before, "after": after,
-                     "parked_entries": res.get("parked_entries") if park and t > 1 else None,
+                     "parked_entries": res.get("parked_entries") if res else None,
                      "restores": ex.get("restores"), "drops": ex.get("drop_entries")})
         log(f"[{tag}] turn {t:2d} prompt={rows[-1]['prompt']} cached={rows[-1]['cached']} "
             f"{dt:.1f}s parked={rows[-1]['parked_entries']} before={before} after={after}")
@@ -249,21 +255,33 @@ def run_live(port, model, park):
 
 
 def main_live(port, model):
+    """Three passes over the transcript. "cold" fills the cache; "warm" plays it again with every
+    turn a prefix hit from VRAM; "parked" plays it a third time with every idle conversation parked
+    to host before each turn, so every hit is restored from the host copy. warm and parked hit at
+    the same depths (the transcript is already cached), so they must agree byte for byte; cold hits
+    shallower (its own previous turn only), and where prefix resume is not bit-exact under the
+    lossy fp8 prefill it may differ from both: reported, not asserted."""
     os.makedirs(OUT, exist_ok=True)
-    res = {"resident": run_live(port, model, False), "parked": run_live(port, model, True)}
+    res = {"cold": run_live(port, model, False, "cold"), "warm": run_live(port, model, False, "warm"),
+           "parked": run_live(port, model, True, "parked")}
     json.dump(res, open(f"{OUT}/multiturn-live.json", "w"), indent=1)
     bad = []
     for tag, r in res.items():
         if not check(tag, r["answers"][N_TURNS]):
             bad.append(f"{tag}: wrong facts")
-    same = sum(res["resident"]["answers"][t] == res["parked"]["answers"][t] for t in range(1, N_TURNS + 1))
-    log(f"[*] parked and resident agree byte for byte on {same}/{N_TURNS} turns")
-    if same != N_TURNS:
-        bad.append("parked and resident differ")
+    def agree(a, b):
+        return sum(res[a]["answers"][t] == res[b]["answers"][t] for t in range(1, N_TURNS + 1))
+    def same_depth(a, b):
+        return sum(res[a]["rows"][i]["cached"] == res[b]["rows"][i]["cached"] for i in range(N_TURNS))
+    log(f"[*] parked and warm agree byte for byte on {agree('parked', 'warm')}/{N_TURNS} turns "
+        f"(same hit depth on {same_depth('parked', 'warm')}); warm and cold on "
+        f"{agree('warm', 'cold')}/{N_TURNS} (same depth on {same_depth('warm', 'cold')})")
+    if agree("parked", "warm") != N_TURNS:
+        bad.append("parked and warm differ")
     hits = sum(1 for row in res["parked"]["rows"][1:] if row["cached"] > 0)
     if hits < N_TURNS - 1:
         bad.append(f"parked: only {hits} turns served from the host copy")
-    log("FINAL parked:", repr(res["parked"]["answers"][N_TURNS]))
+    log("FINAL parked:", repr(res["parked"]["answers"][N_TURNS][:200]))
     if bad:
         log("FAIL: " + "; ".join(bad))
         return 1
