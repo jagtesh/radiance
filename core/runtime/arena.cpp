@@ -23,8 +23,27 @@ int Arena::init(int64_t plan_bytes, int64_t scratch_bytes, int kind, int regions
     /* Never zero bytes: a null base would turn a plan bug into an anonymous segfault. */
     if (total == 0) total = RAD_ALIGN_UNIT;
 
+    /* Elastic (Stage 6): a VMem range committed whole, so idle pages can go back to the card. */
+    void* p = nullptr;
+    if (want_elastic_ && kind == RAD_MEM_DEVICE && VMem::supported()) {
+        if (vm_.reserve(total) == RAD_OK) {
+            const int cs = vm_.commit(0, total);
+            if (cs == RAD_OK) {
+                VMem::settle(true);
+                p = vm_.base();
+            } else {
+                RAD_ERR("arena: committing %s of the elastic arena failed: %s", humanb(total).c_str(),
+                        rad_strerror(cs));
+                vm_.release();
+                return cs;
+            }
+        } else {
+            RAD_WARN("arena: no address range for an elastic arena of %s; allocating it whole",
+                     humanb(total).c_str());
+        }
+    }
     /* The host budget records it when the arena is pinned host memory (RAD_MEM_HOST_MAPPED). */
-    void* p = mp::pin("host activation arena", total, kind);
+    if (!p) p = mp::pin("host activation arena", total, kind);
     if (!p) {
         RAD_ERR("arena: %s of %s failed: %s",
                 kind == RAD_MEM_DEVICE ? "device allocation" : "host allocation",
@@ -45,7 +64,8 @@ int Arena::init(int64_t plan_bytes, int64_t scratch_bytes, int kind, int regions
 }
 
 void Arena::release() {
-    if (base_) mp::unpin(base_, kind_);
+    if (base_ && elastic()) vm_.release();
+    else if (base_) mp::unpin(base_, kind_);
     base_          = nullptr;
     bytes_         = 0;
     scratch_off_   = 0;
@@ -54,6 +74,32 @@ void Arena::release() {
     scratch_regions_ = 1;
 }
 
+
+int64_t Arena::park_from(int64_t off) {
+    if (!elastic()) return 0;
+    return decommit_range(off, bytes_ - std::max<int64_t>(off, 0));
+}
+
+int64_t Arena::decommit_range(int64_t off, int64_t bytes) {
+    if (!elastic() || bytes <= 0) return 0;
+    const int64_t before = vm_.committed();
+    const int st = vm_.decommit(off, bytes);
+    if (st < 0)
+        RAD_WARN("arena: decommitting %s at %lld failed part way: %s", humanb(bytes).c_str(), (long long)off,
+                 rad_strerror(st));
+    return std::max<int64_t>(0, before - vm_.committed());
+}
+
+int Arena::restore() { return commit_range(0, bytes_); }
+
+int Arena::commit_range(int64_t off, int64_t bytes) {
+    if (!elastic() || bytes <= 0) return RAD_OK;
+    if (vm_.is_committed(off, bytes)) return RAD_OK;
+    const int st = vm_.commit(off, bytes);
+    /* A GPU access right after a mapping changed nearby can read zeros on this driver. */
+    if (st == RAD_OK) VMem::settle(true);
+    return st;
+}
 
 int64_t arena_host_bytes(const Program& P) {
     int64_t host_hw = 0;

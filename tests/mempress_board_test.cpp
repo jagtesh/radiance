@@ -161,11 +161,12 @@ struct Eng {
     std::atomic<bool> stop{false};
 
     Eng(Tree& tree, int64_t p, const std::string& model, int prt, std::vector<std::string> execs,
-        std::function<void(mp::AgentHooks&)> extra = {})
+        std::function<void(mp::AgentHooks&)> extra = {}, const std::string& kind = "text")
         : t(tree), pid(p), port(prt) {
         t.process(pid, std::to_string(5000 + pid));
         mp::AgentConfig c = config(t, pid, model, port);
         c.executors = std::move(execs);
+        c.kind = kind;
         mp::AgentHooks h;
         h.account = [this] { return snap; };
         h.load = [this] { return mp::Load{admitted.load(), waiting.load()}; };
@@ -194,6 +195,14 @@ struct Eng {
                         ++d.weights_groups;
                     }
             d.vram_freed += d.weights_freed;
+            /* Stage 6: the arena (and contentless arena pages), the conditioning pool, the delta. */
+            for (auto& it : snap.items) {
+                if (it.e.cls == mp::Class::Slack && it.e.slack == mp::SlackKind::Arena && w.arena_bytes > 0) d.arena_freed += it.e.vram_bytes;
+                if (it.e.cls == mp::Class::Cond && w.cond_bytes > 0) d.cond_freed += it.e.vram_bytes;
+                if (it.e.cls == mp::Class::Weights && it.e.weight == mp::WeightKind::LoraDelta && w.delta_bytes > 0)
+                    d.delta_freed += it.e.vram_bytes;
+            }
+            d.vram_freed += d.arena_freed + d.cond_freed + d.delta_freed;
             t.give_back(d.vram_freed);
             return d;
         };
@@ -653,6 +662,108 @@ TEST(an_engine_without_the_weights_executor_is_never_asked_for_layers) {
     CHECK(reply.find("unsupported") != std::string::npos);
     CHECK_EQ(w.parks.load(), 0);
     if (r.granted) d.a->claim_done(r.id);
+}
+
+/* Stage 6 (§7): an idle image engine gives back its arena (rung 0a), then its request-scoped
+ * conditioning (rung 2), then its LoRA delta with a cache file (rung 3a, before any layer), in
+ * one park order, and nothing is stopped. */
+mp::Item arena_item(int64_t bytes) {
+    mp::Item it = item("arena", "arena", mp::Class::Slack, bytes);
+    it.e.slack = mp::SlackKind::Arena;
+    return it;
+}
+mp::Item delta_item(int64_t bytes, bool clean) {
+    mp::Item it = item("lora/delta", "lora delta", mp::Class::Weights, bytes);
+    it.e.weight = mp::WeightKind::LoraDelta;
+    it.e.clean = clean;
+    it.e.source = clean ? mp::Source::LayoutCache : mp::Source::Rebuild;
+    return it;
+}
+
+TEST(an_idle_image_engine_parks_arena_cond_and_delta_in_ladder_order_before_layers) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB);   /* headroom 0.75 GiB */
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "krea2", 18520, {"arena", "cond", "lora", "weights"}, {}, "image");
+    v.snap.items.push_back(arena_item(4 * GiB));
+    v.snap.items.push_back(item("kv", "cond", mp::Class::Cond, 2 * GiB));
+    v.snap.items.push_back(delta_item(3 * GiB, true));
+    for (int l = 0; l < 4; ++l) v.snap.items.push_back(layer(l, 1 * GiB));
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "radiance-swift", 18510, {"kv"}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    /* need 8.5 - 0.75 + 0.25 slack = 8: arena 4 + cond 2 + delta 3 = 9 covers it; no layer. */
+    const mp::ClaimResult r = d.a->claim_sync(8 * GiB + 512 * MiB, "the restore of radiance-swift", 3000);
+    REQUIRE(r.granted);
+    CHECK_EQ(r.exits, 0);
+    CHECK(!v.exited.load());
+    CHECK_EQ(v.last.arena_bytes, 4 * GiB);
+    CHECK_EQ(v.last.cond_bytes, 2 * GiB);
+    CHECK_EQ(v.last.delta_bytes, 3 * GiB);
+    CHECK(v.last.weight_layers.empty());
+    d.a->claim_done(r.id);
+}
+
+/* A smaller need takes the arena alone (rung 0a before rung 2), and a dirty delta (no cache file)
+ * goes after the clean layers (rung 3b). */
+TEST(the_arena_goes_first_and_a_dirty_delta_after_every_clean_layer) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB);
+    std::vector<Eng*> peers;
+    Eng v(t, 100, "krea2", 18520, {"arena", "cond", "lora", "weights"}, {}, "image");
+    v.snap.items.push_back(arena_item(4 * GiB));
+    v.snap.items.push_back(item("kv", "cond", mp::Class::Cond, 2 * GiB));
+    v.snap.items.push_back(delta_item(3 * GiB, false));
+    for (int l = 0; l < 2; ++l) v.snap.items.push_back(layer(l, 1 * GiB));
+    v.ready();
+    peers.push_back(&v);
+    Eng d(t, 200, "radiance-swift", 18510, {"kv"}, [&](mp::AgentHooks& h) { wire(h, &peers); });
+    d.ready();
+    const mp::ClaimResult r = d.a->claim_sync(3 * GiB, "a KV chunk", 3000);
+    REQUIRE(r.granted);
+    CHECK_EQ(v.last.arena_bytes, 4 * GiB);
+    CHECK_EQ(v.last.cond_bytes, 0);
+    CHECK_EQ(v.last.delta_bytes, 0);
+    d.a->claim_done(r.id);
+    /* Everything but the delta (4 + 2 + 2 = 8) is short of 9: the layers go, then the dirty delta. */
+    t.card(32 * GiB, 31 * GiB);
+    v.a->account_now();
+    v.a->board_tick();
+    const mp::ClaimResult r2 = d.a->claim_sync(9 * GiB + 512 * MiB, "the restore of radiance-swift", 3000);
+    REQUIRE(r2.granted);
+    CHECK_EQ(r2.exits, 0);
+    CHECK_EQ(v.last.delta_bytes, 3 * GiB);
+    CHECK_EQ(v.last.weight_layers.size(), (size_t)2);
+    d.a->claim_done(r2.id);
+}
+
+/* §7: no mid-render pause. A park order against a busy image engine is refused whole with 409
+ * active; an engine without the Stage 6 executors refuses the items as unsupported. */
+TEST(a_busy_image_engine_answers_park_orders_409_active) {
+    Tree t;
+    t.card(32 * GiB, 20 * GiB);
+    Eng v(t, 100, "kroma", 18530, {"arena", "cond", "weights"}, {}, "image");
+    v.snap.items.push_back(arena_item(4 * GiB));
+    v.ready();
+    v.admitted.store(1);
+    std::string reply;
+    int st = v.a->order("park", R"({"order_id":"a","items":[{"kind":"arena","bytes":1}]})", &reply);
+    CHECK_EQ(st, 409);
+    CHECK(reply.find("active") != std::string::npos);
+    CHECK_EQ(v.parks.load(), 0);
+    v.admitted.store(0);
+    st = v.a->order("park", R"({"order_id":"b","items":[{"kind":"arena","bytes":1},{"kind":"cond"}]})", &reply);
+    CHECK_EQ(st, 200);
+    CHECK_EQ(v.parks.load(), 1);
+    CHECK_EQ(v.last.arena_bytes, 1);
+    CHECK_EQ(v.last.cond_bytes, INT64_MAX);
+    Eng w(t, 300, "radiance-glimmer", 18540, {"kv"});
+    w.ready();
+    st = w.a->order("park", R"({"order_id":"c","items":[{"kind":"arena","bytes":1},{"kind":"lora_delta","bytes":1}]})", &reply);
+    CHECK_EQ(st, 200);
+    CHECK(reply.find("unsupported") != std::string::npos);
+    CHECK_EQ(w.parks.load(), 0);
 }
 
 TEST(rung_4_stops_the_least_recently_used_idle_engine_when_parks_cannot_cover) {

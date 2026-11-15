@@ -82,6 +82,8 @@ struct Snapshot {
     int64_t     store_kv = 0, store_snapshot = 0, store_pinned = 0;
     /* Stage 5: the weights executor (x_weights.h), as the report's "weights" reads it. */
     nlohmann::ordered_json weights;
+    /* Stage 6: the arena, conditioning pool and LoRA delta executors, as the report's "regions". */
+    nlohmann::ordered_json regions;
 };
 
 /* Another engine on the card, from the GpuLease ledger (Stage 4: the board). */
@@ -128,8 +130,10 @@ struct AgentConfig {
     int64_t      free_poll_ms = 50;        /* --mem-free-poll-ms */
     double       overhead_weight = 0.5;    /* --mem-overhead-weight */
     int64_t      commit_settle_ms = 0;     /* --mem-commit-settle-ms: a grant after parks waits this long */
-    /* Executors this engine has (§5.2): "kv" when idle KV parks. A peer's extents of a class no
-     * executor of its covers never enter a plan. */
+    /* Executors this engine has (§5.2): "kv" when idle KV parks, "weights" for layer groups, and
+     * from Stage 6 "arena" (the idle arena), "cond" (a generator's conditioning pool) and "lora"
+     * (a generator's LoRA delta). A peer's extents of a class no executor of its covers never
+     * enter a plan. */
     std::vector<std::string> executors;
 };
 
@@ -146,6 +150,14 @@ struct ParkWork {
     int64_t     weight_bytes = 0;
     bool        weight_verify = false;   /* debug: sum each group at park, check at restore */
     int64_t     weight_probe_ms = 0;     /* debug: the next restore logs differing groups over time */
+    /* Stage 6, idle engine only (§7): the activation arena's transient region and any other
+     * contentless arena pages (rung 0a, "arena"), a generator's request-scoped conditioning pool
+     * (rung 2, "cond": dropped, never copied), and the LoRA delta planes (rung 3a/3b,
+     * "lora_delta": decommitted; the next request that names the stack reads the delta cache or
+     * rebuilds it). */
+    int64_t     arena_bytes = 0;
+    int64_t     cond_bytes = 0;
+    int64_t     delta_bytes = 0;
     std::string why;
 };
 struct ParkDone {
@@ -157,6 +169,9 @@ struct ParkDone {
     int64_t weights_freed = 0;        /* layer groups decommitted */
     int     weights_groups = 0;
     std::string weights_refused;      /* why some named group did not park ("activated", ...) */
+    /* Stage 6 */
+    int64_t arena_freed = 0, cond_freed = 0, delta_freed = 0;
+    std::string regions_refused;      /* why the arena, cond or delta items did not park */
 };
 /* The server's admission, as the agent reads it: admitted requests (running or queued in the
  * scheduler) and requests waiting for an admission place. */

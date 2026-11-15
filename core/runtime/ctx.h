@@ -398,6 +398,12 @@ public:
     void*       arena_base()   const { return arena_.base(); }
     int64_t     arena_bytes()  const { return arena_.bytes(); }   /* the device arena, scratch included */
     void*       scratch()      const { return arena_.scratch(); }
+    /* Stage 6 (docs/MEMORY_PRESSURE.md §6.7): the device arena in a VMem range, asked before
+     * prepare(); the engine's loop parks and restores it (Arena::park_from, restore) only between
+     * steps, with every stream drained. */
+    void        set_elastic_arena(bool on) { arena_.set_elastic(on); }
+    Arena&      arena()                    { return arena_; }
+    const Arena& arena()             const { return arena_; }
 
     /* ---- the arena's levels ------------------------------------------------------------------
      *
