@@ -461,8 +461,7 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
-- [ ] Adversarial mutation review of every 2026-11-16 fix and the MCP code (revert the
-  fix, test must fail). Report: `docs/audits/2026-11-16-mutation-review.md`. Started 2026-11-16.
+- (none)
 
 Waiting on the user
 - [ ] Container restart for the host memlock and huge-page changes (user restarts on our word;
@@ -490,6 +489,19 @@ Open, high priority
   released in 40 min seen, against 40 growths and 11 whole-set take-backs in 50 min before).
 
 Open, medium priority
+- [ ] Strengthen the tests the mutation review (`docs/audits/2026-11-16-mutation-review.md`) found
+  weak: land its pool `make_room` test (branch `mutation-review`, 79ecd5df); the CPU-budget test
+  passes a constant x4; the unread-option scan counts any same-named field as read (`step`); the
+  KV-identity test misses `draft_window`, `draft_ngram_max`, `calib_*`; S7 misses two of its three
+  manager changes; MCP seed bound and MCP-Protocol-Version check untested; the FSM "catches a
+  violation" case fires only I3 and tests the harness's copy of the park glue, not engine_mem.cpp.
+- [ ] Tests that reach the engine itself: `stopsig::SaveScope` in `Engine::serve` (no save budget
+  means no bound), the `owner_pid = getppid()` / imported-bytes accounting, and that
+  `Engine::mem_kv_identity` uses the new key. A scheduler case with a 2048-token drafter window
+  and a short follow-up (would have caught the turn-snapshot miss on Swift).
+- [ ] Decide: test hooks in production binaries (`RADIANCE_MANAGER_FAKE_HSA`,
+  `rad_aql_test_fail_flush_alloc`); MCP media served before the key check (random 256-bit URLs,
+  by design today).
 - [ ] Phase 3f: the manager runs park/restore copies (HSA IPC signals, its own SDMA
   queue) and owns their calibration, the host budget, `mem-activate-hold-ms`, slack/unpark
   timers (MANAGER.md §12.1, end of §14).
@@ -525,6 +537,8 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Adversarial mutation review of every 2026-11-16 fix and the MCP code: every fix's test fails
+  without it; weaknesses listed above. 9999373d.
 - [x] llama-swap retired: tree, unit, scripts, rollback and catalog tests gone; router tests
   ported to the manager; capacity, recall and LoRA-profile scripts read the manager
   (7a82a20b, 50743336, 065a3943).
