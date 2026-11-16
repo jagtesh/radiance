@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 6
+#define RAD_MANAGER_PROTOCOL_VERSION 7
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -58,7 +58,13 @@
  * chunk at a time; the worker maps slices of it as pinned host-store segments and hands a wholly
  * free chunk back with "GIVE store <n>\n" and its n descriptors attached (the manager knows them by
  * inode). "RECLAIM <id> store" asks for the free segments back (they come as GIVE lines, then
- * RECLAIMED). */
+ * RECLAIMED).
+ * Manager-owned VRAM (protocol 7, --mem-vram-blocks, the manager's vram-blocks): "ASK <id>
+ * vram/<key>/<first>/<count> <granule>" answers "ALIVE <id> <count> <granule|filled>" with <count>
+ * dma-buf descriptors, one VRAM block (one granule) each, blocks <first>.. of the key; the low bit
+ * says they already hold the key's contents. "FILLED <key>\n" once the worker wrote them all;
+ * "UNMAPPED <key> <a-b,c,...>\n" after it unmapped (and flushed) those blocks: the manager may
+ * release them. */
 #define RAD_MANAGER_FD_CONTROL    5
 #define RAD_MANAGER_ASK           "ASK"
 #define RAD_MANAGER_ALIVE         "ALIVE"
@@ -69,6 +75,8 @@
 #define RAD_MANAGER_REFUSE        "REFUSE"
 #define RAD_MANAGER_DONE          "DONE"
 #define RAD_MANAGER_GIVE          "GIVE"
+#define RAD_MANAGER_FILLED        "FILLED"
+#define RAD_MANAGER_UNMAPPED      "UNMAPPED"
 #define RAD_MANAGER_PURPOSE_KV    "kv"
 #define RAD_MANAGER_PURPOSE_LAYERS "layers"
 #define RAD_MANAGER_PURPOSE_HOST  "host"

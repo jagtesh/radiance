@@ -3649,6 +3649,35 @@ int a_vmem_commit(void* addr, int64_t bytes) {
     return RAD_OK;
 }
 
+int a_vmem_import(void* addr, int64_t bytes, int fd) {
+    if (!addr || bytes <= 0 || fd < 0) return RAD_E_INVAL;
+    int dev = vres_ord(addr);
+    if (dev < 0 && hipGetDevice(&dev) != hipSuccess) return RAD_E_DEVICE;
+    if (dev < 0 || dev >= (int)G().dev.size()) return RAD_E_DEVICE;
+    const Dev& d = G().dev[(size_t)dev];
+    hsa_amd_vmem_alloc_handle_t h{};
+    if (hsa_amd_vmem_import_shareable_handle(fd, &h) != HSA_STATUS_SUCCESS) {
+        device_set_error("vmem: importing a block (fd %d) failed", fd);
+        return RAD_E_DEVICE;
+    }
+    if (hsa_amd_vmem_map(addr, (size_t)bytes, 0, h, 0) != HSA_STATUS_SUCCESS) {
+        (void)hsa_amd_vmem_handle_release(h);
+        device_set_error("vmem: a map of an imported block at %p failed", addr);
+        return RAD_E_DEVICE;
+    }
+    const hsa_amd_memory_access_desc_t acc{ HSA_ACCESS_PERMISSION_RW, d.agent };
+    if (hsa_amd_vmem_set_access(addr, (size_t)bytes, &acc, 1) != HSA_STATUS_SUCCESS) {
+        (void)hsa_amd_vmem_unmap(addr, (size_t)bytes);
+        (void)hsa_amd_vmem_handle_release(h);
+        device_set_error("vmem: device %d could not be given access to the imported %p", dev, addr);
+        return RAD_E_DEVICE;
+    }
+    std::lock_guard<std::mutex> lk(g_vres_mu);
+    g_vmaps[(uintptr_t)addr] = h;
+    loc_forget();
+    return RAD_OK;
+}
+
 int a_vmem_protect(void* addr, int64_t bytes) {
     return (!addr || bytes <= 0) ? RAD_E_INVAL : RAD_OK;
 }
@@ -4173,6 +4202,7 @@ const DeviceBackend* aql_backend_if_present(void) {
         g_aql.vmem_commit = a_vmem_commit;
         g_aql.vmem_decommit = a_vmem_decommit;
         g_aql.vmem_flush = a_vmem_flush;
+        g_aql.vmem_import = a_vmem_import;
         g_aql.vmem_protect = a_vmem_protect;
         g_aql.tape_begin = a_tape_begin;
         g_aql.tape_mark = a_tape_mark;

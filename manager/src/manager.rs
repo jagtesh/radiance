@@ -193,6 +193,9 @@ pub struct Manager {
     /// The runtime, for stops ordered from the pool's thread (rung H4).
     pub rt: std::sync::OnceLock<tokio::runtime::Handle>,
     weak: std::sync::OnceLock<std::sync::Weak<Manager>>,
+    /// Phase 3e: the VRAM blocks the manager owns (vram-blocks on), started at the first ask.
+    pub vram: Mutex<Option<crate::vram::Ledger>>,
+    pub vram_error: Mutex<Option<String>>,
 }
 
 const GIB: f64 = (1u64 << 30) as f64;
@@ -419,6 +422,8 @@ impl Manager {
             arb_stats: Mutex::new((0, 0)),
             rt: std::sync::OnceLock::new(),
             weak: std::sync::OnceLock::new(),
+            vram: Mutex::new(None),
+            vram_error: Mutex::new(None),
         });
         m
     }
@@ -739,6 +744,8 @@ impl Manager {
                                 m.give_layer_chunks(&w, bytes)
                             } else if *purpose == PURPOSE_STORE {
                                 m.give_store_chunk(&w, bytes)
+                            } else if let Some(rest) = purpose.strip_prefix("vram/") {
+                                m.give_vram(&w, rest, bytes)
                             } else if *purpose == PURPOSE_HOST {
                                 // A host claim: room made before the engine allocates, then n = 0.
                                 if let Some(pool) = m.pool.get() {
@@ -785,6 +792,20 @@ impl Manager {
                                     send_fds(k.as_raw_fd(), line.as_bytes(), &[]);
                                 }
                             });
+                        }
+                        [FILLED, key] => {
+                            let k = m.vram_key(&w, key);
+                            if let Some(l) = m.vram.lock().unwrap().as_mut() {
+                                l.filled(&k);
+                            }
+                            m.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: filled"));
+                        }
+                        [UNMAPPED, key, list] => {
+                            let k = m.vram_key(&w, key);
+                            let n = m.vram.lock().unwrap().as_mut().map(|l| l.unmapped(&k, list)).unwrap_or(0);
+                            if n > 0 {
+                                m.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {n} released (the worker parked them)"));
+                            }
                         }
                         [GIVE, purpose, n] => {
                             // Chunks handed back (the worker unmapped them first), known by inode.
@@ -909,6 +930,65 @@ impl Manager {
             ids.len(), (ids.len() as u64 * cb) as f64 / GIB, bytes as f64 / GIB));
         w.inner.lock().unwrap().layers.extend(ids);
         (fds, cb)
+    }
+
+    /// The ledger's key: the worker's own key under its name, options and binary (a layout from
+    /// other options or another build is another key).
+    pub(crate) fn vram_key(&self, w: &Worker, key: &str) -> String {
+        let fp = w.inner.lock().unwrap().resolved.as_ref().map(|r| r.fingerprint.clone()).unwrap_or_default();
+        let bin = std::fs::metadata(&self.binary).and_then(|m| m.modified()).ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        use std::hash::{Hash, Hasher};
+        fp.hash(&mut h);
+        bin.hash(&mut h);
+        format!("{}|{:016x}|{key}", w.name, h.finish())
+    }
+
+    /// Phase 3e: blocks `first..first+count` of a worker's key ("<key>/<first>/<count>"), one
+    /// granule each; the low bit of the answer's chunk size says they already hold the key's
+    /// contents. None (the worker commits its own) with vram-blocks off or HSA unusable.
+    fn give_vram(&self, w: &Worker, rest: &str, granule: u64) -> (Vec<OwnedFd>, u64) {
+        if !self.cfg().manager.on("vram-blocks") {
+            return (Vec::new(), 0);
+        }
+        let parts: Vec<&str> = rest.split('/').collect();
+        let [key, first, count] = parts.as_slice() else { return (Vec::new(), 0) };
+        let (Ok(first), Ok(count)) = (first.parse::<usize>(), count.parse::<usize>()) else { return (Vec::new(), 0) };
+        let full = self.vram_key(w, key);
+        let mut g = self.vram.lock().unwrap();
+        if g.is_none() && self.vram_error.lock().unwrap().is_none() {
+            match crate::vram::Hsa::start() {
+                Ok(hsa) => {
+                    self.log(&format!("vram blocks: HSA ready, granule {} KiB", hsa.granule >> 10));
+                    *g = Some(crate::vram::Ledger { hsa, keys: Default::default() });
+                }
+                Err(e) => {
+                    self.log(&format!("vram blocks: HSA unusable ({e}); workers commit their own"));
+                    *self.vram_error.lock().unwrap() = Some(e);
+                }
+            }
+        }
+        let Some(l) = g.as_mut() else { return (Vec::new(), 0) };
+        match l.give(&full, &w.name, first, count, granule) {
+            Ok((fds, filled)) => {
+                if first == 0 {
+                    self.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {} {}", if filled { "handing back, filled" } else { "fresh" },
+                        if filled { "(its weights are on the card)" } else { "" }));
+                }
+                (fds, granule | filled as u64)
+            }
+            Err(e) => {
+                self.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {e}"));
+                (Vec::new(), 0)
+            }
+        }
+    }
+
+    /// Phase 3e: VRAM blocks no worker maps (a stopped model's weights), least recently used
+    /// first, released for a claim. Bytes released.
+    pub(crate) fn release_idle_vram(&self, need: u64) -> u64 {
+        self.vram.lock().unwrap().as_mut().map(|l| l.release_idle(need)).unwrap_or(0)
     }
 
     /// One pool chunk for a host-store segment of `bytes` (phase 3d), or none.
@@ -1253,6 +1333,10 @@ impl Manager {
     }
 
     async fn exited(self: Arc<Self>, w: Arc<Worker>, gen: u64, status: Option<ExitStatus>) {
+        // Phase 3e: its mappings went with it; its VRAM blocks stay for its next start.
+        if let Some(l) = self.vram.lock().unwrap().as_mut() {
+            l.exited(&w.name);
+        }
         let (was, save, after) = {
             let mut i = w.inner.lock().unwrap();
             if i.gen != gen {
@@ -1594,6 +1678,13 @@ impl Manager {
             let s = self.shadow_stats.lock().unwrap();
             json!({"plans": s.0, "agree": s.1, "last_difference": s.2})
         };
+        let vram = match self.vram.lock().unwrap().as_ref() {
+            Some(l) => {
+                let (held, idle) = l.bytes();
+                json!({"granule": l.hsa.granule, "held_bytes": held, "idle_bytes": idle, "keys": l.keys.len()})
+            }
+            None => json!({"error": *self.vram_error.lock().unwrap()}),
+        };
         let arbiter = {
             let s = self.arb_stats.lock().unwrap();
             json!({"granted": s.0, "refused": s.1, "committing": self.grants.lock().unwrap().len()})
@@ -1610,6 +1701,7 @@ impl Manager {
                 "pool": self.pool.get().map(|p| p.stats()),
                 "shadow": shadow,
                 "arbiter": arbiter,
+                "vram_blocks": vram,
                 "hot_cache_cap_bytes": (cfg.manager.int("hot-cache-cap-mib") as u64) << 20,
                 "rolling_restart": self.rolling.load(std::sync::atomic::Ordering::SeqCst),
                 "started_unix": self.started_unix,

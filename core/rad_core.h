@@ -1139,6 +1139,7 @@ struct Config {
     int64_t mem_weights_check_rounds = 3;  /* ... and reads a group that differs again at most this often */
     /* Stage 6: image engines as victims (docs/MEMORY_PRESSURE.md §7, engine_mem.cpp). */
     std::string mem_arena_park = "off";    /* on | off: the activation arena is a VMem range; its transient region parks while idle (rung 0a) */
+    std::string mem_vram_blocks = "off";   /* on | off: the weights pool on the manager's VRAM blocks (phase 3e) */
     std::string mem_host_store_pool = "off"; /* on | off: the host store on the manager's pool (phase 3d) */
     std::string mem_gen_park_state = "off"; /* on | off: an idle generator's fixed region (but the LoRA delta) parks with its arena */
     std::string mem_cond_park = "off";     /* on | off: a generator's request-scoped KV pool (qwen kv_cond) is dropped while idle (rung 2) */

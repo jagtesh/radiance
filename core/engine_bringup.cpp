@@ -3322,7 +3322,9 @@ int Engine::load_weights() {
             /* Back everything the mover reserved before the first byte is written: the park groups
              * (and whatever else it carved). Pages past the reservations stay address space. */
             Pool& wp = r->pools.weights();
-            const int cs = wp.commit(0, wp.used());
+            /* Phase 3e: on the manager's VRAM blocks when it has them (--mem-vram-blocks), else
+             * committed here as before. */
+            const int cs = mem_import_weights(wp) == RAD_OK ? RAD_OK : wp.commit(0, wp.used());
             if (cs < 0) {
                 RAD_ERR("rank %d: committing the weights pool's %s failed: %s", r->index, humanb(wp.used()).c_str(),
                         rad_strerror(cs));
@@ -3760,6 +3762,37 @@ int Engine::load_weights() {
             }
         }
     }
+    /* Phase 3e: the manager's blocks already hold this layout's weights (a restart): nothing is
+     * written into the weights pool's device range; the rest (host pool, staged host weights) loads
+     * as usual. */
+    if (mem_vram_filled_ && ranks_.size() == 1) {
+        const VMem& vm = ranks_[0]->pools.weights().vmem();
+        const uint8_t* lo = (const uint8_t*)vm.base();
+        const uint8_t* hi = lo + vm.size();
+        auto in_pool = [&](const uint8_t* p, bool dev) { return dev && p >= lo && p < hi; };
+        std::vector<int> remap(staged.size(), -1);
+        std::vector<StagedWeight> kept;
+        int64_t skipped = 0;
+        for (size_t k = 0; k < staged.size(); ++k) {
+            if (in_pool(staged[k].dst, staged[k].dev)) { skipped += staged[k].in_bytes; continue; }
+            remap[k] = (int)kept.size();
+            kept.push_back(std::move(staged[k]));
+        }
+        staged = std::move(kept);
+        std::vector<LoadRun> rk;
+        for (LoadRun& lr : runs) {
+            if (lr.stage >= 0) {
+                if (remap[(size_t)lr.stage] < 0) continue;
+                lr.stage = remap[(size_t)lr.stage];
+            } else if (in_pool(lr.dst, lr.dev != 0)) {
+                skipped += lr.wb * lr.ny;
+                continue;
+            }
+            rk.push_back(lr);
+        }
+        runs = std::move(rk);
+        RAD_INFO("load: %s of weights already in the manager's VRAM blocks: not read", humanb(skipped).c_str());
+    }
     RelayoutPool pool(staged);
     const unsigned hw = std::thread::hardware_concurrency();
     /* Started even with nothing staged: the same workers fill host pool slots. */
@@ -3864,6 +3897,10 @@ int Engine::load_weights() {
                  humanb(mapped_bytes).c_str(),
                  cfg_.tp > 1 ? " (summed over ranks, which map the same file: the resident bytes "
                                "are that divided by --tp)" : "");
+    /* Phase 3e: the manager's blocks hold this layout's weights now. */
+    if (!mem_vram_key_.empty() && !mem_vram_filled_)
+        if (mp::ManagerLink* link = mp::ManagerLink::get())
+            (void)link->send(fmt("%s %s\n", RAD_MANAGER_FILLED, mem_vram_key_.c_str()));
     return RAD_OK;
 }
 
