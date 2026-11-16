@@ -401,6 +401,10 @@ holes in 0.36 s). So the manager pre-faults the RAM before a save needs it.
   keeps the chunks it fills as the model's adoption, the unused ones and the previous save's go
   back to the pool. The next start inherits the list from descriptor 10 on
   (`--mem-kv-adopt-chunks n`) and adopts it as before (a loaded record punched out of its chunk).
+  Before exec, descriptor sources are staged above the highest destination and then moved into
+  place; temporary descriptors are closed. A fixed high staging floor is unsafe: starting at FD
+  1000 under a soft `RLIMIT_NOFILE` of 1024 left room for only 24 inherited descriptors and
+  prevented a 35-chunk Swift cache from starting (fixed 2026-11-16).
 - **Fill, grow, shrink** (one background thread, every `hot-cache-pool-check-ms`): fill to
   `hot-cache-pool-initial-mib` (20 GiB) at start without blocking it; grow by
   `hot-cache-pool-grow-step-mib` when free pre-faulted space falls below

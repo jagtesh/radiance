@@ -1,0 +1,110 @@
+[
+  {
+    "path": "after-status.json",
+    "bytes": 4953,
+    "sha256": "041fef848454138d5d24660425cc8fd645a92fb71712e4bff69e7d2e1ab8eeeb",
+    "redacted": false
+  },
+  {
+    "path": "before-status.json",
+    "bytes": 5698,
+    "sha256": "a808a1c6b952bba18c0e7c117e89373c33798e64b12d2e76a62dff09a495f179",
+    "redacted": false
+  },
+  {
+    "path": "build-final.log",
+    "bytes": 196849,
+    "sha256": "239f2160b1b5a6b69274178916a4736f2b6ecce637e10559a2c65d78be471dc7",
+    "redacted": true
+  },
+  {
+    "path": "build.log",
+    "bytes": 188381,
+    "sha256": "2db2061d3884b2018e54f35d9406e9ed61df0305601d134101787be2c61e0623",
+    "redacted": true
+  },
+  {
+    "path": "config-check.log",
+    "bytes": 266,
+    "sha256": "5f2c2103faa19cdd81b01dd06fa26fee45a288de3d3e2b96c7b2a3608d8be7d6",
+    "redacted": false
+  },
+  {
+    "path": "deploy.log",
+    "bytes": 157,
+    "sha256": "d578b201fa6c1d0d0de0aa1d42bf1a6c1b15f6d2a4946fa8de31c794519b9ad3",
+    "redacted": false
+  },
+  {
+    "path": "deploy.py",
+    "bytes": 2525,
+    "sha256": "e0bbb908de0aed7c7599010c1eddc2706d15e59a43218f493cf7c61172f6110d",
+    "redacted": false
+  },
+  {
+    "path": "deployment.json",
+    "bytes": 192,
+    "sha256": "4be6107e37592fef141c02f10338a2fcaf68ea1fa71cd92d235e117f7e68a0ca",
+    "redacted": false
+  },
+  {
+    "path": "live.request.json",
+    "bytes": 198,
+    "sha256": "574c12eeba65d08f2458da418fa88c081c3f1690e9f10ec30cd4650da81d913b",
+    "redacted": false
+  },
+  {
+    "path": "live.response.json",
+    "bytes": 1166,
+    "sha256": "f736c0ce098112c28fe7622b84d50d84e0cb316a8b3d6875e579034f0d62131a",
+    "redacted": false
+  },
+  {
+    "path": "manager-fds.json",
+    "bytes": 3886,
+    "sha256": "7a2df9b0410c245f8edf44b209e00e8976a7490d87bc1659bb64ff8f52f64b52",
+    "redacted": false
+  },
+  {
+    "path": "manager-limits.txt",
+    "bytes": 1213,
+    "sha256": "4a75566305432e591dea0a3ed5d5303f4df5ef65ff67391b8fa10c070c6d1260",
+    "redacted": false
+  },
+  {
+    "path": "old-bug-reproduction.json",
+    "bytes": 102,
+    "sha256": "bf01af6ba297abd01b16d9f3d4af4fbe2639a73dd24c9ec924009187fa65193f",
+    "redacted": false
+  },
+  {
+    "path": "regression.log",
+    "bytes": 4050,
+    "sha256": "48f8bb0b13887ea910f3a214738b7ecda11a2293d00ad3bd5860442177acd010",
+    "redacted": true
+  },
+  {
+    "path": "reproduce_old.py",
+    "bytes": 693,
+    "sha256": "8a03dabd70685f3d69e8c377314c907dd1c92d106f4b4ea610b4853933ac3b5a",
+    "redacted": false
+  },
+  {
+    "path": "route.log",
+    "bytes": 2320,
+    "sha256": "96ff728ed2a44f19f177074ac59f6a5552e776205b9a78eb3ff3a488306e1bc2",
+    "redacted": false
+  },
+  {
+    "path": "worker-limits.txt",
+    "bytes": 1213,
+    "sha256": "4a75566305432e591dea0a3ed5d5303f4df5ef65ff67391b8fa10c070c6d1260",
+    "redacted": false
+  },
+  {
+    "path": "workspace-tests.log",
+    "bytes": 12013,
+    "sha256": "c28082d112595a0879d0fc50afa89f0e6a986b1add1dccc31ba83a57a501c74c",
+    "redacted": false
+  }
+]

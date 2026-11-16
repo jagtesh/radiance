@@ -1,0 +1,1 @@
+{"soft_limit": 1024, "requested_descriptors": 36, "staged": 24, "errno": 24, "expected_EMFILE": true}

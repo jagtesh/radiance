@@ -1,0 +1,183 @@
+   Compiling radiance-mcp v0.1.0 (/opt/radiance/mcp)
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.18s
+     Running unittests src/lib.rs (target/debug/deps/radiance_manager-de388b49571910bf)
+
+running 55 tests
+[a] line 0
+[b] line 1
+[a] line 2
+[b] line 3
+[a] line 4
+test arbiter::contract_tests::activity_matrix_never_calls_busy_or_unreported_workers_idle ... ok
+test config::tests::config_disabled_models_are_not_served ... ok
+test config::tests::config_reads_the_registry_from_model_sections_and_routing_from_manager_sections ... ok
+test config::tests::config_defaults_reference_file_lists_every_manager_option ... ok
+test kvsave::tests::hot_cache_prefix_matches_the_engines ... ok
+test kvsave::tests::protocol_checksum_matches_the_engines_vectors ... ok
+test kvsave::tests::protocol_reads_the_golden_save_the_engine_writes ... ok
+test kvsave::tests::hot_cache_empty_torn_and_complete_saves_across_chunks ... ok
+test config::tests::config_the_arbiters_thresholds_are_manager_keys_with_the_engines_old_defaults ... ok
+test arbiter::contract_tests::contract_the_claim_lines_are_written_and_read_as_the_file_has_them ... ok
+test kvsave::tests::hot_cache_a_save_a_worker_loaded_from_reports_what_was_consumed_and_persists_its_holes ... ok
+test kvsave::tests::hot_cache_persists_chunks_to_a_directory_and_punches_behind ... ok
+test manager::fd_remap_tests::inherited_fds_report_invalid_source_without_touching_parent ... ok
+test policy::tests::inactive_memory_waiters_still_cannot_park_pinned_working_or_absent_extents ... ok
+test logs::tests::logs_ring_keeps_the_last_lines_per_model ... ok
+test policy::tests::policy_rungs_in_ladder_order_on_a_small_fleet ... ok
+test policy::tests::pending_http_request_allows_idle_parking_but_never_worker_exit ... ok
+test policy::tests::pressure_levels_at_every_boundary ... ok
+test arbiter::contract_tests::contract_the_orders_are_the_files_and_the_replies_are_read ... ok
+test policy::tests::production_gate_rejects_corrupt_plans_before_any_order ... ok
+test arbiter::contract_tests::contract_the_extents_event_is_read_as_the_view_the_file_has ... ok
+test arbiter::contract_tests::contract_the_file_is_this_protocol ... ok
+test config::tests::config_refuses_unknown_options_bad_values_and_orphan_sections ... ok
+test config::tests::config_presets_and_keys_files ... ok
+test config::tests::config_the_live_radiance_conf_loads ... ok
+test manager::fd_remap_tests::inherited_fds_preserve_source_target_cycles_and_close_scratch ... ok
+test arbiter::contract_tests::contract_the_report_is_read_as_the_view_the_file_has ... ok
+test manager::fd_remap_tests::inherited_fds_restore_control_only_under_a_64_limit ... ok
+test resolve::tests::resolve_auto_queue_is_eight_per_sequence ... ok
+test routing::tests::auth_bearer_x_api_key_and_basic ... ok
+test routing::tests::routing_preset_scalars_become_form_fields ... ok
+test routing::tests::routing_multipart_model_field_is_read_and_rewritten_byte_for_byte_elsewhere ... ok
+test routing::tests::routing_upstream_paths_admin_refusal_and_paths_that_never_start ... ok
+test resolve::tests::resolve_reads_the_engines_table_and_its_limit ... ok
+test routing::tests::routing_models_aliases_and_presets_name_their_worker ... ok
+test routing::tests::routing_json_body_gets_the_served_name_and_the_preset ... ok
+test pool::tests::pool_chunks_are_full_size_faulted_or_not ... ok
+test protocol::tests::protocol_mirror_matches_core_manager_protocol_h ... ok
+test manager::fd_remap_tests::inherited_fds_restore_35_chunks_under_default_1024_limit ... ok
+test vram::tests::batches_and_bad_asks ... ok
+test vram::tests::a_restart_gets_the_same_blocks_filled ... ok
+test pool::tests::pool_exhaustion_refuses_all_or_nothing_and_counts_it ... ok
+test pool::tests::pool_a_small_host_claim_takes_a_free_chunk_and_leaves_the_layer_copies ... ok
+test pool::tests::pool_released_chunks_are_faulted_again_and_reused_in_any_order ... ok
+test pool::tests::pool_fills_to_its_initial_size_pre_faulted ... ok
+test vram::tests::idle_release_spares_the_claimers_own_and_takes_the_oldest ... ok
+test vram::tests::another_layout_or_build_of_the_same_worker_replaces_its_old_keys ... ok
+test vram::tests::unmapped_blocks_are_released_and_the_key_is_no_longer_whole ... ok
+test pool::tests::pool_grows_ahead_under_the_watermark_and_never_past_max_or_host_room ... ok
+test pool::tests::pool_releases_free_chunks_below_the_initial_size_under_pressure ... ok
+test pool::tests::pool_shrinks_free_chunks_above_the_initial_size_under_host_pressure_oldest_first ... ok
+test pool::tests::pool_under_pressure_takes_free_chunks_first_then_the_layer_copies_still_needed_then_saved_kv ... ok
+test policy::tests::policy_matches_the_engines_ladder_on_the_shared_vectors ... ok
+test policy::tests::random_fleets_keep_the_ladder_order_and_i5 ... ok
+test pool::tests::pool_does_not_grow_back_into_room_it_just_gave_up ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running unittests src/bin/fake_worker.rs (target/debug/deps/radiance_fake_worker-e1b76625354dd993)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/radiance_manager-f6ced290de28da37)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e.rs (target/debug/deps/e2e-7dc63be71fa334f9)
+
+running 52 tests
+test a_worker_build_with_another_protocol_is_refused ... ok
+test auth_models_aliases_presets_and_health ... ok
+test a_failed_start_that_only_says_cannot_bind_is_not_started_again ... ok
+test a_claim_larger_than_the_card_is_refused_by_the_manager ... ok
+test admin_paths_are_never_proxied_and_some_paths_never_start_a_worker ... ok
+test hot_cache_off_passes_no_descriptors ... ok
+test a_crashed_manager_takes_its_workers_down_and_they_save_to_the_directory ... ok
+test logs_carry_the_worker_prefix_and_stream ... ok
+test mcp_transport_auth_catalog_and_direct_call_errors ... ok
+test admin_paths_are_refused_in_every_spelling_and_never_reach_a_worker ... ok
+test a_workers_own_uncommitted_grant_does_not_hold_up_its_next_claim ... ok
+test layer_copies_take_what_the_pool_has_and_go_back_when_the_worker_exits ... ok
+test hot_cache_a_save_grows_the_pool_when_its_free_chunks_are_short ... ok
+test hot_cache_a_worker_that_leaves_on_its_own_hands_its_save_over_after_asking ... ok
+test mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch ... ok
+test hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdown ... ok
+test a_crashed_worker_restarts_on_its_next_request_and_a_failing_one_backs_off ... ok
+test hot_cache_an_exhausted_pool_sends_the_save_to_the_directory ... ok
+test every_worker_is_managed_arbitrated_and_told_the_pressure_with_the_hot_cache_off ... ok
+test hot_cache_pool_is_pre_faulted_a_big_save_spans_chunks_and_a_replaced_save_goes_back ... ok
+test a_host_claim_takes_a_free_chunk_first_and_else_the_layer_copies_that_fit_best ... ok
+test hot_cache_a_save_sent_to_the_directory_drops_the_older_hot_cache_save ... ok
+test crashed_pre_admission_claimant_does_not_strand_a_starting_workers_claim ... ok
+test presets_and_aliases_rewrite_the_body_and_reach_the_shared_worker ... ok
+test test_ports_never_overlap_the_production_managers ... ok
+test host_pressure_takes_free_chunks_first_then_layer_copies_then_saved_kv_of_stopped_models ... ok
+test rolling_restart_restarts_running_workers_one_at_a_time ... ok
+test s9_an_exhausted_pool_refuses_every_ask_and_every_worker_keeps_serving ... ok
+test disconnected_pre_admission_request_does_not_strand_peer_claims_or_http_leases ... ok
+test sse_streams_through_and_a_client_disconnect_cancels_the_worker ... ok
+test host_store_chunks_come_from_the_pool_go_back_with_give_and_on_reclaim ... ok
+test manager_metrics_move_with_their_events ... ok
+test the_extent_table_mirrors_whole_events_and_the_arbiter_plans_from_fresh_reports ... ok
+test multipart_edit_passes_the_image_through_byte_for_byte_with_the_model_rewritten ... ok
+test the_manager_arbitrates_a_claim_with_park_orders ... ok
+test a_worker_that_cannot_bind_its_port_is_started_again_before_any_request_is_refused ... ok
+test after_a_relink_a_park_of_a_worker_on_blocks_frees_the_card_and_the_claim_is_granted ... ok
+test s7_a_victim_killed_while_a_claim_waits_on_it_frees_the_claim_and_restarts_on_its_next_request ... ok
+test the_limit_answers_429_past_queued_plus_waiting ... ok
+test reload_restarts_only_workers_whose_options_changed_and_only_when_idle ... ok
+test vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_reload ... ok
+test a_claim_short_of_an_active_engine_makes_it_yield_then_parks_it ... ok
+test a_worker_hung_in_its_save_is_killed_at_the_first_stops_deadline_and_its_save_is_abandoned ... ok
+test a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory ... ok
+test a_stopping_worker_is_signalled_once_and_overlapping_stops_wait_for_its_save ... ok
+test the_arbiters_thresholds_are_the_managers_keys_not_the_claimers_options ... ok
+test back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory ... ok
+test requests_hold_while_a_worker_starts_and_time_out_with_503 ... ok
+test s7_a_claimer_killed_mid_arbitration_leaves_no_claim_no_yield_and_no_grant_behind ... ok
+test a_yield_that_would_lose_waiting_requests_ends_and_the_claim_times_out ... ok
+test stale_or_zero_park_replies_never_earn_unmeasured_memory_credit ... ok
+test memory_claims_do_not_make_busy_or_unreported_workers_safe_to_park ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.41s
+
+     Running tests/router_ported.rs (target/debug/deps/router_ported-5abe06321b385394)
+
+running 9 tests
+test check_refuses_a_configuration_a_worker_cannot_resolve ... ok
+test the_limit_is_the_engines_queue_plus_waiting_and_auto_is_eight_per_sequence ... ok
+test context_length_survives_a_manager_restart_without_starting_a_worker ... ok
+test an_alias_reaches_its_model_with_the_body_unchanged_but_the_name ... ok
+test model_cards_carry_the_engines_context_length ... ok
+test disabled_hidden_and_start_on_demand_models ... ok
+test the_worker_is_the_radiance_beside_the_manager_with_its_home_and_port ... ok
+test co_resident_models_never_stop_each_other ... ok
+test the_limit_admits_that_many_at_once_and_refuses_the_rest_with_retry_after ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.60s
+
+     Running unittests src/lib.rs (target/debug/deps/radiance_mcp-e19b22caf8570f84)
+
+running 12 tests
+test tests::krea_generation_restages_and_edit_preserves_layout_while_qwen_is_unchanged ... ok
+test tests::sources_are_unambiguous_and_guidance_is_in_both_tool_schemas ... ok
+test tests::schemas_and_validation_share_served_names ... ok
+test tests::native_errors_preserve_capacity_retry_after ... ok
+test tests::transfer_admission_and_combined_edit_limit_are_enforced ... ok
+test tests::upload_retry_and_edit_keep_reference_order_without_context_bytes ... ok
+test tests::direct_generate_persists_result_and_retry_does_not_resubmit ... ok
+test tests::generate_and_edit_accept_mixed_sources_and_retries_do_not_refetch ... ok
+test tests::remote_fetch_follows_redirects_and_validates_image_bytes ... ok
+test tests::remote_fetch_enforces_size_before_and_during_download ... ok
+test tests::pending_recovery_survives_dropped_call_and_restart_never_replays_unknown ... ok
+test tests::concurrent_retry_shares_one_submission_and_admission_is_bounded ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+   Doc-tests radiance_manager
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests radiance_mcp
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

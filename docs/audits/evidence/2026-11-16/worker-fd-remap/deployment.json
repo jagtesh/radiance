@@ -1,0 +1,7 @@
+{
+  "manager_pid": 460873,
+  "soft_nofile": 1024,
+  "open_fds": 92,
+  "swift_http_status": 200,
+  "manager_binary_sha256": "401c20d779577b50934d077659925c1905451e8d43db09d30cbdc0ddfec81262"
+}

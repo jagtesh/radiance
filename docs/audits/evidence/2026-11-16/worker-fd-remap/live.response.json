@@ -1,0 +1,45 @@
+{
+  "id": "chatcmpl-d161c9860ac8690c6b608f6f",
+  "object": "chat.completion",
+  "created": 1794862974,
+  "model": "radiance-swift",
+  "system_fingerprint": "radiance-1.17.0",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hello, it's great",
+        "reasoning_content": "The user wants me to say hello in one short sentence. Simple and straightforward.\n"
+      },
+      "logprobs": null,
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 17,
+    "completion_tokens": 24,
+    "total_tokens": 41,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 18
+    }
+  },
+  "timings": {
+    "cache_n": 0,
+    "prompt_n": 17,
+    "prompt_ms": 48.553126999999996,
+    "prompt_per_token_ms": 2.856066294117647,
+    "prompt_per_second": 350.1319286809272,
+    "predicted_n": 24,
+    "predicted_ms": 197.479289,
+    "predicted_per_token_ms": 8.58605604347826,
+    "predicted_per_second": 116.46790970571097,
+    "ttft_ms": 51.74164,
+    "total_ms": 249.22092899999998,
+    "draft_n": 75,
+    "draft_n_accepted": 23
+  }
+}

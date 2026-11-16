@@ -223,6 +223,23 @@ pub struct Manager {
 
 const GIB: f64 = (1u64 << 30) as f64;
 
+/// Child-side descriptor remapping. All storage is allocated before fork. Stage above the
+/// destination range (not a magic high FD), so inherited chunks work under ordinary RLIMIT_NOFILE
+/// limits and a source can safely sit on another destination. Only async-signal-safe syscalls.
+unsafe fn remap_worker_fds(moves: &[(RawFd, RawFd)], high: &mut [RawFd]) -> std::io::Result<()> {
+    let floor = moves.iter().map(|(_, dst)| *dst).max().unwrap_or(2).checked_add(1)
+        .ok_or_else(|| std::io::Error::from_raw_os_error(libc::EINVAL))?;
+    for (k, (src, _)) in moves.iter().enumerate() {
+        high[k] = libc::fcntl(*src, libc::F_DUPFD_CLOEXEC, floor);
+        if high[k] < 0 { return Err(std::io::Error::last_os_error()); }
+    }
+    for (k, (_, dst)) in moves.iter().enumerate() {
+        if libc::dup2(high[k], *dst) < 0 { return Err(std::io::Error::last_os_error()); }
+    }
+    for fd in high.iter() { libc::close(*fd); }
+    Ok(())
+}
+
 /// calib.json from the worker's resolved --mem-calib, over the defaults key by key (calib.cpp load).
 pub(crate) fn load_calib(r: &Resolved) -> crate::policy::Calib {
     let mut c = crate::policy::Calib::default();
@@ -1369,20 +1386,7 @@ impl Manager {
                 // directories (PDEATHSIG's SIGTERM); its output pipe is then broken, and a log
                 // line must not kill it with SIGPIPE first. Ignored stays ignored across exec.
                 libc::signal(libc::SIGPIPE, libc::SIG_IGN);
-                // First out of the way (a source may sit on a target number), then into place;
-                // dup2 leaves the new ones inheritable.
-                for (k, (src, _)) in moves.iter().enumerate() {
-                    high[k] = libc::fcntl(*src, libc::F_DUPFD_CLOEXEC, 1000);
-                    if high[k] < 0 {
-                        return Err(std::io::Error::last_os_error());
-                    }
-                }
-                for (k, (_, dst)) in moves.iter().enumerate() {
-                    if libc::dup2(high[k], *dst) < 0 {
-                        return Err(std::io::Error::last_os_error());
-                    }
-                }
-                Ok(())
+                remap_worker_fds(&moves, &mut high)
             });
         }
         // What this process is: the options it is started with and the binary as it is now.
@@ -1977,4 +1981,73 @@ pub async fn health(port: u16) -> bool {
         Some(r.status() == 200)
     };
     matches!(tokio::time::timeout(Duration::from_secs(2), fut).await, Ok(Some(true)))
+}
+
+#[cfg(test)]
+mod fd_remap_tests {
+    use super::*;
+
+    // Limits are changed only in the forked child; parallel tests and the manager retain theirs.
+    fn spawn_with_fds(chunks: usize, limit: libc::rlim_t, cycle: bool, invalid: bool) -> std::io::Result<ExitStatus> {
+        let originals: Vec<_> = (0..chunks + 1).map(|_| kvsave::memfd("fd-remap-test").unwrap()).collect();
+        let sources: Vec<_> = originals.iter().map(|f| f.try_clone().unwrap()).collect();
+        let mut moves: Vec<_> = sources.iter().enumerate().map(|(k, fd)| {
+            let target = if cycle { sources[(k + 1) % sources.len()].as_raw_fd() }
+                         else if k == 0 { FD_CONTROL } else { FD_CHUNK0 + k as i32 - 1 };
+            (fd.as_raw_fd(), target)
+        }).collect();
+        let expected: Vec<_> = sources.iter().map(|fd| {
+            let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+            assert_eq!(unsafe { libc::fstat(fd.as_raw_fd(), &mut stat) }, 0);
+            stat.st_ino
+        }).collect();
+        if invalid { moves[0].0 = -1; }
+        let mut scratch = vec![-1; moves.len()];
+        let mut cmd = Command::new("/bin/true");
+        unsafe {
+            cmd.pre_exec(move || {
+                let mut limits: libc::rlimit = std::mem::zeroed();
+                if libc::getrlimit(libc::RLIMIT_NOFILE, &mut limits) != 0 { return Err(std::io::Error::last_os_error()); }
+                limits.rlim_cur = limit.min(limits.rlim_max);
+                if libc::setrlimit(libc::RLIMIT_NOFILE, &limits) != 0 { return Err(std::io::Error::last_os_error()); }
+                remap_worker_fds(&moves, &mut scratch)?;
+                for (k, (_, dst)) in moves.iter().enumerate() {
+                    let mut stat: libc::stat = std::mem::zeroed();
+                    if libc::fstat(*dst, &mut stat) != 0 || stat.st_ino != expected[k] ||
+                        libc::fcntl(*dst, libc::F_GETFD) & libc::FD_CLOEXEC != 0 {
+                        return Err(std::io::Error::from_raw_os_error(libc::EINVAL));
+                    }
+                }
+                for fd in &scratch {
+                    if libc::fcntl(*fd, libc::F_GETFD) != -1 {
+                        return Err(std::io::Error::from_raw_os_error(libc::EINVAL));
+                    }
+                }
+                Ok(())
+            });
+        }
+        let result = cmd.status();
+        // The parent still owns every original and duplicate, including the cyclic mapping case.
+        for fd in sources.iter().chain(originals.iter()) {
+            assert!(unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETFD) } >= 0);
+        }
+        result
+    }
+
+    #[test]
+    fn inherited_fds_restore_35_chunks_under_default_1024_limit() {
+        assert!(spawn_with_fds(35, 1024, false, false).unwrap().success());
+    }
+    #[test]
+    fn inherited_fds_restore_control_only_under_a_64_limit() {
+        assert!(spawn_with_fds(0, 64, false, false).unwrap().success());
+    }
+    #[test]
+    fn inherited_fds_preserve_source_target_cycles_and_close_scratch() {
+        assert!(spawn_with_fds(3, 1024, true, false).unwrap().success());
+    }
+    #[test]
+    fn inherited_fds_report_invalid_source_without_touching_parent() {
+        assert_eq!(spawn_with_fds(0, 1024, false, true).unwrap_err().raw_os_error(), Some(libc::EBADF));
+    }
 }

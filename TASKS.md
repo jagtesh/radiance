@@ -539,6 +539,12 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Swift EMFILE startup: fixed child descriptor staging's hardcoded FD 1000 floor.
+  A 35-chunk cache plus control socket exhausted the 24 slots below soft limit 1024.
+  Sources now stage above the destination range, with temporary FDs closed after remapping.
+  Four new fork/exec regression tests and all 128 Rust workspace tests pass; live manager
+  restarted at its original 1024 limit and Swift served a real completion. Temporary
+  higher limit was only a recovery measure. Report: docs/audits/2026-11-16-worker-fd-remap.md.
 - [x] Optional Krea Euler → DPM++ 2M continuation, live as `krea2-dual` through MCP.
   Twelve dark-scene renders (two prompts × two seeds × three conditions) did not establish
   consistent grain reduction; ordinary Krea stays Euler. MCP split output and ordinary
