@@ -836,4 +836,51 @@ TEST(each_memory_metric_moves_when_its_event_happens) {
     loop.join();
 }
 
+/* The engine's half of the manager's extent table (audit E56): the engine pushes its whole table
+ * as one EVENT extents when it has changed since the last push, at most every --mem-publish-ms,
+ * and says nothing while it is unchanged (a keep-alive goes out after 5 s). The table itself is
+ * the last accounting pass's (--mem-account-ms, or at once for a report): an event is as fresh as
+ * that, which is why the manager's arbiter reads a report at plan time. */
+TEST(the_extents_event_is_the_whole_table_pushed_when_it_changed) {
+    Tree t;
+    t.card(32 * GiB, 20 * GiB);
+    t.process(100, "5000");
+    mp::Snapshot snap = swift_like(0, 0);
+    std::vector<std::string> events;
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    h.manager_event = [&](const std::string& l) { events.push_back(l); };
+    mp::AgentConfig c = config(t);
+    c.publish_ms = 1;
+    mp::Agent a(c, h);
+    a.account_now();
+    a.set_ready();
+    a.publish_tick();
+    REQUIRE_EQ(events.size(), (size_t)1);
+    const Json e0 = Json::parse(events[0].substr(events[0].find('{')));
+    CHECK_EQ(e0["extents"].size(), snap.items.size());        /* the whole table, parkable or not */
+    CHECK_EQ(e0["committed"].get<int64_t>(), total_vram(snap));
+    /* Unchanged: nothing more, however often the tick runs. */
+    for (int k = 0; k < 5; ++k) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+        a.publish_tick();
+    }
+    CHECK_EQ(events.size(), (size_t)1);
+    /* A conversation leaves the card: not pushed before the next accounting pass sees it... */
+    for (auto& it : snap.items)
+        if (it.key == "kv/aaaa") it.e.vram_bytes = 0;
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    a.publish_tick();
+    CHECK_EQ(events.size(), (size_t)1);
+    /* ...and pushed whole at the tick after it. */
+    a.account_now();
+    std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    a.publish_tick();
+    REQUIRE_EQ(events.size(), (size_t)2);
+    const Json e1 = Json::parse(events[1].substr(events[1].find('{')));
+    CHECK_EQ(e1["extents"].size(), snap.items.size());
+    CHECK_EQ(e1["committed"].get<int64_t>(), total_vram(snap));
+    CHECK_EQ(e0["committed"].get<int64_t>() - e1["committed"].get<int64_t>(), 3 * GiB);
+}
+
 RAD_TEST_MAIN()

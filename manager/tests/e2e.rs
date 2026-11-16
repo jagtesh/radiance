@@ -701,6 +701,41 @@ fn vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_rel
     let _ = std::fs::remove_file(&bin);
 }
 
+/// The manager's extent table, as it is (audit E56; docs/MANAGER.md §12 "The table"). It is a
+/// mirror of what each worker last pushed: an `EVENT extents` carries the worker's whole table and
+/// replaces the mirror's copy (it is never merged into it). The arbiter does not plan from the
+/// mirror: at plan time it reads each other worker's own report (GET /admin/mem, for which the
+/// engine accounts afresh), because a pushed view is as old as the engine's last accounting pass.
+/// Here the worker's events say 4 GiB, then 6 GiB, of idle KV while its report says 20 GiB: the
+/// status shows the events' figure (6, not 10), and an 8 GiB claim is served by a park order,
+/// which only the report's 20 GiB can cover.
+#[test]
+fn the_extent_table_mirrors_whole_events_and_the_arbiter_plans_from_fresh_reports() {
+    let dir = fake_card("table", 32, 30);
+    let m = Mgr::start(
+        &format!("[global]\nmem-device = {}\n[model:m1]\nfake-vram-gib = 20\nfake-event-gib = 4,6\n[model:m2]\nmem-claim-timeout = 5\nfake-claim-gib = 8\n", dir.display()),
+        "mem-credit-wait-extra-ms = 500\n",
+    );
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    let kv = |m: &Mgr| m.status("m1")["view"]["resident_by_class"]["cls1"].as_i64();
+    m.wait_for("the first event mirrored", |m| kv(m) == Some(4 << 30));
+    // The second event replaces the first: 6 GiB, one extent, not 10 GiB in two.
+    m.wait_for("the second event replaces it", |m| kv(m) == Some(6 << 30));
+    assert_eq!(m.status("m1")["view"]["extents"], 1);
+    let age = m.status("m1")["view"]["age_ms"].as_u64().unwrap();
+    assert!(age < 5000, "{age}");
+    // The claim: 8 GiB on a card with 2 free. The mirror's 6 GiB could not cover it; the report's
+    // 20 GiB does.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+    let logs = m.logs();
+    assert!(logs.contains("claim answered: GRANT"), "{logs}");
+    assert!(logs.contains("park order"), "{logs}");
+    // The mirror still holds what the worker last pushed: it is not edited by the arbiter.
+    assert_eq!(kv(&m), Some(6 << 30));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// GET /metrics on the manager (audit C37): each series moves when its event happens. A worker
 /// starts (state, starts); its extents arrive (resident bytes by class); a claim is arbitrated with
 /// a park order (claims, orders, freed bytes); the card fills (pressure, free, headroom); a worker

@@ -516,6 +516,7 @@ fn main() {
     let layer_mib: Option<u64> = opts.get("fake-layer-copy-mib").and_then(|v| v.parse().ok());
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
+    let event_gib: Option<String> = opts.get("fake-event-gib").cloned();
     let vram_blocks: Option<u64> = opts.get("fake-vram-blocks").and_then(|v| v.parse().ok());
     let store_mib: Option<u64> = opts.get("fake-store-mib").and_then(|v| v.parse().ok());
     // fake-claims = 8,24: runtime claims (GiB) sent back to back, none committed on the fake card.
@@ -565,6 +566,15 @@ fn main() {
         if let (Some(_), Some((_, held))) = (link.as_ref(), st.vram.as_ref()) {
             use radiance_manager::policy::*;
             let g = *held.lock().unwrap();
+            // fake-event-gib = A,B,...: what its pushed events say it holds, one event each 300 ms
+            // apart, where its report (GET /admin/mem) says fake-vram-gib. Without it: one event
+            // that says what the report does.
+            let said: Vec<i64> = event_gib.as_ref().map(|v| v.split(',').filter_map(|x| x.trim().parse::<i64>().ok()).map(|x| x << 30).collect())
+                .unwrap_or_else(|| vec![g]);
+            for (k, g) in said.into_iter().enumerate() {
+            if k > 0 {
+                std::thread::sleep(Duration::from_millis(300));
+            }
             // fake-vram-class = weights: layers (rung 3, an idle engine's only) instead of idle KV.
             let ext = Extent { id: 1, cls: if weights { CLASS_WEIGHTS } else { CLASS_KV_IDLE }, state: STATE_RESIDENT,
                                vram_bytes: g, last_use_ns: 5, clean: true, source: SOURCE_LAYOUT_CACHE, owner_sub: 1,
@@ -574,6 +584,7 @@ fn main() {
             let mut ev = serde_json::to_value(&me).unwrap();
             ev.as_object_mut().unwrap().remove("id");
             send_line(&format!("EVENT extents {ev}\n"));
+            }
         }
         // Phase 3d (fake-store-mib): host-store segments on the pool, one chunk an ASK; the first
         // is handed back after 300 ms (GIVE), the rest stay until a RECLAIM store.
