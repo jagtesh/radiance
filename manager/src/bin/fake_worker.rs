@@ -42,6 +42,11 @@ struct St {
     requests: AtomicI64,
     in_flight: AtomicI64,
     hot_cache: bool,
+    ready_after_claim: bool,
+    report_fail: bool,
+    epoch: AtomicI64,
+    stale_park_once: std::sync::atomic::AtomicBool,
+    park_noop: bool,
     managed: bool,
     link: std::sync::Mutex<Option<Arc<Link>>>,
     vram: Option<(String, std::sync::Mutex<i64>)>,
@@ -109,6 +114,7 @@ use std::future::Future;
 /// The engine's control link (core/mempress/mlink.cpp): a thread reading the socket, answers
 /// matched to requests by id, RECLAIM orders answered after dropping the layer chunks.
 struct Link {
+    claim_answers: std::sync::Mutex<std::collections::HashMap<String, bool>>,
     next: std::sync::atomic::AtomicU64,
     answers: std::sync::Mutex<std::collections::HashMap<u64, (Vec<std::os::fd::OwnedFd>, u64)>>,
     cv: std::sync::Condvar,
@@ -147,6 +153,7 @@ fn send_line(l: &str) -> bool {
 impl Link {
     fn start() -> Arc<Link> {
         let link = Arc::new(Link {
+            claim_answers: Default::default(),
             next: 1.into(),
             answers: Default::default(),
             cv: Default::default(),
@@ -203,6 +210,8 @@ impl Link {
                         }
                         [w0, ..] if *w0 == GRANT || *w0 == REFUSE => {
                             println!("I fake: claim answered: {}", line.trim());
+                            l.claim_answers.lock().unwrap().insert(w.get(1).unwrap_or(&"").to_string(), *w0 == GRANT);
+                            l.cv.notify_all();
                             if *w0 == GRANT && !(CLAIM_TWICE.load(Ordering::SeqCst) && w.get(1).map(|x| x.ends_with("-1")).unwrap_or(false)) {
                                 send_line(&format!("{DONE} {}\n", w.get(1).unwrap_or(&"")));
                             }
@@ -268,7 +277,13 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
     let xff = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let body = req.into_body().collect().await.map(|b| b.to_bytes()).unwrap_or_default();
     match path.as_str() {
-        "/health" => full(json!({"status": "ok"})),
+        "/health" => {
+            let ready = !st.ready_after_claim || st.link.lock().unwrap().as_ref().is_some_and(|l|
+                l.claim_answers.lock().unwrap().get(&format!("c-{}-1", std::process::id())) == Some(&true));
+            let mut r=full(json!({"status":if ready {"ok"} else {"starting"}}));
+            if !ready { *r.status_mut()=hyper::StatusCode::SERVICE_UNAVAILABLE; }
+            r
+        },
         "/server_info" => full(json!({"model": st.served})),
         // The engine's own model card (core/server: owned_by radiance, max_model_len).
         "/v1/models" => {
@@ -312,8 +327,21 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
         }
         // A park order (phase 3c, fake-vram-gib): what it names comes off the fake card's "used".
         "/admin/mem/park" if st.vram.is_some() => {
+            if st.vram_weights && st.in_flight.load(Ordering::SeqCst)>0 {
+                println!("I fake: busy park attempted");
+                let mut r=full(json!({"reason":"activated"}));*r.status_mut()=hyper::StatusCode::CONFLICT;return r;
+            }
             let (dev, held) = st.vram.as_ref().unwrap();
             let j: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+            if st.stale_park_once.swap(false,Ordering::SeqCst) {st.epoch.fetch_add(1,Ordering::SeqCst);}
+            if j["engine_epoch"].as_i64()!=Some(st.epoch.load(Ordering::SeqCst)) {
+                println!("I fake: stale park rejected without freeing memory");
+                let mut r=full(json!({"reason":REASON_STALE_EPOCH}));*r.status_mut()=hyper::StatusCode::CONFLICT;return r;
+            }
+            if st.park_noop {
+                println!("I fake: park returned zero without freeing memory");
+                return full(json!({"vram_freed":0}));
+            }
             let want: i64 = j["items"].as_array().map(|a| a.iter().filter_map(|i| i["bytes"].as_i64()).sum()).unwrap_or(0);
             let mut h = held.lock().unwrap();
             let freed = want.min(*h);
@@ -337,11 +365,12 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
         }
         // Its report (fake-vram-gib), as an engine's GET /admin/mem: what an arbiter plans over.
         "/admin/mem" if st.vram.is_some() => {
+            if st.report_fail {let mut r=full(json!({"error":"report unavailable"}));*r.status_mut()=hyper::StatusCode::SERVICE_UNAVAILABLE;return r;}
             let (_, held) = st.vram.as_ref().unwrap();
             let g = *held.lock().unwrap();
             let weights = st.vram_weights;
             full(json!({"state": "warm", "in_flight": st.in_flight.load(Ordering::SeqCst), "last_active_ns": 1u64,
-                        "engine_epoch": 7, "executors": ["kv", "weights"],
+                        "engine_epoch": st.epoch.load(Ordering::SeqCst), "executors": ["kv", "weights"],
                         "extents": [{"id": 1, "gen": 0, "class": if weights { "weights" } else { "kv_idle" }, "state": "resident",
                                      "vram_bytes": g, "host_bytes": 0, "last_use_ns": 5, "pins": 0, "clean": true,
                                      "source": "LayoutCache", "owner_sub": 1, "slack": 0, "weight": if weights { 3 } else { 0 },
@@ -374,6 +403,27 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
         _ => {
             st.requests.fetch_add(1, Ordering::SeqCst);
             let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+            // An engine-side pre-admission allocation: the manager owns this HTTP request,
+            // but no inference kernel is running. Its idle extents remain safe to park.
+            if let Some(gib) = v["fake_admission_claim_gib"].as_i64() {
+                let busy=v["fake_admission_busy"]==true;
+                if busy {st.in_flight.fetch_add(1,Ordering::SeqCst);}
+                let link=st.link.lock().unwrap().as_ref().unwrap().clone();
+                let granted=tokio::task::spawn_blocking(move || {
+                    let id=format!("admission-{}-{}",std::process::id(),link.next.fetch_add(1,Ordering::SeqCst));
+                    send_line(&format!("{CLAIM} {id} {} pre-admission allocation\n",gib << 30));
+                    let until=std::time::Instant::now()+Duration::from_secs(10);
+                    let mut answers=link.claim_answers.lock().unwrap();
+                    loop {
+                        if let Some(ok)=answers.remove(&id) { return ok; }
+                        let left=until.saturating_duration_since(std::time::Instant::now());
+                        if left.is_zero(){return false;}
+                        answers=link.cv.wait_timeout(answers,left).unwrap().0;
+                    }
+                }).await.unwrap();
+                if busy {st.in_flight.fetch_sub(1,Ordering::SeqCst);}
+                if !granted {let mut r=full(json!({"error":"admission claim refused"}));*r.status_mut()=hyper::StatusCode::SERVICE_UNAVAILABLE;return r;}
+            }
             let delay = Duration::from_millis(v["fake_delay_ms"].as_u64().unwrap_or(0));
             if v["stream"].as_bool() == Some(true) {
                 st.in_flight.fetch_add(1, Ordering::SeqCst);
@@ -502,6 +552,11 @@ fn main() {
         requests: 0.into(),
         in_flight: 0.into(),
         hot_cache,
+        ready_after_claim: opts.contains_key("fake-ready-after-claim"),
+        report_fail: opts.contains_key("fake-report-fail"),
+        epoch: 7.into(),
+        stale_park_once: opts.contains_key("fake-stale-park-once").into(),
+        park_noop: opts.contains_key("fake-park-noop"),
         managed: args.iter().any(|a| a == FLAG_MANAGER_LINK),
         link: Default::default(),
         vram: opts.get("fake-vram-gib").and_then(|v| v.parse::<i64>().ok())

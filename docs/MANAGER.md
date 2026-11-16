@@ -1128,3 +1128,34 @@ Still in the engine and listed above as the manager's: the copies of a park and 
 their calibration (phase 3f), the host budget (`hostbudget.*`, until every pinned allocation asks
 first), `mem-activate-hold-ms` (the engine's activity vote, beside the manager's count), and the
 slack and unpark timers, which now key on the manager's pressure level.
+
+
+### Claim progress and pre-admission safety (2026-11-16)
+
+A pending HTTP request is not necessarily GPU work: LoRA admission may be waiting
+for memory before submitting anything to the engine scheduler. The manager permits
+parking that worker only when a current report says it is idle AND a memory claim
+is pending. Missing reports, loading/exiting state, and nonzero engine activity
+remain active. Any pending HTTP request independently prohibits a worker exit.
+The exit protection is manager-local and is never part of the worker wire report.
+
+When a claim cannot progress, a queued peer claim gets a turn even if its worker is
+still starting and cannot report reclaimable extents. This prevents a LoRA claim
+from blocking the KV carve that must complete another worker's startup. Neither
+claim gets speculative memory credit: the manager still observes card free memory,
+subtracts outstanding grants, and validates each executor response/epoch.
+
+Before sending orders, validate_vram_plan rejects unknown extents, pinned/working/
+absent memory, nonpositive or excess byte counts, active-worker/demander violations,
+and exits that could discard pending requests. It checks actual memory classes
+rather than trusting rung labels. A rejected plan produces a logged refusal and
+no orders. Executors still revalidate orders against their current state.
+
+The regression tests exercise both registry orders and three claim sizes, busy and
+missing reports, stale epochs, successful orders freeing zero bytes, claimant
+crashes and HTTP disconnects. Activity reconciliation checks all 54 combinations
+of freshness, reported activity, pending requests and pending claims. The policy
+suite checks 3,000 deterministic generated fleets, including exit protection;
+corrupted-plan cases exercise the production validation gate directly.
+Receipts for the failure, deliberate removal-of-fix checks, fixed suite and real
+Swift-startup/Krea-LoRA overlaps are in runtime/scratch/memory-refusal/.

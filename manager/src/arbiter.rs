@@ -279,6 +279,17 @@ pub struct Outcome {
     pub why: String,
 }
 
+// The only override of the manager's conservative HTTP activity count. Keeping this in the
+// production path makes its complete input-state matrix testable without a duplicate planner.
+fn reconcile_activity(g: &mut EngineView, requests: usize, waiting_claims: usize, fresh_report: bool) {
+    g.exit_protected = requests > 0;
+    g.claim_queued |= waiting_claims > 0;
+    if !fresh_report { g.in_flight = g.in_flight.max(1); }
+    if !(fresh_report && waiting_claims > 0 && g.in_flight == 0) {
+        g.in_flight = g.in_flight.max(requests as i32);
+    }
+}
+
 impl Manager {
     /// One claim (agent_board.cpp claim_sync's arbitration, from the manager's table).
     pub fn arbitrate(self: &Arc<Self>, claimer: &Arc<Worker>, id: &str, bytes: i64, why: &str, timeout: Duration) -> Outcome {
@@ -406,12 +417,12 @@ impl Manager {
             let mut next_id = 1;
             for w in ws {
                 let me = Arc::ptr_eq(&w, claimer);
-                let (view, port, alive, running) = {
+                let (view, port, alive, running, claims_waiting) = {
                     let i = w.inner.lock().unwrap();
                     // Held requests count: they run on this engine once let through (a yield that
                     // ends releases them; counting only the running ones parked an engine with a
                     // request on its way). The board counts an engine's waiting requests the same way.
-                    (i.view.clone(), i.port, i.pid.is_some(), i.in_flight)
+                    (i.view.clone(), i.port, i.pid.is_some(), i.in_flight, i.claims_waiting)
                 };
                 if !alive {
                     continue;
@@ -441,7 +452,11 @@ impl Manager {
                 // active for mem-activate-hold-ms after a request (and its layers stay pinned in
                 // the report sent while it ran), where the manager's count is already 0.
                 if !me {
-                    g.in_flight = g.in_flight.max(running as i32);
+                    // A pre-admission allocation can hold an HTTP request without running
+                    // inference. A fresh idle report permits parking while it waits on memory.
+                    // A busy/missing report stays active; any pending HTTP request forbids exit.
+                    let fresh = reports.get(&*w.name).is_some_and(|r| r.is_some());
+                    reconcile_activity(&mut g, running, claims_waiting, fresh);
                 }
                 g.id = if me { 0 } else { next_id };
                 if !me {
@@ -466,6 +481,24 @@ impl Manager {
             }
             if plan.shortfall > 0 || (plan.items.is_empty() && plan.stop.is_empty()) {
                 out.why = format!("short {:.2} GiB, the plan covers {:.2} GiB", need as f64 / GIB, plan.freed as f64 / GIB);
+                // A starting worker cannot report extents yet. Do not derive claim dependencies
+                // solely from the victim plan: its queued carve may need to finish bring-up first.
+                let queued: Vec<String> = self.workers.read().unwrap().values()
+                    .filter(|w| !Arc::ptr_eq(w, claimer))
+                    .filter(|w| { let i=w.inner.lock().unwrap(); i.pid.is_some() && i.claims_waiting > 0 })
+                    .map(|w| w.name.to_string()).collect();
+                if !queued.is_empty() {
+                    if !stepped_aside {
+                        self.logs.line(&claimer.name, &format!(
+                            "[manager] claim {id}: {} waiting on a claim of its own; this claim steps aside",
+                            queued.join(", ")));
+                        stepped_aside = true;
+                    }
+                    *one = None;
+                    std::thread::sleep(Duration::from_millis(200));
+                    *one = Some(self.arb_lock.lock().unwrap());
+                    continue;
+                }
                 // §3.5: the active engines a plan over idle ones would need; after
                 // mem-yield-after-ms they yield (new requests held, running ones finish).
                 let hyp: Vec<EngineView> = ev.iter().cloned().map(|mut e| { if e.id != 0 { e.in_flight = 0 } e }).collect();
@@ -479,20 +512,6 @@ impl Manager {
                     blocked_since = None;
                 } else {
                     let since = *blocked_since.get_or_insert_with(Instant::now);
-                    // A blocked engine waiting on a claim of its own cannot drain: this claim
-                    // steps aside so that one is arbitrated (they would wait on each other).
-                    if blocked.iter().all(|w| w.inner.lock().unwrap().claims_waiting > 0) {
-                        if !stepped_aside {
-                            self.logs.line(&claimer.name, &format!(
-                                "[manager] claim {id}: {} waiting on a claim of its own; this claim steps aside",
-                                blocked.iter().map(|w| w.name.to_string()).collect::<Vec<_>>().join(", ")));
-                            stepped_aside = true;
-                        }
-                        *one = None;
-                        std::thread::sleep(Duration::from_millis(200));
-                        *one = Some(self.arb_lock.lock().unwrap());
-                        continue;
-                    }
                     if since.elapsed() >= Duration::from_millis(cfg.yield_after_ms) {
                         for w in &blocked {
                             let started = {
@@ -514,6 +533,12 @@ impl Manager {
                 }
                 std::thread::sleep(Duration::from_millis(if rounds_short >= cfg.rounds.max(1) { cfg.poll_ms } else { cfg.free_poll_ms }));
                 continue;
+            }
+            if let Err(e)=policy::validate_vram_plan(&plan,0,&ev) {
+                out.why=format!("unsafe reclamation plan rejected: {e}");
+                out.shortfall=need.max(0);
+                self.logs.line(&claimer.name,&format!("[manager] claim {id}: {}",out.why));
+                return out;
             }
             // Orders: park orders in parallel, then exits one by one.
             let mut took = Vec::new();
@@ -716,6 +741,18 @@ pub fn board_now_ns() -> u64 {
 /// prints what the manager writes today.
 #[cfg(test)]
 mod contract_tests {
+    #[test]
+    fn activity_matrix_never_calls_busy_or_unreported_workers_idle() {
+        for fresh in [false,true] { for requests in [0,1,3] { for waiting in [0,1,2] { for reported in [0,1,2] {
+            let mut g=super::EngineView { in_flight:reported, ..Default::default() };
+            super::reconcile_activity(&mut g,requests,waiting,fresh);
+            let may_be_idle=fresh && reported==0 && (requests==0 || waiting>0);
+            assert_eq!(g.in_flight==0,may_be_idle,"fresh={fresh} requests={requests} waiting={waiting} reported={reported}");
+            assert_eq!(g.exit_protected,requests>0);
+            assert_eq!(g.claim_queued,waiting>0);
+        }}}}
+    }
+
     use super::*;
 
     fn golden() -> Value {

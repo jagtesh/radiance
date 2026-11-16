@@ -1669,3 +1669,127 @@ fn mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch() {
     let tools=mcp_post(&m,json!({"jsonrpc":"2.0","id":4,"method":"tools/list"})).json();
     assert!(tools.to_string().contains("renamed-edit"));assert!(!tools.to_string().contains("canvas-edit"));
 }
+
+
+#[test]
+fn a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory() {
+    // Both registry orders and three memory shortfalls. Wait for observable claim admission,
+    // never a guessed sleep, before starting the second worker.
+    for (existing,starting) in [("m1","m2"),("m2","m1")] { for claim in [6,8,10] {
+        let dir=fake_card(&format!("admission-cycle-{existing}-{claim}"),32,28);
+        let m=Mgr::start(&format!("[global]\nmem-device = {}\n[model:{existing}]\nmem-claim-timeout = 3\nfake-vram-gib = 12\nfake-vram-class = weights\n[model:{starting}]\nmem-claim-timeout = 3\nfake-vram-gib = 12\nfake-vram-class = weights\nfake-claim-gib = {claim}\nfake-ready-after-claim = on\n",dir.display()),"hold-timeout-s = 6\n");
+        assert_eq!(m.post("/v1/chat/completions",json!({"model":existing})).status,200);
+        std::thread::scope(|s| {
+            let admission=s.spawn(|| m.post("/v1/chat/completions",json!({"model":existing,"fake_admission_claim_gib":claim})).status);
+            m.wait_for("first claim queued",|m|m.logs().contains("pre-admission allocation"));
+            let startup=s.spawn(||m.post("/v1/chat/completions",json!({"model":starting})).status);
+            assert_eq!(startup.join().unwrap(),200,"{}",m.logs());
+            assert_eq!(admission.join().unwrap(),200,"{}",m.logs());
+        });
+        let logs=m.logs();
+        assert!(logs.contains("steps aside"),"{logs}");
+        assert!(!logs.contains("claim answered: REFUSE"),"{logs}");
+        assert!(!logs.contains("exited (code"),"pending requests must survive: {logs}");
+        assert_eq!(m.status(existing)["state"],"ready");assert_eq!(m.status(starting)["state"],"ready");
+        assert_eq!(m.status(existing)["in_flight"],0);assert_eq!(m.status(starting)["held"],0);
+        m.wait_for("no claims left",|m|m.get("/manager/status").json()["manager"]["arbiter"]["arbitrating"]==0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }}
+}
+
+
+#[test]
+fn memory_claims_do_not_make_busy_or_unreported_workers_safe_to_park() {
+    for (label,opts,busy) in [("busy","",true),("unreported","fake-report-fail = on\n",false)] {
+        let dir=fake_card(&format!("admission-{label}"),32,28);
+        let m=Mgr::start(&format!("[global]\nmem-device = {}\n[model:m1]\nmem-claim-timeout = 3\nfake-vram-gib = 12\nfake-vram-class = weights\n{opts}[model:m2]\nmem-claim-timeout = 3\nfake-vram-gib = 12\nfake-vram-class = weights\nfake-claim-gib = 8\nfake-ready-after-claim = on\n",dir.display()),"hold-timeout-s = 6\n");
+        assert_eq!(m.post("/v1/chat/completions",json!({"model":"m1"})).status,200);
+        std::thread::scope(|s| {
+            let admission=s.spawn(||m.post("/v1/chat/completions",json!({"model":"m1","fake_admission_claim_gib":8,"fake_admission_busy":busy})).status);
+            m.wait_for("claim queued",|m|m.logs().contains("pre-admission allocation"));
+            let startup=s.spawn(||m.post("/v1/chat/completions",json!({"model":"m2"})).status);
+            assert_eq!(admission.join().unwrap(),503,"{}",m.logs());
+            // Busy may drain after its claim is refused, then park. Missing reports never become safe.
+            let result=startup.join().unwrap();
+            assert!(if busy {result==200 || result==503} else {result==503},"{}",m.logs());
+        });
+        let logs=m.logs();
+        assert!(!logs.contains("busy park attempted"),"{logs}");
+        if !busy {assert!(!logs.contains("I fake: park order"),"{logs}");}
+        assert!(!logs.contains("exited (code"),"{logs}");
+        m.wait_for("all claims answered",|m|m.get("/manager/status").json()["manager"]["arbiter"]["arbitrating"]==0);
+        assert_eq!(m.status("m1")["in_flight"],0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn crashed_pre_admission_claimant_does_not_strand_a_starting_workers_claim() {
+    let dir=fake_card("admission-crash",32,28);
+    let m=Mgr::start(&format!("[global]\nmem-device = {}\n[model:m1]\nmem-claim-timeout = 10\nfake-vram-gib = 12\nfake-vram-class = weights\n[model:m2]\nmem-claim-timeout = 10\nfake-vram-gib = 12\nfake-vram-class = weights\nfake-claim-gib = 8\nfake-ready-after-claim = on\n",dir.display()),"hold-timeout-s = 8\n");
+    assert_eq!(m.post("/v1/chat/completions",json!({"model":"m1"})).status,200);
+    let pid=m.status("m1")["pid"].as_i64().unwrap() as i32;
+    std::thread::scope(|s| {
+        let admission=s.spawn(||m.post("/v1/chat/completions",json!({"model":"m1","fake_admission_claim_gib":8,"fake_admission_busy":true})).status);
+        m.wait_for("first claim queued",|m|m.logs().contains("pre-admission allocation"));
+        let startup=s.spawn(||m.post("/v1/chat/completions",json!({"model":"m2"})).status);
+        m.wait_for("starting worker has a claim",|m|m.logs().contains("GiB (fake claim)"));
+        unsafe {libc::kill(pid,libc::SIGKILL);}
+        // Simulate the card freeing the crashed process's allocations.
+        std::fs::write(dir.join("mem_info_vram_used"),(16u64<<30).to_string()).unwrap();
+        assert!(admission.join().unwrap()>=500);
+        assert_eq!(startup.join().unwrap(),200,"{}",m.logs());
+    });
+    m.wait_for("no arbitration stranded",|m|m.get("/manager/status").json()["manager"]["arbiter"]["arbitrating"]==0);
+    assert!(m.status("m2")["yielding"].is_null());
+    assert_eq!(m.status("m2")["in_flight"],0);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+
+#[test]
+fn stale_or_zero_park_replies_never_earn_unmeasured_memory_credit() {
+    for (label,opts,success) in [("stale","fake-stale-park-once = on\n",true),("zero","fake-park-noop = on\n",false)] {
+        let dir=fake_card(&format!("admission-{label}"),32,28);
+        let m=Mgr::start(&format!("[global]\nmem-device = {}\n[model:m1]\nmem-claim-timeout = 3\nfake-vram-gib = 12\nfake-vram-class = weights\n{opts}[model:m2]\nmem-claim-timeout = 3\nfake-vram-gib = 12\nfake-vram-class = weights\nfake-claim-gib = 8\nfake-ready-after-claim = on\n",dir.display()),"hold-timeout-s = 6\n");
+        assert_eq!(m.post("/v1/chat/completions",json!({"model":"m1"})).status,200);
+        std::thread::scope(|s| {
+            let admission=s.spawn(||m.post("/v1/chat/completions",json!({"model":"m1","fake_admission_claim_gib":8})).status);
+            m.wait_for("first claim queued",|m|m.logs().contains("pre-admission allocation"));
+            let startup=s.spawn(||m.post("/v1/chat/completions",json!({"model":"m2"})).status);
+            let a=admission.join().unwrap();let b=startup.join().unwrap();
+            assert_eq!((a,b),if success {(200,200)} else {(503,503)},"{}",m.logs());
+        });
+        let logs=m.logs();
+        if success {
+            assert!(logs.contains("stale park rejected without freeing memory"),"{logs}");
+            assert!(logs.contains("an older report (409), re-planned"),"{logs}");
+            assert!(!logs.contains("claim answered: REFUSE"),"{logs}");
+        } else {
+            assert!(logs.contains("park returned zero without freeing memory"),"{logs}");
+            assert!(!logs.contains("claim answered: GRANT"),"{logs}");
+            assert_eq!(std::fs::read_to_string(dir.join("mem_info_vram_used")).unwrap().trim(),(28u64<<30).to_string());
+        }
+        m.wait_for("no pending arbitration",|m|m.get("/manager/status").json()["manager"]["arbiter"]["arbitrating"]==0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn disconnected_pre_admission_request_does_not_strand_peer_claims_or_http_leases() {
+    let dir=fake_card("admission-disconnect",32,28);
+    let m=Mgr::start(&format!("[global]\nmem-device = {}\n[model:m1]\nmem-claim-timeout = 3\nfake-vram-gib = 12\nfake-vram-class = weights\n[model:m2]\nmem-claim-timeout = 3\nfake-vram-gib = 12\nfake-vram-class = weights\nfake-claim-gib = 8\nfake-ready-after-claim = on\n",dir.display()),"hold-timeout-s = 6\n");
+    assert_eq!(m.post("/v1/chat/completions",json!({"model":"m1"})).status,200);
+    let body=json!({"model":"m1","fake_admission_claim_gib":8}).to_string();
+    let mut client=TcpStream::connect(("127.0.0.1",m.port)).unwrap();
+    write!(client,"POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {KEY}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+    m.wait_for("admission claim queued",|m|m.logs().contains("pre-admission allocation"));
+    drop(client);
+    assert_eq!(m.post("/v1/chat/completions",json!({"model":"m2"})).status,200,"{}",m.logs());
+    m.wait_for("HTTP lease released",|m|m.status("m1")["in_flight"]==0);
+    m.wait_for("claims settled",|m|m.get("/manager/status").json()["manager"]["arbiter"]["arbitrating"]==0);
+    assert!(m.status("m1")["yielding"].is_null());
+    assert!(m.status("m2")["yielding"].is_null());
+    assert_eq!(m.status("m2")["held"],0);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
