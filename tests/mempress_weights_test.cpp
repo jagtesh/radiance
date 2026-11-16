@@ -18,6 +18,8 @@
 #include "rad_test.h"
 
 #if __has_include(<hsa/hsa_ext_amd.h>)
+#include <fstream>
+#include <map>
 #include <hsa/hsa.h>
 #include <hsa/hsa_ext_amd.h>
 #define RAD_TEST_HAS_HSA 1
@@ -689,6 +691,170 @@ TEST(imported_blocks_map_whole_park_whole_and_their_owner_keeps_every_byte) {
         b.release();
         for (int k = 0; k < 3; ++k) REQUIRE(hsa_amd_vmem_handle_release(block[k]) == HSA_STATUS_SUCCESS);
     }
+    rad_dev_free(pin, RAD_MEM_HOST_PINNED);
+    rad_dev_free(rb, RAD_MEM_HOST_PINNED);
+    rad_stream_destroy(s);
+}
+
+/* Audit 2026-11-16 §3.3: the flush is a 2 MiB allocation, and on a full card, which is when
+ * decommits happen, it is the allocation likeliest to fail. a_vmem_flush then still released every
+ * unmapped handle, and VMem::decommit still ran the unmap hook, so UNMAPPED went to the manager,
+ * which freed the blocks: pages handed out again while this process's stale translations still
+ * reach them, the aliasing the flush exists to prevent.
+ *
+ * On the card, with the real HSA calls; the failure is injected at the flush's allocation
+ * (rad_aql_test_fail_flush_alloc). The test is the blocks' owner too, as above. With a failed
+ * flush: the decommit reports the failure; the imported block is NOT reported to the hook; this
+ * process's own unmapped pages are NOT given back (its fdinfo VRAM does not drop); nothing is
+ * mapped there again (a commit and an import are refused while the flush still fails). When the
+ * flush works again (the retry): the block is reported, once; the pages go back; a new mapping
+ * there holds what is written into it and the owner's block is untouched. */
+extern "C" void rad_aql_test_fail_flush_alloc(int n);
+
+static int64_t self_vram_kib() {
+    /* Σ drm-memory-vram over this process's distinct DRM clients (amdgpu fdinfo). */
+    std::map<std::string, int64_t> by;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator("/proc/self/fdinfo", ec)) {
+        std::ifstream f(e.path());
+        std::string line, id;
+        int64_t kib = -1;
+        while (std::getline(f, line)) {
+            if (line.rfind("drm-client-id:", 0) == 0) id = line.substr(14);
+            if (line.rfind("drm-memory-vram:", 0) == 0) kib = atoll(line.c_str() + 16);
+        }
+        if (!id.empty() && kib >= 0) by[id] = kib;
+    }
+    int64_t n = 0;
+    for (const auto& kv : by) n += kv.second;
+    return n;
+}
+
+TEST(a_failed_flush_releases_nothing_reports_nothing_and_is_retried) {
+    const int64_t G = granule();
+    {
+        VMem probe;
+        REQUIRE(probe.reserve(G) == RAD_OK);
+        const int nul = ::open("/dev/null", O_RDONLY);
+        const int rc = probe.import(0, G, nul);
+        ::close(nul);
+        (void)rad_dev_last_error();
+        if (rc == RAD_E_UNSUPPORTED) SKIP("the backend imports no VRAM blocks");
+    }
+    struct Find { hsa_agent_t gpu{}; hsa_amd_memory_pool_t pool{}; } f;
+    REQUIRE(hsa_init() == HSA_STATUS_SUCCESS);
+    hsa_iterate_agents([](hsa_agent_t a, void* d) {
+        Find* f = (Find*)d;
+        hsa_device_type_t t;
+        hsa_agent_get_info(a, HSA_AGENT_INFO_DEVICE, &t);
+        if (t != HSA_DEVICE_TYPE_GPU || f->gpu.handle) return HSA_STATUS_SUCCESS;
+        f->gpu = a;
+        hsa_amd_agent_iterate_memory_pools(a, [](hsa_amd_memory_pool_t p, void* d) {
+            Find* f = (Find*)d;
+            hsa_amd_segment_t seg;
+            uint32_t fl = 0;
+            hsa_amd_memory_pool_get_info(p, HSA_AMD_MEMORY_POOL_INFO_SEGMENT, &seg);
+            hsa_amd_memory_pool_get_info(p, HSA_AMD_MEMORY_POOL_INFO_GLOBAL_FLAGS, &fl);
+            if (seg == HSA_AMD_SEGMENT_GLOBAL && (fl & HSA_AMD_MEMORY_POOL_GLOBAL_FLAG_COARSE_GRAINED) && !f->pool.handle) f->pool = p;
+            return HSA_STATUS_SUCCESS;
+        }, f);
+        return HSA_STATUS_SUCCESS;
+    }, &f);
+    REQUIRE(f.pool.handle != 0);
+    VMem::set_flush_enabled(true);
+    /* 32 granules: [0,16) one imported block of the owner's, [16,32) this process's own commit. */
+    const int n = 32, half = 16;
+    RadStream s = nullptr;
+    REQUIRE(rad_stream_create(&s, 0) == RAD_OK);
+    uint8_t* pin = (uint8_t*)rad_dev_alloc(G, RAD_MEM_HOST_PINNED);
+    uint8_t* rb = (uint8_t*)rad_dev_alloc((int64_t)n * 64, RAD_MEM_HOST_PINNED);
+    auto fill = [&](VMem& v, int g0, int g1, uint8_t tag) {
+        for (int g = g0; g < g1; ++g) {
+            std::memset(pin, tag + g, (size_t)G);
+            rad_dev_host_wrote();
+            REQUIRE(rad_memcpy_async((char*)v.base() + (int64_t)g * G, pin, G, s) == RAD_OK);
+            REQUIRE(rad_stream_sync(s) == RAD_OK);
+        }
+    };
+    auto count = [&](VMem& v, int g0, int g1, uint8_t tag) -> int {
+        for (int g = g0; g < g1; ++g)
+            if (rad_memcpy_2d_async(rb + (int64_t)g * 64, 64, (char*)v.base() + (int64_t)g * G, 4096, 64, 1, s) != RAD_OK) return -1;
+        if (rad_stream_sync(s) != RAD_OK) return -1;
+        int c = 0;
+        for (int g = g0; g < g1; ++g) c += rb[g * 64] == (uint8_t)(tag + g);
+        return c;
+    };
+    hsa_amd_vmem_alloc_handle_t block{};
+    int fd_a = -1, fd_b = -1;
+    REQUIRE(hsa_amd_vmem_handle_create(f.pool, (size_t)(half * G), MEMORY_TYPE_NONE, 0, &block) == HSA_STATUS_SUCCESS);
+    REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_a, block, 0) == HSA_STATUS_SUCCESS);
+    REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_b, block, 0) == HSA_STATUS_SUCCESS);
+    VMem a, b;
+    REQUIRE(a.reserve((int64_t)n * G) == RAD_OK);
+    REQUIRE(b.reserve((int64_t)n * G) == RAD_OK);
+    std::vector<int64_t> gone;
+    VMem::set_unmap_hook([&](const VMem* v, const std::vector<int64_t>& offs) {
+        if (v == &a) gone.insert(gone.end(), offs.begin(), offs.end());
+    });
+    REQUIRE(a.import(0, half * G, fd_a) == RAD_OK);
+    ::close(fd_a);
+    REQUIRE(a.commit(half * G, half * G) == RAD_OK);
+    fill(a, 0, n, 0x10);
+    REQUIRE_EQ(count(a, 0, n, 0x10), n);
+    const int64_t own_kib = half * G / 1024;
+    const int64_t before = self_vram_kib();
+
+    /* ---- the flush fails: twice, for the decommit and for the commit's own retry below */
+    rad_aql_test_fail_flush_alloc(1);
+    const int rc = a.decommit(0, (int64_t)n * G);
+    (void)rad_dev_last_error();
+    const int64_t after_fail = self_vram_kib();
+    fprintf(stderr, "    the flush failed: decommit returned %d, %zu block(s) reported, this process's VRAM %lld -> %lld KiB (its own unmapped pages are %lld KiB), flush_pending %d, retired %lld\n",
+            rc, gone.size(), (long long)before, (long long)after_fail, (long long)own_kib, (int)VMem::flush_pending(),
+            (long long)VMem::retired_bytes());
+    CHECK(rc < 0);                                          /* the caller is told */
+    CHECK(gone.empty());                                    /* the owner is not told: no UNMAPPED */
+    CHECK(after_fail > before - own_kib / 2);               /* its own pages were not given back */
+    CHECK(VMem::flush_pending());
+    CHECK_EQ(VMem::retired_bytes(), (int64_t)n * G);
+    CHECK_EQ(a.committed(), (int64_t)0);                    /* unmapped all the same */
+    /* Nothing is mapped over the stale translations while the flush still fails. */
+    rad_aql_test_fail_flush_alloc(2);
+    CHECK(a.commit(half * G, half * G) < 0);
+    CHECK(a.import(0, half * G, fd_b) < 0);
+    (void)rad_dev_last_error();
+    CHECK(gone.empty());
+    CHECK_EQ(a.committed(), (int64_t)0);
+    rad_aql_test_fail_flush_alloc(0);
+
+    /* ---- the flush works again: the retry */
+    CHECK_EQ(VMem::retry_flush(), RAD_OK);
+    const int64_t after_retry = self_vram_kib();
+    fprintf(stderr, "    the retry: %zu block(s) reported, this process's VRAM %lld KiB, flush_pending %d\n", gone.size(),
+            (long long)after_retry, (int)VMem::flush_pending());
+    CHECK(!VMem::flush_pending());
+    CHECK_EQ(VMem::retired_bytes(), (int64_t)0);
+    CHECK_EQ((int)gone.size(), 1);                          /* reported now, once */
+    if (!gone.empty()) CHECK_EQ(gone[0], (int64_t)0);
+    CHECK(after_retry <= before - own_kib / 2);             /* and its own pages went back */
+    CHECK_EQ(VMem::retry_flush(), RAD_OK);
+    CHECK_EQ((int)gone.size(), 1);
+    /* A restore there is this process's own memory; the owner's block keeps the first fill. */
+    REQUIRE(a.commit(0, (int64_t)n * G) == RAD_OK);
+    usleep(30000);
+    fill(a, 0, n, 0x60);
+    usleep(30000);
+    REQUIRE(b.import(0, half * G, fd_b) == RAD_OK);
+    ::close(fd_b);
+    CHECK_EQ(count(a, 0, n, 0x60), n);
+    CHECK_EQ(count(b, 0, half, 0x10), half);
+    CHECK_EQ(count(b, 0, half, 0x60), 0);
+    REQUIRE(a.decommit(0, (int64_t)n * G) == RAD_OK);
+    CHECK_EQ((int)gone.size(), 1);                          /* own granules are not reported */
+    VMem::set_unmap_hook(nullptr);
+    a.release();
+    b.release();
+    REQUIRE(hsa_amd_vmem_handle_release(block) == HSA_STATUS_SUCCESS);
     rad_dev_free(pin, RAD_MEM_HOST_PINNED);
     rad_dev_free(rb, RAD_MEM_HOST_PINNED);
     rad_stream_destroy(s);
