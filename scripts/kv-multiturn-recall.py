@@ -23,13 +23,13 @@ Run it on the host; it starts each arm's server in the toolchain container, with
 Not in CI: it needs a model, both cards, and ~6 minutes. Exit 0 only if every arm is correct and
 both arms are proven to have hit the cache; 2 if an arm did not come up or did not answer.
 
---saved (docs/MEMORY_PRESSURE.md, saved KV across exit) runs through the router (--router, the key
-in the environment variable --key-env) against the model the router serves: "cold" and "warm"
-passes as below, then a "saved" pass in which the engine is stopped by an exit order (POST
-/admin/mem/exit on its own port, read from the memory board, as an arbiter's rung 4 does) before
-each turn named by --exit-turns; the router starts it again on the turn, the new process adopts the
-save the old one wrote at its exit, and the turn must be a hit restored from it that answers byte
-for byte as the warm pass did.
+--saved (docs/MEMORY_PRESSURE.md, saved KV across exit) runs through radiance manager (its URL and
+API key from radiance.conf, or --manager / --api-key-file) against the model it serves: "cold" and
+"warm" passes as below, then a "saved" pass in which the engine is stopped by an exit order (POST
+/admin/mem/exit on its own loopback port, read from the manager's /manager/status, as an arbiter's
+rung 4 does) before each turn named by --exit-turns; the manager starts it again on the turn, the
+new process adopts the save the old one wrote at its exit, and the turn must be a hit restored from
+it. Turns that hit at the warm pass's depth must answer byte for byte as it did.
 
 --live PORT (docs/MEMORY_PRESSURE.md Stage 3) runs against an engine already serving on PORT
 instead of starting one: a "cold" pass fills the cache, a "warm" pass plays the transcript again
@@ -299,35 +299,32 @@ def main_live(port, model):
 
 # ---------------------------------------------------------------- --saved: across a forced exit
 
-BOARD = os.environ.get("RADIANCE_BOARD", "/dev/shm/radiance-mem/board.json")
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import manager_client  # noqa: E402
 
 
-def router_chat(url, key, body, timeout=3600):
-    req = urllib.request.Request(f"{url}/v1/chat/completions", data=json.dumps(body).encode(),
-                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read())
-
-
-def board_engine(model):
-    try:
-        b = json.load(open(BOARD))
-    except Exception:
-        return None
-    for e in b.get("engines", []):
-        if e.get("model") == model:
-            return e
+def manager_engine(client, model, wait_s=60):
+    """`model`'s worker from the manager's /manager/status once it is ready: its port and pid."""
+    t0 = time.time()
+    while time.time() - t0 < wait_s:
+        w = client.worker(model)
+        if w is None:
+            raise SystemExit(f"{model} is not a model the manager serves")
+        if w.get("state") == "ready" and w.get("port"):
+            return w
+        time.sleep(0.2)
     return None
 
 
-def force_exit(model, tag):
-    """An exit order to the engine, as an arbiter's rung 4 sends it; waits until the process is
-    gone. Retried while the engine is still active from the previous turn (409)."""
+def force_exit(client, model, tag):
+    """An exit order to the engine on its own loopback port, as an arbiter's rung 4 sends it; waits
+    until the process is gone and the manager has seen it go, so the next turn starts a new one.
+    Retried while the engine is still active from the previous turn (409)."""
     t0 = time.time()
     while time.time() - t0 < 60:
-        e = board_engine(model)
+        e = manager_engine(client, model)
         if not e:
-            raise SystemExit(f"{tag}: {model} is not on the board")
+            raise SystemExit(f"{tag}: {model} is not running under the manager")
         try:
             r = admin(e["port"], "/admin/mem/exit",
                       {"order_id": f"recall-{int(time.time() * 1000)}", "claim_id": "kv-multiturn-recall",
@@ -342,23 +339,32 @@ def force_exit(model, tag):
         pid = e["pid"]
         while os.path.exists(f"/proc/{pid}"):
             time.sleep(0.1)
+        while True:
+            w = client.worker(model) or {}
+            if w.get("pid") != pid or w.get("state") != "ready":
+                break
+            time.sleep(0.1)
         return time.time() - t0
     raise SystemExit(f"{tag}: the engine never accepted the exit order")
 
 
-def run_router(url, key, model, exits, tag):
+def run_router(client, model, exits, tag):
     msgs, rows, answers = [], [], {}
     for t in range(1, N_TURNS + 1):
         msgs.append({"role": "user", "content": turn_text(t)})
-        exit_s = force_exit(model, tag) if t in exits else None
+        exit_s = force_exit(client, model, tag) if t in exits else None
         t0 = time.time()
-        a = router_chat(url, key, {"model": model, "temperature": 0, "seed": 12345, "max_tokens": MAX_TOKENS,
-                                   "ignore_eos": True, "chat_template_kwargs": {"enable_thinking": False},
-                                   "messages": msgs})
+        status, body = client.post("/v1/chat/completions",
+                                   {"model": model, "temperature": 0, "seed": 12345, "max_tokens": MAX_TOKENS,
+                                    "ignore_eos": True, "chat_template_kwargs": {"enable_thinking": False},
+                                    "messages": msgs}, timeout=3600)
+        if status != 200:
+            raise SystemExit(f"{tag}: turn {t}: HTTP {status}: {body[:300].decode(errors='replace')}")
+        a = json.loads(body)
         dt = time.time() - t0
         saved = {}
         if exit_s is not None:
-            e = board_engine(model)
+            e = manager_engine(client, model, wait_s=5)
             if e:
                 saved = (admin(e["port"], "/admin/mem").get("kv_exec", {}) or {}).get("saved", {})
         u = a.get("usage", {})
@@ -376,24 +382,29 @@ def run_router(url, key, model, exits, tag):
     return {"tag": tag, "rows": rows, "answers": answers}
 
 
-def main_saved(url, key, model, exits):
+def main_saved(client, model, exits):
     """cold fills the cache, warm plays the transcript again from VRAM hits, saved plays it a third
     time with the engine stopped before each turn in `exits`: those turns are served by a new
-    process from the save. warm and saved hit at the same depths, so they must agree byte for
-    byte."""
+    process from the save. A turn that hit at the same depth as the warm pass must answer byte for
+    byte as it did; a turn whose depth differs (a restore resumes from the last snapshot at or
+    below the cut, so it may prefill a little more) is reported, not asserted, as --live does. Every
+    turn after an exit must be a hit restored from the save, and the final answer must be right."""
     os.makedirs(OUT, exist_ok=True)
-    res = {"cold": run_router(url, key, model, set(), "cold"), "warm": run_router(url, key, model, set(), "warm"),
-           "saved": run_router(url, key, model, exits, "saved")}
+    res = {"cold": run_router(client, model, set(), "cold"), "warm": run_router(client, model, set(), "warm"),
+           "saved": run_router(client, model, exits, "saved")}
     json.dump(res, open(f"{OUT}/multiturn-saved.json", "w"), indent=1)
     bad = []
     for tag, r in res.items():
         if not check(tag, r["answers"][N_TURNS]):
             bad.append(f"{tag}: wrong facts")
-    agree = sum(res["saved"]["answers"][t] == res["warm"]["answers"][t] for t in range(1, N_TURNS + 1))
-    depth = sum(res["saved"]["rows"][i]["cached"] == res["warm"]["rows"][i]["cached"] for i in range(N_TURNS))
-    log(f"[*] saved and warm agree byte for byte on {agree}/{N_TURNS} turns (same hit depth on {depth})")
-    if agree != N_TURNS:
-        bad.append("saved and warm differ")
+    same = [i for i in range(N_TURNS) if res["saved"]["rows"][i]["cached"] == res["warm"]["rows"][i]["cached"]]
+    differ = [res["saved"]["rows"][i]["turn"] for i in same
+              if res["saved"]["answers"][i + 1] != res["warm"]["answers"][i + 1]]
+    other = [res["saved"]["rows"][i]["turn"] for i in range(N_TURNS) if i not in same]
+    log(f"[*] saved and warm hit at the same depth on {len(same)}/{N_TURNS} turns and agree byte for byte on "
+        f"{len(same) - len(differ)} of them" + (f"; other depths (reported only): turns {other}" if other else ""))
+    if differ:
+        bad.append(f"saved and warm differ at the same depth on turns {differ}")
     for row in res["saved"]["rows"]:
         if row["exit_s"] is not None and (not row["cached"] or not row["restored"]):
             bad.append(f"saved: turn {row['turn']} after an exit was not restored from the save")
@@ -419,17 +430,17 @@ def main():
     ap.add_argument("--port", type=int, default=8181)
     ap.add_argument("--live", type=int, help="the port of an engine already serving (Stage 3 park test)")
     ap.add_argument("--model", default="radiance-swift", help="--live, --saved: the served model name")
-    ap.add_argument("--saved", action="store_true", help="through the router, with forced exits (saved KV)")
-    ap.add_argument("--router", default="http://127.0.0.1:8000", help="--saved: the router")
-    ap.add_argument("--key-env", default="RADIANCE_ROUTER_KEY", help="--saved: the variable holding its API key")
+    ap.add_argument("--saved", action="store_true", help="through radiance manager, with forced exits (saved KV)")
     ap.add_argument("--exit-turns", default="2,8,14,20", help="--saved: turns preceded by a forced exit")
+    manager_client.add_arguments(ap)   # --saved: --config, --manager, --api-key-file
     args = ap.parse_args()
     if args.saved:
-        key = os.environ.get(args.key_env, "")
-        if not key:
-            raise SystemExit(f"--saved: set {args.key_env} to the router's API key")
         exits = {int(x) for x in args.exit_turns.split(",") if x.strip()}
-        return main_saved(args.router.rstrip("/"), key, args.model, exits)
+        try:
+            client = manager_client.from_args(args)
+        except manager_client.ManagerError as error:
+            raise SystemExit(f"--saved: {error}")
+        return main_saved(client, args.model, exits)
     if args.live:
         return main_live(args.live, args.model)
     os.makedirs(OUT, exist_ok=True)

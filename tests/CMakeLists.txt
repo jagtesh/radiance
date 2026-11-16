@@ -840,6 +840,22 @@ if(RAD_PYTHON3)
   add_test(NAME dspark_qos_regression_test
            COMMAND ${RAD_PYTHON3} ${CMAKE_CURRENT_SOURCE_DIR}/dspark_qos_regression_test.py)
   set_tests_properties(dspark_qos_regression_test PROPERTIES LABELS "unit;fast" TIMEOUT ${RAD_TEST_TIMEOUT})
+  # The operator tools that talk to radiance manager (radiance-capacity, kv-multiturn-recall --saved,
+  # lora-profile) against fake managers and workers, and the checked-in deployment's paths and
+  # catalog against build/bin (tests/router_tools; the router behaviours are manager_cargo_test).
+  add_test(NAME router_tools_test
+           COMMAND ${RAD_PYTHON3} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/router_tools -t ${CMAKE_CURRENT_SOURCE_DIR}/router_tools)
+  set_tests_properties(router_tools_test PROPERTIES LABELS "unit;fast" TIMEOUT ${RAD_TEST_TIMEOUT}
+                       ENVIRONMENT "RADIANCE_TEST_DEPLOYED=1")
+endif()
+# The MCP adapter (mcp_adapter/, tests/mcp) with its own environment, where it is installed.
+set(RAD_MCP_PYTHON ${CMAKE_SOURCE_DIR}/runtime/mcp/venv/bin/python)
+if(EXISTS ${RAD_MCP_PYTHON})
+  add_test(NAME mcp_adapter_test
+           COMMAND ${RAD_MCP_PYTHON} -m unittest tests/mcp/test_adapter.py tests/mcp/test_native_contract.py
+                   tests/mcp/test_manager_catalog.py
+           WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  set_tests_properties(mcp_adapter_test PROPERTIES LABELS "unit;fast" TIMEOUT ${RAD_TEST_TIMEOUT})
 endif()
 
 # ================================================================== the shipped plugins, out of tree
