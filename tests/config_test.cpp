@@ -1981,9 +1981,6 @@ TEST(every_option_the_parser_accepts_is_read_by_the_engine) {
         { "--draft-model", "refused: the drafter rides in the container" },
         { "--prefix-cache-dir", "refused: not built" },
         { "--prefix-cache-disk-mib", "refused: not built" },
-        { "--prefix-cache-host-mib", "an alias: sets the host pool through the branch of --host-pool-mib" },
-        { "--vram-kv-mib", "refused: replaced by the planner's split" },
-        { "--vram-weights-mib", "refused: replaced by the planner's split" },
         { "--repetition-penalty", "a sampler default: written through the sampler table" },
         { "--repeat-last-n", "a sampler default: written through the sampler table" },
         { "--frequency-penalty", "a sampler default: written through the sampler table" },
@@ -2007,7 +2004,7 @@ TEST(every_option_the_parser_accepts_is_read_by_the_engine) {
         for (std::sregex_iterator a(alts.begin(), alts.end(), alt_re); a != end; ++a) names.push_back((*a)[1]);
         starts.push_back({ (size_t)it->position(), names });
     }
-    REQUIRE(starts.size() > 200);
+    REQUIRE(starts.size() > 150);   /* the scan found the chain (it was above 200 before the lease, board and threshold options left) */
     for (size_t i = 0; i < starts.size(); ++i) {
         const size_t from = starts[i].first, to = i + 1 < starts.size() ? starts[i + 1].first : std::min(cfg.size(), from + 4000);
         const std::string body = cfg.substr(from, to - from);
@@ -2037,7 +2034,7 @@ TEST(every_option_the_parser_accepts_is_read_by_the_engine) {
             std::fprintf(stderr, "    %s is set and never read: Config::%s is used by nothing but the parser\n", flag.c_str(), fs_.c_str());
         }
     }
-    CHECK(parsed > 200);
+    CHECK(parsed > 150);
     CHECK_EQ(unread, 0);
     /* The options parsed through a table (`!std::strcmp(opt, "--name")) c->field = v;`). */
     static const std::regex table_re(R"re(strcmp\(opt, "(--[a-z0-9-]+)"\)\)\s*c->([A-Za-z_][A-Za-z0-9_]*))re");
