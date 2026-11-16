@@ -34,6 +34,7 @@ private:
 struct Settings {
     provider::HttpSettings conditioning, vae;
     std::string vae_sha256;
+    bool identity_reference_beside = false;
 };
 class Pipeline {
 public:

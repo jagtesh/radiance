@@ -64,6 +64,7 @@ fn catalog(m: &Manager) -> Catalog {
             description,
             generate: !edit_preset,
             edit: input.iter().any(|s| s == "image"),
+            reference_layout: model.opts.on("image-reference-layout"),
         });
     }
     Catalog {

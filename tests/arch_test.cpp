@@ -12968,9 +12968,11 @@ TEST(krea2_identity_edit_declares_reference_attention_and_patch_sampler) {
     CHECK_EQ(b.generator.shift_exp, 1);
     CHECK_NEAR(b.generator.base_shift, 1.15, 1e-6);
     CHECK_NEAR(b.generator.max_shift, 1.15, 1e-6);
-    CHECK_EQ(b.generator.default_steps, 10);
+    CHECK_EQ(b.generator.default_steps, 8);
     CHECK(buf_named(b, "dit.ref_input") > 0);
     REQUIRE(find_op(b, "attn_dense_ref_bias") != nullptr);
+    CHECK_NEAR(pflt(find_op(b, "attn_dense_ref_bias"), "ref_bias"), .69140625, 1e-7); // BF16 log(2), V2
+
     REQUIRE(find_op(b, "flow_euler_patch") != nullptr);
 
     auto pass = gen_pass(b, RAD_GEN_PASS_DENOISE, 35);

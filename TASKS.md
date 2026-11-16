@@ -534,6 +534,25 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Krea Identity Edit V2 replaces v1.2 in active adapter configs, default/edit profiles
+  and call examples. Full rank-256 weights pinned to upstream f33b26291c640e8ec50b0da420bfee3c9a660daa,
+  SHA256 c53843f9451963a6cb3c22dc4975205056b93a6575fb9347dd2bc6e055ef9877
+  verified against upstream LFS. Source receipt: deploy/lora-profiles/krea2-identity-v2-source.json.
+  V2 uses BF16 log(2) reference attention bias, scene boost 1, 8 default edit steps.
+  MCP reference-guided generation places the person beside the canvas; editing aligns it.
+  Two-image calls retain aligned scene first, person second. Native API supports explicit
+  reference_position=aligned|beside. Qwen's unified path is unchanged. The edit default
+  profile is V2-only; generation's existing style stacks now contain V2 instead of v1.2.
+  Radiance's old v1.2 symlink removed; external ComfyUI source weight is untouched.
+  Whole-tree build and manager activation complete; Rust 115 tests pass, relevant C++ 7/7.
+  Native V2 restage/portrait/composite renders and both MCP tools succeeded; MCP placement
+  checked in durable jobs, generation output byte-identical to equivalent native request.
+  Default generation stack and krea2-edit alias passed real inference too. Visually checked
+  synthetic portrait, full-body restage and scene/person composite. Not an accuracy benchmark:
+  v1.2 comparison failed admission (503, LoRA delta short 2.68 GiB) before cutover.
+  Swift identity a3e484936d53d8e1 matched twice after cutover; final status: Swift and
+  Krea ready, no in-flight/held requests, no restart pending.
+  Receipts and PNGs: runtime/scratch/krea-v2/.
 - [x] MCP image sources: both tools accept returned references, HTTP(S) URLs, base64
   data URLs and explicit {base64,mime_type} objects, including mixed ordered lists.
   generate_image accepts optional references and uses the native image-conditioned route;

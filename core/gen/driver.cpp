@@ -381,7 +381,8 @@ int Driver::prepare_external(Job& j) {
                     j.krea_edit_preparing = std::async(std::launch::async,
                         [pipeline,input,ticket,canvas,bound] {
                             return pipeline->prepare(input->references, canvas,
-                                                     input->prompt, bound, ticket->cancel);
+                                                     input->prompt, bound, ticket->cancel,
+                                                     input->identity_reference_beside);
                         });
                     return 1;
                 }

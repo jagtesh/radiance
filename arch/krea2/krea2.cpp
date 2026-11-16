@@ -981,8 +981,11 @@ static int declare_dit(RadBuilder* b, const RadModelMeta* meta, Model& m) {
                                            RAD_F64("wadd", 1.0)),
                                 RAD_WEIGHTS(B.w_qn, B.w_kn)),
                       { m.b_qkv }, { m.b_qkv });
-        // The reference writes log(4) into a BF16 attention-bias tensor.
-        const float identity_bias = rad_bf16_to_f32(rad_f32_to_bf16(std::log(4.0f)));
+        // Match the reference's BF16 additive attention bias. v1.2 uses boost 4;
+        // Identity Edit V2 recommends boost 2 for restaging (configured at declaration).
+        const double boost = rad_meta_getf(meta, "pipeline.identity_ref_boost", 2.0);
+        if (!std::isfinite(boost) || boost <= 0 || boost > 16) return RAD_E_INVAL;
+        const float identity_bias = rad_bf16_to_f32(rad_f32_to_bf16(std::log(float(boost))));
         if (m.identity_edit)
             B.op_attn_ref = rw(b, RAD_OP(b, "attn_dense_ref_bias",
                                  RAD_PARAMS(RAD_RANGE("M", 1, T), RAD_INT("head_dim", hd),
@@ -1371,7 +1374,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
         d.default_height = mode_i("default_height", edit ? 1264 : 1024);
         /* Raw: 28 steps on the resolution-shifted schedule, guidance 4.5 in the card's terms.
          * Turbo: 8 steps at a fixed mu of 1.15 (base and max shift equal), no guidance. */
-        d.default_steps = mode_i("default_steps", enhance ? 12 : edit ? 10 : m.turbo ? 8 : 28);
+        d.default_steps = mode_i("default_steps", enhance ? 12 : edit ? 8 : m.turbo ? 8 : 28);
         d.n_sigmas = 0;
         d.sigmas = nullptr;
         d.shift = rad_meta_getf(meta, "scheduler.shift", 1.0);

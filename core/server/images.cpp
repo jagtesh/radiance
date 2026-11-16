@@ -366,7 +366,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         "style", "user", "input_fidelity", "seed", "negative_prompt", "true_cfg_scale",
         "guidance_scale",
         "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler",
-        "rebalance", "mode",
+        "rebalance", "mode", "reference_position",
     };
     for (auto it = body.begin(); it != body.end(); ++it) {
         bool known = false;
@@ -647,6 +647,13 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     if (guided && !r.has_neg)
         return error_response(err_bad(cfg_key, "guidance needs a negative_prompt"), req.peer);
 
+    if (body.contains("reference_position")) {
+        const auto& position = body["reference_position"];
+        if (!identity_edit || !position.is_string() ||
+            (position != "aligned" && position != "beside"))
+            return error_response(err_bad("reference_position",
+                "Krea identity edit accepts aligned (retain layout) or beside (restage subject)"), req.peer);
+    }
     /* ---- the pictures */
     if (edit) {
         if (files.empty())
@@ -806,6 +813,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             ? replace_all(info.tmpl_transparent,"{prompt}",r.prompt) : r.prompt;
         a->negative = r.negative;
         a->size_explicit = size != "auto" || bw > 0;
+        if (body.contains("reference_position"))
+            a->identity_reference_beside = body["reference_position"] == "beside";
         for (const auto& image : r.images) {
             // A transparent result reads the colour channels as they are, as the Python
             // workflow's RGB conversion does (alpha dropped, nothing composited). An opaque

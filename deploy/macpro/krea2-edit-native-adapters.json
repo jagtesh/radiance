@@ -24,8 +24,10 @@
   "default_lora_profile": "default",
   "identity_edit": {
     "required_lora": {
-      "name": "krea2_identity_edit_v1_2",
+      "name": "krea2_identity_edit_v2",
       "weight": 1
-    }
+    },
+    "default_lora_profile": "edit",
+    "reference_position": "aligned"
   }
 }

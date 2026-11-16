@@ -184,7 +184,7 @@ IdentityReference join_references(std::vector<IdentityReference> refs) {
 }
 
 IdentityReference identity_reference(const provider::Tensor& latent, EditCanvas fitted, EditCanvas target,
-                                     int frame) {
+                                     int frame, bool beside) {
     if (frame < 1 || frame > 2) throw std::invalid_argument("krea edit: invalid reference frame");
     if (!valid_target(fitted) || !valid_target(target) ||
         fitted.width > target.width || fitted.height > target.height)
@@ -205,7 +205,8 @@ IdentityReference identity_reference(const provider::Tensor& latent, EditCanvas 
     out.rope.assign(4 * rows, 0.0f);
     out.boost_rows = int64_t(rows);
     const float yoff = ((target.height + 15) / 16 - out.height) * 0.5f;
-    const float xoff = ((target.width + 15) / 16 - out.width) * 0.5f;
+    const float xoff = beside ? float((target.width + 15) / 16)
+                              : ((target.width + 15) / 16 - out.width) * 0.5f;
     float shift[16], divisor[16];
     for (int c = 0; c < 16; ++c) {
         shift[c] = round_latent(mean[c], latent.dtype);
@@ -255,12 +256,13 @@ std::vector<uint16_t> edit_noise(uint64_t seed, EditCanvas canvas) {
 }
 
 EditPipeline::EditPipeline(Settings settings)
-    : conditioning_(std::move(settings.conditioning)),
+    : reference_beside_(settings.identity_reference_beside),
+      conditioning_(std::move(settings.conditioning)),
       vae_(std::move(settings.vae), std::move(settings.vae_sha256)) {}
 
 PreparedEdit EditPipeline::prepare(const std::vector<mm::Frame>& frames, EditCanvas target,
                                    const std::string& prompt, int64_t max_tokens,
-                                   const std::atomic<bool>& cancel) {
+                                   const std::atomic<bool>& cancel, std::optional<bool> reference_beside) {
     if (frames.empty() || frames.size() > 2)
         throw std::invalid_argument("krea edit: one or two pictures");
     std::vector<IdentityReference> refs;
@@ -268,7 +270,8 @@ PreparedEdit EditPipeline::prepare(const std::vector<mm::Frame>& frames, EditCan
     for (size_t i = 0; i < frames.size(); ++i) {
         const auto image = fitted_reference(frames[i], target);
         const EditCanvas fitted{int32_t(image.shape[2]), int32_t(image.shape[1])};
-        refs.push_back(identity_reference(vae_.encode(image, cancel), fitted, target, int(i) + 1));
+        refs.push_back(identity_reference(vae_.encode(image, cancel), fitted, target, int(i) + 1,
+                                          reference_beside.value_or(reference_beside_) && i + 1 == frames.size()));
         grounded.push_back(&frames[i]);
     }
     auto reference = join_references(std::move(refs));
