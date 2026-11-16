@@ -56,7 +56,7 @@ def create_server(
             "Never read or base64-encode image bytes into model context. Reuse image artifacts directly. "
             f"generate_image remains the text-to-image shortcut. Default: {registry.default_blueprint}. "
             f"Available workflows: {names}. Use run_workflow for any listed workflow. "
-            "Legacy model names remain accepted; tools call llama-swap APIs. "
+            "Legacy model names remain accepted; tools call radiance manager's APIs. "
             "Omit seed for a random seed; always report returned seeds and blueprint. "
             "For Krea generation and editing, lora_profile selects a reusable named stack; "
             "omit it for the workflow default. list_capabilities lists stack names. "
@@ -291,7 +291,7 @@ def create_server(
 
     WorkflowName = Literal[tuple(registry.blueprints)]
 
-    @server.tool(description="Run any listed image or edit workflow through llama-swap. "
+    @server.tool(description="Run any listed image or edit workflow through radiance manager. "
         "Supply image only for image-input workflows. Omit optional controls to keep workflow defaults. "
         "Use upload_image for input transfer, reuse request_id on network retries, recover pending jobs with get_generation.")
     async def run_workflow(

@@ -1,6 +1,6 @@
 {
   "router_url": "http://127.0.0.1:8000",
-  "router_config": "/opt/radiance/deploy/llama-swap/config.yaml",
+  "radiance_config": "/opt/radiance/radiance.conf",
   "legacy_proxy_config": "/var/lib/containers/storage/volumes/comfy-mcp-proxy-config/_data/caddy/autosave.json",
   "artifacts_dir": "/var/lib/containers/storage/volumes/comfy-mcp-artifacts/_data",
   "image_directories": {
@@ -32,13 +32,13 @@
     "krea2": {
       "capability": "text-to-image",
       "description": "Krea2 MXFP4 with three LoRAs",
-      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "lora_profiles_file": "/opt/radiance/deploy/lora-profiles/krea2.json",
       "default_lora_profile": "default"
     },
     "krea2-skye": {
       "capability": "text-to-image",
       "description": "Krea2 MXFP4 with the skye LoRA stack",
-      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "lora_profiles_file": "/opt/radiance/deploy/lora-profiles/krea2.json",
       "default_lora_profile": "skye"
     },
     "qwen-image": {
@@ -65,7 +65,7 @@
     "krea2-edit": {
       "capability": "image-to-image",
       "description": "Krea 2 identity edit. One image: edit that picture. Two images, in this order: the scene, then the person or object to place in it",
-      "lora_profiles_file": "/opt/radiance/deploy/llama-swap/lora-profiles/krea2.json",
+      "lora_profiles_file": "/opt/radiance/deploy/lora-profiles/krea2.json",
       "default_lora_profile": "default",
       "max_reference_images": 2
     }
