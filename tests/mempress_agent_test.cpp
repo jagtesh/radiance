@@ -512,4 +512,65 @@ TEST(a_peer_that_does_not_answer_is_planned_as_active) {
     CHECK_EQ(a.last_shadow()["plan"]["shortfall"].get<int64_t>(), (int64_t)0);
 }
 
+/* Audit 2026-11-16 §3.8, MANAGER.md §12 "A worker that loses the manager": a managed worker whose
+ * manager link is dead (the hook answers false) used to fall through to "no board" and was
+ * granted unarbitrated, on a card it shares. It keeps the budget it has: a claim is granted only
+ * while the engine's committed VRAM plus the claim stays within what it held when the link was
+ * first seen dead; anything more is refused; nobody is asked for anything. */
+TEST(a_managed_worker_with_a_dead_manager_link_is_granted_only_what_is_already_its_own) {
+    Tree t;
+    t.card(32 * GiB, 20 * GiB);                 /* 12 GiB free: the old path granted on sight */
+    t.process(100, "5000");
+    mp::Snapshot snap = swift_like(1, 2);
+    const int64_t held = total_vram(snap);
+    int asked = 0, posts = 0, parks = 0;
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, mp::ClaimResult*) {
+        asked++;
+        return false;                           /* the link is dead: no answer, no manager */
+    };
+    h.post = [&](int, const std::string&, const std::string&, int64_t, int*, std::string*) { posts++; return false; };
+    h.park = [&](const mp::ParkWork&) { parks++; return mp::ParkDone{}; };
+    mp::Agent a(config(t), h);
+    a.account_now();
+
+    mp::ClaimResult r = a.claim_sync(1 * GiB, "a KV chunk", 1000);
+    CHECK(!r.granted);
+    CHECK(has(r.why, "manager link"));
+    CHECK_EQ(asked, 1);
+
+    /* It gave 2 GiB of its own back (the free chunks shrank): that much is still its own. */
+    for (auto& it : snap.items)
+        if (it.key == "kv/free_chunks") it.e.bytes = it.e.vram_bytes = 5 * GiB;
+    CHECK_EQ(total_vram(snap), held - 2 * GiB);
+    a.account_now();
+    r = a.claim_sync(1 * GiB, "a KV chunk", 1000);
+    CHECK(r.granted);
+    CHECK(has(r.why, "manager link"));
+    r = a.claim_sync(2 * GiB, "a KV chunk", 1000);
+    CHECK(r.granted);
+    r = a.claim_sync(2 * GiB + 2 * MiB, "a KV chunk", 1000);
+    CHECK(!r.granted);
+    CHECK_EQ(r.shortfall, (int64_t)(2 * MiB));
+    r = a.claim_sync(12 * GiB, "the startup", 1000);
+    CHECK(!r.granted);
+    CHECK_EQ(posts, 0);                         /* nobody was ordered to park or exit */
+    CHECK_EQ(parks, 0);
+}
+
+/* Guard (passes before the fix too): a hand-started engine, with no manager hook at all, is a
+ * single engine and is granted (MANAGER.md §14). */
+TEST(a_hand_started_engine_with_no_manager_hook_is_granted_as_a_single_engine) {
+    Tree t;
+    t.card(32 * GiB, 20 * GiB);
+    t.process(100, "5000");
+    mp::Snapshot snap = swift_like(1, 2);
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    mp::Agent a(config(t), h);
+    a.account_now();
+    CHECK(a.claim_sync(1 * GiB, "a KV chunk", 1000).granted);
+}
+
 RAD_TEST_MAIN()

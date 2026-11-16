@@ -276,7 +276,7 @@ void Engine::mem_open() {
                     const std::string ans = link->request(fmt("%s %s %lld %s\n", RAD_MANAGER_CLAIM, id.c_str(),
                                                               (long long)bytes, w.c_str()), id, timeout_ms + 5000);
                     if (ans.empty()) {
-                        if (!link->alive()) return false;   /* no manager: the board decides */
+                        if (!link->alive()) return false;   /* the link is dead: only its own budget (claim_sync) */
                         res->granted = false;
                         res->why = "the manager did not answer within the claim timeout";
                         return true;
