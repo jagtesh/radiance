@@ -215,7 +215,9 @@ void Agent::activate() {
 /* ------------------------------------------------------------------ publishing (§5.3 Updates) */
 
 void Agent::publish(bool force) {
-    if (!on_board()) return;
+    /* Off the board, still the manager's copy of this engine's extents (its arbiter plans from
+     * fresh reports, but the events feed its table, shadow plans and /manager/status). */
+    if (!on_board() && !hooks_.manager_event) return;
     const std::string st = model_state();
     const Load l = load_now();
     std::vector<Extent> ext = table_.snapshot();
@@ -254,6 +256,7 @@ void Agent::publish(bool force) {
             mev_sent_mono_ = now;
         }
     }
+    if (!on_board()) return;
     std::string why;
     board_.update([&](BoardState& s) {
         BoardEngine* e = s.engine(token_);
@@ -286,8 +289,9 @@ void Agent::publish(bool force) {
 /* ------------------------------------------------------------------ yielding (§3.5, §8.6, M6) */
 
 void Agent::board_tick() {
-    if (!on_board()) return;
+    if (!on_board() && !hooks_.manager_event) return;
     publish(publish_due_.exchange(false));
+    if (!on_board()) return;
     if (exiting_.load() || !ready_.load()) return;
     BoardState s;
     if (!board_.read(&s)) return;
@@ -888,7 +892,7 @@ void Agent::claim_done(const std::string& id) {
 /* ------------------------------------------------------------------ runtime claims */
 
 void Agent::claim_async(int64_t bytes, const char* why) {
-    if (bytes <= 0 || !on_board()) return;
+    if (bytes <= 0 || !arbitrated()) return;
     {
         std::lock_guard<std::mutex> lk(qmu_);
         async_bytes_ = std::max(async_bytes_, bytes);

@@ -971,3 +971,19 @@ alternation run before the next:
 
 Nothing is left with two owners between steps: during step 1 the board is the rollback of a whole
 worker (one option), never a second arbiter of the same claim.
+
+**Step 1 is built and live (2026-11-16).** An engine whose claims the manager decides
+(`mem-arbiter = manager`, a control socket, one rank on `--mem-device`) does not join the board
+(`Agent::arbitrated()`, `core/engine_mem.cpp`): its startup, carve, LoRA, restore and regrow claims,
+its KV save and its runtime claims go by the manager; its extents are pushed as `EVENT extents`
+from the same publish tick; park and exit orders arrive on its loopback port as before. Its log
+says `claims arbitrated by radiance manager (no board)`. An engine the board would not have taken
+(another card, several ranks) still claims from nobody. Live with every worker restarted on it:
+8 Swift/kroma/krea2 alternations and a qwen-image render, every answer and image identical, 53
+claims granted and none refused, the hot cache saved at each stop, and `board.json` listing no
+engine and not written again. Rollback of a worker: `mem-arbiter = board`.
+
+Not done: step 2 (the option and the hand-started engine's run alone), step 3 (deleting the board,
+the C++ arbiter and the planner where nothing calls it) and step 4 (the thresholds to `[manager]`).
+The start overhead the board used to learn per model is no longer learned; it had settled below
+zero for every model (a start uses slightly less than its demand), so nothing was being added.

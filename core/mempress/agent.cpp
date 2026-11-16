@@ -279,7 +279,7 @@ void Agent::control() {
         uint64_t exit_at = 0;
         {
             std::unique_lock<std::mutex> lk(cmu_);
-            const auto until = std::min(next_probe, on_board() ? next_board : next_probe);
+            const auto until = std::min(next_probe, on_board() || hooks_.manager_event ? next_board : next_probe);
             ccv_.wait_until(lk, exit_at_mono_ ? std::min(until, Clock::now() + std::chrono::milliseconds(20)) : until,
                             [&] { return stop_ || !pending_.empty() || publish_due_.load(); });
             if (stop_) return;
@@ -303,7 +303,7 @@ void Agent::control() {
             catch (const std::exception& e) { RAD_WARN("mem: shadow plan failed: %s", e.what()); }
             continue;
         }
-        if (on_board() && (Clock::now() >= next_board || publish_due_.load())) {
+        if ((on_board() || hooks_.manager_event) && (Clock::now() >= next_board || publish_due_.load())) {
             try { board_tick(); }
             catch (const std::exception& e) { RAD_WARN("mem: board: %s", e.what()); }
             next_board = Clock::now() + std::chrono::milliseconds(std::max<int64_t>(cfg_.board_poll_ms, 1));

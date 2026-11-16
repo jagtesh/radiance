@@ -266,7 +266,9 @@ void Engine::mem_open() {
             /* Large pinned host allocations claim host RAM from the manager first (the pool gives
              * back before the engine allocates; a 1536^2 krea2 render was OOM-killed otherwise). */
             /* --mem-arbiter manager (phase 3c): VRAM claims decided by the manager, not the board. */
-            if (cfg_.mem_arbiter == "manager") {
+            /* Only for an engine the board would have taken (one rank, on --mem-device): any other
+             * claims from nobody, as before. */
+            if (cfg_.mem_arbiter == "manager" && board_why.empty()) {
                 hooks.manager_claim = [link](const std::string& id, int64_t bytes, const std::string& why,
                                              int64_t timeout_ms, mp::ClaimResult* res) -> bool {
                     std::string w = why;
@@ -310,7 +312,13 @@ void Engine::mem_open() {
     const std::string board_dir = ac.board_dir;
     mem_agent_ = std::make_unique<mp::Agent>(std::move(ac), std::move(hooks), mem_jobs_.get());
     std::string jerr;
-    if (!board_dir.empty() && !mem_agent_->join(&jerr)) {
+    /* A worker whose claims radiance manager decides does not join the board (docs/MANAGER.md §14:
+     * one arbiter): its claims, its reports (EVENT extents) and its orders use the control socket
+     * and its loopback port only. --mem-arbiter board is the rollback of the whole worker. */
+    const bool managed = mem_agent_->arbitrated();
+    if (managed) {
+        board_why = "radiance manager arbitrates";
+    } else if (!board_dir.empty() && !mem_agent_->join(&jerr)) {
         RAD_ERR("mem: %s", jerr.c_str());
         mem_board_error_ = jerr;
     }
@@ -320,7 +328,11 @@ void Engine::mem_open() {
         r->kv.set_commit_short_hook([this](int64_t bytes) {
             if (mem_agent_) mem_agent_->claim_async(bytes, "a KV chunk the card refused");
         });
-    if (mem_agent_->on_board())
+    if (managed)
+        RAD_INFO("mem: agent: claims arbitrated by radiance manager (no board); extents pushed to it and refreshed every "
+                 "%lld ms, GET /admin/mem; tiers measured every %lld ms on %s; calibration from %s",
+                 (long long)cfg_.mem_account_ms, (long long)cfg_.mem_probe_ms, device.c_str(), calib.c_str());
+    else if (mem_agent_->on_board())
         RAD_INFO("mem: agent (Stage 4): on the board %s; claims arbitrate across engines (idle KV parks, free KV "
                  "chunks decommit, the least recently used idle engine stops when that is not enough); tiers measured "
                  "every %lld ms on %s; calibration from %s",
@@ -339,7 +351,7 @@ int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
         RAD_ERR("startup stopped: the memory board refuses this engine: %s", mem_board_error_.c_str());
         return RAD_E_STATE;
     }
-    if (!mem_agent_ || !mem_agent_->on_board()) return RAD_OK;
+    if (!mem_agent_ || !mem_agent_->arbitrated()) return RAD_OK;
     const int64_t learned = mem_agent_->observed_overhead();
     mem_startup_demand_ = demand;
     const int64_t want = demand + learned;
@@ -366,7 +378,7 @@ int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
 /* The KV carve's share of the startup claim (M8): what the carve is about to back. Committing
  * until serve(), like the startup claim. */
 int Engine::mem_carve_claim(int64_t bytes) {
-    if (!mem_agent_ || !mem_agent_->on_board() || bytes <= 0) return RAD_OK;
+    if (!mem_agent_ || !mem_agent_->arbitrated() || bytes <= 0) return RAD_OK;
     /* The startup claim's part not committed yet (the arena is allocated after the carve, at
      * Ctx::init): an engine's own committing claim is not counted against its next claim, so the
      * carve would otherwise be granted the room the arena was promised, and the arena's commit
@@ -680,7 +692,7 @@ int Engine::mem_ensure_delta_locked(std::string* err, bool keep_mark) {
     int64_t need = 0;
     for (const auto& run : mem_delta_runs_) need += run.second;
     std::string claim;
-    if (mem_agent_ && mem_agent_->on_board()) {
+    if (mem_agent_ && mem_agent_->arbitrated()) {
         const mp::ClaimResult cr = mem_agent_->claim_sync(need, "the LoRA delta planes of " +
                                                               (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name),
                                                           cfg_.mem_claim_timeout_s * 1000);
@@ -893,7 +905,7 @@ void Engine::mem_weights_tick() {
         if (!want || now < mem_restore_retry_ns_) return;
         /* Stage 6b: only a parked arena whose level is not known yet (no request queued): wait. */
         if (bytes == 0 && !layers && !mem_cond_parked_) return;
-        if (mem_agent_ && mem_agent_->on_board()) {
+        if (mem_agent_ && mem_agent_->arbitrated()) {
             const std::string what = layers && regions > 0 ? "parked layers, arena and conditioning"
                                    : layers ? "parked layers" : "the parked arena and conditioning";
             if (mem_agent_->claim_restore(bytes, "restoring " + humanb(bytes) + " of " + what))
@@ -969,7 +981,7 @@ void Engine::mem_tick(bool quiescent) {
         }
     }
     if (mem_agent_) mem_agent_->tick();
-    if (quiescent && mem_agent_ && mem_agent_->on_board()) mem_regrow_states();
+    if (quiescent && mem_agent_ && mem_agent_->arbitrated()) mem_regrow_states();
 }
 
 /* The KV executor (core/mempress/x_kv.h), after the tiers are configured. `max_copy` and
@@ -1137,7 +1149,7 @@ bool Engine::mem_kv_identity(void* id_out, std::string* why) const {
 void Engine::mem_adopt_kv() {
     mem_kv_save_on_ = false;
     if (!xkv_ || cfg_.mem_kv_save == "off" || ranks_.empty() || !ranks_[0]->prefix.enabled()) return;
-    if (cfg_.mem_kv_save == "on" && !(mem_agent_ && mem_agent_->on_board())) {
+    if (cfg_.mem_kv_save == "on" && !(mem_agent_ && mem_agent_->arbitrated())) {
         RAD_INFO("kv save: off for this engine (--mem-kv-save on saves only an engine on the memory board; "
                  "always saves any)");
         return;
