@@ -1158,4 +1158,4 @@ of freshness, reported activity, pending requests and pending claims. The policy
 suite checks 3,000 deterministic generated fleets, including exit protection;
 corrupted-plan cases exercise the production validation gate directly.
 Receipts for the failure, deliberate removal-of-fix checks, fixed suite and real
-Swift-startup/Krea-LoRA overlaps are in runtime/scratch/memory-refusal/.
+Swift-startup/Krea-LoRA overlaps are in docs/audits/evidence/2026-11-16/memory-refusal/.
