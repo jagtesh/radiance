@@ -121,8 +121,10 @@ public:
     bool read(void* p, uint64_t n, uint64_t off) const;
     /* Gives the range's pages back (a hole in each chunk it covers). */
     void punch(uint64_t off, uint64_t n) const;
-    /* Every page of the range is still there (nothing of it was punched). */
-    bool holds(uint64_t off, uint64_t n) const;
+    /* The ranges of [0, capacity) that hold data (not punched), in logical offsets, sorted and
+     * merged across chunk borders; one SEEK_DATA/SEEK_HOLE walk a chunk. False: a chunk's file
+     * system cannot tell (then everything counts as data). */
+    bool data_extents(std::vector<std::pair<uint64_t, uint64_t>>* out) const;
 
 private:
     std::vector<int> fds_;
@@ -212,10 +214,11 @@ public:
     bool read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std::string* why);
     /* A tmpfs file gives a loaded record's pages back (a hole); no-op on disk. */
     void release(uint64_t off, uint64_t bytes);
-    /* The record's pages are all still there. open() and open_chunks() leave out of their lists
-     * every record an earlier reader released (and the entries below it on its chain), and count
-     * them here: a save its reader used and never replaced is not a complete save. */
-    bool holds(uint64_t off, uint64_t bytes) const;
+    /* open() and open_chunks() leave out of their lists every record an earlier reader released
+     * (a hole: one walk over the file's data extents, not a query a record, which on tmpfs walked
+     * to the end of the file each time and made a 3.9 GiB adopt take 43 s), and the entries below
+     * it on its chain, and count them here: a save its reader used and never replaced is not a
+     * complete save. */
     int64_t consumed_entries() const { return consumed_entries_; }
     int64_t consumed_snaps() const { return consumed_snaps_; }
     const std::string& path() const { return path_; }
@@ -236,6 +239,12 @@ private:
     bool        shm_ = false, linked_ = true;
     uint64_t    created_ns_ = 0, file_bytes_ = 0;
     int64_t     consumed_entries_ = 0, consumed_snaps_ = 0;
+public:
+    /* Where open() spent its time, for the adopt line. */
+    struct OpenTimes { double header_ms = 0, index_ms = 0, parse_ms = 0, holes_ms = 0; };
+    const OpenTimes& open_times() const { return times_; }
+private:
+    OpenTimes   times_;
     char*       bounce_ = nullptr;     /* O_DIRECT reads */
     uint64_t    bounce_cap_ = 0;
 };
