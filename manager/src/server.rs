@@ -50,14 +50,21 @@ fn text(status: StatusCode, t: &str) -> Resp {
     r
 }
 
+// The duplicate must not outlive the HTTP connection. Otherwise an errored/cancelled
+// connection can leave a live TCP socket with nobody reading requests from it.
+pub struct HangupWatch(tokio::task::JoinHandle<()>);
+impl Drop for HangupWatch {
+    fn drop(&mut self) { self.0.abort(); }
+}
+
 /// Watches a client socket for hang-up (EPOLLRDHUP) while its requests are held or proxied.
-pub fn watch_hangup(raw: std::os::fd::RawFd, gone: Arc<Gone>) {
+pub fn watch_hangup(raw: std::os::fd::RawFd, gone: Arc<Gone>) -> Option<HangupWatch> {
     let dup = unsafe { libc::fcntl(raw, libc::F_DUPFD_CLOEXEC, 0) };
     if dup < 0 {
-        return;
+        return None;
     }
     let fd = unsafe { OwnedFd::from_raw_fd(dup) };
-    tokio::spawn(async move {
+    Some(HangupWatch(tokio::spawn(async move {
         // Safe: `fd` is our own duplicate, owned by the AsyncFd until it is dropped.
         let Ok(afd) = (unsafe { AsyncFd::register_with_interest(fd, Interest::READABLE) }) else { return };
         loop {
@@ -72,7 +79,7 @@ pub fn watch_hangup(raw: std::os::fd::RawFd, gone: Arc<Gone>) {
                 return;
             }
         }
-    });
+    })))
 }
 
 pub async fn serve(mgr: Arc<Manager>, listener: tokio::net::TcpListener) {
@@ -93,10 +100,12 @@ pub async fn serve(mgr: Arc<Manager>, listener: tokio::net::TcpListener) {
         };
         let _ = stream.set_nodelay(true);
         let gone = Arc::new(Gone::default());
-        watch_hangup(stream.as_raw_fd(), gone.clone());
+        let watch = watch_hangup(stream.as_raw_fd(), gone.clone());
         let m = mgr.clone();
         let header_timeout = Duration::from_secs(m.cfg().manager.int("client-header-timeout-s") as u64);
         tokio::spawn(async move {
+            let _watch = watch; // Also aborted if this connection task is cancelled or panics.
+            let log = m.clone();
             let svc = hyper::service::service_fn(move |req| {
                 let (m, gone) = (m.clone(), gone.clone());
                 async move { Ok::<_, Infallible>(handle(m, req, peer, gone).await) }
@@ -106,7 +115,7 @@ pub async fn serve(mgr: Arc<Manager>, listener: tokio::net::TcpListener) {
                 .header_read_timeout(header_timeout)
                 .keep_alive(true)
                 .serve_connection(hyper_util::rt::TokioIo::new(stream), svc);
-            let _ = conn.await;
+            if let Err(e) = conn.await { log.log(&format!("HTTP connection {peer} ended: {e}")); }
             drop(permit);
         });
     }
@@ -556,4 +565,31 @@ async fn proxy(
     }
     out.headers_mut().insert(HeaderName::from_static("x-radiance-worker"), HeaderValue::from_str(model).unwrap());
     out
+}
+
+#[cfg(test)]
+mod connection_lifetime_tests {
+    use super::*;
+    use tokio::io::AsyncReadExt;
+
+    #[tokio::test]
+    async fn cancelled_http_connection_closes_its_hangup_duplicate() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut client = tokio::net::TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
+        let (server, _) = listener.accept().await.unwrap();
+        let watch = watch_hangup(server.as_raw_fd(), Arc::new(Gone::default())).unwrap();
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let handler = tokio::spawn(async move {
+            let (_server, _watch) = (server, watch);
+            ready_tx.send(()).unwrap();
+            std::future::pending::<()>().await;
+        });
+        ready_rx.await.unwrap();
+        handler.abort();
+        assert!(handler.await.unwrap_err().is_cancelled());
+        let mut byte = [0];
+        let n = tokio::time::timeout(Duration::from_secs(1), client.read(&mut byte)).await
+            .expect("an orphaned hangup watcher kept the abandoned HTTP socket alive").unwrap();
+        assert_eq!(n, 0);
+    }
 }

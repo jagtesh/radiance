@@ -467,6 +467,11 @@ Waiting on the user
 - (none)
 
 Open, high priority
+- [ ] Complete a matched-turn TTFT breakdown after RAM-first parking: recent weight restores
+  cost 0.284–1.495 s and sometimes read 1.52–3.99 GiB from disk after RAM growth refusal; KV reuse
+  still occurs, but several requests re-prefill thousands of tokens. Comparable payloads and
+  separate upload/admission/weight/KV/snapshot/prefill timings are needed. The multi-minute HTTP
+  hang was a separate connection issue (fixed below); cache policy has not been rolled back.
 - [ ] User-run image-variation qualification: compare `variations` and `branch_at_percent`
   across Krea/Qwen/Kroma generation and edits. Implementation is built and deployed; no sampling,
   quality or speed validation claimed. User explicitly took over testing on 2026-11-16.
@@ -542,6 +547,14 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] HTTP hang investigation: the stuck chat POST was queued unread at the manager, not active
+  in Swift; an MCP POST was stranded too. Confirmed that a detached disconnect watcher could
+  retain the socket after its HTTP handler ended. Watcher now has an abort-on-drop owner scoped
+  to the connection; fake worker updated and connection errors logged. Regression requires EOF
+  after handler cancellation, passes with fix and fails with cleanup removed. Entire Rust
+  workspace passed; whole build, manager restart and Swift readiness/hash checks completed.
+  Old orphaned requests require a client retry; the initial handler-exit trigger remains unknown.
+  See docs/audits/2026-11-16-http-stall-and-ttft.md.
 - [x] Optional related image variations added to both MCP tools and Radiance's OpenAI-compatible
   image generation/edit endpoints (custom extensions, not standard hosted OpenAI parameters).
   `variations` means total returned images including the original, 1–4; `branch_at_percent` means
