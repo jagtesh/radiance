@@ -623,6 +623,21 @@ static std::string self_dir(const char* argv0) {
     return sl == std::string::npos ? "." : self.substr(0, sl);
 }
 
+/* libref ops libavx does not implement, by decision (the user, 2026-11-16: not needed in libavx;
+ * audit 2026-11-16 §2). Exactly these, by name: any other libref op libavx lacks fails the
+ * coverage check, and so does a name here that libavx has come to implement
+ * (tests/avx_check_general.sh holds both). */
+static const char* const kExempt[] = {
+    "dequant_w4", "lora_shrink_offset", "lokr_mix", "attn_dense_ref_bias",
+    "gdn_conv_update_tree", "gdn_recurrent_update_tree", "gdn_conv_recurrent_update_tree",
+    "flow_euler_patch",
+};
+static const char* exempt_reason(const char* op) {
+    for (const char* e : kExempt)
+        if (!std::strcmp(e, op)) return "exempt by name (kExempt, avx_check.cpp)";
+    return nullptr;
+}
+
 int main(int argc, char** argv) {
     std::string ref_path = "libref.so", avx_path = "libavx.so";
     int only_level = -1;
@@ -705,20 +720,35 @@ int main(int argc, char** argv) {
      *
      * Any op libref implements and libavx lacks is a failure. For another library every gap is
      * listed. */
-    int missing = 0, device_only = 0;
+    int missing = 0, device_only = 0, exempt = 0, stale = 0;
     std::vector<std::string> gaps;
     for (int i = 0, n = ref.kernel_count(); i < n; ++i) {
         const RadKernelInfo* kr = ref.kernel_at(i);
         if (!kr || !kr->op) continue;
-        if (lib.host_row(kr->op)) continue;
+        const char* why_exempt = ck.own ? exempt_reason(kr->op) : nullptr;
+        if (lib.host_row(kr->op)) {
+            /* An exemption for an op libavx serves has outlived its reason: the list shrinks. */
+            if (why_exempt) {
+                std::printf("STALE   %-24s %s implements it: remove it from kExempt (avx_check.cpp)\n", kr->op, who);
+                ++stale;
+            }
+            continue;
+        }
+        if (why_exempt) {
+            std::printf("EXEMPT  %-24s libref implements it, %s does not: %s\n", kr->op, who, why_exempt);
+            ++exempt;
+            continue;
+        }
         if (lib.row(kr->op)) ++device_only;
         if (ck.own) std::printf("COVER   %-24s libref implements it, %s does not\n", kr->op, who);
         ++missing;
         gaps.push_back(kr->op);
     }
     if (ck.own) {
-        std::printf("coverage: libref %d rows, %s %d rows, %d op(s) missing\n",
-                    ref.kernel_count(), who, lib.kernel_count(), missing);
+        std::printf("coverage: libref %d rows, %s %d rows, %d op(s) missing, %d exempt by name%s\n",
+                    ref.kernel_count(), who, lib.kernel_count(), missing, exempt,
+                    stale ? ", and exemptions for ops it serves (STALE above)" : "");
+        missing += stale;
     } else {
         std::printf("coverage: libref %d rows, %s %d rows; %d of libref's ops have no host row "
                     "here (%d a device row only)", ref.kernel_count(), who, lib.kernel_count(),
