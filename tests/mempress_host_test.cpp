@@ -12,6 +12,8 @@
 #include <sstream>
 #include <fstream>
 #include <sys/mman.h>
+#include <sys/resource.h>
+#include <csignal>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -597,6 +599,37 @@ TEST(kv_save_checksum_sees_one_flipped_bit_anywhere) {
         }
     CHECK_EQ(mp::kvsave_sum(b.data(), b.size()), h);
     CHECK(mp::kvsave_sum(b.data(), b.size() - 1) != h);
+}
+
+/* Scenario S9 (docs/MEMORY_PRESSURE.md §12.5), the save's side: the directory a save goes to has no
+ * room (here: writes past 256 KiB are refused, as a full filesystem refuses them). The save fails
+ * as a whole and says so; nothing is left that a later start would adopt (no final file, no
+ * temporary one), and the process goes on. */
+TEST(s9_a_save_into_a_directory_with_no_room_fails_whole_and_leaves_nothing_to_adopt) {
+    const std::string dir = kv_dir();
+    REQUIRE(!dir.empty());
+    const mp::SaveIdentity id = kv_id();
+    struct rlimit old{};
+    REQUIRE_EQ(::getrlimit(RLIMIT_FSIZE, &old), 0);
+    const auto old_sig = std::signal(SIGXFSZ, SIG_IGN);
+    struct rlimit small = old;
+    small.rlim_cur = 256 * 1024;
+    REQUIRE_EQ(::setrlimit(RLIMIT_FSIZE, &small), 0);
+    std::string path;
+    (void)stderr_of([&] { path = write_save(dir, id, 400, 4, "swift_v2.9.900.rkv"); });   /* ~2 MiB of records */
+    REQUIRE_EQ(::setrlimit(RLIMIT_FSIZE, &old), 0);
+    std::signal(SIGXFSZ, old_sig);
+    CHECK(path.empty());                                  /* the save failed, and said so */
+    int left = 0;
+    for (const auto& e : std::filesystem::directory_iterator(dir))
+        if (e.path().filename().string().find("swift_v2.9.900") != std::string::npos) {
+            ++left;
+            std::fprintf(stderr, "    left behind: %s (%lld bytes)\n", e.path().c_str(), (long long)e.file_size());
+        }
+    CHECK_EQ(left, 0);
+    /* With room again the same save succeeds: nothing of the failed one is in its way. */
+    const std::string ok = write_save(dir, id, 3, 1, "swift_v2.9.900.rkv");
+    CHECK(!ok.empty());
 }
 
 RAD_TEST_MAIN()

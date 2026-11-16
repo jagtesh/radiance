@@ -1526,8 +1526,11 @@ impl Manager {
                 pool.release(&std::mem::take(&mut i.store));
             }
             i.reclaims.clear();
+            i.yielding = None;
             (was, std::mem::take(&mut i.save), after)
         };
+        // Grants of a worker that is gone are not memory anyone is about to commit.
+        self.grants.lock().unwrap().retain(|_, g| g.worker != *w.name);
         // The hot cache: a complete save becomes the next start's adoption (the chunks it fills;
         // the rest and the previous save's go back to the pool); anything else keeps the previous.
         let mut note = String::new();
@@ -1879,7 +1882,8 @@ impl Manager {
         };
         let arbiter = {
             let s = self.arb_stats.lock().unwrap();
-            json!({"granted": s.0, "refused": s.1, "committing": self.grants.lock().unwrap().len()})
+            json!({"granted": s.0, "refused": s.1, "committing": self.grants.lock().unwrap().len(),
+                   "arbitrating": self.claims_arbitrating.load(std::sync::atomic::Ordering::SeqCst)})
         };
         json!({
             "manager": {

@@ -701,6 +701,151 @@ fn vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_rel
     let _ = std::fs::remove_file(&bin);
 }
 
+/// Scenario S7 (docs/MEMORY_PRESSURE.md §12.5), a victim: `kill -9` of a worker the claim is waiting
+/// on. Its memory comes back when the driver frees it; the claim must be granted from the card's
+/// free memory then (not wait out its timeout on a dead engine), nothing of the dead worker stays
+/// held (its pool chunks go back, it is not left yielding), and its next request starts it again.
+#[test]
+fn s7_a_victim_killed_while_a_claim_waits_on_it_frees_the_claim_and_restarts_on_its_next_request() {
+    let dir = fake_card("s7v", 32, 30);
+    let m = Mgr::start(
+        &format!("[global]\nmem-device = {}\n[model:m1]\nmax-queued-requests = 4\nfake-vram-gib = 20\nfake-vram-class = weights\nfake-layer-copy-mib = 2\n\
+                  [model:m2]\nmem-claim-timeout = 30\nfake-claim-gib = 8\n", dir.display()),
+        "mem-credit-wait-extra-ms = 500\nmem-yield-after-ms = 60000\n",
+    );
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("m1's layer chunks", |m| m.status("m1")["layer_copy_chunks"] == 2);
+    let held0 = m.get("/manager/status").json()["manager"]["pool"]["held"].as_u64().unwrap();
+    let pid = m.status("m1")["pid"].as_i64().unwrap() as i32;
+    std::thread::scope(|sc| {
+        // m1 is busy for 20 s: the claim can take nothing of it and waits.
+        let slow = sc.spawn(|| m.post("/v1/chat/completions", json!({"model": "m1", "fake_delay_ms": 20000})).status);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+        m.wait_for("the claim waiting on m1", |m| m.get("/manager/status").json()["manager"]["arbiter"]["arbitrating"] == 1);
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!m.logs().contains("claim answered:"), "{}", m.logs());
+        // kill -9; the driver frees its 20 GiB.
+        let t0 = Instant::now();
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+        std::fs::write(dir.join("mem_info_vram_used"), (10u64 << 30).to_string()).unwrap();
+        m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+        assert!(m.logs().contains("claim answered: GRANT"), "{}", m.logs());
+        assert!(t0.elapsed() < Duration::from_secs(10), "the claim waited {:?} on a dead engine", t0.elapsed());
+        // The request it was serving ends in an error, not a hang.
+        assert!(slow.join().unwrap() >= 500);
+    });
+    // Nothing of the dead worker is left held.
+    m.wait_for("m1 stopped", |m| m.status("m1")["state"] == "stopped");
+    let st = m.status("m1");
+    assert_eq!(st["layer_copy_chunks"], 0, "{st}");
+    assert!(st["yielding"].is_null(), "{st}");
+    assert_eq!(st["in_flight"], 0, "{st}");
+    assert_eq!(st["last_exit"]["signal"], 9, "{st}");
+    let held1 = m.get("/manager/status").json()["manager"]["pool"]["held"].as_u64().unwrap();
+    assert_eq!(held1, held0 - 2, "its two layer-copy chunks went back to the pool");
+    assert_eq!(m.get("/manager/status").json()["manager"]["arbiter"]["arbitrating"], 0);
+    // The survivor serves, and the dead one starts again on its next request.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.status("m1")["starts"], 2);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Scenario S7, the demander: `kill -9` of the claimer in the middle of its arbitration. The claim
+/// dies with it at once (it does not run on to its timeout for a process that is gone), the
+/// engine that had yielded for it admits its held requests again, no grant is left counted, and
+/// the claimer's next start claims afresh.
+#[test]
+fn s7_a_claimer_killed_mid_arbitration_leaves_no_claim_no_yield_and_no_grant_behind() {
+    let dir = fake_card("s7c", 32, 30);
+    let m = Mgr::start(
+        &format!("[global]\nmem-device = {}\n[model:m1]\nmax-queued-requests = 4\nfake-vram-gib = 20\nfake-vram-class = weights\n\
+                  [model:m2]\nmem-claim-timeout = 60\nfake-claim-gib = 8\n", dir.display()),
+        "mem-credit-wait-extra-ms = 500\n",
+    );
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    std::thread::sleep(Duration::from_millis(300));
+    std::thread::scope(|sc| {
+        // m1 serves a 4 s request: the claim makes it yield and waits for the request to end.
+        let slow = sc.spawn(|| m.post("/v1/chat/completions", json!({"model": "m1", "fake_delay_ms": 4000})).status);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+        m.wait_for("m1 yielding", |m| !m.status("m1")["yielding"].is_null());
+        // A request for m1 is held while it yields.
+        let held = sc.spawn(|| (Instant::now(), m.post("/v1/chat/completions", json!({"model": "m1"})).status, Instant::now()));
+        m.wait_for("held", |m| m.status("m1")["held"] == 1);
+        // kill -9 the claimer.
+        let pid = m.status("m2")["pid"].as_i64().unwrap() as i32;
+        let t0 = Instant::now();
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+        m.wait_for("the yield ended", |m| m.status("m1")["yielding"].is_null());
+        assert!(t0.elapsed() < Duration::from_secs(3), "m1 yielded {:?} for a dead claimer", t0.elapsed());
+        let (_, status, done) = held.join().unwrap();
+        assert_eq!(status, 200);
+        assert!(done.duration_since(t0) < Duration::from_secs(8), "the held request waited for the dead claim");
+        assert_eq!(slow.join().unwrap(), 200);
+    });
+    let mg = m.get("/manager/status").json()["manager"].clone();
+    assert_eq!(mg["arbiter"]["arbitrating"], 0, "{mg}");
+    assert_eq!(mg["arbiter"]["committing"], 0, "{mg}");
+    assert!(m.logs().contains("its claimer is gone"), "{}", m.logs());
+    assert!(!m.logs().contains("park order"), "{}", m.logs());
+    // m1 was never parked: its memory is where it was.
+    let used: u64 = std::fs::read_to_string(dir.join("mem_info_vram_used")).unwrap().trim().parse().unwrap();
+    assert_eq!(used, 30u64 << 30);
+    // The claimer starts again and its claim is arbitrated afresh.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("the new claim answered", |m| m.logs().contains("claim answered: GRANT"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Scenario S9 (docs/MEMORY_PRESSURE.md §12.5), as the manager has it: the pool is exhausted (the
+/// manager keeps nothing on disk: its "spill" is the host-RAM pool). Every further ask is refused
+/// with nothing, and nobody stops serving: a worker asking for layer-copy room gets none and
+/// serves (its restores read the file), a save at exit finds no room and goes to the directory, a
+/// directory that cannot be written loses the save and nothing else, the refusals are counted, and
+/// the chunks another worker holds are not taken from it for any of this.
+#[test]
+fn s9_an_exhausted_pool_refuses_every_ask_and_every_worker_keeps_serving() {
+    let m = Mgr::start(
+        "[model:m1]\nfake-layer-copy-mib = 2\n[model:m2]\nfake-layer-copy-mib = 1\nfake-save-entries = 600\n",
+        "hot-cache-pool-initial-mib = 2\nhot-cache-pool-max-mib = 2\n",
+    );
+    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["chunks"] == 2);
+    // m1 takes the whole pool for its layer copies.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("m1's chunks", |m| m.status("m1")["layer_copy_chunks"] == 2);
+    let pool = |m: &Mgr| m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert_eq!(pool(&m)["free_faulted"], 0);
+    // m2 asks for layer-copy room: none, and it serves.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("m2 asked", |m| m.logs().contains("[m2] I fake: holding 0 layer-copy chunks"));
+    assert_eq!(m.status("m2")["layer_copy_chunks"], 0);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    // m2 stops: its save finds no room and goes to the directory; the refusal is counted.
+    assert_eq!(m.control("/manager/stop?model=m2").status, 200);
+    assert_eq!(std::fs::read_to_string(m.dir.join("kv/m2.dir-saved")).ok().as_deref(), Some("no-room"));
+    assert!(m.status("m2")["hot_cache"].is_null());
+    assert!(pool(&m)["refused"].as_u64().unwrap() >= 1, "{}", pool(&m));
+    let t = String::from_utf8_lossy(&m.get("/metrics").body).to_string();
+    assert!(t.lines().any(|l| l.starts_with("radiance_manager_pool_refused_total ") && l.split(' ').nth(1).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) >= 1.0), "{t}");
+    // m1 kept what it held, and serves.
+    assert_eq!(m.status("m1")["layer_copy_chunks"], 2);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.status("m1")["starts"], 1);
+    // The directory itself cannot be written (a file stands where it should be): the next save is
+    // lost, the worker still stops cleanly, starts again and serves.
+    std::fs::remove_dir_all(m.dir.join("kv")).unwrap();
+    std::fs::write(m.dir.join("kv"), b"not a directory").unwrap();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    assert_eq!(m.control("/manager/stop?model=m2").status, 200);
+    m.wait_for("m2 stopped", |m| m.status("m2")["state"] == "stopped");
+    assert_eq!(m.status("m2")["last_exit"]["code"], 0, "{}", m.status("m2"));
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    assert_eq!(m.get("/upstream/m2/fake/state").json()["adopted_entries"], 0);
+}
+
 /// The manager's extent table, as it is (audit E56; docs/MANAGER.md §12 "The table"). It is a
 /// mirror of what each worker last pushed: an `EVENT extents` carries the worker's whole table and
 /// replaces the mirror's copy (it is never merged into it). The arbiter does not plan from the

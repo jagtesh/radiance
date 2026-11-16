@@ -338,7 +338,14 @@ impl Manager {
         let mut rounds_short = 0;
         let mut seq = 0u64;
         let mut own;
+        // The claimer as it was when it asked: a claim does not outlive the process that made it.
+        let claimer_pid = claimer.inner.lock().unwrap().pid;
         loop {
+            if claimer_pid.is_none() || claimer.inner.lock().unwrap().pid != claimer_pid {
+                out.why = "its claimer is gone".into();
+                self.logs.line(&claimer.name, &format!("[manager] claim {id} dropped: its claimer is gone (the engines that yielded for it admit again)"));
+                return out;
+            }
             if t0.elapsed() > timeout {
                 out.why = format!("no memory within {} s: {}", timeout.as_secs(), out.why);
                 self.logs.line(&claimer.name, &format!("[manager] claim {id} refused: {}", out.why));
