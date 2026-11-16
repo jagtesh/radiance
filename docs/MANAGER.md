@@ -684,6 +684,76 @@ after every idle entry was parked to the pool-backed store matches the resident 
 at stop still copies these entries instead of naming where they sit in the pool (the "survives the
 worker" half of this design).
 
+### 12.1 Phase 3f (design, after 3e): the manager performs the transfers
+
+Ruled 2026-11-16. Once the manager owns both ends of a park, the VRAM blocks (3e) and the RAM pool
+chunks (§7.1), it also runs the copy between them. The engine hands over *what* (ranges); the
+manager does the transfer, tunes it, and measures its speed, so calibration has one owner that sees
+every transfer on the card. Not built; nothing below is measured yet unless it says so.
+
+**Roles.**
+
+| Step | Engine | Manager |
+| --- | --- | --- |
+| Park | quiesces the ranges (no kernel of its own reads or writes them after its barrier), names them, waits | copies VRAM to pool chunks, times it, answers done |
+| | verifies if it wants (its card-side sums, taken before the barrier, against the manager's sum of the host copy), then unmaps, flushes, reports `UNMAPPED` | releases the blocks that are wholly unmapped |
+| Restore | asks (a claim), maps the blocks it is given, waits | makes or keeps the blocks, copies pool chunks to VRAM, times it, answers done |
+| | verifies (card-side sums), resumes | keeps or frees the host copy (clean weights: kept; KV: the engine says) |
+
+**What a range is.** The engine never passes addresses, only positions in memory the manager owns:
+
+- weights: a park group is a contiguous run of a key's blocks, `(key, offset, length)`;
+- KV and snapshots: a list of `(key, offset, length)` the engine supplies, one conversation's
+  blocks scattered through its KV pool. This needs the KV pool and the arena on manager blocks
+  too, which 3e does not do (weights only). 3e's cut, large blocks mapped a granule at a time,
+  is what makes that possible without a descriptor a granule;
+- the destination is the manager's choice: `(chunk, offset)` in the pool. The engine learns only a
+  token for each parked range, to name it at the restore or to drop it.
+
+**The manager's side of the copy.** The manager maps a block into its own address space
+(`hsa_amd_vmem_address_reserve`, `map`, `set_access`: its own handle, no import), registers pool
+chunks for DMA, and copies with ROCr's copy call (`hsa_amd_memory_async_copy`), which runs on SDMA
+and needs no queue and no kernel of the caller.
+
+**Cross-process ordering.** Two rules, both carried by lines on the control socket; the latency of
+a socket round trip (tens of microseconds) is nothing beside a copy, so no HSA signal is shared
+between processes:
+
+1. *The engine's barrier before the manager reads.* The engine sends `PARK <generation> <ranges>`
+   only after its own queue has completed every kernel that could touch the ranges, and it starts
+   none until the answer. The generation is the extent's (§12): a manager order that arrives for an
+   older generation is refused.
+2. *The manager's completion before the engine's next pass.* The manager answers `PARKED` (or
+   `RESTORED`) only after its copy's completion signal, and after its own check of the bytes it
+   wrote. The engine does not unmap (park) or read (restore) before that line.
+
+A manager that dies mid-copy takes its workers with it (PDEATHSIG), so no engine acts on a
+half-written range. A worker that dies mid-park leaves a host copy the manager drops and blocks
+that are still whole.
+
+**The flush rule applies to the manager too.** The stale translation lives in the unmapping
+process, and with 3f the manager is one: after it unmaps a block from its own address space it runs
+the 2 MiB flush itself, before it releases the block or maps anything at that address. To keep
+that rare, the manager keeps a block mapped for as long as it holds it (address space is free), and
+unmaps in batches only when blocks are released.
+
+**To find out before building (a probe, as for 3e: `tools/vmem-share-probe` grown by these cases).**
+
+| Question | Why it decides the design |
+| --- | --- |
+| The manager's cost once it copies: VRAM and RSS after its first `async_copy` | Today it is 0 VRAM and 6 MiB because it creates no queue. ROCr may create internal queues or a blit object on the first copy |
+| Copy rate from the manager, VRAM to registered pool chunks and back, one copy at a time | The engine measures about 50 GiB/s out and 40.6 GiB/s in from registered pages (§7.2); the manager must match it |
+| Two copies at once from the manager (two SDMA engines, if the card and ROCr give two) | The engine's fastest path runs two streams, SDMA and a blit kernel. The manager runs no kernel. If SDMA alone, or two SDMA streams, reach the same rate, the manager needs no kernel; if not, the choice is between a slower transfer, a small kernel-capable context in the manager (it would no longer cost nothing), or leaving the second stream in the engine |
+| Identity across processes: the engine writes, barrier, the manager reads; the manager writes, done, the engine reads | The two ordering rules above, checked word by word under load |
+| The 4c/4d aliasing cases with the manager as the process that unmaps | The flush rule for the manager's own unmaps |
+| Registering pool chunks in the manager: cost per GiB, and whether the engine's own registration of the same chunk can go | Pinning was the expensive part in the engine (0.04 s/GiB pre-faulted, 0.25-2 s/GiB fresh) |
+
+**What moves and what is deleted.** The copy paths of `x_weights` and `x_kv` (TierExec's copy to
+and from host, the pinned windows, the RAM-copy streams), the host store's pinning, and the
+engine's calibration of copies move to the manager; the engine keeps the barrier, the naming of
+ranges, the unmap and flush, and the verification. `mem-calib` becomes the manager's file, written
+from the transfers it performed. §14's table says so.
+
 ## 13. Changes elsewhere
 
 - **AGENTS.md:** one engine binary plus one manager binary, both built from this tree by the same
@@ -726,11 +796,12 @@ the same commit).
 | Concern | Owner | The engine keeps (executor only) | Today, and what is deleted from the engine |
 | --- | --- | --- | --- |
 | VRAM claims and arbitration: who gets memory, from whom, in what order | manager (`arbiter.rs`) | sends `CLAIM`, waits, commits, sends `DONE`; turns a `REFUSE` into the request's 503 | Live for every model since 15 Nov (`mem-arbiter = manager`). Deleted: the board arbiter (the claim rounds, credit waits and exit orders in `agent_board.cpp`), `mem-arbiter` itself, the fallback of a claim to the board |
-| The policy ladder: which unit parks, the score, the anti-thrash hold, the deepest-first tail | manager (`policy.rs`) | nothing; an order names what to give back and the engine carries it out | Both sides have it (`core/mempress/policy.*` and `policy.rs`, held together by shared vectors). Deleted: the C++ planner and the vectors' C++ half, once no engine plans. Until then the Rust ladder is authoritative and the C++ one may only execute an order's own selection |
+| The ladder across workers: which worker gives memory, how much, in which rung order, the anti-thrash hold between workers | manager (`policy.rs`) | chooses *which of its own units* fill an order (see the content row): it is the expert on its caches | Both sides plan whole today (`core/mempress/policy.*` and `policy.rs`, held together by shared vectors). Deleted: the C++ planning over other engines' extents and the vectors' C++ half for it. The engine keeps only the choice inside its own budget |
 | Thresholds: the VRAM reserve, watermarks, slack, rounds, deadlines, yield and exit waits | manager (`[manager]` keys, each with the drift test) | none of them | Engine options today (`mem-vram-reserve-mib`, `mem-watermark-*`, `mem-slack-*`, `mem-arbitration-rounds`, `mem-park-deadline-ms`, `mem-credit-wait-*`, `mem-exit-wait-ms`, `mem-yield-after-ms`, `mem-hold-*`, `mem-score-epsilon-ms`), read by the manager from the claimer's resolved options. They move to `[manager]`; the engine options are deleted |
 | The extent table of one worker | engine (the only writer, I8) | builds it, bumps generations, pushes every change (`EVENT extents`), answers `/admin/mem` | Unchanged |
 | The global table: every worker's extents side by side | manager (a mirror, never edited) | - | Deleted: the board's reports, and every read of another engine's record |
-| Park and restore execution: decommit, copy out, commit, copy or read back, the card-side sums | engine (`x_kv`, `x_weights`, the arena and state parks) | all of it, including which of its own restore sources to try next when one is slow | Unchanged. The orders come only from the manager (`/admin/mem/park`, `/admin/mem/exit` now; lines on the control socket later) |
+| Park and restore as seen by the engine: quiesce, name the ranges, unmap and flush, map again, verify | engine | all of it | Today the engine also runs the copies (`x_kv`, `x_weights`, the arena and state parks). The orders come only from the manager (`/admin/mem/park`, `/admin/mem/exit` now; lines on the control socket later) |
+| The transfer itself: the copy between VRAM and host RAM of a park and a restore, its tuning and its speed | manager, from phase 3f (it owns both ends: the VRAM blocks and the pool chunks) | hands over the ranges, waits for done, verifies | Engine today (the TierExec and weights copy paths, the pinned windows). They move to the manager in 3f and are deleted from the engine; until 3f the engine is the one owner |
 | When to trim slack and when to restore in the background | manager (an order, or a grant of the engine's claim) | a restore it needs for a request it holds is a claim; giving free chunks back is always allowed | Engine timers today (`mem-slack-idle-ms`, `mem-unpark-quiet-ms`). They stay only as "give back" and "ask"; the pressure level they key on comes from the manager, not from the engine's own reading of the card |
 | The unmap flush and the commit settle (the driver defects) | engine | runs the 2 MiB flush in its own process after every unmap batch, before it reuses the address or reports | Unchanged: it cannot be done from outside the process (probe 4e) |
 | Card accounting: free VRAM, grants not yet committed, what each worker holds | manager (sysfs, its grant list, its block ledger) | reports its own committed and resident bytes; checks its own ledger against its own fdinfo | Deleted: the engine's attribution of other processes' VRAM, the start overhead learned on the board (`mem-overhead-weight`; the manager learns it per model) |
@@ -743,8 +814,8 @@ the same commit).
 | Admission ahead of a worker: holding during a start or a yield, the in-flight limit, the manager's 429 and 503 | manager | - | The limit's value is the engine's resolved `max-queued-requests + max-waiting-requests`: one number, in `[model:NAME]` |
 | Scheduling inside a worker: its FIFO, sequence slots, batching, the interleave | engine | all of it; its own 429 is a backstop at the same number, never a second policy | Unchanged |
 | Whether a worker is active (may be parked or stopped) | manager (the requests it admitted and has not seen finish) | reports loading and exiting | Deleted: `mem-activate-hold-ms` and the engine's own activity vote, once the manager's count is the only input |
-| Which conversations a cache holds and for how long (`prefix-cache-ttl`), the context floor | engine (content) | - | Unchanged: the manager owns bytes, never content |
-| Calibration (bandwidths, commit and park costs) | manager (stores the values and plans with them) | measures on its own card and reports the numbers; uses its own estimate for its own deadlines | The engine reads and writes `mem-calib` today; the file moves to the manager |
+| Content: which conversations a cache holds and for how long (`prefix-cache-ttl`), the context floor, and what to park first within the engine's own budget | engine (ruled 16 Nov: each engine is the expert on its own caches) | - | Unchanged: the manager owns bytes and the order between workers, never content |
+| Calibration (transfer bandwidths, commit and park costs) | manager (ruled 16 Nov: it performs the transfers from 3f, so it measures them itself, stores the values and plans with them) | until 3f: measures its own copies and reports the numbers. After: only what it alone can time (its own map, unmap and flush) | The engine reads and writes `mem-calib` today; the file moves to the manager, and the engine's calibration of copies (`calib.*`) is deleted with its copy paths |
 | The board (`/dev/shm/radiance-mem`) | nobody: removed | - | Deleted: `board.*`, the board half of `agent*.cpp`, `mem-state-dir`, `mem-board-*`, `mem-report-timeout-ms`; `scripts/radiance-capacity.py` reads the manager |
 | The protocol between the two | `core/manager_protocol.h` (one file, mirrored and tested on both sides) | - | Unchanged |
 | Routing, keys, presets, ports, logs, the options fingerprint | manager | - | Unchanged |
