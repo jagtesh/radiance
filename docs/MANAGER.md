@@ -698,3 +698,68 @@ worker" half of this design).
   (core/config.cpp), the fd modes of `SaveWriter` and `SavedFile` (core/mempress/kvsave.*), and
   their use in `XKv::save`/`adopt` (core/mempress/x_kvsave.cpp).
 - **llama-swap** files stay for rollback; `deploy/llama-swap/README.md` says which router is live.
+
+## 14. The ownership boundary between the manager and the engine
+
+Decided 2026-11-16. Every memory and lifecycle concern has exactly one owner. This section is the
+rule for phase 3e, for the board's retirement, and for every later change: a change that gives a
+concern a second owner is wrong, however convenient.
+
+**The rule.**
+
+- The **manager decides**. It owns every decision that involves more than one worker, every
+  resource that is shared between workers or outlives one, and every worker's life cycle.
+- The **engine executes and reports**. It owns the work on its own GPU memory (map, unmap, flush,
+  copy, check), the content of its own caches, the scheduling of requests it has been given, and
+  the truth about its own extents. It never decides for another engine, never reads another
+  engine's state, and holds no policy about who gets memory.
+- An engine may always **ask** (a claim, an ASK) and may always **give back**. Neither is a
+  decision about anyone else.
+- A **hand-started engine** (no control socket) is a single engine: its budget is the card's free
+  memory at its start, it claims from nobody and parks for nobody. That is a mode of the executor,
+  not a second arbiter.
+
+**The table.** "Today" is the tree at 86fe4741; "deleted" is what leaves the engine in the board's
+retirement (the exact list is confirmed file by file when it is done, and this table is updated in
+the same commit).
+
+| Concern | Owner | The engine keeps (executor only) | Today, and what is deleted from the engine |
+| --- | --- | --- | --- |
+| VRAM claims and arbitration: who gets memory, from whom, in what order | manager (`arbiter.rs`) | sends `CLAIM`, waits, commits, sends `DONE`; turns a `REFUSE` into the request's 503 | Live for every model since 15 Nov (`mem-arbiter = manager`). Deleted: the board arbiter (the claim rounds, credit waits and exit orders in `agent_board.cpp`), `mem-arbiter` itself, the fallback of a claim to the board |
+| The policy ladder: which unit parks, the score, the anti-thrash hold, the deepest-first tail | manager (`policy.rs`) | nothing; an order names what to give back and the engine carries it out | Both sides have it (`core/mempress/policy.*` and `policy.rs`, held together by shared vectors). Deleted: the C++ planner and the vectors' C++ half, once no engine plans. Until then the Rust ladder is authoritative and the C++ one may only execute an order's own selection |
+| Thresholds: the VRAM reserve, watermarks, slack, rounds, deadlines, yield and exit waits | manager (`[manager]` keys, each with the drift test) | none of them | Engine options today (`mem-vram-reserve-mib`, `mem-watermark-*`, `mem-slack-*`, `mem-arbitration-rounds`, `mem-park-deadline-ms`, `mem-credit-wait-*`, `mem-exit-wait-ms`, `mem-yield-after-ms`, `mem-hold-*`, `mem-score-epsilon-ms`), read by the manager from the claimer's resolved options. They move to `[manager]`; the engine options are deleted |
+| The extent table of one worker | engine (the only writer, I8) | builds it, bumps generations, pushes every change (`EVENT extents`), answers `/admin/mem` | Unchanged |
+| The global table: every worker's extents side by side | manager (a mirror, never edited) | - | Deleted: the board's reports, and every read of another engine's record |
+| Park and restore execution: decommit, copy out, commit, copy or read back, the card-side sums | engine (`x_kv`, `x_weights`, the arena and state parks) | all of it, including which of its own restore sources to try next when one is slow | Unchanged. The orders come only from the manager (`/admin/mem/park`, `/admin/mem/exit` now; lines on the control socket later) |
+| When to trim slack and when to restore in the background | manager (an order, or a grant of the engine's claim) | a restore it needs for a request it holds is a claim; giving free chunks back is always allowed | Engine timers today (`mem-slack-idle-ms`, `mem-unpark-quiet-ms`). They stay only as "give back" and "ask"; the pressure level they key on comes from the manager, not from the engine's own reading of the card |
+| The unmap flush and the commit settle (the driver defects) | engine | runs the 2 MiB flush in its own process after every unmap batch, before it reuses the address or reports | Unchanged: it cannot be done from outside the process (probe 4e) |
+| Card accounting: free VRAM, grants not yet committed, what each worker holds | manager (sysfs, its grant list, its block ledger) | reports its own committed and resident bytes; checks its own ledger against its own fdinfo | Deleted: the engine's attribution of other processes' VRAM, the start overhead learned on the board (`mem-overhead-weight`; the manager learns it per model) |
+| Physical VRAM blocks (3e) | manager (`vram.rs`: create, export, the ledger, release) | imports, maps, unmaps and flushes, reports `FILLED` and `UNMAPPED`; never releases what it did not create | Built, gated off. Memory private to a worker (elastic KV, the arena) is still committed by the engine itself until it moves onto blocks; that is execution inside a grant, not ownership of the card |
+| The host-RAM pool: chunks, growth, shrink, the order of reclaim under host pressure | manager (`pool.rs`) | maps and pins the chunks it was given; gives a free one back; obeys `RECLAIM` | Deleted when every pinned allocation asks first: the engine's own host budget (`hostbudget.*`, the MemAvailable rule). Today the `host` ask is advisory |
+| Saved KV across a worker's exit (the hot cache) and its persistence at the manager's stop | manager (the chunks, the handoff, the cap, the persisted files) | writes and reads the save format; verifies lineage and checksums | The directory save stays only for a hand-started engine and a dead manager |
+| RAM copies of parked layers | manager owns the memory; engine owns the copy's validity | copies, checks sums, drops a bad copy | Unchanged |
+| The disk tier's budget (spill room) | manager | writes and reads its spill files | The engine reads `statvfs` itself today; moves with the host budget |
+| Worker life cycle: start, stop, restart, reload, crash handling, exit orders, the least-recently-used stop under host pressure (rung H4), any future idle TTL of a whole worker | manager | exits when told and saves first | Deleted: engines ordering other engines to exit (the board's rung 4), an engine waiting for another to be gone |
+| Admission ahead of a worker: holding during a start or a yield, the in-flight limit, the manager's 429 and 503 | manager | - | The limit's value is the engine's resolved `max-queued-requests + max-waiting-requests`: one number, in `[model:NAME]` |
+| Scheduling inside a worker: its FIFO, sequence slots, batching, the interleave | engine | all of it; its own 429 is a backstop at the same number, never a second policy | Unchanged |
+| Whether a worker is active (may be parked or stopped) | manager (the requests it admitted and has not seen finish) | reports loading and exiting | Deleted: `mem-activate-hold-ms` and the engine's own activity vote, once the manager's count is the only input |
+| Which conversations a cache holds and for how long (`prefix-cache-ttl`), the context floor | engine (content) | - | Unchanged: the manager owns bytes, never content |
+| Calibration (bandwidths, commit and park costs) | manager (stores the values and plans with them) | measures on its own card and reports the numbers; uses its own estimate for its own deadlines | The engine reads and writes `mem-calib` today; the file moves to the manager |
+| The board (`/dev/shm/radiance-mem`) | nobody: removed | - | Deleted: `board.*`, the board half of `agent*.cpp`, `mem-state-dir`, `mem-board-*`, `mem-report-timeout-ms`; `scripts/radiance-capacity.py` reads the manager |
+| The protocol between the two | `core/manager_protocol.h` (one file, mirrored and tested on both sides) | - | Unchanged |
+| Routing, keys, presets, ports, logs, the options fingerprint | manager | - | Unchanged |
+
+**How the retirement applies it.** One step at a time, each with a full build, the tests and a live
+alternation run before the next:
+
+1. A worker with a manager does not join the board; its claims, reports and exit orders use the
+   control socket only. The board code still exists but no manager-run worker executes it.
+2. The rollback (`mem-arbiter = board`) is removed only when step 1 has served every model through
+   an alternation of all of them with no board directory present, and a hand-started engine has
+   been shown to run alone as a single engine.
+3. The dead code is deleted in the same change that removes the option, not left behind a switch:
+   the board, the C++ arbiter, the C++ planner where nothing calls it, and the options above.
+4. The thresholds move to `[manager]`.
+
+Nothing is left with two owners between steps: during step 1 the board is the rollback of a whole
+worker (one option), never a second arbiter of the same claim.
