@@ -245,9 +245,11 @@ int64_t rad_dev_host_blocks(void) { return g_host_blocks.load(std::memory_order_
 
 namespace {
 std::atomic<int64_t> g_vmem_committed{0};
+std::atomic<int64_t> g_vmem_imported{0};
 }  /* namespace */
 
 int64_t rad_dev_vmem_committed(void) { return g_vmem_committed.load(std::memory_order_relaxed); }
+int64_t rad_dev_vmem_imported(void) { return g_vmem_imported.load(std::memory_order_relaxed); }
 
 namespace {
 std::atomic<int64_t> g_commit_settle_ns{0};   /* the engine sets --mem-commit-settle-ms */
@@ -409,6 +411,7 @@ void VMem::release() {
             }
         g_vmem_committed.fetch_sub(e.second, std::memory_order_relaxed);
     }
+    for (const auto& b : imported_) g_vmem_imported.fetch_sub(b.second, std::memory_order_relaxed);
     imported_.clear();
     if (!ext_.empty()) {
         g_retired.fetch_add(committed_, std::memory_order_relaxed);
@@ -541,6 +544,7 @@ int VMem::import(int64_t off, int64_t bytes, int fd) {
         return rc;
     }
     add_extent(off, bytes);
+    g_vmem_imported.fetch_add(bytes, std::memory_order_relaxed);
     imported_.insert(std::lower_bound(imported_.begin(), imported_.end(), std::make_pair(off, (int64_t)0)), { off, bytes });
     g_last_commit_ns.store(mono_now_ns(), std::memory_order_release);
     return RAD_OK;
@@ -590,7 +594,11 @@ int VMem::decommit(int64_t off, int64_t bytes) {
         std::vector<int64_t> told;
         for (const int64_t o : gone) {
             auto it = std::lower_bound(imported_.begin(), imported_.end(), std::make_pair(o, (int64_t)0));
-            if (it != imported_.end() && it->first == o && !is_committed(o, g)) { told.push_back(o); imported_.erase(it); }
+            if (it != imported_.end() && it->first == o && !is_committed(o, g)) {
+                g_vmem_imported.fetch_sub(it->second, std::memory_order_relaxed);
+                told.push_back(o);
+                imported_.erase(it);
+            }
         }
         if (fr < 0) {
             /* No flush: the blocks are unmapped here but a stale translation may still reach them.

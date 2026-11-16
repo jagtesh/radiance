@@ -194,6 +194,16 @@ Agent::Facts Agent::measure() const {
         f.self_shared = sh;
     }
     f.clients_resident = f.vram.resident_clients;
+    if (!pci.empty() && cfg_.owner_pid > 0) {
+        /* The blocks' owner apart from everyone else (see build_report's accounting). */
+        f.owner_resident = f.others_plain = f.others_shared = 0;
+        for (const ClientVram& c : resident_clients(pci, cfg_.roots.proc, nullptr)) {
+            if (c.pid == cfg_.pid) continue;
+            if (c.pid == cfg_.owner_pid) { f.owner_resident += c.resident; continue; }
+            f.others_plain += c.resident;
+            f.others_shared += c.shared;
+        }
+    }
     f.host = probe_host(cfg_.roots, 0);
     f.disk = probe_fs(existing_ancestor(cfg_.spill_dir));
     f.shm = probe_fs(cfg_.shm_dir);
@@ -297,9 +307,23 @@ Json Agent::build_report(const Facts& f, bool full) {
      * plugin's own hipMalloc) and what no live client holds: the driver's own reservations and
      * VRAM still draining from exited processes. */
     const int64_t used = f.vram.used;
-    const int64_t others = f.clients_resident >= 0 && f.self_resident >= 0 ? std::max<int64_t>(0, f.clients_resident - f.self_resident) : 0;
+    /* VRAM blocks radiance manager owns and workers map (phase 3e): sysfs counts a block once, the
+     * kernel's fdinfo counts it in full in the owner's client and again in every client that maps
+     * it. Summing every client put the owner's copy of this engine's own weights under "others"
+     * (unaccounted about -15 GiB on every worker, audit 2026-11-16 §3.6). The owner's client is
+     * therefore not a holder of its own: a block is counted through the worker that maps it. What
+     * the owner holds beyond this engine's imports is either mapped by another worker (and is in
+     * that worker's count, among its shared memory) or mapped by no one (a stopped model's
+     * weights): the part the other clients' shared memory cannot cover is counted as the owner's
+     * idle blocks. The estimate errs low, so nothing is counted twice. */
+    const bool owned = f.owner_resident >= 0 && f.self_resident >= 0;
+    const int64_t imported = s.imported_bytes;
+    const int64_t owner_idle = owned ? std::max<int64_t>(0, f.owner_resident - imported - f.others_shared) : 0;
+    const int64_t clients = owned ? f.self_resident + f.others_plain + owner_idle : f.clients_resident;
+    const int64_t others = owned ? f.others_plain + owner_idle
+                         : f.clients_resident >= 0 && f.self_resident >= 0 ? std::max<int64_t>(0, f.clients_resident - f.self_resident) : 0;
     const int64_t driver = f.self_resident >= 0 ? f.self_resident - committed : 0;
-    const int64_t draining = used >= 0 && f.clients_resident >= 0 ? std::max<int64_t>(0, used - f.clients_resident) : 0;
+    const int64_t draining = used >= 0 && clients >= 0 ? std::max<int64_t>(0, used - clients) : 0;
     const int64_t unaccounted = used >= 0 ? used - committed - others : 0;
 
     const Load ld = load_now();
@@ -372,7 +396,10 @@ Json Agent::build_report(const Facts& f, bool full) {
     j["accounting"] = {
         {"sysfs_used", used}, {"extents", committed}, {"unaccounted", unaccounted},
         {"unaccounted_driver", driver}, {"draining", draining}, {"others_resident", others},
-        {"clients_resident", f.clients_resident}, {"self_resident", f.self_resident},
+        {"clients_resident", clients}, {"self_resident", f.self_resident},
+        /* Phase 3e: what this engine maps of the manager's blocks, the manager's client (the same
+         * memory, not counted again) and the blocks no worker maps. */
+        {"imported", imported}, {"owner_resident", owned ? f.owner_resident : 0}, {"owner_idle", owner_idle},
         /* extents + unaccounted + others = sysfs used, by construction; the independent check is
          * this engine's extents against the kernel's own count of it (fdinfo), as a share of the
          * card's used VRAM. */
@@ -539,6 +566,8 @@ std::string Agent::metrics() {
     line("rad_mem_unaccounted_vram_bytes", "", a.value("unaccounted", (int64_t)0));
     head("rad_mem_draining_vram_bytes", "gauge", "sysfs used beyond every live client's resident VRAM: the driver's own reservations and VRAM exited processes have not yet given back.");
     line("rad_mem_draining_vram_bytes", "", a.value("draining", (int64_t)0));
+    head("rad_mem_imported_vram_bytes", "gauge", "VRAM this engine maps from blocks radiance manager owns (counted once, in this engine's extents).");
+    line("rad_mem_imported_vram_bytes", "", a.value("imported", (int64_t)0));
     head("rad_mem_resident_vram_bytes", "gauge", "The kernel's count of this process (fdinfo drm-resident-vram, shared included).");
     line("rad_mem_resident_vram_bytes", "", a.value("self_resident", (int64_t)0));
     head("rad_mem_host_pinned_bytes", "gauge", "Pinned host memory through the host budget, by use.");

@@ -588,6 +588,9 @@ private:
 /* Bytes backed by every VMem in the process, for Engine::start's receipt. VMem commits bypass the
  * rad_dev_alloc ledger, so without this the engine's accounting would miss the elastic pools. */
 int64_t rad_dev_vmem_committed(void);
+/* Of those, bytes backed by blocks another process owns (VMem::import): the kernel counts them in
+ * the owner's client and in this one (docs/MANAGER.md §12, "Accounting"). */
+int64_t rad_dev_vmem_imported(void);
 
 #if defined(RAD_HAVE_HIP) && RAD_HAVE_HIP
 /* Null when the build has HIP but the machine shows no device, so a machine with ROCm installed
