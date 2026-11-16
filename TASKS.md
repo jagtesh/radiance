@@ -463,7 +463,7 @@ order within each group.
 In progress (Opus agents, started 2026-11-16 13:50)
 - [ ] KV save path: slow directory adopt, refused hot-cache save, pool huge pages, then re-check
   the exit delay (items below).
-- [ ] Turn snapshots on Swift (item below).
+- [ ] Turn snapshots on Swift: fix landed (a9ebef81), NOT deployed (parked for the usage limit).
 
 Waiting on the user
 - (none)
@@ -477,11 +477,18 @@ Open, high priority
   after the 12:56 deploy). Expected about 1 s.
 - [ ] At a stop the manager refused a hot-cache save of 3.86 GiB ("pool 2.00 GiB free, cap room
   12.00 GiB") instead of growing the pool, so the save went to /dev/shm (and hit the slow adopt).
-- [ ] Turn snapshots on Swift (user: keep them, find the problem, fix it): they do not help
-  prompts under 2048 tokens, because the DFlash drafter caps a hit 2048 tokens before the prompt
-  end. Carry the drafter's window in the turn snapshot (or accept the hit and decode without drafts
-  until it refills), and reduce the per-prompt cost (one snapshot copy, one extra short step).
-  Also: `checkpoint-slots auto` does not count the turn ring in its per-sequence share.
+- [ ] Turn snapshots on Swift: cause found and fixed in a9ebef81 (the DFlash2 drafter's 2048-token
+  window now rides in the checkpoint slot beside linear state, +20 MiB a snapshot; trunk half
+  saved behind the step, drafter half behind the drafter's context pass; `checkpoint-slots auto`
+  counts the ring). Unit test fails before (cached 0,0,0) and passes after (0,928,992, drafting
+  at once). To do: deploy (whole-tree ninja under both locks, fast tier, rolling restart when
+  idle), then the live check: `runtime/scratch/turnsnap-live/bench.py convo <seed> 3` and
+  `decode <seed> 4`; before (live, 14:20): cache 0 every turn, TTFT 0.36-0.44 s on 930-1125-token
+  prompts, decode 85-99 tok/s; `live.py ident 2` must stay `a3e484936d53d8e1 True` (its 30-token
+  prompt takes no snapshot). Startup should say "draft floor: ... 1 in the window snapshot".
+  Old-layout KV saves are refused once (identity). Not done: the per-prompt cost (one copy, now
+  181 MiB on Swift, and one extra short step); an engine-level host test (qwen35_fp8 + DFlash2 on
+  libref dies at an unresolved gated_quant op at the tiny shape).
 - [ ] 4-8 s between the exit save and exit (audit #13): not reproduced by the strace run of
   13:12 (0.47 s; the save went to the directory). Re-check once a save goes to the hot cache.
 - [ ] krea2 restore refused by the card once (12:24): out of memory, re-claimed and finished,
