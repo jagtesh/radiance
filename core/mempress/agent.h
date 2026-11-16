@@ -214,8 +214,9 @@ struct AgentHooks {
      * extents as it publishes them, and its arbiter's plans. Absent: no manager. */
     std::function<void(const std::string& line)> manager_event;
     /* --mem-arbiter manager (phase 3c): a VRAM claim decided by radiance manager instead of the
-     * board. Fills `res` and returns true when the manager answered; false (no manager) falls back
-     * to the board. `manager_claim_done` tells it the granted memory is committed. */
+     * board. Fills `res` and returns true when the manager answered; false: the link is dead, and
+     * the claim is held to the engine's own budget (Agent::claim_sync), never granted on the
+     * card's free memory. `manager_claim_done` tells it the granted memory is committed. */
     std::function<bool(const std::string& id, int64_t bytes, const std::string& why, int64_t timeout_ms,
                        ClaimResult* res)> manager_claim;
     std::function<void(const std::string& id)> manager_claim_done;
@@ -431,6 +432,9 @@ private:
     std::atomic<uint64_t> engine_epoch_{0};
     std::atomic<uint64_t> last_activate_mono_{0};
     std::atomic<int>      claim_seq_{0};
+    /* Committed VRAM when the manager link was first seen dead (-1: the link answers): the budget
+     * claims are held to until a manager answers again. */
+    std::atomic<int64_t>  dead_link_budget_{-1};
     std::atomic<bool>     publish_due_{false};
     uint64_t    published_mono_ = 0;         /* control thread */
     std::string published_sig_;              /* control thread */

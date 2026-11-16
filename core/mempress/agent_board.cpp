@@ -622,15 +622,41 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
     };
     if (bytes <= 0) return finish(true);
     /* --mem-arbiter manager: radiance manager decides (phase 3c), with or without a board; with no
-     * answer from it (no manager), the board below. */
+     * answer from it (the link is dead), only what is already this engine's own is granted. */
     if (hooks_.manager_claim) {
         res.id = fmt("c-%lld-%d", (long long)cfg_.pid, claim_seq_.fetch_add(1) + 1);
         if (hooks_.manager_claim(res.id, bytes, why, timeout_ms, &res)) {
             RAD_INFO("mem: claim %s %s by the manager in %lld ms: %s", res.id.c_str(), res.granted ? "granted" : "refused",
                      (long long)waited(), res.why.c_str());
+            dead_link_budget_.store(-1);   /* a manager answers again: its grants are the budget */
             return finish(res.granted);
         }
         res.id.clear();
+        /* The manager link is gone (docs/MANAGER.md §12, "A worker that loses the manager"): this
+         * engine keeps the grant it has and asks nobody. Its budget is what it held committed when
+         * the link was first seen dead; a claim is granted only while committed + bytes stays
+         * within it (memory that was already its own), never on the card's free memory, which a
+         * manager it cannot hear may have given to someone else. */
+        int64_t committed = 0;
+        for (const Extent& e : table_.snapshot()) committed += e.vram_bytes;
+        int64_t budget = dead_link_budget_.load();
+        if (budget < 0) {
+            budget = committed;
+            dead_link_budget_.store(budget);
+            RAD_WARN("mem: the manager link is gone: this engine keeps its budget of %s, claims nothing beyond it "
+                     "and parks for nobody until a manager answers", gib(budget).c_str());
+        }
+        if (committed + bytes <= budget) {
+            res.why = fmt("the manager link is gone: %s within this engine's own budget %s (committed %s)",
+                          gib(bytes).c_str(), gib(budget).c_str(), gib(committed).c_str());
+            return finish(true);
+        }
+        res.shortfall = committed + bytes - budget;
+        res.why = fmt("the manager link is gone: %s is %s beyond this engine's budget %s (committed %s); "
+                      "refused, not arbitrated", gib(bytes).c_str(), gib(res.shortfall).c_str(), gib(budget).c_str(),
+                      gib(committed).c_str());
+        RAD_WARN("mem: claim refused: %s", res.why.c_str());
+        return finish(false);
     }
     const PolicyParams& prm = cfg_.params;
     VramFacts v0 = probe_vram(cfg_.roots);
