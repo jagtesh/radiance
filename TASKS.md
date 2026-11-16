@@ -461,22 +461,15 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress (Opus agents, started 2026-11-16 13:50)
-- [ ] KV save path: slow directory adopt, refused hot-cache save, pool huge pages, then re-check
-  the exit delay (items below).
+- [ ] KV save path (parked 14:50 for the usage limit; adopt and save-room fixes done and live,
+  see Done): left to do, the teardown re-check below. Worktree runtime/scratch/kvsave-wt,
+  deploy script runtime/scratch/kvsave-deploy.sh.
 - [ ] Turn snapshots on Swift: fix landed (a9ebef81), NOT deployed (parked for the usage limit).
 
 Waiting on the user
 - (none)
 
 Open, high priority
-- [ ] Pool chunks get no huge pages: `ShmemHugePages` 0 with shmem_enabled `within_size` after the
-  2026-11-16 restart. `pool.rs` fallocates an empty memfd, so i_size is 0 while pages are
-  allocated and within_size refuses huge pages; ftruncate first (also `kvsave.rs:213`).
-- [ ] Adopting a directory KV save is slow: 3.85 GiB from /dev/shm in 42.9 s (about 90 MB/s),
-  trace of 2026-11-16 13:12. This is Swift's slow first request after a restart (46 s; 90.6 s
-  after the 12:56 deploy). Expected about 1 s.
-- [ ] At a stop the manager refused a hot-cache save of 3.86 GiB ("pool 2.00 GiB free, cap room
-  12.00 GiB") instead of growing the pool, so the save went to /dev/shm (and hit the slow adopt).
 - [ ] Turn snapshots on Swift: cause found and fixed in a9ebef81 (the DFlash2 drafter's 2048-token
   window now rides in the checkpoint slot beside linear state, +20 MiB a snapshot; trunk half
   saved behind the step, drafter half behind the drafter's context pass; `checkpoint-slots auto`
@@ -490,7 +483,16 @@ Open, high priority
   181 MiB on Swift, and one extra short step); an engine-level host test (qwen35_fp8 + DFlash2 on
   libref dies at an unresolved gated_quant op at the tiny shape).
 - [ ] 4-8 s between the exit save and exit (audit #13): not reproduced by the strace run of
-  13:12 (0.47 s; the save went to the directory). Re-check once a save goes to the hot cache.
+  13:12 (0.47 s; the save went to the directory). Re-check once a save goes to the hot cache:
+  saves go there again since c4d74cfa (live 14:44: 13 chunks for 3.10 GiB); run
+  runtime/scratch/fix-audit/teardown-probe.sh once (not run: parked for the usage limit).
+- [ ] Pool chunks have almost no huge pages, and the manager cannot fix it: within_size is not
+  refusing them (fallocate on an empty memfd tries 2 MiB folios too); host RAM is too fragmented
+  (thp_file_fallback 996 of 1024 for 2 GiB) and compaction fails host-wide (compact_fail 3.29 M
+  against 153 k successes). A MADV_HUGEPAGE populate got 30 of 1024 at 0.5 GiB/s (fallocate
+  11.9), so it was reverted (d02fb631, fb259f10). Needs a host-level decision (hugetlbfs reserved
+  at boot, or proactive compaction on the PVE host). /proc/meminfo here is LXCFS's: ShmemHugePages
+  always reads 0; use /proc/vmstat or smaps.
 - [ ] krea2 restore refused by the card once (12:24): out of memory, re-claimed and finished,
   but 4 arbitration rounds and 27 s to prepare the render. Not investigated.
 - [ ] S8 (memory hog down to the reserve): never run, so the OOM fixes are unproven under a
@@ -547,6 +549,13 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Directory KV save adopt was quadratic: the hole check (86e806e9) did SEEK_HOLE from each
+  record, walking a tmpfs file to its end each time. One extent walk now; the adopt line has a
+  breakdown (ba042391). Live 14:44: 3.10 GiB from /dev/shm adopted in 32.0 ms (hole scan 31.4 ms),
+  against 42885 ms at 13:12. Test 7131.6 ms -> 7.0 ms.
+- [x] A save the pool's free chunks could not hold was refused; the pool now grows for it within
+  max and host room (c4d74cfa, e2e test). Live 14:44: "13 chunks (3.25 GiB) for a save of 3.10 GiB".
+  Deployed 14:44 with fast tier 178/178; Swift identity a3e484936d53d8e1 True x2; krea2 render 200.
 - [x] Container restarted (13:44): memlock unlimited for PID 1 and the manager (was 8 MiB); manager
   came back by itself; Swift identity `a3e484936d53d8e1` unchanged; 1 memlock line this boot.
 - [x] Adversarial mutation review of every 2026-11-16 fix and the MCP code: every fix's test fails
