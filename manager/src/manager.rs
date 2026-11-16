@@ -80,6 +80,8 @@ pub struct Inner {
     pub view: Option<(crate::policy::EngineView, Instant)>,
     /// The manager's end of the running worker's control socket.
     pub control: Option<OwnedFd>,
+    /// The pressure level last told to this worker on that socket (None: not yet).
+    pub pressure_sent: Option<&'static str>,
     pub last_save: Option<Peek>,
     pub use_: String,
     /// When the stop under way escalates to SIGKILL: set by the stop that sent SIGTERM, shared by
@@ -190,8 +192,11 @@ pub struct Manager {
     pub shutting_down: std::sync::atomic::AtomicBool,
     /// The host-RAM pool behind the hot cache (hot-cache on).
     pub pool: std::sync::OnceLock<Arc<HostPool>>,
-    /// Shadow plans (phase 3b): made, agreeing with the board, the last difference.
-    pub shadow_stats: Mutex<(u64, u64, Option<String>)>,
+    /// Claims being arbitrated now, and those past their rounds and still short (the pressure level).
+    pub claims_arbitrating: std::sync::atomic::AtomicI64,
+    pub claims_short: std::sync::atomic::AtomicI64,
+    /// The pressure level last measured for each card (by its sysfs path; "" the first card).
+    pub pressure: Mutex<BTreeMap<String, String>>,
     pub rolling: std::sync::atomic::AtomicBool,
     /// Phase 3c: one VRAM claim arbitrated at a time; claims granted and not committed (Q).
     pub arb_lock: Mutex<()>,
@@ -246,14 +251,13 @@ pub(crate) fn calib_free_credit_ms(r: &Resolved) -> f64 {
         .unwrap_or(200.0)
 }
 
-/// The ladder's tunables from the worker's resolved options (params.cpp policy_params).
-pub(crate) fn params_of(r: &Resolved) -> crate::policy::Params {
-    let mut p = crate::policy::Params::default();
-    let f = |k: &str| r.get(k).and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<f64>().ok());
-    if let Some(v) = f("--mem-hold-min-ms") { p.hold_min_s = v / 1000.0 }
-    if let Some(v) = f("--mem-hold-restore-multiple") { p.hold_multiple = v }
-    if let Some(v) = f("--mem-score-epsilon-ms") { p.score_epsilon_s = v / 1000.0 }
-    p
+/// The ladder's tunables: `[manager]` keys (docs/MANAGER.md §14).
+pub(crate) fn params_of(m: &crate::config::Values) -> crate::policy::Params {
+    crate::policy::Params {
+        hold_min_s: m.int("mem-hold-min-ms") as f64 / 1000.0,
+        hold_multiple: m.float("mem-hold-restore-multiple"),
+        score_epsilon_s: m.int("mem-score-epsilon-ms") as f64 / 1000.0,
+    }
 }
 
 impl Reclaim for Manager {
@@ -428,7 +432,9 @@ impl Manager {
             me: "manager".into(),
             shutting_down: false.into(),
             pool: std::sync::OnceLock::new(),
-            shadow_stats: Mutex::new((0, 0, None)),
+            claims_arbitrating: Default::default(),
+            claims_short: Default::default(),
+            pressure: Mutex::new(BTreeMap::new()),
             rolling: false.into(),
             arb_lock: Mutex::new(()),
             grants: Mutex::new(BTreeMap::new()),
@@ -561,6 +567,7 @@ impl Manager {
                     reclaims: BTreeMap::new(),
                     view: None,
                     control: None,
+                    pressure_sent: None,
                     last_save: None,
                     stop_deadline: None,
                     stop_killed: false,
@@ -884,93 +891,69 @@ impl Manager {
         });
     }
 
-    /// An event from a worker (phase 3b, core/mempress/mevents.h).
+    /// An event from a worker (core/mempress/mevents.h): its extents, as it pushes them.
     fn event(&self, w: &Worker, kind: &str, body: &str) {
         match kind {
             "extents" => match serde_json::from_str::<crate::policy::EngineView>(body) {
                 Ok(v) => w.inner.lock().unwrap().view = Some((v, Instant::now())),
                 Err(e) => self.logs.line(&w.name, &format!("[manager] an extents event this manager cannot read: {e}")),
             },
-            "plan" => self.shadow(w, body),
             _ => {}
         }
     }
 
-    /// Shadow mode (phase 3b): the plan the manager would make for the claim the worker's arbiter
-    /// just planned, from the manager's own table of pushed extents, compared with the board's.
-    fn shadow(&self, w: &Worker, body: &str) {
-        use crate::policy::{plan_vram, EngineView, Plan, RUNG_NAMES};
-        #[derive(serde::Deserialize)]
-        struct V {
-            id: i32,
-            model: String,
-            #[serde(default)]
-            claim_queued: bool,
-            #[serde(default)]
-            extents: usize,
-        }
-        #[derive(serde::Deserialize)]
-        struct Ev {
-            need: i64,
-            now: u64,
-            views: Vec<V>,
-            plan: Plan,
-        }
-        let ev: Ev = match serde_json::from_str(body) {
-            Ok(e) => e,
-            Err(e) => return self.logs.line(&w.name, &format!("[manager] shadow: a plan event this manager cannot read: {e}")),
-        };
-        let (calib, params) = {
-            let i = w.inner.lock().unwrap();
-            let r = i.resolved.as_ref().ok();
-            (r.map(|r| load_calib(r)).unwrap_or_default(), r.map(params_of).unwrap_or_default())
-        };
-        let ws = self.workers.read().unwrap();
-        let mut views: Vec<EngineView> = Vec::new();
-        let mut notes = Vec::new();
-        for v in &ev.views {
-            let src = if v.id == 0 { Some(w) } else { ws.get(&v.model).map(|x| x.as_ref()) };
-            let got = src.and_then(|x| x.inner.lock().unwrap().view.clone());
-            match got {
-                Some((mut g, at)) => {
-                    g.id = v.id;
-                    g.claim_queued = v.claim_queued;
-                    if g.extents.len() != v.extents {
-                        notes.push(format!("{}: board {} extents, manager {} ({:.1} s old)", v.model, v.extents, g.extents.len(), at.elapsed().as_secs_f64()));
-                    }
-                    views.push(g);
-                }
-                None => notes.push(format!("{}: no table in the manager", v.model)),
+    /// The card's VRAM pressure as the manager measures it (docs/MANAGER.md §14: it owns the
+    /// thresholds and the grants in flight), told to every worker on that card whenever the level
+    /// changes and to a new worker at once: "PRESSURE vram <level>". An engine holds no threshold of
+    /// its own; it only acts on the word (copy-on-idle, slack given back).
+    pub fn push_pressure(&self) {
+        let cfg = self.cfg();
+        let m = &cfg.manager;
+        let ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
+        let mut levels: BTreeMap<String, &'static str> = BTreeMap::new();
+        for w in ws {
+            let (dev, fd, sent) = {
+                let i = w.inner.lock().unwrap();
+                let fd = match (&i.control, i.pid) {
+                    (Some(c), Some(_)) => c.as_raw_fd(),
+                    _ => continue,
+                };
+                let dev = i.resolved.as_ref().ok().and_then(|r| r.get("--mem-device")).unwrap_or("").to_string();
+                (dev, fd, i.pressure_sent)
+            };
+            let level = *levels.entry(dev.clone()).or_insert_with(|| {
+                let Some((total, free)) = crate::arbiter::vram(&dev) else { return "none" };
+                let q = self.committing("", free);
+                crate::policy::pressure_level(
+                    total, free, m.int("mem-vram-reserve-mib") << 20, q, m.int("mem-vram-watermark-floor-mib") << 20,
+                    m.float("mem-watermark-fraction"),
+                    self.claims_arbitrating.load(std::sync::atomic::Ordering::SeqCst) > 0,
+                    self.claims_short.load(std::sync::atomic::Ordering::SeqCst) > 0,
+                )
+            });
+            if sent == Some(level) {
+                continue;
+            }
+            let l = format!("{PRESSURE} vram {level}\n");
+            let n = unsafe { libc::send(fd, l.as_ptr() as *const libc::c_void, l.len(), libc::MSG_NOSIGNAL) };
+            if n == l.len() as isize {
+                w.inner.lock().unwrap().pressure_sent = Some(level);
+                self.logs.line(&w.name, &format!("[manager] pressure: vram {level}"));
             }
         }
-        drop(ws);
-        let mine = plan_vram(ev.need, 0, &views, &calib, &params, ev.now, true);
-        let name = |id: i32| ev.views.iter().find(|v| v.id == id).map(|v| v.model.clone()).unwrap_or_else(|| id.to_string());
-        let key = |p: &Plan| {
-            let mut v: Vec<String> = p.items.iter().map(|i| format!("{}#{}@{}:{}", name(i.engine), i.extent, RUNG_NAMES[i.rung as usize], i.bytes)).collect();
-            v.sort();
-            let mut st: Vec<String> = p.stop.iter().map(|&i| name(i)).collect();
-            st.sort();
-            (v, st)
-        };
-        let (a, b) = (key(&ev.plan), key(&mine));
-        let agree = a == b;
-        let gib = |p: &Plan| p.freed as f64 / GIB;
-        let line = if agree {
-            format!("[manager] shadow: agrees with the board: {} items, {} stops, {:.2} GiB for {:.2} GiB", a.0.len(), a.1.len(), gib(&mine), ev.need as f64 / GIB)
-        } else {
-            let only_board: Vec<&String> = a.0.iter().filter(|x| !b.0.contains(x)).take(6).collect();
-            let only_mine: Vec<&String> = b.0.iter().filter(|x| !a.0.contains(x)).take(6).collect();
-            format!(
-                "[manager] shadow: differs from the board for {:.2} GiB: board {} items {:.2} GiB stops {:?}, manager {} items {:.2} GiB stops {:?}; only the board's {:?}; only the manager's {:?}{}",
-                ev.need as f64 / GIB, a.0.len(), gib(&ev.plan), a.1, b.0.len(), gib(&mine), b.1, only_board, only_mine,
-                if notes.is_empty() { String::new() } else { format!("; tables: {}", notes.join("; ")) }
-            )
-        };
-        self.logs.line(&w.name, &line);
-        let mut sh = self.shadow_stats.lock().unwrap();
-        sh.0 += 1;
-        if agree { sh.1 += 1 } else { sh.2 = Some(line) }
+        *self.pressure.lock().unwrap() = levels.into_iter().map(|(k, v)| (k, v.to_string())).collect();
+    }
+
+    /// The pressure thread: every mem-pressure-poll-ms.
+    pub fn start_pressure(self: &Arc<Self>) {
+        let me = Arc::downgrade(self);
+        std::thread::spawn(move || loop {
+            let Some(m) = me.upgrade() else { return };
+            let ms = m.cfg().manager.int("mem-pressure-poll-ms") as u64;
+            m.push_pressure();
+            drop(m);
+            std::thread::sleep(Duration::from_millis(ms));
+        });
     }
 
     /// Chunks for `w`'s RAM copies of parked layers: as many as are free now (maybe none), the
@@ -1310,6 +1293,14 @@ impl Manager {
                 (pool.opts.chunk_bytes >> 20).to_string(),
             ]);
         }
+        // What every worker is told, hot cache or not: it has a manager (descriptor FD_CONTROL is
+        // the control socket: its claims and orders are the manager's), and the VRAM it leaves
+        // unclaimed when it sizes itself is the manager's reserve.
+        args.extend([
+            FLAG_MANAGER_LINK.into(),
+            FLAG_VRAM_RESERVE.into(),
+            cfg.manager.get("mem-vram-reserve-mib").to_string(),
+        ]);
         // The control socket (core/manager_protocol.h).
         let mut sv = [-1; 2];
         let control = unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0, sv.as_mut_ptr()) };
@@ -1383,6 +1374,7 @@ impl Manager {
             i.ready_s = None;
             i.save.clear();
             i.control = ours;
+            i.pressure_sent = None;
             i.running_fp = Some(resolved.fingerprint.clone());
             i.vram_prefix = Some(vram_prefix);
             i.pending_restart = false;
@@ -1392,6 +1384,8 @@ impl Manager {
         if let Some(c) = w.inner.lock().unwrap().control.as_ref().and_then(|c| c.try_clone().ok()) {
             self.serve_control(w.clone(), c);
         }
+        // The handshake's pressure line: the worker knows the level before it serves.
+        self.push_pressure();
 
         // Ready when /health answers 200; failed when it exits first or times out.
         let timeout = Duration::from_secs(cfg.manager.int("worker-start-timeout-s") as u64);
@@ -1864,10 +1858,6 @@ impl Manager {
                 })),
             }));
         }
-        let shadow = {
-            let s = self.shadow_stats.lock().unwrap();
-            json!({"plans": s.0, "agree": s.1, "last_difference": s.2})
-        };
         let vram = match self.vram.lock().unwrap().as_ref() {
             Some(l) => {
                 let (held, idle) = l.bytes();
@@ -1889,8 +1879,8 @@ impl Manager {
                 "listen": cfg.manager.get("listen"),
                 "hot_cache_bytes": hot,
                 "pool": self.pool.get().map(|p| p.stats()),
-                "shadow": shadow,
                 "arbiter": arbiter,
+                "pressure": *self.pressure.lock().unwrap(),
                 "vram_blocks": vram,
                 "hot_cache_cap_bytes": (cfg.manager.int("hot-cache-cap-mib") as u64) << 20,
                 "rolling_restart": self.rolling.load(std::sync::atomic::Ordering::SeqCst),

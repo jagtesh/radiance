@@ -1961,7 +1961,6 @@ int Engine::plan() {
         int64_t ck_slot = 0, host_arenas = 0;
         bool ngram_device = false, ngram_host = false;
         const int64_t ctx = cfg_.max_ctx ? cfg_.max_ctx : meta_.n_ctx_train;
-        bool board_engine = false;   /* on a card the memory manager watches (set below) */
         /* Stage 5 of the memory manager (docs/MEMORY_PRESSURE.md §6.1): a dense text engine on one
          * card with VMem gets an elastic weights pool laid out in park groups, so its layers can
          * park under another engine's claim. Anything that moves or rewrites weights after the
@@ -2022,16 +2021,17 @@ int Engine::plan() {
             rad_dev_props(r->device, &props);
             f.capacity = props.vram_bytes;
             f.free     = props.vram_free;
-            /* Stage 4 of the memory manager (docs/MEMORY_PRESSURE.md §6.5 row 1): an engine on the
-             * board sizes itself as if the card held only it. What other engines hold is theirs
-             * to give back when this one claims it (the startup claim below, and a claim for each
-             * KV chunk later), so it is not taken out of this engine's address space for good. */
-            if (ranks_.size() == 1) {
+            /* An engine radiance manager started, on the card it arbitrates, sizes itself as if the
+             * card held only it (docs/MEMORY_PRESSURE.md §6.5 row 1). What other engines hold is
+             * theirs to give back when this one claims it (the startup claim below, and a claim
+             * for each KV chunk later), so it is not taken out of this engine's address space for
+             * good. An engine started by hand is a single engine: its budget is the card's free
+             * memory as it finds it, and it takes nothing back from anyone (docs/MANAGER.md §14). */
+            if (cfg_.manager_link && ranks_.size() == 1) {
                 const std::string pci = dev_pci_address(r->device);
                 const bool watched = !pci.empty() && (cfg_.mem_device.empty() ||
                                      std::filesystem::path(cfg_.mem_device).filename().string() == pci);
                 if (watched) {
-                    board_engine = true;
                     const std::vector<int64_t> me{(int64_t)::getpid()};
                     const int64_t all = mp::resident_total_bytes(pci, "/proc", nullptr);
                     const int64_t self = mp::resident_total_bytes(pci, "/proc", &me);
@@ -2202,15 +2202,6 @@ int Engine::plan() {
         if (cfg_.tower_resolved == TablePlacement::Ram)
             for (size_t i = 0; i < facts.size(); ++i)
                 facts[i].statics -= tower_pin_bytes(wfs[i], cfg_.embedding_resolved);
-        /* §9.2: on the card radiance manager arbitrates, the global reserve is the only VRAM floor:
-         * the budget leaves --mem-vram-reserve-mib, whatever --vram-reserve-mib says. */
-        if (board_engine) {
-            if (cfg_.given.count("--vram-reserve-mib") && cfg_.gpu_headroom_mib != cfg_.mem_vram_reserve_mib)
-                RAD_WARN("--vram-reserve-mib %lld is ignored on the card the memory manager arbitrates: its only "
-                         "floor is --mem-vram-reserve-mib %lld (docs/MEMORY_PRESSURE.md §9.2)",
-                         (long long)cfg_.gpu_headroom_mib, (long long)cfg_.mem_vram_reserve_mib);
-            cfg_.gpu_headroom_mib = cfg_.mem_vram_reserve_mib;
-        }
         VramBudget vb;
         RAD_TRY(vram_budget_resolve(cfg_, facts, &vb));
         /* Stage 4 (§4.2 M8): the startup claim. Every pool's size is known now and none is

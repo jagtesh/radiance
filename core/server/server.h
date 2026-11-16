@@ -281,9 +281,6 @@ public:
     int64_t  in_flight() const { return admissions_->total.load(std::memory_order_relaxed); }
     /* Requests waiting for an admission place, every lane. */
     int64_t  waiting() const;
-    /* The memory manager's yield (docs/MEMORY_PRESSURE.md §8.6): while held, no waiter is
-     * admitted and new requests wait in arrival order; resuming wakes them. */
-    void     hold_admission(bool on);
     /* An accepted exit order: true, and from then on every request is refused 503 with
      * Retry-After, when nothing is admitted or waiting; false (nothing changes) otherwise. */
     bool     try_exit();
@@ -507,7 +504,7 @@ private:
         std::condition_variable cv;
         std::deque<uint64_t> wait_normal, wait_critic;   /* tickets in arrival order */
         uint64_t next_ticket = 0;
-        bool     held = false, exiting = false, stopping = false;
+        bool     exiting = false, stopping = false;
         void release(int64_t n, bool is_critic);
     };
     struct ImageAdmissionHold {

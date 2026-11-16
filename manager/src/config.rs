@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy)]
 pub enum Kind {
     Int(i64, i64),
+    /// A decimal number in [lo, hi].
+    Float(f64, f64),
     Switch,
     Text,
     Path,
@@ -61,6 +63,27 @@ pub static MANAGER_SPECS: &[Spec] = &[
     spec("hot-cache-pool-shrink-below-mib", "4096", Kind::Int(0, 1 << 30), "MemAvailable less mem-host-reserve-mib under this: layer copies are taken back, then free chunks above the initial size; growth leaves this much"),
     spec("hot-cache-pool-check-ms", "1000", Kind::Int(10, 600000), "how often the pool re-faults returned chunks, grows and shrinks"),
     spec("vram-blocks", "off", Kind::Switch, "phase 3e: workers started with --mem-vram-blocks back their weights pool with VRAM blocks the manager owns (HSA, loaded only when on), so a restart finds its weights on the card; idle blocks are released first when a claim needs memory"),
+    // The arbitration's thresholds (docs/MANAGER.md §14: the manager decides, so every one of them
+    // is the manager's; an engine refuses them by name). The names are the engine options they were.
+    spec("mem-vram-reserve-mib", "256", Kind::Int(0, 1 << 30), "VRAM the arbiter never grants: the only VRAM floor. Written on every worker's command line as --vram-reserve-mib, so an engine sizes itself to leave it"),
+    spec("mem-watermark-fraction", "0.03", Kind::Float(0.0, 1.0), "the VRAM high watermark as a fraction of the card, above mem-vram-watermark-floor-mib: headroom under it is LOW pressure"),
+    spec("mem-vram-watermark-floor-mib", "512", Kind::Int(0, 1 << 30), "the smallest VRAM high watermark"),
+    spec("mem-slack-fraction", "0.5", Kind::Float(0.0, 16.0), "a claim's plan asks for its need plus this fraction of the watermark (hysteresis, never a reason to stop an engine)"),
+    spec("mem-slack-cap-mib", "256", Kind::Int(0, 1 << 30), "the most slack a claim's plan adds"),
+    spec("mem-hold-min-ms", "2000", Kind::Int(0, 86400000), "anti-thrash: an extent restored less than this long ago is taken last"),
+    spec("mem-hold-restore-multiple", "4", Kind::Float(0.0, 1000.0), "anti-thrash: or this many times its restore time, whichever is longer"),
+    spec("mem-score-epsilon-ms", "50", Kind::Int(0, 86400000), "added to restore + park time in the victim score, so a free park does not divide by zero"),
+    spec("mem-arbitration-rounds", "5", Kind::Int(1, 1000), "rounds a claim plans again at once after a shortfall; past them it retries every mem-arbiter-poll-ms until its timeout"),
+    spec("mem-park-deadline-ms", "4000", Kind::Int(1, 86400000), "how long a park order may take: sent in the order, where the engine stops and answers with what it did"),
+    spec("mem-credit-wait-multiple", "4", Kind::Float(0.0, 1000.0), "after the orders, wait for the card to show the memory free: this many times the calibrated credit time"),
+    spec("mem-credit-wait-extra-ms", "2000", Kind::Int(0, 86400000), "plus this much"),
+    spec("mem-exit-wait-ms", "30000", Kind::Int(0, 86400000), "how long the arbiter waits for an engine it stopped (rung 4) to be gone"),
+    spec("mem-yield-after-ms", "0", Kind::Int(0, 86400000), "how long a claim waits on an active engine before that engine yields (new requests held, running ones finish)"),
+    spec("mem-arbiter-poll-ms", "250", Kind::Int(1, 86400000), "the arbiter's wait before it plans again once a claim is past its rounds"),
+    spec("mem-report-wait-ms", "750", Kind::Int(1, 86400000), "how long the arbiter waits for a worker's report (GET /admin/mem); no answer is planned as active"),
+    spec("mem-grant-settle-ms", "20", Kind::Int(0, 10000), "a grant after parks waits this long: the driver wipes released VRAM shortly after its release"),
+    spec("mem-free-poll-ms", "50", Kind::Int(1, 60000), "how often the arbiter reads the card's free memory while it waits for it"),
+    spec("mem-pressure-poll-ms", "250", Kind::Int(10, 600000), "how often the manager measures each card's VRAM pressure; a change of level is told to every worker on it (PRESSURE)"),
     spec("persist-on-shutdown", "on", Kind::Switch, "at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt"),
     spec("model-meta-file", "", Kind::Path, "JSON file of what each engine reported of itself when ready (context_length for /v1/models), kept across manager restarts; empty: memory only"),
     spec("log-ring-lines", "4000", Kind::Int(0, 10000000), "worker log lines kept in memory for /logs and /logs/stream"),
@@ -153,6 +176,9 @@ impl Values {
     pub fn int(&self, k: &str) -> i64 {
         self.get(k).parse().unwrap()
     }
+    pub fn float(&self, k: &str) -> f64 {
+        self.get(k).parse().unwrap()
+    }
     pub fn on(&self, k: &str) -> bool {
         self.get(k) == "on"
     }
@@ -187,6 +213,16 @@ fn apply(specs: &'static [Spec], vals: &mut Values, lines: &[Line], src: &str, p
                     return Err(format!("{path}:{}: {} must be in [{lo}, {hi}]", l.line, l.key));
                 }
                 n.to_string()
+            }
+            Kind::Float(lo, hi) => {
+                let n: f64 = l
+                    .value
+                    .parse()
+                    .map_err(|_| format!("{path}:{}: {} takes a number, not '{}'", l.line, l.key, l.value))?;
+                if !n.is_finite() || n < lo || n > hi {
+                    return Err(format!("{path}:{}: {} must be in [{lo}, {hi}]", l.line, l.key));
+                }
+                l.value.clone()
             }
             Kind::Addr => {
                 l.value
@@ -410,6 +446,31 @@ mod tests {
         assert!(conf("[model:a]\n[model:b]\n[manager:b]\naliases = a\n").unwrap_err().contains("already an ID"));
         assert!(conf("key = 1\n").unwrap_err().contains("inside a [section]"));
         assert!(conf("[manager\n").unwrap_err().contains("ends with ']'"));
+    }
+
+    /// docs/MANAGER.md §14, step 4: the arbitration's thresholds are [manager] keys, each with the
+    /// default the engine option had.
+    #[test]
+    fn config_the_arbiters_thresholds_are_manager_keys_with_the_engines_old_defaults() {
+        let d = conf("[model:a]\n").unwrap();
+        for (k, v) in [
+            ("mem-vram-reserve-mib", "256"), ("mem-watermark-fraction", "0.03"), ("mem-vram-watermark-floor-mib", "512"),
+            ("mem-slack-fraction", "0.5"), ("mem-slack-cap-mib", "256"), ("mem-hold-min-ms", "2000"),
+            ("mem-hold-restore-multiple", "4"), ("mem-score-epsilon-ms", "50"), ("mem-arbitration-rounds", "5"),
+            ("mem-park-deadline-ms", "4000"), ("mem-credit-wait-multiple", "4"), ("mem-credit-wait-extra-ms", "2000"),
+            ("mem-exit-wait-ms", "30000"), ("mem-yield-after-ms", "0"), ("mem-arbiter-poll-ms", "250"),
+            ("mem-report-wait-ms", "750"), ("mem-grant-settle-ms", "20"), ("mem-free-poll-ms", "50"),
+            ("mem-pressure-poll-ms", "250"),
+        ] {
+            assert_eq!(d.manager.get(k), v, "{k}");
+        }
+        let c = conf("[manager]\nmem-vram-reserve-mib = 512\nmem-watermark-fraction = 0.015\nmem-credit-wait-multiple = 2.5\n").unwrap();
+        assert_eq!(c.manager.int("mem-vram-reserve-mib"), 512);
+        assert_eq!(c.manager.float("mem-watermark-fraction"), 0.015);
+        assert_eq!(c.manager.float("mem-credit-wait-multiple"), 2.5);
+        assert!(conf("[manager]\nmem-watermark-fraction = lots\n").unwrap_err().contains("takes a number"));
+        assert!(conf("[manager]\nmem-watermark-fraction = 1.5\n").unwrap_err().contains("[0, 1]"));
+        assert!(conf("[manager]\nmem-arbitration-rounds = 0\n").unwrap_err().contains("[1, 1000]"));
     }
 
     #[test]

@@ -598,7 +598,7 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
             mw1 = std::max(mw1, s1);
             mw2 = std::max(mw2, s2);
         }
-        /* Stage 6: the build's scratch is taken by a claim when the engine is on the memory board
+        /* Stage 6: the build's scratch is taken by a claim when radiance manager arbitrates the engine
          * (§4.1), so it never takes memory another engine's claim counted on. */
         if (mem_agent_ && mem_agent_->arbitrated() && cfg_.mem_lora_park == "on") {
             const int64_t want = mbs + ma + mw1 + mw2 + mcodes + mexps + mstats + 7 * 256;

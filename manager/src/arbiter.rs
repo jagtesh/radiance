@@ -1,19 +1,16 @@
-//! The manager as the arbiter of VRAM claims (docs/MANAGER.md §12, phase 3c). A worker started with
-//! --mem-arbiter manager sends its claim here instead of to the board; the manager plans it with the
-//! ladder (policy.rs) from its own table of pushed extents, carries the plan out with the engines'
-//! own orders (POST /admin/mem/park and /admin/mem/exit on their loopback ports, the bodies a board
-//! arbiter sends), waits for the card to show the memory free, and grants or refuses. The board's
-//! rules are kept (core/mempress/agent_board.cpp claim_sync): one claim at a time, the need net of
-//! the headroom and of claims granted and not committed, the slack as hysteresis only, engines whose
-//! orders gave back less than an eighth of their plan left out of later rounds in three steps, the
-//! credit wait, the commit settle.
+//! The manager as the arbiter of VRAM claims (docs/MANAGER.md §12, §14): the only one. A worker
+//! sends its claim here; the manager plans it with the ladder (policy.rs), carries the plan out
+//! with orders to the engines (POST /admin/mem/park and /admin/mem/exit on their loopback ports),
+//! waits for the card to show the memory free, and grants or refuses. Its rules: one claim at a
+//! time, the need net of the headroom and of claims granted and not committed, the slack as
+//! hysteresis only, engines whose orders gave back less than an eighth of their plan left out of
+//! later rounds in three steps, the credit wait, the grant settle.
 //!
-//! Not yet: asking active engines to yield (a board claim names them; here a claim short only of
-//! active engines' memory waits and retries until its timeout).
+//! Every threshold is a `[manager]` key (config.rs): none is read from a worker's options.
 
 use crate::manager::{Manager, Worker};
 use crate::policy::{self, EngineView, Plan, CLASS_COND, CLASS_KV_IDLE, CLASS_SLACK, CLASS_WEIGHTS};
-use crate::resolve::Resolved;
+use crate::config::Values;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -22,7 +19,8 @@ use std::time::{Duration, Instant};
 
 const GIB: f64 = (1u64 << 30) as f64;
 
-/// The arbitration's tunables, from the claimer's resolved options (the board reads the same).
+/// The arbitration's tunables: `[manager]` keys, every one (docs/MANAGER.md §14). Only the card
+/// (`device`) is the claimer's: the one its engine measures (--mem-device).
 #[derive(Debug, Clone)]
 pub struct ArbCfg {
     pub device: String,
@@ -39,30 +37,28 @@ pub struct ArbCfg {
     pub exit_wait_ms: u64,
     pub yield_after_ms: u64,
     pub report_timeout_ms: u64,
-}
-
-fn f(r: &Resolved, k: &str, d: f64) -> f64 {
-    r.get(k).and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse().ok()).unwrap_or(d)
+    pub free_poll_ms: u64,
 }
 
 impl ArbCfg {
-    pub fn from(r: &Resolved, calib_free_credit_ms: f64) -> ArbCfg {
-        let mib = |k: &str, d: f64| (f(r, k, d) * (1u64 << 20) as f64) as i64;
+    pub fn from(m: &Values, device: &str, calib_free_credit_ms: f64) -> ArbCfg {
+        let mib = |k: &str| m.int(k) << 20;
         ArbCfg {
-            device: r.get("--mem-device").unwrap_or("").to_string(),
-            vram_reserve: mib("--mem-vram-reserve-mib", 256.0),
-            watermark_fraction: f(r, "--mem-watermark-fraction", 0.03),
-            watermark_floor: mib("--mem-vram-watermark-floor-mib", 512.0),
-            slack_fraction: f(r, "--mem-slack-fraction", 0.5),
-            slack_cap: mib("--mem-slack-cap-mib", 256.0),
-            rounds: f(r, "--mem-arbitration-rounds", 5.0) as i32,
-            park_deadline_ms: f(r, "--mem-park-deadline-ms", 4000.0) as u64,
-            credit_ms: (f(r, "--mem-credit-wait-multiple", 4.0) * calib_free_credit_ms + f(r, "--mem-credit-wait-extra-ms", 2000.0)) as u64,
-            settle_ms: f(r, "--mem-commit-settle-ms", 20.0) as u64,
-            poll_ms: f(r, "--mem-board-poll-ms", 250.0) as u64,
-            exit_wait_ms: f(r, "--mem-exit-wait-ms", 30000.0) as u64,
-            yield_after_ms: f(r, "--mem-yield-after-ms", 0.0) as u64,
-            report_timeout_ms: f(r, "--mem-report-timeout-ms", 750.0) as u64,
+            device: device.to_string(),
+            vram_reserve: mib("mem-vram-reserve-mib"),
+            watermark_fraction: m.float("mem-watermark-fraction"),
+            watermark_floor: mib("mem-vram-watermark-floor-mib"),
+            slack_fraction: m.float("mem-slack-fraction"),
+            slack_cap: mib("mem-slack-cap-mib"),
+            rounds: m.int("mem-arbitration-rounds") as i32,
+            park_deadline_ms: m.int("mem-park-deadline-ms") as u64,
+            credit_ms: (m.float("mem-credit-wait-multiple") * calib_free_credit_ms + m.int("mem-credit-wait-extra-ms") as f64) as u64,
+            settle_ms: m.int("mem-grant-settle-ms") as u64,
+            poll_ms: m.int("mem-arbiter-poll-ms") as u64,
+            exit_wait_ms: m.int("mem-exit-wait-ms") as u64,
+            yield_after_ms: m.int("mem-yield-after-ms") as u64,
+            report_timeout_ms: m.int("mem-report-wait-ms") as u64,
+            free_poll_ms: m.int("mem-free-poll-ms") as u64,
         }
     }
 }
@@ -115,8 +111,8 @@ pub fn get(port: u16, path: &str, timeout: Duration) -> Option<(u16, Value)> {
     Some((status, serde_json::from_str(body).unwrap_or(Value::Null)))
 }
 
-/// A peer's view from its own report (GET /admin/mem, refreshed by the engine), as a board arbiter
-/// reads it (agent_board.cpp board_views): the extents its executors can give back, committed as
+/// A peer's view from its own report (GET /admin/mem, refreshed by the engine), as the arbiter
+/// reads it: the extents its executors can give back, committed as
 /// at least its resident VRAM (an exit returns all of it), active while loading or exiting. None:
 /// no answer (planned as active, nothing of it taken).
 pub fn report_view(port: u16, model: &str, timeout: Duration) -> Option<(EngineView, u64)> {
@@ -238,9 +234,13 @@ pub struct Outcome {
 impl Manager {
     /// One claim (agent_board.cpp claim_sync's arbitration, from the manager's table).
     pub fn arbitrate(self: &Arc<Self>, claimer: &Arc<Worker>, id: &str, bytes: i64, why: &str, timeout: Duration) -> Outcome {
+        use std::sync::atomic::Ordering::SeqCst;
+        self.claims_arbitrating.fetch_add(1, SeqCst);
         let mut one = Some(self.arb_lock.lock().unwrap());   // one claim at a time
         let o = self.arbitrate_locked(&mut one, claimer, id, bytes, why, timeout);
         drop(one);
+        self.claims_arbitrating.fetch_sub(1, SeqCst);
+        self.claims_short.store(0, SeqCst);
         // The engines that yielded for this claim admit again.
         let ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
         for w in ws {
@@ -259,13 +259,14 @@ impl Manager {
     fn arbitrate_locked<'a>(self: &'a Arc<Self>, one: &mut Option<std::sync::MutexGuard<'a, ()>>, claimer: &Arc<Worker>, id: &str,
                         bytes: i64, why: &str, timeout: Duration) -> Outcome {
         let t0 = Instant::now();
+        let mcfg = self.cfg();
         let (cfg, calib, params) = {
             let i = claimer.inner.lock().unwrap();
             match i.resolved.as_ref() {
                 Ok(r) => {
                     let c = crate::manager::load_calib(r);
                     let credit = crate::manager::calib_free_credit_ms(r);
-                    (ArbCfg::from(r, credit), c, crate::manager::params_of(r))
+                    (ArbCfg::from(&mcfg.manager, r.get("--mem-device").unwrap_or(""), credit), c, crate::manager::params_of(&mcfg.manager))
                 }
                 Err(_) => return Outcome { granted: true, rounds: 0, exits: 0, freed: 0, shortfall: 0, why: "no options".into() },
             }
@@ -315,7 +316,7 @@ impl Manager {
                 continue;
             }
             // A yielding engine that drained while requests arrived cannot stop without losing
-            // them: its yield ends and this claim no longer waits on it (the board's rule).
+            // them: its yield ends and this claim no longer waits on it (the arbitration's rule).
             for w in self.workers.read().unwrap().values() {
                 let failed = {
                     let mut i = w.inner.lock().unwrap();
@@ -334,7 +335,7 @@ impl Manager {
             }
             // The views: the claimer as engine 0, the others in model order; exhausted ones filtered.
             let ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().cloned().collect();
-            // The other workers' own reports, read now in parallel (as a board arbiter does): a
+            // The other workers' own reports, read now in parallel: a
             // pushed view can be one sent while the engine ran (layers pinned, arena working).
             let reports: BTreeMap<String, Option<(EngineView, u64)>> = std::thread::scope(|sc| {
                 let hs: Vec<_> = ws.iter().filter(|w| !Arc::ptr_eq(w, claimer)).filter_map(|w| {
@@ -453,7 +454,10 @@ impl Manager {
                     }
                 }
                 rounds_short += 1;
-                std::thread::sleep(Duration::from_millis(if rounds_short >= cfg.rounds.max(1) { cfg.poll_ms } else { 50 }));
+                if rounds_short >= cfg.rounds.max(1) {
+                    self.claims_short.store(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                std::thread::sleep(Duration::from_millis(if rounds_short >= cfg.rounds.max(1) { cfg.poll_ms } else { cfg.free_poll_ms }));
                 continue;
             }
             // Orders: park orders in parallel, then exits one by one.
@@ -509,7 +513,7 @@ impl Manager {
                     Some(s) => format!("{name}: park order answered {s}"),
                     None => format!("{name}: no answer to the park order"),
                 });
-                // A stale order says nothing about what the engine can give (the board re-reads its
+                // A stale order says nothing about what the engine can give (the arbiter re-reads its
                 // reports each round; here the next round waits for a fresh one).
                 if planned > 0 && freed * 8 < planned && !stale {
                     let l = exhausted.entry(name).or_default();
@@ -532,7 +536,7 @@ impl Manager {
                     exits += 1;
                     let until = Instant::now() + Duration::from_millis(cfg.exit_wait_ms);
                     while Instant::now() < until && w.inner.lock().unwrap().pid.is_some() {
-                        std::thread::sleep(Duration::from_millis(50));
+                        std::thread::sleep(Duration::from_millis(cfg.free_poll_ms));
                     }
                     lines.push(format!("{} exited", g.model));
                 } else if let Some((409, v)) = &r {
@@ -560,7 +564,7 @@ impl Manager {
                 if free_now >= expect {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                std::thread::sleep(Duration::from_millis(cfg.free_poll_ms));
             }
             let short_by = (want_free - free_now).max(0);
             // The next plan reads the engines' reports after their parks: a park changes the
@@ -586,6 +590,7 @@ impl Manager {
             out.why = format!("after round {} short {:.2} GiB", out.rounds, short_by as f64 / GIB);
             rounds_short += 1;
             if rounds_short >= cfg.rounds.max(1) {
+                self.claims_short.store(1, std::sync::atomic::Ordering::SeqCst);
                 std::thread::sleep(Duration::from_millis(cfg.poll_ms));
             }
         }
@@ -614,8 +619,8 @@ impl Manager {
     /// grant, before the loop commits (krea2's LoRA-plane and layer-restore claims were granted one
     /// after the other against the same free memory, the planes' commit failed, and recomposing
     /// them on the host got krea2 OOM-killed). The claimer's own startup grant is left out: its
-    /// KV-carve claim already counts what of it is still to commit (the board's rule).
-    fn committing(&self, claimer: &str, free_now: i64) -> i64 {
+    /// KV-carve claim already counts what of it is still to commit (the arbitration's rule).
+    pub(crate) fn committing(&self, claimer: &str, free_now: i64) -> i64 {
         let mut g = self.grants.lock().unwrap();
         g.retain(|_, v| v.at.elapsed() < Duration::from_secs(10) || (!v.done && v.at.elapsed() < Duration::from_secs(60)));
         let mut by_time: Vec<&Grant> = g.values().collect();

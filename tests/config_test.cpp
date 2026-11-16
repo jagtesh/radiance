@@ -473,6 +473,65 @@ TEST(each_removed_lease_flag_is_refused_by_name_with_what_replaced_it) {
     }
 }
 
+/* Board retirement, steps 2 to 4 (docs/MANAGER.md §14): the board, the engines' own arbiter and
+ * its rollback switch are gone, and every threshold of the arbitration belongs to radiance manager
+ * as a [manager] key. An engine refuses each by name: one that moved names its [manager] key, so a
+ * radiance.conf that still sets it under [global] or [model:NAME] says where it goes. One case an
+ * option. */
+TEST(each_board_and_arbiter_option_is_refused_and_a_moved_one_names_its_manager_key) {
+    LogGuard lg;
+    struct Gone { const char* flag; const char* value; const char* says; };
+    const std::vector<Gone> gone = {
+        /* removed: nothing replaces them */
+        { "--mem-arbiter", "board",                 "radiance manager" },
+        { "--mem-arbiter", "manager",               "radiance manager" },
+        { "--mem-state-dir", "/dev/shm/radiance-mem", "no board" },
+        { "--mem-overhead-weight", "0.25",          "no board" },
+        { "--mem-host-watermark-floor-mib", "2048", "hot-cache-pool" },
+        { "--mem-disk-watermark-floor-mib", "2048", "--mem-disk-reserve-gib" },
+        /* renamed: the engine's own cadences */
+        { "--mem-board-poll-ms", "500",             "--mem-claim-retry-ms" },
+        { "--mem-board-update-ms", "1000",          "--mem-publish-ms" },
+        /* moved to [manager] */
+        { "--mem-vram-reserve-mib", "512",          "[manager] mem-vram-reserve-mib" },
+        { "--mem-watermark-fraction", "0.015",      "[manager] mem-watermark-fraction" },
+        { "--mem-vram-watermark-floor-mib", "1024", "[manager] mem-vram-watermark-floor-mib" },
+        { "--mem-slack-fraction", "0.25",           "[manager] mem-slack-fraction" },
+        { "--mem-slack-cap-mib", "512",             "[manager] mem-slack-cap-mib" },
+        { "--mem-hold-min-ms", "4000",              "[manager] mem-hold-min-ms" },
+        { "--mem-hold-restore-multiple", "2.0",     "[manager] mem-hold-restore-multiple" },
+        { "--mem-score-epsilon-ms", "100",          "[manager] mem-score-epsilon-ms" },
+        { "--mem-arbitration-rounds", "10",         "[manager] mem-arbitration-rounds" },
+        { "--mem-park-deadline-ms", "8000",         "[manager] mem-park-deadline-ms" },
+        { "--mem-credit-wait-multiple", "2.0",      "[manager] mem-credit-wait-multiple" },
+        { "--mem-credit-wait-extra-ms", "4000",     "[manager] mem-credit-wait-extra-ms" },
+        { "--mem-exit-wait-ms", "60000",            "[manager] mem-exit-wait-ms" },
+        { "--mem-yield-after-ms", "1",              "[manager] mem-yield-after-ms" },
+        { "--mem-free-poll-ms", "20",               "[manager] mem-free-poll-ms" },
+    };
+    const auto names = diag::config_option_names();
+    for (const Gone& g : gone) {
+        Config c;
+        int st = RAD_OK;
+        Argv a({ "--model", "/m/x.rad", g.flag, g.value });
+        const std::string log = stderr_of([&] { st = config_parse(a.argc(), a.argv.data(), &c); });
+        if (st != (int)RAD_E_INVAL) std::fprintf(stderr, "    %s was accepted\n", g.flag);
+        CHECK_EQ(st, (int)RAD_E_INVAL);
+        const bool named = log.find(std::string(g.flag) + " was removed") != std::string::npos;
+        if (!named) std::fprintf(stderr, "    %s: the error does not say it was removed: %s\n", g.flag, log.c_str());
+        CHECK(named);
+        const bool points = log.find(g.says) != std::string::npos;
+        if (!points) std::fprintf(stderr, "    %s: the error does not name %s: %s\n", g.flag, g.says, log.c_str());
+        CHECK(points);
+        CHECK(std::find(names.begin(), names.end(), std::string(g.flag)) == names.end());
+    }
+    /* The engine's own cadences that took the board options' place. */
+    Config c;
+    CHECK_EQ(parse({ "--mem-claim-retry-ms", "500", "--mem-publish-ms", "1000" }, &c), RAD_OK);
+    CHECK_EQ(c.mem_claim_retry_ms, 500ll);
+    CHECK_EQ(c.mem_publish_ms, 1000ll);
+}
+
 TEST(the_prefix_cache_disk_flags_are_gone) {
     /* The prefix cache has no disk tier. A launch line naming the disk tier is refused. */
     for (const char* f : { "--prefix-cache-disk-mib", "--prefix-cache-dir" }) {
@@ -799,33 +858,25 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--kld-lora", { "a", "--lora", "a=/adapters/a", "--kld-ref", "/r" } },
         { "--kld-lora-sources", { "doc/", "--kld-lora", "a", "--lora", "a=/adapters/a",
                                   "--kld-ref", "/r" } },
-        { "--mem-state-dir", { "/tmp/radiance-mem" } },
         { "--mem-calib", { "/c/calib.json" } },
         { "--mem-device", { "/sys/bus/pci/devices/0000:03:00.0" } },
-        { "--mem-vram-reserve-mib", { "512" } }, { "--mem-host-reserve-mib", { "8192" } },
+        { "--mem-host-reserve-mib", { "8192" } },
         { "--mem-spill-dir", { "/s/spill" } }, { "--mem-disk-reserve-gib", { "8" } },
-        { "--mem-claim-timeout", { "240" } }, { "--mem-yield-after-ms", { "1" } },
+        { "--mem-claim-timeout", { "240" } },
         { "--mem-kv-shadow", { "always" } }, { "--mem-min-context-tokens", { "65536" } },
-        { "--mem-vram-watermark-floor-mib", { "1024" } },
-        { "--mem-host-watermark-floor-mib", { "2048" } },
-        { "--mem-disk-watermark-floor-mib", { "2048" } },
-        { "--mem-watermark-fraction", { "0.015" } }, { "--mem-slack-fraction", { "0.25" } },
-        { "--mem-slack-cap-mib", { "512" } }, { "--mem-slack-idle-ms", { "60000" } },
-        { "--mem-hold-min-ms", { "4000" } }, { "--mem-hold-restore-multiple", { "2.0" } },
-        { "--mem-score-epsilon-ms", { "100" } }, { "--mem-unpark-quiet-ms", { "60000" } },
+        { "--mem-slack-idle-ms", { "60000" } },
+        { "--mem-unpark-quiet-ms", { "60000" } },
         { "--mem-store-idle-ms", { "10000" } }, { "--mem-host-segment-mib", { "128" } },
-        { "--mem-background-share", { "0.125" } }, { "--mem-board-poll-ms", { "500" } },
-        { "--mem-board-update-ms", { "1000" } }, { "--mem-report-timeout-ms", { "1500" } },
-        { "--mem-arbitration-rounds", { "10" } }, { "--mem-park-deadline-ms", { "8000" } },
-        { "--mem-credit-wait-multiple", { "2.0" } }, { "--mem-credit-wait-extra-ms", { "4000" } },
+        { "--mem-background-share", { "0.125" } }, { "--mem-claim-retry-ms", { "500" } },
+        { "--mem-publish-ms", { "1000" } }, { "--mem-report-timeout-ms", { "1500" } },
+        { "--mem-reclaim-deadline-ms", { "8000" } }, { "--manager-link", {} },
         { "--mem-restore-deadline-multiple", { "1.0" } },
         { "--mem-restore-deadline-extra-ms", { "4000" } }, { "--mem-host-copy-ratio", { "0.625" } },
         { "--mem-kv-commit-ahead-chunks", { "2" } }, { "--mem-order-history", { "128" } },
         { "--mem-max-body-kib", { "128" } },
         { "--mem-account-ms", { "2000" } }, { "--mem-probe-ms", { "500" } }, { "--mem-job-queue", { "16" } },
         { "--mem-report-conversations", { "8" } },
-        { "--mem-exit-wait-ms", { "60000" } }, { "--mem-activate-hold-ms", { "500" } },
-        { "--mem-free-poll-ms", { "20" } }, { "--mem-overhead-weight", { "0.25" } },
+        { "--mem-activate-hold-ms", { "500" } },
         { "--mem-weights-park", { "off" } }, { "--mem-arena-park", { "on" } }, { "--mem-cond-park", { "on" } },
         { "--mem-lora-park", { "on" } }, { "--mem-gen-weights-park", { "on" } },
         { "--mem-arena-gen-levels", { "on" } }, { "--mem-arena-gen-buckets", { "589824,1048576" } }, { "--mem-weights-restore-threads", { "8" } },
@@ -834,7 +885,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--mem-kv-save", { "always" } }, { "--mem-kv-save-budget-ms", { "4000" } },
         { "--mem-kv-save-dir", { "/tmp/kv" } }, { "--mem-kv-save-shm-cap-mib", { "1024" } },
         { "--mem-kv-save-max-age-s", { "3600" } },
-        { "--mem-weights-ram", { "on" } }, { "--mem-weights-ram-streams", { "2" } }, { "--mem-host-claim-min-mib", { "128" } }, { "--mem-arbiter", { "manager" } }, { "--mem-gen-park-state", { "on" } }, { "--mem-host-store-pool", { "on" } }, { "--mem-vram-blocks", { "on" } }, { "--mem-kv-hot-cache", { "on" } }, { "--mem-kv-adopt-chunks", { "3" } }, { "--mem-kv-chunk-mib", { "64" } },
+        { "--mem-weights-ram", { "on" } }, { "--mem-weights-ram-streams", { "2" } }, { "--mem-host-claim-min-mib", { "128" } }, { "--mem-gen-park-state", { "on" } }, { "--mem-host-store-pool", { "on" } }, { "--mem-vram-blocks", { "on" } }, { "--mem-kv-hot-cache", { "on" } }, { "--mem-kv-adopt-chunks", { "3" } }, { "--mem-kv-chunk-mib", { "64" } },
         { "--mem-weights-check-ms", { "50" } }, { "--mem-weights-check-rounds", { "2" } },
         { "--max-waiting-requests", { "16" } },
     };

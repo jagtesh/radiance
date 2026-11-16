@@ -9,7 +9,7 @@
  * Now an engine that exits with nothing in flight (an exit order, or SIGTERM: a router restart)
  * writes its idle KV -- the prefix cache's entries, one host slot each -- and the linear-state
  * snapshots a hybrid model needs for a hit, to a save file, most recently used first, under a time
- * budget (--mem-kv-save-budget-ms) well inside the arbiter's --mem-exit-wait-ms. Copying VRAM to
+ * budget (--mem-kv-save-budget-ms) well inside the manager's mem-exit-wait-ms. Copying VRAM to
  * host is a plain read and is not touched by the driver defect.
  *
  * The next start of the same served model with the same weights and KV layout adopts the file:

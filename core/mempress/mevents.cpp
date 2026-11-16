@@ -27,20 +27,4 @@ std::string mev_extents(const std::string& model, int in_flight, uint64_t last_a
                  { "committed", committed }, { "engine_epoch", engine_epoch }, { "extents", xs } }.dump() + "\n";
 }
 
-std::string mev_plan(const std::string& demander, int64_t need, uint64_t now_ns, const std::vector<EngineView>& views,
-                     const Plan& plan) {
-    json vs = json::array();
-    for (const EngineView& g : views)
-        vs.push_back({ { "id", g.id }, { "model", g.model }, { "in_flight", g.in_flight },
-                       { "claim_queued", g.claim_queued }, { "extents", g.extents.size() } });
-    json items = json::array();
-    for (const PlanItem& it : plan.items)
-        items.push_back({ { "engine", it.engine }, { "extent", it.extent }, { "cls", (int)it.cls },
-                          { "rung", (int)it.rung }, { "bytes", it.bytes }, { "partial", it.partial } });
-    return "EVENT plan " +
-           json{ { "demander", demander }, { "need", need }, { "now", now_ns }, { "views", vs },
-                 { "plan", { { "items", items }, { "stop", plan.stop }, { "need", plan.need }, { "freed", plan.freed },
-                             { "shortfall", plan.shortfall } } } }.dump() + "\n";
-}
-
 }  /* namespace rad::mp */

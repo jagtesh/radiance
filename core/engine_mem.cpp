@@ -31,7 +31,6 @@
 #include "mempress/kvsave.h"
 #include "mempress/mlink.h"
 #include "manager_protocol.h"
-#include "mempress/params.h"
 #include "mempress/x_kv.h"
 #include "server/server.h"
 
@@ -78,7 +77,9 @@ void Engine::mem_open() {
     if (device.empty() && !pci.empty()) device = "/sys/bus/pci/devices/" + pci;
     ac.roots.device = device;
     ac.spill_dir = cfg_.mem_spill_dir;
-    ac.params = mp::policy_params(cfg_);
+    ac.vram_reserve = cfg_.gpu_headroom_mib << 20;
+    ac.host_reserve = cfg_.mem_host_reserve_mib << 20;
+    ac.disk_reserve = cfg_.mem_disk_reserve_gib << 30;
     std::string why;
     if (mp::load(cfg_.mem_calib, &ac.calib, &why)) ac.calib_source = cfg_.mem_calib;
     else ac.calib_source = "defaults (" + why + ")";
@@ -87,35 +88,25 @@ void Engine::mem_open() {
     ac.report_timeout_ms = cfg_.mem_report_timeout_ms;
     ac.job_queue = (size_t)std::max<int64_t>(cfg_.mem_job_queue, 1);
     ac.report_conversations = (size_t)std::max<int64_t>(cfg_.mem_report_conversations, 0);
-    /* Stage 4: the board. Only an engine on a card the manager measures joins it: a host backend
-     * (no PCI address) or a card other than --mem-device stays standalone, so a test engine never
-     * enters production's ledger. */
-    std::string board_why;
-    if (pci.empty()) board_why = "this engine has no PCI card";
+    /* Whose claims radiance manager decides: an engine it started, on the card it measures, on one
+     * rank. Any other (a host backend, another card, tensor parallel) claims from nobody. */
+    std::string alone_why;
+    if (pci.empty()) alone_why = "this engine has no PCI card";
     else if (!device.empty() && std::filesystem::path(device).filename().string() != pci)
-        board_why = "this engine runs on " + pci + ", not on --mem-device " + device;
-    else if (ranks_.size() != 1) board_why = "a tensor-parallel engine is not on the board in v1 (docs/MEMORY_PRESSURE.md §1)";
-    if (board_why.empty()) ac.board_dir = cfg_.mem_state_dir;
+        alone_why = "this engine runs on " + pci + ", not on --mem-device " + device;
+    else if (ranks_.size() != 1) alone_why = "a tensor-parallel engine is not arbitrated in v1 (docs/MEMORY_PRESSURE.md §1)";
     ac.port = cfg_.port;
-    ac.board_poll_ms = cfg_.mem_board_poll_ms;
-    ac.board_update_ms = cfg_.mem_board_update_ms;
-    ac.arbitration_rounds = (int)cfg_.mem_arbitration_rounds;
-    ac.park_deadline_ms = cfg_.mem_park_deadline_ms;
-    ac.credit_wait_multiple = cfg_.mem_credit_wait_multiple;
-    ac.credit_wait_extra_ms = cfg_.mem_credit_wait_extra_ms;
+    ac.publish_ms = cfg_.mem_publish_ms;
+    ac.claim_retry_ms = cfg_.mem_claim_retry_ms;
     ac.claim_timeout_ms = cfg_.mem_claim_timeout_s * 1000;
-    ac.yield_after_ms = cfg_.mem_yield_after_ms;
     ac.order_history = (size_t)std::max<int64_t>(cfg_.mem_order_history, 1);
     ac.max_body = cfg_.mem_max_body_kib << 10;
-    ac.exit_wait_ms = cfg_.mem_exit_wait_ms;
     ac.activate_hold_ms = cfg_.mem_activate_hold_ms;
-    ac.free_poll_ms = cfg_.mem_free_poll_ms;
-    ac.overhead_weight = cfg_.mem_overhead_weight;
-    ac.commit_settle_ms = cfg_.mem_commit_settle_ms;
+    ac.order_wait_ms = cfg_.mem_report_timeout_ms;
     /* The KV executor exists for a text engine with a prefix cache (mem_open_kv); its parks and
      * chunk decommits are the only reclaim before Stage 5. */
     /* --mem-vram-decommit off: nothing this engine parks gives VRAM back to the card, so it
-     * advertises no executor and a foreign claim plans rung 4 (an exit) for it. Its own
+     * advertises no executor and the manager plans rung 4 (an exit) for it. Its own
      * scheduler still parks idle KV to host for blocks (reclaim_local). */
     const bool decommit = cfg_.mem_vram_decommit != "off";
     if (ac.kind == "text" && decommit) ac.executors.push_back("kv");
@@ -171,8 +162,9 @@ void Engine::mem_open() {
         const int64_t before = committed();
         if (w.kv_bytes > 0) {
             const auto lk = sched_.hold();
+            /* An ordered park stops at the order's deadline (the manager's). */
             const mp::XKv::ParkResult r = xkv_->park(w.kv_cutoff_mono ? w.kv_cutoff_mono : rad_mono_ns(), w.kv_bytes,
-                                                     w.why.c_str());
+                                                     w.why.c_str(), nullptr, {}, true, w.deadline_ms);
             d.kv_entries = r.entries;
             d.kv_bytes = r.bytes;
             d.kv_dropped = r.dropped;
@@ -228,25 +220,23 @@ void Engine::mem_open() {
         }
         return l;
     };
-    hooks.hold = [this](bool on) {
-        if (server::Server* s = mem_srv_.load()) s->hold_admission(on);
-    };
     hooks.try_exit = [this] {
         server::Server* s = mem_srv_.load();
         return s ? s->try_exit() : true;
     };
     hooks.exit = [this] { request_stop(); };
-    /* radiance manager's event stream (docs/MANAGER.md §12, phase 3b): this engine's extents and
-     * its arbiter's plans, for the manager's shadow plans. */
-    if (cfg_.mem_kv_hot_cache)
-        if (mp::ManagerLink* link = mp::ManagerLink::get()) {
+    /* Started by radiance manager (--manager-link: descriptor 5 is its control socket): this
+     * engine's extents go to it, its claims are decided by it and its orders are carried out
+     * (docs/MANAGER.md §14). Without it the engine was started by hand and runs alone. */
+    mp::ManagerLink* link = cfg_.manager_link ? mp::ManagerLink::get() : nullptr;
+    if (cfg_.manager_link && !link)
+        RAD_WARN("mem: --manager-link was given but descriptor %d is not radiance manager's control socket: this "
+                 "engine runs alone, as one started by hand", RAD_MANAGER_FD_CONTROL);
+    if (link) {
             hooks.manager_event = [link](const std::string& line) { (void)link->send(line); };
-            /* Large pinned host allocations claim host RAM from the manager first (the pool gives
-             * back before the engine allocates; a 1536^2 krea2 render was OOM-killed otherwise). */
-            /* --mem-arbiter manager (phase 3c): VRAM claims decided by the manager, not the board. */
-            /* Only for an engine the board would have taken (one rank, on --mem-device): any other
-             * claims from nobody, as before. */
-            if (cfg_.mem_arbiter == "manager" && board_why.empty()) {
+            /* Only an engine on the card the manager measures, on one rank: any other claims from
+             * nobody. */
+            if (alone_why.empty()) {
                 hooks.manager_claim = [link](const std::string& id, int64_t bytes, const std::string& why,
                                              int64_t timeout_ms, mp::ClaimResult* res) -> bool {
                     std::string w = why;
@@ -287,57 +277,43 @@ void Engine::mem_open() {
                 cfg_.mem_host_claim_min_mib << 20);
         }
     const std::string calib = ac.calib_source;
-    const std::string board_dir = ac.board_dir;
     mem_agent_ = std::make_unique<mp::Agent>(std::move(ac), std::move(hooks), mem_jobs_.get());
-    std::string jerr;
-    /* A worker whose claims radiance manager decides does not join the board (docs/MANAGER.md §14:
-     * one arbiter): its claims, its reports (EVENT extents) and its orders use the control socket
-     * and its loopback port only. --mem-arbiter board is the rollback of the whole worker. */
-    const bool managed = mem_agent_->arbitrated();
-    if (managed) {
-        board_why = "radiance manager arbitrates";
-    } else if (!board_dir.empty() && !mem_agent_->join(&jerr)) {
-        RAD_ERR("mem: %s", jerr.c_str());
-        mem_board_error_ = jerr;
-    }
+    /* The pressure level is the manager's word (it owns the thresholds and measures the card). */
+    if (link)
+        link->on_pressure([this](const std::string& tier, const std::string& level) {
+            if (tier == "vram" && mem_agent_) mem_agent_->set_vram_level(mp::level_from(level.c_str()));
+        });
     mem_agent_->start();
     /* A KV chunk the card refuses is claimed (§6.3). */
     for (auto& r : ranks_)
         r->kv.set_commit_short_hook([this](int64_t bytes) {
             if (mem_agent_) mem_agent_->claim_async(bytes, "a KV chunk the card refused");
         });
-    if (managed)
-        RAD_INFO("mem: agent: claims arbitrated by radiance manager (no board); extents pushed to it and refreshed every "
+    if (mem_agent_->arbitrated())
+        RAD_INFO("mem: agent: claims arbitrated by radiance manager; extents pushed to it and refreshed every "
                  "%lld ms, GET /admin/mem; tiers measured every %lld ms on %s; calibration from %s",
                  (long long)cfg_.mem_account_ms, (long long)cfg_.mem_probe_ms, device.c_str(), calib.c_str());
-    else if (mem_agent_->on_board())
-        RAD_INFO("mem: agent (Stage 4): on the board %s; claims arbitrate across engines (idle KV parks, free KV "
-                 "chunks decommit, the least recently used idle engine stops when that is not enough); tiers measured "
-                 "every %lld ms on %s; calibration from %s",
-                 board_dir.c_str(), (long long)cfg_.mem_probe_ms, device.c_str(), calib.c_str());
+    else if (mem_agent_->managed())
+        RAD_INFO("mem: agent: started by radiance manager, claiming from nobody (%s); extents pushed to it and "
+                 "refreshed every %lld ms, GET /admin/mem; calibration from %s",
+                 alone_why.c_str(), (long long)cfg_.mem_account_ms, calib.c_str());
     else
-        RAD_INFO("mem: agent (Stage 4, standalone: %s): extents refreshed every %lld ms, GET /admin/mem; idle KV is "
-                 "parked to the host store and restored on a hit; calibration from %s",
-                 board_why.empty() ? (jerr.empty() ? "no board" : jerr.c_str()) : board_why.c_str(),
+        RAD_INFO("mem: agent: a single engine, started by hand (no radiance manager): it claims from nobody and parks "
+                 "for nobody; extents refreshed every %lld ms, GET /admin/mem; idle KV is parked to the host store "
+                 "and restored on a hit; calibration from %s",
                  (long long)cfg_.mem_account_ms, calib.c_str());
 }
 
 int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
     mem_open();
-    if (!mem_board_error_.empty()) {
-        RAD_ERR("startup stopped: the memory board refuses this engine: %s", mem_board_error_.c_str());
-        return RAD_E_STATE;
-    }
     if (!mem_agent_ || !mem_agent_->arbitrated()) return RAD_OK;
-    const int64_t learned = mem_agent_->observed_overhead();
     mem_startup_demand_ = demand;
-    const int64_t want = demand + learned;
-    const mp::ClaimResult r = mem_agent_->claim_sync(want, "the startup of " + (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name),
+    const mp::ClaimResult r = mem_agent_->claim_sync(demand, "the startup of " + (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name),
                                                      cfg_.mem_claim_timeout_s * 1000);
     if (!r.granted) {
-        RAD_ERR("startup stopped: the memory manager could not make room for this engine (M8): %s.\n"
-                "  startup demand  %s (%s)\n  learned overhead %s\n  short by        %s",
-                r.why.c_str(), humanb(demand).c_str(), detail.c_str(), humanb(learned).c_str(), humanb(r.shortfall).c_str());
+        RAD_ERR("startup stopped: radiance manager could not make room for this engine (M8): %s.\n"
+                "  startup demand  %s (%s)\n  short by        %s",
+                r.why.c_str(), humanb(demand).c_str(), detail.c_str(), humanb(r.shortfall).c_str());
         return RAD_E_NOMEM;
     }
     mem_startup_id_ = r.id;
@@ -347,8 +323,8 @@ int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
         mem_startup_base_ = dev + rad_dev_vmem_committed();
     }
     decide("startup claim",
-           fmt("%s granted in %lld ms (%s)", humanb(want).c_str(), (long long)r.waited_ms, r.why.c_str()),
-           fmt("demand %s: %s; learned overhead %s", humanb(demand).c_str(), detail.c_str(), humanb(learned).c_str()));
+           fmt("%s granted in %lld ms (%s)", humanb(demand).c_str(), (long long)r.waited_ms, r.why.c_str()),
+           fmt("demand %s: %s", humanb(demand).c_str(), detail.c_str()));
     return RAD_OK;
 }
 
@@ -383,11 +359,8 @@ void Engine::mem_serving(server::Server* srv) {
     mem_srv_.store(srv);
     if (!mem_agent_) return;
     if (!mem_startup_id_.empty()) {
-        /* Everything the startup claim covered is committed by now: learn the overhead, and let
-         * the next claim count this engine's memory as spent rather than claimed. */
-        int64_t dev = 0;
-        rad_dev_alloc_totals(RAD_MEM_DEVICE, &dev, nullptr);
-        mem_agent_->record_startup(mem_startup_demand_, dev + rad_dev_vmem_committed());
+        /* Everything the startup claim covered is committed by now: the next claim counts this
+         * engine's memory as spent rather than claimed. */
         mem_agent_->claim_done(mem_startup_id_);
         mem_startup_id_.clear();
     }
@@ -538,7 +511,7 @@ void Engine::mem_regrow_states() {
  * groups are decommitted deepest first. Returns the groups parked. */
 /* Parked layers keep a RAM copy in radiance manager's pool (docs/MANAGER.md §7.2): room asked for on
  * the control socket at a park; the manager takes it back with RECLAIM layers. Wired at the first
- * park (the weights executor exists only after the load, the board before it). */
+ * park (the weights executor exists only after the load, the agent before it). */
 static void wire_weights_ram(mp::XWeights* xw, const Config& cfg) {
     if (!xw || xw->ram_on() || !xw->enabled() || !cfg.mem_weights_ram || !cfg.mem_kv_hot_cache) return;
     mp::ManagerLink* link = mp::ManagerLink::get();
@@ -712,7 +685,7 @@ int64_t Engine::mem_park_delta_locked(const char* why, std::string* refused) {
 }
 
 /* HTTP thread, lora_mu_ held, before a delta is written into the planes: commit them again, under
- * a claim when the engine is on the board. */
+ * a claim when radiance manager arbitrates the engine. */
 int Engine::mem_ensure_delta_locked(std::string* err, bool keep_mark) {
     bool parked;
     {
@@ -954,8 +927,8 @@ void Engine::mem_weights_tick() {
         claim_id = r.id;
         if (!r.granted) {
             RAD_WARN("mem: the claim for parked layers was refused (%s); retried in %lld ms", r.why.c_str(),
-                     (long long)cfg_.mem_board_poll_ms);
-            mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_board_poll_ms, 1) * 1000000ull;
+                     (long long)cfg_.mem_claim_retry_ms);
+            mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_claim_retry_ms, 1) * 1000000ull;
             mem_agent_->set_weights_state(mp::Agent::Weights::Parked);
             return;
         }
@@ -966,7 +939,7 @@ void Engine::mem_weights_tick() {
     if (const int rs = mem_restore_regions(for_what); rs < 0) {
         if (mem_agent_ && !claim_id.empty()) mem_agent_->claim_done(claim_id);
         ++mem_restore_failures_;
-        mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_board_poll_ms, 1) * 1000000ull;
+        mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_claim_retry_ms, 1) * 1000000ull;
         if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Parked);
         return;
     }
@@ -981,7 +954,7 @@ void Engine::mem_weights_tick() {
     if (mem_agent_ && !claim_id.empty()) mem_agent_->claim_done(claim_id);
     if (rr.st < 0 || xw_->any_parked()) {
         ++mem_restore_failures_;
-        mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_board_poll_ms, 1) * 1000000ull;
+        mem_restore_retry_ns_ = now + (uint64_t)std::max<int64_t>(cfg_.mem_claim_retry_ms, 1) * 1000000ull;
         if (mem_agent_) mem_agent_->set_weights_state(xw_->any_parked() ? mp::Agent::Weights::Parked : mp::Agent::Weights::Resident);
         if (!xw_->any_parked()) {
             /* Restored but failed its checksum: never run on it. */
@@ -1024,7 +997,7 @@ int Engine::mem_open_kv(int64_t max_copy, int64_t slot_bytes) {
     c.max_tok = cfg_.max_tok;
     c.slack_idle_ms = cfg_.mem_slack_idle_ms;
     c.shadow_always = cfg_.mem_kv_shadow == "always";
-    c.park_deadline_ms = cfg_.mem_park_deadline_ms;
+    c.reclaim_deadline_ms = cfg_.mem_reclaim_deadline_ms;
     mp::XKv::Deps d;
     for (auto& r : ranks_)
         d.ranks.push_back({ &r->kv, &r->tierx, &r->mover, &r->heat,
@@ -1181,8 +1154,8 @@ void Engine::mem_adopt_kv() {
     mem_kv_save_on_ = false;
     if (!xkv_ || cfg_.mem_kv_save == "off" || ranks_.empty() || !ranks_[0]->prefix.enabled()) return;
     if (cfg_.mem_kv_save == "on" && !(mem_agent_ && mem_agent_->arbitrated())) {
-        RAD_INFO("kv save: off for this engine (--mem-kv-save on saves only an engine on the memory board; "
-                 "always saves any)");
+        RAD_INFO("kv save: off for this engine (--mem-kv-save on saves only an engine whose claims radiance "
+                 "manager decides; always saves any)");
         return;
     }
     mp::SaveIdentity id;

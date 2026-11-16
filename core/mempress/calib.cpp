@@ -26,6 +26,22 @@ void take(const nlohmann::json& j, const char* key, T* out) {
 
 }  /* namespace */
 
+const char* name(Level l) {
+    switch (l) {
+    case Level::None: return "none";
+    case Level::Low: return "low";
+    case Level::High: return "high";
+    case Level::Critical: return "critical";
+    }
+    return "?";
+}
+
+Level level_from(const char* n) {
+    const std::string s = n ? n : "";
+    for (Level l : {Level::Low, Level::High, Level::Critical}) if (s == name(l)) return l;
+    return Level::None;
+}
+
 const char* name(Tier t) {
     switch (t) {
     case Tier::Vram: return "vram";

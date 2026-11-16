@@ -937,9 +937,9 @@ struct Config {
      * No flag sets them; zero until the resolver runs. */
     int64_t vram_weights_mib = 0;
     int64_t vram_kv_mib = 0;
-    /* VRAM left unclaimed on every card when the pools are sized. No flag of its own: on the card
-     * radiance manager arbitrates it is the reserve (--mem-vram-reserve-mib, set at bring-up);
-     * this default is for every other engine (a host backend, a second card, tensor parallel). */
+    /* --vram-reserve-mib: VRAM left unclaimed on every card when the pools are sized. radiance
+     * manager writes its [manager] mem-vram-reserve-mib on a worker's command line; this default
+     * is an engine started by hand. */
     int64_t gpu_headroom_mib = 96;
     /* --kv-cache-dtype bf16|fp8|fp8_v4|k6_v4. fp8 is an E4M3 cache with per-(sequence, head)
      * descales; it halves the per-token cost, most of the KV pool at production context. fp8_v4
@@ -1061,41 +1061,28 @@ struct Config {
      * keeps everything until the memory is needed. */
     int64_t prefix_cache_ttl = 3600;
 
-    /* The memory pressure manager (docs/MEMORY_PRESSURE.md §9, core/mempress). Every tunable
-     * it uses is here, with its built-in default; nothing in core/mempress hard-codes one.
-     * radiance.defaults.conf lists them all and tests/config_test.cpp keeps it in step. */
-    std::string mem_state_dir = "/dev/shm/radiance-mem";
+    /* The engine's memory executor (docs/MEMORY_PRESSURE.md §9, docs/MANAGER.md §14, core/mempress).
+     * Every tunable it uses is here, with its built-in default; nothing in core/mempress
+     * hard-codes one. radiance.defaults.conf lists them all and tests/config_test.cpp keeps it in
+     * step. The arbitration's thresholds (the reserve, watermarks, slack, rounds, deadlines, waits)
+     * are not here: they are radiance manager's, as [manager] keys. */
     std::string mem_calib = "runtime/mem/calib.json";
     std::string mem_device = "";
-    int64_t mem_vram_reserve_mib = 256;
     int64_t mem_host_reserve_mib = 4096;
     std::string mem_spill_dir = "runtime/mem-spill";
     int64_t mem_disk_reserve_gib = 4;
     int64_t mem_claim_timeout_s = 120;
-    int64_t mem_yield_after_ms = 0;
     std::string mem_kv_shadow = "pressure";
     int64_t mem_min_context_tokens = 32768;
-    int64_t mem_vram_watermark_floor_mib = 512;
-    int64_t mem_host_watermark_floor_mib = 1024;
-    int64_t mem_disk_watermark_floor_mib = 1024;
-    double mem_watermark_fraction = 0.03;
-    double mem_slack_fraction = 0.5;
-    int64_t mem_slack_cap_mib = 256;
     int64_t mem_slack_idle_ms = 30000;
-    int64_t mem_hold_min_ms = 2000;
-    double mem_hold_restore_multiple = 4.0;
-    int64_t mem_score_epsilon_ms = 50;
     int64_t mem_unpark_quiet_ms = 30000;
     int64_t mem_store_idle_ms = 5000;
     int64_t mem_host_segment_mib = 64;
     double mem_background_share = 0.25;
-    int64_t mem_board_poll_ms = 250;
-    int64_t mem_board_update_ms = 500;
+    int64_t mem_claim_retry_ms = 250;      /* before a refused claim is asked again */
+    int64_t mem_publish_ms = 500;          /* unchanged extents are pushed to the manager at most this often */
+    int64_t mem_reclaim_deadline_ms = 4000;    /* a park of this engine's own idle KV, for itself, stops after this long */
     int64_t mem_report_timeout_ms = 750;
-    int64_t mem_arbitration_rounds = 5;
-    int64_t mem_park_deadline_ms = 4000;
-    double mem_credit_wait_multiple = 4.0;
-    int64_t mem_credit_wait_extra_ms = 2000;
     double mem_restore_deadline_multiple = 2.0;
     int64_t mem_restore_deadline_extra_ms = 2000;
     double mem_host_copy_ratio = 1.25;
@@ -1107,10 +1094,8 @@ struct Config {
     int64_t mem_probe_ms = 1000;
     int64_t mem_job_queue = 64;
     int64_t mem_report_conversations = 64;
-    /* Stage 4: the board and arbitration (core/mempress/agent.h). */
-    int64_t mem_exit_wait_ms = 30000;      /* an arbiter waits this long for a stopped engine to go */
+    /* Orders and activity (core/mempress/agent.h). */
     int64_t mem_activate_hold_ms = 2000;   /* a parsed request line keeps the engine active this long */
-    int64_t mem_free_poll_ms = 50;         /* how often an arbiter reads sysfs while waiting for free VRAM */
     /* Stage 5: elastic weights and layer parking (core/mempress/x_weights.h). */
     std::string mem_weights_park = "off";  /* on | off: a dense text engine's layers park (rung 3a); off: VMem decommit aliasing, Stage 5 notes */
     int64_t mem_weights_restore_threads = 4;   /* reader threads restoring parked layers (O_DIRECT) */
@@ -1118,17 +1103,17 @@ struct Config {
     bool    mem_weights_ram = false;       /* parked layers keep a copy in the manager's RAM pool (MANAGER.md §7.2) */
     int64_t mem_weights_ram_streams = 1;   /* 2: a RAM copy-back splits SDMA and a blit on two streams */
     int64_t mem_host_claim_min_mib = 64;   /* pinned host allocations this large claim room from the manager */
-    std::string mem_arbiter = "board";     /* board | manager: who decides VRAM claims (MANAGER.md §12, 3c) */
     std::string mem_vram_flush = "on";     /* off only to reproduce the decommit aliasing */
     std::string mem_vram_decommit = "on";  /* off: no VMem decommit anywhere; claims fall to rung 4 */
     int64_t mem_commit_settle_ms = 20;     /* a commit waits this long after a release (the driver's async wipe) */
     /* Saved KV across an exit (docs/MEMORY_PRESSURE.md O-9, core/mempress/kvsave.h). */
-    std::string mem_kv_save = "off";       /* off | on (engines on the board) | always */
+    std::string mem_kv_save = "off";       /* off | on (engines the manager arbitrates) | always */
     int64_t mem_kv_save_budget_ms = 8000;  /* the save at exit stops after this long, newest first */
     std::string mem_kv_save_dir = "/dev/shm/radiance-mem/kv";   /* tmpfs; else <mem-spill-dir>/kv */
     int64_t mem_kv_save_shm_cap_mib = 8192;    /* every model's saves in mem-kv-save-dir together */
     int64_t mem_kv_save_max_age_s = 86400;     /* older saves are removed at any start */
     /* radiance manager's hot cache (docs/MANAGER.md §7, core/manager_protocol.h): its pool's chunks. */
+    bool    manager_link = false;              /* --manager-link: started by radiance manager; descriptor 5 is its control socket */
     bool    mem_kv_hot_cache = false;          /* the save at exit asks the manager for chunks first */
     int64_t mem_kv_adopt_chunks = 0;           /* the last save's chunks, from descriptor 10 on */
     int64_t mem_kv_chunk_mib = 256;            /* one chunk's size */
@@ -1145,7 +1130,6 @@ struct Config {
     /* Stage 6b: an image generator's arena committed per request, at the level of its pixel bucket. */
     std::string mem_arena_gen_levels = "off";  /* on | off */
     std::string mem_arena_gen_buckets = "262144,589824,1048576,1572864,2359296";  /* pixel counts, ascending */
-    double  mem_overhead_weight = 0.5;     /* the learned startup overhead's EWMA weight */
 
     /* The cache always lends; there is no flag. It keeps the blocks in use plus a derived buffer
      * and lends the rest to the expert plane at addresses it already owns (core/mem/kv.h). The

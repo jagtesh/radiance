@@ -91,6 +91,7 @@ fn main() {
             .max()
             .unwrap_or(4096);
         m.start_pool((reserve_mib.max(0) as u64) << 20);
+        m.start_pressure();
         if let Some(p) = proto {
             m.log(&format!("handshake failed, no worker will start: {p}"));
             *m.protocol_error.write().unwrap() = Some(p);
