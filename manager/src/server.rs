@@ -200,6 +200,10 @@ fn model_card(m: &Manager, id: &str, t: &Target) -> Option<Value> {
     if !desc.is_empty() && t.kind == IdKind::Model {
         card["description"] = json!(desc);
     }
+    // What the engine reported of itself (an alias or preset shows its model's).
+    if let Some(len) = m.meta.lock().unwrap().get(&t.model).and_then(|x| x.get("context_length")).cloned() {
+        card["context_length"] = len;
+    }
     let (ci, co) = (e.opts.list("capabilities-in"), e.opts.list("capabilities-out"));
     if !ci.is_empty() || !co.is_empty() {
         card["capabilities"] = json!({ "in": ci, "out": co });
