@@ -347,4 +347,40 @@ TEST(contract_a_taken_port_is_a_bind_failure_the_process_can_report) {
     ::close(s);
 }
 
+/* Audit 2026-11-16 (the unexplained "cannot bind 127.0.0.1:18608" of 01:55): the engine said only
+ * that it could not bind, so the cause could not be read from the log afterwards. The refusal now
+ * carries the system's reason and whether something is listening on the port. */
+TEST(a_refused_bind_says_why_and_whether_something_listens_there) {
+    const int s = ::socket(AF_INET, SOCK_STREAM, 0);
+    REQUIRE(s >= 0);
+    sockaddr_in sa{};
+    sa.sin_family = AF_INET;
+    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    REQUIRE_EQ(::bind(s, (sockaddr*)&sa, sizeof sa), 0);
+    socklen_t n = sizeof sa;
+    REQUIRE_EQ(::getsockname(s, (sockaddr*)&sa, &n), 0);
+    server::Router r;
+    server::TransportOptions o;
+    o.host = "127.0.0.1";
+    o.port = ntohs(sa.sin_port);
+    o.n_threads = 1;
+    /* Bound and not listening (a socket between its bind and its listen, or a probe). */
+    {
+        server::HttpTransport t;
+        const std::string log = stderr_of([&] { CHECK(t.serve(r, o) < 0); });
+        CHECK(has(log, "cannot bind 127.0.0.1:" + std::to_string(o.port)));
+        CHECK(has(log, std::strerror(EADDRINUSE)));
+        CHECK(has(log, "nothing accepts connections there"));
+    }
+    /* Listening: another server has the port. */
+    REQUIRE_EQ(::listen(s, 1), 0);
+    {
+        server::HttpTransport t;
+        const std::string log = stderr_of([&] { CHECK(t.serve(r, o) < 0); });
+        CHECK(has(log, std::strerror(EADDRINUSE)));
+        CHECK(has(log, "something is listening there"));
+    }
+    ::close(s);
+}
+
 RAD_TEST_MAIN()
