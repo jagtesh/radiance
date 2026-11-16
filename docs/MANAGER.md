@@ -383,7 +383,11 @@ holes in 0.36 s). So the manager pre-faults the RAM before a save needs it.
   under `SCM_RIGHTS`'s 253 a message.
 - **A save is a list of chunks.** At exit the worker writes `ASK <bytes>` on the control socket;
   the manager answers `ALIVE <n> <chunk_bytes>` and n chunks (all or nothing, within
-  `hot-cache-cap-mib` less the other models' caches), or n = 0. The worker lays one logical save
+  `hot-cache-cap-mib` less the other models' caches), or n = 0. When the free chunks are short the
+  pool grows for the save at once, within `hot-cache-pool-max-mib` and MemAvailable -
+  `mem-host-reserve-mib` - `hot-cache-pool-shrink-below-mib`, with chunks not pre-faulted (the
+  save writes them); before 2026-11-16 a save took only what was free, and a 3.86 GiB save went to
+  /dev/shm with 2 of 20 GiB free and the pool allowed 48. The worker lays one logical save
   file across them in order (offset L is chunk L / size at L % size), zeroing the old header first
   since chunks are reused, header last. n = 0, or no answer within a second (a crashed or dying
   manager), sends the save to the directories.

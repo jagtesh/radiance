@@ -1280,6 +1280,53 @@ fn hot_cache_an_exhausted_pool_sends_the_save_to_the_directory() {
     assert_eq!(std::fs::read_to_string(m2.dir.join("kv/m1.dir-saved")).ok().as_deref(), Some("no-room"));
 }
 
+/// Live 2026-11-16 13:12: "hot cache: no room for a save of 3.86 GiB (pool 2.00 GiB free, cap room
+/// 12.00 GiB): the worker saves to its directories". Swift's layer copies and host-store segments
+/// held 18 of the pool's 20 GiB, the pool could grow to 48 GiB and host RAM had room, but a save
+/// took only chunks free at that moment. A save the pool can grow for now goes to the pool; one
+/// past host room (or past max, the test above) still goes to the directories.
+#[test]
+fn hot_cache_a_save_grows_the_pool_when_its_free_chunks_are_short() {
+    let dir = std::env::temp_dir().join(format!("rm-savegrow-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let avail = dir.join("avail");
+    std::fs::write(&avail, (1u64 << 40).to_string()).unwrap();
+    // Background growth off (watermark 0): only the save itself can grow the pool.
+    let m = Mgr::start_env(
+        "[global]\nmem-host-reserve-mib = 16\n[model:m1]\nfake-save-entries = 600\nfake-layer-copy-mib = 7\n",
+        "hot-cache-pool-grow-watermark-mib = 0\n",
+        &[("RADIANCE_MANAGER_MEMAVAILABLE_FILE", avail.to_str().unwrap())],
+    );
+    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["free_faulted"] == 8);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("layer chunks held", |m| m.status("m1")["layer_copy_chunks"] == 7);
+    let p = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert_eq!((p["chunks"].clone(), p["free_faulted"].clone()), (json!(8), json!(1)), "{p}");
+    // 600 entries of 4 KiB: three 1 MiB chunks, one free.
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    let hc = m.status("m1")["hot_cache"].clone();
+    assert_eq!((hc["complete"].clone(), hc["entries"].clone(), hc["chunks"].clone()), (json!(true), json!(600), json!(3)),
+               "{hc}\n{}", m.logs());
+    assert!(std::fs::read_to_string(m.dir.join("kv/m1.dir-saved")).is_err(), "saved to the directory\n{}", m.logs());
+    let p = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert_eq!(p["refused"], 0, "{p}");
+    assert!(m.logs().contains("pool: grew by 0.00 GiB to 0.01 GiB for a save by m1"), "{}", m.logs());
+    // The next start adopts it; its layer copies take every free chunk again. With host room for
+    // one more chunk only, its save (three) cannot be grown for: the directories.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 600);
+    m.wait_for("layer chunks held", |m| m.status("m1")["layer_copy_chunks"] == 7);
+    m.wait_for("no free chunk", |m| {
+        let p = &m.get("/manager/status").json()["manager"]["pool"];
+        p["free_faulted"] == 0 && p["free_unfaulted"] == 0
+    });
+    std::fs::write(&avail, ((16u64 + 1) << 20).to_string()).unwrap();
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    assert_eq!(std::fs::read_to_string(m.dir.join("kv/m1.dir-saved")).ok().as_deref(), Some("no-room"), "{}", m.logs());
+    assert_eq!(m.get("/manager/status").json()["manager"]["pool"]["refused"], 1);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn layer_copies_take_what_the_pool_has_and_go_back_when_the_worker_exits() {
     let m = Mgr::start("[model:m1]\nfake-layer-copy-mib = 3\n", "");
