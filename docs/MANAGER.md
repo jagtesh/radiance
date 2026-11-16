@@ -378,11 +378,13 @@ Fresh shmem pages cap a save at ~3.6 GiB/s; pages that already exist take ~6.8 G
 holes in 0.36 s). So the manager pre-faults the RAM before a save needs it.
 
 - **Chunks.** The pool is a set of memfds of `hot-cache-pool-chunk-mib` (256 MiB), each sized
-  with `ftruncate` and fully allocated through a `MADV_HUGEPAGE` mapping (`MADV_POPULATE_WRITE`;
-  `fallocate` if that fails), so the chunks are in 2 MiB pages: `fallocate` alone never compacts
-  under `defrag=madvise`, and on 16 Nov the 20 GiB pool had no huge pages (`thp_file_fallback`
-  +128 of 128 a chunk). Read huge pages from `/proc/vmstat` or smaps (`ShmemPmdMapped`): this
-  container's `/proc/meminfo` is LXCFS's and shows `ShmemHugePages` 0 always. Per-chunk files rather than one file with extents: a worker can touch
+  with `ftruncate` and fully allocated with `fallocate`. Huge pages (16 Nov): `fallocate` tries
+  2 MiB folios under `within_size` but never compacts (`defrag=madvise`), and host RAM here is too
+  fragmented for them (`thp_file_fallback` 996 of 1024 for 2 GiB). A `MADV_HUGEPAGE` populate,
+  which compacts, got 30 of 1024 and cut the pre-fault from 11.9 to 0.5-0.7 GiB/s, so it is not
+  used. Read huge pages from `/proc/vmstat` or smaps (`ShmemPmdMapped`): this container's
+  `/proc/meminfo` is LXCFS's and shows `ShmemHugePages` 0 always. Per-chunk files rather than one file with extents: a worker
+  can touch
   only the chunks it was given, freeing a chunk is closing it, and a 12 GiB save is 48 descriptors,
   under `SCM_RIGHTS`'s 253 a message.
 - **A save is a list of chunks.** At exit the worker writes `ASK <bytes>` on the control socket;
