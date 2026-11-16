@@ -3307,6 +3307,10 @@ int Engine::load_weights() {
                 const char* ver = std::getenv("RADIANCE_DEBUG_MEM_VERIFY");
                 xc.verify = ver && std::strcmp(ver, "1") == 0;
                 xc.device = r->device;
+                xc.ram = cfg_.mem_weights_ram;
+                xc.spill_dir = cfg_.mem_spill_dir.empty() ? std::string() : cfg_.mem_spill_dir + "/weights";
+                xc.spill_cap = cfg_.mem_weights_spill_max_gib << 30;
+                xc.disk_reserve = cfg_.mem_disk_reserve_gib << 30;
                 xc.check_ms = cfg_.mem_weights_check_ms;
                 xc.check_rounds = (int)cfg_.mem_weights_check_rounds;
                 xw_ = std::make_unique<mp::XWeights>();

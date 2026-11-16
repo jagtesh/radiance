@@ -1,0 +1,16 @@
+krea2                    ok, limit 36
+kroma                    ok, limit 64
+kroma-031                ok, limit 64
+qwen-image               ok, limit 64
+radiance-glimmer         ok, limit 37
+radiance-qwen-amd        ok, limit 56
+radiance-swift           ok, limit 56
+{
+  "retained": [
+    "layout-8220c4e553f7a0cc.rlc",
+    "layout-a1ce4c44d697dab9.rlc"
+  ],
+  "lora_bytes": 13101301760,
+  "removed_allocated_bytes": 90332388864,
+  "time": 1794865756.404321
+}

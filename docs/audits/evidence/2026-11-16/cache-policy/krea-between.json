@@ -1,0 +1,27 @@
+{
+  "status": 200,
+  "elapsed_s": 15.81841475237161,
+  "response": {
+    "created": 1794865845,
+    "data": [
+      {
+        "revised_prompt": "A ceramic blue teapot on a bright white kitchen table, clean daylight photograph.",
+        "seed": 713,
+        "png_sha256": "bf7565b2d9d30671d3559a0437f3dc170d155a40cc687271fd13df113aace73a"
+      }
+    ],
+    "background": "opaque",
+    "output_format": "png",
+    "quality": "auto",
+    "size": "768x768",
+    "usage": {
+      "total_tokens": 2325,
+      "input_tokens": 21,
+      "output_tokens": 2304,
+      "input_tokens_details": {
+        "text_tokens": 21,
+        "image_tokens": 0
+      }
+    }
+  }
+}

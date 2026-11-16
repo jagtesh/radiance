@@ -509,7 +509,7 @@ void Engine::mem_regrow_states() {
  * the control socket at a park; the manager takes it back with RECLAIM layers. Wired at the first
  * park (the weights executor exists only after the load, the agent before it). */
 static void wire_weights_ram(mp::XWeights* xw, const Config& cfg) {
-    if (!xw || xw->ram_on() || !xw->enabled() || !cfg.mem_weights_ram || !cfg.mem_kv_hot_cache) return;
+    if (!xw || xw->ram_wired() || !xw->enabled() || !cfg.mem_weights_ram || !cfg.mem_kv_hot_cache) return;
     mp::ManagerLink* link = mp::ManagerLink::get();
     if (!link) return;
     xw->enable_ram((int)cfg.mem_weights_ram_streams);
@@ -1273,8 +1273,9 @@ mp::Snapshot Engine::mem_account() {
                     item.e.clean = true;
                     item.e.bytes = g.bytes;
                     item.e.source = g.source;
-                    item.e.state = g.parked ? mp::State::SpilledDisk : mp::State::Resident;
-                    item.e.tier = g.parked ? mp::Tier::Disk : mp::Tier::Vram;
+                    item.e.state = g.parked ? (g.ram ? mp::State::ParkedHost : mp::State::SpilledDisk) : mp::State::Resident;
+                    item.e.tier = g.parked ? (g.ram ? mp::Tier::HostPinned : mp::Tier::Disk) : mp::Tier::Vram;
+                    item.e.source = g.spill ? mp::Source::SpillFile : g.source;
                     item.e.pins = busy;
                     item.e.last_restore_ns = g.last_restore_mono;
                 });

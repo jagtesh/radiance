@@ -523,17 +523,20 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
             entries.push_back(std::move(e));
         }
     }
-    const std::string cache_dir = !cfg_.layout_cache_dir.empty() ? cfg_.layout_cache_dir
-                                                                 : cfg_.radiance_home + "/cache/layout";
-    const std::string cache_key = !cfg_.lora.delta_cache || cfg_.layout_cache == "off" ? std::string()
-                                                             : layout_cache_key(file_->path(), files, cfg_.tp, entries);
+    // LoRA combinations have their own bounded disk cache, independent of model weight layouts.
+    const std::string cache_root = cfg_.radiance_home + "/cache";
+    (void)::mkdir(cache_root.c_str(), 0700);
+    const std::string cache_dir = cache_root + "/lora";
+    const int64_t cache_cap = cfg_.lora.cache_max_gib << 30;
+    const std::string cache_key = !cfg_.lora.delta_cache || cache_cap == 0 ? std::string()
+                                             : layout_cache_key(file_->path(), files, cfg_.tp, entries);
 
     if (rad_dev_set(r.device) < 0) { *err = "cannot bind the device"; return RAD_E_DEVICE; }
     RadStream st{};
     if (rad_stream_create(&st, 0) < 0) { *err = "no copy stream"; return RAD_E_DEVICE; }
     LayoutCache cache;
     std::string why;
-    if (!cache_key.empty() && cache.open(cache_dir, cache_key, entries, &why)) {
+    if (!cache_key.empty() && cache.open(cache_dir, cache_key, entries, &why, cache_cap)) {
         /* A hit: every plane is a read and an upload. */
         int64_t cap = 0;
         for (const LayoutCacheEntry& e : entries) cap = std::max(cap, e.bytes);
@@ -571,7 +574,7 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
         *err = "no cached delta weights for " + stack;
         return RAD_E_NOTFOUND;
     }
-    const bool fill = !cache_key.empty() && cache.begin(cache_dir, cache_key, entries, 0, &why);
+    const bool fill = !cache_key.empty() && cache.begin(cache_dir, cache_key, entries, cache_cap, &why);
     if (!cache_key.empty() && !fill)
         RAD_INFO("lora: the delta weights of %s will not be kept between loads: %s", stack.c_str(), why.c_str());
     std::map<size_t, size_t> pool_at;

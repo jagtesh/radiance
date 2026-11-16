@@ -1,0 +1,49 @@
+{
+  "status": 200,
+  "elapsed_s": 2.465850397013128,
+  "response": {
+    "id": "chatcmpl-60a475c66350e1d47d6a7948",
+    "object": "chat.completion",
+    "created": 1794865855,
+    "model": "radiance-swift",
+    "system_fingerprint": "radiance-1.17.0",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "4",
+          "reasoning_content": "The user asks a simple math question and wants a brief answer.\n"
+        },
+        "logprobs": null,
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 21,
+      "completion_tokens": 18,
+      "total_tokens": 39,
+      "prompt_tokens_details": {
+        "cached_tokens": 0
+      },
+      "completion_tokens_details": {
+        "reasoning_tokens": 15
+      }
+    },
+    "timings": {
+      "cache_n": 0,
+      "prompt_n": 21,
+      "prompt_ms": 36.031963,
+      "prompt_per_token_ms": 1.7158077619047618,
+      "prompt_per_second": 582.8158737840623,
+      "predicted_n": 18,
+      "predicted_ms": 116.025745,
+      "predicted_per_token_ms": 6.825043823529412,
+      "predicted_per_second": 146.5192057159383,
+      "ttft_ms": 2348.420392,
+      "total_ms": 2464.446137,
+      "draft_n": 45,
+      "draft_n_accepted": 14
+    }
+  }
+}

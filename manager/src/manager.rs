@@ -1236,9 +1236,10 @@ impl Manager {
             };
             (i.layers.clone(), sent)
         };
-        if sent && rx.recv_timeout(wait).is_err() {
+        let wait = wait.max(Duration::from_millis(self.cfg().manager.int("mem-layer-reclaim-timeout-ms") as u64));
+        if sent && !matches!(rx.recv_timeout(wait), Ok(bytes) if bytes > 0) {
             w.inner.lock().unwrap().reclaims.remove(&id);
-            self.logs.line(&w.name, &format!("[manager] layer copies: no RECLAIMED within {} s; kept", wait.as_secs()));
+            self.logs.line(&w.name, "[manager] layer copies: reclaim refused or timed out; chunks kept");
             return 0;
         }
         w.inner.lock().unwrap().layers.retain(|x| !ids.contains(x));
@@ -2040,6 +2041,15 @@ mod fd_remap_tests {
     }
     #[test]
     fn inherited_fds_restore_control_only_under_a_64_limit() {
+        // Other parallel tests may own descriptors above 64. Start a fresh test process so
+        // inherited test-harness traffic cannot exhaust this deliberately tiny child limit.
+        const CHILD: &str = "RADIANCE_TEST_FD_LIMIT_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            assert!(Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "manager::fd_remap_tests::inherited_fds_restore_control_only_under_a_64_limit"])
+                .env(CHILD, "1").status().unwrap().success());
+            return;
+        }
         assert!(spawn_with_fds(0, 64, false, false).unwrap().success());
     }
     #[test]

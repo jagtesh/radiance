@@ -523,6 +523,41 @@ TEST(a_table_file_on_another_disk_is_filled_once_and_mapped_in_place_of_the_cont
 /* --layout-cache: a fill publishes a file a later open maps, entry for entry; anything the key or
  * the entry table does not match is a miss, never another model's bytes; the cap deletes the least
  * recently used file, refuses a file over it, and a dead fill's temporary is cleared. */
+TEST(bounded_lora_cache_serializes_fills_protects_readers_and_evicts_old_entries) {
+    const std::string dir = radtest::tmp_path("lora-bounded-cache");
+    const std::vector<LayoutCacheEntry> entries{{"delta", 0, "test", 4096}};
+    const auto bytes = ramp(4096, 31);
+    std::string why;
+    const int64_t cap = 16384; // each file needs 8192 bytes including header/alignment
+    {
+        LayoutCache fill, concurrent;
+        REQUIRE(fill.begin(dir, "a", entries, cap, &why));
+        CHECK(!concurrent.begin(dir, "b", entries, cap, &why));
+        fill.put(0, bytes.data()); REQUIRE(fill.commit(&why));
+    }
+    {
+        LayoutCache reader, writer;
+        REQUIRE(reader.open(dir, "a", entries, &why, cap));
+        CHECK(!writer.begin(dir, "b", entries, cap, &why));
+        std::vector<uint8_t> restored(bytes.size());
+        if (reader.data(0)) std::memcpy(restored.data(), reader.data(0), bytes.size());
+        else REQUIRE(reader.read(0, 0, restored.data(), restored.size(), false));
+        CHECK(restored == bytes);
+    }
+    // Set age explicitly: filesystem timestamps can tie for fast consecutive publications.
+    const timespec age[2]{{1, 0}, {1, 0}};
+    REQUIRE_EQ(::utimensat(AT_FDCWD, (dir + "/layout-a.rlc").c_str(), age, 0), 0);
+    for (const char* key : {"b", "c"}) {
+        LayoutCache fill;
+        REQUIRE(fill.begin(dir, key, entries, cap, &why));
+        fill.put(0, bytes.data()); REQUIRE(fill.commit(&why));
+    }
+    LayoutCache oldest, newest, too_small;
+    CHECK(!oldest.open(dir, "a", entries, &why, cap));
+    REQUIRE(newest.open(dir, "c", entries, &why, cap));
+    CHECK(!too_small.begin(dir, "huge", entries, 4096, &why));
+}
+
 TEST(the_layout_cache_serves_only_what_was_stored_and_stays_under_its_cap) {
     const std::string dir = radtest::tmp_path("layout-cache");
     const std::string container = write_tmp("layout-container", ramp(8192, 1));

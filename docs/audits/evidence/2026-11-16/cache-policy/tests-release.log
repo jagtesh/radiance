@@ -1,0 +1,418 @@
+Test project /opt/radiance/build
+    Start  17: config_test
+1/4 Test  #17: config_test ......................   Passed    0.22 sec
+    Start  37: format_test
+2/4 Test  #37: format_test ......................   Passed    1.66 sec
+    Start  73: mempress_weights_test
+3/4 Test  #73: mempress_weights_test ............   Passed   20.65 sec
+    Start 207: manager_cargo_test
+4/4 Test #207: manager_cargo_test ...............***Failed    2.14 sec
+
+running 55 tests
+................[a] line 0
+[b] line 1
+[a] line 2
+[b] line 3
+.[a] line 4
+........
+running 1 test
+test manager::fd_remap_tests::inherited_fds_restore_control_only_under_a_64_limit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 54 filtered out; finished in 0.00s
+
+..............................
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 52 tests
+a_workers_own_uncommitted_grant_does_not_hold_up_its_next_claim --- FAILED
+a_crashed_worker_restarts_on_its_next_request_and_a_failing_one_backs_off --- FAILED
+a_crashed_manager_takes_its_workers_down_and_they_save_to_the_directory --- FAILED
+a_worker_that_cannot_bind_its_port_is_started_again_before_any_request_is_refused --- FAILED
+a_failed_start_that_only_says_cannot_bind_is_not_started_again --- FAILED
+a_stopping_worker_is_signalled_once_and_overlapping_stops_wait_for_its_save --- FAILED
+a_claim_short_of_an_active_engine_makes_it_yield_then_parks_it --- FAILED
+a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory --- FAILED
+a_worker_build_with_another_protocol_is_refused --- FAILED
+admin_paths_are_never_proxied_and_some_paths_never_start_a_worker --- FAILED
+a_worker_hung_in_its_save_is_killed_at_the_first_stops_deadline_and_its_save_is_abandoned --- FAILED
+a_host_claim_takes_a_free_chunk_first_and_else_the_layer_copies_that_fit_best --- FAILED
+a_claim_larger_than_the_card_is_refused_by_the_manager --- FAILED
+admin_paths_are_refused_in_every_spelling_and_never_reach_a_worker --- FAILED
+a_yield_that_would_lose_waiting_requests_ends_and_the_claim_times_out --- FAILED
+crashed_pre_admission_claimant_does_not_strand_a_starting_workers_claim --- FAILED
+disconnected_pre_admission_request_does_not_strand_peer_claims_or_http_leases --- FAILED
+auth_models_aliases_presets_and_health --- FAILED
+every_worker_is_managed_arbitrated_and_told_the_pressure_with_the_hot_cache_off --- FAILED
+host_store_chunks_come_from_the_pool_go_back_with_give_and_on_reclaim --- FAILED
+hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdown --- FAILED
+back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory --- FAILED
+hot_cache_a_save_sent_to_the_directory_drops_the_older_hot_cache_save --- FAILED
+hot_cache_a_save_grows_the_pool_when_its_free_chunks_are_short --- FAILED
+host_pressure_takes_free_chunks_first_then_layer_copies_then_saved_kv_of_stopped_models --- FAILED
+hot_cache_a_worker_that_leaves_on_its_own_hands_its_save_over_after_asking --- FAILED
+hot_cache_an_exhausted_pool_sends_the_save_to_the_directory --- FAILED
+hot_cache_off_passes_no_descriptors --- FAILED
+hot_cache_pool_is_pre_faulted_a_big_save_spans_chunks_and_a_replaced_save_goes_back --- FAILED
+layer_copies_take_what_the_pool_has_and_go_back_when_the_worker_exits --- FAILED
+logs_carry_the_worker_prefix_and_stream --- FAILED
+multipart_edit_passes_the_image_through_byte_for_byte_with_the_model_rewritten --- FAILED
+mcp_transport_auth_catalog_and_direct_call_errors --- FAILED
+mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch --- FAILED
+manager_metrics_move_with_their_events --- FAILED
+rolling_restart_restarts_running_workers_one_at_a_time --- FAILED
+s9_an_exhausted_pool_refuses_every_ask_and_every_worker_keeps_serving --- FAILED
+sse_streams_through_and_a_client_disconnect_cancels_the_worker --- FAILED
+s7_a_victim_killed_while_a_claim_waits_on_it_frees_the_claim_and_restarts_on_its_next_request --- FAILED
+s7_a_claimer_killed_mid_arbitration_leaves_no_claim_no_yield_and_no_grant_behind --- FAILED
+stale_or_zero_park_replies_never_earn_unmeasured_memory_credit --- FAILED
+memory_claims_do_not_make_busy_or_unreported_workers_safe_to_park --- FAILED
+the_arbiters_thresholds_are_the_managers_keys_not_the_claimers_options --- FAILED
+reload_restarts_only_workers_whose_options_changed_and_only_when_idle --- FAILED
+the_limit_answers_429_past_queued_plus_waiting --- FAILED
+the_extent_table_mirrors_whole_events_and_the_arbiter_plans_from_fresh_reports --- FAILED
+presets_and_aliases_rewrite_the_body_and_reach_the_shared_worker --- FAILED
+the_manager_arbitrates_a_claim_with_park_orders --- FAILED
+requests_hold_while_a_worker_starts_and_time_out_with_503 --- FAILED
+. 50/52
+after_a_relink_a_park_of_a_worker_on_blocks_frees_the_card_and_the_claim_is_granted --- FAILED
+vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_reload --- FAILED
+
+failures:
+
+---- a_workers_own_uncommitted_grant_does_not_hold_up_its_next_claim stdout ----
+
+thread 'a_workers_own_uncommitted_grant_does_not_hold_up_its_next_claim' (1984) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_crashed_worker_restarts_on_its_next_request_and_a_failing_one_backs_off stdout ----
+
+thread 'a_crashed_worker_restarts_on_its_next_request_and_a_failing_one_backs_off' (1976) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_crashed_manager_takes_its_workers_down_and_they_save_to_the_directory stdout ----
+
+thread 'a_crashed_manager_takes_its_workers_down_and_they_save_to_the_directory' (1975) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- a_worker_that_cannot_bind_its_port_is_started_again_before_any_request_is_refused stdout ----
+
+thread 'a_worker_that_cannot_bind_its_port_is_started_again_before_any_request_is_refused' (1983) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_failed_start_that_only_says_cannot_bind_is_not_started_again stdout ----
+
+thread 'a_failed_start_that_only_says_cannot_bind_is_not_started_again' (1977) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_stopping_worker_is_signalled_once_and_overlapping_stops_wait_for_its_save stdout ----
+
+thread 'a_stopping_worker_is_signalled_once_and_overlapping_stops_wait_for_its_save' (1980) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_claim_short_of_an_active_engine_makes_it_yield_then_parks_it stdout ----
+
+thread 'a_claim_short_of_an_active_engine_makes_it_yield_then_parks_it' (1974) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory stdout ----
+
+thread 'a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory' (1979) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_worker_build_with_another_protocol_is_refused stdout ----
+
+thread 'a_worker_build_with_another_protocol_is_refused' (1981) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- admin_paths_are_never_proxied_and_some_paths_never_start_a_worker stdout ----
+
+thread 'admin_paths_are_never_proxied_and_some_paths_never_start_a_worker' (1986) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_worker_hung_in_its_save_is_killed_at_the_first_stops_deadline_and_its_save_is_abandoned stdout ----
+
+thread 'a_worker_hung_in_its_save_is_killed_at_the_first_stops_deadline_and_its_save_is_abandoned' (1982) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_host_claim_takes_a_free_chunk_first_and_else_the_layer_copies_that_fit_best stdout ----
+
+thread 'a_host_claim_takes_a_free_chunk_first_and_else_the_layer_copies_that_fit_best' (1978) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_claim_larger_than_the_card_is_refused_by_the_manager stdout ----
+
+thread 'a_claim_larger_than_the_card_is_refused_by_the_manager' (1973) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- admin_paths_are_refused_in_every_spelling_and_never_reach_a_worker stdout ----
+
+thread 'admin_paths_are_refused_in_every_spelling_and_never_reach_a_worker' (1987) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- a_yield_that_would_lose_waiting_requests_ends_and_the_claim_times_out stdout ----
+
+thread 'a_yield_that_would_lose_waiting_requests_ends_and_the_claim_times_out' (1985) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- crashed_pre_admission_claimant_does_not_strand_a_starting_workers_claim stdout ----
+
+thread 'crashed_pre_admission_claimant_does_not_strand_a_starting_workers_claim' (1991) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- disconnected_pre_admission_request_does_not_strand_peer_claims_or_http_leases stdout ----
+
+thread 'disconnected_pre_admission_request_does_not_strand_peer_claims_or_http_leases' (1992) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- auth_models_aliases_presets_and_health stdout ----
+
+thread 'auth_models_aliases_presets_and_health' (1989) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- every_worker_is_managed_arbitrated_and_told_the_pressure_with_the_hot_cache_off stdout ----
+
+thread 'every_worker_is_managed_arbitrated_and_told_the_pressure_with_the_hot_cache_off' (1993) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- host_store_chunks_come_from_the_pool_go_back_with_give_and_on_reclaim stdout ----
+
+thread 'host_store_chunks_come_from_the_pool_go_back_with_give_and_on_reclaim' (1995) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdown stdout ----
+
+thread 'hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdown' (1997) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory stdout ----
+
+thread 'back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory' (1990) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- hot_cache_a_save_sent_to_the_directory_drops_the_older_hot_cache_save stdout ----
+
+thread 'hot_cache_a_save_sent_to_the_directory_drops_the_older_hot_cache_save' (1999) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- hot_cache_a_save_grows_the_pool_when_its_free_chunks_are_short stdout ----
+
+thread 'hot_cache_a_save_grows_the_pool_when_its_free_chunks_are_short' (1998) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- host_pressure_takes_free_chunks_first_then_layer_copies_then_saved_kv_of_stopped_models stdout ----
+
+thread 'host_pressure_takes_free_chunks_first_then_layer_copies_then_saved_kv_of_stopped_models' (1994) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- hot_cache_a_worker_that_leaves_on_its_own_hands_its_save_over_after_asking stdout ----
+
+thread 'hot_cache_a_worker_that_leaves_on_its_own_hands_its_save_over_after_asking' (2000) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- hot_cache_an_exhausted_pool_sends_the_save_to_the_directory stdout ----
+
+thread 'hot_cache_an_exhausted_pool_sends_the_save_to_the_directory' (2001) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- hot_cache_off_passes_no_descriptors stdout ----
+
+thread 'hot_cache_off_passes_no_descriptors' (2002) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- hot_cache_pool_is_pre_faulted_a_big_save_spans_chunks_and_a_replaced_save_goes_back stdout ----
+
+thread 'hot_cache_pool_is_pre_faulted_a_big_save_spans_chunks_and_a_replaced_save_goes_back' (2003) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- layer_copies_take_what_the_pool_has_and_go_back_when_the_worker_exits stdout ----
+
+thread 'layer_copies_take_what_the_pool_has_and_go_back_when_the_worker_exits' (2004) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- logs_carry_the_worker_prefix_and_stream stdout ----
+
+thread 'logs_carry_the_worker_prefix_and_stream' (2005) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- multipart_edit_passes_the_image_through_byte_for_byte_with_the_model_rewritten stdout ----
+
+thread 'multipart_edit_passes_the_image_through_byte_for_byte_with_the_model_rewritten' (2010) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- mcp_transport_auth_catalog_and_direct_call_errors stdout ----
+
+thread 'mcp_transport_auth_catalog_and_direct_call_errors' (2007) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch stdout ----
+
+thread 'mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch' (2008) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- manager_metrics_move_with_their_events stdout ----
+
+thread 'manager_metrics_move_with_their_events' (2006) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- rolling_restart_restarts_running_workers_one_at_a_time stdout ----
+
+thread 'rolling_restart_restarts_running_workers_one_at_a_time' (2014) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- s9_an_exhausted_pool_refuses_every_ask_and_every_worker_keeps_serving stdout ----
+
+thread 's9_an_exhausted_pool_refuses_every_ask_and_every_worker_keeps_serving' (2017) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- sse_streams_through_and_a_client_disconnect_cancels_the_worker stdout ----
+
+thread 'sse_streams_through_and_a_client_disconnect_cancels_the_worker' (2018) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- s7_a_victim_killed_while_a_claim_waits_on_it_frees_the_claim_and_restarts_on_its_next_request stdout ----
+
+thread 's7_a_victim_killed_while_a_claim_waits_on_it_frees_the_claim_and_restarts_on_its_next_request' (2016) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- s7_a_claimer_killed_mid_arbitration_leaves_no_claim_no_yield_and_no_grant_behind stdout ----
+
+thread 's7_a_claimer_killed_mid_arbitration_leaves_no_claim_no_yield_and_no_grant_behind' (2015) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- stale_or_zero_park_replies_never_earn_unmeasured_memory_credit stdout ----
+
+thread 'stale_or_zero_park_replies_never_earn_unmeasured_memory_credit' (2019) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- memory_claims_do_not_make_busy_or_unreported_workers_safe_to_park stdout ----
+
+thread 'memory_claims_do_not_make_busy_or_unreported_workers_safe_to_park' (2009) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- the_arbiters_thresholds_are_the_managers_keys_not_the_claimers_options stdout ----
+
+thread 'the_arbiters_thresholds_are_the_managers_keys_not_the_claimers_options' (2021) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- reload_restarts_only_workers_whose_options_changed_and_only_when_idle stdout ----
+
+thread 'reload_restarts_only_workers_whose_options_changed_and_only_when_idle' (2012) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- the_limit_answers_429_past_queued_plus_waiting stdout ----
+
+thread 'the_limit_answers_429_past_queued_plus_waiting' (2023) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- the_extent_table_mirrors_whole_events_and_the_arbiter_plans_from_fresh_reports stdout ----
+
+thread 'the_extent_table_mirrors_whole_events_and_the_arbiter_plans_from_fresh_reports' (2022) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- presets_and_aliases_rewrite_the_body_and_reach_the_shared_worker stdout ----
+
+thread 'presets_and_aliases_rewrite_the_body_and_reach_the_shared_worker' (2011) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- the_manager_arbitrates_a_claim_with_park_orders stdout ----
+
+thread 'the_manager_arbitrates_a_claim_with_park_orders' (2024) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- requests_hold_while_a_worker_starts_and_time_out_with_503 stdout ----
+
+thread 'requests_hold_while_a_worker_starts_and_time_out_with_503' (2013) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- after_a_relink_a_park_of_a_worker_on_blocks_frees_the_card_and_the_claim_is_granted stdout ----
+
+thread 'after_a_relink_a_park_of_a_worker_on_blocks_frees_the_card_and_the_claim_is_granted' (1988) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+---- vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_reload stdout ----
+
+thread 'vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_reload' (2025) panicked at manager/tests/e2e.rs:29:15:
+attempt to add with overflow
+
+
+failures:
+    a_claim_larger_than_the_card_is_refused_by_the_manager
+    a_claim_short_of_an_active_engine_makes_it_yield_then_parks_it
+    a_crashed_manager_takes_its_workers_down_and_they_save_to_the_directory
+    a_crashed_worker_restarts_on_its_next_request_and_a_failing_one_backs_off
+    a_failed_start_that_only_says_cannot_bind_is_not_started_again
+    a_host_claim_takes_a_free_chunk_first_and_else_the_layer_copies_that_fit_best
+    a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory
+    a_stopping_worker_is_signalled_once_and_overlapping_stops_wait_for_its_save
+    a_worker_build_with_another_protocol_is_refused
+    a_worker_hung_in_its_save_is_killed_at_the_first_stops_deadline_and_its_save_is_abandoned
+    a_worker_that_cannot_bind_its_port_is_started_again_before_any_request_is_refused
+    a_workers_own_uncommitted_grant_does_not_hold_up_its_next_claim
+    a_yield_that_would_lose_waiting_requests_ends_and_the_claim_times_out
+    admin_paths_are_never_proxied_and_some_paths_never_start_a_worker
+    admin_paths_are_refused_in_every_spelling_and_never_reach_a_worker
+    after_a_relink_a_park_of_a_worker_on_blocks_frees_the_card_and_the_claim_is_granted
+    auth_models_aliases_presets_and_health
+    back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory
+    crashed_pre_admission_claimant_does_not_strand_a_starting_workers_claim
+    disconnected_pre_admission_request_does_not_strand_peer_claims_or_http_leases
+    every_worker_is_managed_arbitrated_and_told_the_pressure_with_the_hot_cache_off
+    host_pressure_takes_free_chunks_first_then_layer_copies_then_saved_kv_of_stopped_models
+    host_store_chunks_come_from_the_pool_go_back_with_give_and_on_reclaim
+    hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdown
+    hot_cache_a_save_grows_the_pool_when_its_free_chunks_are_short
+    hot_cache_a_save_sent_to_the_directory_drops_the_older_hot_cache_save
+    hot_cache_a_worker_that_leaves_on_its_own_hands_its_save_over_after_asking
+    hot_cache_an_exhausted_pool_sends_the_save_to_the_directory
+    hot_cache_off_passes_no_descriptors
+    hot_cache_pool_is_pre_faulted_a_big_save_spans_chunks_and_a_replaced_save_goes_back
+    layer_copies_take_what_the_pool_has_and_go_back_when_the_worker_exits
+    logs_carry_the_worker_prefix_and_stream
+    manager_metrics_move_with_their_events
+    mcp_transport_auth_catalog_and_direct_call_errors
+    mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch
+    memory_claims_do_not_make_busy_or_unreported_workers_safe_to_park
+    multipart_edit_passes_the_image_through_byte_for_byte_with_the_model_rewritten
+    presets_and_aliases_rewrite_the_body_and_reach_the_shared_worker
+    reload_restarts_only_workers_whose_options_changed_and_only_when_idle
+    requests_hold_while_a_worker_starts_and_time_out_with_503
+    rolling_restart_restarts_running_workers_one_at_a_time
+    s7_a_claimer_killed_mid_arbitration_leaves_no_claim_no_yield_and_no_grant_behind
+    s7_a_victim_killed_while_a_claim_waits_on_it_frees_the_claim_and_restarts_on_its_next_request
+    s9_an_exhausted_pool_refuses_every_ask_and_every_worker_keeps_serving
+    sse_streams_through_and_a_client_disconnect_cancels_the_worker
+    stale_or_zero_park_replies_never_earn_unmeasured_memory_credit
+    the_arbiters_thresholds_are_the_managers_keys_not_the_claimers_options
+    the_extent_table_mirrors_whole_events_and_the_arbiter_plans_from_fresh_reports
+    the_limit_answers_429_past_queued_plus_waiting
+    the_manager_arbitrates_a_claim_with_park_orders
+    vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_reload
+
+test result: FAILED. 1 passed; 51 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+error: test failed, to rerun pass `-p radiance-manager --test e2e`
+
+
+75% tests passed, 1 tests failed out of 4
+
+Label Time Summary:
+fast    =  24.67 sec*proc (4 tests)
+unit    =  24.67 sec*proc (4 tests)
+
+Total Test time (real) =  24.78 sec
+
+The following tests FAILED:
+	207 - manager_cargo_test (Failed)                       fast unit
+Errors while running CTest

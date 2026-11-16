@@ -1,0 +1,11 @@
+Test project /opt/radiance/build
+    Start 207: manager_cargo_test
+1/1 Test #207: manager_cargo_test ...............   Passed   14.81 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+fast    =  14.81 sec*proc (1 test)
+unit    =  14.81 sec*proc (1 test)
+
+Total Test time (real) =  14.92 sec
