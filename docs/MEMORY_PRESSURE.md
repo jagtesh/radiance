@@ -6,6 +6,17 @@ R-5 board on /dev/shm; O-3 (a roomier spill filesystem) is open. -->
 
 # Memory pressure manager
 
+> **Where the authority is now (2026-11-16).** This document is the design as it was built, stage by
+> stage. Its placement of authority (§5: an agent in each engine, a shared board, the head of the
+> claim queue as arbiter) was replaced by radiance manager: `docs/MANAGER.md` §12 and §14 are the
+> rule. The manager is the only arbiter and owns every threshold; an engine executes and reports.
+> Gone from the tree: the board (`/dev/shm/radiance-mem/board.json`, `core/mempress/board.*`), the
+> engines' arbiter and ladder (`policy.*`, `params.*`, the claim rounds in the agent), the GpuLease
+> and `/admin/memory` (Stage 4b), `mem-manager`, `mem-arbiter`, `mem-state-dir`. What stands as
+> written: the extent model (§2), the tiers and the ladder's order (§3, now `manager/src/policy.rs`),
+> the state machines (§4), the in-engine executors (§6, §7), `/admin/mem` and the orders (§5.4,
+> §10.1), the invariants (§1). §9 lists the options as they are today.
+
 Citations: a plain `file:line` was read by the design agent; one marked "(survey)" came from the code surveys and must be re-checked before building on it.
 
 **Facts verified while designing:**
@@ -254,6 +265,10 @@ Warm/Parked* --exit | SIGTERM--> Exiting --> Stopped
 ## 5. Architecture and placement of authority
 
 ### 5.1 Decision: an agent in each engine, a shared board, and a claim queue whose head is the arbiter. No new process.
+
+*Superseded.* radiance manager is the arbiter (`docs/MANAGER.md` §12, §14); the board, the queue
+and every engine's own plan are deleted. The text below is the record of the design that was
+built first.
 
 - Every `radiance` process links `core/mempress`. The policy is a pure function, so every process computes the same plan from the same inputs. AGENTS.md's one-build rule is what makes this safe.
 - The demander arbitrates for its own demand ("the model in operation wins"). It exists exactly when a decision is needed.
@@ -582,41 +597,54 @@ Bandwidths here are assumptions (4.8 GiB/s inferred from the cold load, 10 GiB/s
 
 ## 9. Configuration
 
-### 9.1 New `radiance.conf` keys (`[global]` unless noted)
+### 9.1 The options today
+
+The engine's own (`[global]`, `[text]`/`[image]` or `[model:NAME]`): what it needs to execute and
+report. `radiance.defaults.conf` lists every one.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `mem-manager` | on | `off`: standalone engine, local ladder only |
-| `mem-state-dir` | `/dev/shm/radiance-mem` | board, lock, calibration |
-| `mem-device` | first card's sysfs path | replaces policy `device` and `--shared-gpu-device` |
-| `mem-vram-reserve-mib` | 256 | `R_vram`, the only VRAM floor |
-| `mem-host-reserve-mib` | 4096 | `R_host` (replaces `--host-headroom-mib`) |
-| `mem-spill-dir` | `runtime/mem-spill` | disk tier; must not be tmpfs |
-| `mem-disk-reserve-gib` | 4 | `R_disk` |
-| `mem-claim-timeout` | 120 | seconds before a queued request is refused |
-| `mem-yield-after-ms` | 0 | §8.6 |
-| `mem-kv-shadow` | pressure | `pressure` or `always` |
-| `mem-min-context-tokens` (`[text]`) | 32768 | admission floor, not a memory reservation |
+| `mem-device` | first card's sysfs path | the card this engine measures, and the one radiance manager arbitrates |
+| `mem-calib` | `runtime/mem/calib.json` | the measured bandwidths and latencies |
+| `mem-host-reserve-mib` | 4096 | `R_host`: host RAM its pins never cross |
+| `mem-spill-dir`, `mem-disk-reserve-gib` | `runtime/mem-spill`, 4 | the disk tier and the room it keeps |
+| `mem-claim-timeout` | 120 | seconds a request waits for memory before a 503 |
+| `mem-claim-retry-ms` | 250 | before a refused claim is asked again |
+| `mem-publish-ms` | 500 | unchanged extents are pushed to the manager at most this often |
+| `mem-reclaim-deadline-ms` | 4000 | a park of its own idle KV for its own use stops here |
+| `mem-report-timeout-ms` | 750 | how long `/admin/mem` waits for the engine loop |
+| `mem-kv-shadow` | pressure | `pressure` or `always`: when idle KV gets a host copy ahead of a park |
+| `vram-reserve-mib` | 96 | VRAM left unclaimed when it sizes itself; radiance manager writes its own reserve here |
+
+The arbitration's (`[manager]`, `docs/MANAGER.md` §3.1 and §14): `mem-vram-reserve-mib` (256, the
+only VRAM floor), `mem-watermark-fraction`, `mem-vram-watermark-floor-mib`, `mem-slack-fraction`,
+`mem-slack-cap-mib`, `mem-hold-min-ms`, `mem-hold-restore-multiple`, `mem-score-epsilon-ms`,
+`mem-arbitration-rounds`, `mem-park-deadline-ms`, `mem-credit-wait-multiple`,
+`mem-credit-wait-extra-ms`, `mem-exit-wait-ms`, `mem-yield-after-ms`, `mem-free-poll-ms`,
+`mem-arbiter-poll-ms`, `mem-report-wait-ms`, `mem-grant-settle-ms`, `mem-pressure-poll-ms`.
 
 No per-model memory numbers anywhere.
 
 ### 9.2 Removed, and what replaces each
 
+Each is refused by name with its replacement (`g_removed`, `core/config.cpp`; `tests/config_test.cpp`
+has a case for each).
+
 | Removed | Replacement |
 |---|---|
-| `deploy/llama-swap/gpu-policy.json` | the `mem-*` keys; `text_concurrency_limits` moves to the profile generator |
-| `--gpu-policy`, `--gpu-peak-mib`, `--image-first-virtual-kv` | none; one release with a warning, then an error |
-| `peak_vram_mib` | `observed.*` on the board |
-| `--gpu-headroom-mib` | ignored with a warning; the global reserve applies |
-| `--gpu-memory-mib` | allowed only with `mem-manager=off` |
-| `--shared-gpu-device`, `--shared-gpu-min-headroom-mib` | removed |
-| `--prefix-cache-mib`, `--prefix-cache-host-mib` | ignored with a warning; the host tier is always on and elastic |
-| `--host-pool-mib` | kept for MoE expert tiering only |
-| `--host-headroom-mib`, `--image-min-available-ram-mib` | `mem-host-reserve-mib` |
-| `--vram-weights-mib`, `--vram-kv-mib` | rejected while the manager is on |
+| `deploy/llama-swap/gpu-policy.json`, `--gpu-policy`, `--gpu-peak-mib`, `--image-first-virtual-kv`, `--shared-gpu-device`, `--shared-gpu-min-headroom-mib` | none: the GpuLease is gone; radiance manager arbitrates from the engines' claims |
+| `--gpu-headroom-mib` | renamed `--vram-reserve-mib` |
+| `--gpu-memory-mib` | none: an engine's share is decided from its claims |
+| `--vram-weights-mib`, `--vram-kv-mib` | none: the budget resolver splits the card |
+| `--prefix-cache-mib`, `--prefix-cache-host-mib` | none: the host tier is always on and elastic |
+| `--host-pool-mib` | kept, for MoE expert tiering only |
+| `--host-headroom-mib`, `--image-min-available-ram-mib` | `--mem-host-reserve-mib` |
+| `--mem-manager`, `--mem-arbiter`, `--mem-state-dir`, `--mem-overhead-weight` | none: the manager is the only arbiter and there is no board |
+| `--mem-board-poll-ms`, `--mem-board-update-ms` | `--mem-claim-retry-ms`, `--mem-publish-ms` |
+| `--mem-host-watermark-floor-mib`, `--mem-disk-watermark-floor-mib` | none: only a report line read them |
+| `--mem-vram-reserve-mib`, `--mem-watermark-fraction`, `--mem-vram-watermark-floor-mib`, `--mem-slack-*`, `--mem-hold-*`, `--mem-score-epsilon-ms`, `--mem-arbitration-rounds`, `--mem-park-deadline-ms`, `--mem-credit-wait-*`, `--mem-exit-wait-ms`, `--mem-yield-after-ms`, `--mem-free-poll-ms` | the `[manager]` key of the same name |
+| `/admin/memory` | none: the manager orders parks with `/admin/mem/park` |
 | matrix `exclusive-workflows` | the co-resident set |
-
-`--print-config` gains a MEMORY table; `tests/config_test.cpp` covers the deprecations.
 
 ## 10. Observability
 
