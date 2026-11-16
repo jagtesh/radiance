@@ -86,6 +86,8 @@ pub struct Inner {
     /// every later stop of the same process (none signals again or moves it), cleared at its exit.
     pub stop_deadline: Option<tokio::time::Instant>,
     pub stop_killed: bool,
+    /// The running worker's VRAM ledger prefix, captured at its start (Manager::vram_prefix).
+    pub vram_prefix: Option<String>,
 }
 
 pub struct Worker {
@@ -562,6 +564,7 @@ impl Manager {
                     last_save: None,
                     stop_deadline: None,
                     stop_killed: false,
+                    vram_prefix: None,
                     use_: m.use_.clone(),
                 }),
                 changed: tx,
@@ -986,15 +989,36 @@ impl Manager {
 
     /// "<worker>|<fingerprint>|": the worker's name, options and binary. A layout from other
     /// options or another build is under another prefix, and is never mapped again.
-    pub(crate) fn vram_prefix(&self, w: &Worker) -> String {
-        let fp = w.inner.lock().unwrap().resolved.as_ref().map(|r| r.fingerprint.clone()).unwrap_or_default();
-        let bin = std::fs::metadata(&self.binary).and_then(|m| m.modified()).ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+    /// The binary's modification time now (ns), part of a worker's ledger prefix.
+    fn binary_mtime(&self) -> u128 {
+        std::fs::metadata(&self.binary).and_then(|m| m.modified()).ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0)
+    }
+
+    /// `<worker>|<hash of an options fingerprint and a binary time>|`.
+    fn vram_prefix_of(name: &str, fingerprint: &str, binary_mtime: u128) -> String {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         use std::hash::{Hash, Hasher};
-        fp.hash(&mut h);
-        bin.hash(&mut h);
-        format!("{}|{:016x}|", w.name, h.finish())
+        fingerprint.hash(&mut h);
+        binary_mtime.hash(&mut h);
+        format!("{name}|{:016x}|", h.finish())
+    }
+
+    /// The ledger prefix of `w`'s blocks. For a running worker it is the one captured at its start
+    /// (the options it was started with and the binary it runs), whatever radiance.conf and
+    /// build/bin/radiance have become since: its ASK, FILLED and UNMAPPED must keep addressing the
+    /// blocks it maps (audit 2026-11-16 §3.2: a relink or a reload with the restart pending moved
+    /// the key under it, so a park freed no VRAM and a restore's ask made a second set). For a
+    /// stopped worker it is what its next start will have.
+    pub(crate) fn vram_prefix(&self, w: &Worker) -> String {
+        let fp = {
+            let i = w.inner.lock().unwrap();
+            if let Some(p) = &i.vram_prefix {
+                return p.clone();
+            }
+            i.resolved.as_ref().map(|r| r.fingerprint.clone()).unwrap_or_default()
+        };
+        Self::vram_prefix_of(&w.name, &fp, self.binary_mtime())
     }
 
     /// The ledger's key: the worker's own layout key under its prefix.
@@ -1025,7 +1049,13 @@ impl Manager {
         let full = self.vram_key(w, key);
         let mut g = self.vram.lock().unwrap();
         if g.is_none() && self.vram_error.lock().unwrap().is_none() {
-            match crate::vram::Hsa::start() {
+            // RADIANCE_MANAGER_FAKE_HSA (the e2e tests, no card): handles that are numbers.
+            let hsa = if std::env::var_os("RADIANCE_MANAGER_FAKE_HSA").is_some() {
+                Ok(crate::vram::Hsa::fake(2 << 20, Default::default()))
+            } else {
+                crate::vram::Hsa::start()
+            };
+            match hsa {
                 Ok(hsa) => {
                     self.log(&format!("vram blocks: HSA ready, the card's granule {} KiB", hsa.granule >> 10));
                     *g = Some(crate::vram::Ledger { hsa, keys: Default::default() });
@@ -1333,6 +1363,8 @@ impl Manager {
                 Ok(())
             });
         }
+        // What this process is: the options it is started with and the binary as it is now.
+        let vram_prefix = Self::vram_prefix_of(&w.name, &resolved.fingerprint, self.binary_mtime());
         let (tx, rx) = oneshot::channel();
         let sent = self.spawner.lock().unwrap().send(SpawnReq { cmd, reply: tx });
         let child = match (sent, rx.await) {
@@ -1352,6 +1384,7 @@ impl Manager {
             i.save.clear();
             i.control = ours;
             i.running_fp = Some(resolved.fingerprint.clone());
+            i.vram_prefix = Some(vram_prefix);
             i.pending_restart = false;
         }
         self.logs.line(&w.name, &format!("[manager] starting: pid {pid}, port {port}: {} {}", self.binary.display(), args.join(" ")));
@@ -1449,6 +1482,7 @@ impl Manager {
             i.stop_deadline = None;
             i.stop_killed = false;
             i.running_fp = None;
+            i.vram_prefix = None;
             i.control = None;
             i.last_exit = Some(ExitInfo {
                 code: status.and_then(|s| s.code()),

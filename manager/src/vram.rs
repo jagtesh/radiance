@@ -91,9 +91,8 @@ pub struct Hsa {
 }
 
 impl Hsa {
-    /// For the ledger's tests: handles 1, 2, ... and /dev/null for an export; `released` gets
-    /// every released handle.
-    #[cfg(test)]
+    /// For the ledger's tests and the manager's e2e tests (RADIANCE_MANAGER_FAKE_HSA): handles
+    /// 1, 2, ... and /dev/null for an export; `released` gets every released handle.
     pub fn fake(granule: u64, released: std::sync::Arc<std::sync::Mutex<Vec<u64>>>) -> Hsa {
         let (tx, rx) = mpsc::channel::<Cmd>();
         std::thread::spawn(move || {
