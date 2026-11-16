@@ -3352,6 +3352,17 @@ int Engine::load_weights() {
                 xc.check_rounds = (int)cfg_.mem_weights_check_rounds;
                 xw_ = std::make_unique<mp::XWeights>();
                 xw_->configure(xc, &wp, std::move(groups));
+                /* Phase 3e: a restore takes the manager's blocks again, and the key is whole (the
+                 * next start maps it) once every parked block is back and written. */
+                if (!mem_vram_key_.empty()) {
+                    Pool* wpp = &wp;
+                    xw_->set_backer([this, wpp](int64_t off, int64_t bytes) { return mem_reimport_weights(*wpp, off, bytes); },
+                                    [this] {
+                                        if (mem_vram_missing_ && mem_vram_missing_->load() == 0)
+                                            if (mp::ManagerLink* link = mp::ManagerLink::get())
+                                                (void)link->send(fmt("%s %s\n", RAD_MANAGER_FILLED, mem_vram_key_.c_str()));
+                                    });
+                }
                 if (file_) xw_->set_container(cfg_.model);
                 if (xc.verify) {
                     r->ctx.step_guard = [this] { return xw_ ? xw_->verify_committed() : RAD_OK; };

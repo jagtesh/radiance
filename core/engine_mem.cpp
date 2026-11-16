@@ -1526,7 +1526,9 @@ int Engine::mem_import_weights(Pool& wp, const std::vector<std::pair<int64_t, in
     /* Before the first import: whatever is unmapped from here on (a failed import's undo, a park)
      * is reported after its flush, and only then may the manager release it. */
     const VMem* vm = &wp.vmem();
-    VMem::set_unmap_hook([link, key, vm, edge](const VMem* v, const std::vector<int64_t>& offs) {
+    mem_vram_missing_ = std::make_shared<std::atomic<int64_t>>(0);
+    std::shared_ptr<std::atomic<int64_t>> missing = mem_vram_missing_;
+    VMem::set_unmap_hook([link, key, vm, edge, missing](const VMem* v, const std::vector<int64_t>& offs) {
         if (v != vm || offs.empty()) return;
         /* Block indices, as ranges: "a-b,c,...". A restore commits this process's own memory there. */
         std::vector<int64_t> idx;
@@ -1535,6 +1537,7 @@ int Engine::mem_import_weights(Pool& wp, const std::vector<std::pair<int64_t, in
             if (it != edge.end() && *it == o) idx.push_back(it - edge.begin());
         }
         std::sort(idx.begin(), idx.end());
+        missing->fetch_add((int64_t)idx.size());
         std::string list;
         for (size_t i = 0; i < idx.size();) {
             size_t j = i;
@@ -1573,10 +1576,49 @@ int Engine::mem_import_weights(Pool& wp, const std::vector<std::pair<int64_t, in
     }
     mem_vram_key_ = key;
     mem_vram_filled_ = filled;
+    mem_vram_edge_ = edge;
     RAD_INFO("mem: the weights pool (%s) on %lld of the manager's VRAM blocks (one a park group%s), %s, imported in %.1f ms",
              humanb(wp.used()).c_str(), (long long)n, joined ? ", neighbours joined to stay under the limit" : "",
              filled ? "already holding this layout's weights: the load skips them" : "fresh: the load fills them",
              (double)(rad_mono_ns() - t0) / 1e6);
+    return RAD_OK;
+}
+
+/* A restore's commit of [off, off + bytes), a run of whole blocks the worker unmapped at a park:
+ * the manager's blocks again (made afresh: the restore writes them), so the key is whole once every
+ * parked block is back and the next start maps it. Anything else (no key, a range that is not whole
+ * blocks, a refusal) is left to the pool's own commit, and the key stays partial. */
+int Engine::mem_reimport_weights(Pool& wp, int64_t off, int64_t bytes) {
+    if (mem_vram_key_.empty() || !mem_vram_missing_) return RAD_E_UNSUPPORTED;
+    mp::ManagerLink* link = mp::ManagerLink::get();
+    const int64_t g = VMem::granularity();
+    if (!link || g <= 0) return RAD_E_UNSUPPORTED;
+    const std::vector<int64_t>& edge = mem_vram_edge_;
+    const auto it = std::lower_bound(edge.begin(), edge.end(), off);
+    if (it == edge.end() || *it != off) return RAD_E_UNSUPPORTED;
+    const size_t i = (size_t)(it - edge.begin());
+    size_t j = i;
+    while (j + 1 < edge.size() && edge[j + 1] <= off + bytes) ++j;
+    if (j == i || edge[j] != off + bytes || j - i > (size_t)RAD_MANAGER_MAX_CHUNKS) return RAD_E_UNSUPPORTED;
+    for (size_t k = i; k < j; ++k)
+        if (wp.is_committed(edge[k], edge[k + 1] - edge[k])) return RAD_E_UNSUPPORTED;   /* its own memory already */
+    std::string sizes;
+    for (size_t k = i; k < j; ++k) sizes += fmt("%s%lld", k == i ? "" : ",", (long long)((edge[k + 1] - edge[k]) / g));
+    std::shared_ptr<mp::ChunkList> cl =
+        link->ask(fmt("vram/%s/%zu/%s", mem_vram_key_.c_str(), i, sizes.c_str()).c_str(), g, 5000);
+    if (!cl || cl->count() != j - i) return RAD_E_UNSUPPORTED;
+    for (size_t k = i; k < j; ++k) {
+        if (wp.import(edge[k], edge[k + 1] - edge[k], cl->fd(k - i)) < 0) {
+            /* What this call imported goes back (reported, counted missing again by the hook); the
+             * blocks it never mapped are reported too, so the manager releases them. */
+            if (k > i) (void)wp.decommit(edge[i], edge[k] - edge[i]);
+            std::string rest = fmt("%zu", k);
+            if (j - 1 > k) rest += fmt("-%zu", j - 1);
+            (void)link->send(fmt("%s %s %s\n", RAD_MANAGER_UNMAPPED, mem_vram_key_.c_str(), rest.c_str()));
+            return RAD_E_UNSUPPORTED;
+        }
+        mem_vram_missing_->fetch_sub(1);
+    }
     return RAD_OK;
 }
 

@@ -538,6 +538,7 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
     std::vector<Group*> todo;
     for (Group& g : groups_) if (g.parked) todo.push_back(&g);
     for (size_t i = 0; i < todo.size(); ++i) {
+        if (backer_) (void)backer_(todo[i]->off, todo[i]->bytes);   /* what it backed, the commit skips */
         const int st = pool_->commit(todo[i]->off, todo[i]->bytes);
         if (st < 0) {
             for (size_t k = 0; k < i; ++k) (void)pool_->decommit(todo[k]->off, todo[k]->bytes);
@@ -710,6 +711,7 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
                         gib(res.read_bytes).c_str(), res.ms, res.commit_ms, last_restore_gibps_,
                         why ? why : "a request", res.check.empty() ? "off" : res.check.c_str());
     RAD_INFO("mem: weights restored: %s", last_restore_.c_str());
+    if (res.st == RAD_OK && restored_) restored_();
     return res;
 }
 
