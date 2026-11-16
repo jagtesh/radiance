@@ -976,6 +976,9 @@ void Engine::mem_weights_tick() {
 
 void Engine::mem_tick(bool quiescent) {
     if (quiescent && mem_jobs_) mem_jobs_->run();
+    /* A flush that failed after an unmap (a full card) is retried here until it works: until then
+     * the unmapped memory is kept, the manager is not told, and nothing is mapped (VMem). */
+    if (quiescent && VMem::flush_pending()) (void)VMem::retry_flush();
     if (quiescent) mem_weights_tick();
     /* The host store gives back idle segments, at most once per --mem-account-ms. */
     if (quiescent) {

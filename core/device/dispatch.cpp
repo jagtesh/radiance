@@ -265,10 +265,93 @@ void    VMem::set_commit_settle_ns(int64_t ns) { g_commit_settle_ns.store(ns < 0
 int64_t VMem::commit_settle_ns() { return g_commit_settle_ns.load(); }
 void    VMem::set_decommit_enabled(bool on) { g_decommit_enabled.store(on); }
 void    VMem::set_flush_enabled(bool on) { g_flush_enabled.store(on); }
+/* A flush that failed is owed (audit 2026-11-16 §3.3). Until one works: the backend keeps every
+ * unmapped handle (the pages stay this process's, counted in g_retired), no unmapped block is
+ * reported to its owner, and nothing is mapped (VMem::settle_flush). */
+static std::atomic<bool>    g_flush_owed{false};
+static std::atomic<int64_t> g_retired{0};          /* bytes unmapped since the last flush that worked */
+static std::atomic<int64_t> g_flush_failures{0};
+static std::mutex           g_pending_mu;
+static std::vector<VMem*>   g_pending;             /* ranges with blocks to report after a flush */
+
 static int vmem_flush_now() {
-    return dev()->vmem_flush ? dev()->vmem_flush(g_flush_enabled.load(std::memory_order_relaxed) ? 1 : 0) : RAD_OK;
+    if (!dev()->vmem_flush) { g_retired.store(0); return RAD_OK; }
+    const int rc = dev()->vmem_flush(g_flush_enabled.load(std::memory_order_relaxed) ? 1 : 0);
+    if (rc < 0) {
+        const int64_t n = g_flush_failures.fetch_add(1) + 1;
+        const bool first = !g_flush_owed.exchange(true);
+        /* The first failure of a run, then every 64th retry. */
+        if (first || n % 64 == 0)
+            RAD_WARN("device: the flush after an unmap failed (%s); %.2f GiB unmapped is kept, not released, and not "
+                     "reported as unmapped; nothing is mapped until a flush works (retried; %lld failures so far)",
+                     rad_strerror(rc), (double)g_retired.load() / (double)(1ll << 30), (long long)n);
+        return rc;
+    }
+    if (g_flush_owed.exchange(false))
+        RAD_INFO("device: the owed flush worked: %.2f GiB unmapped earlier is released now",
+                 (double)g_retired.load() / (double)(1ll << 30));
+    g_retired.store(0);
+    return RAD_OK;
 }
 bool    VMem::decommit_enabled() { return g_decommit_enabled.load(); }
+bool    VMem::flush_pending() {
+    if (g_flush_owed.load()) return true;
+    std::lock_guard<std::mutex> lk(g_pending_mu);
+    return !g_pending.empty();
+}
+int64_t VMem::retired_bytes() { return g_flush_owed.load() ? g_retired.load() : 0; }
+int     VMem::retry_flush() {
+    if (g_flush_owed.load()) {
+        const int rc = vmem_flush_now();
+        if (rc < 0) return rc;
+    }
+    std::vector<VMem*> todo;
+    {
+        std::lock_guard<std::mutex> lk(g_pending_mu);
+        todo.swap(g_pending);
+    }
+    for (VMem* v : todo) {
+        std::vector<int64_t> offs;
+        offs.swap(v->unreported_);
+        v->report_unmapped(std::move(offs));
+    }
+    return RAD_OK;
+}
+
+void VMem::forget_pending() {
+    unreported_.clear();
+    std::lock_guard<std::mutex> lk(g_pending_mu);
+    g_pending.erase(std::remove(g_pending.begin(), g_pending.end(), this), g_pending.end());
+}
+
+void VMem::adopt_pending(VMem& from) {
+    unreported_ = std::move(from.unreported_);
+    from.unreported_.clear();
+    std::lock_guard<std::mutex> lk(g_pending_mu);
+    for (VMem*& v : g_pending)
+        if (v == &from) v = this;
+}
+
+int VMem::settle_flush() {
+    if (g_flush_owed.load()) {
+        const int rc = vmem_flush_now();
+        if (rc < 0) {
+            device_set_error("vmem: a flush is owed for memory unmapped earlier and failed again; nothing is mapped "
+                             "until it works");
+            return rc;
+        }
+    }
+    if (!unreported_.empty()) {
+        std::vector<int64_t> offs;
+        offs.swap(unreported_);
+        {
+            std::lock_guard<std::mutex> lk(g_pending_mu);
+            g_pending.erase(std::remove(g_pending.begin(), g_pending.end(), this), g_pending.end());
+        }
+        report_unmapped(std::move(offs));
+    }
+    return RAD_OK;
+}
 void    VMem::settle(bool or_map) {
     const int64_t settle = g_commit_settle_ns.load(std::memory_order_relaxed);
     if (settle <= 0) return;
@@ -328,9 +411,14 @@ void VMem::release() {
     }
     imported_.clear();
     if (!ext_.empty()) {
+        g_retired.fetch_add(committed_, std::memory_order_relaxed);
         (void)vmem_flush_now();
         g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
     }
+    /* Blocks still waiting on a flush are reported if it has worked by now; otherwise their owner
+     * is not told (it frees them when this process is gone). */
+    if (!unreported_.empty() && !g_flush_owed.load()) (void)settle_flush();
+    forget_pending();
     if (dev()->vmem_release) dev()->vmem_release(base_, size_);
     base_ = nullptr;
     size_ = 0;
@@ -380,6 +468,8 @@ int VMem::commit(int64_t off, int64_t bytes) {
     for (int64_t o = lo; o < hi; o += g)
         if (!is_committed(o, g)) want.push_back(o);
     if (want.empty()) return RAD_OK;
+    /* Never over a stale translation: an owed flush first. */
+    RAD_TRY(settle_flush());
 
     /* A block this process just released may still be awaiting the driver's asynchronous wipe;
      * mapping it now would let that wipe zero what is written next (set_commit_settle_ns). */
@@ -399,6 +489,9 @@ int VMem::commit(int64_t off, int64_t bytes) {
         if (rc < 0) break;
         add_extent(want[took], g);
     }
+    /* A commit that mapped and then failed unmapped again (vmem_commit): flushed before anything
+     * else is mapped there. Nothing waits when it failed before mapping. */
+    if (rc < 0) (void)vmem_flush_now();
 
     if (took > 0) g_last_commit_ns.store(mono_now_ns(), std::memory_order_release);
     /* Grant access even if the grow stopped short, so the granules that did map are usable. */
@@ -416,6 +509,7 @@ int VMem::commit(int64_t off, int64_t bytes) {
         for (size_t i = 0; i < took; ++i) {
             if (dev()->vmem_decommit) (void)dev()->vmem_decommit((char*)base_ + want[i], g);
             drop_extent(want[i], g);
+            g_retired.fetch_add(g, std::memory_order_relaxed);
         }
         if (took > 0) (void)vmem_flush_now();
         return prc;
@@ -438,6 +532,7 @@ int VMem::import(int64_t off, int64_t bytes, int fd) {
     if (off < 0 || off % g || bytes <= 0 || bytes % g || off + bytes > size_) return RAD_E_INVAL;
     for (int64_t o = off; o < off + bytes; o += g)
         if (is_committed(o, g)) return RAD_E_STATE;
+    RAD_TRY(settle_flush());
     const int rc = dev()->vmem_import((char*)base_ + off, bytes, fd);
     if (rc < 0) {
         /* Whatever it mapped it unmapped: flushed before anything is mapped there again. */
@@ -484,28 +579,49 @@ int VMem::decommit(int64_t off, int64_t bytes) {
         rc = dev()->vmem_decommit((char*)base_ + drop[did].first, drop[did].second);
         if (rc < 0) break;
         drop_extent(drop[did].first, drop[did].second);
+        g_retired.fetch_add(drop[did].second, std::memory_order_relaxed);
     }
     /* One flush for the batch, then the pages go back (DeviceBackend::vmem_flush). */
     if (!drop.empty()) {
         const int fr = vmem_flush_now();
         if (rc == RAD_OK && fr < 0) rc = fr;
         g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
-        /* Imported blocks unmapped and flushed: only now may their owner release them. */
+        /* Imported blocks that were unmapped. */
         std::vector<int64_t> told;
         for (const int64_t o : gone) {
             auto it = std::lower_bound(imported_.begin(), imported_.end(), std::make_pair(o, (int64_t)0));
             if (it != imported_.end() && it->first == o && !is_committed(o, g)) { told.push_back(o); imported_.erase(it); }
         }
-        if (!told.empty()) {
-            std::function<void(const VMem*, const std::vector<int64_t>&)> f;
-            {
-                std::lock_guard<std::mutex> lk(g_unmap_hook_mu);
-                f = g_unmap_hook;
+        if (fr < 0) {
+            /* No flush: the blocks are unmapped here but a stale translation may still reach them.
+             * Their owner is not told, so it cannot release them; the report waits for a flush
+             * that works (settle_flush before the next map, VMem::retry_flush from the loop). */
+            if (!told.empty()) {
+                unreported_.insert(unreported_.end(), told.begin(), told.end());
+                std::lock_guard<std::mutex> lk(g_pending_mu);
+                if (std::find(g_pending.begin(), g_pending.end(), this) == g_pending.end()) g_pending.push_back(this);
             }
-            if (f) f(this, told);
+        } else {
+            /* Unmapped and flushed: only now may their owner release them. Blocks of an earlier
+             * batch whose flush failed go with them: this flush covered those too. */
+            if (!unreported_.empty()) {
+                told.insert(told.begin(), unreported_.begin(), unreported_.end());
+                forget_pending();
+            }
+            report_unmapped(std::move(told));
         }
     }
     return rc;
+}
+
+void VMem::report_unmapped(std::vector<int64_t> offs) {
+    if (offs.empty()) return;
+    std::function<void(const VMem*, const std::vector<int64_t>&)> f;
+    {
+        std::lock_guard<std::mutex> lk(g_unmap_hook_mu);
+        f = g_unmap_hook;
+    }
+    if (f) f(this, offs);
 }
 
 void VMem::add_extent(int64_t off, int64_t bytes) {

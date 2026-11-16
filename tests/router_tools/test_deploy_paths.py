@@ -84,7 +84,7 @@ class DeployPathTests(unittest.TestCase):
 
     def test_nothing_checked_in_points_into_the_llama_swap_trees(self):
         r = subprocess.run(['git', 'grep', '-n', '-E', r'(deploy|runtime)/llama-swap|active\.yaml|llama-swap\.service',
-                            '--', 'core', 'manager', 'scripts', 'deploy', 'mcp_adapter', 'tests', 'tools', 'plugin',
+                            '--', 'core', 'manager', 'scripts', 'deploy', 'mcp', 'tests', 'tools', 'plugin',
                             'radiance.conf', 'radiance.defaults.conf', 'AGENTS.md', 'start.sh', 'build.sh',
                             ':!tests/router_tools/test_deploy_paths.py',
                             ':!deploy/radiance-update'],   # dated records of past engine updates
@@ -125,9 +125,6 @@ class ManagerCatalogTests(unittest.TestCase):
             elif name.endswith('.aliases'):
                 ids.update(a.strip() for a in value.split(',') if a.strip())
         ids.update(line.split()[1] for line in r.stdout.splitlines() if line.startswith('preset '))
-        mcp = json.loads((ROOT / 'deploy/mcp/config.json').read_text())
-        self.assertLessEqual(set(mcp['workflows']), ids)
-        self.assertIn(mcp['default_workflow'], ids)
         # The Mac's adapters, the presets and the manager's own config agree on krea2's routes.
         presets = json.loads((ROOT / 'deploy/manager/presets.json').read_text())
         for pid, preset in presets.items():

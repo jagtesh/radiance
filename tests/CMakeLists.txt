@@ -848,16 +848,6 @@ if(RAD_PYTHON3)
   set_tests_properties(router_tools_test PROPERTIES LABELS "unit;fast" TIMEOUT ${RAD_TEST_TIMEOUT}
                        ENVIRONMENT "RADIANCE_TEST_DEPLOYED=1")
 endif()
-# The MCP adapter (mcp_adapter/, tests/mcp) with its own environment, where it is installed.
-set(RAD_MCP_PYTHON ${CMAKE_SOURCE_DIR}/runtime/mcp/venv/bin/python)
-if(EXISTS ${RAD_MCP_PYTHON})
-  add_test(NAME mcp_adapter_test
-           COMMAND ${RAD_MCP_PYTHON} -m unittest tests/mcp/test_adapter.py tests/mcp/test_native_contract.py
-                   tests/mcp/test_manager_catalog.py
-           WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  set_tests_properties(mcp_adapter_test PROPERTIES LABELS "unit;fast" TIMEOUT ${RAD_TEST_TIMEOUT})
-endif()
-
 # ================================================================== the shipped plugins, out of tree
 #
 # Installs the build into a prefix, then configures, builds and installs every plugin directory

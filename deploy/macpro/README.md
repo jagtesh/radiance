@@ -1,17 +1,12 @@
 # Native Mac auxiliary HTTP routes
 
 The Mac runs native C++ MLX encoder services. Each encoder serves the binary
-tensor contract on its own port at `/encode`. The staged llama-swap config maps
-`POST /encode/qwen_image`, `/encode/flux2`, `/encode/krea2`, and `/encode/moss`
-to the corresponding service in `encoderOrigins`. The route selects the model.
-The binary request and response keep their existing formats.
+tensor contract on its own port at `/encode`. The engines reach them directly: each image
+model's `*-native-adapters.json` (its `image-aux-config` in radiance.conf) names its encoder
+and VAE endpoints. :8000 (radiance manager) does not proxy `/encode` or `/vae`; those routes
+went with llama-swap's fork on 2026-11-15, and llama-swap itself on 2026-11-16.
 
-Native clients authenticate to `http://192.0.2.191:8000` using the llama-swap
-key from `RADIANCE_API_KEY`. The router sends each encoder request to its
-configured upstream `/encode` and strips router credentials before forwarding.
-The checked-in Qwen and Krea adapter settings select their own encoder routes.
-
-The public `/vae` route forwards to the native Mac registry on port 8199.
+The `/vae` route was the router's forward to the native Mac registry on port 8199 (a record).
 `native-routes.json` lists its checkpoint fingerprints. Native C++ clients
 passed small public encode and decode checks for all five listed VAEs. Encoder
 route activation and real conditioning through the public router are pending.
@@ -22,5 +17,5 @@ and [encoder routing receipt](../../results/native-image-migration-20261110/enco
 
 - Qualify shared MLX runtime state and memory with concurrent real requests.
 - Qualify deployed Quark checkpoints with the native DiT route.
-- Validate full generation/edit API parity through llama-swap, including all
+- Validate full generation/edit API parity through radiance manager, including all
   ordered references, schedules, seeds, LoRAs, cancellation and memory admission.
