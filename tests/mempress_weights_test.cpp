@@ -692,6 +692,10 @@ RAD_TEST_MAIN()
  * is still good makes the next park a bare decommit. Here the chunks are memfds as the pool hands
  * them out, mapped with mmap (the host backend pins nothing). */
 TEST(parked_layers_restore_from_their_ram_copies_over_a_hundred_cycles_and_fall_back_to_the_file) {
+    /* Host backend only: this case maps its chunks with a plain mmap, which a card cannot reach (a
+     * copy into them faults; the engine pins its chunks with rad_dev_map_file, and its card path
+     * is proven live, docs/MEMORY_PRESSURE.md Stage 6). */
+    if (!rad::device_is_host()) SKIP("the test's chunks are pageable: host backend only");
     Fixture f(6, scratch("xw-ram"));
     REQUIRE(f.reference != 0);
     const int64_t cb = 256 * KiB;   /* small chunks: groups straddle them */
