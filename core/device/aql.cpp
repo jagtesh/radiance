@@ -3656,8 +3656,13 @@ int a_vmem_import(void* addr, int64_t bytes, int fd) {
     if (dev < 0 || dev >= (int)G().dev.size()) return RAD_E_DEVICE;
     const Dev& d = G().dev[(size_t)dev];
     hsa_amd_vmem_alloc_handle_t h{};
-    if (hsa_amd_vmem_import_shareable_handle(fd, &h) != HSA_STATUS_SUCCESS) {
-        device_set_error("vmem: importing a block (fd %d) failed", fd);
+    if (const hsa_status_t st = hsa_amd_vmem_import_shareable_handle(fd, &h); st != HSA_STATUS_SUCCESS) {
+        char what[128] = {};
+        const std::string link = "/proc/self/fd/" + std::to_string(fd);
+        (void)::readlink(link.c_str(), what, sizeof what - 1);
+        const char* msg = nullptr;
+        (void)hsa_status_string(st, &msg);
+        device_set_error("vmem: importing a block (fd %d, %s) failed: %s (0x%x)", fd, what, msg ? msg : "?", (unsigned)st);
         return RAD_E_DEVICE;
     }
     if (hsa_amd_vmem_map(addr, (size_t)bytes, 0, h, 0) != HSA_STATUS_SUCCESS) {
