@@ -1,0 +1,18 @@
+swift pid 161968; layer_copy_chunks 0 store_chunks 9
+stop took 1.01 s; strace in runtime/scratch/fix-audit/teardown-strace.151931 (22809 lines)
+15:19:36.541992 [radiance-swift] [manager] stopping (POST /manager/stop): SIGTERM to 161968
+15:19:36.630452 [radiance-swift] I stopping: draining in-flight requests
+15:19:36.965200 [radiance-swift] I kv save: 8 conversations (292 entries, 4672 tokens, 9 snapshots, 1.73 GiB) saved to the manager's hot cache (7
+15:19:37.543342 [radiance-swift] [manager] exited (code 0) after 52.7 s, was Stopping; hot cache: 292 entries, 9 snapshots, 1.73 GiB in 7 chunks h
+time by call (s), top 8:
+  futex                                                   0.503 s in 296 calls
+  munmap                                                  0.092 s in 134 calls
+  ioctl:_IOC(_IOC_READ|_IOC_WRITE                         0.055 s in 2573 calls
+  close                                                   0.028 s in 5841 calls
+  ioctl:DRM_IOCTL_AMDGPU_GEM_METADATA                     0.026 s in 5037 calls
+  ioctl:DRM_IOCTL_GEM_CLOSE                               0.021 s in 2567 calls
+  mmap                                                    0.018 s in 2483 calls
+  ioctl:DRM_IOCTL_SYNCOBJ_TIMELINE_WAIT                   0.013 s in 2567 calls
+slowest non-futex calls:
+a3e484936d53d8e1 True 4.46 s
+a3e484936d53d8e1 True 0.76 s

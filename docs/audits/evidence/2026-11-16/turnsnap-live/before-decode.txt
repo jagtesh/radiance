@@ -1,0 +1,4 @@
+  decode: 256 tokens, TTFT 0.058 s, total 2.95 s, 88.1 tok/s after the first
+  decode: 256 tokens, TTFT 0.037 s, total 3.05 s, 84.6 tok/s after the first
+  decode: 256 tokens, TTFT 0.037 s, total 3.05 s, 84.7 tok/s after the first
+  decode: 256 tokens, TTFT 0.037 s, total 2.60 s, 99.3 tok/s after the first

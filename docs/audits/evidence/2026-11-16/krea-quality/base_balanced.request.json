@@ -1,0 +1,11 @@
+{
+  "model": "krea2",
+  "prompt": "A bright daytime editorial portrait of an adult woman wearing a blue cotton shirt, seated beside a large sunlit window in a white room, natural skin, clear eyes, soft shadows, accurate colors, clean detailed photograph.",
+  "seed": 231564,
+  "width": 768,
+  "height": 768,
+  "steps": 8,
+  "output_format": "png",
+  "lora_profile": "base",
+  "rebalance": "balanced"
+}

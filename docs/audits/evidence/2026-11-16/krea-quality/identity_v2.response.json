@@ -1,0 +1,23 @@
+{
+  "created": 1794856480,
+  "data": [
+    {
+      "revised_prompt": "A bright daytime editorial portrait of an adult woman wearing a blue cotton shirt, seated beside a large sunlit window in a white room, natural skin, clear eyes, soft shadows, accurate colors, clean detailed photograph.",
+      "seed": 231564
+    }
+  ],
+  "background": "opaque",
+  "output_format": "png",
+  "quality": "auto",
+  "size": "768x768",
+  "usage": {
+    "total_tokens": 2352,
+    "input_tokens": 48,
+    "output_tokens": 2304,
+    "input_tokens_details": {
+      "text_tokens": 48,
+      "image_tokens": 0
+    }
+  },
+  "elapsed_s": 14.645294189453125
+}

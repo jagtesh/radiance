@@ -1,0 +1,62 @@
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.99s
+     Running unittests src/lib.rs (runtime/scratch/mcp-input-cargo/debug/deps/radiance_manager-de388b49571910bf)
+
+running 50 tests
+[a] line 0
+[b] line 1
+[a] line 2
+[b] line 3
+[a] line 4
+test arbiter::contract_tests::activity_matrix_never_calls_busy_or_unreported_workers_idle ... ok
+test arbiter::contract_tests::contract_the_file_is_this_protocol ... ok
+test arbiter::contract_tests::contract_the_claim_lines_are_written_and_read_as_the_file_has_them ... ok
+test config::tests::config_presets_and_keys_files ... ok
+test arbiter::contract_tests::contract_the_extents_event_is_read_as_the_view_the_file_has ... ok
+test arbiter::contract_tests::contract_the_orders_are_the_files_and_the_replies_are_read ... ok
+test config::tests::config_disabled_models_are_not_served ... ok
+test config::tests::config_the_arbiters_thresholds_are_manager_keys_with_the_engines_old_defaults ... ok
+test config::tests::config_refuses_unknown_options_bad_values_and_orphan_sections ... ok
+test config::tests::config_reads_the_registry_from_model_sections_and_routing_from_manager_sections ... ok
+test kvsave::tests::hot_cache_prefix_matches_the_engines ... ok
+test kvsave::tests::protocol_checksum_matches_the_engines_vectors ... ok
+test config::tests::config_defaults_reference_file_lists_every_manager_option ... ok
+test arbiter::contract_tests::contract_the_report_is_read_as_the_view_the_file_has ... ok
+test kvsave::tests::protocol_reads_the_golden_save_the_engine_writes ... ok
+test policy::tests::inactive_memory_waiters_still_cannot_park_pinned_working_or_absent_extents ... ok
+test config::tests::config_the_live_radiance_conf_loads ... ok
+test logs::tests::logs_ring_keeps_the_last_lines_per_model ... ok
+test kvsave::tests::hot_cache_empty_torn_and_complete_saves_across_chunks ... ok
+test policy::tests::pending_http_request_allows_idle_parking_but_never_worker_exit ... ok
+test policy::tests::policy_rungs_in_ladder_order_on_a_small_fleet ... ok
+test policy::tests::pressure_levels_at_every_boundary ... ok
+test pool::tests::pool_chunks_are_full_size_faulted_or_not ... ok
+test pool::tests::pool_exhaustion_refuses_all_or_nothing_and_counts_it ... ok
+test pool::tests::pool_a_small_host_claim_takes_a_free_chunk_and_leaves_the_layer_copies ... ok
+test pool::tests::pool_fills_to_its_initial_size_pre_faulted ... ok
+test pool::tests::pool_grows_ahead_under_the_watermark_and_never_past_max_or_host_room ... ok
+test kvsave::tests::hot_cache_a_save_a_worker_loaded_from_reports_what_was_consumed_and_persists_its_holes ... ok
+test kvsave::tests::hot_cache_persists_chunks_to_a_directory_and_punches_behind ... ok
+test pool::tests::pool_released_chunks_are_faulted_again_and_reused_in_any_order ... ok
+test routing::tests::auth_bearer_x_api_key_and_basic ... ok
+test resolve::tests::resolve_auto_queue_is_eight_per_sequence ... ok
+test pool::tests::pool_shrinks_free_chunks_above_the_initial_size_under_host_pressure_oldest_first ... ok
+test routing::tests::routing_upstream_paths_admin_refusal_and_paths_that_never_start ... ok
+test routing::tests::routing_preset_scalars_become_form_fields ... ok
+test pool::tests::pool_releases_free_chunks_below_the_initial_size_under_pressure ... ok
+test routing::tests::routing_multipart_model_field_is_read_and_rewritten_byte_for_byte_elsewhere ... ok
+test vram::tests::batches_and_bad_asks ... ok
+test vram::tests::another_layout_or_build_of_the_same_worker_replaces_its_old_keys ... ok
+test vram::tests::a_restart_gets_the_same_blocks_filled ... ok
+test routing::tests::routing_json_body_gets_the_served_name_and_the_preset ... ok
+test vram::tests::idle_release_spares_the_claimers_own_and_takes_the_oldest ... ok
+test routing::tests::routing_models_aliases_and_presets_name_their_worker ... ok
+test vram::tests::unmapped_blocks_are_released_and_the_key_is_no_longer_whole ... ok
+test resolve::tests::resolve_reads_the_engines_table_and_its_limit ... ok
+test protocol::tests::protocol_mirror_matches_core_manager_protocol_h ... ok
+test pool::tests::pool_under_pressure_takes_free_chunks_first_then_the_layer_copies_still_needed_then_saved_kv ... ok
+test policy::tests::random_fleets_keep_the_ladder_order_and_i5 ... ok
+test policy::tests::policy_matches_the_engines_ladder_on_the_shared_vectors ... ok
+test pool::tests::pool_does_not_grow_back_into_room_it_just_gave_up ... ok
+
+test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s

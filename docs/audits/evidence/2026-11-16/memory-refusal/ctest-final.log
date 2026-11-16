@@ -1,0 +1,17 @@
+Test project /opt/radiance/build
+    Start  17: config_test
+1/4 Test  #17: config_test ......................   Passed    0.24 sec
+    Start  52: images_test
+2/4 Test  #52: images_test ......................   Passed    0.32 sec
+    Start  67: manager_protocol_test
+3/4 Test  #67: manager_protocol_test ............   Passed    0.06 sec
+    Start 104: server_test
+4/4 Test #104: server_test ......................   Passed    3.55 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Label Time Summary:
+fast    =   4.16 sec*proc (4 tests)
+unit    =   4.16 sec*proc (4 tests)
+
+Total Test time (real) =   4.28 sec

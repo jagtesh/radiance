@@ -1,0 +1,7 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/e2e.rs (runtime/scratch/mcp-input-cargo/debug/deps/e2e-7dc63be71fa334f9)
+
+running 1 test
+test a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 2.53s

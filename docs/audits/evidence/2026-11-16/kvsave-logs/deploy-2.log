@@ -1,0 +1,9 @@
+14:30:24 holding the deploy lock; HEAD fb259f10
+Mem:              39          22           2          19          32          16
+14:30:39 built: [1151/1153] Linking HIP executable tests/yarn_test
+14:44:19 fast tier: 100% tests passed, 0 tests failed out of 178
+nr_shmem_hugepages 5448
+14:44:23 idle: restarting radiance-manager
+14:44:27 manager up (pid 125207); warming radiance-swift
+14:44:45 warm request: HTTP 200 in 18.2 s
+nr_shmem_hugepages 4551

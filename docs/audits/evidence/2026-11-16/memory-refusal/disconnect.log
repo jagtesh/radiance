@@ -1,0 +1,8 @@
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s
+     Running tests/e2e.rs (runtime/scratch/mcp-input-cargo/debug/deps/e2e-7dc63be71fa334f9)
+
+running 1 test
+test disconnected_pre_admission_request_does_not_strand_peer_claims_or_http_leases ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 51 filtered out; finished in 0.47s

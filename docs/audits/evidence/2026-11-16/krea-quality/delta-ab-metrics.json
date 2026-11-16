@@ -1,0 +1,17 @@
+{
+  "base": {
+    "mae_rgb_8bit": 0.0,
+    "rmse_rgb_8bit": 0.0,
+    "pixel_identical": true
+  },
+  "default": {
+    "mae_rgb_8bit": 4.948489718967014,
+    "rmse_rgb_8bit": 10.567525918162348,
+    "pixel_identical": false
+  },
+  "style_realism": {
+    "mae_rgb_8bit": 2.6849964283130787,
+    "rmse_rgb_8bit": 6.1095057064556,
+    "pixel_identical": false
+  }
+}

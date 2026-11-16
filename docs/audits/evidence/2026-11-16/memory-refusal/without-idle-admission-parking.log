@@ -1,0 +1,45 @@
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.35s
+     Running tests/e2e.rs (runtime/scratch/mcp-input-cargo/debug/deps/e2e-7dc63be71fa334f9)
+
+running 1 test
+
+thread 'a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory' (279605) panicked at manager/tests/e2e.rs:1686:9:
+assertion `left == right` failed: (dir /tmp/rm-e2e-279604-27328 exists true; manager alive Some(true))
+[manager] listening on 127.0.0.1:27328: 2 models, worker /opt/radiance/runtime/scratch/mcp-input-cargo/debug/radiance-fake-worker, protocol 10
+[manager] pool: grew by 0.01 GiB to 0.01 GiB, pre-faulted in 0.01 s (1.1 GiB/s)
+[m1] [manager] starting: pid 279647, port 27329: /opt/radiance/runtime/scratch/mcp-input-cargo/debug/radiance-fake-worker --config /tmp/rm-e2e-279604-27328/radiance.conf --served-model-name m1 --host 127.0.0.1 --port 27329 --mem-kv-hot-cache on --mem-kv-adopt-chunks 0 --mem-kv-chunk-mib 1 --manager-link --vram-reserve-mib 256
+[m1] [manager] pressure: vram none
+[m1] I fake worker m1: pid 279647, port 27329
+[m1] I fake: adopted 0 entries
+[m1] [manager] ready in 0.1 s
+[m1] [manager] claim admission-279647-1 queued: 8.00 GiB (pre-admission allocation)
+[m2] [manager] starting: pid 279659, port 27330: /opt/radiance/runtime/scratch/mcp-input-cargo/debug/radiance-fake-worker --config /tmp/rm-e2e-279604-27328/radiance.conf --served-model-name m2 --host 127.0.0.1 --port 27330 --mem-kv-hot-cache on --mem-kv-adopt-chunks 0 --mem-kv-chunk-mib 1 --manager-link --vram-reserve-mib 256
+[m1] [manager] pressure: vram low
+[m2] [manager] pressure: vram low
+[m2] I fake worker m2: pid 279659, port 27330
+[m2] I fake: adopted 0 entries
+[m2] [manager] claim c-279659-1 queued: 8.00 GiB (fake claim)
+[m1] [manager] claim admission-279647-1: m2 waiting on a claim of its own; this claim steps aside
+[m2] [manager] claim c-279659-1: m1 waiting on a claim of its own; this claim steps aside
+[m1] [manager] claim admission-279647-1 refused: no memory within 3 s: short 4.25 GiB, the plan covers 0.00 GiB
+[m1] I fake: claim answered: REFUSE admission-279647-1 0 no memory within 3 s: short 4.25 GiB, the plan covers 0.00 GiB
+[m2] [manager] claim c-279659-1 refused: no memory within 3 s: short 4.25 GiB, the plan covers 0.00 GiB
+[m2] I fake: claim answered: REFUSE c-279659-1 0 no memory within 3 s: short 4.25 GiB, the plan covers 0.00 GiB
+[m1] [manager] pressure: vram none
+[m2] [manager] pressure: vram none
+[m2] [manager] 503: m2 is still starting after 6 s (hold-timeout-s)
+
+  left: 503
+ right: 200
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory ... FAILED
+
+failures:
+
+failures:
+    a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 47 filtered out; finished in 6.15s
+
+error: test failed, to rerun pass `-p radiance-manager --test e2e`

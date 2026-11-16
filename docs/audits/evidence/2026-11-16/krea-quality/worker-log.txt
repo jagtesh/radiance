@@ -1,0 +1,65 @@
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: park arena 744.00 MiB (the transient region above 77.32 MiB of fixed buffers) for claim c-344601-7 by krea2 [rung 0a]
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] pressure: vram low
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] I mem: VRAM pressure none -> low (radiance manager)
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: weights parked: layers 55..154, 41 groups, 3.41 GiB in 42.5 ms for claim c-344601-7 by krea2; 3.41 GiB parked in all [rung 3a]
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: park order c-344601-7/m1 (claim c-344601-7 by krea2): 4.14 GiB freed (idle KV 0 entries 0.00 GiB, free chunks 0.00 GiB, state slots 0.00 GiB, layers 41 groups 3.41 GiB, arena 0.73 GiB, cond 0.00 GiB, lora delta 0.00 GiB)
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-7: round 1: radiance-swift parked 4.14 GiB; card free 6.26 GiB, short 0.09 GiB
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-7: free 6.26 GiB, headroom 1.91 GiB (committing 4.10): need 4.19 + 0.25 slack; plan: rung 0a radiance-swift 0.50 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: weights parked: layers 34..54, 21 groups, 3.99 GiB in 11.4 ms for claim c-344601-7 by krea2; 7.40 GiB parked in all [rung 3a]
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: park order c-344601-7/m2 (claim c-344601-7 by krea2): 3.99 GiB freed (idle KV 0 entries 0.00 GiB, free chunks 0.00 GiB, state slots 0.00 GiB, layers 21 groups 3.99 GiB)
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-7: round 2: radiance-swift parked 3.99 GiB; card free 10.25 GiB, short 0.20 GiB
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-7: free 10.25 GiB, headroom 5.90 GiB (committing 4.10): need 0.20 + 0.25 slack; plan: rung 0a radiance-swift 0.50 GiB
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: park order c-344601-7/m3 (claim c-344601-7 by krea2): 0.00 GiB freed (idle KV 0 entries 0.00 GiB, free chunks 0.00 GiB, state slots 0.00 GiB)
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-7: round 3: radiance-swift parked 0.00 GiB; card free 10.25 GiB, short 0.20 GiB
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-7: free 10.25 GiB, headroom 5.90 GiB (committing 4.10): need 0.20 + 0.25 slack; plan: rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: weights parked: layers 31..33, 3 groups, 0.57 GiB in 2.0 ms for claim c-344601-7 by krea2; 7.97 GiB parked in all [rung 3a]
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: park order c-344601-7/m4 (claim c-344601-7 by krea2): 0.57 GiB freed (idle KV 0 entries 0.00 GiB, free chunks 0.00 GiB, state slots 0.00 GiB, layers 3 groups 0.57 GiB)
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-7: round 4: radiance-swift parked 0.57 GiB; card free 10.82 GiB
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-7 granted in 441 ms: 4 rounds, 8.70 GiB given back, 0 exits (the LoRA delta planes of krea2)
+Nov 16 19:14:19 LinuxMacan radiance-manager[344040]: [krea2] I mem: claim c-344601-7 granted by the manager in 441 ms: 4 rounds, 8.70 GiB given back, 0 exits
+Nov 16 19:14:20 LinuxMacan radiance-manager[344040]: [krea2] [manager] pressure: vram high
+Nov 16 19:14:20 LinuxMacan radiance-manager[344040]: [krea2] I mem: VRAM pressure low -> high (radiance manager)
+Nov 16 19:14:23 LinuxMacan radiance-manager[344040]: [krea2] I lora: delta weights of PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.8 read from /opt/radiance/build/radiance_home/cache/layout/layout-8df4188fd199ae31.rlc
+Nov 16 19:14:23 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0: the parked delta of PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.8 came back from the cache in 4197 ms
+Nov 16 19:14:23 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:14:23 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-8 queued: 0.00 GiB (restoring 2.00 MiB of the parked arena and conditioning)
+Nov 16 19:14:23 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-8: free 4.73 GiB, headroom -4.23 GiB (committing 8.71): need 4.23 + 0.25 slack; plan: rung 0a radiance-swift 0.50 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB, rung 3a radiance-swift 0.19 GiB
+Nov 16 19:14:23 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: weights parked: layers 10..30, 21 groups, 3.99 GiB in 237.8 ms for claim c-344601-8 by krea2; 11.96 GiB parked in all [rung 3a]
+Nov 16 19:14:23 LinuxMacan radiance-manager[344040]: [radiance-swift] I mem: park order c-344601-8/m1 (claim c-344601-8 by krea2): 3.99 GiB freed (idle KV 0 entries 0.00 GiB, free chunks 0.00 GiB, state slots 0.00 GiB, layers 21 groups 3.99 GiB)
+Nov 16 19:14:25 LinuxMacan radiance-manager[344040]: [krea2] [manager] pressure: vram low
+Nov 16 19:14:25 LinuxMacan radiance-manager[344040]: [krea2] I mem: VRAM pressure high -> low (radiance manager)
+Nov 16 19:14:26 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-8: round 1: radiance-swift parked 3.99 GiB; card free 8.72 GiB, short 0.24 GiB
+Nov 16 19:14:26 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-8 granted in 2569 ms: 1 rounds, 3.99 GiB given back, 0 exits (restoring 2.00 MiB of the parked arena and conditioning)
+Nov 16 19:14:26 LinuxMacan radiance-manager[344040]: [krea2] I mem: claim c-344601-8 granted by the manager in 2570 ms: 1 rounds, 3.99 GiB given back, 0 exits
+Nov 16 19:14:26 LinuxMacan radiance-manager[344040]: [krea2] I image arena: level 3 for passes of 2816 rows for a request: 10.53 GiB committed of 15.29 GiB (+2.00 MiB)
+Nov 16 19:14:26 LinuxMacan radiance-manager[344040]: [krea2] I mem: restored 2.00 MiB of arena and conditioning pool in 20.2 ms for a request
+Nov 16 19:14:26 LinuxMacan radiance-manager[344040]: [krea2] [manager] pressure: vram none
+Nov 16 19:14:26 LinuxMacan radiance-manager[344040]: [krea2] I mem: VRAM pressure low -> none (radiance manager)
+Nov 16 19:14:26 LinuxMacan radiance-manager[344040]: [krea2] I image arena: level 2 for passes of 2560 rows for the next request: 10.52 GiB committed of 15.29 GiB (-2.00 MiB)
+Nov 16 19:14:32 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=2828.309 denoise_ms=5516.615 decode_and_finish_ms=783.676 driver_total_ms=9128.600
+Nov 16 19:14:32 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.8' unloaded to make room (uid 2)
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] I lora: delta weights of krea2_identity_edit_v2*1 read from /opt/radiance/build/radiance_home/cache/layout/layout-847d90d93b322f24.rlc
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0: delta weights for 150 pools in 3433 ms, from the cache
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0 <- krea2_identity_edit_v2*1: 256 lowrank modules (256 exact), 0 exact full-LoKr modules in 7692 ms
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=krea2_identity_edit_v2:1
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-9 queued: 0.00 GiB (restoring 2.00 MiB of the parked arena and conditioning)
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-9 granted in 0 ms: the headroom covered it (restoring 2.00 MiB of the parked arena and conditioning)
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] I mem: claim c-344601-9 granted by the manager in 0 ms: the headroom covered it
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] I image arena: level 3 for passes of 2816 rows for a request: 10.53 GiB committed of 15.29 GiB (+2.00 MiB)
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] I mem: restored 2.00 MiB of arena and conditioning pool in 20.2 ms for a request
+Nov 16 19:14:40 LinuxMacan radiance-manager[344040]: [krea2] I image arena: level 2 for passes of 2560 rows for the next request: 10.52 GiB committed of 15.29 GiB (-2.00 MiB)
+Nov 16 19:14:47 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=276.441 denoise_ms=5526.693 decode_and_finish_ms=978.933 driver_total_ms=6782.066
+Nov 16 19:14:47 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'krea2_identity_edit_v2*1' unloaded to make room (uid 3)
+Nov 16 19:14:48 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-10 queued: 0.21 GiB (the LoRA delta build's scratch)
+Nov 16 19:14:48 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-10 granted in 0 ms: the headroom covered it (the LoRA delta build's scratch)
+Nov 16 19:14:48 LinuxMacan radiance-manager[344040]: [krea2] I mem: claim c-344601-10 granted by the manager in 0 ms: the headroom covered it
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] I lora: delta weights of PornKrea2_epoch_10*1.3+realism_engine_krea2_v3.1*0.8 kept at /opt/radiance/build/radiance_home/cache/layout/layout-b2a7794ca1b96978.rlc (6.10 GiB)
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0: delta weights for 150 pools built in 9443 ms; a stored delta is within 11.6% of the exact one at worst
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0 <- PornKrea2_epoch_10*1.3+realism_engine_krea2_v3.1*0.8: 256 lowrank modules (256 exact), 16 exact full-LoKr modules in 10962 ms
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=PornKrea2_epoch_10:1.3,realism_engine_krea2_v3.1:0.8
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-11 queued: 0.00 GiB (restoring 2.00 MiB of the parked arena and conditioning)
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] [manager] claim c-344601-11 granted in 0 ms: the headroom covered it (restoring 2.00 MiB of the parked arena and conditioning)
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] I mem: claim c-344601-11 granted by the manager in 0 ms: the headroom covered it
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] I image arena: level 3 for passes of 2816 rows for a request: 10.53 GiB committed of 15.29 GiB (+2.00 MiB)
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] I mem: restored 2.00 MiB of arena and conditioning pool in 20.2 ms for a request
+Nov 16 19:14:58 LinuxMacan radiance-manager[344040]: [krea2] I image arena: level 2 for passes of 2560 rows for the next request: 10.52 GiB committed of 15.29 GiB (-2.00 MiB)

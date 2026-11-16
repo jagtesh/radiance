@@ -1,0 +1,10 @@
+14:07:31 holding the deploy lock; HEAD d02fb631
+Mem:              39          24          11          19          22          14
+14:09:39 built: [1152/1153] Linking HIP executable tests/mem_test
+14:28:10 FAST TIER FAILED
+ 15/178 Test  #19: copy_path_bench_test .............***Skipped   0.09 sec
+ 70/178 Test  #77: nemotron35_device_test ...........***Skipped   0.30 sec
+ 88/178 Test  #95: r4d_bf16_capacity_test ...........***Skipped   0.29 sec
+178/178 Test #207: manager_cargo_test ...............***Failed    4.97 sec
+99% tests passed, 1 tests failed out of 178
+	207 - manager_cargo_test (Failed)                       fast unit

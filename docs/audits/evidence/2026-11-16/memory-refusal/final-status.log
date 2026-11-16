@@ -1,0 +1,59 @@
+{
+  "arbiter": {
+    "granted": 16,
+    "refused": 0,
+    "committing": 0,
+    "arbitrating": 0
+  },
+  "workers": [
+    {
+      "model": "krea2",
+      "state": "ready",
+      "in_flight": 0,
+      "held": 0,
+      "yielding": null
+    },
+    {
+      "model": "kroma",
+      "state": "stopped",
+      "in_flight": 0,
+      "held": 0,
+      "yielding": null
+    },
+    {
+      "model": "kroma-031",
+      "state": "stopped",
+      "in_flight": 0,
+      "held": 0,
+      "yielding": null
+    },
+    {
+      "model": "qwen-image",
+      "state": "stopped",
+      "in_flight": 0,
+      "held": 0,
+      "yielding": null
+    },
+    {
+      "model": "radiance-glimmer",
+      "state": "stopped",
+      "in_flight": 0,
+      "held": 0,
+      "yielding": null
+    },
+    {
+      "model": "radiance-qwen-amd",
+      "state": "stopped",
+      "in_flight": 0,
+      "held": 0,
+      "yielding": null
+    },
+    {
+      "model": "radiance-swift",
+      "state": "ready",
+      "in_flight": 0,
+      "held": 0,
+      "yielding": null
+    }
+  ]
+}

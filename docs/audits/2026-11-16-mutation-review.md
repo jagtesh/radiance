@@ -1,5 +1,7 @@
 # Mutation review of the 2026-11-16 test-first fixes
 
+Cleanup note (2026-11-16): completed scratch/build directories were removed. Retained text receipts are under `docs/audits/evidence/2026-11-16/`, mirroring original scratch-relative paths.
+
 An adversarial check of the claim behind each fix: "the test fails without the fix and passes
 with it". Done in a separate worktree at 1aa41d4a, with its own CMake build
 (`runtime/scratch/mutation-review/build`, HIP on, gfx1201, tests on) and its own cargo target

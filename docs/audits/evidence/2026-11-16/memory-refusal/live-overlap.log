@@ -1,0 +1,10 @@
+cycle 0 Krea warmed default stack 27.78 s
+cycle 0 Swift startup granted; submitting competing LoRA delta load
+{"cycle": 0, "overlap_edit_seconds": 44.382, "swift_seconds": 26.503, "swift_identity": "a3e484936d53d8e1", "startup_grant_observed": true}
+cycle 1 Krea warmed default stack 11.77 s
+cycle 1 Swift startup granted; submitting competing LoRA delta load
+{"cycle": 1, "overlap_edit_seconds": 30.232, "swift_seconds": 12.45, "swift_identity": "a3e484936d53d8e1", "startup_grant_observed": true}
+cycle 2 Krea warmed default stack 11.72 s
+cycle 2 Swift startup granted; submitting competing LoRA delta load
+{"cycle": 2, "overlap_edit_seconds": 31.237, "swift_seconds": 12.93, "swift_identity": "a3e484936d53d8e1", "startup_grant_observed": true}
+3 cold-start/LoRA overlaps passed with identity preserved

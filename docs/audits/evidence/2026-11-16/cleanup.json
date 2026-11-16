@@ -1,0 +1,210 @@
+{
+  "removed_roots": [
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-idx",
+      "allocated_kib": 369
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-workspace-tests.log",
+      "allocated_kib": 9
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-live.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-test-wrongfix.txt",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/fable-3e",
+      "allocated_kib": 1054
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/unhook",
+      "allocated_kib": 492141
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-cmake2.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-b2.log",
+      "allocated_kib": 9
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/memory-refusal-after.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/kvsave-idx",
+      "allocated_kib": 369
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/kvsave-cargo",
+      "allocated_kib": 465562
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-test-before.txt",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-gen.json",
+      "allocated_kib": 1033
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/memory-refusal",
+      "allocated_kib": 2503
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-final-tests.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-cargo",
+      "allocated_kib": 793507
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-ctest.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/s6b",
+      "allocated_kib": 78729
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-tests.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/promotion-389ce67b",
+      "allocated_kib": 428
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/kvsave-b1.log",
+      "allocated_kib": 9
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/retire-base",
+      "allocated_kib": 303485
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/krea-v2",
+      "allocated_kib": 3330
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-b3.log",
+      "allocated_kib": 41
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-build.log",
+      "allocated_kib": 49
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-fmt.log",
+      "allocated_kib": 185
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-input-live.py",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/memory-refusal-before.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-cmake.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/kvsave-deploy.sh",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/retire",
+      "allocated_kib": 141
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-live",
+      "allocated_kib": 18
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/fix-audit",
+      "allocated_kib": 16826
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/audit-ab",
+      "allocated_kib": 14
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mutation-review",
+      "allocated_kib": 544
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/intervention-logs",
+      "allocated_kib": 115
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-b1.log",
+      "allocated_kib": 9
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/kvsave-cmake.log",
+      "allocated_kib": 5
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/kvsave-logs",
+      "allocated_kib": 79
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/kvsave-build",
+      "allocated_kib": 315503
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mgr",
+      "allocated_kib": 5464
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/turnsnap-build",
+      "allocated_kib": 2599481
+    },
+    {
+      "path": "/opt/radiance/runtime/scratch/mcp-gen.png",
+      "allocated_kib": 777
+    },
+    {
+      "path": "/opt/radiance/build/cargo-scratch",
+      "allocated_kib": 177220
+    },
+    {
+      "path": "/opt/radiance/build/scratch",
+      "allocated_kib": 1
+    },
+    {
+      "path": "/opt/radiance/build/tmp",
+      "allocated_kib": 468591
+    }
+  ],
+  "removed_tmp_test_entries": 126,
+  "preserved": [
+    "build/bin and plugins",
+    "build/cargo",
+    "runtime/manager",
+    "runtime/mem",
+    "runtime/mem-spill",
+    "models",
+    "unmerged branches",
+    "coordination lock files"
+  ],
+  "completed_quality_artifacts": "docs/audits/evidence/2026-11-16/krea-quality",
+  "worktrees_removed": [
+    "runtime/scratch/kvsave-wt",
+    "runtime/scratch/turnsnap-wt"
+  ],
+  "branches_removed": [
+    "kvsave-fix",
+    "turnsnap"
+  ],
+  "explicit_branch_deletion_approved": true,
+  "additional_worktree_size_approx_mib": 438
+}

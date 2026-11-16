@@ -1,0 +1,21 @@
+{
+  "PornKrea2_epoch_10": {
+    "alpha_histogram": {},
+    "metadata_rank": null,
+    "metadata_ss_network_alpha": "32"
+  },
+  "krea2_identity_edit_v2": {
+    "alpha_histogram": {
+      "256.0": 256
+    },
+    "metadata_rank": "256",
+    "metadata_ss_network_alpha": null
+  },
+  "realism_engine_krea2_v3.1": {
+    "alpha_histogram": {
+      "9999220736.0": 256
+    },
+    "metadata_rank": null,
+    "metadata_ss_network_alpha": null
+  }
+}

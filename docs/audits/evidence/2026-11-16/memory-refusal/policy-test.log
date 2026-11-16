@@ -1,0 +1,8 @@
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.52s
+     Running unittests src/lib.rs (runtime/scratch/mcp-input-cargo/debug/deps/radiance_manager-de388b49571910bf)
+
+running 1 test
+test policy::tests::pending_http_request_allows_idle_parking_but_never_worker_exit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 47 filtered out; finished in 0.00s

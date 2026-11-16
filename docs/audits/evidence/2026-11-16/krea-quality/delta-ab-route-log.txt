@@ -1,0 +1,59 @@
+Nov 16 19:18:35 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=289.012 denoise_ms=2950.130 decode_and_finish_ms=763.926 driver_total_ms=4003.069
+Nov 16 19:18:35 LinuxMacan radiance-manager[344040]: [krea2] [manager] starting: pid 350209, port 18603: /opt/radiance/build/bin/radiance --config /opt/radiance/radiance.conf --served-model-name krea2 --host 127.0.0.1 --port 18603 --mem-kv-hot-cache on --mem-kv-adopt-chunks 0 --mem-kv-chunk-mib 256 --manager-link --vram-reserve-mib 256
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lora: 167 weights carry adapters, 167 of them through the per-step adapter ops: 1 slots of rank 320, 3.24 GiB a slot on this rank, 3.24 GiB in all (--max-loras, --max-lora-rank)
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:36 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 1.46 GiB factors, 32.00 MiB shared scratch
+Nov 16 19:18:41 LinuxMacan radiance-manager[344040]: [krea2] I lora: 168 GEMMs over 167 weights carry adapters on rank 0 (*); 1 slots of rank 320, 3.24 GiB a slot, 3.24 GiB on the card
+Nov 16 19:18:41 LinuxMacan radiance-manager[344040]: [krea2] I lora: requests may name the 5 adapter files under /opt/radiance/models/loras
+Nov 16 19:18:41 LinuxMacan radiance-manager[344040]: [krea2] I   --config                           /opt/radiance/radiance.conf                 [command line]
+Nov 16 19:18:41 LinuxMacan radiance-manager[344040]: [krea2] I   --image-aux-config                 /opt/radiance/deploy/macpro/krea2-edit-native-adapters.json  [radiance.conf [model:krea2]]
+Nov 16 19:18:41 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'PornKrea2_epoch_10' opened from --lora-dir -- LoRA, 256 modules
+Nov 16 19:18:41 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'krea2_identity_edit_v2' opened from --lora-dir -- LoRA, 256 modules
+Nov 16 19:18:41 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'realism_engine_krea2_v3.1' opened from --lora-dir -- LoKr, 256 modules
+Nov 16 19:18:46 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0 <- PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.8: 256 lowrank modules (256 exact), 256 exact full-LoKr modules in 5473 ms
+Nov 16 19:19:06 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=269.748 denoise_ms=18121.655 decode_and_finish_ms=748.432 driver_total_ms=19139.835
+Nov 16 19:19:06 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.8' unloaded to make room (uid 1)
+Nov 16 19:19:08 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0 <- PornKrea2_epoch_10*1.3+realism_engine_krea2_v3.1*0.8: 256 lowrank modules (256 exact), 256 exact full-LoKr modules in 2209 ms
+Nov 16 19:19:25 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=276.603 denoise_ms=15761.554 decode_and_finish_ms=766.117 driver_total_ms=16804.274
+Nov 16 19:19:25 LinuxMacan radiance-manager[344040]: [krea2] [manager] starting: pid 350635, port 18603: /opt/radiance/build/bin/radiance --config /opt/radiance/radiance.conf --served-model-name krea2 --host 127.0.0.1 --port 18603 --mem-kv-hot-cache on --mem-kv-adopt-chunks 0 --mem-kv-chunk-mib 256 --manager-link --vram-reserve-mib 256
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lora: 167 weights carry adapters, 17 of them through the per-step adapter ops: 1 slots of rank 320, 291.34 MiB a slot on this rank, 291.34 MiB in all (--max-loras, --max-lora-rank)
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lora: delta weights for 150 of 168 adapted GEMMs, 7.48 GiB on the card (--lora-delta); the rest keep the per-step adapter ops
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:26 LinuxMacan radiance-manager[344040]: [krea2] I lokr: 256 exact full-factor sites, 20.47 MiB factors, 13.50 MiB shared scratch
+Nov 16 19:19:27 LinuxMacan radiance-manager[344040]: [krea2] I lora: 168 GEMMs over 167 weights carry adapters on rank 0 (*); 1 slots of rank 320, 3.24 GiB a slot, 3.24 GiB on the card
+Nov 16 19:19:27 LinuxMacan radiance-manager[344040]: [krea2] I lora: requests may name the 5 adapter files under /opt/radiance/models/loras
+Nov 16 19:19:27 LinuxMacan radiance-manager[344040]: [krea2] I   --config                           /opt/radiance/radiance.conf                 [command line]
+Nov 16 19:19:27 LinuxMacan radiance-manager[344040]: [krea2] I   --image-aux-config                 /opt/radiance/deploy/macpro/krea2-edit-native-adapters.json  [radiance.conf [model:krea2]]
+Nov 16 19:19:35 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'PornKrea2_epoch_10' opened from --lora-dir -- LoRA, 256 modules
+Nov 16 19:19:35 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'krea2_identity_edit_v2' opened from --lora-dir -- LoRA, 256 modules
+Nov 16 19:19:35 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'realism_engine_krea2_v3.1' opened from --lora-dir -- LoKr, 256 modules
+Nov 16 19:19:44 LinuxMacan radiance-manager[344040]: [krea2] I lora: delta weights of PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.8 read from /opt/radiance/build/radiance_home/cache/layout/layout-8df4188fd199ae31.rlc
+Nov 16 19:19:44 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0: delta weights for 150 pools in 3500 ms, from the cache
+Nov 16 19:19:44 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0 <- PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.8: 256 lowrank modules (256 exact), 16 exact full-LoKr modules in 8238 ms
+Nov 16 19:19:50 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=262.513 denoise_ms=5561.825 decode_and_finish_ms=747.781 driver_total_ms=6572.118

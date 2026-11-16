@@ -467,6 +467,11 @@ Waiting on the user
 - (none)
 
 Open, high priority
+- [ ] Follow up the incomplete Astra memory audit: queued claims capture PID/deadline after
+  the arbitration lock; real image admission precedes LoRA acquire, unlike the fake pre-admission
+  model; snapshot exit guards may race new HTTP admission. Source-checked leads, reproductions
+  pending; final Astra response blocked by hardware-key authentication. See
+  docs/audits/2026-11-16-astra-memory-audit-interim.md.
 - [ ] Swift snapshot follow-ups: measure the per-prompt cost (181 MiB copy and one extra
   short step); an engine-level host test at Swift geometry still fails on an unresolved
   gated_quant op at the tiny shape. Production deployment and API qualification are complete
@@ -534,6 +539,24 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Sol Krea-quality investigation: 12-render subset/stack matrix plus unfused-delta A/B
+  and restored-cache controls. On one matched daylight prompt, default luma 0.5707 vs base
+  0.6187 (-7.8%); Identity V2 alone 0.6191. Style+realism remains darker with unfused
+  execution; cached-delta quantization did not explain the shift. Order/repeat/base-reset
+  controls byte-identical; alpha/rank and full LoKr scaling match deployed metadata and
+  local ComfyUI formulas. No confirmed stacking bug; actual offending example and matched
+  historical ComfyUI parity remain untested. Original config restored exactly and cached
+  output reproduced. Report/images: docs/audits/2026-11-16-krea-quality.md.
+- [x] Main 389ce67b pushed to fork/main, whole-tree rebuilt, manager restarted; 124 Rust
+  tests and four relevant C++ tests passed again. Swift identity matched twice, Krea V2 edit
+  passed, running manager hash matched build/bin/radiance-manager, no pending arbitration.
+  Receipts: docs/audits/evidence/2026-11-16/promotion-389ce67b/.
+- [x] Completed scratch builds/test artifacts removed after archiving text receipts and the
+  runnable overlap check: 5,727,660 KiB plus 126 /tmp test directories. Production build,
+  models, runtime state, keys, media, coordination locks and unmerged work preserved.
+  Both redundant worktrees and branches (kvsave-fix, turnsnap) removed after explicit
+  approval. runtime/scratch and build/tmp are empty. Details:
+  docs/audits/evidence/2026-11-16/cleanup.json.
 - [x] Investigated the 17:20 Krea LoRA memory refusal (claim c-217841-4). A 6.10 GiB
   delta claim held arbitration while Swift's startup KV carve waited behind it. The old
   dependency detection could not see an unready worker without extents; manager HTTP counts
@@ -550,7 +573,7 @@ Done (2026-11-16; hashes are after the history rewrite)
   before the final gate; three more with the gate passed (edits 31.667/29.875/29.915 s),
   no claim refusals, no unsafe-plan rejection, exact Swift identity a3e484936d53d8e1 each time.
   The historical 120 s refusal is fixed; these are bounded regressions, not the unrun S8/S10
-  stress/soak. Evidence: runtime/scratch/memory-refusal/{workspace-final.log,repeat-*.log,
+  stress/soak. Evidence: docs/audits/evidence/2026-11-16/memory-refusal/{workspace-final.log,repeat-*.log,
   final-live.log,final-live/overlap-*-journal.log}; deliberately failing evidence is explicitly
   named without-startup-handoff.log and without-idle-admission-parking.log.
 - [x] Krea Identity Edit V2 replaces v1.2 in active adapter configs, default/edit profiles
@@ -571,7 +594,7 @@ Done (2026-11-16; hashes are after the history rewrite)
   v1.2 comparison failed admission (503, LoRA delta short 2.68 GiB) before cutover.
   Swift identity a3e484936d53d8e1 matched twice after cutover; final status: Swift and
   Krea ready, no in-flight/held requests, no restart pending.
-  Receipts and PNGs: runtime/scratch/krea-v2/.
+  Retained text receipts: docs/audits/evidence/2026-11-16/krea-v2/.
 - [x] MCP image sources: both tools accept returned references, HTTP(S) URLs, base64
   data URLs and explicit {base64,mime_type} objects, including mixed ordered lists.
   generate_image accepts optional references and uses the native image-conditioned route;
@@ -581,7 +604,7 @@ Done (2026-11-16; hashes are after the history rewrite)
   114 tests pass; relevant C++ tests 4/4; whole-tree build and manager restart complete.
   Live MCP: Krea text generation, Qwen URL-conditioned generation (7.85 s), Krea base64
   object edit (9.77 s), Qwen data-URL edit (5.03 s); identical retries recover each job.
-  Receipts: runtime/scratch/mcp-input-{workspace-tests,final-tests,build,ctest,live}.log.
+  Receipts: docs/audits/evidence/2026-11-16/mcp-input-{workspace-tests,final-tests,build,ctest,live}.log.
   Krea remains on identity-edit v1.2; no V2 upgrade or quality comparison performed.
 - [x] Intervention: Swift turn-snapshot fix a9ebef81 deployed by whole-tree build and rolling
   restart. Prebuild mem/sched/config tests pass; production fast suite: 178 registered,
@@ -598,8 +621,8 @@ Done (2026-11-16; hashes are after the history rewrite)
   1.73 GiB / 7 chunks in 328 ms; save log to worker exit 0.578 s, stop API 1.01 s.
   No slow non-futex syscall over 50 ms reported. Adopt on next start 11.6 ms.
   The suspected 4-8 s delay did not reproduce; reopen only with a new trace.
-  Receipts: runtime/scratch/intervention-logs/ and
-  runtime/scratch/fix-audit/teardown-strace.151931.
+  Receipts: docs/audits/evidence/2026-11-16/intervention-logs/ and
+  docs/audits/evidence/2026-11-16/fix-audit/teardown-strace.151931.
 
 - [x] Directory KV save adopt was quadratic: the hole check (86e806e9) did SEEK_HOLE from each
   record, walking a tmpfs file to its end each time. One extent walk now; the adopt line has a

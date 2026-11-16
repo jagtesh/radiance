@@ -1,0 +1,4 @@
+conversation 2000
+  turn: prompt 943 tokens, cached 832, TTFT 0.168 s, total 0.73 s
+  turn: prompt 1047 tokens, cached 1024, TTFT 0.115 s, total 0.57 s
+  turn: prompt 1124 tokens, cached 1024, TTFT 0.061 s, total 0.35 s

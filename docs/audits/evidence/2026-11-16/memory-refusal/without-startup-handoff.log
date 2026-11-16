@@ -1,0 +1,71 @@
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+warning: variable does not need to be mutable
+   --> manager/src/arbiter.rs:337:13
+    |
+337 |         let mut stepped_aside = false;
+    |             ----^^^^^^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `one`
+   --> manager/src/arbiter.rs:307:50
+    |
+307 |     fn arbitrate_locked<'a>(self: &'a Arc<Self>, one: &mut Option<std::sync::MutexGuard<'a, ()>>, claimer: &Arc<Worker>, id: &str,
+    |                                                  ^^^ help: if this is intentional, prefix it with an underscore: `_one`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `stepped_aside`
+   --> manager/src/arbiter.rs:337:13
+    |
+337 |         let mut stepped_aside = false;
+    |             ^^^^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_stepped_aside`
+
+warning: `radiance-manager` (lib) generated 3 warnings (run `cargo fix --lib -p radiance-manager` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.29s
+     Running tests/e2e.rs (runtime/scratch/mcp-input-cargo/debug/deps/e2e-7dc63be71fa334f9)
+
+running 1 test
+
+thread 'a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory' (280455) panicked at manager/tests/e2e.rs:1687:9:
+assertion `left == right` failed: (dir /tmp/rm-e2e-280454-30528 exists true; manager alive Some(true))
+[manager] listening on 127.0.0.1:30528: 2 models, worker /opt/radiance/runtime/scratch/mcp-input-cargo/debug/radiance-fake-worker, protocol 10
+[manager] pool: grew by 0.01 GiB to 0.01 GiB, pre-faulted in 0.01 s (1.5 GiB/s)
+[m1] [manager] starting: pid 280497, port 30529: /opt/radiance/runtime/scratch/mcp-input-cargo/debug/radiance-fake-worker --config /tmp/rm-e2e-280454-30528/radiance.conf --served-model-name m1 --host 127.0.0.1 --port 30529 --mem-kv-hot-cache on --mem-kv-adopt-chunks 0 --mem-kv-chunk-mib 1 --manager-link --vram-reserve-mib 256
+[m1] [manager] pressure: vram none
+[m1] I fake worker m1: pid 280497, port 30529
+[m1] I fake: adopted 0 entries
+[m1] [manager] ready in 0.1 s
+[m1] [manager] claim admission-280497-1 queued: 8.00 GiB (pre-admission allocation)
+[m2] [manager] starting: pid 280509, port 30530: /opt/radiance/runtime/scratch/mcp-input-cargo/debug/radiance-fake-worker --config /tmp/rm-e2e-280454-30528/radiance.conf --served-model-name m2 --host 127.0.0.1 --port 30530 --mem-kv-hot-cache on --mem-kv-adopt-chunks 0 --mem-kv-chunk-mib 1 --manager-link --vram-reserve-mib 256
+[m1] [manager] pressure: vram low
+[m2] [manager] pressure: vram low
+[m2] I fake worker m2: pid 280509, port 30530
+[m2] I fake: adopted 0 entries
+[m2] [manager] claim c-280509-1 queued: 8.00 GiB (fake claim)
+[m1] [manager] pressure: vram critical
+[m2] [manager] pressure: vram critical
+[m1] [manager] claim admission-280497-1 refused: no memory within 3 s: short 4.25 GiB, the plan covers 0.00 GiB
+[m1] I fake: claim answered: REFUSE admission-280497-1 0 no memory within 3 s: short 4.25 GiB, the plan covers 0.00 GiB
+[m2] [manager] claim c-280509-1: free 4.00 GiB, headroom 3.75 GiB (committing 0.00): need 4.25 + 0.25 slack; plan: rung 3a m1 12.00 GiB
+[m1] I fake: park order "c-280509-1/m1" freed 12884901888
+[m2] [manager] claim c-280509-1: round 1: m1 parked 12.00 GiB; card free 16.00 GiB
+[m2] [manager] claim c-280509-1 granted in 22 ms: 1 rounds, 12.00 GiB given back, 0 exits (fake claim)
+[m2] I fake: claim answered: GRANT c-280509-1 8589934592 1 0 12884901888 1 rounds, 12.00 GiB given back, 0 exits
+[m2] [manager] ready in 3.2 s
+
+  left: 503
+ right: 200
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory ... FAILED
+
+failures:
+
+failures:
+    a_starting_workers_claim_can_park_a_peer_waiting_for_pre_admission_memory
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 47 filtered out; finished in 3.35s
+
+error: test failed, to rerun pass `-p radiance-manager --test e2e`
