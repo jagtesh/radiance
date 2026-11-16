@@ -193,7 +193,7 @@ the same way. A preset ID is listed and routed like an alias. The fixed-sampling
 
 ## 4. API surface
 
-Inventory of what reaches :8000 today: the clients in this repository (MCP adapter, scripts,
+Inventory of what reaches :8000 today: the clients in this repository (MCP, scripts,
 tests, Mac-side configs), the docs, and llama-swap's activity store (5,820 requests since
 2026-10: `/v1/chat/completions` JSON and SSE, `/v1/images/generations`, `/v1/images/edits`
 multipart, `/v1/responses`, `/v1/messages`). See section 4.1 for who uses what.
@@ -240,7 +240,7 @@ From the repository inventory (key values never printed). Every in-repo client s
 
 | Client | Routes | Depends on |
 | --- | --- | --- |
-| MCP adapter (`mcp_adapter/`, `deploy/mcp/radiance-mcp.service`, `router_url` 127.0.0.1:8000) | `GET /v1/models` once at startup; `POST /v1/images/generations` (JSON); `POST /v1/images/edits` (multipart, `image` or repeated `image[]`, booleans as strings); `POST /upstream/<id>/v1/videos` | every workflow ID (krea2, krea2-skye, qwen-image, qwen-edit, kroma-031, kroma, kroma-enhance, krea2-edit) listed in `/v1/models`, else it refuses to start; the key and the fallback catalog from radiance.conf (`api-keys-file`, `[model:]`, `[manager:]` aliases, presets; until 2026-11-16 from llama-swap's config.yaml); `{"error":{"message"}}` and `Retry-After` on refusals. Its unit is ordered after the manager |
+| Native MCP (`mcp/`, `manager/src/mcp.rs`; [MCP.md](MCP.md)) | `/mcp` on this manager; image tools dispatch through the same inference routing/admission as the native image APIs | Current served IDs, aliases, presets and capabilities supply tool schemas. Same manager keys. No separate process or workflow catalog. |
 | Chat scripts (`kv-multiturn-recall.py`, `benchmark-text-concurrency.py` SSE, LAN experiments on 192.168.2.191:8000; `smoke-llama-swap.py` and `coupling_batch.py` were removed) | `POST /v1/chat/completions` (JSON, SSE to `[DONE]`) | `/health` answering exactly `OK` |
 | `scripts/lora-profile.py`, `validate-budget-contention.py` | `POST /api/models/unload/<id>`, image routes | the unload stopping the named process |
 | `tests/inference/test_matrix.py`, `test_radiance_metadata.py` (llama-swap's own tests; ported to `manager/tests/router_ported.rs` and removed) | `/running`, `/v1/models`, image routes | `{"running":[{"model"}]}`; `model` rewritten to the served name; 429 + Retry-After past the limit; a model card's `context_length` once the engine has reported it |

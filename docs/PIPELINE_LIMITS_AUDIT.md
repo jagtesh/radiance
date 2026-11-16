@@ -1,5 +1,9 @@
 # Pipeline limits audit — 2026-11-10
 
+The Python MCP and llama-swap references below are historical. Both were retired;
+see [MCP.md](MCP.md) for the Rust MCP implementation and [MANAGER.md](MANAGER.md)
+for the current serving architecture.
+
 This is a read-only inspection of deployment, router, inference-service, image MCP and available server-side client files, with the subsequently clarified reminder policy recorded below. Only audit documents were edited by the reviewers of this material. No profile/source changes, model load/unload, restart, GPU requests, credential reads or private-prompt reads were performed by these reviewers. Engine internals and the broad numeric inventory are covered by the parallel audit.
 
 ## Evidence and active-state boundary

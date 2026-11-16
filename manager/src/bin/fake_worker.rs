@@ -327,6 +327,11 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                         "tiers": {"vram": {"self": {"resident": g}}}}))
         }
         p if p.starts_with("/admin/") => full(json!({"reached": "admin"})),
+        "/v1/images/generations" | "/v1/images/edits" if serde_json::from_slice::<serde_json::Value>(&body).ok().is_some_and(|v|v["fake_mcp_image"]==true) => {
+            st.requests.fetch_add(1, Ordering::SeqCst);
+            let request: serde_json::Value=serde_json::from_slice(&body).unwrap();
+            full(json!({"seed":42,"request":request,"data":[{"b64_json":"iVBORw0KGgpmaXh0dXJl","seed":42}]}))
+        }
         "/v1/images/edits" => {
             st.requests.fetch_add(1, Ordering::SeqCst);
             let bnd = radiance_manager::routing::multipart_boundary(&ct).unwrap_or_default();

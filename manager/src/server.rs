@@ -22,11 +22,11 @@ use tokio::io::Interest;
 pub type RespBody = UnsyncBoxBody<Bytes, std::io::Error>;
 pub type Resp = Response<RespBody>;
 
-fn full(b: impl Into<Bytes>) -> RespBody {
+pub(crate) fn full(b: impl Into<Bytes>) -> RespBody {
     Full::new(b.into()).map_err(|e: Infallible| match e {}).boxed_unsync()
 }
 
-fn json_resp(status: StatusCode, v: &Value) -> Resp {
+pub(crate) fn json_resp(status: StatusCode, v: &Value) -> Resp {
     let mut r = Response::new(full(serde_json::to_vec(v).unwrap()));
     *r.status_mut() = status;
     r.headers_mut().insert("content-type", HeaderValue::from_static("application/json; charset=utf-8"));
@@ -34,7 +34,7 @@ fn json_resp(status: StatusCode, v: &Value) -> Resp {
 }
 
 /// OpenAI's error envelope, which the clients (the MCP adapter among them) read.
-fn error(status: StatusCode, kind: &str, msg: &str) -> Resp {
+pub(crate) fn error(status: StatusCode, kind: &str, msg: &str) -> Resp {
     json_resp(status, &json!({ "error": { "message": msg, "type": kind, "code": status.as_u16() } }))
 }
 
@@ -126,6 +126,9 @@ fn loopback(peer: &SocketAddr) -> bool {
 async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone: Arc<Gone>) -> Resp {
     let path = req.uri().path().to_string();
     let method = req.method().clone();
+    if path == "/mcp" || path.starts_with("/mcp/") {
+        return crate::mcp::handle(m, req, peer).await;
+    }
     if method == Method::OPTIONS {
         let mut r = Response::new(full(""));
         *r.status_mut() = StatusCode::NO_CONTENT;
@@ -343,7 +346,7 @@ async fn control(m: &Arc<Manager>, path: &str, q: Option<&str>) -> Resp {
     }
 }
 
-async fn read_body(m: &Manager, req: Request<Incoming>) -> Result<(hyper::http::request::Parts, Bytes), Resp> {
+pub(crate) async fn read_body(m: &Manager, req: Request<Incoming>) -> Result<(hyper::http::request::Parts, Bytes), Resp> {
     let max = (m.cfg().manager.int("max-body-mib") as usize) << 20;
     let (parts, body) = req.into_parts();
     match Limited::new(body, max).collect().await {
@@ -365,6 +368,13 @@ async fn inference(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, go
         Ok(x) => x,
         Err(r) => return r,
     };
+    inference_body(m, parts, body, peer, gone).await
+}
+
+/// The same routing, preset rewrite, admission and proxy used by native HTTP and MCP.
+pub(crate) async fn inference_body(
+    m: Arc<Manager>, parts: hyper::http::request::Parts, body: Bytes, peer: SocketAddr, gone: Arc<Gone>,
+) -> Resp {
     let routes = m.routes();
     let look = |id: &str| routes.resolve(id).cloned();
     let ct = header(&parts.headers, "content-type").unwrap_or("").to_string();
