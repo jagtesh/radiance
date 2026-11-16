@@ -55,6 +55,14 @@ struct Extent {
     uint64_t last_restore_ns = 0;     /* anti-thrash (T_hold, §8.2) */
 };
 
+/* VRAM pressure (§3.2), as radiance manager measures it and tells its workers (the PRESSURE line,
+ * core/manager_protocol.h). An engine holds no threshold of its own: started by hand it reads
+ * None. */
+enum class Level : uint8_t { None, Low, High, Critical };
+const char* name(Level l);
+/* The level a name says; None for anything else. */
+Level level_from(const char* name);
+
 const char* name(Tier t);
 const char* name(Class c);
 const char* name(State s);

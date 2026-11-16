@@ -42,6 +42,7 @@ struct St {
     requests: AtomicI64,
     in_flight: AtomicI64,
     hot_cache: bool,
+    managed: bool,
     link: std::sync::Mutex<Option<Arc<Link>>>,
     vram: Option<(String, std::sync::Mutex<i64>)>,
     vram_weights: bool,
@@ -113,6 +114,8 @@ struct Link {
     layers: std::sync::Mutex<Vec<std::os::fd::OwnedFd>>,
     store: std::sync::Mutex<Vec<std::os::fd::OwnedFd>>,
     reclaims: std::sync::atomic::AtomicI64,
+    /// PRESSURE lines as they arrived: (tier, level).
+    pressure: std::sync::Mutex<Vec<(String, String)>>,
 }
 
 /// GIVE <purpose> 1 with `fd` attached (the engine's ManagerLink::give).
@@ -149,6 +152,7 @@ impl Link {
             layers: Default::default(),
             store: Default::default(),
             reclaims: 0.into(),
+            pressure: Default::default(),
         });
         let l = link.clone();
         std::thread::spawn(move || {
@@ -221,6 +225,9 @@ impl Link {
                             };
                             send_line(&format!("{RECLAIMED} {id} {freed}\n"));
                         }
+                        [PRESSURE, tier, level] => {
+                            l.pressure.lock().unwrap().push((tier.to_string(), level.to_string()));
+                        }
                         _ => {}
                     }
                 }
@@ -275,6 +282,8 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             "in_flight": st.in_flight.load(Ordering::SeqCst),
             "layer_chunks": st.link.lock().unwrap().as_ref().map(|l| l.layers.lock().unwrap().len()).unwrap_or(0),
             "reclaims": st.link.lock().unwrap().as_ref().map(|l| l.reclaims.load(Ordering::SeqCst)).unwrap_or(0),
+            // What the manager said of the card's pressure, in order; null: this worker has no link.
+            "pressure": st.link.lock().unwrap().as_ref().map(|l| l.pressure.lock().unwrap().iter().map(|(t, v)| format!("{t} {v}")).collect::<Vec<_>>()),
             // How it was launched: the executable, its arguments and RADIANCE_HOME.
             "exe": std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
             "args": std::env::args().skip(1).collect::<Vec<_>>(),
@@ -294,7 +303,7 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             full(json!({"got": got}))
         }
         "/fake/crash" => std::process::exit(3),
-        // Leaves on its own, as an exit order from the memory board does (rung 4): no STOP byte.
+        // Leaves on its own, as an exit order does (rung 4): no STOP byte.
         "/fake/exit" => {
             unsafe { libc::kill(libc::getpid(), libc::SIGTERM) };
             full(json!({"exiting": true}))
@@ -473,6 +482,7 @@ fn main() {
         requests: 0.into(),
         in_flight: 0.into(),
         hot_cache,
+        managed: args.iter().any(|a| a == FLAG_MANAGER_LINK),
         link: Default::default(),
         vram: opts.get("fake-vram-gib").and_then(|v| v.parse::<i64>().ok())
             .map(|g| (opts.get("mem-device").cloned().unwrap_or_default(), std::sync::Mutex::new(g << 30))),
@@ -483,7 +493,6 @@ fn main() {
     let save_dir = opts.get("mem-kv-save-dir").cloned();
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
     let layer_mib: Option<u64> = opts.get("fake-layer-copy-mib").and_then(|v| v.parse().ok());
-    let shadow: Option<String> = opts.get("fake-shadow").cloned();
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
     let vram_blocks: Option<u64> = opts.get("fake-vram-blocks").and_then(|v| v.parse().ok());
@@ -516,7 +525,8 @@ fn main() {
             }
         });
         // The control link, and the RAM copies of "parked layers" (fake-layer-copy-mib).
-        let link = if st.hot_cache { Some(Link::start()) } else { None };
+        // As an engine: only one the manager started (--manager-link) uses descriptor FD_CONTROL.
+        let link = if st.managed { Some(Link::start()) } else { None };
         if let (Some(l), Some(mib)) = (link.as_ref(), layer_mib) {
             if let Some((fds, _)) = l.ask(PURPOSE_LAYERS, mib << 20) {
                 println!("I fake: holding {} layer-copy chunks", fds.len());
@@ -589,26 +599,6 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(100));
                 send_line(&format!("{CLAIM} c-{}-2 {} fake second claim\n", std::process::id(), g << 30));
             }
-        }
-        // Phase 3b's event stream (fake-shadow = agree | differ): this worker's extents, then the
-        // plan an arbiter would make for 2 GiB (the same ladder, or with one item changed).
-        if let (Some(_), Some(mode)) = (link.as_ref(), shadow.as_deref()) {
-            use radiance_manager::policy::*;
-            let ext = |id, cls, bytes: i64, last| Extent { id, cls, state: STATE_RESIDENT, vram_bytes: bytes, last_use_ns: last,
-                                                         clean: true, source: SOURCE_LAYOUT_CACHE, owner_sub: id, ..Default::default() };
-            let me = EngineView { id: 0, model: st.served.clone(), last_active_ns: 1, committed: 8 << 30,
-                                  extents: vec![ext(1, CLASS_KV_IDLE, 1 << 30, 5), ext(2, CLASS_KV_IDLE, 3 << 30, 9)], ..Default::default() };
-            let mut extents_ev = serde_json::to_value(&me).unwrap();
-            extents_ev.as_object_mut().unwrap().remove("id");
-            send_line(&format!("EVENT extents {extents_ev}\n"));
-            let mut plan = plan_vram(2 << 30, 0, std::slice::from_ref(&me), &Calib::default(), &Params::default(), 100_000_000_000, true);
-            if mode == "differ" {
-                plan.items[0].extent = 99;
-            }
-            let ev = serde_json::json!({"demander": st.served, "need": 2i64 << 30, "now": 100_000_000_000u64,
-                "views": [{"id": 0, "model": st.served, "in_flight": 0, "claim_queued": false, "extents": 2}], "plan": plan});
-            std::thread::sleep(Duration::from_millis(100));
-            send_line(&format!("EVENT plan {ev}\n"));
         }
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
         term.recv().await;

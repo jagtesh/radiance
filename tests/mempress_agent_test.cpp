@@ -120,7 +120,9 @@ mp::AgentConfig config(const Tree& t) {
     c.roots = t.roots();
     c.spill_dir = (t.root / "spill/not-yet").string();
     c.shm_dir = (t.root / "spill").string();
-    c.params = mp::policy_params(Config{});
+    c.vram_reserve = 96 * MiB;
+    c.host_reserve = 4096 * MiB;
+    c.disk_reserve = 4 * GiB;
     c.calib = mp::defaults();
     c.calib_source = "defaults (test)";
     c.pid = 100;
@@ -336,24 +338,27 @@ TEST(admin_mem_report_has_the_section_10_1_schema_and_its_accounting) {
                           "tiers", "weights", "kv", "extents_other", "claims", "counters", "calib"})
         CHECK(r.contains(k));
     CHECK_EQ(r["schema"].get<int>(), 2);
-    CHECK(r["shadow"].get<bool>());
+    CHECK_EQ(r["arbiter"].get<std::string>(), std::string("none"));   /* started by hand */
+    CHECK(!r["managed"].get<bool>());
     CHECK(!r.contains("stale"));
     CHECK_EQ(r["model"].get<std::string>(), std::string("radiance-swift"));
     CHECK_EQ(r["token"].get<std::string>(), std::string("100-5000"));
     const Json& v = r["tiers"]["vram"];
-    for (const char* k : {"capacity", "free", "reserve", "claims", "headroom", "level", "self"}) CHECK(v.contains(k));
+    for (const char* k : {"capacity", "free", "reserve", "level", "parkable", "self"}) CHECK(v.contains(k));
+    /* The headroom, the watermark and the claims in flight are radiance manager's figures. */
+    for (const char* k : {"claims", "headroom", "watermark"}) CHECK(!v.contains(k));
     for (const char* k : {"committed", "working", "slack", "kv_idle", "cond", "weights", "va_reserved", "unaccounted"})
         CHECK(v["self"].contains(k));
-    for (const char* k : {"available", "reserve", "level", "self"}) CHECK(r["tiers"]["host"].contains(k));
+    for (const char* k : {"available", "reserve", "headroom", "self"}) CHECK(r["tiers"]["host"].contains(k));
     for (const char* k : {"pinned", "floor", "store"}) CHECK(r["tiers"]["host"]["self"].contains(k));
     for (const char* k : {"kv", "snapshot", "weights", "delta"}) CHECK(r["tiers"]["host"]["self"]["store"].contains(k));
     CHECK(r["tiers"]["shm"].contains("free"));
-    for (const char* k : {"free", "reserve", "level", "self"}) CHECK(r["tiers"]["disk"].contains(k));
+    for (const char* k : {"free", "reserve", "self"}) CHECK(r["tiers"]["disk"].contains(k));
     CHECK(r["tiers"]["disk"]["self"].contains("spill"));
     for (const char* k : {"groups", "resident", "parked"}) CHECK(r["weights"].contains(k));
     for (const char* k : {"total", "committed", "free"}) CHECK(r["kv"]["chunks"].contains(k));
     for (const char* k : {"parks", "restores", "spills", "drops", "park_bytes", "restore_bytes", "restore_ms_p50",
-                          "restore_ms_p99", "claims", "claim_wait_ms_p99", "refused", "exits_ordered"})
+                          "restore_ms_p99", "claims", "claim_wait_ms_p99", "refused", "orders_in"})
         CHECK(r["counters"].contains(k));
     for (const char* k : {"h2d_bps", "d2h_bps", "file_to_vram_bps", "disk_write_bps", "commit_us_per_gib",
                           "decommit_us_per_gib", "free_credit_ms", "measured_at"})
@@ -437,14 +442,13 @@ TEST(a_managed_worker_with_a_dead_manager_link_is_granted_only_what_is_already_i
     t.process(100, "5000");
     mp::Snapshot snap = swift_like(1, 2);
     const int64_t held = total_vram(snap);
-    int asked = 0, posts = 0, parks = 0;
+    int asked = 0, parks = 0;
     mp::AgentHooks h;
     h.account = [&] { return snap; };
     h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, mp::ClaimResult*) {
         asked++;
         return false;                           /* the link is dead: no answer, no manager */
     };
-    h.post = [&](int, const std::string&, const std::string&, int64_t, int*, std::string*) { posts++; return false; };
     h.park = [&](const mp::ParkWork&) { parks++; return mp::ParkDone{}; };
     mp::Agent a(config(t), h);
     a.account_now();
@@ -469,7 +473,7 @@ TEST(a_managed_worker_with_a_dead_manager_link_is_granted_only_what_is_already_i
     CHECK_EQ(r.shortfall, (int64_t)(2 * MiB));
     r = a.claim_sync(12 * GiB, "the startup", 1000);
     CHECK(!r.granted);
-    CHECK_EQ(posts, 0);                         /* nobody was ordered to park or exit */
+    /* Nobody was ordered to park or exit: an engine has no way to order another any more. */
     CHECK_EQ(parks, 0);
 }
 
@@ -485,6 +489,226 @@ TEST(a_hand_started_engine_with_no_manager_hook_is_granted_as_a_single_engine) {
     mp::Agent a(config(t), h);
     a.account_now();
     CHECK(a.claim_sync(1 * GiB, "a KV chunk", 1000).granted);
+}
+
+/* docs/MANAGER.md §14: an engine started by hand (no control socket) is a single engine. Its
+ * budget is the card as it found it; it claims from nobody, parks for nobody, and holds no
+ * pressure policy of its own. That is a mode of the executor, never a second arbiter: there is no
+ * board for it to join and no peer it could order. */
+TEST(a_hand_started_engine_runs_alone_it_parks_for_nobody_and_reads_no_pressure) {
+    Tree t;
+    t.card(32 * GiB, 31 * GiB + 900 * MiB);            /* a card as good as full */
+    t.process(100, "5000");
+    mp::Snapshot snap = swift_like(1, 2);
+    int parks = 0, exits = 0;
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    h.park = [&](const mp::ParkWork&) { ++parks; return mp::ParkDone{}; };
+    h.exit = [&] { ++exits; };
+    mp::Agent a(config(t), h);
+    a.set_ready();
+    a.account_now();
+    a.probe_now();
+    std::atomic<bool> stop{false};
+    std::thread loop([&] { while (!stop.load()) { a.jobs().run(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } });
+
+    /* It parks for nobody: an order has no manager behind it, so it is refused and nothing runs. */
+    std::string reply;
+    CHECK_EQ(a.order("park", R"({"order_id":"o-1","claim_id":"c-1","model":"krea2","items":[{"kind":"slack"},{"kind":"kv_idle","bytes":1073741824}]})", &reply), 409);
+    CHECK_EQ(Json::parse(reply).value("reason", std::string()), std::string("no_manager"));
+    CHECK_EQ(a.order("exit", R"({"order_id":"o-2","claim_id":"c-1","model":"krea2"})", &reply), 409);
+    CHECK_EQ(Json::parse(reply).value("reason", std::string()), std::string("no_manager"));
+    stop.store(true);
+    loop.join();
+    CHECK_EQ(parks, 0);
+    CHECK_EQ(exits, 0);
+    CHECK(!a.exiting());
+
+    /* It claims from nobody: its own claim is granted at once, with no round and nothing freed by
+     * anyone, whatever the card shows. */
+    const mp::ClaimResult c = a.claim_sync(4 * GiB, "a KV chunk", 1000);
+    CHECK(c.granted);
+    CHECK_EQ(c.rounds, 0);
+    CHECK_EQ(c.exits, 0);
+    CHECK_EQ(c.freed, (int64_t)0);
+    CHECK(c.waited_ms < 500);
+
+    /* It holds no pressure policy: the level is the manager's to say, and nobody says it. */
+    CHECK(a.vram_level() == mp::Level::None);
+    const Json r = a.report_json();
+    CHECK_EQ(r.value("arbiter", std::string("?")), std::string("none"));
+    CHECK(!r.contains("board"));
+    CHECK(r["claims"].empty());
+    CHECK_EQ(r["tiers"]["vram"].value("level", std::string("?")), std::string("none"));
+}
+
+/* A managed engine (radiance manager started it: a control socket) carries out the manager's
+ * orders and acts on the manager's pressure level. */
+TEST(a_managed_engine_takes_orders_and_its_pressure_level_from_the_manager) {
+    Tree t;
+    t.card(32 * GiB, 20 * GiB);                        /* a card with room: the level is not read off it */
+    t.process(100, "5000");
+    mp::Snapshot snap = swift_like(1, 2);
+    int parks = 0;
+    mp::ParkWork last;
+    std::vector<std::string> events;
+    std::mutex em;
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    h.park = [&](const mp::ParkWork& w) { ++parks; last = w; mp::ParkDone d; d.decommitted = d.vram_freed = 1 * GiB; return d; };
+    h.manager_event = [&](const std::string& l) { std::lock_guard<std::mutex> lk(em); events.push_back(l); };
+    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, mp::ClaimResult* res) {
+        res->granted = true;
+        res->rounds = 1;
+        res->freed = 2 * GiB;
+        res->why = "1 round, 2.00 GiB given back, 0 exits";
+        return true;
+    };
+    mp::AgentConfig c = config(t);
+    c.executors = {"kv"};
+    mp::Agent a(c, h);
+    a.set_ready();
+    a.account_now();
+    std::atomic<bool> stop{false};
+    std::thread loop([&] { while (!stop.load()) { a.jobs().run(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } });
+
+    CHECK(a.managed());
+    CHECK(a.arbitrated());
+    std::string reply;
+    CHECK_EQ(a.order("park", R"({"order_id":"c-9-1/0","claim_id":"c-9-1","model":"krea2","engine_epoch":0,"deadline_ms":1500,"items":[{"kind":"slack","bytes":1073741824}]})", &reply), 200);
+    stop.store(true);
+    loop.join();
+    CHECK_EQ(parks, 1);
+    CHECK_EQ(last.slack_bytes, 1 * GiB);
+    CHECK_EQ(last.deadline_ms, (int64_t)1500);         /* the order's deadline is the manager's */
+    CHECK_EQ(Json::parse(reply)["vram_freed"].get<int64_t>(), 1 * GiB);
+
+    /* Its claim is the manager's to decide. */
+    const mp::ClaimResult cr = a.claim_sync(4 * GiB, "a KV chunk", 1000);
+    CHECK(cr.granted);
+    CHECK_EQ(cr.rounds, 1);
+    CHECK_EQ(cr.freed, 2 * GiB);
+
+    /* The level is the manager's word, whatever the card shows. */
+    CHECK(a.vram_level() == mp::Level::None);
+    a.set_vram_level(mp::Level::High);
+    CHECK(a.vram_level() == mp::Level::High);
+    const Json r = a.report_json();
+    CHECK_EQ(r["arbiter"].get<std::string>(), std::string("manager"));
+    CHECK(r["managed"].get<bool>());
+    CHECK_EQ(r["tiers"]["vram"]["level"].get<std::string>(), std::string("high"));
+    CHECK(has(a.metrics(), "rad_mem_pressure_level{model_name=\"radiance-swift\",engine=\"0\",tier=\"vram\"} 2\n"));
+    CHECK(mp::level_from("critical") == mp::Level::Critical);
+    CHECK(mp::level_from("nonsense") == mp::Level::None);
+
+    /* Its extents go to the manager when it publishes. */
+    a.publish_tick();
+    std::lock_guard<std::mutex> lk(em);
+    REQUIRE(!events.empty());
+    CHECK(events.back().rfind("EVENT extents {", 0) == 0);
+}
+
+/* Orders as the manager sends them (docs/MEMORY_PRESSURE.md §5.4): idempotent by order_id, refused
+ * when planned over an older epoch, an exit refused while requests wait, and nothing after an
+ * accepted exit. (Ported from the board's arbiter tests: the engine's side of an order is the same
+ * whoever sends it.) */
+TEST(orders_are_idempotent_by_id_and_stale_epochs_and_active_exits_are_refused) {
+    Tree t;
+    t.card(32 * GiB, 20 * GiB);
+    t.process(100, "5000");
+    mp::Snapshot snap;
+    snap.items.push_back(item("kv/aaaa", "kv", mp::Class::KvIdle, 2 * GiB));
+    std::atomic<int> parks{0};
+    std::atomic<int64_t> waiting{0};
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    h.load = [&] { return mp::Load{0, waiting.load()}; };
+    h.park = [&](const mp::ParkWork& w) { ++parks; mp::ParkDone d; d.kv_bytes = d.vram_freed = std::min<int64_t>(w.kv_bytes, 2 * GiB); return d; };
+    h.try_exit = [&] { return waiting.load() == 0; };
+    h.manager_event = [](const std::string&) {};
+    mp::AgentConfig c = config(t);
+    c.executors = {"kv"};
+    mp::Agent a(c, h);
+    std::atomic<bool> stop{false};
+    std::thread loop([&] { while (!stop.load()) { a.jobs().run(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } });
+    a.account_now();
+    a.set_ready();
+    const std::string park = Json{{"order_id", "c-9-1/0"}, {"claim_id", "c-9-1"}, {"engine_epoch", 0},
+                                  {"items", Json::array({Json{{"kind", "kv_idle"}, {"bytes", GiB}, {"older_than_ns", 5}}})}}.dump();
+    std::string r1, r2, r3;
+    CHECK_EQ(a.order("park", park, &r1), 200);
+    CHECK_EQ(a.order("park", park, &r2), 200);
+    CHECK_EQ(r1, r2);                     /* the stored reply, not a second park */
+    CHECK_EQ(parks.load(), 1);
+    CHECK_EQ(a.engine_epoch(), (uint64_t)1);
+    /* Planned over the report before that park: stale. */
+    const std::string stale = Json{{"order_id", "c-9-2/0"}, {"engine_epoch", 0},
+                                   {"items", Json::array({Json{{"kind", "slack"}}})}}.dump();
+    CHECK_EQ(a.order("park", stale, &r3), 409);
+    CHECK(has(r3, "stale_epoch"));
+    /* An item this engine has no executor for is refused inside a 200, and nothing runs. */
+    const std::string weights = Json{{"order_id", "c-9-3/0"}, {"engine_epoch", 1},
+                                     {"items", Json::array({Json{{"kind", "weights_tail"}, {"bytes", GiB}},
+                                                            Json{{"kind", "arena"}, {"bytes", 1}}})}}.dump();
+    std::string r4;
+    CHECK_EQ(a.order("park", weights, &r4), 200);
+    CHECK(has(r4, "unsupported"));
+    CHECK_EQ(parks.load(), 1);
+    /* An exit while a request waits: 409 active, and the engine keeps serving. */
+    waiting.store(1);
+    std::string r5;
+    CHECK_EQ(a.order("exit", Json{{"order_id", "c-9-4/0"}}.dump(), &r5), 409);
+    CHECK(has(r5, "\"active\""));
+    CHECK(!a.exiting());
+    waiting.store(0);
+    std::string r6;
+    CHECK_EQ(a.order("exit", Json{{"order_id", "c-9-5/0"}}.dump(), &r6), 200);
+    CHECK(a.exiting());
+    std::string r7;
+    CHECK_EQ(a.order("park", Json{{"order_id", "c-9-6/0"}}.dump(), &r7), 410);
+    std::string r8;
+    CHECK_EQ(a.order("park", "[1,2]", &r8), 400);
+    stop.store(true);
+    loop.join();
+}
+
+/* A generator is never paused mid-render (§7): a park order against a busy one is refused whole. */
+TEST(a_busy_image_engine_answers_park_orders_409_active) {
+    Tree t;
+    t.card(32 * GiB, 20 * GiB);
+    t.process(100, "5000");
+    mp::Snapshot snap;
+    snap.items.push_back(item("arena", "arena", mp::Class::Slack, 4 * GiB));
+    snap.items.back().e.slack = mp::SlackKind::Arena;
+    std::atomic<int> parks{0};
+    std::atomic<int64_t> admitted{0};
+    mp::ParkWork last;
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    h.load = [&] { return mp::Load{admitted.load(), 0}; };
+    h.park = [&](const mp::ParkWork& w) { ++parks; last = w; return mp::ParkDone{}; };
+    h.manager_event = [](const std::string&) {};
+    mp::AgentConfig c = config(t);
+    c.model = "kroma";
+    c.kind = "image";
+    c.executors = {"arena", "cond", "weights"};
+    mp::Agent a(c, h);
+    std::atomic<bool> stop{false};
+    std::thread loop([&] { while (!stop.load()) { a.jobs().run(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } });
+    a.account_now();
+    a.set_ready();
+    admitted.store(1);
+    std::string reply;
+    CHECK_EQ(a.order("park", R"({"order_id":"a","items":[{"kind":"arena","bytes":1}]})", &reply), 409);
+    CHECK(has(reply, "active"));
+    CHECK_EQ(parks.load(), 0);
+    admitted.store(0);
+    CHECK_EQ(a.order("park", R"({"order_id":"b","items":[{"kind":"arena","bytes":1},{"kind":"cond"}]})", &reply), 200);
+    stop.store(true);
+    loop.join();
+    CHECK_EQ(parks.load(), 1);
+    CHECK_EQ(last.arena_bytes, (int64_t)1);
+    CHECK_EQ(last.cond_bytes, INT64_MAX);
 }
 
 RAD_TEST_MAIN()

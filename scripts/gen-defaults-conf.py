@@ -44,7 +44,7 @@ GROUPS = {
     "--image-min-pixels": "vision input",
     "--kld-record": "KLD and calibration runs",
     "--debug-graph": "debugging and expert statistics",
-    "--mem-state-dir": "memory pressure manager (docs/MEMORY_PRESSURE.md)",
+    "--mem-calib": "memory executor (docs/MEMORY_PRESSURE.md, docs/MANAGER.md §14)",
     "--live": "output",
 }
 

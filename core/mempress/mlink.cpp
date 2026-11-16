@@ -35,6 +35,9 @@ struct ManagerLink::Impl {
     std::map<uint64_t, Answer> pending;
     std::map<std::string, std::string> keyed;   /* request(): key -> its answer line, "" while waiting */
     std::vector<std::function<int64_t(const std::string&)>> reclaim;
+    /* PRESSURE: the last level the manager said for each tier, and who wants to hear it. */
+    std::map<std::string, std::string> pressure;
+    std::function<void(const std::string&, const std::string&)> on_pressure;
     std::mutex send_mu;
 
     bool send_line(const std::string& l) {
@@ -116,6 +119,16 @@ struct ManagerLink::Impl {
                     int64_t freed = 0;
                     for (const auto& f : fs) freed += f(purpose);
                     (void)send_line(fmt("%s %llu %lld\n", RAD_MANAGER_RECLAIMED, id, (long long)freed));
+                } else if (char tier[32] = {}, level[32] = {};
+                           std::sscanf(line.c_str(), "%15s %31s %31s", word, tier, level) == 3 &&
+                           !std::strcmp(word, RAD_MANAGER_PRESSURE)) {
+                    std::function<void(const std::string&, const std::string&)> f;
+                    {
+                        std::lock_guard<std::mutex> lk(mu);
+                        pressure[tier] = level;
+                        f = on_pressure;
+                    }
+                    if (f) f(tier, level);
                 } else if (std::sscanf(line.c_str(), "%15s", word) == 1 &&
                            (!std::strcmp(word, RAD_MANAGER_GRANT) || !std::strcmp(word, RAD_MANAGER_REFUSE))) {
                     const size_t a1 = line.find(' ');
@@ -173,6 +186,17 @@ std::string ManagerLink::request(const std::string& line, const std::string& key
 
 bool ManagerLink::send(const std::string& line) {
     return alive() && impl_->send_line(line);
+}
+
+void ManagerLink::on_pressure(std::function<void(const std::string& tier, const std::string& level)> f) {
+    std::map<std::string, std::string> said;
+    {
+        std::lock_guard<std::mutex> lk(impl_->mu);
+        impl_->on_pressure = f;
+        said = impl_->pressure;
+    }
+    /* What the manager said before anyone listened (it speaks first, at the handshake). */
+    if (f) for (const auto& kv : said) f(kv.first, kv.second);
 }
 
 void ManagerLink::on_reclaim(std::function<int64_t(const std::string&)> f) {

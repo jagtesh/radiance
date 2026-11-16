@@ -114,8 +114,9 @@ bool XKv::flush_copies() {
 XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
                           const std::unordered_set<BlockHash, BlockHashHash>* spare,
                           const std::function<bool(const std::vector<int32_t>&)>& filter,
-                          bool copy) {
+                          bool copy, int64_t deadline_ms) {
     ParkResult r;
+    const int64_t bound_ms = deadline_ms < 0 ? cfg_.reclaim_deadline_ms : deadline_ms;
     PrefixCache* pc = d_.prefix;
     if (!pc || !pc->enabled() || bytes <= 0) return r;
     const uint64_t t0 = rad_mono_ns();
@@ -157,11 +158,10 @@ XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
         land_pump();
         /* Slices of one copy pass: slots for the slice (pinning a host-store segment when one is
          * needed, which on a host short of free memory costs 0.1-0.4 s a 64 MiB segment), the copy,
-         * then its entries leave VRAM. --mem-park-deadline-ms bounds the whole park: the rest
-         * stays resident (`deferred`) for the caller to ask again (I7: a park completes or stops
-         * under its own deadline). */
-        const uint64_t deadline = cfg_.park_deadline_ms > 0
-            ? t0 + (uint64_t)cfg_.park_deadline_ms * 1000000ull : UINT64_MAX;
+         * then its entries leave VRAM. The deadline bounds the whole park: the rest stays
+         * resident (`deferred`) for the caller to ask again (I7: a park completes or stops under
+         * its own deadline). */
+        const uint64_t deadline = bound_ms > 0 ? t0 + (uint64_t)bound_ms * 1000000ull : UINT64_MAX;
         const size_t step = (size_t)std::max<int64_t>(1, d_.pump->max_copy);
         uint64_t slot_ns = 0, copy_ns = 0;
         size_t at = 0;
@@ -223,8 +223,8 @@ XKv::ParkResult XKv::park(uint64_t cutoff_ns, int64_t bytes, const char* why,
                                           ((double)(t_copy - t_plan) / 1e9) : 0.0);
     if (r.dropped > 0) line += fmt("; %lld entries dropped, the host store full", (long long)r.dropped);
     if (r.deferred > 0)
-        line += fmt("; %lld entries left resident at the --mem-park-deadline-ms of %lld ms",
-                    (long long)r.deferred, (long long)cfg_.park_deadline_ms);
+        line += fmt("; %lld entries left resident at the park's deadline of %lld ms",
+                    (long long)r.deferred, (long long)bound_ms);
     RAD_INFO("mem: %s", line.c_str());
     {
         std::lock_guard<std::mutex> lk(cmu_);

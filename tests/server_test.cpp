@@ -2483,27 +2483,19 @@ TEST(waiters_past_the_bound_are_429_with_retry_after) {
     CHECK_EQ(f.srv->in_flight(), 0LL);
 }
 
-/* The memory manager's yield holds admission; resuming admits the head. An accepted exit refuses
- * everything after it with 503 and Retry-After, and only when nothing is admitted or waiting. */
-TEST(a_held_admission_waits_and_an_exit_refuses_with_503) {
+/* An accepted exit refuses everything after it with 503 and Retry-After, and only when nothing is
+ * admitted. (Holding requests while an engine gives memory up is radiance manager's, ahead of the
+ * worker: the engine has no admission hold any more.) */
+TEST(an_exit_is_refused_while_a_request_is_admitted_and_then_refuses_with_503) {
     Fixture f(Fixture::Tweak{[](ServerOptions& o, Deps&) { o.queue_depth = 2; }});
     f.sched.manual = true;
     auto request = [] {
         HttpRequest q; q.method = "POST"; q.path = "/v1/completions";
         q.body = R"({"prompt":"hi","stream":true})"; return q;
     };
-    f.srv->hold_admission(true);
-    HttpResponse held;
-    std::atomic<bool> done{false};
-    std::thread t([&] { held = f.srv->router().dispatch(request()); done.store(true); });
-    for (int k = 0; k < 500 && f.srv->waiting() < 1; ++k) std::this_thread::sleep_for(std::chrono::milliseconds(2));
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    CHECK(!done.load());
-    CHECK(!f.srv->try_exit());           /* a waiter: the exit is refused */
-    f.srv->hold_admission(false);
-    t.join();
+    HttpResponse held = f.srv->router().dispatch(request());
     CHECK_EQ(held.status, 200);
-    CHECK(!f.srv->try_exit());           /* an admitted request: refused too */
+    CHECK(!f.srv->try_exit());           /* an admitted request: the exit is refused */
     if (held.on_close) held.on_close(false);
     CHECK_EQ(f.srv->in_flight(), 0LL);
     CHECK(f.srv->try_exit());

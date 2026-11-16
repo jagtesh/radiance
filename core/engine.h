@@ -259,7 +259,7 @@ private:
     std::string mem_startup_id_;       /* the startup claim, committing until serve() */
     int64_t     mem_startup_demand_ = 0;
     int64_t     mem_startup_base_ = 0;     /* this process's VRAM when the startup claim was granted */
-    std::string mem_board_error_;
+
     uint64_t    mem_regrow_ns_ = 0;
     std::string mem_carve_id_;         /* the carve's claim, committing until serve() */
     int  mem_carve_claim(int64_t bytes);

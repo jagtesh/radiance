@@ -453,7 +453,7 @@ std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, Ap
         return error_response(err_overloaded("the server is shutting down"), peer, shape);
     }
     /* At once only when nobody is waiting ahead: a later request never overtakes an earlier one. */
-    if (q.empty() && !ac.held && lane.load(std::memory_order_acquire) + n <= cap) {
+    if (q.empty() && lane.load(std::memory_order_acquire) + n <= cap) {
         lane.fetch_add(n, std::memory_order_acq_rel);
         ac.total.fetch_add(n, std::memory_order_acq_rel);
         return std::nullopt;
@@ -485,7 +485,7 @@ std::optional<HttpResponse> Server::admit(int64_t n, const std::string& peer, Ap
             lk.unlock();
             return error_response(err_overloaded("the server is shutting down"), peer, shape);
         }
-        if (!ac.held && !q.empty() && q.front() == ticket && lane.load(std::memory_order_acquire) + n <= cap) {
+        if (!q.empty() && q.front() == ticket && lane.load(std::memory_order_acquire) + n <= cap) {
             q.pop_front();
             lane.fetch_add(n, std::memory_order_acq_rel);
             ac.total.fetch_add(n, std::memory_order_acq_rel);
@@ -517,14 +517,6 @@ void Server::AdmissionCounts::release(int64_t n, bool is_critic) {
 int64_t Server::waiting() const {
     std::lock_guard<std::mutex> lk(admissions_->m);
     return (int64_t)(admissions_->wait_normal.size() + admissions_->wait_critic.size());
-}
-
-void Server::hold_admission(bool on) {
-    {
-        std::lock_guard<std::mutex> lk(admissions_->m);
-        admissions_->held = on;
-    }
-    admissions_->cv.notify_all();
 }
 
 bool Server::try_exit() {

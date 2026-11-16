@@ -2,7 +2,7 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 9;
+pub const PROTOCOL_VERSION: u32 = 10;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
@@ -11,6 +11,10 @@ pub const FLAG_PORT: &str = "--port";
 pub const FLAG_HOT_CACHE: &str = "--mem-kv-hot-cache";
 pub const FLAG_ADOPT_CHUNKS: &str = "--mem-kv-adopt-chunks";
 pub const FLAG_CHUNK_MIB: &str = "--mem-kv-chunk-mib";
+/// On every worker: it was started by the manager, and descriptor FD_CONTROL is the control socket.
+pub const FLAG_MANAGER_LINK: &str = "--manager-link";
+/// On every worker: the VRAM it leaves unclaimed when it sizes itself (mem-vram-reserve-mib).
+pub const FLAG_VRAM_RESERVE: &str = "--vram-reserve-mib";
 pub const FLAG_PRINT_CONFIG: &str = "--print-config";
 pub const FLAG_PROTOCOL: &str = "--protocol-version";
 
@@ -29,6 +33,8 @@ pub const DONE: &str = "DONE";
 pub const GIVE: &str = "GIVE";
 pub const FILLED: &str = "FILLED";
 pub const UNMAPPED: &str = "UNMAPPED";
+/// manager -> worker: "PRESSURE vram <none|low|high|critical>".
+pub const PRESSURE: &str = "PRESSURE";
 pub const PURPOSE_KV: &str = "kv";
 pub const PURPOSE_LAYERS: &str = "layers";
 pub const PURPOSE_HOST: &str = "host";
@@ -98,6 +104,8 @@ mod tests {
             ("RAD_MANAGER_FLAG_HOT_CACHE", FLAG_HOT_CACHE),
             ("RAD_MANAGER_FLAG_ADOPT_CHUNKS", FLAG_ADOPT_CHUNKS),
             ("RAD_MANAGER_FLAG_CHUNK_MIB", FLAG_CHUNK_MIB),
+            ("RAD_MANAGER_FLAG_MANAGER_LINK", FLAG_MANAGER_LINK),
+            ("RAD_MANAGER_FLAG_VRAM_RESERVE", FLAG_VRAM_RESERVE),
             ("RAD_MANAGER_FLAG_PRINT_CONFIG", FLAG_PRINT_CONFIG),
             ("RAD_MANAGER_FLAG_PROTOCOL", FLAG_PROTOCOL),
             ("RAD_MANAGER_ROUTE_HEALTH", ROUTE_HEALTH),
@@ -113,6 +121,7 @@ mod tests {
             ("RAD_MANAGER_GIVE", GIVE),
             ("RAD_MANAGER_FILLED", FILLED),
             ("RAD_MANAGER_UNMAPPED", UNMAPPED),
+            ("RAD_MANAGER_PRESSURE", PRESSURE),
             ("RAD_MANAGER_PURPOSE_KV", PURPOSE_KV),
             ("RAD_MANAGER_PURPOSE_LAYERS", PURPOSE_LAYERS),
             ("RAD_MANAGER_PURPOSE_HOST", PURPOSE_HOST),

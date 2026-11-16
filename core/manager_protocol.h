@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 9
+#define RAD_MANAGER_PROTOCOL_VERSION 10
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -27,6 +27,11 @@
 #define RAD_MANAGER_FLAG_HOT_CACHE       "--mem-kv-hot-cache"
 #define RAD_MANAGER_FLAG_ADOPT_CHUNKS    "--mem-kv-adopt-chunks"
 #define RAD_MANAGER_FLAG_CHUNK_MIB       "--mem-kv-chunk-mib"
+/* On every worker: it was started by radiance manager, and RAD_MANAGER_FD_CONTROL is its control
+ * socket. Without it an engine was started by hand and runs alone. */
+#define RAD_MANAGER_FLAG_MANAGER_LINK    "--manager-link"
+/* The VRAM a worker leaves unclaimed when it sizes itself: the manager's mem-vram-reserve-mib. */
+#define RAD_MANAGER_FLAG_VRAM_RESERVE    "--vram-reserve-mib"
 #define RAD_MANAGER_FLAG_PRINT_CONFIG    "--print-config"
 #define RAD_MANAGER_FLAG_PROTOCOL        "--protocol-version"
 
@@ -48,12 +53,15 @@
  *   manager -> worker   "RECLAIM <id> <purpose>\n": give every chunk of that purpose back now
  *   worker  -> manager  "RECLAIMED <id> <bytes>\n": unpinned, unmapped and closed
  * No answer to ASK within a second (a crashed or dying manager): save to the directories.
- * With --mem-arbiter manager, a claim for VRAM goes to the manager instead of the board:
+ * A claim for VRAM goes to the manager, the only arbiter (docs/MANAGER.md §14):
  *   worker  -> manager  "CLAIM <claim-id> <bytes> <why>\n"
  *   manager -> worker   "GRANT <claim-id> <bytes> <rounds> <exits> <freed> <why>\n" or "REFUSE <claim-id> <shortfall> <why>\n"
  *   worker  -> manager  "DONE <claim-id>\n" once the granted memory is committed
- * The manager carries a plan out with the engines' own orders (POST /admin/mem/park, /admin/mem/exit
- * on their loopback ports), as a board arbiter does. Events: "EVENT extents|plan <json>\n".
+ * The manager carries a plan out with orders to the engines (POST /admin/mem/park, /admin/mem/exit
+ * on their loopback ports). Events: "EVENT extents <json>\n".
+ * Pressure (protocol 10): the manager measures the card against its own thresholds and tells every
+ * worker the level, at the handshake and on every change; an engine holds no threshold:
+ *   manager -> worker   "PRESSURE vram <none|low|high|critical>\n"
  * The host store on the pool (protocol 6, --mem-host-store-pool): "ASK <id> store <bytes>" gives one
  * chunk at a time; the worker maps slices of it as pinned host-store segments and hands a wholly
  * free chunk back with "GIVE store <n>\n" and its n descriptors attached (the manager knows them by
@@ -80,6 +88,7 @@
 #define RAD_MANAGER_GIVE          "GIVE"
 #define RAD_MANAGER_FILLED        "FILLED"
 #define RAD_MANAGER_UNMAPPED      "UNMAPPED"
+#define RAD_MANAGER_PRESSURE      "PRESSURE"
 #define RAD_MANAGER_PURPOSE_KV    "kv"
 #define RAD_MANAGER_PURPOSE_LAYERS "layers"
 #define RAD_MANAGER_PURPOSE_HOST  "host"

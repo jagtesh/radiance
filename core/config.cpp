@@ -103,8 +103,8 @@ static const Flag g_flags[] = {
                                         "keys, no reconvert (docs/YARN.md); none: off" },
 
     { "--vram-reserve-mib",   "N",      "VRAM this engine leaves unclaimed on every card when it sizes\n"
-                                        "itself (default 96). On the card radiance manager arbitrates\n"
-                                        "the floor is --mem-vram-reserve-mib instead" },
+                                        "itself (default 96). radiance manager writes its [manager]\n"
+                                        "mem-vram-reserve-mib here for every worker it starts" },
     { "--kv-cache-dtype",     "T",      "bf16 | fp8 | fp8_v4 | k6_v4 -- fp8 halves what a token of\n"
                                         "context costs; fp8_v4 keeps V in 4 bits (0.78 of fp8), k6_v4\n"
                                         "also K in 6 (0.69); both Qwen3.8-27B and -Flash-Next" },
@@ -433,39 +433,25 @@ static const Flag g_flags[] = {
     "                                    that already fills the card, instead of the strategy having to make\n"
     "                                    room on the card. `auto` (the default) leaves them to the strategy" },
     /* The memory pressure manager (docs/MEMORY_PRESSURE.md §9): every tunable it uses. */
-    { "--mem-state-dir", "DIR", "where the engines' shared board and its lock live (default /dev/shm/radiance-mem)" },
     { "--mem-calib", "PATH", "the calibration file Stage 0 measured: bandwidths and latencies of this machine\n"
     "                                    (default runtime/mem/calib.json, kept off tmpfs so it survives a reboot)" },
     { "--mem-device", "DIR", "the card's sysfs directory the manager measures (default: the first card)" },
-    { "--mem-vram-reserve-mib", "MIB", "VRAM the manager never commits: the only VRAM floor (default 256)" },
     { "--mem-host-reserve-mib", "MIB", "host RAM the manager never pins or fills (default 4096)" },
     { "--mem-spill-dir", "DIR", "the disk tier for parked KV and snapshots; must not be tmpfs (default runtime/mem-spill)" },
     { "--mem-disk-reserve-gib", "GIB", "free space the spill directory keeps; below it spills are refused (default 4)" },
     { "--mem-claim-timeout", "S", "seconds a request waits for memory before it is refused with 503 (default 120)" },
-    { "--mem-yield-after-ms", "MS", "how long a foreign claim waits before an active engine stops admitting (default 0)" },
     { "--mem-kv-shadow", "MODE", "pressure (default) | always: when idle KV gets a host copy ahead of a park" },
     { "--mem-min-context-tokens", "N", "the context a text engine always admits; an admission floor, not a reservation (default 32768)" },
-    { "--mem-vram-watermark-floor-mib", "MIB", "smallest VRAM high watermark: below it pressure is LOW (default 512)" },
-    { "--mem-host-watermark-floor-mib", "MIB", "smallest host-RAM high watermark (default 1024)" },
-    { "--mem-disk-watermark-floor-mib", "MIB", "smallest spill-disk high watermark (default 1024)" },
-    { "--mem-watermark-fraction", "F", "the high watermark as a fraction of a tier's capacity, above the floor (default 0.03)" },
-    { "--mem-slack-fraction", "F", "a claim asks for its need plus this fraction of the watermark (default 0.5)" },
-    { "--mem-slack-cap-mib", "MIB", "the most slack a claim adds (default 256)" },
     { "--mem-slack-idle-ms", "MS", "free KV chunks stay committed this long at LOW pressure or higher (default 30000)" },
-    { "--mem-hold-min-ms", "MS", "anti-thrash: a restored extent is taken last for at least this long (default 2000)" },
-    { "--mem-hold-restore-multiple", "F", "anti-thrash: or this many times its restore time, whichever is longer (default 4)" },
-    { "--mem-score-epsilon-ms", "MS", "added to restore + park time in the victim score, so free parks do not divide by zero (default 50)" },
     { "--mem-unpark-quiet-ms", "MS", "no claim for this long before a parked engine restores in the background (default 30000)" },
     { "--mem-store-idle-ms", "MS", "a fully free host-store segment stays pinned this long (default 5000)" },
     { "--mem-host-segment-mib", "MIB", "the host store pins memory in segments of this size (default 64)" },
     { "--mem-background-share", "F", "share of a link or disk that background copies may use while any engine is active (default 0.25)" },
-    { "--mem-board-poll-ms", "MS", "how often the board is re-read when inotify is unavailable, and the re-plan wait (default 250)" },
-    { "--mem-board-update-ms", "MS", "an engine updates its board record at most this often between transitions (default 500)" },
-    { "--mem-report-timeout-ms", "MS", "how long the arbiter waits for an engine's report before treating it as active (default 750)" },
-    { "--mem-arbitration-rounds", "N", "re-plans after a shortfall before the claim falls back to queue, yield and stop (default 5)" },
-    { "--mem-park-deadline-ms", "MS", "how long a park order may take before the victim answers with what it did (default 4000)" },
-    { "--mem-credit-wait-multiple", "F", "wait for freed VRAM to show as free: this many times the calibrated credit time (default 4)" },
-    { "--mem-credit-wait-extra-ms", "MS", "plus this much (default 2000)" },
+    { "--mem-claim-retry-ms", "MS", "how long this engine waits before it asks again for a claim the manager refused (default 250)" },
+    { "--mem-publish-ms", "MS", "this engine pushes its unchanged extents to radiance manager at most this often (default 500)" },
+    { "--mem-reclaim-deadline-ms", "MS", "a park of this engine's own idle KV for its own use stops after this long and is\n"
+    "                                    asked again; a park radiance manager orders carries the manager's deadline (default 4000)" },
+    { "--mem-report-timeout-ms", "MS", "how long GET /admin/mem and an order without a deadline wait for the engine loop (default 750)" },
     { "--mem-restore-deadline-multiple", "F", "a restore taking longer than this many times its estimate moves to the next source (default 2)" },
     { "--mem-restore-deadline-extra-ms", "MS", "plus this much (default 2000)" },
     { "--mem-host-copy-ratio", "F", "parked layers keep a pinned host copy only when host-to-card is this much faster than the file (default 1.25)" },
@@ -476,10 +462,7 @@ static const Flag g_flags[] = {
     { "--mem-probe-ms", "MS", "how often the agent measures the tiers: sysfs, fdinfo, meminfo, statvfs (default 1000)" },
     { "--mem-job-queue", "N", "jobs that may wait at once for the engine loop; a post beyond it is refused (default 64)" },
     { "--mem-report-conversations", "N", "conversations /admin/mem lists, the most recently used first (default 64)" },
-    { "--mem-exit-wait-ms", "MS", "how long an arbiter waits for an engine it stopped (rung 4) to be gone (default 30000)" },
     { "--mem-activate-hold-ms", "MS", "a parsed request line keeps the engine active this long before it is admitted (default 2000)" },
-    { "--mem-free-poll-ms", "MS", "how often an arbiter reads the card's free memory while it waits for it (default 50)" },
-    { "--mem-overhead-weight", "F", "weight of the newest start in the learned startup overhead, an EWMA (default 0.5)" },
     { "--mem-weights-park", "MODE", "off (default) | on: a dense text engine's weights pool is a VMem range in 2 MiB-aligned\n"
                                     "layer groups, which park (decommit) deepest first under another engine's claim and are\n"
                                     "read back from the layout cache or the container on the next request (rung 3a)" },
@@ -488,9 +471,6 @@ static const Flag g_flags[] = {
     { "--mem-weights-ram", "MODE", "off (default) | on: a parked layer keeps a copy in host RAM from radiance manager's pool\n"
                                    "(docs/MANAGER.md §7.2), pinned once; its restore copies it back to the card instead of reading\n"
                                    "the file, which stays the source of a layer without a copy. Needs the manager (--mem-kv-hot-cache on)" },
-    { "--mem-arbiter", "MODE", "board (default) | manager: who decides a claim for VRAM: the board's arbiters (each engine\n"
-                               "plans from the others' reports), or radiance manager from its own table, carrying the plan out\n"
-                               "with the same orders (docs/MANAGER.md §12, phase 3c). Without an answer from the manager, the board" },
     { "--mem-host-claim-min-mib", "MIB", "with radiance manager, a pinned host allocation of at least this many MiB asks the\n"
                                          "manager for host room first (it shrinks its pool before answering); default 64" },
     { "--mem-weights-ram-streams", "N", "1 (default) | 2: a RAM copy-back runs on the SDMA engine alone (~40 GiB/s from the pool's\n"
@@ -534,23 +514,27 @@ static const Flag g_flags[] = {
     { "--mem-kv-save", "MODE", "off (default) | on | always: an engine that exits with nothing in flight (an exit order,\n"
                                "SIGTERM) saves its idle KV and linear-state snapshots, most recently used first, and the\n"
                                "next start of the same model adopts them, restoring each conversation on its next turn\n"
-                               "(docs/MEMORY_PRESSURE.md O-9). on: only an engine on the memory board (a card the\n"
-                               "manager measures); always: any engine with a prefix cache and a host tier" },
+                               "(docs/MEMORY_PRESSURE.md O-9). on: only an engine whose claims radiance manager\n"
+                               "decides; always: any engine with a prefix cache and a host tier" },
     { "--mem-kv-save-budget-ms", "MS", "how long the save at exit may take; what is left (the least recently used) is not\n"
-                                       "saved. Keep it well inside --mem-exit-wait-ms (default 8000)" },
+                                       "saved. Keep it well inside the manager's mem-exit-wait-ms (default 8000)" },
     { "--mem-kv-save-dir", "DIR", "the tmpfs directory saves go to while host RAM allows (default /dev/shm/radiance-mem/kv);\n"
                                   "otherwise <--mem-spill-dir>/kv on disk" },
     { "--mem-kv-save-shm-cap-mib", "MIB", "the most every model's saves together may take in --mem-kv-save-dir (default 8192)" },
     { "--mem-kv-save-max-age-s", "S", "a save older than this is removed at any engine's start (default 86400; 0: no limit)" },
+    { "--manager-link", nullptr, "set by radiance manager on every worker it starts: descriptor 5 is its control socket,\n"
+    "                                    this engine's claims and orders are the manager's (docs/MANAGER.md §14). Without it the\n"
+    "                                    engine was started by hand and runs alone as a single engine" },
     { "--mem-kv-hot-cache", "MODE", "off (default) | on: radiance manager keeps this engine's saved KV in its host-RAM pool\n"
                                     "(docs/MANAGER.md §7): the save at exit asks the manager for chunks on the control socket\n"
                                     "(descriptor 5) and writes into them; no room or no answer: the directories. Set by the manager" },
     { "--mem-kv-adopt-chunks", "N", "the manager's chunks holding this model's last save, inherited from descriptor 10 on,\n"
                                     "adopted at start before the directories' (default 0: none). Set by the manager" },
     { "--mem-kv-chunk-mib", "MIB", "the size of one manager chunk (default 256). Set by the manager" },
-    { "--mem-commit-settle-ms", "MS", "a VMem commit waits this long after the last release, and a claim this long after the\n"
-                                      "parks it ordered, before memory is written: the driver wipes a released block about\n"
-                                      "1-2 ms after the release and may hand it out before (default 20; 0 turns it off)" },
+    { "--mem-commit-settle-ms", "MS", "a VMem commit waits this long after this engine's last release before memory is\n"
+                                      "written: the driver wipes a released block about 1-2 ms after the release and may\n"
+                                      "hand it out before (default 20; 0 turns it off). The manager's wait after the parks\n"
+                                      "it ordered is its own [manager] mem-grant-settle-ms" },
     { "--live",               nullptr,  "the live view: cards, throughput, draft acceptance, the expert plane.\n"
     "                                    Redirected it prints one greppable key=value line instead" },
     { "-v",                   nullptr,  "verbose" },
@@ -856,6 +840,35 @@ static const RemovedFlag g_removed[] = {
     { "--host-headroom-mib", "the host RAM left free for the system is --mem-host-reserve-mib" },
     { "--image-min-available-ram-mib", "the host RAM left free for the system is --mem-host-reserve-mib, and pinned "
                                        "allocations that would cross it are refused" },
+    /* Board retirement, steps 2 to 4 (docs/MANAGER.md §14): the board and the engines' own arbiter
+     * are gone, and the arbitration's thresholds are radiance manager's. */
+    { "--mem-arbiter", "radiance manager is the only arbiter (docs/MANAGER.md §14): an engine it starts is "
+                       "arbitrated by it, and one started by hand runs alone as a single engine" },
+    { "--mem-state-dir", "there is no board any more (docs/MANAGER.md §14); saved KV goes to --mem-kv-save-dir" },
+    { "--mem-overhead-weight", "there is no board to learn a start's overhead on any more (docs/MANAGER.md §14)" },
+    { "--mem-host-watermark-floor-mib", "nothing read it but a report line; the host pool's thresholds are radiance "
+                                        "manager's [manager] hot-cache-pool-* keys" },
+    { "--mem-disk-watermark-floor-mib", "nothing read it but a report line; the spill floor is --mem-disk-reserve-gib" },
+    { "--mem-board-poll-ms", "renamed: an engine asks a refused claim again after --mem-claim-retry-ms, and the "
+                             "arbiter's own wait is [manager] mem-arbiter-poll-ms" },
+    { "--mem-board-update-ms", "renamed: --mem-publish-ms" },
+    { "--mem-vram-reserve-mib", "moved to radiance manager: [manager] mem-vram-reserve-mib (it writes "
+                                "--vram-reserve-mib on each worker's command line)" },
+    { "--mem-watermark-fraction", "moved to radiance manager: [manager] mem-watermark-fraction" },
+    { "--mem-vram-watermark-floor-mib", "moved to radiance manager: [manager] mem-vram-watermark-floor-mib" },
+    { "--mem-slack-fraction", "moved to radiance manager: [manager] mem-slack-fraction" },
+    { "--mem-slack-cap-mib", "moved to radiance manager: [manager] mem-slack-cap-mib" },
+    { "--mem-hold-min-ms", "moved to radiance manager: [manager] mem-hold-min-ms" },
+    { "--mem-hold-restore-multiple", "moved to radiance manager: [manager] mem-hold-restore-multiple" },
+    { "--mem-score-epsilon-ms", "moved to radiance manager: [manager] mem-score-epsilon-ms" },
+    { "--mem-arbitration-rounds", "moved to radiance manager: [manager] mem-arbitration-rounds" },
+    { "--mem-park-deadline-ms", "moved to radiance manager: [manager] mem-park-deadline-ms (every park order carries "
+                                "it); a park an engine does for itself is bounded by --mem-reclaim-deadline-ms" },
+    { "--mem-credit-wait-multiple", "moved to radiance manager: [manager] mem-credit-wait-multiple" },
+    { "--mem-credit-wait-extra-ms", "moved to radiance manager: [manager] mem-credit-wait-extra-ms" },
+    { "--mem-exit-wait-ms", "moved to radiance manager: [manager] mem-exit-wait-ms" },
+    { "--mem-yield-after-ms", "moved to radiance manager: [manager] mem-yield-after-ms" },
+    { "--mem-free-poll-ms", "moved to radiance manager: [manager] mem-free-poll-ms" },
     { "--mem-manager", "the memory manager cannot be turned off: an engine started by radiance manager is "
                        "arbitrated by it, and one started by hand runs alone as a single engine "
                        "(docs/MANAGER.md §14)" },
@@ -1592,40 +1605,19 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--profile-ops"))           c->profile_ops = true;
         else if (S("--expert-stats"))          { if (!(v = need(i))) return RAD_E_INVAL; c->expert_stats = v; }
         else if (S("--expert-profile"))        { if (!(v = need(i))) return RAD_E_INVAL; c->expert_profile = v; c->expert_profile_given = true; }
-        else if (S("--mem-state-dir")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_state_dir = v; }
         else if (S("--mem-calib")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_calib = v; }
         else if (S("--mem-device")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_device = v; }
-        else if (S("--mem-vram-reserve-mib")) { if (!num(0, 1073741824, &c->mem_vram_reserve_mib)) return RAD_E_INVAL; }
         else if (S("--mem-host-reserve-mib")) { if (!num(0, 1073741824, &c->mem_host_reserve_mib)) return RAD_E_INVAL; }
         else if (S("--mem-spill-dir")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_spill_dir = v; }
         else if (S("--mem-disk-reserve-gib")) { if (!num(0, 1048576, &c->mem_disk_reserve_gib)) return RAD_E_INVAL; }
         else if (S("--mem-claim-timeout")) { if (!num(1, 86400, &c->mem_claim_timeout_s)) return RAD_E_INVAL; }
-        else if (S("--mem-yield-after-ms")) { if (!num(0, 86400000, &c->mem_yield_after_ms)) return RAD_E_INVAL; }
         else if (S("--mem-kv-shadow")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "pressure") && std::strcmp(v, "always")) { RAD_ERR("--mem-kv-shadow takes pressure or always, not '%s'", v); return RAD_E_INVAL; }
             c->mem_kv_shadow = v;
         }
         else if (S("--mem-min-context-tokens")) { if (!num(1, 1073741824, &c->mem_min_context_tokens)) return RAD_E_INVAL; }
-        else if (S("--mem-vram-watermark-floor-mib")) { if (!num(0, 1073741824, &c->mem_vram_watermark_floor_mib)) return RAD_E_INVAL; }
-        else if (S("--mem-host-watermark-floor-mib")) { if (!num(0, 1073741824, &c->mem_host_watermark_floor_mib)) return RAD_E_INVAL; }
-        else if (S("--mem-disk-watermark-floor-mib")) { if (!num(0, 1073741824, &c->mem_disk_watermark_floor_mib)) return RAD_E_INVAL; }
-        else if (S("--mem-watermark-fraction")) {
-            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_watermark_fraction)) return RAD_E_INVAL;
-            if (!(c->mem_watermark_fraction >= 0.0 && c->mem_watermark_fraction <= 1.0)) { RAD_ERR("--mem-watermark-fraction must be in [0.0, 1.0]"); return RAD_E_INVAL; }
-        }
-        else if (S("--mem-slack-fraction")) {
-            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_slack_fraction)) return RAD_E_INVAL;
-            if (!(c->mem_slack_fraction >= 0.0 && c->mem_slack_fraction <= 1.0)) { RAD_ERR("--mem-slack-fraction must be in [0.0, 1.0]"); return RAD_E_INVAL; }
-        }
-        else if (S("--mem-slack-cap-mib")) { if (!num(0, 1073741824, &c->mem_slack_cap_mib)) return RAD_E_INVAL; }
         else if (S("--mem-slack-idle-ms")) { if (!num(0, 86400000, &c->mem_slack_idle_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-hold-min-ms")) { if (!num(0, 86400000, &c->mem_hold_min_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-hold-restore-multiple")) {
-            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_hold_restore_multiple)) return RAD_E_INVAL;
-            if (!(c->mem_hold_restore_multiple >= 0.0 && c->mem_hold_restore_multiple <= 1000.0)) { RAD_ERR("--mem-hold-restore-multiple must be in [0.0, 1000.0]"); return RAD_E_INVAL; }
-        }
-        else if (S("--mem-score-epsilon-ms")) { if (!num(0, 86400000, &c->mem_score_epsilon_ms)) return RAD_E_INVAL; }
         else if (S("--mem-unpark-quiet-ms")) { if (!num(0, 86400000, &c->mem_unpark_quiet_ms)) return RAD_E_INVAL; }
         else if (S("--mem-store-idle-ms")) { if (!num(0, 86400000, &c->mem_store_idle_ms)) return RAD_E_INVAL; }
         else if (S("--mem-host-segment-mib")) { if (!num(1, 1048576, &c->mem_host_segment_mib)) return RAD_E_INVAL; }
@@ -1633,16 +1625,10 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_background_share)) return RAD_E_INVAL;
             if (!(c->mem_background_share >= 0.0 && c->mem_background_share <= 1.0)) { RAD_ERR("--mem-background-share must be in [0.0, 1.0]"); return RAD_E_INVAL; }
         }
-        else if (S("--mem-board-poll-ms")) { if (!num(1, 86400000, &c->mem_board_poll_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-board-update-ms")) { if (!num(1, 86400000, &c->mem_board_update_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-claim-retry-ms")) { if (!num(1, 86400000, &c->mem_claim_retry_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-publish-ms")) { if (!num(1, 86400000, &c->mem_publish_ms)) return RAD_E_INVAL; }
+        else if (S("--mem-reclaim-deadline-ms")) { if (!num(0, 86400000, &c->mem_reclaim_deadline_ms)) return RAD_E_INVAL; }
         else if (S("--mem-report-timeout-ms")) { if (!num(1, 86400000, &c->mem_report_timeout_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-arbitration-rounds")) { if (!num(1, 1000, &c->mem_arbitration_rounds)) return RAD_E_INVAL; }
-        else if (S("--mem-park-deadline-ms")) { if (!num(1, 86400000, &c->mem_park_deadline_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-credit-wait-multiple")) {
-            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_credit_wait_multiple)) return RAD_E_INVAL;
-            if (!(c->mem_credit_wait_multiple >= 0.0 && c->mem_credit_wait_multiple <= 1000.0)) { RAD_ERR("--mem-credit-wait-multiple must be in [0.0, 1000.0]"); return RAD_E_INVAL; }
-        }
-        else if (S("--mem-credit-wait-extra-ms")) { if (!num(0, 86400000, &c->mem_credit_wait_extra_ms)) return RAD_E_INVAL; }
         else if (S("--mem-restore-deadline-multiple")) {
             if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_restore_deadline_multiple)) return RAD_E_INVAL;
             if (!(c->mem_restore_deadline_multiple >= 0.0 && c->mem_restore_deadline_multiple <= 1000.0)) { RAD_ERR("--mem-restore-deadline-multiple must be in [0.0, 1000.0]"); return RAD_E_INVAL; }
@@ -1659,9 +1645,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-probe-ms")) { if (!num(1, 86400000, &c->mem_probe_ms)) return RAD_E_INVAL; }
         else if (S("--mem-job-queue")) { if (!num(1, 1048576, &c->mem_job_queue)) return RAD_E_INVAL; }
         else if (S("--mem-report-conversations")) { if (!num(0, 1048576, &c->mem_report_conversations)) return RAD_E_INVAL; }
-        else if (S("--mem-exit-wait-ms")) { if (!num(0, 86400000, &c->mem_exit_wait_ms)) return RAD_E_INVAL; }
         else if (S("--mem-activate-hold-ms")) { if (!num(0, 86400000, &c->mem_activate_hold_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-free-poll-ms")) { if (!num(1, 60000, &c->mem_free_poll_ms)) return RAD_E_INVAL; }
         else if (S("--mem-weights-park")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-weights-park takes on or off, not '%s'", v); return RAD_E_INVAL; }
@@ -1673,11 +1657,6 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-weights-ram takes on or off, not '%s'", v); return RAD_E_INVAL; }
             c->mem_weights_ram = !std::strcmp(v, "on");
-        }
-        else if (S("--mem-arbiter")) {
-            if (!(v = need(i))) return RAD_E_INVAL;
-            if (std::strcmp(v, "board") && std::strcmp(v, "manager")) { RAD_ERR("--mem-arbiter takes board or manager, not '%s'", v); return RAD_E_INVAL; }
-            c->mem_arbiter = v;
         }
         else if (S("--mem-host-claim-min-mib")) { if (!num(1, 1 << 20, &c->mem_host_claim_min_mib)) return RAD_E_INVAL; }
         else if (S("--mem-weights-ram-streams")) { if (!num(1, 2, &c->mem_weights_ram_streams)) return RAD_E_INVAL; }
@@ -1733,6 +1712,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-kv-save-dir")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_kv_save_dir = v; }
         else if (S("--mem-kv-save-shm-cap-mib")) { if (!num(0, 1073741824, &c->mem_kv_save_shm_cap_mib)) return RAD_E_INVAL; }
         else if (S("--mem-kv-save-max-age-s")) { if (!num(0, 31536000, &c->mem_kv_save_max_age_s)) return RAD_E_INVAL; }
+        else if (S("--manager-link")) c->manager_link = true;
         else if (S("--mem-kv-hot-cache")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-kv-hot-cache takes on or off, not '%s'", v); return RAD_E_INVAL; }
@@ -1740,10 +1720,6 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         }
         else if (S("--mem-kv-adopt-chunks")) { if (!num(0, 4096, &c->mem_kv_adopt_chunks)) return RAD_E_INVAL; }
         else if (S("--mem-kv-chunk-mib")) { if (!num(1, 65536, &c->mem_kv_chunk_mib)) return RAD_E_INVAL; }
-        else if (S("--mem-overhead-weight")) {
-            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_overhead_weight)) return RAD_E_INVAL;
-            if (!(c->mem_overhead_weight >= 0.0 && c->mem_overhead_weight <= 1.0)) { RAD_ERR("--mem-overhead-weight must be in [0.0, 1.0]"); return RAD_E_INVAL; }
-        }
         else if (S("--expert-pin-top"))        {
             if (!(v = need(i))) return RAD_E_INVAL;
             char* e = nullptr;
@@ -2209,38 +2185,23 @@ const ShowRow kShow[] = {
     { "--expert-profile",     [](const Config& c) { return or_none(c.expert_profile, "off"); } },
     { "--expert-pin-top",     [](const Config& c) { return fmt("%.4g", c.expert_pin_top); } },
     { "--draft-expert-placement", [](const Config& c) { return c.draft_expert_placement; } },
-    { "--mem-state-dir", [](const Config& c) { return c.mem_state_dir; } },
     { "--mem-calib", [](const Config& c) { return c.mem_calib; } },
     { "--mem-device", [](const Config& c) { return or_none(c.mem_device, "the first card"); } },
-    { "--mem-vram-reserve-mib", [](const Config& c) { return num(c.mem_vram_reserve_mib) + " MiB"; } },
     { "--mem-host-reserve-mib", [](const Config& c) { return num(c.mem_host_reserve_mib) + " MiB"; } },
     { "--mem-spill-dir", [](const Config& c) { return c.mem_spill_dir; } },
     { "--mem-disk-reserve-gib", [](const Config& c) { return num(c.mem_disk_reserve_gib) + " GiB"; } },
     { "--mem-claim-timeout", [](const Config& c) { return num(c.mem_claim_timeout_s) + " s"; } },
-    { "--mem-yield-after-ms", [](const Config& c) { return num(c.mem_yield_after_ms) + " ms"; } },
     { "--mem-kv-shadow", [](const Config& c) { return c.mem_kv_shadow; } },
     { "--mem-min-context-tokens", [](const Config& c) { return num(c.mem_min_context_tokens); } },
-    { "--mem-vram-watermark-floor-mib", [](const Config& c) { return num(c.mem_vram_watermark_floor_mib) + " MiB"; } },
-    { "--mem-host-watermark-floor-mib", [](const Config& c) { return num(c.mem_host_watermark_floor_mib) + " MiB"; } },
-    { "--mem-disk-watermark-floor-mib", [](const Config& c) { return num(c.mem_disk_watermark_floor_mib) + " MiB"; } },
-    { "--mem-watermark-fraction", [](const Config& c) { return fnum(c.mem_watermark_fraction); } },
-    { "--mem-slack-fraction", [](const Config& c) { return fnum(c.mem_slack_fraction); } },
-    { "--mem-slack-cap-mib", [](const Config& c) { return num(c.mem_slack_cap_mib) + " MiB"; } },
     { "--mem-slack-idle-ms", [](const Config& c) { return num(c.mem_slack_idle_ms) + " ms"; } },
-    { "--mem-hold-min-ms", [](const Config& c) { return num(c.mem_hold_min_ms) + " ms"; } },
-    { "--mem-hold-restore-multiple", [](const Config& c) { return fnum(c.mem_hold_restore_multiple); } },
-    { "--mem-score-epsilon-ms", [](const Config& c) { return num(c.mem_score_epsilon_ms) + " ms"; } },
     { "--mem-unpark-quiet-ms", [](const Config& c) { return num(c.mem_unpark_quiet_ms) + " ms"; } },
     { "--mem-store-idle-ms", [](const Config& c) { return num(c.mem_store_idle_ms) + " ms"; } },
     { "--mem-host-segment-mib", [](const Config& c) { return num(c.mem_host_segment_mib) + " MiB"; } },
     { "--mem-background-share", [](const Config& c) { return fnum(c.mem_background_share); } },
-    { "--mem-board-poll-ms", [](const Config& c) { return num(c.mem_board_poll_ms) + " ms"; } },
-    { "--mem-board-update-ms", [](const Config& c) { return num(c.mem_board_update_ms) + " ms"; } },
+    { "--mem-claim-retry-ms", [](const Config& c) { return num(c.mem_claim_retry_ms) + " ms"; } },
+    { "--mem-publish-ms", [](const Config& c) { return num(c.mem_publish_ms) + " ms"; } },
+    { "--mem-reclaim-deadline-ms", [](const Config& c) { return num(c.mem_reclaim_deadline_ms) + " ms"; } },
     { "--mem-report-timeout-ms", [](const Config& c) { return num(c.mem_report_timeout_ms) + " ms"; } },
-    { "--mem-arbitration-rounds", [](const Config& c) { return num(c.mem_arbitration_rounds); } },
-    { "--mem-park-deadline-ms", [](const Config& c) { return num(c.mem_park_deadline_ms) + " ms"; } },
-    { "--mem-credit-wait-multiple", [](const Config& c) { return fnum(c.mem_credit_wait_multiple); } },
-    { "--mem-credit-wait-extra-ms", [](const Config& c) { return num(c.mem_credit_wait_extra_ms) + " ms"; } },
     { "--mem-restore-deadline-multiple", [](const Config& c) { return fnum(c.mem_restore_deadline_multiple); } },
     { "--mem-restore-deadline-extra-ms", [](const Config& c) { return num(c.mem_restore_deadline_extra_ms) + " ms"; } },
     { "--mem-host-copy-ratio", [](const Config& c) { return fnum(c.mem_host_copy_ratio); } },
@@ -2251,17 +2212,13 @@ const ShowRow kShow[] = {
     { "--mem-probe-ms", [](const Config& c) { return num(c.mem_probe_ms) + " ms"; } },
     { "--mem-job-queue", [](const Config& c) { return num(c.mem_job_queue); } },
     { "--mem-report-conversations", [](const Config& c) { return num(c.mem_report_conversations); } },
-    { "--mem-exit-wait-ms", [](const Config& c) { return num(c.mem_exit_wait_ms); } },
     { "--mem-activate-hold-ms", [](const Config& c) { return num(c.mem_activate_hold_ms); } },
-    { "--mem-free-poll-ms", [](const Config& c) { return num(c.mem_free_poll_ms); } },
-    { "--mem-overhead-weight", [](const Config& c) { return fnum(c.mem_overhead_weight); } },
     { "--mem-weights-park", [](const Config& c) { return c.mem_weights_park; } },
     { "--mem-weights-restore-threads", [](const Config& c) { return num(c.mem_weights_restore_threads); } },
     { "--mem-weights-window-mib", [](const Config& c) { return num(c.mem_weights_window_mib); } },
     { "--mem-weights-ram", [](const Config& c) { return onoff(c.mem_weights_ram); } },
     { "--mem-weights-ram-streams", [](const Config& c) { return num(c.mem_weights_ram_streams); } },
     { "--mem-host-claim-min-mib", [](const Config& c) { return num(c.mem_host_claim_min_mib); } },
-    { "--mem-arbiter", [](const Config& c) { return c.mem_arbiter; } },
     { "--mem-arena-park", [](const Config& c) { return c.mem_arena_park; } },
     { "--mem-cond-park", [](const Config& c) { return c.mem_cond_park; } },
     { "--mem-gen-park-state", [](const Config& c) { return c.mem_gen_park_state; } },
@@ -2279,6 +2236,7 @@ const ShowRow kShow[] = {
     { "--mem-kv-save-dir", [](const Config& c) { return c.mem_kv_save_dir; } },
     { "--mem-kv-save-shm-cap-mib", [](const Config& c) { return num(c.mem_kv_save_shm_cap_mib) + " MiB"; } },
     { "--mem-kv-save-max-age-s", [](const Config& c) { return num(c.mem_kv_save_max_age_s); } },
+    { "--manager-link", [](const Config& c) { return onoff(c.manager_link); } },
     { "--mem-kv-hot-cache", [](const Config& c) { return onoff(c.mem_kv_hot_cache); } },
     { "--mem-kv-adopt-chunks", [](const Config& c) { return num(c.mem_kv_adopt_chunks); } },
     { "--mem-kv-chunk-mib", [](const Config& c) { return num(c.mem_kv_chunk_mib); } },

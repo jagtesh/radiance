@@ -687,6 +687,61 @@ fn vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_rel
     let _ = std::fs::remove_file(&bin);
 }
 
+/// docs/MANAGER.md §14, step 4: the arbitration's thresholds are the manager's own [manager] keys.
+/// A reserve of 8 GiB there leaves 20 GiB of a card with 28 free, so a claim for 24 GiB that the
+/// default reserve would grant on sight has nothing to park and is refused at its timeout.
+#[test]
+fn the_arbiters_thresholds_are_the_managers_keys_not_the_claimers_options() {
+    let dir = fake_card("thr", 32, 4);
+    let conf = format!("[global]\nmem-device = {}\n[model:m2]\nmem-claim-timeout = 2\nfake-claim-gib = 24\n", dir.display());
+    {
+        let m = Mgr::start(&conf, "");
+        assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+        m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+        assert!(m.logs().contains("claim answered: GRANT"), "{}", m.logs());
+    }
+    let m = Mgr::start(&conf, "mem-vram-reserve-mib = 8192\n");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+    assert!(m.logs().contains("claim answered: REFUSE"), "{}", m.logs());
+    // The worker was told the same reserve, to size itself by.
+    let args = m.get("/upstream/m2/fake/state").json()["args"].clone();
+    let args: Vec<&str> = args.as_array().unwrap().iter().filter_map(|a| a.as_str()).collect();
+    let at = args.iter().position(|a| *a == "--vram-reserve-mib").expect("--vram-reserve-mib");
+    assert_eq!(args[at + 1], "8192");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Every worker has a manager, the hot cache on or off: it is told so (--manager-link), its claim
+/// is arbitrated (`mem-manager = off` and `hot-cache = off` used to start engines that claimed from
+/// nobody), and it is told the card's pressure level before it serves and when it changes.
+#[test]
+fn every_worker_is_managed_arbitrated_and_told_the_pressure_with_the_hot_cache_off() {
+    let dir = fake_card("pressure", 32, 4);
+    let m = Mgr::start(
+        &format!("[global]\nmem-device = {}\n[model:m2]\nfake-claim-gib = 2\n", dir.display()),
+        "hot-cache = off\nmem-pressure-poll-ms = 20\n",
+    );
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    let st = m.get("/upstream/m2/fake/state").json();
+    assert!(st["args"].as_array().unwrap().iter().any(|a| a == "--manager-link"), "{st}");
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+    assert!(m.logs().contains("claim answered: GRANT"), "{}", m.logs());
+    // 28 GiB free of 32: no pressure, said at the handshake.
+    m.wait_for("the first pressure line", |m| m.get("/upstream/m2/fake/state").json()["pressure"][0] == "vram none");
+    // The card fills to within the watermark (0.96 GiB) of the reserve (256 MiB): low. Past the
+    // reserve: high. And back.
+    let used = |b: u64| std::fs::write(dir.join("mem_info_vram_used"), b.to_string()).unwrap();
+    used((32u64 << 30) - (800 << 20));
+    m.wait_for("low", |m| m.get("/upstream/m2/fake/state").json()["pressure"].as_array().unwrap().last().unwrap() == "vram low");
+    used((32u64 << 30) - (100 << 20));
+    m.wait_for("high", |m| m.get("/upstream/m2/fake/state").json()["pressure"].as_array().unwrap().last().unwrap() == "vram high");
+    used(4u64 << 30);
+    m.wait_for("none again", |m| m.get("/upstream/m2/fake/state").json()["pressure"].as_array().unwrap().last().unwrap() == "vram none");
+    assert_eq!(m.get("/manager/status").json()["manager"]["pressure"][dir.to_str().unwrap()], "none");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 #[test]
 fn hot_cache_off_passes_no_descriptors() {
     let m = Mgr::start(BASIC, "hot-cache = off\n");
@@ -945,19 +1000,6 @@ fn host_pressure_takes_layer_copies_first_then_free_chunks_then_saved_kv_of_stop
 }
 
 #[test]
-fn shadow_mode_plans_from_the_managers_table_and_logs_agreement_and_difference() {
-    let m = Mgr::start("[model:same]\nfake-shadow = agree\n[model:other]\nfake-shadow = differ\n", "");
-    assert_eq!(m.post("/v1/chat/completions", json!({"model": "same"})).status, 200);
-    assert_eq!(m.post("/v1/chat/completions", json!({"model": "other"})).status, 200);
-    m.wait_for("two shadow plans", |m| m.get("/manager/status").json()["manager"]["shadow"]["plans"] == 2);
-    let sh = m.get("/manager/status").json()["manager"]["shadow"].clone();
-    assert_eq!(sh["agree"], 1, "{sh}");
-    let diff = sh["last_difference"].as_str().unwrap().to_string();
-    assert!(diff.contains("differs from the board") && diff.contains("other#99@1b") && diff.contains("only the manager's [\"other#1@1b"), "{diff}");
-    assert!(m.logs().contains("[same] [manager] shadow: agrees with the board"));
-}
-
-#[test]
 fn a_host_claim_makes_room_before_the_engine_allocates() {
     // MemAvailable 30 MiB, reserve 16, shrink-below 4: room 10 MiB. m1 holds 6 MiB of layer
     // copies; m2 claims 14 MiB of host RAM: m1's copies go back, then free chunks, then it answers.
@@ -984,7 +1026,7 @@ fn a_host_claim_makes_room_before_the_engine_allocates() {
 #[test]
 fn the_manager_arbitrates_a_claim_with_park_orders() {
     // A fake card of 32 GiB with 30 used: m1 holds 20 GiB of idle KV (pushed as extents); m2 claims
-    // 8 GiB with --mem-arbiter manager. The manager plans rung 1 on m1, orders the park, sees the
+    // 8 GiB. The manager plans rung 1 on m1, orders the park, sees the
     // card's free memory rise, and grants.
     let dir = std::env::temp_dir().join(format!("rm-arb-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -992,8 +1034,8 @@ fn the_manager_arbitrates_a_claim_with_park_orders() {
     std::fs::write(dir.join("mem_info_vram_used"), (30u64 << 30).to_string()).unwrap();
     let d = dir.to_str().unwrap();
     let m = Mgr::start(&format!(
-        "[global]\nmem-device = {d}\nmem-credit-wait-extra-ms = 500\n[model:m1]\nfake-vram-gib = 20\n[model:m2]\nmem-arbiter = manager\nfake-claim-gib = 8\n"
-    ), "");
+        "[global]\nmem-device = {d}\n[model:m1]\nfake-vram-gib = 20\n[model:m2]\nfake-claim-gib = 8\n"
+    ), "mem-credit-wait-extra-ms = 500\n");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     m.wait_for("m1's extents", |m| m.logs().contains("[m1]") );
     std::thread::sleep(std::time::Duration::from_millis(300));
@@ -1014,7 +1056,7 @@ fn a_claim_larger_than_the_card_is_refused_by_the_manager() {
     std::fs::write(dir.join("mem_info_vram_total"), (32u64 << 30).to_string()).unwrap();
     std::fs::write(dir.join("mem_info_vram_used"), (1u64 << 30).to_string()).unwrap();
     let d = dir.to_str().unwrap();
-    let m = Mgr::start(&format!("[global]\nmem-device = {d}\n[model:m2]\nmem-arbiter = manager\nfake-claim-gib = 40\n"), "");
+    let m = Mgr::start(&format!("[global]\nmem-device = {d}\n[model:m2]\nfake-claim-gib = 40\n"), "");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
     m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
     assert!(m.logs().contains("claim answered: REFUSE"), "{}", m.logs());
@@ -1059,8 +1101,8 @@ fn a_claim_short_of_an_active_engine_makes_it_yield_then_parks_it() {
     // it, so it yields (new requests held), and once the request finishes the park order follows.
     let dir = fake_card("yield", 32, 30);
     let m = Mgr::start(&format!(
-        "[global]\nmem-device = {}\nmem-credit-wait-extra-ms = 500\n[model:m1]\nfake-vram-gib = 20\nfake-vram-class = weights\n[model:m2]\nmem-arbiter = manager\nfake-claim-gib = 8\n",
-        dir.display()), "");
+        "[global]\nmem-device = {}\n[model:m1]\nfake-vram-gib = 20\nfake-vram-class = weights\n[model:m2]\nfake-claim-gib = 8\n",
+        dir.display()), "mem-credit-wait-extra-ms = 500\n");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     std::thread::sleep(std::time::Duration::from_millis(300));
     std::thread::scope(|s| {
@@ -1083,7 +1125,7 @@ fn a_claim_short_of_an_active_engine_makes_it_yield_then_parks_it() {
 fn a_yield_that_would_lose_waiting_requests_ends_and_the_claim_times_out() {
     let dir = fake_card("yield2", 32, 30);
     let m = Mgr::start(&format!(
-        "[global]\nmem-device = {}\n[model:m1]\nmax-queued-requests = 4\nfake-vram-gib = 20\nfake-vram-class = weights\n[model:m2]\nmem-arbiter = manager\nmem-claim-timeout = 3\nfake-claim-gib = 8\n",
+        "[global]\nmem-device = {}\n[model:m1]\nmax-queued-requests = 4\nfake-vram-gib = 20\nfake-vram-class = weights\n[model:m2]\nmem-claim-timeout = 3\nfake-claim-gib = 8\n",
         dir.display()), "");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     std::thread::sleep(std::time::Duration::from_millis(300));
@@ -1112,7 +1154,7 @@ fn a_workers_own_uncommitted_grant_does_not_hold_up_its_next_claim() {
     // second claim must not count the first (it waited for the manager to forget it, 60 s).
     let dir = fake_card("own", 32, 4);
     let m = Mgr::start(&format!(
-        "[global]\nmem-device = {}\n[model:m2]\nmem-arbiter = manager\nfake-claim-gib = 16\nfake-claim-twice = on\n",
+        "[global]\nmem-device = {}\n[model:m2]\nfake-claim-gib = 16\nfake-claim-twice = on\n",
         dir.display()), "");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
     m.wait_for("both claims answered", |m| m.logs().matches("claim answered: GRANT").count() == 2);
@@ -1149,7 +1191,7 @@ fn back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory() {
     // nothing to park, is refused at its 3 s timeout (both granted overcommitted krea2's card).
     let dir = fake_card("b2b", 32, 4);
     let m = Mgr::start(&format!(
-        "[global]\nmem-device = {}\n[model:m2]\nmem-arbiter = manager\nmem-claim-timeout = 3\nfake-claims = 8,24\n",
+        "[global]\nmem-device = {}\n[model:m2]\nmem-claim-timeout = 3\nfake-claims = 8,24\n",
         dir.display()), "");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
     m.wait_for("both answered", |m| m.logs().matches("claim answered:").count() == 2);

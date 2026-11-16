@@ -40,7 +40,7 @@
 #pragma once
 #include "mem/kvtier.h"
 #include "mempress/kvsave.h"
-#include "mempress/policy.h"
+#include "mempress/types.h"
 #include "rad_core.h"
 
 #include <nlohmann/json.hpp>
@@ -92,7 +92,7 @@ public:
         int64_t max_tok = 1;             /* --max-num-batched-tokens: the loan grows in these steps */
         int64_t slack_idle_ms = 30000;   /* --mem-slack-idle-ms */
         bool    shadow_always = false;   /* --mem-kv-shadow always */
-        int64_t park_deadline_ms = 0;    /* --mem-park-deadline-ms; 0 is none */
+        int64_t reclaim_deadline_ms = 0; /* --mem-reclaim-deadline-ms; 0 is none */
     };
     struct Deps {
         std::vector<Rank> ranks;
@@ -123,11 +123,14 @@ public:
     };
     /* `spare`: entries a park must not take (a restore's own chain). `filter`, when given, takes
      * an entry's block list and says whether parking it helps (a resize below a cap). `copy`
-     * false parks only entries whose host copy has landed (the expert loan's drop_clean). */
+     * false parks only entries whose host copy has landed (the expert loan's drop_clean).
+     * `deadline_ms` bounds the whole park (what is left stays resident, `deferred`): an order's
+     * own deadline (the manager's), 0 for none; -1 is this engine's own bound for a park it does
+     * for itself, --mem-reclaim-deadline-ms. */
     ParkResult park(uint64_t cutoff_ns, int64_t bytes, const char* why,
                     const std::unordered_set<BlockHash, BlockHashHash>* spare = nullptr,
                     const std::function<bool(const std::vector<int32_t>&)>& filter = {},
-                    bool copy = true);
+                    bool copy = true, int64_t deadline_ms = -1);
     int64_t drop(const std::vector<BlockHash>& keys, const char* reason);
     /* The tiers dropped an entry on their own (a failed restore that had started): counted. */
     void    note_dropped(const char* reason, int64_t entries);

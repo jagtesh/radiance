@@ -6,8 +6,6 @@
 #include "mempress/hostbudget.h"
 #include "rad_internal.h"
 
-#include "cpp-httplib/httplib.h"
-
 #include <unistd.h>
 
 #include <algorithm>
@@ -31,32 +29,6 @@ std::string existing_ancestor(std::string p) {
         q = q.parent_path();
     }
     return ".";
-}
-
-bool http_post(int port, const std::string& path, const std::string& body, int64_t timeout_ms, int* status,
-               std::string* reply) {
-    httplib::Client c("127.0.0.1", port);
-    const auto t = std::chrono::milliseconds(std::max<int64_t>(timeout_ms, 1));
-    c.set_connection_timeout(t);
-    c.set_read_timeout(t);
-    c.set_write_timeout(t);
-    const auto r = c.Post(path.c_str(), body, "application/json");
-    if (!r) return false;
-    *status = r->status;
-    *reply = r->body;
-    return true;
-}
-
-bool http_fetch(int port, int64_t timeout_ms, std::string* body) {
-    httplib::Client c("127.0.0.1", port);
-    const auto t = std::chrono::milliseconds(std::max<int64_t>(timeout_ms, 1));
-    c.set_connection_timeout(t);
-    c.set_read_timeout(t);
-    c.set_write_timeout(t);
-    const auto r = c.Get("/admin/mem");
-    if (!r || r->status != 200) return false;
-    *body = r->body;
-    return true;
 }
 
 std::string gib(int64_t b) { return fmt("%.2f GiB", (double)b / (double)(1ll << 30)); }
@@ -118,8 +90,7 @@ Agent::Agent(AgentConfig cfg, AgentHooks hooks, JobQueue* jobs)
     if (!jobs) own_jobs_ = std::make_unique<JobQueue>(cfg_.job_queue);
     jobs_ = jobs ? jobs : own_jobs_.get();
     if (cfg_.pid <= 0) cfg_.pid = (int64_t)::getpid();
-    if (!hooks_.fetch) hooks_.fetch = http_fetch;
-    if (!hooks_.post) hooks_.post = http_post;
+    token_ = std::to_string((long long)cfg_.pid) + "-" + process_identity(cfg_.pid, cfg_.roots.proc);
 }
 
 Agent::~Agent() { stop(); }
@@ -153,7 +124,6 @@ void Agent::stop() {
     qcv_.notify_all();
     if (claimer_.joinable()) claimer_.join();
     if (restore_claimer_.joinable()) restore_claimer_.join();
-    leave();
 }
 
 /* ------------------------------------------------------------------ loop thread */
@@ -234,13 +204,14 @@ Agent::Facts Agent::measure() const {
 
 void Agent::probe_now() {
     Facts f = measure();
-    const PolicyParams& prm = cfg_.params;
-    TierInput t{std::max<int64_t>(f.vram.total, 0), std::max<int64_t>(f.vram.free, 0), prm.vram_reserve, 0,
-                prm.vram_watermark_floor};
-    const Pressure pv = pressure(t, 0, 0, false, prm);
-    if (f.vram.total > 0) vram_level_.store((uint8_t)pv.level, std::memory_order_relaxed);
     std::lock_guard<std::mutex> lk(mu_);
     facts_ = f;
+}
+
+void Agent::set_vram_level(Level l) {
+    const uint8_t was = vram_level_.exchange((uint8_t)l, std::memory_order_relaxed);
+    if (was != (uint8_t)l)
+        RAD_INFO("mem: VRAM pressure %s -> %s (radiance manager)", name((Level)was), name(l));
 }
 
 int64_t Agent::reclaim_local(int64_t bytes, const char* why) {
@@ -254,12 +225,12 @@ int64_t Agent::reclaim_local(int64_t bytes, const char* why) {
 void Agent::control() {
     using Clock = std::chrono::steady_clock;
     auto next_probe = Clock::now();
-    auto next_board = Clock::now();
+    auto next_publish = Clock::now();
     for (;;) {
         uint64_t exit_at = 0;
         {
             std::unique_lock<std::mutex> lk(cmu_);
-            const auto until = std::min(next_probe, on_board() || hooks_.manager_event ? next_board : next_probe);
+            const auto until = std::min(next_probe, hooks_.manager_event ? next_publish : next_probe);
             ccv_.wait_until(lk, exit_at_mono_ ? std::min(until, Clock::now() + std::chrono::milliseconds(20)) : until,
                             [&] { return stop_ || publish_due_.load(); });
             if (stop_) return;
@@ -273,10 +244,10 @@ void Agent::control() {
             }
             if (hooks_.exit) hooks_.exit();
         }
-        if ((on_board() || hooks_.manager_event) && (Clock::now() >= next_board || publish_due_.load())) {
-            try { board_tick(); }
-            catch (const std::exception& e) { RAD_WARN("mem: board: %s", e.what()); }
-            next_board = Clock::now() + std::chrono::milliseconds(std::max<int64_t>(cfg_.board_poll_ms, 1));
+        if (hooks_.manager_event && (Clock::now() >= next_publish || publish_due_.load())) {
+            try { publish_tick(); }
+            catch (const std::exception& e) { RAD_WARN("mem: publishing extents: %s", e.what()); }
+            next_publish = Clock::now() + std::chrono::milliseconds(std::max<int64_t>(cfg_.publish_ms, 1));
         }
         if (Clock::now() >= next_probe) {
             probe_now();
@@ -316,20 +287,9 @@ Json Agent::build_report(const Facts& f, bool full) {
         by_class[(int)e.cls < 10 ? (int)e.cls : 9] += e.vram_bytes;
         committed += e.vram_bytes;
     }
-    std::vector<EngineView> me(1);
-    me[0].id = 0;
-    me[0].in_flight = s.in_flight;
-    me[0].extents = ext;
-    const int64_t parkable = parkable_vram(-1, me);
-
-    const PolicyParams& prm = cfg_.params;
-    auto tier = [&](int64_t capacity, int64_t free, int64_t reserve, int64_t floor, int64_t x) {
-        TierInput t{std::max<int64_t>(capacity, 0), std::max<int64_t>(free, 0), reserve, 0, floor};
-        return pressure(t, 0, x, false, prm);
-    };
-    const Pressure pv = tier(f.vram.total, f.vram.free, prm.vram_reserve, prm.vram_watermark_floor, parkable);
-    const Pressure ph = tier(f.host.mem_total, f.host.available, prm.host_reserve, prm.host_watermark_floor, 0);
-    const Pressure pd = tier(f.disk.total, f.disk.free, prm.disk_reserve, prm.disk_watermark_floor, 0);
+    int64_t parkable_now = 0;
+    for (const Extent& e : ext) if (parkable(e)) parkable_now += e.vram_bytes;
+    const Level level = vram_level();
 
     /* §3.1: what sysfs shows used beyond the engines' reports. From one engine: beyond this
      * engine's extents and every other live client's resident VRAM. Split into this process's
@@ -342,24 +302,24 @@ Json Agent::build_report(const Facts& f, bool full) {
     const int64_t draining = used >= 0 && f.clients_resident >= 0 ? std::max<int64_t>(0, used - f.clients_resident) : 0;
     const int64_t unaccounted = used >= 0 ? used - committed - others : 0;
 
-    std::string token = token_.empty() ? std::to_string(cfg_.pid) + "-" + process_identity(cfg_.pid, cfg_.roots.proc) : token_;
     const Load ld = load_now();
     const bool is_busy = busy();
     Json j;
     j["schema"] = 2;
-    /* Stage 4: plans across engines are carried out when the engine is on the board. */
-    j["shadow"] = !on_board();
-    j["board"] = on_board() ? Json{{"path", board_.path()}, {"epoch", board_.peek_epoch()}} : Json();
+    /* Who decides this engine's claims (docs/MANAGER.md §14): radiance manager, or nobody (a single
+     * engine: started by hand, or not on the card the manager arbitrates). */
+    j["arbiter"] = arbitrated() ? "manager" : "none";
+    j["managed"] = managed();
     j["executors"] = cfg_.executors;
     j["model"] = cfg_.model;
     j["kind"] = cfg_.kind;
-    j["token"] = token;
+    j["token"] = token_;
     j["pid"] = cfg_.pid;
     j["port"] = cfg_.port;
-    j["state"] = on_board() || ready_.load() || exiting_.load() ? model_state() : s.state;
+    j["state"] = ready_.load() || exiting_.load() ? model_state() : s.state;
     j["runnable"] = ready_.load() && !exiting_.load() && weights_state() == Weights::Resident;
     j["supported"] = s.supported;
-    /* Admitted and waiting requests (a request line just parsed counts as one): what an arbiter
+    /* Admitted and waiting requests (a request line just parsed counts as one): what the manager
      * reads as active (I1). */
     j["in_flight"] = is_busy ? std::max<int64_t>({(int64_t)1, ld.admitted + ld.waiting, (int64_t)s.in_flight}) : 0;
     j["admission"] = {{"admitted", ld.admitted}, {"waiting", ld.waiting}};
@@ -375,9 +335,11 @@ Json Agent::build_report(const Facts& f, bool full) {
                   {"unaccounted", driver}, {"resident", f.self_resident}, {"resident_shared", f.self_shared},
                   {"device_ledger", s.device_bytes}};
     Json tiers;
-    tiers["vram"] = {{"capacity", f.vram.total}, {"free", f.vram.free}, {"reserve", prm.vram_reserve}, {"claims", 0},
-                     {"headroom", pv.headroom}, {"watermark", pv.watermark}, {"level", level_name(pv.level)},
-                     {"parkable", parkable}, {"self", vself}};
+    /* `reserve` is what this engine left unclaimed when it sized itself; `level` is the manager's
+     * word (none for an engine started by hand). The headroom, the watermark and the claims in
+     * flight are the manager's figures (/manager/status, its /metrics). */
+    tiers["vram"] = {{"capacity", f.vram.total}, {"free", f.vram.free}, {"reserve", cfg_.vram_reserve},
+                     {"level", level_name(level)}, {"parkable", parkable_now}, {"self", vself}};
     Json by_tag = Json::array();
     int64_t store_snapshot = 0;
     for (const PinRow& r : host_budget().rows()) {
@@ -389,8 +351,8 @@ Json Agent::build_report(const Facts& f, bool full) {
     int64_t ledger_pinned = 0, ledger_mapped = 0;
     rad_dev_alloc_totals(1 /* RAD_MEM_HOST_PINNED */, &ledger_pinned, nullptr);
     rad_dev_alloc_totals(3 /* RAD_MEM_HOST_MAPPED */, &ledger_mapped, nullptr);
-    tiers["host"] = {{"capacity", f.host.mem_total}, {"available", f.host.available}, {"reserve", prm.host_reserve},
-                     {"headroom", ph.headroom}, {"level", level_name(ph.level)}, {"cgroup_room", f.host.cgroup_room},
+    tiers["host"] = {{"capacity", f.host.mem_total}, {"available", f.host.available}, {"reserve", cfg_.host_reserve},
+                     {"headroom", f.host.available - cfg_.host_reserve}, {"cgroup_room", f.host.cgroup_room},
                      {"self", {{"pinned", host_budget().pinned()}, {"floor", host_budget().floor()},
                                {"peak", host_budget().peak()},
                                {"store", {{"kv", s.store_kv}, {"snapshot", s.store_snapshot}, {"weights", 0}, {"delta", 0},
@@ -402,7 +364,7 @@ Json Agent::build_report(const Facts& f, bool full) {
                                {"by_tag", by_tag}}}};
     tiers["shm"] = {{"free", f.shm.free}};
     tiers["disk"] = {{"path", existing_ancestor(cfg_.spill_dir)}, {"capacity", f.disk.total}, {"free", f.disk.free},
-                     {"reserve", prm.disk_reserve}, {"level", level_name(pd.level)}, {"tmpfs", f.disk.tmpfs},
+                     {"reserve", cfg_.disk_reserve}, {"tmpfs", f.disk.tmpfs},
                      {"self", {{"spill", 0}}}};
     j["tiers"] = tiers;
 
@@ -458,21 +420,9 @@ Json Agent::build_report(const Facts& f, bool full) {
         all.push_back(extent_json(e));
     }
     j["extents_other"] = other;
+    /* Claims in flight are radiance manager's to list (/manager/status); an engine knows only its
+     * own last one. */
     Json claims = Json::array();
-    if (on_board() && full) {
-        BoardState bs;
-        if (board_.read(&bs))
-            for (const BoardClaim& c : bs.claims) {
-                Json blocked = Json::array();
-                for (const auto& t : c.blocked_on) {
-                    const BoardEngine* e = bs.engine(t);
-                    blocked.push_back(e ? e->model : t);
-                }
-                claims.push_back({{"id", c.id}, {"model", c.model}, {"tier", c.tier}, {"bytes", c.bytes},
-                                  {"age_ms", f.at_ns > c.created_ns ? (int64_t)((f.at_ns - c.created_ns) / 1000000) : 0},
-                                  {"state", c.state}, {"why", c.why}, {"blocked_on", blocked}, {"mine", c.token == token_}});
-            }
-    }
     j["claims"] = claims;
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -495,8 +445,7 @@ Json Agent::build_report(const Facts& f, bool full) {
                      {"claims_granted", claims_granted_.load()}, {"claims_refused", claims_refused_.load()},
                      {"claim_wait_ms_p99", claim_p99}, {"claim_wait_ms_max", claim_wait_ms_max_.load()}, {"claim_wait_ms_sum", claim_wait_ms_sum_.load()},
                      {"claims_async_posted", async_posted_.load()},
-                     {"refused", orders_refused_.load()}, {"orders_in", orders_in_.load()}, {"orders_out", orders_out_.load()},
-                     {"exits_ordered", exits_ordered_.load()}, {"yields", yields_.load()},
+                     {"refused", orders_refused_.load()}, {"orders_in", orders_in_.load()},
                      {"reclaims_local", reclaims_.load()}, {"reclaim_local_bytes", reclaim_bytes_.load()}};
     if (x.is_object()) j["kv_exec"] = x;
     j["jobs"] = {{"ran", jobs_->ran()}, {"refused", jobs_->refused()}, {"failed", jobs_->failed()},
@@ -506,7 +455,7 @@ Json Agent::build_report(const Facts& f, bool full) {
                   {"disk_write_bps", c.disk_write_bps}, {"commit_us_per_gib", c.commit_us_per_gib},
                   {"decommit_us_per_gib", c.decommit_us_per_gib}, {"free_credit_ms", c.free_credit_ms},
                   {"measured_at", c.measured_at}, {"source", cfg_.calib_source}};
-    /* Every extent in full, for an arbiter's plan (§5.4 step 3). */
+    /* Every extent in full, for the manager's plan (§5.4 step 3). */
     j["extents"] = all;
     return j;
 }
@@ -558,14 +507,11 @@ std::string Agent::metrics() {
     line("rad_mem_tier_free_bytes", "tier=\"host\"", t["host"].value("available", (int64_t)0));
     line("rad_mem_tier_free_bytes", "tier=\"shm\"", t["shm"].value("free", (int64_t)0));
     line("rad_mem_tier_free_bytes", "tier=\"disk\"", t["disk"].value("free", (int64_t)0));
-    head("rad_mem_tier_headroom_bytes", "gauge", "Free less the reserve and other engines' claims.");
-    line("rad_mem_tier_headroom_bytes", "tier=\"vram\"", t["vram"].value("headroom", (int64_t)0));
+    head("rad_mem_tier_headroom_bytes", "gauge", "Host RAM available less this engine's own floor (the VRAM headroom is radiance manager's figure).");
     line("rad_mem_tier_headroom_bytes", "tier=\"host\"", t["host"].value("headroom", (int64_t)0));
-    head("rad_mem_pressure_level", "gauge", "Pressure per tier: 0 none, 1 low, 2 high, 3 critical.");
+    head("rad_mem_pressure_level", "gauge", "VRAM pressure as radiance manager last told this engine: 0 none, 1 low, 2 high, 3 critical.");
     auto lvl = [](const std::string& s) { return s == "low" ? 1 : s == "high" ? 2 : s == "critical" ? 3 : 0; };
     line("rad_mem_pressure_level", "tier=\"vram\"", lvl(t["vram"].value("level", std::string())));
-    line("rad_mem_pressure_level", "tier=\"host\"", lvl(t["host"].value("level", std::string())));
-    line("rad_mem_pressure_level", "tier=\"disk\"", lvl(t["disk"].value("level", std::string())));
     head("rad_mem_extent_bytes", "gauge", "This engine's VRAM by extent class and state.");
     std::map<std::pair<std::string, std::string>, int64_t> by;
     for (const Extent& e : table_.snapshot()) if (e.vram_bytes > 0) by[{name(e.cls), name(e.state)}] += e.vram_bytes;
@@ -575,7 +521,7 @@ std::string Agent::metrics() {
         line("rad_mem_extent_bytes", "class=\"" + kv.first.first + "\",state=\"" + kv.first.second + "\"", (double)kv.second);
     head("rad_mem_model_state", "gauge", "1 for this engine's current state.");
     const std::string st = r.value("state", std::string());
-    for (const char* s : {"loading", "warm", "active", "yielding", "exiting"})
+    for (const char* s : {"loading", "warm", "active", "parking", "parked_partial", "restoring", "exiting"})
         line("rad_mem_model_state", std::string("state=\"") + s + "\"", st == s ? 1 : 0);
     const Json& a = r["accounting"];
     head("rad_mem_unaccounted_vram_bytes", "gauge", "sysfs used beyond this engine's extents and other live clients: driver share plus draining.");
@@ -592,17 +538,15 @@ std::string Agent::metrics() {
     line("rad_mem_jobs_total", "result=\"ran\"", (double)jobs_->ran());
     line("rad_mem_jobs_total", "result=\"refused\"", (double)jobs_->refused());
     line("rad_mem_jobs_total", "result=\"failed\"", (double)jobs_->failed());
-    head("rad_mem_claims_total", "counter", "VRAM claims this engine arbitrated, by result (Stage 4).");
+    head("rad_mem_claims_total", "counter", "VRAM claims this engine made, by result.");
     line("rad_mem_claims_total", "result=\"granted\"", (double)claims_granted_.load());
     line("rad_mem_claims_total", "result=\"refused\"", (double)claims_refused_.load());
     head("rad_mem_claim_wait_seconds", "summary", "Time from a claim to its grant or refusal.");
     line("rad_mem_claim_wait_seconds_sum", "", (double)claim_wait_ms_sum_.load() / 1000.0);
     line("rad_mem_claim_wait_seconds_count", "", (double)(claims_granted_.load() + claims_refused_.load()));
-    head("rad_mem_orders_total", "counter", "Orders this engine received from arbiters, by result.");
+    head("rad_mem_orders_total", "counter", "Orders this engine received, by result.");
     line("rad_mem_orders_total", "result=\"received\"", (double)orders_in_.load());
     line("rad_mem_orders_total", "result=\"refused\"", (double)orders_refused_.load());
-    head("rad_mem_exit_orders_total", "counter", "Exit orders (rung 4) this engine sent that were accepted.");
-    line("rad_mem_exit_orders_total", "", (double)exits_ordered_.load());
     return o;
 }
 

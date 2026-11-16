@@ -1,10 +1,11 @@
-//! The VRAM ladder, ported from core/mempress/policy.cpp (docs/MEMORY_PRESSURE.md §3.3, §8.2) for
-//! the manager's own plans (docs/MANAGER.md §12, phase 3b). Pure: every input is an argument.
+//! The VRAM ladder (docs/MEMORY_PRESSURE.md §3.3, §8.2): the manager's plans (docs/MANAGER.md §12,
+//! §14). Pure: every input is an argument. The manager is the only planner: the engines' C++
+//! ladder this was ported from is gone (board retirement).
 //!
-//! The port is held to the C++ by shared vectors: tests/manager_policy_vectors_test.cpp writes
-//! random fleets with the C++ plan for each (tests/data/policy/vram_vectors.json) and checks the
-//! file still matches the C++; this module's test computes the same plans and requires identical
-//! items, rungs, bytes and stops.
+//! tests/data/policy/vram_vectors.json holds random fleets with the plan the ladder makes for each
+//! (written by the C++ ladder before it was removed, and frozen): this module's test computes the
+//! same plans and requires identical items, rungs, bytes and stops, so a change of the rules shows
+//! as a changed vector and has to be made on purpose.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -162,6 +163,27 @@ pub struct Params {
 impl Default for Params {
     fn default() -> Params {
         Params { hold_min_s: 2.0, hold_multiple: 4.0, score_epsilon_s: 0.05 }
+    }
+}
+
+/// A tier's pressure (docs/MEMORY_PRESSURE.md §3.2), as the manager tells its workers (PRESSURE).
+/// H = free - reserve - claims granted and not yet committed; W = max(floor, fraction x capacity).
+///   none      H >= W and no claim being arbitrated
+///   low       0 <= H < W, or a claim being arbitrated that fits
+///   high      H < 0: the ladder has to free memory
+///   critical  a claim is past its rounds and still short: what can be parked did not cover it
+pub fn pressure_level(capacity: i64, free: i64, reserve: i64, claims: i64, floor: i64, fraction: f64,
+                      claim_exists: bool, short: bool) -> &'static str {
+    let headroom = free - reserve - claims;
+    let watermark = floor.max((fraction * capacity as f64) as i64);
+    if short {
+        "critical"
+    } else if headroom < 0 {
+        "high"
+    } else if headroom >= watermark && !claim_exists {
+        "none"
+    } else {
+        "low"
     }
 }
 
@@ -463,7 +485,7 @@ mod tests {
         plan: Plan,
     }
 
-    /// Every vector the C++ wrote (tests/manager_policy_vectors_test.cpp) gives the same plan here.
+    /// Every frozen vector (tests/data/policy/vram_vectors.json) gives the same plan here.
     #[test]
     fn policy_matches_the_engines_ladder_on_the_shared_vectors() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/policy/vram_vectors.json");
@@ -488,5 +510,26 @@ mod tests {
         let p = plan_vram(3 << 30, 2, &[swift, kroma], &Calib::default(), &Params::default(), 100_000_000_000, true);
         assert_eq!(p.items.iter().map(|i| RUNG_NAMES[i.rung as usize]).collect::<Vec<_>>(), ["1a", "3a"]);
         assert_eq!(p.shortfall, 0);
+    }
+
+    /// Ported from the engine's pressure test (the engine holds no threshold any more): every
+    /// boundary of the level the manager tells its workers.
+    #[test]
+    fn pressure_levels_at_every_boundary() {
+        const G: i64 = 1 << 30;
+        const M: i64 = 1 << 20;
+        // A 32 GiB card, reserve 256 MiB, floor 512 MiB, 3%: W = max(512 MiB, 0.96 GiB) = 0.96 GiB.
+        let w = (0.03 * (32 * G) as f64) as i64;
+        let lvl = |free: i64, claims: i64, claim: bool, short: bool| pressure_level(32 * G, free, 256 * M, claims, 512 * M, 0.03, claim, short);
+        assert_eq!(lvl(256 * M + w, 0, false, false), "none");        // H == W
+        assert_eq!(lvl(256 * M + w - 1, 0, false, false), "low");     // H just under W
+        assert_eq!(lvl(256 * M, 0, false, false), "low");             // H == 0
+        assert_eq!(lvl(256 * M - 1, 0, false, false), "high");        // H < 0
+        assert_eq!(lvl(8 * G, 0, true, false), "low");                // a claim that fits
+        assert_eq!(lvl(8 * G, 8 * G, false, false), "high");          // grants not yet committed take the headroom
+        assert_eq!(lvl(8 * G, 0, true, true), "critical");            // a claim past its rounds and short
+        // The floor rules a small card: 4 GiB x 3% = 123 MiB, so W is the 512 MiB floor.
+        assert_eq!(pressure_level(4 * G, 256 * M + 512 * M, 256 * M, 0, 512 * M, 0.03, false, false), "none");
+        assert_eq!(pressure_level(4 * G, 256 * M + 512 * M - 1, 256 * M, 0, 512 * M, 0.03, false, false), "low");
     }
 }

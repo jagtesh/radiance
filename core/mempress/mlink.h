@@ -34,6 +34,11 @@ public:
      * added; a reclaim answers their sum. */
     void on_reclaim(std::function<int64_t(const std::string& purpose)> f);
 
+    /* The manager's pressure level for a tier ("PRESSURE vram high"): it measures the card and
+     * owns the thresholds; the engine only acts on the word. Called on the link's thread for every
+     * line, and at once for what was said before the handler was set. */
+    void on_pressure(std::function<void(const std::string& tier, const std::string& level)> f);
+
     /* Hands one chunk back: "GIVE <purpose> 1" with `fd` attached (the caller closes its own). */
     bool give(const char* purpose, int fd);
 

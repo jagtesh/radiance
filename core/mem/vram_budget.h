@@ -10,7 +10,7 @@
  *                        loaded code. The only observed term, printed on its own line so a
  *                        desktop on the card shows up there instead of shrinking a pool.
  *   --vram-reserve-mib   what the engine leaves alone: on radiance manager's card the reserve
- *                        (--mem-vram-reserve-mib), elsewhere 96 MiB unless the flag says.
+ *                        (its mem-vram-reserve-mib), for an engine started by hand 96 MiB.
  *   arena                activation arena plus scratch, from arena_plan_bytes() on the buffer
  *                        plan, the same call that later allocates it.
  *
@@ -156,7 +156,7 @@ RankSplit vram_budget_rank_split(int64_t common_weights_mib, int64_t common_kv_m
  * must hold before its first request, from the resolved budget: the weights pool, the arena, the
  * step staging, the hardware queues, the expert prefetch, the driver drift and the prefill staging.
  * The KV cache is claimed when it is carved. `detail` names every term for the startup report. On
- * the board the pools' split above is address space; this is what the card must give. */
+ * the arbitrated card the pools' split above is address space; this is what the card must give. */
 struct StartupDemand {
     int64_t     bytes = 0;
     std::string detail;
