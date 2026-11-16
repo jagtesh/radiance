@@ -7,8 +7,9 @@
 //!
 //! Why pre-fault: writing into fresh shmem pages runs at ~3.6 GiB/s on this host (the kernel
 //! allocating and zeroing them, single-threaded in effect), into pages that already exist at
-//! ~6.8 GiB/s. A chunk is faulted with fallocate (pages allocated and zeroed in the page cache);
-//! the cost moves to the background, off a worker's exit.
+//! ~6.8 GiB/s. A chunk is faulted through a MADV_HUGEPAGE mapping (MADV_POPULATE_WRITE: pages
+//! allocated and zeroed in the page cache, in 2 MiB folios where compaction can make them;
+//! fallocate if that fails); the cost moves to the background, off a worker's exit.
 //!
 //! Life of a chunk: Free (faulted or not) -> Held by an owner -> released: Free, not faulted (its
 //! holder may have punched holes) -> faulted again in the background. Maintenance (every
@@ -118,18 +119,44 @@ pub fn mem_available() -> i64 {
     -1
 }
 
-fn new_chunk_fd(id: u64) -> std::io::Result<OwnedFd> {
+fn new_chunk_fd(id: u64, bytes: u64) -> std::io::Result<OwnedFd> {
     let name = std::ffi::CString::new(format!("radiance-pool-{id}")).unwrap();
     let fd = unsafe { libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC) };
     if fd < 0 {
         return Err(std::io::Error::last_os_error());
     }
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    // Full size from the start: a chunk handed out unfaulted (take_growing) is written in place,
+    // and within_size gives huge pages only inside i_size.
+    if unsafe { libc::ftruncate(fd.as_raw_fd(), bytes as i64) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(fd)
 }
 
-/// Allocates (and zeroes) every page of the chunk.
+/// Allocates (and zeroes) every page of the chunk, in 2 MiB pages where the kernel can make them.
+/// fallocate alone tries huge folios but never compacts for them (defrag=madvise, the default), so
+/// on a fragmented host nearly all fell back to 4 KiB pages (2026-11-16: 128 of 128 for a 256 MiB
+/// chunk, the 20 GiB pool with none). A MADV_HUGEPAGE mapping compacts for its folios;
+/// MADV_POPULATE_WRITE faults every page (only the holes, in a chunk given back). The hint lives in
+/// the mapping, the folios stay in the file after the unmap. Falls back to fallocate.
 fn fault(fd: RawFd, bytes: u64) -> bool {
-    unsafe { libc::fallocate(fd, 0, 0, bytes as i64) == 0 }
+    const MADV_POPULATE_WRITE: libc::c_int = 23;
+    unsafe {
+        if libc::ftruncate(fd, bytes as i64) != 0 {
+            return false;
+        }
+        let p = libc::mmap(std::ptr::null_mut(), bytes as usize, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_SHARED, fd, 0);
+        if p != libc::MAP_FAILED {
+            libc::madvise(p, bytes as usize, libc::MADV_HUGEPAGE);
+            let ok = libc::madvise(p, bytes as usize, MADV_POPULATE_WRITE) == 0;
+            libc::munmap(p, bytes as usize);
+            if ok {
+                return true;
+            }
+        }
+        libc::fallocate(fd, 0, 0, bytes as i64) == 0
+    }
 }
 
 impl HostPool {
@@ -263,7 +290,7 @@ impl HostPool {
                 i.next_id += 1;
                 i.next_id - 1
             };
-            let Ok(fd) = new_chunk_fd(id) else { break };
+            let Ok(fd) = new_chunk_fd(id, cb) else { break };
             let ok = fault(fd.as_raw_fd(), cb);
             let mut i = self.inner.lock().unwrap();
             if ok {
@@ -435,7 +462,7 @@ impl HostPool {
                     i.next_id += 1;
                     i.next_id - 1
                 };
-                let Ok(fd) = new_chunk_fd(id) else { break };
+                let Ok(fd) = new_chunk_fd(id, cb) else { break };
                 let mut i = self.inner.lock().unwrap();
                 i.free.push_back(Chunk { id, fd, faulted: false, since: Instant::now() });
                 i.stats.grown_chunks += 1;
@@ -615,6 +642,90 @@ mod tests {
     fn resident(fds: &[(u64, OwnedFd)]) -> u64 {
         let f: Vec<RawFd> = fds.iter().map(|(_, f)| f.as_raw_fd()).collect();
         crate::kvsave::Chunks { fds: &f, chunk: C }.resident()
+    }
+
+    /// The bracketed value of a THP knob ("always [within_size] advise never deny force").
+    fn thp_knob(path: &str) -> Option<String> {
+        let t = std::fs::read_to_string(path).ok()?;
+        let a = t.find('[')?;
+        let b = t[a..].find(']')? + a;
+        Some(t[a + 1..b].to_string())
+    }
+
+    /// Bytes of `fd`'s first `len` bytes that a fresh, 2 MiB-aligned shared mapping maps with PMDs
+    /// (huge pages), after reading every page: smaps' ShmemPmdMapped (FilePmdMapped on newer kernels).
+    fn pmd_mapped(fd: RawFd, len: usize) -> u64 {
+        const H: usize = 2 << 20;
+        unsafe {
+            let raw = libc::mmap(std::ptr::null_mut(), len + H, libc::PROT_NONE,
+                                 libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE, -1, 0);
+            assert_ne!(raw, libc::MAP_FAILED);
+            let at = ((raw as usize) + H - 1) & !(H - 1);
+            let p = libc::mmap(at as *mut libc::c_void, len, libc::PROT_READ, libc::MAP_SHARED | libc::MAP_FIXED, fd, 0);
+            assert_ne!(p, libc::MAP_FAILED);
+            let mut s = 0u8;
+            for o in (0..len).step_by(4096) {
+                s = s.wrapping_add(std::ptr::read_volatile((at + o) as *const u8));
+            }
+            std::hint::black_box(s);
+            let smaps = std::fs::read_to_string("/proc/self/smaps").unwrap();
+            let mut inside = false;
+            let mut kb = 0u64;
+            for l in smaps.lines() {
+                if let Some((range, _)) = l.split_once(' ') {
+                    if let Some((a, _)) = range.split_once('-') {
+                        if let Ok(a) = usize::from_str_radix(a, 16) {
+                            inside = a == at;
+                            continue;
+                        }
+                    }
+                }
+                if inside && (l.starts_with("ShmemPmdMapped:") || l.starts_with("FilePmdMapped:")) {
+                    kb += l.split_whitespace().nth(1).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+                }
+            }
+            libc::munmap(raw, len + H);
+            kb << 10
+        }
+    }
+
+    /// Live 2026-11-16: the 20 GiB pool had no huge pages (shmem_enabled within_size). fallocate on
+    /// a memfd does try 2 MiB folios, but under defrag=madvise it never compacts, and on this
+    /// fragmented host (no free order-9 blocks) nearly every one fell back (thp_file_fallback +128 of
+    /// 128 for a 256 MiB chunk). A chunk is now pre-faulted through a MADV_HUGEPAGE mapping
+    /// (MADV_POPULATE_WRITE), which compacts for its folios. Skipped only when shmem huge pages are
+    /// off (never/deny).
+    #[test]
+    fn pool_chunks_are_backed_by_huge_pages() {
+        let knob = thp_knob("/sys/kernel/mm/transparent_hugepage/shmem_enabled").unwrap_or_else(|| "never".into());
+        if knob == "never" || knob == "deny" {
+            eprintln!("skipped: shmem_enabled is {knob}");
+            return;
+        }
+        const B: u64 = 64 << 20;
+        let p = pool_with(4, 8, Arc::new(AtomicI64::new(1 << 40)), |o| {
+            o.chunk_bytes = B;
+            o.initial_bytes = 4 * B;
+            o.max_bytes = 8 * B;
+            o.grow_watermark_bytes = 0;
+        });
+        p.tick();
+        let got = p.take("swift", 4 * B).unwrap();
+        let mut huge = 0u64;
+        for (_, fd) in &got {
+            let mut st: libc::stat = unsafe { std::mem::zeroed() };
+            assert_eq!(unsafe { libc::fstat(fd.as_raw_fd(), &mut st) }, 0);
+            assert_eq!(st.st_size as u64, B, "a chunk's file is its full size");
+            huge += pmd_mapped(fd.as_raw_fd(), B as usize);
+        }
+        eprintln!("huge pages: {} of {} MiB (shmem_enabled {knob})", huge >> 20, (4 * B) >> 20);
+        assert!(huge * 10 >= 4 * B * 9, "{} of {} MiB of the pool's chunks in huge pages", huge >> 20, (4 * B) >> 20);
+        // A chunk the pool grows for a save (not pre-faulted) is full size too, so the save's
+        // writes may get huge pages under within_size.
+        let more = p.take_growing("swift", B).unwrap();
+        let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::fstat(more[0].1.as_raw_fd(), &mut st) }, 0);
+        assert_eq!(st.st_size as u64, B);
     }
 
     #[test]
