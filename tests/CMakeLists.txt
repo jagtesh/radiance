@@ -515,7 +515,7 @@ if(TARGET rad-avx-check AND TARGET libref)
   add_test(NAME avx_check_general
            COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/avx_check_general.sh
                    $<TARGET_FILE:rad-avx-check> ${RAD_PLUGIN_OUT}/kernels/libref.so
-                   $<TARGET_FILE:avx_subset_plugin>)
+                   $<TARGET_FILE:avx_subset_plugin> ${RAD_PLUGIN_OUT}/kernels/libavx.so)
   set(env ${RAD_TEST_OMP_ENV} "ROCR_VISIBLE_DEVICES=99" ${RAD_TEST_SAN_ENV})
   set_tests_properties(avx_check_general PROPERTIES TIMEOUT ${RAD_TEST_TIMEOUT} ENVIRONMENT "${env}")
 endif()

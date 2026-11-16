@@ -41,6 +41,7 @@
  * HTTP threads under a mutex. */
 #pragma once
 #include "mem/prefix.h"
+#include "rad_core.h"
 
 #include <nlohmann/json.hpp>
 
@@ -77,6 +78,11 @@ struct SaveIdentity {
     int64_t     snapshot_bytes = 0;  /* one snapshot-store slot; 0 for a model without */
     uint64_t    layout_hash() const;
 };
+
+/* Everything in an engine's configuration that changes the numbers a KV entry holds for the same
+ * tokens: part of SaveIdentity::layout (Engine::mem_kv_identity), so a save made under another
+ * setting is refused instead of adopted. */
+std::string kv_numerics_key(const Config& cfg);
 
 /* The file name's prefix for a served name: [A-Za-z0-9._-] kept, others '_', plus '.'. */
 std::string kvsave_prefix(const std::string& served);

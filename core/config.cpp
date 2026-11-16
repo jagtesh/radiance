@@ -441,20 +441,14 @@ static const Flag g_flags[] = {
     { "--mem-disk-reserve-gib", "GIB", "free space the spill directory keeps; below it spills are refused (default 4)" },
     { "--mem-claim-timeout", "S", "seconds a request waits for memory before it is refused with 503 (default 120)" },
     { "--mem-kv-shadow", "MODE", "pressure (default) | always: when idle KV gets a host copy ahead of a park" },
-    { "--mem-min-context-tokens", "N", "the context a text engine always admits; an admission floor, not a reservation (default 32768)" },
     { "--mem-slack-idle-ms", "MS", "free KV chunks stay committed this long at LOW pressure or higher (default 30000)" },
-    { "--mem-unpark-quiet-ms", "MS", "no claim for this long before a parked engine restores in the background (default 30000)" },
     { "--mem-store-idle-ms", "MS", "a fully free host-store segment stays pinned this long (default 5000)" },
     { "--mem-host-segment-mib", "MIB", "the host store pins memory in segments of this size (default 64)" },
-    { "--mem-background-share", "F", "share of a link or disk that background copies may use while any engine is active (default 0.25)" },
     { "--mem-claim-retry-ms", "MS", "how long this engine waits before it asks again for a claim the manager refused (default 250)" },
     { "--mem-publish-ms", "MS", "this engine pushes its unchanged extents to radiance manager at most this often (default 500)" },
     { "--mem-reclaim-deadline-ms", "MS", "a park of this engine's own idle KV for its own use stops after this long and is\n"
     "                                    asked again; a park radiance manager orders carries the manager's deadline (default 4000)" },
     { "--mem-report-timeout-ms", "MS", "how long GET /admin/mem and an order without a deadline wait for the engine loop (default 750)" },
-    { "--mem-restore-deadline-multiple", "F", "a restore taking longer than this many times its estimate moves to the next source (default 2)" },
-    { "--mem-restore-deadline-extra-ms", "MS", "plus this much (default 2000)" },
-    { "--mem-host-copy-ratio", "F", "parked layers keep a pinned host copy only when host-to-card is this much faster than the file (default 1.25)" },
     { "--mem-kv-commit-ahead-chunks", "N", "KV chunks committed ahead of each running sequence (default 1)" },
     { "--mem-order-history", "N", "park orders whose replies an engine keeps, so a repeated order gets the same answer (default 64)" },
     { "--mem-max-body-kib", "KIB", "largest body on the manager's loopback endpoints (default 64)" },
@@ -1616,28 +1610,13 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             if (std::strcmp(v, "pressure") && std::strcmp(v, "always")) { RAD_ERR("--mem-kv-shadow takes pressure or always, not '%s'", v); return RAD_E_INVAL; }
             c->mem_kv_shadow = v;
         }
-        else if (S("--mem-min-context-tokens")) { if (!num(1, 1073741824, &c->mem_min_context_tokens)) return RAD_E_INVAL; }
         else if (S("--mem-slack-idle-ms")) { if (!num(0, 86400000, &c->mem_slack_idle_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-unpark-quiet-ms")) { if (!num(0, 86400000, &c->mem_unpark_quiet_ms)) return RAD_E_INVAL; }
         else if (S("--mem-store-idle-ms")) { if (!num(0, 86400000, &c->mem_store_idle_ms)) return RAD_E_INVAL; }
         else if (S("--mem-host-segment-mib")) { if (!num(1, 1048576, &c->mem_host_segment_mib)) return RAD_E_INVAL; }
-        else if (S("--mem-background-share")) {
-            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_background_share)) return RAD_E_INVAL;
-            if (!(c->mem_background_share >= 0.0 && c->mem_background_share <= 1.0)) { RAD_ERR("--mem-background-share must be in [0.0, 1.0]"); return RAD_E_INVAL; }
-        }
         else if (S("--mem-claim-retry-ms")) { if (!num(1, 86400000, &c->mem_claim_retry_ms)) return RAD_E_INVAL; }
         else if (S("--mem-publish-ms")) { if (!num(1, 86400000, &c->mem_publish_ms)) return RAD_E_INVAL; }
         else if (S("--mem-reclaim-deadline-ms")) { if (!num(0, 86400000, &c->mem_reclaim_deadline_ms)) return RAD_E_INVAL; }
         else if (S("--mem-report-timeout-ms")) { if (!num(1, 86400000, &c->mem_report_timeout_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-restore-deadline-multiple")) {
-            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_restore_deadline_multiple)) return RAD_E_INVAL;
-            if (!(c->mem_restore_deadline_multiple >= 0.0 && c->mem_restore_deadline_multiple <= 1000.0)) { RAD_ERR("--mem-restore-deadline-multiple must be in [0.0, 1000.0]"); return RAD_E_INVAL; }
-        }
-        else if (S("--mem-restore-deadline-extra-ms")) { if (!num(0, 86400000, &c->mem_restore_deadline_extra_ms)) return RAD_E_INVAL; }
-        else if (S("--mem-host-copy-ratio")) {
-            if (!(v = need(i)) || !parse_num(a.c_str(), v, &c->mem_host_copy_ratio)) return RAD_E_INVAL;
-            if (!(c->mem_host_copy_ratio >= 0.0 && c->mem_host_copy_ratio <= 1000.0)) { RAD_ERR("--mem-host-copy-ratio must be in [0.0, 1000.0]"); return RAD_E_INVAL; }
-        }
         else if (S("--mem-kv-commit-ahead-chunks")) { if (!num(0, 1048576, &c->mem_kv_commit_ahead_chunks)) return RAD_E_INVAL; }
         else if (S("--mem-order-history")) { if (!num(1, 1048576, &c->mem_order_history)) return RAD_E_INVAL; }
         else if (S("--mem-max-body-kib")) { if (!num(1, 1048576, &c->mem_max_body_kib)) return RAD_E_INVAL; }
@@ -1772,6 +1751,13 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
      * the named libraries, in its order. */
     if (!c->disabled_model_reason.empty() && c->served_model_name.empty()) {
         RAD_ERR("--disabled-model-reason requires --served-model-name");
+        return RAD_E_INVAL;
+    }
+    if (c->mem_vram_flush == "off" && c->mem_vram_blocks == "on") {
+        /* Without the flush an unmapped block's stale translation still reaches its pages, and
+         * these pages are the manager's to give to another process (audit 2026-11-16 §3.3). */
+        RAD_ERR("--mem-vram-flush off cannot be combined with --mem-vram-blocks on: an unmapped block would stay "
+                "reachable after radiance manager gave its memory to another engine");
         return RAD_E_INVAL;
     }
     if (c->model.empty() && c->disabled_model_reason.empty()) {
@@ -2192,19 +2178,13 @@ const ShowRow kShow[] = {
     { "--mem-disk-reserve-gib", [](const Config& c) { return num(c.mem_disk_reserve_gib) + " GiB"; } },
     { "--mem-claim-timeout", [](const Config& c) { return num(c.mem_claim_timeout_s) + " s"; } },
     { "--mem-kv-shadow", [](const Config& c) { return c.mem_kv_shadow; } },
-    { "--mem-min-context-tokens", [](const Config& c) { return num(c.mem_min_context_tokens); } },
     { "--mem-slack-idle-ms", [](const Config& c) { return num(c.mem_slack_idle_ms) + " ms"; } },
-    { "--mem-unpark-quiet-ms", [](const Config& c) { return num(c.mem_unpark_quiet_ms) + " ms"; } },
     { "--mem-store-idle-ms", [](const Config& c) { return num(c.mem_store_idle_ms) + " ms"; } },
     { "--mem-host-segment-mib", [](const Config& c) { return num(c.mem_host_segment_mib) + " MiB"; } },
-    { "--mem-background-share", [](const Config& c) { return fnum(c.mem_background_share); } },
     { "--mem-claim-retry-ms", [](const Config& c) { return num(c.mem_claim_retry_ms) + " ms"; } },
     { "--mem-publish-ms", [](const Config& c) { return num(c.mem_publish_ms) + " ms"; } },
     { "--mem-reclaim-deadline-ms", [](const Config& c) { return num(c.mem_reclaim_deadline_ms) + " ms"; } },
     { "--mem-report-timeout-ms", [](const Config& c) { return num(c.mem_report_timeout_ms) + " ms"; } },
-    { "--mem-restore-deadline-multiple", [](const Config& c) { return fnum(c.mem_restore_deadline_multiple); } },
-    { "--mem-restore-deadline-extra-ms", [](const Config& c) { return num(c.mem_restore_deadline_extra_ms) + " ms"; } },
-    { "--mem-host-copy-ratio", [](const Config& c) { return fnum(c.mem_host_copy_ratio); } },
     { "--mem-kv-commit-ahead-chunks", [](const Config& c) { return num(c.mem_kv_commit_ahead_chunks); } },
     { "--mem-order-history", [](const Config& c) { return num(c.mem_order_history); } },
     { "--mem-max-body-kib", [](const Config& c) { return num(c.mem_max_body_kib) + " KiB"; } },

@@ -11779,7 +11779,7 @@ struct ArchCases {
             embgemma2::step, 0, {}, 0xac72c705bc97d2b3ull);
         add("qwenimage21", [this](RadBuilder* b) {
                 auto c = qimg_ctx(0, 1); return qwenimage21::declare(b, qimg.meta(), &c); },
-            nullptr, 0, {}, 0xfc20655cae0ac5e7ull);
+            nullptr, 0, {}, 0xbb78ebeca4163b35ull);
     }
 };
 
