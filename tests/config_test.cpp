@@ -15,6 +15,10 @@
 #include "rad_core.h"
 #include "diag/diag.h"
 
+#include <unordered_set>
+#include <cctype>
+#include <fstream>
+#include <filesystem>
 #include <algorithm>
 #include <cstdlib>
 #include <map>
@@ -863,15 +867,15 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--mem-host-reserve-mib", { "8192" } },
         { "--mem-spill-dir", { "/s/spill" } }, { "--mem-disk-reserve-gib", { "8" } },
         { "--mem-claim-timeout", { "240" } },
-        { "--mem-kv-shadow", { "always" } }, { "--mem-min-context-tokens", { "65536" } },
+        { "--mem-kv-shadow", { "always" } },
         { "--mem-slack-idle-ms", { "60000" } },
-        { "--mem-unpark-quiet-ms", { "60000" } },
+       
         { "--mem-store-idle-ms", { "10000" } }, { "--mem-host-segment-mib", { "128" } },
-        { "--mem-background-share", { "0.125" } }, { "--mem-claim-retry-ms", { "500" } },
+        { "--mem-claim-retry-ms", { "500" } },
         { "--mem-publish-ms", { "1000" } }, { "--mem-report-timeout-ms", { "1500" } },
         { "--mem-reclaim-deadline-ms", { "8000" } }, { "--manager-link", {} },
-        { "--mem-restore-deadline-multiple", { "1.0" } },
-        { "--mem-restore-deadline-extra-ms", { "4000" } }, { "--mem-host-copy-ratio", { "0.625" } },
+       
+       
         { "--mem-kv-commit-ahead-chunks", { "2" } }, { "--mem-order-history", { "128" } },
         { "--mem-max-body-kib", { "128" } },
         { "--mem-account-ms", { "2000" } }, { "--mem-probe-ms", { "500" } }, { "--mem-job-queue", { "16" } },
@@ -1921,6 +1925,164 @@ TEST(disabled_model_mode_requires_an_explicit_name_and_reason_but_no_weights) {
         Argv a(std::move(args));
         CHECK(config_parse(a.argc(), a.argv.data(), &invalid) < 0);
     }
+}
+
+/* Audit 2026-11-16 B13: six options were parsed, printed, documented in radiance.defaults.conf and
+ * set in radiance.conf, and read by nothing (mem-unpark-quiet-ms, mem-background-share,
+ * mem-host-copy-ratio, mem-restore-deadline-multiple, mem-restore-deadline-extra-ms,
+ * mem-min-context-tokens): a setting that changes nothing reads as a control that works.
+ *
+ * Every option the parser accepts must reach code: the Config field its branch of config_parse
+ * assigns is used somewhere in the engine's sources other than the parser and the struct that
+ * declares it. Read from the source tree (the test is about the source). An option whose branch
+ * assigns no Config field must be named below with what it does instead. */
+TEST(every_option_the_parser_accepts_is_read_by_the_engine) {
+    namespace fs = std::filesystem;
+    const std::string root = RAD_SOURCE_DIR;
+    auto slurp = [](const std::string& path) {
+        std::ifstream f(path);
+        std::stringstream ss;
+        ss << f.rdbuf();
+        return ss.str();
+    };
+    const std::string cfg = slurp(root + "/core/config.cpp");
+    REQUIRE(!cfg.empty());
+    /* Every source that could read a Config field: the engine, the plugins' hosts and the tools,
+     * but for the parser and the declaration. */
+    std::string code;
+    for (const char* dir : { "/core", "/tools", "/arch", "/plugin" }) {
+        std::error_code ec;
+        for (fs::recursive_directory_iterator it(root + dir, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string p = it->path().string(), ext = it->path().extension().string();
+            if (ext != ".cpp" && ext != ".h" && ext != ".hip" && ext != ".c") continue;
+            if (p == root + "/core/config.cpp" || p == root + "/core/rad_core.h") continue;
+            code += slurp(p);
+            code += '\n';
+        }
+    }
+    REQUIRE(code.size() > 1000000);
+    /* Every identifier those sources use, once. */
+    std::unordered_set<std::string> idents;
+    for (size_t i = 0; i < code.size();) {
+        const auto word = [](unsigned char ch) { return std::isalnum(ch) || ch == '_'; };
+        if (!word((unsigned char)code[i])) { ++i; continue; }
+        size_t j = i;
+        while (j < code.size() && word((unsigned char)code[j])) ++j;
+        idents.insert(code.substr(i, j - i));
+        i = j;
+    }
+    /* Options whose branch assigns no Config field of its own, and what they do. */
+    const std::map<std::string, std::string> no_field = {
+        { "-v", "sets the logger's level in the parser" },
+        { "-vv", "sets the logger's level in the parser" },
+        { "--config", "names the file config_parse itself reads" },
+        { "--no-config", "tells config_parse to read no file" },
+        { "--log-level", "sets the logger's level in the parser" },
+        { "--draft-model", "refused: the drafter rides in the container" },
+        { "--prefix-cache-dir", "refused: not built" },
+        { "--prefix-cache-disk-mib", "refused: not built" },
+        { "--prefix-cache-host-mib", "an alias: sets the host pool through the branch of --host-pool-mib" },
+        { "--vram-kv-mib", "refused: replaced by the planner's split" },
+        { "--vram-weights-mib", "refused: replaced by the planner's split" },
+        { "--repetition-penalty", "a sampler default: written through the sampler table" },
+        { "--repeat-last-n", "a sampler default: written through the sampler table" },
+        { "--frequency-penalty", "a sampler default: written through the sampler table" },
+        { "--presence-penalty", "a sampler default: written through the sampler table" },
+        { "--typical-p", "a sampler default: written through the sampler table" },
+        { "--xtc-probability", "a sampler default: written through the sampler table" },
+        { "--xtc-threshold", "a sampler default: written through the sampler table" },
+        { "--dry-multiplier", "a sampler default: written through the sampler table" },
+        { "--dry-base", "a sampler default: written through the sampler table" },
+        { "--dry-allowed-length", "a sampler default: written through the sampler table" },
+        { "--dry-penalty-last-n", "a sampler default: written through the sampler table" },
+    };
+    /* The branches: `if (S("--a") || S("--b")) { ... }` up to the next branch. */
+    static const std::regex branch_re(R"re((?:else )?if \(S\("(--[a-z0-9-]+)"\)((?:\s*\|\|\s*S\("--[a-z0-9-]+"\))*)\))re");
+    static const std::regex alt_re(R"re(S\("(--[a-z0-9-]+)"\))re"), field_re(R"re(c->([A-Za-z_][A-Za-z0-9_]*))re");
+    std::map<std::string, std::set<std::string>> fields;   /* option -> the Config fields its branch assigns */
+    std::vector<std::pair<size_t, std::vector<std::string>>> starts;
+    for (std::sregex_iterator it(cfg.begin(), cfg.end(), branch_re), end; it != end; ++it) {
+        std::vector<std::string> names{ (*it)[1] };
+        const std::string alts = (*it)[2];
+        for (std::sregex_iterator a(alts.begin(), alts.end(), alt_re); a != end; ++a) names.push_back((*a)[1]);
+        starts.push_back({ (size_t)it->position(), names });
+    }
+    REQUIRE(starts.size() > 200);
+    for (size_t i = 0; i < starts.size(); ++i) {
+        const size_t from = starts[i].first, to = i + 1 < starts.size() ? starts[i + 1].first : std::min(cfg.size(), from + 4000);
+        const std::string body = cfg.substr(from, to - from);
+        for (const std::string& n : starts[i].second) {
+            auto& f = fields[n];
+            for (std::sregex_iterator m(body.begin(), body.end(), field_re), end; m != end; ++m) f.insert((*m)[1]);
+        }
+    }
+    int unread = 0, parsed = 0;
+    for (const std::string& flag : diag::config_option_names()) {
+        const auto it = fields.find(flag);
+        if (it == fields.end()) continue;          /* parsed outside the S() chain (the mem option table): below */
+        ++parsed;
+        if (it->second.empty()) {
+            if (!no_field.count(flag)) {
+                ++unread;
+                std::fprintf(stderr, "    %s assigns no Config field and is not named in this test's list\n", flag.c_str());
+            }
+            continue;
+        }
+        bool used = false;
+        for (const std::string& f : it->second) used = used || idents.count(f) > 0;
+        if (!used) {
+            ++unread;
+            std::string fs_;
+            for (const std::string& f : it->second) fs_ += (fs_.empty() ? "" : ", ") + f;
+            std::fprintf(stderr, "    %s is set and never read: Config::%s is used by nothing but the parser\n", flag.c_str(), fs_.c_str());
+        }
+    }
+    CHECK(parsed > 200);
+    CHECK_EQ(unread, 0);
+    /* The options parsed through a table (`!std::strcmp(opt, "--name")) c->field = v;`). */
+    static const std::regex table_re(R"re(strcmp\(opt, "(--[a-z0-9-]+)"\)\)\s*c->([A-Za-z_][A-Za-z0-9_]*))re");
+    int table = 0, table_unread = 0;
+    for (std::sregex_iterator it(cfg.begin(), cfg.end(), table_re), end; it != end; ++it) {
+        ++table;
+        const std::string f = (*it)[2];
+        if (!idents.count(f)) {
+            ++table_unread;
+            std::fprintf(stderr, "    %s is set and never read: Config::%s\n", std::string((*it)[1]).c_str(), f.c_str());
+        }
+    }
+    CHECK(table > 3);
+    CHECK_EQ(table_unread, 0);
+    /* And every option is found by one of the two scans, so none escapes the check. */
+    std::set<std::string> seen;
+    for (const auto& kv : fields) seen.insert(kv.first);
+    for (std::sregex_iterator it(cfg.begin(), cfg.end(), table_re), end; it != end; ++it) seen.insert((*it)[1]);
+    int escaped = 0;
+    for (const std::string& flag : diag::config_option_names())
+        if (!seen.count(flag) && !(flag.size() > 1 && flag[1] != '-' && no_field.count(flag))) { ++escaped; std::fprintf(stderr, "    %s: its parse branch was not found by this test\n", flag.c_str()); }
+    CHECK_EQ(escaped, 0);
+}
+
+/* The six are gone, not ignored: a radiance.conf that still sets one is refused at startup, so a
+ * setting that does nothing cannot come back unnoticed. */
+TEST(the_six_options_nothing_read_are_refused) {
+    for (const char* flag : { "--mem-unpark-quiet-ms", "--mem-background-share", "--mem-host-copy-ratio",
+                              "--mem-restore-deadline-multiple", "--mem-restore-deadline-extra-ms",
+                              "--mem-min-context-tokens" }) {
+        Config c;
+        CHECK(parse({ flag, "1" }, &c) < 0);
+    }
+}
+
+/* Audit 2026-11-16 §3.3: --mem-vram-flush off (a switch for reproducing the driver's aliasing)
+ * with the weights on blocks another process owns was only warned about. Without the flush an
+ * unmapped block's stale translation reaches pages the manager has given to someone else. */
+TEST(the_flush_cannot_be_turned_off_with_the_weights_on_the_managers_vram_blocks) {
+    Config c;
+    CHECK(parse({ "--mem-vram-flush", "off", "--mem-vram-blocks", "on" }, &c) < 0);
+    Config ok1, ok2, ok3;
+    CHECK_EQ(parse({ "--mem-vram-flush", "on", "--mem-vram-blocks", "on" }, &ok1), RAD_OK);
+    CHECK_EQ(parse({ "--mem-vram-flush", "off", "--mem-vram-blocks", "off" }, &ok2), RAD_OK);   /* the reproduction switch alone */
+    CHECK_EQ(parse({ "--mem-vram-blocks", "on" }, &ok3), RAD_OK);
 }
 
 /* radiance.defaults.conf lists every option with its built-in default (scripts/gen-defaults-conf.py

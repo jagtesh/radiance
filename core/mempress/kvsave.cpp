@@ -202,6 +202,33 @@ uint64_t kvsave_sum(const void* p, size_t n) {
 
 /* ------------------------------------------------------------------ identity */
 
+/* What changes the numbers computed for the same tokens (audit 2026-11-16 §3.8). Not the build:
+ * a rebuilt engine adopts its predecessor's saves (documented in kvsave.h), and not anything that
+ * only moves memory around. A new option that changes what the model computes belongs here, and in
+ * mempress_host_test's list.
+ *   kv, state      the cache dtypes
+ *   attn_prefill   lossy fp8 operands in prefill attention
+ *   tp, wire, split  the ranks, the all-reduce payload and where it starts, the attention split
+ *   kernels        the kernel libraries, in order (another library is another arithmetic)
+ *   spec, tree, coupling, ngram, short, window  the decode mode: how many rows a verify step
+ *                  carries and which drafter path fills them
+ *   span           how many checkpoint intervals a prefill step carries
+ *   prefetch       the GEMM weight prefetch (another code path through the kernels)
+ *   calib          activations recorded through the calibration hooks */
+std::string kv_numerics_key(const Config& cfg) {
+    std::string kernels;
+    for (const std::string& k : cfg.kernel_hierarchy) kernels += (kernels.empty() ? "" : ",") + k;
+    return fmt("kv=%s tp=%d state=%s attn_prefill=%s wire=%s/%lld split=%s kernels=%s spec=%d tree=%d coupling=%d "
+               "ngram=%d/%lld short=%d window=%d span=%lld prefetch=%d calib=%s/%lld:%lld",
+               cfg.kv_cache_dtype.c_str(), cfg.tp, cfg.state_cache_dtype.c_str(),
+               attn_prefill_fp8_name(cfg.attn_prefill_fp8), cfg.tp_wire_exact ? "exact" : "wht6",
+               (long long)cfg.tp_wire_min_kb, cfg.tp_attn_rows ? "rows" : "heads", kernels.c_str(), (int)cfg.n_spec,
+               (int)cfg.draft_tree, cfg.draft_coupling ? 1 : 0, cfg.draft_ngram_first ? 1 : 0,
+               (long long)cfg.draft_ngram_max, (int)cfg.draft_short_from, (int)cfg.draft_window,
+               (long long)cfg.prefill_span, cfg.weight_prefetch ? 1 : 0, cfg.calib_dir.c_str(),
+               (long long)cfg.calib_layer_lo, (long long)cfg.calib_layer_hi);
+}
+
 uint64_t SaveIdentity::layout_hash() const {
     uint64_t h = fnv_str(layout);
     h = fnv_str(std::to_string(entry_bytes), h);

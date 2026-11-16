@@ -1127,8 +1127,8 @@ bool Engine::mem_kv_identity(void* id_out, std::string* why) const {
     id->entry_bytes = T.entry_bytes();
     id->block_tokens = pc.block_size();
     id->snapshot_bytes = ck_store_ ? ck_store_->slot_bytes() : 0;
-    std::string L = fmt("v1 arch=%s kv=%s tp=%d ranks=%zu block=%lld cvec=%016llx entry_groups=",
-                        plugins_.arch_plugin.c_str(), cfg_.kv_cache_dtype.c_str(), cfg_.tp, ranks_.size(),
+    std::string L = fmt("v1 arch=%s %s ranks=%zu block=%lld cvec=%016llx entry_groups=",
+                        plugins_.arch_plugin.c_str(), mp::kv_numerics_key(cfg_).c_str(), ranks_.size(),
                         (long long)pc.block_size(), (unsigned long long)cvec_salt_);
     for (int32_t g : pc.entry_groups()) L += fmt("%d,", g);
     for (size_t r = 0; r < ranks_.size(); ++r) {

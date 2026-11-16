@@ -6,7 +6,8 @@
  * such a library. It loads libref (the path in RAD_SUBSET_OF) and re-exports its schemas and its
  * rows, minus three ops, with rmsnorm limited to f32 and bf16 by a constraint. With
  * RAD_SUBSET_DECLINE=<op> that op's row returns RAD_E_UNSUPPORTED for every launch, which the
- * checker must fail in any library. */
+ * checker must fail in any library. RAD_SUBSET_NAME and RAD_SUBSET_DROP make it another library
+ * under another name with exactly one op removed (see where they are read). */
 #include "rad_abi.h"
 #include "rad_abi_layout.h"
 
@@ -45,12 +46,17 @@ const Subset& subset() {
         r.schema_at = (const RadOpSchema* (*)(int))dlsym(h, "rad_kernel_schema_at");
         if (!count || !at || !r.schema_count || !r.schema_at) return r;
         const char* decline = std::getenv("RAD_SUBSET_DECLINE");
+        /* RAD_SUBSET_DROP=<op>: every row of the library but that op's, unchanged (with
+         * RAD_SUBSET_NAME=libavx over libavx.so: libavx with one more op missing; an empty value
+         * drops nothing). */
+        const char* only_drop = std::getenv("RAD_SUBSET_DROP");
         for (int i = 0, n = count(); i < n; ++i) {
             RadKernelInfo k = *at(i);
             bool drop = false;
-            for (const char* d : kDropped) drop = drop || !std::strcmp(k.op, d);
+            if (only_drop) drop = !std::strcmp(k.op, only_drop);
+            else for (const char* d : kDropped) drop = drop || !std::strcmp(k.op, d);
             if (drop) continue;
-            if (!std::strcmp(k.op, "rmsnorm")) {
+            if (!only_drop && !std::strcmp(k.op, "rmsnorm")) {
                 k.constraints = kRmsnormDtypes;
                 k.n_constraints = 1;
             }
@@ -70,7 +76,10 @@ uint32_t rad_plugin_abi_version(void) { return RAD_ABI_VERSION; }
 RAD_PLUGIN_ABI_LAYOUT_EXPORT
 
 const RadPluginInfo* rad_plugin_info(void) {
-    static const RadPluginInfo info = { RAD_PLUGIN_KERNEL, "subset", "0.1.0",
+    /* RAD_SUBSET_NAME: the name it reports (the checker holds a library named libavx to libavx's
+     * own contract: full coverage of libref but for the named exemptions). */
+    static const char* const name = std::getenv("RAD_SUBSET_NAME") ? std::getenv("RAD_SUBSET_NAME") : "subset";
+    static const RadPluginInfo info = { RAD_PLUGIN_KERNEL, name, "0.1.0",
                                         "part of libref, for avx_check_general", "host" };
     return &info;
 }
