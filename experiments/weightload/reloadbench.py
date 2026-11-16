@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Time a real engine start of an image model: exec -> /health answers, then SIGTERM -> exit.
 
-    reloadbench.py --profile deploy/llama-swap/profiles/native-krea2-edit.json \
+    reloadbench.py --served krea2 \
         [--model-override /dev/shm/x.rad] [--reps 3] [--out results/reload.jsonl] [--log-dir DIR]
 
-The command comes from the llama-swap profile, plus --profile-ops so the engine prints its
+The command is the one radiance manager runs for [model:NAME] of radiance.conf (build/bin/radiance
+--config radiance.conf --served-model-name NAME), plus --profile-ops so the engine prints its
 load-profile events. The model file is dropped from the page cache before every start.
 """
 import argparse
@@ -23,15 +24,16 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--profile", required=True)
+    ap.add_argument("--served", required=True, help="the [model:NAME] section of radiance.conf")
+    ap.add_argument("--config", default=os.path.join(ROOT, "radiance.conf"))
     ap.add_argument("--model-override")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--port", type=int, default=18977)
     ap.add_argument("--out", required=True)
     ap.add_argument("--log-dir", required=True)
     ap.add_argument("--label", default="disk")
-    ap.add_argument("--binary", help="engine binary instead of the profile's")
-    ap.add_argument("--home", help="RADIANCE_HOME instead of the profile's")
+    ap.add_argument("--binary", help="engine binary instead of build/bin/radiance")
+    ap.add_argument("--home", help="RADIANCE_HOME instead of build/radiance_home")
     ap.add_argument("--extra", default="", help="more engine arguments, as --extra='--flag value'")
     ap.add_argument("--gen", action="store_true",
                     help="after ready, generate one fixed-seed picture and record its sha256")
@@ -39,24 +41,16 @@ def main() -> int:
     ap.add_argument("--no-profile", action="store_true", help="omit --profile-ops")
     a = ap.parse_args()
 
-    prof = json.load(open(a.profile))
-    cmd = [c.replace("{root}", ROOT).replace("{port}", str(a.port)) for c in prof["command"]]
-    mi = cmd.index("--model") + 1
+    cmd = [a.binary or os.path.join(ROOT, "build/bin/radiance"), "--config", a.config,
+           "--served-model-name", a.served, "--host", "127.0.0.1", "--port", str(a.port)]
     if a.model_override:
-        cmd[mi] = a.model_override
-    model = cmd[mi]
-    if a.binary:
-        cmd[0] = a.binary
-    if a.home:
-        cmd[cmd.index("--radiance-home") + 1] = a.home
+        cmd += ["--model", a.model_override]   # the command line wins over the section
+    resolved = subprocess.run(cmd + ["--print-config"], capture_output=True, text=True, check=True).stdout
+    model = next(l.split()[1] for l in resolved.splitlines() if l.startswith("--model "))
     cmd += a.extra.split()
     if not a.no_profile:
         cmd.append("--profile-ops")
-    env = dict(os.environ)
-    for k, v in prof.get("environment", {}).items():
-        env[k] = v.replace("{root}", ROOT)
-    if a.home:
-        env["RADIANCE_HOME"] = a.home
+    env = dict(os.environ, RADIANCE_HOME=a.home or os.path.join(ROOT, "build/radiance_home"))
     os.makedirs(a.log_dir, exist_ok=True)
 
     for rep in range(a.reps):
@@ -64,7 +58,7 @@ def main() -> int:
             fd = os.open(path, os.O_RDONLY)
             os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
             os.close(fd)
-        log_path = os.path.join(a.log_dir, f"{prof['id']}-{a.label}-{rep}.log")
+        log_path = os.path.join(a.log_dir, f"{a.served}-{a.label}-{rep}.log")
         with open(log_path, "w") as log:
             t0 = time.monotonic()
             p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -104,7 +98,7 @@ def main() -> int:
                     p.kill()
                     p.wait()
             stop = time.monotonic() - t1
-        row = {"id": prof["id"], "label": a.label, "model": model, "rep": rep, "profiled": not a.no_profile,
+        row = {"id": a.served, "label": a.label, "model": model, "rep": rep, "profiled": not a.no_profile,
                "gib": os.path.getsize(model) / 2**30, "ready_s": ready, "stop_s": stop,
                "exit": p.returncode, "picture": picture, "gen_s": gen_s, "log": log_path}
         print(json.dumps(row), flush=True)

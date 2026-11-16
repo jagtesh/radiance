@@ -2,8 +2,8 @@
 
 `build/bin/radiance-manager` is the public inference endpoint on **:8000** and the parent of every
 radiance engine on this machine. Design: [docs/MANAGER.md](../../docs/MANAGER.md). It replaced
-llama-swap, which stays installed and disabled as the rollback
-([deploy/llama-swap/README.md](../llama-swap/README.md)).
+llama-swap on 2026-11-15; llama-swap was removed on 2026-11-16 (tree, unit, scripts, rollback), and
+its router tests became `manager/tests/router_ported.rs`. There is no rollback router.
 
 ```text
 systemd -> radiance-manager.service -> build/bin/radiance-manager   :8000, keys, routing, holds, logs
@@ -17,9 +17,11 @@ systemd -> radiance-manager.service -> build/bin/radiance-manager   :8000, keys,
 | --- | --- |
 | Every option: engines (`[global]`, `[text]`, `[image]`, `[model:NAME]`) and the manager (`[manager]`, `[manager:NAME]`) | `radiance.conf` (checked in); defaults and comments in `radiance.defaults.conf` |
 | Parameter-set IDs (krea2-skye, radiance-swift-ftp, -ftp-nothink) | `deploy/manager/presets.json` |
-| API keys (one a line, 0600) | `runtime/manager/api-keys` (not in git; copied from llama-swap's `apiKeys`) |
+| API keys (one a line, 0600) | `runtime/manager/api-keys` (not in git) |
+| Each engine's self-reported card data (`context_length` on `/v1/models`), kept across restarts | `runtime/manager/model-meta.json` (`model-meta-file`) |
+| The Krea LoRA profiles (read by krea2 at start; `scripts/lora-profile.py` edits them) | `deploy/lora-profiles/krea2.json` |
 | The manager-worker contract | `core/manager_protocol.h`, mirrored in `manager/src/protocol.rs` |
-| Unit, cut-over, rollback | `deploy/manager/radiance-manager.service`, `cutover.sh`, `rollback-to-llama-swap.sh` |
+| Unit | `deploy/manager/radiance-manager.service` |
 | Source and tests | `manager/` (Rust, built by `ninja -C build` into `build/bin/radiance-manager`) |
 
 ## Everyday operations
@@ -27,7 +29,8 @@ systemd -> radiance-manager.service -> build/bin/radiance-manager   :8000, keys,
 ```sh
 curl -s localhost:8000/health                                   # OK (no key)
 curl -s -H "Authorization: Bearer $KEY" localhost:8000/manager/status | python3 -m json.tool
-curl -s -H "Authorization: Bearer $KEY" localhost:8000/running   # llama-swap's shape
+curl -s -H "Authorization: Bearer $KEY" localhost:8000/running   # the running workers
+scripts/radiance-capacity.py --brief                             # every model's queue and VRAM (key read from the file)
 journalctl -u radiance-manager -f                                # every engine's output as [model] line
 curl -sN -H "Authorization: Bearer $KEY" localhost:8000/logs/stream/upstream   # the same, live
 curl -s -H "Authorization: Bearer $KEY" 'localhost:8000/logs?model=radiance-swift&lines=200'
@@ -41,52 +44,43 @@ Control (loopback only, no key needed from this host):
 | --- | --- | --- |
 | Apply a radiance.conf edit | `systemctl reload radiance-manager` or `curl -X POST localhost:8000/manager/reload` | routing at once; a worker whose resolved options changed restarts when idle (saving its KV); nothing else restarts. A file that does not load is refused whole |
 | Pick up a rebuilt engine | `flock /tmp/radiance-gpu-experiments.lock nice ninja -C build`, then `curl -X POST localhost:8000/manager/restart` (`?model=NAME` for one) | running workers restart one at a time, each when idle; a stopped model stays stopped |
-| Stop one model | `curl -X POST 'localhost:8000/manager/stop?model=kroma'` (or llama-swap's `POST /api/models/unload/kroma`) | SIGTERM: it saves its KV into the hot cache and exits |
+| Stop one model | `curl -X POST 'localhost:8000/manager/stop?model=kroma'` (or `POST /api/models/unload/kroma` with the key) | SIGTERM: it saves its KV into the hot cache and exits |
 | Start one model | `curl -X POST 'localhost:8000/manager/start?model=kroma'` | waits until ready |
 | Restart the manager itself | `systemctl restart radiance-manager` (Swift idle) | every worker saves and exits; the hot caches are written to `mem-kv-save-dir`; the next workers adopt them |
 
 A request for a stopped model starts it and is held (up to `hold-timeout-s`, then 503 with
 Retry-After). Past a model's limit (`max-queued-requests + max-waiting-requests`) the answer is 429
-with Retry-After, as the engine's own would be. The manager never stops a model to make room: the
-engines decide that among themselves through the memory board (docs/MEMORY_PRESSURE.md §5).
+with Retry-After, as the engine's own would be. Memory between the models is the manager's: it
+arbitrates each engine's VRAM claim with park orders to the others (`mem-arbiter = manager`), owns
+Swift's weights' VRAM blocks (`vram-blocks = on`, phase 3e), and under host-RAM pressure takes the
+pool's layer copies back and, last, stops an idle model (rung H4; docs/MANAGER.md §12).
 
 ## The hot cache
 
 Each model's KV saved at a worker's exit lives in the manager's host-RAM pool: pre-faulted 256 MiB
-memfd chunks (10 GiB filled at start in the background, grown ahead by 2 GiB under a 2 GiB
-watermark up to 20 GiB, shrunk above 10 GiB when host RAM runs short). At exit the worker asks for
+memfd chunks (20 GiB filled at start in the background, grown ahead by 2 GiB under a 2 GiB
+watermark up to 48 GiB, shrunk back toward 20 GiB when host RAM runs short; radiance.conf's
+`hot-cache-pool-*`). The same pool holds the parked layers' RAM copies and the host store. At exit the worker asks for
 chunks on its control socket and writes its save into them; the next start of that model inherits
 them (`--mem-kv-adopt-chunks`). `/manager/status` shows the `pool` and each model's `hot_cache`
 (chunks, entries, snapshots, size, age). No room in the pool, or a worker whose manager is gone,
 saves to `mem-kv-save-dir` as before, and every start also adopts from there, so nothing is lost
-across a cut-over, a manager restart or a rollback.
+across a manager restart.
 
-## Cut-over and rollback
-
-Cut-over (done 2026-11-15; repeat after a rollback), Swift idle:
+## Installing the unit
 
 ```sh
-sudo deploy/manager/cutover.sh      # under /tmp/radiance-deploy.lock: key file, --check, units,
-                                    # stop+disable llama-swap, enable+start the manager, MCP restart;
-                                    # rolls back by itself if /health does not answer in 30 s
+flock /tmp/radiance-deploy.lock sh -c '
+  build/bin/radiance-manager --check &&
+  install -m 0644 deploy/manager/radiance-manager.service /etc/systemd/system/ &&
+  systemctl daemon-reload && systemctl enable --now radiance-manager'
 ```
 
-Rollback, Swift idle:
-
-```sh
-sudo deploy/manager/rollback-to-llama-swap.sh   # stop+disable the manager, enable+start llama-swap
-                                                # with runtime/llama-swap/active.yaml, MCP restart
-```
-
-llama-swap's binary, `runtime/llama-swap/active.yaml` and its unit stay on disk. Its engine command
-lines repeat the options that are now in radiance.conf sections (the command line wins, so they
-resolve the same; only `--model-meta` pairs of the image models appear twice, which sets the same
-values twice). The MCP adapter's unit is ordered after either router and wants neither, since a
-`Wants=` would start the other router and the two conflict on :8000.
+A restart of the manager restarts every engine: run it when Swift is idle, and warm Swift after.
 
 ## Live cut-over record (2026-11-15)
 
-- 17:24 UTC `deploy/manager/cutover.sh`: llama-swap stopped and disabled, the manager started and
+- 17:24 UTC `deploy/manager/cutover.sh` (since deleted): llama-swap stopped and disabled, the manager started and
   serving in 2.9 s. llama-swap's engines left no save: they were killed by a log line into the
   stopped router's pipe before saving (the reason workers now start with SIGPIPE ignored).
 - Checked through :8000: `/health` (loopback and LAN), the 13-ID `/v1/models` (401 without a key),
@@ -124,11 +118,14 @@ values twice). The MCP adapter's unit is ordered after either router and wants n
 
 ## What changed for clients
 
-Nothing in the paths, keys, IDs or body formats (docs/MANAGER.md §4). Differences:
+Nothing in the paths, keys, IDs or body formats changed at the cut-over (docs/MANAGER.md §4).
+Differences from llama-swap:
 
 - A request for a model that is starting waits and, past `hold-timeout-s`, gets 503 + Retry-After.
 - `/v1/images/edits` accepts JSON bodies too (llama-swap answered 400); multipart presets apply.
-- `/v1/models` cards are `owned_by: radiance`, aliases and preset IDs carry `parent`.
+- `/v1/models` cards are `owned_by: radiance`, aliases and preset IDs carry `parent`; once a model
+  has run, its card (and its aliases' and presets') carries `context_length`, the engine's own
+  `max_model_len`, kept in `model-meta-file` across manager restarts, as llama-swap did.
 - Not served: llama-swap's `/ui/`, `/api/performance`, `/metrics` and activity store; each engine's
   `/metrics` is `/upstream/<model>/metrics`.
 - Every proxied response carries `X-Radiance-Worker: <served name>`.

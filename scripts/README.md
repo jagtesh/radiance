@@ -43,6 +43,9 @@ header lists its own. Scripts that only attach to a live server need `curl` and 
 | `kv-union.sh` | How large a ring must be: the union of distinct blocks one `kv_resolve` launch selects at 64k/128k-token prompts, the ring climbed from the 32 768-token floor until no launch overflows. Reports resolves, lookups, misses, the largest union and prefill time, and the overflow message verbatim; its last arm decodes a ~34k-token history past the floor ring against streaming off and passes only if the ring evicted. |
 | `kv-parity.sh` | That a ring covering the group's context streams nothing and changes no output byte: a dense and a sparse prompt without the flag and with `--kv-resident 4096` (the whole `--max-model-len x --max-num-seqs`), compared byte for byte, with `--profile-ops` showing no `kv_resolve` issued. |
 | `kv-multiturn-recall.py` | Whether planted facts survive twenty turns whose history outgrows the ring: the same transcript with streaming off and with `--kv-resident 32768` under `--max-model-len 65536`, a code planted at turn 2 and a surname at turn 5 asked at turn 20 (~49k prompt tokens). Fails if the off arm missed the cache on continuing turns or the on arm streamed nothing. |
+| `radiance-capacity.py` | Every model's state, queue and VRAM in one snapshot: the manager's `/manager/status` and `/running`, then each running worker's loopback `/capacity` and `/admin/mem`. `--brief` for one line a model. The key comes from radiance.conf's `api-keys-file` and is never printed. |
+| `lora-profile.py` | List or change a Krea LoRA profile (the file each `[model:]` image-aux-config names); `set` waits for krea2 to be idle, stops it through the manager and renders once with the profile. |
+| `manager_client.py` | The helper the two above and `kv-multiturn-recall.py --saved` share: radiance.conf's `[manager]` listen and key file. |
 | `kv-stage-parity-64k.sh` | The prefill stage: streaming off against `--kv-resident 32768` on a ~64k-token document, so every chunk past 32 768 tokens takes the one-layer stage; byte-identical output, the staged copies checked in layer order, and both arms' VRAM split printed. A run that takes the ring instead fails. |
 | `statsdump.py` | Records `/stats` to a JSONL file, one row per poll (`--every`, default 1 s), so the dashboard's figures can be read back over time on a machine without a Prometheus scraper. A row is the engine's snapshot verbatim plus the poll's time `t` and the gap since the last good poll `dt_s`; nothing is derived. The file is appended to and rotated at `--max-mib` (default 256, five generations). A failed poll leaves no row; a run that wrote no row, or can no longer write its file, exits 1. The key is taken from `--api-key` or `RADIANCE_API_KEY`. |
 | `stampgaps.py` | Reads the CSV that `RADIANCE_AQL_STAMP=N` writes (every dispatch of one recorded pass in N on card 0, start and end) and prints per kind of pass (told apart by tape length) the median wall, the busy time as the union over the queues, the idle share, the gap before an ordered start (p50, p90, sum) and the kernels by share of the dispatch time. The idle share is what chained launches could win at most, the gaps what they would remove. Stamping costs throughput of its own when passes are short (one in 50: 0.3 % at one GLM-5.3 stream, 4 % at eight), so take N larger at high concurrency. |
@@ -71,11 +74,10 @@ and [Swift decode mode switching](../docs/SWIFT_DECODE_MODES.md)
 explains `python3 scripts/swift-decode-mode.py MODE`, the matched runtime, and
 when a saved mode takes effect.
 
-The active llama-swap deployment launches radiance with a command generated from
-the profiles in `deploy/llama-swap/profiles/` (`scripts/inference-mode.py`);
-nothing reads `runtime/llama-swap/modes/` at launch any more. A saved decode mode
-applies after the mode is rendered again and the router reloads. The `.conf` instructions below are
-for the standalone launchers, not the generated active profile.
+In production radiance manager starts Swift from its `[model:radiance-swift]` section of
+radiance.conf; a saved decode mode is written there and applies when `systemctl reload
+radiance-manager` restarts Swift (when idle). The `.conf` instructions below are for the
+standalone launchers only.
 
 Edit `deploy/swift-abliterated.conf` to set `MAX_MODEL_LEN` (tokens; `0` uses
 model metadata) and `GPU_HEADROOM_MIB` (MiB kept free on the GPU). The cache

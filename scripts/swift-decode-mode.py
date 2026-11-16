@@ -2,7 +2,7 @@
 """Save a Swift decode preset for the next backend load; never restart services.
 
 The preset's options go into radiance.conf's [model:radiance-swift] section, which every Swift
-launch reads (llama-swap profiles and the standalone launcher alike), and DRAFT_MODE into
+launch reads (radiance manager's workers and the standalone launcher alike), and DRAFT_MODE into
 deploy/swift-abliterated.conf for the standalone launcher. Every launch runs build/bin/radiance
 (AGENTS.md), so there is no runtime bundle to choose.
 """
