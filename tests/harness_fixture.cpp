@@ -41,6 +41,25 @@ TEST(burns_cpu) {
     CHECK(true);
 }
 
+/* A fixed amount of work, whatever the machine's speed or load: its CPU time is what a budget is
+ * set against. x6 is the same code doing six times the work: a real slowdown. Prints its CPU. */
+static void fixed_work(int times) {
+    static unsigned char buf[256 << 10];
+    const double c0 = radtest::cpu_seconds();
+    unsigned long long h = 1469598103934665603ull;
+    for (int t = 0; t < times; ++t)
+        for (int round = 0; round < 700; ++round)
+            for (size_t i = 0; i < sizeof buf; ++i) {
+                buf[i] = (unsigned char)(buf[i] * 31 + (unsigned char)h);
+                h = (h ^ buf[i]) * 1099511628211ull;
+            }
+    std::printf("cpu=%.4f h=%llx\n", radtest::cpu_seconds() - c0, h);
+    std::fflush(stdout);
+    CHECK(h != 0);
+}
+TEST(fixed_work) { fixed_work(1); }
+TEST(fixed_work_x6) { fixed_work(6); }
+
 TEST(reports_the_level) {
     std::printf("level=%d scaled=%d\n", radtest::level(), radtest::scaled(10, 20));
     std::fflush(stdout);

@@ -4,6 +4,9 @@
  * harness is checked through the command line of a fixture binary (harness_fixture.cpp). */
 #include "rad_test.h"
 
+#include <unistd.h>
+#include <csignal>
+#include <sys/prctl.h>
 #include <algorithm>
 #include <cstdio>
 #include <set>
@@ -50,8 +53,8 @@ std::vector<std::string> lines(const std::string& s) {
 
 const std::vector<std::string> kAll = {
     "fails_a_check", "throws_an_exception", "passes_one", "passes_two", "skips",
-    "needs_an_artifact", "writes_a_temp_file", "burns_cpu", "reports_the_level",
-    "perf_a_timed_case"};
+    "needs_an_artifact", "writes_a_temp_file", "burns_cpu", "fixed_work", "fixed_work_x6",
+    "reports_the_level", "perf_a_timed_case"};
 
 }  /* namespace */
 
@@ -187,7 +190,7 @@ TEST(the_level_comes_from_rad_test_level) {
 /* A binary over its CPU budget fails and says why, and a case of 0.1 s or more prints its time
  * and heads the slowest list. The budget is the suite's tripwire for its own speed. */
 TEST(a_binary_over_its_cpu_budget_fails) {
-    Run r = fixture("burns_cpu passes_one", "RAD_TEST_CPU_BUDGET=0.05");
+    Run r = fixture("burns_cpu passes_one", "RAD_TEST_CPU_BUDGET=0.05 RAD_TEST_CPU_BUDGET_LOAD=off");
     CHECK_EQ(r.status, 1);
     CHECK(has(r.out, "over its budget of 0.05 s"));
     CHECK(has(r.out, "  ok   burns_cpu ("));
@@ -195,11 +198,67 @@ TEST(a_binary_over_its_cpu_budget_fails) {
     r = fixture("passes_one", "RAD_TEST_CPU_BUDGET=60");
     CHECK_EQ(r.status, 0);
     /* A slower host scales every budget by one factor. */
-    r = fixture("burns_cpu passes_one", "RAD_TEST_CPU_BUDGET=0.05 RAD_TEST_CPU_BUDGET_SCALE=2");
+    r = fixture("burns_cpu passes_one", "RAD_TEST_CPU_BUDGET=0.05 RAD_TEST_CPU_BUDGET_SCALE=2 RAD_TEST_CPU_BUDGET_LOAD=off");
     CHECK_EQ(r.status, 1);
     CHECK(has(r.out, "over its budget of 0.1 s"));
     r = fixture("burns_cpu passes_one", "RAD_TEST_CPU_BUDGET=0.05 RAD_TEST_CPU_BUDGET_SCALE=100");
     CHECK_EQ(r.status, 0);
+}
+
+/* Audit 2026-11-16 §2: quant_ggml_test "failed its CPU budget (29.6 s against 25 s) during the
+ * serial run, passed alone". The budget is CPU time, and CPU time is not load-independent: on this
+ * host (hybrid cores, two threads a core) the same work costs 2.4 times the CPU seconds when every
+ * logical CPU is busy (measured: 18.96 s on one thread, 45.46 s beside 20 spinners). So a correct
+ * binary failed whenever the box was busy.
+ *
+ * A fixed amount of work, its budget set 30% over its own unloaded CPU time measured here:
+ *   - beside a spinner on every logical CPU the same work must still pass (the harness scales the
+ *     budget by the slowdown it measures on a workload of its own);
+ *   - six times the work, a real slowdown, must still fail, loaded or not: the scaling follows
+ *     the host, not the binary.
+ * perf_: it loads every CPU for a few seconds, so it runs alone. */
+TEST(perf_a_loaded_host_scales_the_cpu_budget_and_a_real_slowdown_still_fails) {
+    auto cpu_of = [](const Run& r) {
+        const size_t at = r.out.find("cpu=");
+        return at == std::string::npos ? -1.0 : std::atof(r.out.c_str() + at + 4);
+    };
+    double cpu0 = 1e9;
+    for (int i = 0; i < 3; ++i) {
+        const Run r = fixture("fixed_work -fixed_work_x6");
+        REQUIRE_EQ(r.status, 0);
+        cpu0 = std::min(cpu0, cpu_of(r));
+    }
+    REQUIRE(cpu0 > 0.02);
+    char budget[96];
+    std::snprintf(budget, sizeof budget, "RAD_TEST_CPU_BUDGET=%.4f", cpu0 * 1.3);
+    /* Unloaded, the real slowdown fails its budget. */
+    Run r = fixture("fixed_work_x6", budget);
+    CHECK_EQ(r.status, 1);
+    CHECK(has(r.out, "over its budget"));
+    /* The load: one spinner a logical CPU, gone with this process. */
+    std::vector<pid_t> spin;
+    const long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+    for (long i = 0; i < ncpu; ++i) {
+        const pid_t p = fork();
+        if (p == 0) {
+            prctl(PR_SET_PDEATHSIG, SIGKILL);
+            for (volatile unsigned x = 0;; x = x + 1) {}
+        }
+        if (p > 0) spin.push_back(p);
+    }
+    usleep(300 * 1000);
+    const Run loaded = fixture("fixed_work -fixed_work_x6", budget);
+    const Run slow = fixture("fixed_work_x6", budget);
+    for (pid_t p : spin) { kill(p, SIGKILL); waitpid(p, nullptr, 0); }
+    const double cpu1 = cpu_of(loaded);
+    std::fprintf(stderr, "    the same work: %.3f s of CPU alone, %.3f s beside %ld spinners (x%.2f); budget %.3f s\n",
+                 cpu0, cpu1, ncpu, cpu1 / cpu0, cpu0 * 1.3);
+    if (cpu1 <= cpu0 * 1.3) SKIP("this host's CPU time does not grow under load: nothing to scale");
+    CHECK_EQ(loaded.status, 0);                       /* correct work is not failed for the host's load */
+    if (loaded.status != 0) std::fprintf(stderr, "%s", loaded.out.c_str());
+    CHECK(has(loaded.out, "ok   fixed_work"));
+    CHECK_EQ(slow.status, 1);                         /* and a real slowdown is not hidden by it */
+    CHECK(has(slow.out, "over its budget"));
 }
 
 /* A command line the harness does not understand is refused rather than read as a filter. */
