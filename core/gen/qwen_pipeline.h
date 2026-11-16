@@ -16,6 +16,8 @@ struct Settings {
     std::map<std::string, std::vector<std::pair<std::string, double>>> lora_profiles;
     std::string default_lora_profile;
     std::pair<std::string, double> identity_required_lora;
+    std::string identity_default_lora_profile;
+    bool identity_reference_beside = false;
     std::vector<std::pair<std::string, double>> identity_default_loras;
 };
 Settings parse_settings(const std::string& json);
@@ -33,6 +35,7 @@ struct AuxiliaryRequest {
     std::string prompt, negative;
     std::vector<mm::Frame> references;
     bool size_explicit = false;
+    std::optional<bool> identity_reference_beside;
     std::optional<Prepared> prepared;
 };
 

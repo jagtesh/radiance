@@ -22,6 +22,7 @@ pub struct Model {
     pub description: String,
     pub generate: bool,
     pub edit: bool,
+    pub reference_layout: bool,
 }
 
 pub struct Catalog {
@@ -100,7 +101,7 @@ impl Catalog {
                 .map(|m| format!("{}: {}", m.id, m.description))
                 .collect();
             tools.push(json!({"name":if edit {"edit_image"} else {"generate_image"},
-                "description":format!("{}. Call directly; no information/discovery call is needed. {}. Returns images and seeds, or a generation_id to recover with get_generation. Omit optional settings to keep model defaults. Supply image directly as a URL, data URL, {{base64,mime_type}}, returned reference, or mixed ordered list; see image examples. For generate_image omit image for text-only generation; supply it for reference-guided generation. For edit_image image is required. With image supplied, choose an image-capable model/preset (use the model choices advertised here), or omit model for the configured image-input default.",
+                "description":format!("{}. Call directly; no information/discovery call is needed. {}. Returns images and seeds, or a generation_id to recover with get_generation. Omit optional settings to keep model defaults. Supply image directly as a URL, data URL, {{base64,mime_type}}, returned reference, or mixed ordered list; see image examples. For generate_image omit image for text-only generation; supply it for reference-guided generation. For edit_image image is required. Krea V2: generation references allow freer composition; edits retain the reference layout. In two-image Krea calls put scene first and person second. With image supplied, choose an image-capable model/preset (use the model choices advertised here), or omit model for the configured image-input default.",
                     if edit {"Edit supplied images (image required)"} else {"Generate an image, optionally guided by reference images in image"}, descriptions.join("; ")),
                 "inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
                 "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":true}}));
@@ -116,6 +117,7 @@ impl Catalog {
 
     fn prepare(&self, edit: bool, args: &Value) -> Result<Value, String> {
         let a = args.as_object().ok_or("arguments must be an object")?;
+        let generating = !edit;
         let edit = edit || a.contains_key("image");
         let allowed = [
             "prompt",
@@ -202,6 +204,13 @@ impl Catalog {
                 .map(|(i, value)| normalize_source(value).map_err(|e| format!("image[{}]: {e}. Use an HTTP(S) URL, data:image/png;base64,<actual base64>, {{base64,mime_type}}, or a returned image reference; upload caller-local files with upload_image + PUT", i + 1)))
                 .collect::<Result<_, _>>()?;
             body["_references"] = json!(refs);
+            if self
+                .models
+                .iter()
+                .any(|m| m.id == model && m.reference_layout)
+            {
+                body["reference_position"] = json!(if generating { "beside" } else { "aligned" });
+            }
         }
         Ok(body)
     }
@@ -322,7 +331,7 @@ impl Service {
             }
             "generate_image" | "edit_image" => {
                 let edit = name == "edit_image" || args.get("image").is_some();
-                let request = match catalog.prepare(edit,&args) { Ok(v)=>v, Err(e)=>return tool_error(e) };
+                let request = match catalog.prepare(name == "edit_image",&args) { Ok(v)=>v, Err(e)=>return tool_error(e) };
                 let key = match args.get("request_id") {
                     None => None,
                     Some(v) => match v.as_str().filter(|s| !s.is_empty() && s.len()<=128) { Some(s)=>Some(s.to_owned()),None=>return tool_error("request_id must contain 1–128 bytes") }
@@ -764,12 +773,14 @@ mod tests {
                     description: "Native image model".into(),
                     generate: true,
                     edit: true,
+                    reference_layout: false,
                 },
                 Model {
                     id: "image-style".into(),
                     description: "Style preset".into(),
                     generate: true,
                     edit: false,
+                    reference_layout: false,
                 },
             ],
             default_image: "image-native".into(),
@@ -816,6 +827,30 @@ mod tests {
     }
     fn state(v: &Value) -> &Value {
         &v["structuredContent"]
+    }
+    #[test]
+    fn krea_generation_restages_and_edit_preserves_layout_while_qwen_is_unchanged() {
+        let mut c = catalog();
+        let args = json!({"prompt":"portrait","image":"https://example.org/person.png"});
+        assert!(c
+            .prepare(false, &args)
+            .unwrap()
+            .get("reference_position")
+            .is_none());
+        c.models[0].reference_layout = true;
+        assert_eq!(
+            c.prepare(false, &args).unwrap()["reference_position"],
+            "beside"
+        );
+        assert_eq!(
+            c.prepare(true, &args).unwrap()["reference_position"],
+            "aligned"
+        );
+        assert!(c
+            .prepare(false, &json!({"prompt":"no refs"}))
+            .unwrap()
+            .get("reference_position")
+            .is_none());
     }
     #[test]
     fn sources_are_unambiguous_and_guidance_is_in_both_tool_schemas() {

@@ -2195,7 +2195,7 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
                     /* One external pipeline a mode, all on the same encoder and VAE endpoints. */
                     for (size_t mi = 0; mi < mode_names.size(); ++mi) {
                         gen::krea::Settings krea{settings.conditioning, settings.vae.http,
-                                                 settings.vae.expected_sha256};
+                                                 settings.vae.expected_sha256, settings.identity_reference_beside};
                         if (mode_names[mi] == "kroma-enhance")
                             RAD_TRY(d->enable_kroma_enhance(gp,
                                         std::make_unique<gen::kroma_enhance::Pipeline>(std::move(krea)), (int)mi));
@@ -3355,6 +3355,8 @@ int Engine::run_server() {
                 in.default_height = 1256;
                 const auto settings = gen::qwen::load_settings(cfg_.image_aux_config);
                 in.identity_required_lora = settings.identity_required_lora;
+                if (!settings.identity_default_lora_profile.empty())
+                    in.default_lora_profile = settings.identity_default_lora_profile;
                 in.identity_default_loras = settings.identity_default_loras;
                 if (in.identity_required_lora.first.empty() || !cfg_.lora.enabled()) {
                     RAD_ERR("krea2-edit: configure identity_edit.required_lora and enable LoRA adapters");

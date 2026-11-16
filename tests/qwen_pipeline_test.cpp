@@ -107,6 +107,23 @@ TEST(qwen_adapter_configuration_is_explicit_bounded_and_rejects_fallback) {
     }
 }
 
+TEST(krea_v2_mode_profile_and_reference_placement_are_validated) {
+    auto j=config();
+    j["lora_profiles"]={{"edit", {{{"name","identity_v2"},{"weight",1.0}}}}};
+    j["identity_edit"]={{"required_lora",{{"name","identity_v2"},{"weight",1.0}}},
+                         {"default_lora_profile","edit"},{"reference_position","beside"}};
+    auto settings=parse_settings(j.dump());
+    CHECK(settings.identity_reference_beside);
+    CHECK_EQ(settings.identity_default_lora_profile,std::string("edit"));
+    j["identity_edit"]["reference_position"]="aligned";
+    CHECK(!parse_settings(j.dump()).identity_reference_beside);
+    j["identity_edit"]["reference_position"]="guess";
+    rejects([&]{parse_settings(j.dump());});
+    j["identity_edit"]["reference_position"]="aligned";
+    j["identity_edit"]["default_lora_profile"]="missing";
+    rejects([&]{parse_settings(j.dump());});
+}
+
 TEST(named_lora_profiles_preserve_defaults_and_explicit_base) {
     auto j=config();
     j["lora_profiles"]={{"default", {{{"name","style"},{"weight",.8}}}}, {"base",json::array()}};
@@ -132,7 +149,7 @@ TEST(lora_profile_files_preserve_existing_stacks_and_validate_before_conversion)
     };
     const json profiles = {
         {"default", {{{"filename", "PornKrea2_epoch_10.safetensors"}, {"strength", 1.3}},
-                     {{"filename", "krea2_identity_edit_v1_2.safetensors"}, {"strength", 1}},
+                     {{"filename", "krea2_identity_edit_v2.safetensors"}, {"strength", 1}},
                      {{"filename", "realism_engine_krea2_v3.1.safetensors"}, {"strength", .8}}}},
         {"base", json::array()},
         {"style", {{{"filename", "nested/darkbrush.safetensors"}, {"strength", -.5}}}}
@@ -179,7 +196,7 @@ TEST(lora_profile_files_preserve_existing_stacks_and_validate_before_conversion)
     for (int i = 0; i < 33; ++i) invalid[std::to_string(i)] = json::array();
     write(profile_path, invalid.dump()); rejects([&] { load(); });
     write(profile_path, profiles.dump());
-    j["identity_edit"] = {{"required_lora", {{"name", "krea2_identity_edit_v1_2"}, {"weight", .5}}}};
+    j["identity_edit"] = {{"required_lora", {{"name", "krea2_identity_edit_v2"}, {"weight", .5}}}};
     rejects([&] { load(); });
 }
 

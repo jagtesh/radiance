@@ -102,8 +102,23 @@ TEST(krea_identity_reference_uses_wan_affine_patch_order_and_replicate_padding) 
     for (size_t i = 0; i < packed.size(); ++i)
         CHECK_EQ(rad_bf16_to_f32(ref.rows[(i / 4) * 64 + i % 4]), packed[i]);
     CHECK_EQ(rad_bf16_to_f32(ref.rows[4]), rad_bf16_to_f32(rad_f32_to_bf16(0.7089f / 1.4541f)));
-    CHECK_EQ(krea::identity_ref_boost, 4.0f);
+    CHECK_EQ(krea::identity_ref_boost, 2.0f);
     CHECK_EQ(krea::identity_ref_boost_a, 1.0f);
+}
+
+TEST(krea_v2_reference_placement_changes_layout_without_changing_identity_tokens) {
+    provider::Tensor tensor{"F32", {1, 16, 4, 4}, std::vector<uint8_t>(16 * 4 * 4 * 4)};
+    const auto aligned = krea::identity_reference(tensor, {32, 32}, {48, 48}, 2, false);
+    const auto beside = krea::identity_reference(tensor, {32, 32}, {48, 48}, 2, true);
+    CHECK(aligned.rows == beside.rows);
+    const size_t n = beside.rows.size() / 64;
+    CHECK_EQ(n, size_t(4));
+    for (size_t i = 0; i < n; ++i) {
+        CHECK_EQ(beside.rope[i], 2.0f);
+        CHECK_EQ(beside.rope[n+i], aligned.rope[n+i]);
+        CHECK_EQ(beside.rope[2*n+i], float(3 + i % 2));
+        CHECK_EQ(aligned.rope[2*n+i], float(.5 + i % 2));
+    }
 }
 
 TEST(krea_identity_driver_joins_reference_before_target_and_crops_the_vae_input) {

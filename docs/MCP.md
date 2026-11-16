@@ -79,6 +79,15 @@ model must support image inputs. Krea's worker selects its identity-edit pipelin
 for image inputs; the `krea2-edit` preset also names that mode explicitly. Describe
 the desired result and each reference's role in `prompt`.
 The manager uses the native generations or image-conditioned endpoint as needed.
+Krea uses Identity Edit V2. With reference inputs, `generate_image` places the last
+reference beside the output canvas so identity can carry into a new composition;
+`edit_image` aligns it with the output to retain the source layout. With two Krea
+references, pass the scene first and the person second: the scene remains aligned
+in both tools. Both use identity reference boost 2 (scene boost 1), default 8 steps.
+These placement defaults do not change Qwen's unified image-conditioning path.
+Native Krea image calls may override `reference_position` with `aligned` or `beside`.
+The `edit` LoRA profile contains only V2; text-generation profiles keep their
+existing style stacks with the identity adapter replaced by V2.
 
 ### Fetch and payload limits
 

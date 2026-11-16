@@ -1,9 +1,10 @@
 #pragma once
 #include "krea_aux.h"
+#include <optional>
 
 namespace rad::gen::krea {
 
-inline constexpr float identity_ref_boost = 4.0f;
+inline constexpr float identity_ref_boost = 2.0f;
 inline constexpr float identity_ref_boost_a = 1.0f;
 
 // Dimensions are output pixels. A reference occupies its own cropped and resampled
@@ -27,7 +28,7 @@ struct IdentityReference {
 };
 // `frame` is the reference's RoPE frame index: 1 for the first picture, 2 for the second.
 IdentityReference identity_reference(const provider::Tensor&, EditCanvas fitted, EditCanvas target,
-                                     int frame = 1);
+                                     int frame = 1, bool beside = false);
 // Several references as one run of rows, in order; the boost falls on the last.
 IdentityReference join_references(std::vector<IdentityReference>);
 std::vector<uint16_t> edit_noise(uint64_t seed, EditCanvas);
@@ -43,10 +44,12 @@ public:
     /* One picture is the picture being edited. Two are the scene, then the person placed in it:
      * [text | scene (frame 1) | person (frame 2) | target]. */
     PreparedEdit prepare(const std::vector<mm::Frame>&, EditCanvas, const std::string& prompt,
-                         int64_t max_tokens, const std::atomic<bool>& cancel);
+                         int64_t max_tokens, const std::atomic<bool>& cancel,
+                         std::optional<bool> reference_beside = std::nullopt);
     mm::FrameRGBA decode(const uint16_t* denormalized_rows, EditCanvas,
                         const std::atomic<bool>& cancel);
 private:
+    bool reference_beside_ = false;
     provider::HttpClient conditioning_;
     provider::VaeClient vae_;
 };

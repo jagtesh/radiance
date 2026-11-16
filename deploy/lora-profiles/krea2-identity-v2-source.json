@@ -1,0 +1,9 @@
+{
+  "repository": "conradlocke/krea2-identity-edit",
+  "revision": "f33b26291c640e8ec50b0da420bfee3c9a660daa",
+  "filename": "krea2_identity_edit_v2.safetensors",
+  "sha256": "c53843f9451963a6cb3c22dc4975205056b93a6575fb9347dd2bc6e055ef9877",
+  "bytes": 1828285728,
+  "rank": 256,
+  "license_url": "https://huggingface.co/conradlocke/krea2-identity-edit/blob/f33b26291c640e8ec50b0da420bfee3c9a660daa/LICENSE_V2.md"
+}

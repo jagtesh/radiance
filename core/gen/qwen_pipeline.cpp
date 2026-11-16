@@ -152,7 +152,14 @@ Settings parse_settings(const std::string& text) {
     Settings out;
     if (j.contains("identity_edit")) {
         const auto& edit = j.at("identity_edit");
-        keys(edit, {"required_lora", "default_loras"});
+        keys(edit, {"required_lora", "default_loras", "default_lora_profile", "reference_position"});
+        if (edit.contains("default_lora_profile"))
+            out.identity_default_lora_profile = string(edit, "default_lora_profile");
+        if (edit.contains("reference_position")) {
+            const auto position = string(edit, "reference_position");
+            if (position != "aligned" && position != "beside") bad("identity reference_position must be aligned or beside");
+            out.identity_reference_beside = position == "beside";
+        }
         auto adapter = [&](const json& v) {
             keys(v, {"name", "weight"});
             const auto name = string(v, "name");
@@ -214,6 +221,8 @@ Settings parse_settings(const std::string& text) {
         if (r.contains("resolution")) out.reference_resolution = integer(r.at("resolution"), 32, 1536, "resolution");
         if (r.contains("max_count")) out.max_references = integer(r.at("max_count"), 1, 16, "max_count");
     }
+    if (!out.identity_default_lora_profile.empty() && !out.lora_profiles.count(out.identity_default_lora_profile))
+        bad("unknown identity default_lora_profile");
     return out;
 }
 
