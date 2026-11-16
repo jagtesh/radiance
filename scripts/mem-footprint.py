@@ -362,7 +362,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     e = sub.add_parser("engine")
-    e.add_argument("--model", required=True, help="model name in runtime/llama-swap/active.yaml")
+    e.add_argument("--model", required=True, help="a [model:NAME] section of radiance.conf")
     e.add_argument("--served", help="served name for chat requests (default: --model)")
     e.add_argument("--port", type=int, default=19140)
     e.add_argument("--renders", default="", help="size:steps:lora,...  lora = none ([] sent) | omit (field left out) | default | <profile>")
