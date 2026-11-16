@@ -123,7 +123,7 @@ const char* device_backend_name() { return dev()->name; }
 /* ------------------------------------------------------------------ the ledger
  *
  * Counts every device allocation the engine makes. The VRAM budget (core/mem/vram_budget.cpp)
- * spends the card down to --gpu-headroom-mib, so whatever lands outside the two pools and is not
+ * spends the card down to --vram-reserve-mib, so whatever lands outside the two pools and is not
  * derived from the buffer plan or run configuration must be counted here.
  *
  * Not seen: plugins that call hipMalloc directly (libr4d's split-tail workspaces and all-reduce

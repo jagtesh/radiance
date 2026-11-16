@@ -619,7 +619,7 @@ TEST(sources_and_secrets) {
     setenv("RADIANCE_KERNELS", "libr4d,libref", 1);
     Config c;
     Argv a({ "--model", "/m/x.rad", "--tp", "2", "--api-key", "sk-very-secret-value",
-             "--gpu-headroom", "128" });
+             "--vram-reserve-mib", "128" });
     CHECK_EQ(config_parse(a.argc(), a.argv.data(), &c), 0);
     unsetenv("RADIANCE_KERNELS");
     std::vector<diag::ConfigRow> rows = diag::config_rows(c);
@@ -629,9 +629,8 @@ TEST(sources_and_secrets) {
     };
     CHECK(row("--tp") && row("--tp")->source == "command line" && row("--tp")->value == "2");
     CHECK(row("--max-num-seqs") && row("--max-num-seqs")->source == "default");
-    /* The alias reports as the option it is. */
-    CHECK(row("--gpu-headroom-mib") && row("--gpu-headroom-mib")->source == "command line" &&
-          row("--gpu-headroom-mib")->value == "128");
+    CHECK(row("--vram-reserve-mib") && row("--vram-reserve-mib")->source == "command line" &&
+          row("--vram-reserve-mib")->value == "128");
     CHECK(row("--kernels") && row("--kernels")->source == "environment (RADIANCE_KERNELS)" &&
           row("--kernels")->value == "libr4d,libref");
     CHECK(row("--api-key") && row("--api-key")->value == "set");

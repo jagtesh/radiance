@@ -1,7 +1,5 @@
 /* mempress_probe_test.cpp -- measured supply (core/mempress/probe.h) against fake sysfs, /proc
- * fdinfo, meminfo and cgroup v2 trees (docs/MEMORY_PRESSURE.md §12.1), and the GpuLease wrappers
- * that now delegate to it. No device. */
-#include "mem/gpu_lease.h"
+ * fdinfo, meminfo and cgroup v2 trees (docs/MEMORY_PRESSURE.md §12.1). No device. */
 #include "mempress/probe.h"
 #include "rad_test.h"
 
@@ -113,12 +111,10 @@ TEST(process_identity_survives_odd_comm_and_tells_a_reused_pid) {
     CHECK_EQ(mp::process_identity(322, t.proc()), std::string());
     t.write("proc/323/stat", "323 (short) S 1 2\n");
     CHECK_EQ(mp::process_identity(323, t.proc()), std::string());
-    /* GpuLease's statics are the same functions now. */
-    CHECK_EQ(GpuLease::process_identity(321, t.proc()), std::string("424242"));
+    /* A process's private VRAM (resident less shared), the figure the GpuLease read. */
     t.fd(321, 3, "0000:03:00.0", "9", 1024 * 1024, 256 * 1024);
     const std::vector<int64_t> p{321};
-    CHECK_EQ(GpuLease::resident_bytes("0000:03:00.0", t.proc(), &p), 768 * MiB);
-    CHECK_EQ(GpuLease::resident_bytes("0000:03:00.0", t.proc(), &p), mp::resident_bytes("0000:03:00.0", t.proc(), &p));
+    CHECK_EQ(mp::resident_bytes("0000:03:00.0", t.proc(), &p), 768 * MiB);
 }
 
 TEST(host_facts_from_meminfo_and_every_cgroup_level) {

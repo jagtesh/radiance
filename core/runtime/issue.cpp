@@ -171,7 +171,7 @@ void* Ctx::resolve_weight(rad_weight w) {
  * extents, so a mixed run reads out of bounds. A violation is a plugin bug, named at first issue. */
 /* A table's pinned and device arrays, allocated once. Normally called from prepare
  * (bind_weight_tables), so no allocation happens on the step path (spec §3.1) and the bytes are
- * not taken unbudgeted from --gpu-headroom-mib. resolve_weight_table calls it on a miss, which is
+ * not taken unbudgeted from --vram-reserve-mib. resolve_weight_table calls it on a miss, which is
  * legal for a table the declaration did not describe. Returns the slot in wtabs_. */
 int Ctx::ensure_weight_table(uint64_t key, rad_weight first, int64_t n, size_t* slot_out) {
     auto it = wtab_of_.find(key);

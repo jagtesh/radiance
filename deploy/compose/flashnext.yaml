@@ -10,7 +10,7 @@ services:
       --model /models/qwen3.8-next-flash-fp8-iq4r-moe.rad
       --host :: --port ${PORT:-8000} --api-key-env RADIANCE_API_KEY
       --tp 2 --tp-wire wht6 --max-num-seqs 8 --max-model-len 200000
-      --placement expert_tiered --host-pool-mib 12288 --gpu-headroom-mib 96
+      --placement expert_tiered --host-pool-mib 12288 --vram-reserve-mib 96
       --kv-cache-dtype fp8
       --prefix-cache-mib 4096
       --num-speculative-tokens 3 --max-num-batched-tokens 2048

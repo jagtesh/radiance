@@ -162,7 +162,7 @@ public:
      * whole allocation, as before. */
     int configure(const Config& cfg, int64_t vram_capacity,
                   MemAllocator* device = nullptr, MemAllocator* host = nullptr,
-                  int64_t kv_virtual_mib = 0, bool elastic_weights = false);
+                  bool elastic_weights = false);
 
     Pool& weights()     { return weights_; }
     Pool& kv()          { return kv_; }

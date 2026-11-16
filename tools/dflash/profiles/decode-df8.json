@@ -17,7 +17,7 @@
     "radiance-swift",
     "--max-model-len",
     "32768",
-    "--gpu-headroom-mib",
+    "--vram-reserve-mib",
     "6272",
     "--kv-cache-dtype",
     "fp8",

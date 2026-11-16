@@ -49,7 +49,7 @@ def main():
             command[command.index(key)+1] = value
         else:
             command.extend([key, value])
-    assert int(command[command.index('--gpu-headroom-mib')+1]) >= 6144
+    assert int(command[command.index('--vram-reserve-mib')+1]) >= 6144
     assert command[command.index('--critic-concurrency')+1] == '1'
     env = os.environ.copy()
     # Diagnostic overrides must not leak into uninstrumented throughput runs.

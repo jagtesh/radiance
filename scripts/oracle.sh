@@ -86,7 +86,7 @@ nohup ./bin/radiance --model "$M" \
     --radiance-home radiance_home \
     --host 127.0.0.1 --port "$P" \
     --max-num-seqs 1 --max-model-len "${MLEN:-8192}" --tp "${TP:-1}" \
-    --gpu-headroom-mib "${HR:-512}" --kv-cache-dtype "${KVD:-bf16}" \
+    --vram-reserve-mib "${HR:-512}" --kv-cache-dtype "${KVD:-bf16}" \
     --max-num-batched-tokens "${MNBT:-512}" $EXTRA \
     > "$HOME/oracle.log" 2>&1 &
 for i in $(seq 1 90); do

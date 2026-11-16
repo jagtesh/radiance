@@ -23,7 +23,6 @@
 #include "engine_priv.h"
 #include "device/device.h"
 #include "gen/pass.h"
-#include "mem/gpu_lease.h"
 #include "mempress/agent.h"
 #include "mempress/calib.h"
 #include "mempress/exec.h"
@@ -62,10 +61,6 @@ const char* generator_kind(bool image, bool audio, bool video, bool shape) {
 void Engine::mem_open() {
     if (mem_jobs_) return;   /* opened already (plan()'s startup claim) */
     mem_jobs_ = std::make_unique<mp::JobQueue>((size_t)std::max<int64_t>(cfg_.mem_job_queue, 1));
-    if (cfg_.mem_manager == "off") {
-        RAD_INFO("mem: the memory pressure manager is off (--mem-manager off): no accounting, /admin/mem is 501");
-        return;
-    }
     mp::AgentConfig ac;
     ac.model = cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name;
     {
@@ -149,23 +144,6 @@ void Engine::mem_open() {
     hooks.reclaim = [this](int64_t bytes, const char* why) -> int64_t {
         if (!xkv_) return 0;
         return xkv_->park(rad_mono_ns(), bytes, why).bytes;
-    };
-    /* With the board, peers come from it; the GpuLease ledger is read only for shadow plans,
-     * which a board engine does not make. */
-    hooks.peers = [this] {
-        std::vector<mp::Peer> out;
-        if (!gpu_lease_) return out;
-        for (const auto& l : gpu_lease_->ledger()) {
-            if (!l.is_object()) continue;
-            mp::Peer p;
-            p.model = l.value("model", std::string());
-            p.kind = l.value("kind", std::string());
-            p.port = l.value("port", 0);
-            p.pid = l.value("pid", (int64_t)0);
-            p.peak_bytes = l.value("peak_mib", (int64_t)0) << 20;
-            out.push_back(std::move(p));
-        }
-        return out;
     };
     /* A park order (§5.4), on the loop thread: idle KV to host, then free chunks back to the card
      * once every stream has drained (I6). */
@@ -345,7 +323,6 @@ void Engine::mem_open() {
 }
 
 int Engine::mem_startup_claim(int64_t demand, const std::string& detail) {
-    if (cfg_.mem_manager == "off") return RAD_OK;
     mem_open();
     if (!mem_board_error_.empty()) {
         RAD_ERR("startup stopped: the memory board refuses this engine: %s", mem_board_error_.c_str());
@@ -437,9 +414,80 @@ int64_t Engine::mem_state_slot_bytes(Rank& r) {
     return std::max<int64_t>(0, (kv.bytes_for(0, n) - kv.bytes_for(0, 1)) / (n - 1));
 }
 
+/* The runtime sequence limit: KVManager::resize at the cache's standing capacity with `want`
+ * sequences, and the scheduler told. Lowering it takes the backing from the state slots above it
+ * (rung 0a); raising it commits them again, and a commit the card refuses is the caller's claim.
+ * Nothing changes while running requests hold a slot above the new limit. Loop thread. */
+Engine::SeqResize Engine::mem_resize_sequences(int64_t want) {
+    SeqResize out;
+    const auto guard = sched_.hold();
+    auto& rank = *ranks_[0];
+    auto& kv = rank.kv;
+    auto& pool = rank.pools.kv();
+    const int64_t model_context = cfg_.max_ctx > 0 ? cfg_.max_ctx : meta_.n_ctx_train;
+    int64_t maximum = INT64_MAX, granularity = 1;
+    for (const auto& p : kv.plans()) {
+        if (p.kind == RAD_KV_FULL && !p.zero) maximum = std::min(maximum, p.n_blocks * p.block_size);
+        if (p.paged()) granularity = std::max(granularity, p.block_size);
+    }
+    if (ranks_.size() != 1 || !pool.elastic() || maximum == INT64_MAX) {
+        out.status = 501;
+        out.error = "requires single-rank elastic KV";
+        return out;
+    }
+    const int64_t max_seqs = std::max<int64_t>(cfg_.max_seqs, 1);
+    if (want <= 0 || want > max_seqs) {
+        out.status = 400;
+        out.error = "a sequence limit outside 1.." + std::to_string(max_seqs);
+        return out;
+    }
+    const int64_t capacity = sched_.runtime_capacity() > 0 ? sched_.runtime_capacity() : maximum;
+    const int64_t context = std::min<int64_t>(model_context, capacity - granularity);
+    if (context <= 0) {
+        out.status = 400;
+        out.error = "the context limit exceeds the shared cache capacity";
+        return out;
+    }
+    if (sched_.runtime_reserved() > capacity || sched_.runtime_longest() > context) {
+        out.status = 409;
+        out.error = "active request reservations prevent resize; retry after they finish";
+        return out;
+    }
+    if (rad_stream_sync(rank.ctx.stream()) < 0) {
+        out.status = 400;
+        out.error = "compute stream failed to synchronize";
+        return out;
+    }
+    int result = kv.resize(capacity, want);
+    /* With no request waiting, running or preempted, a slot above the count is a leftover (the
+     * scheduler's own rule for an idle engine); put it back and try once more. */
+    if (result == RAD_E_FULL && want < kv.runtime_seqs() && sched_.runtime_reserved() == 0 &&
+        kv.release_idle_states() > 0)
+        result = kv.resize(capacity, want);
+    if (result == RAD_E_FULL && want < kv.runtime_seqs()) {
+        /* Nothing was changed: a live sequence holds a state slot above the new count. */
+        out.status = 409;
+        out.error = "active sequences hold state above the new sequence limit; retry after they finish";
+        return out;
+    }
+    if (result < 0) {
+        out.status = 409;
+        out.error = rad_strerror(result);
+        /* If an unmap failed after lowering logical limits, publish the smaller admission policy
+         * too. Never advertise a larger cap than the allocator. */
+        if (kv.runtime_tokens() > 0)
+            sched_.runtime_policy(std::min<int64_t>(context, kv.runtime_tokens() - granularity), kv.runtime_tokens(),
+                                  granularity, false, std::min(sched_.runtime_seqs(), kv.runtime_seqs()));
+        memory_context_limit_.store(sched_.runtime_context());
+        return out;
+    }
+    sched_.runtime_policy(context, capacity, granularity, false, want);
+    memory_context_limit_.store(context);
+    return out;
+}
+
 /* Rung 0a for state slots (docs/MEMORY_PRESSURE.md §2.2): an idle engine lowers its sequence
- * limit so the slots above it lose their backing (KVManager::resize through memory_control_now,
- * which also tells the scheduler), keeping at least one. Loop thread. Returns bytes released. */
+ * limit so the slots above it lose their backing (mem_resize_sequences), keeping at least one. Loop thread. Returns bytes released. */
 int64_t Engine::mem_release_states(int64_t bytes, const char* why, int64_t* seqs_out) {
     if (ranks_.size() != 1 || bytes <= 0) return 0;
     Rank& r = *ranks_[0];
@@ -449,19 +497,10 @@ int64_t Engine::mem_release_states(int64_t bytes, const char* why, int64_t* seqs
     const int64_t drop = std::min<int64_t>(n - 1, (bytes + per - 1) / per);
     const int64_t want = n - drop;
     const int64_t before = r.pools.kv().committed();
-    std::string out;
-    try {
-        out = memory_control_now(nlohmann::ordered_json{{"max_sequences", want}}.dump(), why);
-    } catch (const std::exception& e) {
-        RAD_WARN("mem: releasing state slots for %s failed: %s", why ? why : "a park order", e.what());
-        return 0;
-    }
-    const auto j = nlohmann::ordered_json::parse(out, nullptr, false);
-    const int status = j.is_object() ? j.value("http_status", 200) : 500;
+    const SeqResize res = mem_resize_sequences(want);
     const int64_t got = std::max<int64_t>(0, before - r.pools.kv().committed());
-    if (status >= 400) {
-        RAD_INFO("mem: state slots for %s not released: %s", why ? why : "a park order",
-                 j.is_object() ? j.value("error", std::string("?")).c_str() : out.c_str());
+    if (res.status >= 400) {
+        RAD_INFO("mem: state slots for %s not released: %s", why ? why : "a park order", res.error.c_str());
         return got;
     }
     if (seqs_out) *seqs_out = r.kv.runtime_seqs();
@@ -484,14 +523,7 @@ void Engine::mem_regrow_states() {
     if (now - mem_regrow_ns_ < 1000000000ull) return;
     mem_regrow_ns_ = now;
     const int64_t want = std::min<int64_t>(max_seqs, n + std::max<int64_t>(1, m.queue_depth));
-    std::string out;
-    try {
-        out = memory_control_now(nlohmann::ordered_json{{"max_sequences", want}}.dump(), "requests waiting for a sequence");
-    } catch (const std::exception& e) {
-        out = std::string("{\"http_status\":500,\"error\":\"") + e.what() + "\"}";
-    }
-    const auto j = nlohmann::ordered_json::parse(out, nullptr, false);
-    if (j.is_object() && j.value("http_status", 200) < 400) {
+    if (mem_resize_sequences(want).status < 400) {
         RAD_INFO("mem: sequence limit %lld -> %lld: %lld requests were waiting", (long long)n,
                  (long long)r.kv.runtime_seqs(), (long long)m.queue_depth);
         return;
@@ -1009,9 +1041,8 @@ int Engine::mem_open_kv(int64_t max_copy, int64_t slot_bytes) {
     d.lending = &lending_;
     d.hold = [this] { return sched_.hold(); };
     /* The agent is opened after the KV (mem_open, from serve()), so the level is read through it
-     * lazily; without one (--mem-manager off) copies run ahead as before the manager. */
-    if (cfg_.mem_manager != "off")
-        d.vram_level = [this] { return mem_agent_ ? mem_agent_->vram_level() : mp::Level::Low; };
+     * lazily. */
+    d.vram_level = [this] { return mem_agent_ ? mem_agent_->vram_level() : mp::Level::Low; };
     d.snapshots = ck_store_.get();
     xkv_ = std::make_unique<mp::XKv>();
     xkv_->configure(c, std::move(d));

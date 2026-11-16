@@ -937,10 +937,10 @@ struct Config {
      * No flag sets them; zero until the resolver runs. */
     int64_t vram_weights_mib = 0;
     int64_t vram_kv_mib = 0;
-    int64_t gpu_headroom_mib = 96;     /* --gpu-headroom-mib, left unclaimed on every card */
-    /* --gpu-memory-mib: claim this much of every card; 0 uses gpu_headroom_mib. Inverse of
-     * headroom: N + headroom = the card, in MiB. Not with --gpu-headroom-mib. */
-    int64_t gpu_memory_mib = 0;
+    /* VRAM left unclaimed on every card when the pools are sized. No flag of its own: on the card
+     * radiance manager arbitrates it is the reserve (--mem-vram-reserve-mib, set at bring-up);
+     * this default is for every other engine (a host backend, a second card, tensor parallel). */
+    int64_t gpu_headroom_mib = 96;
     /* --kv-cache-dtype bf16|fp8|fp8_v4|k6_v4. fp8 is an E4M3 cache with per-(sequence, head)
      * descales; it halves the per-token cost, most of the KV pool at production context. fp8_v4
      * keeps K as E4M3 and V as int4 in groups of 32, k6_v4 also K as int6 (RadBuildCtx::kv_quant),
@@ -961,7 +961,6 @@ struct Config {
      * streamed group's ceiling is its ring and stage, not its cache); the KV MiB rounding reads it. */
     bool kv_streams = false;
     int64_t host_pool_mib = 0;
-    int64_t host_headroom_mib = 4096; /* --host-headroom-mib: RAM left free for the system at startup */
     /* File tier for weights: what fits in neither the VRAM slab nor the pinned host pool is read
      * from the container with O_DIRECT ahead of the ops that read it (a scheduled unit by the
      * exact prefetch, a routed expert a routed layer at a time). Off by default because disk
@@ -1058,7 +1057,6 @@ struct Config {
      * minutes.
      *
      * The tier is off until it has a size. */
-    int64_t prefix_cache_mib = 0;             /* deprecated (Stage 3): parsed, warned about, sizes nothing */
     /* Seconds an unused conversation is kept in any tier (VRAM, host memory, its snapshots). 0
      * keeps everything until the memory is needed. */
     int64_t prefix_cache_ttl = 3600;
@@ -1066,7 +1064,6 @@ struct Config {
     /* The memory pressure manager (docs/MEMORY_PRESSURE.md §9, core/mempress). Every tunable
      * it uses is here, with its built-in default; nothing in core/mempress hard-codes one.
      * radiance.defaults.conf lists them all and tests/config_test.cpp keeps it in step. */
-    std::string mem_manager = "on";
     std::string mem_state_dir = "/dev/shm/radiance-mem";
     std::string mem_calib = "runtime/llama-swap/mem/calib.json";
     std::string mem_device = "";
@@ -1155,7 +1152,7 @@ struct Config {
      * buffer's size depends on the workload (a prefill chunk, the largest recent shortfall), so it
      * is derived.
      *
-     * The loan allocates nothing, so --gpu-headroom-mib is unaffected. That reserve covers what
+     * The loan allocates nothing, so --vram-reserve-mib is unaffected. That reserve covers what
      * this engine does not allocate, mainly kernel code objects: HIP loads one on the kernel's
      * first launch, not at startup, and faults inside the runtime rather than returning an error
      * when there is no room. */
@@ -1248,15 +1245,6 @@ struct Config {
      * shrinks the buffers the generator sizes for it, the activation arena with them. */
     int64_t image_gen_max_pixels = 0;
     int64_t image_gen_max_refs = 0;
-    int64_t image_min_available_ram_mib = 0;
-    /* Cross-process GPU leases (mem/gpu_lease.h). gpu_policy names the shared policy file;
-     * gpu_peak_mib is an image engine's fixed envelope and marks it as one. */
-    std::string gpu_policy;                    /* --gpu-policy */
-    int64_t gpu_peak_mib = 0;                  /* --gpu-peak-mib */
-    bool    image_first_virtual_kv = false;    /* --image-first-virtual-kv */
-    std::string shared_gpu_device;             /* --shared-gpu-device */
-    int64_t shared_gpu_min_headroom_mib = 0;   /* --shared-gpu-min-headroom-mib */
-    int64_t initial_image_reservation_mib = 0; /* from the lease, not a flag */
     std::string image_aux_config; // Explicit native HTTP image auxiliary configuration.
     /* The audio encoder's pass in frames, resolved at bring-up from the plugin's probe when the
      * container carries an audio encoder; --mm-max-patches 0 (text only) turns it off too. */

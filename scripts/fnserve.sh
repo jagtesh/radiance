@@ -17,7 +17,7 @@
 # context (0% prefix hit, minutes per turn). Watch kv_util; the hit rate drops sharply as the pool
 # fills.
 #
-# Defaults are the production shape (gpu-headroom-mib 96, kv-cache-dtype fp8,
+# Defaults are the production shape (vram-reserve-mib 96, kv-cache-dtype fp8,
 # max-num-batched-tokens 2048, tp 2, speculation depth 3), with the prefix cache on and
 # --checkpoint-slots at its default, as multi-turn chat needs both.
 #
@@ -44,7 +44,7 @@
 # is dropped as soon as the pool needs its blocks. This deployment keeps finished turns in host
 # memory for an hour of disuse (--prefix-cache-ttl's default). The elastic VRAM half needs no flag
 # and cannot be turned off: the pool holds the blocks in use plus a buffer derived from the chunk,
-# and the expert slab takes the VRAM it releases. That relies on --gpu-headroom-mib (96 above);
+# and the expert slab takes the VRAM it releases. That relies on --vram-reserve-mib (96 above);
 # startup names any shortfall and holds it back on top of the reserve.
 #
 #   --prefix-cache-mib  finished conversations are copied here at once and their VRAM goes to the
@@ -80,7 +80,7 @@ nohup ./bin/radiance --model "$M" \
     --host 0.0.0.0 --port "$P" \
     --max-num-seqs ${SEQS:-8} --max-model-len ${MLEN:-200000} \
     --tp ${TP:-2} --placement expert_tiered --host-pool-mib ${HOSTPOOL:-12288} \
-    --gpu-headroom-mib ${HR:-96} --kv-cache-dtype ${KVD:-fp8} \
+    --vram-reserve-mib ${HR:-96} --kv-cache-dtype ${KVD:-fp8} \
     --prefix-cache-mib ${KVHOST:-4096} \
     --num-speculative-tokens ${NS:-3} \
     --max-num-batched-tokens ${MNBT:-2048} \

@@ -242,8 +242,6 @@ void Server::register_routes() {
     router_.get ("/server_info",         [this](const HttpRequest& q) { return handle_server_info(q); });
     router_.get ("/capacity",            [this](const HttpRequest& q) { return handle_capacity(q); });
     router_.get ("/props",               [this](const HttpRequest& q) { return handle_props(q); });
-    router_.get ("/admin/memory", [this](const HttpRequest& q) { return handle_memory(q); });
-    router_.post("/admin/memory", [this](const HttpRequest& q) { return handle_memory(q); });
     router_.get ("/admin/mem",    [this](const HttpRequest& q) { return handle_mem(q); });
     /* Stage 4: orders between the engines on this card (docs/MEMORY_PRESSURE.md §5.4). */
     for (const char* k : {"park", "activate", "exit", "evict"})

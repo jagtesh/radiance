@@ -393,7 +393,7 @@ HttpResponse Server::handle_stats(const HttpRequest&) {
     }
 
     /* The memory manager's view of the card (docs/MEMORY_PRESSURE.md §10.4): this engine's VRAM
-     * by class, the other engines and the unaccounted rest. Absent with --mem-manager off. */
+     * by class, the other engines and the unaccounted rest. Absent for an engine with no memory agent. */
     if (deps_.mem_summary) {
         json m = json::parse(deps_.mem_summary(), nullptr, false);
         if (m.is_object()) o["mem"] = std::move(m);
@@ -1930,12 +1930,12 @@ mKv.wrap.appendChild(mKvSub);
 const mKvMax = el("div", "ksub");
 mKv.wrap.appendChild(mKvMax);
 const mPc = meter($("mem"), "meter", "Prefix hits");
-/* THE CARD AS THE MEMORY MANAGER SEES IT (docs/MEMORY_PRESSURE.md §10.4, shadow mode): solid is
+/* THE CARD AS THE MEMORY MANAGER SEES IT (docs/MEMORY_PRESSURE.md §10.4): solid is
    what this engine cannot give back while it runs (weights, working KV, staging), pale what it
    could (idle conversations, free KV chunks, an idle arena). The line under it names every owner
    of the card's used bytes, so an unexplained share shows up as "unaccounted". Built on the first
    /stats that carries it. */
-let mMgr = null, mMgrSub = null, mMgrShadow = null;
+let mMgr = null, mMgrSub = null;
 /* `hot` is for a meter whose ceiling is a FAILURE -- KV utilisation near 100% preempts. A device
  * VRAM bar near 100% is the engine doing its job, so it passes false and stays neutral. */
 function setBar(i, f, hot) {
@@ -2631,9 +2631,7 @@ function update(s, dt) {
   if (mm && !mMgr) {
     mMgr = meter($("mem"), "meter", "Card, by class", undefined, true);
     mMgrSub = el("div", "ksub");
-    mMgrShadow = el("div", "ksub");
     mMgr.wrap.appendChild(mMgrSub);
-    mMgr.wrap.appendChild(mMgrShadow);
   }
   if (mm && mMgr) {
     const give = (mm.kv_idle || 0) + (mm.slack || 0);
@@ -2644,9 +2642,6 @@ function update(s, dt) {
       (mm.cond ? " · cond " + hb(mm.cond) : "") + " · other engines " + hb(mm.others || 0) +
       " · unaccounted " + hb(mm.unaccounted || 0) + (mm.draining ? " (draining " + hb(mm.draining) + ")" : "") +
       " · free " + hb(mm.free || 0);
-    const ls = mm.last_shadow;
-    mMgrShadow.textContent = (mm.shadow_plans || 0) + " shadow plan(s)" +
-      (ls ? "; last: " + ls.what + " took " + hb(ls.demand || 0) + ", the manager would free " + hb(ls.freed || 0) : "");
   }
 
   /* ---- the experts, when the model has any.

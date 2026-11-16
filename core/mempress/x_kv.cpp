@@ -392,7 +392,7 @@ void XKv::expire_tick(uint64_t now_ns) {
  * loan grows, the slabs first when it shrinks, so no block is ever both a cache block and a slab
  * slot; a lent block's chunk is committed before it is lent (KVManager::set_loan) and never
  * decommitted while lent (decommit_free_chunks), so loan and chunk decommit cannot meet. While a
- * runtime cap stands (the legacy GpuLease resize) nothing is lent. */
+ * runtime cap stands nothing is lent. */
 void XKv::loan_tick(bool idle) {
     if (!d_.lending || !*d_.lending || d_.ranks.empty()) return;
     const uint64_t now = rad_mono_ns();

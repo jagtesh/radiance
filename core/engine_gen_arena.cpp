@@ -32,7 +32,7 @@ namespace rad {
 static constexpr int64_t kGenLevelGuard = 1ll << 20;
 
 bool Engine::gen_levels_wanted() const {
-    if (cfg_.mem_arena_gen_levels != "on" || cfg_.mem_arena_park != "on" || cfg_.mem_manager == "off" ||
+    if (cfg_.mem_arena_gen_levels != "on" || cfg_.mem_arena_park != "on" ||
         cfg_.mem_vram_decommit == "off" || ranks_.size() != 1)
         return false;
     const Program& p = ranks_[0]->program;

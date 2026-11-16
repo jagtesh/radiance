@@ -9,4 +9,4 @@ services:
       --model /models/minicpm5-2b-bf16.rad
       --host :: --port ${PORT:-8000} --api-key-env RADIANCE_API_KEY
       --tp 2 --max-num-seqs 32 --max-model-len 131072 --kv-cache-dtype fp8
-      --gpu-headroom-mib 160 --max-num-batched-tokens 512
+      --vram-reserve-mib 160 --max-num-batched-tokens 512

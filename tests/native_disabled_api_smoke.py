@@ -23,8 +23,7 @@ def main():
                "--served-model-name", "org/disabled-model", "--host", "127.0.0.1", "--port", str(port),
                "--http-threads", "4", "--max-body-mib", "1", "--api-key", "smoke-key",
                "--model", "/nonexistent/disabled-must-not-open.rad",
-               "--image-aux-config", "/nonexistent/disabled-must-not-open.json",
-               "--image-min-available-ram-mib", "1048576"]
+               "--image-aux-config", "/nonexistent/disabled-must-not-open.json"]
 
     def request(method, path, body=None, auth=True):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)

@@ -28,4 +28,4 @@ exec "$ROOT/build/bin/radiance" \
     --thinking-wrapup on --thinking-wrapup-start 8000 --thinking-wrapup-interval 1000 \
     --reasoning-effort medium --served-model-name swift-abliterated \
     --api-key local --host 127.0.0.1 --port 8000 \
-    --gpu-headroom-mib "$GPU_HEADROOM_MIB" "$@"
+    --vram-reserve-mib "$GPU_HEADROOM_MIB" "$@"

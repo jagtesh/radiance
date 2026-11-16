@@ -1398,47 +1398,6 @@ TEST(a_ring_that_covers_the_context_streams_nothing_and_the_engine_pays_nothing)
     }
 }
 
-/* The prefix cache's host tier is turned off when --kv-resident really streams, and only then.
- * The three cases that must leave it on are the ones an operator hits without meaning to: the flag
- * absent or 0, a ring that covers the group's context (nothing streams), and a flag on a model the
- * tier does not stream. `cfg.kv_streams` is the one answer to all three (kvstream_cap_probe). */
-TEST(the_prefix_cache_host_tier_is_off_only_when_streaming_is_really_on) {
-    std::vector<KVGroupInfo> groups = hybrid_groups();
-    groups[G_FULL].bytes_per_block = 2048;                 /* 16 tokens x 128 B, as declare sets it */
-    /* A pitch of 513 blocks is this fixture's resolve; the ceiling is max_seqs x (1 + n_spec) x
-     * pitch, so a ring under a 128-block context needs a small pitch: 8 x 2 = 16 blocks. */
-    const Program wide = stream_program(groups[G_FULL], 513);
-    const Program narrow = stream_program(groups[G_FULL], 8);
-
-    struct Case {
-        const char* what;
-        int64_t     resident;      /* --kv-resident */
-        bool        streams;
-        int64_t     tier_after;    /* --prefix-cache-mib once bring-up has had its say */
-    };
-    const Case cases[] = {
-        { "the flag absent",           0,          false, 2048 },
-        { "a ring covering the ctx",   2 * 65536,  false, 2048 },
-        { "a ring under the ctx",      256,        true,  0    },
-    };
-    for (const Case& c : cases) {
-        Fixture f;
-        f.cfg.checkpoint_slots = 0;
-        f.cfg.max_ctx = 65536;                             /* clears the 32 768-token floor */
-        f.cfg.max_seqs = 2;
-        f.cfg.kv_resident = c.resident;
-        f.cfg.prefix_cache_mib = 2048;
-        CHECK_OK(f.kv.plan_groups(groups, f.cfg));
-        CHECK_OK(kvstream_cap_probe(f.kv, f.cfg, c.streams ? narrow : wide, f.cfg.max_ctx));
-        CHECK_EQ(f.cfg.kv_streams, c.streams);
-        const int64_t off = kvstream_prefix_host_off(f.cfg);
-        CHECK_EQ(f.cfg.prefix_cache_mib, c.tier_after);
-        CHECK_EQ(off, c.streams ? 2048ll : 0ll);
-        CHECK_EQ(kvstream_prefix_host_off(f.cfg), 0ll);    /* idempotent: a second rank says nothing */
-        f.kv.free_stream(rad_malloc_allocator());
-    }
-}
-
 TEST(a_decode_pass_wider_than_a_verify_stages_instead_of_resolving_the_ring) {
     /* The serial drafter's history pass is RAD_PHASE_DECODE, but after a prefill chunk it carries
      * the chunk's tokens of every sequence: more rows a sequence than a decode step can select for
@@ -7401,76 +7360,6 @@ TEST(the_prefill_stage_is_two_layers_of_what_the_card_leaves_off) {
     }
 }
 
-/* --gpu-memory-mib N is --gpu-headroom-mib (card - N): the same split, the same pools. Over the
- * card is a named refuse, and the trial still writes nothing. */
-TEST(gpu_memory_mib_is_the_inverse_of_gpu_headroom_mib) {
-    constexpr int64_t MiB = 1 << 20;
-    constexpr int64_t cap_mib = 16384;
-    {
-        Config via_head = derive_config();
-        via_head.gpu_headroom_mib = 256;
-        Config via_mem = derive_config();
-        via_mem.gpu_memory_mib = cap_mib - 256;
-        VramBudget bh, bm;
-        int rc_h = 0, rc_m = 0;
-        stderr_of([&] {
-            rc_h = vram_budget_resolve(via_head, { hand_facts(false) }, &bh);
-            rc_m = vram_budget_resolve(via_mem, { hand_facts(false) }, &bm);
-        });
-        CHECK_OK(rc_h);
-        CHECK_OK(rc_m);
-        CHECK_EQ(bh.headroom, bm.headroom);
-        CHECK_EQ(bh.claimable, bm.claimable);
-        CHECK_EQ(via_head.vram_weights_mib, via_mem.vram_weights_mib);
-        CHECK_EQ(via_head.vram_kv_mib, via_mem.vram_kv_mib);
-        CHECK_EQ(via_mem.gpu_headroom_mib, 256ll);
-        CHECK_EQ(via_mem.given["--gpu-headroom-mib"], std::string("derived from --gpu-memory-mib"));
-    }
-    {
-        Config c = derive_config();
-        c.gpu_memory_mib = cap_mib;          /* headroom 0 */
-        VramBudget b;
-        int rc = 0;
-        stderr_of([&] { rc = vram_budget_resolve(c, { hand_facts(false) }, &b); });
-        CHECK_OK(rc);
-        CHECK_EQ(c.gpu_headroom_mib, 0ll);
-        CHECK_EQ(b.headroom, 0ll);
-        CHECK_EQ(b.claimable, (15096 + 96) * MiB);
-    }
-    {
-        Config c = derive_config();
-        c.gpu_memory_mib = cap_mib + 1;
-        VramBudget b;
-        int rc = 0;
-        stderr_of([&] { rc = vram_budget_resolve(c, { hand_facts(false) }, &b); });
-        CHECK_EQ(rc, RAD_E_INVAL);
-        CHECK(has(b.report, "--gpu-memory-mib"));
-        CHECK_EQ(c.gpu_headroom_mib, 96ll);  /* not rewritten on refuse */
-    }
-    {
-        Config c = derive_config();
-        c.gpu_memory_mib = cap_mib - 256;
-        const Config before = c;
-        VramBudget t;
-        CHECK_OK(vram_budget_trial(c, { hand_facts(false) }, &t));
-        CHECK_EQ(c.gpu_headroom_mib, before.gpu_headroom_mib);
-        CHECK_EQ(c.vram_weights_mib, before.vram_weights_mib);
-        CHECK_EQ(c.vram_kv_mib, before.vram_kv_mib);
-        CHECK_EQ(t.headroom, 256 * MiB);
-    }
-    /* A device with no capacity has nothing to claim: the flag is ignored. */
-    {
-        Config c = derive_config();
-        c.gpu_memory_mib = 4096;
-        VramFacts f{};
-        f.kv_ceiling = 300LL << 20;
-        VramBudget b;
-        CHECK_OK(vram_budget_resolve(c, { f }, &b));
-        CHECK_EQ(c.gpu_headroom_mib, 96ll);
-        CHECK_EQ(c.vram_kv_mib, 300ll);
-    }
-}
-
 /* Over random cards and programs the split either refuses by name or hands out no more than the
  * card: every granted pool plus every fixed term fits the capacity, with at most the MiB each of
  * the two pools may round into the headroom. The shares add up to the elastic part, the static
@@ -8296,38 +8185,6 @@ TEST(runtime_kv_shrink_releases_backing_and_grow_preserves_live_bytes) {
     CHECK_OK(f.kv.ensure(123, 256));
 }
 
-TEST(image_first_kv_carves_virtual_capacity_and_backs_only_initial_budget) {
-    Fixture f;
-    f.cfg.vram_kv_mib = 8;
-    f.cfg.checkpoint_slots = 0;
-    CHECK_OK(f.pools.configure(f.cfg, 0, &rad_malloc_allocator(), &rad_malloc_allocator(), 32));
-    CHECK_OK(f.kv.plan_groups(hybrid_groups(false), f.cfg));
-    CHECK_OK(f.kv.carve(f.pools.kv(), 8ll << 20));
-    REQUIRE(f.kv.runtime_tokens() > 0);
-    const int64_t initial = f.kv.runtime_tokens();
-    const int64_t maximum = f.kv.plan(G_FULL)->n_blocks * f.kv.plan(G_FULL)->block_size;
-    CHECK(maximum > initial);
-    CHECK(f.kv.committed_bytes() <= (8ll << 20));
-    CHECK(!f.kv.can_ever_fit(initial + 1));
-    CHECK_OK(f.kv.add_sequence(123));
-    CHECK_OK(f.kv.ensure(123, 16));
-    auto* base = static_cast<unsigned char*>(f.kv.plan(G_FULL)->base);
-    std::memset(base, 0x5a, 64);
-    CHECK_OK(f.kv.resize_tokens(maximum));
-    CHECK(f.kv.committed_bytes() > (8ll << 20));
-    CHECK_EQ(base[0], 0x5a);
-    CHECK(f.kv.can_ever_fit(initial + 1));
-}
-
-TEST(image_first_kv_refuses_an_initial_budget_without_a_cache_block) {
-    Fixture f;
-    f.cfg.vram_kv_mib = 8;
-    CHECK_OK(f.pools.configure(f.cfg, 0, &rad_malloc_allocator(), &rad_malloc_allocator(), 32));
-    CHECK_OK(f.kv.plan_groups(hybrid_groups(false), f.cfg));
-    CHECK_EQ(f.kv.carve(f.pools.kv(), 1), RAD_E_NOMEM);
-    CHECK(f.kv.plan(G_FULL) == nullptr);
-}
-
 TEST(runtime_kv_shrink_requires_prefix_eviction_and_preserves_active_references) {
     Fixture f;
     f.cfg.vram_kv_mib = 32;
@@ -8588,7 +8445,7 @@ TEST(chunk_decommit_never_unbacks_a_held_block) {
     CHECK(decommitted > 0);
 }
 
-/* The legacy GpuLease resize on a chunked group: whole chunks above the cap go, nothing is backed
+/* A runtime resize of a chunked group: whole chunks above the cap go, nothing is backed
  * on the way back up until a block is taken. */
 TEST(a_resize_of_a_chunked_group_decommits_whole_chunks_and_grows_lazily) {
     std::unique_ptr<Fixture> fp;

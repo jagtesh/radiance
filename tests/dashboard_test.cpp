@@ -134,9 +134,7 @@ struct Dash {
                         {"level", "low"}, {"committed", 32800000000}, {"weights", 16858415104}, {"working", 1300000000},
                         {"kv_idle", 5000000000}, {"slack", 9000000000}, {"cond", 0}, {"others", 0},
                         {"unaccounted", 240000000}, {"draining", 0}, {"conversations", 12}, {"host_pinned", 4500000000},
-                        {"shadow_plans", 1}, {"state", "warm"},
-                        {"last_shadow", {{"what", "a GpuLease admission"}, {"demand", 24000000000}, {"need", 23000000000},
-                                         {"freed", 23100000000}, {"lease_did", "resize"}}}}.dump();
+                        {"state", "warm"}}.dump();
         };
         ServerOptions o;
         o.model_id = "dash";

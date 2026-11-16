@@ -107,11 +107,6 @@ KVStreamRing kvstream_ring_shape(const Config& cfg, int64_t ctx, int64_t block_s
 void kvstream_ring(const Config& cfg, int64_t ctx, int64_t block_size, int64_t sel_pitch,
                    KVStreamRing* out);
 
-/* Turn the prefix cache's host tier off when a group streams: no entry holding a streamed group
- * can be demoted to it. Returns the MiB turned off, 0 when nothing changed. Call after
- * kvstream_cap_probe, before anything is sized from --prefix-cache-mib. */
-int64_t kvstream_prefix_host_off(Config& cfg);
-
 /* Teach the budget probe the streamed plan (the ring from --kv-resident, the stage from the
  * context) before probe.ceiling(ctx), and set `cfg.kv_streams` when a group streams. A model with
  * no streamed path is left exactly as without the flag. */

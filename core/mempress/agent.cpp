@@ -210,24 +210,6 @@ void Agent::sync(const Snapshot& s) {
     account_mono_ = mono_ns();
 }
 
-void Agent::shadow(ShadowEvent ev) {
-    Pending p;
-    p.ev = std::move(ev);
-    p.mine = table_.snapshot();
-    {
-        std::lock_guard<std::mutex> lk(mu_);
-        p.in_flight = snap_.in_flight;
-        p.last_active = snap_.last_active_mono ? from_mono(snap_.last_active_mono, clock_offset_) : 0;
-    }
-    p.committed = 0;
-    for (const Extent& e : p.mine) p.committed += e.vram_bytes;
-    {
-        std::lock_guard<std::mutex> lk(cmu_);
-        pending_.push_back(std::move(p));
-    }
-    ccv_.notify_all();
-}
-
 /* ------------------------------------------------------------------ control thread */
 
 Agent::Facts Agent::measure() const {
@@ -274,20 +256,13 @@ void Agent::control() {
     auto next_probe = Clock::now();
     auto next_board = Clock::now();
     for (;;) {
-        Pending p;
-        bool have = false;
         uint64_t exit_at = 0;
         {
             std::unique_lock<std::mutex> lk(cmu_);
             const auto until = std::min(next_probe, on_board() || hooks_.manager_event ? next_board : next_probe);
             ccv_.wait_until(lk, exit_at_mono_ ? std::min(until, Clock::now() + std::chrono::milliseconds(20)) : until,
-                            [&] { return stop_ || !pending_.empty() || publish_due_.load(); });
+                            [&] { return stop_ || publish_due_.load(); });
             if (stop_) return;
-            if (!pending_.empty()) {
-                p = std::move(pending_.front());
-                pending_.pop_front();
-                have = true;
-            }
             exit_at = exit_at_mono_;
         }
         /* An accepted exit order (M7): the reply has gone; stop the engine. */
@@ -297,11 +272,6 @@ void Agent::control() {
                 exit_at_mono_ = 0;
             }
             if (hooks_.exit) hooks_.exit();
-        }
-        if (have) {
-            try { run_shadow(p); }
-            catch (const std::exception& e) { RAD_WARN("mem: shadow plan failed: %s", e.what()); }
-            continue;
         }
         if ((on_board() || hooks_.manager_event) && (Clock::now() >= next_board || publish_due_.load())) {
             try { board_tick(); }
@@ -313,157 +283,6 @@ void Agent::control() {
             next_probe = Clock::now() + std::chrono::milliseconds(std::max<int64_t>(cfg_.probe_ms, 1));
         }
     }
-}
-
-int Agent::drain_shadow() {
-    int n = 0;
-    for (;;) {
-        Pending p;
-        {
-            std::lock_guard<std::mutex> lk(cmu_);
-            if (pending_.empty()) break;
-            p = std::move(pending_.front());
-            pending_.pop_front();
-        }
-        run_shadow(p);
-        ++n;
-    }
-    return n;
-}
-
-std::vector<EngineView> Agent::peer_views(int first_id, std::vector<std::string>* why) {
-    std::vector<EngineView> out;
-    if (!hooks_.peers) return out;
-    int id = first_id;
-    for (const Peer& peer : hooks_.peers()) {
-        if (peer.pid == cfg_.pid || peer.port <= 0) continue;
-        std::string body;
-        if (!hooks_.fetch(peer.port, cfg_.report_timeout_ms, &body)) {
-            /* §5.4 step 3: no answer is treated as active, so nothing of it is planned. */
-            if (why) why->push_back(peer.model + " did not answer /admin/mem (treated as active)");
-            EngineView g;
-            g.id = id++;
-            g.model = peer.model;
-            g.in_flight = 1;
-            out.push_back(std::move(g));
-            continue;
-        }
-        const Json j = Json::parse(body, nullptr, false);
-        if (!j.is_object()) {
-            if (why) why->push_back(peer.model + " answered /admin/mem without a JSON object");
-            continue;
-        }
-        EngineView g;
-        g.id = id++;
-        g.model = j.value("model", peer.model);
-        g.in_flight = j.value("in_flight", 0);
-        g.last_active_ns = j.value("last_active_ns", (uint64_t)0);
-        if (j.contains("extents") && j["extents"].is_array())
-            for (const auto& x : j["extents"]) {
-                Extent e = extent_from(x);
-                g.committed += e.vram_bytes;
-                g.extents.push_back(e);
-            }
-        out.push_back(std::move(g));
-    }
-    return out;
-}
-
-void Agent::run_shadow(const Pending& p) {
-    const uint64_t now = now_ns();
-    const VramFacts v = probe_vram(cfg_.roots);
-    Json rec = {{"at_ns", now}, {"what", p.ev.what}, {"demand", p.ev.demand}, {"lease_did", p.ev.lease_did}};
-    if (p.ev.demand <= 0) {
-        /* Growth: claims are on demand (§6.5 row 27), so the manager would move nothing. */
-        if (p.ev.demand == 0)
-            RAD_INFO("mem: shadow: %s leaves this engine's KV cache as it is (%s); the manager would move nothing",
-                     p.ev.what.c_str(), p.ev.lease_did.c_str());
-        else
-            RAD_INFO("mem: shadow: %s gives this engine %s back (%s); the manager would move nothing: memory is "
-                     "claimed when a request needs it", p.ev.what.c_str(), gib(-p.ev.demand).c_str(), p.ev.lease_did.c_str());
-        rec["plan"] = Json{{"need", 0}, {"items", Json::array()}};
-        shadow_plans_.fetch_add(1);
-        std::lock_guard<std::mutex> lk(mu_);
-        last_shadow_ = rec;
-        return;
-    }
-    std::vector<EngineView> views;
-    EngineView self;
-    self.id = 0;
-    self.model = cfg_.model;
-    self.in_flight = p.in_flight;
-    self.last_active_ns = p.last_active;
-    self.committed = p.committed;
-    self.extents = p.mine;
-    views.push_back(self);
-    std::vector<std::string> why;
-    for (EngineView& g : peer_views(1, &why)) views.push_back(std::move(g));
-
-    constexpr int kDemander = -1;   /* the engine GpuLease is admitting: not serving, no extents */
-    TierInput t;
-    t.capacity = std::max<int64_t>(v.total, 0);
-    t.free = std::max<int64_t>(v.free, 0);
-    t.reserve = cfg_.params.vram_reserve;
-    t.watermark_floor = cfg_.params.vram_watermark_floor;
-    const int64_t parkable = parkable_vram(kDemander, views);
-    const Pressure pr = pressure(t, p.ev.demand, parkable, true, cfg_.params);
-    const int64_t slack = claim_slack(pr.watermark, cfg_.params);
-    const int64_t need = pr.need > 0 ? pr.need + slack : 0;
-    const Plan plan = plan_vram(need, kDemander, views, cfg_.calib, cfg_.params, now, true);
-
-    /* One phrase per rung and class: bytes, how many extents, and for KV how many conversations. */
-    struct Agg { int64_t bytes = 0; int n = 0; int partial = 0; };
-    std::map<std::pair<int, std::string>, Agg> by;
-    Json items = Json::array();
-    for (const PlanItem& it : plan.items) {
-        const EngineView* g = nullptr;
-        for (const auto& x : views) if (x.id == it.engine) g = &x;
-        std::string label = name(it.cls);
-        if (g && it.engine == 0) {
-            std::lock_guard<std::mutex> lk(mu_);
-            auto m = meta_.find(it.extent);
-            if (m != meta_.end() && it.cls != Class::KvIdle) label = m->second.kind;
-        }
-        Agg& a = by[{(int)it.rung, (g ? g->model : std::string("?")) + " " + label}];
-        a.bytes += it.bytes;
-        ++a.n;
-        if (it.partial) ++a.partial;
-        items.push_back({{"engine", g ? g->model : std::string("?")}, {"extent", it.extent}, {"class", name(it.cls)},
-                         {"rung", name(it.rung)}, {"bytes", it.bytes}, {"partial", it.partial}});
-        RAD_DEBUG("mem: shadow:   rung %s %s extent %llu %s%s", name(it.rung), g ? g->model.c_str() : "?",
-                  (unsigned long long)it.extent, gib(it.bytes).c_str(), it.partial ? " (part)" : "");
-    }
-    std::string took;
-    for (const auto& kv : by) {
-        if (!took.empty()) took += ", ";
-        took += fmt("rung %s %s %s", name((Rung)kv.first.first), kv.first.second.c_str(), gib(kv.second.bytes).c_str());
-        if (kv.second.n > 1) took += fmt(" in %d", kv.second.n);
-        if (kv.second.partial) took += fmt(" (%d in part)", kv.second.partial);
-    }
-    for (int id : plan.stop) {
-        for (const auto& x : views) if (x.id == id) took += (took.empty() ? "" : ", ") + std::string("rung 4 exit ") + x.model;
-    }
-    std::string peers_note;
-    for (const auto& w : why) peers_note += "; " + w;
-    RAD_INFO("mem: shadow: %s takes %s; card free %s, headroom %s, watermark %s -> need %s (+%s slack); the manager "
-             "would %s%s. GpuLease instead: %s%s",
-             p.ev.what.c_str(), gib(p.ev.demand).c_str(), gib(t.free).c_str(), gib(pr.headroom).c_str(),
-             gib(pr.watermark).c_str(), gib(std::max<int64_t>(pr.need, 0)).c_str(), gib(slack).c_str(),
-             need <= 0 ? "move nothing: the headroom covers it" : ("take " + gib(plan.freed) + ": " + took).c_str(),
-             plan.shortfall > 0 ? (", short " + gib(plan.shortfall)).c_str() : "",
-             p.ev.lease_did.c_str(), peers_note.c_str());
-    rec["card"] = {{"free", t.free}, {"headroom", pr.headroom}, {"watermark", pr.watermark}, {"level", level_name(pr.level)}};
-    rec["plan"] = {{"need", need}, {"slack", slack}, {"freed", plan.freed}, {"shortfall", plan.shortfall},
-                   {"items", items}, {"engines", (int)views.size()}};
-    if (!why.empty()) rec["peers"] = why;
-    shadow_plans_.fetch_add(1);
-    std::lock_guard<std::mutex> lk(mu_);
-    last_shadow_ = rec;
-}
-
-Json Agent::last_shadow() const {
-    std::lock_guard<std::mutex> lk(mu_);
-    return last_shadow_.is_null() ? Json::object() : last_shadow_;
 }
 
 /* ------------------------------------------------------------------ the report (§10.1) */
@@ -678,7 +497,6 @@ Json Agent::build_report(const Facts& f, bool full) {
                      {"claims_async_posted", async_posted_.load()},
                      {"refused", orders_refused_.load()}, {"orders_in", orders_in_.load()}, {"orders_out", orders_out_.load()},
                      {"exits_ordered", exits_ordered_.load()}, {"yields", yields_.load()},
-                     {"shadow_plans", shadow_plans_.load()},
                      {"reclaims_local", reclaims_.load()}, {"reclaim_local_bytes", reclaim_bytes_.load()}};
     if (x.is_object()) j["kv_exec"] = x;
     j["jobs"] = {{"ran", jobs_->ran()}, {"refused", jobs_->refused()}, {"failed", jobs_->failed()},
@@ -688,7 +506,6 @@ Json Agent::build_report(const Facts& f, bool full) {
                   {"disk_write_bps", c.disk_write_bps}, {"commit_us_per_gib", c.commit_us_per_gib},
                   {"decommit_us_per_gib", c.decommit_us_per_gib}, {"free_credit_ms", c.free_credit_ms},
                   {"measured_at", c.measured_at}, {"source", cfg_.calib_source}};
-    j["last_shadow"] = last_shadow();
     /* Every extent in full, for an arbiter's plan (§5.4 step 3). */
     j["extents"] = all;
     return j;
@@ -711,7 +528,6 @@ std::string Agent::summary() {
     const Json& v = r["tiers"]["vram"];
     const Json& a = r["accounting"];
     const Json& self = v["self"];
-    const Json sh = last_shadow();
     Json o = {{"capacity", v.value("capacity", (int64_t)0)}, {"used", a.value("sysfs_used", (int64_t)0)},
               {"free", v.value("free", (int64_t)0)}, {"reserve", v.value("reserve", (int64_t)0)},
               {"level", v.value("level", std::string())}, {"committed", self.value("committed", (int64_t)0)},
@@ -721,11 +537,7 @@ std::string Agent::summary() {
               {"unaccounted", a.value("unaccounted", (int64_t)0)}, {"draining", a.value("draining", (int64_t)0)},
               {"conversations", r["kv"].value("conversations_total", (int64_t)0)},
               {"host_pinned", r["tiers"]["host"]["self"].value("pinned", (int64_t)0)},
-              {"shadow_plans", shadow_plans_.load()}, {"state", r.value("state", std::string())}};
-    if (sh.contains("plan"))
-        o["last_shadow"] = {{"what", sh.value("what", std::string())}, {"demand", sh.value("demand", (int64_t)0)},
-                            {"need", sh["plan"].value("need", (int64_t)0)}, {"freed", sh["plan"].value("freed", (int64_t)0)},
-                            {"lease_did", sh.value("lease_did", std::string())}};
+              {"state", r.value("state", std::string())}};
     return o.dump();
 }
 
@@ -776,8 +588,6 @@ std::string Agent::metrics() {
     const Json& hs = t["host"]["self"];
     line("rad_mem_host_pinned_bytes", "use=\"floor\"", hs.value("floor", (int64_t)0));
     line("rad_mem_host_pinned_bytes", "use=\"elastic\"", hs.value("pinned", (int64_t)0) - hs.value("floor", (int64_t)0));
-    head("rad_mem_shadow_plans_total", "counter", "Plans the manager computed, in shadow mode, when GpuLease moved this engine's memory.");
-    line("rad_mem_shadow_plans_total", "", (double)shadow_plans_.load());
     head("rad_mem_jobs_total", "counter", "Jobs marshalled onto the engine loop, by result.");
     line("rad_mem_jobs_total", "result=\"ran\"", (double)jobs_->ran());
     line("rad_mem_jobs_total", "result=\"refused\"", (double)jobs_->refused());

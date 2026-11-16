@@ -363,7 +363,7 @@ int BatchBuilder::init(Program& prog, const Config& cfg, const ChunkGeometry& ge
 }
 
 /* What init() will allocate on every rank's card, for the VRAM budget, which is resolved before
- * the builder. An uncharged reservation would eat --gpu-headroom-mib, where running out faults
+ * the builder. An uncharged reservation would eat --vram-reserve-mib, where running out faults
  * inside the HIP runtime; the block tables grow with --max-num-seqs and the media staging with
  * --max-num-batched-tokens. Uses the same layout() and carve as init(). */
 int64_t BatchBuilder::device_bytes(Program& prog, const Config& cfg, const KVGeom& kvg) {

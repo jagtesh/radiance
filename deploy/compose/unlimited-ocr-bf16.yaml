@@ -21,5 +21,5 @@ services:
       --model /models/unlimited-ocr-bf16.rad
       --host :: --port ${PORT:-8000} --api-key-env RADIANCE_API_KEY
       --tp 1 --max-num-seqs 8 --max-model-len 32768 --kv-cache-dtype fp8
-      --gpu-headroom-mib 96
+      --vram-reserve-mib 96
       --override-chat-template /chat-templates/unlimited-ocr-parser.jinja

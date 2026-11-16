@@ -46,7 +46,6 @@
 #include <thread>
 
 namespace rad {
-class GpuLease;
 namespace mp { class Agent; class StorePool; class JobQueue; struct Snapshot; class SlotPool; class XKv; class XWeights; struct ParkWork; struct ParkDone; }
 
 class Kld;
@@ -78,7 +77,6 @@ public:
     int serve(std::unique_ptr<StallWatch> watch);
     /* The card's shared lease, taken by main() before start(). A text engine reports ready to it
      * once its memory control answers and reconciles it from a timer while serving. */
-    void set_gpu_lease(GpuLease* lease) { gpu_lease_ = lease; }
 
     /* --debug-graph and friends: print everything declare and plan learned, without serving. A
      * first-class mode rather than a verbose-flag side effect, so what runs is always visible. */
@@ -236,21 +234,10 @@ private:
     uint64_t              startup_begin_ns_ = 0;
     std::vector<std::thread>           rank_threads_;
 
-    GpuLease* gpu_lease_ = nullptr;
-    /* Runtime memory control (/admin/memory, GpuLease). The work runs on the loop thread through
-     * mem_jobs_; one call at a time, a second is answered 409 until Stage 4 removes it. */
-    /* `origin` names the caller in the memory manager's shadow log: this engine's own GpuLease
-     * (startup, reconcile), or a POST /admin/memory (another engine's lease admission). */
-    std::string memory_control(const std::string& body, const char* origin = "a POST /admin/memory (an image engine's GpuLease admission)");
-    std::string memory_control_now(const std::string& body, const char* origin);
-    std::mutex memory_mu_;
-    std::atomic<bool> memory_pending_{false};
-
-    /* The memory pressure manager (core/mempress, docs/MEMORY_PRESSURE.md), Stage 2: shadow mode
-     * (engine_mem.cpp). mem_jobs_ is the FIFO of work marshalled onto the loop thread; the agent
-     * accounts this engine's memory as extents, serves /admin/mem and logs the plans it would
-     * make. Both live from serve() until the loop has stopped; the agent is null with
-     * --mem-manager off. */
+    /* The memory agent (core/mempress, docs/MEMORY_PRESSURE.md; engine_mem.cpp). mem_jobs_ is the
+     * FIFO of work marshalled onto the loop thread; the agent accounts this engine's memory as
+     * extents, serves /admin/mem and carries out the manager's orders. Both live from serve()
+     * until the loop has stopped. */
     std::unique_ptr<mp::JobQueue> mem_jobs_;
     std::unique_ptr<mp::Agent>    mem_agent_;
     uint64_t mem_last_active_ = 0;     /* rad_mono_ns() when the engine was last seen with work */
@@ -277,10 +264,14 @@ private:
     std::string mem_carve_id_;         /* the carve's claim, committing until serve() */
     int  mem_carve_claim(int64_t bytes);
     int64_t mem_state_slot_bytes(Rank& r);
+    /* The runtime sequence limit (rung 0a: the state slots above it lose their backing; requests
+     * waiting for a sequence bring it back). Loop thread. `status` is 200, or why nothing or not
+     * everything changed: 409 (running requests hold the slots), 501 (no elastic KV), 400. */
+    struct SeqResize { int status = 200; std::string error; };
+    SeqResize mem_resize_sequences(int64_t want);
     int64_t mem_release_states(int64_t bytes, const char* why, int64_t* seqs_out);
     void    mem_regrow_states();      /* join() refused (another schema): the startup claim stops */
     std::atomic<int64_t> memory_context_limit_{0};
-    int64_t image_first_kv_virtual_mib_ = 0;
     Config cfg_;
     /* The VRAM split each rank actually takes, filled by Engine::plan. Equal to cfg_ on every
      * rank whose cache costs as much per token as the dearest rank's. A cheaper rank (an
@@ -379,7 +370,7 @@ private:
     /* --host-headroom-mib in bytes: the host RAM startup leaves free for the system when it
      * pins host memory (engine_bringup.cpp). 4 GiB suits a busy server; a small host wants to
      * leave less to make room for its tiers, which is why it is a flag and not a constant. */
-    int64_t host_headroom_bytes() const { return cfg_.host_headroom_mib * ((int64_t)1 << 20); }
+    int64_t host_headroom_bytes() const { return cfg_.mem_host_reserve_mib * ((int64_t)1 << 20); }
     /* Resolves --embedding-placement, --vision-tower-placement and --ngram-placement into Config
      * before the card is split (engine_bringup.cpp describes how auto chooses). `wfs` is every
      * rank's footprint, read for its towers. `host_late` is the pinned host memory startup
@@ -735,7 +726,7 @@ private:
     int64_t  arena_floor_ = 0;
     int64_t  arena_last_ = 0;
     uint64_t arena_floor_ns_ = 0;
-    /* VRAM the budget reserves for allocations after start(), on top of --gpu-headroom-mib: the
+    /* VRAM the budget reserves for allocations after start(), on top of --vram-reserve-mib: the
      * step batch's staging (allocated by serve()) and what is built on first use, if ever (the KV
      * tiers' copy staging, the second compute lane's queue). Bring-up's final VRAM reading is
      * checked against both. */
