@@ -460,33 +460,18 @@ Owner: the coordinating Claude session; subagents run on Opus. Update this list 
 starts, finishes or changes, and record the commit when one closes. Open items are in priority
 order within each group.
 
-In progress (Opus agents, started 2026-11-16 13:50)
-- [ ] KV save path (parked 14:50 for the usage limit; adopt and save-room fixes done and live,
-  see Done): left to do, the teardown re-check below. Worktree runtime/scratch/kvsave-wt,
-  deploy script runtime/scratch/kvsave-deploy.sh.
-- [ ] Turn snapshots on Swift: fix landed (a9ebef81), NOT deployed (parked for the usage limit).
+In progress
+- (none for the KV save/adopt and Swift turn-snapshot intervention)
 
 Waiting on the user
 - (none)
 
 Open, high priority
-- [ ] Turn snapshots on Swift: cause found and fixed in a9ebef81 (the DFlash2 drafter's 2048-token
-  window now rides in the checkpoint slot beside linear state, +20 MiB a snapshot; trunk half
-  saved behind the step, drafter half behind the drafter's context pass; `checkpoint-slots auto`
-  counts the ring). Unit test fails before (cached 0,0,0) and passes after (0,928,992, drafting
-  at once). To do: deploy (whole-tree ninja under both locks, fast tier, rolling restart when
-  idle), then the live check: `runtime/scratch/turnsnap-live/bench.py convo <seed> 3` and
-  `decode <seed> 4`; before (live, 14:20): cache 0 every turn, TTFT 0.36-0.44 s on 930-1125-token
-  prompts, decode 85-99 tok/s; `live.py ident 2` must stay `a3e484936d53d8e1 True` (its 30-token
-  prompt takes no snapshot). Startup should say "draft floor: ... 1 in the window snapshot".
-  Old-layout KV saves are refused once (identity). Not done: the per-prompt cost (one copy, now
-  181 MiB on Swift, and one extra short step); an engine-level host test (qwen35_fp8 + DFlash2 on
-  libref dies at an unresolved gated_quant op at the tiny shape).
-- [ ] 4-8 s between the exit save and exit (audit #13): not reproduced by the strace run of
-  13:12 (0.47 s; the save went to the directory). Re-check once a save goes to the hot cache:
-  saves go there again since c4d74cfa (live 14:44: 13 chunks for 3.10 GiB); run
-  runtime/scratch/fix-audit/teardown-probe.sh once (not run: parked for the usage limit).
-- [ ] Pool chunks have almost no huge pages, and the manager cannot fix it: within_size is not
+- [ ] Swift snapshot follow-ups: measure the per-prompt cost (181 MiB copy and one extra
+  short step); an engine-level host test at Swift geometry still fails on an unresolved
+  gated_quant op at the tiny shape. Production deployment and API qualification are complete
+  (see Done); these are separate follow-ups.
+- [ ] Host investigation (separate from completed KV fixes): pool chunks have almost no huge pages: within_size is not
   refusing them (fallocate on an empty memfd tries 2 MiB folios too); host RAM is too fragmented
   (thp_file_fallback 996 of 1024 for 2 GiB) and compaction fails host-wide (compact_fail 3.29 M
   against 153 k successes). A MADV_HUGEPAGE populate got 30 of 1024 at 0.5 GiB/s (fallocate
@@ -549,6 +534,24 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Intervention: Swift turn-snapshot fix a9ebef81 deployed by whole-tree build and rolling
+  restart. Prebuild mem/sched/config tests pass; production fast suite: 178 registered,
+  3 skipped, zero failures (806 s). Three public-API conversations using baseline seeds
+  2000-2002: six follow-ups cached 832-960 tokens (before: zero), TTFT 0.116-0.138 s
+  (before: 0.373-0.409 s); four decode runs 90.8-97.5 tok/s. Swift identity
+  a3e484936d53d8e1 matched twice before and twice after the teardown probe.
+  Old-layout hot cache refused once as expected; new-layout saves adopted successfully.
+  Krea2 768x768 render returned a valid PNG (848424 bytes) in 23.19 s; Swift identity
+  matched again afterwards. Post-adopt conversation cached 832/1024/1024 tokens,
+  TTFT 0.168/0.115/0.061 s. Final API status: Swift and krea2 ready, no held/in-flight
+  work, rolling_restart=false.
+- [x] Exit-delay re-check: teardown-probe.sh ran with strace at 15:19 UTC. Hot-cache save
+  1.73 GiB / 7 chunks in 328 ms; save log to worker exit 0.578 s, stop API 1.01 s.
+  No slow non-futex syscall over 50 ms reported. Adopt on next start 11.6 ms.
+  The suspected 4-8 s delay did not reproduce; reopen only with a new trace.
+  Receipts: runtime/scratch/intervention-logs/ and
+  runtime/scratch/fix-audit/teardown-strace.151931.
+
 - [x] Directory KV save adopt was quadratic: the hole check (86e806e9) did SEEK_HOLE from each
   record, walking a tmpfs file to its end each time. One extent walk now; the adopt line has a
   breakdown (ba042391). Live 14:44: 3.10 GiB from /dev/shm adopted in 32.0 ms (hole scan 31.4 ms),
