@@ -260,6 +260,7 @@ int Driver::enable_auxiliary(const Program& p, std::unique_ptr<qwen::AuxiliaryPi
         }
         return 0;
     };
+    external_preview_ = find("lat_preview", 64, decl_.max_tokens * decl_.max_lanes);
     external_cond_ = find("te.x",4096,max_tok_);
     external_refs_ = find("ref_lat",64,1);
     external_decode_ = find("vdec.lat",64,decl_.max_tokens);
@@ -317,6 +318,8 @@ int Driver::configure_krea_buffers(const Program& p, bool needs_state, bool need
         }
         return 0;
     };
+    if (!external_state_) external_state_ = find("lat_state", 64, decl_.max_tokens * decl_.max_lanes);
+    if (!external_preview_) external_preview_ = find("lat_preview", 64, decl_.max_tokens * decl_.max_lanes);
     if (!external_cond_) external_cond_ = find("te.taps", 2560, store_rows_ * 12);
     if (!external_cond_) return RAD_E_UNSUPPORTED;
     if (needs_preview) {
@@ -578,6 +581,14 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
         r->sampler_switch_step < 1 || r->sampler_switch_step >
         (r->steps > 0 ? r->steps : d.default_steps) - 3))
         return no("dual sampling requires Krea generation and at least three finishing steps");
+    if (r->variations < 1 || r->variations > 4 || !std::isfinite(r->branch_at_percent) ||
+        r->branch_at_percent <= 0 || r->branch_at_percent >= 100)
+        return no("variations must be 1..4 and branch_at_percent must be greater than 0 and less than 100");
+    if (r->variations > 1 && (r->n != 1 || M.discrete() || !r->auxiliary ||
+        !external_state_ || !external_preview_ || r->inpaint || r->sampler_switch_step ||
+        !(M.krea || M.edit || M.kroma || qwen_comfy()) ||
+        (r->steps > 0 ? r->steps : d.default_steps) < 2))
+        return no("related variations require one lane, at least two flow Euler steps, and an auxiliary Krea/Qwen/Kroma pipeline; masks and dual samplers are not supported");
     if ((uint32_t)r->cond_opts & ~d.cond_opts)
         return no("a conditioning option (rebalance) this model does not serve");
     r->ticket->t_submit_ns = (int64_t)rad_mono_ns();
@@ -657,7 +668,7 @@ int64_t Driver::rows_needed() const {
     int64_t need = 0;
     for (const auto& j : jobs_) {
         if (j->failed || j->req->ticket->cancel.load(std::memory_order_acquire)) continue;
-        if (j->admitted && j->images_done >= j->req->n) continue;
+        if (j->admitted && j->images_done >= j->req->n * j->req->variations) continue;
         need = std::max(need, job_rows_locked(*j));
     }
     return need;
@@ -816,10 +827,15 @@ int Driver::admit_locked() {
             j.lanes.push_back(l);
         }
         r.ticket->steps = n_steps;
+        if (r.variations > 1) {
+            j.split_step = std::clamp(int(std::lround(n_steps * r.branch_at_percent / 100.0f)), 1, n_steps - 1);
+            j.branch_clean.resize(size_t(j.tokens * 64));
+            r.ticket->shared_steps = j.split_step;
+        }
         int64_t in_tok = (int64_t)r.pos.tokens.size();
         if (r.has_neg) in_tok += (int64_t)r.neg.tokens.size();
         r.ticket->in_tokens = in_tok;
-        r.ticket->out_tokens = j.tokens * r.n;
+        r.ticket->out_tokens = j.tokens * r.n * r.variations;
         j.admitted = true;
     }
     return RAD_OK;
@@ -954,9 +970,9 @@ const RadBatch* Driver::next(int step) {
         bool decoding = false;
         for (int32_t l : j.lanes) decoding |= lanes_[size_t(l)].external_decoding.valid();
         if (decoding && (cancelled || j.failed)) { ++it; continue; }
-        const bool gone = j.failed || cancelled || (j.admitted && j.images_done >= j.req->n);
+        const bool gone = j.failed || cancelled || (j.admitted && j.images_done >= j.req->n * j.req->variations);
         if (!gone) { ++it; continue; }
-        if (cancelled && !j.failed && j.images_done < j.req->n)
+        if (cancelled && !j.failed && j.images_done < j.req->n * j.req->variations)
             j.req->ticket->finish(RAD_E_CANCELLED, "the request was cancelled");
         release_locked(j);
         it = jobs_.erase(it);
@@ -1388,6 +1404,8 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
                 f |= RAD_GEN_F_PREVIEW;
                 mark = true;
             }
+            if (j.req->variations > 1 && ln.index == 0 && ln.step + 1 == j.split_step)
+                f |= RAD_GEN_F_PREVIEW; // Capture x0 without requesting a VAE preview.
             pass_.lanes.push_back(e.lane);
             pass_.marks.push_back(mark ? 1 : 0);
         }
@@ -1487,6 +1505,19 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
     }
     pass_.kind = RAD_GEN_PASS_DENOISE;
     for (const E& e : es) {
+        if (e.branch) continue;
+        Job& j = *job_locked(e.j->id);
+        const Lane& ln = lanes_[(size_t)e.lane];
+        if (j.req->variations > 1 && ln.index == 0 && ln.step + 1 == j.split_step)
+            rb_.push_back({external_preview_, j.tokens * 64 * 2, j.branch_clean.data(),
+                           int64_t(e.lane) * decl_.max_tokens * 64 * 2});
+        if (j.branch_upload) {
+            uploads_.push_back({external_state_, int64_t(e.lane) * decl_.max_tokens * 64 * 2,
+                               int64_t(j.branch_initial.size() * 2), j.branch_initial.data()});
+            j.branch_upload = false;
+        }
+    }
+    for (const E& e : es) {
         const Lane& ln = lanes_[(size_t)e.lane];
         if (!qwen_comfy() && !mode_of(*e.j).edit && !mode_of(*e.j).kroma) continue;
         if (e.branch || ln.step != 0) continue;
@@ -1556,6 +1587,7 @@ int Driver::done() {
             if (!j) continue;
             if (ln.step == 0 && j->req->ticket->t_first_step_ns == 0)
                 j->req->ticket->t_first_step_ns = (int64_t)now;
+            ++j->req->ticket->denoiser_evaluations;
             ++ln.step;
             const int32_t n_steps = (int32_t)j->sigmas.size() - 1;
             if (pass_.marks[i]) ln.preview_due = true;
@@ -1642,7 +1674,37 @@ void Driver::publish_image(Job& j, Lane& ln, Image&& im, bool preview) {
         ++j.images_done;
     }
     j.req->ticket->push(std::move(im));
-    if (j.images_done >= j.req->n) {
+    if (!preview && j.images_done < j.req->variations && j.req->variations > 1) {
+        // Reuse conditioning, references and the same physical lane. Only the suffix is rerun.
+        try {
+            const uint64_t seed = j.req->seed + uint64_t(j.images_done);
+            std::vector<uint16_t> noise;
+            if (mode_of(j).kroma) {
+                provider::Tensor zero;
+                const uint64_t h = j.req->height / 8, w = j.req->width / 8;
+                zero.dtype = "F32"; zero.shape = {1, 16, h, w}; zero.data.resize(size_t(16 * h * w * 4));
+                noise = kroma_enhance::initial_rows(zero, j.req->height, j.req->width, seed, 1.0f);
+            } else if (qwen_comfy()) {
+                const auto normal = qwen::torch_cpu_noise(seed, j.h_lat, j.w_lat);
+                noise.resize(normal.size());
+                for (size_t i = 0; i < normal.size(); ++i) noise[i] = rad_f32_to_bf16(normal[i]);
+            } else {
+                noise = krea::edit_noise(seed, {j.req->width, j.req->height});
+            }
+            if (noise.size() != j.branch_clean.size()) throw std::runtime_error("branch latent geometry mismatch");
+            const float sigma = j.sigmas[size_t(j.split_step)];
+            j.branch_initial.resize(noise.size());
+            for (size_t i = 0; i < noise.size(); ++i)
+                j.branch_initial[i] = rad_f32_to_bf16((1.0f - sigma) * rad_bf16_to_f32(j.branch_clean[i]) +
+                                                     sigma * rad_bf16_to_f32(noise[i]));
+            j.branch_upload = true;
+            ln.index = j.images_done; ln.seed = seed; ln.step = j.split_step;
+            ln.finished = false; ln.previews_done = 0;
+            ln.preview_at.erase(std::remove_if(ln.preview_at.begin(), ln.preview_at.end(),
+                [&](int at) { return at <= j.split_step; }), ln.preview_at.end());
+        } catch (const std::exception& e) { fail_locked(j, RAD_E_IO, e.what()); }
+    }
+    if (j.images_done >= j.req->n * j.req->variations) {
         j.req->ticket->t_done_ns = int64_t(rad_mono_ns());
         j.req->ticket->finish(RAD_OK);
     }

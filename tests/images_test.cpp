@@ -51,6 +51,20 @@ TEST(image_http_capacity_refuses_explicit_and_default_oversize_before_submit) {
     CHECK_EQ(s.img.got.size(), size_t(1));
 }
 
+TEST(related_variation_arguments_are_validated_before_submission) {
+    Images s;
+    for (const auto& body : {json{{"prompt","x"},{"variations",0}},
+        json{{"prompt","x"},{"variations",5}}, json{{"prompt","x"},{"variations",2.5}},
+        json{{"prompt","x"},{"branch_at_percent",50}},
+        json{{"prompt","x"},{"variations",2},{"branch_at_percent",100}},
+        json{{"prompt","x"},{"variations",2},{"branch_at_percent",0}},
+        json{{"prompt","x"},{"variations",2},{"branch_at_percent","75"}},
+        json{{"prompt","x"},{"variations",2},{"n",2}}}) {
+        CHECK_EQ(s.post("/v1/images/generations",body).status,400);
+        CHECK(s.img.got.empty());
+    }
+}
+
 /* A PNG of w x h with every pixel `rgba`. */
 std::string png(int32_t w, int32_t h, uint8_t alpha_left, uint8_t alpha_right) {
     std::vector<uint8_t> px((size_t)w * h * 4, 200);

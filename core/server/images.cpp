@@ -65,6 +65,8 @@ struct ImgReq {
     double      cfg = 1.0;
     int32_t     w = 0, h = 0, n = 1, steps = 0, previews = 0;
     int32_t     sampler = 0, scheduler = 0, sampler_switch_step = 0;
+    int32_t     variations = 1;
+    float       branch_at_percent = 50.0f;
     bool        seed_given = false;
     uint64_t    seed = 0;
     std::string background = "auto", format = "png", quality = "auto";
@@ -79,7 +81,7 @@ struct ImgReq {
 /* A multipart field's text as the JSON value the same field takes in a JSON body. */
 json form_value(const std::string& key, const std::string& v) {
     static const char* ints[] = { "n", "seed", "steps", "num_inference_steps", "partial_images",
-                                  "output_compression", "width", "height", "sampler_switch_step" };
+                                  "output_compression", "width", "height", "sampler_switch_step", "variations" };
     for (const char* k : ints)
         if (key == k) {
             char* e = nullptr;
@@ -87,7 +89,7 @@ json form_value(const std::string& key, const std::string& v) {
             if (e && *e == 0 && !v.empty()) return json(x);
             return json(v);
         }
-    if (key == "true_cfg_scale" || key == "guidance_scale") {
+    if (key == "true_cfg_scale" || key == "guidance_scale" || key == "branch_at_percent") {
         char* e = nullptr;
         const double x = std::strtod(v.c_str(), &e);
         if (e && *e == 0 && !v.empty()) return json(x);
@@ -365,7 +367,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         "output_compression", "response_format", "stream", "partial_images", "moderation",
         "style", "user", "input_fidelity", "seed", "negative_prompt", "true_cfg_scale",
         "guidance_scale",
-        "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler", "sampler_switch_step",
+        "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler", "sampler_switch_step", "variations", "branch_at_percent",
         "rebalance", "mode", "reference_position",
     };
     for (auto it = body.begin(); it != body.end(); ++it) {
@@ -454,6 +456,17 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         return error_response(
             err_bad("n", "expected an integer in 1.." + std::to_string(info.max_lanes)), req.peer);
     r.n = body.contains("n") && !body["n"].is_null() ? (int32_t)v : 1;
+    if (num("variations", 1, 4, &v) < 0)
+        return error_response(err_bad("variations", "expected an integer in 1..4"), req.peer);
+    if (body.contains("variations") && !body["variations"].is_null()) r.variations = int32_t(v);
+    if (body.contains("branch_at_percent")) {
+        const auto& p = body["branch_at_percent"];
+        if (!p.is_number() || !std::isfinite(p.get<double>()) || p.get<double>() <= 0 || p.get<double>() >= 100 || r.variations == 1)
+            return error_response(err_bad("branch_at_percent", "requires variations > 1 and a percentage greater than 0 and less than 100"), req.peer);
+        r.branch_at_percent = p.get<float>();
+    }
+    if (r.variations > 1 && r.n != 1)
+        return error_response(err_bad("variations", "use n=1; variations returns 2..4 related images serially"), req.peer);
     if (str("background", &r.background) < 0 ||
         (r.background != "auto" && r.background != "transparent" && r.background != "opaque")) {
         ApiError e = err_bad("background", "expected auto, transparent or opaque");
@@ -815,6 +828,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     g->sampler = r.sampler;
     g->scheduler = r.scheduler;
     g->sampler_switch_step = r.sampler_switch_step;
+    g->variations = r.variations;
+    g->branch_at_percent = r.branch_at_percent;
     g->seed = r.seed;
     g->previews = r.previews;
     g->cond_opts = r.rebalance;
@@ -1105,6 +1120,12 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
                                           { "image_tokens", image_tok } };
         return u;
     };
+    auto branching = [ticket, prefix_seed=r.seed, percent=r.branch_at_percent]() {
+        return json{{"prefix_seed",prefix_seed},{"requested_percent",percent},
+                    {"shared_steps",ticket->shared_steps},{"total_steps",ticket->steps},
+                    {"effective_percent",ticket->steps > 0 ? 100.0 * ticket->shared_steps / ticket->steps : 0.0},
+                    {"denoiser_evaluations",ticket->denoiser_evaluations.load()}};
+    };
     const int64_t created = (int64_t)std::time(nullptr);
 
     if (!r.stream) {
@@ -1128,7 +1149,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             }
         }
         admission.reset();
-        if (ticket->status() < 0 || (int32_t)done.size() != r.n) {
+        if (ticket->status() < 0 || (int32_t)done.size() != r.n * r.variations) {
             /* RAD_E_INVAL is the driver's admission refusal (a request this deployment can never
              * serve, e.g. conditioning longer than the cache), so a 400; anything else failed
              * while running. */
@@ -1172,6 +1193,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         out["quality"] = r.quality;
         out["size"] = size_s;
         out["usage"] = usage();
+        if (r.variations > 1) out["branching"] = branching();
         metrics_.observe_http(200);
         return HttpResponse::json_body(200, json_dump(out));
     }
@@ -1184,7 +1206,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     const std::string kind = edit ? "image_edit" : "image_generation";
     auto finished = std::make_shared<bool>(false);
     const std::string quality = r.quality;
-    res.next = [this, ticket, kind, encode, created, size_s, bg_out, fmt, quality, usage,
+    res.next = [this, ticket, kind, encode, created, size_s, bg_out, fmt, quality, usage, branching, variants=r.variations,
                 finished](std::string& chunk) mutable -> bool {
         if (*finished) return false;
         gen::Image im;
@@ -1205,7 +1227,8 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
                 ev["output_format"] = fmt;
                 ev["index"] = im.index;
                 if (im.preview) ev["partial_image_index"] = im.preview_no;
-                else { ev["usage"] = usage(); ev["seed"] = im.seed; }
+                else { ev["usage"] = usage(); ev["seed"] = im.seed;
+                    if (variants > 1) ev["branching"] = branching(); }
             }
             chunk = "event: " + ev["type"].get<std::string>() + "\ndata: " + json_dump(ev) + "\n\n";
             return true;

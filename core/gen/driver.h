@@ -133,6 +133,9 @@ private:
         std::future<kroma_enhance::Prepared> kroma_preparing;
         krea::IdentityReference krea_reference;
         bool krea_ready = false;
+        int32_t split_step = 0;
+        std::vector<uint16_t> branch_clean, branch_initial;
+        bool branch_upload = false;
     };
     struct Lane {
         bool     busy = false;      /* held by request job_id */
