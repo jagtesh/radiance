@@ -1107,6 +1107,13 @@ alternations with the answer identical after each render, a qwen-image render (`
 every worker started with `--manager-link --vram-reserve-mib 256`. The first Swift start refused
 its previous save once ("another KV layout": the save identity had gained fields in 3f11da86).
 
+*Live again (2026-11-16 12:56 UTC, 14e10cd4)*, with the metrics, the claim that dies with its
+claimer, the scenario and property tests, and the safety agent's batch (turn snapshots, the pool's
+order of reclaim, accounting): whole-tree build, serial fast tier 178 of 178 (3 skipped for want of a
+card), one manager restart. Swift `a3e484936d53d8e1` before and after, 8 alternations identical,
+qwen-image `b60752df7b06d61e`; 27 claims granted and none refused, 52 park orders answered, and
+`rad_mem_dropped_bytes_total` at zero for every reason on Swift.
+
 Still in the engine and listed above as the manager's: the copies of a park and a restore and
 their calibration (phase 3f), the host budget (`hostbudget.*`, until every pinned allocation asks
 first), `mem-activate-hold-ms` (the engine's activity vote, beside the manager's count), and the
