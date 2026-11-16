@@ -606,7 +606,8 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
         if (mem_agent_ && mem_agent_->arbitrated() && cfg_.mem_lora_park == "on") {
             const int64_t want = mbs + ma + mw1 + mw2 + mcodes + mexps + mstats + 7 * 256;
             const mp::ClaimResult cr = mem_agent_->claim_sync(want, "the LoRA delta build's scratch",
-                                                              cfg_.mem_claim_timeout_s * 1000);
+                                                              cfg_.mem_claim_timeout_s * 1000, mem_srv_.load() != nullptr);
+            if (!cr.granted && cr.why.rfind("request_cancelled", 0) == 0) return RAD_E_CANCELLED;
             if (cr.granted) scratch_claim = cr.id;
             else RAD_WARN("lora: no claim for the delta build's scratch (%s); building on the host", cr.why.c_str());
             skip_gpu = !cr.granted;
@@ -908,6 +909,7 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
                 int64_t pools = 0;
                 double worst = 0.0;
                 if (rc == RAD_OK) rc = mem_ensure_delta_locked(err, /*keep_mark=*/true);
+                if (rc == RAD_E_CANCELLED) return rc; // Retain the parked stack; do not recompose for a dead request.
                 if (rc == RAD_OK) rc = lora_delta_load(psl, {}, ss, &pools, &worst, err, /*cache_only=*/true);
                 {
                     std::lock_guard<std::mutex> dk(mem_delta_mu_);

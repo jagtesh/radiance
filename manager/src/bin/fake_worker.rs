@@ -409,9 +409,10 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
                 let busy=v["fake_admission_busy"]==true;
                 if busy {st.in_flight.fetch_add(1,Ordering::SeqCst);}
                 let link=st.link.lock().unwrap().as_ref().unwrap().clone();
+                let verb = if v["fake_request_claim"] == true { CLAIM_REQUEST } else { CLAIM };
                 let granted=tokio::task::spawn_blocking(move || {
                     let id=format!("admission-{}-{}",std::process::id(),link.next.fetch_add(1,Ordering::SeqCst));
-                    send_line(&format!("{CLAIM} {id} {} pre-admission allocation\n",gib << 30));
+                    send_line(&format!("{verb} {id} {} pre-admission allocation\n",gib << 30));
                     let until=std::time::Instant::now()+Duration::from_secs(10);
                     let mut answers=link.claim_answers.lock().unwrap();
                     loop {

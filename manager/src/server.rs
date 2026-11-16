@@ -451,13 +451,7 @@ const HOP: &[&str] = &[
 struct Guarded {
     body: Incoming,
     _lease: Lease,
-    conn: tokio::task::JoinHandle<()>,
-}
-
-impl Drop for Guarded {
-    fn drop(&mut self) {
-        self.conn.abort();
-    }
+    _conn: HangupWatch,
 }
 
 impl Body for Guarded {
@@ -518,9 +512,10 @@ async fn proxy(
         Ok(x) => x,
         Err(e) => return error(StatusCode::BAD_GATEWAY, "bad_gateway", &format!("{model}: {e}")),
     };
-    let conn = tokio::spawn(async move {
-        let _ = conn.await;
-    });
+    let disconnected = gone.clone();
+    let conn = HangupWatch(tokio::spawn(async move {
+        tokio::select! { _ = conn => {}, _ = disconnected.wait() => {} }
+    }));
     let mut b = Request::builder().method(parts.method.clone()).uri(&path_and_query);
     for (k, v) in parts.headers.iter() {
         if !HOP.contains(&k.as_str()) && k.as_str() != "x-forwarded-for" {
@@ -540,7 +535,7 @@ async fn proxy(
     let resp = tokio::select! {
         r = tx.send_request(req) => r,
         _ = gone.wait() => {
-            conn.abort();
+            conn.0.abort();
             m.logs.line(&w.name, "[manager] the client left before the reply: connection to the worker closed");
             return error(StatusCode::from_u16(499).unwrap(), "client_closed", "the client left");
         }
@@ -548,7 +543,7 @@ async fn proxy(
     let resp = match resp {
         Ok(r) => r,
         Err(e) => {
-            conn.abort();
+            conn.0.abort();
             let st = w.inner.lock().unwrap().last_exit.clone();
             return error(StatusCode::BAD_GATEWAY, "bad_gateway",
                          &format!("{model}: the worker did not answer: {e}{}",
@@ -556,7 +551,7 @@ async fn proxy(
         }
     };
     let (rparts, rbody) = resp.into_parts();
-    let mut out = Response::new(Guarded { body: rbody, _lease: lease, conn }.boxed_unsync());
+    let mut out = Response::new(Guarded { body: rbody, _lease: lease, _conn: conn }.boxed_unsync());
     *out.status_mut() = rparts.status;
     for (k, v) in rparts.headers.iter() {
         if !["connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade"].contains(&k.as_str()) {

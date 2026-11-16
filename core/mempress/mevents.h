@@ -17,8 +17,8 @@ namespace rad::mp {
 std::string mev_extents(const std::string& model, int in_flight, uint64_t last_active_ns, int64_t committed,
                         uint64_t engine_epoch, const std::vector<Extent>& extents);
 
-/* "CLAIM <id> <bytes> <why>\n": a claim for VRAM (newlines in `why` become spaces). */
-std::string mline_claim(const std::string& id, int64_t bytes, const std::string& why);
+/* CLAIM or CLAIM_REQUEST <id> <bytes> <why>: request-owned claims expire with HTTP demand. */
+std::string mline_claim(const std::string& id, int64_t bytes, const std::string& why, bool request_bound = false);
 /* "DONE <id>\n": the granted memory is committed. */
 std::string mline_done(const std::string& id);
 

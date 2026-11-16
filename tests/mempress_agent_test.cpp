@@ -528,7 +528,7 @@ TEST(a_managed_worker_with_a_dead_manager_link_is_granted_only_what_is_already_i
     int asked = 0, parks = 0;
     mp::AgentHooks h;
     h.account = [&] { return snap; };
-    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, mp::ClaimResult*) {
+    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, bool, mp::ClaimResult*) {
         asked++;
         return false;                           /* the link is dead: no answer, no manager */
     };
@@ -640,7 +640,7 @@ TEST(a_managed_engine_takes_orders_and_its_pressure_level_from_the_manager) {
     h.account = [&] { return snap; };
     h.park = [&](const mp::ParkWork& w) { ++parks; last = w; mp::ParkDone d; d.decommitted = d.vram_freed = 1 * GiB; return d; };
     h.manager_event = [&](const std::string& l) { std::lock_guard<std::mutex> lk(em); events.push_back(l); };
-    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, mp::ClaimResult* res) {
+    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, bool, mp::ClaimResult* res) {
         res->granted = true;
         res->rounds = 1;
         res->freed = 2 * GiB;
@@ -816,7 +816,7 @@ TEST(each_memory_metric_moves_when_its_event_happens) {
     h.account = [&] { return snap; };
     h.park = [&](const mp::ParkWork&) { return mp::ParkDone{}; };
     h.manager_event = [](const std::string&) {};
-    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, mp::ClaimResult* res) {
+    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, bool, mp::ClaimResult* res) {
         res->granted = grant;
         res->why = grant ? "the headroom covered it" : "no memory within 1 s";
         return true;
@@ -967,3 +967,29 @@ TEST(the_extents_event_is_the_whole_table_pushed_when_it_changed) {
 }
 
 RAD_TEST_MAIN()
+
+TEST(restore_claims_follow_http_demand_while_startup_claims_remain_independent) {
+    Tree t; t.card(32 * GiB, 20 * GiB); t.process(100, "5000");
+    std::atomic<int> independent{0}, request_owned{0};
+    mp::AgentHooks h;
+    h.account = [] { return swift_like(1, 2); };
+    h.manager_event = [](const std::string&) {};
+    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t,
+                          bool request_bound, mp::ClaimResult* out) {
+        if (request_bound) ++request_owned; else ++independent;
+        out->granted = !request_bound;
+        out->why = request_bound ? "request_cancelled: no live request" : "startup";
+        return true;
+    };
+    mp::Agent a(config(t), h);
+    CHECK(a.claim_sync(GiB, "startup", 1000).granted);
+    REQUIRE(a.claim_restore(GiB, "restore"));
+    mp::ClaimResult result;
+    const auto until = std::chrono::steady_clock::now()+std::chrono::seconds(1);
+    while (!a.restore_claim(&result)) {
+        REQUIRE(std::chrono::steady_clock::now()<until);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    CHECK(!result.granted);
+    CHECK_EQ(independent.load(),1); CHECK_EQ(request_owned.load(),1);
+}

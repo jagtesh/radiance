@@ -32,10 +32,10 @@ std::string mev_extents(const std::string& model, int in_flight, uint64_t last_a
                  { "committed", committed }, { "engine_epoch", engine_epoch }, { "extents", xs } }.dump() + "\n";
 }
 
-std::string mline_claim(const std::string& id, int64_t bytes, const std::string& why) {
+std::string mline_claim(const std::string& id, int64_t bytes, const std::string& why, bool request_bound) {
     std::string w = why;
     for (char& c : w) if (c == '\n' || c == '\r') c = ' ';
-    return std::string(RAD_MANAGER_CLAIM) + " " + id + " " + std::to_string((long long)bytes) + " " + w + "\n";
+    return std::string(request_bound ? RAD_MANAGER_CLAIM_REQUEST : RAD_MANAGER_CLAIM) + " " + id + " " + std::to_string((long long)bytes) + " " + w + "\n";
 }
 
 std::string mline_done(const std::string& id) { return std::string(RAD_MANAGER_DONE) + " " + id + "\n"; }

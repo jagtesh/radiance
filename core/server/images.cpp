@@ -1046,6 +1046,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     admission->counts = admissions_;
     g->admission_hold = admission;
 
+    if (req.peer_gone()) return HttpResponse::text(499, "client closed request\n");
     /* ---- the adapters' slot, held until the driver retires the request */
     std::string lora_note;
     if (!loras.empty()) {
@@ -1059,6 +1060,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         }
     }
 
+    if (req.peer_gone()) return HttpResponse::text(499, "client closed request\n");
     /* ---- admitted and queued */
     std::shared_ptr<gen::Ticket> ticket = g->ticket;
     {

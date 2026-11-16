@@ -499,6 +499,10 @@ Open, high priority
   released in 40 min seen, against 40 growths and 11 whole-set take-backs in 50 min before).
 
 Open, medium priority
+- [ ] Research opportunity: inspect early predicted-clean image previews for pose/composition,
+  reject poor seeds and continue promising ones. User observed similar composition after a
+  roughly 20% split; this is an observation, not a qualified threshold. Existing preview x0 and
+  cancellation paths could support it. Related primary research: https://www.vision.caltech.edu/psp/.
 - [ ] Strengthen the tests the mutation review (`docs/audits/2026-11-16-mutation-review.md`) found
   weak: land its pool `make_room` test (branch `mutation-review`, 79ecd5df); the CPU-budget test
   passes a constant x4; the unread-option scan counts any same-named field as read (`step`); the
@@ -547,6 +551,19 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Abandoned LLM/native HTTP requests cancel upstream work promptly, including before response
+  headers. Added request-owned `CLAIM_REQUEST` in manager protocol 11; mirrored both sides and
+  golden contract. Runtime restore/KV/LoRA claims expire when the last HTTP lease disappears,
+  including while queued for the arbiter. HTTP-demand generations prevent later requests from
+  reviving old claims; shared demand preserves the restore. Interruptible waits clear yields
+  without waiting for the peer's inference to finish. A cancelled LoRA restore cannot fall back
+  to CPU recomposition. Startup/preload claims remain independent; already-granted restore or
+  GPU operations finish safely. Fixed the disconnect notification registration race too.
+  New e2e tests cover active and queued cancellation plus surviving shared demand. Engine claim
+  ownership, protocol/golden, image/HTTP and full Rust workspace tests passed. Whole build and
+  coordinated manager/worker restart deployed protocol 11; final running hashes matched.
+  A real Swift stream closed after its first token reported abort within 45 ms and zero active
+  leases. No new image sampling run. Evidence: docs/audits/evidence/2026-11-16/request-cancellation/.
 - [x] HTTP hang investigation: the stuck chat POST was queued unread at the manager, not active
   in Swift; an MCP POST was stranded too. Confirmed that a detached disconnect watcher could
   retain the socket after its HTTP handler ended. Watcher now has an abort-on-drop owner scoped

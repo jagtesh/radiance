@@ -90,7 +90,7 @@ bool Agent::claim_restore(int64_t bytes, const std::string& why) {
     if (restore_claimer_.joinable()) restore_claimer_.join();
     restore_running_ = true;
     restore_claimer_ = std::thread([this, bytes, why] {
-        ClaimResult r = claim_sync(bytes, why, cfg_.claim_timeout_ms);
+        ClaimResult r = claim_sync(bytes, why, cfg_.claim_timeout_ms, true);
         std::lock_guard<std::mutex> g(rmu_);
         restore_res_ = std::move(r);
         restore_running_ = false;
@@ -162,7 +162,7 @@ void Agent::publish_tick() {
 
 /* ------------------------------------------------------------------ claims */
 
-ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t timeout_ms) {
+ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t timeout_ms, bool request_bound) {
     ClaimResult res;
     res.bytes = bytes;
     const auto t0 = std::chrono::steady_clock::now();
@@ -192,7 +192,7 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
      * only what is already this engine's own is granted. */
     if (hooks_.manager_claim) {
         res.id = fmt("c-%lld-%d", (long long)cfg_.pid, claim_seq_.fetch_add(1) + 1);
-        if (hooks_.manager_claim(res.id, bytes, why, timeout_ms, &res)) {
+        if (hooks_.manager_claim(res.id, bytes, why, timeout_ms, request_bound, &res)) {
             RAD_INFO("mem: claim %s %s by the manager in %lld ms: %s", res.id.c_str(), res.granted ? "granted" : "refused",
                      (long long)waited(), res.why.c_str());
             dead_link_budget_.store(-1);   /* a manager answers again: its grants are the budget */
@@ -265,7 +265,7 @@ void Agent::claimer() {
         /* §5.3: a claim the engine's own memory covers bypasses the queue. The scheduler already
          * parked this engine's idle KV (reclaim_local) before the commit was refused, so what is
          * left is free chunks, taken by the arbitration's own rung 0b. */
-        const ClaimResult r = claim_sync(bytes, why.empty() ? "a KV chunk the card refused" : why, cfg_.claim_timeout_ms);
+        const ClaimResult r = claim_sync(bytes, why.empty() ? "a KV chunk the card refused" : why, cfg_.claim_timeout_ms, true);
         claim_done(r.id);
         {
             std::lock_guard<std::mutex> lk(qmu_);

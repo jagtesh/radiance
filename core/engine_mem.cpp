@@ -242,8 +242,8 @@ void Engine::mem_open() {
              * nobody. */
             if (alone_why.empty()) {
                 hooks.manager_claim = [link](const std::string& id, int64_t bytes, const std::string& why,
-                                             int64_t timeout_ms, mp::ClaimResult* res) -> bool {
-                    const std::string ans = link->request(mp::mline_claim(id, bytes, why), id, timeout_ms + 5000);
+                                             int64_t timeout_ms, bool request_bound, mp::ClaimResult* res) -> bool {
+                    const std::string ans = link->request(mp::mline_claim(id, bytes, why, request_bound), id, timeout_ms + 5000);
                     if (ans.empty()) {
                         if (!link->alive()) return false;   /* the link is dead: only its own budget (claim_sync) */
                         res->granted = false;
@@ -696,10 +696,10 @@ int Engine::mem_ensure_delta_locked(std::string* err, bool keep_mark) {
     if (mem_agent_ && mem_agent_->arbitrated()) {
         const mp::ClaimResult cr = mem_agent_->claim_sync(need, "the LoRA delta planes of " +
                                                               (cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name),
-                                                          cfg_.mem_claim_timeout_s * 1000);
+                                                          cfg_.mem_claim_timeout_s * 1000, true);
         if (!cr.granted) {
             if (err) *err = "no memory for the LoRA delta: " + cr.why;
-            return RAD_E_NOMEM;
+            return cr.why.rfind("request_cancelled", 0) == 0 ? RAD_E_CANCELLED : RAD_E_NOMEM;
         }
         claim = cr.id;
     }
@@ -929,6 +929,8 @@ void Engine::mem_weights_tick() {
             return;
         }
     }
+    // Once granted, finish the restore transaction before DONE. An unused DONE would leave
+    // a phantom committing reservation; cancellation before grant is handled by the manager.
     if (mem_agent_) mem_agent_->set_weights_state(mp::Agent::Weights::Restoring);
     const char* for_what = srv && srv->waiting() + srv->in_flight() > 0 ? "a request" : "a request line";
     /* The arena and the pool first: a commit, no copy. */

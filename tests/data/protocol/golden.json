@@ -1,5 +1,5 @@
 {
- "protocol": 10,
+ "protocol": 11,
  "_about": "One of each body and line radiance manager's arbiter and its workers exchange (core/manager_protocol.h). The engine's half (report, event_extents, park_reply, park_stale_reply, exit_reply, lines.claim, lines.done) is what tests/manager_contract_test.cpp makes with the real agent; the manager's half (report_view, event_view, park_order, exit_order, lines.grant, lines.refuse, lines.pressure) is what manager/src/arbiter.rs contract_tests make with the arbiter's functions. Each side's test also reads the other's half. RAD_CONTRACT_PRINT=1 on either test prints what that side writes today.",
  "report": {
   "schema": 2,
@@ -103,6 +103,7 @@
  },
  "event_extents": "EVENT extents {\"committed\":4026531840,\"engine_epoch\":0,\"extents\":[{\"clean\":true,\"cls\":3,\"depth\":0,\"gen\":0,\"host_bytes\":0,\"id\":1,\"last_restore_ns\":0,\"last_use_ns\":0,\"owner_sub\":7,\"pins\":0,\"slack\":0,\"source\":3,\"state\":0,\"tier\":0,\"unit\":0,\"vram_bytes\":1073741824,\"weight\":3},{\"clean\":false,\"cls\":1,\"depth\":1,\"gen\":0,\"host_bytes\":0,\"id\":2,\"last_restore_ns\":0,\"last_use_ns\":0,\"owner_sub\":11,\"pins\":0,\"slack\":0,\"source\":0,\"state\":0,\"tier\":0,\"unit\":2097152,\"vram_bytes\":2147483648,\"weight\":0},{\"clean\":false,\"cls\":0,\"depth\":0,\"gen\":0,\"host_bytes\":0,\"id\":3,\"last_restore_ns\":0,\"last_use_ns\":0,\"owner_sub\":0,\"pins\":0,\"slack\":1,\"source\":0,\"state\":0,\"tier\":0,\"unit\":0,\"vram_bytes\":536870912,\"weight\":0},{\"clean\":false,\"cls\":9,\"depth\":0,\"gen\":0,\"host_bytes\":0,\"id\":4,\"last_restore_ns\":0,\"last_use_ns\":0,\"owner_sub\":0,\"pins\":1,\"slack\":0,\"source\":0,\"state\":0,\"tier\":0,\"unit\":0,\"vram_bytes\":268435456,\"weight\":0}],\"in_flight\":0,\"last_active_ns\":0,\"model\":\"m1\"}\n",
  "lines": {
+  "claim_request": "CLAIM_REQUEST c-100-1 1073741824 a KV chunk the card refused\n",
   "claim": "CLAIM c-100-1 1073741824 a KV chunk the card refused\n",
   "done": "DONE c-100-1\n",
   "grant": "GRANT c-100-1 1073741824 2 1 3221225472 2 rounds, 3.00 GiB given back, 1 exit\n",
