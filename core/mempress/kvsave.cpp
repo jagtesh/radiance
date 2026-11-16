@@ -620,6 +620,8 @@ bool SavedFile::get_at(void* p, uint64_t n, uint64_t off) const {
     return chunks_ ? chunks_->read(p, n, off) : pread_all(fd_, p, n, off);
 }
 
+static bool fd_extents(int fd, uint64_t base, uint64_t len, std::vector<std::pair<uint64_t, uint64_t>>* out);
+
 std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, const SaveIdentity& want,
                                                 std::vector<SavedEntryMeta>* entries,
                                                 std::vector<SavedSnapMeta>* snaps, bool* mismatch,
@@ -636,6 +638,8 @@ std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, co
         *why = w;
         return nullptr;
     };
+    uint64_t tm = rad_mono_ns();
+    auto lap = [&tm](double* into) { const uint64_t n = rad_mono_ns(); *into += (double)(n - tm) / 1e6; tm = n; };
     FileHeader h {};
     if (f->file_bytes_ < kHeaderBytes || !f->get_at(&h, sizeof h, 0))
         return bad("shorter than a header");
@@ -661,10 +665,12 @@ std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, co
     if (h.index_off < kHeaderBytes || h.index_off + h.index_bytes > f->file_bytes_ ||
         h.index_bytes > (1ull << 34))
         return bad("the index lies outside the file (a torn write)");
+    lap(&f->times_.header_ms);
     std::vector<char> index((size_t)h.index_bytes);
     if (!f->get_at(index.data(), h.index_bytes, h.index_off))
         return bad("the index cannot be read");
     if (kvsave_sum(index.data(), index.size()) != h.index_sum) return bad("the index's checksum does not match");
+    lap(&f->times_.index_ms);
     const uint64_t data_end = h.index_off;
     size_t at = 0;
     for (uint64_t i = 0; i < h.n_entries; ++i) {
@@ -708,11 +714,28 @@ std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, co
      * the one it adopted. A record with a hole is gone, and so is every entry below it on its
      * chain (a hit needs the whole chain): they are left out here, so what remains is adopted for
      * what it is and never taken for the complete save (audit 2026-11-16 §3.1). */
+    lap(&f->times_.parse_ms);
+    std::vector<std::pair<uint64_t, uint64_t>> data;
+    bool known = false;
     if (f->shm_) {
+        if (f->chunks_) known = f->chunks_->data_extents(&data);
+        else if (f->fd_ >= 0) known = fd_extents(f->fd_, 0, f->file_bytes_, &data);
+    }
+    /* Every page of the record [off, off + up(n)) is in one data range (ranges are merged). */
+    auto holds = [&](uint64_t off, uint64_t n) {
+        if (!known) return true;
+        const uint64_t end = std::min(off + up(n), f->file_bytes_);
+        auto it = std::upper_bound(data.begin(), data.end(), off,
+                                   [](uint64_t o, const std::pair<uint64_t, uint64_t>& r) { return o < r.first; });
+        if (it == data.begin()) return false;
+        --it;
+        return it->first <= off && it->second >= end;
+    };
+    if (known) {
         std::unordered_set<BlockHash, BlockHashHash> gone;
         std::vector<SavedEntryMeta> kept;
         for (SavedEntryMeta& e : *entries) {
-            if ((e.parent.valid() && gone.count(e.parent)) || !f->holds(e.off, e.bytes)) {
+            if ((e.parent.valid() && gone.count(e.parent)) || !holds(e.off, e.bytes)) {
                 gone.insert(e.key);
                 ++f->consumed_entries_;
                 continue;
@@ -722,11 +745,12 @@ std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, co
         *entries = std::move(kept);
         std::vector<SavedSnapMeta> skept;
         for (SavedSnapMeta& q : *snaps) {
-            if (!f->holds(q.off, q.bytes)) { ++f->consumed_snaps_; continue; }
+            if (!holds(q.off, q.bytes)) { ++f->consumed_snaps_; continue; }
             skept.push_back(q);
         }
         *snaps = std::move(skept);
     }
+    lap(&f->times_.holes_ms);
     f->created_ns_ = h.created_unix_ns;
     if (!f->shm_ && f->linked_) f->dfd_ = ::open(f->path_.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECT);
     return f;
@@ -763,28 +787,29 @@ bool SavedFile::read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std:
     return true;
 }
 
-/* Every page of [off, off + bytes) is still there: no hole. */
-static bool fd_holds(int fd, uint64_t off, uint64_t len) {
-    const off_t d = ::lseek(fd, (off_t)off, SEEK_DATA);
-    if (d < 0) return errno != ENXIO;          /* ENXIO: nothing but a hole to the end; else: cannot tell */
-    if ((uint64_t)d != off) return false;
-    const off_t h = ::lseek(fd, (off_t)off, SEEK_HOLE);
-    return h < 0 || (uint64_t)h >= off + len;
+/* Appends fd's data ranges in [0, len) to `out`, shifted by `base`, merging with the last range when
+ * they touch. One pass: SEEK_DATA from where the last range ended, SEEK_HOLE from where it starts.
+ * False: the file system cannot tell (the caller counts everything as data). */
+static bool fd_extents(int fd, uint64_t base, uint64_t len, std::vector<std::pair<uint64_t, uint64_t>>* out) {
+    for (uint64_t at = 0; at < len;) {
+        const off_t d = ::lseek(fd, (off_t)at, SEEK_DATA);
+        if (d < 0) return errno == ENXIO;      /* ENXIO: nothing but a hole to the end */
+        if ((uint64_t)d >= len) break;
+        off_t h = ::lseek(fd, d, SEEK_HOLE);
+        if (h < 0) return false;
+        const uint64_t a = base + (uint64_t)d, b = base + std::min((uint64_t)h, len);
+        if (!out->empty() && out->back().second >= a) out->back().second = std::max(out->back().second, b);
+        else out->push_back({ a, b });
+        at = (uint64_t)h;
+    }
+    return true;
 }
 
-bool ChunkList::holds(uint64_t off, uint64_t n) const {
-    bool all = true;
-    const bool in = each_piece(fds_, bytes_, off, n, [&all](int fd, uint64_t at, uint64_t, uint64_t len) {
-        all = all && fd_holds(fd, at, len);
-        return true;
-    });
-    return in && all;
-}
-
-bool SavedFile::holds(uint64_t off, uint64_t bytes) const {
-    if (chunks_) return chunks_->holds(off, std::min(up(bytes), chunks_->capacity() > off ? chunks_->capacity() - off : 0));
-    if (fd_ < 0) return true;
-    return fd_holds(fd_, off, up(bytes));
+bool ChunkList::data_extents(std::vector<std::pair<uint64_t, uint64_t>>* out) const {
+    out->clear();
+    for (size_t k = 0; k < fds_.size(); ++k)
+        if (!fd_extents(fds_[k], (uint64_t)k * bytes_, bytes_, out)) return false;
+    return true;
 }
 
 void SavedFile::release(uint64_t off, uint64_t bytes) {

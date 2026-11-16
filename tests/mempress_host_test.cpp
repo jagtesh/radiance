@@ -7,6 +7,7 @@
 #include "mempress/hoststore.h"
 #include "mempress/kvsave.h"
 #include "rad_core.h"
+#include "rad_internal.h"
 #include "rad_test.h"
 
 #include <sstream>
@@ -22,6 +23,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <unordered_set>
 #include <vector>
 
 using namespace rad;
@@ -411,6 +413,96 @@ TEST(kv_save_a_save_its_reader_consumed_and_never_replaced_is_not_adopted_as_com
         for (int fd : fds) ::close(fd);
         std::filesystem::remove_all(dir);
     }
+}
+
+/* Live 2026-11-16 13:12: a 3.86 GiB save of 3390 entries in /dev/shm took 42.9 s to adopt (69 s
+ * for 5.13 GiB earlier). The check for records an earlier reader loaded (above) asked
+ * lseek(SEEK_HOLE) from every record's offset; on a fully written tmpfs file that walks the page
+ * cache to the end of the file each time, so the check was quadratic in the file's pages. Here a
+ * save of 16384 entries (256 conversations of 64) in a 128 MiB tmpfs file, with three records
+ * punched out as a reader leaves them (and one with a hole inside it): the open must take well under a second (it took seconds),
+ * and must still leave out exactly the punched records and every entry below them on their
+ * chains, a punched snapshot, and nothing else. */
+TEST(kv_save_opening_a_large_tmpfs_save_is_linear_in_its_records) {
+    mp::SaveIdentity id = kv_id();
+    id.entry_bytes = 8192;
+    const int conv = 256, len = 64, ne = conv * len, ns = 8;
+    const std::string dir = kv_dir();
+    REQUIRE(!dir.empty());
+    std::string path;
+    std::vector<mp::SavedEntryMeta> wrote;
+    std::vector<mp::SavedSnapMeta> wrote_s;
+    {
+        mp::SaveWriter w;
+        std::string why;
+        REQUIRE(w.open(dir, "swift_v2.1.100.rkv", false, &why));
+        std::vector<char> b((size_t)id.entry_bytes);
+        for (int i = 0; i < ne; ++i) {
+            mp::SavedEntryMeta m;
+            std::memset(b.data(), i & 0xff, b.size());
+            REQUIRE(w.add(b.data(), (uint64_t)b.size(), &m.off, &m.sum));
+            m.key = BlockHash{ (uint64_t)i + 1, 99 };
+            if (i % len != 0) m.parent = BlockHash{ (uint64_t)i, 99 };
+            m.depth = (uint32_t)(i % len);
+            m.bytes = (uint64_t)b.size();
+            for (int t = 0; t < id.block_tokens; ++t) m.tokens.push_back(i * 100 + t);
+            wrote.push_back(m);
+        }
+        std::vector<char> s((size_t)id.snapshot_bytes, 5);
+        for (int i = 0; i < ns; ++i) {
+            mp::SavedSnapMeta q;
+            REQUIRE(w.add(s.data(), (uint64_t)s.size(), &q.off, &q.sum));
+            q.key = BlockHash{ (uint64_t)(i * len) + 1, 99 };
+            q.pos = 16;
+            q.bytes = (uint64_t)s.size();
+            wrote_s.push_back(q);
+        }
+        REQUIRE(w.finish(id, wrote, wrote_s, &why));
+        path = w.path();
+    }
+    /* An earlier reader loaded three records: conversation 10's block 5, conversation 100's first
+     * block, the last conversation's last block; and snapshot 3. */
+    {
+        const int fd = ::open(path.c_str(), O_RDWR);
+        REQUIRE(fd >= 0);
+        auto punch = [&](uint64_t off, uint64_t n) {
+            REQUIRE_EQ(::fallocate(fd, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE, (off_t)off,
+                                   (off_t)((n + 4095) / 4096 * 4096)), 0);
+        };
+        for (int i : { 10 * len + 5, 100 * len, ne - 1 }) punch(wrote[(size_t)i].off, wrote[(size_t)i].bytes);
+        punch(wrote_s[3].off, wrote_s[3].bytes);
+        /* And conversation 200's first record lost only its second page: a hole inside a record
+         * counts as much as one at its start. */
+        punch(wrote[(size_t)(200 * len)].off + 4096, 4096);
+        ::close(fd);
+    }
+    std::vector<mp::SavedEntryMeta> em;
+    std::vector<mp::SavedSnapMeta> sm;
+    bool mismatch = false;
+    std::string why;
+    const uint64_t t0 = rad_mono_ns();
+    auto f = mp::SavedFile::open(path, id, &em, &sm, &mismatch, &why);
+    const double ms = (double)(rad_mono_ns() - t0) / 1e6;
+    REQUIRE(f != nullptr);
+    std::printf("    opened %d entries (%lld MiB) in %.1f ms\n", ne, (long long)((int64_t)ne * id.entry_bytes >> 20), ms);
+    CHECK(ms < 1000.0);
+    /* 59 of conversation 10 (blocks 5..63), all 64 of conversations 100 and 200, 1 of the last. */
+    CHECK_EQ(f->consumed_entries(), (int64_t)(59 + 64 + 64 + 1));
+    CHECK_EQ(em.size(), (size_t)(ne - 188));
+    CHECK_EQ(f->consumed_snaps(), (int64_t)1);
+    CHECK_EQ(sm.size(), (size_t)(ns - 1));
+    std::unordered_set<uint64_t> listed;
+    for (const auto& e : em) listed.insert(e.key.hi - 1);
+    for (int i = 0; i < ne; ++i) {
+        const int c = i / len, k = i % len;
+        const bool gone = (c == 10 && k >= 5) || c == 100 || c == 200 || i == ne - 1;
+        if (listed.count((uint64_t)i) == (size_t)gone) { CHECK(!"entry kept/dropped wrongly"); break; }
+    }
+    /* What is listed reads back: a sample across the file. */
+    std::vector<char> got((size_t)id.entry_bytes);
+    for (size_t j = 0; j < em.size(); j += 997) CHECK(f->read(em[j].off, em[j].bytes, em[j].sum, got.data(), &why));
+    f.reset();
+    std::filesystem::remove_all(dir);
 }
 
 /* Audit 2026-11-16 §3.8: the save identity named the KV dtype and little else of what decides a

@@ -345,7 +345,12 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
     if (!saved_) saved_ = std::make_unique<SavedKv>();
     int64_t pruned_bytes = 0;
     int pruned = 0;
+    /* Where the time goes, for the line below (as the save's line has it). */
+    double t_prune = 0, t_list = 0, t_header = 0, t_index = 0, t_parse = 0, t_holes = 0, t_cache = 0, t_close = 0;
+    uint64_t tl = t0;
+    auto lap = [&tl](double* into) { const uint64_t n = rad_mono_ns(); *into += (double)(n - tl) / 1e6; tl = n; };
     for (const std::string& d : { o.shm_dir, o.disk_dir }) pruned += kvsave_prune(d, o.max_age_s, &pruned_bytes);
+    lap(&t_prune);
 
     std::vector<std::pair<int64_t, std::string>> files;
     for (const std::string& d : { o.shm_dir, o.disk_dir })
@@ -356,6 +361,7 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
     std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     /* The manager's hot cache is the newest of all (docs/MANAGER.md §7): "" names it below. */
     if (o.adopt) files.insert(files.begin(), { INT64_MAX, std::string() });
+    lap(&t_list);
 
     int64_t n_entries = 0, n_snaps = 0, bytes = 0, rejected = 0, conversations = 0;
     double age_s = 0;
@@ -371,6 +377,14 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
         std::string why;
         std::unique_ptr<SavedFile> f = from_fd ? SavedFile::open_chunks(o.adopt, path, id, &em, &sm, &mismatch, &why)
                                                : SavedFile::open(path, id, &em, &sm, &mismatch, &why);
+        if (f) {
+            const SavedFile::OpenTimes& ot = f->open_times();
+            t_header += ot.header_ms;
+            t_index += ot.index_ms;
+            t_parse += ot.parse_ms;
+            t_holes += ot.holes_ms;
+        }
+        tl = rad_mono_ns();
         if (!f) {
             if (from_fd) {
                 /* An empty hot cache (the first start) is the common case; the manager owns the
@@ -415,6 +429,7 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
             ++n_snaps;
             bytes += (int64_t)s.bytes;
         }
+        lap(&t_cache);
         n_entries += got;
         conversations += leaves(adopted);
         if (from.empty()) {
@@ -425,6 +440,7 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
         /* The data lives in the engine now: the name goes, and the open file with its pages stays
          * until the process ends, however it ends. */
         sf->unlink_now();
+        lap(&t_close);
     }
     const double ms = (double)(rad_mono_ns() - t0) / 1e6;
     saved_->update([&](SavedKv::Stats& s) {
@@ -442,9 +458,12 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
     });
     if (n_entries > 0 || n_snaps > 0)
         RAD_INFO("kv save: adopted %lld conversations (%lld entries, %lld tokens, %lld snapshots, %s) from %s "
-                 "(%s, saved %.0f s ago) in %.1f ms; each is restored on its next turn",
+                 "(%s, saved %.0f s ago) in %.1f ms (prune %.1f ms, listing %.1f ms, headers %.1f ms, index reads "
+                 "and checksums %.1f ms, index parse %.1f ms, hole scan %.1f ms, prefix cache %.1f ms, unlink "
+                 "%.1f ms); each is restored on its next turn",
                  (long long)conversations, (long long)n_entries, (long long)(n_entries * id.block_tokens),
-                 (long long)n_snaps, gib(bytes).c_str(), from.c_str(), tier.c_str(), age_s, ms);
+                 (long long)n_snaps, gib(bytes).c_str(), from.c_str(), tier.c_str(), age_s, ms, t_prune, t_list,
+                 t_header, t_index, t_parse, t_holes, t_cache, t_close);
     return n_entries;
 }
 
