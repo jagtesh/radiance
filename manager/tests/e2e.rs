@@ -369,6 +369,27 @@ fn the_limit_answers_429_past_queued_plus_waiting() {
 }
 
 #[test]
+fn a_worker_that_cannot_bind_its_port_is_started_again_before_any_request_is_refused() {
+    // Two starts in a row find their port taken: the same port again, then another; the request
+    // that started it waits through both and is served. Four in a row is a failed start.
+    let m = Mgr::start("[model:m1]\nfake-bind-fail = 2\n[model:m2]\nfake-bind-fail = 4\n", "start-failure-backoff-s = 30\n");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    let logs = m.logs();
+    assert!(logs.contains("starting again (1 of 3)") && logs.contains("starting again (2 of 3)"), "{logs}");
+    let st = m.status("m1");
+    assert_eq!(st["starts"], 3);
+    assert!(st["last_start_failure"].is_null(), "{st}");
+    let ports: Vec<&str> = logs.lines().filter(|l| l.contains("[m1]") && l.contains("starting: pid")).collect();
+    assert_eq!(ports.len(), 3, "{logs}");
+    let port_of = |l: &str| l.split("port ").nth(1).and_then(|r| r.split(':').next()).unwrap_or("").to_string();
+    assert_eq!(port_of(ports[0]), port_of(ports[1]), "{logs}");      // the same port once more
+    assert_ne!(port_of(ports[1]), port_of(ports[2]), "{logs}");      // then another
+    let r = m.post("/v1/chat/completions", json!({"model": "m2"}));
+    assert_eq!(r.status, 503);
+    assert!(String::from_utf8_lossy(&r.body).contains("cannot bind"), "{}", String::from_utf8_lossy(&r.body));
+}
+
+#[test]
 fn a_crashed_worker_restarts_on_its_next_request_and_a_failing_one_backs_off() {
     let m = Mgr::start("[model:m1]\nmax-queued-requests = 4\n[model:broken]\nfake-fail-start = on\n",
                        "start-failure-backoff-s = 30\n");

@@ -55,6 +55,10 @@ pub struct Inner {
     pub gen: u64,
     pub last_exit: Option<ExitInfo>,
     pub failure: Option<(String, Instant)>,
+    /// Starts in a row that ended with the worker unable to bind its port, and the ports to leave
+    /// out: such a start is tried again (the same port once, then others) before a request is refused.
+    pub bind_failures: u8,
+    pub avoid_ports: Vec<u16>,
     pub resolved: Result<Resolved, String>,
     pub running_fp: Option<String>,
     pub pending_restart: bool,
@@ -500,6 +504,8 @@ impl Manager {
                     resolved: r,
                     running_fp: None,
                     pending_restart: false,
+                    bind_failures: 0,
+                    avoid_ports: Vec::new(),
                     retire: false,
                     adopt: Vec::new(),
                     saved_elsewhere: false,
@@ -660,8 +666,8 @@ impl Manager {
         }
     }
 
-    fn pick_port(base: u16, slot: u16) -> u16 {
-        let free = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p)).is_ok();
+    fn pick_port(base: u16, slot: u16, avoid: &[u16]) -> u16 {
+        let free = |p: u16| !avoid.contains(&p) && std::net::TcpListener::bind(("127.0.0.1", p)).is_ok();
         let want = base.saturating_add(slot);
         if free(want) {
             return want;
@@ -1195,7 +1201,14 @@ impl Manager {
             Ok(r) => r,
             Err(e) => return self.fail_start(&w, gen, e),
         };
-        let port = Self::pick_port(cfg.manager.int("worker-port-base") as u16, w.slot);
+        let (bind_failures, avoid) = {
+            let i = w.inner.lock().unwrap();
+            (i.bind_failures, i.avoid_ports.clone())
+        };
+        if bind_failures == 1 {
+            tokio::time::sleep(Duration::from_millis(300)).await;   // the same port again, after a moment
+        }
+        let port = Self::pick_port(cfg.manager.int("worker-port-base") as u16, w.slot, &avoid);
         if port == 0 {
             return self.fail_start(&w, gen, "no free loopback port".into());
         }
@@ -1318,6 +1331,8 @@ impl Manager {
                     return;
                 }
                 i.state = State::Ready;
+                i.bind_failures = 0;
+                i.avoid_ports.clear();
                 i.ready_s = Some(t0.elapsed().as_secs_f64());
                 drop(i);
                 self.logs.line(&w.name, &format!("[manager] ready in {:.1} s", t0.elapsed().as_secs_f64()));
@@ -1401,7 +1416,19 @@ impl Manager {
                     .or(lines.last())
                     .map(|l| l.text.clone())
                     .unwrap_or_default();
-                i.failure = Some((format!("exited during startup ({}): {tail}", describe(status)), Instant::now()));
+                if tail.contains("cannot bind") && i.bind_failures < 3 {
+                    // Its port was taken between the manager's probe and its bind: not a failed
+                    // start yet. The requests it holds start it again (the same port once, after a
+                    // moment, then another), and none is refused.
+                    i.bind_failures += 1;
+                    if i.bind_failures >= 2 {
+                        let p = i.port;
+                        i.avoid_ports.push(p);
+                    }
+                    self.logs.line(&w.name, &format!("[manager] the worker could not bind port {}: starting again ({} of 3)", i.port, i.bind_failures));
+                } else {
+                    i.failure = Some((format!("exited during startup ({}): {tail}", describe(status)), Instant::now()));
+                }
             }
             if let Some(pool) = self.pool.get() {
                 // The worker is gone, and its pins with it: its layer chunks go back to the pool.
