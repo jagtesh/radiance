@@ -457,7 +457,8 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
 ### Memory manager and radiance manager (tracked from 2026-11-16)
 
 Owner: the coordinating Claude session; subagents run on Opus. Update this list whenever a task
-starts, finishes or changes, and record the commit when one closes.
+starts, finishes or changes, and record the commit when one closes. Open items are in priority
+order within each group.
 
 In progress
 - [ ] Adversarial mutation review of every 2026-11-16 fix and the MCP code (revert the
@@ -466,42 +467,49 @@ In progress
 Waiting on the user
 - [ ] Container restart for the host memlock and huge-page changes (user restarts on our word;
   this session resumes after). Do it when no agent is running. Note: with memlock raised, pool
-  pages become unevictable (up to the pool size).
+  pages become unevictable (up to the pool size: 20 GiB initially, 48 GiB at most).
 
-Open
-- [ ] Turn snapshots on Swift (user: keep them, find the problem, fix it): they do not help
-  prompts under 2048 tokens, because the DFlash drafter caps a hit 2048 tokens before the prompt
-  end. Carry the drafter's window in the turn snapshot (or accept the hit and decode without drafts
-  until it refills), and reduce the per-prompt cost (one snapshot copy, one extra short step).
+Open, high priority
 - [ ] Adopting a directory KV save is slow: 3.85 GiB from /dev/shm in 42.9 s (about 90 MB/s),
   trace of 2026-11-16 13:12. This is Swift's slow first request after a restart (46 s; 90.6 s
   after the 12:56 deploy). Expected about 1 s.
 - [ ] At a stop the manager refused a hot-cache save of 3.86 GiB ("pool 2.00 GiB free, cap room
   12.00 GiB") instead of growing the pool, so the save went to /dev/shm (and hit the slow adopt).
+- [ ] Turn snapshots on Swift (user: keep them, find the problem, fix it): they do not help
+  prompts under 2048 tokens, because the DFlash drafter caps a hit 2048 tokens before the prompt
+  end. Carry the drafter's window in the turn snapshot (or accept the hit and decode without drafts
+  until it refills), and reduce the per-prompt cost (one snapshot copy, one extra short step).
+  Also: `checkpoint-slots auto` does not count the turn ring in its per-sequence share.
 - [ ] 4-8 s between the exit save and exit (audit #13): not reproduced by the strace run of
   13:12 (0.47 s; the save went to the directory). Re-check once a save goes to the hot cache.
-- [ ] Cosmetic: "kv tiers ... (2097152.00 TiB now, 4398046510976 entries ...)" prints an
-  unbounded host store as a number.
+- [ ] krea2 restore refused by the card once (12:24): out of memory, re-claimed and finished,
+  but 4 arbitration rounds and 27 s to prepare the render. Not investigated.
+- [ ] S8 (memory hog down to the reserve): never run, so the OOM fixes are unproven under a
+  deliberate squeeze.
+- [ ] Watch the pool grow/take-back cycle longer after 435c310e (9 growths and 5 chunks
+  released in 40 min seen, against 40 growths and 11 whole-set take-backs in 50 min before).
+
+Open, medium priority
 - [ ] Phase 3f: the manager runs park/restore copies (HSA IPC signals, its own SDMA
   queue) and owns their calibration, the host budget, `mem-activate-hold-ms`, slack/unpark
   timers (MANAGER.md §12.1, end of §14).
-- [ ] Stage 8 (C30): chunk-affine KV allocator, per-layer restore pipelining,
-  opportunistic unpark, router pre-notify, embedding unpin of a ParkedFull engine.
-- [ ] Stage 4 carry-overs (C31): undo parks before a stop; pin prewarm outside Swift.
-- [ ] Last-resort disk tier (C29): saved KV of a stopped model is dropped, not spilled.
 - [ ] 3d: a save at stop copies entries already in the pool (C53); adopted saves give
   way under pressure only by being dropped (C33).
-- [ ] S8 (memory hog to the reserve) and S10 (6 h soak) never run.
-- [ ] Watch the pool grow/take-back cycle longer after 435c310e (9 growths/40 min seen).
 - [ ] Intermittent manager e2e failures: `a_crashed_manager_takes_its_workers_down_*`
-  (fake worker installs its SIGTERM handler late) and `after_a_relink_a_park_*` (re-measure
-  after 9305a490).
-- [ ] FSM property test covers the agent and weights executor only, not the KV executor.
+  (about 1 in 10; the fake worker installs its SIGTERM handler late) and
+  `after_a_relink_a_park_*` (about 2 in 16; re-measure after 9305a490).
+- [ ] Stage 4 carry-overs (C31): undo parks before a stop; pin prewarm outside Swift.
+- [ ] FSM property test covers the agent and weights executor only, not the KV executor (C36).
 - [ ] Hand-started engine (no `--manager-link`) never run as a real process on the card.
-- [ ] krea2 restore refused by the card once (12:24), 4 arbitration rounds, 27 s to prepare.
 - [ ] O-9 turn-20 recall explanation never re-run at equal depth (C32).
-- [ ] `checkpoint-slots auto` does not count the turn ring in its per-sequence share.
 - [ ] `max-num-batched-tokens` still 2048; the promised Swift prefill-chunk measurement (A6).
+- [ ] Last-resort disk tier (C29): saved KV of a stopped model is dropped, not spilled
+  (in line with "RAM first", but there is no last resort).
+- [ ] Stage 8 (C30): chunk-affine KV allocator, per-layer restore pipelining,
+  opportunistic unpark, router pre-notify, embedding unpin of a ParkedFull engine.
+- [ ] S10 (6 h soak of mixed traffic): never run.
+
+Open, low priority
 - [ ] Env vars still read directly (B12): all-reduce cap, `RADIANCE_DRAFT_QTEMP`,
   calibration variables, `--draft-model`.
 - [ ] Hard-coded waits in manager/engine; four `mem-*` options missing from
@@ -510,6 +518,45 @@ Open
 - [ ] Host-only build (`-DRAD_WITH_HIP=OFF`) does not link (`rad_lora_delta_build_launch`).
 - [ ] `deploy/radiance-update/*.json` still name `--gpu-headroom-mib`.
 - [ ] Swift `/v1/models` capability flags dropped at the llama-swap cut-over.
+- [ ] Cosmetic: "kv tiers ... (2097152.00 TiB now, 4398046510976 entries ...)" prints an
+  unbounded host store as a number.
 
 Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
+
+Done (2026-11-16; hashes are after the history rewrite)
+- [x] llama-swap retired: tree, unit, scripts, rollback and catalog tests gone; router tests
+  ported to the manager; capacity, recall and LoRA-profile scripts read the manager
+  (7a82a20b, 50743336, 065a3943).
+- [x] MCP hosted in the manager as a Rust crate (29a07653); tests pass; live endpoint, a real
+  krea2 render, idempotent retry and media download verified.
+- [x] Manager contract (E45) golden-tested from both sides; bind failure signalled by exit
+  status 98 (a65bf6fa).
+- [x] "cannot bind 18608": the manager's own tests listened on the workers' ports (9305a490).
+- [x] Shared board retired; engine-side arbiter and ladder deleted; 19 thresholds under
+  `[manager]`; hand-started engine runs alone (dcc81689, 37972998).
+- [x] Stage 4b: GpuLease, `memory_control`, reconcile thread, `/admin/memory`, lease flags,
+  shadow plans deleted; removed options refused by name (e001b840).
+- [x] 3e ledger key (E54) fixed and proven live after a relink; Swift back on manager VRAM
+  blocks (fab78416, c9a37a43, c2f0dcf2).
+- [x] A second stop no longer kills the exit save; a used-up save is not adopted (C32, 86e806e9).
+- [x] A failed VRAM flush releases nothing and is retried (90b8649c).
+- [x] Pool reclaim order, growth margin and hold, safe built-in defaults (435c310e).
+- [x] VRAM accounting counts the manager's blocks once (-15 GiB error) (241c8f11).
+- [x] Dead manager link holds a worker to its own budget (b3d7fcac); `/admin` refused in every
+  spelling (8a742583).
+- [x] mlock refusal logged once; registered-memory teardown measured (f7011aca).
+- [x] Turn snapshots in a ring (A8, 70acb3f0); see the open item for Swift.
+- [x] Six unread options removed, every option must be read (bb1e812b); KV save identity covers
+  every KV-changing option (077a99c3).
+- [x] Tests: arch_test re-pinned (cc25a5c4), avx_check exemptions by name (fc31abbf), CPU budget
+  follows host load (00d476d6).
+- [x] tmpfiles 2-day cleanup (888437fb); calibration file to runtime/mem (2303b9f8); AGENTS.md,
+  GUIDE.md and llama-swap-era docs rewritten; audits in docs/audits/.
+- [x] Second board batch landed and deployed (12:56 UTC, with the safety fixes; fast tier
+  178/178): metrics `rad_mem_*` and manager `/metrics` (7ffbbd5d), S7/S9 with the dead-claimer
+  fix (15beb3c6), FSM property test (0db383cc), extent-table decision E56 (2d9f7503).
+- [x] Git history rewritten (experiment results removed) and pushed to the private GitHub fork
+  `jagtesh/radiance` (1aa41d4a); backup `<local-git-backup>`.
+- [x] Exit-delay strace run on live Swift (13:12); found the slow adopt and the refused
+  hot-cache save above; Swift warm and identical after.
