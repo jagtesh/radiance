@@ -427,6 +427,8 @@ fn main() {
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
     let store_mib: Option<u64> = opts.get("fake-store-mib").and_then(|v| v.parse().ok());
+    // fake-claims = 8,24: runtime claims (GiB) sent back to back, none committed on the fake card.
+    let claims: Vec<i64> = opts.get("fake-claims").map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
     let weights = opts.get("fake-vram-class").map(|c| c == "weights").unwrap_or(false);
     let claim_twice = opts.get("fake-claim-twice").is_some();
     CLAIM_TWICE.store(claim_twice, Ordering::SeqCst);
@@ -500,6 +502,11 @@ fn main() {
                     println!("I fake: gave one store chunk back");
                 }
             });
+        }
+        if link.is_some() {
+            for (k, g) in claims.iter().enumerate() {
+                send_line(&format!("{CLAIM} c-{}-r{k} {} runtime claim {k}\n", std::process::id(), g << 30));
+            }
         }
         // Phase 3c (fake-claim-gib): a claim for VRAM, arbitrated by the manager.
         if let (Some(_), Some(g)) = (link.as_ref(), claim_gib) {
