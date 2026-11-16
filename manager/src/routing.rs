@@ -293,9 +293,47 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// Worker paths never proxied: the memory manager's loopback control endpoints.
-pub fn is_admin(worker_path: &str) -> bool {
-    worker_path.starts_with(crate::protocol::ROUTE_ADMIN_PREFIX) || worker_path == "/admin"
+/// A path as the most lenient reader behind the manager could understand it: percent-decoded
+/// until nothing changes (so `%2561` is `a`), `\` read as `/`, repeated slashes joined, `.` and
+/// `..` resolved (never above the root). Used to decide, not to forward. `None`: an encoding
+/// nested deeper than any honest client sends.
+pub fn canonical_path(path: &str) -> Option<String> {
+    let mut cur = path.to_string();
+    let mut settled = false;
+    for _ in 0..8 {
+        let next = percent_decode(&cur);
+        if next == cur {
+            settled = true;
+            break;
+        }
+        cur = next;
+    }
+    if !settled {
+        return None;
+    }
+    let mut segs: Vec<&str> = Vec::new();
+    for seg in cur.split(['/', '\\']) {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                segs.pop();
+            }
+            s => segs.push(s),
+        }
+    }
+    Some(format!("/{}", segs.join("/")))
+}
+
+/// Paths never proxied: the workers' loopback control endpoints (`/admin`, `/admin/...`), in any
+/// spelling (audit 2026-11-16 §3.7: `//admin`, `/%61dmin`, `/admin%2Fmem`, `/x/../admin`). The
+/// test is on the canonical path's first segment, without case and cut at anything a reader
+/// could take as the end of the path.
+pub fn is_admin(path: &str) -> bool {
+    let Some(c) = canonical_path(path) else { return true };
+    let first = c[1..].split('/').next().unwrap_or("");
+    let first = first.split(['?', '#', ';']).next().unwrap_or("");
+    let first = first.trim_matches(|ch: char| ch.is_whitespace() || ch.is_control());
+    first.eq_ignore_ascii_case(crate::protocol::ROUTE_ADMIN_PREFIX.trim_matches('/'))
 }
 
 /// Worker paths that answer from a running worker only and never start one (llama-swap's
@@ -449,6 +487,15 @@ mod tests {
         assert_eq!(split_upstream("/upstream//x"), None);
         assert_eq!(split_upstream("/v1/models"), None);
         assert!(is_admin("/admin/mem") && is_admin("/admin/memory") && !is_admin("/administrator"));
+        for p in ["//admin/mem", "/%61dmin/mem", "/admin%2Fmem", "/%2561dmin", "/x/../admin", "/./admin/", "/ADMIN/mem",
+                  "/admin%3Fx", "/admin%00/mem", "/a\\..\\admin\\mem", "/admin", "/%252561dmin/mem"] {
+            assert!(is_admin(p), "{p}");
+        }
+        for p in ["/v1/admin/mem", "/administrator", "/health", "/v1/chat/completions", "/admin-ui", "/"] {
+            assert!(!is_admin(p), "{p}");
+        }
+        assert_eq!(canonical_path("/v1//../admin/./mem").as_deref(), Some("/admin/mem"));
+        assert_eq!(canonical_path("/../../x").as_deref(), Some("/x"));
         assert!(never_starts("/server_info") && never_starts("/internal/critic/x") && never_starts("/ui/app.js"));
         assert!(!never_starts("/v1/chat/completions") && !never_starts("/health") && !never_starts("/capacity"));
         let _ = Path::new("/");
