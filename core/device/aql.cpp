@@ -37,6 +37,7 @@
 #include <dlfcn.h>
 #include <immintrin.h>
 #include <fcntl.h>
+#include <sys/resource.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
@@ -4037,6 +4038,34 @@ void* pin_pieces(int64_t bytes) {
  * trimmed. MADV_HUGEPAGE is advised but shmem follows shmem_enabled, not it. A tmpfs page is
  * swappable until the lock pins it, so MLOCK_ONFAULT keeps the pages in memory meanwhile; a
  * refusal (the memlock limit) costs only that. */
+/* mlock2 of a shared file range. Not needed for the card to reach it (lock_pieces registers the
+ * range with the driver, whatever this returns): it only keeps the file's pages from being
+ * swapped out, which costs a slow restore from them, never a wrong one. Where the memlock limit
+ * refuses it (in an LXC guest the container's limit rules, not the unit's LimitMEMLOCK: 8 MiB
+ * here), that is said once, with the limit, and later ranges are mapped without asking again:
+ * every chunk a worker mapped used to warn (about 3,100 lines in a day, audit 2026-11-16 §3.4). */
+std::atomic<int> g_mlock_refused{0};      /* 0: not yet; else the errno of the refusal */
+std::atomic<int64_t> g_mlock_skipped{0};  /* ranges mapped without a lock since */
+void lock_against_swap(void* p, int64_t len) {
+    if (g_mlock_refused.load(std::memory_order_relaxed) != 0) {
+        g_mlock_skipped.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    if (::mlock2(p, (size_t)len, MLOCK_ONFAULT) == 0) return;
+    const int e = errno;
+    int was = 0;
+    if (!g_mlock_refused.compare_exchange_strong(was, e ? e : EPERM)) return;
+    struct rlimit rl {};
+    const bool have = ::getrlimit(RLIMIT_MEMLOCK, &rl) == 0;
+    RAD_WARN("device: shared file ranges (the host-RAM pool's chunks) are not locked against swap: mlock2 of %s "
+             "was refused (%s; RLIMIT_MEMLOCK is %s). They are registered with the card all the same; under host "
+             "memory pressure their pages can be swapped out, and a restore from them is then slower. Raise the "
+             "memlock limit where it is enforced (for an LXC guest, on the host) to lock them. Said once; later "
+             "ranges are mapped without asking again",
+             humanb(len).c_str(), std::strerror(e),
+             !have ? "unknown" : rl.rlim_cur == RLIM_INFINITY ? "unlimited" : humanb((int64_t)rl.rlim_cur).c_str());
+}
+
 void* pin_pieces_file(int64_t bytes, int fd, int64_t foff) {
     std::vector<hsa_agent_t> cards;
     for (const Dev& d : G().dev) cards.push_back(d.agent);
@@ -4071,9 +4100,7 @@ void* pin_pieces_file(int64_t bytes, int fd, int64_t foff) {
 
     if (len >= ((int64_t)2 << 20)) (void)::madvise(p, (size_t)len, MADV_HUGEPAGE);
     (void)::madvise(p, (size_t)len, MADV_DONTFORK);
-    if (::mlock2(p, (size_t)len, MLOCK_ONFAULT) != 0)
-        RAD_WARN("device: the shared file range %p (%s) could not be locked against swap (mlock2: "
-                 "%s)", (void*)p, humanb(len).c_str(), std::strerror(errno));
+    lock_against_swap(p, len);
     prefer_numa_node(p, len, current_card_numa_node());
 
     if (!lock_pieces(p, len, bytes, cards, "rad_dev_map_file")) {
