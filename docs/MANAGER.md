@@ -979,7 +979,7 @@ concern a second owner is wrong, however convenient.
   memory at its start, it claims from nobody and parks for nobody. That is a mode of the executor,
   not a second arbiter.
 
-**The table.** "Today" is the tree at 86fe4741; "deleted" is what leaves the engine in the board's
+**The table.** "Today" is the tree at b7af27a1; "deleted" is what leaves the engine in the board's
 retirement (the exact list is confirmed file by file when it is done, and this table is updated in
 the same commit).
 
@@ -1099,15 +1099,15 @@ Four engine options remain that sound alike and are the engine's own execution, 
 its own idle KV for its own use), `--mem-report-timeout-ms` (how long `/admin/mem` waits for its
 loop), and `--mem-commit-settle-ms` (the driver's wipe after its own release).
 
-*Live (2026-11-16 08:23 UTC, a84da5fd).* The whole-tree build, the serial fast tier (177 of 177
+*Live (2026-11-16 08:23 UTC, a087351a).* The whole-tree build, the serial fast tier (177 of 177
 passed, 3 skipped for want of a card) and a restart of the manager with every worker on protocol
 10. Swift's deterministic answer before and after (`a3e484936d53d8e1`), 8 Swift/kroma/krea2
 alternations with the answer identical after each render, a qwen-image render (`b60752df7b06d61e`):
 27 claims granted, none refused, the pressure line `vram none` sent to each worker at its start,
 every worker started with `--manager-link --vram-reserve-mib 256`. The first Swift start refused
-its previous save once ("another KV layout": the save identity had gained fields in 3f11da86).
+its previous save once ("another KV layout": the save identity had gained fields in 077a99c3).
 
-*Live again (2026-11-16 12:56 UTC, 14e10cd4)*, with the metrics, the claim that dies with its
+*Live again (2026-11-16 12:56 UTC, 86480535)*, with the metrics, the claim that dies with its
 claimer, the scenario and property tests, and the safety agent's batch (turn snapshots, the pool's
 order of reclaim, accounting): whole-tree build, serial fast tier 178 of 178 (3 skipped for want of a
 card), one manager restart. Swift `a3e484936d53d8e1` before and after, 8 alternations identical,

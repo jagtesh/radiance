@@ -95,9 +95,9 @@ Source transcript (very large; grep it, don't read it whole): `/root/.claude/pro
     - /opt/context-spanning and runtime/releases left as they are.
 
     The ZFS snapshot `sep-23-2026` is to be deleted on the host by the user: status unknown.
-58. **The 14 pre-existing fast-tier test failures** fixed (e08ab610). `avx_check` (libavx lacks 8 libref ops) was left for the user to decide: status.
+58. **The 14 pre-existing fast-tier test failures** fixed (6bae5ff1). `avx_check` (libavx lacks 8 libref ops) was left for the user to decide: status.
 59. **RAM-folder hygiene proposal** (tmpfiles.d 2-day cleanup of /tmp/claude-0 and test leftovers; big scratch on disk under runtime/scratch): proposed, user not yet answered. Check nothing was done without approval, and whether agents put scratch on disk.
-60. **Commit discipline:** every step committed, only own paths. Check the tree for uncommitted or orphaned work, and commits that swept in others' work (known: 88e7b376, 1ef1a7dd, 1b25fa82, 77f502df, 5dd13e34, 26339a4c).
+60. **Commit discipline:** every step committed, only own paths. Check the tree for uncommitted or orphaned work, and commits that swept in others' work (known: 73f1496c, 7f2fe721, 32b3f567, 58a10eb4, fb010116, 96dcd907).
 61. **build/ is production:** the whole tree builds; the test suite state (fast tier, mempress, manager cargo tests, config_test, the protocol tests). List every failing test.
 62. **Swift decode speed investigation:** flags all respected; DF16/15 proposals kept per the user; the Nov 9 benchmark reproduced (161/156 tok/s).
 63. **Memory notes** under `/root/.claude/projects/-opt-radiance/memory/` reflect the current state (manager live, host RAM, commit rule).

@@ -381,7 +381,7 @@ TEST(a_request_cut_by_max_tokens_counts_as_length) {
  * request that ran. The queue is empty after. */
 TEST(metrics_count_every_request_once_under_its_outcome) {
     /* Reject mode: the 429 below is the outcome being counted, and `wait` (the default since
-     * da2acd43) parks the third request instead of refusing it. */
+     * 8f41c2ee) parks the third request instead of refusing it. */
     Fixture f(Fixture::Tweak{ [](ServerOptions& o, Deps&) {
         o.queue_depth = 2;
         o.admission_wait = false;

@@ -15,3 +15,8 @@ __pycache__/
 /runtime/
 /work/
 /models/loras/
+
+# Experiment run outputs (PTX dumps, stderr logs, reports of tens of MB each) stay on disk, never in
+# git: removed from history on 2026-11-16 so the tree can be pushed to GitHub (100 MB file limit).
+experiments/megacapybara/results/
+experiments/megacapybara/ptx-port/results/

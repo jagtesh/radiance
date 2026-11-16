@@ -2,7 +2,7 @@
 
 Written 2026-11-11, after the experiment, as a standalone record. The bulky binaries in `experiments/deepinfer/artifacts/` and the build tree `build-deepinfer/` are about to be deleted. Everything below comes from files still in this directory, from `results/`, or from git history.
 
-Where a figure comes from a document that has since been deleted from the working tree, the citation gives the git path to recover it, e.g. `git show 5bcb1dba^:docs/deepinfer-followup-results.md`. Commit `5bcb1dba` (2026-11-10) deleted the experiment's prose documents during a docs cleanup. Its parent still has all of them.
+Where a figure comes from a document that has since been deleted from the working tree, the citation gives the git path to recover it, e.g. `git show ca62a522^:docs/deepinfer-followup-results.md`. Commit `ca62a522` (2026-11-10) deleted the experiment's prose documents during a docs cleanup. Its parent still has all of them.
 
 ## Summary of conclusions
 
@@ -40,20 +40,20 @@ DeepInfer is DeepSeek's public inference engine (github.com/deepseek-ai/DeepInfe
 - It also has TileLang/CUDA kernels, a fused sampler and asynchronous CPU/GPU scheduling.
 - Its published benchmarks use 4 GPUs for prefill and 64 for decode, so they say nothing about a single-card setup.
 
-Source for all of this: the original plan, `git show 5bcb1dba^:docs/deepinfer-radiance-optimization-plan.md`.
+Source for all of this: the original plan, `git show ca62a522^:docs/deepinfer-radiance-optimization-plan.md`.
 
 "deepinfer" in this repo is the name of a local investigation. It asked which DeepInfer ideas could make Radiance faster on this machine. It was never a port of DeepInfer and never benchmarked DeepInfer itself.
 
 ### The deployment being optimized
 
-Source: the plan, and `git show 5bcb1dba^:docs/deepinfer-followup-results.md`.
+Source: the plan, and `git show ca62a522^:docs/deepinfer-followup-results.md`.
 
 - **GPU:** one AMD RDNA4 `gfx1201` card with about 32 GiB VRAM. Host telemetry reports device `0x7551` with 34,208,743,424 bytes VRAM on a PCIe 5.0 x16 link (`results/followup/host-before.json`). Logs call it the R9700.
 - **Target model:** "Swift-1.5", an abliterated Qwen3.8-27B dense hybrid (`models/swift-abliterated/swift-1.5-abliterated-mxfp4-df2.rad`, 18.05 GiB).
   - It has 64 layers: 48 Gated DeltaNet (GDN, recurrent) layers and 16 full-attention layers.
   - Vocabulary is 248,320.
   - Weights are round-to-nearest MXFP4, the output head is FP8, and the draft head is "U2".
-  - Source: `git show 5bcb1dba^:docs/swift-recipes-audit.md`.
+  - Source: `git show ca62a522^:docs/swift-recipes-audit.md`.
 - **DFlash2:** the trained block drafter. It proposes 7 tokens in an 8-row block and keeps its own 2,048-token rolling KV window (about 20 MiB).
 - **Serving profile:** one active sequence ("C1"), tensor-parallel 1 ("TP1"), FP8 KV, max context 114,656 tokens, and 11,264 MiB (11 GiB) of GPU headroom reserved for ComfyUI. ComfyUI is an image-diffusion service that shares the card.
 
@@ -106,7 +106,7 @@ From `rdna4-ordered-kernel-results.md` and `cumulative-defaults/README.md`:
 This matters for judging the numbers.
 
 1. **First suite.** 46 serving cases with 9 requests each, one ordered run per configuration. The "p95" of nine requests is simply the maximum. Concurrency up to 16 was tested with ComfyUI stopped.
-2. **Audit** (`docs/deepinfer-experiment-audit.md`, deleted; recover from `5bcb1dba^`).
+2. **Audit** (`docs/deepinfer-experiment-audit.md`, deleted; recover from `ca62a522^`).
    - The owner clarified that 8+ streams are not viable once real context and the 11 GiB reserve are kept.
    - All later runs fixed C1, context 114,656 and the 11,264 MiB reserve.
    - Later runs used ABBA ordering with two server runs per variant, 8K/32K prompts and at least 512 output tokens.
@@ -121,7 +121,7 @@ All numbers are measured values quoted from the cited files. Interpretation is l
 
 ### 3.1 First suite: configuration and first-pass ablations
 
-Source: `git show 5bcb1dba^:docs/deepinfer-experiment-results.md`. Machine data is in `results/measurements.json`, `results/config/`, `results/experiments/`, `results/calibrated/` and `results/shared-active/`.
+Source: `git show ca62a522^:docs/deepinfer-experiment-results.md`. Machine data is in `results/measurements.json`, `results/config/`, `results/experiments/`, `results/calibrated/` and `results/shared-active/`.
 
 **Concurrency** (dedicated GPU, ComfyUI stopped):
 
@@ -153,11 +153,11 @@ Throughput scaled with batching at a heavy latency cost. The audit later ruled t
   - Warm diffusion took about 32.5 s alone and about 49.4 s with LLM requests running, roughly 52% slower.
   - Idle-but-resident Radiance changed nothing.
   - LLM throughput dropped 59.1% (80.43 → 32.92 tok/s) and TTFT rose 18% (619 → 731 ms).
-- **Correctness.** The original binary and the experimental binary with all flags off matched on 9/9 token arrays. 39/39 host tests passed (`git show 5bcb1dba^:experiments/deepinfer/results/validation/README.md`).
+- **Correctness.** The original binary and the experimental binary with all flags off matched on 9/9 token arrays. 39/39 host tests passed (`git show ca62a522^:experiments/deepinfer/results/validation/README.md`).
 
 ### 3.2 Audit: what the first suite did not show
 
-Source: `git show 5bcb1dba^:docs/deepinfer-experiment-audit.md`.
+Source: `git show ca62a522^:docs/deepinfer-experiment-audit.md`.
 
 The audit found that coverage had been overstated. Pipelining, exact draft snapshots, full sampler fusion and MXFP4 GEMM fusion had **not** been implemented; several "negative" results came from weaker substitutes.
 
@@ -169,7 +169,7 @@ Useful facts recovered from the raw data (`results/audit/reanalysis.json`, via `
 
 ### 3.3 Corrected follow-up suite (C1, 11 GiB reserve, ABBA)
 
-Source: `git show 5bcb1dba^:docs/deepinfer-followup-results.md`. Raw data is in `results/followup*/`, with all numbers in `results/followup/measurements.json`. There are 39 serving cases.
+Source: `git show ca62a522^:docs/deepinfer-followup-results.md`. Raw data is in `results/followup*/`, with all numbers in `results/followup/measurements.json`. There are 39 serving cases.
 
 **Exact draft snapshots: the clear winner.** The prototype snapshotted the draft KV window (pinned host memory, one entry) at a target checkpoint and restored it on an exact prefix match. Measured on a repeated 8K prompt with 128-token output:
 
@@ -224,7 +224,7 @@ Source: `git show 5bcb1dba^:docs/deepinfer-followup-results.md`. Raw data is in 
 
 ### 3.4 Production candidates: sampler, proposals, tracing, MXFP4, cumulative
 
-Source: `git show 5bcb1dba^:docs/deepinfer-fusion-results.md` and `.../deepinfer-defaults-and-kernel-opportunities.md`, plus the READMEs in `results/` named below. The READMEs were deleted in 5bcb1dba; their JSON remains.
+Source: `git show ca62a522^:docs/deepinfer-fusion-results.md` and `.../deepinfer-defaults-and-kernel-opportunities.md`, plus the READMEs in `results/` named below. The READMEs were deleted in ca62a522; their JSON remains.
 
 **GPU snapshot promotion.** The cache moved to GPU memory.
 
@@ -289,7 +289,7 @@ All 36 requests had exact tokens. Interpretation: virtually the entire gain is t
 
 ### 3.5 Ordered RDNA4 kernel investigations (05 → 01 → 03 → 04 → 02)
 
-Source: `git show 5bcb1dba^:docs/rdna4-ordered-kernel-results.md`, `results/ordered-*/`, and `results/ordered-final-validation/default-decisions.json`. These candidates came from the trace ranking above. Serving used C1, ~2K-in/1K-out (candidate 05 used ~8K/512) and one forward pass each.
+Source: `git show ca62a522^:docs/rdna4-ordered-kernel-results.md`, `results/ordered-*/`, and `results/ordered-final-validation/default-decisions.json`. These candidates came from the trace ranking above. Serving used C1, ~2K-in/1K-out (candidate 05 used ~8K/512) and one forward pass each.
 
 | Candidate | Native result | Serving gen TPS | Serving total TPS |
 |---|---|---:|---:|
@@ -313,7 +313,7 @@ Source: `git show 5bcb1dba^:docs/rdna4-ordered-kernel-results.md`, `results/orde
 
 Production state on the 1.3 engine at the end of 2026-10-20 is recorded in `results/final-defaults-production/deployment.json` and `results/ordered-final-validation/default-decisions.json`. The binary SHA256 was `0713739316d067456df6c3c5d54e946fb9208a111b1829dc04d237ec7b9c266e`.
 
-| Item | 1.3 decision | Fate in the 1.12 rebase (fd782c03, `docs/RADIANCE-REBASE.md` at `5bcb1dba^`) |
+| Item | 1.3 decision | Fate in the 1.12 rebase (fd782c03, `docs/RADIANCE-REBASE.md` at `ca62a522^`) |
 |---|---|---|
 | GPU draft-window snapshot cache | Default on, no flag | **Kept** for TP1/C1, adapted to upstream's issue-before-commit loop, with its own fixed VRAM term |
 | Sampler temperature/mask fusion | Default | **Kept** as an optional exact op |
@@ -445,7 +445,7 @@ cmake --build build-deepinfer --target radiance rad-native-sampler rad-native-mx
 
 - **This directory:** all runners, matrices, report scripts, fixture sources and the two legacy patches.
 - **`results/`:** 2,351 tracked files with all raw requests, logs, telemetry, traces and `measurements.json` files. Superseded and invalid attempts are in `*-superseded-*`. Note that `results/sampler-promotion-final/rollback-radiance` (87M, sha256 `2509170d…`, the pre-sampler binary) and `rollback-libr4d.so` are git-ignored binaries kept inside `results/`.
-- **Prose write-ups** (deleted from the tree, recover with `git show 5bcb1dba^:<path>`):
+- **Prose write-ups** (deleted from the tree, recover with `git show ca62a522^:<path>`):
   - `docs/deepinfer-radiance-optimization-plan.md`
   - `docs/deepinfer-experiment-results.md`
   - `docs/deepinfer-experiment-audit.md`
@@ -464,5 +464,5 @@ cmake --build build-deepinfer --target radiance rad-native-sampler rad-native-mx
   - `06294308`: first suite, audit, follow-up, verdict.
   - `fd782c03`: rebased engine pinned; `legacy-core-1.3.patch`.
   - `a1ae8dc4`: historical labels.
-  - `5bcb1dba`: docs deleted.
+  - `ca62a522`: docs deleted.
 - **Pre-rebase history:** branches `backup/pre-local-rebase-20261025` and `backup/pre-radiance-update-20261025`.
