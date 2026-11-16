@@ -464,11 +464,12 @@ In progress
 - (none)
 
 Waiting on the user
-- [ ] Container restart for the host memlock and huge-page changes (user restarts on our word;
-  this session resumes after). Do it when no agent is running. Note: with memlock raised, pool
-  pages become unevictable (up to the pool size: 20 GiB initially, 48 GiB at most).
+- (none)
 
 Open, high priority
+- [ ] Pool chunks get no huge pages: `ShmemHugePages` 0 with shmem_enabled `within_size` after the
+  2026-11-16 restart. `pool.rs` fallocates an empty memfd, so i_size is 0 while pages are
+  allocated and within_size refuses huge pages; ftruncate first (also `kvsave.rs:213`).
 - [ ] Adopting a directory KV save is slow: 3.85 GiB from /dev/shm in 42.9 s (about 90 MB/s),
   trace of 2026-11-16 13:12. This is Swift's slow first request after a restart (46 s; 90.6 s
   after the 12:56 deploy). Expected about 1 s.
@@ -537,6 +538,8 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Container restarted (13:44): memlock unlimited for PID 1 and the manager (was 8 MiB); manager
+  came back by itself; Swift identity `a3e484936d53d8e1` unchanged; 1 memlock line this boot.
 - [x] Adversarial mutation review of every 2026-11-16 fix and the MCP code: every fix's test fails
   without it; weaknesses listed above. 9999373d.
 - [x] llama-swap retired: tree, unit, scripts, rollback and catalog tests gone; router tests
