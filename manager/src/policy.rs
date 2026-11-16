@@ -77,6 +77,9 @@ impl Extent {
 /// One engine as the arbiter sees it (mp::EngineView).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct EngineView {
+    /// Manager-local: parking preserves pending HTTP requests; exit does not. Never on the wire.
+    #[serde(skip)]
+    pub exit_protected: bool,
     /// The arbiter's id for it; a worker's own extents event carries none.
     #[serde(default)]
     pub id: i32,
@@ -417,6 +420,37 @@ fn rung_weights(b: &mut Builder, cs: Vec<Cand>, c: &Calib, p: &Params, now: u64)
     }
 }
 
+/// Fail closed before sending any order if a planner regression violates the executor contract.
+/// This is independent of the plan's success/shortfall: it validates what would actually be ordered.
+pub fn validate_vram_plan(plan: &Plan, demander: i32, engines: &[EngineView]) -> Result<(), String> {
+    let mut taken: BTreeMap<(i32,u64),i64> = BTreeMap::new();
+    let mut stopped=std::collections::BTreeSet::new();
+    for id in &plan.stop {
+        let g=engines.iter().find(|g|g.id==*id).ok_or("stop names unknown worker")?;
+        if *id==demander || g.in_flight>0 || g.exit_protected || !stopped.insert(*id) {
+            return Err("stop would discard pending work or repeat an exit".into());
+        }
+    }
+    for item in &plan.items {
+        let g=engines.iter().find(|g|g.id==item.engine).ok_or("park names unknown worker")?;
+        let e=g.extents.iter().find(|e|e.id==item.extent).ok_or("park names unknown extent")?;
+        if item.bytes<=0 || item.cls!=e.cls || !e.parkable() {
+            return Err("park names pinned, working, absent or invalid memory".into());
+        }
+        // Inspect the actual memory class, not the planner's rung label: a mislabeled
+        // weights order must never bypass the active-worker protection.
+        let idle_cache=e.cls==CLASS_KV_IDLE ||
+            (e.cls==CLASS_SLACK && (e.slack==SLACK_KV_CHUNKS || e.slack==SLACK_STATE_SLOTS));
+        if item.rung>=8 || ((g.id==demander || g.in_flight>0) && !idle_cache) {
+            return Err("park violates active-worker or demander protections".into());
+        }
+        let bytes=taken.entry((item.engine,item.extent)).or_default();
+        *bytes=bytes.checked_add(item.bytes).ok_or("park byte count overflow")?;
+        if *bytes>e.vram_bytes {return Err("park exceeds the extent's reported memory".into());}
+    }
+    Ok(())
+}
+
 /// The ladder for `need` bytes of VRAM for engine `demander` (policy.h plan_vram).
 pub fn plan_vram(need: i64, demander: i32, engines: &[EngineView], c: &Calib, p: &Params, now: u64, allow_stop: bool) -> Plan {
     let mut b = Builder { plan: Plan { need, ..Default::default() }, remaining: need, taken: BTreeMap::new() };
@@ -452,7 +486,7 @@ pub fn plan_vram(need: i64, demander: i32, engines: &[EngineView], c: &Calib, p:
         }
     }
     if b.remaining > 0 && allow_stop {
-        let mut idle: Vec<&EngineView> = engines.iter().filter(|g| is_other(g, demander)).collect();
+        let mut idle: Vec<&EngineView> = engines.iter().filter(|g| is_other(g, demander) && !g.exit_protected).collect();
         idle.sort_by(|x, y| x.last_active_ns.cmp(&y.last_active_ns).then(x.id.cmp(&y.id)));
         for g in idle {
             if b.remaining <= 0 {
@@ -472,6 +506,50 @@ pub fn plan_vram(need: i64, demander: i32, engines: &[EngineView], c: &Calib, p:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pending_http_request_allows_idle_parking_but_never_worker_exit() {
+        let e=Extent { id:1, cls:CLASS_WEIGHTS, state:STATE_RESIDENT, vram_bytes:4<<30,
+            clean:true, source:SOURCE_LAYOUT_CACHE, weight:WEIGHT_LAYER, ..Default::default() };
+        let mut worker=EngineView { id:1, committed:20<<30, exit_protected:true,
+            extents:vec![e], ..Default::default() };
+        let plan=plan_vram(8<<30,0,&[worker.clone()],&Calib::default(),&Params::default(),100_000_000_000,true);
+        assert!(!plan.items.is_empty());
+        assert!(plan.stop.is_empty());
+        assert_eq!(plan.shortfall,4<<30);
+        assert!(serde_json::to_value(&worker).unwrap().get("exit_protected").is_none(),"manager-local guard must not change the worker contract");
+        worker.exit_protected=false;
+        assert_eq!(plan_vram(8<<30,0,&[worker],&Calib::default(),&Params::default(),100_000_000_000,true).stop,vec![1]);
+    }
+
+    #[test]
+    fn inactive_memory_waiters_still_cannot_park_pinned_working_or_absent_extents() {
+        for state in [STATE_RESIDENT,1,2] { for pins in [0,1,3] { for cls in [CLASS_WEIGHTS,CLASS_WORKING] {
+            let extent=Extent { id:1, cls, state, pins, vram_bytes:4<<30,clean:true,source:SOURCE_LAYOUT_CACHE,weight:WEIGHT_LAYER,..Default::default() };
+            let eligible=state==STATE_RESIDENT && pins==0 && cls!=CLASS_WORKING;
+            let g=EngineView {id:1,claim_queued:true,exit_protected:true,committed:4<<30,extents:vec![extent],..Default::default()};
+            let plan=plan_vram(1<<30,0,&[g],&Calib::default(),&Params::default(),100_000_000_000,true);
+            assert_eq!(!plan.items.is_empty(),eligible,"state={state} pins={pins} class={cls}");
+            assert!(plan.stop.is_empty());
+        }}}
+    }
+
+    #[test]
+    fn production_gate_rejects_corrupt_plans_before_any_order() {
+        let g=EngineView {id:1,committed:20<<30,extents:vec![Extent{id:5,cls:CLASS_WEIGHTS,state:STATE_RESIDENT,vram_bytes:4<<30,clean:true,source:SOURCE_LAYOUT_CACHE,weight:WEIGHT_LAYER,..Default::default()}],..Default::default()};
+        let valid=plan_vram(1<<30,0,&[g.clone()],&Calib::default(),&Params::default(),100_000_000_000,true);
+        assert!(!valid.items.is_empty());assert!(validate_vram_plan(&valid,0,&[g.clone()]).is_ok());
+        let mut p=valid.clone();p.items[0].bytes=5<<30;assert!(validate_vram_plan(&p,0,&[g.clone()]).is_err());
+        let mut p=valid.clone();p.items.push(p.items[0].clone());p.items[0].bytes=4<<30;assert!(validate_vram_plan(&p,0,&[g.clone()]).is_err());
+        let mut p=valid.clone();p.items[0].extent=999;assert!(validate_vram_plan(&p,0,&[g.clone()]).is_err());
+        let mut pinned=g.clone();pinned.extents[0].pins=1;assert!(validate_vram_plan(&valid,0,&[pinned]).is_err());
+        let mut busy=g.clone();busy.in_flight=1;assert!(validate_vram_plan(&valid,0,&[busy.clone()]).is_err());
+        let mut mislabeled=valid.clone();mislabeled.items[0].rung=1;
+        assert!(validate_vram_plan(&mislabeled,0,&[busy]).is_err(),"rung label must not authorize parking active weights");
+        let mut protected=g.clone();protected.exit_protected=true;
+        let stop=Plan {stop:vec![1],..Default::default()};assert!(validate_vram_plan(&stop,0,&[protected]).is_err());
+        assert!(validate_vram_plan(&stop,1,&[g]).is_err());
+    }
 
     #[derive(Deserialize)]
     struct Vector {
@@ -533,7 +611,7 @@ mod tests {
         let base = |id: u64, cls: u8, bytes: i64| Extent { id, cls, state: STATE_RESIDENT, vram_bytes: bytes, ..Default::default() };
         let now: u64 = 1_000_000 * S;
         let (mut plans, mut weight_plans, mut i1_checks) = (0, 0, 0);
-        for _round in 0..600 {
+        for _round in 0..3000 {
             let n = pick(1, 4) as i32;
             let mut fleet: Vec<EngineView> = Vec::new();
             let mut id = 1u64;
@@ -541,6 +619,7 @@ mod tests {
                 let mut e = EngineView { id: g + 1, ..Default::default() };
                 e.in_flight = if pick(0, 3) == 0 { pick(1, 4) as i32 } else { 0 };
                 e.claim_queued = pick(0, 5) == 0;
+                e.exit_protected = pick(0, 3) == 0;
                 e.last_active_ns = now - pick(0, 5000) as u64 * S;
                 for _ in 0..pick(0, 6) {
                     let mut k = base(id, CLASS_KV_IDLE, pick(1, 200) * MIB);
@@ -593,6 +672,7 @@ mod tests {
             let demander = pick(1, n as i64 + 1) as i32; // n + 1: a demander not yet in the fleet
             let need = pick(1, 30000) * MIB;
             let p = plan_vram(need, demander, &fleet, &Calib::default(), &Params::default(), now, true);
+            validate_vram_plan(&p,demander,&fleet).expect("generated plan must pass production safety gate");
             plans += 1;
             let mut took: BTreeMap<(i32, u64), i64> = BTreeMap::new();
             let mut last = 0u8;
@@ -631,6 +711,9 @@ mod tests {
                     }
                 }
             }
+            for id in &p.stop {
+                assert!(!fleet.iter().find(|g|g.id==*id).unwrap().exit_protected,"worker with pending HTTP requests was stopped");
+            }
             // Accounting: what is freed covers the need, or the shortfall says by how much not.
             if p.shortfall == 0 {
                 assert!(p.freed >= need);
@@ -641,7 +724,7 @@ mod tests {
                 assert_eq!(p.freed, sum);
             }
         }
-        assert_eq!(plans, 600);
+        assert_eq!(plans, 3000);
         assert!(weight_plans > 30, "{weight_plans} plans reached the layers");
         assert!(i1_checks > 30, "{i1_checks} items of active engines");
     }

@@ -869,6 +869,7 @@ impl Manager {
                             );
                             let keep = c.try_clone().ok();
                             w.inner.lock().unwrap().claims_waiting += 1;
+                            m.logs.line(&w.name, &format!("[manager] claim {id} queued: {:.2} GiB ({why})", bytes as f64 / (1u64 << 30) as f64));
                             std::thread::spawn(move || {
                                 let o = m2.arbitrate(&w2, &id, bytes, &why, timeout);
                                 w2.inner.lock().unwrap().claims_waiting -= 1;

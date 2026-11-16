@@ -534,6 +534,25 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Investigated the 17:20 Krea LoRA memory refusal (claim c-217841-4). A 6.10 GiB
+  delta claim held arbitration while Swift's startup KV carve waited behind it. The old
+  dependency detection could not see an unready worker without extents; manager HTTP counts
+  also concealed idle engines waiting on pre-admission allocations. Fixed queue handoff for
+  starting peers and reconciled fresh idle reports with pending claims. Pending HTTP work
+  independently forbids exit; missing/busy reports remain conservative. Queued claims logged.
+  Production validate_vram_plan now rejects unsafe park/exit plans before issuing any order.
+  Regression failed before the fix; removing either fix also fails (intentional mutation logs,
+  NOT current failures). Current full Rust workspace: 124 passed, zero failures. Covers 54
+  activity states, pinned/working/absent extents, 3,000 generated fleets, six registry-order/
+  claim-size interleavings repeated ten times (60 passes), busy/missing reports, stale epochs,
+  zero-byte park replies, crashed claimants and client disconnects. Relevant C++ tests 4/4.
+  Whole-tree build and manager restart complete. Three real cold Swift/Krea overlaps passed
+  before the final gate; three more with the gate passed (edits 31.667/29.875/29.915 s),
+  no claim refusals, no unsafe-plan rejection, exact Swift identity a3e484936d53d8e1 each time.
+  The historical 120 s refusal is fixed; these are bounded regressions, not the unrun S8/S10
+  stress/soak. Evidence: runtime/scratch/memory-refusal/{workspace-final.log,repeat-*.log,
+  final-live.log,final-live/overlap-*-journal.log}; deliberately failing evidence is explicitly
+  named without-startup-handoff.log and without-idle-admission-parking.log.
 - [x] Krea Identity Edit V2 replaces v1.2 in active adapter configs, default/edit profiles
   and call examples. Full rank-256 weights pinned to upstream f33b26291c640e8ec50b0da420bfee3c9a660daa,
   SHA256 c53843f9451963a6cb3c22dc4975205056b93a6575fb9347dd2bc6e055ef9877
