@@ -532,13 +532,16 @@ TEST(a_decommitted_range_never_reaches_pages_given_to_another) {
     VMem::set_flush_enabled(true);
 }
 
-/* Phase 3e (docs/MANAGER.md §12): a VRAM block another owner made, imported as one handle and
- * mapped a granule at a time. It parks by granule (each unmapped granule reported once, after the
- * flush), a granule restored there is this process's own memory, and what is written into it never
- * reaches the owner's block (VMEM_SHARING_PROBE.md case 4f, which overwrote the shared pages in
- * every round without the flush). The test is the owner too: plain HSA beside the backend's. */
+/* Phase 3e (docs/MANAGER.md §12): VRAM blocks another owner made, each imported as one handle and
+ * mapped whole. Every granule is written with bytes of its own, so a mapping that reached the wrong
+ * part of a block would show (the runtime ignores a map's offset: a block mapped in pieces read
+ * back as its first granule everywhere). A block parks only whole (reported once, after the flush),
+ * a range over part of one leaves it backed, memory restored there is this process's own, and what
+ * is written into it never reaches the owner's block (VMEM_SHARING_PROBE.md case 4f, which
+ * overwrote the shared pages in every round without the flush). The test is the owner too: plain
+ * HSA beside the backend's. */
 #ifdef RAD_TEST_HAS_HSA
-TEST(an_imported_block_parks_by_granule_and_its_owner_keeps_every_byte) {
+TEST(imported_blocks_map_whole_park_whole_and_their_owner_keeps_every_byte) {
     const int64_t G = granule();
     {   /* A backend without the import (the host backend), or without the card: nothing to test. */
         VMem probe;
@@ -569,35 +572,43 @@ TEST(an_imported_block_parks_by_granule_and_its_owner_keeps_every_byte) {
         return HSA_STATUS_SUCCESS;
     }, &f);
     REQUIRE(f.pool.handle != 0);
-    const int n = 16;                       /* granules in the block */
+    /* A pool of 16 granules cut into three blocks, as a worker cuts its weights pool at its park
+     * groups: granules [0,4), [4,12), [12,16). */
+    const int n = 16;
+    const int cut[4] = { 0, 4, 12, 16 };
     const int64_t bytes = n * G;
     RadStream s = nullptr;
     REQUIRE(rad_stream_create(&s, 0) == RAD_OK);
     uint8_t* pin = (uint8_t*)rad_dev_alloc(G, RAD_MEM_HOST_PINNED);
     uint8_t* rb = (uint8_t*)rad_dev_alloc((int64_t)n * 64, RAD_MEM_HOST_PINNED);
-    auto fill = [&](VMem& v, int g0, int g1, uint8_t val) {
-        std::memset(pin, val, (size_t)G);
-        rad_dev_host_wrote();
-        for (int g = g0; g < g1; ++g) REQUIRE(rad_memcpy_async((char*)v.base() + (int64_t)g * G, pin, G, s) == RAD_OK);
-        REQUIRE(rad_stream_sync(s) == RAD_OK);
+    /* Granule g of a fill holds the byte tag + g everywhere. */
+    auto fill = [&](VMem& v, int g0, int g1, uint8_t tag) {
+        for (int g = g0; g < g1; ++g) {
+            std::memset(pin, tag + g, (size_t)G);
+            rad_dev_host_wrote();
+            REQUIRE(rad_memcpy_async((char*)v.base() + (int64_t)g * G, pin, G, s) == RAD_OK);
+            REQUIRE(rad_stream_sync(s) == RAD_OK);
+        }
     };
-    /* How many of granules [g0, g1) hold `val` at their first and last pages. */
-    auto count = [&](VMem& v, int g0, int g1, uint8_t val) -> int {
+    /* How many of granules [g0, g1) hold tag + g at their first and last pages. */
+    auto count = [&](VMem& v, int g0, int g1, uint8_t tag) -> int {
         int c = 0;
         for (const int64_t at : { (int64_t)0, G - 4096 }) {
             for (int g = g0; g < g1; ++g)
                 if (rad_memcpy_2d_async(rb + (int64_t)g * 64, 64, (char*)v.base() + (int64_t)g * G + at, 4096, 64, 1, s) != RAD_OK) return -1;
             if (rad_stream_sync(s) != RAD_OK) return -1;
-            for (int g = g0; g < g1; ++g) c += rb[g * 64] == val && rb[g * 64 + 63] == val;
+            for (int g = g0; g < g1; ++g) c += rb[g * 64] == (uint8_t)(tag + g) && rb[g * 64 + 63] == (uint8_t)(tag + g);
         }
         return c / 2;
     };
     for (int round = 0; round < 4; ++round) {
-        hsa_amd_vmem_alloc_handle_t block{};
-        REQUIRE(hsa_amd_vmem_handle_create(f.pool, (size_t)bytes, MEMORY_TYPE_NONE, 0, &block) == HSA_STATUS_SUCCESS);
-        int fd_a = -1, fd_b = -1;
-        REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_a, block, 0) == HSA_STATUS_SUCCESS);
-        REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_b, block, 0) == HSA_STATUS_SUCCESS);
+        hsa_amd_vmem_alloc_handle_t block[3];
+        int fd_a[3], fd_b[3];
+        for (int k = 0; k < 3; ++k) {
+            REQUIRE(hsa_amd_vmem_handle_create(f.pool, (size_t)((cut[k + 1] - cut[k]) * G), MEMORY_TYPE_NONE, 0, &block[k]) == HSA_STATUS_SUCCESS);
+            REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_a[k], block[k], 0) == HSA_STATUS_SUCCESS);
+            REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_b[k], block[k], 0) == HSA_STATUS_SUCCESS);
+        }
         VMem a, b;
         REQUIRE(a.reserve(bytes) == RAD_OK);
         REQUIRE(b.reserve(bytes) == RAD_OK);
@@ -605,44 +616,53 @@ TEST(an_imported_block_parks_by_granule_and_its_owner_keeps_every_byte) {
         VMem::set_unmap_hook([&](const VMem* v, const std::vector<int64_t>& offs) {
             if (v == &a) gone.insert(gone.end(), offs.begin(), offs.end());
         });
-        REQUIRE(a.import(0, bytes, fd_a) == RAD_OK);
-        ::close(fd_a);
+        for (int k = 0; k < 3; ++k) {
+            REQUIRE(a.import(cut[k] * G, (cut[k + 1] - cut[k]) * G, fd_a[k]) == RAD_OK);
+            ::close(fd_a[k]);
+        }
         CHECK_EQ(a.committed(), bytes);
-        CHECK_EQ(a.import(0, G, fd_b), RAD_E_STATE);          /* over what is backed: refused */
-        fill(a, 0, n, 0x11);
-        CHECK_EQ(count(a, 0, n, 0x11), n);
-        /* Park granules 4..11: unmapped one by one, flushed, reported once. */
+        CHECK_EQ(a.import(0, G, fd_b[0]), RAD_E_STATE);        /* over what is backed: refused */
+        fill(a, 0, n, 0x10);
+        CHECK_EQ(count(a, 0, n, 0x10), n);                     /* every granule its own bytes */
+        /* A range over part of the middle block (and part of the last): nothing is unmapped. */
+        REQUIRE(a.decommit(6 * G, 8 * G) == RAD_OK);
+        CHECK_EQ(a.committed(), bytes);
+        CHECK(gone.empty());
+        /* The middle block, whole: unmapped as one, flushed, reported once by its offset. */
         REQUIRE(a.decommit(4 * G, 8 * G) == RAD_OK);
         CHECK_EQ(a.committed(), 8 * G);
-        CHECK_EQ((int)gone.size(), 8);
-        for (int k = 0; k < (int)gone.size(); ++k) CHECK_EQ(gone[(size_t)k], (int64_t)(4 + k) * G);
-        CHECK_EQ(count(a, 0, 4, 0x11) + count(a, 12, n, 0x11), 8);   /* the block's other granules stay mapped */
+        CHECK_EQ((int)gone.size(), 1);
+        if (!gone.empty()) CHECK_EQ(gone[0], 4 * G);
+        CHECK_EQ(count(a, 0, 4, 0x10) + count(a, 12, n, 0x10), 8);   /* the other blocks stay mapped */
         /* Restore: this process's own memory at the same addresses, written with other bytes. */
         REQUIRE(a.commit(4 * G, 8 * G) == RAD_OK);
         usleep(30000);
-        fill(a, 4, 12, 0x22);
+        fill(a, 4, 12, 0x60);
         usleep(30000);
-        /* The owner's block, through a second mapping of it: every granule still holds 0x11. */
-        REQUIRE(b.import(0, bytes, fd_b) == RAD_OK);
-        ::close(fd_b);
-        const int b11 = count(b, 0, n, 0x11), b22 = count(b, 0, n, 0x22);
-        const int a11 = count(a, 0, 4, 0x11) + count(a, 12, n, 0x11), a22 = count(a, 4, 12, 0x22);
-        fprintf(stderr, "round %d: the block holds its 0x11 in %d of %d granules, the restore's 0x22 in %d; the worker holds 0x11 in %d of 8 and its own 0x22 in %d of 8\n",
-                round, b11, n, b22, a11, a22);
-        CHECK_EQ(b11, n);
-        CHECK_EQ(b22, 0);
-        CHECK_EQ(a11, 8);
-        CHECK_EQ(a22, 8);
-        /* The rest: the last imported granules are reported, and only the imported ones. */
+        /* The owner's blocks, through a second mapping of them: every granule still holds the
+         * first fill, each its own bytes. */
+        for (int k = 0; k < 3; ++k) {
+            REQUIRE(b.import(cut[k] * G, (cut[k + 1] - cut[k]) * G, fd_b[k]) == RAD_OK);
+            ::close(fd_b[k]);
+        }
+        const int b1 = count(b, 0, n, 0x10), b2 = count(b, 0, n, 0x60);
+        const int a1 = count(a, 0, 4, 0x10) + count(a, 12, n, 0x10), a2 = count(a, 4, 12, 0x60);
+        fprintf(stderr, "round %d: the owner's blocks hold the first fill in %d of %d granules, the restore's bytes in %d; the worker holds the first fill in %d of 8 and its own restore in %d of 8\n",
+                round, b1, n, b2, a1, a2);
+        CHECK_EQ(b1, n);
+        CHECK_EQ(b2, 0);
+        CHECK_EQ(a1, 8);
+        CHECK_EQ(a2, 8);
+        /* The rest: the two blocks still imported are reported, the restored granules are not. */
         gone.clear();
         REQUIRE(a.decommit(0, bytes) == RAD_OK);
-        CHECK_EQ((int)gone.size(), 8);
+        CHECK_EQ((int)gone.size(), 2);
         CHECK_EQ(a.committed(), (int64_t)0);
-        CHECK_EQ(count(b, 0, n, 0x11), n);
+        CHECK_EQ(count(b, 0, n, 0x10), n);
         VMem::set_unmap_hook(nullptr);
         a.release();
         b.release();
-        REQUIRE(hsa_amd_vmem_handle_release(block) == HSA_STATUS_SUCCESS);
+        for (int k = 0; k < 3; ++k) REQUIRE(hsa_amd_vmem_handle_release(block[k]) == HSA_STATUS_SUCCESS);
     }
     rad_dev_free(pin, RAD_MEM_HOST_PINNED);
     rad_dev_free(rb, RAD_MEM_HOST_PINNED);

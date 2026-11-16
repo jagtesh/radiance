@@ -172,7 +172,7 @@ private:
      * when they already hold this layout's weights (a restart), so the load skips their bytes. */
     std::string mem_vram_key_;
     bool        mem_vram_filled_ = false;
-    int  mem_import_weights(Pool& wp);   /* --mem-host-store-pool: the host store on the manager's pool */
+    int  mem_import_weights(Pool& wp, const std::vector<std::pair<int64_t, int64_t>>& cuts);   /* --mem-host-store-pool: the host store on the manager's pool */
     bool     mem_state_parked_ = false;
     int64_t  mem_state_freed_ = 0;
     std::vector<std::pair<int64_t, int64_t>> mem_state_ranges_;   /* decommitted, to commit again */
