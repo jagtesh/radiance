@@ -25,7 +25,7 @@ configured `mcp-public-url`; Host and forwarded headers cannot grant access.
 The normal MCP initialize/tools-list handshake supplies everything needed to call
 a tool. No information, capabilities or workflow tool must be called first.
 
-- `generate_image(prompt, model?, seed?, steps?, resolution?, lora_profile?, request_id?)`
+- `generate_image(prompt, image?, model?, seed?, steps?, resolution?, lora_profile?, request_id?)`
 - `edit_image(prompt, image, model?, seed?, steps?, resolution?, lora_profile?, request_id?)`
 - `upload_image()`
 - `get_generation(generation_id)`
@@ -43,18 +43,59 @@ steps, size, seed and LoRA profile to retain engine defaults. `resolution` takes
 `WIDTHxHEIGHT`; the engine validates its actual supported sizes. There is one
 selector, `model`, with no legacy `blueprint` or `run_workflow` abstraction.
 
-To edit a local file, call `upload_image()` and PUT the original file bytes to its
-returned URL using a file-transfer tool. The response contains a small `image`
-reference. Pass that reference, or a previous generation's returned reference, to
-`edit_image`. An ordered list preserves reference order. Local filesystem paths,
-remote URLs and base64 strings are not MCP image arguments.
+## Image inputs: choose a source and call directly
 
-Upload tickets expire after ten minutes and authorize only their own binary PUT.
-Retries must contain identical bytes. Images are PNG, JPEG or WebP, at most 32 MiB.
+Both `generate_image` (optional references) and `edit_image` (required images) accept
+one `image` source or an ordered list mixing any of these forms:
+
+```json
+{"prompt":"Make a new coastal scene using this palette", "image":"https://example.org/palette.png"}
+```
+
+```json
+{"prompt":"Change the sky; preserve the building", "image":"data:image/png;base64,<actual base64 bytes>"}
+```
+
+```json
+{"prompt":"Combine these subjects", "image":["<returned image reference>", {"base64":"<actual base64 bytes>","mime_type":"image/jpeg"}]}
+```
+
+Replace placeholders with actual values. For raw base64 use exactly `base64` and
+`mime_type`; supported MIME types are `image/png`, `image/jpeg` and `image/webp`.
+The MIME type must match the bytes. A data URL already carries its MIME type.
+References are copied exactly from earlier results. List order is preserved.
+Use a URL or returned reference when available to keep image bytes out of model
+context. No preparatory upload or discovery tool call is needed for these sources.
+
+For a file **on the caller's machine**, call `upload_image()`, PUT original bytes
+to `upload_url`, and pass the response's `image` reference to either tool. A local
+path is neither transferred by MCP nor readable from a different machine; raw
+filesystem paths and `file:` URLs are rejected. Tickets expire after ten minutes,
+authorize only their own binary PUT, and permit identical-byte retries.
+
+With `image` omitted, `generate_image` uses `mcp-default-image`. With `image`
+supplied, both tools use `mcp-default-edit` unless `model` is explicit. An explicit
+model must support image inputs. Krea's worker selects its identity-edit pipeline
+for image inputs; the `krea2-edit` preset also names that mode explicitly. Describe
+the desired result and each reference's role in `prompt`.
+The manager uses the native generations or image-conditioned endpoint as needed.
+
+### Fetch and payload limits
+
+Images must be PNG, JPEG or WebP, at most 32 MiB each; combined encoded inputs
+obey `max-body-mib`. HTTP(S) URLs are fetched from the manager's network, including
+reachable LAN services; they must be accessible without a custom Authorization
+header. No manager key, cookies or proxy credentials are forwarded. Credentials
+embedded in URLs and non-HTTP(S) redirects are rejected. Downloads allow at most
+three redirects, 30 seconds per HTTP request, and enforce the byte limit even
+without Content-Length. Image bytes are checked rather than trusting Content-Type.
+URLs are fetched once per submitted job; a matching `request_id` retry recovers the
+existing job instead of fetching mutable URLs again.
+
 Image links are unguessable bearer capabilities: anyone with a link can view that
 image while it remains stored. RPC and job recovery require manager authentication.
-No arbitrary files or URLs can be fetched. Retain image references and returned
-seeds in the conversation; display image links/inline images to the user.
+Retain returned references and seeds in the conversation; display image links to
+the user.
 
 ## Jobs and storage
 

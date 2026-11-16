@@ -534,6 +534,17 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] MCP image sources: both tools accept returned references, HTTP(S) URLs, base64
+  data URLs and explicit {base64,mime_type} objects, including mixed ordered lists.
+  generate_image accepts optional references and uses the native image-conditioned route;
+  schemas and initialize include direct-call guidance, examples and conditional defaults.
+  Binary upload remains available for caller-local files. Bounded HTTP fetch, MIME checks,
+  redirect validation and durable retry recovery are covered. Whole Rust workspace:
+  114 tests pass; relevant C++ tests 4/4; whole-tree build and manager restart complete.
+  Live MCP: Krea text generation, Qwen URL-conditioned generation (7.85 s), Krea base64
+  object edit (9.77 s), Qwen data-URL edit (5.03 s); identical retries recover each job.
+  Receipts: runtime/scratch/mcp-input-{workspace-tests,final-tests,build,ctest,live}.log.
+  Krea remains on identity-edit v1.2; no V2 upgrade or quality comparison performed.
 - [x] Intervention: Swift turn-snapshot fix a9ebef81 deployed by whole-tree build and rolling
   restart. Prebuild mem/sched/config tests pass; production fast suite: 178 registered,
   3 skipped, zero failures (806 s). Three public-API conversations using baseline seeds
