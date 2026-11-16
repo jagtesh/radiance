@@ -78,6 +78,9 @@ flock /tmp/radiance-deploy.lock sh -c '
 
 A restart of the manager restarts every engine: run it when Swift is idle, and warm Swift after.
 
+MCP is now a Rust library hosted by this manager at `/mcp`; see [docs/MCP.md](../../docs/MCP.md).
+The historical Python adapter mentioned below was removed on 2026-11-16.
+
 ## Live cut-over record (2026-11-15)
 
 - 17:24 UTC `deploy/manager/cutover.sh` (since deleted): llama-swap stopped and disabled, the manager started and

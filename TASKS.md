@@ -358,6 +358,21 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
   trimmed overlapping operating guides, and repaired surviving links/corpus scripts.
   This documentation cleanup changes no service, model, runtime or residency.
 
+## 2026-11-16
+
+- Removed the separate Python MCP service, adapter source/configuration, setup script,
+  virtual environment and tests. Old MCP media was moved to
+  `/root/radiance-mcp-images-backup-20261116T044541Z` (338 files, 409,102,582 bytes);
+  obsolete job records, caches, credentials and workflow files were deleted.
+- Implemented `radiance-mcp` as a Rust library hosted in `radiance-manager` at `/mcp`.
+  Tool model enums come from current manager routes/capabilities. Generation/editing
+  share native HTTP routing/admission; direct uploads, artifact reuse, durable job
+  recovery and idempotent retry keys are covered by CPU/fake-worker tests.
+  See [MCP](docs/MCP.md). The user authorized the manager restart; port 8000 `/mcp`
+  is live and LAN handshake/uploads passed. Whole-tree build and 89 Rust tests passed;
+  the pre-existing Qwen image graph-fingerprint test still fails. No live GPU image
+  generation or quality qualification was claimed.
+
 ## Open and paused work
 
 These are remaining tasks, not previously completed work or permission to restart

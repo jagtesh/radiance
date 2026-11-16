@@ -179,6 +179,7 @@ struct SpawnReq {
 }
 
 pub struct Manager {
+    pub mcp: Arc<radiance_mcp::Service>,
     pub cfg: RwLock<Arc<Config>>,
     pub routes: RwLock<Arc<Routes>>,
     pub workers: RwLock<BTreeMap<String, Arc<Worker>>>,
@@ -419,7 +420,9 @@ impl Manager {
                 }
             })
             .unwrap();
+        let mcp = Arc::new(radiance_mcp::Service::new(cfg.manager.int("mcp-max-jobs") as usize));
         let m = Arc::new(Manager {
+            mcp,
             routes: RwLock::new(Arc::new(Routes::new(&cfg))),
             cfg: RwLock::new(Arc::new(cfg)),
             workers: RwLock::new(BTreeMap::new()),
@@ -1033,8 +1036,10 @@ impl Manager {
         let mut g = self.vram.lock().unwrap();
         if g.is_none() && self.vram_error.lock().unwrap().is_none() {
             // RADIANCE_MANAGER_FAKE_HSA (the e2e tests, no card): handles that are numbers.
-            let hsa = if std::env::var_os("RADIANCE_MANAGER_FAKE_HSA").is_some() {
-                Ok(crate::vram::Hsa::fake(2 << 20, Default::default()))
+            // Its value, when a directory, is a fake card whose "used" the blocks count in.
+            let hsa = if let Some(v) = std::env::var_os("RADIANCE_MANAGER_FAKE_HSA") {
+                let card = Some(PathBuf::from(v)).filter(|p| p.is_dir());
+                Ok(crate::vram::Hsa::fake_on(2 << 20, Default::default(), card))
             } else {
                 crate::vram::Hsa::start()
             };

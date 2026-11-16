@@ -94,19 +94,38 @@ impl Hsa {
     /// For the ledger's tests and the manager's e2e tests (RADIANCE_MANAGER_FAKE_HSA): handles
     /// 1, 2, ... and /dev/null for an export; `released` gets every released handle.
     pub fn fake(granule: u64, released: std::sync::Arc<std::sync::Mutex<Vec<u64>>>) -> Hsa {
+        Self::fake_on(granule, released, None)
+    }
+
+    /// The same on a fake card (a directory with mem_info_vram_used, as the arbiter reads it): a
+    /// created block is on the card until it is released, as a real one is.
+    pub fn fake_on(granule: u64, released: std::sync::Arc<std::sync::Mutex<Vec<u64>>>, card: Option<std::path::PathBuf>) -> Hsa {
         let (tx, rx) = mpsc::channel::<Cmd>();
         std::thread::spawn(move || {
             let mut next = 0u64;
+            let mut sizes: std::collections::HashMap<u64, u64> = Default::default();
+            let used = |delta: i64| {
+                if let Some(d) = &card {
+                    let p = d.join("mem_info_vram_used");
+                    let v: i64 = std::fs::read_to_string(&p).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+                    let _ = std::fs::write(&p, (v + delta).max(0).to_string());
+                }
+            };
             for c in rx {
                 match c {
-                    Cmd::Create(_, r) => {
+                    Cmd::Create(bytes, r) => {
                         next += 1;
+                        sizes.insert(next, bytes);
+                        used(bytes as i64);
                         let _ = r.send(Ok(next));
                     }
                     Cmd::Export(_, r) => {
                         let _ = r.send(std::fs::File::open("/dev/null").map(OwnedFd::from).map_err(|e| e.to_string()));
                     }
-                    Cmd::Release(h) => released.lock().unwrap().push(h),
+                    Cmd::Release(h) => {
+                        used(-(sizes.remove(&h).unwrap_or(0) as i64));
+                        released.lock().unwrap().push(h)
+                    }
                 }
             }
         });

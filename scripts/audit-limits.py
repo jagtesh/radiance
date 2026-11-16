@@ -24,7 +24,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 ROOTS = {'abi', 'arch', 'core', 'libavx', 'libhalo', 'libquant', 'libr3d',
-         'libr4d', 'libref', 'plugin', 'mcp_adapter',
+         'libr4d', 'libref', 'plugin', 'mcp',
          'integrations', 'scripts', 'tools', 'deploy', 'cmake', 'docker', 'data',
          'experiments', 'tests'}
 ROOT_FILES = {'CMakeLists.txt', 'CMakePresets.json', 'Dockerfile', 'build.sh',
@@ -64,8 +64,8 @@ def scope(path: str) -> str:
         return 'deployment / integration'
     if head == 'data':
         return 'model recipes / kernel registration data'
-    if head == 'mcp_adapter':
-        return 'serving wrapper / adapter'
+    if head == 'mcp':
+        return 'MCP protocol / media jobs'
     return 'engine / architecture / kernel / build'
 
 
@@ -341,7 +341,7 @@ The HTML file is standalone and needs a browser with JavaScript `DecompressionSt
 
 ## Coverage and confidence
 
-Included: tracked and nonignored untracked source/config files under `abi`, `arch`, `core`, all owned `lib*` roots, `plugin`, `mcp_adapter`, `integrations`, `scripts`, `tools`, `deploy`, `cmake`, `docker`, `data`, `experiments`, `tests`; and selected root build files (radiance.conf among them). Tests, selftests and experiments have separate scope labels.
+Included: tracked and nonignored untracked source/config files under `abi`, `arch`, `core`, all owned `lib*` roots, `plugin`, `mcp`, `integrations`, `scripts`, `tools`, `deploy`, `cmake`, `docker`, `data`, `experiments`, `tests`; and selected root build files (radiance.conf among them). Tests, selftests and experiments have separate scope labels.
 
 Excluded: vendor/submodule internals, downloaded model weights and metadata/templates, binary kernel registries, calibration payloads, test fixture data, evaluation corpora, captured results/logs/outputs, recovered binary-symbol evidence, other ignored build/release files, and current remote OpenCode settings. A source-format allowlist and 8 MiB per-file guard apply; oversized source lines are marked, not silently expanded. Exact selectors and exclusions are in the generator and coverage summary. User prompts and credentials are not needed for this audit.
 
