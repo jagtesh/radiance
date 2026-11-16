@@ -64,7 +64,7 @@ struct ImgReq {
     bool        has_neg = false;
     double      cfg = 1.0;
     int32_t     w = 0, h = 0, n = 1, steps = 0, previews = 0;
-    int32_t     sampler = 0, scheduler = 0;
+    int32_t     sampler = 0, scheduler = 0, sampler_switch_step = 0;
     bool        seed_given = false;
     uint64_t    seed = 0;
     std::string background = "auto", format = "png", quality = "auto";
@@ -79,7 +79,7 @@ struct ImgReq {
 /* A multipart field's text as the JSON value the same field takes in a JSON body. */
 json form_value(const std::string& key, const std::string& v) {
     static const char* ints[] = { "n", "seed", "steps", "num_inference_steps", "partial_images",
-                                  "output_compression", "width", "height" };
+                                  "output_compression", "width", "height", "sampler_switch_step" };
     for (const char* k : ints)
         if (key == k) {
             char* e = nullptr;
@@ -365,7 +365,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         "output_compression", "response_format", "stream", "partial_images", "moderation",
         "style", "user", "input_fidelity", "seed", "negative_prompt", "true_cfg_scale",
         "guidance_scale",
-        "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler",
+        "steps", "num_inference_steps", "width", "height", "loras", "lora", "lora_profile", "sampler", "scheduler", "sampler_switch_step",
         "rebalance", "mode", "reference_position",
     };
     for (auto it = body.begin(); it != body.end(); ++it) {
@@ -539,7 +539,23 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             return error_response(err_bad("sampler", "expected a string"), req.peer);
         if (str("scheduler", &kname) < 0)
             return error_response(err_bad("scheduler", "expected a string"), req.peer);
-        if (krea_source) {
+        const bool dual = sname == "euler_dpmpp_2m";
+        int64_t boundary = 0;
+        const int boundary_present = num("sampler_switch_step", 1, 199, &boundary);
+        if (boundary_present < 0)
+            return error_response(err_bad("sampler_switch_step", "expected an integer in 1..steps-1"), req.peer);
+        if (boundary_present && !dual)
+            return error_response(err_bad("sampler_switch_step", "requires sampler euler_dpmpp_2m"), req.peer);
+        if (dual) {
+            if (!info.external_krea || krea_source || info.fixed_schedule || !kname.empty())
+                return error_response(err_bad("sampler", "euler_dpmpp_2m is experimental Krea generation only; omit scheduler"), req.peer);
+            const int64_t total = r.steps > 0 ? r.steps : info.default_steps;
+            if (!boundary_present) boundary = total / 2;
+            // Two or more finishing steps are needed for a genuine multistep update before sigma zero.
+            if (boundary < 1 || boundary > total - 3)
+                return error_response(err_bad("sampler_switch_step", "must leave at least three DPM++ finishing steps"), req.peer);
+            r.sampler_switch_step = (int32_t)boundary;
+        } else if (krea_source) {
             if (!sname.empty() && sname != "euler")
                 return error_response(err_bad("sampler", identity_edit ? "Krea identity edit uses euler" :
                                                                          "Kroma enhancement uses euler"), req.peer);
@@ -556,7 +572,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
             r.sampler = info.default_sampler;
             r.scheduler = info.default_scheduler;
         }
-        if (!krea_source && !sname.empty()) {
+        if (!dual && !krea_source && !sname.empty()) {
             r.sampler = gen::sampler_id(sname);
             if (r.sampler < 0 || !(info.samplers & (1u << r.sampler))) {
                 ApiError e = err_bad("sampler", "'" + sname + "' is not a sampler this model serves");
@@ -798,6 +814,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     g->steps = r.steps;
     g->sampler = r.sampler;
     g->scheduler = r.scheduler;
+    g->sampler_switch_step = r.sampler_switch_step;
     g->seed = r.seed;
     g->previews = r.previews;
     g->cond_opts = r.rebalance;
@@ -1040,6 +1057,9 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
     }
     std::string lora_s;
     for (const auto& [n, w] : loras) lora_s += (lora_s.empty() ? " loras=" : ",") + n + fmt(":%g", w);
+    if (r.sampler_switch_step)
+        RAD_INFO("images: sampler=euler_dpmpp_2m switch_step=%d total_steps=%d history=reset noise=carry",
+                 r.sampler_switch_step, r.steps > 0 ? r.steps : (int)info.default_steps);
     RAD_INFO("images: %s %dx%d n=%d steps=%d seed=%llu%s%s%s%s", edit ? "edit" : "generation", r.w,
              r.h, r.n, r.steps, (unsigned long long)r.seed, r.has_neg ? " guided" : "",
              r.has_mask ? " masked" : "", r.stream ? " streamed" : "", lora_s.c_str());

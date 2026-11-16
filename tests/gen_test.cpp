@@ -616,6 +616,100 @@ TEST(native_krea_driver_uses_remote_taps_and_vae_without_local_auxiliaries) {
     CHECK_EQ(cond,2); CHECK_EQ(denoise,1); CHECK_EQ(decode,1); CHECK_EQ(images,1);
 }
 
+TEST(native_krea_dual_sampler_preserves_sigmas_and_resets_history_at_handoff) {
+    struct FakePipeline final : gen::krea::Pipeline {
+        static gen::krea::Settings settings() {
+            gen::krea::Settings s;
+            s.conditioning.origin = s.vae.origin = "http://127.0.0.1:8203";
+            s.vae.path = "/vae"; s.vae_sha256 = std::string(64, 'a');
+            return s;
+        }
+        FakePipeline() : Pipeline(settings()) {}
+        std::array<gen::krea::ConditioningRows, 2> prepare(
+            const std::string&, const std::string&, bool has_negative, int64_t,
+            const std::atomic<bool>&) override {
+            std::array<gen::krea::ConditioningRows, 2> out;
+            out[0].tokens = 4;
+            out[0].bf16.resize(4 * 12 * 2560);
+            if (has_negative) {
+                out[1].tokens = 3;
+                out[1].bf16.resize(3 * 12 * 2560);
+            }
+            return out;
+        }
+        mm::FrameRGBA decode(const uint16_t*, int32_t h, int32_t w,
+                             const std::atomic<bool>&) override {
+            return {w*16, h*16, std::vector<uint8_t>(size_t(w*h*256*4), 127)};
+        }
+    };
+    GenFixture f; f.build(128);
+    auto& d = f.prog.generator;
+    d.layout = RAD_GEN_LAYOUT_JOINT_STEP; d.cond_rows = 16; d.rope_hw_scale = 1.0;
+    d.latent_channels = 64; d.pixel_channels = 3; d.max_refs = 0;
+    f.prog.kv_groups.resize(1);
+    f.prog.buffers.resize(1);
+    for (auto spec : {std::pair{"te.taps",2560}, {"vdec.lat2",64}}) {
+        BufferInfo b;
+        b.name = spec.first; b.decl.dtype = RAD_BF16; b.decl.rank = 2;
+        b.decl.kind = RAD_BUF_PERSIST;
+        b.decl.shape[0] = spec.second == 2560 ? 16 * 12 : d.max_tokens;
+        b.decl.shape[1] = spec.second;
+        b.bytes = b.decl.shape[0] * b.decl.shape[1] * 2;
+        f.prog.buffers.push_back(b);
+    }
+    REQUIRE_EQ(f.start(), RAD_OK);
+    REQUIRE_EQ(f.drv.enable_krea_auxiliary(f.prog,std::make_unique<FakePipeline>()), RAD_OK);
+    auto request = f.req(64,64);
+    request->steps = 8;
+    request->sampler_switch_step = 4;
+    request->has_neg = true;
+    request->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+    auto ticket = request->ticket;
+    std::string why;
+    REQUIRE_EQ(f.drv.submit(std::move(request),&why),RAD_OK);
+    int cond = 0, denoise = 0, decode = 0, images = 0;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!ticket->finished() && std::chrono::steady_clock::now() < until) {
+        const auto* pass = f.drv.next(0);
+        if (pass && pass->gen == RAD_GEN_PASS_COND) {
+            ++cond;
+            REQUIRE_EQ(f.drv.uploads().size(),size_t(1));
+            const int64_t rows = cond == 1 ? 4 : 3;
+            CHECK_EQ(f.drv.uploads()[0].bytes,rows*12*2560*2);
+            CHECK_EQ(pass->gen_b->rows,rows);
+        }
+        if (pass && pass->gen == RAD_GEN_PASS_DENOISE) {
+            const auto expected = gen::schedule(d, {}, 8, 16);
+            const auto* g = pass->gen_b;
+            for (int e = 0; e < pass->n_seq; ++e) {
+                CHECK_EQ(g->sigma[e], expected[denoise]);
+                CHECK_EQ(g->sigma_next[e], expected[denoise + 1]);
+                CHECK_EQ(g->sampler[e], denoise < 4 ? (int)RAD_GEN_SAMPLER_EULER : (int)RAD_GEN_SAMPLER_DPMPP_2M);
+                CHECK_EQ(g->step[e], denoise < 4 ? denoise : denoise - 4);
+                if (denoise == 4) CHECK((g->flags[e] & RAD_GEN_F_FIRST) == 0);
+            }
+            ++denoise;
+        }
+        if (pass && pass->gen == RAD_GEN_PASS_DECODE) {
+            ++decode;
+            REQUIRE_EQ(f.drv.readbacks().size(),size_t(1));
+            const auto& readback = f.drv.readbacks()[0];
+            std::memset(readback.host,0,size_t(readback.bytes));
+        }
+        if (pass) CHECK_OK(f.drv.done());
+        gen::Image image;
+        bool timed_out = false;
+        if (ticket->next(&image,0,&timed_out)) {
+            ++images;
+            CHECK_EQ(image.w,64); CHECK_EQ(image.h,64);
+            CHECK_EQ(image.ch,4); CHECK_EQ(image.px[0],127);
+        }
+        if (!pass) std::this_thread::yield();
+    }
+    CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_OK);
+    CHECK_EQ(cond,2); CHECK_EQ(denoise,8); CHECK_EQ(decode,1); CHECK_EQ(images,1);
+}
+
 TEST(cancelled_external_preparation_keeps_ownership_until_the_http_operation_settles) {
     GenFixture f; f.build(128);
     auto* encoder = new HttpEncoderFake;

@@ -539,6 +539,13 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Optional Krea Euler → DPM++ 2M continuation, live as `krea2-dual` through MCP.
+  Twelve dark-scene renders (two prompts × two seeds × three conditions) did not establish
+  consistent grain reduction; ordinary Krea stays Euler. MCP split output and ordinary
+  Euler both reproduce their native/pre-change PNGs byte for byte. Affected tests, GPU
+  fixtures and CPU/reference agreement pass. Broad-suite attention emulator exceeds its
+  aggregate timeout; all 202 unchanged numerical cases pass in 36 bounded row runs.
+  Report: docs/audits/2026-11-16-krea-dual-sampler.md. Evidence archived, scratch removed.
 - [x] Sol realism sweep: 24 renders, eight matched cases; 0.3 and off brighter in 8/8.
   Ordinary Krea generation now omits Realism; optional `krea2-realism` preset uses 0.3.
   MCP discovery and both live profile paths verified; PNGs match sweep byte for byte.

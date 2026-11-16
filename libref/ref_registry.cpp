@@ -935,7 +935,8 @@ static const RadOperandSpec oRandnLanes[] = { OPD("flags"), OPD("seed"), OPD("la
 static const RadOperandSpec oFlowEuler[]  = { OPD("v"), OPD("sigma"), OPD("sigma_next"), OPD("cfg"),
                                               OPD("pair"), OPD("lane"), OPD("flags"), OPD("seed"),
                                               OPD("cu_seqlens"), OPD_O("inp_lat"), OPD_O("inp_mask"),
-                                              INOUT("state"), INOUT_O("preview") };
+                                              INOUT("state"), INOUT_O("preview"),
+                                              OPD_O("sigma_prev"), OPD_O("sampler"), OPD_O("step") };
 static const RadOperandSpec oFlowEulerPatch[] = {
     OPD("v"), OPD("sigma"), OPD("sigma_next"), OPD("cfg"), OPD("pair"), OPD("lane"), OPD("flags"),
     OPD("seed"), OPD("cu_seqlens"), OPD_O("inp_lat"), OPD_O("inp_mask"), INOUT("state"),

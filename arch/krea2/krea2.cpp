@@ -1642,7 +1642,8 @@ static void step_denoise(RadCtx* c, const RadBatch* batch, const Model& m, int m
                 praw(G->sigma_next, RAD_F32, S), praw(G->cfg, RAD_F32, S),
                 praw(G->pair, RAD_I32, S), lanes, praw(G->flags, RAD_I32, S),
                 praw(G->seed, RAD_U32, 2 * S), icu, RAD_NONE, RAD_NONE, brows(m.b_state, LR),
-                brows(m.b_prev, LR));
+                brows(m.b_prev, LR), praw(G->sigma_prev, RAD_F32, S),
+                praw(G->sampler, RAD_I32, S), praw(G->step, RAD_I32, S));
 }
 
 /* One image's latent to RGB: denormalised, unpacked to the VAE's grid, decoded (in row bands

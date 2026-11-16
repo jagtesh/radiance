@@ -574,6 +574,10 @@ int Driver::submit(std::unique_ptr<Request> r, std::string* why) {
                        !(d.samplers & (1u << r->sampler)) || r->scheduler < 0 ||
                        r->scheduler >= RAD_GEN_SCHED_COUNT))
         return no("the sampler or scheduler is not one this model serves");
+    if (r->sampler_switch_step && (!M.krea || M.edit || M.kroma || !M.fixed.empty() ||
+        r->sampler_switch_step < 1 || r->sampler_switch_step >
+        (r->steps > 0 ? r->steps : d.default_steps) - 3))
+        return no("dual sampling requires Krea generation and at least three finishing steps");
     if ((uint32_t)r->cond_opts & ~d.cond_opts)
         return no("a conditioning option (rebalance) this model does not serve");
     r->ticket->t_submit_ns = (int64_t)rad_mono_ns();
@@ -1359,8 +1363,11 @@ const RadBatch* Driver::build_denoise(const std::vector<int32_t>& take, int step
         sign[i] = j.sigmas[(size_t)ln.step + 1];
         sigp[i] = ln.step > 0 ? j.sigmas[(size_t)ln.step - 1] : 0.0f;
         tstep[i] = mode_of(j).discrete() ? j.tsteps[(size_t)ln.step] : 0.0f;
-        samp[i] = j.req->sampler;
-        stepi[i] = ln.step;
+        const int boundary = j.req->sampler_switch_step;
+        const bool finishing = boundary > 0 && ln.step >= boundary;
+        samp[i] = finishing ? RAD_GEN_SAMPLER_DPMPP_2M : j.req->sampler;
+        // Reset solver history at the handoff, but retain the latent, seed and sigma schedule.
+        stepi[i] = finishing ? ln.step - boundary : ln.step;
         size[2 * i] = (float)j.req->height;
         size[2 * i + 1] = (float)j.req->width;
         host_entry_[(size_t)(4 * i)] = joint() ? (int32_t)c.lay.rows : 0;

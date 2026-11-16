@@ -109,6 +109,8 @@ struct Request {
     int32_t  steps = 0;                 /* 0: the model's default (or its fixed schedule) */
     /* A discrete-time model's sampler and scheduler (RAD_GEN_SAMPLER_*, RAD_GEN_SCHED_*). */
     int32_t  sampler = 0, scheduler = 0;
+    /* Krea generation only: Euler steps before this boundary, DPM++ 2M after; 0 disables. */
+    int32_t  sampler_switch_step = 0;
     int32_t  n = 1;
     uint64_t seed = 0;                  /* image i draws its noise from seed + i */
     int32_t  previews = 0;              /* partial images per image, 0..3 */

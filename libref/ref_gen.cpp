@@ -484,6 +484,10 @@ static int flow_euler(const RadArgs* a, bool patch_edges) {
     const RadTensor *st = t_in(a, 11);
     const RadTensor *pv = t_in(a, 12);
     const RadTensor *size = patch_edges ? t_in(a, 13) : nullptr;
+    const RadTensor *sgp = patch_edges ? nullptr : t_in(a, 13);
+    const RadTensor *sampler = patch_edges ? nullptr : t_in(a, 14);
+    const RadTensor *step = patch_edges ? nullptr : t_in(a, 15);
+    if ((sgp || sampler || step) && (!sgp || !sampler || !step || !pv)) return RAD_E_INVAL;
     const bool circular = patch_edges && p_int(a, "circular", 0);
     const int64_t n = p_int(a, "n", 0), stride = p_int(a, "stride", 0);
     if (n <= 0 || stride <= 0) return RAD_E_SHAPE;
@@ -540,11 +544,22 @@ static int flow_euler(const RadArgs* a, bool patch_edges) {
                     vv = round_dt(dt, vn + round_dt(dt, w * round_dt(dt, vv - vn)));
                 }
                 const float x = ldt(st, sb + c * ss);
-                if (f & kPreview) {
+                float xn = round_dt(dt, x + round_dt(dt, dts * vv));
+                if (sampler && ld_int(sampler->dtype, sampler->data, offlin(sampler, e)) == 2) {
+                    const int64_t pb = rowoff(pv, L * stride + k, n) + c * laststride(pv);
+                    const float den = x - s * vv;
+                    float corrected = den;
+                    const float sp = ldt(sgp, offlin(sgp, e));
+                    if (sn > 0 && ld_int(step->dtype, step->data, offlin(step, e)) > 0 && sp > s) {
+                        const double w = std::log(double(s) / sn) / (2 * std::log(double(sp) / s));
+                        corrected = float((1 + w) * den - w * ldt(pv, pb));
+                    }
+                    xn = sn == 0 ? den : float(double(sn) / s * x + (1 - double(sn) / s) * corrected);
+                    stt(pv, pb, den);
+                } else if (f & kPreview) {
                     const int64_t pb = rowoff(pv, L * stride + k, n);
                     stt(pv, pb + c * laststride(pv), x - s * vv);
                 }
-                float xn = round_dt(dt, x + round_dt(dt, dts * vv));
                 if (f & kInpaint) {
                     const float m = ldt(mask, offlin(mask, L * stride + k));
                     const float src = ldt(inp, rowoff(inp, L * stride + k, n) + c * laststride(inp));
