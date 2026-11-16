@@ -373,6 +373,21 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
   the pre-existing Qwen image graph-fingerprint test still fails. No live GPU image
   generation or quality qualification was claimed.
 
+- Memory pressure manager and radiance manager (docs/MANAGER.md, docs/MEMORY_PRESSURE.md):
+  llama-swap retired; its router tests ported to the manager (`manager/tests/router_ported.rs`).
+  The /dev/shm board, the engine-side arbiter and ladder, GpuLease, `/admin/memory` and the
+  lease flags are deleted; the arbiter's 19 thresholds are `[manager]` keys; a hand-started
+  engine runs alone (`--manager-link`). Contract (protocol 10) golden-tested from both sides.
+  Fixed test-first (audit `docs/audits/2026-11-16-audit.md`): double-SIGTERM exit save (C32),
+  3e ledger key (E54, proven live; Swift back on manager VRAM blocks), failed VRAM flush,
+  pool reclaim order and safe defaults, VRAM accounting (-15 GiB), dead manager link, KV save
+  identity, `/admin` bypass in the manager, six unread options, arch_test, CPU test budget,
+  test ports overlapping production (the 18608 bind failure), avx_check exemptions, turn
+  snapshots in a ring (A8), metrics (`rad_mem_*`, manager `/metrics`), S7/S9 scenarios, FSM
+  property test. Deployed 12:56 UTC; serial fast tier 178/178; Swift identity unchanged.
+- Git history rewritten (experiment results removed, 100 MB limit) and pushed to the private
+  GitHub fork `jagtesh/radiance`; backup `<local-git-backup>`.
+
 ## Open and paused work
 
 These are remaining tasks, not previously completed work or permission to restart
@@ -388,7 +403,7 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
   real concurrent Mac MLX/MPS qualification.
 - [ ] Replace all local Python image inference/generation with Radiance C++;
   keep Mac text/vision and VAE auxiliaries over HTTP. Migration contract and
-  current catalog: [router runbook](deploy/llama-swap/README.md).
+  current catalog: [manager runbook](deploy/manager/README.md).
   - [ ] Verify the consolidated Mac Pro port 8000, Bearer authentication and
     model selection for every text encoder and VAE after the service move. Route
     configuration is staged for the public router at 192.0.2.191:8000, whose
@@ -438,3 +453,55 @@ services. Detailed current constraints are in [OPEN_WORK.md](docs/OPEN_WORK.md).
   old components against the current ABI before further integration or promotion.
 - [ ] Strix Halo: reconcile final external tuning patches with this tree and
   requalify the relevant revision; preserve node2/node3-only scope.
+
+### Memory manager and radiance manager (tracked from 2026-11-16)
+
+Owner: the coordinating Claude session; subagents run on Opus. Update this list whenever a task
+starts, finishes or changes, and record the commit when one closes.
+
+In progress
+- [ ] Adversarial mutation review of every 2026-11-16 fix and the MCP code (revert the
+  fix, test must fail). Report: `docs/audits/2026-11-16-mutation-review.md`. Started 2026-11-16.
+
+Waiting on the user
+- [ ] A8 on Swift: turn snapshots do not help prompts under 2048 tokens (the DFlash
+  drafter caps a hit 2048 tokens before the prompt end). Decide: keep, or
+  `checkpoint-turn-ring = 0` for Swift until the drafter's window rides in the snapshot (below).
+- [ ] Run `runtime/scratch/fix-audit/teardown-probe.sh` (restarts Swift once, idle) to
+  find the 4-8 s between the exit save and exit (audit #13). Needs approval.
+- [ ] Container restart for the host memlock and huge-page changes. Note: with memlock
+  raised, pool pages become unevictable (up to the pool size). Time it when idle.
+- [ ] Codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15) are not merged. Merge or not?
+
+Open
+- [ ] Carry the drafter's window in the turn snapshot (or accept the hit and decode
+  without drafts until it refills), so short Swift follow-ups reuse their cache.
+- [ ] Phase 3f: the manager runs park/restore copies (HSA IPC signals, its own SDMA
+  queue) and owns their calibration, the host budget, `mem-activate-hold-ms`, slack/unpark
+  timers (MANAGER.md §12.1, end of §14).
+- [ ] Stage 8 (C30): chunk-affine KV allocator, per-layer restore pipelining,
+  opportunistic unpark, router pre-notify, embedding unpin of a ParkedFull engine.
+- [ ] Stage 4 carry-overs (C31): undo parks before a stop; pin prewarm outside Swift.
+- [ ] Last-resort disk tier (C29): saved KV of a stopped model is dropped, not spilled.
+- [ ] 3d: a save at stop copies entries already in the pool (C53); adopted saves give
+  way under pressure only by being dropped (C33).
+- [ ] S8 (memory hog to the reserve) and S10 (6 h soak) never run.
+- [ ] Watch the pool grow/take-back cycle longer after 435c310e (9 growths/40 min seen).
+- [ ] Intermittent manager e2e failures: `a_crashed_manager_takes_its_workers_down_*`
+  (fake worker installs its SIGTERM handler late) and `after_a_relink_a_park_*` (re-measure
+  after 9305a490).
+- [ ] FSM property test covers the agent and weights executor only, not the KV executor.
+- [ ] Hand-started engine (no `--manager-link`) never run as a real process on the card.
+- [ ] krea2 restore refused by the card once (12:24), 4 arbitration rounds, 27 s to prepare.
+- [ ] First Swift request after the 12:56 restart took 90.6 s (24 s after 08:23).
+- [ ] O-9 turn-20 recall explanation never re-run at equal depth (C32).
+- [ ] `checkpoint-slots auto` does not count the turn ring in its per-sequence share.
+- [ ] `max-num-batched-tokens` still 2048; the promised Swift prefill-chunk measurement (A6).
+- [ ] Env vars still read directly (B12): all-reduce cap, `RADIANCE_DRAFT_QTEMP`,
+  calibration variables, `--draft-model`.
+- [ ] Hard-coded waits in manager/engine; four `mem-*` options missing from
+  radiance.conf (B13).
+- [ ] Grafana: layer strip, event feed, claim queue, router view (C20).
+- [ ] Host-only build (`-DRAD_WITH_HIP=OFF`) does not link (`rad_lora_delta_build_launch`).
+- [ ] `deploy/radiance-update/*.json` still name `--gpu-headroom-mib`.
+- [ ] Swift `/v1/models` capability flags dropped at the llama-swap cut-over.
