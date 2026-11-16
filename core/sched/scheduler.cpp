@@ -1612,9 +1612,9 @@ int Scheduler::admit_one(SchedReq& s, int64_t budget, int64_t reserve) {
          * and re-prefill unless a window snapshot covers it.
          *
          * A drafter's own group (bound at base_layer and above) is not this clamp's business: it
-         * rides in the window snapshot where the engine puts it there
-         * (IKVManager::window_snapshot), and otherwise draft refill caps the hit so the recompute
-         * covers the drafter's window. */
+         * rides in the checkpoint slot where the engine puts it there (IKVManager::window_snapshot,
+         * drafter_window_snapshots: beside linear state or a trunk window), and otherwise draft
+         * refill caps the hit so the recompute covers the drafter's window. */
         if (reuse > 0 && (hit_holes_trunk_ || (hit_needs_window_ && !win_hit))) {
             reuse = 0;
             s.hit_cut = SchedReq::HitCut::Window;

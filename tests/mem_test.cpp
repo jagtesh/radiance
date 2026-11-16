@@ -21,6 +21,8 @@
 #include "plugin/registry.h"
 #include "runtime/tierexec.h"
 #include "sched/mem_iface.h"
+#include "sched/scheduler.h"
+#include "sched/geometry.h"
 #include "rad_internal.h"
 
 /* Only FakeKV: this binary runs on the real device layer. */
@@ -1942,7 +1944,9 @@ TEST(kv_window_snapshot_only_where_a_hit_resumes_from_it) {
         REQUIRE(d && d->win_snap && d->drafter);
         CHECK_EQ(kv.checkpoint_bytes(), d->window_blocks * d->bytes_per_block);
     }
-    {   /* beside linear state the flag changes nothing: a hit there re-prefills the window */
+    {   /* beside linear state too (Swift): the slot holds the state, then the drafter's window.
+         * Without it a hit there re-prefilled the drafter's window, which for a prompt under the
+         * window was the whole prompt (a_short_follow_up_on_a_hybrid_with_a_windowed_drafter_*) */
         std::vector<KVGroupInfo> g = hybrid_groups();
         w.drafter = true;
         g.push_back(w);
@@ -1951,8 +1955,22 @@ TEST(kv_window_snapshot_only_where_a_hit_resumes_from_it) {
         KVManager kv;
         kv.set_drafter_window_snapshot(true);
         CHECK_OK(kv.configure(g, cfg, p.kv()));
+        CHECK(kv.has_window_snapshot());
+        CHECK(kv.drafter_window_snapshot());
+        const KVGroupPlan* d = kv.plan((int32_t)g.size() - 1);
+        REQUIRE(d && d->win_snap && d->drafter);
+        CHECK_EQ(kv.checkpoint_bytes(), 16384ll + d->window_blocks * d->bytes_per_block);
+    }
+    {   /* and not unasked: the engine asks only where its save follows the drafter's pass */
+        std::vector<KVGroupInfo> g = hybrid_groups();
+        w.drafter = true;
+        g.push_back(w);
+        Pools p;
+        CHECK_OK(configure_pools(p, cfg));
+        KVManager kv;
+        CHECK_OK(kv.configure(g, cfg, p.kv()));
         CHECK(!kv.has_window_snapshot());
-        CHECK(!kv.drafter_window_snapshot());
+        CHECK_EQ(kv.checkpoint_bytes(), 16384ll);
     }
 }
 
@@ -2586,6 +2604,192 @@ TEST(a_conversation_keeps_its_newest_turn_snapshots_in_a_ring) {
     auto edited = convo;
     for (size_t k = (size_t)tails[2] + 16; k < edited.size(); ++k) edited[k] += 300000;
     CHECK_EQ(f.pc.lookup(edited, {}).n_linear_tokens, tails[2]);
+}
+
+/* ================================================================== turn snapshots and a block
+ * drafter's window on a hybrid (Swift)
+ *
+ * Swift is a hybrid (gated delta net beside attention) with a DFlash2 drafter that keeps its own
+ * windowed KV (2048 tokens), outside the prefix cache. A turn snapshot carried the linear state
+ * only, so a hit left a hole in the drafter's cache and draft refill ended every hit 2048 tokens
+ * before the prompt's end: for any prompt under 2048 tokens that is 0, and a three-turn
+ * conversation of ~1000-token prompts showed (cache 0) on every turn (2026-11-16). Accepting the
+ * hit without the drafter's window is no better: the drafter cannot draft until its window has
+ * slid past the hole (block_begin's reach gate), most of a reply, and its context pass needs the
+ * trunk's hidden states, so it cannot be refilled without recomputing the trunk. The snapshot
+ * carries the drafter's window (KVManager::set_drafter_window_snapshot, saved behind the drafter's
+ * context pass), so the hit stands and the drafter drafts from the first decode.
+ *
+ * The real scheduler, KV manager and prefix cache, at Swift's geometry in miniature. */
+namespace {
+static std::vector<KVGroupInfo> swift_groups() {
+    std::vector<KVGroupInfo> g = hybrid_groups();
+    KVGroupInfo d = paged_group("kv_draft", RAD_KV_WINDOW, 2, 16, { 6 }, 2048);
+    d.drafter = true;              /* bound past the trunk's 6 layers: the drafter's own cache */
+    g.push_back(d);
+    return g;
+}
+
+static Config swift_config() {
+    Config c = small_config();
+    c.vram_kv_mib = 16;
+    c.max_seqs = 4;
+    c.max_ctx = 16384;
+    c.max_tok = 2048;
+    c.checkpoint_interval = 2048;
+    c.checkpoint_slots = 8;
+    c.checkpoint_turn_ring = 3;
+    c.prefix_exact = true;
+    c.n_spec = 15;
+    return c;
+}
+
+static Program swift_program(const std::vector<KVGroupInfo>& g) {
+    Program p;
+    p.meta.n_ctx_train = 16384;
+    p.meta.n_vocab = 1 << 20;
+    p.meta.n_layers = 6;
+    p.ops.emplace_back();          /* the sentinel every handle table carries */
+    p.buffers.emplace_back();
+    p.kv_groups = g;
+    p.drafter.name = "dflash2";
+    p.drafter.kind = RAD_DRAFT_BLOCK;
+    p.drafter.depth = 15;
+    p.drafter.window = 2048;
+    p.drafter.mask_token = 99;
+    return p;
+}
+
+struct SwiftRun {
+    int64_t cached = -1;           /* what the request skipped (Request::n_cached) */
+    int     rows = -1;             /* drafting rows block_begin offered at its first token */
+    std::vector<int32_t> output;
+};
+
+/* Runs request `r` to its end as the engine's loop does (step, commit, the block drafter's passes
+ * after the commit), every step producing `tok++` and accepting no draft, and reaps it. */
+static SwiftRun swift_run(Scheduler& s, std::unique_ptr<Request> r, int32_t* tok) {
+    SwiftRun out;
+    const uint64_t id = r->id;
+    if (s.add(std::move(r)) != RAD_OK) { CHECK(false); return out; }
+    Scheduler::BlockRow rows[4];
+    for (int st = 0; st < 64; ++st) {
+        if (!s.step()) break;
+        const StepPlan& p = s.plan();
+        std::vector<int32_t> acc(p.e.size(), 0), t(p.e.size(), (*tok)++);
+        std::vector<uint8_t> eos(p.e.size(), 0);
+        Scheduler::StepResult res;
+        res.n_seq = (int)p.e.size();
+        res.n_accepted = acc.data();
+        res.token = t.data();
+        res.eos = eos.data();
+        CHECK_OK(s.commit(res));
+        const Request* q = s.find(id);
+        if (!q) { CHECK(false); break; }
+        if (out.cached < 0) out.cached = q->n_cached;
+        const int n = s.block_begin(16, 15, 2048, 99, rows, 4);
+        s.block_end();
+        if (out.rows < 0 && !q->output.empty()) out.rows = n;
+        if (q->state != ReqState::Running && q->state != ReqState::Waiting) {
+            out.output = q->output;
+            break;
+        }
+    }
+    CHECK_OK(s.reap(id));
+    return out;
+}
+
+static std::unique_ptr<Request> swift_request(uint64_t id, const std::vector<int32_t>& prompt) {
+    auto r = std::make_unique<Request>();
+    r->id = id;
+    r->max_tokens = 8;
+    r->prompt = prompt;
+    return r;
+}
+
+struct SwiftTurns {
+    int64_t snap_bytes = 0, lin_bytes = 0;
+    int64_t tail = -1;             /* the first prompt's turn snapshot */
+    SwiftRun first, follow, third;
+    SchedMetrics m;
+};
+
+/* Three turns of a conversation, each prompt about 1000 tokens and each adding the reply and a
+ * new message, as the live run did. `ask` is what the engine asks of the KV manager
+ * (set_drafter_window_snapshot). */
+static SwiftTurns swift_turns(bool ask) {
+    SwiftTurns T;
+    Fixture f;
+    f.cfg = swift_config();
+    const std::vector<KVGroupInfo> g = swift_groups();
+    f.kv.set_drafter_window_snapshot(ask);
+    if (f.build_groups(g) != RAD_OK) { CHECK(false); return T; }
+    T.snap_bytes = f.kv.checkpoint_bytes();
+    T.lin_bytes = f.kv.plan(G_GDN)->bytes_per_state;
+    Program prog = swift_program(g);
+    KVBinding<KVManager> kvb(&f.kv);
+    PCBinding<PrefixCache> pcb(&f.pc);
+    Scheduler s;
+    RadStream st = nullptr;
+    if (rad_stream_create(&st, 0) != RAD_OK) { CHECK(false); return T; }
+    std::vector<BatchBuilder::RankIO> rio;
+    rio.push_back({ 0, st, &prog });
+    if (s.init(prog, f.cfg, &kvb, &pcb, rio) != RAD_OK) { CHECK(false); return T; }
+
+    int32_t tok = 500000;
+    std::vector<int32_t> convo = tok_run(1000, 958);
+    T.tail = s.turn_snapshot((int64_t)convo.size());
+    T.first = swift_run(s, swift_request(1, convo), &tok);
+    for (int32_t t : T.first.output) convo.push_back(t);
+    for (int32_t t : tok_run(200000, 43)) convo.push_back(t);          /* 1009 tokens */
+    T.follow = swift_run(s, swift_request(2, convo), &tok);
+    for (int32_t t : T.follow.output) convo.push_back(t);
+    for (int32_t t : tok_run(300000, 16)) convo.push_back(t);          /* 1033 tokens */
+    T.third = swift_run(s, swift_request(3, convo), &tok);
+    T.m = s.metrics();
+    (void)rad_stream_sync(st);
+    s.fini();
+    rad_stream_destroy(st);
+    return T;
+}
+}  /* namespace */
+
+TEST(a_short_follow_up_on_a_hybrid_with_a_windowed_drafter_resumes_and_drafts_at_once) {
+    /* What the engine asks of the KV manager for Swift's shape (Engine::drafter_window_snap). */
+    {
+        const Config c = swift_config();
+        const Program p = swift_program(swift_groups());
+        CHECK(drafter_window_snapshots(p, c));
+        Config off = c;
+        off.n_spec = 0;
+        CHECK(!drafter_window_snapshots(p, off));
+        off = c;
+        off.prefix_cache = false;
+        CHECK(!drafter_window_snapshots(p, off));
+        std::vector<KVGroupInfo> full = hybrid_groups(/*with_linear=*/false);
+        KVGroupInfo d = paged_group("kv_draft", RAD_KV_WINDOW, 2, 16, { 6 }, 2048);
+        d.drafter = true;
+        full.push_back(d);
+        CHECK(!drafter_window_snapshots(swift_program(full), c));   /* nothing resumes a hit */
+    }
+    const SwiftTurns T = swift_turns(/*ask=*/true);
+    fprintf(stderr, "    turns of 958, 1009, 1033 tokens: cached %lld, %lld, %lld; drafting rows at "
+            "the first token %d, %d, %d; draft refills %lld; snapshot %lld bytes (linear state "
+            "%lld)\n", (long long)T.first.cached, (long long)T.follow.cached,
+            (long long)T.third.cached, T.first.rows, T.follow.rows, T.third.rows,
+            (long long)T.m.draft_refills, (long long)T.snap_bytes, (long long)T.lin_bytes);
+    /* The slot carries the drafter's window beside the linear state. */
+    CHECK(T.snap_bytes > T.lin_bytes);
+    CHECK_EQ(T.first.cached, (int64_t)0);
+    CHECK_EQ(T.first.rows, 1);                     /* a cold prompt drafts: the gate is not shut */
+    /* Each follow-up resumes at the previous prompt's turn snapshot, a block short of its end. */
+    CHECK(T.tail > 0);
+    CHECK_EQ(T.follow.cached, T.tail);
+    CHECK(T.third.cached > T.follow.cached);
+    /* And drafts from its first token: the drafter's window came back with the hit. */
+    CHECK_EQ(T.follow.rows, 1);
+    CHECK_EQ(T.third.rows, 1);
+    CHECK_EQ(T.m.draft_refills, (int64_t)0);
 }
 
 /* A conversation's snapshots belong to its latest turn, so retention sees one session with one
@@ -3647,6 +3851,9 @@ TEST(the_host_reserve_gives_way_to_a_stores_floor_and_no_further) {
     CHECK_EQ(checkpoint_slots_want(g, 1, 200000, 2048), 10ll);
     CHECK_EQ(checkpoint_slots_want(g, 0, 200000, 2048), 10ll);
     CHECK_EQ(checkpoint_slots_want(KeepTipOnly(), 1, 200000, 2048), 2ll);
+    /* And a conversation's turn snapshots, a ring beside the ladder (--checkpoint-turn-ring). */
+    CHECK_EQ(checkpoint_slots_want(g, 8, 200000, 2048, 3), 104ll);
+    CHECK_EQ(checkpoint_slots_want(KeepTipOnly(), 1, 200000, 2048, 3), 5ll);
 }
 
 /* --checkpoint-slots auto: the policy's share plus one for each sequence, held to the share of
@@ -3693,6 +3900,12 @@ TEST(the_auto_store_gives_every_sequence_its_sessions_share) {
     CHECK_EQ(c.slots, INT64_MAX / slot);
     c = checkpoint_slots_auto(g, 8, 200000, 2048, 0, lots, lots);
     CHECK_EQ(c.slots, 0ll);
+
+    /* The turn ring is part of each sequence's share: 9 + 3 + 1 a sequence. */
+    c = checkpoint_slots_auto(g, 8, 200000, 2048, slot, lots, lots, /*turn_ring=*/3);
+    CHECK_EQ(c.per_seq, 13ll);
+    CHECK_EQ(c.want, 104ll);
+    CHECK_EQ(c.slots, 104ll);
 }
 
 /* Four agent conversations with subagents, scaled to 200K tokens each, in the store the default

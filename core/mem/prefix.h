@@ -195,13 +195,16 @@ struct CheckpointSlots {
 };
 
 /* What --checkpoint-slots auto wants before any byte budget applies: the policy's hold for one
- * --max-model-len session plus one for its running turn, for each of --max-num-seqs. */
+ * --max-model-len session, plus the conversation's turn snapshots (--checkpoint-turn-ring, a ring
+ * kept beside the policy's ladder, PrefixCache::turn_ring), plus one for its running turn, for
+ * each of --max-num-seqs. */
 int64_t checkpoint_slots_want(const CheckpointPolicy& policy, int64_t max_seqs, int64_t ctx,
-                              int64_t interval);
+                              int64_t interval, int64_t turn_ring = 0);
 
 CheckpointSlots checkpoint_slots_auto(const CheckpointPolicy& policy, int64_t max_seqs,
                                       int64_t ctx, int64_t interval, int64_t slot_bytes,
-                                      int64_t share_bytes, int64_t room_bytes);
+                                      int64_t share_bytes, int64_t room_bytes,
+                                      int64_t turn_ring = 0);
 
 /* The reserve to charge a store whose floor `need_bytes` must fit. `room_bytes` is what the host
  * can pin with `margin_bytes` (--host-headroom-mib) held free; it is what the engine measures, not

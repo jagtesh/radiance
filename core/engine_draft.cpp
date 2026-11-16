@@ -598,9 +598,10 @@ int Engine::issue_block_drafter(int step, StepOut& so) {
         if (tree_) RAD_TRY(advance_all(ADV_CTXTREE, 0, false));
         RAD_TRY(block_pass(cb, "context", step));
     }
-    /* A snapshot carrying the drafter's window is saved now, with the step's context rows stored
-     * and before the query pass and the step issued ahead (save_checkpoints). */
-    if (drafter_snap_) RAD_TRY(save_checkpoints());
+    /* A snapshot's drafter half is saved now, with the step's context rows stored and before the
+     * query pass and the step issued ahead (save_checkpoints); its trunk half went right behind
+     * the step. */
+    if (drafter_snap_) RAD_TRY(save_checkpoints(KVManager::CkPart::Drafter));
     if (n <= 0) return RAD_OK;
     const RadBatch* qb = sched_.block_query(step);
     if (!qb) return RAD_OK;

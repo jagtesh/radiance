@@ -41,9 +41,9 @@ int64_t prefill_shared_tok(const Config& cfg) {
 }
 
 /* What a prefix hit restores beside the cached blocks: linear state, or a trunk's sliding window.
- * Only the trunk's window makes a model take window snapshots; a block drafter's rides in them
- * where they exist (KVManager::set_drafter_window_snapshot) and is recomputed by draft refill
- * where they do not. A RAD_KV_RING group has no snapshot at all
+ * Only the trunk's window makes a model take window snapshots; a block drafter's rides in the
+ * checkpoint slot wherever a hit resumes at one (drafter_window_snapshots,
+ * KVManager::set_drafter_window_snapshot) and is recomputed by draft refill where it does not. A RAD_KV_RING group has no snapshot at all
  * (KVManager::declare_runtime_window): its window is each sequence's own prompt length, which no
  * slot could describe, so it is sized for the context plus a ring and is never checkpointed. */
 static void restored_state(const Program& prog, bool* linear, bool* window) {
@@ -62,6 +62,19 @@ bool window_snapshots(const Program& prog, const Config& cfg) {
     bool linear = false, window = false;
     restored_state(prog, &linear, &window);
     return !linear && window && cfg.prefix_cache && cfg.checkpoint_interval > 0;
+}
+
+bool drafter_window_snapshots(const Program& prog, const Config& cfg) {
+    if (cfg.n_spec <= 0 || prog.drafter.kind != RAD_DRAFT_BLOCK || prog.drafter.depth <= 0 ||
+        !cfg.prefix_cache || cfg.checkpoint_interval <= 0)
+        return false;
+    bool own_window = false;
+    for (const KVGroupInfo& kg : prog.kv_groups)
+        if (kg.drafter && kg.decl.kind == RAD_KV_WINDOW) own_window = true;
+    if (!own_window) return false;
+    bool linear = false, window = false;
+    restored_state(prog, &linear, &window);
+    return linear || window;
 }
 
 int chunk_geometry_resolve(const Program& prog, const Config& cfg, ChunkGeometry* out) {

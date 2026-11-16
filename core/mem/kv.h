@@ -122,10 +122,10 @@ struct KVGroupPlan {
                    ? (runtime_tokens + block_size - 1) / block_size : 0;
     }
     /* WINDOW: a checkpoint slot carries this group's window (has_window_snapshot), after any
-     * linear state. Set for a trunk group, and for a drafter's group on a model without linear
-     * state where the engine saves the snapshot behind the drafter's context pass
-     * (set_drafter_window_snapshot). Elsewhere a drafter's window is recomputed by draft refill,
-     * so its snapshot would not be read. */
+     * linear state. Set for a trunk group, and for a drafter's group where the engine saves its
+     * half of the snapshot behind the drafter's context pass (set_drafter_window_snapshot,
+     * drafter_window_snapshots in sched/geometry.h). Elsewhere a drafter's window is recomputed
+     * by draft refill, so its snapshot would not be read. */
     bool        win_snap = false;
     bool        drafter = false;           /* a drafter's group (KVGroupInfo::drafter) */
 
@@ -661,8 +661,13 @@ public:
      * Enqueued on `s`, so stream order puts a save after the step that produced the state and a
      * restore before the step that reads it. One pitched copy per stateful group. RAD_E_INVAL on
      * a bad slot or an unknown sequence. */
+    /* Which half of a slot a save writes. A block drafter's window (KVGroupPlan::drafter with
+     * win_snap) is stored by the drafter's context pass, which runs after the trunk step, so the
+     * engine saves the trunk's half right behind the step and the drafter's behind that pass
+     * (Engine::save_checkpoints). A restore always takes the whole slot. */
+    enum class CkPart { All, Trunk, Drafter };
     int checkpoint_save(const int32_t* state_slots, int n_slots, int32_t ck_slot, RadStream s,
-                        const std::vector<int32_t>* win = nullptr);
+                        const std::vector<int32_t>* win = nullptr, CkPart part = CkPart::All);
     int checkpoint_restore(const int32_t* state_slots, int n_slots, int32_t ck_slot, RadStream s,
                            const std::vector<int32_t>* win = nullptr);
 
@@ -683,7 +688,8 @@ public:
      * [lo, P/B) a restore will fill, before the ensure that extends it. Other WINDOW groups start
      * at the floor ensure sets. */
     bool has_window_snapshot() const { return window_ck_bytes_ > 0; }
-    bool window_rows(uint64_t seq, int64_t pos, std::vector<int32_t>* out) const;
+    bool window_rows(uint64_t seq, int64_t pos, std::vector<int32_t>* out,
+                     CkPart part = CkPart::All) const;
     int  seed_window(uint64_t seq, int64_t pos);
     /* The floor and end (block indices) of the window a query at `pos` reads in a group. */
     static int64_t window_lo(const KVGroupPlan& p, int64_t pos) {
@@ -716,7 +722,7 @@ private:
 
     /* One traversal serving both checkpoint directions; see checkpoint_save. */
     int checkpoint_copy(const int32_t* state_slots, int n_slots, int32_t ck_slot, bool save,
-                        RadStream s, const std::vector<int32_t>* win);
+                        RadStream s, const std::vector<int32_t>* win, CkPart part);
 
     struct Seq {
         uint64_t id = 0;

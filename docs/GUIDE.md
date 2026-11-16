@@ -1319,6 +1319,15 @@ oldest, beside what `--checkpoint-policy` keeps of the interval snapshots; each 
 rest in chunks cut from that point, not on the cold run's grid, so its answer is the cold run's up
 to that rounding: set the ring to 0 where every turn must be bit-identical to a cold prefill.
 
+A block drafter that keeps its own windowed cache (DFlash2: 2048 tokens on Swift) rides in the
+same slot, after the linear state (20 MiB beside Swift's 161 MiB): the trunk's half is copied right
+behind the step that reaches the snapshot, the drafter's behind the drafter's context pass. Without
+it a hit would leave a hole in the drafter's cache that only recomputing the trunk over the
+drafter's window fills, so every hit ended that window before the prompt's end (`draft refill`):
+on Swift no prompt under 2048 tokens reused anything. Startup's `draft floor` line says which: `1
+in the window snapshot -> a hit leaves no hole`. `--checkpoint-slots auto` counts the ring in each
+sequence's share.
+
 Under `exact` an interval larger than the chunk must be a multiple of it; otherwise it is rounded
 up, and startup says so:
 
