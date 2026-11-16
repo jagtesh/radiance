@@ -3776,14 +3776,30 @@ int Engine::load_weights() {
             }
         }
     }
+    struct StagedNote { const uint8_t* dst; int64_t bytes; int32_t entry; std::string name; };
+    std::vector<StagedNote> staged_notes;
+    bool staged_noted = false;
     /* Phase 3e: the manager's blocks already hold this layout's weights (a restart): nothing is
      * written into the weights pool's device range; the rest (host pool, staged host weights) loads
      * as usual. */
-    if (mem_vram_filled_ && ranks_.size() == 1) {
+    if (mem_vram_filled_ && ranks_.size() == 1 && lcache.filling()) {
+        /* This load writes a layout cache from the bytes it rearranges: it must see them all. */
+        RAD_INFO("load: the manager's VRAM blocks hold the weights, but the layout cache is being written: the weights are read once more");
+    } else if (mem_vram_filled_ && ranks_.size() == 1) {
         const VMem& vm = ranks_[0]->pools.weights().vmem();
         const uint8_t* lo = (const uint8_t*)vm.base();
         const uint8_t* hi = lo + vm.size();
         auto in_pool = [&](const uint8_t* p, bool dev) { return dev && p >= lo && p < hi; };
+        /* The weights executor's sources are noted from every staged weight, skipped or not, under
+         * its index in the layout cache: a layer whose bytes were not read this time still parks
+         * and comes back from the cache (without this, a start on filled blocks could park only
+         * the layers that were never staged: 0.79 of Swift's 15.8 GiB). */
+        for (size_t k = 0; k < staged.size(); ++k) {
+            const StagedWeight& sw = staged[k];
+            if (!sw.dev || sw.fill) continue;
+            staged_notes.push_back({ sw.dst, sw.prog->weights[sw.wi].stored_bytes, (int32_t)k, sw.prog->weights[sw.wi].name });
+        }
+        staged_noted = true;
         std::vector<int> remap(staged.size(), -1);
         std::vector<StagedWeight> kept;
         int64_t skipped = 0;
@@ -3858,7 +3874,10 @@ int Engine::load_weights() {
             }
         }
         const uint8_t* base = (const uint8_t*)ranks_[0]->pools.weights().base();
-        for (size_t k = 0; k < staged.size(); ++k) {
+        for (const StagedNote& sn : staged_notes)   /* a start on filled blocks: the list from before its filter */
+            xw_->note((int64_t)(sn.dst - base), sn.bytes, reader ? mp::Source::LayoutCache : mp::Source::None, sn.entry, 0,
+                      sn.name.c_str());
+        for (size_t k = 0; k < staged.size() && !staged_noted; ++k) {
             const StagedWeight& sw = staged[k];
             if (!sw.dev) continue;
             if (sw.fill) continue;   /* a checkpoint weight, noted in the walk */
