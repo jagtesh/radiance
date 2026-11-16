@@ -29,6 +29,7 @@
 #include "mempress/hoststore.h"
 #include "mempress/hostbudget.h"
 #include "mempress/kvsave.h"
+#include "mempress/mevents.h"
 #include "mempress/mlink.h"
 #include "manager_protocol.h"
 #include "mempress/x_kv.h"
@@ -239,37 +240,29 @@ void Engine::mem_open() {
             if (alone_why.empty()) {
                 hooks.manager_claim = [link](const std::string& id, int64_t bytes, const std::string& why,
                                              int64_t timeout_ms, mp::ClaimResult* res) -> bool {
-                    std::string w = why;
-                    for (char& c : w) if (c == '\n' || c == '\r') c = ' ';
-                    const std::string ans = link->request(fmt("%s %s %lld %s\n", RAD_MANAGER_CLAIM, id.c_str(),
-                                                              (long long)bytes, w.c_str()), id, timeout_ms + 5000);
+                    const std::string ans = link->request(mp::mline_claim(id, bytes, why), id, timeout_ms + 5000);
                     if (ans.empty()) {
                         if (!link->alive()) return false;   /* the link is dead: only its own budget (claim_sync) */
                         res->granted = false;
                         res->why = "the manager did not answer within the claim timeout";
                         return true;
                     }
-                    char word[16] = {}, idb[64] = {};
-                    long long a = 0, b = 0, c = 0, d = 0;
-                    int pos = 0;
-                    if (std::sscanf(ans.c_str(), "%15s %63s %lld %lld %lld %lld %n", word, idb, &a, &b, &c, &d, &pos) >= 6 &&
-                        !std::strcmp(word, RAD_MANAGER_GRANT)) {
-                        res->granted = true;
-                        res->rounds = (int)b;
-                        res->exits = (int)c;
-                        res->freed = d;
-                        res->why = pos > 0 ? ans.substr((size_t)pos) : std::string("granted");
-                    } else {
+                    mp::ClaimAnswer a;
+                    if (!mp::mparse_claim_answer(ans, &a)) {
                         res->granted = false;
-                        std::sscanf(ans.c_str(), "%15s %63s %lld %n", word, idb, &a, &pos);
-                        res->shortfall = a;
-                        res->why = pos > 0 ? ans.substr((size_t)pos) : ans;
+                        res->why = "an answer this build does not read: " + ans;
+                        return true;
                     }
-                    while (!res->why.empty() && (res->why.back() == '\n' || res->why.back() == ' ')) res->why.pop_back();
+                    res->granted = a.granted;
+                    res->rounds = a.rounds;
+                    res->exits = a.exits;
+                    res->freed = a.freed;
+                    res->shortfall = a.shortfall;
+                    res->why = a.why;
                     return true;
                 };
                 hooks.manager_claim_done = [link](const std::string& id) {
-                    (void)link->send(fmt("%s %s\n", RAD_MANAGER_DONE, id.c_str()));
+                    (void)link->send(mp::mline_done(id));
                 };
             }
             mp::host_budget().set_claim(

@@ -490,6 +490,7 @@ private:
 struct HttpTransport::Impl {
     httplib::Server  svr;
     std::atomic<int> port{0};
+    std::atomic<bool> bind_failed{false};
 };
 
 HttpTransport::HttpTransport() : impl_(new Impl) {}
@@ -499,6 +500,8 @@ void HttpTransport::stop() { if (impl_) impl_->svr.stop(); }
 
 /* 0 until the accept loop runs: before that httplib's stop() is a no-op, and a caller that
  * stopped a server it believed up would wait forever. */
+bool HttpTransport::bind_failed() const { return impl_ && impl_->bind_failed.load(); }
+
 int HttpTransport::port() const {
     return impl_ && impl_->svr.is_running() ? impl_->port.load() : 0;
 }
@@ -1020,6 +1023,7 @@ int HttpTransport::serve(const Router& router, const TransportOptions& o) {
                      : svr.bind_to_port(o.host.c_str(), o.port) ? o.port : -1;
     if (port <= 0) {
         RAD_ERR("server: cannot bind %s:%d", o.host.c_str(), o.port);
+        impl_->bind_failed.store(true);
         return RAD_E_IO;
     }
     impl_->port.store(port);

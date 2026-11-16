@@ -259,6 +259,9 @@ public:
 
     /* Blocks until stop(). Returns RAD_OK, or negative if the bind failed. */
     int  serve(const Router& r, const TransportOptions& o);
+    /* serve() returned because the address could not be bound (the port is taken), not for any
+     * other reason: what the process reports with RAD_MANAGER_EXIT_CANNOT_BIND. */
+    bool bind_failed() const;
     void stop();
 
     /* The port serve() bound (the only way to learn it for port 0). 0 until the server accepts

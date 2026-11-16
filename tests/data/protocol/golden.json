@@ -1,0 +1,380 @@
+{
+ "protocol": 10,
+ "_about": "One of each body and line radiance manager's arbiter and its workers exchange (core/manager_protocol.h). The engine's half (report, event_extents, park_reply, park_stale_reply, exit_reply, lines.claim, lines.done) is what tests/manager_contract_test.cpp makes with the real agent; the manager's half (report_view, event_view, park_order, exit_order, lines.grant, lines.refuse, lines.pressure) is what manager/src/arbiter.rs contract_tests make with the arbiter's functions. Each side's test also reads the other's half. RAD_CONTRACT_PRINT=1 on either test prints what that side writes today.",
+ "report": {
+  "schema": 2,
+  "executors": [
+   "kv",
+   "weights"
+  ],
+  "state": "warm",
+  "in_flight": 0,
+  "last_active_ns": 0,
+  "engine_epoch": 0,
+  "tiers": {
+   "vram": {
+    "self": {
+     "resident": 0
+    }
+   }
+  },
+  "extents": [
+   {
+    "id": 1,
+    "gen": 0,
+    "class": "weights",
+    "state": "resident",
+    "tier": "vram",
+    "bytes": 1073741824,
+    "vram_bytes": 1073741824,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": true,
+    "source": "LayoutCache",
+    "owner_sub": 7,
+    "slack": 0,
+    "weight": 3,
+    "depth": 0,
+    "unit": 0,
+    "last_restore_ns": 0
+   },
+   {
+    "id": 2,
+    "gen": 0,
+    "class": "kv_idle",
+    "state": "resident",
+    "tier": "vram",
+    "bytes": 2147483648,
+    "vram_bytes": 2147483648,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": false,
+    "source": "None",
+    "owner_sub": 11,
+    "slack": 0,
+    "weight": 0,
+    "depth": 1,
+    "unit": 2097152,
+    "last_restore_ns": 0
+   },
+   {
+    "id": 3,
+    "gen": 0,
+    "class": "slack",
+    "state": "resident",
+    "tier": "vram",
+    "bytes": 536870912,
+    "vram_bytes": 536870912,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": false,
+    "source": "None",
+    "owner_sub": 0,
+    "slack": 1,
+    "weight": 0,
+    "depth": 0,
+    "unit": 0,
+    "last_restore_ns": 0
+   },
+   {
+    "id": 4,
+    "gen": 0,
+    "class": "working",
+    "state": "resident",
+    "tier": "vram",
+    "bytes": 268435456,
+    "vram_bytes": 268435456,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 1,
+    "clean": false,
+    "source": "None",
+    "owner_sub": 0,
+    "slack": 0,
+    "weight": 0,
+    "depth": 0,
+    "unit": 0,
+    "last_restore_ns": 0
+   }
+  ]
+ },
+ "event_extents": "EVENT extents {\"committed\":4026531840,\"engine_epoch\":0,\"extents\":[{\"clean\":true,\"cls\":3,\"depth\":0,\"gen\":0,\"host_bytes\":0,\"id\":1,\"last_restore_ns\":0,\"last_use_ns\":0,\"owner_sub\":7,\"pins\":0,\"slack\":0,\"source\":3,\"state\":0,\"tier\":0,\"unit\":0,\"vram_bytes\":1073741824,\"weight\":3},{\"clean\":false,\"cls\":1,\"depth\":1,\"gen\":0,\"host_bytes\":0,\"id\":2,\"last_restore_ns\":0,\"last_use_ns\":0,\"owner_sub\":11,\"pins\":0,\"slack\":0,\"source\":0,\"state\":0,\"tier\":0,\"unit\":2097152,\"vram_bytes\":2147483648,\"weight\":0},{\"clean\":false,\"cls\":0,\"depth\":0,\"gen\":0,\"host_bytes\":0,\"id\":3,\"last_restore_ns\":0,\"last_use_ns\":0,\"owner_sub\":0,\"pins\":0,\"slack\":1,\"source\":0,\"state\":0,\"tier\":0,\"unit\":0,\"vram_bytes\":536870912,\"weight\":0},{\"clean\":false,\"cls\":9,\"depth\":0,\"gen\":0,\"host_bytes\":0,\"id\":4,\"last_restore_ns\":0,\"last_use_ns\":0,\"owner_sub\":0,\"pins\":1,\"slack\":0,\"source\":0,\"state\":0,\"tier\":0,\"unit\":0,\"vram_bytes\":268435456,\"weight\":0}],\"in_flight\":0,\"last_active_ns\":0,\"model\":\"m1\"}\n",
+ "lines": {
+  "claim": "CLAIM c-100-1 1073741824 a KV chunk the card refused\n",
+  "done": "DONE c-100-1\n",
+  "grant": "GRANT c-100-1 1073741824 2 1 3221225472 2 rounds, 3.00 GiB given back, 1 exit\n",
+  "refuse": "REFUSE c-100-1 536870912 no memory within 120 s: after round 2 short 0.50 GiB\n",
+  "pressure": "PRESSURE vram high\n"
+ },
+ "plan": {
+  "items": [
+   {
+    "engine": 1,
+    "extent": 3,
+    "cls": 0,
+    "rung": 0,
+    "bytes": 536870912,
+    "partial": false
+   },
+   {
+    "engine": 1,
+    "extent": 2,
+    "cls": 1,
+    "rung": 2,
+    "bytes": 1073741824,
+    "partial": true
+   },
+   {
+    "engine": 1,
+    "extent": 1,
+    "cls": 3,
+    "rung": 6,
+    "bytes": 1073741824,
+    "partial": false
+   }
+  ],
+  "stop": [],
+  "need": 2684354560,
+  "freed": 2684354560,
+  "shortfall": 0
+ },
+ "park_work": {
+  "slack_bytes": 536870912,
+  "kv_bytes": 1073741824,
+  "weight_bytes": 1073741824,
+  "weight_layers": [
+   7
+  ],
+  "deadline_ms": 4000
+ },
+ "report_view": {
+  "id": 0,
+  "model": "m1",
+  "in_flight": 0,
+  "claim_queued": false,
+  "last_active_ns": 0,
+  "committed": 4026531840,
+  "engine_epoch": 0,
+  "extents": [
+   {
+    "id": 1,
+    "gen": 0,
+    "cls": 3,
+    "state": 0,
+    "tier": 0,
+    "vram_bytes": 1073741824,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": true,
+    "source": 3,
+    "owner_sub": 7,
+    "slack": 0,
+    "weight": 3,
+    "depth": 0,
+    "unit": 0,
+    "last_restore_ns": 0
+   },
+   {
+    "id": 2,
+    "gen": 0,
+    "cls": 1,
+    "state": 0,
+    "tier": 0,
+    "vram_bytes": 2147483648,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": false,
+    "source": 0,
+    "owner_sub": 11,
+    "slack": 0,
+    "weight": 0,
+    "depth": 1,
+    "unit": 0,
+    "last_restore_ns": 0
+   },
+   {
+    "id": 3,
+    "gen": 0,
+    "cls": 0,
+    "state": 0,
+    "tier": 0,
+    "vram_bytes": 536870912,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": false,
+    "source": 0,
+    "owner_sub": 0,
+    "slack": 1,
+    "weight": 0,
+    "depth": 0,
+    "unit": 0,
+    "last_restore_ns": 0
+   }
+  ]
+ },
+ "event_view": {
+  "id": 0,
+  "model": "m1",
+  "in_flight": 0,
+  "claim_queued": false,
+  "last_active_ns": 0,
+  "committed": 4026531840,
+  "engine_epoch": 0,
+  "extents": [
+   {
+    "id": 1,
+    "gen": 0,
+    "cls": 3,
+    "state": 0,
+    "tier": 0,
+    "vram_bytes": 1073741824,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": true,
+    "source": 3,
+    "owner_sub": 7,
+    "slack": 0,
+    "weight": 3,
+    "depth": 0,
+    "unit": 0,
+    "last_restore_ns": 0
+   },
+   {
+    "id": 2,
+    "gen": 0,
+    "cls": 1,
+    "state": 0,
+    "tier": 0,
+    "vram_bytes": 2147483648,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": false,
+    "source": 0,
+    "owner_sub": 11,
+    "slack": 0,
+    "weight": 0,
+    "depth": 1,
+    "unit": 2097152,
+    "last_restore_ns": 0
+   },
+   {
+    "id": 3,
+    "gen": 0,
+    "cls": 0,
+    "state": 0,
+    "tier": 0,
+    "vram_bytes": 536870912,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 0,
+    "clean": false,
+    "source": 0,
+    "owner_sub": 0,
+    "slack": 1,
+    "weight": 0,
+    "depth": 0,
+    "unit": 0,
+    "last_restore_ns": 0
+   },
+   {
+    "id": 4,
+    "gen": 0,
+    "cls": 9,
+    "state": 0,
+    "tier": 0,
+    "vram_bytes": 268435456,
+    "host_bytes": 0,
+    "last_use_ns": 0,
+    "pins": 1,
+    "clean": false,
+    "source": 0,
+    "owner_sub": 0,
+    "slack": 0,
+    "weight": 0,
+    "depth": 0,
+    "unit": 0,
+    "last_restore_ns": 0
+   }
+  ]
+ },
+ "exit_order": {
+  "order_id": "c-200-1/m3",
+  "claim_id": "c-200-1",
+  "arbiter": "manager",
+  "model": "krea2",
+  "engine_epoch": 0
+ },
+ "park_reply": {
+  "order_id": "c-200-1/m1",
+  "engine_epoch": 1,
+  "state": "warm",
+  "vram_freed": 2684354560,
+  "done": [
+   {
+    "kind": "weights_tail",
+    "groups": 1,
+    "bytes": 1073741824
+   },
+   {
+    "kind": "kv_idle",
+    "entries": 1,
+    "bytes": 1073741824,
+    "dropped": 0,
+    "deferred": 0
+   },
+   {
+    "kind": "slack",
+    "bytes": 536870912
+   }
+  ],
+  "refused": []
+ },
+ "exit_reply": {
+  "order_id": "c-200-1/m3",
+  "state": "exiting",
+  "engine_epoch": 0
+ },
+ "park_order": {
+  "order_id": "c-200-1/m1",
+  "claim_id": "c-200-1",
+  "arbiter": "manager",
+  "model": "krea2",
+  "engine_epoch": 0,
+  "deadline_ms": 4000,
+  "items": [
+   {
+    "kind": "slack",
+    "bytes": 536870912
+   },
+   {
+    "kind": "kv_idle",
+    "older_than_ns": 0,
+    "bytes": 1073741824
+   },
+   {
+    "kind": "weights_tail",
+    "layers": [
+     7
+    ],
+    "bytes": 1073741824
+   }
+  ]
+ },
+ "park_stale_reply": {
+  "reason": "stale_epoch",
+  "error": {
+   "message": "the order was planned over an older report",
+   "type": "invalid_request_error",
+   "code": "stale_epoch"
+  },
+  "engine_epoch": 1
+ }
+}

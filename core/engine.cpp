@@ -3703,6 +3703,7 @@ int Engine::run_server() {
     mem_serving(&srv);
     struct SrvClear { std::atomic<server::Server*>& p; ~SrvClear() { p.store(nullptr); } } srv_clear{mem_srv_};
     const int rc = srv.run();
+    bind_failed_ = rc < 0 && srv.bind_failed();
     /* The watcher tests `watching` first, so clearing it ends the thread without a second stop;
      * run() has already torn the transport down. Joining costs up to one sleep interval. */
     watching.store(false, std::memory_order_relaxed);

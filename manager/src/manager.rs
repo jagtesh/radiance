@@ -848,11 +848,7 @@ impl Manager {
                                     let mut s = m2.arb_stats.lock().unwrap();
                                     if o.granted { s.0 += 1 } else { s.1 += 1 }
                                 }
-                                let line = if o.granted {
-                                    format!("{GRANT} {id} {bytes} {} {} {} {}\n", o.rounds, o.exits, o.freed, o.why.replace('\n', " "))
-                                } else {
-                                    format!("{REFUSE} {id} {} {}\n", o.shortfall, o.why.replace('\n', " "))
-                                };
+                                let line = crate::arbiter::claim_answer(&id, bytes, &o);
                                 if let Some(k) = keep {
                                     send_fds(k.as_raw_fd(), line.as_bytes(), &[]);
                                 }
@@ -883,7 +879,7 @@ impl Manager {
                             // the grant stays counted until the card shows it (arbiter::Grant).
                             if let Some(g) = m.grants.lock().unwrap().get_mut(*id) { g.done = true; }
                         }
-                        ["EVENT", kind, ..] => {
+                        [EVENT, kind, ..] => {
                             let body = l.splitn(3, ' ').nth(2).unwrap_or("").trim();
                             m.event(&w, kind, body);
                         }
@@ -897,7 +893,7 @@ impl Manager {
     /// An event from a worker (core/mempress/mevents.h): its extents, as it pushes them.
     fn event(&self, w: &Worker, kind: &str, body: &str) {
         match kind {
-            "extents" => match serde_json::from_str::<crate::policy::EngineView>(body) {
+            EVENT_EXTENTS => match serde_json::from_str::<crate::policy::EngineView>(body) {
                 Ok(v) => w.inner.lock().unwrap().view = Some((v, Instant::now())),
                 Err(e) => self.logs.line(&w.name, &format!("[manager] an extents event this manager cannot read: {e}")),
             },
@@ -937,7 +933,7 @@ impl Manager {
             if sent == Some(level) {
                 continue;
             }
-            let l = format!("{PRESSURE} vram {level}\n");
+            let l = crate::arbiter::pressure_line(level);
             let n = unsafe { libc::send(fd, l.as_ptr() as *const libc::c_void, l.len(), libc::MSG_NOSIGNAL) };
             if n == l.len() as isize {
                 w.inner.lock().unwrap().pressure_sent = Some(level);
@@ -1499,7 +1495,10 @@ impl Manager {
                     .or(lines.last())
                     .map(|l| l.text.clone())
                     .unwrap_or_default();
-                if tail.contains("cannot bind") && i.bind_failures < 3 {
+                // The worker says its port was taken with its exit status (the contract's
+                // EXIT_CANNOT_BIND), not with a log line to look for.
+                let bind = status.and_then(|s| s.code()) == Some(EXIT_CANNOT_BIND);
+                if bind && i.bind_failures < 3 {
                     // Its port was taken between the manager's probe and its bind: not a failed
                     // start yet. The requests it holds start it again (the same port once, after a
                     // moment, then another), and none is refused.
@@ -1509,6 +1508,8 @@ impl Manager {
                         i.avoid_ports.push(p);
                     }
                     self.logs.line(&w.name, &format!("[manager] the worker could not bind port {}: starting again ({} of 3)", i.port, i.bind_failures));
+                } else if bind {
+                    i.failure = Some((format!("could not bind its port {} in {} starts: {tail}", i.port, i.bind_failures + 1), Instant::now()));
                 } else {
                     i.failure = Some((format!("exited during startup ({}): {tail}", describe(status)), Instant::now()));
                 }

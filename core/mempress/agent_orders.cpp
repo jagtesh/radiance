@@ -3,6 +3,7 @@
  * the park and exit orders it carries out for it. The engine decides nothing about another engine:
  * it asks, it gives back, it executes and it reports. See agent.h. */
 #include "mempress/agent.h"
+#include "manager_protocol.h"
 #include "mempress/mevents.h"
 
 #include "mempress/clock.h"
@@ -301,7 +302,7 @@ int Agent::order(const std::string& kind, const std::string& body, std::string* 
     /* Park and exit orders are the manager's (docs/MANAGER.md §14). An engine with no manager
      * parks for nobody and stops for nobody: whoever sent this is not its arbiter. */
     if ((kind == "park" || kind == "exit") && !managed()) {
-        Json r = err_body("no_manager", "this engine was started by hand and takes orders from nobody: only radiance "
+        Json r = err_body(RAD_MANAGER_REASON_NO_MANAGER, "this engine was started by hand and takes orders from nobody: only radiance "
                                         "manager orders a park or an exit");
         r["state"] = model_state();
         *reply = r.dump();
@@ -337,11 +338,11 @@ int Agent::order(const std::string& kind, const std::string& body, std::string* 
 int Agent::handle_park(const Json& j, std::string* reply) {
     const std::string oid = j.value("order_id", std::string());
     if (exiting_.load()) {
-        *reply = err_body("exiting", "this engine is exiting").dump();
+        *reply = err_body(RAD_MANAGER_REASON_EXITING, "this engine is exiting").dump();
         return 410;
     }
     if (j.contains("engine_epoch") && j["engine_epoch"].is_number() && j.value("engine_epoch", (uint64_t)0) != engine_epoch_.load()) {
-        Json r = err_body("stale_epoch", "the order was planned over an older report");
+        Json r = err_body(RAD_MANAGER_REASON_STALE_EPOCH, "the order was planned over an older report");
         r["engine_epoch"] = engine_epoch_.load();
         *reply = r.dump();
         return 409;
@@ -349,7 +350,7 @@ int Agent::handle_park(const Json& j, std::string* reply) {
     /* §7: a generator is never paused mid-render, so a park order against a busy one is refused
      * whole (the arbiter plans again without it). */
     if (generator_kind(cfg_.kind) && busy()) {
-        Json r = err_body("active", "this engine is rendering or has requests waiting");
+        Json r = err_body(RAD_MANAGER_REASON_ACTIVE, "this engine is rendering or has requests waiting");
         r["state"] = model_state();
         *reply = r.dump();
         return 409;
@@ -365,31 +366,31 @@ int Agent::handle_park(const Json& j, std::string* reply) {
     if (j.contains("items") && j["items"].is_array())
         for (const auto& it : j["items"]) {
             const std::string k = it.is_object() ? it.value("kind", std::string()) : std::string();
-            if (k == "slack") {
+            if (k == RAD_MANAGER_ITEM_SLACK) {
                 const int64_t b = it.value("bytes", (int64_t)-1);
                 w.slack_bytes = b < 0 || w.slack_bytes == INT64_MAX ? INT64_MAX : w.slack_bytes + b;
-            } else if (k == "state_slots") {
+            } else if (k == RAD_MANAGER_ITEM_STATE_SLOTS) {
                 w.state_bytes += std::max<int64_t>(0, it.value("bytes", (int64_t)0));
-            } else if (k == "kv_idle") {
+            } else if (k == RAD_MANAGER_ITEM_KV_IDLE) {
                 w.kv_bytes += std::max<int64_t>(0, it.value("bytes", (int64_t)0));
                 const uint64_t c = it.value("older_than_ns", (uint64_t)0);
                 if (c) {
                     const uint64_t m = (uint64_t)std::max<int64_t>(0, (int64_t)c - clock_offset_);
                     w.kv_cutoff_mono = std::max(w.kv_cutoff_mono, m);
                 }
-            } else if (k == "weights_tail" && std::find(cfg_.executors.begin(), cfg_.executors.end(), "weights") != cfg_.executors.end()) {
+            } else if (k == RAD_MANAGER_ITEM_WEIGHTS_TAIL && std::find(cfg_.executors.begin(), cfg_.executors.end(), "weights") != cfg_.executors.end()) {
                 if (it.contains("layers") && it["layers"].is_array())
                     for (const auto& l : it["layers"]) if (l.is_number_integer()) w.weight_layers.push_back(l.get<int32_t>());
                 w.weight_bytes += std::max<int64_t>(0, it.value("bytes", (int64_t)0));
                 w.weight_verify = w.weight_verify || it.value("verify", false);
                 w.weight_probe_ms = std::max<int64_t>(w.weight_probe_ms, it.value("probe_ms", (int64_t)0));
-            } else if (k == "arena" && has_exec("arena")) {
+            } else if (k == RAD_MANAGER_ITEM_ARENA && has_exec("arena")) {
                 const int64_t b = it.value("bytes", (int64_t)-1);
                 w.arena_bytes = b < 0 || w.arena_bytes == INT64_MAX ? INT64_MAX : w.arena_bytes + b;
-            } else if (k == "cond" && has_exec("cond")) {
+            } else if (k == RAD_MANAGER_ITEM_COND && has_exec("cond")) {
                 const int64_t b = it.value("bytes", (int64_t)-1);
                 w.cond_bytes = b < 0 || w.cond_bytes == INT64_MAX ? INT64_MAX : w.cond_bytes + b;
-            } else if (k == "lora_delta" && has_exec("lora")) {
+            } else if (k == RAD_MANAGER_ITEM_LORA_DELTA && has_exec("lora")) {
                 const int64_t b = it.value("bytes", (int64_t)-1);
                 w.delta_bytes = b < 0 || w.delta_bytes == INT64_MAX ? INT64_MAX : w.delta_bytes + b;
             } else {
@@ -407,27 +408,27 @@ int Agent::handle_park(const Json& j, std::string* reply) {
                         w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0))
         ran = jobs_->call([&] { d = hooks_.park(w); }, wait_ms);
     if (!ran) {
-        if (w.kv_bytes > 0) refused.push_back({{"kind", "kv_idle"}, {"reason", "deadline"}});
-        if (w.slack_bytes > 0) refused.push_back({{"kind", "slack"}, {"reason", "deadline"}});
-        if (!w.weight_layers.empty()) refused.push_back({{"kind", "weights_tail"}, {"reason", "deadline"}});
-        if (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0) refused.push_back({{"kind", "arena"}, {"reason", "deadline"}});
+        if (w.kv_bytes > 0) refused.push_back({{"kind", RAD_MANAGER_ITEM_KV_IDLE}, {"reason", "deadline"}});
+        if (w.slack_bytes > 0) refused.push_back({{"kind", RAD_MANAGER_ITEM_SLACK}, {"reason", "deadline"}});
+        if (!w.weight_layers.empty()) refused.push_back({{"kind", RAD_MANAGER_ITEM_WEIGHTS_TAIL}, {"reason", "deadline"}});
+        if (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0) refused.push_back({{"kind", RAD_MANAGER_ITEM_ARENA}, {"reason", "deadline"}});
     } else {
-        if (w.arena_bytes > 0) done.push_back({{"kind", "arena"}, {"bytes", d.arena_freed}});
-        if (w.cond_bytes > 0) done.push_back({{"kind", "cond"}, {"bytes", d.cond_freed}});
-        if (w.delta_bytes > 0) done.push_back({{"kind", "lora_delta"}, {"bytes", d.delta_freed}});
+        if (w.arena_bytes > 0) done.push_back({{"kind", RAD_MANAGER_ITEM_ARENA}, {"bytes", d.arena_freed}});
+        if (w.cond_bytes > 0) done.push_back({{"kind", RAD_MANAGER_ITEM_COND}, {"bytes", d.cond_freed}});
+        if (w.delta_bytes > 0) done.push_back({{"kind", RAD_MANAGER_ITEM_LORA_DELTA}, {"bytes", d.delta_freed}});
         if (!d.regions_refused.empty() && (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0))
-            refused.push_back({{"kind", "arena"}, {"reason", d.regions_refused}});
+            refused.push_back({{"kind", RAD_MANAGER_ITEM_ARENA}, {"reason", d.regions_refused}});
         if (!w.weight_layers.empty()) {
-            done.push_back({{"kind", "weights_tail"}, {"groups", d.weights_groups}, {"bytes", d.weights_freed}});
+            done.push_back({{"kind", RAD_MANAGER_ITEM_WEIGHTS_TAIL}, {"groups", d.weights_groups}, {"bytes", d.weights_freed}});
             if (!d.weights_refused.empty())
-                refused.push_back({{"kind", "weights_tail"}, {"reason", d.weights_refused}});
+                refused.push_back({{"kind", RAD_MANAGER_ITEM_WEIGHTS_TAIL}, {"reason", d.weights_refused}});
         }
         if (w.kv_bytes > 0)
-            done.push_back({{"kind", "kv_idle"}, {"entries", d.kv_entries}, {"bytes", d.kv_bytes}, {"dropped", d.kv_dropped},
+            done.push_back({{"kind", RAD_MANAGER_ITEM_KV_IDLE}, {"entries", d.kv_entries}, {"bytes", d.kv_bytes}, {"dropped", d.kv_dropped},
                             {"deferred", d.kv_deferred}});
-        if (w.slack_bytes > 0 || d.decommitted > 0) done.push_back({{"kind", "slack"}, {"bytes", d.decommitted}});
+        if (w.slack_bytes > 0 || d.decommitted > 0) done.push_back({{"kind", RAD_MANAGER_ITEM_SLACK}, {"bytes", d.decommitted}});
         if (w.state_bytes > 0)
-            done.push_back({{"kind", "state_slots"}, {"bytes", d.state_released}, {"sequence_limit", d.seqs}});
+            done.push_back({{"kind", RAD_MANAGER_ITEM_STATE_SLOTS}, {"bytes", d.state_released}, {"sequence_limit", d.seqs}});
     }
     const uint64_t ep = engine_epoch_.fetch_add(1) + 1;
     publish_due_.store(true);
@@ -456,7 +457,7 @@ int Agent::handle_exit(const Json& j, std::string* reply) {
     }
     /* M7: only with nothing in flight, waiting, or just arrived. */
     if (!ready_.load() || busy() || (hooks_.try_exit && !hooks_.try_exit())) {
-        Json r = err_body("active", "this engine has requests in flight or waiting");
+        Json r = err_body(RAD_MANAGER_REASON_ACTIVE, "this engine has requests in flight or waiting");
         r["state"] = model_state();
         *reply = r.dump();
         return 409;

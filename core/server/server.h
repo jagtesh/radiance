@@ -245,6 +245,8 @@ public:
     const Router& router() const { return router_; }
 
     int  run();            /* binds, serves, blocks. RAD_OK or negative. */
+    /* run() failed because its port could not be bound. */
+    bool bind_failed() const { return transport_.bind_failed(); }
 
     /* Renders the deployment's template defaults once at startup, since a default the template
      * refuses would 400 every request relying on it. A one-message chat is parsed as a request

@@ -89,6 +89,12 @@
 #define RAD_MANAGER_FILLED        "FILLED"
 #define RAD_MANAGER_UNMAPPED      "UNMAPPED"
 #define RAD_MANAGER_PRESSURE      "PRESSURE"
+/* worker -> manager: "EVENT extents <json>\n", the worker's whole extent table (mevents.h): model,
+ * in_flight, last_active_ns, committed, engine_epoch and extents[] with id, gen, cls, state, tier,
+ * vram_bytes, host_bytes, last_use_ns, pins, clean, source, owner_sub, slack, weight, depth, unit,
+ * last_restore_ns (the enums as their numbers, core/mempress/types.h). */
+#define RAD_MANAGER_EVENT         "EVENT"
+#define RAD_MANAGER_EVENT_EXTENTS "extents"
 #define RAD_MANAGER_PURPOSE_KV    "kv"
 #define RAD_MANAGER_PURPOSE_LAYERS "layers"
 #define RAD_MANAGER_PURPOSE_HOST  "host"
@@ -98,6 +104,45 @@
 
 /* ---- worker routes the manager calls itself */
 #define RAD_MANAGER_ROUTE_HEALTH "/health"
+/* The memory routes, on the worker's loopback port, no X-Forwarded-For (docs/MEMORY_PRESSURE.md
+ * §5.4, §10.1). tests/data/protocol/golden.json holds one of each body; both binaries' tests read it.
+ *   GET  ROUTE_MEM       the worker's report. The arbiter reads: executors[], state, in_flight,
+ *                        last_active_ns, engine_epoch, tiers.vram.self.resident, and extents[]
+ *                        with id, gen, class, state, vram_bytes, host_bytes, last_use_ns, pins,
+ *                        clean, source, owner_sub, slack, weight, depth, last_restore_ns (class,
+ *                        state and source as names: the RAD_MANAGER_CLASS_ and _SOURCE_ lists).
+ *   POST ROUTE_MEM_PARK  {order_id, claim_id, arbiter, model, engine_epoch, deadline_ms, items[]},
+ *                        an item {kind: RAD_MANAGER_ITEM_*, bytes, and older_than_ns for kv_idle,
+ *                        layers[] for weights_tail}. 200 {order_id, engine_epoch, state,
+ *                        vram_freed, done[], refused[]}; 409 {reason: stale_epoch | active |
+ *                        no_manager}; 410 {reason: exiting}.
+ *   POST ROUTE_MEM_EXIT  {order_id, claim_id, arbiter, model, engine_epoch}. 200 {order_id, state:
+ *                        "exiting"}; 409 {reason: active | no_manager}. */
+#define RAD_MANAGER_ROUTE_MEM       "/admin/mem"
+#define RAD_MANAGER_ROUTE_MEM_PARK  "/admin/mem/park"
+#define RAD_MANAGER_ROUTE_MEM_EXIT  "/admin/mem/exit"
+#define RAD_MANAGER_MEM_SCHEMA      2
+#define RAD_MANAGER_ITEM_SLACK        "slack"
+#define RAD_MANAGER_ITEM_STATE_SLOTS  "state_slots"
+#define RAD_MANAGER_ITEM_KV_IDLE      "kv_idle"
+#define RAD_MANAGER_ITEM_ARENA        "arena"
+#define RAD_MANAGER_ITEM_COND         "cond"
+#define RAD_MANAGER_ITEM_LORA_DELTA   "lora_delta"
+#define RAD_MANAGER_ITEM_WEIGHTS_TAIL "weights_tail"
+#define RAD_MANAGER_REASON_STALE_EPOCH "stale_epoch"
+#define RAD_MANAGER_REASON_ACTIVE      "active"
+#define RAD_MANAGER_REASON_EXITING     "exiting"
+#define RAD_MANAGER_REASON_NO_MANAGER  "no_manager"
+/* The names in a report's extents: class (types.h Class) and source (Source), comma-separated in
+ * their numeric order; state "resident" is the one the arbiter plans. */
+#define RAD_MANAGER_CLASS_NAMES    "slack,kv_idle,cond,weights,working"
+#define RAD_MANAGER_SOURCE_NAMES   "None,HostStore,SpillFile,LayoutCache,Container,Rebuild"
+#define RAD_MANAGER_STATE_RESIDENT "resident"
+
+/* ---- how a worker's start ends when its port was taken: this exit status, not a log line (the
+ * manager used to look for "cannot bind" in the worker's last lines). The manager starts it again
+ * on the same port once, then on another, before any request is refused. */
+#define RAD_MANAGER_EXIT_CANNOT_BIND 98
 /* Never proxied: the workers' loopback control endpoints. */
 #define RAD_MANAGER_ROUTE_ADMIN_PREFIX "/admin/"
 

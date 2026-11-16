@@ -116,33 +116,41 @@ pub fn get(port: u16, path: &str, timeout: Duration) -> Option<(u16, Value)> {
 /// at least its resident VRAM (an exit returns all of it), active while loading or exiting. None:
 /// no answer (planned as active, nothing of it taken).
 pub fn report_view(port: u16, model: &str, timeout: Duration) -> Option<(EngineView, u64)> {
-    let (status, j) = get(port, "/admin/mem", timeout)?;
+    let (status, j) = get(port, crate::protocol::ROUTE_MEM, timeout)?;
     if status != 200 || !j.is_object() {
         return None;
     }
+    Some(view_of_report(&j, model))
+}
+
+/// What the arbiter reads of a worker's report (core/manager_protocol.h ROUTE_MEM; the golden file
+/// tests/data/protocol/golden.json holds one): the view, and the engine's epoch.
+pub fn view_of_report(j: &Value, model: &str) -> (EngineView, u64) {
     let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let u = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
     let i = |v: &Value, k: &str| v.get(k).and_then(Value::as_i64).unwrap_or(0);
     let execs: Vec<String> = j.get("executors").and_then(Value::as_array)
         .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     let has = |x: &str| execs.iter().any(|e| e == x);
-    let mut g = EngineView { model: model.to_string(), in_flight: i(&j, "in_flight") as i32,
-                             last_active_ns: u(&j, "last_active_ns"), ..Default::default() };
-    let state = s(&j, "state");
+    let mut g = EngineView { model: model.to_string(), in_flight: i(j, "in_flight") as i32,
+                             last_active_ns: u(j, "last_active_ns"), ..Default::default() };
+    let state = s(j, "state");
     if state == "loading" || state == "exiting" {
         g.in_flight = g.in_flight.max(1);
     }
     let mut committed = 0i64;
     for x in j.get("extents").and_then(Value::as_array).into_iter().flatten() {
-        let cls = match s(x, "class").as_str() { "slack" => CLASS_SLACK, "kv_idle" => CLASS_KV_IDLE, "cond" => CLASS_COND,
-                                                 "weights" => CLASS_WEIGHTS, _ => policy::CLASS_WORKING };
+        // The class by its name in the contract's list (slack, kv_idle, cond, weights; else working).
+        let cls = match crate::protocol::CLASS_NAMES.split(',').position(|n| n == s(x, "class")) {
+            Some(0) => CLASS_SLACK, Some(1) => CLASS_KV_IDLE, Some(2) => CLASS_COND, Some(3) => CLASS_WEIGHTS,
+            _ => policy::CLASS_WORKING,
+        };
         let e = policy::Extent {
             id: u(x, "id"), gen: u(x, "gen") as u32, cls,
-            state: if s(x, "state") == "resident" { policy::STATE_RESIDENT } else { 1 },
+            state: if s(x, "state") == crate::protocol::STATE_RESIDENT { policy::STATE_RESIDENT } else { 1 },
             vram_bytes: i(x, "vram_bytes"), host_bytes: i(x, "host_bytes"), last_use_ns: u(x, "last_use_ns"),
             pins: u(x, "pins") as u32, clean: x.get("clean").and_then(Value::as_bool).unwrap_or(false),
-            source: ["None", "HostStore", "SpillFile", "LayoutCache", "Container", "Rebuild"].iter()
-                .position(|n| *n == s(x, "source")).unwrap_or(0) as u8,
+            source: crate::protocol::SOURCE_NAMES.split(',').position(|n| n == s(x, "source")).unwrap_or(0) as u8,
             owner_sub: u(x, "owner_sub"), slack: u(x, "slack") as u8, weight: u(x, "weight") as u8,
             depth: u(x, "depth") as u32, last_restore_ns: u(x, "last_restore_ns"), ..Default::default()
         };
@@ -163,7 +171,47 @@ pub fn report_view(port: u16, model: &str, timeout: Duration) -> Option<(EngineV
     }
     let resident = j.pointer("/tiers/vram/self/resident").and_then(Value::as_i64).unwrap_or(0);
     g.committed = committed.max(resident);
-    Some((g, u(&j, "engine_epoch")))
+    let epoch = u(j, "engine_epoch");
+    (g, epoch)
+}
+
+/// The park order's body (core/manager_protocol.h ROUTE_MEM_PARK).
+pub fn park_order(order_id: &str, claim_id: &str, model: &str, engine_epoch: u64, deadline_ms: u64, items: Vec<Value>) -> Value {
+    json!({"order_id": order_id, "claim_id": claim_id, "arbiter": "manager", "model": model,
+           "engine_epoch": engine_epoch, "deadline_ms": deadline_ms, "items": items})
+}
+
+/// The exit order's body (ROUTE_MEM_EXIT).
+pub fn exit_order(order_id: &str, claim_id: &str, model: &str, engine_epoch: u64) -> Value {
+    json!({"order_id": order_id, "claim_id": claim_id, "arbiter": "manager", "model": model, "engine_epoch": engine_epoch})
+}
+
+/// What a park order's answer gave back: the VRAM freed of a 200, nothing of anything else.
+pub fn park_freed(r: &Option<(u16, Value)>) -> i64 {
+    match r {
+        Some((200, v)) => v.get("vram_freed").and_then(Value::as_i64).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+/// The order was planned over an older report of the engine: 409 stale_epoch.
+pub fn park_stale(r: &Option<(u16, Value)>) -> bool {
+    matches!(r, Some((409, v)) if v.get("reason").and_then(Value::as_str) == Some(crate::protocol::REASON_STALE_EPOCH))
+}
+
+/// "GRANT <id> <bytes> <rounds> <exits> <freed> <why>\n" or "REFUSE <id> <shortfall> <why>\n".
+pub fn claim_answer(id: &str, bytes: i64, o: &Outcome) -> String {
+    use crate::protocol::{GRANT, REFUSE};
+    if o.granted {
+        format!("{GRANT} {id} {bytes} {} {} {} {}\n", o.rounds, o.exits, o.freed, o.why.replace('\n', " "))
+    } else {
+        format!("{REFUSE} {id} {} {}\n", o.shortfall, o.why.replace('\n', " "))
+    }
+}
+
+/// "PRESSURE vram <level>\n".
+pub fn pressure_line(level: &str) -> String {
+    format!("{} vram {level}\n", crate::protocol::PRESSURE)
 }
 
 /// The orders a plan makes, per engine (agent_board.cpp execute): the park order's items.
@@ -201,13 +249,13 @@ pub fn order_items(plan: &Plan, g: &EngineView, demander: bool) -> Vec<Value> {
         layers.clear();
     }
     let mut items = Vec::new();
-    if slack > 0 { items.push(json!({"kind": "slack", "bytes": slack})) }
-    if state > 0 { items.push(json!({"kind": "state_slots", "bytes": state})) }
-    if kv > 0 { items.push(json!({"kind": "kv_idle", "older_than_ns": cutoff, "bytes": kv})) }
-    if arena > 0 { items.push(json!({"kind": "arena", "bytes": arena})) }
-    if cond > 0 { items.push(json!({"kind": "cond", "bytes": cond})) }
-    if delta > 0 { items.push(json!({"kind": "lora_delta", "bytes": delta})) }
-    if !layers.is_empty() { items.push(json!({"kind": "weights_tail", "layers": layers, "bytes": wbytes})) }
+    if slack > 0 { items.push(json!({"kind": crate::protocol::ITEM_SLACK, "bytes": slack})) }
+    if state > 0 { items.push(json!({"kind": crate::protocol::ITEM_STATE_SLOTS, "bytes": state})) }
+    if kv > 0 { items.push(json!({"kind": crate::protocol::ITEM_KV_IDLE, "older_than_ns": cutoff, "bytes": kv})) }
+    if arena > 0 { items.push(json!({"kind": crate::protocol::ITEM_ARENA, "bytes": arena})) }
+    if cond > 0 { items.push(json!({"kind": crate::protocol::ITEM_COND, "bytes": cond})) }
+    if delta > 0 { items.push(json!({"kind": crate::protocol::ITEM_LORA_DELTA, "bytes": delta})) }
+    if !layers.is_empty() { items.push(json!({"kind": crate::protocol::ITEM_WEIGHTS_TAIL, "layers": layers, "bytes": wbytes})) }
     items
 }
 
@@ -485,18 +533,13 @@ impl Manager {
                 let planned: i64 = plan.items.iter().filter(|it| it.engine == g.id).map(|it| it.bytes).sum();
                 let (port, epoch) = port.unwrap();
                 seq += 1;
-                let body = json!({"order_id": format!("{id}/m{seq}"), "claim_id": id, "arbiter": "manager",
-                                  "model": &*claimer.name, "engine_epoch": epoch,
-                                  "deadline_ms": cfg.park_deadline_ms, "items": items});
+                let body = park_order(&format!("{id}/m{seq}"), id, &claimer.name, epoch, cfg.park_deadline_ms, items);
                 let name = w.name.to_string();
                 let dl = Duration::from_millis(cfg.park_deadline_ms + 2000);
                 handles.push(std::thread::spawn(move || {
-                    let r = post(port, "/admin/mem/park", &body, dl);
-                    let freed = match &r {
-                        Some((200, v)) => v.get("vram_freed").and_then(Value::as_i64).unwrap_or(0),
-                        _ => 0,
-                    };
-                    let stale = matches!(&r, Some((409, v)) if v.get("reason").and_then(Value::as_str) == Some("stale_epoch"));
+                    let r = post(port, crate::protocol::ROUTE_MEM_PARK, &body, dl);
+                    let freed = park_freed(&r);
+                    let stale = park_stale(&r);
                     (name, planned, freed, r.map(|x| x.0), stale)
                 }));
             }
@@ -529,9 +572,8 @@ impl Manager {
                 }
                 let (port, epoch) = port.unwrap();
                 seq += 1;
-                let body = json!({"order_id": format!("{id}/m{seq}"), "claim_id": id, "arbiter": "manager",
-                                  "model": &*claimer.name, "engine_epoch": epoch});
-                let r = post(port, "/admin/mem/exit", &body, Duration::from_millis(5000));
+                let body = exit_order(&format!("{id}/m{seq}"), id, &claimer.name, epoch);
+                let r = post(port, crate::protocol::ROUTE_MEM_EXIT, &body, Duration::from_millis(5000));
                 if let Some((200, _)) = r {
                     exits += 1;
                     let until = Instant::now() + Duration::from_millis(cfg.exit_wait_ms);
@@ -650,4 +692,109 @@ pub fn board_now_ns() -> u64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
     unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &mut ts) };
     ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
+}
+
+/// The manager's side of what its arbiter and its workers must agree on (core/manager_protocol.h,
+/// audit E45). tests/data/protocol/golden.json holds one of each body and line; the engine's test
+/// (tests/manager_contract_test.cpp) writes the engine's half with the real agent and feeds it the
+/// manager's half. Here the manager's half is built with the arbiter's own functions and the
+/// engine's half is read with them. `RAD_CONTRACT_PRINT=1 cargo test contract_ -- --nocapture`
+/// prints what the manager writes today.
+#[cfg(test)]
+mod contract_tests {
+    use super::*;
+
+    fn golden() -> Value {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/protocol/golden.json");
+        serde_json::from_str(&std::fs::read_to_string(path).expect("tests/data/protocol/golden.json")).unwrap()
+    }
+    fn print() -> bool {
+        std::env::var_os("RAD_CONTRACT_PRINT").is_some()
+    }
+
+    #[test]
+    fn contract_the_file_is_this_protocol() {
+        assert_eq!(golden()["protocol"], crate::protocol::PROTOCOL_VERSION);
+    }
+
+    #[test]
+    fn contract_the_report_is_read_as_the_view_the_file_has() {
+        let g = golden();
+        let (v, epoch) = view_of_report(&g["report"], "m1");
+        if print() {
+            println!("\"report_view\": {}", serde_json::to_string(&v).unwrap());
+        }
+        assert_eq!(serde_json::to_value(&v).unwrap(), g["report_view"]);
+        assert_eq!(epoch, g["report"]["engine_epoch"].as_u64().unwrap());
+        // What it must have understood of the engine's names: one extent of each parkable class,
+        // the layer clean from the layout cache, the working memory left out.
+        assert_eq!(v.extents.iter().map(|e| e.cls).collect::<Vec<_>>(), [CLASS_WEIGHTS, CLASS_KV_IDLE, CLASS_SLACK]);
+        assert!(v.extents[0].clean && v.extents[0].source == policy::SOURCE_LAYOUT_CACHE && v.extents[0].weight == policy::WEIGHT_LAYER);
+        assert!(v.extents.iter().all(|e| e.state == policy::STATE_RESIDENT));
+    }
+
+    #[test]
+    fn contract_the_extents_event_is_read_as_the_view_the_file_has() {
+        let g = golden();
+        let line = g["event_extents"].as_str().unwrap();
+        let f: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(&f[..2], [crate::protocol::EVENT, crate::protocol::EVENT_EXTENTS]);
+        // As serve_control hands it to event(): everything after the second word.
+        let body = line.splitn(3, ' ').nth(2).unwrap().trim();
+        let v: EngineView = serde_json::from_str(body).expect("the extents event");
+        if print() {
+            println!("\"event_view\": {}", serde_json::to_string(&v).unwrap());
+        }
+        assert_eq!(serde_json::to_value(&v).unwrap(), g["event_view"]);
+        assert_eq!(v.extents.len(), 4);
+    }
+
+    #[test]
+    fn contract_the_orders_are_the_files_and_the_replies_are_read() {
+        let g = golden();
+        let (mut v, epoch) = view_of_report(&g["report"], "m1");
+        v.id = 1;
+        let plan: Plan = serde_json::from_value(g["plan"].clone()).expect("plan");
+        let park = park_order("c-200-1/m1", "c-200-1", "krea2", epoch, 4000, order_items(&plan, &v, false));
+        let exit = exit_order("c-200-1/m3", "c-200-1", "krea2", epoch);
+        if print() {
+            println!("\"park_order\": {park}\n\"exit_order\": {exit}");
+        }
+        assert_eq!(park, g["park_order"]);
+        assert_eq!(exit, g["exit_order"]);
+        // The engine's answers, as the arbiter reads them.
+        let planned: i64 = plan.items.iter().map(|i| i.bytes).sum();
+        assert_eq!(park_freed(&Some((200, g["park_reply"].clone()))), planned);
+        assert!(!park_stale(&Some((200, g["park_reply"].clone()))));
+        assert_eq!(park_freed(&Some((409, g["park_stale_reply"].clone()))), 0);
+        assert!(park_stale(&Some((409, g["park_stale_reply"].clone()))));
+        assert_eq!(g["park_reply"]["engine_epoch"], epoch + 1);
+        assert_eq!(g["exit_reply"]["state"], crate::protocol::REASON_EXITING);
+    }
+
+    #[test]
+    fn contract_the_claim_lines_are_written_and_read_as_the_file_has_them() {
+        let g = golden();
+        let l = &g["lines"];
+        let grant = claim_answer("c-100-1", 1 << 30, &Outcome { granted: true, rounds: 2, exits: 1, freed: 3 << 30, shortfall: 0,
+                                                              why: "2 rounds, 3.00 GiB given back, 1 exit".into() });
+        let refuse = claim_answer("c-100-1", 1 << 30, &Outcome { granted: false, rounds: 2, exits: 0, freed: 0, shortfall: 512 << 20,
+                                                               why: "no memory within 120 s: after round 2\nshort 0.50 GiB".into() });
+        if print() {
+            println!("\"grant\": {}\n\"refuse\": {}\n\"pressure\": {}", json!(grant), json!(refuse), json!(pressure_line("high")));
+        }
+        assert_eq!(grant, l["grant"].as_str().unwrap());
+        assert_eq!(refuse, l["refuse"].as_str().unwrap());
+        assert_eq!(pressure_line("high"), l["pressure"].as_str().unwrap());
+        // The worker's lines, as serve_control splits them.
+        let claim = l["claim"].as_str().unwrap();
+        let f: Vec<&str> = claim.split_whitespace().collect();
+        assert_eq!(f[0], crate::protocol::CLAIM);
+        assert_eq!(f[1], "c-100-1");
+        assert_eq!(f[2].parse::<i64>().unwrap(), 1 << 30);
+        assert_eq!(f[3..].join(" "), "a KV chunk the card refused");
+        assert!(claim.ends_with('\n') && claim.matches('\n').count() == 1);
+        let done: Vec<&str> = l["done"].as_str().unwrap().split_whitespace().collect();
+        assert_eq!(done, [crate::protocol::DONE, "c-100-1"]);
+    }
 }
