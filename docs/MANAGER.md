@@ -657,6 +657,29 @@ The tunables are `[manager]` keys (§14: `mem-arbitration-rounds`, `mem-park-dea
 worker's options. An engine started by hand has no manager and claims from nobody. A managed
 worker whose control link is dead is held to what it had committed when the link died; if the
 manager does not answer within the claim timeout plus 5 s, the claim is refused.
+**The extent table is a mirror of whole pushes, and the arbiter plans from fresh reports (E56,
+decided 2026-11-16).** The design had the workers push each extent change as an event and the
+manager plan from its table. As built, and kept: a worker pushes its whole table as one
+`EVENT extents` when it changed since the last push (at most every `--mem-publish-ms`, and a
+keep-alive after 5 s), the manager replaces its copy of that worker with it (never merges), and
+the arbiter, at plan time, reads each other worker's own report (`GET /admin/mem`), for which the
+engine accounts afresh on its loop. Per-extent events would not make the manager's copy any
+fresher, because the engine's own table is not event-driven either: it is rebuilt by an
+accounting pass on the engine's loop (`Engine::mem_account`, every `--mem-account-ms`, and at once
+for a report), not written at each park, restore or allocation. A plan from the mirror would be up
+to a second old (layers shown resident that a request has just pinned, a conversation shown idle
+that is running); the report at plan time is what makes the plan exact, and its epoch is what a
+park order is checked against. Making it event-driven means moving the engine's accounting from a
+pass to the transitions themselves (every executor writing the table as it acts), which is the
+phase 3f boundary: the manager performs the transfers then and knows them without being told. Until
+then the mirror feeds `/manager/status`, `/metrics` (`radiance_manager_worker_resident_bytes`,
+`_worker_extents_age_seconds`) and the claimer's own view; the orders' effect is read from the
+card. Tests of exactly these semantics: manager e2e
+`the_extent_table_mirrors_whole_events_and_the_arbiter_plans_from_fresh_reports` (events that say
+4 then 6 GiB against a report of 20: the status shows 6, and an 8 GiB claim is served by a park
+only the report can cover) and `mempress_agent_test`
+`the_extents_event_is_the_whole_table_pushed_when_it_changed`.
+
 `/manager/status` counts claims granted and refused, and how many are committing, and shows a
 yielding worker.
 
@@ -949,7 +972,7 @@ the same commit).
 | VRAM claims and arbitration: who gets memory, from whom, in what order | manager (`arbiter.rs`) | sends `CLAIM`, waits, commits, sends `DONE`; turns a `REFUSE` into the request's 503 | Live for every model since 15 Nov (`mem-arbiter = manager`). Deleted: the board arbiter (the claim rounds, credit waits and exit orders in `agent_board.cpp`), `mem-arbiter` itself, the fallback of a claim to the board |
 | The ladder across workers: which worker gives memory, how much, in which rung order, the anti-thrash hold between workers | manager (`policy.rs`) | chooses *which of its own units* fill an order (see the content row): it is the expert on its caches | Both sides plan whole today (`core/mempress/policy.*` and `policy.rs`, held together by shared vectors). Deleted: the C++ planning over other engines' extents and the vectors' C++ half for it. The engine keeps only the choice inside its own budget |
 | Thresholds: the VRAM reserve, watermarks, slack, rounds, deadlines, yield and exit waits | manager (`[manager]` keys, each with the drift test) | none of them | Engine options today (`mem-vram-reserve-mib`, `mem-watermark-*`, `mem-slack-*`, `mem-arbitration-rounds`, `mem-park-deadline-ms`, `mem-credit-wait-*`, `mem-exit-wait-ms`, `mem-yield-after-ms`, `mem-hold-*`, `mem-score-epsilon-ms`), read by the manager from the claimer's resolved options. They move to `[manager]`; the engine options are deleted |
-| The extent table of one worker | engine (the only writer, I8) | builds it, bumps generations, pushes every change (`EVENT extents`), answers `/admin/mem` | Unchanged |
+| The extent table of one worker | engine (the only writer, I8) | builds it at each accounting pass, bumps generations, pushes it whole when it changed (`EVENT extents`), answers `/admin/mem` afresh | Unchanged |
 | The global table: every worker's extents side by side | manager (a mirror, never edited) | - | Deleted: the board's reports, and every read of another engine's record |
 | Park and restore as seen by the engine: quiesce, name the ranges, unmap and flush, map again, verify | engine | all of it | Today the engine also runs the copies (`x_kv`, `x_weights`, the arena and state parks). The orders come only from the manager (`/admin/mem/park`, `/admin/mem/exit` now; lines on the control socket later) |
 | The transfer itself: the copy between VRAM and host RAM of a park and a restore, its tuning and its speed | manager, from phase 3f (it owns both ends: the VRAM blocks and the pool chunks) | hands over the ranges, waits for done, verifies | Engine today (the TierExec and weights copy paths, the pinned windows). They move to the manager in 3f and are deleted from the engine; until 3f the engine is the one owner |
