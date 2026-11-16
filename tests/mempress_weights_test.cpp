@@ -653,10 +653,35 @@ TEST(imported_blocks_map_whole_park_whole_and_their_owner_keeps_every_byte) {
         CHECK_EQ(b2, 0);
         CHECK_EQ(a1, 8);
         CHECK_EQ(a2, 8);
-        /* The rest: the two blocks still imported are reported, the restored granules are not. */
+        /* A restore that takes a block of the owner's again (what the engine does with a manager):
+         * the worker's own memory goes back, a fresh block is imported at the same addresses and
+         * written, and it holds exactly that; the first middle block, which the owner still has,
+         * is untouched by it. */
+        REQUIRE(a.decommit(4 * G, 8 * G) == RAD_OK);
+        CHECK_EQ((int)gone.size(), 1);                         /* own granules are not reported */
+        hsa_amd_vmem_alloc_handle_t again{};
+        int fd_again = -1, fd_again_b = -1;
+        REQUIRE(hsa_amd_vmem_handle_create(f.pool, (size_t)(8 * G), MEMORY_TYPE_NONE, 0, &again) == HSA_STATUS_SUCCESS);
+        REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_again, again, 0) == HSA_STATUS_SUCCESS);
+        REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_again_b, again, 0) == HSA_STATUS_SUCCESS);
+        REQUIRE(a.import(4 * G, 8 * G, fd_again) == RAD_OK);
+        ::close(fd_again);
+        usleep(30000);
+        fill(a, 4, 12, 0xa0);
+        usleep(30000);
+        VMem c;
+        REQUIRE(c.reserve(bytes) == RAD_OK);
+        REQUIRE(c.import(4 * G, 8 * G, fd_again_b) == RAD_OK);
+        ::close(fd_again_b);
+        CHECK_EQ(count(c, 4, 12, 0xa0), 8);                    /* the fresh block holds the restore */
+        CHECK_EQ(count(a, 4, 12, 0xa0), 8);
+        CHECK_EQ(count(b, 0, n, 0x10), n);                     /* the first blocks: every byte as filled */
+        c.release();
+        /* The rest: the three blocks now imported are reported. */
         gone.clear();
         REQUIRE(a.decommit(0, bytes) == RAD_OK);
-        CHECK_EQ((int)gone.size(), 2);
+        CHECK_EQ((int)gone.size(), 3);
+        REQUIRE(hsa_amd_vmem_handle_release(again) == HSA_STATUS_SUCCESS);
         CHECK_EQ(a.committed(), (int64_t)0);
         CHECK_EQ(count(b, 0, n, 0x10), n);
         VMem::set_unmap_hook(nullptr);
