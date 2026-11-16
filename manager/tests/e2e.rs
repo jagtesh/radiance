@@ -918,7 +918,13 @@ fn back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory() {
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
     m.wait_for("both answered", |m| m.logs().matches("claim answered:").count() == 2);
     let logs = m.logs();
-    assert!(logs.contains("GRANT c-") && logs.contains("-r0 "), "{logs}");
-    assert!(logs.lines().any(|l| l.contains("claim answered: REFUSE") && l.contains("-r1 ")), "{logs}");
+    // The two claims are sent back to back and each is arbitrated on a thread of its own, so
+    // either may reach the arbiter first (about one run in six it is the second). What must hold
+    // is that exactly one is granted: 8 then 24 does not fit, and neither does 24 then 8.
+    let answers: Vec<&str> = logs.lines().filter(|l| l.contains("claim answered:")).collect();
+    let granted = answers.iter().filter(|l| l.contains("claim answered: GRANT")).count();
+    let refused = answers.iter().filter(|l| l.contains("claim answered: REFUSE")).count();
+    assert_eq!((granted, refused), (1, 1), "{logs}");
+    assert!(answers.iter().any(|l| l.contains("-r0 ")) && answers.iter().any(|l| l.contains("-r1 ")), "{logs}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
