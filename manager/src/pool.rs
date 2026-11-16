@@ -410,6 +410,46 @@ impl HostPool {
         Some(out)
     }
 
+    /// `take` for a save at a worker's exit (docs/MANAGER.md §7.1): when the free chunks are short,
+    /// the pool grows by what is missing now, within `max` and the host's room (MemAvailable -
+    /// mem-host-reserve-mib - shrink-below; not the background growth's extra margin or its hold
+    /// after pressure: the exiting worker's own chunks and RAM come back right after). The new
+    /// chunks are not pre-faulted: the worker waits at most a second for the answer, and writing
+    /// fresh pages costs about what faulting them first would. Live 2026-11-16 13:12: a 3.86 GiB
+    /// save was sent to /dev/shm with 2 of 20 GiB free and the pool allowed to reach 48.
+    pub fn take_growing(&self, owner: &str, bytes: u64) -> Option<Vec<(u64, OwnedFd)>> {
+        let cb = self.opts.chunk_bytes;
+        let n = bytes.div_ceil(cb).max(1) as usize;
+        let (short, total) = {
+            let i = self.inner.lock().unwrap();
+            (n.saturating_sub(i.free.len()), Self::total(&i))
+        };
+        let max_chunks = (self.opts.max_bytes / cb) as usize;
+        if short > 0 && n <= crate::protocol::MAX_CHUNKS && total + short <= max_chunks
+            && self.room() >= (short as u64 * cb) as i64
+        {
+            let mut made = 0usize;
+            for _ in 0..short {
+                let id = {
+                    let mut i = self.inner.lock().unwrap();
+                    i.next_id += 1;
+                    i.next_id - 1
+                };
+                let Ok(fd) = new_chunk_fd(id) else { break };
+                let mut i = self.inner.lock().unwrap();
+                i.free.push_back(Chunk { id, fd, faulted: false, since: Instant::now() });
+                i.stats.grown_chunks += 1;
+                made += 1;
+            }
+            let total = Self::total(&self.inner.lock().unwrap()) as u64 * cb;
+            (self.log)(&format!(
+                "pool: grew by {:.2} GiB to {:.2} GiB for a save by {owner} of {:.2} GiB ({} free chunks were short; not pre-faulted, the save writes them)",
+                gib(made as u64 * cb), gib(total), gib(bytes), short
+            ));
+        }
+        self.take(owner, bytes)
+    }
+
     /// Room for an engine's host allocation of `bytes` (a host claim, docs/MANAGER.md §7.2), made
     /// now, before the engine allocates. Only what is short, and what costs least first: free
     /// chunks (below the initial size too: an engine needs the RAM now), then layer copies of

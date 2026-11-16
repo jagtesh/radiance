@@ -1231,14 +1231,15 @@ impl Manager {
     }
 
     /// Chunks for a save of `bytes` by `w`, within hot-cache-cap-mib less the other models'
-    /// caches; none when the pool cannot hold it (the worker saves to the directories).
+    /// caches; the pool grows for it within its max and the host's room (`take_growing`); none
+    /// when it cannot (the worker saves to the directories).
     fn give_chunks(&self, w: &Worker, bytes: u64) -> (Vec<OwnedFd>, u64) {
         let Some(pool) = self.pool.get() else { return (Vec::new(), 0) };
         let cb = pool.opts.chunk_bytes;
         let cap = (self.cfg().manager.int("hot-cache-cap-mib") as u64) << 20;
         let room = cap.saturating_sub(self.hot_cache_others(&w.name));
         let need = bytes.div_ceil(cb) * cb;
-        let got = if need <= room { pool.take(&w.name, bytes) } else { None };
+        let got = if need <= room { pool.take_growing(&w.name, bytes) } else { None };
         match got {
             Some(list) => {
                 let (ids, fds): (Vec<u64>, Vec<OwnedFd>) = list.into_iter().unzip();
