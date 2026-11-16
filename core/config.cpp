@@ -453,7 +453,7 @@ static const Flag g_flags[] = {
     "                                    standalone engine with only its local ladder. Read from Stage 2 on; no effect yet" },
     { "--mem-state-dir", "DIR", "where the engines' shared board and its lock live (default /dev/shm/radiance-mem)" },
     { "--mem-calib", "PATH", "the calibration file Stage 0 measured: bandwidths and latencies of this machine\n"
-    "                                    (default runtime/llama-swap/mem/calib.json, kept off tmpfs so it survives a reboot)" },
+    "                                    (default runtime/mem/calib.json, kept off tmpfs so it survives a reboot)" },
     { "--mem-device", "DIR", "the card's sysfs directory the manager measures (default: the first card)" },
     { "--mem-vram-reserve-mib", "MIB", "VRAM the manager never commits: the only VRAM floor (default 256)" },
     { "--mem-host-reserve-mib", "MIB", "host RAM the manager never pins or fills (default 4096)" },

@@ -3,12 +3,12 @@
 footprints, Swift decode throughput, and the calibration file.
 
   mem-footprint.py engine --model krea2 --renders 512x512:2:none,512x512:2:default --out f.json
-      Start build/bin/radiance with the model's command from runtime/llama-swap/active.yaml on a
+      Start build/bin/radiance with the model's radiance.conf section (the manager's command line) on a
       spare port, sample sysfs mem_info_vram_used and the process's DRM fdinfo every 50 ms, record
       the load peak, the idle footprint and each workload's peak, then stop it.
   mem-footprint.py decode --port 18510 --runs 5
       Greedy chat requests against a running text engine; decode tok/s per run.
-  mem-footprint.py calib --stage0 runtime/llama-swap/mem/stage0 --out runtime/llama-swap/mem/calib.json
+  mem-footprint.py calib --stage0 runtime/mem/stage0 --out runtime/mem/calib.json
       Fold rad-membench's JSON lines and the footprint files into calib.json.
 
 A footprint run needs the card to itself (Swift unloaded through the router); see
@@ -18,6 +18,7 @@ import argparse
 import base64
 import io
 import json
+import uuid
 import os
 from pathlib import Path
 import shlex
@@ -81,10 +82,21 @@ class Sampler:
 
 
 def model_command(name, port):
-    cfg = __import__("yaml").safe_load((ROOT / "runtime/llama-swap/active.yaml").read_text())
-    m = cfg["models"][name]
-    env = dict(e.split("=", 1) for e in m.get("env", []))
-    return shlex.split(m["cmd"].replace("${PORT}", str(port))), env
+    """The engine command line the manager runs for [model:NAME] of radiance.conf, on `port`."""
+    argv = [str(ROOT / "build/bin/radiance"), "--config", str(ROOT / "radiance.conf"),
+            "--served-model-name", name, "--host", "127.0.0.1", "--port", str(port)]
+    return argv, {"RADIANCE_HOME": str(ROOT / "build/radiance_home")}
+
+
+def multipart(fields, image):
+    boundary = "footprint-" + uuid.uuid4().hex
+    parts = []
+    for key, value in fields.items():
+        value = json.dumps(value) if isinstance(value, bool) else str(value)
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+    parts += [f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="input.png"\r\n'
+              f'Content-Type: application/octet-stream\r\n\r\n'.encode(), image.read_bytes(), f'\r\n--{boundary}--\r\n'.encode()]
+    return b"".join(parts), "multipart/form-data; boundary=" + boundary
 
 
 def drop_flag(argv, flag, has_value=True):
@@ -143,7 +155,6 @@ def render(base, model, size, steps, lora, editing, out_dir):
         ImageDraw.Draw(image).rectangle((width // 3, height // 3, 2 * width // 3, 2 * height // 3), fill="#2859ad")
         ref = out_dir / f"reference-{size}.png"
         image.save(ref)
-        multipart = __import__("runpy").run_path(str(ROOT / "scripts/smoke-llama-swap.py"))["multipart"]
         fields = dict(body)
         if "loras" in fields:
             fields["loras"] = json.dumps(fields["loras"])
@@ -298,7 +309,7 @@ def cmd_calib(args):
         "measured_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "device": str(SYSFS),
         "note": "Stage 0 of docs/MEMORY_PRESSURE.md; see docs/MEMORY_PRESSURE_STAGE0.md. Kept under "
-                "runtime/llama-swap/mem/ (not the board's /dev/shm mem-state-dir) so it survives reboots.",
+                "runtime/mem/ (not the board's /dev/shm mem-state-dir) so it survives reboots.",
         "h2d_bps": int(h2d * GIB) if h2d else None,
         "d2h_bps": int(d2h * GIB) if d2h else None,
         "file_to_vram_bps": int(file_direct * GIB) if file_direct else None,
@@ -367,8 +378,8 @@ def main():
     d.add_argument("--runs", type=int, default=5)
     d.add_argument("--max-tokens", type=int, default=256)
     c = sub.add_parser("calib")
-    c.add_argument("--stage0", type=Path, default=ROOT / "runtime/llama-swap/mem/stage0")
-    c.add_argument("--out", type=Path, default=ROOT / "runtime/llama-swap/mem/calib.json")
+    c.add_argument("--stage0", type=Path, default=ROOT / "runtime/mem/stage0")
+    c.add_argument("--out", type=Path, default=ROOT / "runtime/mem/calib.json")
     args = ap.parse_args()
     return {"engine": cmd_engine, "decode": cmd_decode, "calib": cmd_calib}[args.cmd](args)
 
