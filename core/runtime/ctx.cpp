@@ -163,7 +163,7 @@ int Ctx::bind_arena() {
     RAD_TRY(arena_.init(dev_bytes, P.scratch_bytes, RAD_MEM_DEVICE, std::max(P.scratch_regions, 1),
                         P.scratch_bytes_lane1));
     /* The arena is in no pool and scales with max_tok, so core/mem/vram_budget.cpp charges it by
-     * name rather than leaving it to --gpu-headroom-mib. This log line must agree with that
+     * name rather than leaving it to --vram-reserve-mib. This log line must agree with that
      * charge. */
     if (arena_.scratch_regions() > 1)
         RAD_INFO("arena: %s device + %s scratch + %s for the second lane = %s, charged to the VRAM "

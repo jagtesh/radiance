@@ -407,8 +407,8 @@ int64_t KVManager::runtime_window_tokens(int32_t g) const {
  * would leave plans_ passing bounds checks (reserve_block checks plans_, then reads free_usable_)
  * over empty block state. On failure forget() empties both, so every entry point refuses
  * instead of reading out of bounds. */
-int KVManager::carve(Pool& kv_pool, int64_t initial_budget_bytes) {
-    const int rc = carve_into(kv_pool, initial_budget_bytes);
+int KVManager::carve(Pool& kv_pool) {
+    const int rc = carve_into(kv_pool);
     if (rc < 0) forget();
     return rc;
 }
@@ -513,7 +513,7 @@ int64_t KVManager::zero_blocks(const KVGroupPlan& p, int64_t tokens) const {
     return b;
 }
 
-int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
+int KVManager::carve_into(Pool& kv_pool) {
     /* The pool size is the resolver's; this only splits it between the groups. The streamed
      * groups' maps were reserved from it before the carve and paged_split() charges them, so they
      * are added back here rather than charged twice. */
@@ -529,7 +529,7 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
                 "  vram_kv            %10s\n"
                 "  short by           %10s\n"
                 "Lower --max-num-seqs, or give the cache more of the card: a smaller "
-                "--gpu-headroom-mib, a larger --gpu-memory-mib, or a larger --host-pool-mib. The "
+                "--vram-reserve-mib or a larger --host-pool-mib. The "
                 "engine will not shrink one of them for you (spec §6).",
                 humanb(fixed).c_str(), (long long)max_seqs_, humanb(budget_bytes).c_str(),
                 humanb(fixed - budget_bytes + 1).c_str());
@@ -559,8 +559,8 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
         }
         if (p.n_blocks <= 0) {
             RAD_ERR("KV group '%s': a %s KV pool leaves 0 blocks (%s a page) after the fixed "
-                    "linear/conv costs of %s. Raise --host-pool-mib or --gpu-memory-mib, or lower "
-                    "--gpu-headroom-mib or --max-num-seqs.",
+                    "linear/conv costs of %s. Raise --host-pool-mib, or lower "
+                    "--vram-reserve-mib or --max-num-seqs.",
                     p.name.c_str(), humanb(budget_bytes).c_str(),
                     humanb(p.bytes_per_block).c_str(), humanb(fixed).c_str());
             return RAD_E_NOMEM;
@@ -574,7 +574,7 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
      * where no other rank's block count must match. ---- */
     chunks_.assign(plans_.size(), ChunkGroup{});
     const int64_t gran = std::max<int64_t>(VMem::granularity(), 0);
-    if (chunks_on_ && kv_pool.elastic() && gran > 0 && initial_budget_bytes <= 0) {
+    if (chunks_on_ && kv_pool.elastic() && gran > 0) {
         int64_t used = kv_pool.used();
         for (auto& p : plans_) {
             const int64_t lbpb = p.paged() ? p.layer_bytes_per_block() : 0;
@@ -662,10 +662,8 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
 
     /* ---- backing ----
      *
-     * By default everything carved is initially backed. Image-first startup can instead map a
-     * bounded prefix of each full-attention group after the free lists exist below; fixed state
-     * and non-full groups remain backed. Runtime limits keep unbacked blocks unavailable. */
-    if (pool_ && pool_->elastic() && initial_budget_bytes <= 0) {
+     * Everything carved is initially backed. */
+    if (pool_ && pool_->elastic()) {
         const int64_t used = pool_->used();
         /* Everything but the chunked groups, which back chunk 0 now and the rest as blocks are
          * taken (elastic chunks, kv.h). */
@@ -721,31 +719,6 @@ int KVManager::carve_into(Pool& kv_pool, int64_t initial_budget_bytes) {
          * block, and finding it walks at most 4096 counters. */
         bucket_blocks_[i] = std::max<int64_t>(1, ceil_div(p.n_blocks, 4096));
         held_hist_[i].assign((size_t)ceil_div(p.n_blocks, bucket_blocks_[i]), 0);
-    }
-
-    if (initial_budget_bytes > 0) {
-        if (!pool_->elastic() || stream_cost().groups > 0) return RAD_E_UNSUPPORTED;
-        int64_t maximum = INT64_MAX, block = 1;
-        for (const auto& p : plans_) if (p.kind == RAD_KV_FULL && !p.zero) {
-            maximum = std::min(maximum, p.n_blocks * p.block_size);
-            block = std::max(block, p.block_size);
-        }
-        if (maximum == INT64_MAX) return RAD_E_UNSUPPORTED;
-        int64_t lo = 0, hi = maximum / block;
-        while (lo < hi) {
-            const int64_t mid = lo + (hi - lo + 1) / 2;
-            if (bytes_for_tokens(mid * block) <= initial_budget_bytes) lo = mid;
-            else hi = mid - 1;
-        }
-        if (lo < 2) return RAD_E_NOMEM;
-        const int64_t tokens = lo * block;
-        for (const auto& p : plans_) {
-            if (p.zero) continue;
-            if (p.kind == RAD_KV_FULL) continue;
-            RAD_TRY(pool_->commit(p.pool_offset, p.pool_bytes));
-        }
-        RAD_TRY(resize_tokens(tokens));
-        if (pool_->committed() > initial_budget_bytes) return RAD_E_NOMEM;
     }
 
     configured_ = true;

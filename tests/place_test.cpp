@@ -340,7 +340,7 @@ TEST(planner_spills_experts_before_dense_weights) {
     CHECK_OK(Planner(in).plan(&p));
 
     /* Three resident, not four: the fourth slot is the shadow. Spare slots come from the weights
-     * pool (--gpu-headroom-mib is memory the engine never touches), so dynamic placement costs a
+     * pool (--vram-reserve-mib is memory the engine never touches), so dynamic placement costs a
      * resident unit and the report says how many. */
     CHECK_EQ(p.totals.bytes[(int)Tier::VRAM], 3 * MiB);
     CHECK_EQ(p.totals.bytes[(int)Tier::HostPinned], 6 * MiB);

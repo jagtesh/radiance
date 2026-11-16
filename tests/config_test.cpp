@@ -425,25 +425,62 @@ TEST(the_model_is_required_and_nothing_else_is) {
 
 /* ================================================================== taken */
 
-TEST(the_pool_size_flags_are_gone_and_say_what_replaced_them) {
-    /* The card's split belongs to the resolver (core/mem/vram_budget.h); a launch line that sizes
-     * a pool is refused by name rather than served with a different split. */
-    Config c;
-    CHECK_EQ(parse({ "--vram-weights-mib", "20480" }, &c), RAD_E_INVAL);
-    Config k;
-    CHECK_EQ(parse({ "--vram-kv-mib", "6144" }, &k), RAD_E_INVAL);
+/* Stage 4b: the GpuLease machinery is gone (docs/MEMORY_PRESSURE.md §9.2, docs/MANAGER.md §14).
+ * radiance manager arbitrates the card, so a launch line or a radiance.conf that still names one of
+ * its flags is refused by name, with what replaced it, instead of being served with a setting that
+ * does nothing. One case a flag. */
+TEST(each_removed_lease_flag_is_refused_by_name_with_what_replaced_it) {
+    LogGuard lg;
+    struct Gone { std::vector<std::string> args; const char* says; };
+    const std::vector<Gone> gone = {
+        { { "--gpu-policy", "/p/gpu-policy.json" },                 "radiance manager" },
+        { { "--gpu-peak-mib", "4096" },                             "radiance manager" },
+        { { "--image-first-virtual-kv" },                           "radiance manager" },
+        { { "--shared-gpu-device", "/sys/bus/pci/devices/0000:03:00.0" }, "--mem-device" },
+        { { "--shared-gpu-min-headroom-mib", "128" },               "radiance manager" },
+        { { "--gpu-headroom-mib", "128" },                          "--vram-reserve-mib" },
+        { { "--gpu-headroom", "128" },                              "--vram-reserve-mib" },
+        { { "--gpu-memory-mib", "16384" },                          "radiance manager" },
+        { { "--vram-weights-mib", "20480" },                        "budget" },
+        { { "--vram-kv-mib", "6144" },                              "budget" },
+        { { "--prefix-cache-mib", "4096" },                         "--prefix-cache-ttl" },
+        { { "--prefix-cache-host-mib", "4096" },                    "--prefix-cache-ttl" },
+        { { "--host-headroom-mib", "2048" },                        "--mem-host-reserve-mib" },
+        { { "--image-min-available-ram-mib", "11264" },             "--mem-host-reserve-mib" },
+        { { "--mem-manager", "off" },                               "radiance manager" },
+        { { "--mem-manager", "on" },                                "radiance manager" },
+    };
+    for (const Gone& g : gone) {
+        Config c;
+        int st = RAD_OK;
+        std::vector<std::string> args{ "--model", "/m/x.rad" };
+        args.insert(args.end(), g.args.begin(), g.args.end());
+        Argv a(std::move(args));
+        const std::string log = stderr_of([&] { st = config_parse(a.argc(), a.argv.data(), &c); });
+        if (st != (int)RAD_E_INVAL) std::fprintf(stderr, "    %s was accepted\n", g.args[0].c_str());
+        CHECK_EQ(st, (int)RAD_E_INVAL);
+        const bool named = log.find(g.args[0] + " was removed") != std::string::npos;
+        if (!named) std::fprintf(stderr, "    %s: the error does not say it was removed: %s\n", g.args[0].c_str(), log.c_str());
+        CHECK(named);
+        const bool points = log.find(g.says) != std::string::npos;
+        if (!points) std::fprintf(stderr, "    %s: the error does not name %s: %s\n", g.args[0].c_str(), g.says, log.c_str());
+        CHECK(points);
+    }
+    /* None of them is an option any more: not in the help, the report or the defaults file. */
+    const auto names = diag::config_option_names();
+    for (const Gone& g : gone) {
+        CHECK(std::find(names.begin(), names.end(), g.args[0]) == names.end());
+    }
 }
 
-TEST(the_prefix_cache_disk_flags_are_gone_and_the_host_size_was_renamed) {
-    /* The prefix cache has no disk tier. A launch line naming the disk tier, or the host tier's
-     * old flag name, is refused. */
-    for (const char* f : { "--prefix-cache-host-mib", "--prefix-cache-disk-mib", "--prefix-cache-dir" }) {
+TEST(the_prefix_cache_disk_flags_are_gone) {
+    /* The prefix cache has no disk tier. A launch line naming the disk tier is refused. */
+    for (const char* f : { "--prefix-cache-disk-mib", "--prefix-cache-dir" }) {
         Config c;
         CHECK_EQ(parse({ f, "4096" }, &c), RAD_E_INVAL);
     }
     Config d;
     CHECK_EQ(parse({}, &d), RAD_OK);
-    CHECK_EQ(d.prefix_cache_mib, 0ll);
     CHECK_EQ(d.prefix_cache_ttl, 3600ll);              /* an hour */
     Config z;
     CHECK_EQ(parse({ "--prefix-cache-ttl", "0" }, &z), RAD_OK);
@@ -461,7 +498,6 @@ TEST(the_sizes_and_counts_reach_the_fields_they_name) {
                      "--max-num-seqs", "8",
                      "--max-model-len", "200000",
                      "--host-pool-mib", "12288",
-                     "--prefix-cache-mib", "4096",
                      "--prefix-cache-ttl", "600",
                      "--checkpoint-interval", "2048",
                      "--checkpoint-slots", "8",
@@ -472,7 +508,6 @@ TEST(the_sizes_and_counts_reach_the_fields_they_name) {
     CHECK_EQ(c.max_seqs, 8ll);
     CHECK_EQ(c.max_ctx, 200000ll);
     CHECK_EQ(c.host_pool_mib, 12288ll);
-    CHECK_EQ(c.prefix_cache_mib, 4096ll);
     CHECK_EQ(c.prefix_cache_ttl, 600ll);
     CHECK_EQ(c.checkpoint_interval, 2048ll);
     CHECK_EQ(c.checkpoint_slots, 8ll);
@@ -685,16 +720,16 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--max-num-seqs", { "4" } },
         { "--critic-concurrency", { "1" } }, { "--critic-queue-depth", { "8" } },
         { "--max-model-len", { "4096" } }, { "--rope-scaling", { "yarn:4" } },
-        { "--gpu-memory-mib", { "16384" } }, { "--gpu-headroom-mib", { "128" } },
+        { "--vram-reserve-mib", { "128" } },
         { "--kv-cache-dtype", { "fp8" } },
         { "--state-cache-dtype", { "f16" } }, { "--attn-prefill-fp8", { "both" } },
         { "--kv-resident", { "65536" } },
-        { "--host-pool-mib", { "1024" } }, { "--host-headroom-mib", { "2048" } },
+        { "--host-pool-mib", { "1024" } },
         { "--embedding-placement", { "vram" } },
         { "--vision-tower-placement", { "ram" } }, { "--ngram-placement", { "disk" } },
         { "--layout-cache", { "disk=/tmp/x" } }, { "--layout-cache-max-gib", { "8" } },
         { "--debug-draft-oracle", { "/o.txt", "--spec-ngram", "4" } },
-        { "--prefix-cache-mib", { "256" } }, { "--prefix-cache-ttl", { "60" } },
+        { "--prefix-cache-ttl", { "60" } },
         { "--placement", { "all_vram" } }, { "--checkpoint-interval", { "256" } },
         { "--prefill-span", { "2" } },
         { "--checkpoint-slots", { "4" } }, { "--checkpoint-policy", { "tip-only" } },
@@ -753,12 +788,6 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--calib-layers", { "0:32", "--calib-corpus", "/c.jsonl", "--calib-dir", "/d" } },
         { "--image-gen-max-pixels", { "1048576" } },
         { "--image-gen-max-refs", { "2" } },
-        { "--image-min-available-ram-mib", { "11264" } },
-        { "--gpu-policy", { "/p/gpu-policy.json" } },
-        { "--gpu-peak-mib", { "4096", "--gpu-policy", "/p/gpu-policy.json" } },
-        { "--shared-gpu-device", { "/sys/bus/pci/devices/0000:03:00.0" } },
-        { "--shared-gpu-min-headroom-mib", { "128", "--shared-gpu-device",
-                                             "/sys/bus/pci/devices/0000:03:00.0" } },
         { "--lora", { "a=/adapters/a" } },
         { "--lora-dir", { "/" } },
         { "--config", { "/dev/null" } },
@@ -770,7 +799,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--kld-lora", { "a", "--lora", "a=/adapters/a", "--kld-ref", "/r" } },
         { "--kld-lora-sources", { "doc/", "--kld-lora", "a", "--lora", "a=/adapters/a",
                                   "--kld-ref", "/r" } },
-        { "--mem-manager", { "off" } }, { "--mem-state-dir", { "/tmp/radiance-mem" } },
+        { "--mem-state-dir", { "/tmp/radiance-mem" } },
         { "--mem-calib", { "/c/calib.json" } },
         { "--mem-device", { "/sys/bus/pci/devices/0000:03:00.0" } },
         { "--mem-vram-reserve-mib", { "512" } }, { "--mem-host-reserve-mib", { "8192" } },
@@ -813,53 +842,6 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
 }
 
 }  /* namespace */
-
-/* Stage 4 of the memory manager: with it on, the GpuLease flags are accepted with one warning and
- * ignored (the board arbitrates the card); with --mem-manager off they work as before, so a
- * rollback needs no other change. */
-TEST(the_gpu_lease_flags_are_ignored_with_a_warning_while_the_memory_manager_is_on) {
-    LogGuard lg;
-    {
-        Config c;
-        int st = RAD_OK;
-        const std::string log = stderr_of([&] {
-            st = parse({ "--gpu-policy", "/p/gpu-policy.json", "--gpu-peak-mib", "24000", "--shared-gpu-device",
-                         "/sys/bus/pci/devices/0000:03:00.0", "--shared-gpu-min-headroom-mib", "128",
-                         "--image-first-virtual-kv" }, &c);
-        });
-        CHECK_EQ(st, (int)RAD_OK);
-        CHECK(c.gpu_policy.empty());
-        CHECK_EQ(c.gpu_peak_mib, 0ll);
-        CHECK(c.shared_gpu_device.empty());
-        CHECK_EQ(c.shared_gpu_min_headroom_mib, 0ll);
-        CHECK(!c.image_first_virtual_kv);
-        CHECK(log.find("--gpu-policy, --gpu-peak-mib, --image-first-virtual-kv, --shared-gpu-device, "
-                       "--shared-gpu-min-headroom-mib: deprecated and ignored") != std::string::npos);
-        CHECK(log.find("--mem-manager off restores") != std::string::npos);
-    }
-    {
-        Config c;
-        int st = RAD_OK;
-        const std::string log = stderr_of([&] {
-            st = parse({ "--mem-manager", "off", "--gpu-policy", "/p/gpu-policy.json", "--gpu-peak-mib", "24000" }, &c);
-        });
-        CHECK_EQ(st, (int)RAD_OK);
-        CHECK_EQ(c.gpu_policy, std::string("/p/gpu-policy.json"));
-        CHECK_EQ(c.gpu_peak_mib, 24000ll);
-        CHECK(log.find("deprecated") == std::string::npos);
-    }
-    {
-        /* Nothing to warn about without them. */
-        Config c;
-        const std::string log = stderr_of([&] { (void)parse({ "--max-waiting-requests", "48" }, &c); });
-        CHECK(log.find("deprecated") == std::string::npos);
-        CHECK_EQ(c.max_waiting_requests, 48ll);
-        Config d;
-        int st = RAD_OK;
-        (void)stderr_of([&] { st = parse({ "--max-waiting-requests", "49" }, &d); });
-        CHECK_EQ(st, (int)RAD_E_INVAL);
-    }
-}
 
 /* Every option the table lists parses with a legal value (a switch with none) and is reported as
  * given on the command line. --draft-model is listed to be refused by name, and --help is not a
@@ -1678,35 +1660,13 @@ TEST(spec_ngram_sets_the_window_and_refuses_another) {
     CHECK_EQ(g.n_spec, -1);              /* the range alone changes no window */
 }
 
-/* --gpu-headroom is an alias for --gpu-headroom-mib; both set the same field. */
-TEST(gpu_headroom_parses_under_both_spellings) {
-    Config a, b, d;
-    CHECK_EQ(parse({ "--gpu-headroom-mib", "256" }, &a), RAD_OK);
-    CHECK_EQ(parse({ "--gpu-headroom", "256" }, &b), RAD_OK);
+/* --vram-reserve-mib is what an engine leaves unclaimed on a card (it was --gpu-headroom-mib). */
+TEST(the_vram_reserve_reaches_the_budgets_headroom) {
+    Config a, d;
+    CHECK_EQ(parse({ "--vram-reserve-mib", "256" }, &a), RAD_OK);
     CHECK_EQ(a.gpu_headroom_mib, 256ll);
-    CHECK_EQ(b.gpu_headroom_mib, 256ll);
     CHECK_EQ(parse({}, &d), RAD_OK);
     CHECK_EQ(d.gpu_headroom_mib, 96ll);
-}
-
-/* --gpu-memory-mib is the inverse of --gpu-headroom-mib; they cannot be combined. The default
- * headroom is not "given", so memory alone is legal and leaves the default until the resolver. */
-TEST(gpu_memory_mib_parses_and_excludes_headroom) {
-    Config a;
-    CHECK_EQ(parse({ "--gpu-memory-mib", "28000" }, &a), RAD_OK);
-    CHECK_EQ(a.gpu_memory_mib, 28000ll);
-    CHECK_EQ(a.gpu_headroom_mib, 96ll);
-    CHECK(a.given.count("--gpu-memory-mib"));
-    CHECK(!a.given.count("--gpu-headroom-mib"));
-
-    Config z;
-    CHECK_EQ(parse({ "--gpu-memory-mib", "0" }, &z), RAD_E_INVAL);
-    CHECK_EQ(parse({ "--gpu-memory-mib", "-1" }, &z), RAD_E_INVAL);
-    CHECK_EQ(parse({ "--gpu-memory-mib", "8x" }, &z), RAD_E_INVAL);
-
-    Config b, c;
-    CHECK_EQ(parse({ "--gpu-memory-mib", "28000", "--gpu-headroom-mib", "96" }, &b), RAD_E_INVAL);
-    CHECK_EQ(parse({ "--gpu-memory-mib", "28000", "--gpu-headroom", "96" }, &c), RAD_E_INVAL);
 }
 
 TEST(the_kernel_hierarchy_is_separated_by_commas_or_colons_and_ordered) {
@@ -1829,7 +1789,7 @@ TEST(usage_names_every_flag_it_documents) {
     for (const char* f : { "--model", "--host-pool-mib", "--kv-cache-dtype",
                            "--num-speculative-tokens", "--draft-window", "--draft-coupling",
                            "--checkpoint-policy",
-                           "--prefix-cache-mib", "--prefix-cache-ttl", "--tp-wire",
+                           "--prefix-cache-ttl", "--tp-wire",
                            "--attn-prefill-fp8", "--embedding-placement", "--ngram-placement",
                            "--kld-record", "--kld-ref", "--default-max-tokens", "--max-tokens-cap",
                            "--presence-penalty", "--dry-sequence-breakers",
@@ -1896,15 +1856,6 @@ TEST(image_http_auxiliary_configuration_is_an_explicit_native_flag) {
     CHECK(parse_fresh({"--image-aux-config"}) < 0);
     CHECK(parse_fresh({"--image-aux-config",""}) < 0);
 }
-TEST(the_image_startup_ram_floor_is_optional_and_has_a_safe_byte_range) {
-    Config c;
-    CHECK_EQ(c.image_min_available_ram_mib, 0);
-    CHECK_OK(parse({"--image-min-available-ram-mib", "11264"}, &c));
-    CHECK_EQ(c.image_min_available_ram_mib, 11264);
-    CHECK_EQ(parse({"--image-min-available-ram-mib", "-1"}, &c), RAD_E_INVAL);
-    CHECK_EQ(parse({"--image-min-available-ram-mib", "9223372036854775807"}, &c), RAD_E_INVAL);
-}
-
 TEST(disabled_model_mode_requires_an_explicit_name_and_reason_but_no_weights) {
     Config c;
     Argv ok({"--disabled-model-reason", "native harness pending", "--served-model-name", "org/model"});

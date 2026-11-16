@@ -2,12 +2,9 @@
  *
  * Only the loop thread changes an extent's state or touches the objects behind it (I8): the KV
  * manager, the prefix cache, VMem ranges (not thread-safe, device.h). Any other thread that needs
- * one of them posts a job here, and Engine::mem_tick() runs the queue between steps. This
- * generalises Engine::memory_control_tick's single pending slot into a FIFO.
+ * one of them posts a job here, and Engine::mem_tick() runs the queue between steps.
  *
- * Stage 2 posts the /admin/memory control (still one at a time, its 409 kept until Stage 4 removes
- * it) and the fresh accounting /admin/mem asks for. Executors (Stage 3 on) post parks and
- * restores. */
+ * /admin/mem posts the fresh accounting it asks for; orders post parks and restores. */
 #pragma once
 #include <atomic>
 #include <condition_variable>

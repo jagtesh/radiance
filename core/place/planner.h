@@ -161,7 +161,7 @@ struct SlabClass {
 
 /* Shadow slots: allocated slab slots holding no unit. A promotion writes into one and only then
  * publishes, so it never DMAs over a slot a kernel may still be reading (mover.h). They come out
- * of the weights pool, not leftover VRAM: every pool is budgeted (spec §6) and --gpu-headroom-mib
+ * of the weights pool, not leftover VRAM: every pool is budgeted (spec §6) and --vram-reserve-mib
  * is untouchable. The expert floor charges for them (expert_vram_floor), so the KV cache never
  * gets them; the rest of the move budget is RAD_PLACE_TURNOVER_SLOTS. The quarter-of-the-slab cap
  * binds only on very small slabs. */

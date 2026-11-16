@@ -12,11 +12,10 @@
  *   drop(keys, reason)   the entries go, wherever they are, logged at Warn (Info for ttl) and
  *                        counted by reason: ttl, admin, host_full, no_host_tier, restore_failed.
  *
- * The five eviction paths that existed before route through them (§6.6):
+ * The eviction paths that existed before route through them (§6.6):
  *
  *   scheduler trim / evict           Agent::reclaim_local(bytes) -> park (rungs 1b)
  *   expire_tick (--prefix-cache-ttl) drop(ttl)
- *   /admin/memory evict_idle         park (the legacy GpuLease shrink), no longer prefix.clear()
  *   drop_clean in tier_tick (loan)   park of entries whose copy already landed
  *   tier DropHost (store full)       drop(host_full), until Stage 7's spill
  *

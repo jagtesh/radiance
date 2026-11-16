@@ -58,33 +58,15 @@ bool get_bool_or(const json& b, const char* key, bool def) {
 
 }  /* namespace */
 
-/* Local engine control. Never expose mutations through the public router upstream. */
-HttpResponse Server::handle_memory(const HttpRequest& req) {
-    if (!req.peer_is_loopback() || !req.header("X-Forwarded-For").empty() ||
-        !req.header("Forwarded").empty())
-        return error_response(err_forbidden("memory control requires a direct loopback connection"),
-                              req.peer);
-    if (!deps_.memory_control)
-        return error_response(err_not_implemented("runtime memory control unavailable"), req.peer);
-    if (req.body.size() > 4096) {
-        ApiError e = err_bad("", "memory control body too large (at most 4096 bytes)");
-        e.status = 413;
-        return error_response(e, req.peer);
-    }
-    const std::string result = deps_.memory_control(req.method == "GET" ? "" : req.body);
-    const auto value = json::parse(result);
-    return HttpResponse::json_body(value.value("http_status", 200), result);
-}
-
 /* The memory pressure manager's report (docs/MEMORY_PRESSURE.md §10.1). Read-only, but it names
- * every engine's conversations and allocations, so it is loopback-only like /admin/memory: the
+ * every engine's conversations and allocations, so it is loopback-only: the
  * engines on this card ask each other for it, the router never proxies it. */
 HttpResponse Server::handle_mem(const HttpRequest& req) {
     if (!req.peer_is_loopback() || !req.header("X-Forwarded-For").empty() ||
         !req.header("Forwarded").empty())
         return HttpResponse::json_body(403, R"({"error":{"message":"/admin/mem requires a direct loopback connection","type":"permission_error","code":"loopback_only"}})");
     if (!deps_.mem_report)
-        return HttpResponse::json_body(501, R"j({"error":{"message":"the memory pressure manager is off (--mem-manager off)","type":"not_implemented_error","code":"mem_manager_off"}})j");
+        return HttpResponse::json_body(501, R"j({"error":{"message":"this engine has no memory agent","type":"not_implemented_error","code":"no_mem_agent"}})j");
     return HttpResponse::json_body(200, deps_.mem_report());
 }
 
@@ -96,15 +78,15 @@ HttpResponse Server::handle_mem_order(const HttpRequest& req, const std::string&
         !req.header("Forwarded").empty())
         return HttpResponse::json_body(403, R"({"error":{"message":"/admin/mem orders require a direct loopback connection","type":"permission_error","code":"loopback_only"}})");
     if (!deps_.mem_order)
-        return HttpResponse::json_body(501, R"j({"error":{"message":"the memory pressure manager is off (--mem-manager off)","type":"not_implemented_error","code":"mem_manager_off"}})j");
+        return HttpResponse::json_body(501, R"j({"error":{"message":"this engine has no memory agent","type":"not_implemented_error","code":"no_mem_agent"}})j");
     std::string reply;
     const int status = deps_.mem_order(kind, req.body, &reply);
     metrics_.observe_http(status);
     return HttpResponse::json_body(status, reply.empty() ? std::string("{}") : reply);
 }
 
-/* A read-only, non-reserving snapshot. Unlike /admin/memory this is safe to
- * proxy: it never accepts a control body or invokes a mutation. */
+/* A read-only, non-reserving snapshot, safe to proxy: it never accepts a control body or invokes a
+ * mutation. */
 HttpResponse Server::handle_capacity(const HttpRequest&) {
     json out = {{"model", opt_.model_id}, {"observed_at_unix", unix_now()},
                 {"snapshot_only", true}, {"in_flight", in_flight()},
@@ -118,9 +100,6 @@ HttpResponse Server::handle_capacity(const HttpRequest&) {
                         {"max_refs", info.max_refs}, {"size_multiple", info.size_multiple},
                         {"default_width", info.default_width}, {"default_height", info.default_height},
                         {"default_steps", info.default_steps}};
-    } else if (!opt_.audio_model && !opt_.video_model && !opt_.shape_model && deps_.memory_control) {
-        json memory = json::parse(deps_.memory_control(""), nullptr, false);
-        if (memory.is_object()) out["memory"] = std::move(memory);
     }
     metrics_.observe_http(200);
     return HttpResponse::json_body(200, json_dump(out));

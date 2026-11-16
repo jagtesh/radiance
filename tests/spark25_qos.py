@@ -99,7 +99,7 @@ def main():
     p.add_argument("--max-tokens", type=int, default=32)
     p.add_argument("--max-model-len", type=int, default=16384)
     p.add_argument("--max-num-batched-tokens", type=int, default=4096)
-    p.add_argument("--gpu-headroom-mib", type=int, default=1024)
+    p.add_argument("--vram-reserve-mib", dest="gpu_headroom_mib", type=int, default=1024)
     p.add_argument("--timeout", type=float, default=600)
     args = p.parse_args()
 
@@ -133,7 +133,7 @@ def main():
                "--served-model-name", served, "--tp", str(args.tp), "--kv-cache-dtype", "bf16",
                "--max-num-seqs", str(max(concurrencies)), "--max-model-len", str(args.max_model_len),
                "--max-num-batched-tokens", str(args.max_num_batched_tokens),
-               "--gpu-headroom-mib", str(args.gpu_headroom_mib),
+               "--vram-reserve-mib", str(args.gpu_headroom_mib),
                "--num-speculative-tokens", "0", "--no-prefix-cache"]
     receipt = {"model": str(model), "model_sha256": sha256(model),
                "radiance": str(radiance), "radiance_sha256": sha256(radiance),

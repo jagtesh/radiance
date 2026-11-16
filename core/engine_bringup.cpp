@@ -1968,7 +1968,7 @@ int Engine::plan() {
          * load (experts, the file tier, layer offload, LoRA deltas) or is not a text engine keeps
          * the whole allocation (`parkable: 0`). Decided here because the park groups' padding
          * enters the budget. */
-        elastic_weights_ = cfg_.mem_manager != "off" && cfg_.mem_weights_park == "on" && cfg_.mem_vram_decommit != "off" &&
+        elastic_weights_ = cfg_.mem_weights_park == "on" && cfg_.mem_vram_decommit != "off" &&
                            ranks_.size() == 1 &&
                            VMem::supported() && VMem::granularity() > 0 && !device_is_host() &&
                            cfg_.placement != "layer_offload" && !cfg_.weights_disk_tier;
@@ -2026,7 +2026,7 @@ int Engine::plan() {
              * board sizes itself as if the card held only it. What other engines hold is theirs
              * to give back when this one claims it (the startup claim below, and a claim for each
              * KV chunk later), so it is not taken out of this engine's address space for good. */
-            if (cfg_.mem_manager != "off" && ranks_.size() == 1) {
+            if (ranks_.size() == 1) {
                 const std::string pci = dev_pci_address(r->device);
                 const bool watched = !pci.empty() && (cfg_.mem_device.empty() ||
                                      std::filesystem::path(cfg_.mem_device).filename().string() == pci);
@@ -2085,14 +2085,6 @@ int Engine::plan() {
                  * ceiling is max(ring, one layer of its context), not its whole cache
                  * (docs/KV-STREAMING.md §4.1). */
                 RAD_TRY(kvstream_cap_probe(probe, cfg_, r->program, ctx));
-                /* No prefix-cache entry holding a streamed group can be demoted (its mirror is its only
-                 * cold copy), so the host tier would be pinned and never used: turned off before
-                 * the tables and the checkpoint store are sized. */
-                if (const int64_t off = kvstream_prefix_host_off(cfg_)) {
-                    RAD_INFO("a streamed KV group has no host cache: --prefix-cache-mib %lld is off, "
-                             "since no entry holding the group could be demoted",
-                             (long long)off);
-                }
                 f.kv_ceiling = probe.ceiling(ctx);
                 f.kv_fixed   = probe.fixed_bytes();
                 /* One --max-model-len sequence's pool, as the inverse of the real plan: its
@@ -2210,18 +2202,12 @@ int Engine::plan() {
         if (cfg_.tower_resolved == TablePlacement::Ram)
             for (size_t i = 0; i < facts.size(); ++i)
                 facts[i].statics -= tower_pin_bytes(wfs[i], cfg_.embedding_resolved);
-        /* §9.2: on the board the global reserve is the only VRAM floor. --gpu-headroom-mib is ignored
-         * with a warning (the budget leaves --mem-vram-reserve-mib), and --gpu-memory-mib, which
-         * fixes this engine's share, is refused; both keep their meaning with --mem-manager off. */
+        /* §9.2: on the card radiance manager arbitrates, the global reserve is the only VRAM floor:
+         * the budget leaves --mem-vram-reserve-mib, whatever --vram-reserve-mib says. */
         if (board_engine) {
-            if (cfg_.given.count("--gpu-memory-mib") && cfg_.gpu_memory_mib > 0) {
-                RAD_ERR("--gpu-memory-mib fixes this engine's share of the card, which the memory manager decides while "
-                        "it is on (docs/MEMORY_PRESSURE.md §9.2); drop it, or run with --mem-manager off");
-                return RAD_E_INVAL;
-            }
-            if (cfg_.given.count("--gpu-headroom-mib") && cfg_.gpu_headroom_mib != cfg_.mem_vram_reserve_mib)
-                RAD_WARN("--gpu-headroom-mib %lld is deprecated and ignored while the memory manager is on: the card's "
-                         "only floor is --mem-vram-reserve-mib %lld (docs/MEMORY_PRESSURE.md §9.2)",
+            if (cfg_.given.count("--vram-reserve-mib") && cfg_.gpu_headroom_mib != cfg_.mem_vram_reserve_mib)
+                RAD_WARN("--vram-reserve-mib %lld is ignored on the card the memory manager arbitrates: its only "
+                         "floor is --mem-vram-reserve-mib %lld (docs/MEMORY_PRESSURE.md §9.2)",
                          (long long)cfg_.gpu_headroom_mib, (long long)cfg_.mem_vram_reserve_mib);
             cfg_.gpu_headroom_mib = cfg_.mem_vram_reserve_mib;
         }
@@ -2232,7 +2218,7 @@ int Engine::plan() {
          * The KV cache is claimed separately when it is carved (mem_carve_claim): only the
          * carve knows what it backs (a chunked text engine: its state and one chunk a group; a
          * generator: what its driver plans), and later chunks are claimed as the cache grows. */
-        if (cfg_.mem_manager != "off" && ranks_.size() == 1 && vb.capacity > 0) {
+        if (ranks_.size() == 1 && vb.capacity > 0) {
             StartupDemand sd = startup_demand(vb, cfg_.vram_weights_mib * ((int64_t)1 << 20));
             /* Stage 6b: the arena starts at its smallest level (Arena's initial hole). */
             if (const int64_t hole = cfg_.mem_arena_park == "on" && cfg_.mem_vram_decommit != "off" ? gen_start_hole_estimate() : 0;
@@ -2241,24 +2227,6 @@ int Engine::plan() {
                 sd.detail += "; the arena starts at its smallest level, " + humanb(hole) + " less";
             }
             RAD_TRY(mem_startup_claim(sd.bytes, sd.detail));
-        }
-        /* The supervisor supplies only the lease envelope, never a free-memory
-         * guess. Keep the ordinary physical split, but reserve a larger address
-         * range which can be backed if those image leases later leave. */
-        const std::string lease_mib = cfg_.initial_image_reservation_mib > 0
-                                          ? std::to_string(cfg_.initial_image_reservation_mib) : std::string();
-        if (const char* value = !lease_mib.empty() ? lease_mib.c_str() : nullptr) {
-            char* end = nullptr;
-            const long long image_mib = std::strtoll(value, &end, 10);
-            if (!*value || *end || image_mib <= 0 || image_mib > 1048576 ||
-                ranks_.size() != 1 || !VMem::supported() ||
-                vb.experts < vb.expert_ceiling || facts[0].unified) {
-                RAD_ERR("image-first elastic KV requires a valid reservation, single-rank discrete VMM and no streamed experts");
-                return RAD_E_UNSUPPORTED;
-            }
-            const int64_t ceiling_mib = (facts[0].kv_ceiling + ((1ll << 20) - 1)) >> 20;
-            image_first_kv_virtual_mib_ = std::min<int64_t>(ceiling_mib, cfg_.vram_kv_mib + image_mib);
-            if (image_first_kv_virtual_mib_ <= cfg_.vram_kv_mib) image_first_kv_virtual_mib_ = 0;
         }
         if (!vb.report.empty()) RAD_INFO("%s", vb.report.c_str());
         decide("vram split",
@@ -2381,7 +2349,7 @@ int Engine::plan() {
 
         /* Every pool is budgeted explicitly, with no profiling pass or utilisation fraction
          * (spec §6). Pools refuses by name and amount rather than shrinking anything. */
-        int s = r->pools.configure(rc, props.vram_bytes, nullptr, nullptr, image_first_kv_virtual_mib_,
+        int s = r->pools.configure(rc, props.vram_bytes, nullptr, nullptr,
                                    elastic_weights_);
         RAD_INFO("pools:\n%s", r->pools.fit_report().c_str());
         if (s < 0) {
@@ -4194,9 +4162,9 @@ int Engine::configure_kv() {
                                r->program.is_video_generator() || r->program.is_shape_generator();
         if (mem_agent_ && mem_agent_->arbitrated())
             r->kv.set_carve_commit_hook([this](int64_t bytes) { return mem_carve_claim(bytes); });
-        r->kv.set_elastic_chunks(cfg_.mem_manager != "off" && ranks_.size() == 1 && !generator,
+        r->kv.set_elastic_chunks(ranks_.size() == 1 && !generator,
                                  cfg_.mem_kv_commit_ahead_chunks);
-        RAD_TRY(r->kv.carve(r->pools.kv(), image_first_kv_virtual_mib_ > 0 ? cfg_.vram_kv_mib * (1ll << 20) : 0));
+        RAD_TRY(r->kv.carve(r->pools.kv()));
         if (sc.groups > 0) RAD_TRY(kvstream_fill(r->kv));   /* the maps, after the elastic pool */
         /* Without virtual memory management the cache cannot lend: everything still works, but
          * the expert slab never grows, which no counter shows, so log it once. */
@@ -4615,7 +4583,7 @@ int Engine::start() {
         d.registry    = &rad_tools_registry();
         /* Stage 6: the arena in a VMem range, so its transient region can park while idle
          * (--mem-arena-park; single rank, decommits on). */
-        mem_arena_elastic_ = cfg_.mem_manager != "off" && cfg_.mem_arena_park == "on" && cfg_.mem_vram_decommit != "off" &&
+        mem_arena_elastic_ = cfg_.mem_arena_park == "on" && cfg_.mem_vram_decommit != "off" &&
                              ranks_.size() == 1 && VMem::supported();
         r->ctx.set_elastic_arena(mem_arena_elastic_);
         /* Stage 6b: an image generator starts at its smallest arena level (the startup claim asked
@@ -4864,7 +4832,7 @@ int Engine::start() {
     /* ---- the budget, checked against the card --------------------------------------------
      *
      * Everything is allocated now (pools, arena, step staging, grouped-GEMM weight tables), so the
-     * card should have --gpu-headroom-mib plus what the budget kept for later.
+     * card should have --vram-reserve-mib plus what the budget kept for later.
      *
      * Too little means memory taken after the budget's reading (another process, a late driver
      * allocation). It comes out of the room a kernel's first launch needs for its code object and
@@ -4892,19 +4860,16 @@ int Engine::start() {
         const int64_t got  = props.vram_free;
         const int64_t room = got - late;
         const std::string asked =
-            late > 0 ? fmt("%s (the %s --gpu-headroom-mib and %s kept for the step staging and "
+            late > 0 ? fmt("%s (the %s --vram-reserve-mib and %s kept for the step staging and "
                            "for what is built on first use)", humanb(want).c_str(),
                            humanb(headroom).c_str(), humanb(late).c_str())
-                     : fmt("%s --gpu-headroom-mib", humanb(want).c_str());
+                     : fmt("%s --vram-reserve-mib", humanb(want).c_str());
         if (room < allowance) {
             const int64_t raise_mib = (allowance - room + MiB - 1) / MiB;
             const int64_t need_head = std::max<int64_t>(cfg_.gpu_headroom_mib, 0) + raise_mib;
-            const std::string fix = cfg_.gpu_memory_mib > 0
-                ? fmt("Set --gpu-memory-mib to at most %lld: what is left here falls with it one "
-                      "for one.",
-                      (long long)(props.vram_bytes / MiB - need_head))
-                : fmt("Set --gpu-headroom-mib to at least %lld: what is left here rises with it "
-                      "one for one.", (long long)need_head);
+            const std::string fix =
+                fmt("Set --vram-reserve-mib to at least %lld: what is left here rises with it "
+                    "one for one.", (long long)need_head);
             RAD_WARN("card %d settled at %s free against %s, which leaves %s for a kernel's first "
                      "launch to load its code object and size its scratch in -- under the %s this "
                      "engine allows for its own. %s %s",

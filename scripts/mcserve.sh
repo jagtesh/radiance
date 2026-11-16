@@ -19,7 +19,7 @@ nohup ./bin/radiance --model "$M" \
     --host 0.0.0.0 --port "$P" \
     --max-num-seqs ${SEQS:-8} --max-model-len ${MLEN:-131072} \
     --tp ${TP:-2} \
-    --gpu-headroom-mib ${HR:-160} --kv-cache-dtype ${KVD:-fp8} \
+    --vram-reserve-mib ${HR:-160} --kv-cache-dtype ${KVD:-fp8} \
     --max-num-batched-tokens ${MNBT:-512} \
     $EXTRA > "$HOME/mcserve.log" 2>&1 &
 echo "starting, log: ~/mcserve.log"

@@ -55,10 +55,9 @@ struct Deps {
      * (liveview.h), so the terminal and the web page agree. Absent, the dashboard shows only the
      * scheduler's metrics and omits the cards. */
     LiveView::Source  live;
-    std::function<std::string(const std::string&)> memory_control;
     std::function<int64_t()> memory_context;
     /* The memory pressure manager's report (GET /admin/mem, docs/MEMORY_PRESSURE.md §10.1) and its
-     * Prometheus lines (§10.2), appended to /metrics. Absent with --mem-manager off. */
+     * Prometheus lines (§10.2), appended to /metrics. Absent for an engine with no memory agent. */
     std::function<std::string()> mem_report;
     std::function<std::string()> mem_metrics;
     std::function<std::string()> mem_summary;   /* the dashboard's figures (/stats "mem") */
@@ -411,7 +410,6 @@ private:
         limits.max_ctx = current_context_limit();
         return limits;
     }
-    HttpResponse handle_memory(const HttpRequest& req);
     HttpResponse handle_mem(const HttpRequest& req);
     HttpResponse handle_mem_order(const HttpRequest& req, const std::string& kind);
     HttpResponse handle_diagnostics(const HttpRequest& req);

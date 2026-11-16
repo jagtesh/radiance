@@ -102,10 +102,9 @@ static const Flag g_flags[] = {
     { "--rope-scaling",       "SPEC",   "yarn:FACTOR[:ORIG]: static YaRN over the container's own rotary\n"
                                         "keys, no reconvert (docs/YARN.md); none: off" },
 
-    { "--gpu-memory-mib",     "N",      "VRAM claimed on every card; the rest is left unclaimed.\n"
-                                        "Not with --gpu-headroom-mib" },
-    { "--gpu-headroom-mib",   "N",      "VRAM left unclaimed on every card (default 96).\n"
-                                        "Not with --gpu-memory-mib" },
+    { "--vram-reserve-mib",   "N",      "VRAM this engine leaves unclaimed on every card when it sizes\n"
+                                        "itself (default 96). On the card radiance manager arbitrates\n"
+                                        "the floor is --mem-vram-reserve-mib instead" },
     { "--kv-cache-dtype",     "T",      "bf16 | fp8 | fp8_v4 | k6_v4 -- fp8 halves what a token of\n"
                                         "context costs; fp8_v4 keeps V in 4 bits (0.78 of fp8), k6_v4\n"
                                         "also K in 6 (0.69); both Qwen3.8-27B and -Flash-Next" },
@@ -121,8 +120,6 @@ static const Flag g_flags[] = {
     "                                    a ring that covers the context (sequences x\n"
     "                                    --max-model-len) streams nothing" },
     { "--host-pool-mib",      "N",      "pinned host tier" },
-    { "--host-headroom-mib",  "N",      "host RAM to leave free for the system when radiance\n"
-    "                                    pins its host memory at startup (default 4096)" },
     { "--embedding-placement", "WHERE", "ram (default) | vram: where the token embedding lives. ram\n"
     "                                    pins it in host memory beside --host-pool-mib, read over the\n"
     "                                    link in place; by default a model whose output head reads the\n"
@@ -158,9 +155,6 @@ static const Flag g_flags[] = {
     "                                    container on disk (O_DIRECT) -- the file tier, units on\n"
     "                                    Tier::SSD; a routed expert is read a layer at\n"
     "                                    a time, so a step is paced by the drive" },
-    { "--prefix-cache-mib",   "N",      "deprecated, sizes nothing: the host tier that keeps idle\n"
-    "                                    conversations' KV is always on and elastic (the host\n"
-    "                                    store: --mem-host-segment-mib, --mem-host-reserve-mib)" },
     { "--prefix-cache-ttl",   "S",      "seconds a cached conversation no request uses is kept, in VRAM\n"
     "                                    or host memory (default 3600). 0 keeps it until the memory\n"
     "                                    is wanted" },
@@ -288,16 +282,6 @@ static const Flag g_flags[] = {
       "                              arena with them, are sized for it; larger requests are refused" },
     { "--image-gen-max-refs", "N",      "the reference pictures an image generator takes a request. Default: the\n"
       "                              model's; its conditioning buffers are sized for them" },
-    { "--image-min-available-ram-mib", "N", "require this much host RAM before loading an image model (0 disables the check)" },
-    { "--gpu-policy",         "PATH",   "share the card with other radiance engines under this policy file:\n"
-                                        "                                    a text engine gives up KV cache to image engines' reservations" },
-    { "--gpu-peak-mib",       "N",      "with --gpu-policy: this engine is an image model reserving N MiB\n"
-                                        "                                    of VRAM for as long as it runs" },
-    { "--image-first-virtual-kv", nullptr, "with --gpu-policy, a text engine started beside image engines reserves\n"
-                                        "                                    KV address space it can back when they leave" },
-    { "--shared-gpu-device",  "PATH",   "the card's sysfs device directory, for --shared-gpu-min-headroom-mib" },
-    { "--shared-gpu-min-headroom-mib", "N", "reduce --gpu-headroom-mib by what other processes already hold on\n"
-                                        "                                    the card, to no less than N" },
     { "--image-aux-config", "PATH", "native image HTTP conditioning/VAE configuration; no local auxiliary fallback" },
     { "--generation-config",  "PATH",   "a generation_config.json whose sampler settings become the default\n"
     "                                    for requests that send none. Without it a <model>.generation.json\n"
@@ -449,8 +433,6 @@ static const Flag g_flags[] = {
     "                                    that already fills the card, instead of the strategy having to make\n"
     "                                    room on the card. `auto` (the default) leaves them to the strategy" },
     /* The memory pressure manager (docs/MEMORY_PRESSURE.md §9): every tunable it uses. */
-    { "--mem-manager", "MODE", "on (default) | off: the memory pressure manager (docs/MEMORY_PRESSURE.md). off is a\n"
-    "                                    standalone engine with only its local ladder. Read from Stage 2 on; no effect yet" },
     { "--mem-state-dir", "DIR", "where the engines' shared board and its lock live (default /dev/shm/radiance-mem)" },
     { "--mem-calib", "PATH", "the calibration file Stage 0 measured: bandwidths and latencies of this machine\n"
     "                                    (default runtime/llama-swap/mem/calib.json, kept off tmpfs so it survives a reboot)" },
@@ -842,6 +824,44 @@ bool load_config_file(const std::string& path, const std::string& model_name,
 
 void config_set_default_file(const std::string& path) { g_default_config_file = path; }
 
+/* Options that are gone. A launch line or a radiance.conf that still names one is refused by name
+ * with what replaced it, never served with a setting that does nothing (tests/config_test.cpp has
+ * a case for each). */
+struct RemovedFlag { const char* flag; const char* now; };
+static const RemovedFlag g_removed[] = {
+    /* Stage 4b (docs/MEMORY_PRESSURE.md §9.2, docs/MANAGER.md §14): the GpuLease is gone; radiance
+     * manager arbitrates the card. */
+    { "--gpu-policy", "the GpuLease is gone: radiance manager arbitrates the card (docs/MANAGER.md §12), and a "
+                      "model's concurrency is max-num-seqs in its [model:NAME] section" },
+    { "--gpu-peak-mib", "the GpuLease is gone: radiance manager arbitrates the card from each engine's claims "
+                        "(docs/MANAGER.md §12); no engine reserves an envelope" },
+    { "--image-first-virtual-kv", "the GpuLease is gone: radiance manager arbitrates the card, and a text engine's KV "
+                                  "cache grows by claims (docs/MANAGER.md §12)" },
+    { "--shared-gpu-device", "the card an engine measures is --mem-device" },
+    { "--shared-gpu-min-headroom-mib", "radiance manager arbitrates the card (docs/MANAGER.md §12); the only VRAM "
+                                       "floor is the reserve" },
+    { "--gpu-headroom-mib", "renamed: the VRAM an engine leaves unclaimed is --vram-reserve-mib" },
+    { "--gpu-headroom", "renamed: the VRAM an engine leaves unclaimed is --vram-reserve-mib" },
+    { "--gpu-memory-mib", "an engine's share of the card is decided by radiance manager from its claims "
+                          "(docs/MANAGER.md §12), not fixed on its command line" },
+    { "--vram-weights-mib", "the card is split between the weights and the cache by the budget resolver from what "
+                            "the model needs; --max-model-len and --max-num-seqs bound the cache, and "
+                            "--host-pool-mib decides which experts stay on the card" },
+    { "--vram-kv-mib", "the card is split between the weights and the cache by the budget resolver from what the "
+                       "model needs; --max-model-len and --max-num-seqs bound the cache" },
+    { "--prefix-cache-mib", "the host tier that keeps idle conversations is always on and elastic "
+                            "(--mem-host-segment-mib, --mem-host-reserve-mib), and --prefix-cache-ttl says how long" },
+    { "--prefix-cache-host-mib", "the host tier that keeps idle conversations is always on and elastic "
+                                 "(--mem-host-segment-mib, --mem-host-reserve-mib), and --prefix-cache-ttl says how long" },
+    { "--host-headroom-mib", "the host RAM left free for the system is --mem-host-reserve-mib" },
+    { "--image-min-available-ram-mib", "the host RAM left free for the system is --mem-host-reserve-mib, and pinned "
+                                       "allocations that would cross it are refused" },
+    { "--mem-manager", "the memory manager cannot be turned off: an engine started by radiance manager is "
+                       "arbitrated by it, and one started by hand runs alone as a single engine "
+                       "(docs/MANAGER.md §14)" },
+};
+
+
 /* Returns 0 on success, 1 for --help (caller exits 0), negative on a bad argument. An unknown flag
  * is an error, not a warning, since a mistyped budget flag changes the plan. */
 int config_parse(int argc_in, char** argv_in, Config* c) {
@@ -894,6 +914,12 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             *out = static_cast<std::remove_reference_t<decltype(*out)>>(n);
             return true;
         };
+
+        for (const RemovedFlag& r : g_removed)
+            if (S(r.flag)) {
+                RAD_ERR("%s was removed: %s", r.flag, r.now);
+                return RAD_E_INVAL;
+            }
 
         if (S("-v"))                           log_set_level(Log::Debug);
         else if (S("-vv"))                     log_set_level(Log::Trace);
@@ -986,20 +1012,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             }
             c->rope_scaling = v;
         }
-        /* The two pools are always sized by the budget resolver (core/mem/vram_budget.h); point
-         * old launch lines at the flags that move the split. */
-        else if (S("--vram-weights-mib") || S("--vram-kv-mib")) {
-            RAD_ERR("%s was removed: the card is split between the weights and the cache from what "
-                    "the model needs. --gpu-headroom-mib or --gpu-memory-mib take card space away, "
-                    "--max-model-len and --max-num-seqs bound the cache, and --host-pool-mib "
-                    "decides which experts stay on the card", a.c_str());
-            return RAD_E_INVAL;
-        }
-        /* --gpu-headroom is accepted as an alias of --gpu-headroom-mib. */
-        else if (S("--gpu-headroom-mib") || S("--gpu-headroom"))
-                                               { if (!num(0, INT64_MAX, &c->gpu_headroom_mib)) return RAD_E_INVAL; }
-        else if (S("--gpu-memory-mib"))         { if (!num(1, INT64_MAX, &c->gpu_memory_mib)) return RAD_E_INVAL; }
-        else if (S("--host-headroom-mib"))      { if (!num(0, INT64_MAX, &c->host_headroom_mib)) return RAD_E_INVAL; }
+        else if (S("--vram-reserve-mib"))       { if (!num(0, INT64_MAX, &c->gpu_headroom_mib)) return RAD_E_INVAL; }
         else if (S("--kv-cache-dtype")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "bf16") && std::strcmp(v, "fp8") && std::strcmp(v, "fp8_v4") &&
@@ -1099,12 +1112,6 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             c->layout_cache_dir = dir;
         }
         else if (S("--layout-cache-max-gib"))  { if (!num(0, INT64_MAX >> 30, &c->layout_cache_max_gib)) return RAD_E_INVAL; }
-        else if (S("--prefix-cache-mib"))      {
-            if (!num(0, INT32_MAX, &c->prefix_cache_mib)) return RAD_E_INVAL;
-            RAD_WARN("--prefix-cache-mib is deprecated and sizes nothing: the host tier is always on "
-                     "and elastic (docs/MEMORY_PRESSURE.md: the host store, --mem-host-segment-mib "
-                     "segments pinned within --mem-host-reserve-mib)");
-        }
         else if (S("--prefix-cache-ttl"))      { if (!num(0, INT32_MAX, &c->prefix_cache_ttl)) return RAD_E_INVAL; }
         else if (S("--lora")) {
             if (!(v = need(i))) return RAD_E_INVAL;
@@ -1150,14 +1157,10 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             }
             c->lora.targets.assign(leaves.begin(), leaves.end());
         }
-        /* The prefix cache has no disk tier; the removed flags name their replacements. */
-        else if (S("--prefix-cache-host-mib")) {
-            RAD_ERR("--prefix-cache-host-mib was renamed: use --prefix-cache-mib");
-            return RAD_E_INVAL;
-        }
+        /* The prefix cache has no disk tier. */
         else if (S("--prefix-cache-dir") || S("--prefix-cache-disk-mib")) {
-            RAD_ERR("%s was removed: the prefix cache is kept in VRAM and host memory only "
-                    "(--prefix-cache-mib), and --prefix-cache-ttl says how long", a.c_str());
+            RAD_ERR("%s was removed: the prefix cache is kept in VRAM and host memory only, and "
+                    "--prefix-cache-ttl says how long", a.c_str());
             return RAD_E_INVAL;
         }
         else if (S("--placement")) {
@@ -1367,14 +1370,6 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             if (!(v = need(i)) || !parse_int(a.c_str(), v, 1, INT64_MAX, &c->image_gen_max_refs))
                 return RAD_E_INVAL;
         }
-        else if (S("--image-min-available-ram-mib")) {
-            if (!num(0, INT64_MAX >> 20, &c->image_min_available_ram_mib)) return RAD_E_INVAL;
-        }
-        else if (S("--gpu-policy"))             { if (!(v = need(i))) return RAD_E_INVAL; c->gpu_policy = v; }
-        else if (S("--gpu-peak-mib"))           { if (!num(1, INT64_MAX >> 20, &c->gpu_peak_mib)) return RAD_E_INVAL; }
-        else if (S("--image-first-virtual-kv")) c->image_first_virtual_kv = true;
-        else if (S("--shared-gpu-device"))      { if (!(v = need(i))) return RAD_E_INVAL; c->shared_gpu_device = v; }
-        else if (S("--shared-gpu-min-headroom-mib")) { if (!num(0, INT64_MAX >> 20, &c->shared_gpu_min_headroom_mib)) return RAD_E_INVAL; }
         else if (S("--mm-max-patches")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             if (!std::strcmp(v, "auto")) c->mm_max_patches = -1;
@@ -1597,11 +1592,6 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--profile-ops"))           c->profile_ops = true;
         else if (S("--expert-stats"))          { if (!(v = need(i))) return RAD_E_INVAL; c->expert_stats = v; }
         else if (S("--expert-profile"))        { if (!(v = need(i))) return RAD_E_INVAL; c->expert_profile = v; c->expert_profile_given = true; }
-        else if (S("--mem-manager")) {
-            if (!(v = need(i))) return RAD_E_INVAL;
-            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--mem-manager takes on or off, not '%s'", v); return RAD_E_INVAL; }
-            c->mem_manager = v;
-        }
         else if (S("--mem-state-dir")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_state_dir = v; }
         else if (S("--mem-calib")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_calib = v; }
         else if (S("--mem-device")) { if (!(v = need(i))) return RAD_E_INVAL; c->mem_device = v; }
@@ -1781,7 +1771,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         }
         /* Record the option's source for the startup report (core/diag/diag.h), under the
          * table's spelling so aliases report as their option. */
-        c->given[S("--gpu-headroom") ? "--gpu-headroom-mib" : a] = srcs[(size_t)at];
+        c->given[a] = srcs[(size_t)at];
     }
 
     /* Both variables are read as the tools read them (rad_home() and rad_hierarchy_from_env() in
@@ -1810,42 +1800,6 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
     }
     if (c->model.empty() && c->disabled_model_reason.empty()) {
         RAD_ERR("--model is required");
-        return RAD_E_INVAL;
-    }
-
-    /* Stage 4 of the memory manager (docs/MEMORY_PRESSURE.md §9.2): with the manager on, the board
-     * arbitrates the card, and the GpuLease flags are accepted with a warning and ignored (one
-     * release; Stage 4b removes the GpuLease path). --mem-manager off keeps them working, for a
-     * rollback. */
-    if (c->mem_manager != "off") {
-        std::string ignored;
-        auto drop = [&](const char* flag, bool set) {
-            if (!set) return;
-            ignored += (ignored.empty() ? "" : ", ");
-            ignored += flag;
-        };
-        drop("--gpu-policy", !c->gpu_policy.empty());
-        drop("--gpu-peak-mib", c->gpu_peak_mib > 0);
-        drop("--image-first-virtual-kv", c->image_first_virtual_kv);
-        drop("--shared-gpu-device", !c->shared_gpu_device.empty());
-        drop("--shared-gpu-min-headroom-mib", c->given.count("--shared-gpu-min-headroom-mib") != 0);
-        if (!ignored.empty()) {
-            RAD_WARN("%s: deprecated and ignored while the memory manager is on: engines claim the card from "
-                     "each other through the board (docs/MEMORY_PRESSURE.md §9.2); --mem-manager off restores "
-                     "the GpuLease path", ignored.c_str());
-            c->gpu_policy.clear();
-            c->gpu_peak_mib = 0;
-            c->image_first_virtual_kv = false;
-            c->shared_gpu_device.clear();
-            c->shared_gpu_min_headroom_mib = 0;
-        }
-    }
-
-    /* --gpu-memory-mib claims the card; --gpu-headroom-mib leaves it unclaimed. The alias
-     * --gpu-headroom is recorded as --gpu-headroom-mib, so it is covered. */
-    if (c->given.count("--gpu-memory-mib") && c->given.count("--gpu-headroom-mib")) {
-        RAD_ERR("--gpu-memory-mib claims the card and --gpu-headroom-mib leaves it unclaimed; "
-                "give one");
         return RAD_E_INVAL;
     }
 
@@ -2075,9 +2029,7 @@ const ShowRow kShow[] = {
     { "--max-model-len",      [](const Config& c) {
           return c.max_ctx ? num(c.max_ctx) : std::string("0 (the model's training context)"); } },
     { "--rope-scaling",       [](const Config& c) { return or_none(c.rope_scaling, "the checkpoint's own"); } },
-    { "--gpu-memory-mib",     [](const Config& c) {
-          return c.gpu_memory_mib ? num(c.gpu_memory_mib) : std::string("0 (use --gpu-headroom-mib)"); } },
-    { "--gpu-headroom-mib",   [](const Config& c) { return num(c.gpu_headroom_mib); } },
+    { "--vram-reserve-mib",   [](const Config& c) { return num(c.gpu_headroom_mib); } },
     { "--kv-cache-dtype",     [](const Config& c) { return c.kv_cache_dtype; } },
     { "--state-cache-dtype",  [](const Config& c) { return c.state_cache_dtype; } },
     { "--attn-prefill-fp8",   [](const Config& c) {
@@ -2085,7 +2037,6 @@ const ShowRow kShow[] = {
     { "--kv-resident",        [](const Config& c) {
           return c.kv_resident > 0 ? num(c.kv_resident) : std::string("0 (off)"); } },
     { "--host-pool-mib",      [](const Config& c) { return num(c.host_pool_mib); } },
-    { "--host-headroom-mib",  [](const Config& c) { return num(c.host_headroom_mib); } },
     { "--embedding-placement", [](const Config& c) { return std::string(table_placement_name(c.embedding_placement)); } },
     { "--ngram-placement",    [](const Config& c) {
           std::string v = table_placement_name(c.ngram_placement);
@@ -2097,8 +2048,6 @@ const ShowRow kShow[] = {
           return c.layout_cache_dir.empty() ? c.layout_cache : c.layout_cache + "=" + c.layout_cache_dir; } },
     { "--layout-cache-max-gib", [](const Config& c) {
           return c.layout_cache_max_gib < 0 ? std::string("default") : num(c.layout_cache_max_gib); } },
-    { "--prefix-cache-mib",   [](const Config& c) {
-          return c.prefix_cache_mib ? num(c.prefix_cache_mib) + " (deprecated: ignored)" : std::string("0 (deprecated)"); } },
     { "--prefix-cache-ttl",   [](const Config& c) {
           return c.prefix_cache_ttl ? num(c.prefix_cache_ttl) + " s" : std::string("0 (never)"); } },
     { "--lora",               [](const Config& c) {
@@ -2173,14 +2122,6 @@ const ShowRow kShow[] = {
     { "--image-gen-max-pixels", [](const Config& c) { return c.image_gen_max_pixels > 0 ? num(c.image_gen_max_pixels) : std::string("the model's"); } },
     { "--image-aux-config", [](const Config& c) { return or_none(c.image_aux_config, "local auxiliaries"); } },
     { "--image-gen-max-refs", [](const Config& c) { return c.image_gen_max_refs > 0 ? num(c.image_gen_max_refs) : std::string("the model's"); } },
-    { "--image-min-available-ram-mib", [](const Config& c) { return num(c.image_min_available_ram_mib); } },
-    { "--gpu-policy",         [](const Config& c) {
-          return or_none(c.gpu_policy, c.mem_manager != "off" ? "none (the memory manager's board arbitrates the card)"
-                                                              : "none (this engine owns the card)"); } },
-    { "--gpu-peak-mib",       [](const Config& c) { return c.gpu_peak_mib > 0 ? num(c.gpu_peak_mib) : std::string("n/a"); } },
-    { "--image-first-virtual-kv", [](const Config& c) { return onoff(c.image_first_virtual_kv); } },
-    { "--shared-gpu-device",  [](const Config& c) { return or_none(c.shared_gpu_device, "none"); } },
-    { "--shared-gpu-min-headroom-mib", [](const Config& c) { return num(c.shared_gpu_min_headroom_mib); } },
     { "--generation-config",  [](const Config& c) { return or_none(c.generation_config, "none"); } },
     { "--override-chat-template", [](const Config& c) { return or_none(c.override_chat_template, "none (the container's)"); } },
     { "--temp",               [](const Config& c) { return c.sample_temp < 0 ? std::string("unset") : fnum(c.sample_temp); } },
@@ -2268,7 +2209,6 @@ const ShowRow kShow[] = {
     { "--expert-profile",     [](const Config& c) { return or_none(c.expert_profile, "off"); } },
     { "--expert-pin-top",     [](const Config& c) { return fmt("%.4g", c.expert_pin_top); } },
     { "--draft-expert-placement", [](const Config& c) { return c.draft_expert_placement; } },
-    { "--mem-manager", [](const Config& c) { return c.mem_manager; } },
     { "--mem-state-dir", [](const Config& c) { return c.mem_state_dir; } },
     { "--mem-calib", [](const Config& c) { return c.mem_calib; } },
     { "--mem-device", [](const Config& c) { return or_none(c.mem_device, "the first card"); } },

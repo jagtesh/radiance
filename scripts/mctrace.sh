@@ -17,7 +17,7 @@ env GPU_MAX_ALLOC_PERCENT=100 GPU_MAX_HEAP_SIZE=100 $EXTRA_ENV \
   ./bin/radiance --model "$M" \
     --radiance-home radiance_home \
     --max-num-seqs 8 --max-model-len 16384 --tp 2 \
-    --gpu-headroom-mib 160 --kv-cache-dtype fp8 --max-num-batched-tokens 512 \
+    --vram-reserve-mib 160 --kv-cache-dtype fp8 --max-num-batched-tokens 512 \
     $EXTRA --port $P > "$HOME/mctrace.log" 2>&1 &
 for i in $(seq 1 90); do
   [ "$(curl -s -m 3 -o /dev/null -w %{http_code} http://localhost:$P/health 2>/dev/null)" = 200 ] && break

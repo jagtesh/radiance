@@ -86,14 +86,6 @@ struct Snapshot {
     nlohmann::ordered_json regions;
 };
 
-/* Another engine on the card, from the GpuLease ledger (Stage 4: the board). */
-struct Peer {
-    std::string model, kind;
-    int         port = 0;
-    int64_t     pid = 0;
-    int64_t     peak_bytes = 0;     /* an image lease's envelope */
-};
-
 struct AgentConfig {
     std::string  model = "radiance";
     std::string  kind = "text";     /* text | image | audio | video | shape | embed */
@@ -183,7 +175,6 @@ struct ClaimResult;
 
 struct AgentHooks {
     std::function<Snapshot()>          account;   /* loop thread; required */
-    std::function<std::vector<Peer>()> peers;     /* any thread; absent: no peers */
     /* GET http://127.0.0.1:<port>/admin/mem; false on no answer. Absent: loopback HTTP. */
     std::function<bool(int port, int64_t timeout_ms, std::string* body)> fetch;
     /* Loop thread: park this engine's own idle KV to host until `bytes` of VRAM are free for its
@@ -235,14 +226,6 @@ struct ClaimResult {
     std::string why;                /* refused: the reason; granted: a one-line summary */
 };
 
-/* GpuLease moved this engine's memory: what it did, and how many bytes it takes (> 0) or gives
- * back (< 0). The agent logs the plan the manager would have made instead. */
-struct ShadowEvent {
-    std::string what;               /* "image lease", "reconcile", ... */
-    int64_t     demand = 0;
-    std::string lease_did;          /* GpuLease's own action, for the comparison */
-};
-
 class Agent {
 public:
     using Json = nlohmann::ordered_json;
@@ -262,9 +245,6 @@ public:
     void tick();
     /* Account now, whatever the interval. */
     void account_now();
-    /* A shadow plan over the table as it is now (call account_now first). Queued for the
-     * control thread. */
-    void shadow(ShadowEvent ev);
 
     /* A claim that needs only this engine's own memory (rungs 0b/1b, §5.3: it bypasses the
      * board's queue). Stage 3: the scheduler's trim and evict, which need KV blocks back, park
@@ -331,18 +311,15 @@ public:
     /* GET /admin/mem. `fresh`: account on the loop thread first, waiting at most
      * --mem-report-timeout-ms; a report that could not be refreshed says "stale": true. */
     std::string report(bool fresh);
-    /* The §10.2 lines that mean something in shadow mode, Prometheus text format. */
+    /* The §10.2 lines, Prometheus text format. */
     std::string metrics();
     /* The dashboard's figures (core/server/dashboard.cpp /stats): this engine's VRAM by class, the
-     * card around it, pressure and the shadow plans, from the last measurement; cheap enough to
+     * card around it and pressure, from the last measurement; cheap enough to
      * poll every second. */
     std::string summary();
 
     /* ---- seams for tests: the control thread's work, synchronously */
     void    probe_now();
-    int     drain_shadow();          /* computes queued shadow plans; returns how many */
-    int64_t shadow_plans() const { return shadow_plans_.load(); }
-    Json    last_shadow() const;
     Json    report_json();
     /* One pass of the control thread's board work: publish this engine's record when due and
      * decide on yielding. */
@@ -362,15 +339,12 @@ private:
         FsFacts   disk, shm;
         uint64_t  at_ns = 0;
     };
-    struct Pending { ShadowEvent ev; std::vector<Extent> mine; int in_flight; uint64_t last_active; int64_t committed; };
 
     void   sync(const Snapshot& s);
     Facts  measure() const;
     Json   build_report(const Facts& f, bool full = true);   /* !full: no per-extent arrays */
     Facts  last_facts();
     void   control();
-    void   run_shadow(const Pending& p);
-    std::vector<EngineView> peer_views(int first_id, std::vector<std::string>* why);
 
     /* Stage 4 */
     struct View {               /* one engine as an arbitration round sees it */
@@ -414,15 +388,12 @@ private:
     int64_t     account_us_ = 0;
     int64_t     accounts_ = 0;
     Facts       facts_;
-    Json        last_shadow_;
 
-    std::atomic<int64_t> shadow_plans_{0};
     std::atomic<uint8_t> vram_level_{(uint8_t)Level::None};
     std::atomic<int64_t> reclaims_{0}, reclaim_bytes_{0};
     std::thread control_;
     std::mutex  cmu_;
     std::condition_variable ccv_;
-    std::deque<Pending> pending_;
     bool        stop_ = false;
 
     /* Stage 4 state */

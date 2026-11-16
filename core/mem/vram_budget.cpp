@@ -76,21 +76,6 @@ static int resolve(Config& cfg, const std::vector<VramFacts>& per_rank, VramBudg
         if (f.unified) b.host_pinned = std::max(b.host_pinned, f.host_pinned);
     }
     if (!b.unified) b.host_pinned = 0;
-    /* --gpu-memory-mib is the inverse of --gpu-headroom-mib: N + headroom = the card, in MiB.
-     * Convert once the smallest rank capacity is known. A device that reports no capacity has
-     * nothing to claim, so the flag does not apply. */
-    if (b.capacity > 0 && cfg.gpu_memory_mib > 0) {
-        const int64_t cap_mib = b.capacity / kMiB;
-        if (cfg.gpu_memory_mib > cap_mib) {
-            b.report = fmt("--gpu-memory-mib %lld is above this card's %lld MiB",
-                           (long long)cfg.gpu_memory_mib, (long long)cap_mib);
-            if (log) RAD_ERR("%s", b.report.c_str());
-            if (out) *out = b;
-            return RAD_E_INVAL;
-        }
-        cfg.gpu_headroom_mib = cap_mib - cfg.gpu_memory_mib;
-        cfg.given["--gpu-headroom-mib"] = "derived from --gpu-memory-mib";
-    }
     b.headroom = std::max<int64_t>(cfg.gpu_headroom_mib, 0) * kMiB;
     int64_t host_reserve = 0;
     for (const VramFacts& f : per_rank) host_reserve = std::max(host_reserve, f.host_reserve);
@@ -131,17 +116,15 @@ static int resolve(Config& cfg, const std::vector<VramFacts>& per_rank, VramBudg
                                 b.queues + b.prefetch + b.host_pinned);
 
     if (b.claimable < 0) {
-        const char* how = cfg.gpu_memory_mib > 0
-            ? "Raise --gpu-memory-mib, lower --max-num-batched-tokens (the arena scales with it), "
-              "or free the card.\n"
-            : "Lower --gpu-headroom-mib, lower --max-num-batched-tokens (the arena scales with it), "
-              "or free the card.\n";
+        const char* how =
+            "Lower --vram-reserve-mib, lower --max-num-batched-tokens (the arena scales with it), "
+            "or free the card.\n";
         b.report = fmt(
             "VRAM does not cover the fixed costs before a single pool is sized:\n"
             "  card total         %10s\n"
             "  already held       %10s   (driver context, code objects, anything else on the card)\n"
             "  driver drift       %10s   (what that moves by after it is read)\n"
-            "  --gpu-headroom-mib %10s\n"
+            "  --vram-reserve-mib %10s\n"
             "  activation arena   %10s   (buffer plan + kernel scratch)\n"
             "  step staging       %10s   (block tables, media and KV tier staging)\n"
             "  hardware queues    %10s   (%d at %s each, measured)\n"
@@ -324,7 +307,7 @@ static int resolve(Config& cfg, const std::vector<VramFacts>& per_rank, VramBudg
         humanb(b.capacity).c_str(), humanb(b.already_held).c_str(), humanb(b.drift).c_str(),
         humanb(b.arena).c_str(), humanb(b.staging).c_str(),
         humanb(b.queues).c_str(), b.n_queues, humanb(b.queue_bytes).c_str(), humanb(b.prefetch).c_str(),
-        shared ? "left to the host" : "--gpu-headroom-mib", humanb(b.headroom).c_str(),
+        shared ? "left to the host" : "--vram-reserve-mib", humanb(b.headroom).c_str(),
         shared ? "integrated graphics: this memory is the host's"
                : "left unclaimed on purpose",
         humanb(b.claimable).c_str(),

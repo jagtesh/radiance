@@ -6902,35 +6902,29 @@ TEST(critic_http_queue_stays_available_when_the_normal_queue_is_full) {
     CHECK_EQ(f.srv->in_flight(),0);
 }
 
-TEST(runtime_memory_control_is_local_and_context_metadata_changes_without_restart) {
+/* Stage 4b: /admin/memory (the GpuLease's control route) is gone. Nothing resizes an engine's KV
+ * cache from outside any more: radiance manager orders parks through /admin/mem/park. The context
+ * limit a request sees is still the engine's own (Deps::memory_context). */
+TEST(admin_memory_is_gone_and_the_context_limit_is_still_the_engines_own) {
     int64_t context = 128;
     Fixture f(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
         o.max_ctx = 4096;
         d.memory_context = [&] { return context; };
-        d.memory_control = [&](const std::string& body) {
-            if (!body.empty()) context = json::parse(body).value("max_context_tokens", context);
-            return json({{"context_limit", context}}).dump();
-        };
     }});
-    CHECK_EQ(f.get("/admin/memory").status, 200);
-    CHECK_EQ(f.post("/admin/memory", R"({"max_context_tokens":256})").status, 200);
-    auto req = HttpRequest{}; req.path = "/admin/memory";
-    req.peer = req.raw_peer = "192.0.2.1:1234";
-    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
-    req.peer = "127.0.0.1:1234"; // Attributed peer cannot override the socket peer.
-    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
-    req.raw_peer = req.peer; req.headers["X-Forwarded-For"] = "192.0.2.1";
-    CHECK_EQ(f.srv->router().dispatch(req).status, 403);
+    CHECK_EQ(f.get("/admin/memory").status, 404);
+    CHECK_EQ(f.post("/admin/memory", R"({"max_context_tokens":256})").status, 404);
+    CHECK_EQ(f.post("/admin/memory", R"({"kv_budget_mib":1024,"evict_idle":true})").status, 404);
+    context = 256;
     CHECK(f.get("/server_info").body.find("256") != std::string::npos);
     const auto capacity = json::parse(f.get("/capacity").body);
     CHECK(capacity["snapshot_only"].get<bool>());
-    CHECK_EQ(capacity["memory"]["context_limit"].get<int64_t>(), 256);
+    CHECK(!capacity.contains("memory"));
     CHECK_EQ(f.post("/capacity", "{}").status, 405);
 }
 
 TEST(admin_mem_is_loopback_only_and_metrics_carry_the_manager_lines) {
     {
-        Fixture off;                                   /* --mem-manager off: no report */
+        Fixture off;                                   /* no memory agent: no report */
         CHECK_EQ(off.get("/admin/mem").status, 501);
         CHECK(off.get("/metrics").body.find("rad_mem_") == std::string::npos);
     }
@@ -6956,7 +6950,7 @@ TEST(admin_mem_is_loopback_only_and_metrics_carry_the_manager_lines) {
     CHECK(f.get("/metrics").body.find("rad_mem_tier_free_bytes{tier=\"vram\"} 1") != std::string::npos);
 }
 
-TEST(capacity_reports_effective_image_bounds_without_memory_control) {
+TEST(capacity_reports_effective_image_bounds) {
     FakeImageGen images;
     images.inf.max_tokens = 1024;
     images.inf.latent_scale = 16;
@@ -6966,7 +6960,6 @@ TEST(capacity_reports_effective_image_bounds_without_memory_control) {
     Fixture f(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
         o.image_model = true;
         d.images = &images;
-        d.memory_control = [](const std::string&) -> std::string { throw std::runtime_error("unexpected memory call"); };
     }});
     const auto capacity = json::parse(f.get("/capacity").body);
     CHECK_EQ(capacity["image"]["max_pixels"].get<int64_t>(), 262144);

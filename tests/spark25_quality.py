@@ -73,7 +73,7 @@ def main():
     p.add_argument("--max-model-len", type=int, default=4096)
     p.add_argument("--max-num-batched-tokens", type=int, default=128,
                    help="match the rowfix Spark quality replay (default: 128)")
-    p.add_argument("--gpu-headroom-mib", type=int, default=1024)
+    p.add_argument("--vram-reserve-mib", dest="gpu_headroom_mib", type=int, default=1024)
     p.add_argument("--reuse-reference", action="store_true",
                    help="reuse an existing compatible top-128 reference instead of recording it")
     p.add_argument("--dry-run", action="store_true")
@@ -94,7 +94,7 @@ def main():
     common = ["--radiance-home", str(home), "--kernels", args.kernels, "--tp", str(args.tp),
               "--kv-cache-dtype", "bf16", "--max-num-seqs", "1", "--max-model-len",
               str(args.max_model_len), "--max-num-batched-tokens", str(args.max_num_batched_tokens),
-              "--gpu-headroom-mib", str(args.gpu_headroom_mib),
+              "--vram-reserve-mib", str(args.gpu_headroom_mib),
               "--num-speculative-tokens", "0", "--no-prefix-cache"]
     record = [str(radiance), "--model", str(reference), *common, "--kld-record", str(ref_dir),
               "--kld-corpus", str(corpus), "--kld-top", "128"]

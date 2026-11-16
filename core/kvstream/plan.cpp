@@ -155,14 +155,6 @@ void kvstream_ring(const Config& cfg, int64_t ctx, int64_t block_size, int64_t s
     }
 }
 
-/* `cfg.kv_streams` is set by kvstream_cap_probe only when a group really streams. */
-int64_t kvstream_prefix_host_off(Config& cfg) {
-    if (!cfg.kv_streams || cfg.prefix_cache_mib <= 0) return 0;
-    const int64_t was = cfg.prefix_cache_mib;
-    cfg.prefix_cache_mib = 0;
-    return was;
-}
-
 int kvstream_cap_probe(KVManager& probe, Config& cfg, const Program& prog, int64_t ctx) {
     cfg.kv_streams = false;
     if (cfg.kv_resident <= 0) return RAD_OK;

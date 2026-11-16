@@ -80,7 +80,7 @@ struct Fixture {
         cfg.vram_weights_mib = (layout.total + granule()) / MiB + 2;
         cfg.vram_kv_mib = 2;
         cfg.host_pool_mib = 0;
-        REQUIRE(pools.configure(cfg, 0, nullptr, nullptr, 0, true) == RAD_OK);
+        REQUIRE(pools.configure(cfg, 0, nullptr, nullptr, true) == RAD_OK);
         int64_t off = 0;
         REQUIRE(pools.weights().reserve("static weights", layout.total, granule(), &off) != nullptr);
         region_off = off;

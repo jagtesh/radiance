@@ -112,7 +112,7 @@ class ProfileTests(unittest.TestCase):
     def text(self, **changes):
         profile = {'id': 'text', 'kind': 'radiance',
                    'command': ['{root}/build/bin/radiance', '--port', '{port}', '--tp', '1',
-                               '--gpu-headroom-mib', '1024']}
+                               '--vram-reserve-mib', '1024']}
         profile.update(changes)
         return profile
 

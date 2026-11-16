@@ -55,7 +55,7 @@ def bound_run(run_path, ref_dir, report_path):
     common = ["--radiance-home", run["radiance_home"], "--kernels", run["kernel_selector"],
               "--tp", str(run["tp"]), "--kv-cache-dtype", "bf16", "--max-num-seqs", "1",
               "--max-model-len", str(run["max_model_len"]), "--max-num-batched-tokens",
-              str(run["max_num_batched_tokens"]), "--gpu-headroom-mib",
+              str(run["max_num_batched_tokens"]), "--vram-reserve-mib",
               str(run["gpu_headroom_mib"]), "--num-speculative-tokens", "0", "--no-prefix-cache"]
     inputs = {key: run[key] for key in ("reference_model", "reference_sha256", "corpus",
                                        "corpus_sha256", "corpus_fnv1a64", "radiance",

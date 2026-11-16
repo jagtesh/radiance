@@ -1,7 +1,7 @@
 /* mempress_agent_test.cpp -- Stage 2 of the memory pressure manager (docs/MEMORY_PRESSURE.md §13):
  * the loop-thread job queue (core/mempress/exec.h), the pinned-host ledger (hostbudget.h) and the
  * agent (agent.h): extent registration, the /admin/mem report's schema (§10.1), its accounting
- * against fake sysfs and fdinfo trees, the metrics (§10.2) and the shadow plans. No device. */
+ * against fake sysfs and fdinfo trees, and the metrics (§10.2). No device. */
 #include "mempress/agent.h"
 #include "mempress/clock.h"
 #include "mempress/exec.h"
@@ -407,7 +407,7 @@ TEST(extents_round_trip_through_the_report) {
     CHECK_EQ(b.unit, e.unit); CHECK_EQ(b.last_restore_ns, e.last_restore_ns);
 }
 
-TEST(metrics_name_the_shadow_mode_series_with_the_model_label) {
+TEST(metrics_name_the_memory_series_with_the_model_label) {
     Tree t;
     t.card(32 * GiB, 30 * GiB);
     t.process(100, "5000");
@@ -419,97 +419,11 @@ TEST(metrics_name_the_shadow_mode_series_with_the_model_label) {
     const std::string m = a.metrics();
     for (const char* n : {"rad_mem_tier_free_bytes", "rad_mem_tier_headroom_bytes", "rad_mem_pressure_level",
                           "rad_mem_extent_bytes", "rad_mem_model_state", "rad_mem_unaccounted_vram_bytes",
-                          "rad_mem_shadow_plans_total", "rad_mem_host_pinned_bytes"})
+                          "rad_mem_host_pinned_bytes"})
         CHECK(has(m, std::string("# TYPE ") + n + " "));
     CHECK(has(m, "rad_mem_tier_free_bytes{model_name=\"radiance-swift\",engine=\"0\",tier=\"vram\"} 2147483648\n"));
     CHECK(has(m, "rad_mem_extent_bytes{model_name=\"radiance-swift\",engine=\"0\",class=\"kv_idle\",state=\"resident\"} 5368709120\n"));
     CHECK(has(m, "rad_mem_model_state{model_name=\"radiance-swift\",engine=\"0\",state=\"warm\"} 1\n"));
-}
-
-TEST(shadow_plan_takes_slack_then_the_oldest_idle_kv_and_names_what_gpulease_did) {
-    Tree t;
-    /* 31 GiB used of 32: an image engine asking 9 GiB needs about 8.25 GiB plus slack. */
-    t.card(32 * GiB, 31 * GiB);
-    t.process(100, "5000");
-    t.process(300, "7000");
-    mp::Snapshot snap = swift_like(1000, 2000);
-    mp::AgentHooks h;
-    h.account = [&] { return snap; };
-    /* A resident, idle image engine on the card answers /admin/mem with its arena as slack. */
-    h.peers = [] {
-        mp::Peer self{"radiance-swift", "text", 18510, 100, 0};
-        mp::Peer img{"krea2", "image", 18520, 300, 24000 * MiB};
-        return std::vector<mp::Peer>{self, img};
-    };
-    std::vector<int> asked;
-    h.fetch = [&](int port, int64_t, std::string* body) {
-        asked.push_back(port);
-        mp::Extent arena;
-        arena.id = 2; arena.cls = mp::Class::Slack; arena.state = mp::State::Resident; arena.tier = mp::Tier::Vram;
-        arena.vram_bytes = arena.bytes = 4 * GiB; arena.slack = mp::SlackKind::Arena;
-        *body = Json{{"model", "krea2"}, {"in_flight", 0}, {"last_active_ns", 5},
-                     {"extents", Json::array({mp::Agent::extent_json(arena)})}}.dump();
-        return true;
-    };
-    mp::Agent a(config(t), h);
-    a.account_now();
-    a.shadow({"a GpuLease admission", 9 * GiB, "resize the KV cache from 13.00 GiB to 4.00 GiB"});
-    std::string log;
-    log = stderr_of([&] { CHECK_EQ(a.drain_shadow(), 1); });
-    CHECK(asked == (std::vector<int>{18520}));      /* never itself */
-    CHECK_EQ(a.shadow_plans(), (int64_t)1);
-    CHECK(has(log, "mem: shadow: a GpuLease admission takes 9.00 GiB"));
-    CHECK(has(log, "GpuLease instead: resize the KV cache"));
-    const Json s = a.last_shadow();
-    const Json& plan = s["plan"];
-    CHECK(plan["shortfall"].get<int64_t>() == 0);
-    const auto& items = plan["items"];
-    REQUIRE_EQ(items.size(), (size_t)2);
-    /* Rung 0a first: the slack of engines other than the demander, largest first with the
-     * best-fit tail: Swift's free KV chunks (7 GiB), then krea2's arena (4 GiB) covers the rest. */
-    CHECK_EQ(items[0]["rung"].get<std::string>(), std::string("0a"));
-    int64_t slack = 0;
-    bool kv_idle = false;
-    for (const auto& it : items) {
-        if (it["class"] == "slack") slack += it["bytes"].get<int64_t>();
-        if (it["class"] == "kv_idle") kv_idle = true;
-    }
-    CHECK_EQ(slack, 11 * GiB);
-    CHECK_EQ(items[1]["engine"].get<std::string>(), std::string("krea2"));
-    CHECK(!kv_idle);                       /* slack covered it: no conversation is touched */
-    CHECK_EQ(plan["engines"].get<int>(), 2);
-
-    /* A bigger demand reaches the idle conversations, the oldest first. */
-    a.shadow({"a GpuLease admission", 20 * GiB, "x"});
-    (void)stderr_of([&] { a.drain_shadow(); });
-    const Json s2 = a.last_shadow();
-    std::vector<int64_t> kv;
-    for (const auto& it : s2["plan"]["items"]) if (it["class"] == "kv_idle") kv.push_back(it["bytes"].get<int64_t>());
-    REQUIRE(!kv.empty());
-    CHECK_EQ(kv[0], 3 * GiB);              /* conversation aaaa, idle longest */
-
-    /* Growth: nothing would move. */
-    a.shadow({"a GpuLease reconcile", -2 * GiB, "resize the KV cache from 4.00 GiB to 6.00 GiB"});
-    log = stderr_of([&] { a.drain_shadow(); });
-    CHECK(has(log, "the manager would move nothing"));
-    CHECK_EQ(a.shadow_plans(), (int64_t)3);
-}
-
-TEST(a_peer_that_does_not_answer_is_planned_as_active) {
-    Tree t;
-    t.card(32 * GiB, 31 * GiB);
-    t.process(100, "5000");
-    mp::Snapshot snap = swift_like(1, 2);
-    mp::AgentHooks h;
-    h.account = [&] { return snap; };
-    h.peers = [] { return std::vector<mp::Peer>{{"qwen-edit", "image", 18530, 400, 0}}; };
-    h.fetch = [](int, int64_t, std::string*) { return false; };
-    mp::Agent a(config(t), h);
-    a.account_now();
-    a.shadow({"a GpuLease admission", 4 * GiB, "x"});
-    const std::string log = stderr_of([&] { a.drain_shadow(); });
-    CHECK(has(log, "qwen-edit did not answer /admin/mem (treated as active)"));
-    CHECK_EQ(a.last_shadow()["plan"]["shortfall"].get<int64_t>(), (int64_t)0);
 }
 
 /* Audit 2026-11-16 §3.8, MANAGER.md §12 "A worker that loses the manager": a managed worker whose

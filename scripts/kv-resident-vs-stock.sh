@@ -194,7 +194,7 @@ printf '{"model":"qwen4exp","temperature":0,"seed":%s,"max_tokens":%s,"ignore_eo
 # --max-num-seqs 2 and SPEC 3 that ceiling is 2 x 4 x 513 = 4 104 blocks, under 8 192, so 32 768
 # tokens is not raised.
 FLAGS=(--model "$MODEL_IN" --tp 2 --tp-wire exact --max-num-seqs 2 --max-model-len 204800
-       --placement expert_tiered --host-pool-mib 23652 --gpu-headroom-mib 96
+       --placement expert_tiered --host-pool-mib 23652 --vram-reserve-mib 96
        --kv-cache-dtype fp8 --prefix-cache-mib 1024 --prefix-cache-ttl 0
        --vision-tower-placement ram --num-speculative-tokens "$SPEC" --deterministic
        --host 127.0.0.1 --port "$PORT" --api-key test)

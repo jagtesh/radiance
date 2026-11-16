@@ -82,7 +82,7 @@ int kvstream_window_fit(const std::vector<KVGroupPlan>& plans, const KVStreamSto
                 "  short by           %10s\n"
                 "Lower --kv-resident (the ring) or --max-model-len / --max-num-seqs (the one-layer "
                 "stage and the dense-read floor), or give the cache more of the card: a smaller "
-                "--gpu-headroom-mib or a larger --host-pool-mib.",
+                "--vram-reserve-mib or a larger --host-pool-mib.",
                 humanb(window_bytes).c_str(), (long long)window_groups,
                 humanb(map_bytes).c_str(), humanb(dense_bytes).c_str(), (long long)dense_groups,
                 (long long)max_seqs, (long long)max_ctx, humanb(fixed).c_str(),

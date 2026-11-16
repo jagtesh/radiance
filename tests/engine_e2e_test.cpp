@@ -1911,7 +1911,7 @@ std::vector<std::vector<std::string>> proposals(const std::string& log, size_t n
  * again, and the greedy reply and its probabilities are the same as before the park. */
 TEST(a_text_engines_idle_arena_parks_and_the_next_reply_is_unchanged) {
     Server s;
-    REQUIRE(s.start(world().qwen35, { "--num-speculative-tokens", "0", "--mem-manager", "on", "--mem-arena-park", "on",
+    REQUIRE(s.start(world().qwen35, { "--num-speculative-tokens", "0", "--mem-arena-park", "on",
                                       "--mem-vram-decommit", "on", "--mem-activate-hold-ms", "0" }));
     const std::vector<int32_t> p = prompt_ids(5, 120);
     const json before = post(s.port, "/completion", completion(p, 16, 0.0, 0, 3));
@@ -2394,7 +2394,7 @@ TEST(an_image_engines_arena_conditioning_and_layers_park_and_the_picture_stays_i
     REQUIRE(!q.bf16.empty());
     Server s;
     s.serving = false;
-    REQUIRE(s.start(q.bf16, { "--kernels", "libref", "--mem-manager", "on", "--mem-arena-park", "on",
+    REQUIRE(s.start(q.bf16, { "--kernels", "libref", "--mem-arena-park", "on",
                               "--mem-cond-park", "on", "--mem-weights-park", "on", "--mem-gen-weights-park", "on",
                               "--mem-vram-decommit", "on", "--mem-activate-hold-ms", "0" },
                     device_env(2048)));

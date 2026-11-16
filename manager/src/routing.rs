@@ -486,7 +486,7 @@ mod tests {
         assert_eq!(split_upstream("/upstream/a%2Fb/health"), Some(("a/b".into(), "/health".into())));
         assert_eq!(split_upstream("/upstream//x"), None);
         assert_eq!(split_upstream("/v1/models"), None);
-        assert!(is_admin("/admin/mem") && is_admin("/admin/memory") && !is_admin("/administrator"));
+        assert!(is_admin("/admin/mem") && is_admin("/admin/mem/park") && !is_admin("/administrator"));
         for p in ["//admin/mem", "/%61dmin/mem", "/admin%2Fmem", "/%2561dmin", "/x/../admin", "/./admin/", "/ADMIN/mem",
                   "/admin%3Fx", "/admin%00/mem", "/a\\..\\admin\\mem", "/admin", "/%252561dmin/mem"] {
             assert!(is_admin(p), "{p}");
