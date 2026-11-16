@@ -40,6 +40,8 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <linux/kfd_ioctl.h>
 #include <time.h>
 #include <unistd.h>
@@ -2737,8 +2739,15 @@ bool dma_bo(uint32_t gpu_id, int minor, size_t size, DmaBo* b, std::string* why)
             const ssize_t n = readlink(link, tgt, sizeof tgt - 1);
             if (n <= 0) continue;
             tgt[n] = 0;
-            if (std::strcmp(tgt, want)) continue;
             const int fd = std::atoi(e->d_name);
+            /* The node by its device number, not by the name it was opened under: where
+             * /dev/dri/renderD<minor> is a link to another name (a container that binds the card
+             * by path), the descriptor's link shows that name and a comparison of paths never
+             * matched, so the process ran without its own DMA queue. */
+            struct stat fst {};
+            const bool node = ::fstat(fd, &fst) == 0 && S_ISCHR(fst.st_mode) && major(fst.st_rdev) == 226 &&
+                              (int)minor(fst.st_rdev) == minor;
+            if (!node && std::strcmp(tgt, want)) continue;
             if (mmap(b->va, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, a.mmap_offset) !=
                 MAP_FAILED) {
                 closedir(d);
