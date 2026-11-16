@@ -72,6 +72,8 @@ impl Catalog {
                 "model":model,
                 "seed":{"type":"integer","minimum":0,"maximum":9007199254740991u64,"description":"Omit for a random seed; the result reports the seed."},
                 "steps":{"type":"integer","minimum":1,"description":"Omit to use the selected model's configured sampler count."},
+                "variations":{"type":"integer","minimum":1,"maximum":4,"default":1,"description":"Total related images, including the original (1..4). Use 2..4 to reuse early denoising and prompt/reference preparation in this one call. Supported by Krea, Qwen and Kroma flow Euler pipelines; masks and dual samplers are unsupported. These are correlated variations, not independent full-seed generations."},
+                "branch_at_percent":{"type":"number","exclusiveMinimum":0,"exclusiveMaximum":100,"description":"Only with variations > 1. Percentage of denoising STEPS shared before fresh noise creates each additional variation. Higher means more shared work, less variety and usually faster completion. Default 50; try 75 for closer variants. Rounded to the nearest whole step, retaining at least one shared and one finishing step; actual split is reported. Example: variations:4, branch_at_percent:75. Reproduce with the original request seed and these settings; a child seed alone does not reproduce its image."},
                 "resolution":{"type":"string","pattern":"^[1-9][0-9]*x[1-9][0-9]*$","description":"WIDTHxHEIGHT. Omit to use the model default; the engine validates supported sizes."},
                 "lora_profile":{"type":"string","minLength":1,"description":"Optional named LoRA stack supported by the selected model; omit for its configured default."},
                 "request_id":{"type":"string","minLength":1,"maxLength":128,"description":"Optional retry key. Reuse only with exactly the same arguments; an existing job is recovered, never resubmitted."}
@@ -124,6 +126,8 @@ impl Catalog {
             "model",
             "seed",
             "steps",
+            "variations",
+            "branch_at_percent",
             "resolution",
             "lora_profile",
             "request_id",
@@ -167,6 +171,19 @@ impl Catalog {
                 return Err("steps must be a positive integer".into());
             }
             body["steps"] = steps.clone();
+        }
+        if let Some(v) = a.get("variations") {
+            if v.as_u64().is_none_or(|n| !(1..=4).contains(&n)) {
+                return Err("variations must be an integer in 1..4".into());
+            }
+            body["variations"] = v.clone();
+        }
+        if let Some(p) = a.get("branch_at_percent") {
+            if a.get("variations").and_then(Value::as_u64).unwrap_or(1) <= 1 ||
+               p.as_f64().is_none_or(|n| !n.is_finite() || n <= 0.0 || n >= 100.0) {
+                return Err("branch_at_percent requires variations > 1 and a percentage greater than 0 and less than 100".into());
+            }
+            body["branch_at_percent"] = p.clone();
         }
         if let Some(res) = a.get("resolution") {
             let (w, h) = res
@@ -1036,6 +1053,10 @@ mod tests {
         for bad in [
             json!({"prompt":"cat","seed":-1}),
             json!({"prompt":"cat","steps":0}),
+            json!({"prompt":"cat","variations":5}),
+            json!({"prompt":"cat","variations":2.5}),
+            json!({"prompt":"cat","branch_at_percent":75}),
+            json!({"prompt":"cat","variations":2,"branch_at_percent":100}),
             json!({"prompt":"cat","resolution":"100x0"}),
             json!({"prompt":"cat","lora_profile":null}),
         ] {
@@ -1053,7 +1074,7 @@ mod tests {
     #[tokio::test]
     async fn direct_generate_persists_result_and_retry_does_not_resubmit() {
         let f = Fixture::new();
-        let args = json!({"prompt":"cat","model":"image-style","seed":0,"resolution":"512x768","steps":4,"request_id":"one"});
+        let args = json!({"prompt":"cat","model":"image-style","seed":0,"resolution":"512x768","steps":4,"variations":3,"branch_at_percent":75,"request_id":"one"});
         let result = f
             .call("generate_image", args.clone(), |input| async move {
                 assert_eq!(input.path, "/v1/images/generations");
@@ -1061,6 +1082,8 @@ mod tests {
                 assert_eq!(input.body["seed"], 0);
                 assert_eq!(input.body["size"], "512x768");
                 assert_eq!(input.body["steps"], 4);
+                assert_eq!(input.body["variations"], 3);
+                assert_eq!(input.body["branch_at_percent"], 75);
                 image_response()
             })
             .await;

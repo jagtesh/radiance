@@ -168,3 +168,36 @@ architecture graph-fingerprint test still fails; no live GPU generation or image
 quality qualification was performed in this change. Legacy stopped Podman
 container definitions remain because Podman refuses its cached boot ID and its
 host API socket is unavailable; their MCP-specific volume data was removed.
+
+## Related image variations (2026-11-16)
+
+Both image tools accept `variations` (total images, 1–4, including the original) and
+`branch_at_percent` (greater than 0 and less than 100, default 50 only when variations > 1).
+For example, add `"variations": 4, "branch_at_percent": 75` to a normal generation or edit call.
+The same fields are custom extensions on Radiance's OpenAI-compatible
+`/v1/images/generations` and `/v1/images/edits` routes; they are not standard OpenAI parameters.
+
+The percentage describes denoising steps shared before branching, rounded to the nearest whole
+step while retaining at least one shared and one finishing step. Higher percentages share more
+work and aim for closer, faster variations. It is not a percentage of model layers, wall time,
+or image similarity. An eight-step request at 75% shares six steps; four images require fourteen
+denoising evaluations rather than thirty-two, plus four image decodes. Actual speed and quality
+are unqualified pending the user's sampling tests.
+
+The first image follows the ordinary trajectory. Additional images resume at the same sigma
+from the shared clean estimate with fresh seeded noise. Prompt/reference preparation is shared;
+suffixes run serially in one lane. Supported paths are auxiliary Krea, Qwen and Kroma flow Euler
+generation and image-conditioned operations. Masks and the optional dual sampler are refused.
+Use `n=1` with variations. These are related alternatives, not independent full-seed generations.
+
+Responses include each image's seed plus `branching` metadata: `prefix_seed`, `requested_percent`,
+`shared_steps`, `total_steps`, `effective_percent`, and `denoiser_evaluations`. To reproduce a
+child, repeat the complete request with its original prefix seed, count and split; its child seed
+alone is insufficient. Streaming completed events include the current evaluation count.
+
+Design references: Diffusers' [FlowMatch Euler scheduler](https://huggingface.co/docs/diffusers/api/schedulers/flow_match_euler_discrete)
+and [implementation](https://github.com/huggingface/diffusers/blob/main/src/diffusers/schedulers/scheduling_flow_match_euler_discrete.py)
+provide the clean-estimate/fresh-noise flow update. This implementation applies a single such
+update per branch. Copying a latent and changing the seed alone would not vary deterministic Euler.
+[Progressive Seed Pruning](https://www.vision.caltech.edu/psp/) studies a different, reward-guided
+strategy; its results do not establish the quality or speed of these Radiance variations.

@@ -1,0 +1,32 @@
+{
+  "generate_image": {
+    "variations": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 1,
+      "description": "Total related images, including the original (1..4). Use 2..4 to reuse early denoising and prompt/reference preparation in this one call. Supported by Krea, Qwen and Kroma flow Euler pipelines; masks and dual samplers are unsupported. These are correlated variations, not independent full-seed generations."
+    },
+    "branch_at_percent": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 100,
+      "description": "Only with variations > 1. Percentage of denoising STEPS shared before fresh noise creates each additional variation. Higher means more shared work, less variety and usually faster completion. Default 50; try 75 for closer variants. Rounded to the nearest whole step, retaining at least one shared and one finishing step; actual split is reported. Example: variations:4, branch_at_percent:75. Reproduce with the original request seed and these settings; a child seed alone does not reproduce its image."
+    }
+  },
+  "edit_image": {
+    "variations": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 1,
+      "description": "Total related images, including the original (1..4). Use 2..4 to reuse early denoising and prompt/reference preparation in this one call. Supported by Krea, Qwen and Kroma flow Euler pipelines; masks and dual samplers are unsupported. These are correlated variations, not independent full-seed generations."
+    },
+    "branch_at_percent": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 100,
+      "description": "Only with variations > 1. Percentage of denoising STEPS shared before fresh noise creates each additional variation. Higher means more shared work, less variety and usually faster completion. Default 50; try 75 for closer variants. Rounded to the nearest whole step, retaining at least one shared and one finishing step; actual split is reported. Example: variations:4, branch_at_percent:75. Reproduce with the original request seed and these settings; a child seed alone does not reproduce its image."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+krea2                    ok, limit 36
+kroma                    ok, limit 64
+kroma-031                ok, limit 64
+qwen-image               ok, limit 64
+radiance-glimmer         ok, limit 37
+radiance-qwen-amd        ok, limit 56
+radiance-swift           ok, limit 56
+{"schema_http": 200, "krea_start_http": 200, "workers": [{"model": "krea2", "state": "ready", "pid": 551675}, {"model": "kroma", "state": "stopped", "pid": null}, {"model": "kroma-031", "state": "stopped", "pid": null}, {"model": "qwen-image", "state": "stopped", "pid": null}, {"model": "radiance-glimmer", "state": "stopped", "pid": null}, {"model": "radiance-qwen-amd", "state": "stopped", "pid": null}, {"model": "radiance-swift", "state": "stopped", "pid": null}]}

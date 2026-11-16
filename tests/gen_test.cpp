@@ -8,6 +8,7 @@ using namespace sched_fake;
 
 #include "gen/driver.h"
 #include "gen/gen.h"
+#include "rad_plugin.h"
 
 #include <cmath>
 #include <string>
@@ -708,6 +709,113 @@ TEST(native_krea_dual_sampler_preserves_sigmas_and_resets_history_at_handoff) {
     }
     CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_OK);
     CHECK_EQ(cond,2); CHECK_EQ(denoise,8); CHECK_EQ(decode,1); CHECK_EQ(images,1);
+}
+
+TEST(native_related_variations_share_conditioning_and_prefix_then_reuse_one_lane) {
+    struct FakePipeline final : gen::krea::Pipeline {
+        static gen::krea::Settings settings() {
+            gen::krea::Settings s;
+            s.conditioning.origin = s.vae.origin = "http://127.0.0.1:8203";
+            s.vae.path = "/vae"; s.vae_sha256 = std::string(64, 'a');
+            return s;
+        }
+        FakePipeline() : Pipeline(settings()) {}
+        std::array<gen::krea::ConditioningRows, 2> prepare(
+            const std::string&, const std::string&, bool has_negative, int64_t,
+            const std::atomic<bool>&) override {
+            std::array<gen::krea::ConditioningRows, 2> out;
+            out[0].tokens = 4;
+            out[0].bf16.resize(4 * 12 * 2560);
+            if (has_negative) {
+                out[1].tokens = 3;
+                out[1].bf16.resize(3 * 12 * 2560);
+            }
+            return out;
+        }
+        mm::FrameRGBA decode(const uint16_t*, int32_t h, int32_t w,
+                             const std::atomic<bool>&) override {
+            return {w*16, h*16, std::vector<uint8_t>(size_t(w*h*256*4), 127)};
+        }
+    };
+    GenFixture f; f.build(128);
+    auto& d = f.prog.generator;
+    d.layout = RAD_GEN_LAYOUT_JOINT_STEP; d.cond_rows = 16; d.rope_hw_scale = 1.0;
+    d.latent_channels = 64; d.pixel_channels = 3; d.max_refs = 0;
+    f.prog.kv_groups.resize(1);
+    f.prog.buffers.resize(1);
+    for (auto spec : {std::pair{"te.taps",2560}, {"vdec.lat2",64}, {"lat_state",64}, {"lat_preview",64}}) {
+        BufferInfo b;
+        b.name = spec.first; b.decl.dtype = RAD_BF16; b.decl.rank = 2;
+        b.decl.kind = RAD_BUF_PERSIST;
+        b.decl.shape[0] = spec.second == 2560 ? 16 * 12 : d.max_tokens * d.max_lanes;
+        b.decl.shape[1] = spec.second;
+        b.bytes = b.decl.shape[0] * b.decl.shape[1] * 2;
+        f.prog.buffers.push_back(b);
+    }
+    REQUIRE_EQ(f.start(), RAD_OK);
+    REQUIRE_EQ(f.drv.enable_krea_auxiliary(f.prog,std::make_unique<FakePipeline>()), RAD_OK);
+    auto request = f.req(64,64);
+    request->steps = 8;
+    request->variations = 4; request->branch_at_percent = 75;
+    request->has_neg = true;
+    request->auxiliary = std::make_shared<gen::qwen::AuxiliaryRequest>();
+    auto ticket = request->ticket;
+    std::string why;
+    REQUIRE_EQ(f.drv.submit(std::move(request),&why),RAD_OK);
+    int cond = 0, denoise = 0, decode = 0, images = 0;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!ticket->finished() && std::chrono::steady_clock::now() < until) {
+        const auto* pass = f.drv.next(0);
+        if (pass && pass->gen == RAD_GEN_PASS_COND) {
+            ++cond;
+            REQUIRE_EQ(f.drv.uploads().size(),size_t(1));
+            const int64_t rows = cond == 1 ? 4 : 3;
+            CHECK_EQ(f.drv.uploads()[0].bytes,rows*12*2560*2);
+            CHECK_EQ(pass->gen_b->rows,rows);
+        }
+        if (pass && pass->gen == RAD_GEN_PASS_DENOISE) {
+            const auto expected = gen::schedule(d, {}, 8, 16);
+            const int step = denoise < 8 ? denoise : 6 + (denoise - 8) % 2;
+            const auto* g = pass->gen_b;
+            CHECK_EQ(g->sigma[0], expected[step]);
+            CHECK_EQ(g->sigma_next[0], expected[step + 1]);
+            CHECK_EQ(g->lane[0], 0); // The same physical lane is retained for every sibling.
+            if (denoise == 5) {
+                CHECK(g->flags[0] & RAD_GEN_F_PREVIEW);
+                REQUIRE_EQ(f.drv.readbacks().size(), size_t(1));
+                const auto& rb = f.drv.readbacks()[0];
+                auto* clean = static_cast<uint16_t*>(rb.host);
+                std::fill(clean, clean + rb.bytes / 2, rad_f32_to_bf16(0.25f));
+            } else CHECK(f.drv.readbacks().empty());
+            if (denoise >= 8 && (denoise - 8) % 2 == 0) {
+                CHECK(!(g->flags[0] & RAD_GEN_F_FIRST));
+                REQUIRE_EQ(f.drv.uploads().size(), size_t(1));
+                const auto& up = f.drv.uploads()[0];
+                const auto* initial = static_cast<const uint16_t*>(up.host);
+                CHECK(std::isfinite(rad_bf16_to_f32(initial[0])));
+                CHECK(initial[0] != rad_f32_to_bf16(0.25f));
+            }
+            ++denoise;
+        }
+        if (pass && pass->gen == RAD_GEN_PASS_DECODE) {
+            ++decode;
+            REQUIRE_EQ(f.drv.readbacks().size(),size_t(1));
+            const auto& readback = f.drv.readbacks()[0];
+            std::memset(readback.host,0,size_t(readback.bytes));
+        }
+        if (pass) CHECK_OK(f.drv.done());
+        gen::Image image;
+        bool timed_out = false;
+        if (ticket->next(&image,0,&timed_out)) {
+            ++images;
+            CHECK_EQ(image.w,64); CHECK_EQ(image.h,64);
+            CHECK_EQ(image.ch,4); CHECK_EQ(image.px[0],127);
+        }
+        if (!pass) std::this_thread::yield();
+    }
+    CHECK(ticket->finished()); CHECK_EQ(ticket->status(),RAD_OK);
+    CHECK_EQ(cond,2); CHECK_EQ(denoise,14); CHECK_EQ(decode,4); CHECK_EQ(images,4);
+    CHECK_EQ(ticket->shared_steps, 6); CHECK_EQ(ticket->denoiser_evaluations.load(), 14);
 }
 
 TEST(cancelled_external_preparation_keeps_ownership_until_the_http_operation_settles) {

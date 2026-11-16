@@ -86,7 +86,8 @@ public:
      * Written by the driver before finish(). */
     int64_t in_tokens = 0, out_tokens = 0;
     int64_t t_submit_ns = 0, t_cond_ns = 0, t_first_step_ns = 0, t_denoised_ns = 0, t_done_ns = 0;
-    int32_t steps = 0;
+    int32_t steps = 0, shared_steps = 0;
+    std::atomic<int64_t> denoiser_evaluations{0};
 
 private:
     mutable std::mutex      mu_;
@@ -112,6 +113,9 @@ struct Request {
     /* Krea generation only: Euler steps before this boundary, DPM++ 2M after; 0 disables. */
     int32_t  sampler_switch_step = 0;
     int32_t  n = 1;
+    // Serial related variants share the first rounded percentage of denoising steps.
+    int32_t  variations = 1;
+    float    branch_at_percent = 50.0f;
     uint64_t seed = 0;                  /* image i draws its noise from seed + i */
     int32_t  previews = 0;              /* partial images per image, 0..3 */
     /* The reference pictures' encoder view, one per media item of `pos`, in order. */

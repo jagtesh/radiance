@@ -461,12 +461,15 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
-- (none for the KV save/adopt and Swift turn-snapshot intervention)
+- (none; image-variation sampling/quality checks are delegated to the user below)
 
 Waiting on the user
 - (none)
 
 Open, high priority
+- [ ] User-run image-variation qualification: compare `variations` and `branch_at_percent`
+  across Krea/Qwen/Kroma generation and edits. Implementation is built and deployed; no sampling,
+  quality or speed validation claimed. User explicitly took over testing on 2026-11-16.
 - [ ] Follow up the incomplete Astra memory audit: queued claims capture PID/deadline after
   the arbitration lock; real image admission precedes LoRA acquire, unlike the fake pre-admission
   model; snapshot exit guards may race new HTTP admission. Source-checked leads, reproductions
@@ -539,6 +542,38 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Optional related image variations added to both MCP tools and Radiance's OpenAI-compatible
+  image generation/edit endpoints (custom extensions, not standard hosted OpenAI parameters).
+  `variations` means total returned images including the original, 1–4; `branch_at_percent` means
+  percentage of denoising steps shared, greater than 0 and less than 100, default 50. Rounded to
+  whole steps, with at least one shared and one finishing step. Later splits aim for faster,
+  closer variants. Native `n` stays 1: suffixes run serially in one lane with prompt/reference
+  preparation reused. First image follows the normal trajectory; siblings use the shared clean
+  estimate plus fresh seeded noise at the split sigma, retaining model-specific latent packing.
+  Auxiliary Krea/Qwen/Kroma flow Euler paths supported; masks and dual samplers refused explicitly.
+  Responses report prefix seed, actual split, effective percent and denoiser evaluations. A child
+  seed alone cannot reproduce its image; repeat the full prefix-seed/count/percentage request.
+  Example: four images, eight steps, 75% split means 14 denoising evaluations instead of 32;
+  this is arithmetic, not a measured speedup. Added driver/count/validation/MCP forwarding
+  regressions; built, but not executed after the user's instruction to handle testing themselves.
+  Whole production build, manager restart, live MCP schema and worker readiness are the deployment
+  checks. Live manager and Krea worker hashes match the latest full build. Receipts:
+  docs/audits/evidence/2026-11-16/image-branching/. See docs/MCP.md for the API contract,
+  limitations and primary research references.
+- [x] RAM-first weight parking and cache policy (`c47caaed`), built and deployed together:
+  production disables prepared base-weight disk layouts. Combined LoRA cache moved to
+  `cache/lora` with a hard shared 15 GiB cap; a separate 15 GiB budget holds transient parked
+  weights only when RAM is unavailable or reclaimed. Active copies are protected; they disappear
+  after restore. Partial disk exhaustion rolls back reclaim and preserves all sole RAM copies.
+  Manager drops pool chunks only after positive reclaim acknowledgement; 30 s deadline configured.
+  Cleanup retained the default and Realism 0.3 combinations (12.20 GiB), removed 84.13 GiB of
+  legacy layouts/combinations, and preserved original models/adapters and `kbench`.
+  Host/config/cache tests and complete Rust workspace passed; seven GPU parking cases passed
+  173 checks. Live Swift → Krea → Swift returned 200, exercised RAM-first parking followed by
+  real host-pressure disk fallback, restored 69 groups with zero checksum mismatches and kept
+  the deterministic answer identical. Report: docs/audits/2026-11-16-cache-parking-policy.md.
+  Also isolated the 64-FD regression in its own test process so unrelated parallel tests cannot
+  consume its deliberately tiny descriptor allowance.
 - [x] Swift EMFILE startup: fixed child descriptor staging's hardcoded FD 1000 floor.
   A 35-chunk cache plus control socket exhausted the 24 slots below soft limit 1024.
   Sources now stage above the destination range, with temporary FDs closed after remapping.
@@ -622,7 +657,7 @@ Done (2026-11-16; hashes are after the history rewrite)
   Live MCP: Krea text generation, Qwen URL-conditioned generation (7.85 s), Krea base64
   object edit (9.77 s), Qwen data-URL edit (5.03 s); identical retries recover each job.
   Receipts: docs/audits/evidence/2026-11-16/mcp-input-{workspace-tests,final-tests,build,ctest,live}.log.
-  Krea remains on identity-edit v1.2; no V2 upgrade or quality comparison performed.
+  At that checkpoint Krea was still on identity-edit v1.2; superseded by the V2 upgrade above.
 - [x] Intervention: Swift turn-snapshot fix a9ebef81 deployed by whole-tree build and rolling
   restart. Prebuild mem/sched/config tests pass; production fast suite: 178 registered,
   3 skipped, zero failures (806 s). Three public-API conversations using baseline seeds
