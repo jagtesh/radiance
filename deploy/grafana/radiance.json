@@ -3023,7 +3023,7 @@
     },
     {
       "type": "row",
-      "title": "Memory manager (shadow mode)",
+      "title": "Memory (the engines' executors; the manager's series are on its own /metrics)",
       "id": 50,
       "collapsed": false,
       "panels": [],
@@ -3168,13 +3168,13 @@
     },
     {
       "type": "timeseries",
-      "title": "Pressure, draining, shadow plans",
+      "title": "Pressure, draining",
       "id": 53,
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Pressure level per tier (0-3), VRAM still draining from exited processes, and the plans the manager computed (shadow mode) when GpuLease moved memory.",
+      "description": "Pressure level as radiance manager told each engine (0-3) and VRAM still draining from exited processes.",
       "gridPos": {
         "h": 8,
         "w": 6,
@@ -3190,17 +3190,6 @@
           "expr": "max by (tier) (rad_mem_pressure_level{instance=~\"$instance\", model_name=~\"$model_name\"})",
           "legendFormat": "pressure {{tier}}",
           "refId": "A",
-          "range": true,
-          "instant": false
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          },
-          "expr": "sum by (model_name) (increase(rad_mem_shadow_plans_total{instance=~\"$instance\", model_name=~\"$model_name\"}[$__range]))",
-          "legendFormat": "shadow plans {{model_name}}",
-          "refId": "B",
           "range": true,
           "instant": false
         },

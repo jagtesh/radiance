@@ -89,7 +89,7 @@ run_arm() {
   ( exec env "${envs[@]}" "$BIN" --model "$MODEL" \
       --tp 2 --tp-wire exact \
       --max-num-seqs 1 --max-model-len "$MAXLEN" --placement expert_tiered --host-pool-mib 23652 \
-      --kv-cache-dtype fp8 --prefix-cache-mib 4096 --vision-tower-placement ram \
+      --kv-cache-dtype fp8 --vision-tower-placement ram \
       --num-speculative-tokens 0 --deterministic \
       $flags --host 127.0.0.1 --port "$PORT" --api-key test ) > "$log" 2>&1 &
   SERVER_PID=$!

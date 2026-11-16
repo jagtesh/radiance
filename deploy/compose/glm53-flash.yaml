@@ -18,6 +18,6 @@ services:
       --tp 8 --placement all_vram --vram-reserve-mib 1024 --embedding-placement vram
       --max-num-seqs 8 --max-model-len 32768
       --max-num-batched-tokens 4096 --prefill-span 4
-      --checkpoint-interval 1024 --checkpoint-slots 64 --prefix-cache-mib 4096
+      --checkpoint-interval 1024 --checkpoint-slots 64
       --num-speculative-tokens 5 --draft-window adaptive
       --reasoning-effort low --reasoning-effort-map medium=high,xhigh=high
