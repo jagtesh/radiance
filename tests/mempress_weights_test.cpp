@@ -17,6 +17,12 @@
 #include "rad_internal.h"
 #include "rad_test.h"
 
+#if __has_include(<hsa/hsa_ext_amd.h>)
+#include <hsa/hsa.h>
+#include <hsa/hsa_ext_amd.h>
+#define RAD_TEST_HAS_HSA 1
+#endif
+
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -525,6 +531,124 @@ TEST(a_decommitted_range_never_reaches_pages_given_to_another) {
     rad_stream_destroy(s);
     VMem::set_flush_enabled(true);
 }
+
+/* Phase 3e (docs/MANAGER.md §12): a VRAM block another owner made, imported as one handle and
+ * mapped a granule at a time. It parks by granule (each unmapped granule reported once, after the
+ * flush), a granule restored there is this process's own memory, and what is written into it never
+ * reaches the owner's block (VMEM_SHARING_PROBE.md case 4f, which overwrote the shared pages in
+ * every round without the flush). The test is the owner too: plain HSA beside the backend's. */
+#ifdef RAD_TEST_HAS_HSA
+TEST(an_imported_block_parks_by_granule_and_its_owner_keeps_every_byte) {
+    const int64_t G = granule();
+    {   /* A backend without the import (the host backend), or without the card: nothing to test. */
+        VMem probe;
+        REQUIRE(probe.reserve(G) == RAD_OK);
+        const int nul = ::open("/dev/null", O_RDONLY);
+        const int rc = probe.import(0, G, nul);
+        ::close(nul);
+        (void)rad_dev_last_error();
+        if (rc == RAD_E_UNSUPPORTED) SKIP("the backend imports no VRAM blocks");
+    }
+    struct Find { hsa_agent_t gpu{}; hsa_amd_memory_pool_t pool{}; } f;
+    REQUIRE(hsa_init() == HSA_STATUS_SUCCESS);
+    hsa_iterate_agents([](hsa_agent_t a, void* d) {
+        Find* f = (Find*)d;
+        hsa_device_type_t t;
+        hsa_agent_get_info(a, HSA_AGENT_INFO_DEVICE, &t);
+        if (t != HSA_DEVICE_TYPE_GPU || f->gpu.handle) return HSA_STATUS_SUCCESS;
+        f->gpu = a;
+        hsa_amd_agent_iterate_memory_pools(a, [](hsa_amd_memory_pool_t p, void* d) {
+            Find* f = (Find*)d;
+            hsa_amd_segment_t seg;
+            uint32_t fl = 0;
+            hsa_amd_memory_pool_get_info(p, HSA_AMD_MEMORY_POOL_INFO_SEGMENT, &seg);
+            hsa_amd_memory_pool_get_info(p, HSA_AMD_MEMORY_POOL_INFO_GLOBAL_FLAGS, &fl);
+            if (seg == HSA_AMD_SEGMENT_GLOBAL && (fl & HSA_AMD_MEMORY_POOL_GLOBAL_FLAG_COARSE_GRAINED) && !f->pool.handle) f->pool = p;
+            return HSA_STATUS_SUCCESS;
+        }, f);
+        return HSA_STATUS_SUCCESS;
+    }, &f);
+    REQUIRE(f.pool.handle != 0);
+    const int n = 16;                       /* granules in the block */
+    const int64_t bytes = n * G;
+    RadStream s = nullptr;
+    REQUIRE(rad_stream_create(&s, 0) == RAD_OK);
+    uint8_t* pin = (uint8_t*)rad_dev_alloc(G, RAD_MEM_HOST_PINNED);
+    uint8_t* rb = (uint8_t*)rad_dev_alloc((int64_t)n * 64, RAD_MEM_HOST_PINNED);
+    auto fill = [&](VMem& v, int g0, int g1, uint8_t val) {
+        std::memset(pin, val, (size_t)G);
+        rad_dev_host_wrote();
+        for (int g = g0; g < g1; ++g) REQUIRE(rad_memcpy_async((char*)v.base() + (int64_t)g * G, pin, G, s) == RAD_OK);
+        REQUIRE(rad_stream_sync(s) == RAD_OK);
+    };
+    /* How many of granules [g0, g1) hold `val` at their first and last pages. */
+    auto count = [&](VMem& v, int g0, int g1, uint8_t val) -> int {
+        int c = 0;
+        for (const int64_t at : { (int64_t)0, G - 4096 }) {
+            for (int g = g0; g < g1; ++g)
+                if (rad_memcpy_2d_async(rb + (int64_t)g * 64, 64, (char*)v.base() + (int64_t)g * G + at, 4096, 64, 1, s) != RAD_OK) return -1;
+            if (rad_stream_sync(s) != RAD_OK) return -1;
+            for (int g = g0; g < g1; ++g) c += rb[g * 64] == val && rb[g * 64 + 63] == val;
+        }
+        return c / 2;
+    };
+    for (int round = 0; round < 4; ++round) {
+        hsa_amd_vmem_alloc_handle_t block{};
+        REQUIRE(hsa_amd_vmem_handle_create(f.pool, (size_t)bytes, MEMORY_TYPE_NONE, 0, &block) == HSA_STATUS_SUCCESS);
+        int fd_a = -1, fd_b = -1;
+        REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_a, block, 0) == HSA_STATUS_SUCCESS);
+        REQUIRE(hsa_amd_vmem_export_shareable_handle(&fd_b, block, 0) == HSA_STATUS_SUCCESS);
+        VMem a, b;
+        REQUIRE(a.reserve(bytes) == RAD_OK);
+        REQUIRE(b.reserve(bytes) == RAD_OK);
+        std::vector<int64_t> gone;
+        VMem::set_unmap_hook([&](const VMem* v, const std::vector<int64_t>& offs) {
+            if (v == &a) gone.insert(gone.end(), offs.begin(), offs.end());
+        });
+        REQUIRE(a.import(0, bytes, fd_a) == RAD_OK);
+        ::close(fd_a);
+        CHECK_EQ(a.committed(), bytes);
+        CHECK_EQ(a.import(0, G, fd_b), RAD_E_STATE);          /* over what is backed: refused */
+        fill(a, 0, n, 0x11);
+        CHECK_EQ(count(a, 0, n, 0x11), n);
+        /* Park granules 4..11: unmapped one by one, flushed, reported once. */
+        REQUIRE(a.decommit(4 * G, 8 * G) == RAD_OK);
+        CHECK_EQ(a.committed(), 8 * G);
+        CHECK_EQ((int)gone.size(), 8);
+        for (int k = 0; k < (int)gone.size(); ++k) CHECK_EQ(gone[(size_t)k], (int64_t)(4 + k) * G);
+        CHECK_EQ(count(a, 0, 4, 0x11) + count(a, 12, n, 0x11), 8);   /* the block's other granules stay mapped */
+        /* Restore: this process's own memory at the same addresses, written with other bytes. */
+        REQUIRE(a.commit(4 * G, 8 * G) == RAD_OK);
+        usleep(30000);
+        fill(a, 4, 12, 0x22);
+        usleep(30000);
+        /* The owner's block, through a second mapping of it: every granule still holds 0x11. */
+        REQUIRE(b.import(0, bytes, fd_b) == RAD_OK);
+        ::close(fd_b);
+        const int b11 = count(b, 0, n, 0x11), b22 = count(b, 0, n, 0x22);
+        const int a11 = count(a, 0, 4, 0x11) + count(a, 12, n, 0x11), a22 = count(a, 4, 12, 0x22);
+        fprintf(stderr, "round %d: the block holds its 0x11 in %d of %d granules, the restore's 0x22 in %d; the worker holds 0x11 in %d of 8 and its own 0x22 in %d of 8\n",
+                round, b11, n, b22, a11, a22);
+        CHECK_EQ(b11, n);
+        CHECK_EQ(b22, 0);
+        CHECK_EQ(a11, 8);
+        CHECK_EQ(a22, 8);
+        /* The rest: the last imported granules are reported, and only the imported ones. */
+        gone.clear();
+        REQUIRE(a.decommit(0, bytes) == RAD_OK);
+        CHECK_EQ((int)gone.size(), 8);
+        CHECK_EQ(a.committed(), (int64_t)0);
+        CHECK_EQ(count(b, 0, n, 0x11), n);
+        VMem::set_unmap_hook(nullptr);
+        a.release();
+        b.release();
+        REQUIRE(hsa_amd_vmem_handle_release(block) == HSA_STATUS_SUCCESS);
+    }
+    rad_dev_free(pin, RAD_MEM_HOST_PINNED);
+    rad_dev_free(rb, RAD_MEM_HOST_PINNED);
+    rad_stream_destroy(s);
+}
+#endif
 
 /* --mem-vram-decommit off: decommit unbacks nothing and nothing is counted as freed. */
 TEST(with_decommits_off_a_decommit_gives_nothing_back) {

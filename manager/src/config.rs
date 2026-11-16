@@ -61,6 +61,7 @@ pub static MANAGER_SPECS: &[Spec] = &[
     spec("hot-cache-pool-shrink-below-mib", "4096", Kind::Int(0, 1 << 30), "MemAvailable less mem-host-reserve-mib under this: layer copies are taken back, then free chunks above the initial size; growth leaves this much"),
     spec("hot-cache-pool-check-ms", "1000", Kind::Int(10, 600000), "how often the pool re-faults returned chunks, grows and shrinks"),
     spec("vram-blocks", "off", Kind::Switch, "phase 3e: workers started with --mem-vram-blocks back their weights pool with VRAM blocks the manager owns (HSA, loaded only when on), so a restart finds its weights on the card; idle blocks are released first when a claim needs memory"),
+    spec("vram-block-mib", "64", Kind::Int(2, 4096), "phase 3e: the size of a VRAM block. A worker maps a block 2 MiB at a time and holds one descriptor a block while it does, so small blocks cost descriptors (a pool is cut into at most 500, larger blocks if it must) and large ones keep more on the card when a worker parks part of one: a block goes back only when all of it is unmapped"),
     spec("persist-on-shutdown", "on", Kind::Switch, "at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt"),
     spec("log-ring-lines", "4000", Kind::Int(0, 10000000), "worker log lines kept in memory for /logs and /logs/stream"),
     spec("admin-loopback-only", "on", Kind::Switch, "/manager/* changes (reload, restart, start, stop) only from a loopback peer"),

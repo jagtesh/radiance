@@ -77,6 +77,10 @@
 namespace rad {
 
 int aql_vmem_device_of(const void* addr, int* dev);
+/* The reservation holding `addr` when any of it is backed by an imported VRAM block (phase 3e):
+ * hsa_amd_pointer_info must not be asked about such memory (ROCr 1.21 dereferences the imported
+ * handle's missing owner in VMemoryPtrInfo and crashes), so the reservation's own record answers. */
+bool aql_vmem_imported_range(const void* addr, uintptr_t* lo, uintptr_t* hi, int* dev);
 
 namespace {
 void stamp_hold(hsa_signal_t h, bool on);
@@ -831,6 +835,8 @@ std::string where_is(uintptr_t a) {
 /* The runtime allocation containing the address, if any. Covers what this backend did not
  * allocate (a kernel library's own hipMalloc, runtime internals). */
 std::string runtime_view(uintptr_t a) {
+    if (aql_vmem_imported_range((const void*)a, nullptr, nullptr, nullptr))
+        return "inside a reservation backed by imported VRAM blocks (the runtime is not asked about those)";
     hsa_amd_pointer_info_t info{};
     info.size = sizeof info;
     if (hsa_amd_pointer_info((void*)a, &info, nullptr, nullptr, nullptr) != HSA_STATUS_SUCCESS)
@@ -1503,6 +1509,15 @@ Loc locate(const void* p, const Stream* s, const void** gpu) {
     if (pinned_range(p, &plo, &plen)) {
         loc_keep((const void*)plo, (size_t)plen, 0, 0, gen);
         return kHost;
+    }
+    {   /* A reservation with imported blocks: never the runtime's pointer query (it crashes). */
+        uintptr_t vlo = 0, vhi = 0;
+        int vd = 0;
+        if (aql_vmem_imported_range(p, &vlo, &vhi, &vd) && vd >= 0 && vd < (int)G().dev.size()) {
+            const uint64_t owner = G().dev[(size_t)vd].agent.handle;
+            loc_keep((const void*)vlo, (size_t)(vhi - vlo), 0, owner, gen);
+            return owner == s->agent.handle ? kDevLocal : kDevPeer;
+        }
     }
     hsa_amd_pointer_info_t info{};
     info.size = sizeof info;
@@ -3496,7 +3511,7 @@ bool card_has_room(int ord, int64_t bytes, const char* what) {
  * the vtable names none. Each rank reserves with its own card current, while the thread that later
  * grows a pool may have switched cards since. A mapping's handle is kept until the unmap releases
  * it. */
-struct VRes { uintptr_t base; uintptr_t end; int ord; };
+struct VRes { uintptr_t base; uintptr_t end; int ord; bool imported = false; };
 std::mutex                                                   g_vres_mu;
 std::vector<VRes>                                            g_vres;
 std::unordered_map<uintptr_t, hsa_amd_vmem_alloc_handle_t>   g_vmaps;
@@ -3649,8 +3664,18 @@ int a_vmem_commit(void* addr, int64_t bytes) {
     return RAD_OK;
 }
 
-int a_vmem_import(void* addr, int64_t bytes, int fd) {
-    if (!addr || bytes <= 0 || fd < 0) return RAD_E_INVAL;
+/* Handles unmapped and not yet released: a_vmem_decommit, a_vmem_flush. */
+std::vector<hsa_amd_vmem_alloc_handle_t> g_vunmapped;   /* under g_vres_mu */
+
+/* Phase 3e. A block another process owns, imported from its dma-buf and mapped `granule` bytes at a
+ * time by offset, so each granule unmaps on its own like one this process committed. ROCr keeps a
+ * dup of the descriptor for every imported handle until its release (its only out-of-resources
+ * path is that dup failing: one handle a 2 MiB granule ran into the open-file limit), so the block
+ * is one handle and its granules share it: g_vshared counts the granules still mapped or awaiting
+ * the flush, and a_vmem_flush releases the handle with the last. */
+std::unordered_map<uint64_t, int64_t> g_vshared;   /* handle -> granules that hold it; under g_vres_mu */
+int a_vmem_import(void* addr, int64_t bytes, int64_t granule, int fd) {
+    if (!addr || bytes <= 0 || granule <= 0 || bytes % granule || fd < 0) return RAD_E_INVAL;
     int dev = vres_ord(addr);
     if (dev < 0 && hipGetDevice(&dev) != hipSuccess) return RAD_E_DEVICE;
     if (dev < 0 || dev >= (int)G().dev.size()) return RAD_E_DEVICE;
@@ -3662,24 +3687,43 @@ int a_vmem_import(void* addr, int64_t bytes, int fd) {
         (void)::readlink(link.c_str(), what, sizeof what - 1);
         const char* msg = nullptr;
         (void)hsa_status_string(st, &msg);
-        device_set_error("vmem: importing a block (fd %d, %s) failed: %s (0x%x)", fd, what, msg ? msg : "?", (unsigned)st);
+        device_set_error("vmem: importing a block (fd %d, %s) failed: %s (0x%x)%s", fd, what, msg ? msg : "?", (unsigned)st,
+                         st == HSA_STATUS_ERROR_OUT_OF_RESOURCES ? " (the descriptor could not be duplicated: the open-file limit?)" : "");
         return RAD_E_DEVICE;
     }
-    if (hsa_amd_vmem_map(addr, (size_t)bytes, 0, h, 0) != HSA_STATUS_SUCCESS) {
-        (void)hsa_amd_vmem_handle_release(h);
-        device_set_error("vmem: a map of an imported block at %p failed", addr);
-        return RAD_E_DEVICE;
+    {
+        std::lock_guard<std::mutex> lk(g_vres_mu);
+        for (VRes& r : g_vres)
+            if ((uintptr_t)addr >= r.base && (uintptr_t)addr < r.end) r.imported = true;
     }
     const hsa_amd_memory_access_desc_t acc{ HSA_ACCESS_PERMISSION_RW, d.agent };
-    if (hsa_amd_vmem_set_access(addr, (size_t)bytes, &acc, 1) != HSA_STATUS_SUCCESS) {
-        (void)hsa_amd_vmem_unmap(addr, (size_t)bytes);
-        (void)hsa_amd_vmem_handle_release(h);
-        device_set_error("vmem: device %d could not be given access to the imported %p", dev, addr);
-        return RAD_E_DEVICE;
+    const int64_t n = bytes / granule;
+    int64_t k = 0;
+    const char* failed = nullptr;
+    for (; k < n; ++k) {
+        char* at = (char*)addr + k * granule;
+        if (hsa_amd_vmem_map(at, (size_t)granule, (size_t)(k * granule), h, 0) != HSA_STATUS_SUCCESS) { failed = "a map"; break; }
+        if (hsa_amd_vmem_set_access(at, (size_t)granule, &acc, 1) != HSA_STATUS_SUCCESS) {
+            (void)hsa_amd_vmem_unmap(at, (size_t)granule);
+            failed = "the card's access";
+            break;
+        }
     }
     std::lock_guard<std::mutex> lk(g_vres_mu);
-    g_vmaps[(uintptr_t)addr] = h;
     loc_forget();
+    if (failed) {
+        /* What mapped is unmapped again; the handle waits for the caller's flush like any unmap's
+         * (a stale translation would otherwise reach the owner's pages from whatever is mapped
+         * here next). One entry: g_vshared is not used for it. */
+        for (int64_t j = 0; j < k; ++j) (void)hsa_amd_vmem_unmap((char*)addr + j * granule, (size_t)granule);
+        g_vunmapped.push_back(h);
+        device_set_error("vmem: %s of granule %lld of an imported block at %p failed", failed, (long long)k, addr);
+        return RAD_E_DEVICE;
+    }
+    for (int64_t j = 0; j < n; ++j) g_vmaps[(uintptr_t)addr + (uintptr_t)(j * granule)] = h;
+    g_vshared[h.handle] = n;
+    for (VRes& r : g_vres)
+        if ((uintptr_t)addr >= r.base && (uintptr_t)addr < r.end) r.imported = true;
     return RAD_OK;
 }
 
@@ -3691,7 +3735,6 @@ int a_vmem_protect(void* addr, int64_t bytes) {
  * hsa_amd_vmem_unmap leaves the card's translation in place, and a page released before a flush can
  * be handed out (to this process or another) while this range still reaches it
  * (tools/vram_release_probe.hip, docs/MEMORY_PRESSURE.md Stage 5 notes). */
-std::vector<hsa_amd_vmem_alloc_handle_t> g_vunmapped;   /* under g_vres_mu */
 int a_vmem_decommit(void* addr, int64_t bytes) {
     if (!addr || bytes <= 0) return RAD_E_INVAL;
     loc_forget();
@@ -3737,6 +3780,20 @@ int a_vmem_flush(int flush) {
             if (hsa_amd_agents_allow_access(1, &dv.agent, nullptr, t) != HSA_STATUS_SUCCESS) rc = RAD_E_DEVICE;
             (void)hsa_amd_memory_pool_free(t);
         }
+    }
+    {
+        /* A granule of an imported block: the block's handle goes with its last granule. */
+        std::lock_guard<std::mutex> lk(g_vres_mu);
+        size_t keep = 0;
+        for (const auto& h : rel) {
+            auto it = g_vshared.find(h.handle);
+            if (it != g_vshared.end()) {
+                if (--it->second > 0) continue;
+                g_vshared.erase(it);
+            }
+            rel[keep++] = h;
+        }
+        rel.resize(keep);
     }
     for (const auto& h : rel) (void)hsa_amd_vmem_handle_release(h);
     return rc;
@@ -4237,6 +4294,19 @@ int aql_force_host_kargs(void) {
     if (aql::G().ok) return RAD_E_STATE;
     aql::g_force_host_kargs.store(true, std::memory_order_release);
     return RAD_OK;
+}
+
+bool aql_vmem_imported_range(const void* addr, uintptr_t* lo, uintptr_t* hi, int* dev) {
+    const uintptr_t a = (uintptr_t)addr;
+    std::lock_guard<std::mutex> lk(g_vres_mu);
+    for (const VRes& r : g_vres) {
+        if (a < r.base || a >= r.end || !r.imported) continue;
+        if (lo) *lo = r.base;
+        if (hi) *hi = r.end;
+        if (dev) *dev = r.ord;
+        return true;
+    }
+    return false;
 }
 
 int aql_vmem_device_of(const void* addr, int* dev) {

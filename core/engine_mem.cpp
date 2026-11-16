@@ -1475,12 +1475,14 @@ mp::Snapshot Engine::mem_account() {
 
 /* ------------------------------------------------------------------ phase 3e: VRAM blocks */
 
-/* The weights pool on the manager's VRAM blocks (docs/MANAGER.md §12, phase 3e): one block a
- * granule, asked for in batches (ASK <id> vram/<key>/<first>/<count>), imported and mapped. The key
- * names this exact layout (the model file, the pool's size, the granule); the manager adds the
- * worker's options and binary. Blocks that already hold it (a restart) come back marked filled
- * (the reply's low bit) and the load skips their bytes. Unsupported (no manager, the manager's
- * blocks off, a failed import): nothing stays imported and the caller commits as before. */
+/* The weights pool on the manager's VRAM blocks (docs/MANAGER.md §12, phase 3e). The pool is asked
+ * for in blocks of the manager's size (ASK <id> vram/<key>/<first block>/<bytes>, the answer names
+ * the block size), each imported as one handle and mapped a granule at a time, so a park still
+ * unmaps by granule while the process holds one descriptor a block. The key names this exact layout
+ * (the model file, the pool's size, the granule); the manager adds the worker's options and binary.
+ * Blocks that already hold it (a restart) come back marked filled (the reply's low bit) and the load
+ * skips their bytes. Unsupported (no manager, the manager's blocks off, a failed import): nothing
+ * stays imported, the manager is told so, and the caller commits as before. */
 int Engine::mem_import_weights(Pool& wp) {
     mem_vram_key_.clear();
     mem_vram_filled_ = false;
@@ -1488,39 +1490,24 @@ int Engine::mem_import_weights(Pool& wp) {
     mp::ManagerLink* link = mp::ManagerLink::get();
     const int64_t g = VMem::granularity();
     if (!link || g <= 0 || wp.used() <= 0) return RAD_E_UNSUPPORTED;
+    if (!VMem::decommit_enabled()) {
+        /* A failed import could not be undone, and a park could never give a block back. */
+        RAD_WARN("mem: --mem-vram-blocks needs --mem-vram-decommit on; the weights pool is committed as before");
+        return RAD_E_UNSUPPORTED;
+    }
     struct stat st {};
     if (::stat(cfg_.model.c_str(), &st) != 0) return RAD_E_UNSUPPORTED;
+    const int64_t total = (wp.used() + g - 1) / g * g;
     const std::string id = fmt("%s|%lld|%lld|%lld|%lld", cfg_.model.c_str(), (long long)st.st_size,
                                (long long)st.st_mtim.tv_sec * 1000000000ll + st.st_mtim.tv_nsec, (long long)wp.used(), (long long)g);
     const std::string key = fmt("w%016llx", (unsigned long long)std::hash<std::string>{}(id));
-    const int64_t n = (wp.used() + g - 1) / g;
-    const uint64_t t0 = rad_mono_ns();
-    bool filled = true;
-    int64_t done = 0;
-    auto undo = [&](const char* why) {
-        if (done > 0) (void)wp.decommit(0, done * g);   /* reported UNMAPPED once the hook is set */
-        RAD_WARN("mem: the weights pool's VRAM blocks: %s; committing it as before", why);
-        return RAD_E_UNSUPPORTED;
-    };
-    for (int64_t first = 0; first < n;) {
-        const int64_t count = std::min<int64_t>(RAD_MANAGER_MAX_CHUNKS, n - first);
-        std::shared_ptr<mp::ChunkList> cl =
-            link->ask(fmt("vram/%s/%lld/%lld", key.c_str(), (long long)first, (long long)count).c_str(), g, 20000);
-        if (!cl || (int64_t)cl->count() != count) return first == 0 && done == 0 ? RAD_E_UNSUPPORTED : undo("a batch was not given");
-        filled = filled && (cl->chunk_bytes() & 1);
-        for (int64_t k = 0; k < count; ++k) {
-            if (wp.import((first + k) * g, cl->fd((size_t)k)) < 0) return undo(rad_dev_last_error());
-            ++done;
-        }
-        first += count;
-    }
-    mem_vram_key_ = key;
-    mem_vram_filled_ = filled;
+    /* Before the first import: whatever is unmapped from here on (a failed import's undo, a park)
+     * is reported after its flush, and only then may the manager release it. */
     const VMem* vm = &wp.vmem();
     VMem::set_unmap_hook([link, key, vm, g](const VMem* v, const std::vector<int64_t>& offs) {
         if (v != vm || offs.empty()) return;
-        /* Ranges of granule indices: "a-b,c,...". The manager releases them; they come back as
-         * this process's own blocks (a park's restore commits), so the key is no longer whole. */
+        /* Ranges of granule indices: "a-b,c,...". A restore commits this process's own memory
+         * there; the manager releases a block once every granule of it is reported. */
         std::string list;
         for (size_t i = 0; i < offs.size();) {
             size_t j = i;
@@ -1531,9 +1518,39 @@ int Engine::mem_import_weights(Pool& wp) {
         }
         (void)link->send(fmt("%s %s %s\n", RAD_MANAGER_UNMAPPED, key.c_str(), list.c_str()));
     });
-    RAD_INFO("mem: the weights pool (%s) on %lld of the manager's VRAM blocks, %s, imported in %.0f ms",
-             humanb(wp.used()).c_str(), (long long)n, filled ? "already holding this layout's weights: the load skips them"
-             : "fresh: the load fills them", (double)(rad_mono_ns() - t0) / 1e6);
+    const uint64_t t0 = rad_mono_ns();
+    bool filled = true;
+    int64_t done = 0, block = 0, blocks = 0;   /* bytes imported; the manager's block size */
+    auto undo = [&](const std::string& why) {
+        if (done > 0) (void)wp.decommit(0, done);   /* unmapped, flushed, then reported UNMAPPED */
+        RAD_WARN("mem: the weights pool's VRAM blocks: %s; committing it as before", why.c_str());
+        return RAD_E_UNSUPPORTED;
+    };
+    while (done < total) {
+        const int64_t first = block > 0 ? done / block : 0;
+        std::shared_ptr<mp::ChunkList> cl =
+            link->ask(fmt("vram/%s/%lld/%lld", key.c_str(), (long long)first, (long long)total).c_str(), g, 20000);
+        if (!cl || cl->count() == 0) {
+            if (done == 0) { VMem::set_unmap_hook(nullptr); return RAD_E_UNSUPPORTED; }   /* the manager's blocks are off */
+            return undo("a batch was not given");
+        }
+        const int64_t b = (int64_t)(cl->chunk_bytes() & ~(uint64_t)1);
+        if (b <= 0 || b % g || (block > 0 && b != block)) return undo(fmt("a block size of %lld", (long long)b));
+        block = b;
+        filled = filled && (cl->chunk_bytes() & 1);
+        for (size_t k = 0; k < cl->count() && done < total; ++k) {
+            const int64_t len = std::min(block, total - done);
+            if (wp.import(done, len, cl->fd(k)) < 0) return undo(rad_dev_last_error());
+            done += len;
+            ++blocks;
+        }
+    }
+    mem_vram_key_ = key;
+    mem_vram_filled_ = filled;
+    RAD_INFO("mem: the weights pool (%s) on %lld of the manager's VRAM blocks of %s, %s, imported in %.1f ms",
+             humanb(wp.used()).c_str(), (long long)blocks, humanb(block).c_str(),
+             filled ? "already holding this layout's weights: the load skips them" : "fresh: the load fills them",
+             (double)(rad_mono_ns() - t0) / 1e6);
     return RAD_OK;
 }
 

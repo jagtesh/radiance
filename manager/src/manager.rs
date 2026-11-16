@@ -804,7 +804,7 @@ impl Manager {
                             let k = m.vram_key(&w, key);
                             let n = m.vram.lock().unwrap().as_mut().map(|l| l.unmapped(&k, list)).unwrap_or(0);
                             if n > 0 {
-                                m.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {n} released (the worker parked them)"));
+                                m.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {:.2} GiB released (the worker unmapped them)", n as f64 / GIB));
                             }
                         }
                         [GIVE, purpose, n] => {
@@ -932,9 +932,9 @@ impl Manager {
         (fds, cb)
     }
 
-    /// The ledger's key: the worker's own key under its name, options and binary (a layout from
-    /// other options or another build is another key).
-    pub(crate) fn vram_key(&self, w: &Worker, key: &str) -> String {
+    /// "<worker>|<fingerprint>|": the worker's name, options and binary. A layout from other
+    /// options or another build is under another prefix, and is never mapped again.
+    pub(crate) fn vram_prefix(&self, w: &Worker) -> String {
         let fp = w.inner.lock().unwrap().resolved.as_ref().map(|r| r.fingerprint.clone()).unwrap_or_default();
         let bin = std::fs::metadata(&self.binary).and_then(|m| m.modified()).ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
@@ -942,25 +942,36 @@ impl Manager {
         use std::hash::{Hash, Hasher};
         fp.hash(&mut h);
         bin.hash(&mut h);
-        format!("{}|{:016x}|{key}", w.name, h.finish())
+        format!("{}|{:016x}|", w.name, h.finish())
     }
 
-    /// Phase 3e: blocks `first..first+count` of a worker's key ("<key>/<first>/<count>"), one
-    /// granule each; the low bit of the answer's chunk size says they already hold the key's
-    /// contents. None (the worker commits its own) with vram-blocks off or HSA unusable.
+    /// The ledger's key: the worker's own layout key under its prefix.
+    pub(crate) fn vram_key(&self, w: &Worker, key: &str) -> String {
+        format!("{}{key}", self.vram_prefix(w))
+    }
+
+    /// Phase 3e: blocks of a worker's key ("<key>/<first block>/<the pool's bytes>", asked with
+    /// the worker's map granule), `vram-block-mib` each, at most MAX_CHUNKS a message; the low bit
+    /// of the answer's block size says the key already holds its contents. None (the worker
+    /// commits its own) with vram-blocks off or HSA unusable.
     fn give_vram(&self, w: &Worker, rest: &str, granule: u64) -> (Vec<OwnedFd>, u64) {
-        if !self.cfg().manager.on("vram-blocks") {
+        let cfg = self.cfg();
+        if !cfg.manager.on("vram-blocks") {
+            // Turned off since this worker's blocks were made: it commits its own, they go.
+            if let Some(l) = self.vram.lock().unwrap().as_mut() {
+                l.release_of(&w.name, "");
+            }
             return (Vec::new(), 0);
         }
         let parts: Vec<&str> = rest.split('/').collect();
-        let [key, first, count] = parts.as_slice() else { return (Vec::new(), 0) };
-        let (Ok(first), Ok(count)) = (first.parse::<usize>(), count.parse::<usize>()) else { return (Vec::new(), 0) };
+        let [key, first, total] = parts.as_slice() else { return (Vec::new(), 0) };
+        let (Ok(first), Ok(total)) = (first.parse::<usize>(), total.parse::<u64>()) else { return (Vec::new(), 0) };
         let full = self.vram_key(w, key);
         let mut g = self.vram.lock().unwrap();
         if g.is_none() && self.vram_error.lock().unwrap().is_none() {
             match crate::vram::Hsa::start() {
                 Ok(hsa) => {
-                    self.log(&format!("vram blocks: HSA ready, granule {} KiB", hsa.granule >> 10));
+                    self.log(&format!("vram blocks: HSA ready, the card's granule {} KiB", hsa.granule >> 10));
                     *g = Some(crate::vram::Ledger { hsa, keys: Default::default() });
                 }
                 Err(e) => {
@@ -970,13 +981,14 @@ impl Manager {
             }
         }
         let Some(l) = g.as_mut() else { return (Vec::new(), 0) };
-        match l.give(&full, &w.name, first, count, granule) {
-            Ok((fds, filled)) => {
+        let want = (cfg.manager.int("vram-block-mib") as u64) << 20;
+        match l.give(&full, &w.name, first, total, granule, want, MAX_CHUNKS as usize) {
+            Ok(v) => {
                 if first == 0 {
-                    self.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {} {}", if filled { "handing back, filled" } else { "fresh" },
-                        if filled { "(its weights are on the card)" } else { "" }));
+                    self.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {:.2} GiB in {} MiB blocks, {}", total as f64 / GIB, v.block >> 20,
+                        if v.filled { "handed back filled (its weights are on the card)" } else { "fresh" }));
                 }
-                (fds, granule | filled as u64)
+                (v.fds, v.block | v.filled as u64)
             }
             Err(e) => {
                 self.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {e}"));
@@ -986,9 +998,32 @@ impl Manager {
     }
 
     /// Phase 3e: VRAM blocks no worker maps (a stopped model's weights), least recently used
-    /// first, released for a claim. Bytes released.
-    pub(crate) fn release_idle_vram(&self, need: u64) -> u64 {
-        self.vram.lock().unwrap().as_mut().map(|l| l.release_idle(need)).unwrap_or(0)
+    /// first, released for a claim of `claimer`. Its own blocks under its current options stay
+    /// (its start maps them again); its blocks of other options or builds go first. Bytes released.
+    pub(crate) fn release_idle_vram(&self, claimer: &Worker, need: u64) -> u64 {
+        let keep = self.vram_prefix(claimer);
+        self.vram.lock().unwrap().as_mut().map(|l| {
+            let stale = l.release_stale(&claimer.name, &keep);
+            stale + if stale >= need { 0 } else { l.release_idle(need - stale, &keep) }
+        }).unwrap_or(0)
+    }
+
+    /// Phase 3e: the bytes of `w`'s own idle blocks, which its start maps again instead of
+    /// committing: already on the card, so not part of what a startup claim needs.
+    pub(crate) fn own_idle_vram(&self, w: &Worker) -> u64 {
+        if !self.cfg().manager.on("vram-blocks") {
+            return 0;
+        }
+        let keep = self.vram_prefix(w);
+        self.vram.lock().unwrap().as_ref().map(|l| l.idle_under(&keep)).unwrap_or(0)
+    }
+
+    /// Phase 3e: a startup claim of `w` was granted net of its idle blocks: they are kept for it.
+    pub(crate) fn reserve_own_vram(&self, w: &Worker) {
+        let keep = self.vram_prefix(w);
+        if let Some(l) = self.vram.lock().unwrap().as_mut() {
+            l.reserve(&keep, &w.name);
+        }
     }
 
     /// One pool chunk for a host-store segment of `bytes` (phase 3d), or none.

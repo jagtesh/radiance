@@ -7,8 +7,13 @@
 //! VRAM. HSA is loaded with dlopen only when the option is on, and every call runs on one thread.
 //!
 //! The rules the probe set (VMEM_SHARING_PROBE.md): a worker unmaps and flushes in its own process
-//! before it reports blocks dropped (UNMAPPED); only then are they released here; release is
+//! before it reports granules dropped (UNMAPPED); only then are they released here; release is
 //! refcounted by the driver, so a block still mapped elsewhere keeps its pages.
+//!
+//! A block is many of the worker's map granules (`vram-block-mib`): the worker maps it a granule
+//! at a time by offset, so it parks by granule, but holds one descriptor a block. ROCr keeps a
+//! dup of the descriptor for every imported handle while it is mapped; one handle a 2 MiB granule
+//! ran a worker into its open-file limit (1024) at 2 GiB.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{c_void, CString};
@@ -86,6 +91,29 @@ pub struct Hsa {
 }
 
 impl Hsa {
+    /// For the ledger's tests: handles 1, 2, ... and /dev/null for an export; `released` gets
+    /// every released handle.
+    #[cfg(test)]
+    pub fn fake(granule: u64, released: std::sync::Arc<std::sync::Mutex<Vec<u64>>>) -> Hsa {
+        let (tx, rx) = mpsc::channel::<Cmd>();
+        std::thread::spawn(move || {
+            let mut next = 0u64;
+            for c in rx {
+                match c {
+                    Cmd::Create(_, r) => {
+                        next += 1;
+                        let _ = r.send(Ok(next));
+                    }
+                    Cmd::Export(_, r) => {
+                        let _ = r.send(std::fs::File::open("/dev/null").map(OwnedFd::from).map_err(|e| e.to_string()));
+                    }
+                    Cmd::Release(h) => released.lock().unwrap().push(h),
+                }
+            }
+        });
+        Hsa { tx, granule }
+    }
+
     pub fn start() -> Result<Hsa, String> {
         let (tx, rx) = mpsc::channel::<Cmd>();
         let (ready_tx, ready_rx) = mpsc::channel::<Result<u64, String>>();
@@ -185,45 +213,132 @@ impl Hsa {
     }
 }
 
-/// One layout's blocks: a worker's weights pool, one block a granule.
+/// The most blocks one key is cut into: a worker holds a descriptor a block while it maps it, and
+/// its open-file limit is 1024. A pool too large for `vram-block-mib` gets larger blocks.
+pub const MAX_BLOCKS: u64 = 500;
+
+/// One layout's blocks: a worker's weights pool of `total` bytes cut into blocks of `block` bytes
+/// (the last one shorter), each a whole number of the worker's map granules.
 pub struct Blocks {
     pub granule: u64,
+    pub block: u64,
+    pub total: u64,
     pub handles: Vec<Option<u64>>,
+    /// Granules the mapping worker unmapped (and flushed), by index in the pool. A block all of
+    /// whose granules are here is released; the set empties when the worker exits.
+    pub gone: BTreeSet<u64>,
     pub filled: bool,
     pub mappers: BTreeSet<String>,
     pub last: Instant,
 }
 
-/// The ledger: (worker, its options' fingerprint, the worker's key) -> blocks.
+impl Blocks {
+    fn block_bytes(&self, k: usize) -> u64 {
+        (self.total - k as u64 * self.block).min(self.block)
+    }
+    fn held(&self) -> u64 {
+        (0..self.handles.len()).filter(|&k| self.handles[k].is_some()).map(|k| self.block_bytes(k)).sum()
+    }
+}
+
+/// The ledger: "<worker>|<its options' and binary's fingerprint>|<the worker's layout key>" -> blocks.
 pub struct Ledger {
     pub hsa: Hsa,
     pub keys: BTreeMap<String, Blocks>,
 }
 
+/// What `give` answers: the descriptors of blocks first.., and the block size.
+pub struct Given {
+    pub fds: Vec<OwnedFd>,
+    pub block: u64,
+    pub filled: bool,
+}
+
 impl Ledger {
-    /// Blocks [first, first + count) of `key` for `worker` (made as needed), exported; and whether
-    /// the whole key already holds its contents.
-    pub fn give(&mut self, key: &str, worker: &str, first: usize, count: usize, granule: u64) -> Result<(Vec<OwnedFd>, bool), String> {
-        // The worker's map granule (VMem's, 2 MiB here); blocks are made that size, a whole
-        // number of the card's allocation granule.
+    /// The block size for a pool of `total` bytes: `want` rounded to granules, doubled until the
+    /// pool is at most MAX_BLOCKS blocks.
+    pub fn block_size(total: u64, granule: u64, want: u64) -> u64 {
+        let mut b = (want.max(granule) / granule) * granule;
+        while total.div_ceil(b) > MAX_BLOCKS {
+            b *= 2;
+        }
+        b
+    }
+
+    /// Blocks from `first` on (at most `max`) of `key`, a pool of `total` bytes mapped in
+    /// `granule`s by `worker`: made as needed and exported. `filled`: the whole key already holds
+    /// its contents. The worker's other keys, which it can no longer map, are released.
+    pub fn give(&mut self, key: &str, worker: &str, first: usize, total: u64, granule: u64, want_block: u64, max: usize) -> Result<Given, String> {
+        // The worker's map granule (VMem's, 2 MiB here) is a whole number of the card's (4 KiB).
         if granule == 0 || granule % self.hsa.granule != 0 {
             return Err(format!("granule {granule} is not a multiple of the card's {}", self.hsa.granule));
         }
-        let b = self.keys.entry(key.to_string()).or_insert_with(|| Blocks { granule, handles: Vec::new(), filled: false, mappers: BTreeSet::new(), last: Instant::now() });
-        if b.handles.len() < first + count {
-            b.handles.resize(first + count, None);
+        if total == 0 || total % granule != 0 {
+            return Err(format!("{total} bytes is not a whole number of {granule}-byte granules"));
         }
-        let mut fds = Vec::with_capacity(count);
-        for k in first..first + count {
+        if first == 0 {
+            // One weights pool a worker: whatever else is kept under its name is of another
+            // layout, options or build, and nothing will map it again.
+            self.release_of(worker, key);
+            // The same key cut differently (the block size option changed): made again.
+            let block = Self::block_size(total, granule, want_block);
+            if self.keys.get(key).is_some_and(|b| b.granule != granule || b.total != total || b.block != block) {
+                if self.keys[key].mappers.iter().any(|m| m != worker) {
+                    return Err("another worker maps this key with another layout".into());
+                }
+                self.drop_key(key);
+            }
+        }
+        let block = self.keys.get(key).map(|b| b.block).unwrap_or_else(|| Self::block_size(total, granule, want_block));
+        let b = self.keys.entry(key.to_string()).or_insert_with(|| Blocks {
+            granule, block, total, handles: vec![None; total.div_ceil(block) as usize], gone: BTreeSet::new(), filled: false,
+            mappers: BTreeSet::new(), last: Instant::now(),
+        });
+        if b.granule != granule || b.total != total {
+            return Err("the key's layout changed between batches".into());
+        }
+        if first >= b.handles.len() {
+            return Err(format!("block {first} is past the key's {}", b.handles.len()));
+        }
+        let end = b.handles.len().min(first + max);
+        let mut fds = Vec::with_capacity(end - first);
+        for k in first..end {
             if b.handles[k].is_none() {
-                b.handles[k] = Some(self.hsa.create(granule)?);
+                let bytes = b.block_bytes(k);
+                b.handles[k] = Some(self.hsa.create(bytes)?);
                 b.filled = false;
             }
             fds.push(self.hsa.export(b.handles[k].unwrap())?);
         }
         b.mappers.insert(worker.to_string());
         b.last = Instant::now();
-        Ok((fds, b.filled))
+        Ok(Given { fds, block: b.block, filled: b.filled })
+    }
+
+    fn drop_key(&mut self, key: &str) -> u64 {
+        let Some(b) = self.keys.remove(key) else { return 0 };
+        let bytes = b.held();
+        for h in b.handles.into_iter().flatten() {
+            self.hsa.release(h);
+        }
+        bytes
+    }
+
+    /// Every key under `worker`'s name but `keep` that no other worker maps: released. Bytes.
+    pub fn release_of(&mut self, worker: &str, keep: &str) -> u64 {
+        let prefix = format!("{worker}|");
+        let stale: Vec<String> = self.keys.iter()
+            .filter(|(k, b)| k.as_str() != keep && k.starts_with(&prefix) && b.mappers.iter().all(|m| m == worker))
+            .map(|(k, _)| k.clone()).collect();
+        stale.iter().map(|k| self.drop_key(k)).sum()
+    }
+
+    /// A startup claim of `worker` was granted net of its idle keys under `prefix`: they are its
+    /// own from now (no other claim releases them) until it maps them, asks for another key, or exits.
+    pub fn reserve(&mut self, prefix: &str, worker: &str) {
+        for (_, b) in self.keys.iter_mut().filter(|(k, b)| k.starts_with(prefix) && b.mappers.is_empty()) {
+            b.mappers.insert(worker.to_string());
+        }
     }
 
     pub fn filled(&mut self, key: &str) {
@@ -232,60 +347,221 @@ impl Ledger {
         }
     }
 
-    /// Blocks a worker unmapped and flushed: released (the driver frees the pages once no one maps them).
+    /// Granules ("a-b,c,...", indices in the pool) a worker unmapped and flushed. A block with
+    /// every granule unmapped is released (the driver frees its pages: no one maps them); a block
+    /// partly unmapped keeps its pages, and its contents. Bytes released.
     pub fn unmapped(&mut self, key: &str, list: &str) -> u64 {
         let Some(b) = self.keys.get_mut(key) else { return 0 };
-        let mut n = 0;
+        let n_gran = b.total / b.granule;
+        let per = b.block / b.granule;
+        let mut touched: BTreeSet<usize> = BTreeSet::new();
         for part in list.split(',') {
             let (a, z) = match part.split_once('-') {
-                Some((a, z)) => (a.parse::<usize>().unwrap_or(usize::MAX), z.parse::<usize>().unwrap_or(0)),
-                None => {
-                    let a = part.parse::<usize>().unwrap_or(usize::MAX);
-                    (a, a)
-                }
+                Some((a, z)) => (a.parse::<u64>(), z.parse::<u64>()),
+                None => (part.parse::<u64>(), part.parse::<u64>()),
             };
-            for k in a..=z.min(b.handles.len().saturating_sub(1)) {
-                if let Some(h) = b.handles[k].take() {
-                    self.hsa.release(h);
-                    n += 1;
-                }
+            let (Ok(a), Ok(z)) = (a, z) else { continue };
+            for g in a..=z.min(n_gran.saturating_sub(1)) {
+                b.gone.insert(g);
+                touched.insert((g / per) as usize);
             }
         }
-        if n > 0 {
-            b.filled = false;
+        let mut freed = 0;
+        for k in touched {
+            let (lo, hi) = (k as u64 * per, ((k as u64 + 1) * per).min(n_gran));
+            if b.handles[k].is_some() && b.gone.range(lo..hi).count() as u64 == hi - lo {
+                freed += b.block_bytes(k);
+                self.hsa.release(b.handles[k].take().unwrap());
+                b.filled = false;
+            }
         }
-        n
+        freed
     }
 
-    /// A worker is gone: its mappings with it (the blocks stay, for its next start).
+    /// A worker is gone: its mappings with it (the blocks stay, whole, for its next start).
     pub fn exited(&mut self, worker: &str) {
         for b in self.keys.values_mut() {
-            b.mappers.remove(worker);
+            if b.mappers.remove(worker) && b.mappers.is_empty() {
+                b.gone.clear();
+            }
         }
     }
 
-    /// Releases the least recently used keys no worker maps until `need` bytes are released.
-    pub fn release_idle(&mut self, need: u64) -> u64 {
-        let mut idle: Vec<(Instant, String)> = self.keys.iter().filter(|(_, b)| b.mappers.is_empty()).map(|(k, b)| (b.last, k.clone())).collect();
+    /// Bytes of the idle keys under `prefix` ("<worker>|<fingerprint>|"): what a start of that
+    /// worker with those options maps again instead of committing.
+    pub fn idle_under(&self, prefix: &str) -> u64 {
+        self.keys.iter().filter(|(k, b)| k.starts_with(prefix) && b.mappers.is_empty()).map(|(_, b)| b.held()).sum()
+    }
+
+    /// Releases the least recently used keys no worker maps until `need` bytes are released;
+    /// keys under `keep` (the claimer's own, which its start maps again) stay.
+    pub fn release_idle(&mut self, need: u64, keep: &str) -> u64 {
+        let mut idle: Vec<(Instant, String)> = self.keys.iter()
+            .filter(|(k, b)| b.mappers.is_empty() && (keep.is_empty() || !k.starts_with(keep)))
+            .map(|(k, b)| (b.last, k.clone())).collect();
         idle.sort();
         let mut freed = 0;
         for (_, k) in idle {
             if freed >= need {
                 break;
             }
-            if let Some(b) = self.keys.remove(&k) {
-                for h in b.handles.into_iter().flatten() {
-                    self.hsa.release(h);
-                    freed += b.granule;
-                }
-            }
+            freed += self.drop_key(&k);
         }
         freed
     }
 
+    /// The idle keys of `worker` that are not under `keep`: nothing maps them again.
+    pub fn release_stale(&mut self, worker: &str, keep: &str) -> u64 {
+        let prefix = format!("{worker}|");
+        let stale: Vec<String> = self.keys.iter()
+            .filter(|(k, b)| k.starts_with(&prefix) && !k.starts_with(keep) && b.mappers.is_empty())
+            .map(|(k, _)| k.clone()).collect();
+        stale.iter().map(|k| self.drop_key(k)).sum()
+    }
+
     pub fn bytes(&self) -> (u64, u64) {
-        let held: u64 = self.keys.values().map(|b| b.handles.iter().flatten().count() as u64 * b.granule).sum();
-        let idle: u64 = self.keys.values().filter(|b| b.mappers.is_empty()).map(|b| b.handles.iter().flatten().count() as u64 * b.granule).sum();
+        let held: u64 = self.keys.values().map(|b| b.held()).sum();
+        let idle: u64 = self.keys.values().filter(|b| b.mappers.is_empty()).map(|b| b.held()).sum();
         (held, idle)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    const G: u64 = 2 << 20;
+    const MIB: u64 = 1 << 20;
+
+    fn ledger() -> (Ledger, Arc<Mutex<Vec<u64>>>) {
+        let rel = Arc::new(Mutex::new(Vec::new()));
+        (Ledger { hsa: Hsa::fake(4096, rel.clone()), keys: Default::default() }, rel)
+    }
+    fn released(rel: &Arc<Mutex<Vec<u64>>>, l: &Ledger) -> Vec<u64> {
+        // The fake's thread takes commands in order: a create answered after the releases.
+        let _ = l.hsa.create(1);
+        let mut v = rel.lock().unwrap().clone();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn block_size_keeps_a_key_under_the_descriptor_bound() {
+        assert_eq!(Ledger::block_size(4 << 30, G, 64 * MIB), 64 * MIB);
+        assert_eq!(Ledger::block_size(4 << 30, G, MIB), 16 * MIB);       // a granule would be 2048 blocks
+        assert_eq!(Ledger::block_size(8 * MIB, G, MIB), G);              // never under a granule
+        let b = Ledger::block_size(64 << 30, G, 64 * MIB);               // 1024 blocks of 64 MiB: doubled
+        assert_eq!(b, 256 * MIB);
+        assert_eq!(Ledger::block_size(10 * MIB, G, 3 * MIB), G);         // rounded down to granules
+    }
+
+    #[test]
+    fn a_restart_gets_the_same_blocks_filled() {
+        let (mut l, rel) = ledger();
+        // 150 MiB in 64 MiB blocks: 64, 64, 22.
+        let g = l.give("w|f|k", "w", 0, 150 * MIB, G, 64 * MIB, 250).unwrap();
+        assert_eq!((g.fds.len(), g.block, g.filled), (3, 64 * MIB, false));
+        assert_eq!(l.bytes(), (150 * MIB, 0));
+        l.filled("w|f|k");
+        l.exited("w");
+        assert_eq!(l.bytes(), (150 * MIB, 150 * MIB));
+        assert_eq!(l.idle_under("w|f|"), 150 * MIB);
+        assert_eq!(l.idle_under("w|other|"), 0);
+        let g = l.give("w|f|k", "w", 0, 150 * MIB, G, 64 * MIB, 250).unwrap();
+        assert!(g.filled);
+        assert_eq!(l.keys["w|f|k"].handles, vec![Some(1), Some(2), Some(3)]);
+        assert!(released(&rel, &l).is_empty());
+    }
+
+    #[test]
+    fn batches_and_bad_asks() {
+        let (mut l, _) = ledger();
+        let g = l.give("w|f|k", "w", 0, 150 * MIB, G, 64 * MIB, 2).unwrap();
+        assert_eq!(g.fds.len(), 2);
+        let g = l.give("w|f|k", "w", 2, 150 * MIB, G, 64 * MIB, 2).unwrap();
+        assert_eq!(g.fds.len(), 1);
+        assert!(l.give("w|f|k", "w", 3, 150 * MIB, G, 64 * MIB, 2).is_err());
+        assert!(l.give("w|f|k", "w", 1, 152 * MIB, G, 64 * MIB, 2).is_err());   // another size mid-key
+        assert!(l.give("w|f|q", "w", 0, 150 * MIB, 3000, 64 * MIB, 2).is_err());
+        assert!(l.give("w|f|q", "w", 0, 150 * MIB + 4096, G, 64 * MIB, 2).is_err());
+    }
+
+    #[test]
+    fn a_block_is_released_only_when_every_granule_of_it_is_unmapped() {
+        let (mut l, rel) = ledger();
+        l.give("w|f|k", "w", 0, 150 * MIB, G, 64 * MIB, 250).unwrap();
+        l.filled("w|f|k");
+        // Granules 40..=74 (the last): all of block 2 (64..75), part of block 1 (32..64).
+        assert_eq!(l.unmapped("w|f|k", "40-74"), 22 * MIB);
+        assert_eq!(released(&rel, &l), vec![3]);
+        assert!(!l.keys["w|f|k"].filled);
+        assert_eq!(l.bytes().0, 128 * MIB);
+        // The rest of block 1, in pieces and out of range.
+        assert_eq!(l.unmapped("w|f|k", "32-38,x,39,900-1000"), 64 * MIB);
+        assert_eq!(released(&rel, &l), vec![2, 3]);
+        // Reported twice: nothing more.
+        assert_eq!(l.unmapped("w|f|k", "32-74"), 0);
+        assert_eq!(l.unmapped("w|f|nokey", "0-5"), 0);
+        // The worker's next start: the missing blocks are made again, so not filled.
+        l.exited("w");
+        let g = l.give("w|f|k", "w", 0, 150 * MIB, G, 64 * MIB, 250).unwrap();
+        assert!(!g.filled && g.fds.len() == 3);
+    }
+
+    #[test]
+    fn a_partly_unmapped_block_is_whole_again_after_the_exit() {
+        let (mut l, rel) = ledger();
+        l.give("w|f|k", "w", 0, 128 * MIB, G, 64 * MIB, 250).unwrap();
+        l.filled("w|f|k");
+        assert_eq!(l.unmapped("w|f|k", "40-50"), 0);
+        l.exited("w");
+        let g = l.give("w|f|k", "w", 0, 128 * MIB, G, 64 * MIB, 250).unwrap();
+        assert!(g.filled);
+        // Unmapping the other granules of block 1 now does not add up with the last life's.
+        assert_eq!(l.unmapped("w|f|k", "32-39,51-63"), 0);
+        assert!(released(&rel, &l).is_empty());
+    }
+
+    #[test]
+    fn idle_release_spares_the_claimers_own_and_takes_the_oldest() {
+        let (mut l, rel) = ledger();
+        l.give("a|f|k", "a", 0, 64 * MIB, G, 64 * MIB, 250).unwrap();
+        l.give("b|f|k", "b", 0, 64 * MIB, G, 64 * MIB, 250).unwrap();
+        l.give("c|f|k", "c", 0, 64 * MIB, G, 64 * MIB, 250).unwrap();
+        l.exited("a");
+        l.exited("b");
+        // A granted start of b holds its key against other claims until it exits.
+        l.reserve("b|f|", "b");
+        assert_eq!(l.release_idle(1 << 40, ""), 64 * MIB);
+        assert_eq!(released(&rel, &l), vec![1]);
+        l.exited("b");
+        l.give("a|f|k", "a", 0, 64 * MIB, G, 64 * MIB, 250).unwrap();
+        l.exited("a");
+        // c maps its key: never released. a's are the claimer's own.
+        assert_eq!(l.release_idle(1 << 40, "a|f|"), 64 * MIB);
+        assert_eq!(released(&rel, &l), vec![1, 2]);
+        assert_eq!(l.release_idle(1, ""), 64 * MIB);
+        assert_eq!(l.bytes(), (64 * MIB, 0));
+    }
+
+    #[test]
+    fn another_layout_or_build_of_the_same_worker_replaces_its_old_keys() {
+        let (mut l, rel) = ledger();
+        l.give("w|f1|k", "w", 0, 64 * MIB, G, 64 * MIB, 250).unwrap();
+        l.give("x|f1|k", "x", 0, 64 * MIB, G, 64 * MIB, 250).unwrap();
+        l.exited("w");
+        l.exited("x");
+        assert_eq!(l.release_stale("w", "w|f1|"), 0);
+        assert_eq!(l.release_stale("w", "w|f2|"), 64 * MIB);
+        l.give("w|f2|k", "w", 0, 64 * MIB, G, 64 * MIB, 250).unwrap();
+        l.exited("w");
+        // The same options, another layout key; and the block size changed for the same key.
+        l.give("w|f2|k2", "w", 0, 64 * MIB, G, 64 * MIB, 250).unwrap();
+        assert_eq!(l.keys.keys().cloned().collect::<Vec<_>>(), vec!["w|f2|k2".to_string(), "x|f1|k".to_string()]);
+        l.exited("w");
+        let g = l.give("w|f2|k2", "w", 0, 64 * MIB, G, 32 * MIB, 250).unwrap();
+        assert_eq!((g.fds.len(), g.block, g.filled), (2, 32 * MIB, false));
+        assert_eq!(released(&rel, &l), vec![1, 3, 4]);
     }
 }

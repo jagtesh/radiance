@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < N; ++i) {
             hsa_status_t s = hsa_amd_vmem_import_shareable_handle(fd[i], &imp[i]);
             if (s) { printf("import %d: %s, fds %d\n", i, S(s), nfds()); break; }
-            close(fd[i]);   // as the engine's ChunkList does after the batch: the count stays, ROCr holds a dup
+
         }
         rl.rlim_cur = was; setrlimit(RLIMIT_NOFILE, &rl);
         printf("fds after closing every received descriptor of the imported ones: %d\n", nfds());
