@@ -1077,7 +1077,6 @@ struct Config {
     int64_t mem_claim_timeout_s = 120;
     int64_t mem_yield_after_ms = 0;
     std::string mem_kv_shadow = "pressure";
-    int64_t mem_min_context_tokens = 32768;
     int64_t mem_vram_watermark_floor_mib = 512;
     int64_t mem_host_watermark_floor_mib = 1024;
     int64_t mem_disk_watermark_floor_mib = 1024;
@@ -1088,10 +1087,8 @@ struct Config {
     int64_t mem_hold_min_ms = 2000;
     double mem_hold_restore_multiple = 4.0;
     int64_t mem_score_epsilon_ms = 50;
-    int64_t mem_unpark_quiet_ms = 30000;
     int64_t mem_store_idle_ms = 5000;
     int64_t mem_host_segment_mib = 64;
-    double mem_background_share = 0.25;
     int64_t mem_board_poll_ms = 250;
     int64_t mem_board_update_ms = 500;
     int64_t mem_report_timeout_ms = 750;
@@ -1099,9 +1096,6 @@ struct Config {
     int64_t mem_park_deadline_ms = 4000;
     double mem_credit_wait_multiple = 4.0;
     int64_t mem_credit_wait_extra_ms = 2000;
-    double mem_restore_deadline_multiple = 2.0;
-    int64_t mem_restore_deadline_extra_ms = 2000;
-    double mem_host_copy_ratio = 1.25;
     int64_t mem_kv_commit_ahead_chunks = 1;
     int64_t mem_order_history = 64;
     int64_t mem_max_body_kib = 64;

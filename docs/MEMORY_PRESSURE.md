@@ -596,7 +596,6 @@ Bandwidths here are assumptions (4.8 GiB/s inferred from the cold load, 10 GiB/s
 | `mem-claim-timeout` | 120 | seconds before a queued request is refused |
 | `mem-yield-after-ms` | 0 | §8.6 |
 | `mem-kv-shadow` | pressure | `pressure` or `always` |
-| `mem-min-context-tokens` (`[text]`) | 32768 | admission floor, not a memory reservation |
 
 No per-model memory numbers anywhere.
 
@@ -888,10 +887,16 @@ Decisions taken while building the stages, where this blueprint was wrong, ambig
   - the watermark floor per tier, and the 3% ratio as `--mem-watermark-fraction`;
   - claim slack (`--mem-slack-fraction` 0.5, `--mem-slack-cap-mib` 256), `--mem-slack-idle-ms`;
   - T_hold (`--mem-hold-min-ms` 2000, `--mem-hold-restore-multiple` 4) and the score's 0.05 s (`--mem-score-epsilon-ms`);
-  - `--mem-unpark-quiet-ms`, `--mem-store-idle-ms`, `--mem-host-segment-mib`, `--mem-background-share`;
+  - `--mem-store-idle-ms`, `--mem-host-segment-mib`;
   - board poll and update intervals, report timeout, arbitration rounds, park deadline;
-  - the credit-wait and restore-deadline multiples and extras;
-  - `--mem-host-copy-ratio`, `--mem-kv-commit-ahead-chunks`, `--mem-order-history`.
+  - the credit-wait multiple and extra;
+  - `--mem-kv-commit-ahead-chunks`, `--mem-order-history`.
+  - Removed 2026-11-16 (audit B13): `--mem-unpark-quiet-ms`, `--mem-background-share`,
+    `--mem-host-copy-ratio`, `--mem-restore-deadline-multiple`, `--mem-restore-deadline-extra-ms`
+    and `--mem-min-context-tokens` were parsed and documented and read by nothing; what they named
+    (background restore, a background bandwidth share, a host-copy threshold, restore deadlines, an
+    admission floor) was never built in the engine, and the first two are the manager's to decide
+    (MANAGER.md §14). `tests/config_test.cpp` now fails on any option the engine does not read.
 
   The pure functions take them as `mp::PolicyParams` (`params.h`, built by `policy_params(const Config&)`), never as globals. `radiance.defaults.conf` lists every engine option with its default; `scripts/gen-defaults-conf.py` writes it and `config_test` fails if it drifts. `radiance.conf` states the `mem-*` values this machine runs. The options are parsed and reported, and nothing reads them before Stage 2. `mem-manager` defaults to `on` as §9.1 says, but it is inert until then.
 - **Calibration holds facts only.** The watermark floors and `host_segment_bytes` moved out of `Calib` into options. `mp::defaults()` keeps §8.8's assumed bandwidths and per-source fixed restore costs (2 ms for a file, 10 s for a LoRA rebuild) only as the fallback for a missing or partial `calib.json`. They are estimates of machine facts, not policy choices.
