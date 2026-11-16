@@ -49,7 +49,7 @@ OUT = os.environ.get("OUT", "/tmp/radiance-kv-multiturn")
 BASE = ["--model", MODEL, "--tp", "2", "--tp-wire", "exact", "--max-num-seqs", "2",
         "--max-model-len", "65536",
         "--placement", "expert_tiered", "--host-pool-mib", "23652", "--gpu-headroom-mib", "96",
-        "--kv-cache-dtype", "fp8", "--prefix-cache-mib", "1024", "--prefix-cache-ttl", "0",
+        "--kv-cache-dtype", "fp8", "--prefix-cache-ttl", "0",
         "--vision-tower-placement", "ram", "--num-speculative-tokens", "0", "--deterministic",
         "--host", "127.0.0.1", "--api-key", "test"]
 

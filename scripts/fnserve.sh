@@ -81,7 +81,6 @@ nohup ./bin/radiance --model "$M" \
     --max-num-seqs ${SEQS:-8} --max-model-len ${MLEN:-200000} \
     --tp ${TP:-2} --placement expert_tiered --host-pool-mib ${HOSTPOOL:-12288} \
     --vram-reserve-mib ${HR:-96} --kv-cache-dtype ${KVD:-fp8} \
-    --prefix-cache-mib ${KVHOST:-4096} \
     --num-speculative-tokens ${NS:-3} \
     --max-num-batched-tokens ${MNBT:-2048} \
     --tp-wire ${WIRE:-wht6} \
