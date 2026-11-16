@@ -106,8 +106,8 @@ public:
 
     /* Release the pages. Rounds inward, so a granule with any byte still in use stays backed. */
     int  decommit(int64_t off, int64_t bytes);
-    /* Phase 3e: the granule at `off` backed by an imported VRAM block (VMem::import). */
-    int  import(int64_t off, int fd) { return elastic_ ? vm_.import(off, fd) : RAD_E_UNSUPPORTED; }
+    /* Phase 3e: [off, off + bytes) backed by an imported VRAM block (VMem::import). */
+    int  import(int64_t off, int64_t bytes, int fd) { return elastic_ ? vm_.import(off, bytes, fd) : RAD_E_UNSUPPORTED; }
     const VMem& vmem() const { return vm_; }
 
     /* Whether every byte of [off, off+bytes) is backed (always, inside a fixed pool). */

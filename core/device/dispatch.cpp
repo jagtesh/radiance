@@ -424,16 +424,25 @@ void VMem::set_unmap_hook(std::function<void(const VMem*, const std::vector<int6
     g_unmap_hook = std::move(f);
 }
 
-int VMem::import(int64_t off, int fd) {
+int VMem::import(int64_t off, int64_t bytes, int fd) {
     if (!base_ || fd < 0) return RAD_E_INVAL;
     const int64_t g = granularity();
     if (g <= 0 || !dev()->vmem_import) return RAD_E_UNSUPPORTED;
-    if (off < 0 || off % g || off + g > size_) return RAD_E_INVAL;
-    if (is_committed(off, g)) return RAD_E_STATE;
-    const int rc = dev()->vmem_import((char*)base_ + off, g, fd);
-    if (rc < 0) return rc;
-    add_extent(off, g);
-    imported_.insert(std::lower_bound(imported_.begin(), imported_.end(), off), off);
+    if (off < 0 || off % g || bytes <= 0 || bytes % g || off + bytes > size_) return RAD_E_INVAL;
+    for (int64_t o = off; o < off + bytes; o += g)
+        if (is_committed(o, g)) return RAD_E_STATE;
+    const int rc = dev()->vmem_import((char*)base_ + off, bytes, g, fd);
+    if (rc < 0) {
+        /* Whatever it mapped it unmapped: flushed before anything is mapped there again. */
+        (void)vmem_flush_now();
+        g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
+        return rc;
+    }
+    add_extent(off, bytes);
+    std::vector<int64_t> add;
+    add.reserve((size_t)(bytes / g));
+    for (int64_t o = off; o < off + bytes; o += g) add.push_back(o);
+    imported_.insert(std::lower_bound(imported_.begin(), imported_.end(), off), add.begin(), add.end());
     g_last_commit_ns.store(mono_now_ns(), std::memory_order_release);
     return RAD_OK;
 }

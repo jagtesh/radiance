@@ -288,6 +288,7 @@ impl Manager {
         let mut stepped_aside = false;
         let mut rounds_short = 0;
         let mut seq = 0u64;
+        let mut own;
         loop {
             if t0.elapsed() > timeout {
                 out.why = format!("no memory within {} s: {}", timeout.as_secs(), out.why);
@@ -298,12 +299,16 @@ impl Manager {
             let q = self.committing(&claimer.name, free);
             let headroom = free - cfg.vram_reserve - q;
             let watermark = cfg.watermark_floor.max((cfg.watermark_fraction * total as f64) as i64);
-            let need = bytes - headroom;
+            // Phase 3e: a start maps the worker's own idle VRAM blocks again instead of committing
+            // their bytes: they are on the card already, so the startup claim does not need them.
+            own = if why.starts_with("the startup of") { (self.own_idle_vram(claimer) as i64).min(bytes) } else { 0 };
+            let need = bytes - own - headroom;
             if need <= 0 {
                 break;
             }
-            // Phase 3e: VRAM blocks no worker maps (stopped models' weights) go first: free.
-            let idle_freed = self.release_idle_vram((need + cfg.vram_reserve).max(0) as u64);
+            // Phase 3e: VRAM blocks no worker maps (stopped models' weights) go first: free. Never
+            // the claimer's own under its current options.
+            let idle_freed = self.release_idle_vram(claimer, (need + cfg.vram_reserve).max(0) as u64);
             if idle_freed > 0 {
                 self.logs.line(&claimer.name, &format!("[manager] claim {id}: {:.2} GiB of idle VRAM blocks released", idle_freed as f64 / GIB));
                 std::thread::sleep(Duration::from_millis(cfg.settle_ms.max(50)));
@@ -591,6 +596,13 @@ impl Manager {
             format!("{} rounds, {:.2} GiB given back, {} exits", out.rounds, out.freed as f64 / GIB, out.exits)
         };
         let free_at = vram(&cfg.device).map(|x| x.1).unwrap_or(0);
+        // Phase 3e: the worker's own idle blocks are mapped again, not committed: the card's free
+        // memory drops by the rest only, and no other claim may release them meanwhile.
+        if own > 0 {
+            self.reserve_own_vram(claimer);
+            self.logs.line(&claimer.name, &format!("[manager] claim {id}: {:.2} GiB of it is this worker's own VRAM blocks, on the card already", own as f64 / GIB));
+        }
+        let bytes = bytes - own;
         self.grants.lock().unwrap().insert(id.to_string(), Grant { bytes, at: Instant::now(), worker: claimer.name.to_string(),
                                                                     free_at, startup: why.starts_with("the startup of"), done: false });
         self.logs.line(&claimer.name, &format!("[manager] claim {id} granted in {} ms: {} ({})", t0.elapsed().as_millis(), out.why, why));
