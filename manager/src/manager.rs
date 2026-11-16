@@ -82,6 +82,10 @@ pub struct Inner {
     pub control: Option<OwnedFd>,
     pub last_save: Option<Peek>,
     pub use_: String,
+    /// When the stop under way escalates to SIGKILL: set by the stop that sent SIGTERM, shared by
+    /// every later stop of the same process (none signals again or moves it), cleared at its exit.
+    pub stop_deadline: Option<tokio::time::Instant>,
+    pub stop_killed: bool,
 }
 
 pub struct Worker {
@@ -556,6 +560,8 @@ impl Manager {
                     view: None,
                     control: None,
                     last_save: None,
+                    stop_deadline: None,
+                    stop_killed: false,
                     use_: m.use_.clone(),
                 }),
                 changed: tx,
@@ -1440,6 +1446,8 @@ impl Manager {
             let after = i.started.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
             i.pid = None;
             i.state = State::Stopped;
+            i.stop_deadline = None;
+            i.stop_killed = false;
             i.running_fp = None;
             i.control = None;
             i.last_exit = Some(ExitInfo {
@@ -1505,7 +1513,27 @@ impl Manager {
                 pool.release(&save[used..]);
                 pool.release(&old);
             } else {
+                // An interrupted save is never adopted: nothing of it is kept.
+                note = format!("; its exit save was not completed: abandoned, {} chunks back to the pool", save.len());
                 pool.release(&save);
+            }
+        }
+        // No new save: the previous one stays for the next start. If this worker loaded from it,
+        // those records are holes now; say so (the engine leaves them out when it adopts).
+        if !note.contains("handed to the next start") {
+            if let Some(pool) = self.pool.get() {
+                let adopt = w.inner.lock().unwrap().adopt.clone();
+                if let Some(fds) = pool.dup(&adopt).filter(|f| !f.is_empty()) {
+                    let raw: Vec<RawFd> = fds.iter().map(|f| f.as_raw_fd()).collect();
+                    let p = kvsave::peek_chunks(kvsave::Chunks { fds: &raw, chunk: pool.opts.chunk_bytes });
+                    if p.complete && p.consumed_bytes > 0 {
+                        note.push_str(&format!(
+                            "; the previous hot cache stays, but {:.1} of its {:.1} MiB of records were already loaded by the worker that ended and are gone with it",
+                            p.consumed_bytes as f64 / (1 << 20) as f64,
+                            p.data_bytes as f64 / (1 << 20) as f64
+                        ));
+                    }
+                }
             }
         }
         // A save that went to the directories is newer than the hot cache's (which the worker
@@ -1534,26 +1562,44 @@ impl Manager {
 
     /// SIGTERM (the worker saves its KV), SIGKILL after worker-stop-timeout-s; returns once it is
     /// gone. A worker that is not running returns at once.
+    ///
+    /// A worker is signalled once. A stop of a worker that is already stopping (a reload's restart
+    /// and POST /manager/stop, an unload, rung H4, the manager's own stop) sends nothing: a second
+    /// SIGTERM used to kill an engine in the middle of its exit save (audit 2026-11-16 §3.1). It
+    /// waits for the same exit, under the deadline the first stop set; SIGKILL goes out once, at
+    /// that deadline, from whichever stop is still waiting.
     pub async fn stop(self: &Arc<Self>, w: &Arc<Worker>, why: &str) {
         let timeout = Duration::from_secs(self.cfg().manager.int("worker-stop-timeout-s") as u64);
         let mut rx = w.changed.subscribe();
-        let (pid, gen) = {
+        let (pid, gen, first, deadline) = {
             let mut i = w.inner.lock().unwrap();
             match (i.state, i.pid) {
                 (State::Stopped, _) => return,
-                (_, None) => (None, i.gen),
+                (_, None) => (None, i.gen, false, tokio::time::Instant::now() + timeout),
                 (_, Some(p)) => {
-                    i.state = State::Stopping;
-                    (Some(p), i.gen)
+                    let first = i.state != State::Stopping || i.stop_deadline.is_none();
+                    if first {
+                        i.state = State::Stopping;
+                        i.stop_deadline = Some(tokio::time::Instant::now() + timeout);
+                        i.stop_killed = false;
+                    }
+                    (Some(p), i.gen, first, i.stop_deadline.unwrap())
                 }
             }
         };
         w.bump();
         if let Some(pid) = pid {
-            self.logs.line(&w.name, &format!("[manager] stopping ({why}): SIGTERM to {pid}"));
-            unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+            if first {
+                self.logs.line(&w.name, &format!("[manager] stopping ({why}): SIGTERM to {pid}"));
+                unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+            } else {
+                let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+                self.logs.line(
+                    &w.name,
+                    &format!("[manager] stopping ({why}): {pid} is already stopping, not signalled again; waiting for its exit ({:.0} s to its deadline)", left.as_secs_f64()),
+                );
+            }
         }
-        let deadline = tokio::time::Instant::now() + timeout;
         loop {
             if w.state() == State::Stopped {
                 return;
@@ -1562,10 +1608,11 @@ impl Manager {
                 _ = rx.changed() => {}
                 _ = tokio::time::sleep_until(deadline) => {
                     {
-                        let i = w.inner.lock().unwrap();
-                        if i.gen == gen {
+                        let mut i = w.inner.lock().unwrap();
+                        if i.gen == gen && !i.stop_killed {
                             if let Some(p) = i.pid {
-                                self.logs.line(&w.name, &format!("[manager] still running after {} s: SIGKILL", timeout.as_secs()));
+                                i.stop_killed = true;
+                                self.logs.line(&w.name, &format!("[manager] still running after {} s: SIGKILL (a save it was writing is abandoned)", timeout.as_secs()));
                                 unsafe { libc::kill(p as i32, libc::SIGKILL) };
                             }
                         }
@@ -1774,7 +1821,10 @@ impl Manager {
                 "store_chunks": i.store.len(),
                 "hot_cache": adopt.map(|p| json!({
                     "chunks": chunks,
-                    "complete": p.complete, "entries": p.entries, "snapshots": p.snapshots,
+                    // Complete: the save its header describes, with no record a worker already
+                    // loaded (and punched out) and never saved again.
+                    "complete": p.complete && p.consumed_bytes == 0, "consumed_bytes": p.consumed_bytes,
+                    "entries": p.entries, "snapshots": p.snapshots,
                     "file_bytes": p.file_bytes, "resident_bytes": p.resident_bytes,
                     "age_s": if p.complete { now_unix().saturating_sub(p.created_unix_ns / 1_000_000_000) as i64 } else { -1 },
                 })),

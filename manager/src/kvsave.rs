@@ -51,6 +51,9 @@ pub struct Peek {
     /// The file's size, and the pages it holds (records a worker loaded are holes).
     pub file_bytes: u64,
     pub resident_bytes: u64,
+    /// Bytes of its records that are holes: loaded, and so punched out, by a worker that adopted
+    /// it. Not 0: this is what is left of a save, not the complete save its header describes.
+    pub consumed_bytes: u64,
 }
 
 fn u32_at(h: &[u8], o: usize) -> u32 {
@@ -95,6 +98,50 @@ impl Chunks<'_> {
     }
     pub fn write_at(&self, buf: &[u8], off: u64) -> io::Result<()> {
         self.pieces(off, buf.len() as u64, |fd, inside, done, len| file(fd).write_all_at(&buf[done..done + len], inside))
+    }
+    /// Gives the range's pages back (a hole in each chunk it covers), as a worker does for a
+    /// record it loaded.
+    pub fn punch(&self, off: u64, n: u64) -> io::Result<()> {
+        self.pieces(off, n, |fd, inside, _, len| {
+            let r = unsafe { libc::fallocate(fd, libc::FALLOC_FL_PUNCH_HOLE | libc::FALLOC_FL_KEEP_SIZE, inside as i64, len as i64) };
+            if r == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+        })
+    }
+    /// The parts of [off, off + n) that still hold pages, as (logical offset, length): what a
+    /// worker loaded it punched out (SavedFile::release), and those parts are holes.
+    pub fn data_extents(&self, off: u64, n: u64) -> Vec<(u64, u64)> {
+        let mut out: Vec<(u64, u64)> = Vec::new();
+        let _ = self.pieces(off, n, |fd, inside, done, len| {
+            let (mut at, end) = (inside, inside + len as u64);
+            while at < end {
+                let d = unsafe { libc::lseek(fd, at as i64, libc::SEEK_DATA) };
+                if d < 0 {
+                    // ENXIO: a hole to the end. Anything else: it cannot be told, so it is data.
+                    if io::Error::last_os_error().raw_os_error() != Some(libc::ENXIO) {
+                        out.push((off + done as u64 + (at - inside), end - at));
+                    }
+                    break;
+                }
+                let d = (d as u64).max(at);
+                if d >= end {
+                    break;
+                }
+                let h = unsafe { libc::lseek(fd, d as i64, libc::SEEK_HOLE) };
+                let h = if h < 0 { end } else { (h as u64).min(end) };
+                let start = off + done as u64 + (d - inside);
+                match out.last_mut() {
+                    Some(l) if l.0 + l.1 == start => l.1 += h - d,
+                    _ => out.push((start, h - d)),
+                }
+                at = h.max(d + 1);
+            }
+            Ok(())
+        });
+        out
+    }
+    /// Bytes of [off, off + n) that are holes.
+    pub fn hole_bytes(&self, off: u64, n: u64) -> u64 {
+        n.saturating_sub(self.data_extents(off, n).iter().map(|e| e.1).sum::<u64>())
     }
     /// Pages the chunks hold (records a worker loaded are holes).
     pub fn resident(&self) -> u64 {
@@ -143,6 +190,7 @@ pub fn peek_chunks(c: Chunks) -> Peek {
     p.data_bytes = u64_at(&h, KVSAVE_OFF_DATA_BYTES);
     p.block_tokens = u64_at(&h, KVSAVE_OFF_BLOCK_TOKENS) as i64;
     p.file_bytes = end.div_ceil(4096) * 4096;
+    p.consumed_bytes = c.hole_bytes(KVSAVE_HEADER_BYTES as u64, index_off - KVSAVE_HEADER_BYTES as u64);
     p.complete = true;
     p
 }
@@ -189,10 +237,20 @@ pub fn persist(c: Chunks, dir: &Path, served: &str, punch: bool) -> io::Result<P
     let tmp = dir.join(format!("{name}.tmp"));
     let run = || -> io::Result<()> {
         let out = File::create(&tmp)?;
+        out.set_len(p.file_bytes)?;
         let mut buf = vec![0u8; 8 << 20];
-        let mut off = KVSAVE_HEADER_BYTES as u64;
-        while off < p.file_bytes {
-            let n = ((p.file_bytes - off) as usize).min(buf.len());
+        // Only what is still there is copied: a record a worker loaded stays a hole in the file,
+        // so the engine that adopts the file leaves it out instead of reading zeroes as a record.
+        let mut pieces: Vec<(u64, usize)> = Vec::new();
+        for (start, len) in c.data_extents(KVSAVE_HEADER_BYTES as u64, p.file_bytes - KVSAVE_HEADER_BYTES as u64) {
+            let mut at = start;
+            while at < start + len {
+                let n = ((start + len - at) as usize).min(buf.len());
+                pieces.push((at, n));
+                at += n as u64;
+            }
+        }
+        for (off, n) in pieces {
             c.read_at(&mut buf[..n], off)?;
             out.write_all_at(&buf[..n], off)?;
             if punch {
@@ -203,7 +261,6 @@ pub fn persist(c: Chunks, dir: &Path, served: &str, punch: bool) -> io::Result<P
                     Ok(())
                 });
             }
-            off += n as u64;
         }
         c.read_at(&mut buf[..KVSAVE_HEADER_BYTES], 0)?;
         out.write_all_at(&buf[..KVSAVE_HEADER_BYTES], 0)?;
@@ -314,6 +371,32 @@ mod tests {
         assert!(p.complete && p.entries == 40, "{p:?}");
         assert_eq!(f.metadata().unwrap().len(), p.file_bytes);
         assert!(c.resident() < before);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Audit 2026-11-16 §3.1: a save a worker adopted and loaded from has holes where its records
+    /// were; the header alone still reads as complete. The peek counts them, and a persisted copy
+    /// keeps them as holes.
+    #[test]
+    fn hot_cache_a_save_a_worker_loaded_from_reports_what_was_consumed_and_persists_its_holes() {
+        let owned = chunks(4, 64 << 10);
+        let fds: Vec<RawFd> = owned.iter().map(|f| f.as_raw_fd()).collect();
+        let c = Chunks { fds: &fds, chunk: 64 << 10 };
+        write_minimal(c, "radiance-swift", 40).unwrap();
+        assert_eq!(peek_chunks(c).consumed_bytes, 0);
+        // Records 3..=19 loaded: 17 pages across the first chunk's end.
+        c.punch(KVSAVE_HEADER_BYTES as u64 + 3 * 4096, 17 * 4096).unwrap();
+        let p = peek_chunks(c);
+        assert!(p.complete, "{p:?}");
+        assert_eq!(p.consumed_bytes, 17 * 4096);
+        assert_eq!(c.data_extents(KVSAVE_HEADER_BYTES as u64, 40 * 4096),
+                   vec![(4096, 3 * 4096), (4096 + 20 * 4096, 20 * 4096)]);
+        let dir = std::env::temp_dir().join(format!("rm-persist-holes-{}", std::process::id()));
+        let path = persist(c, &dir, "radiance-swift", false).unwrap();
+        let f = File::open(&path).unwrap();
+        let q = peek(f.as_raw_fd());
+        assert!(q.complete && q.entries == 40, "{q:?}");
+        assert_eq!(q.consumed_bytes, 17 * 4096, "the copy filled the holes in");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

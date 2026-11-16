@@ -5,6 +5,12 @@
  * idle KV is saved for the next start (mempress/kvsave.h), the engine is torn down. The handler
  * only stores to lock-free atomics; a watcher thread does the work.
  *
+ * A repeated signal is another stop cause, not an order to die. SIGTERM is ignored while the
+ * engine drains and while it saves; SIGINT is ignored while it saves. So the save is bounded
+ * instead (SaveScope): past its bound the process ends itself with status kSaveTimeoutExit, and
+ * what it wrote is not a complete save (the header goes last). Outside the save a second SIGINT
+ * kills at once, as does any signal after the save. The supervisor's last resort is SIGKILL.
+ *
  * Kept apart from the engine so the signal behaviour is tested with real signals on a real
  * process without a model (tests/stop_signal_test.cpp). */
 #pragma once

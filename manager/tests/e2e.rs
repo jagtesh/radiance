@@ -529,6 +529,94 @@ fn hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdo
     assert!(p.complete && p.served == "m1" && p.entries == 2, "{p:?}");
 }
 
+/// Audit 2026-11-16 §3.1 (C32). Two overlapping stop causes (a reload's restart and POST
+/// /manager/stop; an unload; rung H4; shutdown) each sent SIGTERM, and the second killed the
+/// worker in the middle of its exit save. The worker here dies on a second SIGTERM mid-save, as
+/// the engine then did, with real signals: the manager must signal a stopping worker once, and
+/// every other stop must wait for the same exit.
+#[test]
+fn a_stopping_worker_is_signalled_once_and_overlapping_stops_wait_for_its_save() {
+    let m = Mgr::start("[model:m1]\nfake-save-ms = 1200\nfake-term-twice-dies = on\n", "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    let a = format!("Bearer {KEY}");
+    std::thread::scope(|sc| {
+        let first = sc.spawn(|| m.control("/manager/stop?model=m1").status);
+        m.wait_for("the save to begin", |m| m.logs().contains("I fake: saving"));
+        // Two more causes while it saves.
+        let second = sc.spawn(|| m.control("/manager/stop?model=m1").status);
+        let third = sc.spawn(|| m.req("POST", "/api/models/unload/m1", &[("Authorization", &a)], b"").status);
+        assert_eq!(first.join().unwrap(), 200);
+        assert_eq!(second.join().unwrap(), 200);
+        assert_eq!(third.join().unwrap(), 200);
+    });
+    let logs = m.logs();
+    let st = m.status("m1");
+    assert_eq!(logs.matches("SIGTERM to").count(), 1, "signalled more than once:\n{logs}");
+    assert!(!logs.contains("I fake: SIGTERM 2"), "the worker saw a second SIGTERM:\n{logs}");
+    assert_eq!(st["state"], "stopped");
+    assert_eq!(st["last_exit"]["signal"], Value::Null, "{st}\n{logs}");
+    assert_eq!(st["last_exit"]["code"], 0, "{st}\n{logs}");
+    assert_eq!(st["hot_cache"]["complete"], true, "{st}\n{logs}");
+    assert_eq!(st["hot_cache"]["entries"], 2, "{st}");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 2);
+}
+
+/// The other half of C32: the manager escalates to SIGKILL only at the deadline of the first
+/// stop (a later stop neither signals again nor extends it), the save the worker was writing is
+/// abandoned (its chunks go back to the pool; nothing of it is adopted), and the older save the
+/// dead worker had adopted and loaded from is reported as partly consumed, not as complete.
+#[test]
+fn a_worker_hung_in_its_save_is_killed_at_the_first_stops_deadline_and_its_save_is_abandoned() {
+    let m = Mgr::start("[model:m1]\nfake-save-hangs-from = 2\nfake-consume = on\nfake-save-ms = 1\n", "worker-stop-timeout-s = 2");
+    // The first worker saves 3 entries; the second adopts them and loads them (punched).
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    assert_eq!(m.status("m1")["hot_cache"]["entries"], 3);
+    assert_eq!(m.status("m1")["hot_cache"]["consumed_bytes"].as_u64().unwrap_or(0), 0);
+    let pool_before = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 3);
+    let t0 = Instant::now();
+    let (d1, d2) = std::thread::scope(|sc| {
+        let first = sc.spawn(|| {
+            let r = m.control("/manager/stop?model=m1").status;
+            (r, t0.elapsed())
+        });
+        m.wait_for("the second save to begin", |m| m.logs().matches("I fake: saving").count() == 2);
+        std::thread::sleep(Duration::from_millis(900));
+        let second = sc.spawn(|| {
+            let r = m.control("/manager/stop?model=m1").status;
+            (r, t0.elapsed())
+        });
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    assert_eq!((d1.0, d2.0), (200, 200));
+    let logs = m.logs();
+    let st = m.status("m1");
+    // One SIGTERM for each of the two stops of this test, never a second to the hung worker.
+    assert_eq!(logs.matches("SIGTERM to").count(), 2, "{logs}");
+    assert!(!logs.contains("I fake: SIGTERM 2"), "{logs}");
+    assert_eq!(logs.matches(": SIGKILL").count(), 1, "{logs}");
+    // Killed at the first stop's deadline (2 s), not 2 s after the later stop (2.9 s+).
+    assert!(d1.1 >= Duration::from_millis(1900) && d1.1 < Duration::from_millis(2700), "first stop took {:?}\n{logs}", d1.1);
+    assert!(d2.1 < Duration::from_millis(2700), "the later stop extended the deadline: {:?}\n{logs}", d2.1);
+    assert_eq!(st["last_exit"]["signal"], 9, "{st}");
+    // The abandoned save: said so, its chunks back in the pool, and not what the status shows.
+    assert!(logs.contains("its exit save was not completed"), "{logs}");
+    let pool_after = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert!(pool_before["held"].as_u64().is_some());
+    assert_eq!(pool_after["held"], pool_before["held"], "{pool_before} -> {pool_after}");
+    // The older save: still the header of 3 entries, but its records were loaded by the dead
+    // worker; the manager says so instead of presenting it as a complete save.
+    let hc = st["hot_cache"].clone();
+    assert_eq!(hc["entries"], 3, "{hc}");
+    assert!(hc["consumed_bytes"].as_u64().unwrap_or(0) >= 3 * 4096, "{hc}");
+    assert_eq!(hc["complete"], false, "{hc}");
+    assert!(logs.contains("already loaded by the worker that ended"), "{logs}");
+}
+
 #[test]
 fn hot_cache_off_passes_no_descriptors() {
     let m = Mgr::start(BASIC, "hot-cache = off\n");
