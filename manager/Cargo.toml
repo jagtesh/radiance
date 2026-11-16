@@ -16,6 +16,7 @@ name = "radiance-fake-worker"
 path = "src/bin/fake_worker.rs"
 
 [dependencies]
+radiance-mcp = { path = "../mcp" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "signal", "sync", "time", "fs"] }
 hyper = { version = "1", features = ["server", "client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }

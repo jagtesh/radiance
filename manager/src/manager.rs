@@ -177,6 +177,7 @@ struct SpawnReq {
 }
 
 pub struct Manager {
+    pub mcp: Arc<radiance_mcp::Service>,
     pub cfg: RwLock<Arc<Config>>,
     pub routes: RwLock<Arc<Routes>>,
     pub workers: RwLock<BTreeMap<String, Arc<Worker>>>,
@@ -415,7 +416,9 @@ impl Manager {
                 }
             })
             .unwrap();
+        let mcp = Arc::new(radiance_mcp::Service::new(cfg.manager.int("mcp-max-jobs") as usize));
         let m = Arc::new(Manager {
+            mcp,
             routes: RwLock::new(Arc::new(Routes::new(&cfg))),
             cfg: RwLock::new(Arc::new(cfg)),
             workers: RwLock::new(BTreeMap::new()),

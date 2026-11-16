@@ -1164,3 +1164,58 @@ fn back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory() {
     assert!(answers.iter().any(|l| l.contains("-r0 ")) && answers.iter().any(|l| l.contains("-r1 ")), "{logs}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+fn mcp_post(m:&Mgr, v:Value)->Resp {
+    m.req("POST","/mcp",&[("Authorization",&format!("Bearer {KEY}")),("Content-Type","application/json"),("Accept","application/json, text/event-stream")],v.to_string().as_bytes())
+}
+const MCP_MODELS:&str="[model:canvas]\nuse = image\n[manager:canvas]\ncapabilities-in = text,image\ncapabilities-out = image\naliases = canvas-edit\ndescription = Test canvas\n[model:words]\nuse = text\n[model:krea2]\n[model:m1]\n";
+#[test]
+fn mcp_transport_auth_catalog_and_direct_call_errors() {
+    let m=Mgr::start(MCP_MODELS,"mcp-public-url = http://localhost:8000\nmcp-default-image = canvas\nmcp-default-edit = canvas\n");
+    assert_eq!(m.req("POST","/mcp",&[],b"{}").status,401);
+    assert_eq!(m.get("/mcp").status,405);
+    assert_eq!(m.req("POST","/mcp",&[("Origin","http://evil.test")],b"{}").status,403);
+    assert_eq!(m.req("OPTIONS","/mcp",&[("Origin","http://evil.test")],b"").status,403);
+    let init=mcp_post(&m,json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"test","version":"1"},"capabilities":{}}}));
+    assert_eq!(init.status,200);assert_eq!(init.json()["result"]["serverInfo"]["name"],"radiance");
+    let notification=mcp_post(&m,json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
+    assert_eq!(notification.status,202);assert!(notification.body.is_empty());
+    let tools=mcp_post(&m,json!({"jsonrpc":"2.0","id":"tools","method":"tools/list"})).json();
+    let choices=&tools["result"]["tools"][0]["inputSchema"]["properties"]["model"]["enum"];
+    assert_eq!(choices,&json!(["canvas","canvas-edit"]));
+    let wrong=mcp_post(&m,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"generate_image","arguments":{"prompt":"a cat","model":"old-comfy-name"}}})).json();
+    assert_eq!(wrong["result"]["isError"],true);assert!(wrong["result"]["structuredContent"]["error"].as_str().unwrap().contains("canvas, canvas-edit"));
+    assert_eq!(m.status("canvas")["state"],"stopped");
+    assert_eq!(mcp_post(&m,json!({"jsonrpc":"2.0","id":3,"method":"bogus"})).json()["error"]["code"],-32601);
+    assert_eq!(mcp_post(&m,json!([])).status,400);
+    let invalid=m.req("POST","/mcp",&[("Authorization",&format!("Bearer {KEY}")),("Content-Type","application/json"),("MCP-Protocol-Version","invalid")],b"{}");
+    assert_eq!(invalid.status,400);
+}
+#[test]
+fn mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch() {
+    let m=Mgr::start(MCP_MODELS,"presets = presets.json\nmcp-public-url = http://localhost:8000\nmcp-default-image = render\nmcp-default-edit = revise\n");
+    std::fs::write(m.dir.join("presets.json"),json!({"render":{"model":"canvas","params":{"fake_mcp_image":true,"steps":7}},"revise":{"model":"canvas","params":{"fake_mcp_image":true,"mode":"identity_edit"}}}).to_string()).unwrap();
+    assert_eq!(m.control("/manager/reload").status,200);
+    // No information tool call or even initialize is needed before the operation.
+    let generated=mcp_post(&m,json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate_image","arguments":{"prompt":"a cat","seed":0,"request_id":"direct"}}})).json();
+    let result=&generated["result"]["structuredContent"];
+    assert_eq!(result["status"],"completed","{generated}");
+    assert_eq!(result["result"]["request"]["model"],"canvas");assert_eq!(result["result"]["request"]["steps"],7);assert_eq!(result["result"]["request"]["seed"],0);
+    let image=result["result"]["images"][0]["image"].as_str().unwrap();
+    let download=m.req("GET",&format!("/mcp/media/{image}"),&[],b"");assert_eq!(download.status,200);assert!(download.body.starts_with(b"\x89PNG"));
+    let ticket=mcp_post(&m,json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"upload_image","arguments":{}}})).json();
+    let url=ticket["result"]["structuredContent"]["upload_url"].as_str().unwrap();let path=url.strip_prefix("http://localhost:8000").unwrap();
+    let upload=m.req("PUT",path,&[],b"\x89PNG\r\n\x1a\ninput");assert_eq!(upload.status,200);
+    let reference=upload.json()["image"].clone();
+    let edited=mcp_post(&m,json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"edit_image","arguments":{"prompt":"combine","image":[image,reference]}}})).json();
+    let result=&edited["result"]["structuredContent"];
+    assert_eq!(result["status"],"completed","{edited}");assert_eq!(result["result"]["request"]["mode"],"identity_edit");
+    assert_eq!(result["result"]["request"]["images"].as_array().unwrap().len(),2);
+    assert_eq!(m.req("PUT","/mcp/uploads/not-a-ticket",&[],b"test").status,401);
+    assert_eq!(m.req("GET","/mcp/media/../../etc/passwd",&[],b"").status,401);
+    // Reload changes the next tools/list: no separate catalog file, restart or stale snapshot.
+    let conf=m.dir.join("radiance.conf");let text=std::fs::read_to_string(&conf).unwrap().replace("canvas-edit","renamed-edit");std::fs::write(conf,text).unwrap();
+    assert_eq!(m.control("/manager/reload").status,200);
+    let tools=mcp_post(&m,json!({"jsonrpc":"2.0","id":4,"method":"tools/list"})).json();
+    assert!(tools.to_string().contains("renamed-edit"));assert!(!tools.to_string().contains("canvas-edit"));
+}

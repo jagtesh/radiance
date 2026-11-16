@@ -12,3 +12,5 @@ pub mod pool;
 pub mod resolve;
 pub mod server;
 pub mod vram;
+
+pub mod mcp;

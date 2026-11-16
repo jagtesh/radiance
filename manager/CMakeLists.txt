@@ -29,6 +29,6 @@ add_custom_target(radiance_manager ALL
 if(RAD_BUILD_TESTS)
   add_test(NAME manager_cargo_test
            COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${RAD_CARGO_TARGET}
-                   ${RAD_CARGO} test --locked --quiet --manifest-path ${CMAKE_SOURCE_DIR}/manager/Cargo.toml)
+                   ${RAD_CARGO} test --workspace --locked --quiet --manifest-path ${CMAKE_SOURCE_DIR}/manager/Cargo.toml)
   set_tests_properties(manager_cargo_test PROPERTIES LABELS "unit;fast" TIMEOUT 600 RUN_SERIAL TRUE)
 endif()

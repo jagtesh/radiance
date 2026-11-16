@@ -36,6 +36,13 @@ const fn spec(name: &'static str, default: &'static str, kind: Kind, help: &'sta
 /// (scripts/gen-defaults-conf.py from `radiance-manager --print-defaults`).
 pub static MANAGER_SPECS: &[Spec] = &[
     spec("listen", "0.0.0.0:8000", Kind::Addr, "address:port the manager serves (clients, keys, routing)"),
+    spec("mcp", "on", Kind::Switch, "serve MCP in this manager at /mcp, with the same API keys"),
+    spec("mcp-store", "runtime/manager/mcp", Kind::Path, "MCP images and durable job records; relative to radiance.conf"),
+    spec("mcp-public-url", "", Kind::Text, "public manager origin for MCP upload/image links and accepted browser Origin; empty: relative links and no browser origins"),
+    spec("mcp-default-image", "", Kind::Text, "default served ID for generate_image; empty: clients must choose a model"),
+    spec("mcp-default-edit", "", Kind::Text, "default served ID for edit_image; empty: clients must choose a model"),
+    spec("mcp-max-jobs", "16", Kind::Int(1, 1024), "maximum active MCP jobs (set at manager startup)"),
+    spec("mcp-wait-seconds", "180", Kind::Int(0, 3600), "wait this long for a media job before returning its pending generation_id"),
     spec("api-keys-file", "", Kind::Path, "one API key per line (mode 0600, outside version control); empty: no key needed. Sent as Authorization: Bearer, x-api-key or a Basic password"),
     spec("presets", "", Kind::Path, "JSON file of parameter-set IDs: {\"ID\": {\"model\": BASE, \"params\": {...}}}; a key ending in ? is set only when the request lacks it"),
     spec("worker-binary", "", Kind::Path, "the engine the workers run; empty: the radiance beside this executable (build/bin/radiance)"),
@@ -325,6 +332,16 @@ pub fn load_text(path: &Path, text: &str) -> Result<Config, String> {
             .collect();
         if cfg.api_keys.is_empty() {
             return Err(format!("api-keys-file {}: no key in it (leave the option empty for no keys)", p.display()));
+        }
+    }
+    if cfg.manager.on("mcp") && cfg.path_opt("mcp-store").is_none() {
+        return Err("mcp-store must not be empty when MCP is enabled".into());
+    }
+    let origin = cfg.manager.get("mcp-public-url").trim_end_matches('/');
+    if !origin.is_empty() {
+        let uri: hyper::Uri = origin.parse().map_err(|_| "mcp-public-url must be an http(s) origin")?;
+        if !matches!(uri.scheme_str(), Some("http" | "https")) || uri.authority().is_none() || uri.authority().is_some_and(|a|a.as_str().contains('@')) || uri.path_and_query().is_some_and(|pq|pq.as_str()!="/") {
+            return Err("mcp-public-url must be an http(s) origin without credentials, path or query".into());
         }
     }
     Ok(cfg)
