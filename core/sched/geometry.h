@@ -106,6 +106,18 @@ int64_t prefill_shared_tok(const Config& cfg);
  * interval. Bring-up asks it before the geometry is resolved (Engine::drafter_window_snap). */
 bool window_snapshots(const Program& prog, const Config& cfg);
 
+/* Whether a block drafter's own window rides in the checkpoint slot beside what the trunk restores
+ * (KVManager::set_drafter_window_snapshot): a speculating block drafter with a windowed group of
+ * its own, on a model whose hits resume at a snapshot at all (linear state, or a trunk window
+ * under window_snapshots), with a prefix cache and an interval. Without it a hit leaves a hole in
+ * the drafter's cache, and draft refill ends every hit a drafter window before the prompt's end:
+ * on Swift (a hybrid, a 2048-token DFlash2 window) no prompt under 2048 tokens reused anything.
+ * Its context pass reads the trunk's hidden states, so the window cannot be refilled without
+ * recomputing the trunk; the slot carrying it costs window_blocks pages a snapshot (20 MiB on
+ * Swift, beside 161 MiB of linear state). Bring-up asks it before the KV manager plans its
+ * groups (Engine::drafter_window_snap). */
+bool drafter_window_snapshots(const Program& prog, const Config& cfg);
+
 /* Resolve the geometry from the declared program and the operator's budgets.
  *
  * Returns RAD_E_INVAL when cfg.max_tok is too small (the required number is in

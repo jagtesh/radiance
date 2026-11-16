@@ -3993,7 +3993,8 @@ int Engine::size_checkpoint_store(int64_t slot, const char* what) {
      * with the model's own state -- any hybrid's linear layers, any KV encoding's mirror -- since
      * it is measured from this rank's slot and the host's own spare memory. */
     const int64_t floor_slots =
-        std::min<int64_t>(checkpoint_slots_want(*pol, cfg_.max_seqs, ctx, interval),
+        std::min<int64_t>(checkpoint_slots_want(*pol, cfg_.max_seqs, ctx, interval,
+                                                geo_.turn_ring),
                           kCheckpointSlotsFloor);
     const int64_t floor_bytes =
         slot > INT64_MAX / std::max<int64_t>(floor_slots, 1) ? INT64_MAX : floor_slots * slot;
@@ -4036,14 +4037,15 @@ int Engine::size_checkpoint_store(int64_t slot, const char* what) {
     const int64_t total = meminfo_bytes("MemTotal");
     const int64_t share = total > 0 ? total / 8 : room;
     const CheckpointSlots c = checkpoint_slots_auto(*pol, cfg_.max_seqs, ctx, interval, slot,
-                                                    share, room);
+                                                    share, room, geo_.turn_ring);
     cfg_.checkpoint_slots = c.slots;
 
     const std::string need =
         fmt("%lld a sequence for --max-num-seqs %lld: %s keeps %lld for a %lld-token session at "
-            "a %lld-token interval, and one more for a running turn", (long long)c.per_seq,
-            (long long)cfg_.max_seqs, pol->name(), (long long)(c.per_seq - 1), (long long)ctx,
-            (long long)interval);
+            "a %lld-token interval, %lld turn snapshot(s) (--checkpoint-turn-ring), and one more "
+            "for a running turn", (long long)c.per_seq, (long long)cfg_.max_seqs, pol->name(),
+            (long long)(c.per_seq - 1 - geo_.turn_ring), (long long)ctx, (long long)interval,
+            (long long)geo_.turn_ring);
     std::string bound;
     if (c.bound == CheckpointSlots::Bound::Share)
         bound = fmt("; %lld wanted, held to an eighth of host memory (%s); --checkpoint-slots N "

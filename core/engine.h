@@ -658,18 +658,16 @@ private:
      * (RadArchProbe::tree_pays). */
     bool draft_tree_ = false;
     int  block_pass(const RadBatch* db, const char* what, int step);
-    /* A program's block drafter rides its window in the window snapshot: it stores its context
-     * in the context pass right behind the trunk step, and the snapshot is saved after that. Only
-     * where the trunk's window is snapshotted at all (window_snapshots): a full-attention trunk
-     * takes no snapshot for a drafter's window alone. */
-    bool drafter_window_snap(const Program& p) const {
-        return cfg_.n_spec > 0 && p.drafter.kind == RAD_DRAFT_BLOCK && p.drafter.depth > 0 &&
-               window_snapshots(p, cfg_);
-    }
-    /* The drafter's window rides in the window snapshot (KVManager::drafter_window_snapshot), so
-     * the checkpoint save waits for its context pass (save_checkpoints). */
+    /* A program's block drafter rides its window in the checkpoint slot: it stores its context
+     * in the context pass right behind the trunk step, and its half of the snapshot is saved
+     * after that. Wherever a hit resumes at a snapshot at all, linear state (Swift) or a trunk
+     * window (drafter_window_snapshots): a full-attention trunk takes no snapshot for a drafter's
+     * window alone. */
+    bool drafter_window_snap(const Program& p) const { return drafter_window_snapshots(p, cfg_); }
+    /* The drafter's window rides in the snapshot (KVManager::drafter_window_snapshot): the trunk's
+     * half is saved behind the step, the drafter's behind its context pass (save_checkpoints). */
     bool drafter_snap_ = false;
-    int  save_checkpoints();
+    int  save_checkpoints(KVManager::CkPart part);
     /* A tree drafter (rad_drafter_tree), driven on the card only: ADV_BTAKE takes its parents,
      * ADV_COMPACT moves the accepted path's K and V after the acceptance, and ADV_CTXTREE stages
      * the context pass by that path. */

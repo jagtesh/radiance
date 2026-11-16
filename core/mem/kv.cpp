@@ -275,14 +275,15 @@ int KVManager::plan_groups(const std::vector<KVGroupInfo>& groups, const Config&
     /* Then the window behind a checkpoint, after the linear state (see has_window_snapshot). A
      * trunk's window rides in the slot whether or not linear state is beside it: a hit resumes at
      * a snapshot either way, and without the window there it could not resume at all. A drafter's
-     * window rides there only on a model without linear state (set_drafter_window_snapshot). */
-    bool has_state = false;
-    for (const auto& p : plans_) has_state = has_state || p.stateful();
+     * window rides there where the engine asks (set_drafter_window_snapshot), beside linear state
+     * too: without it a hit leaves a hole in the drafter's cache that only recomputing the trunk
+     * over the drafter's window fills (draft refill), which on Swift was every prompt under its
+     * 2048-token window. */
     for (size_t i = 1; i < plans_.size(); ++i) {
         KVGroupPlan& p = plans_[i];
         p.drafter = groups[i].drafter;
         p.win_snap = p.kind == RAD_KV_WINDOW && p.window_blocks > 0 && !p.runtime_win &&
-                     (!groups[i].drafter || (snap_drafter_ && !has_state));
+                     (!groups[i].drafter || snap_drafter_);
         if (p.win_snap && !p.zero && p.n_layers > 0)
             window_ck_bytes_ += p.window_blocks * p.bytes_per_block;
     }
@@ -1993,7 +1994,11 @@ void* KVManager::checkpoint_ptr(int32_t slot) const {
 /* Save and restore share one traversal because the blob has no header: its layout is defined
  * only by this walk order. */
 int KVManager::checkpoint_copy(const int32_t* state_slots, int n_slots, int32_t ck_slot,
-                               bool save, RadStream s, const std::vector<int32_t>* win) {
+                               bool save, RadStream s, const std::vector<int32_t>* win,
+                               CkPart part) {
+    /* CkPart: the trunk's half (linear state, a trunk's window) and the drafter's window are saved
+     * at different points of the step (Engine::save_checkpoints); a restore takes the whole slot. */
+    const bool trunk = part != CkPart::Drafter, draft = part != CkPart::Trunk;
     /* The slot must be held in the shared store (rank 0 hands out ids, so followers check the
      * store). A slot not in use is a lifetime fault in whoever handed out the id. */
     const char* dir = save ? "save into" : "restore from";
@@ -2012,7 +2017,7 @@ int KVManager::checkpoint_copy(const int32_t* state_slots, int n_slots, int32_t 
         RAD_ERR("checkpoint %s slot %d: the store has no address for it", dir, (int)ck_slot);
         return RAD_E_INVAL;
     }
-    if (!state_slots || n_slots < (int)plans_.size()) {
+    if (trunk && (!state_slots || n_slots < (int)plans_.size())) {
         RAD_ERR("checkpoint %s slot %d: %d state slot(s) named for %d group(s)", dir, (int)ck_slot,
                 state_slots ? n_slots : 0, (int)plans_.size());
         return RAD_E_INVAL;
@@ -2024,6 +2029,10 @@ int KVManager::checkpoint_copy(const int32_t* state_slots, int n_slots, int32_t 
     for (size_t g = 0; g < plans_.size(); ++g) {
         const KVGroupPlan& p = plans_[g];
         if (!p.stateful()) continue;
+        if (!trunk) {                              /* the drafter's half: past the state only */
+            off += p.layer_bytes_per_state() * p.n_layers;
+            continue;
+        }
         const int32_t slot = state_slots[g];
         if (slot < 0) {                            /* no state to save, or none to restore into */
             RAD_ERR("checkpoint %s slot %d: the sequence holds no state slot in group %d", dir,
@@ -2070,6 +2079,10 @@ int KVManager::checkpoint_copy(const int32_t* state_slots, int n_slots, int32_t 
             if (!p.win_snap) continue;
             const size_t row0 = wi;
             wi += (size_t)p.window_blocks;
+            if (p.drafter ? !draft : !trunk) {     /* the other half's: saved at its own point */
+                if (!p.zero && p.n_layers > 0) off += p.window_blocks * p.bytes_per_block;
+                continue;
+            }
             if (p.zero || p.n_layers <= 0) continue;
             if (wi > win->size() || !p.base) {
                 RAD_ERR("checkpoint %s slot %d: window group %d has %zu row(s) named for %lld",
@@ -2110,15 +2123,16 @@ int KVManager::checkpoint_copy(const int32_t* state_slots, int n_slots, int32_t 
 }
 
 int KVManager::checkpoint_save(const int32_t* slots, int n, int32_t ck, RadStream s,
-                               const std::vector<int32_t>* win) {
-    return checkpoint_copy(slots, n, ck, /*save=*/true, s, win);
+                               const std::vector<int32_t>* win, CkPart part) {
+    return checkpoint_copy(slots, n, ck, /*save=*/true, s, win, part);
 }
 int KVManager::checkpoint_restore(const int32_t* slots, int n, int32_t ck, RadStream s,
                                   const std::vector<int32_t>* win) {
-    return checkpoint_copy(slots, n, ck, /*save=*/false, s, win);
+    return checkpoint_copy(slots, n, ck, /*save=*/false, s, win, CkPart::All);
 }
 
-bool KVManager::window_rows(uint64_t id, int64_t pos, std::vector<int32_t>* out) const {
+bool KVManager::window_rows(uint64_t id, int64_t pos, std::vector<int32_t>* out,
+                            CkPart part) const {
     out->clear();
     const Seq* s = find(id);
     if (!s || pos <= 0) return false;
@@ -2130,6 +2144,8 @@ bool KVManager::window_rows(uint64_t id, int64_t pos, std::vector<int32_t>* out)
         if (!p.win_snap) continue;
         const size_t row0 = out->size();
         out->resize(row0 + (size_t)p.window_blocks, -1);
+        /* The other half's rows stay -1: that save does not read them (checkpoint_copy). */
+        if (p.drafter ? part == CkPart::Trunk : part == CkPart::Drafter) continue;
         if (p.zero || p.block_size <= 0 || pos % p.block_size != 0) {
             if (p.zero) continue;
             return false;

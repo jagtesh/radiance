@@ -1052,9 +1052,13 @@ int Engine::step_loop() {
 
         /* Snapshot after the step that produced the state (save_checkpoints). Where a block
          * drafter's window rides in the snapshot, its context pass must store the step's rows
-         * first, so the card's driver saves right behind that pass instead. */
-        if (!(block_drafting() && drafter_snap_)) {
-            const int ss = save_checkpoints();
+         * first, so only the trunk's half is saved here and the drafter's behind that pass
+         * (issue_block_drafter). Under --draft-ngram-first that pass runs after the commit, so the
+         * trunk's half, which decides the text, never waits for it. */
+        {
+            const int ss = save_checkpoints(block_drafting() && drafter_snap_
+                                                ? KVManager::CkPart::Trunk
+                                                : KVManager::CkPart::All);
             if (ss < 0) return fail_loop(ss);
         }
 
@@ -1424,22 +1428,36 @@ int Engine::collect_pooled(const RadBatch* b, StepOut& so) {
  * state after it. Under the scheduler's lock, as the restore. A block drafter's window in the
  * snapshot (drafter_snap_) is saved behind the drafter's context pass (issue_block_drafter),
  * which writes only the drafter's groups. */
-int Engine::save_checkpoints() {
+int Engine::save_checkpoints(KVManager::CkPart part) {
     const StepPlan& plan = sched_.plan();
     bool any_save = false;
     for (const StepEntry& e : plan.e)
         if (e.ckpt_slot >= 0 && e.ckpt_tok >= 0) { any_save = true; break; }
+    const bool drafter_half = part == KVManager::CkPart::Drafter;
     if (any_save) {
         const int ss = sched_.locked([&]() -> int {
             for (const StepEntry& e : plan.e) {
                 if (e.ckpt_slot < 0 || e.ckpt_tok < 0) continue;
                 if (!state_slots_of(e.seq, &ckpt_slots_)) continue;
+                /* The drafter's half under --draft-ngram-first runs after the commit, which may
+                 * have closed the sequence (a cancel at this step) and given its reservation back.
+                 * Its window decides only what the drafter proposes, never the text (every draft
+                 * is verified), so such a slot is left without it rather than failing the loop. */
+                if (drafter_half &&
+                    (!ranks_[0]->kv.checkpoint_held(e.ckpt_slot) ||
+                     !ranks_[0]->kv.window_rows(e.seq, e.ctx_len + e.ckpt_tok + 1, &ckpt_win_,
+                                                part))) {
+                    RAD_DEBUG("sequence %llu: checkpoint slot %d keeps no drafter window (the "
+                              "sequence or its slot is gone)", (unsigned long long)e.seq,
+                              (int)e.ckpt_slot);
+                    continue;
+                }
                 /* The window behind the checkpoint position. This step's chunk reaches it, and
                  * a window slides only from a step's first query, so a miss is a broken
                  * invariant; skipping would commit a slot holding another sequence's pages. */
-                if (ranks_[0]->kv.has_window_snapshot() &&
+                if (!drafter_half && ranks_[0]->kv.has_window_snapshot() &&
                     !ranks_[0]->kv.window_rows(e.seq, e.ctx_len + e.ckpt_tok + 1,
-                                               &ckpt_win_)) {
+                                               &ckpt_win_, part)) {
                     RAD_ERR("sequence %llu: the window behind checkpoint %d is not held",
                             (unsigned long long)e.seq, (int)(e.ctx_len + e.ckpt_tok + 1));
                     return RAD_E_STATE;
@@ -1449,7 +1467,7 @@ int Engine::save_checkpoints() {
                     const int s = rk->kv.checkpoint_save(ckpt_slots_.data(),
                                                          (int)ckpt_slots_.size(),
                                                          e.ckpt_slot, rk->ctx.stream(),
-                                                         &ckpt_win_);
+                                                         &ckpt_win_, part);
                     if (s < 0) {
                         RAD_ERR("rank %d could not snapshot sequence %llu into checkpoint slot "
                                 "%d: %s", rk->index, (unsigned long long)e.seq,
