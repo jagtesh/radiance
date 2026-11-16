@@ -1,0 +1,26 @@
+[
+  {
+    "path": "build/bin/radiance",
+    "sha256": "85f131f444846b9396d23120296f0fec0f45c8cf77b07094dc9d160532c6bd97"
+  },
+  {
+    "path": "build/bin/radiance-manager",
+    "sha256": "586464d12a591a3990e46ce58208f37243342800c4b1374b7eaa783e58c3f3e3"
+  },
+  {
+    "path": "build/radiance_home/kernels/libr4d.so",
+    "sha256": "8afd2be438b2cdff982f7066b4c9bc1a91b7cadbb5880f7f9c8562197c54df12"
+  },
+  {
+    "path": "build/radiance_home/kernels/libref.so",
+    "sha256": "df4946a979494bc61937924d2c2ceb538fbb1da1538130376331304fc8502013"
+  },
+  {
+    "path": "build/radiance_home/kernels/libavx.so",
+    "sha256": "f9683f636e4f10f324a06c8b8f933cb4ceeb2946082c607f590e3ca5f4b3cff3"
+  },
+  {
+    "path": "build/radiance_home/architectures/krea2.so",
+    "sha256": "8fecf2feedee41ffd6586b66ec9116e2d8a001bb471184bc7918ad2767d47efb"
+  }
+]

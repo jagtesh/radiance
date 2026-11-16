@@ -1,0 +1,6 @@
+attn_prefill_h256_gqa2_bf16kv prefill 37     rows   37       rel_l2 1.59e-03  max_abs 7.45e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill ragged rows   66       rel_l2 1.64e-03  max_abs 7.66e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill 11 ctx 2049 rows   11       rel_l2 1.85e-03  max_abs 5.90e-04  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill ragged ctx 1500 rows   66       rel_l2 1.79e-03  max_abs 3.98e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill window 16 rows   30       rel_l2 1.69e-03  max_abs 4.70e-03  bad 0  nan 0  PASS
+paged attention: 5 case(s), 0 failure(s)

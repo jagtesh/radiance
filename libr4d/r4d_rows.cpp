@@ -2806,6 +2806,7 @@ static const RadOperandSpec oFlowEuler[] = {
     { "flags", RAD_OPD_IN, 0 }, { "seed", RAD_OPD_IN, 0 }, { "cu_seqlens", RAD_OPD_IN, 0 },
     { "inp_lat", RAD_OPD_IN, 1 }, { "inp_mask", RAD_OPD_IN, 1 }, { "state", RAD_OPD_INOUT, 0 },
     { "preview", RAD_OPD_INOUT, 1 },
+    { "sigma_prev", RAD_OPD_IN, 1 }, { "sampler", RAD_OPD_IN, 1 }, { "step", RAD_OPD_IN, 1 },
 };
 static const RadOperandSpec oFlowEulerPatch[] = {
     { "v", RAD_OPD_IN, 0 }, { "sigma", RAD_OPD_IN, 0 }, { "sigma_next", RAD_OPD_IN, 0 },

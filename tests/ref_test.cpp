@@ -6972,6 +6972,41 @@ TEST(flow_euler_guides_previews_and_repaints_as_stated) {
     CHECK_EQ(state.at(8), 7.0f); CHECK_EQ(state.at(9), 8.0f);
 }
 
+TEST(flow_dual_sampler_resets_history_corrects_and_finishes_without_noise) {
+    T v(RAD_BF16, {1, 1}); v.f({2});
+    T sg(RAD_F32, {1}); sg.f({0.5f});
+    T sn(RAD_F32, {1}); sn.f({0.25f});
+    T cfg(RAD_F32, {1}); cfg.f({1});
+    T pair(RAD_I32, {1}); pair.n({-1});
+    T lane(RAD_I32, {1}); lane.n({0});
+    T flags(RAD_I32, {1}); flags.n({0});
+    T seed(RAD_U32, {2}); seed.n({123, 0});
+    T cu(RAD_I32, {2}); cu.n({0, 1});
+    T state(RAD_BF16, {1, 1}); state.f({2});
+    T history(RAD_BF16, {1, 1}); history.f({200});
+    T sp(RAD_F32, {1}); sp.f({1});
+    T sampler(RAD_I32, {1}); sampler.n({2});
+    T step(RAD_I32, {1}); step.n({0});
+    A a; a.t(v).t(sg).t(sn).t(cfg).t(pair).t(lane).t(flags).t(seed).t(cu).tnull().tnull()
+          .t(state).t(history).t(sp).t(sampler).t(step)
+          .i("M", 1).i("n", 1).i("stride", 1).s("dtype", "bf16");
+    CHECK_OK(run("flow_euler", a));
+    CHECK_EQ(state.at(0), 1.5f);  // first DPM step ignores stale history
+    CHECK_EQ(history.at(0), 1.0f);
+    state.f({2}); history.f({0.5f}); step.n({1});
+    CHECK_OK(run("flow_euler", a));
+    // Equal log-sigma intervals: den=1, den_corrected=1.5*1 - .5*.5=1.25.
+    CHECK_EQ(state.at(0), 1.625f);
+    CHECK_EQ(history.at(0), 1.0f);
+    state.f({2}); history.f({200}); sn.f({0});
+    CHECK_OK(run("flow_euler", a));
+    CHECK_EQ(state.at(0), 1.0f);  // sigma zero uses the clean estimate, no log(0) or history
+    state.f({2}); history.f({200}); sn.f({0.25f}); sampler.n({0});
+    CHECK_OK(run("flow_euler", a));
+    CHECK_EQ(state.at(0), 1.5f);
+    CHECK_EQ(history.at(0), 200.0f); // ordinary Euler still writes previews only when asked
+}
+
 /* kd_input: entry 0's first step fills its lane with the seed's stream times sqrt(1 + sigma^2)
  * and writes x / sqrt(sigma^2 + 1) to its rows and its pair's (entry 1, pair -2, writes nothing of
  * its own); entry 2 reads its lane as it is. */

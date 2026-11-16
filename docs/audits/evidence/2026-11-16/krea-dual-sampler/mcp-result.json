@@ -1,0 +1,29 @@
+{
+  "generation_id": "e4002590015df8d7d68dd6771957a7366513babca4070aae40b386b43d1c31b6",
+  "model": "krea2-dual",
+  "status": "completed",
+  "result": {
+    "created": 1794861203,
+    "usage": {
+      "total_tokens": 2360,
+      "input_tokens": 56,
+      "output_tokens": 2304,
+      "input_tokens_details": {
+        "text_tokens": 56,
+        "image_tokens": 0
+      }
+    },
+    "background": "opaque",
+    "output_format": "png",
+    "quality": "auto",
+    "size": "768x768",
+    "images": [
+      {
+        "seed": 231564,
+        "revised_prompt": "An adult woman in a blue cotton shirt sits at a wooden table in a dim room at night. A small shaded table lamp lights one side of her face. The wall behind her is plain dark gray. Natural skin, softly lit shadows, detailed photograph.",
+        "image": "ab52f2938ea067be36d5d4a7540d8bcd7bc96c1ce15a8aad4c34a596ebe7c0c6.png",
+        "url": "http://192.0.2.191:8000/mcp/media/ab52f2938ea067be36d5d4a7540d8bcd7bc96c1ce15a8aad4c34a596ebe7c0c6.png"
+      }
+    ]
+  }
+}

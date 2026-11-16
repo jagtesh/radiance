@@ -1,0 +1,83 @@
+{
+  "region": [
+    592,
+    32,
+    752,
+    176
+  ],
+  "note": "Fixed flat wall region; highpass is descriptive texture energy, not a calibrated grain measure.",
+  "rows": [
+    {
+      "tag": "dim_portrait_231564_euler",
+      "condition": "euler",
+      "wall_mean_luma": 0.11314071500544662,
+      "wall_highpass_rms": 0.00048632177184189466
+    },
+    {
+      "tag": "dim_portrait_231564_split4",
+      "condition": "split4",
+      "wall_mean_luma": 0.11234505501089324,
+      "wall_highpass_rms": 0.0005062411242206981
+    },
+    {
+      "tag": "dim_portrait_231564_split5",
+      "condition": "split5",
+      "wall_mean_luma": 0.1134051292211329,
+      "wall_highpass_rms": 0.0005105757844892589
+    },
+    {
+      "tag": "dim_portrait_71903_euler",
+      "condition": "euler",
+      "wall_mean_luma": 0.12591277440767973,
+      "wall_highpass_rms": 0.0006584648440396927
+    },
+    {
+      "tag": "dim_portrait_71903_split4",
+      "condition": "split4",
+      "wall_mean_luma": 0.12409423590686273,
+      "wall_highpass_rms": 0.0006738719615471477
+    },
+    {
+      "tag": "dim_portrait_71903_split5",
+      "condition": "split5",
+      "wall_mean_luma": 0.12568942871732025,
+      "wall_highpass_rms": 0.0006709846278001891
+    },
+    {
+      "tag": "dark_render_231564_euler",
+      "condition": "euler",
+      "wall_mean_luma": 0.04471955249183007,
+      "wall_highpass_rms": 9.689317828519105e-05
+    },
+    {
+      "tag": "dark_render_231564_split4",
+      "condition": "split4",
+      "wall_mean_luma": 0.045065713916122005,
+      "wall_highpass_rms": 9.467082436362992e-05
+    },
+    {
+      "tag": "dark_render_231564_split5",
+      "condition": "split5",
+      "wall_mean_luma": 0.0456377091162854,
+      "wall_highpass_rms": 9.785947221321867e-05
+    },
+    {
+      "tag": "dark_render_71903_euler",
+      "condition": "euler",
+      "wall_mean_luma": 0.11886354578567536,
+      "wall_highpass_rms": 0.00021045497926808787
+    },
+    {
+      "tag": "dark_render_71903_split4",
+      "condition": "split4",
+      "wall_mean_luma": 0.11635529905364923,
+      "wall_highpass_rms": 0.0002228594672404728
+    },
+    {
+      "tag": "dark_render_71903_split5",
+      "condition": "split5",
+      "wall_mean_luma": 0.11711478523284313,
+      "wall_highpass_rms": 0.0002214617817217717
+    }
+  ]
+}

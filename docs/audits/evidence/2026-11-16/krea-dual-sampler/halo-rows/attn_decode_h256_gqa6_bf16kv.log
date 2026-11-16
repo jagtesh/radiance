@@ -1,0 +1,7 @@
+attn_decode_h256_gqa6_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.80e-03  max_abs 5.09e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 1 tok ctx 300   rows    1 split rel_l2 1.93e-03  max_abs 1.29e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 2.12e-03  max_abs 1.37e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.81e-03  max_abs 5.18e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv verify          rows    5 split rel_l2 1.84e-03  max_abs 4.66e-03  bad 0  nan 0  PASS
+paged attention: 6 case(s), 0 failure(s)

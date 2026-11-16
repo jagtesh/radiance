@@ -1301,7 +1301,7 @@ says which (`libref/ref_gen.cpp`).
 | `lane_gather` | `M`(range) `n` `stride` `dtype` | `src`, `lane`, `cu_seqlens` → `y` |
 | `lane_store` | `M`(range) `n` `stride` `dtype` | `src`, `lane`, `dst`:inout |
 | `randn_lanes` | `M`(range) `n` `stride` `dtype` | `flags`, `seed`, `lane`, `cu_seqlens`, `dst`:inout |
-| `flow_euler` | `M`(range) `n` `stride` `dtype` | `v`, `sigma`, `sigma_next`, `cfg`, `pair`, `lane`, `flags`, `seed`, `cu_seqlens`, `inp_lat`?, `inp_mask`?, `state`:inout, `preview`:inout? |
+| `flow_euler` | `M`(range) `n` `stride` `dtype` | `v`, `sigma`, `sigma_next`, `cfg`, `pair`, `lane`, `flags`, `seed`, `cu_seqlens`, `inp_lat`?, `inp_mask`?, `state`:inout, `preview`:inout?, `sigma_prev`?, `sampler`?, `step`? |
 | `kd_input` | `M`(range) `n` `stride` `dtype` | `sigma`, `pair`, `lane`, `flags`, `seed`, `cu_seqlens`, `state`:inout → `y` |
 | `kd_step` | `M`(range) `n` `stride` `pred` `dtype` | `out`, `sigma`, `sigma_next`, `sigma_prev`, `cfg`, `pair`, `lane`, `flags`, `seed`, `sampler`, `step`, `cu_seqlens`, `state`:inout, `hist`:inout, `preview`:inout? |
 | `chan_affine` | `M`(range) `n` `mul` `add` `mode` `dtype` `round`/opt | `x` → `y` |
@@ -1361,6 +1361,19 @@ source into every listed lane (a repainted picture's latent into each of its ima
   `x' = bf16(x + bf16(bf16(sigma_next - sigma) * v'))`; flag 2 restores the kept region,
   `x' = bf16(m x' + (1 - m)((1 - sigma_next) src + sigma_next noise))` with `m` the lane's f32
   `inp_mask` row, `src` its `inp_lat` row and `noise` the seed's stream.
+  Optional solver controls are supplied together: f32 `sigma_prev` and i32 `sampler`/`step`,
+  one value per entry. With `sampler=2`, the clean estimate is `d = x - sigma * v'`, and
+  `preview` also holds the previous clean estimate. Step 0 ignores that history; later
+  steps use DPM++ 2M, `d_hat = (1 + w)d - w*d_previous`,
+  `w = log(sigma/sigma_next) / (2*log(sigma_prev/sigma))`, and
+  `x' = (sigma_next/sigma)x + (1 - sigma_next/sigma)d_hat`.
+  At sigma_next zero the result is `d`, ignoring history. Each DPM step saves `d` in
+  `preview`; omitting the controls or selecting sampler 0 preserves the original Euler
+  arithmetic and preview behavior. The driver resets the solver step at a handoff while
+  preserving the latent and sigma schedule. Krea's API exposes this experimentally through
+  `sampler: "euler_dpmpp_2m"` and optional `sampler_switch_step` (the number of Euler steps,
+  default half the total); at least three finishing steps are required. Edits, generation
+  with references, other models and scheduler overrides are refused for this experiment.
 
 **The k-diffusion sampler.** A denoiser trained on discrete timesteps of a variance-preserving
 schedule (SDXL; eps- or v-prediction) is sampled as k-diffusion samples it, in the

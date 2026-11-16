@@ -1,0 +1,5 @@
+attn_prefill_h64_gqa4_bf16kv prefill 37      rows   37       rel_l2 1.58e-03  max_abs 7.52e-03  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_bf16kv prefill ragged  rows   66       rel_l2 1.61e-03  max_abs 6.93e-03  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_bf16kv prefill 11 ctx 2049 rows   11 split rel_l2 1.92e-03  max_abs 7.16e-04  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_bf16kv prefill ragged ctx 1500 rows   66 split rel_l2 1.72e-03  max_abs 3.87e-03  bad 0  nan 0  PASS
+paged attention: 4 case(s), 0 failure(s)

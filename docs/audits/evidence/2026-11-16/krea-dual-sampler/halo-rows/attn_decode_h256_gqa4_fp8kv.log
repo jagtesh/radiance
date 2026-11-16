@@ -1,0 +1,8 @@
+attn_decode_h256_gqa4_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.76e-03  max_abs 3.70e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.64e-03  max_abs 3.79e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.92e-03  max_abs 1.99e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.67e-03  max_abs 4.15e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv verify           rows    5 split rel_l2 1.83e-03  max_abs 5.10e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv non-causal       rows    1 split rel_l2 1.72e-03  max_abs 3.80e-02  bad 0  nan 0  PASS
+paged attention: 7 case(s), 0 failure(s)

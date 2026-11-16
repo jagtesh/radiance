@@ -377,6 +377,7 @@ __global__ __launch_bounds__(kT) void flow_euler_kernel(
     const int* __restrict__ flags, const uint32_t* __restrict__ seed, const int* __restrict__ cu,
     const uint16_t* __restrict__ inp, const float* __restrict__ mask, uint16_t* __restrict__ st,
     uint16_t* __restrict__ pv, const float* __restrict__ size,
+    const float* __restrict__ sgp, const int* __restrict__ sampler, const int* __restrict__ step,
     int n, int stride, int v_ld, int i_ld, int st_ld, int pv_ld, bool circular) {
     const int e = blockIdx.y;
     const int pr = pair[e];
@@ -410,8 +411,24 @@ __global__ __launch_bounds__(kT) void flow_euler_kernel(
     }
     const size_t so = ((size_t)L * stride + k) * st_ld + c;
     const float x = bf2f(st[so]);
-    if ((f & 4) && pv) pv[((size_t)L * stride + k) * pv_ld + c] = f32_to_bf16(x - s * vv);
+    const bool dpm = sampler && sampler[e] == 2;
+    const size_t po = ((size_t)L * stride + k) * pv_ld + c;
     float xn = bfr(x + bfr(bfr(sn - s) * vv));
+    if (dpm) {
+        // k-diffusion sample_dpmpp_2m on the flow clean estimate x - sigma * v.
+        // Preview is the current clean estimate, so the same buffer safely holds solver history.
+        const float den = x - s * vv;
+        float corrected = den;
+        if (sn > 0.0f && step[e] > 0 && sgp[e] > s) {
+            const float h = logf(s / sn), hp = logf(sgp[e] / s);
+            const float w = h / (2.0f * hp);
+            corrected = (1.0f + w) * den - w * bf2f(pv[po]);
+        }
+        xn = sn == 0.0f ? den : (sn / s) * x - expm1f(logf(sn / s)) * corrected;
+        pv[po] = f32_to_bf16(den);
+    } else if ((f & 4) && pv) {
+        pv[po] = f32_to_bf16(x - s * vv);
+    }
     if ((f & 2) && inp && mask) {
         const float m = mask[(size_t)L * stride + k];
         const float src = bf2f(inp[((size_t)L * stride + k) * i_ld + c]);
@@ -1319,6 +1336,11 @@ static int r4d_flow_euler(const RadArgs* a, RadStream s) {
     const RadTensor *seed = r4d_opt(a, 7), *cu = r4d_opt(a, 8), *inp = r4d_opt(a, 9);
     const RadTensor *mask = r4d_opt(a, 10), *st = r4d_opt(a, 11), *pv = r4d_opt(a, 12);
     const RadTensor* size = PATCH_EDGES ? r4d_opt(a, 13) : nullptr;
+    const RadTensor* sgp = PATCH_EDGES ? nullptr : r4d_opt(a, 13);
+    const RadTensor* sampler = PATCH_EDGES ? nullptr : r4d_opt(a, 14);
+    const RadTensor* step = PATCH_EDGES ? nullptr : r4d_opt(a, 15);
+    const bool hybrid = sgp || sampler || step;
+    if (hybrid && (!sgp || !sampler || !step || !pv)) return R4D_NO(RAD_E_INVAL);
     const bool circular = PATCH_EDGES && r4d_geti_or(a, "circular", 0);
     if (!v || !sg || !sgn || !cfg || !pair || !lane || !fl || !seed || !cu || !st)
         return R4D_NO(RAD_E_INVAL);
@@ -1343,6 +1365,11 @@ static int r4d_flow_euler(const RadArgs* a, RadStream s) {
     if (r4d_numel(seed) < 2 * n_seq || (pv && rp < rst) || (inp && ri < rst) ||
         (mask && r4d_numel(mask) < rst))
         return R4D_NO(RAD_E_SHAPE);
+    if (hybrid && (sgp->dtype != RAD_F32 || sampler->dtype != RAD_I32 || step->dtype != RAD_I32))
+        return R4D_NO(RAD_E_DTYPE);
+    if (hybrid && (r4d_numel(sgp) < n_seq || r4d_numel(sampler) < n_seq || r4d_numel(step) < n_seq ||
+                   !r4d_contig(sgp) || !r4d_contig(sampler) || !r4d_contig(step)))
+        return R4D_NO(RAD_E_SHAPE);
     hipLaunchKernelGGL((flow_euler_kernel<PATCH_EDGES>),
                        dim3(blocks_for(stride * n), (unsigned)n_seq), dim3(kT), 0,
                        (hipStream_t)s, (const uint16_t*)v->data, (const float*)sg->data,
@@ -1351,6 +1378,9 @@ static int r4d_flow_euler(const RadArgs* a, RadStream s) {
                        (const int*)cu->data, inp ? (const uint16_t*)inp->data : nullptr,
                        mask ? (const float*)mask->data : nullptr, (uint16_t*)st->data,
                        pv ? (uint16_t*)pv->data : nullptr, size ? (const float*)size->data : nullptr,
+                       sgp ? (const float*)sgp->data : nullptr,
+                       sampler ? (const int*)sampler->data : nullptr,
+                       step ? (const int*)step->data : nullptr,
                        (int)n, (int)stride, (int)vl, (int)il,
                        (int)sl, (int)pl, circular);
     return st_of(hipGetLastError());

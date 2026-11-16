@@ -470,6 +470,24 @@ TEST(a_discrete_model_takes_its_sampler_and_reads_the_prompt_in_windows) {
     CHECK_EQ(str_at(badk["error"], "param"), std::string("scheduler"));
 }
 
+TEST(krea_dual_sampler_is_explicit_and_validates_the_handoff) {
+    Images s;
+    s.gen({{"prompt", "x"}, {"sampler", "euler_dpmpp_2m"}}, 400);
+    s.img.inf.external_krea = true;
+    s.img.inf.default_steps = 8;
+    s.gen({{"prompt", "x"}, {"sampler", "euler_dpmpp_2m"}});
+    CHECK_EQ(s.last().sampler_switch_step, 4);
+    CHECK_EQ(s.last().sampler, (int32_t)RAD_GEN_SAMPLER_EULER);
+    s.gen({{"prompt", "x"}, {"steps", 12}, {"sampler", "euler_dpmpp_2m"}, {"sampler_switch_step", 7}});
+    CHECK_EQ(s.last().sampler_switch_step, 7);
+    for (const json& bad : {json(0), json(6), json(8), json(2.5), json("4")})
+        s.gen({{"prompt", "x"}, {"steps", 8}, {"sampler", "euler_dpmpp_2m"}, {"sampler_switch_step", bad}}, 400);
+    s.gen({{"prompt", "x"}, {"sampler_switch_step", 4}}, 400);
+    s.gen({{"prompt", "x"}, {"sampler", "euler_dpmpp_2m"}, {"scheduler", "simple"}}, 400);
+    s.gen({{"prompt", "x"}});
+    CHECK_EQ(s.last().sampler_switch_step, 0);
+}
+
 /* `rebalance` is a boolean, JSON or form ("true", "1", "false", "0"). `true` reaches the generator
  * as RAD_GEN_COND_REBALANCE only on a model that declares it, and is a 400 naming the field on
  * one that does not; `false` is accepted by every model. */

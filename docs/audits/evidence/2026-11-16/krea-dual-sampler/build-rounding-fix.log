@@ -1,0 +1,1851 @@
+ninja: Entering directory `build'
+ninja: warning: premature end of file; recovering
+[0/2] Re-checking globbed directories...
+[1/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/src/unicode-data.cpp.o
+[2/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/unicode.cpp.o
+[3/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/src/unicode.cpp.o
+[4/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/lexer.cpp.o
+[5/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/string.cpp.o
+[6/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/shim/llama_shim.cpp.o
+[7/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/parser.cpp.o
+[8/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/runtime.cpp.o
+[9/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/regex-partial.cpp.o
+[10/1153] Building CXX object core/CMakeFiles/rad_core.dir/util/rad_util.cpp.o
+[11/1153] Building CXX object core/CMakeFiles/rad_core.dir/util/stallwatch.cpp.o
+[12/1153] Building CXX object core/CMakeFiles/rad_core.dir/util/stop_signal.cpp.o
+[13/1153] Building CXX object core/CMakeFiles/rad_core.dir/device/directio.cpp.o
+[14/1153] Building CXX object core/CMakeFiles/rad_core.dir/plugin/schema.cpp.o
+[15/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/value.cpp.o
+[16/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/jinja/caps.cpp.o
+[17/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-auto-parser-generator.cpp.o
+[18/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-auto-parser-helpers.cpp.o
+[19/1153] Building CXX object core/CMakeFiles/rad_core.dir/device/aql_code.cpp.o
+[20/1153] Building CXX object core/CMakeFiles/rad_core.dir/device/dispatch.cpp.o
+[21/1153] Building CXX object core/CMakeFiles/rad_core.dir/device/hip.cpp.o
+[22/1153] Building CXX object core/CMakeFiles/rad_core.dir/device/host.cpp.o
+[23/1153] Building CXX object core/CMakeFiles/rad_core.dir/plugin/bands.cpp.o
+[24/1153] Building CXX object core/CMakeFiles/rad_core.dir/plugin/loader.cpp.o
+[25/1153] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_bufplan.cpp.o
+[26/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat.cpp.o
+[27/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-peg-parser.cpp.o
+[28/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/chat-diff-analyzer.cpp.o
+[29/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/json-schema-to-grammar.cpp.o
+[30/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/json-partial.cpp.o
+[31/1153] Building CXX object core/CMakeFiles/rad_core.dir/device/aql.cpp.o
+../core/device/aql.cpp: In function ‘int rad::{anonymous}::a_vmem_import(void*, int64_t, int)’:
+../core/device/aql.cpp:3704:25: warning: ignoring return value of ‘ssize_t readlink(const char*, char*, size_t)’ declared with attribute ‘warn_unused_result’ [-Wunused-result]
+ 3704 |         (void)::readlink(link.c_str(), what, sizeof what - 1);
+      |               ~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[32/1153] Building CXX object core/CMakeFiles/rad_core.dir/plugin/select.cpp.o
+[33/1153] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_builder.cpp.o
+[34/1153] Building CXX object core/CMakeFiles/rad_core.dir/build/rad_graph.cpp.o
+[35/1153] Building CXX object core/CMakeFiles/rad_core.dir/build/startup.cpp.o
+[36/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/arena.cpp.o
+[37/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/ctx.cpp.o
+[38/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/issue.cpp.o
+[39/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/kvbind.cpp.o
+[40/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/rank_barrier.cpp.o
+[41/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/tierexec.cpp.o
+[42/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/wtab.cpp.o
+[43/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/xprefetch.cpp.o
+[44/1153] Building CXX object vendor/CMakeFiles/rad_vendor_llama.dir/llama/common/peg-parser.cpp.o
+[45/1153] Building CXX object vendor/CMakeFiles/rad_vendor_httplib.dir/cpp-httplib/httplib.cpp.o
+In file included from ../vendor/cpp-httplib/httplib.cpp:1:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[46/1153] Building CXX object core/CMakeFiles/rad_core.dir/runtime/oracle.cpp.o
+[47/1153] Building CXX object core/CMakeFiles/rad_core.dir/mem/kv.cpp.o
+[48/1153] Building CXX object core/CMakeFiles/rad_core.dir/mem/kvtier.cpp.o
+[49/1153] Building CXX object core/CMakeFiles/rad_core.dir/mem/pools.cpp.o
+[50/1153] Building CXX object core/CMakeFiles/rad_core.dir/mem/prefix.cpp.o
+[51/1153] Building CXX object core/CMakeFiles/rad_core.dir/mem/vram_budget.cpp.o
+[52/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/agent_orders.cpp.o
+[53/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/calib.cpp.o
+[54/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/exec.cpp.o
+[55/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/hostbudget.cpp.o
+[56/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/hoststore.cpp.o
+[57/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/mevents.cpp.o
+[58/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/mlink.cpp.o
+[59/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/storepool.cpp.o
+[60/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/table.cpp.o
+[61/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/agent.cpp.o
+../core/mempress/agent.cpp:34:13: warning: ‘std::string rad::mp::{anonymous}::gib(int64_t)’ defined but not used [-Wunused-function]
+   34 | std::string gib(int64_t b) { return fmt("%.2f GiB", (double)b / (double)(1ll << 30)); }
+      |             ^~~
+[62/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/kvsave.cpp.o
+[63/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/probe.cpp.o
+[64/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/x_kv.cpp.o
+[65/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/x_kvsave.cpp.o
+[66/1153] Building CXX object core/CMakeFiles/rad_core.dir/mempress/x_weights.cpp.o
+[67/1153] Building CXX object core/CMakeFiles/rad_core.dir/sched/advance.cpp.o
+[68/1153] Building CXX object core/CMakeFiles/rad_core.dir/sched/batch.cpp.o
+[69/1153] Building CXX object core/CMakeFiles/rad_core.dir/sched/derive.cpp.o
+[70/1153] Building CXX object core/CMakeFiles/rad_core.dir/sched/draft.cpp.o
+[71/1153] Building CXX object core/CMakeFiles/rad_core.dir/sched/geometry.cpp.o
+[72/1153] Building CXX object core/CMakeFiles/rad_core.dir/sched/lookup.cpp.o
+[73/1153] Building CXX object core/CMakeFiles/rad_core.dir/sched/ngram.cpp.o
+[74/1153] Building CXX object core/CMakeFiles/rad_core.dir/place/heat.cpp.o
+[75/1153] Building CXX object core/CMakeFiles/rad_core.dir/place/mover.cpp.o
+[76/1153] Building CXX object core/CMakeFiles/rad_core.dir/place/stager.cpp.o
+[77/1153] Building CXX object core/CMakeFiles/rad_core.dir/sample/accept.cpp.o
+[78/1153] Building CXX object core/CMakeFiles/rad_core.dir/sched/scheduler.cpp.o
+[79/1153] Building CXX object core/CMakeFiles/rad_core.dir/place/planner.cpp.o
+[80/1153] Building CXX object core/CMakeFiles/rad_core.dir/place/xstats.cpp.o
+[81/1153] Building CXX object core/CMakeFiles/rad_core.dir/sample/gbnf.cpp.o
+[82/1153] Building CXX object core/CMakeFiles/rad_core.dir/sample/gbnf_mask.cpp.o
+[83/1153] Building CXX object core/CMakeFiles/rad_core.dir/sample/grammar.cpp.o
+[84/1153] Building CXX object core/CMakeFiles/rad_core.dir/sample/host_ref.cpp.o
+[85/1153] Building CXX object core/CMakeFiles/rad_core.dir/sample/sampler.cpp.o
+[86/1153] Building CXX object core/CMakeFiles/rad_core.dir/sample/word_scan.cpp.o
+[87/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/chatparse.cpp.o
+[88/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/gguf.cpp.o
+[89/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer.cpp.o
+[90/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_bpe.cpp.o
+[91/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_grapheme.cpp.o
+[92/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_grapheme_ucd.cpp.o
+[93/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_nfc.cpp.o
+[94/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_regex.cpp.o
+[95/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_ucd.cpp.o
+[96/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/unicode_norm_data.cpp.o
+[97/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/chat.cpp.o
+[98/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/chatfmt.cpp.o
+[99/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tokenizer_json.cpp.o
+[100/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/tool_schema.cpp.o
+[101/1153] Building CXX object core/CMakeFiles/rad_core.dir/text/unicode_norm.cpp.o
+[102/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/disabled.cpp.o
+[103/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/json_partial.cpp.o
+[104/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/admin.cpp.o
+[105/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/audio_gen.cpp.o
+[106/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/clef.cpp.o
+../core/server/clef.cpp: In function ‘int rad::server::parse_clef_request(const std::string&, const OaiDeps&, const OaiLimits&, const std::string&, ClefRequest*, ApiError*)’:
+../core/server/clef.cpp:171:78: warning: enumerated and non-enumerated type in conditional expression [-Wextra]
+  171 |     const int64_t cap = lim.max_ctx > 0 && lim.max_ctx < RAD_CLEF_MAX_PROMPT ? lim.max_ctx
+      |                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~
+  172 |                                                                              : RAD_CLEF_MAX_PROMPT;
+      |                                                                              ~~~~~~~~~~~~~~~~~~~~~
+[107/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/http.cpp.o
+In file included from ../core/server/http.cpp:6:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[108/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/laya.cpp.o
+[109/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/liveview.cpp.o
+[110/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/loras.cpp.o
+[111/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/metrics.cpp.o
+[112/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/nemotron35.cpp.o
+[113/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/sink.cpp.o
+[114/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/dashboard.cpp.o
+[115/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/images.cpp.o
+[116/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/mica.cpp.o
+[117/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/realtime.cpp.o
+[118/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/shapes.cpp.o
+[119/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/speech.cpp.o
+[120/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/speech_stream.cpp.o
+[121/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/text_split.cpp.o
+[122/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/encoding.cpp.o
+[123/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/imatrix.cpp.o
+[124/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/layout_cache.cpp.o
+[125/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/machine_key.cpp.o
+[126/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/quantise.cpp.o
+[127/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/radfile.cpp.o
+[128/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/safetensors.cpp.o
+[129/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/share.cpp.o
+[130/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/server.cpp.o
+[131/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/systemone.cpp.o
+[132/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/videos.cpp.o
+[133/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/checkpoint.cpp.o
+[134/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/recipe.cpp.o
+[135/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/table_copy.cpp.o
+[136/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/table_share.cpp.o
+[137/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/torch_zip.cpp.o
+[138/1153] Building CXX object core/CMakeFiles/rad_core.dir/format/tunecache.cpp.o
+[139/1153] Building CXX object core/CMakeFiles/rad_core.dir/mm/imaging.cpp.o
+[140/1153] Building CXX object core/CMakeFiles/rad_core.dir/mm/item.cpp.o
+[141/1153] Building CXX object core/CMakeFiles/rad_core.dir/mm/media.cpp.o
+[142/1153] Building CXX object core/CMakeFiles/rad_core.dir/mm/mp4.cpp.o
+[143/1153] Building CXX object core/CMakeFiles/rad_core.dir/mm/processor.cpp.o
+[144/1153] Building CXX object core/CMakeFiles/rad_core.dir/mm/resample.cpp.o
+[145/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/audio_driver.cpp.o
+[146/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/esrgan_adapter.cpp.o
+[147/1153] Building CXX object core/CMakeFiles/rad_core.dir/server/oai.cpp.o
+[148/1153] Building CXX object core/CMakeFiles/rad_core.dir/diag/checks.cpp.o
+[149/1153] Building CXX object core/CMakeFiles/rad_core.dir/diag/report.cpp.o
+[150/1153] Building CXX object core/CMakeFiles/rad_core.dir/diag/sysinfo.cpp.o
+[151/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/esrgan_server.cpp.o
+[152/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/gen.cpp.o
+[153/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/krea_aux.cpp.o
+[154/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/krea_edit.cpp.o
+[155/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/kroma_enhance.cpp.o
+[156/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/qwen_adapters.cpp.o
+[157/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/driver.cpp.o
+[158/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/provider_wire.cpp.o
+[159/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/qwen_pipeline.cpp.o
+[160/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/qwen_torch_noise.cpp.o
+[161/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/shape.cpp.o
+[162/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/shape_driver.cpp.o
+[163/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/video_driver.cpp.o
+[164/1153] Building CXX object core/CMakeFiles/rad_core.dir/lora/declare.cpp.o
+[165/1153] Building CXX object core/CMakeFiles/rad_core.dir/lora/delta.cpp.o
+[166/1153] Building CXX object core/CMakeFiles/rad_core.dir/lora/lokr.cpp.o
+[167/1153] Building CXX object core/CMakeFiles/rad_core.dir/lora/slots.cpp.o
+[168/1153] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/bind.cpp.o
+[169/1153] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/carve.cpp.o
+[170/1153] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/mirror.cpp.o
+[171/1153] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/stage.cpp.o
+[172/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen/provider_http.cpp.o
+In file included from ../core/gen/provider_http.cpp:2:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[173/1153] Building CXX object core/CMakeFiles/rad_core.dir/lora/adapter.cpp.o
+[174/1153] Building CXX object core/CMakeFiles/rad_core.dir/lora/mix.cpp.o
+[175/1153] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/bringup.cpp.o
+[176/1153] Building CXX object core/CMakeFiles/rad_core.dir/kvstream/plan.cpp.o
+[177/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_diag.cpp.o
+[178/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_draft.cpp.o
+[179/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_gen.cpp.o
+[180/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_gen_arena.cpp.o
+[181/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_hostmem.cpp.o
+[182/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_kld.cpp.o
+[183/1153] Linking CXX static library vendor/librad_vendor_httplib.a
+[184/1153] Building CXX object core/CMakeFiles/rad_core.dir/lora/lora.cpp.o
+[185/1153] Building CXX object core/CMakeFiles/rad_core.dir/config.cpp.o
+[186/1153] Building CXX object core/CMakeFiles/rad_core.dir/cvec.cpp.o
+[187/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_lora.cpp.o
+[188/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_mem.cpp.o
+[189/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_mm.cpp.o
+[190/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_probe.cpp.o
+[191/1153] Building CXX object core/CMakeFiles/rad_core.dir/gen_config.cpp.o
+[192/1153] Building CXX object core/CMakeFiles/rad_core.dir/hf_model.cpp.o
+[193/1153] Building CXX object core/CMakeFiles/rad_core.dir/kld.cpp.o
+[194/1153] Building CXX object core/CMakeFiles/rad_core.dir/__/arch/esrgan/esrgan.cpp.o
+[195/1153] Building HIP object core/CMakeFiles/rad_core.dir/device/aql_blit.hip.o
+[196/1153] Building HIP object core/CMakeFiles/rad_core.dir/runtime/wtab.hip.o
+[197/1153] Building HIP object core/CMakeFiles/rad_core.dir/runtime/xprefetch.hip.o
+[198/1153] Building CXX object core/CMakeFiles/radiance.dir/main.cpp.o
+[199/1153] Building CXX object tools/CMakeFiles/rad-convert.dir/iface.cpp.o
+[200/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine_bringup.cpp.o
+../core/engine_bringup.cpp: In member function ‘int rad::Engine::configure_kv()’:
+../core/engine_bringup.cpp:4123:23: warning: unused variable ‘MiB’ [-Wunused-variable]
+ 4123 |         const int64_t MiB = (int64_t)1 << 20;
+      |                       ^~~
+[201/1153] Building HIP object core/CMakeFiles/rad_core.dir/sched/advance.hip.o
+[202/1153] Building HIP object core/CMakeFiles/rad_core.dir/lora/delta_gpu.hip.o
+[203/1153] Building CXX object tools/CMakeFiles/rad-convert.dir/rad_convert.cpp.o
+[204/1153] Building CXX object tools/CMakeFiles/rad-convert.dir/opshapes.cpp.o
+[205/1153] Building CXX object tools/CMakeFiles/rad-convert.dir/kfixture.cpp.o
+[206/1153] Building CXX object tools/CMakeFiles/rad-convert.dir/kbench_core.cpp.o
+[207/1153] Building CXX object tools/CMakeFiles/rad-kbench.dir/rad_kbench.cpp.o
+[208/1153] Building CXX object tools/CMakeFiles/rad-kbench.dir/iface.cpp.o
+[209/1153] Building CXX object tools/CMakeFiles/rad-kbench.dir/opshapes.cpp.o
+[210/1153] Building CXX object tools/CMakeFiles/rad-kbench.dir/kfixture.cpp.o
+[211/1153] Building CXX object tools/CMakeFiles/rad-kbench.dir/kbench_core.cpp.o
+[212/1153] Building CXX object tests/CMakeFiles/harness_fixture.dir/harness_fixture.cpp.o
+[213/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_ok.dir/kbmutant.cc.o
+[214/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_scale.dir/kbmutant.cc.o
+[215/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_nan.dir/kbmutant.cc.o
+[216/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_half.dir/kbmutant.cc.o
+[217/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_overrun.dir/kbmutant.cc.o
+[218/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_refuse.dir/kbmutant.cc.o
+[219/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_shape.dir/kbmutant.cc.o
+[220/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_argmax.dir/kbmutant.cc.o
+[221/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_inwrite.dir/kbmutant.cc.o
+[222/1153] Building CXX object core/plugin/testplugin/CMakeFiles/kbm_enc.dir/kbmutant.cc.o
+[223/1153] Building CXX object core/CMakeFiles/rad_core.dir/engine.cpp.o
+In file included from /usr/include/c++/15/map:64,
+                 from ../core/rad_core.h:11,
+                 from ../core/engine.h:21,
+                 from ../core/engine_priv.h:12,
+                 from ../core/engine.cpp:7:
+In member function ‘std::_Rb_tree<_Key, _Val, _KeyOfValue, _Compare, _Alloc>::_Node_ptr std::_Rb_tree<_Key, _Val, _KeyOfValue, _Compare, _Alloc>::_M_begin_node() const [with _Key = std::__cxx11::basic_string<char>; _Val = std::pair<const std::__cxx11::basic_string<char>, double>; _KeyOfValue = std::_Select1st<std::pair<const std::__cxx11::basic_string<char>, double> >; _Compare = std::less<std::__cxx11::basic_string<char> >; _Alloc = std::allocator<std::pair<const std::__cxx11::basic_string<char>, double> >]’,
+    inlined from ‘std::_Rb_tree<_Key, _Val, _KeyOfValue, _Compare, _Alloc>::~_Rb_tree() [with _Key = std::__cxx11::basic_string<char>; _Val = std::pair<const std::__cxx11::basic_string<char>, double>; _KeyOfValue = std::_Select1st<std::pair<const std::__cxx11::basic_string<char>, double> >; _Compare = std::less<std::__cxx11::basic_string<char> >; _Alloc = std::allocator<std::pair<const std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_tree.h:1609:17,
+    inlined from ‘std::map<_Key, _Tp, _Compare, _Alloc>::~map() [with _Key = std::__cxx11::basic_string<char>; _Tp = double; _Compare = std::less<std::__cxx11::basic_string<char> >; _Alloc = std::allocator<std::pair<const std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_map.h:337:7,
+    inlined from ‘int rad::Engine::run_server()’ at ../core/engine.cpp:2824:29:
+/usr/include/c++/15/bits/stl_tree.h:1383:19: warning: ‘o.rad::server::ServerOptions::laya.rad::server::LayaSettings::temperature_by_options.std::map<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, double, std::less<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<const std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, double> > >::_M_t.std::_Rb_tree<std::__cxx11::basic_string<char>, std::pair<const std::__cxx11::basic_string<char>, double>, std::_Select1st<std::pair<const std::__cxx11::basic_string<char>, double> >, std::less<std::__cxx11::basic_string<char> >, std::allocator<std::pair<const std::__cxx11::basic_string<char>, double> > >::_M_impl.std::_Rb_tree<std::__cxx11::basic_string<char>, std::pair<const std::__cxx11::basic_string<char>, double>, std::_Select1st<std::pair<const std::__cxx11::basic_string<char>, double> >, std::less<std::__cxx11::basic_string<char> >, std::allocator<std::pair<const std::__cxx11::basic_string<char>, double> > >::_Rb_tree_impl<std::less<std::__cxx11::basic_string<char> >, true>::std::_Rb_tree_header.std::_Rb_tree_header::_M_header.std::_Rb_tree_node_base::_M_parent’ may be used uninitialized [-Wmaybe-uninitialized]
+ 1383 |         _Base_ptr __begin = this->_M_impl._M_header._M_parent;
+      |                   ^~~~~~~
+../core/engine.cpp: In member function ‘int rad::Engine::run_server()’:
+../core/engine.cpp:2824:27: note: ‘o’ declared here
+ 2824 |     server::ServerOptions o{};
+      |                           ^
+[224/1153] Building CXX object tools/CMakeFiles/rad-kbench.dir/kbench_timer.cpp.o
+[225/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_kbarch.dir/kbarch.cc.o
+[226/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_attn.cpp.o
+[227/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_audio.cpp.o
+[228/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_collective.cpp.o
+[229/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_dsa.cpp.o
+[230/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_elementwise.cpp.o
+[231/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_gdn.cpp.o
+[232/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_gemm.cpp.o
+[233/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_glm.cpp.o
+[234/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_kvstream.cpp.o
+[235/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_gen.cpp.o
+[236/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_hc.cpp.o
+[237/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_kda.cpp.o
+[238/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_lili.cpp.o
+[239/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_lora.cpp.o
+[240/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_ltx.cpp.o
+[241/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_m2xfp4.cpp.o
+[242/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_mhc.cpp.o
+[243/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_mla.cpp.o
+[244/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_moe.cpp.o
+[245/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_ngram.cpp.o
+[246/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_pixtral.cpp.o
+[247/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_ple.cpp.o
+[248/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_qsa.cpp.o
+[249/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_registry.cpp.o
+[250/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_sam_attn.cpp.o
+[251/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_sample.cpp.o
+[252/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_shapes.cpp.o
+[253/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_ssd.cpp.o
+[254/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_video.cpp.o
+[255/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_vsa.cpp.o
+[256/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_ggml_tables.cpp.o
+[257/1153] Building CXX object libref/CMakeFiles/libref.dir/ref_quant.cpp.o
+../libref/ref_quant.cpp: In function ‘int ref_dequant_w4(const RadArgs*, RadStream)’:
+../libref/ref_quant.cpp:309:19: warning: unused variable ‘ys’ [-Wunused-variable]
+  309 |     const int64_t ys = y->stride[1];
+      |                   ^~
+[258/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_autoround.cpp.o
+[259/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_awq.cpp.o
+[260/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_ggml.cpp.o
+[261/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_ggml_port.cpp.o
+[262/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_gptq.cpp.o
+[263/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_gpu.cpp.o
+[264/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_grid.cpp.o
+[265/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_hess.cpp.o
+[266/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_m2xfp.cpp.o
+[267/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_registry.cpp.o
+[268/1153] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_rows.cpp.o
+[269/1153] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_layout.cpp.o
+[270/1153] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_fp8_layout.cpp.o
+[271/1153] Building CXX object libquant/CMakeFiles/libquant.dir/lq_paro.cpp.o
+[272/1153] Building HIP object libquant/CMakeFiles/libquant.dir/lq_tcq_gpu.hip.o
+[273/1153] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_iqr_layout.cpp.o
+[274/1153] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_shapes.cpp.o
+[275/1153] Building CXX object libr4d/CMakeFiles/libr4d.dir/r4d_fuse.cpp.o
+[276/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa6.hip.o
+[277/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa4.hip.o
+[278/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa2.hip.o
+[279/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa2w.hip.o
+[280/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa16w.hip.o
+[281/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_gqa8.hip.o
+[282/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa6_bs4.hip.o
+[283/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa2.hip.o
+[284/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa16.hip.o
+[285/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa1.hip.o
+[286/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa12.hip.o
+[287/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h256_gqa4.hip.o
+[288/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_window.hip.o
+[289/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_paged_h128_gqa7.hip.o
+[290/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_vit_h72_bf16.hip.o
+[291/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_dense_bf16.hip.o
+[292/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sam_attn_bf16.hip.o
+[293/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_encoder_bf16.hip.o
+[294/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_nemotron_bf16.hip.o
+[295/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_attn_gen.hip.o
+[296/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ltx.hip.o
+[297/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gen.hip.o
+[298/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_audio.hip.o
+[299/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_video.hip.o
+[300/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_upscaler.hip.o
+[301/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_vsa.hip.o
+[302/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_vit_bf16.hip.o
+[303/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_f32_nt_bias.hip.o
+[304/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_chunk_scan_k128_v128_c64_bf16.hip.o
+[305/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_conv_w4_h128_bf16.hip.o
+[306/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_kkt_solve_k128_c64_bf16.hip.o
+[307/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_gated_rmsnorm_h128_bf16.hip.o
+[308/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_mhc.hip.o
+[309/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_glm.hip.o
+[310/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_mla.hip.o
+[311/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_kda.hip.o
+[312/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_moe_mxfp4.hip.o
+[313/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ngram_ids.hip.o
+[314/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ple_gate_bf16.hip.o
+[315/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_recurrent_update_k128_v128_bf16_fp32state.hip.o
+[316/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dsa.hip.o
+[317/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ssd.hip.o
+[318/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_fp8_f32scale.hip.o
+[319/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ple_conv_bf16.hip.o
+[320/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_entry.hip.o
+[321/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_gather_2rank.hip.o
+[322/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_gather_Nrank.hip.o
+[323/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_2rank_exact.hip.o
+[324/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_2rank_wht6.hip.o
+[325/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_oneshot_Nrank_exact.hip.o
+[326/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_twoshot_Nrank_ti8.hip.o
+[327/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_m16.hip.o
+[328/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_m64.hip.o
+[329/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_bf16_nt_tiled.hip.o
+[330/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a16_nt_m64.hip.o
+[331/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w5a16_nt_m64.hip.o
+[332/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_givens_dense.hip.o
+[333/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_hc_bf16.hip.o
+[334/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_twoshot_Nrank_exact.hip.o
+[335/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_wpa8i8_tiled.hip.o
+[336/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a16_nt_m64.hip.o
+[337/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w2a8_nt.hip.o
+[338/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_nt_m64.hip.o
+[339/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a8_nt_m64.hip.o
+[340/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w8a8_tiled.hip.o
+[341/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_tiled.hip.o
+[342/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_w4a8_prefill.hip.o
+[343/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_nt_m64.hip.o
+[344/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_tiled.hip.o
+[345/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_decode.hip.o
+[346/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_mxfp4a8_gemv.hip.o
+[347/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_m2xfp4a8_tiled.hip.o
+[348/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_m2xfp4a8_decode.hip.o
+[349/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_fp8a16_nt_m1.hip.o
+[350/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_iqr_embed.hip.o
+[351/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_quant_act_fp8.hip.o
+[352/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_givens_rotate.hip.o
+[353/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gram_accum_fp8.hip.o
+[354/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_block_key_bf16.hip.o
+[355/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_select_bf16.hip.o
+[356/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sample_chain_f32.hip.o
+[357/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_iqr_p1.hip.o
+In file included from ../libr4d/r4d_gemm_iqr_p1.hip:4:
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj12ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj12ELj0ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+12 warnings generated when compiling for gfx1201.
+[358/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_iqr_p3.hip.o
+In file included from ../libr4d/r4d_gemm_iqr_p3.hip:4:
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj2ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj3ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj4ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj5ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj6ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj7ELj0ELj16ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+6 warnings generated when compiling for gfx1201.
+[359/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_iqr_p4.hip.o
+In file included from ../libr4d/r4d_gemm_iqr_p4.hip:4:
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj2ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj3ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj4ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj5ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj6ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj7ELj0ELj16ELj0ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+6 warnings generated when compiling for gfx1201.
+[360/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_iqr_p5.hip.o
+In file included from ../libr4d/r4d_gemm_iqr_p5.hip:4:
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj4ELj0ELj16ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj5ELj0ELj16ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj6ELj0ELj16ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj7ELj0ELj16ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+4 warnings generated when compiling for gfx1201.
+[361/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_iqr_p6.hip.o
+In file included from ../libr4d/r4d_gemm_iqr_p6.hip:4:
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj2ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj3ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj4ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj5ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj6ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj7ELj0ELj16ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj6ELj2ELj0ELj15ELj0ELj3EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+7 warnings generated when compiling for gfx1201.
+[362/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_logits_vocab.hip.o
+../libr4d/r4d_logits_vocab.hip:365:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_117vocab_tile_kernelILj4ELj8ELb0EEEvNS_4HeadEPKaS3_PKfPfjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+  365 | void vocab_tile_kernel(Head h, const int8_t* __restrict__ XH, const int8_t* __restrict__ XL,
+      |      ^
+1 warning generated when compiling for gfx1201.
+[363/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_fused_quant_fp8.hip.o
+[364/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_score_bf16.hip.o
+[365/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_kv_resolve.hip.o
+[366/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_tail_store_bf16.hip.o
+[367/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qsa_work_bf16.hip.o
+[368/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_model_bf16.hip.o
+[369/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sample_ngram_f32.hip.o
+[370/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_quant_act_i8.hip.o
+[371/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_kv_len_trim.hip.o
+[372/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_fp8a8.hip.o
+[373/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_sample_stages_f32.hip.o
+[374/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_rmsnorm_quant_i8.hip.o
+[375/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qkv_norm_rope.hip.o
+[376/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_prefetch.hip.o
+[377/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gelu_mul_quant_i8.hip.o
+[378/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_had_quant_act_i8.hip.o
+[379/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_rmsnorm_had_quant_i8.hip.o
+[380/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_ar_ln_had_quant_i8.hip.o
+[381/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gated_had_quant_i8.hip.o
+[382/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_qk_norm_rope_gate.hip.o
+[383/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gdn_gated_norm_had_quant_i8.hip.o
+[384/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dequant_w4_bf16.hip.o
+[385/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_rowtopk_bf16.hip.o
+[386/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_pair_argmax_f32.hip.o
+[387/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_lili.hip.o
+[388/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_expert_scale_bf16.hip.o
+[389/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_conv_t2_g16_bf16.hip.o
+[390/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_select_bf16.hip.o
+[391/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_markov_bf16.hip.o
+[392/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_iqr.hip.o
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj3ELj2ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj3ELj3ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj3ELj4ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj3ELj5ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj8ELj2ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj8ELj2ELj0ELj0ELj0EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj9ELj2ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj9ELj2ELj0ELj0ELj0EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj10ELj2ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj10ELj2ELj0ELj0ELj0EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:370:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  370 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj4ELj12ELj2ELj0ELj0ELj0EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj2ELj6ELj0ELj0ELj0ELj0EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+16 warnings generated when compiling for gfx1201.
+[393/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_norm_join_bf16.hip.o
+[394/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_lora_bf16.hip.o
+[395/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_dflash_tree_bf16.hip.o
+[396/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_moe.hip.o
+[397/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_support.cpp.o
+[398/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_table.cpp.o
+[399/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_elementwise.cpp.o
+[400/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_norm.cpp.o
+[401/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_hc.cpp.o
+[402/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_glm.cpp.o
+[403/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_dsa.cpp.o
+[404/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_mla.cpp.o
+[405/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_quant.cpp.o
+[406/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_gemm.cpp.o
+[407/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_gemm_tile.cpp.o
+[408/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_planes.cpp.o
+[409/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_lora.cpp.o
+[410/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_kvstream.cpp.o
+[411/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_pixtral.cpp.o
+[412/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_attn.cpp.o
+[413/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_sam_attn.cpp.o
+[414/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_qsa.cpp.o
+[415/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_moe.cpp.o
+[416/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_gdn.cpp.o
+[417/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_ssd.cpp.o
+[418/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_sample.cpp.o
+[419/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_misc.cpp.o
+[420/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_gen_attn.cpp.o
+[421/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_video.cpp.o
+[422/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_ltx.cpp.o
+[423/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_vsa.cpp.o
+[424/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_audio.cpp.o
+[425/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_lili.cpp.o
+[426/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_support.cpp.o
+[427/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_table.cpp.o
+[428/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_norm.cpp.o
+[429/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_hc.cpp.o
+[430/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_elementwise.cpp.o
+[431/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_glm.cpp.o
+[432/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_dsa.cpp.o
+[433/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_mla.cpp.o
+[434/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_quant.cpp.o
+[435/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_gemm.cpp.o
+[436/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_gemm_tile.cpp.o
+[437/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_planes.cpp.o
+[438/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_lora.cpp.o
+[439/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_pixtral.cpp.o
+[440/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_sam_attn.cpp.o
+[441/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_ssd.cpp.o
+[442/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_attn.cpp.o
+[443/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_kvstream.cpp.o
+[444/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_qsa.cpp.o
+[445/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_moe.cpp.o
+[446/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_gdn.cpp.o
+[447/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_sample.cpp.o
+[448/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_misc.cpp.o
+[449/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_gen_attn.cpp.o
+[450/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_video.cpp.o
+[451/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_ltx.cpp.o
+[452/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_vsa.cpp.o
+[453/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_audio.cpp.o
+[454/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_lili.cpp.o
+[455/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_support.cpp.o
+[456/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_table.cpp.o
+[457/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_hc.cpp.o
+[458/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_glm.cpp.o
+[459/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_elementwise.cpp.o
+[460/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_norm.cpp.o
+[461/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_dsa.cpp.o
+[462/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_mla.cpp.o
+[463/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_quant.cpp.o
+[464/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_gemm.cpp.o
+[465/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_gemm_tile.cpp.o
+[466/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_planes.cpp.o
+[467/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_lora.cpp.o
+[468/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_attn.cpp.o
+[469/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_kvstream.cpp.o
+[470/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_pixtral.cpp.o
+[471/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_sam_attn.cpp.o
+[472/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_qsa.cpp.o
+[473/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_moe.cpp.o
+[474/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_gdn.cpp.o
+[475/1153] Building HIP object libr4d/CMakeFiles/libr4d.dir/r4d_gemm_iqr_p2.hip.o
+In file included from ../libr4d/r4d_gemm_iqr_p2.hip:4:
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  179 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:370:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  370 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj2ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  179 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:370:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  370 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj3ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  179 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:370:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  370 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj4ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  179 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:370:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  370 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj5ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  179 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:370:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  370 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj6ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj1ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  179 | void iqr_gemv_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj2ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj3ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj4ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj5ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj6ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj7ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:179:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_115iqr_gemv_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj8ELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:370:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m16_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj4ELb0EEEvNS1_3CtxEPKaPKfPtjjjjNS_8GatedOutE': desired occupancy was 6, final occupancy is 5 [-Wpass-failed]
+  370 | void iqr_m16_kernel(Ctx c0, const int8_t* __restrict__ X, const float* __restrict__ XS,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj4ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+  510 | void iqr_m64_kernel(Ctx c0, const uint8_t* __restrict__ Bp, const float* __restrict__ Sb,
+      |      ^
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj3ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj2ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 3 [-Wpass-failed]
+../libr4d/r4d_gemm_iqr.hip:510:6: warning: failed to meet occupancy target given by 'amdgpu-waves-per-eu' in '_ZN12_GLOBAL__N_114iqr_m64_kernelIN11r4d_iqr_dev5FormTILj5ELj7ELj0ELj14ELj5ELj1EEELj1ELj4EEEvNS1_3CtxEPKhPKfPvPtPjjjjjjj': desired occupancy was 6, final occupancy is 4 [-Wpass-failed]
+78 warnings generated when compiling for gfx1201.
+[476/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_ssd.cpp.o
+[477/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_sample.cpp.o
+[478/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_misc.cpp.o
+[479/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_gen_attn.cpp.o
+[480/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_video.cpp.o
+[481/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_ltx.cpp.o
+[482/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_vsa.cpp.o
+[483/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_audio.cpp.o
+[484/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_lili.cpp.o
+[485/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_support.cpp.o
+[486/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_table.cpp.o
+[487/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_elementwise.cpp.o
+[488/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_norm.cpp.o
+[489/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_hc.cpp.o
+[490/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_glm.cpp.o
+[491/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_dsa.cpp.o
+[492/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_mla.cpp.o
+[493/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_quant.cpp.o
+[494/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_gemm.cpp.o
+[495/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_gemm_tile.cpp.o
+[496/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_planes.cpp.o
+[497/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_lora.cpp.o
+[498/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_attn.cpp.o
+[499/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_kvstream.cpp.o
+[500/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_pixtral.cpp.o
+[501/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_sam_attn.cpp.o
+[502/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_qsa.cpp.o
+[503/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_moe.cpp.o
+[504/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_gdn.cpp.o
+[505/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_ssd.cpp.o
+[506/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_sample.cpp.o
+[507/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_misc.cpp.o
+[508/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_gen_attn.cpp.o
+[509/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_video.cpp.o
+[510/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_vsa.cpp.o
+[511/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_ltx.cpp.o
+[512/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_audio.cpp.o
+[513/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_lili.cpp.o
+[514/1153] Building CXX object libavx/CMakeFiles/libavx.dir/avx_dispatch.cpp.o
+[515/1153] Building CXX object libavx/CMakeFiles/libavx.dir/avx_registry.cpp.o
+[516/1153] Building CXX object libavx/CMakeFiles/libavx.dir/avx_ngram.cpp.o
+[517/1153] Building CXX object arch/gemma4/CMakeFiles/gemma4.dir/gemma4.cpp.o
+[518/1153] Building CXX object arch/gemma4_bf16/CMakeFiles/gemma4_bf16.dir/gemma4_bf16.cpp.o
+[519/1153] Building CXX object arch/laya/CMakeFiles/laya.dir/laya.cpp.o
+[520/1153] Building CXX object arch/lfm2_bf16/CMakeFiles/lfm2_bf16.dir/lfm2_bf16.cpp.o
+[521/1153] Building CXX object plugin/spechub/CMakeFiles/spechub.dir/spechub.cpp.o
+[522/1153] Building CXX object arch/clef_bf16/CMakeFiles/clef_bf16.dir/clef_bf16.cpp.o
+In file included from ../arch/clef_bf16/clef_bf16.cpp:15:
+rad_include/arch/rad_block_clef.h: In member function ‘int rad::arch::ClefHead::declare(RadBuilder*, const RadModelMeta*, const RadBuildCtx*, rad::arch::Names&, const rad::arch::Geom&, rad_buf, rad_buf, rad_weight, rad_kvgroup, int)’:
+rad_include/arch/rad_block_clef.h:156:58: warning: enumerated and non-enumerated type in conditional expression [-Wextra]
+  156 |     const int64_t rows = g.max_ctx < RAD_CLEF_MAX_PROMPT ? g.max_ctx : RAD_CLEF_MAX_PROMPT;
+      |                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[523/1153] Building CXX object arch/llama_dense_fp8/CMakeFiles/llama_dense_fp8.dir/llama_dense_fp8.cpp.o
+[524/1153] Building CXX object arch/llama_fp8/CMakeFiles/llama_fp8.dir/llama_fp8.cpp.o
+[525/1153] Building CXX object arch/nemotron35_embed/CMakeFiles/nemotron35_embed.dir/nemotron35_embed.cpp.o
+[526/1153] Building CXX object arch/qwen35_bf16/CMakeFiles/qwen35_bf16.dir/qwen35_bf16.cpp.o
+[527/1153] Building CXX object arch/qwenimage21/CMakeFiles/qwenimage21.dir/qwenimage21.cpp.o
+[528/1153] Building CXX object arch/spark25_bf16/CMakeFiles/spark25_bf16.dir/spark25_bf16.cpp.o
+[529/1153] Building CXX object plugin/spechub/CMakeFiles/spechub.dir/ref_spechub.cpp.o
+[530/1153] Building CXX object plugin/spechub/CMakeFiles/spechub.dir/exports.cpp.o
+[531/1153] Building HIP object plugin/spechub/CMakeFiles/spechub.dir/spechub.hip.o
+[532/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_base.dir/testplugin.cc.o
+[533/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_over.dir/testplugin.cc.o
+[534/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_badabi.dir/testplugin.cc.o
+[535/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_badlayout.dir/testplugin.cc.o
+[536/1153] Building CXX object tools/CMakeFiles/rad_tokref.dir/tokref.cpp.o
+[537/1153] Building CXX object tests/CMakeFiles/rad_legacy_toolparse.dir/legacy/toolparse_legacy.cpp.o
+[538/1153] Building CXX object tests/CMakeFiles/rad_legacy_toolparse.dir/legacy/chatdiff.cpp.o
+[539/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_conflict.dir/testplugin.cc.o
+[540/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_arch.dir/testplugin.cc.o
+[541/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_arch2.dir/testplugin.cc.o
+[542/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_ord_a.dir/testplugin.cc.o
+[543/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_ord_b.dir/testplugin.cc.o
+[544/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_extra.dir/testplugin.cc.o
+[545/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_badtune_default.dir/testplugin.cc.o
+[546/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_badtune_twice.dir/testplugin.cc.o
+[547/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_decline.dir/testplugin.cc.o
+[548/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_archq_plain.dir/testplugin.cc.o
+[549/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_archq_fp8.dir/testplugin.cc.o
+[550/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_archq_w8.dir/testplugin.cc.o
+[551/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_archq_w4.dir/testplugin.cc.o
+[552/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_rows.dir/tierrows.cc.o
+[553/1153] Building CXX object core/plugin/testplugin/CMakeFiles/radtest_quant.dir/testquant.cc.o
+[554/1153] Building CXX object libavx/CMakeFiles/rad-avx-check.dir/__/core/format/encoding.cpp.o
+[555/1153] Building CXX object libavx/CMakeFiles/rad-avx-check.dir/avx_cases.cpp.o
+[556/1153] Building CXX object libavx/CMakeFiles/rad-avx-check.dir/avx_check.cpp.o
+[557/1153] Building CXX object libavx/CMakeFiles/rad-avx-bench.dir/avx_bench.cpp.o
+[558/1153] Building CXX object libavx/CMakeFiles/rad-avx-check.dir/avx_check_rows.cpp.o
+[559/1153] Building CXX object arch/bailing_hybrid/CMakeFiles/bailing_hybrid.dir/bailing_hybrid.cpp.o
+[560/1153] Building CXX object arch/breeze/CMakeFiles/breeze.dir/breeze.cpp.o
+[561/1153] Building CXX object libavx/CMakeFiles/rad-avx-bench.dir/avx_cases.cpp.o
+[562/1153] Building CXX object arch/anima/CMakeFiles/anima.dir/anima.cpp.o
+[563/1153] Building CXX object arch/embgemma2/CMakeFiles/embgemma2.dir/embgemma2.cpp.o
+[564/1153] Linking CXX static library vendor/librad_vendor_llama.a
+[565/1153] Building CXX object libavx/CMakeFiles/rad-avx-check.dir/avx_check_hand.cpp.o
+[566/1153] Building CXX object arch/fishomni/CMakeFiles/fishomni.dir/fishomni.cpp.o
+[567/1153] Building CXX object arch/flux3/CMakeFiles/flux3.dir/flux3.cpp.o
+[568/1153] Building CXX object arch/flux3distilled/CMakeFiles/flux3distilled.dir/flux3distilled.cpp.o
+[569/1153] Building CXX object arch/gemma3/CMakeFiles/gemma3.dir/gemma3.cpp.o
+[570/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_ok.so
+[571/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_refuse.so
+[572/1153] Building CXX object arch/clef_fp8/CMakeFiles/clef_fp8.dir/clef_fp8.cpp.o
+In file included from ../arch/clef_fp8/clef_fp8.cpp:16:
+rad_include/arch/rad_block_clef.h: In member function ‘int rad::arch::ClefHead::declare(RadBuilder*, const RadModelMeta*, const RadBuildCtx*, rad::arch::Names&, const rad::arch::Geom&, rad_buf, rad_buf, rad_weight, rad_kvgroup, int)’:
+rad_include/arch/rad_block_clef.h:156:58: warning: enumerated and non-enumerated type in conditional expression [-Wextra]
+  156 |     const int64_t rows = g.max_ctx < RAD_CLEF_MAX_PROMPT ? g.max_ctx : RAD_CLEF_MAX_PROMPT;
+      |                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+[573/1153] Building CXX object arch/glm5next/CMakeFiles/glm5next.dir/glm5next.cpp.o
+[574/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_nan.so
+[575/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_shape.so
+[576/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_argmax.so
+[577/1153] Linking CXX shared module radiance_home/testarch/kbench/radtest_kbarch.so
+[578/1153] Linking HIP shared module radiance_home/quantizers/libquant.so
+[579/1153] Building CXX object arch/hunyuan3d2/CMakeFiles/hunyuan3d2.dir/hunyuan3d2.cpp.o
+[580/1153] Building CXX object arch/hyv3_bf16/CMakeFiles/hyv3_bf16.dir/hyv3_bf16.cpp.o
+[581/1153] Building CXX object arch/hyv3_fp8/CMakeFiles/hyv3_fp8.dir/hyv3_fp8.cpp.o
+[582/1153] Building CXX object arch/hyv3_gguf/CMakeFiles/hyv3_gguf.dir/hyv3_gguf.cpp.o
+[583/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_scale.so
+[584/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_overrun.so
+[585/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_inwrite.so
+[586/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_enc.so
+[587/1153] Building CXX object arch/minimaxh3/CMakeFiles/minimaxh3.dir/rad_vae_geom.cpp.o
+[588/1153] Linking CXX shared module radiance_home/testkernels/kbmut/kbm_half.so
+[589/1153] Building CXX object arch/krea2/CMakeFiles/krea2.dir/krea2.cpp.o
+../arch/krea2/krea2.cpp: In function ‘int krea2::declare(RadBuilder*, const RadModelMeta*, const RadBuildCtx*)’:
+../arch/krea2/krea2.cpp:1406:28: warning: enumerated mismatch in conditional expression: ‘krea2::<unnamed enum>’ vs ‘krea2::<unnamed enum>’ [-Wenum-compare]
+ 1406 |         d.cond_rows = edit ? kEditCondRows : kCondRows;
+      |                       ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~
+[590/1153] Building CXX object arch/ltx2/CMakeFiles/ltx2.dir/ltx2.cpp.o
+[591/1153] Building CXX object arch/minimaxh3/CMakeFiles/minimaxh3.dir/minimaxh3.cpp.o
+[592/1153] Building CXX object arch/minimaxh3/CMakeFiles/minimaxh3.dir/rad_ref2va_pack.cpp.o
+[593/1153] Building CXX object arch/minimaxmusic3/CMakeFiles/minimaxmusic3.dir/minimaxmusic3.cpp.o
+[594/1153] Building CXX object arch/muse_glimmer/CMakeFiles/muse_glimmer.dir/muse_glimmer.cpp.o
+[595/1153] Linking CXX executable tests/harness_fixture
+[596/1153] Building CXX object arch/nemotronh/CMakeFiles/nemotronh.dir/nemotronh.cpp.o
+[597/1153] Building CXX object arch/nomicbert/CMakeFiles/nomicbert.dir/nomicbert.cpp.o
+[598/1153] Building CXX object arch/qwen3asr_bf16/CMakeFiles/qwen3asr_bf16.dir/qwen3asr_bf16.cpp.o
+[599/1153] Building CXX object arch/qwen35_w8a8/CMakeFiles/qwen35_w8a8.dir/qwen35_w8a8.cpp.o
+[600/1153] Building CXX object libr4d/CMakeFiles/r4d_selftest.dir/r4d_selftest.cpp.o
+../libr4d/r4d_selftest.cpp: In function ‘bool attn_verify_bits_case(const Plugin&, const char*, int64_t, const char*, int64_t, int64_t, bool)’:
+../libr4d/r4d_selftest.cpp:1535:45: warning: ignoring returned value of type ‘hipError_t’, declared with attribute ‘nodiscard’ [-Wunused-result]
+ 1535 |     while (g_allocs.size() > mark) { hipFree(g_allocs.back()); g_allocs.pop_back(); }
+      |                                      ~~~~~~~^~~~~~~~~~~~~~~~~
+In file included from /opt/rocm/core-10.0/include/hip/hip_runtime.h:49,
+                 from ../libr4d/r4d_selftest.cpp:76:
+/opt/rocm/core-10.0/include/hip/hip_runtime_api.h:4947:12: note: in call to ‘hipError_t hipFree(void*)’, declared here
+ 4947 | hipError_t hipFree(void* ptr);
+      |            ^~~~~~~
+/opt/rocm/core-10.0/include/hip/hip_runtime_api.h:410:3: note: ‘hipError_t’ declared here
+  410 | } hipError_t;
+      |   ^~~~~~~~~~
+In file included from /usr/include/c++/15/bits/stl_iterator.h:78,
+                 from /usr/include/c++/15/bits/stl_algobase.h:67,
+                 from /usr/include/c++/15/bits/specfun.h:43,
+                 from /usr/include/c++/15/cmath:3913,
+                 from ../libr4d/r4d_args.h:19,
+                 from ../libr4d/r4d_selftest.cpp:37:
+In function ‘constexpr _Tp* std::construct_at(_Tp*, _Args&& ...) [with _Tp = RadParam; _Args = {RadParam}]’,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_CharT> >::construct(allocator_type&, _Up*, _Args&& ...) [with _Up = RadParam; _Args = {RadParam}; _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:676:21,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::reference std::vector<_Tp, _Alloc>::emplace_back(_Args&& ...) [with _Args = {RadParam}; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/vector.tcc:117:30,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::push_back(value_type&&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1434:21,
+    inlined from ‘void g3::rms_mod_forms(const Plugin&)’ at ../libr4d/r4d_selftest.cpp:10755:36:
+/usr/include/c++/15/bits/stl_construct.h:110:16: warning: array subscript 5 is outside array bounds of ‘RadParam [5]’ [-Warray-bounds=]
+  110 |         return ::new(__loc) _Tp(std::forward<_Args>(__args)...);
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from /usr/include/x86_64-linux-gnu/c++/15/bits/c++allocator.h:33,
+                 from /usr/include/c++/15/bits/allocator.h:46,
+                 from /usr/include/c++/15/string:45,
+                 from /usr/include/c++/15/stdexcept:41,
+                 from /usr/include/c++/15/system_error:45,
+                 from /usr/include/c++/15/bits/fs_fwd.h:35,
+                 from /usr/include/c++/15/filesystem:53,
+                 from ../libr4d/r4d_ar_links.h:17,
+                 from ../libr4d/r4d_selftest.cpp:39:
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = RadParam]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_range_initialize_n(_Iterator, _Sentinel, size_type) [with _Iterator = const RadParam*; _Sentinel = const RadParam*; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1985:23,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:712:23,
+    inlined from ‘void g3::rms_mod_forms(const Plugin&)’ at ../libr4d/r4d_selftest.cpp:10753:86:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 240 into object of size 240 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+In function ‘constexpr _Tp* std::construct_at(_Tp*, _Args&& ...) [with _Tp = RadParam; _Args = {RadParam}]’,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_CharT> >::construct(allocator_type&, _Up*, _Args&& ...) [with _Up = RadParam; _Args = {RadParam}; _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:676:21,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::reference std::vector<_Tp, _Alloc>::emplace_back(_Args&& ...) [with _Args = {RadParam}; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/vector.tcc:117:30,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::push_back(value_type&&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1434:21,
+    inlined from ‘void g3::rms_mod_forms(const Plugin&)’ at ../libr4d/r4d_selftest.cpp:10754:40:
+/usr/include/c++/15/bits/stl_construct.h:110:16: warning: array subscript 5 is outside array bounds of ‘RadParam [5]’ [-Warray-bounds=]
+  110 |         return ::new(__loc) _Tp(std::forward<_Args>(__args)...);
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = RadParam]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_range_initialize_n(_Iterator, _Sentinel, size_type) [with _Iterator = const RadParam*; _Sentinel = const RadParam*; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1985:23,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:712:23,
+    inlined from ‘void g3::rms_mod_forms(const Plugin&)’ at ../libr4d/r4d_selftest.cpp:10753:86:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 240 into object of size 240 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+In function ‘constexpr _Tp* std::construct_at(_Tp*, _Args&& ...) [with _Tp = RadParam; _Args = {RadParam}]’,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_CharT> >::construct(allocator_type&, _Up*, _Args&& ...) [with _Up = RadParam; _Args = {RadParam}; _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:676:21,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::reference std::vector<_Tp, _Alloc>::emplace_back(_Args&& ...) [with _Args = {RadParam}; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/vector.tcc:117:30,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::push_back(value_type&&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1434:21,
+    inlined from ‘void ltx::tile_cases(const Plugin&)’ at ../libr4d/r4d_selftest.cpp:11386:25:
+/usr/include/c++/15/bits/stl_construct.h:110:16: warning: array subscript 11 is outside array bounds of ‘RadParam [11]’ [-Warray-bounds=]
+  110 |         return ::new(__loc) _Tp(std::forward<_Args>(__args)...);
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = RadParam]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_range_initialize_n(_Iterator, _Sentinel, size_type) [with _Iterator = const RadParam*; _Sentinel = const RadParam*; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1985:23,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:712:23,
+    inlined from ‘void ltx::tile_cases(const Plugin&)’ at ../libr4d/r4d_selftest.cpp:11384:91:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 528 into object of size 528 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+In function ‘constexpr _Tp* std::construct_at(_Tp*, _Args&& ...) [with _Tp = gdn_conv_f32_weight(const Plugin&)::Out; _Args = {gdn_conv_f32_weight(const Plugin&)::Out}]’,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_CharT> >::construct(allocator_type&, _Up*, _Args&& ...) [with _Up = gdn_conv_f32_weight(const Plugin&)::Out; _Args = {gdn_conv_f32_weight(const Plugin&)::Out}; _Tp = gdn_conv_f32_weight(const Plugin&)::Out]’ at /usr/include/c++/15/bits/alloc_traits.h:676:21,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::reference std::vector<_Tp, _Alloc>::emplace_back(_Args&& ...) [with _Args = {gdn_conv_f32_weight(const Plugin&)::Out}; _Tp = gdn_conv_f32_weight(const Plugin&)::Out; _Alloc = std::allocator<gdn_conv_f32_weight(const Plugin&)::Out>]’ at /usr/include/c++/15/bits/vector.tcc:117:30,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::push_back(value_type&&) [with _Tp = gdn_conv_f32_weight(const Plugin&)::Out; _Alloc = std::allocator<gdn_conv_f32_weight(const Plugin&)::Out>]’ at /usr/include/c++/15/bits/stl_vector.h:1434:21,
+    inlined from ‘void gdn_conv_f32_weight(const Plugin&)’ at ../libr4d/r4d_selftest.cpp:5308:27:
+/usr/include/c++/15/bits/stl_construct.h:110:16: warning: array subscript 4 is outside array bounds of ‘gdn_conv_f32_weight(const Plugin&)::Out [4]’ [-Warray-bounds=]
+  110 |         return ::new(__loc) _Tp(std::forward<_Args>(__args)...);
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = gdn_conv_f32_weight(const Plugin&)::Out]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = gdn_conv_f32_weight(const Plugin&)::Out]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = gdn_conv_f32_weight(const Plugin&)::Out]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = gdn_conv_f32_weight(const Plugin&)::Out; _Alloc = std::allocator<gdn_conv_f32_weight(const Plugin&)::Out>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_range_initialize_n(_Iterator, _Sentinel, size_type) [with _Iterator = const gdn_conv_f32_weight(const Plugin&)::Out*; _Sentinel = const gdn_conv_f32_weight(const Plugin&)::Out*; _Tp = gdn_conv_f32_weight(const Plugin&)::Out; _Alloc = std::allocator<gdn_conv_f32_weight(const Plugin&)::Out>]’ at /usr/include/c++/15/bits/stl_vector.h:1985:23,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = gdn_conv_f32_weight(const Plugin&)::Out; _Alloc = std::allocator<gdn_conv_f32_weight(const Plugin&)::Out>]’ at /usr/include/c++/15/bits/stl_vector.h:712:23,
+    inlined from ‘void gdn_conv_f32_weight(const Plugin&)’ at ../libr4d/r4d_selftest.cpp:5306:79:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 160 into object of size 160 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+In function ‘constexpr void std::__assign_one(_OutIter&, _InIter&) [with bool _IsMove = true; _OutIter = long int*; _InIter = long int*]’,
+    inlined from ‘constexpr _OutIter std::__copy_move_a2(_InIter, _Sent, _OutIter) [with bool _IsMove = true; _InIter = long int*; _Sent = long int*; _OutIter = long int*]’ at /usr/include/c++/15/bits/stl_algobase.h:433:34,
+    inlined from ‘constexpr _OI std::__copy_move_a1(_II, _II, _OI) [with bool _IsMove = true; _II = long int*; _OI = long int*]’ at /usr/include/c++/15/bits/stl_algobase.h:492:42,
+    inlined from ‘constexpr _OI std::__copy_move_a(_II, _II, _OI) [with bool _IsMove = true; _II = __gnu_cxx::__normal_iterator<long int*, vector<long int> >; _OI = __gnu_cxx::__normal_iterator<long int*, vector<long int> >]’ at /usr/include/c++/15/bits/stl_algobase.h:500:31,
+    inlined from ‘constexpr _OI std::move(_II, _II, _OI) [with _II = __gnu_cxx::__normal_iterator<long int*, vector<long int> >; _OI = __gnu_cxx::__normal_iterator<long int*, vector<long int> >]’ at /usr/include/c++/15/bits/stl_algobase.h:674:38,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::iterator std::vector<_Tp, _Alloc>::_M_erase(iterator, iterator) [with _Tp = long int; _Alloc = std::allocator<long int>]’ at /usr/include/c++/15/bits/vector.tcc:201:6,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::iterator std::vector<_Tp, _Alloc>::erase(const_iterator, const_iterator) [with _Tp = long int; _Alloc = std::allocator<long int>]’ at /usr/include/c++/15/bits/stl_vector.h:1824:17,
+    inlined from ‘void attn_split_case(const Plugin&, const SplitGeo&, const char*, const char*, const std::vector<SplitSeq>&, int, bool, int64_t, int64_t, int64_t)’ at ../libr4d/r4d_selftest.cpp:1772:19:
+/usr/include/c++/15/bits/stl_algobase.h:404:16: warning: array subscript 6 is outside array bounds of ‘long int [6]’ [-Warray-bounds=]
+  404 |         *__out = std::move(*__in);
+      |         ~~~~~~~^~~~~~~~~~~~~~~~~~
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = long int]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = long int]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = long int]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = long int; _Alloc = std::allocator<long int>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_range_initialize_n(_Iterator, _Sentinel, size_type) [with _Iterator = const long int*; _Sentinel = const long int*; _Tp = long int; _Alloc = std::allocator<long int>]’ at /usr/include/c++/15/bits/stl_vector.h:1985:23,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = long int; _Alloc = std::allocator<long int>]’ at /usr/include/c++/15/bits/stl_vector.h:712:23,
+    inlined from ‘void attn_split_case(const Plugin&, const SplitGeo&, const char*, const char*, const std::vector<SplitSeq>&, int, bool, int64_t, int64_t, int64_t)’ at ../libr4d/r4d_selftest.cpp:1770:75:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 48 into object of size 48 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+In function ‘constexpr _Tp* std::construct_at(_Tp*, _Args&& ...) [with _Tp = RadParam; _Args = {RadParam}]’,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_CharT> >::construct(allocator_type&, _Up*, _Args&& ...) [with _Up = RadParam; _Args = {RadParam}; _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:676:21,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::reference std::vector<_Tp, _Alloc>::emplace_back(_Args&& ...) [with _Args = {RadParam}; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/vector.tcc:117:30,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::push_back(value_type&&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1434:21,
+    inlined from ‘void ar_pattern_worker(ArPattern*)’ at ../libr4d/r4d_selftest.cpp:28873:33:
+/usr/include/c++/15/bits/stl_construct.h:110:16: warning: array subscript 4 is outside array bounds of ‘RadParam [4]’ [-Warray-bounds=]
+  110 |         return ::new(__loc) _Tp(std::forward<_Args>(__args)...);
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = RadParam]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_CharT> >::allocate(allocator_type&, size_type) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_range_initialize_n(_Iterator, _Sentinel, size_type) [with _Iterator = const RadParam*; _Sentinel = const RadParam*; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1985:23,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:712:23,
+    inlined from ‘void ar_pattern_worker(ArPattern*)’ at ../libr4d/r4d_selftest.cpp:28872:5:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 192 into object of size 192 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+[601/1153] Building CXX object arch/qwen35_fp8/CMakeFiles/qwen35_fp8.dir/qwen35_fp8.cpp.o
+[602/1153] Building CXX object tools/CMakeFiles/rad-info.dir/rad_info.cpp.o
+[603/1153] Building CXX object arch/qwen35moe_fp8/CMakeFiles/qwen35moe_fp8.dir/qwen35moe_fp8.cpp.o
+[604/1153] Building CXX object arch/sdxl/CMakeFiles/sdxl.dir/sdxl.cpp.o
+[605/1153] Building CXX object arch/spark25_w8a8/CMakeFiles/spark25_w8a8.dir/spark25_w8a8.cpp.o
+[606/1153] Building CXX object tools/CMakeFiles/rad-info.dir/iface.cpp.o
+[607/1153] Building CXX object tools/CMakeFiles/rad-info.dir/opshapes.cpp.o
+[608/1153] Building CXX object tools/CMakeFiles/rad-info.dir/kfixture.cpp.o
+[609/1153] Building CXX object tools/CMakeFiles/rad-info.dir/kbench_core.cpp.o
+[610/1153] Building CXX object tools/CMakeFiles/rad-membench.dir/rad_membench.cpp.o
+[611/1153] Building CXX object tools/CMakeFiles/rad-tokcheck.dir/rad_tokcheck.cpp.o
+[612/1153] Building CXX object arch/qwen4exp_fp8/CMakeFiles/qwen4exp_fp8.dir/qwen4exp_fp8.cpp.o
+[613/1153] Building CXX object arch/unlimitedocr_bf16/CMakeFiles/unlimitedocr_bf16.dir/unlimitedocr_bf16.cpp.o
+[614/1153] Building CXX object tools/CMakeFiles/rad-tokcheck.dir/iface.cpp.o
+[615/1153] Building CXX object tools/CMakeFiles/rad-schemas.dir/rad_schemas.cpp.o
+[616/1153] Building CXX object tools/CMakeFiles/rad-tune.dir/iface.cpp.o
+[617/1153] Building CXX object tools/CMakeFiles/rad-tune.dir/rad_tune.cpp.o
+[618/1153] Building CXX object tools/CMakeFiles/rad-tune.dir/opshapes.cpp.o
+[619/1153] Building CXX object tools/CMakeFiles/rad-tune.dir/kfixture.cpp.o
+[620/1153] Building CXX object tools/CMakeFiles/rad-gbnf-check.dir/__/tests/gbnf_oracle.cpp.o
+[621/1153] Building CXX object tools/CMakeFiles/rad-gbnf-check.dir/iface.cpp.o
+[622/1153] Building CXX object tools/CMakeFiles/rad-tune.dir/kbench_core.cpp.o
+[623/1153] Building CXX object tools/CMakeFiles/rad-gbnf-check.dir/rad_gbnf_check.cpp.o
+[624/1153] Building CXX object tools/CMakeFiles/rad-chatparse.dir/rad_chatparse.cpp.o
+[625/1153] Building CXX object tools/CMakeFiles/rad-chatparse.dir/chatparse_serve.cpp.o
+[626/1153] Building CXX object tools/CMakeFiles/rad-chatparse.dir/iface.cpp.o
+[627/1153] Building C object tests/CMakeFiles/abi_layout_test.dir/abi_c_test.c.o
+[628/1153] Building CXX object tests/CMakeFiles/advance_test.dir/advance_test.cpp.o
+[629/1153] Building CXX object tests/CMakeFiles/arch_test.dir/__/core/util/rad_util.cpp.o
+[630/1153] Linking HIP shared module radiance_home/kernels/spechub.so
+[631/1153] Building CXX object tools/CMakeFiles/rad-chatparse.dir/__/tests/legacy/toolparse_legacy.cpp.o
+[632/1153] Building CXX object tools/CMakeFiles/rad-chatparse.dir/__/tests/legacy/chatdiff.cpp.o
+[633/1153] Building CXX object tests/CMakeFiles/abi_layout_test.dir/abi_layout_test.cpp.o
+[634/1153] Linking CXX shared module radiance_home/architectures/clef_bf16.so
+[635/1153] Linking CXX shared module radiance_home/architectures/gemma4.so
+[636/1153] Linking CXX shared module radiance_home/architectures/laya.so
+[637/1153] Building CXX object tests/CMakeFiles/audio_gen_test.dir/audio_gen_test.cpp.o
+[638/1153] Building CXX object tools/CMakeFiles/rad-dflash-bench.dir/dflash/runner.cpp.o
+In file included from ../tools/dflash/runner.cpp:2:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[639/1153] Building CXX object tests/CMakeFiles/cvec_test.dir/cvec_test.cpp.o
+[640/1153] Linking CXX shared module radiance_home/architectures/llama_dense_fp8.so
+[641/1153] Building CXX object tests/CMakeFiles/build_test.dir/build_test.cpp.o
+[642/1153] Building CXX object tests/CMakeFiles/copy_path_bench_test.dir/copy_path_bench_test.cpp.o
+[643/1153] Building CXX object tests/CMakeFiles/device_test.dir/device_test.cpp.o
+[644/1153] Building CXX object tests/CMakeFiles/first_rejection_test.dir/first_rejection_test.cpp.o
+../tests/first_rejection_test.cpp: In function ‘int main()’:
+../tests/first_rejection_test.cpp:5:19: warning: unused variable ‘draft’ [-Wunused-variable]
+    5 |     const int32_t draft[] = { 10, 20, 30 };
+      |                   ^~~~~
+../tests/first_rejection_test.cpp:6:19: warning: unused variable ‘target’ [-Wunused-variable]
+    6 |     const int32_t target[] = { 10, 21, 31, 40 };
+      |                   ^~~~~~
+../tests/first_rejection_test.cpp:12:19: warning: unused variable ‘first’ [-Wunused-variable]
+   12 |     const int32_t first[] = { 11, 20, 30, 40 };
+      |                   ^~~~~
+../tests/first_rejection_test.cpp:14:19: warning: unused variable ‘last’ [-Wunused-variable]
+   14 |     const int32_t last[] = { 10, 20, 31, 40 };
+      |                   ^~~~
+../tests/first_rejection_test.cpp:16:13: warning: variable ‘coarse’ set but not used [-Wunused-but-set-variable]
+   16 |     int32_t coarse[32], reranked[32];
+      |             ^~~~~~
+../tests/first_rejection_test.cpp:16:25: warning: variable ‘reranked’ set but not used [-Wunused-but-set-variable]
+   16 |     int32_t coarse[32], reranked[32];
+      |                         ^~~~~~~~
+../tests/first_rejection_test.cpp:19:11: warning: typedef ‘using A = enum class rad::DflashAttribution’ [REDACTED]ly defined but not used [-Wunused-[REDACTED]-typedefs]
+   19 |     using A = rad::DflashAttribution;
+      |           ^
+[645/1153] Building CXX object tests/CMakeFiles/checkpoint_test.dir/checkpoint_test.cpp.o
+[646/1153] Linking CXX shared module radiance_home/architectures/gemma4_bf16.so
+[647/1153] Building CXX object tests/CMakeFiles/esrgan_adapter_test.dir/esrgan_adapter_test.cpp.o
+[648/1153] Building CXX object tests/CMakeFiles/dspark_device_test.dir/dspark_device_test.cpp.o
+../tests/dspark_device_test.cpp: In function ‘void checkpoint_head(Fn, Fn, const char*)’:
+../tests/dspark_device_test.cpp:207:9: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  207 |         if(gw!=bw) ++changed; if(nmax>1) ++ties;
+      |         ^~
+../tests/dspark_device_test.cpp:207:31: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  207 |         if(gw!=bw) ++changed; if(nmax>1) ++ties;
+      |                               ^~
+[649/1153] Building CXX object tests/CMakeFiles/encoding_test.dir/encoding_test.cpp.o
+[650/1153] Building CXX object tests/CMakeFiles/chatparse_test.dir/chatparse_test.cpp.o
+[651/1153] Building CXX object tests/CMakeFiles/esrgan_test.dir/esrgan_test.cpp.o
+[652/1153] Building CXX object tests/CMakeFiles/dashboard_test.dir/dashboard_test.cpp.o
+[653/1153] Building CXX object tests/CMakeFiles/dflash_couple_test.dir/dflash_couple_test.cpp.o
+[654/1153] Building CXX object tests/CMakeFiles/esrgan_http_test.dir/esrgan_http_test.cpp.o
+[655/1153] Building CXX object tests/CMakeFiles/fixture_test.dir/__/tools/kfixture.cpp.o
+[656/1153] Linking CXX shared module radiance_home/architectures/lfm2_bf16.so
+[657/1153] Linking CXX shared module radiance_home/architectures/llama_fp8.so
+[658/1153] Building CXX object tests/CMakeFiles/chat_test.dir/chat_test.cpp.o
+[659/1153] Building CXX object tests/CMakeFiles/chatparse_gemma4_test.dir/chatparse_gemma4_test.cpp.o
+[660/1153] Building CXX object tests/CMakeFiles/clef_test.dir/clef_test.cpp.o
+[661/1153] Building CXX object tests/CMakeFiles/diag_test.dir/diag_test.cpp.o
+[662/1153] Building CXX object tests/CMakeFiles/fixture_test.dir/__/tools/kbench_core.cpp.o
+[663/1153] Linking CXX shared module radiance_home/architectures/qwenimage21.so
+[664/1153] Linking CXX shared module radiance_home/architectures/spark25_bf16.so
+[665/1153] Building CXX object tests/CMakeFiles/config_test.dir/config_test.cpp.o
+[666/1153] Building CXX object tests/CMakeFiles/disabled_model_test.dir/disabled_model_test.cpp.o
+[667/1153] Building CXX object tests/CMakeFiles/fixture_test.dir/__/tools/opshapes.cpp.o
+[668/1153] Building CXX object tests/CMakeFiles/flux2_native_test.dir/flux2_native_test.cpp.o
+[669/1153] Building CXX object tests/CMakeFiles/forest_test.dir/forest_test.cpp.o
+[670/1153] Building CXX object tests/CMakeFiles/gbnf_test.dir/gbnf_oracle.cpp.o
+[671/1153] Linking CXX shared module radiance_home/architectures/nemotron35_embed.so
+[672/1153] Building CXX object tests/CMakeFiles/fixture_test.dir/fixture_test.cpp.o
+[673/1153] Building CXX object tests/CMakeFiles/forest_sampling_test.dir/forest_sampling_test.cpp.o
+In file included from ../tests/forest_sampling_test.cpp:2:
+../core/sched/forest_sampling.h: In lambda function:
+../core/sched/forest_sampling.h:125:52: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+  125 |     auto children=[&](int n,int* only){int count=0;for(int c=1;c<tree.count;++c)
+      |                                                    ^~~
+../core/sched/forest_sampling.h:126:48: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+  126 |         if(tree.parent[c]==n){++count;*only=c;}return count;};
+      |                                                ^~~~~~
+../core/sched/forest_sampling.h: In function ‘bool rad::forest_block_rrs(const ForestSampleTree<V, N>&, uint64_t, uint64_t, int, Target, Random, Stop, ForestSampleDecision<N>*)’:
+../core/sched/forest_sampling.h:167:13: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  167 |             if(!forest_normalize<V>(p))return false;q[x]=0;
+      |             ^~
+../core/sched/forest_sampling.h:167:53: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  167 |             if(!forest_normalize<V>(p))return false;q[x]=0;
+      |                                                     ^
+../core/sched/forest_sampling.h: In lambda function:
+../core/sched/forest_sampling.h:191:52: warning: this ‘for’ clause does not guard... [-Wmisleading-indentation]
+  191 |     auto children=[&](int n,int* only){int count=0;for(int c=1;c<tree.count;++c)
+      |                                                    ^~~
+../core/sched/forest_sampling.h:192:58: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘for’
+  192 |         if(tree.parent[c]==n){if(!count)*only=c;++count;}return count;};
+      |                                                          ^~~~~~
+../core/sched/forest_sampling.h: In function ‘bool rad::forest_primary_block_rrs(const ForestSampleTree<V, N>&, uint64_t, uint64_t, int, Target, Random, Stop, ForestSampleDecision<N>*)’:
+../core/sched/forest_sampling.h:252:13: warning: this ‘if’ clause does not guard... [-Wmisleading-indentation]
+  252 |             if(!forest_normalize<V>(p))return false;q[x]=0;
+      |             ^~
+../core/sched/forest_sampling.h:252:53: note: ...this statement, but the latter is misleadingly indented as if it were guarded by the ‘if’
+  252 |             if(!forest_normalize<V>(p))return false;q[x]=0;
+      |                                                     ^
+[674/1153] Building CXX object tests/CMakeFiles/gen_config_test.dir/gen_config_test.cpp.o
+[675/1153] Building CXX object tests/CMakeFiles/glimmer_arch_test.dir/__/core/util/rad_util.cpp.o
+[676/1153] Building CXX object tests/CMakeFiles/glm5next_test.dir/__/core/util/rad_util.cpp.o
+[677/1153] Building CXX object tests/CMakeFiles/hf_model_test.dir/hf_model_test.cpp.o
+[678/1153] Linking CXX shared module radiance_home/architectures/qwen35_bf16.so
+[679/1153] Building CXX object tests/CMakeFiles/format_test.dir/format_test.cpp.o
+[680/1153] Building CXX object tests/CMakeFiles/harness_test.dir/harness_test.cpp.o
+../tests/harness_test.cpp: In function ‘void radtest_perf_a_loaded_host_scales_the_cpu_budget_and_a_real_slowdown_still_fails()’:
+../tests/harness_test.cpp:245:46: warning: using value of assignment with ‘volatile’-qualified left operand is deprecated [-Wvolatile]
+  245 |             for (volatile unsigned x = 0;; x = x + 1) {}
+      |                                            ~~^~~~~~~
+[681/1153] Building CXX object tests/CMakeFiles/kbench_test.dir/__/tools/kfixture.cpp.o
+[682/1153] Building CXX object tests/CMakeFiles/gbnf_test.dir/gbnf_test.cpp.o
+[683/1153] Building CXX object tests/CMakeFiles/gen_lora_test.dir/gen_lora_test.cpp.o
+[684/1153] Building CXX object tests/CMakeFiles/glimmer_arch_test.dir/glimmer_arch_test.cpp.o
+[685/1153] Building CXX object tests/CMakeFiles/glimmer_chat_test.dir/glimmer_chat_test.cpp.o
+[686/1153] Building CXX object tests/CMakeFiles/hostmem_test.dir/hostmem_test.cpp.o
+[687/1153] Building CXX object tests/CMakeFiles/kbench_test.dir/__/tools/opshapes.cpp.o
+[688/1153] Building CXX object tests/CMakeFiles/gen_test.dir/gen_test.cpp.o
+[689/1153] Building CXX object tests/CMakeFiles/host_experts_test.dir/host_experts_test.cpp.o
+[690/1153] Building CXX object tests/CMakeFiles/issue_div_test.dir/issue_div_test.cpp.o
+[691/1153] Building CXX object tests/CMakeFiles/kbench_test.dir/__/tools/kbench_core.cpp.o
+[692/1153] Linking CXX shared module radiance_home/kernels/libref.so
+[693/1153] Linking HIP shared module radiance_home/kernels/libr4d.so
+[694/1153] Building CXX object tests/CMakeFiles/kbench_test.dir/kbench_test.cpp.o
+[695/1153] Building CXX object tests/CMakeFiles/kld_test.dir/kld_test.cpp.o
+[696/1153] Building CXX object tests/CMakeFiles/kv_window_test.dir/kv_window_test.cpp.o
+[697/1153] Building CXX object tests/CMakeFiles/lora_ops_test.dir/lora_ops_test.cpp.o
+[698/1153] Building CXX object tests/CMakeFiles/manager_contract_test.dir/manager_contract_test.cpp.o
+[699/1153] Building CXX object tests/CMakeFiles/arch_test.dir/arch_test.cpp.o
+In file included from ../tests/arch_test.cpp:72:
+../tests/../arch/krea2/krea2.cpp: In function ‘int krea2::declare(RadBuilder*, const RadModelMeta*, const RadBuildCtx*)’:
+../tests/../arch/krea2/krea2.cpp:1406:28: warning: enumerated mismatch in conditional expression: ‘krea2::<unnamed enum>’ vs ‘krea2::<unnamed enum>’ [-Wenum-compare]
+ 1406 |         d.cond_rows = edit ? kEditCondRows : kCondRows;
+      |                       ~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~
+[700/1153] Building CXX object tests/CMakeFiles/glm5next_test.dir/glm5next_test.cpp.o
+[701/1153] Building CXX object tests/CMakeFiles/krea_edit_test.dir/krea_edit_test.cpp.o
+In file included from ../tests/krea_edit_test.cpp:5:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[702/1153] Building CXX object tests/CMakeFiles/laya_test.dir/laya_test.cpp.o
+[703/1153] Building CXX object tests/CMakeFiles/lifecycle_test.dir/lifecycle_test.cpp.o
+[704/1153] Building CXX object tests/CMakeFiles/lora_test.dir/lora_test.cpp.o
+[705/1153] Building CXX object tests/CMakeFiles/manager_protocol_test.dir/manager_protocol_test.cpp.o
+../tests/manager_protocol_test.cpp:86:9: warning: ‘int64_t {anonymous}::size_of(int)’ defined but not used [-Wunused-function]
+   86 | int64_t size_of(int fd) {
+      |         ^~~~~~~
+[706/1153] Building CXX object tests/CMakeFiles/mempress_agent_test.dir/mempress_agent_test.cpp.o
+[707/1153] Building CXX object tests/CMakeFiles/mempress_fsm_test.dir/mempress_fsm_test.cpp.o
+[708/1153] Building CXX object tests/CMakeFiles/mempress_host_test.dir/mempress_host_test.cpp.o
+[709/1153] Building CXX object tests/CMakeFiles/mempress_probe_test.dir/mempress_probe_test.cpp.o
+[710/1153] Building CXX object tests/CMakeFiles/mica_test.dir/mica_test.cpp.o
+[711/1153] Building CXX object tests/CMakeFiles/mm_test.dir/mm_test.cpp.o
+[712/1153] Building CXX object tests/CMakeFiles/mtp_couple_plan_test.dir/mtp_couple_plan_test.cpp.o
+[713/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/util/rad_util.cpp.o
+[714/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/mm/item.cpp.o
+[715/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/mm/imaging.cpp.o
+[716/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/mm/media.cpp.o
+[717/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/server/nemotron35.cpp.o
+[718/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/server/oai.cpp.o
+[719/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/tokenizer.cpp.o
+[720/1153] Building CXX object tests/CMakeFiles/krea_aux_test.dir/krea_aux_test.cpp.o
+In file included from ../tests/krea_aux_test.cpp:6:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[721/1153] Building CXX object tests/CMakeFiles/kroma_enhance_test.dir/kroma_enhance_test.cpp.o
+In file included from ../tests/kroma_enhance_test.cpp:6:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[722/1153] Building CXX object tests/CMakeFiles/mem_test.dir/mem_test.cpp.o
+[723/1153] Building CXX object tests/CMakeFiles/mempress_weights_test.dir/mempress_weights_test.cpp.o
+[724/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/nemotron35_test.cpp.o
+[725/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/mm/processor.cpp.o
+[726/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/tokenizer_bpe.cpp.o
+[727/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/tokenizer_grapheme.cpp.o
+[728/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/tokenizer_grapheme_ucd.cpp.o
+[729/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/tokenizer_nfc.cpp.o
+[730/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/tokenizer_ucd.cpp.o
+[731/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/tokenizer_json.cpp.o
+[732/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/tokenizer_regex.cpp.o
+[733/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/unicode_norm.cpp.o
+[734/1153] Building CXX object tests/CMakeFiles/nemotron35_test.dir/__/core/text/unicode_norm_data.cpp.o
+[735/1153] Building CXX object tests/CMakeFiles/nemotronh_test.dir/__/core/util/rad_util.cpp.o
+[736/1153] Building CXX object tests/CMakeFiles/precompiled_test.dir/precompiled_test.cpp.o
+[737/1153] Building CXX object tests/CMakeFiles/provider_wire_test.dir/provider_wire_test.cpp.o
+[738/1153] Building CXX object tests/CMakeFiles/images_test.dir/images_test.cpp.o
+In file included from /usr/include/x86_64-linux-gnu/c++/15/bits/c++allocator.h:33,
+                 from /usr/include/c++/15/bits/allocator.h:46,
+                 from /usr/include/c++/15/bits/alloc_traits.h:39,
+                 from /usr/include/c++/15/condition_variable:46,
+                 from ../tests/rad_test.h:34,
+                 from ../tests/server_fakes.h:16,
+                 from ../tests/images_test.cpp:11:
+In member function ‘void std::__new_allocator<_Tp>::deallocate(_Tp*, size_type) [with _Tp = radtest::Case]’,
+    inlined from ‘constexpr void std::allocator< <template-parameter-1-1> >::deallocate(_Tp*, std::size_t) [with _Tp = radtest::Case]’ at /usr/include/c++/15/bits/allocator.h:215:35,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_Up> >::deallocate(allocator_type&, pointer, size_type) [with _Tp = radtest::Case]’ at /usr/include/c++/15/bits/alloc_traits.h:649:23,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = radtest::Case; _Alloc = std::allocator<radtest::Case>]’ at /usr/include/c++/15/bits/stl_vector.h:396:19,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:392:7,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::~_Vector_base() [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:375:15,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::~vector() [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:805:7,
+    inlined from ‘void radtest_identity_edit_requires_and_composes_its_adapter()’ at ../tests/images_test.cpp:356:5:
+/usr/include/c++/15/bits/new_allocator.h:172:66: warning: ‘void operator delete(void*, std::size_t)’ called on pointer ‘__result’ with nonzero offset 40 [-Wfree-nonheap-object]
+  172 |         _GLIBCXX_OPERATOR_DELETE(_GLIBCXX_SIZED_DEALLOC(__p, __n));
+      |                                                                  ^
+../tests/images_test.cpp: In function ‘void radtest_identity_edit_requires_and_composes_its_adapter()’:
+../tests/rad_test.h:426:17: note: declared here
+  426 |     static void radtest_##name()
+      |                 ^~~~~~~~
+../tests/images_test.cpp:331:1: note: in expansion of macro ‘TEST’
+  331 | TEST(identity_edit_requires_and_composes_its_adapter) {
+      | ^~~~
+In member function ‘void std::__new_allocator<_Tp>::deallocate(_Tp*, size_type) [with _Tp = radtest::Case]’,
+    inlined from ‘constexpr void std::allocator< <template-parameter-1-1> >::deallocate(_Tp*, std::size_t) [with _Tp = radtest::Case]’ at /usr/include/c++/15/bits/allocator.h:215:35,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_Up> >::deallocate(allocator_type&, pointer, size_type) [with _Tp = radtest::Case]’ at /usr/include/c++/15/bits/alloc_traits.h:649:23,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = radtest::Case; _Alloc = std::allocator<radtest::Case>]’ at /usr/include/c++/15/bits/stl_vector.h:396:19,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:392:7,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::~_Vector_base() [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:375:15,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::~vector() [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:805:7,
+    inlined from ‘void radtest_identity_edit_requires_and_composes_its_adapter()’ at ../tests/images_test.cpp:356:5:
+/usr/include/c++/15/bits/new_allocator.h:172:66: warning: ‘void operator delete(void*, std::size_t)’ called on pointer ‘__result’ with nonzero offset 40 [-Wfree-nonheap-object]
+  172 |         _GLIBCXX_OPERATOR_DELETE(_GLIBCXX_SIZED_DEALLOC(__p, __n));
+      |                                                                  ^
+../tests/images_test.cpp: In function ‘void radtest_identity_edit_requires_and_composes_its_adapter()’:
+../tests/rad_test.h:426:17: note: declared here
+  426 |     static void radtest_##name()
+      |                 ^~~~~~~~
+../tests/images_test.cpp:331:1: note: in expansion of macro ‘TEST’
+  331 | TEST(identity_edit_requires_and_composes_its_adapter) {
+      | ^~~~
+In member function ‘void std::__new_allocator<_Tp>::deallocate(_Tp*, size_type) [with _Tp = radtest::Case]’,
+    inlined from ‘constexpr void std::allocator< <template-parameter-1-1> >::deallocate(_Tp*, std::size_t) [with _Tp = radtest::Case]’ at /usr/include/c++/15/bits/allocator.h:215:35,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_Up> >::deallocate(allocator_type&, pointer, size_type) [with _Tp = radtest::Case]’ at /usr/include/c++/15/bits/alloc_traits.h:649:23,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = radtest::Case; _Alloc = std::allocator<radtest::Case>]’ at /usr/include/c++/15/bits/stl_vector.h:396:19,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:392:7,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::~_Vector_base() [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:375:15,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::~vector() [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:805:7,
+    inlined from ‘void radtest_identity_edit_requires_and_composes_its_adapter()’ at ../tests/images_test.cpp:362:5:
+/usr/include/c++/15/bits/new_allocator.h:172:66: warning: ‘void operator delete(void*, std::size_t)’ called on pointer ‘__result’ with nonzero offset 40 [-Wfree-nonheap-object]
+  172 |         _GLIBCXX_OPERATOR_DELETE(_GLIBCXX_SIZED_DEALLOC(__p, __n));
+      |                                                                  ^
+../tests/images_test.cpp: In function ‘void radtest_identity_edit_requires_and_composes_its_adapter()’:
+../tests/rad_test.h:426:17: note: declared here
+  426 |     static void radtest_##name()
+      |                 ^~~~~~~~
+../tests/images_test.cpp:331:1: note: in expansion of macro ‘TEST’
+  331 | TEST(identity_edit_requires_and_composes_its_adapter) {
+      | ^~~~
+In member function ‘void std::__new_allocator<_Tp>::deallocate(_Tp*, size_type) [with _Tp = radtest::Case]’,
+    inlined from ‘constexpr void std::allocator< <template-parameter-1-1> >::deallocate(_Tp*, std::size_t) [with _Tp = radtest::Case]’ at /usr/include/c++/15/bits/allocator.h:215:35,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_Up> >::deallocate(allocator_type&, pointer, size_type) [with _Tp = radtest::Case]’ at /usr/include/c++/15/bits/alloc_traits.h:649:23,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = radtest::Case; _Alloc = std::allocator<radtest::Case>]’ at /usr/include/c++/15/bits/stl_vector.h:396:19,
+    inlined from ‘constexpr void std::_Vector_base<_Tp, _Alloc>::_M_deallocate(pointer, std::size_t) [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:392:7,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::~_Vector_base() [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:375:15,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::~vector() [with _Tp = std::pair<std::__cxx11::basic_string<char>, double>; _Alloc = std::allocator<std::pair<std::__cxx11::basic_string<char>, double> >]’ at /usr/include/c++/15/bits/stl_vector.h:805:7,
+    inlined from ‘void radtest_identity_edit_requires_and_composes_its_adapter()’ at ../tests/images_test.cpp:362:5:
+/usr/include/c++/15/bits/new_allocator.h:172:66: warning: ‘void operator delete(void*, std::size_t)’ called on pointer ‘__result’ with nonzero offset 40 [-Wfree-nonheap-object]
+  172 |         _GLIBCXX_OPERATOR_DELETE(_GLIBCXX_SIZED_DEALLOC(__p, __n));
+      |                                                                  ^
+../tests/images_test.cpp: In function ‘void radtest_identity_edit_requires_and_composes_its_adapter()’:
+../tests/rad_test.h:426:17: note: declared here
+  426 |     static void radtest_##name()
+      |                 ^~~~~~~~
+../tests/images_test.cpp:331:1: note: in expansion of macro ‘TEST’
+  331 | TEST(identity_edit_requires_and_composes_its_adapter) {
+      | ^~~~
+[739/1153] Building CXX object tests/CMakeFiles/nemotron35_device_test.dir/nemotron35_device_test.cpp.o
+In file included from /usr/include/c++/15/bits/alloc_traits.h:33,
+                 from /usr/include/c++/15/condition_variable:46,
+                 from ../tests/rad_test.h:34,
+                 from ../tests/nemotron35_device_test.cpp:3:
+In function ‘constexpr void std::_Construct(_Tp*, _Args&& ...) [with _Tp = int; _Args = {}]’,
+    inlined from ‘static constexpr _ForwardIterator std::__uninitialized_default_n_1<true>::__uninit_default_n(_ForwardIterator, _Size) [with _ForwardIterator = int*; _Size = long unsigned int]’ at /usr/include/c++/15/bits/stl_uninitialized.h:894:23,
+    inlined from ‘static constexpr _ForwardIterator std::__uninitialized_default_n_1<true>::__uninit_default_n(_ForwardIterator, _Size) [with _ForwardIterator = int*; _Size = long unsigned int]’ at /usr/include/c++/15/bits/stl_uninitialized.h:888:9,
+    inlined from ‘constexpr _ForwardIterator std::__uninitialized_default_n(_ForwardIterator, _Size) [with _ForwardIterator = int*; _Size = long unsigned int]’ at /usr/include/c++/15/bits/stl_uninitialized.h:947:20,
+    inlined from ‘constexpr _ForwardIterator std::__uninitialized_default_n_a(_ForwardIterator, _Size, allocator<_Tp2>&) [with _ForwardIterator = int*; _Size = long unsigned int; _Tp = int]’ at /usr/include/c++/15/bits/stl_uninitialized.h:1002:44,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_default_append(size_type) [with _Tp = int; _Alloc = std::allocator<int>]’ at /usr/include/c++/15/bits/vector.tcc:832:35,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::resize(size_type) [with _Tp = int; _Alloc = std::allocator<int>]’ at /usr/include/c++/15/bits/stl_vector.h:1146:21,
+    inlined from ‘void radtest_nemotron35_device_rerank_pool_full_context_and_sequence_grid_boundary()’ at ../tests/nemotron35_device_test.cpp:354:27:
+/usr/include/c++/15/bits/stl_construct.h:133:7: warning: array subscript 4 is outside array bounds of ‘int [4]’ [-Warray-bounds=]
+  133 |       ::new(static_cast<void*>(__p)) _Tp(std::forward<_Args>(__args)...);
+      |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In file included from /usr/include/x86_64-linux-gnu/c++/15/bits/c++allocator.h:33,
+                 from /usr/include/c++/15/bits/allocator.h:46,
+                 from /usr/include/c++/15/bits/alloc_traits.h:39:
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = int]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = int]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_Up> >::allocate(allocator_type&, size_type) [with _Tp = int]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = int; _Alloc = std::allocator<int>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_range_initialize_n(_Iterator, _Sentinel, size_type) [with _Iterator = const int*; _Sentinel = const int*; _Tp = int; _Alloc = std::allocator<int>]’ at /usr/include/c++/15/bits/stl_vector.h:1985:23,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = int; _Alloc = std::allocator<int>]’ at /usr/include/c++/15/bits/stl_vector.h:712:23,
+    inlined from ‘void radtest_nemotron35_device_rerank_pool_full_context_and_sequence_grid_boundary()’ at ../tests/nemotron35_device_test.cpp:352:53:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 16 into object of size 16 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+In file included from /usr/include/c++/15/string:53,
+                 from /usr/include/c++/15/bits/[REDACTED]e_classes.h:42,
+                 from /usr/include/c++/15/bits/ios_base.h:43,
+                 from /usr/include/c++/15/ios:46,
+                 from /usr/include/c++/15/bits/ostream.h:43,
+                 from /usr/include/c++/15/bits/unique_ptr.h:42,
+                 from /usr/include/c++/15/bits/shared_ptr_base.h:59,
+                 from /usr/include/c++/15/bits/shared_ptr.h:53,
+                 from /usr/include/c++/15/condition_variable:47:
+In function ‘constexpr void std::__fill_a1(_ForwardIterator, _ForwardIterator, const _Tp&) [with _ForwardIterator = int*; _Tp = int]’,
+    inlined from ‘constexpr void std::__fill_a(_FIte, _FIte, const _Tp&) [with _FIte = int*; _Tp = int]’ at /usr/include/c++/15/bits/stl_algobase.h:979:21,
+    inlined from ‘constexpr _OutputIterator std::__fill_n_a(_OutputIterator, _Size, const _Tp&, random_access_iterator_tag) [with _OutputIterator = int*; _Size = long unsigned int; _Tp = int]’ at /usr/include/c++/15/bits/stl_algobase.h:1148:20,
+    inlined from ‘constexpr _OI std::fill_n(_OI, _Size, const _Tp&) [with _OI = int*; _Size = long unsigned int; _Tp = int]’ at /usr/include/c++/15/bits/stl_algobase.h:1178:29,
+    inlined from ‘static constexpr _ForwardIterator std::__uninitialized_default_n_1<true>::__uninit_default_n(_ForwardIterator, _Size) [with _ForwardIterator = int*; _Size = long unsigned int]’ at /usr/include/c++/15/bits/stl_uninitialized.h:896:29,
+    inlined from ‘static constexpr _ForwardIterator std::__uninitialized_default_n_1<true>::__uninit_default_n(_ForwardIterator, _Size) [with _ForwardIterator = int*; _Size = long unsigned int]’ at /usr/include/c++/15/bits/stl_uninitialized.h:888:9,
+    inlined from ‘constexpr _ForwardIterator std::__uninitialized_default_n(_ForwardIterator, _Size) [with _ForwardIterator = int*; _Size = long unsigned int]’ at /usr/include/c++/15/bits/stl_uninitialized.h:947:20,
+    inlined from ‘constexpr _ForwardIterator std::__uninitialized_default_n_a(_ForwardIterator, _Size, allocator<_Tp2>&) [with _ForwardIterator = int*; _Size = long unsigned int; _Tp = int]’ at /usr/include/c++/15/bits/stl_uninitialized.h:1002:44,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_default_append(size_type) [with _Tp = int; _Alloc = std::allocator<int>]’ at /usr/include/c++/15/bits/vector.tcc:832:35,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::resize(size_type) [with _Tp = int; _Alloc = std::allocator<int>]’ at /usr/include/c++/15/bits/stl_vector.h:1146:21,
+    inlined from ‘void radtest_nemotron35_device_rerank_pool_full_context_and_sequence_grid_boundary()’ at ../tests/nemotron35_device_test.cpp:354:27:
+/usr/include/c++/15/bits/stl_algobase.h:925:18: warning: ‘void* __builtin_memset(void*, int, long unsigned int)’ offset 20 is out of the bounds [0, 16] [-Warray-bounds=]
+  925 |         *__first = __val;
+      |         ~~~~~~~~~^~~~~~~
+In function ‘constexpr _Tp* std::construct_at(_Tp*, _Args&& ...) [with _Tp = RadParam; _Args = {RadParam}]’,
+    inlined from ‘static constexpr void std::allocator_traits<std::allocator<_Up> >::construct(allocator_type&, _Up*, _Args&& ...) [with _Up = RadParam; _Args = {RadParam}; _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:676:21,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::reference std::vector<_Tp, _Alloc>::emplace_back(_Args&& ...) [with _Args = {RadParam}; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/vector.tcc:117:30,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::push_back(value_type&&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1434:21,
+    inlined from ‘void radtest_nemotron35_device_rotary_pitches_active_rows_and_reference_seams()’ at ../tests/nemotron35_device_test.cpp:241:31:
+/usr/include/c++/15/bits/stl_construct.h:110:16: warning: array subscript 6 is outside array bounds of ‘RadParam [6]’ [-Warray-bounds=]
+  110 |         return ::new(__loc) _Tp(std::forward<_Args>(__args)...);
+      |                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In member function ‘_Tp* std::__new_allocator<_Tp>::allocate(size_type, const void*) [with _Tp = RadParam]’,
+    inlined from ‘constexpr _Tp* std::allocator< <template-parameter-1-1> >::allocate(std::size_t) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/allocator.h:203:40,
+    inlined from ‘static constexpr _Tp* std::allocator_traits<std::allocator<_Up> >::allocate(allocator_type&, size_type) [with _Tp = RadParam]’ at /usr/include/c++/15/bits/alloc_traits.h:614:28,
+    inlined from ‘constexpr std::_Vector_base<_Tp, _Alloc>::pointer std::_Vector_base<_Tp, _Alloc>::_M_allocate(std::size_t) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:387:33,
+    inlined from ‘constexpr void std::vector<_Tp, _Alloc>::_M_range_initialize_n(_Iterator, _Sentinel, size_type) [with _Iterator = const RadParam*; _Sentinel = const RadParam*; _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:1985:23,
+    inlined from ‘constexpr std::vector<_Tp, _Alloc>::vector(std::initializer_list<_Tp>, const allocator_type&) [with _Tp = RadParam; _Alloc = std::allocator<RadParam>]’ at /usr/include/c++/15/bits/stl_vector.h:712:23,
+    inlined from ‘void radtest_nemotron35_device_rotary_pitches_active_rows_and_reference_seams()’ at ../tests/nemotron35_device_test.cpp:239:62:
+/usr/include/c++/15/bits/new_allocator.h:151:73: note: at offset 288 into object of size 288 allocated by ‘operator new’
+  151 |         return static_cast<_Tp*>(_GLIBCXX_OPERATOR_NEW(__n * sizeof(_Tp)));
+      |                                                                         ^
+[740/1153] Building CXX object tests/CMakeFiles/nemotronh_test.dir/nemotronh_test.cpp.o
+[741/1153] Building CXX object tests/CMakeFiles/p4b_kv_ring_test.dir/p4b_kv_ring_test.cpp.o
+[742/1153] Building CXX object tests/CMakeFiles/projection_test.dir/projection_test.cpp.o
+[743/1153] Building CXX object tests/CMakeFiles/quant_ggml_test.dir/quant_ggml_test.cpp.o
+[744/1153] Building CXX object tests/CMakeFiles/quant_m2xfp_test.dir/quant_m2xfp_test.cpp.o
+[745/1153] Building CXX object tests/CMakeFiles/quant_tcq_gpu_test.dir/quant_tcq_gpu_test.cpp.o
+[746/1153] Building CXX object tests/CMakeFiles/qwen_torch_noise_test.dir/qwen_torch_noise_test.cpp.o
+[747/1153] Building CXX object tests/CMakeFiles/r4d_ar_links_test.dir/__/libr4d/r4d_fp8_layout.cpp.o
+[748/1153] Building CXX object tests/CMakeFiles/plugin_test.dir/plugin_test.cpp.o
+[749/1153] Building CXX object tests/CMakeFiles/quant_algo_test.dir/quant_algo_test.cpp.o
+[750/1153] Building CXX object tests/CMakeFiles/quant_test.dir/quant_test.cpp.o
+[751/1153] Building CXX object tests/CMakeFiles/qwen_comfy_schedule_test.dir/qwen_comfy_schedule_test.cpp.o
+[752/1153] Building CXX object tests/CMakeFiles/r4d_ar_links_test.dir/r4d_ar_links_test.cpp.o
+[753/1153] Building CXX object tests/CMakeFiles/r4d_ar_links_test.dir/__/libr4d/r4d_layout.cpp.o
+[754/1153] Building CXX object tests/CMakeFiles/r4d_bf16_gemm_rows_test.dir/r4d_bf16_gemm_rows_test.cpp.o
+[755/1153] Building CXX object tests/CMakeFiles/recipe_test.dir/recipe_test.cpp.o
+[756/1153] Building CXX object tests/CMakeFiles/ref2va_pack_test.dir/__/arch/minimaxh3/rad_ref2va_pack.cpp.o
+[757/1153] Building CXX object tests/CMakeFiles/relayout_parity_test.dir/__/libr4d/r4d_layout.cpp.o
+[758/1153] Building CXX object tests/CMakeFiles/relayout_parity_test.dir/__/libr4d/r4d_fp8_layout.cpp.o
+[759/1153] Building CXX object tests/CMakeFiles/place_test.dir/place_test.cpp.o
+[760/1153] Building CXX object tests/CMakeFiles/r4d_bf16_capacity_test.dir/r4d_bf16_capacity_test.cpp.o
+[761/1153] Building CXX object tests/CMakeFiles/ref2va_pack_test.dir/ref2va_pack_test.cpp.o
+[762/1153] Building CXX object tests/CMakeFiles/relayout_parity_test.dir/__/tools/opshapes.cpp.o
+[763/1153] Building CXX object tests/CMakeFiles/sample_test.dir/gbnf_oracle.cpp.o
+[764/1153] Building CXX object tests/CMakeFiles/spark25_arch_test.dir/__/core/util/rad_util.cpp.o
+[765/1153] Building CXX object tests/CMakeFiles/qwen_pipeline_test.dir/qwen_pipeline_test.cpp.o
+In file included from ../tests/qwen_pipeline_test.cpp:4:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+[766/1153] Building CXX object tests/CMakeFiles/relayout_parity_test.dir/relayout_parity_test.cpp.o
+[767/1153] Building CXX object tests/CMakeFiles/shape_test.dir/shape_test.cpp.o
+[768/1153] Building CXX object tests/CMakeFiles/share_test.dir/share_test.cpp.o
+[769/1153] Building CXX object tests/CMakeFiles/runtime_test.dir/runtime_test.cpp.o
+[770/1153] Building CXX object tests/CMakeFiles/shipped_plugins_test.dir/shipped_plugins_test.cpp.o
+[771/1153] Building CXX object tests/CMakeFiles/spark25_recipe_test.dir/spark25_recipe_test.cpp.o
+[772/1153] Building CXX object tests/CMakeFiles/spechub_accept_test.dir/spechub_accept_test.cpp.o
+[773/1153] Building CXX object tests/CMakeFiles/spechub_cooperative_test.dir/spechub_cooperative_test.cpp.o
+[774/1153] Building CXX object tests/CMakeFiles/sample_test.dir/sample_test.cpp.o
+[775/1153] Building CXX object tests/CMakeFiles/shapes_test.dir/shapes_test.cpp.o
+[776/1153] Building CXX object tests/CMakeFiles/spark25_arch_test.dir/spark25_arch_test.cpp.o
+In file included from ../tests/spark25_arch_test.cpp:6:
+../tests/../arch/spark25_w8a8/spark25_w8a8.cpp:668:29: warning: ‘const RadChatFormat* spark25_w8a8::chat_format(const RadModelMeta*)’ defined but not used [-Wunused-function]
+  668 | static const RadChatFormat* chat_format(const RadModelMeta*) { return spark25_bf16::spark_chat_format(); }
+      |                             ^~~~~~~~~~~
+[777/1153] Building CXX object tests/CMakeFiles/spechub_couple_test.dir/spechub_couple_test.cpp.o
+[778/1153] Building CXX object tests/CMakeFiles/spechub_dflash_couple_test.dir/spechub_dflash_couple_test.cpp.o
+[779/1153] Building CXX object tests/CMakeFiles/spechub_wiring_test.dir/spechub_wiring_test.cpp.o
+In file included from ../tests/spechub_wiring_test.cpp:9:
+../tests/spechub_wiring_test.cpp: In function ‘void radtest_spechub_wiring_the_device_rows_are_production_and_the_oracle_rows_are_reference()’:
+../tests/rad_test.h:435:19: warning: comparison of integer expressions of different signedness: ‘unsigned int’ and ‘int’ [-Wsign-compare]
+  435 |          if (!(_a == _b)) ::radtest::fail(__FILE__, __LINE__,                          \
+      |                ~~~^~~~~
+../tests/spechub_wiring_test.cpp:64:5: note: in expansion of macro ‘CHECK_EQ’
+   64 |     CHECK_EQ(p.info()->kind, (int)RAD_PLUGIN_KERNEL);
+      |     ^~~~~~~~
+[780/1153] Building CXX object tests/CMakeFiles/spark25_chat_test.dir/spark25_chat_test.cpp.o
+[781/1153] Building CXX object tests/CMakeFiles/stop_signal_test.dir/stop_signal_test.cpp.o
+[782/1153] Building CXX object tests/CMakeFiles/text_split_test.dir/text_split_test.cpp.o
+[783/1153] Building CXX object tests/CMakeFiles/vae_geom_test.dir/__/arch/minimaxh3/rad_vae_geom.cpp.o
+[784/1153] Building CXX object tests/CMakeFiles/systemone_test.dir/systemone_test.cpp.o
+[785/1153] Building CXX object tests/CMakeFiles/tokenizer_perf_test.dir/tokenizer_perf_test.cpp.o
+[786/1153] Building CXX object tests/CMakeFiles/tokenizer_regex_test.dir/tokenizer_regex_test.cpp.o
+[787/1153] Building CXX object tests/CMakeFiles/tools_test.dir/tools_test.cpp.o
+[788/1153] Building CXX object tests/CMakeFiles/tools_test.dir/__/tools/iface.cpp.o
+[789/1153] Building CXX object tests/CMakeFiles/speech_stream_test.dir/speech_stream_test.cpp.o
+[790/1153] Building CXX object tests/CMakeFiles/speech_test.dir/speech_test.cpp.o
+[791/1153] Building CXX object tests/CMakeFiles/tokenizer_test.dir/tokenizer_test.cpp.o
+[792/1153] Building CXX object tests/CMakeFiles/torch_zip_test.dir/torch_zip_test.cpp.o
+[793/1153] Building CXX object tests/CMakeFiles/trigger_test.dir/trigger_test.cpp.o
+[794/1153] Building CXX object tests/CMakeFiles/util_test.dir/util_test.cpp.o
+[795/1153] Building CXX object tests/CMakeFiles/stream_test.dir/stream_test.cpp.o
+[796/1153] Building CXX object tests/CMakeFiles/text_test.dir/text_test.cpp.o
+../tests/text_test.cpp:1752:17: warning: trigraph ‘??<’ ignored, use ‘-trigraphs’ to enable [-Wtrigraphs]
+ 1752 |         "...!!!???</w>((()))[[]]</w>",
+[797/1153] Building CXX object tests/CMakeFiles/tool_schema_test.dir/tool_schema_test.cpp.o
+[798/1153] Building CXX object tests/CMakeFiles/vae_geom_test.dir/vae_geom_test.cpp.o
+[799/1153] Building CXX object tests/CMakeFiles/avx_subset_plugin.dir/avx_subset_plugin.cpp.o
+[800/1153] Building CXX object tests/CMakeFiles/ref_test.dir/ref_test.cpp.o
+[801/1153] Building CXX object tests/CMakeFiles/video_gen_test.dir/video_gen_test.cpp.o
+[802/1153] Building CXX object tests/CMakeFiles/xstats_test.dir/xstats_test.cpp.o
+[803/1153] Building CXX object tests/CMakeFiles/yarn_test.dir/yarn_test.cpp.o
+[804/1153] Building CXX object tests/CMakeFiles/transport_test.dir/transport_test.cpp.o
+In file included from ../tests/transport_test.cpp:10:
+../vendor/cpp-httplib/httplib.h:258:62: note: ‘#pragma message: CPPHTTPLIB_WEBSOCKET_READ_TIMEOUT_SECOND is deprecated; define CPPHTTPLIB_WEBSOCKET_CLIENT_READ_TIMEOUT_SECOND and/or CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead’
+  258 |     "CPPHTTPLIB_WEBSOCKET_SERVER_READ_TIMEOUT_SECOND instead")
+      |                                                              ^
+../tests/transport_test.cpp: In function ‘radtest_a_chunked_request_body_is_read_and_bounded()::<lambda(const std::string&)>’:
+../tests/transport_test.cpp:650:48: warning: ‘
+   ’ directive output may be truncated writing 2 bytes into a region of size between 0 and 15 [-Wformat-truncation=]
+  650 |             std::snprintf(len, sizeof len, "%zx\r\n", piece.size());
+      |                                                ^~~~
+In file included from /usr/include/stdio.h:974,
+                 from /usr/include/c++/15/cstdio:47,
+                 from /usr/include/c++/15/ext/string_conversions.h:47,
+                 from /usr/include/c++/15/bits/basic_string.h:4442,
+                 from /usr/include/c++/15/string:56,
+                 from /usr/include/c++/15/bits/[REDACTED]e_classes.h:42,
+                 from /usr/include/c++/15/bits/ios_base.h:43,
+                 from /usr/include/c++/15/ios:46,
+                 from /usr/include/c++/15/bits/ostream.h:43,
+                 from /usr/include/c++/15/bits/unique_ptr.h:42,
+                 from /usr/include/c++/15/bits/shared_ptr_base.h:59,
+                 from /usr/include/c++/15/bits/shared_ptr.h:53,
+                 from /usr/include/c++/15/condition_variable:47,
+                 from ../tests/rad_test.h:34,
+                 from ../tests/server_fakes.h:16,
+                 from ../tests/transport_test.cpp:8:
+In function ‘int snprintf(char*, size_t, const char*, ...)’,
+    inlined from ‘radtest_a_chunked_request_body_is_read_and_bounded()::<lambda(const std::string&)>’ at ../tests/transport_test.cpp:650:26:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:68:35: note: ‘__builtin___snprintf_chk’ output between 4 and 19 bytes into a destination of size 16
+   68 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ~~~~~~~~~~~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   69 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   70 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+[805/1153] Building CXX object tests/CMakeFiles/wire_test.dir/wire_test.cpp.o
+[806/1153] Building r4d_emu cfg_stub.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[807/1153] Building r4d_emu r4d_dsa.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[808/1153] Building CXX object tests/CMakeFiles/videos_test.dir/videos_test.cpp.o
+[809/1153] Building r4d_emu emu.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[810/1153] Building r4d_emu r4d_expert_scale_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[811/1153] Building r4d_emu r4d_fp8_f32scale.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[812/1153] Building r4d_emu r4d_gemm_m2xfp4a8_tiled.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[813/1153] Building r4d_emu r4d_glm.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[814/1153] Building r4d_emu r4d_kda.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[815/1153] Building r4d_emu r4d_lili.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[816/1153] Building CXX object tests/CMakeFiles/sched_test.dir/sched_test.cpp.o
+In file included from ../tests/sched_test.cpp:4:
+../tests/sched_test.cpp: In function ‘void radtest_a_preempted_prefill_waits_for_the_whole_prompt_and_running_headroom()’:
+../tests/rad_test.h:435:19: warning: comparison of integer expressions of different signedness: ‘long unsigned int’ and ‘int’ [-Wsign-compare]
+  435 |          if (!(_a == _b)) ::radtest::fail(__FILE__, __LINE__,                          \
+      |                ~~~^~~~~
+../tests/sched_test.cpp:1859:5: note: in expansion of macro ‘CHECK_EQ’
+ 1859 |     CHECK_EQ(f.sch.plan().e.size(), 2);
+      |     ^~~~~~~~
+../tests/sched_test.cpp: In function ‘void radtest_a_preempted_prefill_ignores_a_kv_group_that_holds_no_blocks()’:
+../tests/rad_test.h:435:19: warning: comparison of integer expressions of different signedness: ‘long unsigned int’ and ‘int’ [-Wsign-compare]
+  435 |          if (!(_a == _b)) ::radtest::fail(__FILE__, __LINE__,                          \
+      |                ~~~^~~~~
+../tests/sched_test.cpp:2047:5: note: in expansion of macro ‘CHECK_EQ’
+ 2047 |     CHECK_EQ(f.sch.plan().e.size(), 2);
+      |     ^~~~~~~~
+../tests/sched_test.cpp: In function ‘void radtest_a_preempted_prefill_falls_back_to_a_running_victim_after_the_wait()’:
+../tests/rad_test.h:435:19: warning: comparison of integer expressions of different signedness: ‘long unsigned int’ and ‘int’ [-Wsign-compare]
+  435 |          if (!(_a == _b)) ::radtest::fail(__FILE__, __LINE__,                          \
+      |                ~~~^~~~~
+../tests/sched_test.cpp:2103:5: note: in expansion of macro ‘CHECK_EQ’
+ 2103 |     CHECK_EQ(f.sch.plan().e.size(), 2);
+      |     ^~~~~~~~
+[817/1153] Building CXX object tests/CMakeFiles/server_test.dir/server_test.cpp.o
+../tests/server_test.cpp: In function ‘void radtest_rerank_refuses_invalid_pairs_unsupported_options_and_nonfinite_scores()’:
+../tests/server_test.cpp:6781:29: warning: loop variable ‘body’ of type ‘const std::string&’ {aka ‘const std::__cxx11::basic_string<char>&’} binds to a temporary constructed from type ‘const char* const’ [-Wrange-loop-construct]
+ 6781 |     for (const std::string& body :
+      |                             ^~~~
+../tests/server_test.cpp:6781:29: note: use non-reference type ‘const std::string’ {aka ‘const std::__cxx11::basic_string<char>’} to make the copy explicit or ‘const char* const&’ to prevent copying
+[818/1153] Building r4d_emu r4d_attn_paged_window.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[819/1153] Building r4d_emu r4d_lora_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[820/1153] Building r4d_emu r4d_mhc.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[821/1153] Building r4d_emu r4d_moe_mxfp4.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[822/1153] Building r4d_emu r4d_norm_join_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[823/1153] Building r4d_emu r4d_qsa_select_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[824/1153] Building r4d_emu r4d_gemm_m2xfp4a8_decode.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[825/1153] Building r4d_emu r4d_kv_resolve.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[826/1153] Building r4d_emu r4d_mla.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[827/1153] Building r4d_emu r4d_pair_argmax_f32.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[828/1153] Building r4d_emu r4d_quant_act_fp8.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[829/1153] Building r4d_emu ref_host.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[830/1153] Building r4d_emu test_attn.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[831/1153] Building r4d_emu test_dsa.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[832/1153] Building r4d_emu test_escale.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[833/1153] Building r4d_emu test_fp8f32.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[834/1153] Building r4d_emu test_f32.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[835/1153] Building r4d_emu test_kda.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[836/1153] Building r4d_emu test_kvres.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[837/1153] Building r4d_emu test_lili.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[838/1153] Building r4d_emu test_m2xfp4.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[839/1153] Building r4d_emu test_mhc.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[840/1153] Building halo_emu cfg_host.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[841/1153] Building r4d_emu test_lora.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[842/1153] Building r4d_emu test_mla.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[843/1153] Building r4d_emu test_moefuse.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[844/1153] Building r4d_emu test_moemx.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[845/1153] Building r4d_emu test_pick.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[846/1153] Building r4d_emu test_norm.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[847/1153] Building r4d_emu test_qsa.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[848/1153] Building halo_emu emu.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[849/1153] Building halo_emu halo_attn_paged_gqa8.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[850/1153] Building halo_emu halo_attn_paged_h128_gqa2.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[851/1153] Building halo_emu halo_attn_paged_h128_gqa2w.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[852/1153] Building halo_emu halo_attn_paged_h128_gqa1.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[853/1153] Building halo_emu halo_attn_paged_h128_gqa4.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[854/1153] Building halo_emu halo_attn_paged_h256_gqa2.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[855/1153] Building halo_emu halo_attn_paged_h256_gqa4.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[856/1153] Building halo_emu halo_attn_paged_h256_gqa6.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[857/1153] Building halo_emu halo_audio.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[858/1153] Building halo_emu halo_expert_scale_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[859/1153] Building halo_emu halo_attn_paged_window.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[860/1153] Building halo_emu halo_dsa.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[861/1153] Building halo_emu halo_encoder_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[862/1153] Building halo_emu halo_gemm_bf16_nt_tiled.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[863/1153] Building halo_emu halo_gemm_fp8_f32scale.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[864/1153] Building halo_emu halo_gemm_fp8a8.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+../../libhalo/halo_gemm_fp8a8.hip:1157:40: warning: loop not unrolled: the optimizer was unable to perform the requested transformation; the transformation might be disabled or specified as part of an unsupported transformation ordering [-Wpass-failed=transform-warning]
+ 1157 | __global__ __launch_bounds__(512) void halo_gemm_fp8a8_gated_kernel(
+      |                                        ^
+../../libhalo/halo_gemm_fp8a8.hip:1157:40: warning: loop not unrolled: the optimizer was unable to perform the requested transformation; the transformation might be disabled or specified as part of an unsupported transformation ordering [-Wpass-failed=transform-warning]
+../../libhalo/halo_gemm_fp8a8.hip:1157:40: warning: loop not unrolled: the optimizer was unable to perform the requested transformation; the transformation might be disabled or specified as part of an unsupported transformation ordering [-Wpass-failed=transform-warning]
+3 warnings generated.
+[865/1153] Building halo_emu halo_gemm_mxfp4a8_decode.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[866/1153] Building halo_emu halo_gemm_bf16_nt_m64.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[867/1153] Building halo_emu halo_gemm_mxfp4a8_nt_m64.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[868/1153] Building halo_emu halo_gemm_mxfp4a8_tiled.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[869/1153] Building halo_emu halo_gemm_nt_f32.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[870/1153] Building halo_emu halo_gen.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[871/1153] Building halo_emu halo_glm.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[872/1153] Building halo_emu halo_hc_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+../../libhalo/halo_hc_bf16.hip:335:1: warning: '/*' within block comment [-Wcomment]
+  335 | /* hc_read, its scratch sizing and mtp_enter are the rest of libr4d's r4d_hc_bf16.hip:
+      | ^
+1 warning generated.
+[873/1153] Building halo_emu halo_kda.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[874/1153] Building halo_emu halo_kv_resolve.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[875/1153] Building halo_emu halo_lora_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[876/1153] Building halo_emu halo_mhc.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[877/1153] Building halo_emu halo_moe_mxfp4.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[878/1153] Building halo_emu halo_p2p_copy2d.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[879/1153] Building halo_emu halo_model_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[880/1153] Building halo_emu halo_norm_join_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[881/1153] Building halo_emu halo_mla.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[882/1153] Building halo_emu halo_pair_argmax_f32.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[883/1153] Building halo_emu halo_qsa_select_bf16.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[884/1153] Building halo_emu halo_quant_act_fp8.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[885/1153] Building halo_emu ref_host.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[886/1153] Building halo_emu halo_router_scatter.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[887/1153] Building halo_emu test_attn.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[888/1153] Building halo_emu test_dsa.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[889/1153] Building halo_emu test_escale.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[890/1153] Building halo_emu test_fp8f32.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[891/1153] Building halo_emu test_gemm.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[892/1153] Building halo_emu test_kda.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[893/1153] Building halo_emu test_mhc.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[894/1153] Building halo_emu test_kvres.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[895/1153] Building halo_emu test_moefuse.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[896/1153] Building halo_emu test_lora.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[897/1153] Building halo_emu test_mla.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[898/1153] Building halo_emu test_moemx.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[899/1153] Building halo_emu halo_router_sigmoid_topk_f32.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[900/1153] Building halo_emu test_f32.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[901/1153] Building halo_emu test_norm.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[902/1153] Building halo_emu test_pick.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[903/1153] Building halo_emu test_paged.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[904/1153] Building halo_emu test_qsa.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[905/1153] Building halo_emu test_ref.o with /opt/rocm/core-10.0/lib/llvm/bin/clang++
+[906/1153] Linking CXX shared module radiance_home/testkernels/bad/radtest_badlayout.so
+[907/1153] Linking CXX shared module radiance_home/testarch/radtest_arch.so
+[908/1153] Linking CXX shared module radiance_home/testkernels/bad/radtest_badabi.so
+[909/1153] Linking CXX shared module radiance_home/testarch/radtest_arch2.so
+[910/1153] Linking CXX shared module radiance_home/testkernels/bad/radtest_badtune_default.so
+[911/1153] Linking CXX shared module radiance_home/testkernels/radtest_base.so
+[912/1153] Linking CXX shared module radiance_home/testarchq/radtest_archq_plain.so
+[913/1153] Linking CXX shared module radiance_home/testkernels/order/radtest_ord_a.so
+[914/1153] Linking CXX shared module radiance_home/testkernels/decline/radtest_decline.so
+[915/1153] Linking CXX shared module radiance_home/testarchq/radtest_archq_w8.so
+[916/1153] Linking CXX shared module radiance_home/testkernels/order/radtest_ord_b.so
+[917/1153] Linking CXX shared module radiance_home/testkernels/bad/radtest_badtune_twice.so
+[918/1153] Linking CXX shared module radiance_home/testkernels/radtest_over.so
+[919/1153] Linking CXX shared module radiance_home/testarchq/radtest_archq_fp8.so
+[920/1153] Linking CXX shared module radiance_home/testkernels/bad/radtest_conflict.so
+[921/1153] Linking CXX shared module radiance_home/testarchq/radtest_archq_w4.so
+[922/1153] Linking CXX shared module radiance_home/testkernels/extra/radtest_extra.so
+[923/1153] Linking CXX shared module radiance_home/testrows/radtest_rows.so
+[924/1153] Linking CXX shared module radiance_home/testquant/radtest_quant.so
+[925/1153] Linking CXX shared module radiance_home/architectures/breeze.so
+[926/1153] Linking CXX shared module radiance_home/architectures/flux3distilled.so
+[927/1153] Linking CXX shared module radiance_home/architectures/embgemma2.so
+[928/1153] Linking CXX shared module radiance_home/architectures/bailing_hybrid.so
+[929/1153] Linking CXX shared module radiance_home/architectures/anima.so
+[930/1153] Linking CXX shared module radiance_home/architectures/clef_fp8.so
+[931/1153] Linking CXX shared module radiance_home/architectures/flux3.so
+[932/1153] Linking CXX shared module radiance_home/architectures/krea2.so
+[933/1153] Linking CXX shared module radiance_home/architectures/hyv3_fp8.so
+[934/1153] Linking CXX shared module radiance_home/architectures/nemotronh.so
+[935/1153] Linking CXX executable radiance_home/kernels/rad-avx-bench
+[936/1153] Linking CXX shared module radiance_home/architectures/hyv3_bf16.so
+[937/1153] Linking CXX shared module radiance_home/architectures/nomicbert.so
+[938/1153] Linking CXX shared module radiance_home/architectures/gemma3.so
+[939/1153] Linking CXX shared module radiance_home/architectures/muse_glimmer.so
+[940/1153] Linking CXX shared module radiance_home/architectures/glm5next.so
+[941/1153] Linking CXX shared module radiance_home/architectures/hunyuan3d2.so
+[942/1153] Linking CXX shared module radiance_home/architectures/fishomni.so
+[943/1153] Linking CXX shared module radiance_home/architectures/hyv3_gguf.so
+[944/1153] Linking CXX shared module radiance_home/architectures/ltx2.so
+[945/1153] Linking CXX shared module radiance_home/architectures/qwen35_fp8.so
+[946/1153] Linking CXX executable radiance_home/kernels/rad-avx-check
+[947/1153] Linking CXX shared module radiance_home/architectures/minimaxmusic3.so
+[948/1153] Linking CXX shared module radiance_home/architectures/sdxl.so
+[949/1153] Linking CXX shared module radiance_home/architectures/qwen3asr_bf16.so
+[950/1153] Linking CXX shared module radiance_home/architectures/minimaxh3.so
+[951/1153] Linking CXX shared module radiance_home/architectures/spark25_w8a8.so
+[952/1153] Linking CXX shared module radiance_home/architectures/qwen4exp_fp8.so
+[953/1153] Linking CXX shared module radiance_home/architectures/qwen35moe_fp8.so
+[954/1153] Linking CXX executable bin/rad-schemas
+[955/1153] Linking CXX shared module radiance_home/architectures/qwen35_w8a8.so
+[956/1153] Linking CXX shared module tests/libavx_subset_plugin.so
+[957/1153] Linking r4d_emu_fp8f32
+[958/1153] Linking r4d_emu_attn
+[959/1153] Linking CXX executable tests/vae_geom_test
+[960/1153] Linking r4d_emu_dsa
+[961/1153] Linking CXX executable tests/glimmer_arch_test
+[962/1153] Linking r4d_emu_escale
+[963/1153] Linking r4d_emu_f32
+[964/1153] Linking CXX executable tests/harness_test
+[965/1153] Linking r4d_emu_mhc
+[966/1153] Linking r4d_emu_kvres
+[967/1153] Linking r4d_emu_m2xfp4
+[968/1153] Linking r4d_emu_lili
+[969/1153] Linking CXX executable tests/glm5next_test
+[970/1153] Linking r4d_emu_moefuse
+[971/1153] Linking r4d_emu_moemx
+[972/1153] Linking r4d_emu_kda
+[973/1153] Linking r4d_emu_lora
+[974/1153] Linking r4d_emu_norm
+[975/1153] Linking CXX executable tests/spark25_arch_test
+[975/1153] cargo: radiance-manager
+[1002/1153] Linking CXX executable bin/rad-membench
+[1004/1153] Linking CXX executable bin/r4d_selftest
+[1005/1153] Linking HIP static library core/librad_core.a
+[1006/1153] Linking HIP static library tools/librad_tokref.a
+[1007/1153] Linking HIP executable tests/dspark_device_test
+[1008/1153] Linking HIP executable tests/first_rejection_test
+[1009/1153] Linking HIP executable tests/dflash_couple_test
+[1010/1153] Linking HIP executable tests/abi_layout_test
+[1011/1153] Linking HIP static library tests/librad_legacy_toolparse.a
+[1012/1153] Linking HIP executable tests/advance_test
+[1013/1153] Linking HIP executable tests/encoding_test
+[1014/1153] Linking HIP executable tests/copy_path_bench_test
+[1015/1153] Linking HIP executable tests/cvec_test
+[1016/1153] Linking HIP executable tests/esrgan_adapter_test
+[1017/1153] Linking HIP executable tests/device_test
+[1018/1153] Linking HIP executable tests/flux2_native_test
+[1019/1153] Linking HIP executable tests/fixture_test
+[1020/1153] Linking HIP executable tests/audio_gen_test
+[1021/1153] Linking HIP executable tests/forest_test
+[1022/1153] Linking HIP executable tests/format_test
+[1023/1153] Linking HIP executable tests/forest_sampling_test
+[1024/1153] Linking HIP executable bin/rad-tokcheck
+[1025/1153] Linking HIP executable tests/checkpoint_test
+[1026/1153] Linking HIP executable tests/gen_config_test
+[1027/1153] Linking HIP executable tests/hf_model_test
+[1028/1153] Linking HIP executable tests/gen_test
+[1029/1153] Linking HIP executable tests/disabled_model_test
+[1030/1153] Linking HIP executable tests/kld_test
+[1031/1153] Linking HIP executable tests/hostmem_test
+[1032/1153] Linking HIP executable tests/issue_div_test
+[1033/1153] Linking HIP executable bin/rad-gbnf-check
+[1034/1153] Linking HIP executable tests/chat_test
+[1035/1153] Linking HIP executable tests/kv_window_test
+[1036/1153] Linking HIP executable tests/krea_aux_test
+[1037/1153] Linking HIP executable tests/glimmer_chat_test
+[1038/1153] Linking HIP executable tests/lora_ops_test
+[1039/1153] Linking HIP executable tests/kroma_enhance_test
+[1040/1153] Linking HIP executable tests/gbnf_test
+[1041/1153] Linking HIP executable tests/kbench_test
+[1042/1153] Linking HIP executable tests/chatparse_gemma4_test
+[1043/1153] Linking HIP executable tests/mempress_agent_test
+[1044/1153] Linking HIP executable tests/dashboard_test
+[1045/1153] Linking HIP executable tests/krea_edit_test
+[1046/1153] Linking HIP executable bin/rad-convert
+[1047/1153] Linking HIP executable tests/mtp_couple_plan_test
+[1048/1153] Linking HIP executable bin/rad-kbench
+[1049/1153] Linking HIP executable bin/radiance
+[1050/1153] Linking HIP executable tests/build_test
+[1051/1153] Linking HIP executable tests/diag_test
+[1052/1153] Building CXX object tests/CMakeFiles/spark25_convert_test.dir/spark25_convert_test.cpp.o
+[1053/1153] Linking HIP executable tests/chatparse_test
+[1054/1153] Linking HIP executable bin/rad-info
+[1055/1153] Linking HIP executable tests/mempress_probe_test
+[1056/1153] Linking HIP executable tests/gen_lora_test
+[1057/1153] Linking HIP executable tests/esrgan_http_test
+[1058/1153] Building CXX object tests/CMakeFiles/kbench_mutant_test.dir/__/tools/opshapes.cpp.o
+[1059/1153] Linking HIP executable bin/rad-tune
+[1060/1153] Linking HIP executable tests/config_test
+[1061/1153] Building CXX object tests/CMakeFiles/kbench_mutant_test.dir/kbench_mutant_test.cpp.o
+[1062/1153] Building CXX object tests/CMakeFiles/clef_decision_test.dir/clef_decision_test.cpp.o
+[1063/1153] Building CXX object tests/CMakeFiles/kbench_mutant_test.dir/__/tools/kfixture.cpp.o
+[1064/1153] Building CXX object tests/CMakeFiles/laya_decision_test.dir/laya_decision_test.cpp.o
+[1065/1153] Building CXX object tests/CMakeFiles/convert_test.dir/convert_test.cpp.o
+[1066/1153] Building CXX object tests/CMakeFiles/kbench_mutant_test.dir/__/tools/kbench_core.cpp.o
+[1067/1153] Building CXX object tests/CMakeFiles/engine_e2e_test.dir/engine_e2e_test.cpp.o
+[1068/1153] Linking HIP executable tests/nemotron35_device_test
+[1069/1153] Linking HIP executable tests/mempress_fsm_test
+[1070/1153] Linking HIP executable tests/manager_protocol_test
+[1071/1153] Linking HIP executable tests/images_test
+[1072/1153] Linking HIP executable tests/projection_test
+[1073/1153] Linking HIP executable bin/rad-chatparse
+[1074/1153] Linking HIP executable tests/laya_test
+[1075/1153] Linking HIP executable tests/qwen_comfy_schedule_test
+[1076/1153] Linking HIP executable tests/quant_algo_test
+[1077/1153] Linking HIP executable tests/lifecycle_test
+[1078/1153] Linking HIP executable tests/lora_test
+[1079/1153] Linking HIP executable tests/provider_wire_test
+[1080/1153] Linking HIP executable tests/quant_ggml_test
+[1081/1153] Linking HIP executable tests/clef_decision_test
+[1082/1153] Linking HIP executable tests/quant_tcq_gpu_test
+[1083/1153] Linking HIP executable tests/qwen_torch_noise_test
+[1084/1153] Linking HIP executable tests/host_experts_test
+[1085/1153] Linking HIP executable tests/precompiled_test
+[1086/1153] Linking HIP executable tests/clef_test
+[1087/1153] Linking HIP executable tests/r4d_ar_links_test
+[1088/1153] Linking HIP executable tests/place_test
+[1089/1153] Linking HIP executable tests/laya_decision_test
+[1090/1153] Linking HIP executable tests/mica_test
+[1091/1153] Linking HIP executable tests/quant_m2xfp_test
+[1092/1153] Linking HIP executable tests/qwen_pipeline_test
+[1093/1153] Linking HIP executable tests/quant_test
+[1094/1153] Linking HIP executable tests/r4d_bf16_gemm_rows_test
+[1095/1153] Linking HIP executable tests/relayout_parity_test
+[1096/1153] Linking HIP executable tests/plugin_test
+[1097/1153] Linking HIP executable tests/mm_test
+[1098/1153] Linking HIP executable tests/mem_test
+[1099/1153] Linking HIP executable tests/r4d_bf16_capacity_test
+[1100/1153] Linking HIP executable tests/mempress_host_test
+[1101/1153] Linking HIP executable tests/spark25_convert_test
+[1102/1153] Linking HIP executable tests/spechub_couple_test
+[1103/1153] Linking HIP executable tests/spechub_wiring_test
+[1104/1153] Linking HIP executable tests/spechub_dflash_couple_test
+[1105/1153] Linking HIP executable tests/recipe_test
+[1106/1153] Linking HIP executable tests/shape_test
+[1107/1153] Linking HIP executable tests/share_test
+[1108/1153] Linking HIP executable tests/spechub_cooperative_test
+[1109/1153] Linking HIP executable tests/p4b_kv_ring_test
+[1110/1153] Linking HIP executable tests/manager_contract_test
+[1111/1153] Linking HIP executable tests/ref_test
+[1112/1153] Linking HIP executable tests/runtime_test
+[1113/1153] Linking HIP executable tests/tokenizer_regex_test
+[1114/1153] Linking HIP executable tests/spark25_chat_test
+[1115/1153] Linking HIP executable tests/sample_test
+[1116/1153] Linking HIP executable tests/spark25_recipe_test
+[1117/1153] Linking HIP executable tests/text_split_test
+[1118/1153] Linking HIP executable tests/tokenizer_test
+[1119/1153] Linking HIP executable tests/trigger_test
+[1120/1153] Linking HIP executable tests/util_test
+[1121/1153] Linking HIP executable tests/xstats_test
+[1122/1153] Linking HIP executable tests/stream_test
+[1123/1153] Linking HIP executable tests/video_gen_test
+[1124/1153] Linking HIP executable tests/tool_schema_test
+[1125/1153] Linking HIP executable tests/spechub_accept_test
+[1126/1153] Linking HIP executable tests/tokenizer_perf_test
+[1127/1153] Linking HIP executable tests/torch_zip_test
+[1128/1153] Linking HIP executable tests/mempress_weights_test
+[1129/1153] Linking HIP executable tests/server_test
+[1130/1153] Linking HIP executable tests/sched_test
+[1131/1153] Linking HIP executable tests/videos_test
+[1132/1153] Linking HIP executable tests/text_test
+[1133/1153] Linking HIP executable tests/shipped_plugins_test
+[1134/1153] Linking HIP executable tests/shapes_test
+[1135/1153] Linking HIP executable tests/yarn_test
+[1136/1153] Linking HIP executable tests/stop_signal_test
+[1137/1153] Linking HIP executable tests/systemone_test
+[1138/1153] Linking HIP executable tests/transport_test
+[1139/1153] Linking HIP executable tests/speech_test
+[1140/1153] Linking HIP executable tests/wire_test
+[1141/1153] Linking HIP executable tests/tools_test
+[1142/1153] Linking HIP executable tests/speech_stream_test
+[1143/1153] Building CXX object libavx/CMakeFiles/avx_lvl0.dir/avx_gen.cpp.o
+[1144/1153] Building CXX object libavx/CMakeFiles/avx_lvl1.dir/avx_gen.cpp.o
+[1145/1153] Building CXX object libavx/CMakeFiles/avx_lvl2.dir/avx_gen.cpp.o
+[1146/1153] Building CXX object libavx/CMakeFiles/avx_lvl3.dir/avx_gen.cpp.o
+[1147/1153] Linking CXX shared module radiance_home/kernels/libavx.so
+[1148/1153] Linking HIP executable tests/esrgan_test
+[1149/1153] Linking HIP executable tests/kbench_mutant_test
+[1150/1153] Linking HIP executable tests/convert_test
+[1151/1153] Linking HIP executable tests/engine_e2e_test
+[1152/1153] Linking CXX executable tests/nemotron35_test

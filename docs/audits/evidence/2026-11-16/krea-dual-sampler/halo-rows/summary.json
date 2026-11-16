@@ -1,0 +1,6 @@
+{
+  "passed": true,
+  "rows": 36,
+  "cases": 202,
+  "method": "Same unmodified emulator binary; every declared row by exact name, max two concurrent processes. The aggregate CTest deadline was not changed."
+}

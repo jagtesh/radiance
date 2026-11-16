@@ -2078,6 +2078,32 @@ void gen_cases(std::vector<Hand>& hs) {
              .pi("M", 17).pi("n", n).pi("stride", 6).ps("dtype", dn);
             hs.push_back(std::move(h));
         }
+        for (const int64_t n : { 64, 37 }) {
+            /* Entry 0 guided against entry 1 (a negative conditioning: pair -2, its lane left as it
+             * is), with a preview and a repaint; entry 2 unguided with a repaint; entry 3
+             * unguided, neither. */
+            static const uint32_t kSeeds[8] = { 3u, 0u, 4u, 0u, 5u, 9u, 0xfffffffeu, 2u };
+            Hand h(("DPM history reset, multistep, guided and previewed, n " + std::to_string(n) + sfx).c_str(),
+                   "flow_euler", 0.0);
+            h.dense(dt, { 17, n }, hfill(221))
+             .dense(RAD_F32, { 4 }, [](int64_t i) { return 0.8f - 0.1f * (float)i; })
+             .dense(RAD_F32, { 4 }, [](int64_t i) { return 0.55f - 0.1f * (float)i; })
+             .dense(RAD_F32, { 4 }, [](int64_t) { return 3.5f; })
+             .idx({ 1, -2, -1, -1 })
+             .idx({ 0, 1, 2, 3 })
+             .idx({ 6, 0, 2, 0 })
+             .raw(RAD_U32, { 8 }, kSeeds)
+             .idx({ 0, 5, 10, 13, 17 })
+             .dense(dt, { 24, n }, hfill(222))
+             .dense(RAD_F32, { 24 }, [](int64_t i) { return 0.25f * (float)(i % 5); })
+             .dense(dt, { 24, n }, hfill(223), true)
+             .dense(dt, { 24, n }, hfill(224), true)
+             .dense(RAD_F32, {4}, [](int64_t) { return 1.0f; })
+             .idx({2, 2, 2, 0})
+             .idx({0, 0, 1, 3})
+             .pi("M", 17).pi("n", n).pi("stride", 6).ps("dtype", dn);
+            hs.push_back(std::move(h));
+        }
         {
             /* The k-diffusion input: entry 0 a first step guided against entry 1 (pair -2, which
              * only its positive entry writes), entry 2 a later step, unguided, in lane 3. */

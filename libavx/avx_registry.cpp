@@ -678,7 +678,8 @@ static const RadOperandSpec oRandnLanes[] = { OPD("flags"), OPD("seed"), OPD("la
 static const RadOperandSpec oFlowEuler[]  = { OPD("v"), OPD("sigma"), OPD("sigma_next"), OPD("cfg"),
                                               OPD("pair"), OPD("lane"), OPD("flags"), OPD("seed"),
                                               OPD("cu_seqlens"), OPD_O("inp_lat"), OPD_O("inp_mask"),
-                                              INOUT("state"), INOUT_O("preview") };
+                                              INOUT("state"), INOUT_O("preview"),
+                                              OPD_O("sigma_prev"), OPD_O("sampler"), OPD_O("step") };
 /* The k-diffusion sampler's input and step: `pred` "eps" or "v", the lanes f32. */
 static const RadParamSpec pKdStep[] = { P_INT("M"), P_INT("n"), P_INT("stride"), P_STR("pred"),
                                         P_STR("dtype") };

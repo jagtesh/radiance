@@ -1,0 +1,20 @@
+{
+  "prompts": {
+    "dim_portrait": "An adult woman in a blue cotton shirt sits at a wooden table in a dim room at night. A small shaded table lamp lights one side of her face. The wall behind her is plain dark gray. Natural skin, softly lit shadows, detailed photograph.",
+    "dark_render": "A stylized 3D character render of an adult woman, waist-up, neutral background, clean materials, and a contemporary high-quality character design presentation, dark environment, gray walls, low light."
+  },
+  "seeds": [
+    231564,
+    71903
+  ],
+  "conditions": {
+    "euler": null,
+    "split4": 4,
+    "split5": 5
+  },
+  "steps": 8,
+  "width": 768,
+  "height": 768,
+  "started_utc": "2026-11-16T20:26:11.286557+00:00",
+  "order": "prompt, seed, condition; no render exclusions or retries"
+}

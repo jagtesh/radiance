@@ -1,0 +1,10 @@
+{
+  "model": "krea2",
+  "prompt": "An adult woman in a blue cotton shirt sits at a wooden table in a dim room at night. A small shaded table lamp lights one side of her face. The wall behind her is plain dark gray. Natural skin, softly lit shadows, detailed photograph.",
+  "seed": 71903,
+  "width": 768,
+  "height": 768,
+  "steps": 8,
+  "rebalance": false,
+  "output_format": "png"
+}

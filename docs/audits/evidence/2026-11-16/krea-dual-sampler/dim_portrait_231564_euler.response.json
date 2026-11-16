@@ -1,0 +1,22 @@
+{
+  "created": 1794860809,
+  "data": [
+    {
+      "revised_prompt": "An adult woman in a blue cotton shirt sits at a wooden table in a dim room at night. A small shaded table lamp lights one side of her face. The wall behind her is plain dark gray. Natural skin, softly lit shadows, detailed photograph.",
+      "seed": 231564
+    }
+  ],
+  "background": "opaque",
+  "output_format": "png",
+  "quality": "auto",
+  "size": "768x768",
+  "usage": {
+    "total_tokens": 2360,
+    "input_tokens": 56,
+    "output_tokens": 2304,
+    "input_tokens_details": {
+      "text_tokens": 56,
+      "image_tokens": 0
+    }
+  }
+}

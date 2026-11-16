@@ -1,0 +1,9 @@
+attn_decode_h128_gqa4_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.81e-03  max_abs 4.07e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 1 tok ctx 300   rows    1 split rel_l2 2.06e-03  max_abs 1.58e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.85e-03  max_abs 4.93e-04  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.84e-03  max_abs 6.85e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv verify          rows    5 split rel_l2 1.80e-03  max_abs 3.27e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv window 24       rows    3 split rel_l2 1.78e-03  max_abs 4.96e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv non-causal      rows    1 split rel_l2 1.77e-03  max_abs 2.30e-03  bad 0  nan 0  PASS
+paged attention: 8 case(s), 0 failure(s)

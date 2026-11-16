@@ -43,6 +43,10 @@ For optional realism at strength 0.3, select `model: "krea2-realism"` directly (
 same worker), or use `model: "krea2", lora_profile: "realism"`. The preset is included
 in the MCP model choices, and the tool description explains this default/opt-in.
 The `skye` and `anygles` custom stacks retain their existing stronger realism settings.
+For an experimental two-sampler continuation, select `model: "krea2-dual"`. It uses
+Euler for the first half of the steps and DPM++ 2M for the remainder, carrying the
+same latent without fresh noise or a VAE round trip. Start with 8 steps (4 + 4).
+This preset supports Krea generation without references; grain reduction is not established.
 Without a valid configured default the schema requires an explicit model. Omit
 steps, size, seed and LoRA profile to retain engine defaults. `resolution` takes
 `WIDTHxHEIGHT`; the engine validates its actual supported sizes. There is one

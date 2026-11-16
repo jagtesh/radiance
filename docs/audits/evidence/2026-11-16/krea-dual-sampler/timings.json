@@ -1,0 +1,14 @@
+{
+  "euler": {
+    "n": 4,
+    "mean_http_seconds": 6.660287946229801
+  },
+  "split4": {
+    "n": 4,
+    "mean_http_seconds": 6.690705911954865
+  },
+  "split5": {
+    "n": 4,
+    "mean_http_seconds": 6.73918072367087
+  }
+}

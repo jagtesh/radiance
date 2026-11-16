@@ -1,0 +1,19 @@
+Test project /opt/radiance/build
+    Start 99: ref_test
+    Start  8: arch_test
+1/5 Test #99: ref_test .........................   Passed    1.30 sec
+    Start 52: images_test
+2/5 Test #52: images_test ......................   Passed    0.39 sec
+    Start 58: krea_edit_test
+3/5 Test #58: krea_edit_test ...................   Passed    0.08 sec
+    Start 44: gen_test
+4/5 Test #44: gen_test .........................   Passed    0.10 sec
+5/5 Test  #8: arch_test ........................   Passed    3.25 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Label Time Summary:
+fast    =   5.11 sec*proc (5 tests)
+unit    =   5.11 sec*proc (5 tests)
+
+Total Test time (real) =   3.39 sec

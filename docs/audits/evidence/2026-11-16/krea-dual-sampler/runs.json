@@ -1,0 +1,98 @@
+[
+  {
+    "tag": "dim_portrait_231564_euler",
+    "prompt_id": "dim_portrait",
+    "seed": 231564,
+    "condition": "euler",
+    "seconds": 6.630319016054273,
+    "sha256": "3ab21e9d1190e6cd3af93477bc41ea17d303578388b0bf606e0a7309a60c5d57"
+  },
+  {
+    "tag": "dim_portrait_231564_split4",
+    "prompt_id": "dim_portrait",
+    "seed": 231564,
+    "condition": "split4",
+    "seconds": 6.635938010178506,
+    "sha256": "b220f55bb7d4ed65feda9b3adf7ac44f1ba9cbad26161853ee84a4bf249fca9b"
+  },
+  {
+    "tag": "dim_portrait_231564_split5",
+    "prompt_id": "dim_portrait",
+    "seed": 231564,
+    "condition": "split5",
+    "seconds": 6.671951060183346,
+    "sha256": "07a2eb35f882a8f2625f9183509cf6668e081908cdd1af699f121a30d379dd08"
+  },
+  {
+    "tag": "dim_portrait_71903_euler",
+    "prompt_id": "dim_portrait",
+    "seed": 71903,
+    "condition": "euler",
+    "seconds": 6.6597560830414295,
+    "sha256": "8ac096098e68cfb2c2227b769723b65f96bfe82f35f78e711dbdf6184732a8ff"
+  },
+  {
+    "tag": "dim_portrait_71903_split4",
+    "prompt_id": "dim_portrait",
+    "seed": 71903,
+    "condition": "split4",
+    "seconds": 6.698595470748842,
+    "sha256": "f7c1bf771e132d80db53dfc49cfb0f351b64cce676ea2f42ced82a8a99f8b9b0"
+  },
+  {
+    "tag": "dim_portrait_71903_split5",
+    "prompt_id": "dim_portrait",
+    "seed": 71903,
+    "condition": "split5",
+    "seconds": 6.689343310892582,
+    "sha256": "fc5ce2ff7802dfd5effaaf3c3382dcd0e5859f674809c5a699756ebbdd369e1f"
+  },
+  {
+    "tag": "dark_render_231564_euler",
+    "prompt_id": "dark_render",
+    "seed": 231564,
+    "condition": "euler",
+    "seconds": 6.68223331682384,
+    "sha256": "9db9f0262fe9c88bf5973c088b5d7abf30e761f2f8f70aee529e77538a42c391"
+  },
+  {
+    "tag": "dark_render_231564_split4",
+    "prompt_id": "dark_render",
+    "seed": 231564,
+    "condition": "split4",
+    "seconds": 6.741354757919908,
+    "sha256": "dc0bb6981e577cd0ad622c0d853f30c741122928928404c9850fd0cb21c28aad"
+  },
+  {
+    "tag": "dark_render_231564_split5",
+    "prompt_id": "dark_render",
+    "seed": 231564,
+    "condition": "split5",
+    "seconds": 6.71463325060904,
+    "sha256": "856a62e13b833ac473182d3bc72f3f5cb241ecbbbbdc0a32d23e9c2537479549"
+  },
+  {
+    "tag": "dark_render_71903_euler",
+    "prompt_id": "dark_render",
+    "seed": 71903,
+    "condition": "euler",
+    "seconds": 6.66884336899966,
+    "sha256": "3fc1021ddd3cf2a024e6d3202760c2790423cbfe2bcfa2a52aae35e3dc440a15"
+  },
+  {
+    "tag": "dark_render_71903_split4",
+    "prompt_id": "dark_render",
+    "seed": 71903,
+    "condition": "split4",
+    "seconds": 6.686935408972204,
+    "sha256": "499157406ffc2dfa7916790ca6480a71c77bd624b53bda9ee38475c976dc41e6"
+  },
+  {
+    "tag": "dark_render_71903_split5",
+    "prompt_id": "dark_render",
+    "seed": 71903,
+    "condition": "split5",
+    "seconds": 6.880795272998512,
+    "sha256": "8a5403da1a76891fc960f1d367faf403a022da36d25029972ea9b3884980bf3e"
+  }
+]

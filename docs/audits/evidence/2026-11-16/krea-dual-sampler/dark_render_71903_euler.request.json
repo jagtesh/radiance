@@ -1,0 +1,10 @@
+{
+  "model": "krea2",
+  "prompt": "A stylized 3D character render of an adult woman, waist-up, neutral background, clean materials, and a contemporary high-quality character design presentation, dark environment, gray walls, low light.",
+  "seed": 71903,
+  "width": 768,
+  "height": 768,
+  "steps": 8,
+  "rebalance": false,
+  "output_format": "png"
+}

@@ -3236,6 +3236,9 @@ int ref_flow_euler_shape(const RadParam* p, int n_p, int operand, RadOpdDesc* ou
     o.t(F, { REF_LANES * st });                               /* inp_mask */
     o.t(B, { REF_LANES * st, n });                            /* state, INOUT */
     o.t(B, { REF_LANES * st, n });                            /* preview, INOUT */
+    o.t(F, { S });                                            /* optional sigma_prev */
+    o.t_idx({ S }, 1, -1, 0);                                 /* optional sampler: Euler; DPM needs a valid sigma history */
+    o.t_idx({ S }, 10, -1, 0);                                /* optional solver step */
     return o.finish("flow_euler", operand, out);
 }
 

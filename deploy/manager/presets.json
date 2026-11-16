@@ -1,5 +1,11 @@
 {
   "_comment": "Parameter-set IDs (docs/MANAGER.md \u00a73.2): each routes to `model` with `params` applied to the request body like llama-swap's setParamsByID: a key replaces what the client sent (objects whole); a key ending in '?' is set only when the request lacks it. Multipart forms get the scalar params as fields.",
+  "krea2-dual": {
+    "model": "krea2",
+    "params": {
+      "sampler": "euler_dpmpp_2m"
+    }
+  },
   "krea2-realism": {
     "model": "krea2",
     "params": {

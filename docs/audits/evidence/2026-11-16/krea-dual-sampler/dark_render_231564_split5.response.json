@@ -1,0 +1,22 @@
+{
+  "created": 1794860862,
+  "data": [
+    {
+      "revised_prompt": "A stylized 3D character render of an adult woman, waist-up, neutral background, clean materials, and a contemporary high-quality character design presentation, dark environment, gray walls, low light.",
+      "seed": 231564
+    }
+  ],
+  "background": "opaque",
+  "output_format": "png",
+  "quality": "auto",
+  "size": "768x768",
+  "usage": {
+    "total_tokens": 2349,
+    "input_tokens": 45,
+    "output_tokens": 2304,
+    "input_tokens_details": {
+      "text_tokens": 45,
+      "image_tokens": 0
+    }
+  }
+}

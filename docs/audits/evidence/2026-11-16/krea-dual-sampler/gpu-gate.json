@@ -1,0 +1,1 @@
+{"passed": true, "device": "AMD Radeon AI PRO R9700", "fixtures": 4, "checks": ["history reset", "second-order correction", "sigma-zero finish", "Euler unchanged", "buffer guards", "read-only tensors"]}

@@ -1,0 +1,5 @@
+attn_prefill_h128_gqa8_fp8kv prefill 37      rows   37       rel_l2 1.59e-03  max_abs 3.31e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_fp8kv prefill ragged  rows   66       rel_l2 1.76e-03  max_abs 6.21e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_fp8kv prefill 11 ctx 2049 rows   11 split rel_l2 1.80e-03  max_abs 2.62e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_fp8kv prefill ragged ctx 1500 rows   66 split rel_l2 1.76e-03  max_abs 3.60e-02  bad 0  nan 0  PASS
+paged attention: 4 case(s), 0 failure(s)

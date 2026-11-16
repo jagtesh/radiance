@@ -614,6 +614,8 @@ AVX_KERNEL(flow_euler) {
     const RadTensor *pair = &a->t[4], *lane = &a->t[5], *fl = &a->t[6], *seed = &a->t[7];
     const RadTensor *cu = &a->t[8], *inp = rad_arg_in(a, 9), *mask = rad_arg_in(a, 10);
     const RadTensor *st = &a->t[11], *pv = rad_arg_in(a, 12);
+    const RadTensor *sgp = rad_arg_in(a, 13), *sampler = rad_arg_in(a, 14), *step = rad_arg_in(a, 15);
+    if ((sgp || sampler || step) && (!sgp || !sampler || !step || !pv)) return RAD_E_INVAL;
     const int64_t n = p_int(a, "n", 0), stride = p_int(a, "stride", 0);
     if (n <= 0 || stride <= 0) return RAD_E_SHAPE;
     const int64_t n_seq = numel(cu) - 1, st_rows = rows_of(st, n), v_rows = rows_of(V, n);
@@ -645,6 +647,7 @@ AVX_KERNEL(flow_euler) {
         const uint64_t sd = seed_of(seed, e);
         const float dts = narrow1(dt, sn - s);
         const float one_sn = 1.0f - sn;
+        const bool dpm = sampler && ldi(sampler, offlin(sampler, e)) == 2;
         AVX_PARALLEL_FOR_IF(len * n * 8 >= AVX_PAR_MIN)
         for (int64_t k = 0; k < len; ++k) {
             float* buf = scratch_f32((size_t)(5 * n + 80));
@@ -668,7 +671,7 @@ AVX_KERNEL(flow_euler) {
             }
             const int64_t sb = rowoff(st, L * stride + k, n);
             const float* x = in_row(st, sb, n, xs);
-            if (f & kPreview) {
+            if ((f & kPreview) && !dpm) {
                 const vf vs = vf_set1(s);
                 int64_t c = 0;
                 for (; c + VF_N <= n; c += VF_N)
@@ -684,6 +687,25 @@ AVX_KERNEL(flow_euler) {
                 narrow_row(dt, u, n, tmp);
                 add_rows(u, x, n);
                 narrow_row(dt, u, n, tmp);
+            }
+            if (dpm) {
+                const float sp = ldt(sgp, offlin(sgp, e));
+                const bool second = sn > 0 && ldi(step, offlin(step, e)) > 0 && sp > s;
+                const double weight = second ? std::log(double(s) / sn) / (2 * std::log(double(sp) / s)) : 0;
+                const int64_t pb = rowoff(pv, L * stride + k, n);
+                for (int64_t c = 0; c < n; ++c) {
+                    const float den = x[c] - keep(s * vv[c]);
+                    float corrected = den;
+                    if (second) {
+                        volatile double a = (1 + weight) * den;
+                        volatile double b = weight * ldt(pv, pb + c * laststride(pv));
+                        corrected = float(a - b);
+                    }
+                    volatile double a = double(sn) / s * x[c];
+                    volatile double b = (1 - double(sn) / s) * corrected;
+                    u[c] = sn == 0 ? den : float(a + b);
+                    stt(pv, pb + c * laststride(pv), den);
+                }
             }
             if (f & kInpaint) {
                 const float m = ldt(mask, offlin(mask, L * stride + k));

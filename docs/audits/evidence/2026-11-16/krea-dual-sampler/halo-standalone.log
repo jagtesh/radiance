@@ -1,0 +1,203 @@
+attn_prefill_h256_gqa6_fp8kv prefill 37      rows   37       rel_l2 1.60e-03  max_abs 3.66e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa6_fp8kv prefill ragged  rows   66       rel_l2 1.74e-03  max_abs 6.50e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa6_fp8kv prefill 11 ctx 2049 rows   11 split rel_l2 1.81e-03  max_abs 6.37e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa6_fp8kv prefill ragged ctx 1500 rows   66 split rel_l2 1.74e-03  max_abs 3.76e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa6_bf16kv prefill 37     rows   37       rel_l2 1.59e-03  max_abs 7.64e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa6_bf16kv prefill ragged rows   66       rel_l2 1.61e-03  max_abs 8.12e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa6_bf16kv prefill 11 ctx 2049 rows   11 split rel_l2 1.95e-03  max_abs 1.60e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa6_bf16kv prefill ragged ctx 1500 rows   66 split rel_l2 1.79e-03  max_abs 7.81e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.81e-03  max_abs 3.91e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.88e-03  max_abs 3.81e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.93e-03  max_abs 3.55e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.66e-03  max_abs 3.80e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_fp8kv verify           rows    5 split rel_l2 1.78e-03  max_abs 4.86e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.81e-03  max_abs 4.77e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 1 tok ctx 300   rows    1 split rel_l2 1.96e-03  max_abs 1.37e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 2.05e-03  max_abs 6.79e-04  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.81e-03  max_abs 7.70e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa6_bf16kv verify          rows    5 split rel_l2 1.86e-03  max_abs 4.73e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.71e-03  max_abs 3.46e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.76e-03  max_abs 2.56e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.84e-03  max_abs 3.32e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.67e-03  max_abs 3.54e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_fp8kv verify           rows    5 split rel_l2 1.82e-03  max_abs 3.62e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_fp8kv window 24        rows    3 split rel_l2 1.73e-03  max_abs 3.51e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_fp8kv non-causal       rows    1 split rel_l2 1.77e-03  max_abs 3.09e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.79e-03  max_abs 4.82e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 1 tok ctx 300   rows    1 split rel_l2 1.94e-03  max_abs 1.24e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.89e-03  max_abs 4.40e-04  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.74e-03  max_abs 6.16e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv verify          rows    5 split rel_l2 1.82e-03  max_abs 3.51e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv window 24       rows    3 split rel_l2 1.77e-03  max_abs 4.45e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa4_bf16kv non-causal      rows    1 split rel_l2 1.77e-03  max_abs 2.12e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_fp8kv prefill 37      rows   37       rel_l2 1.61e-03  max_abs 3.33e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_fp8kv prefill ragged  rows   66       rel_l2 1.73e-03  max_abs 4.64e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_fp8kv prefill 11 ctx 2049 rows   11       rel_l2 1.79e-03  max_abs 3.27e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_fp8kv prefill ragged ctx 1500 rows   66       rel_l2 1.74e-03  max_abs 3.71e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_fp8kv prefill window 16 rows   30       rel_l2 1.65e-03  max_abs 5.36e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill 37     rows   37       rel_l2 1.58e-03  max_abs 7.91e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill ragged rows   66       rel_l2 1.62e-03  max_abs 7.87e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill 11 ctx 2049 rows   11       rel_l2 1.89e-03  max_abs 1.26e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill ragged ctx 1500 rows   66       rel_l2 1.81e-03  max_abs 6.24e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa2_bf16kv prefill window 16 rows   30       rel_l2 1.72e-03  max_abs 6.15e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.60e-03  max_abs 3.74e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.77e-03  max_abs 2.54e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.83e-03  max_abs 3.71e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.78e-03  max_abs 3.50e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_fp8kv verify           rows    5 split rel_l2 1.86e-03  max_abs 5.25e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_fp8kv window 24        rows    3 split rel_l2 1.77e-03  max_abs 3.57e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_fp8kv non-causal       rows    1 split rel_l2 1.66e-03  max_abs 2.74e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.87e-03  max_abs 4.84e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_bf16kv 1 tok ctx 300   rows    1 split rel_l2 1.89e-03  max_abs 1.21e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.94e-03  max_abs 5.26e-04  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.79e-03  max_abs 6.95e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_bf16kv verify          rows    5 split rel_l2 1.87e-03  max_abs 3.93e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_bf16kv window 24       rows    3 split rel_l2 1.85e-03  max_abs 4.99e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa2_bf16kv non-causal      rows    1 split rel_l2 1.79e-03  max_abs 5.53e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2w_fp8kv prefill 37     rows   37       rel_l2 1.65e-03  max_abs 3.19e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2w_fp8kv prefill ragged rows   66       rel_l2 1.70e-03  max_abs 3.76e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2w_fp8kv prefill 11 ctx 2049 rows   11       rel_l2 1.73e-03  max_abs 3.24e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2w_fp8kv prefill ragged ctx 1500 rows   66       rel_l2 1.70e-03  max_abs 3.36e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2w_bf16kv prefill 37    rows   37       rel_l2 1.58e-03  max_abs 7.46e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2w_bf16kv prefill ragged rows   66       rel_l2 1.62e-03  max_abs 8.20e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2w_bf16kv prefill 11 ctx 2049 rows   11       rel_l2 1.70e-03  max_abs 3.84e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2w_bf16kv prefill ragged ctx 1500 rows   66       rel_l2 1.73e-03  max_abs 5.46e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_fp8kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_fp8kv 1 tok ctx 17    rows    1 split rel_l2 1.86e-03  max_abs 3.85e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_fp8kv 1 tok ctx 300   rows    1 split rel_l2 1.83e-03  max_abs 4.33e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.92e-03  max_abs 2.81e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.71e-03  max_abs 2.54e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_fp8kv verify          rows    5 split rel_l2 1.74e-03  max_abs 3.48e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_fp8kv non-causal      rows    1 split rel_l2 1.82e-03  max_abs 3.74e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_bf16kv 1 tok ctx 1    rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_bf16kv 1 tok ctx 17   rows    1 split rel_l2 1.83e-03  max_abs 4.53e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_bf16kv 1 tok ctx 300  rows    1 split rel_l2 1.94e-03  max_abs 5.16e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.94e-03  max_abs 2.47e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.74e-03  max_abs 4.75e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_bf16kv verify         rows    5 split rel_l2 1.78e-03  max_abs 4.78e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2w_bf16kv non-causal     rows    1 split rel_l2 1.82e-03  max_abs 1.64e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa1_fp8kv prefill 37      rows   37       rel_l2 1.59e-03  max_abs 3.10e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa1_fp8kv prefill ragged  rows   66       rel_l2 1.67e-03  max_abs 4.00e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa1_fp8kv prefill 11 ctx 2049 rows   11 split rel_l2 1.78e-03  max_abs 2.94e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa1_fp8kv prefill ragged ctx 1500 rows   66 split rel_l2 1.79e-03  max_abs 3.17e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa1_bf16kv prefill 37     rows   37       rel_l2 1.62e-03  max_abs 8.01e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa1_bf16kv prefill ragged rows   66       rel_l2 1.60e-03  max_abs 7.66e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa1_bf16kv prefill 11 ctx 2049 rows   11 split rel_l2 1.82e-03  max_abs 5.50e-04  bad 0  nan 0  PASS
+attn_prefill_h128_gqa1_bf16kv prefill ragged ctx 1500 rows   66 split rel_l2 1.75e-03  max_abs 3.41e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.70e-03  max_abs 1.53e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.68e-03  max_abs 1.75e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.65e-03  max_abs 1.98e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.79e-03  max_abs 3.87e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_fp8kv verify           rows    5 split rel_l2 1.77e-03  max_abs 4.00e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_fp8kv non-causal       rows    1 split rel_l2 1.70e-03  max_abs 2.69e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.77e-03  max_abs 2.83e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_bf16kv 1 tok ctx 300   rows    1 split rel_l2 2.04e-03  max_abs 1.29e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.88e-03  max_abs 4.60e-04  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.99e-03  max_abs 5.25e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_bf16kv verify          rows    5 split rel_l2 1.92e-03  max_abs 2.39e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa1_bf16kv non-causal      rows    1 split rel_l2 2.13e-03  max_abs 2.48e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa8_fp8kv prefill 37      rows   37       rel_l2 1.62e-03  max_abs 3.78e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa8_fp8kv prefill ragged  rows   66       rel_l2 1.73e-03  max_abs 6.42e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa8_fp8kv prefill 11 ctx 2049 rows   11 split rel_l2 1.77e-03  max_abs 6.29e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa8_fp8kv prefill ragged ctx 1500 rows   66 split rel_l2 1.75e-03  max_abs 3.71e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa8_bf16kv prefill 37     rows   37       rel_l2 1.61e-03  max_abs 7.98e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa8_bf16kv prefill ragged rows   66       rel_l2 1.61e-03  max_abs 7.99e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa8_bf16kv prefill 11 ctx 2049 rows   11 split rel_l2 1.87e-03  max_abs 1.06e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa8_bf16kv prefill ragged ctx 1500 rows   66 split rel_l2 1.77e-03  max_abs 6.68e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.81e-03  max_abs 3.74e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.92e-03  max_abs 3.89e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.93e-03  max_abs 6.81e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.72e-03  max_abs 3.83e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_fp8kv verify           rows    5 split rel_l2 1.84e-03  max_abs 5.86e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_fp8kv non-causal       rows    1 split rel_l2 1.78e-03  max_abs 3.25e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.78e-03  max_abs 6.04e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_bf16kv 1 tok ctx 300   rows    1 split rel_l2 1.93e-03  max_abs 1.21e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 2.00e-03  max_abs 6.76e-04  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.82e-03  max_abs 8.90e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_bf16kv verify          rows    5 split rel_l2 1.89e-03  max_abs 8.62e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa8_bf16kv non-causal      rows    1 split rel_l2 1.87e-03  max_abs 2.62e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa4_fp8kv prefill 37      rows   37       rel_l2 1.54e-03  max_abs 3.54e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa4_fp8kv prefill ragged  rows   66       rel_l2 1.70e-03  max_abs 5.45e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa4_fp8kv prefill 11 ctx 2049 rows   11 split rel_l2 1.77e-03  max_abs 1.82e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa4_fp8kv prefill ragged ctx 1500 rows   66 split rel_l2 1.75e-03  max_abs 3.87e-02  bad 0  nan 0  PASS
+attn_prefill_h256_gqa4_bf16kv prefill 37     rows   37       rel_l2 1.58e-03  max_abs 9.49e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa4_bf16kv prefill ragged rows   66       rel_l2 1.62e-03  max_abs 8.02e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa4_bf16kv prefill 11 ctx 2049 rows   11 split rel_l2 1.89e-03  max_abs 1.31e-03  bad 0  nan 0  PASS
+attn_prefill_h256_gqa4_bf16kv prefill ragged ctx 1500 rows   66 split rel_l2 1.78e-03  max_abs 5.42e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.76e-03  max_abs 4.95e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.86e-03  max_abs 3.69e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 2.06e-03  max_abs 4.14e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.75e-03  max_abs 4.05e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv verify           rows    5 split rel_l2 1.71e-03  max_abs 6.28e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_fp8kv non-causal       rows    1 split rel_l2 1.80e-03  max_abs 3.66e-02  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.83e-03  max_abs 4.69e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_bf16kv 1 tok ctx 300   rows    1 split rel_l2 1.88e-03  max_abs 1.17e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 2.09e-03  max_abs 6.54e-04  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.74e-03  max_abs 5.59e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_bf16kv verify          rows    5 split rel_l2 1.87e-03  max_abs 4.97e-03  bad 0  nan 0  PASS
+attn_decode_h256_gqa4_bf16kv non-causal      rows    1 split rel_l2 1.84e-03  max_abs 1.86e-03  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_fp8kv prefill 37       rows   37       rel_l2 1.58e-03  max_abs 3.19e-02  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_fp8kv prefill ragged   rows   66       rel_l2 1.74e-03  max_abs 4.84e-02  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_fp8kv prefill 11 ctx 2049 rows   11 split rel_l2 1.77e-03  max_abs 3.24e-02  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_fp8kv prefill ragged ctx 1500 rows   66 split rel_l2 1.77e-03  max_abs 3.79e-02  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_bf16kv prefill 37      rows   37       rel_l2 1.59e-03  max_abs 7.63e-03  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_bf16kv prefill ragged  rows   66       rel_l2 1.63e-03  max_abs 7.31e-03  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_bf16kv prefill 11 ctx 2049 rows   11 split rel_l2 1.86e-03  max_abs 8.53e-04  bad 0  nan 0  PASS
+attn_prefill_h64_gqa4_bf16kv prefill ragged ctx 1500 rows   66 split rel_l2 1.70e-03  max_abs 4.14e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_fp8kv prefill 37      rows   37       rel_l2 1.62e-03  max_abs 3.89e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_fp8kv prefill ragged  rows   66       rel_l2 1.72e-03  max_abs 6.18e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_fp8kv prefill 11 ctx 2049 rows   11 split rel_l2 1.80e-03  max_abs 2.84e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_fp8kv prefill ragged ctx 1500 rows   66 split rel_l2 1.76e-03  max_abs 3.56e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_bf16kv prefill 37     rows   37       rel_l2 1.59e-03  max_abs 8.68e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_bf16kv prefill ragged rows   66       rel_l2 1.59e-03  max_abs 7.95e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_bf16kv prefill 11 ctx 2049 rows   11 split rel_l2 1.81e-03  max_abs 7.79e-04  bad 0  nan 0  PASS
+attn_prefill_h128_gqa8_bf16kv prefill ragged ctx 1500 rows   66 split rel_l2 1.74e-03  max_abs 3.94e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.78e-03  max_abs 3.53e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.85e-03  max_abs 3.76e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.83e-03  max_abs 3.16e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.75e-03  max_abs 3.87e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_fp8kv verify           rows    5 split rel_l2 1.79e-03  max_abs 5.27e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_fp8kv non-causal       rows    1 split rel_l2 1.91e-03  max_abs 3.45e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.77e-03  max_abs 4.02e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_bf16kv 1 tok ctx 300   rows    1 split rel_l2 1.80e-03  max_abs 1.19e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 1.98e-03  max_abs 6.07e-04  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.84e-03  max_abs 5.98e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_bf16kv verify          rows    5 split rel_l2 1.82e-03  max_abs 4.16e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa8_bf16kv non-causal      rows    1 split rel_l2 1.83e-03  max_abs 2.36e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2_fp8kv prefill 37      rows   37       rel_l2 1.63e-03  max_abs 3.14e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2_fp8kv prefill ragged  rows   66       rel_l2 1.70e-03  max_abs 5.56e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2_fp8kv prefill 11 ctx 2049 rows   11 split rel_l2 1.81e-03  max_abs 3.43e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2_fp8kv prefill ragged ctx 1500 rows   66 split rel_l2 1.78e-03  max_abs 3.33e-02  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2_bf16kv prefill 37     rows   37       rel_l2 1.59e-03  max_abs 7.44e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2_bf16kv prefill ragged rows   66       rel_l2 1.60e-03  max_abs 7.36e-03  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2_bf16kv prefill 11 ctx 2049 rows   11 split rel_l2 1.81e-03  max_abs 5.67e-04  bad 0  nan 0  PASS
+attn_prefill_h128_gqa2_bf16kv prefill ragged ctx 1500 rows   66 split rel_l2 1.77e-03  max_abs 3.67e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_fp8kv 1 tok ctx 1      rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_fp8kv 1 tok ctx 17     rows    1 split rel_l2 1.78e-03  max_abs 2.48e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_fp8kv 1 tok ctx 300    rows    1 split rel_l2 1.82e-03  max_abs 2.67e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_fp8kv 1 tok ctx 2049 (split) rows    1 split rel_l2 2.05e-03  max_abs 1.46e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_fp8kv 3 seqs ragged ctx rows    3 split rel_l2 1.82e-03  max_abs 2.67e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_fp8kv verify           rows    5 split rel_l2 1.79e-03  max_abs 2.93e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_fp8kv non-causal       rows    1 split rel_l2 1.76e-03  max_abs 2.98e-02  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_bf16kv 1 tok ctx 1     rows    1 split rel_l2 0.00e+00  max_abs 0.00e+00  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_bf16kv 1 tok ctx 17    rows    1 split rel_l2 1.78e-03  max_abs 3.37e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_bf16kv 1 tok ctx 300   rows    1 split rel_l2 1.87e-03  max_abs 1.26e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_bf16kv 1 tok ctx 2049 (split) rows    1 split rel_l2 2.27e-03  max_abs 1.18e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_bf16kv 3 seqs ragged ctx rows    3 split rel_l2 1.61e-03  max_abs 5.64e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_bf16kv verify          rows    5 split rel_l2 1.83e-03  max_abs 2.97e-03  bad 0  nan 0  PASS
+attn_decode_h128_gqa2_bf16kv non-causal      rows    1 split rel_l2 1.79e-03  max_abs 1.81e-03  bad 0  nan 0  PASS
+paged attention: 202 case(s), 0 failure(s)
