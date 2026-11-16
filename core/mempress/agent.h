@@ -76,6 +76,8 @@ struct Snapshot {
     uint64_t    last_active_mono = 0;   /* rad_mono_ns() of the last admission or completion; 0 never */
     bool        supported = true;   /* false: tensor parallel (§1 non-goals) */
     int64_t     device_bytes = 0;
+    /* Of the extents, bytes mapped from VRAM blocks another process owns (rad_dev_vmem_imported). */
+    int64_t     imported_bytes = 0;
     int64_t     va_reserved = 0;    /* address space reserved and not committed (VMem pools) */
     struct { int64_t total = 0, committed = 0, free = 0, block_bytes = 0; } kv_chunks;
     int         weight_groups = 0;
@@ -103,6 +105,10 @@ struct AgentConfig {
     Calib        calib;
     std::string  calib_source;      /* the file, or why defaults() are used */
     int64_t      pid = 0;           /* 0: getpid() */
+    /* The process that owns the VRAM blocks this engine maps (radiance manager, the parent of a
+     * managed worker); 0: none. Its fdinfo client is the same memory as its mappers' and is not
+     * counted as another holder (docs/MANAGER.md §12, "Accounting"). */
+    int64_t      owner_pid = 0;
     int64_t      account_ms = 1000; /* --mem-account-ms */
     int64_t      probe_ms = 1000;   /* --mem-probe-ms */
     int64_t      report_timeout_ms = 750;   /* --mem-report-timeout-ms: how long a report waits for the loop */
@@ -311,6 +317,9 @@ private:
         VramFacts vram;
         int64_t   self_resident = -1, self_shared = -1;   /* fdinfo of this process */
         int64_t   clients_resident = -1;                  /* every live client, shared included */
+        /* The owner's client (AgentConfig::owner_pid), and the others' but for this process and
+         * the owner: -1 without an owner. */
+        int64_t   owner_resident = -1, others_plain = -1, others_shared = -1;
         HostFacts host;
         FsFacts   disk, shm;
         uint64_t  at_ns = 0;

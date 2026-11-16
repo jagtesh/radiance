@@ -431,6 +431,89 @@ TEST(metrics_name_the_memory_series_with_the_model_label) {
     CHECK(has(m, "rad_mem_model_state{model_name=\"radiance-swift\",engine=\"0\",state=\"warm\"} 1\n"));
 }
 
+/* Audit 2026-11-16 §3.6: under 3e the weights' VRAM blocks belong to radiance manager and are
+ * mapped by the worker. The kernel's fdinfo counts such a block in full in the manager's client
+ * and again in every worker that maps it, while sysfs counts it once. The agent summed every
+ * client, so "others" held the manager's copy of this engine's own weights, clients_resident came
+ * to 45-49 GiB on a 32 GiB card and unaccounted (and rad_mem_unaccounted_vram_bytes) to about
+ * -15 GiB on every worker.
+ *
+ * The owner's client is the same memory as its mappers' and is not another holder: a block is
+ * counted through the worker that maps it. The card here: 30 GiB used; this worker's fdinfo 20 GiB
+ * (16 of them imported blocks), another worker 10 GiB, the manager 16 GiB (the blocks, all shared). */
+TEST(vram_accounting_counts_the_managers_blocks_once_through_their_mapper) {
+    Tree t;
+    t.card(32 * GiB, 30 * GiB);
+    t.process(100, "5000");                       /* this worker */
+    t.process(200, "6000");                       /* another worker */
+    t.process(50, "4000");                        /* radiance manager: the blocks' owner */
+    t.fd(100, 5, "41", 20 * GiB, 16 * GiB);
+    t.fd(200, 3, "42", 10 * GiB, 0);
+    t.fd(50, 9, "40", 16 * GiB, 16 * GiB);
+    mp::Snapshot snap;
+    snap.items.push_back(item("weights", "weights", mp::Class::Weights, 16 * GiB));
+    snap.items.push_back(item("kv/working", "kv", mp::Class::Working, 3 * GiB));
+    snap.device_bytes = 19 * GiB;
+    snap.imported_bytes = 16 * GiB;
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    mp::AgentConfig c = config(t);
+    c.owner_pid = 50;
+    mp::Agent a(c, h);
+    a.account_now();
+    a.probe_now();
+    const mp::Agent::Json acc = a.report_json()["accounting"];
+    fprintf(stderr, "    %s\n", acc.dump().c_str());
+    /* The other worker alone is "others"; the manager's 16 GiB are this worker's weights. */
+    CHECK_EQ(acc["others_resident"].get<int64_t>(), (int64_t)(10 * GiB));
+    /* used 30 = extents 19 + others 10 + 1 (this process's driver share: 20 - 19). */
+    CHECK_EQ(acc["unaccounted"].get<int64_t>(), (int64_t)(1 * GiB));
+    CHECK(acc["unaccounted"].get<int64_t>() >= 0);
+    CHECK_EQ(acc["unaccounted_driver"].get<int64_t>(), (int64_t)(1 * GiB));
+    CHECK_EQ(acc["draining"].get<int64_t>(), (int64_t)0);
+    /* Every client's resident memory, the owner's blocks once: within the card. */
+    CHECK_EQ(acc["clients_resident"].get<int64_t>(), (int64_t)(30 * GiB));
+    CHECK(acc["clients_resident"].get<int64_t>() <= 32 * GiB);
+    /* And said: what this engine maps of the manager's, and what the manager holds. */
+    CHECK_EQ(acc["imported"].get<int64_t>(), (int64_t)(16 * GiB));
+    CHECK_EQ(acc["owner_resident"].get<int64_t>(), (int64_t)(16 * GiB));
+    const std::string m = a.metrics();
+    auto metric = [&m](const std::string& name) {
+        const size_t at = m.find("\n" + name + "{");
+        const size_t sp = at == std::string::npos ? at : m.find("} ", at);
+        return sp == std::string::npos ? -1e300 : atof(m.c_str() + sp + 2);
+    };
+    CHECK_EQ((int64_t)metric("rad_mem_unaccounted_vram_bytes"), (int64_t)(1 * GiB));
+    CHECK(metric("rad_mem_unaccounted_vram_bytes") >= 0);
+    CHECK_EQ((int64_t)metric("rad_mem_imported_vram_bytes"), (int64_t)(16 * GiB));
+
+    /* The same card from the other worker, which imports nothing: the manager's client is still
+     * not a second holder of the first worker's weights. */
+    mp::Snapshot other;
+    other.items.push_back(item("weights", "weights", mp::Class::Weights, 9 * GiB));
+    other.device_bytes = 9 * GiB;
+    mp::AgentHooks h2;
+    h2.account = [&] { return other; };
+    mp::AgentConfig c2 = config(t);
+    c2.pid = 200;
+    c2.owner_pid = 50;
+    mp::Agent b(c2, h2);
+    b.account_now();
+    b.probe_now();
+    const mp::Agent::Json acc2 = b.report_json()["accounting"];
+    CHECK_EQ(acc2["others_resident"].get<int64_t>(), (int64_t)(20 * GiB));
+    CHECK_EQ(acc2["unaccounted"].get<int64_t>(), (int64_t)(1 * GiB));
+
+    /* Blocks the manager holds that no worker maps (a stopped model's weights) are on the card and
+     * nobody's: they show as the owner's idle blocks, not as a negative. */
+    t.fd(50, 9, "40", 22 * GiB, 22 * GiB);        /* 6 GiB more, idle (the fake card is only numbers) */
+    t.card(48 * GiB, 36 * GiB);
+    a.probe_now();
+    const mp::Agent::Json acc3 = a.report_json()["accounting"];
+    CHECK_EQ(acc3["owner_idle"].get<int64_t>(), (int64_t)(6 * GiB));
+    CHECK_EQ(acc3["others_resident"].get<int64_t>(), (int64_t)(16 * GiB));   /* the worker and the idle blocks */
+}
+
 /* Audit 2026-11-16 §3.8, MANAGER.md §12 "A worker that loses the manager": a managed worker whose
  * manager link is dead (the hook answers false) used to fall through to "no board" and was
  * granted unarbitrated, on a card it shares. It keeps the budget it has: a claim is granted only

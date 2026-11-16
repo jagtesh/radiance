@@ -63,6 +63,9 @@ void Engine::mem_open() {
     mem_jobs_ = std::make_unique<mp::JobQueue>((size_t)std::max<int64_t>(cfg_.mem_job_queue, 1));
     mp::AgentConfig ac;
     ac.model = cfg_.served_model_name.empty() ? cfg_.model : cfg_.served_model_name;
+    /* A managed worker's parent owns the VRAM blocks it maps (phase 3e): its fdinfo client is the
+     * same memory and is not counted as another holder (Agent::build_report). */
+    if (cfg_.manager_link && mp::ManagerLink::get()) ac.owner_pid = (int64_t)::getppid();
     {
         /* serve() builds the generator; plan() only has the program. */
         const Program* pg = ranks_.empty() ? nullptr : &ranks_[0]->program;
@@ -1222,6 +1225,7 @@ mp::Snapshot Engine::mem_account() {
     int64_t dev = 0, vmem = rad_dev_vmem_committed();
     rad_dev_alloc_totals(RAD_MEM_DEVICE, &dev, nullptr);
     s.device_bytes = dev + vmem;
+    s.imported_bytes = rad_dev_vmem_imported();
 
     const uint32_t busy = in_flight > 0 ? 1u : 0u;
     auto add = [&](std::string key, const char* kind, Class cls, int64_t vram, auto&& edit) {

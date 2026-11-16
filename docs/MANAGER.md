@@ -751,7 +751,14 @@ in `[manager]` and `mem-vram-blocks` per model, both off by default).
   ledger and the first start loads from the files.
 - **Accounting.** The card counts a block once (sysfs); the ledger's held and idle bytes are in
   `/manager/status` (`vram_blocks`). In the worker an imported block is a committed extent like
-  any other, so its report and its startup accounting are unchanged.
+  any other, so its report and its startup accounting are unchanged. Its `/admin/mem` accounting
+  counts a block once, through the worker that maps it: the manager's fdinfo client (the worker's
+  parent) is the same memory and is not summed among the other holders, the worker's imported
+  bytes are reported (`accounting.imported`, `rad_dev_vmem_imported`,
+  `rad_mem_imported_vram_bytes`), and what the manager holds that no worker's shared memory can
+  cover is shown as its idle blocks (`owner_idle`). Before 16 Nov every client was summed, which
+  put the manager's copy of Swift's weights under "others": `unaccounted` read about -15 GiB on
+  every worker and `clients_resident` 45-49 GiB on a 32 GiB card.
 - **Tests.** `cargo test vram` (the ledger against a fake HSA: restarts, batches, unmaps,
   reservations, stale keys); `mempress_weights_test_card`
   `imported_blocks_map_whole_park_whole_and_their_owner_keeps_every_byte` (every granule written
