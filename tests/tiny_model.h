@@ -1132,6 +1132,9 @@ inline std::vector<std::string> environment(const std::vector<std::string>& set)
 struct Child {
     pid_t pid = -1;
     int   fd = -1;
+    /* When >= 0: the child gets this descriptor as its descriptor 5, radiance manager's control
+     * socket (core/manager_protocol.h RAD_MANAGER_FD_CONTROL), as a worker the manager starts does. */
+    int   control_fd = -1;
 
     bool start(const std::vector<std::string>& argv, const std::vector<std::string>& env_set) {
         int p[2];
@@ -1147,6 +1150,8 @@ struct Child {
         if (pid == 0) {
             dup2(p[1], 1);
             dup2(p[1], 2);
+            if (control_fd == 5) fcntl(5, F_SETFD, 0);          /* already there: only un-set close-on-exec */
+            else if (control_fd >= 0) dup2(control_fd, 5);
             execve(av[0], av.data(), ev.data());
             _exit(127);
         }

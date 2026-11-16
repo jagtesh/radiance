@@ -466,14 +466,41 @@ struct Server {
     int port = 0;
     bool quiet = false;   /* a start that fails is expected: print nothing */
     bool serving = false; /* serving_argv: no reference library unless the arguments name one */
+    /* Started as radiance manager starts a worker: --manager-link and a control socket on
+     * descriptor 5, whose other end this test holds (it reads and drops the engine's events). An
+     * engine started by hand runs alone and refuses park orders (409 no_manager, docs/MANAGER.md
+     * §14); a test that orders a park is the manager of its engine. On the host backend the engine
+     * still claims from nobody (it has no card for the manager to arbitrate). */
+    bool managed = false;
+    int  control = -1;
+    std::thread control_drain;
 
     bool start(const std::string& model, const std::vector<std::string>& args,
                const std::vector<std::string>& env = {}) {
         std::vector<std::string> a = { "--host", "127.0.0.1", "--port", "0",
                                        "--http-threads", "4" };
         a.insert(a.end(), args.begin(), args.end());
-        if (!child.start(serving ? serving_argv(model, a) : engine_argv(model, a), engine_env(env)))
-            return false;
+        int sv[2] = { -1, -1 };
+        if (managed) {
+            if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0) return false;
+            a.push_back("--manager-link");
+            child.control_fd = sv[1];
+        }
+        const bool started = child.start(serving ? serving_argv(model, a) : engine_argv(model, a), engine_env(env));
+        if (managed) {
+            close(sv[1]);
+            if (!started) { close(sv[0]); return false; }
+            control = sv[0];
+            control_drain = std::thread([fd = sv[0]] {
+                char buf[4096];
+                for (;;) {
+                    const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
+                    if (n < 0 && errno == EINTR) continue;
+                    if (n <= 0) return;
+                }
+            });
+        }
+        if (!started) return false;
         drain = std::thread([this] {
             char buf[4096];
             for (;;) {
@@ -517,6 +544,9 @@ struct Server {
     ~Server() {
         if (child.pid > 0) kill(child.pid, SIGKILL);
         if (drain.joinable()) drain.join();
+        if (control >= 0) shutdown(control, SHUT_RDWR);
+        if (control_drain.joinable()) control_drain.join();
+        if (control >= 0) close(control);
     }
 };
 
@@ -1942,6 +1972,7 @@ std::vector<std::vector<std::string>> proposals(const std::string& log, size_t n
  * again, and the greedy reply and its probabilities are the same as before the park. */
 TEST(a_text_engines_idle_arena_parks_and_the_next_reply_is_unchanged) {
     Server s;
+    s.managed = true;      /* only its manager orders a park: this test is the engine's manager */
     REQUIRE(s.start(world().qwen35, { "--num-speculative-tokens", "0", "--mem-arena-park", "on",
                                       "--mem-vram-decommit", "on", "--mem-activate-hold-ms", "0" }));
     const std::vector<int32_t> p = prompt_ids(5, 120);
@@ -2425,6 +2456,7 @@ TEST(an_image_engines_arena_conditioning_and_layers_park_and_the_picture_stays_i
     REQUIRE(!q.bf16.empty());
     Server s;
     s.serving = false;
+    s.managed = true;      /* only its manager orders a park: this test is the engine's manager */
     REQUIRE(s.start(q.bf16, { "--kernels", "libref", "--mem-arena-park", "on",
                               "--mem-cond-park", "on", "--mem-weights-park", "on", "--mem-gen-weights-park", "on",
                               "--mem-vram-decommit", "on", "--mem-activate-hold-ms", "0" },
