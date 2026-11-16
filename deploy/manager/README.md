@@ -51,7 +51,8 @@ Control (loopback only, no key needed from this host):
 A request for a stopped model starts it and is held (up to `hold-timeout-s`, then 503 with
 Retry-After). Past a model's limit (`max-queued-requests + max-waiting-requests`) the answer is 429
 with Retry-After, as the engine's own would be. Memory between the models is the manager's: it
-arbitrates each engine's VRAM claim with park orders to the others (`mem-arbiter = manager`), owns
+arbitrates each engine's VRAM claim with park orders to the others (it is the only arbiter; its
+thresholds are the `mem-*` keys of `[manager]`), owns
 Swift's weights' VRAM blocks (`vram-blocks = on`, phase 3e), and under host-RAM pressure takes the
 pool's layer copies back and, last, stops an idle model (rung H4; docs/MANAGER.md §12).
 

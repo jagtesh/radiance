@@ -30,12 +30,20 @@ by the same build.
 - The manager routes, authenticates, holds requests while a worker starts, starts
   and stops workers and keeps logs. It also owns the memory between the engines
   (`docs/MANAGER.md`, `docs/MEMORY_PRESSURE.md`): it arbitrates every engine's VRAM
-  claim and sends park orders to the others (`mem-arbiter = manager`), holds the
+  claim and sends park orders to the others (it is the only arbiter: there is no
+  board, no GpuLease and no engine-side planner; the arbitration's thresholds are
+  `mem-*` keys of `[manager]`, `docs/MANAGER.md` §14), tells each worker the card's
+  pressure level, holds the
   host-RAM pool behind the hot cache, the parked-layer copies and the host store,
   owns Swift's weights' VRAM blocks (phase 3e, `vram-blocks`), and under host-RAM
   pressure takes copies back and, as a last resort, stops an idle model (rung H4).
   Queueing and admission inside a model stay with its engine; the manager's limit is
   the engine's own (`max-queued-requests + max-waiting-requests`).
+- An engine is an executor that reports (`docs/MANAGER.md` §14): it asks the manager for
+  VRAM, gives memory back and carries out the manager's park and exit orders, and decides
+  nothing about another engine. Do not give the engine a policy threshold, a view of
+  another engine or an arbitration path of its own. An engine started by hand (no
+  `--manager-link`) runs alone as a single engine.
 - All options live in `radiance.conf` at the repository root (checked in):
   `[global]`, `[text]`/`[image]` and one `[model:NAME]` section a served model, read by
   the engines; `[manager]` and `[manager:NAME]` (aliases, listing, capabilities), read

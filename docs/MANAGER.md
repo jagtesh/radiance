@@ -168,6 +168,7 @@ when that section drifts from its option table).
 | `hot-cache-pool-check-ms` | 1000 | how often the pool re-faults returned chunks, grows and shrinks |
 | `vram-blocks` | off | phase 3e: workers started with `mem-vram-blocks` back their weights pool with VRAM blocks the manager owns, so a restart finds its weights on the card (§12) |
 | `persist-on-shutdown` | on | at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt |
+| `mem-vram-reserve-mib`, `mem-watermark-fraction`, `mem-vram-watermark-floor-mib`, `mem-slack-fraction`, `mem-slack-cap-mib`, `mem-hold-min-ms`, `mem-hold-restore-multiple`, `mem-score-epsilon-ms`, `mem-arbitration-rounds`, `mem-park-deadline-ms`, `mem-credit-wait-multiple`, `mem-credit-wait-extra-ms`, `mem-exit-wait-ms`, `mem-yield-after-ms`, `mem-arbiter-poll-ms`, `mem-report-wait-ms`, `mem-grant-settle-ms`, `mem-free-poll-ms`, `mem-pressure-poll-ms` | 256, 0.03, 512, 0.5, 256, 2000, 4, 50, 5, 4000, 4, 2000, 30000, 0, 250, 750, 20, 50, 250 | the arbitration's thresholds (§14): the manager owns every one; an engine refuses them by name |
 | `log-ring-lines` | 4000 | worker log lines kept in memory for /logs and /logs/stream |
 | `admin-loopback-only` | on | /manager/* changes (reload, restart, start, stop) only from a loopback peer |
 
@@ -635,11 +636,12 @@ hysteresis only (`policy.rs`, held to the C++ by the vectors); park orders in pa
 by one, with the bodies a board arbiter sends to `/admin/mem/park` and `/admin/mem/exit` on the
 workers' loopback ports, stamped with each engine's epoch; the credit wait for the card to show the
 memory free and the commit settle; and an engine whose park gave back less than an eighth of its plan
-left out of later rounds in three steps (slack, then idle KV, then everything), as the board does.
-The tunables are the claimer's own resolved options (`mem-arbitration-rounds`, `mem-park-deadline-ms`,
-`mem-credit-wait-*`, `mem-exit-wait-ms`, the watermark and slack settings), not yet `[manager]` keys.
-If the control link is dead (a hand-started engine, or no manager), the claim goes to the board as
-before; if the manager does not answer within the claim timeout plus 5 s, the claim is refused.
+left out of later rounds in three steps (slack, then idle KV, then everything).
+The tunables are `[manager]` keys (§14: `mem-arbitration-rounds`, `mem-park-deadline-ms`,
+`mem-credit-wait-*`, `mem-exit-wait-ms`, the watermark and slack settings); none is read from a
+worker's options. An engine started by hand has no manager and claims from nobody. A managed
+worker whose control link is dead is held to what it had committed when the link died; if the
+manager does not answer within the claim timeout plus 5 s, the claim is refused.
 `/manager/status` counts claims granted and refused, and how many are committing, and shows a
 yielding worker.
 
@@ -980,7 +982,70 @@ says `claims arbitrated by radiance manager (no board)`. An engine the board wou
 claims granted and none refused, the hot cache saved at each stop, and `board.json` listing no
 engine and not written again. Rollback of a worker: `mem-arbiter = board`.
 
-Not done: step 2 (the option and the hand-started engine's run alone), step 3 (deleting the board,
-the C++ arbiter and the planner where nothing calls it) and step 4 (the thresholds to `[manager]`).
 The start overhead the board used to learn per model is no longer learned; it had settled below
 zero for every model (a start uses slightly less than its demand), so nothing was being added.
+
+**Steps 2 to 4 and Stage 4b are built (2026-11-16).** The engine is an executor that reports; the
+manager is the only arbiter and the only owner of a threshold.
+
+*A hand-started engine runs alone (step 2).* The manager tells every worker it has one with a flag
+of its own, `--manager-link` (protocol 10), the hot cache on or off; before, a worker used the
+control socket only under `--mem-kv-hot-cache on`, so `hot-cache = off` (like `mem-manager = off`)
+started workers that claimed from nobody. Without the flag an engine is a single engine: its budget
+is the card's free memory as it finds it (it no longer counts what other engines hold as its own to
+take back), every claim of its own is granted at once, a park or an exit order is refused
+`409 no_manager`, and it reads no pressure level. Tests: `mempress_agent_test`
+`a_hand_started_engine_runs_alone_it_parks_for_nobody_and_reads_no_pressure` and
+`a_managed_engine_takes_orders_and_its_pressure_level_from_the_manager`; manager e2e
+`every_worker_is_managed_arbitrated_and_told_the_pressure_with_the_hot_cache_off`.
+
+*Deleted from the engine (step 3 and Stage 4b), file by file.*
+
+| Gone | What it was |
+| --- | --- |
+| `core/mempress/board.h`, `board.cpp` | the `/dev/shm/radiance-mem` board: records, the claim queue, the lock |
+| `core/mempress/policy.h`, `policy.cpp` | the C++ ladder (`plan_vram`), the host ladder (`plan_host`, called by nothing), pressure, slack, the score |
+| `core/mempress/params.h`, `params.cpp` | the policy's tunables as engine options |
+| `core/mempress/agent_board.cpp` (now `agent_orders.cpp`) | of it: joining and leaving, the arbitration rounds (`board_views`, `execute`, `wait_free`, `wait_gone`), yielding, the learned start overhead. Kept: claims to the manager (with the dead-link budget), the extents push, the orders an engine carries out |
+| `core/mempress/agent.cpp`, `agent.h` | of them: the shadow plans (`shadow`, `run_shadow`, `drain_shadow`, `peer_views`), the engine's own pressure computation, the loopback transports to other engines (`fetch`, `post`), the board's claim list in the report |
+| `core/mempress/mevents.*` `mev_plan`; the manager's `shadow()` and `EVENT plan` | the phase 3b comparison of the board's plan with the manager's |
+| `core/mem/gpu_lease.h`, `gpu_lease.cpp` | the GpuLease (Stage 4b) |
+| `Engine::memory_control`, `memory_control_now`, the reconcile thread, the initial runtime admission (`core/engine.cpp`) | the lease's control of an engine's KV cache. Kept: the sequence-limit resize rung 0a uses, as `Engine::mem_resize_sequences` |
+| `/admin/memory`, the `memory` object of `/capacity` (`core/server`) | the lease's route |
+| `Server::hold_admission` | the engine's own yield; holding is the manager's, ahead of the worker |
+| the image-first virtual KV (`Pools::configure`'s `kv_virtual_mib`, `KVManager::carve`'s initial budget), `kvstream_prefix_host_off` | lease-only paths, and a switch that sized nothing |
+| `tests/gpu_lease_test.cpp`, `mempress_board_test.cpp`, `mempress_policy_test.cpp`, `manager_policy_vectors_test.cpp` | their tests. Order handling moved to `mempress_agent_test.cpp`; the pressure boundaries to `manager/src/policy.rs`; `tests/data/policy/vram_vectors.json` stays, frozen, as the vectors the manager's ladder is held to |
+
+Options removed, each refused by name with what replaced it (`g_removed` in `core/config.cpp`, one
+`config_test` case an option): `--mem-arbiter`, `--mem-manager`, `--mem-state-dir`,
+`--mem-overhead-weight`, `--mem-host-watermark-floor-mib`, `--mem-disk-watermark-floor-mib`,
+`--gpu-policy`, `--gpu-peak-mib`, `--image-first-virtual-kv`, `--shared-gpu-device`,
+`--shared-gpu-min-headroom-mib`, `--gpu-memory-mib`, `--vram-weights-mib`, `--vram-kv-mib`,
+`--prefix-cache-mib`, `--prefix-cache-host-mib`, `--host-headroom-mib`,
+`--image-min-available-ram-mib`. Renamed: `--gpu-headroom-mib` to `--vram-reserve-mib`,
+`--mem-board-poll-ms` to `--mem-claim-retry-ms`, `--mem-board-update-ms` to `--mem-publish-ms`.
+
+*The thresholds are `[manager]` keys (step 4).* `mem-vram-reserve-mib`, `mem-watermark-fraction`,
+`mem-vram-watermark-floor-mib`, `mem-slack-fraction`, `mem-slack-cap-mib`, `mem-hold-min-ms`,
+`mem-hold-restore-multiple`, `mem-score-epsilon-ms`, `mem-arbitration-rounds`,
+`mem-park-deadline-ms`, `mem-credit-wait-multiple`, `mem-credit-wait-extra-ms`, `mem-exit-wait-ms`,
+`mem-yield-after-ms`, `mem-free-poll-ms`, with the defaults the engine options had, and the
+arbiter's own `mem-arbiter-poll-ms`, `mem-report-wait-ms`, `mem-grant-settle-ms` and
+`mem-pressure-poll-ms`. The arbiter reads none of them from a worker's options. What an engine
+still needs it is handed, never configured with:
+
+| The engine needs | It gets it |
+| --- | --- |
+| the VRAM to leave unclaimed when it sizes itself | `--vram-reserve-mib N` on its command line, from `mem-vram-reserve-mib` |
+| how long an ordered park may run | `deadline_ms` in the park order, from `mem-park-deadline-ms` |
+| the card's pressure level (copy-on-idle, slack given back) | `PRESSURE vram none\|low\|high\|critical` on the control socket, at the handshake and on every change; the manager measures free VRAM against its reserve, its watermark and the grants not yet committed every `mem-pressure-poll-ms` |
+
+Four engine options remain that sound alike and are the engine's own execution, not arbitration:
+`--mem-claim-retry-ms` (when it asks a refused claim again), `--mem-reclaim-deadline-ms` (a park of
+its own idle KV for its own use), `--mem-report-timeout-ms` (how long `/admin/mem` waits for its
+loop), and `--mem-commit-settle-ms` (the driver's wipe after its own release).
+
+Still in the engine and listed above as the manager's: the copies of a park and a restore and
+their calibration (phase 3f), the host budget (`hostbudget.*`, until every pinned allocation asks
+first), `mem-activate-hold-ms` (the engine's activity vote, beside the manager's count), and the
+slack and unpark timers, which now key on the manager's pressure level.

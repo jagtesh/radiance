@@ -683,7 +683,7 @@ Hugging Face's, so a model of a shipped architecture is converted from its safet
 radiance --model /srv/models/rad/flashnext-w4.rad
 ```
 
-It claims the card less `--gpu-headroom-mib` (default 96 MiB), splits it between weights and KV
+It claims the card less `--vram-reserve-mib` (default 96 MiB), splits it between weights and KV
 cache, loads, and serves on `http://0.0.0.0:8000`. The startup log states every budget before
 anything is allocated.
 
@@ -741,8 +741,8 @@ radiance --model m.rad --debug-placement    # the placement plan only
 ### 4.3 Memory: how the card is split
 
 The card is split into resident weights and the paged KV pool. The engine derives the split from the
-card and the model; no flag states either pool. Its inputs: `--gpu-headroom-mib` leaves card space
-alone, `--gpu-memory-mib` claims a size (headroom is the card less that; give one of the two),
+card and the model; no flag states either pool. Its inputs: `--vram-reserve-mib` leaves card space
+alone (radiance manager writes its `mem-vram-reserve-mib` there for every worker),
 `--max-model-len` and `--max-num-seqs` bound the cache, and `--host-pool-mib` decides which
 experts must stay on the card. The startup receipt prints every term. With no visible card (the host
 backend) half of RAM stands in for the card and is split the same way; the weights pool is then host
@@ -818,8 +818,7 @@ prints what each size lends (`activation arena: lends ...`). A plugin opts in wi
 Related flags:
 
 ```sh
---gpu-headroom-mib 96         # VRAM left unclaimed on every card
-# --gpu-memory-mib 28000      # the same knob as a claim; not with --gpu-headroom-mib
+--vram-reserve-mib 96         # VRAM left unclaimed on every card
 --kv-cache-dtype fp8          # halve what a token of context costs (a real quantisation)
 --host-pool-mib 8192          # pinned host tier for weights
 --embedding-placement vram    # keep the token embedding on the card (below)
@@ -928,7 +927,7 @@ R9700. Two cards always keep them whole.
 ```sh
 rad-convert /srv/models/Qwen/Qwen3.8-Flash-Next -o flashnext-bf16.rad --max-ctx 4096   # no recipe: bf16
 radiance --model flashnext-bf16.rad --tp 2 --placement expert_tiered --weights-disk-tier \
-    --host-pool-mib 12288 --deterministic --gpu-headroom-mib 768 \
+    --host-pool-mib 12288 --deterministic --vram-reserve-mib 768 \
     --max-num-seqs 32 --max-num-batched-tokens 32768 --num-speculative-tokens 0
 ```
 
@@ -939,16 +938,15 @@ the largest shortfall admission met in the last few seconds, whichever is larger
 plane grows into what it releases, so a model whose experts do not fit never streams weights to pay
 for unused cache.
 
-**Headroom.** `--gpu-headroom-mib` is kept for allocations the engine does not make, chiefly a
-kernel's code object, which HIP loads at the kernel's first launch. `--gpu-memory-mib N` is the same
-knob written as a claim: headroom is the card less N. The two flags cannot be combined. With too
+**Headroom.** `--vram-reserve-mib` is kept for allocations the engine does not make, chiefly a
+kernel's code object, which HIP loads at the kernel's first launch. With too
 little left, the first kernel that has never run (a draft head's, a sampler chain's) fails its load
 and faults inside the HIP runtime: a segfault in a correct kernel on a server that had been serving.
 
 Once everything is allocated, startup logs `card N settled at ... free`. Memory taken after the budget
 read the card (another process such as a desktop, or a driver allocation) comes out of the headroom,
 and the line says how much. It warns when the room left for first launches is under the 96 MiB the
-engine allows for its own, naming the `--gpu-headroom-mib` value that clears it (what is left rises
+engine allows for its own, naming the `--vram-reserve-mib` value that clears it (what is left rises
 one for one with the flag); a larger headroom that lost part of itself is reported at INFO.
 
 What the engine allocates after reading the card is charged before the split, not to the headroom:
@@ -2163,8 +2161,7 @@ by 0.002-0.003 nats.
 
 | flag | default | |
 |---|---|---|
-| `--gpu-headroom-mib N` | 96 | VRAM left unclaimed on every card |
-| `--gpu-memory-mib N` | 0 (use `--gpu-headroom-mib`) | VRAM claimed on every card; inverse of `--gpu-headroom-mib`. Give one (§4.3) |
+| `--vram-reserve-mib N` | 96 | VRAM left unclaimed on every card |
 | `--kv-cache-dtype T` | bf16 | `bf16`, `fp8`, or on Qwen3.8-27B and Qwen3.8-Flash-Next `fp8_v4` or `k6_v4` (§4.4) |
 | `--state-cache-dtype T` | f32 | `f32` or `f16`: the recurrent (delta-net) state cache; f16 halves the state memory and is lossy, `qwen35` plugins only (§4.4) |
 | `--attn-prefill-fp8 MODE` | off | `off`, `qk`, `pv` or `both`: the prefill attention's Q·Kᵀ, P·V or both in E4M3 over an `fp8`, `fp8_v4` or `k6_v4` cache; lossy, Qwen3.8-27B (§4.4) |
@@ -2366,8 +2363,8 @@ restarts. `/upstream/NAME/PATH` reaches a worker's own routes (`/server_info`, `
 engines' `/admin` routes are never proxied. Every response carries `X-Radiance-Worker`.
 
 **Memory between the engines.** The manager arbitrates the card: an engine that needs VRAM (a
-start, a bigger batch, a restore) sends a claim on its control socket, and with `mem-arbiter =
-manager` the manager plans from every engine's reported extents and sends park orders down a ladder
+start, a bigger batch, a restore) sends a claim on its control socket, and the manager, the only
+arbiter, plans from every engine's reported extents and sends park orders down a ladder
 (idle KV and slack first, then idle arenas and conditioning, then whole layer groups of an idle
 engine, last an exit order). It holds a host-RAM pool of pre-faulted 256 MiB chunks: a stopping
 worker saves its KV into it and the next start adopts it (the hot cache), parked layers keep copies
@@ -2376,14 +2373,24 @@ slices. With `vram-blocks = on` it owns a worker's weights' VRAM (phase 3e), so 
 finds its weights on the card. Under host-RAM pressure it takes layer copies back, then free chunks,
 and last stops an idle model (rung H4).
 
+The arbitration's thresholds are the manager's, as `mem-*` keys of `[manager]` (the VRAM reserve,
+the watermark, the slack, rounds, the park deadline, the credit, exit and yield waits;
+`radiance.defaults.conf` lists them). An engine holds none: it is started with
+`--manager-link --vram-reserve-mib N` (the reserve it sizes itself to leave), every park order
+carries its deadline, and the manager tells each worker the card's pressure level
+(`PRESSURE vram none|low|high|critical` on the control socket). An engine refuses the old option
+names, each with the key that replaced it. An engine started by hand (no `--manager-link`) runs
+alone: every claim of its own is granted at once, a park or exit order is refused, and it reads no
+pressure.
+
 **The engines' `--mem-*` options** decide what each engine may give back and how. They belong in
 `[global]` or a model's section; `radiance --help` and `radiance.defaults.conf` list every one with
 its default. The groups:
 
 | Options | What they decide |
 |---|---|
-| `--mem-arbiter`, `--mem-device`, `--mem-calib` | who decides claims (`manager`), the card's sysfs directory, and the measured bandwidths (`runtime/mem/calib.json`) the plans cost moves with |
-| `--mem-vram-reserve-mib`, `--mem-host-reserve-mib`, `--mem-claim-timeout`, `--mem-slack-*` | the floors nothing commits into, how long a claim may wait (then 503), the slack a claim asks for |
+| `--mem-device`, `--mem-calib` | the card's sysfs directory, and the measured bandwidths (`runtime/mem/calib.json`) the plans cost moves with |
+| `--mem-host-reserve-mib`, `--mem-claim-timeout`, `--mem-claim-retry-ms`, `--mem-slack-idle-ms` | the host floor nothing pins into, how long a claim may wait (then 503) and when a refused one is asked again, how long free KV chunks stay committed under pressure |
 | `--mem-weights-park`, `--mem-weights-ram`, `--mem-weights-restore-threads`, `--mem-weights-check-*`, `--mem-vram-blocks` | layer groups that park under a claim, their RAM copies in the manager's pool, how restores read and check them, and the manager-owned VRAM blocks |
 | `--mem-arena-park`, `--mem-arena-gen-levels`, `--mem-gen-park-state`, `--mem-cond-park`, `--mem-lora-park`, `--mem-gen-weights-park` | what an idle engine's arena, an image generator's state, conditioning, LoRA delta planes and weights give back |
 | `--mem-kv-save*`, `--mem-kv-hot-cache`, `--mem-kv-adopt-chunks`, `--mem-kv-chunk-mib` | the KV saved at exit and adopted at the next start (the last three are set by the manager on the command line) |
@@ -4212,7 +4219,7 @@ curl -s -H "Authorization: Bearer $KEY" localhost:8000/diagnostics | jq '.findin
 | `chat is 501` in the `serving on` line | The container carries no chat template | Re-convert with `--tokenizer`, and check that a `chat_template.jinja` sits beside `tokenizer_config.json` in the checkpoint. Meanwhile use `/v1/completions` |
 | `does not read '<weight>' encoded <encoding>` at startup | No loaded kernel takes that weight's encoding for the op that reads it | Convert with a recipe that writes an encoding a loaded kernel reads, or load the library that reads it |
 | Prefix hit rate 0% and every turn re-prefills | The KV pool cannot hold the live sessions, so the cache evicts what the next turn wanted | The cache already has everything the experts can spare: a larger `--host-pool-mib` (RAM permitting), `--kv-cache-dtype fp8`, or fewer or shorter sessions (§4.3) |
-| The server dies with no log line, on a request it had been serving fine | A kernel's first launch could not load its code object for lack of VRAM; HIP faults inside the launch instead of returning an error | Set `--gpu-headroom-mib` to the value the startup warning names (§4.3). `coredumpctl info` names the kernel; `AMD_LOG_LEVEL=1` prints `HSA_STATUS_ERROR_OUT_OF_RESOURCES` just above the fault |
+| The server dies with no log line, on a request it had been serving fine | A kernel's first launch could not load its code object for lack of VRAM; HIP faults inside the launch instead of returning an error | Set `--vram-reserve-mib` to the value the startup warning names (§4.3). `coredumpctl info` names the kernel; `AMD_LOG_LEVEL=1` prints `HSA_STATUS_ERROR_OUT_OF_RESOURCES` just above the fault |
 | KV in VRAM stays high with one session and nothing moves | The host tier is off: it is sized, and without a size nothing is copied | Pass `--prefix-cache-mib N` |
 | `out of memory` / `the carve reserved N of address space and the card would not back it` | Something else is holding VRAM | Check with `rocm-smi` and stop the other process. The budget is stated before allocation, so the log says what it asked for |
 | `pool allocation refused` with `backing allocation of … refused` on the second card, after the first card's pools succeeded | The VRAM budget is measured before any rank allocates, so a card that refuses its weights pool lost that memory to another process in between (the next line says how much is free now). A refused `host_pool` is pinned memory: every rank pins its own `--host-pool-mib` (twice at `--tp 2`), and the amdgpu driver caps what all processes together pin at RAM less 1/64 and 1.5 GiB. It is locked user memory, which `ttm.pages_limit` does not count | Stop the other process (`rocm-smi --showpids`). For the host pool, keep `--tp` × `--host-pool-mib` under both the cap and the available RAM the refusal names. `amdgpu.no_system_mem_limit=1` lifts the driver's cap, but not the RAM |
@@ -4259,7 +4266,7 @@ low enough that their spinners together leave part of a card free, the cycle can
 Qwen3.8-27B (its decode at 16 sequences x 4 rows stays uncapped) and 16 for the Gemma ran 15
 minutes of concurrent long prompts on both without a stall. The ceiling costs prefill time, the
 reductions running on fewer blocks: Qwen3.8-27B's 41k-token prefill 9.5 s uncapped, 9.8 s at 64,
-10.3 s at 32. Give the engine started first its `--gpu-headroom-mib` for the second. A model whose
+10.3 s at 32. Give the engine started first its `--vram-reserve-mib` for the second. A model whose
 decode reads weights ahead on a second queue (Gemma 4 without chained launches) slows sharply
 beside a second server: an R9700 has four compute queue slots and the two servers hold eight, so
 every decode step waits for a queue switch. Gemma 4 31B at TP4 beside an idle
