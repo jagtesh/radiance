@@ -2,7 +2,7 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 8;
+pub const PROTOCOL_VERSION: u32 = 9;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
@@ -34,6 +34,7 @@ pub const PURPOSE_LAYERS: &str = "layers";
 pub const PURPOSE_HOST: &str = "host";
 pub const PURPOSE_STORE: &str = "store";
 pub const MAX_CHUNKS: usize = 250;
+pub const MAX_VRAM_BLOCKS: usize = 500;
 
 pub const ROUTE_HEALTH: &str = "/health";
 pub const ROUTE_ADMIN_PREFIX: &str = "/admin/";
@@ -126,6 +127,7 @@ mod tests {
             ("RAD_MANAGER_FD_CHUNK0", FD_CHUNK0 as u64),
             ("RAD_MANAGER_FD_CONTROL", FD_CONTROL as u64),
             ("RAD_MANAGER_MAX_CHUNKS", MAX_CHUNKS as u64),
+            ("RAD_MANAGER_MAX_VRAM_BLOCKS", MAX_VRAM_BLOCKS as u64),
             ("RAD_KVSAVE_VERSION", KVSAVE_VERSION as u64),
             ("RAD_KVSAVE_HEADER_BYTES", KVSAVE_HEADER_BYTES as u64),
             ("RAD_KVSAVE_OFF_VERSION", KVSAVE_OFF_VERSION as u64),

@@ -316,10 +316,17 @@ void VMem::release() {
     const int64_t g = granularity();
     for (const auto& e : ext_) {
         if (dev()->vmem_decommit && g > 0)
-            for (int64_t o = e.first; o < e.first + e.second; o += g)
-                (void)dev()->vmem_decommit((char*)base_ + o, g);
+            for (int64_t o = e.first; o < e.first + e.second;) {
+                /* An imported block was mapped as one piece. */
+                int64_t len = g;
+                for (const auto& b : imported_)
+                    if (b.first == o) len = b.second;
+                (void)dev()->vmem_decommit((char*)base_ + o, len);
+                o += len;
+            }
         g_vmem_committed.fetch_sub(e.second, std::memory_order_relaxed);
     }
+    imported_.clear();
     if (!ext_.empty()) {
         (void)vmem_flush_now();
         g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
@@ -431,7 +438,7 @@ int VMem::import(int64_t off, int64_t bytes, int fd) {
     if (off < 0 || off % g || bytes <= 0 || bytes % g || off + bytes > size_) return RAD_E_INVAL;
     for (int64_t o = off; o < off + bytes; o += g)
         if (is_committed(o, g)) return RAD_E_STATE;
-    const int rc = dev()->vmem_import((char*)base_ + off, bytes, g, fd);
+    const int rc = dev()->vmem_import((char*)base_ + off, bytes, fd);
     if (rc < 0) {
         /* Whatever it mapped it unmapped: flushed before anything is mapped there again. */
         (void)vmem_flush_now();
@@ -439,10 +446,7 @@ int VMem::import(int64_t off, int64_t bytes, int fd) {
         return rc;
     }
     add_extent(off, bytes);
-    std::vector<int64_t> add;
-    add.reserve((size_t)(bytes / g));
-    for (int64_t o = off; o < off + bytes; o += g) add.push_back(o);
-    imported_.insert(std::lower_bound(imported_.begin(), imported_.end(), off), add.begin(), add.end());
+    imported_.insert(std::lower_bound(imported_.begin(), imported_.end(), std::make_pair(off, (int64_t)0)), { off, bytes });
     g_last_commit_ns.store(mono_now_ns(), std::memory_order_release);
     return RAD_OK;
 }
@@ -458,35 +462,47 @@ int VMem::decommit(int64_t off, int64_t bytes) {
     if (hi > size_) hi = size_;
     if (lo >= hi) return RAD_OK;
 
-    /* Gathered first and unmapped per granule, as in commit. */
-    std::vector<int64_t> drop;
-    for (int64_t o = lo; o < hi; o += g)
-        if (is_committed(o, g)) drop.push_back(o);
+    /* Gathered first and unmapped per granule, as in commit; an imported block (one mapping) goes
+     * whole when the range covers all of it, and stays when it does not. */
+    std::vector<std::pair<int64_t, int64_t>> drop;
+    std::vector<int64_t> gone;
+    for (int64_t o = lo; o < hi;) {
+        auto it = std::upper_bound(imported_.begin(), imported_.end(), std::make_pair(o, INT64_MAX));
+        if (it != imported_.begin() && o < (it - 1)->first + (it - 1)->second) {
+            const auto b = *(it - 1);
+            if (b.first >= lo && b.first + b.second <= hi) { drop.push_back(b); gone.push_back(b.first); }
+            o = b.first + b.second;
+            continue;
+        }
+        if (is_committed(o, g)) drop.push_back({ o, g });
+        o += g;
+    }
 
     int rc = RAD_OK;
-    for (const int64_t o : drop) {
-        rc = dev()->vmem_decommit((char*)base_ + o, g);
+    size_t did = 0;
+    for (; did < drop.size(); ++did) {
+        rc = dev()->vmem_decommit((char*)base_ + drop[did].first, drop[did].second);
         if (rc < 0) break;
-        drop_extent(o, g);
+        drop_extent(drop[did].first, drop[did].second);
     }
     /* One flush for the batch, then the pages go back (DeviceBackend::vmem_flush). */
     if (!drop.empty()) {
         const int fr = vmem_flush_now();
         if (rc == RAD_OK && fr < 0) rc = fr;
         g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
-        /* Imported granules unmapped and flushed: only now may their owner release them. */
-        std::vector<int64_t> gone;
-        for (const int64_t o : drop) {
-            auto it = std::lower_bound(imported_.begin(), imported_.end(), o);
-            if (it != imported_.end() && *it == o && !is_committed(o, g)) { gone.push_back(o); imported_.erase(it); }
+        /* Imported blocks unmapped and flushed: only now may their owner release them. */
+        std::vector<int64_t> told;
+        for (const int64_t o : gone) {
+            auto it = std::lower_bound(imported_.begin(), imported_.end(), std::make_pair(o, (int64_t)0));
+            if (it != imported_.end() && it->first == o && !is_committed(o, g)) { told.push_back(o); imported_.erase(it); }
         }
-        if (!gone.empty()) {
+        if (!told.empty()) {
             std::function<void(const VMem*, const std::vector<int64_t>&)> f;
             {
                 std::lock_guard<std::mutex> lk(g_unmap_hook_mu);
                 f = g_unmap_hook;
             }
-            if (f) f(this, gone);
+            if (f) f(this, told);
         }
     }
     return rc;

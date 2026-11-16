@@ -70,7 +70,7 @@ systemd -> radiance-manager.service
 ### 2.1 The manager-worker contract and the handshake
 
 Two binaries can drift; the drift that matters is the protocol between them. It is written down
-in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`, now 8), as plain
+in one versioned place, `core/manager_protocol.h` (`RAD_MANAGER_PROTOCOL_VERSION`, now 9), as plain
 `#define`s:
 
 - the worker command line the manager writes (`--config`, `--served-model-name`, `--host`,
@@ -167,7 +167,6 @@ when that section drifts from its option table).
 | `hot-cache-pool-shrink-below-mib` | 4096 | MemAvailable less mem-host-reserve-mib under this: free chunks above the initial size are released, the longest unused first; growth leaves this much |
 | `hot-cache-pool-check-ms` | 1000 | how often the pool re-faults returned chunks, grows and shrinks |
 | `vram-blocks` | off | phase 3e: workers started with `mem-vram-blocks` back their weights pool with VRAM blocks the manager owns, so a restart finds its weights on the card (§12) |
-| `vram-block-mib` | 64 | the size of a VRAM block: one descriptor a block in the worker; a block goes back to the card only when all of it is unmapped |
 | `persist-on-shutdown` | on | at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt |
 | `log-ring-lines` | 4000 | worker log lines kept in memory for /logs and /logs/stream |
 | `admin-loopback-only` | on | /manager/* changes (reload, restart, start, stop) only from a loopback peer |
@@ -686,32 +685,42 @@ after every idle entry was parked to the pool-backed store matches the resident 
 at stop still copies these entries instead of naming where they sit in the pool (the "survives the
 worker" half of this design).
 
-**Built (3e): the weights pool on VRAM blocks the manager owns** (protocol 8; gated: `vram-blocks`
+**Built (3e): the weights pool on VRAM blocks the manager owns** (protocol 9; gated: `vram-blocks`
 in `[manager]` and `mem-vram-blocks` per model, both off by default).
 
+- **The cut is the worker's.** A worker cuts its weights pool into blocks at its park groups' ends:
+  one block a layer group, one for each run between groups (Swift: about a hundred blocks). It asks
+  `ASK <id> vram/<key>/<first>/<n1,n2,...> <granule>` (the sizes in granules, at most 250 blocks a
+  message and 500 a key; past 500 neighbours are joined and park only together).
 - **The manager** (`manager/src/vram.rs`) loads HSA with dlopen at the first ask, runs every call
   on one thread, and keeps a ledger keyed `<worker>|<fingerprint of its options and binary>|<the
-  worker's layout key>`. A key is a worker's weights pool cut into blocks of `vram-block-mib` (64);
-  the block is a `hsa_amd_vmem_handle_create` handle, exported fresh for each hand-off
-  (`hsa_amd_vmem_export_shareable_handle`) and passed by `SCM_RIGHTS`.
-- **The worker** asks `ASK <id> vram/<key>/<first block>/<pool bytes> <granule>`, imports each
-  block as one handle and maps it **a granule (2 MiB) at a time by offset**
-  (`DeviceBackend::vmem_import`, `VMem::import`), so a park unmaps single granules exactly as it
-  does for memory the worker committed itself. A key that already holds the layout comes back
-  marked filled, and `load_weights` writes nothing into the pool's device range.
-- **Why blocks and not a handle a granule.** ROCr keeps a dup of the dma-buf descriptor for every
-  imported handle until its release; a release while mapped does not close it. The first cut
-  (protocol 7, one handle a 2 MiB granule) therefore needed 512 descriptors a GiB and failed at
-  2 GiB against the workers' open-file limit of 1024: `hsa_amd_vmem_import_shareable_handle`
-  returned `OUT_OF_RESOURCES`, whose only source in ROCr's import is the failed `dup()`
-  (`tools/hsa-ipc-probe/fdtest.cpp`). A pool is cut into at most 500 blocks; larger blocks are used
-  if `vram-block-mib` would give more.
-- **Unmaps.** The unmap hook is set before the first import. After a decommit batch's flush the
-  worker reports the granules (`UNMAPPED <key> a-b,...`); the manager releases a block when every
-  granule of it is reported, and the driver frees its pages. A block parked only in part keeps its
-  pages (at most one block at each end of a parked run stays on the card), and its bytes: the
-  worker's restore commits its own memory at those addresses and never writes the block. The
-  worker's own handle on a block goes with the block's last granule, after the flush.
+  worker's layout key>` (the worker's key names the file, the pool, the granule and the cut). A
+  block is a `hsa_amd_vmem_handle_create` handle of the asked size, exported fresh for each
+  hand-off (`hsa_amd_vmem_export_shareable_handle`) and passed by `SCM_RIGHTS`.
+- **The worker maps each block whole** (`DeviceBackend::vmem_import`, `VMem::import`). A key that
+  already holds the layout comes back marked filled, and `load_weights` writes nothing into the
+  pool's device range.
+- **Three facts of ROCr 1.21 on this card set that shape** (`tools/hsa-ipc-probe/`):
+  1. *A descriptor a handle.* ROCr keeps a dup of the dma-buf for every imported handle until its
+     release; a release while mapped does not close it. The first cut (protocol 7, one handle a
+     2 MiB granule) needed 512 descriptors a GiB and failed at 2 GiB against the workers' open-file
+     limit of 1024: `hsa_amd_vmem_import_shareable_handle` returned `OUT_OF_RESOURCES`, whose only
+     source in the import is the failed `dup()` (`fdtest.cpp`).
+  2. *A handle maps only whole.* `hsa_amd_vmem_map` takes an offset into the handle, returns
+     success, and ignores it: every piece maps the handle's first bytes (`offs.cpp`: four pieces
+     written 10/11/12/13 read back 13/00/00/00). Protocol 8 mapped a large block a granule at a
+     time and loaded garbage weights on its first live trial (16 Nov, qwen-image, two minutes of
+     failed renders). So a block is the unit of mapping and of parking, and the cut follows the
+     park groups.
+  3. *No pointer query on imported memory.* `hsa_amd_pointer_info` on an address mapped from an
+     imported handle crashes inside ROCr. The backend answers address queries for a reservation
+     that holds imported blocks from its own record (`aql.cpp locate()`).
+- **Unmaps.** The unmap hook is set before the first import. `VMem::decommit` unmaps an imported
+  block only when the range covers all of it (a range over part of one leaves it backed, as it
+  leaves a granule with a byte outside the range). After the batch's flush the worker reports the
+  blocks (`UNMAPPED <key> a-b,...`), the manager releases them and the driver frees the pages. A
+  restore commits the worker's own memory there, so a key that was parked is no longer whole and
+  the next start loads from the files.
 - **A failed import** (a batch not given, a map refused) is undone through the same path: unmapped,
   flushed, reported, and the pool is committed as before. `mem-vram-blocks` needs
   `mem-vram-decommit = on`.
@@ -720,21 +729,24 @@ in `[manager]` and `mem-vram-blocks` per model, both off by default).
   already, and the grant reserves them: no other claim releases them between the grant and the
   import. A claim of anyone else releases idle blocks first, least recently used first, before any
   engine is asked to park. A worker's blocks under other options or another build are released
-  when it claims or asks.
+  when it claims or asks, and all of them when `vram-blocks` is turned off.
 - **A worker crash** leaves its blocks whole and idle: `filled` only if it had finished its load
   (`FILLED`), so a crash mid-load is loaded again from the files. **A manager stop or crash** ends
   every worker (§9), so the blocks go with the processes; the next manager starts with an empty
   ledger and the first start loads from the files.
 - **Accounting.** The card counts a block once (sysfs); the ledger's held and idle bytes are in
-  `/manager/status` (`vram_blocks`). In the worker an imported granule is a committed extent like
+  `/manager/status` (`vram_blocks`). In the worker an imported block is a committed extent like
   any other, so its report and its startup accounting are unchanged.
-- **Tests.** `cargo test vram` (the ledger against a fake HSA: restarts, batches, partial and whole
-  unmaps, reservations, stale keys); `mempress_weights_test_card`
-  `an_imported_block_parks_by_granule_and_its_owner_keeps_every_byte` (the probe's case 4f on the
-  engine's own path: a restore's writes at the same addresses never reach the owner's block).
+- **Tests.** `cargo test vram` (the ledger against a fake HSA: restarts, batches, unmaps,
+  reservations, stale keys); `mempress_weights_test_card`
+  `imported_blocks_map_whole_park_whole_and_their_owner_keeps_every_byte` (every granule written
+  with its own bytes and read back through a second mapping of the owner's blocks; the probe's
+  case 4f on the engine's path: a restore's writes at the same addresses never reach the owner's
+  block).
 - **Not yet:** only the weights pool, one rank; `filled` is trusted without a check of the bytes
-  (the card-side sums could ride on `FILLED`); two workers of the same weights do not share a key
-  (the key carries the worker's name).
+  (the card-side sums could ride on `FILLED`); a key parked once is loaded whole at the next start
+  (the manager could say which blocks are filled); two workers of the same weights do not share a
+  key (the key carries the worker's name).
 
 ### 12.1 Phase 3f (design, after 3e): the manager performs the transfers
 
@@ -757,8 +769,9 @@ every transfer on the card. Not built; nothing below is measured yet unless it s
 - weights: a park group is a contiguous run of a key's blocks, `(key, offset, length)`;
 - KV and snapshots: a list of `(key, offset, length)` the engine supplies, one conversation's
   blocks scattered through its KV pool. This needs the KV pool and the arena on manager blocks
-  too, which 3e does not do (weights only). 3e's cut, large blocks mapped a granule at a time,
-  is what makes that possible without a descriptor a granule;
+  too, which 3e does not do (weights only). The runtime maps a handle only whole and keeps a
+  descriptor a handle (§12, Built 3e), so an elastic KV pool on blocks needs a cut of its own:
+  blocks of the KV chunk size, bounded by the open-file limit, which then has to be raised;
 - the destination is the manager's choice: `(chunk, offset)` in the pool. The engine learns only a
   token for each parked range, to name it at the restore or to drop it.
 

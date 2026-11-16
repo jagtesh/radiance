@@ -9,5 +9,8 @@
   queue costs. Results: docs/MANAGER.md §12.1.
 - `fdtest.cpp` (`limit`, `release`, `slices`): what an imported VRAM block costs in descriptors
   (ROCr keeps a dup of the dma-buf for every imported handle until its release, also when released
-  while mapped), and that one block maps and unmaps a granule at a time by offset. The reason 3e
-  cuts a pool into large blocks: docs/MANAGER.md §12, "Built (3e)".
+  while mapped). Its `slices` case only checks that the calls succeed; they do, and that proves
+  nothing: see `offs.cpp`.
+- `offs.cpp` (`own`, `imported`): whether `hsa_amd_vmem_map` honours its offset. It does not: four
+  pieces of one handle mapped at offsets 0, 2, 4, 6 MiB all reach the handle's first 2 MiB. The
+  reason 3e maps a block whole and cuts a pool at its park groups: docs/MANAGER.md §12, "Built (3e)".

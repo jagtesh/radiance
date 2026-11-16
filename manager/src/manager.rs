@@ -950,10 +950,10 @@ impl Manager {
         format!("{}{key}", self.vram_prefix(w))
     }
 
-    /// Phase 3e: blocks of a worker's key ("<key>/<first block>/<the pool's bytes>", asked with
-    /// the worker's map granule), `vram-block-mib` each, at most MAX_CHUNKS a message; the low bit
-    /// of the answer's block size says the key already holds its contents. None (the worker
-    /// commits its own) with vram-blocks off or HSA unusable.
+    /// Phase 3e: blocks of a worker's key ("<key>/<first block>/<n1,n2,...>": their sizes in the
+    /// worker's map granules, which the ask carries); the low bit of the answer's size says the
+    /// key already holds its contents. None (the worker commits its own) with vram-blocks off or
+    /// HSA unusable.
     fn give_vram(&self, w: &Worker, rest: &str, granule: u64) -> (Vec<OwnedFd>, u64) {
         let cfg = self.cfg();
         if !cfg.manager.on("vram-blocks") {
@@ -964,8 +964,12 @@ impl Manager {
             return (Vec::new(), 0);
         }
         let parts: Vec<&str> = rest.split('/').collect();
-        let [key, first, total] = parts.as_slice() else { return (Vec::new(), 0) };
-        let (Ok(first), Ok(total)) = (first.parse::<usize>(), total.parse::<u64>()) else { return (Vec::new(), 0) };
+        let [key, first, sizes] = parts.as_slice() else { return (Vec::new(), 0) };
+        let Ok(first) = first.parse::<usize>() else { return (Vec::new(), 0) };
+        let Ok(sizes) = sizes.split(',').map(|n| n.parse::<u64>()).collect::<Result<Vec<u64>, _>>() else { return (Vec::new(), 0) };
+        if sizes.len() > MAX_CHUNKS as usize || granule == 0 || granule & 1 != 0 {
+            return (Vec::new(), 0);
+        }
         let full = self.vram_key(w, key);
         let mut g = self.vram.lock().unwrap();
         if g.is_none() && self.vram_error.lock().unwrap().is_none() {
@@ -981,14 +985,12 @@ impl Manager {
             }
         }
         let Some(l) = g.as_mut() else { return (Vec::new(), 0) };
-        let want = (cfg.manager.int("vram-block-mib") as u64) << 20;
-        match l.give(&full, &w.name, first, total, granule, want, MAX_CHUNKS as usize) {
-            Ok(v) => {
+        match l.give(&full, &w.name, first, &sizes, granule) {
+            Ok((fds, filled)) => {
                 if first == 0 {
-                    self.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {:.2} GiB in {} MiB blocks, {}", total as f64 / GIB, v.block >> 20,
-                        if v.filled { "handed back filled (its weights are on the card)" } else { "fresh" }));
+                    self.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {}", if filled { "handed back filled (its weights are on the card)" } else { "fresh" }));
                 }
-                (v.fds, v.block | v.filled as u64)
+                (fds, granule | filled as u64)
             }
             Err(e) => {
                 self.logs.line(&w.name, &format!("[manager] VRAM blocks of {key}: {e}"));

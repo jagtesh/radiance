@@ -377,13 +377,13 @@ struct DeviceBackend {
     /* ---- see rad_dev_sum_ranges_async. Null on a backend without it. */
     int     (*sum_ranges_async)(const void* base, const RadCopyRange* ranges, int n, uint64_t* out, RadStream s);
 
-    /* Phase 3e (docs/MANAGER.md §12): backs `bytes` of a reservation (a whole number of `granule`s)
-     * with a VRAM block another process owns, imported from its dma-buf `fd` (the caller closes the
-     * fd), mapped a granule at a time and given the card's read/write access like vmem_commit.
-     * vmem_decommit unmaps a granule of it and the flush drops this process's reference with the
-     * block's last granule; the owner's keeps the pages. On a failure nothing stays mapped and the
-     * caller must run vmem_flush before it maps there again. Null on a backend without it. */
-    int     (*vmem_import)(void* addr, int64_t bytes, int64_t granule, int fd);
+    /* Phase 3e (docs/MANAGER.md §12): backs `bytes` of a reservation with a VRAM block another
+     * process owns, imported from its dma-buf `fd` (the caller closes the fd), mapped whole and
+     * given the card's read/write access like vmem_commit. vmem_decommit of exactly that range
+     * unmaps it and the flush drops this process's reference; the owner's keeps the pages. On a
+     * failure nothing stays mapped and the caller must run vmem_flush before it maps there again.
+     * Null on a backend without it. */
+    int     (*vmem_import)(void* addr, int64_t bytes, int fd);
 };
 
 
@@ -529,10 +529,11 @@ public:
     int  decommit(int64_t off, int64_t bytes);
 
     /* Phase 3e: backs [off, off + bytes) (whole granules, none committed) with an imported VRAM
-     * block (DeviceBackend::vmem_import); decommit() unmaps its granules like any other.
-     * RAD_E_UNSUPPORTED without the backend's import. */
+     * block (DeviceBackend::vmem_import), mapped as one piece. decommit() unmaps it only whole: a
+     * range that covers part of a block leaves the block backed, as it leaves a granule with a
+     * byte outside the range. RAD_E_UNSUPPORTED without the backend's import. */
     int  import(int64_t off, int64_t bytes, int fd);
-    /* After a decommit's flush, the imported granules it unmapped (their offsets), reported once:
+    /* After a decommit's flush, the imported blocks it unmapped (their offsets), reported once:
      * the owner may then release them. Process-wide; set once. */
     static void set_unmap_hook(std::function<void(const VMem* vm, const std::vector<int64_t>& offs)> f);
 
@@ -549,7 +550,7 @@ private:
     /* Backed extents (offset, bytes): sorted, disjoint and never adjacent, since a touching
      * commit merges. Length tracks live regions, not calls. */
     std::vector<std::pair<int64_t, int64_t>> ext_;
-    std::vector<int64_t> imported_;   /* granule offsets backed by imported blocks, sorted */
+    std::vector<std::pair<int64_t, int64_t>> imported_;   /* imported blocks (offset, bytes), sorted */
 
     /* Adds a newly mapped piece and merges it with whatever it touches. */
     void add_extent(int64_t off, int64_t bytes);

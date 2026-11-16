@@ -3667,15 +3667,16 @@ int a_vmem_commit(void* addr, int64_t bytes) {
 /* Handles unmapped and not yet released: a_vmem_decommit, a_vmem_flush. */
 std::vector<hsa_amd_vmem_alloc_handle_t> g_vunmapped;   /* under g_vres_mu */
 
-/* Phase 3e. A block another process owns, imported from its dma-buf and mapped `granule` bytes at a
- * time by offset, so each granule unmaps on its own like one this process committed. ROCr keeps a
- * dup of the descriptor for every imported handle until its release (its only out-of-resources
- * path is that dup failing: one handle a 2 MiB granule ran into the open-file limit), so the block
- * is one handle and its granules share it: g_vshared counts the granules still mapped or awaiting
- * the flush, and a_vmem_flush releases the handle with the last. */
-std::unordered_map<uint64_t, int64_t> g_vshared;   /* handle -> granules that hold it; under g_vres_mu */
-int a_vmem_import(void* addr, int64_t bytes, int64_t granule, int fd) {
-    if (!addr || bytes <= 0 || granule <= 0 || bytes % granule || fd < 0) return RAD_E_INVAL;
+/* Phase 3e. A block another process owns, imported from its dma-buf and mapped whole, like a
+ * commit of that size: vmem_decommit of exactly this range unmaps it and the flush releases this
+ * process's handle (the owner's keeps the pages).
+ *   - One handle a block, and blocks are large: ROCr keeps a dup of the descriptor for every
+ *     imported handle until its release (its only out-of-resources path is that dup failing; one
+ *     handle a 2 MiB granule ran into the open-file limit at 2 GiB).
+ *   - Whole, never in pieces: hsa_amd_vmem_map takes an offset into the handle and ignores it
+ *     (every piece maps the handle's first bytes; tools/hsa-ipc-probe/offs.cpp). */
+int a_vmem_import(void* addr, int64_t bytes, int fd) {
+    if (!addr || bytes <= 0 || fd < 0) return RAD_E_INVAL;
     int dev = vres_ord(addr);
     if (dev < 0 && hipGetDevice(&dev) != hipSuccess) return RAD_E_DEVICE;
     if (dev < 0 || dev >= (int)G().dev.size()) return RAD_E_DEVICE;
@@ -3692,38 +3693,30 @@ int a_vmem_import(void* addr, int64_t bytes, int64_t granule, int fd) {
         return RAD_E_DEVICE;
     }
     {
+        /* From here the runtime is never asked about this reservation's addresses (locate()). */
         std::lock_guard<std::mutex> lk(g_vres_mu);
         for (VRes& r : g_vres)
             if ((uintptr_t)addr >= r.base && (uintptr_t)addr < r.end) r.imported = true;
     }
-    const hsa_amd_memory_access_desc_t acc{ HSA_ACCESS_PERMISSION_RW, d.agent };
-    const int64_t n = bytes / granule;
-    int64_t k = 0;
     const char* failed = nullptr;
-    for (; k < n; ++k) {
-        char* at = (char*)addr + k * granule;
-        if (hsa_amd_vmem_map(at, (size_t)granule, (size_t)(k * granule), h, 0) != HSA_STATUS_SUCCESS) { failed = "a map"; break; }
-        if (hsa_amd_vmem_set_access(at, (size_t)granule, &acc, 1) != HSA_STATUS_SUCCESS) {
-            (void)hsa_amd_vmem_unmap(at, (size_t)granule);
+    if (hsa_amd_vmem_map(addr, (size_t)bytes, 0, h, 0) != HSA_STATUS_SUCCESS) failed = "a map";
+    if (!failed) {
+        const hsa_amd_memory_access_desc_t acc{ HSA_ACCESS_PERMISSION_RW, d.agent };
+        if (hsa_amd_vmem_set_access(addr, (size_t)bytes, &acc, 1) != HSA_STATUS_SUCCESS) {
+            (void)hsa_amd_vmem_unmap(addr, (size_t)bytes);
             failed = "the card's access";
-            break;
         }
     }
     std::lock_guard<std::mutex> lk(g_vres_mu);
     loc_forget();
     if (failed) {
-        /* What mapped is unmapped again; the handle waits for the caller's flush like any unmap's
-         * (a stale translation would otherwise reach the owner's pages from whatever is mapped
-         * here next). One entry: g_vshared is not used for it. */
-        for (int64_t j = 0; j < k; ++j) (void)hsa_amd_vmem_unmap((char*)addr + j * granule, (size_t)granule);
+        /* The handle waits for the caller's flush like any unmap's: a stale translation would
+         * otherwise reach the owner's pages from whatever is mapped here next. */
         g_vunmapped.push_back(h);
-        device_set_error("vmem: %s of granule %lld of an imported block at %p failed", failed, (long long)k, addr);
+        device_set_error("vmem: %s of an imported block of %lld bytes at %p failed", failed, (long long)bytes, addr);
         return RAD_E_DEVICE;
     }
-    for (int64_t j = 0; j < n; ++j) g_vmaps[(uintptr_t)addr + (uintptr_t)(j * granule)] = h;
-    g_vshared[h.handle] = n;
-    for (VRes& r : g_vres)
-        if ((uintptr_t)addr >= r.base && (uintptr_t)addr < r.end) r.imported = true;
+    g_vmaps[(uintptr_t)addr] = h;
     return RAD_OK;
 }
 
@@ -3780,20 +3773,6 @@ int a_vmem_flush(int flush) {
             if (hsa_amd_agents_allow_access(1, &dv.agent, nullptr, t) != HSA_STATUS_SUCCESS) rc = RAD_E_DEVICE;
             (void)hsa_amd_memory_pool_free(t);
         }
-    }
-    {
-        /* A granule of an imported block: the block's handle goes with its last granule. */
-        std::lock_guard<std::mutex> lk(g_vres_mu);
-        size_t keep = 0;
-        for (const auto& h : rel) {
-            auto it = g_vshared.find(h.handle);
-            if (it != g_vshared.end()) {
-                if (--it->second > 0) continue;
-                g_vshared.erase(it);
-            }
-            rel[keep++] = h;
-        }
-        rel.resize(keep);
     }
     for (const auto& h : rel) (void)hsa_amd_vmem_handle_release(h);
     return rc;

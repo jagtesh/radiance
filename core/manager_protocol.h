@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 8
+#define RAD_MANAGER_PROTOCOL_VERSION 9
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -59,16 +59,15 @@
  * free chunk back with "GIVE store <n>\n" and its n descriptors attached (the manager knows them by
  * inode). "RECLAIM <id> store" asks for the free segments back (they come as GIVE lines, then
  * RECLAIMED).
- * Manager-owned VRAM (protocol 8, --mem-vram-blocks, the manager's vram-blocks): "ASK <id>
- * vram/<key>/<first>/<bytes> <granule>" asks for the blocks of a pool of <bytes> (a whole number
- * of the worker's map granules), from block <first> on; "ALIVE <id> <n> <block_bytes|filled>"
- * comes with n dma-buf descriptors (at most MAX_CHUNKS a message; the worker asks again from
- * <first> + n), one VRAM block each: block k backs the pool's bytes [k * block_bytes, ...), the
- * last one what is left. The worker maps a block a granule at a time and holds one descriptor a
- * block. The low bit says the key already holds its contents. "FILLED <key>\n" once the worker
- * wrote them all; "UNMAPPED <key> <a-b,c,...>\n" (granule indices in the pool) after it unmapped
- * and flushed those granules: the manager releases a block when every granule of it is unmapped.
- * (Protocol 7 gave one block a granule: a worker ran out of descriptors at 2 GiB.) */
+ * Manager-owned VRAM (protocol 9, --mem-vram-blocks, the manager's vram-blocks): the worker cuts
+ * its pool into blocks (one a park group) and asks "ASK <id> vram/<key>/<first>/<n1,n2,...>
+ * <granule>": blocks <first>.. of the key, their sizes in granules (at most MAX_CHUNKS a message,
+ * MAX_VRAM_BLOCKS a key). "ALIVE <id> <n> <granule|filled>" comes with n dma-buf descriptors, one
+ * VRAM block each, which the worker maps whole; the low bit says the key already holds its
+ * contents. "FILLED <key>\n" once the worker wrote them all; "UNMAPPED <key> <a-b,c,...>\n" (block
+ * indices) after it unmapped and flushed those blocks: the manager releases them.
+ * (Protocol 7 gave one block a granule: a worker ran out of descriptors at 2 GiB. Protocol 8 mapped
+ * a block a granule at a time by offset, which the runtime accepts and ignores.) */
 #define RAD_MANAGER_FD_CONTROL    5
 #define RAD_MANAGER_ASK           "ASK"
 #define RAD_MANAGER_ALIVE         "ALIVE"
@@ -86,6 +85,7 @@
 #define RAD_MANAGER_PURPOSE_HOST  "host"
 #define RAD_MANAGER_PURPOSE_STORE "store"
 #define RAD_MANAGER_MAX_CHUNKS    250
+#define RAD_MANAGER_MAX_VRAM_BLOCKS 500
 
 /* ---- worker routes the manager calls itself */
 #define RAD_MANAGER_ROUTE_HEALTH "/health"

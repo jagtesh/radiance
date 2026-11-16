@@ -3322,9 +3322,12 @@ int Engine::load_weights() {
             /* Back everything the mover reserved before the first byte is written: the park groups
              * (and whatever else it carved). Pages past the reservations stay address space. */
             Pool& wp = r->pools.weights();
-            /* Phase 3e: on the manager's VRAM blocks when it has them (--mem-vram-blocks), else
-             * committed here as before. */
-            const int cs = mem_import_weights(wp) == RAD_OK ? RAD_OK : wp.commit(0, wp.used());
+            /* Phase 3e: on the manager's VRAM blocks when it has them (--mem-vram-blocks), one a
+             * park group, else committed here as before. */
+            std::vector<std::pair<int64_t, int64_t>> cuts;
+            if (park_layout)
+                for (const Mover::ParkGroup& g : r->mover.park_groups()) cuts.push_back({ g.off, g.bytes });
+            const int cs = mem_import_weights(wp, cuts) == RAD_OK ? RAD_OK : wp.commit(0, wp.used());
             if (cs < 0) {
                 RAD_ERR("rank %d: committing the weights pool's %s failed: %s", r->index, humanb(wp.used()).c_str(),
                         rad_strerror(cs));
