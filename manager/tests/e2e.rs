@@ -905,3 +905,20 @@ fn host_store_chunks_come_from_the_pool_go_back_with_give_and_on_reclaim() {
     assert!(m.logs().contains("host-store segments given back"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn back_to_back_runtime_claims_do_not_both_count_on_the_same_free_memory() {
+    // 28 GiB free: 8 GiB is granted; 24 GiB more would fit only if the first grant were already
+    // committed. The fake commits nothing, so the second waits on the first's 8 GiB and, with
+    // nothing to park, is refused at its 3 s timeout (both granted overcommitted krea2's card).
+    let dir = fake_card("b2b", 32, 4);
+    let m = Mgr::start(&format!(
+        "[global]\nmem-device = {}\n[model:m2]\nmem-arbiter = manager\nmem-claim-timeout = 3\nfake-claims = 8,24\n",
+        dir.display()), "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("both answered", |m| m.logs().matches("claim answered:").count() == 2);
+    let logs = m.logs();
+    assert!(logs.contains("GRANT c-") && logs.contains("-r0 "), "{logs}");
+    assert!(logs.lines().any(|l| l.contains("claim answered: REFUSE") && l.contains("-r1 ")), "{logs}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

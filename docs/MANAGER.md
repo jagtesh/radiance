@@ -670,6 +670,20 @@ model runs `mem-arbiter = manager` ([global]); with image engines parking instea
 in MEMORY_PRESSURE.md), host RAM per resident engine became the limit (§7.2's shrink order and rung
 H4).
 
+**Built (3d): the host store on the pool** (protocol 6, `mem-host-store-pool`, on for Swift). The
+HostStore's pin backend is `core/mempress/storepool.*`: a segment (parked KV, snapshots) is a slice
+of a pool chunk, asked for one chunk at a time (`ASK <id> store <bytes>`), mapped and registered by
+`rad_dev_map_file`, so pinning costs what a pre-faulted memfd does and host RAM has one accountant.
+A chunk wholly free goes back at once: `GIVE store 1` with its descriptor attached (SCM_RIGHTS); the
+manager finds it among the worker's store chunks by inode and releases it. Under host pressure,
+after layer copies, the manager sends `RECLAIM <id> store`: the worker trims its idle segments
+(`HostStore::trim_idle`), their chunks come back as GIVE lines, then `RECLAIMED`. A segment larger
+than a chunk, or one the pool has no room for, is pinned the ordinary way under the host-room rule.
+A worker's store chunks return to the pool at its exit. Identity: a Swift conversation's turn 2
+after every idle entry was parked to the pool-backed store matches the resident run. Not yet: a save
+at stop still copies these entries instead of naming where they sit in the pool (the "survives the
+worker" half of this design).
+
 ## 13. Changes elsewhere
 
 - **AGENTS.md:** one engine binary plus one manager binary, both built from this tree by the same
