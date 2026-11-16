@@ -720,9 +720,9 @@ $ build/bin/radiance --served-model-name radiance-swift --port 8000 --print-conf
 --port            8000                                            [command line]
 ```
 
-The startup report's CONFIGURATION table names the same sources. The llama-swap profiles pass only
-what the router owns (port, served name, the inference mode's concurrency and queue, GPU headroom,
-the lease); `scripts/radiance_profiles.py` reads the file too, so its checks see the same values.
+The startup report's CONFIGURATION table names the same sources. Under radiance manager (§4.12) a
+worker's command line carries only what the manager owns (served name, loopback port, the hot
+cache's descriptors); everything else comes from these sections.
 
 ### 4.2 Checking the plan
 
@@ -2326,6 +2326,77 @@ flags are refused on it, and so are the pixel bands.
 | `--expert-stats FILE` | count the routed experts every layer selects, apart for prefill, decode, mixed steps and draft-head passes, and write them to `FILE` as JSON every 30 s and at shutdown (written through a temporary and a rename). Counted on the host from the routing histograms the core already copies back for the heat engine, so it adds no device work and no synchronisation; under expert parallelism each rank's slice is mapped to the model's expert ids through the container's directory |
 | `--live` | the live terminal view (§6.4) |
 | `-v` / `-vv` | verbose / very verbose |
+
+
+### 4.12 Several models: radiance manager
+
+One engine serves one model. To serve several on one card behind one endpoint, run
+`radiance-manager` (built beside `radiance` by the same `ninja -C build`; design in
+[MANAGER.md](MANAGER.md), operations in `deploy/manager/README.md`). It listens on `:8000`, checks
+API keys, routes each request by its `model` to a worker, and starts each worker as a child:
+`build/bin/radiance --config radiance.conf --served-model-name NAME --host 127.0.0.1 --port P`, with
+`RADIANCE_HOME` beside `bin/`. There is no launcher between them, and no second router.
+
+**Configuration.** Every `[model:NAME]` section of `radiance.conf` is a model the manager serves; the
+engine reads it as in §4.1. The manager reads `[manager]` (listen address, key file, presets file,
+timeouts, the host-RAM pool, `vram-blocks`) and one `[manager:NAME]` a model for routing:
+
+```ini
+[manager:qwen-image]
+aliases = qwen-edit              # more IDs for the same process
+capabilities-in = text,image     # what /v1/models reports
+max-in-flight = 0                # 0: the engine's own max-queued-requests + max-waiting-requests
+start-requests = on              # off: only POST /manager/start starts it
+listed = on                      # off: routed, but not in /v1/models
+enabled = on                     # off: not served at all
+```
+
+`deploy/manager/presets.json` holds parameter-set IDs: `{"krea2-skye": {"model": "krea2", "params":
+{"lora_profile?": "skye"}}}` routes `krea2-skye` to the krea2 process with `lora_profile` set when the
+request has none (a key without `?` replaces the client's value). `radiance-manager --check`
+loads the file and resolves every worker through the engine; `--print-config` shows the manager's
+options and their sources.
+
+**Requests.** A request for a stopped model starts it and is held until it is ready (503 with
+Retry-After past `hold-timeout-s`). Past a model's limit the answer is 429 with Retry-After, as the
+engine's own would be, and models never stop each other to take a request. `/v1/models` lists
+models, aliases and presets (`parent` names the process); once a model has run, its card carries
+`context_length`, the engine's own `max_model_len`, kept in `model-meta-file` across manager
+restarts. `/upstream/NAME/PATH` reaches a worker's own routes (`/server_info`, `/metrics`); the
+engines' `/admin` routes are never proxied. Every response carries `X-Radiance-Worker`.
+
+**Memory between the engines.** The manager arbitrates the card: an engine that needs VRAM (a
+start, a bigger batch, a restore) sends a claim on its control socket, and with `mem-arbiter =
+manager` the manager plans from every engine's reported extents and sends park orders down a ladder
+(idle KV and slack first, then idle arenas and conditioning, then whole layer groups of an idle
+engine, last an exit order). It holds a host-RAM pool of pre-faulted 256 MiB chunks: a stopping
+worker saves its KV into it and the next start adopts it (the hot cache), parked layers keep copies
+there so a restore copies from RAM instead of the file, and the host store's segments are its
+slices. With `vram-blocks = on` it owns a worker's weights' VRAM (phase 3e), so a restarted Swift
+finds its weights on the card. Under host-RAM pressure it takes layer copies back, then free chunks,
+and last stops an idle model (rung H4).
+
+**The engines' `--mem-*` options** decide what each engine may give back and how. They belong in
+`[global]` or a model's section; `radiance --help` and `radiance.defaults.conf` list every one with
+its default. The groups:
+
+| Options | What they decide |
+|---|---|
+| `--mem-arbiter`, `--mem-device`, `--mem-calib` | who decides claims (`manager`), the card's sysfs directory, and the measured bandwidths (`runtime/mem/calib.json`) the plans cost moves with |
+| `--mem-vram-reserve-mib`, `--mem-host-reserve-mib`, `--mem-claim-timeout`, `--mem-slack-*` | the floors nothing commits into, how long a claim may wait (then 503), the slack a claim asks for |
+| `--mem-weights-park`, `--mem-weights-ram`, `--mem-weights-restore-threads`, `--mem-weights-check-*`, `--mem-vram-blocks` | layer groups that park under a claim, their RAM copies in the manager's pool, how restores read and check them, and the manager-owned VRAM blocks |
+| `--mem-arena-park`, `--mem-arena-gen-levels`, `--mem-gen-park-state`, `--mem-cond-park`, `--mem-lora-park`, `--mem-gen-weights-park` | what an idle engine's arena, an image generator's state, conditioning, LoRA delta planes and weights give back |
+| `--mem-kv-save*`, `--mem-kv-hot-cache`, `--mem-kv-adopt-chunks`, `--mem-kv-chunk-mib` | the KV saved at exit and adopted at the next start (the last three are set by the manager on the command line) |
+| `--mem-spill-dir`, `--mem-disk-reserve-gib`, `--mem-host-store-pool`, `--mem-host-segment-mib` | the disk tier for parked KV and the host store's segments |
+| `--mem-vram-decommit`, `--mem-vram-flush`, `--mem-commit-settle-ms` | driver safety switches for giving VRAM back; leave them at their defaults |
+
+**Operations.** `curl localhost:8000/health`; with the key, `/manager/status` (every worker's state,
+port, limit and in-flight count, the pool, the arbiter) and `/running`.
+`scripts/radiance-capacity.py --brief` combines them with each worker's `/capacity` and `/admin/mem`.
+From the host itself, without a key: `POST /manager/reload` (or `systemctl reload radiance-manager`)
+applies a radiance.conf edit, restarting only workers whose resolved options changed, when idle;
+`POST /manager/restart` picks up a rebuilt engine one worker at a time; `POST
+/manager/stop?model=NAME` and `/manager/start?model=NAME`.
 
 ---
 
@@ -4063,6 +4134,10 @@ radiance --model m.rad --host 127.0.0.1 --port 8000 --api-key "$KEY"
 radiance is not a daemon; run it under systemd, a supervisor or `nohup`. `scripts/fnstop.sh` stops a
 running server and waits for the process to exit, which matters because VRAM is not released until
 it does.
+
+In this deployment radiance-manager (§4.12) is the supervisor: `radiance-manager.service` runs it,
+and it starts, stops and restarts the engines. Stopping the manager stops every engine, each saving
+its KV first; restart it only when Swift is idle.
 
 ---
 

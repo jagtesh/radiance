@@ -6,9 +6,8 @@ n-gram cascade off. This is a deployment setting for Swift, explicitly passing
 The checkpoint was trained at eight rows; DF16 is the tested alternative operating
 point, not a different set of model weights.
 
-The matched runtime is `runtime/releases/dflash-df16-abi37-20261109`. Always change the
-engine and `RADIANCE_HOME` together. Old bundles lack the wider-history GDN fix;
-adding a depth flag to an old executable is insufficient.
+Swift runs the engine and plugins of `build/` like every model (AGENTS.md); the frozen bundle this
+page once named under `runtime/releases/` is gone.
 
 All downloaded DFlash models now have the same DF16 deployment selection:
 Swift, Qwen AMD and Glimmer. See [DFlash defaults](DFLASH_DEFAULTS.md) for the
@@ -23,13 +22,13 @@ From `/opt/radiance`, select a saved mode with:
 python3 scripts/swift-decode-mode.py df16
 ```
 
-Replace `df16` with a name below. The helper updates the standalone configuration,
-three Swift router profile templates and existing generated Swift router profiles.
-It records before/after snapshots under `results/swift-decode-default/`. It preserves
-context, headroom, concurrency, sampling and image-budget policy. It does not start,
-stop or restart a process. Router profiles are read when a backend starts; the
-saved choice applies on its next ordinary load. A resident backend keeps its mode
-and KV until then. `--check` prints the planned flags and paths without writing.
+Replace `df16` with a name below. The helper writes the mode's options into
+`[model:radiance-swift]` of radiance.conf and `DRAFT_MODE` into the standalone configuration.
+It preserves context, headroom, concurrency and sampling. It does not start, stop or restart a
+process: the section is read when Swift starts, so the choice applies at the next restart
+(`systemctl reload radiance-manager` restarts Swift when idle, since its options changed). A
+running Swift keeps its mode and KV until then. `--check` prints the planned flags and paths
+without writing.
 
 | Mode | Neural proposals | CPU proposal ceiling | CPU-first routing | Target capacity |
 |---|---:|---:|---|---:|
@@ -99,17 +98,9 @@ Copy continuations matched across modes but exhausted the 32K context. This
 DF16 default is the user's deployment choice. Thirty-two-row Qwen35 profiles are
 blocked because the current GDN replay layout cannot safely support them.
 
-## Freeze a future build
+## A future build
 
-Build the engine and plugins together, then freeze and select the complete bundle:
-
-```sh
-python3 scripts/package-native-swift.py --build build/rebased-gpu --release runtime/releases/NEW_RELEASE --draft-mode df16
-python3 scripts/swift-decode-mode.py df16 --runtime runtime/releases/NEW_RELEASE
-```
-
-Packaging fails if the destination already exists. Validate a new bundle on a
-private port before selecting it. The current bundle passed a cached 128-token
-DF16 GPU smoke: reported depth 15, CPU-first false, and normal child exit. This
-was an isolated single-request check, not renewed concurrency/co-residency qualification.
-The public router was offline when the saved default was changed; it was not started.
+There is nothing to freeze: rebuild the whole tree (`flock /tmp/radiance-gpu-experiments.lock nice
+ninja -C build`), run the tests, and restart Swift through the manager when it is idle
+(`curl -X POST 'localhost:8000/manager/restart?model=radiance-swift'`). A mode is chosen with
+`scripts/swift-decode-mode.py MODE`, which writes `[model:radiance-swift]`.

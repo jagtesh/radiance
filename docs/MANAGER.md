@@ -16,7 +16,7 @@ from the memory board into the manager) is designed below and not built. The dep
 llama-swap was built to start and stop whole processes and to keep a matrix of which may be
 resident together. Radiance now decides memory, queueing and admission itself
 ([MEMORY_PRESSURE.md](MEMORY_PRESSURE.md) Stages 4/5, "saved KV across exit"; the boundary
-section of [deploy/llama-swap/README.md](../deploy/llama-swap/README.md)). What remained in the
+section of llama-swap's README, removed with it on 2026-11-16). What remained in the
 router was routing, keys, aliases, parameter sets, starting engines and logs, plus three things it
 does badly for us:
 
@@ -124,8 +124,8 @@ The manager computes each worker's limit from the same resolution the worker wil
 `radiance <worker command line> --print-config` and reads the resolved table, so a typo in
 `[model:NAME]` fails `radiance-manager --check` and the reload, not the worker's start, and
 `max-queued-requests + max-waiting-requests` is read from the resolved options rather than
-recomputed by a script. `scripts/radiance_profiles.py sync`, `scripts/inference-mode.py` and the
-generated `active.yaml` are not used by the manager (they stay for the llama-swap rollback).
+recomputed by a script. llama-swap's profile scripts and its generated `active.yaml` were removed
+with it on 2026-11-16.
 
 Parameter sets (llama-swap's `filters.setParamsByID`) are nested JSON, so they live in
 `deploy/manager/presets.json`, named by `presets` in `[manager]`. API keys are secrets, so they
@@ -201,7 +201,7 @@ multipart, `/v1/responses`, `/v1/messages`). See section 4.1 for who uses what.
 | Route | Auth | Model from | What the manager does |
 | --- | --- | --- | --- |
 | `GET /health` | no | - | 200 `OK` from the manager itself (router health, as llama-swap) |
-| `GET /v1/models`, `GET /v1/models/{id}` | key | - | the registry: models, aliases and preset IDs, with `owned_by`, `created`, `capabilities`, `name`/`description`; no worker is started |
+| `GET /v1/models`, `GET /v1/models/{id}` | key | - | the registry: models, aliases and preset IDs, with `owned_by`, `created`, `capabilities`, `name`/`description`, and `context_length` once the model has run (the engine's `max_model_len`, read from its own `/v1/models` when it becomes ready and kept in `model-meta-file`); no worker is started |
 | `POST /v1/chat/completions`, `/v1/completions`, `/v1/responses`, `/v1/messages`, `/v1/messages/count_tokens`, `/v1/embeddings`, `/v1/images/generations`, `/v1/audio/*`, `/v1/videos` | key | JSON `model` | resolve the ID, apply a preset, rewrite `model` to the served name, pass through |
 | `POST /v1/images/edits`, any multipart POST | key | form field `model` | the same; the multipart body is passed through byte for byte except the `model` field (rewritten when it is an alias) and preset fields. JSON edits (`images` as data URLs) work here too: llama-swap refused them |
 | `ANY /upstream/{id}/{path}` | key | path | to the worker's `/{path}`; aliases and preset IDs name their worker (no preset applied). A stopped worker is started, except for `/server_info`, `/internal/critic/*` and static-file paths, which answer 409 (llama-swap's `ignorePaths`) |
@@ -240,10 +240,10 @@ From the repository inventory (key values never printed). Every in-repo client s
 
 | Client | Routes | Depends on |
 | --- | --- | --- |
-| MCP adapter (`mcp_adapter/`, `deploy/mcp/radiance-mcp.service`, `router_url` 127.0.0.1:8000) | `GET /v1/models` once at startup; `POST /v1/images/generations` (JSON); `POST /v1/images/edits` (multipart, `image` or repeated `image[]`, booleans as strings); `POST /upstream/<id>/v1/videos` | every workflow ID (krea2, krea2-skye, qwen-image, qwen-edit, kroma-031, kroma, kroma-enhance, krea2-edit) listed in `/v1/models`, else it refuses to start; the key from `apiKeys[0]` of `deploy/llama-swap/config.yaml`; `{"error":{"message"}}` and `Retry-After` on refusals. Its unit says `After=/Wants=llama-swap.service` (changed to the manager at the cut-over) |
-| Chat scripts (`kv-multiturn-recall.py`, `benchmark-text-concurrency.py` SSE, `smoke-llama-swap.py`, `tools/dflash/coupling_batch.py`, LAN experiments on 192.0.2.191:8000) | `POST /v1/chat/completions` (JSON, SSE to `[DONE]`) | `/health` answering exactly `OK` (`coupling_batch.py`) |
+| MCP adapter (`mcp_adapter/`, `deploy/mcp/radiance-mcp.service`, `router_url` 127.0.0.1:8000) | `GET /v1/models` once at startup; `POST /v1/images/generations` (JSON); `POST /v1/images/edits` (multipart, `image` or repeated `image[]`, booleans as strings); `POST /upstream/<id>/v1/videos` | every workflow ID (krea2, krea2-skye, qwen-image, qwen-edit, kroma-031, kroma, kroma-enhance, krea2-edit) listed in `/v1/models`, else it refuses to start; the key and the fallback catalog from radiance.conf (`api-keys-file`, `[model:]`, `[manager:]` aliases, presets; until 2026-11-16 from llama-swap's config.yaml); `{"error":{"message"}}` and `Retry-After` on refusals. Its unit is ordered after the manager |
+| Chat scripts (`kv-multiturn-recall.py`, `benchmark-text-concurrency.py` SSE, LAN experiments on 192.0.2.191:8000; `smoke-llama-swap.py` and `coupling_batch.py` were removed) | `POST /v1/chat/completions` (JSON, SSE to `[DONE]`) | `/health` answering exactly `OK` |
 | `scripts/lora-profile.py`, `validate-budget-contention.py` | `POST /api/models/unload/<id>`, image routes | the unload stopping the named process |
-| `tests/inference/test_matrix.py`, `test_radiance_metadata.py` (llama-swap's own tests) | `/running`, `/v1/models`, image routes | `{"running":[{"model"}]}`; `model` rewritten to the served name; 429 + Retry-After past the limit; a model card's `context_length` once the engine has reported it |
+| `tests/inference/test_matrix.py`, `test_radiance_metadata.py` (llama-swap's own tests; ported to `manager/tests/router_ported.rs` and removed) | `/running`, `/v1/models`, image routes | `{"running":[{"model"}]}`; `model` rewritten to the served name; 429 + Retry-After past the limit; a model card's `context_length` once the engine has reported it |
 | Docs only | `/upstream/<id>/health|server_info|capacity`, `/upstream/<id>/v1/images/edits` (JSON), `/v1/responses`, `/v1/messages`, `/logs/stream/upstream`, `/api/performance`, `/metrics`, `/ui/` | - |
 
 Not carried over: `/api/performance`, `/metrics` (llama-swap's own; each engine has `/metrics`,
@@ -493,19 +493,16 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   hot-cache handoff (`hot cache: 9 conversations, 8.2 GiB handed to the next start`), reload
   decision, and every 503/429 it issues itself.
 
-## 11. Cut-over and rollback
+## 11. The unit; llama-swap retired
 
 - `deploy/manager/radiance-manager.service`: `ExecStart=/opt/radiance/build/bin/radiance-manager`,
   `WorkingDirectory=/opt/radiance`, `Environment=RADIANCE_HOME=/opt/radiance/build/radiance_home`,
-  the ROCm PATH and VAE variables llama-swap's unit had, `KillMode=mixed`, `TimeoutStopSec=120`,
-  `Restart=on-failure`, `ExecReload=/bin/kill -HUP $MAINPID`, `Conflicts=llama-swap.service`.
-- Cut-over (under `flock /tmp/radiance-deploy.lock`, Swift idle): copy llama-swap's keys into the
-  key file without printing them; `radiance-manager --check`; stop and disable llama-swap; enable
-  and start radiance-manager; verify (deploy/manager/README.md).
-- llama-swap stays installed (binary, `active.yaml`, unit) but disabled.
-  `deploy/manager/rollback-to-llama-swap.sh` stops and disables the manager, enables and starts
-  llama-swap and checks `/health` (one command; the engines restart under llama-swap and adopt the
-  save files the manager persisted at its stop).
+  the ROCm PATH, `KillMode=mixed`, `TimeoutStopSec=120`, `Restart=on-failure`,
+  `ExecReload=/bin/kill -HUP $MAINPID`, `Conflicts=` the standalone Swift units.
+- The cut-over from llama-swap was made on 2026-11-15 (deploy/manager/README.md, "Live cut-over
+  record"). On 2026-11-16 llama-swap was removed: `deploy/llama-swap/`, its installed unit and
+  drop-ins, `runtime/llama-swap/`, its scripts, the cut-over and rollback scripts. There is no
+  rollback router; its tests are `manager/tests/router_ported.rs`.
 
 ## 12. Phase 3: the manager as the single memory authority
 
@@ -904,7 +901,7 @@ from the transfers it performed. §14's table says so.
 - **Engine:** `--protocol-version` (core/main.cpp), `core/manager_protocol.h`, `--mem-kv-save-fd`, `--mem-kv-adopt-fd`, `--mem-kv-save-fd-cap-mib`
   (core/config.cpp), the fd modes of `SaveWriter` and `SavedFile` (core/mempress/kvsave.*), and
   their use in `XKv::save`/`adopt` (core/mempress/x_kvsave.cpp).
-- **llama-swap** files stay for rollback; `deploy/llama-swap/README.md` says which router is live.
+- **llama-swap**: removed on 2026-11-16 (§11).
 
 ## 14. The ownership boundary between the manager and the engine
 
