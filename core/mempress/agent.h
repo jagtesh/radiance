@@ -279,6 +279,9 @@ public:
      * true and standalone when the agent has no board directory. */
     bool join(std::string* err);
     bool on_board() const { return board_.opened() && joined_.load(); }
+    /* Claims are decided somewhere: on the board, or by radiance manager (--mem-arbiter manager, the
+     * board retired: docs/MANAGER.md §12). */
+    bool arbitrated() const { return on_board() || (bool)hooks_.manager_claim; }
     /* The engine has loaded and serves: warm, runnable. */
     void set_ready();
     /* Leave the board (M7), dropping this engine's record and claims. */

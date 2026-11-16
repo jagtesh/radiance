@@ -600,7 +600,7 @@ int Engine::lora_delta_load(int slot, const std::vector<lora::PackedSite>& packe
         }
         /* Stage 6: the build's scratch is taken by a claim when the engine is on the memory board
          * (§4.1), so it never takes memory another engine's claim counted on. */
-        if (mem_agent_ && mem_agent_->on_board() && cfg_.mem_lora_park == "on") {
+        if (mem_agent_ && mem_agent_->arbitrated() && cfg_.mem_lora_park == "on") {
             const int64_t want = mbs + ma + mw1 + mw2 + mcodes + mexps + mstats + 7 * 256;
             const mp::ClaimResult cr = mem_agent_->claim_sync(want, "the LoRA delta build's scratch",
                                                               cfg_.mem_claim_timeout_s * 1000);

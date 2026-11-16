@@ -4192,7 +4192,7 @@ int Engine::configure_kv() {
          * address whole (Stage 6 decides what it becomes). */
         const bool generator = r->program.is_generator() || r->program.is_audio_generator() ||
                                r->program.is_video_generator() || r->program.is_shape_generator();
-        if (mem_agent_ && mem_agent_->on_board())
+        if (mem_agent_ && mem_agent_->arbitrated())
             r->kv.set_carve_commit_hook([this](int64_t bytes) { return mem_carve_claim(bytes); });
         r->kv.set_elastic_chunks(cfg_.mem_manager != "off" && ranks_.size() == 1 && !generator,
                                  cfg_.mem_kv_commit_ahead_chunks);
