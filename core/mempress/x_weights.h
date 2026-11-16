@@ -80,9 +80,12 @@ public:
          * (docs/MANAGER.md §7.2), and its restore copies it back (H2D) instead of reading the
          * file. The file stays the source of a group without a copy and of a check's re-read. */
         bool    ram = false;
-        /* --mem-weights-ram-streams: 2 splits a copy-back between the card's SDMA engine (on the
-         * executor's stream) and a blit on a second stream at once: ~35 GiB/s from the pool's
-         * memfd chunks against ~15.6 for either alone (tests/copy_path_bench_test.cpp). */
+        /* --mem-weights-ram-streams: 2 splits a copy-back evenly between the card's SDMA engine (on
+         * the executor's stream) and a blit on a second stream. Measured on Swift, 15.8 GiB, once
+         * engines had a DMA queue of their own again (16 Nov): SDMA alone 399 ms (39.6 GiB/s), an
+         * even split 612 ms, 80% SDMA 442 ms; the less SDMA, the slower. The "~35 GiB/s for two
+         * against ~15.6 for one" this option was added for was measured while no engine had a DMA
+         * queue and both halves ran as copy kernels. */
         int     ram_streams = 1;
     };
     struct Group {
@@ -142,6 +145,13 @@ public:
     void set_probe_ms(int64_t ms) { probe_ms_ = ms; }
     /* Test seam: called once the restore's reads have landed, before its check. */
     void set_after_write(std::function<void()> f) { after_write_ = std::move(f); }
+    /* Phase 3e (docs/MANAGER.md §12): `back` backs a parked group's range before the restore's
+     * commit (with the manager's VRAM blocks; a negative return leaves it to the pool's commit),
+     * and `restored` runs after a restore whose groups all came back and passed their check. */
+    void set_backer(std::function<int(int64_t off, int64_t bytes)> back, std::function<void()> restored) {
+        backer_ = std::move(back);
+        restored_ = std::move(restored);
+    }
     bool verify() const { return cfg_.verify; }
     /* A weight the mover placed in the pool at `dst` (every weight of every static unit): its
      * bytes must all be covered by noted sources, or its group is a Rebuild group. */
@@ -214,6 +224,8 @@ private:
     int64_t probe_ms_ = 0;
     bool    sums_ok_ = true;                 /* the backend sums ranges on the card */
     std::function<void()> after_write_;
+    std::function<int(int64_t, int64_t)> backer_;
+    std::function<void()> restored_;
 
     Config  cfg_;
     Pool*   pool_ = nullptr;

@@ -172,6 +172,9 @@ private:
      * when they already hold this layout's weights (a restart), so the load skips their bytes. */
     std::string mem_vram_key_;
     bool        mem_vram_filled_ = false;
+    std::vector<int64_t> mem_vram_edge_;                       /* the blocks' ends in the pool: block k is [edge[k], edge[k+1]) */
+    std::shared_ptr<std::atomic<int64_t>> mem_vram_missing_;   /* blocks unmapped (parked) and not imported again */
+    int  mem_reimport_weights(Pool& wp, int64_t off, int64_t bytes);
     int  mem_import_weights(Pool& wp, const std::vector<std::pair<int64_t, int64_t>>& cuts);   /* --mem-host-store-pool: the host store on the manager's pool */
     bool     mem_state_parked_ = false;
     int64_t  mem_state_freed_ = 0;
