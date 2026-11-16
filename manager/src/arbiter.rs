@@ -302,6 +302,13 @@ impl Manager {
             if need <= 0 {
                 break;
             }
+            // Phase 3e: VRAM blocks no worker maps (stopped models' weights) go first: free.
+            let idle_freed = self.release_idle_vram((need + cfg.vram_reserve).max(0) as u64);
+            if idle_freed > 0 {
+                self.logs.line(&claimer.name, &format!("[manager] claim {id}: {:.2} GiB of idle VRAM blocks released", idle_freed as f64 / GIB));
+                std::thread::sleep(Duration::from_millis(cfg.settle_ms.max(50)));
+                continue;
+            }
             // A yielding engine that drained while requests arrived cannot stop without losing
             // them: its yield ends and this claim no longer waits on it (the board's rule).
             for w in self.workers.read().unwrap().values() {

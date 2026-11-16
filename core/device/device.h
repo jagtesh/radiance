@@ -12,6 +12,7 @@
 #include "rad_abi.h"
 #include "rad_device.h"
 
+#include <functional>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -375,6 +376,12 @@ struct DeviceBackend {
 
     /* ---- see rad_dev_sum_ranges_async. Null on a backend without it. */
     int     (*sum_ranges_async)(const void* base, const RadCopyRange* ranges, int n, uint64_t* out, RadStream s);
+
+    /* Phase 3e (docs/MANAGER.md §12): backs one granule of a reservation with a VRAM block another
+     * process owns, imported from its dma-buf `fd` (the caller closes the fd), mapped and given the
+     * card's read/write access like vmem_commit. vmem_decommit unmaps it and the flush drops this
+     * process's reference; the owner's keeps the pages. Null on a backend without it. */
+    int     (*vmem_import)(void* addr, int64_t bytes, int fd);
 };
 
 
@@ -519,6 +526,13 @@ public:
     int  commit(int64_t off, int64_t bytes);
     int  decommit(int64_t off, int64_t bytes);
 
+    /* Phase 3e: backs the granule at `off` with an imported VRAM block (DeviceBackend::vmem_import);
+     * decommit() unmaps it like any granule. RAD_E_UNSUPPORTED without the backend's import. */
+    int  import(int64_t off, int fd);
+    /* After a decommit's flush, the imported granules it unmapped (their offsets), reported once:
+     * the owner may then release them. Process-wide; set once. */
+    static void set_unmap_hook(std::function<void(const VMem* vm, const std::vector<int64_t>& offs)> f);
+
     /* Whether every byte of [off, off+bytes) is backed; check before handing a range to a
      * kernel. */
     bool is_committed(int64_t off, int64_t bytes) const;
@@ -532,6 +546,7 @@ private:
     /* Backed extents (offset, bytes): sorted, disjoint and never adjacent, since a touching
      * commit merges. Length tracks live regions, not calls. */
     std::vector<std::pair<int64_t, int64_t>> ext_;
+    std::vector<int64_t> imported_;   /* granule offsets backed by imported blocks, sorted */
 
     /* Adds a newly mapped piece and merges it with whatever it touches. */
     void add_extent(int64_t off, int64_t bytes);

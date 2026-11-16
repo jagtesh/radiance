@@ -416,6 +416,28 @@ int VMem::commit(int64_t off, int64_t bytes) {
     return rc;
 }
 
+static std::mutex g_unmap_hook_mu;
+static std::function<void(const VMem*, const std::vector<int64_t>&)> g_unmap_hook;
+
+void VMem::set_unmap_hook(std::function<void(const VMem*, const std::vector<int64_t>&)> f) {
+    std::lock_guard<std::mutex> lk(g_unmap_hook_mu);
+    g_unmap_hook = std::move(f);
+}
+
+int VMem::import(int64_t off, int fd) {
+    if (!base_ || fd < 0) return RAD_E_INVAL;
+    const int64_t g = granularity();
+    if (g <= 0 || !dev()->vmem_import) return RAD_E_UNSUPPORTED;
+    if (off < 0 || off % g || off + g > size_) return RAD_E_INVAL;
+    if (is_committed(off, g)) return RAD_E_STATE;
+    const int rc = dev()->vmem_import((char*)base_ + off, g, fd);
+    if (rc < 0) return rc;
+    add_extent(off, g);
+    imported_.insert(std::lower_bound(imported_.begin(), imported_.end(), off), off);
+    g_last_commit_ns.store(mono_now_ns(), std::memory_order_release);
+    return RAD_OK;
+}
+
 int VMem::decommit(int64_t off, int64_t bytes) {
     if (!base_ || bytes <= 0) return bytes <= 0 ? RAD_OK : RAD_E_INVAL;
     if (!g_decommit_enabled.load(std::memory_order_relaxed)) return RAD_OK;   /* set_decommit_enabled */
@@ -443,6 +465,20 @@ int VMem::decommit(int64_t off, int64_t bytes) {
         const int fr = vmem_flush_now();
         if (rc == RAD_OK && fr < 0) rc = fr;
         g_last_decommit_ns.store(mono_now_ns(), std::memory_order_release);
+        /* Imported granules unmapped and flushed: only now may their owner release them. */
+        std::vector<int64_t> gone;
+        for (const int64_t o : drop) {
+            auto it = std::lower_bound(imported_.begin(), imported_.end(), o);
+            if (it != imported_.end() && *it == o && !is_committed(o, g)) { gone.push_back(o); imported_.erase(it); }
+        }
+        if (!gone.empty()) {
+            std::function<void(const VMem*, const std::vector<int64_t>&)> f;
+            {
+                std::lock_guard<std::mutex> lk(g_unmap_hook_mu);
+                f = g_unmap_hook;
+            }
+            if (f) f(this, gone);
+        }
     }
     return rc;
 }

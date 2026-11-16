@@ -520,6 +520,9 @@ static const Flag g_flags[] = {
     { "--mem-arena-park", "MODE", "off (default) | on: the activation arena is a VMem range; while the engine is idle its\n"
                                   "transient region and scratch go back to the card under another engine's claim (rung 0a)\n"
                                   "and are committed again, with no copy, before the next step or generator pass" },
+    { "--mem-vram-blocks", "MODE", "off (default) | on: with radiance manager's vram-blocks, the weights pool is backed by VRAM\n"
+                                   "blocks the manager owns, so a restarted engine finds its weights already on the card\n"
+                                   "(phase 3e); without them, committed as before" },
     { "--mem-host-store-pool", "MODE", "off (default) | on: with radiance manager, the host store's segments (parked KV, snapshots)\n"
                                        "are slices of the manager's pre-faulted pool chunks, handed back once free (phase 3d)" },
     { "--mem-gen-park-state", "MODE", "off (default) | on: with its arena, an idle generator (no request in flight) also gives\n"
@@ -1690,7 +1693,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-rounds")) { if (!num(0, 100, &c->mem_weights_check_rounds)) return RAD_E_INVAL; }
         else if (S("--mem-arena-park") || S("--mem-cond-park") || S("--mem-lora-park") || S("--mem-gen-weights-park") ||
-                 S("--mem-gen-park-state") || S("--mem-host-store-pool")) {
+                 S("--mem-gen-park-state") || S("--mem-host-store-pool") || S("--mem-vram-blocks")) {
             const char* opt = argv[i];
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("%s takes on or off, not '%s'", opt, v); return RAD_E_INVAL; }
@@ -1699,6 +1702,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             else if (!std::strcmp(opt, "--mem-lora-park")) c->mem_lora_park = v;
             else if (!std::strcmp(opt, "--mem-gen-park-state")) c->mem_gen_park_state = v;
             else if (!std::strcmp(opt, "--mem-host-store-pool")) c->mem_host_store_pool = v;
+            else if (!std::strcmp(opt, "--mem-vram-blocks")) c->mem_vram_blocks = v;
             else c->mem_gen_weights_park = v;
         }
         else if (S("--mem-arena-gen-levels")) {
@@ -2321,6 +2325,7 @@ const ShowRow kShow[] = {
     { "--mem-cond-park", [](const Config& c) { return c.mem_cond_park; } },
     { "--mem-gen-park-state", [](const Config& c) { return c.mem_gen_park_state; } },
     { "--mem-host-store-pool", [](const Config& c) { return c.mem_host_store_pool; } },
+    { "--mem-vram-blocks", [](const Config& c) { return c.mem_vram_blocks; } },
     { "--mem-lora-park", [](const Config& c) { return c.mem_lora_park; } },
     { "--mem-gen-weights-park", [](const Config& c) { return c.mem_gen_weights_park; } },
     { "--mem-arena-gen-levels", [](const Config& c) { return c.mem_arena_gen_levels; } },
