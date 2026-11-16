@@ -38,6 +38,11 @@ or reconnect after catalog changes. There is no separate MCP model-name table.
 Unknown model errors include valid choices directly.
 
 Configured defaults here are `krea2` for generation and `qwen-image` for editing.
+Krea's normal generation profile omits the Realism LoRA for a cleaner appearance.
+For optional realism at strength 0.3, select `model: "krea2-realism"` directly (the
+same worker), or use `model: "krea2", lora_profile: "realism"`. The preset is included
+in the MCP model choices, and the tool description explains this default/opt-in.
+The `skye` and `anygles` custom stacks retain their existing stronger realism settings.
 Without a valid configured default the schema requires an explicit model. Omit
 steps, size, seed and LoRA profile to retain engine defaults. `resolution` takes
 `WIDTHxHEIGHT`; the engine validates its actual supported sizes. There is one
