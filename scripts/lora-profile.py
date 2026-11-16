@@ -1,71 +1,69 @@
 #!/usr/bin/env python3
 """Change a Krea LoRA profile's multipliers and have the running models pick it up.
 
-The engine reads deploy/llama-swap/lora-profiles/krea2.json when a model starts, and with
---lora-delta it turns each stack into delta weights on the card the first time the stack is used
-(about ten seconds). This tool does the whole change in one go: edit the file, restart the Krea
-models through the router, and render one small image with the profile to check the engine takes
-it.
+The profiles file is the one radiance.conf names: each [model:NAME] section's image-aux-config JSON
+gives a `lora_profiles_file` (deploy/lora-profiles/krea2.json for krea2), which the engine reads
+when it starts; with --lora-delta it turns each stack into delta weights on the card the first time
+the stack is used. This tool does the whole change in one go: edit the file, then, through radiance
+manager, wait until each model that reads the file is idle, stop it (it saves its KV and exits; the
+next request starts it with the new file), and render one small picture with the profile to check
+the engine takes it.
 
   lora-profile.py list
   lora-profile.py set skye RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye=0.9 realism_engine_krea2_v3.1=1.0
   lora-profile.py set skye PornKrea2_epoch_10=0          # 0 removes it from the stack
   lora-profile.py build [PROFILE ...]                    # (re)build delta weights, all profiles by default
   lora-profile.py set ... --no-build                     # edit only
+  lora-profile.py --config PATH --manager URL ...        # another settings file or manager
 
 A LoRA is named by its file name without .safetensors; any unambiguous part of the name works.
-This is configuration tooling, not inference: every image is rendered by the radiance engine.
+krea2-skye and krea2-edit are parameter sets of the krea2 process (deploy/manager/presets.json),
+not processes of their own. The manager's API key comes from radiance.conf's api-keys-file and is
+never printed. This is configuration tooling, not inference: every image is rendered by the
+radiance engine.
 """
 import argparse
 import json
 import sys
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-PROFILES = ROOT / 'deploy/llama-swap/lora-profiles/krea2.json'
-LORAS = ROOT / 'models/loras'
-ROUTER = 'http://127.0.0.1:8000'
-# The engine processes that read the profiles file. krea2-skye is not one: it is an ID of the krea2
-# process whose router parameter set makes `skye` the default lora_profile.
-MODELS = ('krea2', 'krea2-edit')
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import manager_client  # noqa: E402
+
 SUFFIX = '.safetensors'
 
 
-def router_key():
-    import yaml
-    config = yaml.safe_load((ROOT / 'runtime/llama-swap/active.yaml').read_text())
-    keys = config.get('apiKeys') or ['']
-    return keys[0]
+def readers(conf):
+    """{model: profiles file} for every [model:NAME] whose image-aux-config names a lora_profiles_file."""
+    out = {}
+    for model in conf.models():
+        aux = conf.get('model:' + model, 'image-aux-config')
+        if not aux:
+            continue
+        path = conf.resolve(aux)
+        try:
+            spec = json.loads(path.read_text())
+        except (OSError, ValueError) as error:
+            raise SystemExit(f'[model:{model}] image-aux-config {path}: {error}')
+        if spec.get('lora_profiles_file'):
+            out[model] = (path.parent / spec['lora_profiles_file']).resolve()
+    if not out:
+        raise SystemExit(f'no [model:NAME] in {conf.path} names a lora_profiles_file in its image-aux-config')
+    files = set(out.values())
+    if len(files) != 1:
+        raise SystemExit('the models name different profiles files: '
+                         + ', '.join(f'{m}: {p}' for m, p in sorted(out.items())))
+    return out
 
 
-def call(path, body=None, method=None, timeout=1800):
-    headers = {'Authorization': 'Bearer ' + router_key()}
-    data = None
-    if body is not None:
-        headers['Content-Type'] = 'application/json'
-        data = json.dumps(body).encode()
-    request = urllib.request.Request(ROUTER + path, data=data, method=method, headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return response.status, response.read()
-    except urllib.error.HTTPError as error:
-        return error.code, error.read()
-
-
-def load():
-    return json.loads(PROFILES.read_text())
-
-
-def lora_file(name):
+def lora_file(loras, name):
     """The adapter file a name or part of a name means."""
-    files = sorted(p.name for p in LORAS.glob('*' + SUFFIX))
+    files = sorted(p.name for p in loras.glob('*' + SUFFIX))
     exact = [f for f in files if f in (name, name + SUFFIX)]
     found = exact or [f for f in files if name.lower() in f.lower()]
     if len(found) != 1:
-        raise SystemExit(f"'{name}' names {len(found)} adapter files under {LORAS}: "
+        raise SystemExit(f"'{name}' names {len(found)} adapter files under {loras}: "
                          + (', '.join(found) or 'none') + '\navailable: ' + ', '.join(files))
     return found[0]
 
@@ -77,18 +75,34 @@ def show(profiles):
             print(f"    {entry['strength']:<6g} {entry['filename'].removesuffix(SUFFIX)}")
 
 
-def build(names):
-    """Restart the Krea models and render one small image per profile through krea2."""
-    for model in MODELS:
-        call(f'/api/models/unload/{model}', method='POST', timeout=120)
-    profiles = load()
+def wait_idle(client, model, poll_s, timeout_s):
+    """Until `model` has nothing in flight or held (or is not running)."""
+    t0 = time.time()
+    while True:
+        w = client.worker(model)
+        if w is None or w.get('state') == 'stopped' or (not w.get('in_flight') and not w.get('held')):
+            return
+        if time.time() - t0 > timeout_s:
+            raise SystemExit(f'{model} is still busy after {timeout_s:.0f} s; nothing was restarted')
+        time.sleep(poll_s)
+
+
+def build(client, models, profiles, names, poll_s, idle_timeout_s):
+    """Stop each reader when idle, then render one small picture per profile through the first."""
+    for model in models:
+        wait_idle(client, model, poll_s, idle_timeout_s)
+        status, body = client.control(f'/manager/stop?model={model}')
+        if status != 200:
+            print(f'{model}: the manager refused the stop (HTTP {status}): {body[:300].decode(errors="replace")}')
+            return 1
+        print(f'{model}: stopped; its next start reads the new profiles')
     for name in names:
         if not profiles.get(name):
             print(f'{name}: no LoRAs, nothing to build')
             continue
         started = time.time()
-        status, body = call('/v1/images/generations', {
-            'model': 'krea2', 'prompt': 'a red cup', 'size': '512x512', 'n': 1, 'lora_profile': name})
+        status, body = client.post('/v1/images/generations', {
+            'model': models[0], 'prompt': 'a red cup', 'size': '512x512', 'n': 1, 'lora_profile': name})
         took = time.time() - started
         if status != 200:
             print(f'{name}: the engine refused it (HTTP {status}): {body[:300].decode(errors="replace")}')
@@ -99,6 +113,10 @@ def build(names):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    manager_client.add_arguments(parser)
+    parser.add_argument('--idle-poll-s', type=float, default=1.0, help=argparse.SUPPRESS)
+    parser.add_argument('--idle-timeout-s', type=float, default=600.0,
+                        help='how long to wait for a model to be idle before stopping it (default 600)')
     sub = parser.add_subparsers(dest='command', required=True)
     sub.add_parser('list')
     setter = sub.add_parser('set')
@@ -109,15 +127,30 @@ def main():
     builder.add_argument('profiles', nargs='*')
     args = parser.parse_args()
 
-    profiles = load()
+    conf = manager_client.Conf(args.config)
+    reading = readers(conf)
+    models = sorted(reading)
+    path = next(iter(reading.values()))
+    section = 'model:' + models[0]
+    loras = conf.resolve(conf.get(section, 'lora-dir') or conf.get('global', 'lora-dir') or 'models/loras')
+    profiles = json.loads(path.read_text())
+
+    def client():
+        try:
+            return manager_client.from_args(args)
+        except manager_client.ManagerError as error:
+            raise SystemExit(str(error))
+
     if args.command == 'list':
+        print(f'# {path} (read by {", ".join(models)})')
         show(profiles)
         return 0
     if args.command == 'build':
         unknown = [p for p in args.profiles if p not in profiles]
         if unknown:
             raise SystemExit('unknown profile: ' + ', '.join(unknown) + '; there are ' + ', '.join(profiles))
-        return build(args.profiles or [p for p in profiles if profiles[p]])
+        return build(client(), models, profiles, args.profiles or [p for p in profiles if profiles[p]],
+                     args.idle_poll_s, args.idle_timeout_s)
 
     is_new = args.profile not in profiles
     stack = profiles.setdefault(args.profile, [])
@@ -131,7 +164,7 @@ def main():
             raise SystemExit(f"'{value}' is not a number") from None
         if abs(strength) > 16:
             raise SystemExit('a multiplier is between -16 and 16')
-        filename = lora_file(name)
+        filename = lora_file(loras, name)
         stack[:] = [e for e in stack if e['filename'] != filename or strength != 0]
         entry = next((e for e in stack if e['filename'] == filename), None)
         if strength == 0:
@@ -140,9 +173,9 @@ def main():
             entry['strength'] = strength
         else:
             stack.append({'filename': filename, 'strength': strength})
-    temporary = PROFILES.with_suffix('.json.new')
+    temporary = path.with_suffix('.json.new')
     temporary.write_text(json.dumps(profiles, indent=2) + '\n')
-    temporary.replace(PROFILES)
+    temporary.replace(path)
     print(f'{args.profile} is now:')
     show({args.profile: stack})
     if is_new:
@@ -150,7 +183,7 @@ def main():
     if args.no_build:
         print('not applied: the running models keep the old multipliers until they restart')
         return 0
-    return build([args.profile])
+    return build(client(), models, profiles, [args.profile], args.idle_poll_s, args.idle_timeout_s)
 
 
 if __name__ == '__main__':

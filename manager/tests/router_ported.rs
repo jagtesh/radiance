@@ -1,0 +1,458 @@
+//! The router behaviours llama-swap's tests checked (tests/inference, deleted with llama-swap),
+//! against radiance manager and fake workers (src/bin/fake_worker.rs). No GPU.
+//!
+//! | llama-swap test (tests/inference)                          | here                                                     |
+//! |------------------------------------------------------------|----------------------------------------------------------|
+//! | test_matrix: the deployed matrix is one co-resident set;    | co_resident_models_never_stop_each_other                 |
+//! |   requesting image models never stops the text model        |                                                          |
+//! | test_matrix / test_inference_mode: the command is           | the_worker_is_the_radiance_beside_the_manager_with_...   |
+//! |   build/bin/radiance, ${PORT} and env reach the process     |                                                          |
+//! | test_radiance_metadata: an alias reaches its engine with    | an_alias_reaches_its_model_with_the_body_unchanged_...   |
+//! |   the body unchanged but the name; setParamsByID ...        |                                                          |
+//! | test_radiance_metadata: context_length discovered from the  | model_cards_carry_the_engines_context_length             |
+//! |   engine's max_model_len, on aliases too                    |                                                          |
+//! | test_radiance_metadata: the discovered metadata survives a  | context_length_survives_a_manager_restart_without_...    |
+//! |   router restart without starting an engine                 |                                                          |
+//! | test_matrix: concurrencyLimit admits that many at once and  | the_limit_admits_that_many_at_once_and_refuses_...       |
+//! |   answers 429 with Retry-After past it                      |                                                          |
+//! | test_inference_mode / test_radiance_profiles: the router    | the_limit_is_the_engines_queue_plus_waiting_...          |
+//! |   limit is the engine's queued + waiting, auto = 8 x seqs   |                                                          |
+//! | test_inference_mode text mode, disabled profiles            | disabled_hidden_and_start_on_demand_models               |
+//! | test_radiance_profiles: an invalid profile fails at         | check_refuses_a_configuration_a_worker_cannot_resolve    |
+//! |   generation; every catalog model renders                   |                                                          |
+//!
+//! The rest are e2e.rs: presets set / set-if-absent and on forms, /admin never proxied, /running.
+
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const KEY: &str = "ported-key-456";
+
+/// 16 loopback ports of its own per manager, apart from e2e.rs's range.
+fn port_block() -> u16 {
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let base = 22000 + (std::process::id() % 300) as u16 * 32;
+    loop {
+        let p = 22000 + (base - 22000 + NEXT.fetch_add(16, Ordering::SeqCst)) % 9000;
+        if std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() && std::net::TcpListener::bind(("127.0.0.1", p + 1)).is_ok() {
+            return p;
+        }
+    }
+}
+
+struct Resp {
+    status: u16,
+    headers: HashMap<String, String>,
+    body: Vec<u8>,
+}
+
+impl Resp {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or_else(|_| panic!("not JSON ({}): {}", self.status, String::from_utf8_lossy(&self.body)))
+    }
+}
+
+fn dechunk(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at < b.len() {
+        let Some(nl) = b[at..].windows(2).position(|w| w == b"\r\n") else { break };
+        let n = usize::from_str_radix(std::str::from_utf8(&b[at..at + nl]).unwrap().trim(), 16).unwrap_or(0);
+        at += nl + 2;
+        if n == 0 {
+            break;
+        }
+        out.extend_from_slice(&b[at..at + n]);
+        at += n + 2;
+    }
+    out
+}
+
+fn request(port: u16, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Resp {
+    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap_or_else(|e| panic!("connect {path}: {e}"));
+    let mut req = format!("{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+    for (k, v) in headers {
+        req += &format!("{k}: {v}\r\n");
+    }
+    req += "\r\n";
+    s.write_all(req.as_bytes()).unwrap();
+    s.write_all(body).unwrap();
+    let mut out = Vec::new();
+    s.read_to_end(&mut out).unwrap();
+    let split = out.windows(4).position(|w| w == b"\r\n\r\n").expect("a response head");
+    let head = String::from_utf8_lossy(&out[..split]).to_string();
+    let mut lines = head.split("\r\n");
+    let status: u16 = lines.next().unwrap().split(' ').nth(1).unwrap().parse().unwrap();
+    let mut h = HashMap::new();
+    for l in lines {
+        if let Some((k, v)) = l.split_once(':') {
+            h.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
+        }
+    }
+    let raw = out[split + 4..].to_vec();
+    let body = if h.get("transfer-encoding").is_some_and(|v| v.contains("chunked")) { dechunk(&raw) } else { raw };
+    Resp { status, headers: h, body }
+}
+
+fn post_json(port: u16, path: &str, v: &Value) -> Resp {
+    request(port, "POST", path, &[("Authorization", &format!("Bearer {KEY}")), ("Content-Type", "application/json")],
+            v.to_string().as_bytes())
+}
+
+/// A manager's directory: its radiance.conf, keys and presets.
+struct Setup {
+    dir: PathBuf,
+    port: u16,
+    manager: PathBuf,
+    worker_binary: Option<PathBuf>,
+}
+
+impl Setup {
+    fn new(tag: &str) -> Setup {
+        let port = port_block();
+        let dir = std::env::temp_dir().join(format!("rm-ported-{tag}-{}-{port}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("keys"), format!("{KEY}\n")).unwrap();
+        std::fs::write(
+            dir.join("presets.json"),
+            r#"{"krea2-skye": {"model": "krea2", "params": {"lora_profile?": "skye"}},
+                "swift-fixed": {"model": "swift", "params": {"temperature": 0.7}}}"#,
+        )
+        .unwrap();
+        Setup {
+            dir,
+            port,
+            manager: PathBuf::from(env!("CARGO_BIN_EXE_radiance-manager")),
+            worker_binary: Some(PathBuf::from(env!("CARGO_BIN_EXE_radiance-fake-worker"))),
+        }
+    }
+
+    fn write_conf(&self, models: &str, manager_extra: &str) -> PathBuf {
+        let wb = self.worker_binary.as_ref().map(|p| format!("worker-binary = {}\n", p.display())).unwrap_or_default();
+        let conf = format!(
+            "[global]\nmem-kv-save-dir = {kv}\n\n{models}\n[manager]\nlisten = 127.0.0.1:{port}\n{wb}\
+             worker-port-base = {base}\napi-keys-file = keys\npresets = presets.json\nworker-health-poll-ms = 50\n\
+             worker-stop-timeout-s = 5\nhot-cache = off\n{manager_extra}\n",
+            kv = self.dir.join("kv").display(),
+            port = self.port,
+            base = self.port + 1,
+        );
+        let p = self.dir.join("radiance.conf");
+        std::fs::write(&p, conf).unwrap();
+        p
+    }
+
+    fn start(&self) -> Mgr {
+        let log = self.dir.join(format!("manager-{}.log", rand_tag()));
+        let child = Command::new(&self.manager)
+            .arg("--config")
+            .arg(self.dir.join("radiance.conf"))
+            .stdout(Stdio::from(std::fs::File::create(&log).unwrap()))
+            .stderr(Stdio::from(std::fs::File::create(log.with_extension("err")).unwrap()))
+            .spawn()
+            .unwrap();
+        let m = Mgr { child: Some(child), port: self.port, log };
+        let t0 = Instant::now();
+        while !std::fs::read_to_string(&m.log).unwrap_or_default().contains("listening on") {
+            assert!(t0.elapsed() < Duration::from_secs(10), "the manager did not listen: {}", m.logs());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        m
+    }
+}
+
+fn rand_tag() -> u128 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(1);
+    N.fetch_add(1, Ordering::SeqCst) as u128
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+struct Mgr {
+    child: Option<Child>,
+    port: u16,
+    log: PathBuf,
+}
+
+impl Mgr {
+    fn logs(&self) -> String {
+        std::fs::read_to_string(&self.log).unwrap_or_default() + &std::fs::read_to_string(self.log.with_extension("err")).unwrap_or_default()
+    }
+    fn post(&self, path: &str, v: Value) -> Resp {
+        post_json(self.port, path, &v)
+    }
+    fn get(&self, path: &str) -> Resp {
+        request(self.port, "GET", path, &[("Authorization", &format!("Bearer {KEY}"))], b"")
+    }
+    fn control(&self, path: &str) -> Resp {
+        request(self.port, "POST", path, &[], b"")
+    }
+    fn status(&self, model: &str) -> Value {
+        let s = self.get("/manager/status").json();
+        s["workers"].as_array().unwrap().iter().find(|w| w["model"] == model).cloned()
+            .unwrap_or_else(|| panic!("{model} not in /manager/status: {s}"))
+    }
+    fn running(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.get("/running").json()["running"].as_array().unwrap().iter()
+            .map(|r| r["model"].as_str().unwrap().to_string()).collect();
+        v.sort();
+        v
+    }
+    fn cards(&self) -> HashMap<String, Value> {
+        self.get("/v1/models").json()["data"].as_array().unwrap().iter()
+            .map(|c| (c["id"].as_str().unwrap().to_string(), c.clone())).collect()
+    }
+    fn wait_for(&self, what: &str, f: impl Fn(&Mgr) -> bool) {
+        let t0 = Instant::now();
+        while !f(self) {
+            assert!(t0.elapsed() < Duration::from_secs(15), "timed out waiting for {what}\n{}", self.logs());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    fn stop(&mut self) {
+        if let Some(mut c) = self.child.take() {
+            unsafe { libc::kill(c.id() as i32, libc::SIGTERM) };
+            let t0 = Instant::now();
+            while c.try_wait().unwrap().is_none() {
+                if t0.elapsed() > Duration::from_secs(20) {
+                    let _ = c.kill();
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+}
+
+impl Drop for Mgr {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// The deployed shape in small: one text model, two image models, one with an alias.
+const SHAPE: &str = "[model:swift]\nuse = text\nmax-queued-requests = 8\nmax-model-len = 8192\n\
+                     [model:krea2]\nuse = image\n[model:qwen-image]\nuse = image\n\
+                     [manager:qwen-image]\naliases = qwen-edit\n";
+
+#[test]
+fn co_resident_models_never_stop_each_other() {
+    let s = Setup::new("coresident");
+    s.write_conf(SHAPE, "");
+    let m = s.start();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "swift"})).status, 200);
+    let swift_pid = m.status("swift")["pid"].clone();
+    for id in ["krea2", "qwen-edit", "qwen-image", "krea2"] {
+        let r = m.post("/v1/images/generations", json!({"model": id, "prompt": "x"}));
+        assert_eq!(r.status, 200, "{id}: {}", String::from_utf8_lossy(&r.body));
+    }
+    // Requesting image models never stopped the text model, nor one image model the other.
+    assert_eq!(m.running(), ["krea2", "qwen-image", "swift"], "{}", m.logs());
+    for (name, starts) in [("swift", 1), ("krea2", 1), ("qwen-image", 1)] {
+        assert_eq!(m.status(name)["starts"], starts, "{name}\n{}", m.logs());
+    }
+    assert_eq!(m.status("swift")["pid"], swift_pid);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "swift"})).status, 200);
+    assert_eq!(m.status("swift")["pid"], swift_pid);
+}
+
+/// The one-binary rule (AGENTS.md): with no worker-binary set, a worker is the `radiance` beside
+/// the manager, run directly (no wrapper), with RADIANCE_HOME beside bin/, its own port, the
+/// settings file and its served name.
+#[test]
+fn the_worker_is_the_radiance_beside_the_manager_with_its_home_and_port() {
+    let mut s = Setup::new("onebinary");
+    let bin = s.dir.join("tree/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_radiance-manager"), bin.join("radiance-manager")).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), bin.join("radiance")).unwrap();
+    s.manager = bin.join("radiance-manager");
+    s.worker_binary = None;
+    let conf = s.write_conf(SHAPE, "");
+    let m = s.start();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "swift"})).status, 200, "{}", m.logs());
+    let st = m.get("/upstream/swift/fake/state").json();
+    let run = m.get("/running").json();
+    let swift = run["running"].as_array().unwrap().iter().find(|r| r["model"] == "swift").unwrap().clone();
+    // The engine itself, not a launcher: the pid the manager reports is the process serving.
+    assert_eq!(st["pid"], swift["pid"]);
+    assert_eq!(Path::new(st["exe"].as_str().unwrap()), bin.join("radiance").canonicalize().unwrap());
+    assert_eq!(st["radiance_home"], json!(s.dir.join("tree/radiance_home").to_string_lossy()));
+    let args: Vec<String> = st["args"].as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()).collect();
+    let after = |f: &str| args.iter().position(|a| a == f).map(|i| args[i + 1].clone());
+    let port = swift["proxy"].as_str().unwrap().rsplit(':').next().unwrap().to_string();
+    assert_eq!(after("--port").as_deref(), Some(port.as_str()), "{args:?}");
+    assert_eq!(after("--served-model-name").as_deref(), Some("swift"), "{args:?}");
+    assert_eq!(after("--config").map(PathBuf::from), Some(conf), "{args:?}");
+    assert_eq!(after("--host").as_deref(), Some("127.0.0.1"), "{args:?}");
+    // And the status names that binary.
+    let mgr = m.get("/manager/status").json()["manager"].clone();
+    assert_eq!(Path::new(mgr["worker_binary"].as_str().unwrap()), bin.join("radiance"));
+}
+
+#[test]
+fn an_alias_reaches_its_model_with_the_body_unchanged_but_the_name() {
+    let s = Setup::new("alias");
+    s.write_conf(SHAPE, "");
+    let m = s.start();
+    let body = json!({"model": "qwen-edit", "prompt": "a cup", "size": "512x512", "n": 1, "seed": 9,
+                      "extra": {"nested": [1, 2, {"k": "v"}]}, "temperature": 0.25});
+    let r = m.post("/v1/images/generations", body.clone());
+    assert_eq!(r.status, 200);
+    let mut want = body.clone();
+    want["model"] = json!("qwen-image");
+    assert_eq!(r.json()["received"], want);
+    assert_eq!(r.headers["x-radiance-worker"], "qwen-image");
+    // A preset's set-if-absent key reaches only the preset's requests, never the plain model's.
+    let plain = m.post("/v1/images/generations", json!({"model": "krea2", "prompt": "x"}));
+    assert_eq!(plain.json()["received"], json!({"model": "krea2", "prompt": "x"}));
+    let skye = m.post("/v1/images/generations", json!({"model": "krea2-skye", "prompt": "x"}));
+    assert_eq!(skye.json()["received"], json!({"model": "krea2", "prompt": "x", "lora_profile": "skye"}));
+}
+
+/// llama-swap read each engine's context length from its own /v1/models (max_model_len) once it
+/// was ready and listed it as `context_length`; clients size their prompts from it.
+#[test]
+fn model_cards_carry_the_engines_context_length() {
+    let s = Setup::new("ctx");
+    s.write_conf(&(SHAPE.to_string() + "[model:glimmer]\nuse = text\nmax-model-len = 4096\n[manager:glimmer]\naliases = glimmer-alias\n"), "");
+    let m = s.start();
+    // Unknown before the engine ever ran: not guessed.
+    assert!(m.cards()["swift"].get("context_length").is_none(), "{:?}", m.cards()["swift"]);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "swift-fixed"})).status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "glimmer-alias"})).status, 200);
+    m.wait_for("the context lengths", |m| {
+        let c = m.cards();
+        c["swift"].get("context_length").is_some() && c["glimmer"].get("context_length").is_some()
+    });
+    let c = m.cards();
+    assert_eq!(c["swift"]["context_length"], 8192);
+    assert_eq!(c["swift-fixed"]["context_length"], 8192);
+    assert_eq!(c["glimmer"]["context_length"], 4096);
+    assert_eq!(c["glimmer-alias"]["context_length"], 4096);
+    assert_eq!(m.get("/v1/models/glimmer-alias").json()["context_length"], 4096);
+    // An engine that never ran has none.
+    assert!(c["krea2"].get("context_length").is_none());
+}
+
+#[test]
+fn context_length_survives_a_manager_restart_without_starting_a_worker() {
+    let s = Setup::new("ctxkeep");
+    s.write_conf(SHAPE, "model-meta-file = model-meta.json\n");
+    {
+        let m = s.start();
+        assert_eq!(m.post("/v1/chat/completions", json!({"model": "swift"})).status, 200);
+        m.wait_for("swift's context length", |m| m.cards()["swift"].get("context_length").is_some());
+    }
+    let m = s.start();
+    assert_eq!(m.running(), Vec::<String>::new());
+    let c = m.cards();
+    assert_eq!(c["swift"]["context_length"], 8192, "{}", m.logs());
+    assert!(c["krea2"].get("context_length").is_none());
+    for name in ["swift", "krea2", "qwen-image"] {
+        assert_eq!(m.status(name)["starts"], 0, "{name} was started");
+    }
+}
+
+/// `max-in-flight` (llama-swap's concurrencyLimit) admits that many at once, with no
+/// serialising in the router, and answers 429 with Retry-After past it.
+#[test]
+fn the_limit_admits_that_many_at_once_and_refuses_the_rest_with_retry_after() {
+    let s = Setup::new("limit");
+    s.write_conf("[model:swift]\nmax-queued-requests = 64\n[manager:swift]\nmax-in-flight = 3\n", "presets =\nretry-after-429-s = 4\n");
+    let m = s.start();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "swift"})).status, 200);
+    assert_eq!(m.status("swift")["limit"], 3);
+    let port = m.port;
+    let t0 = Instant::now();
+    let hs: Vec<_> = (0..6)
+        .map(|i| {
+            std::thread::spawn(move || {
+                // Staggered a little so the first three are in before the rest arrive.
+                std::thread::sleep(Duration::from_millis(if i < 3 { 0 } else { 300 }));
+                let r = post_json(port, "/v1/chat/completions", &json!({"model": "swift", "fake_delay_ms": 1500}));
+                (r.status, r.headers.get("retry-after").cloned())
+            })
+        })
+        .collect();
+    let mut got: Vec<(u16, Option<String>)> = hs.into_iter().map(|h| h.join().unwrap()).collect();
+    let took = t0.elapsed();
+    got.sort();
+    let statuses: Vec<u16> = got.iter().map(|g| g.0).collect();
+    assert_eq!(statuses, [200, 200, 200, 429, 429, 429], "{}", m.logs());
+    assert!(got.iter().filter(|g| g.0 == 429).all(|g| g.1.as_deref() == Some("4")), "{got:?}");
+    // The three ran side by side: serialised they would take 4.5 s.
+    assert!(took < Duration::from_millis(2800), "took {took:?}");
+}
+
+#[test]
+fn the_limit_is_the_engines_queue_plus_waiting_and_auto_is_eight_per_sequence() {
+    let s = Setup::new("enginelimit");
+    s.write_conf(
+        "[model:swift]\nmax-num-seqs = 12\nmax-queued-requests = 24\nmax-waiting-requests = 32\n\
+         [model:krea2]\nmax-num-seqs = 2\nmax-queued-requests = auto\nmax-waiting-requests = 3\n",
+        "",
+    );
+    let m = s.start();
+    assert_eq!(m.status("swift")["limit"], 56);
+    assert_eq!(m.status("krea2")["limit"], 19);
+}
+
+/// llama-swap's text-only mode and disabled profiles: `enabled = off` is not served at all,
+/// `listed = off` routes but is not listed, `start-requests = off` never starts on a request.
+#[test]
+fn disabled_hidden_and_start_on_demand_models() {
+    let s = Setup::new("enabled");
+    s.write_conf(
+        "[model:swift]\n[model:krea2]\n[manager:krea2]\nenabled = off\n[model:hidden]\n[manager:hidden]\nlisted = off\n\
+         [model:manual]\n[manager:manual]\nstart-requests = off\n",
+        "presets =\n",
+    );
+    let m = s.start();
+    let c = m.cards();
+    assert!(c.contains_key("swift") && c.contains_key("manual"), "{c:?}");
+    assert!(!c.contains_key("krea2") && !c.contains_key("hidden"), "{c:?}");
+    assert_eq!(m.post("/v1/images/generations", json!({"model": "krea2"})).status, 404);
+    assert!(m.get("/manager/status").json()["workers"].as_array().unwrap().iter().all(|w| w["model"] != "krea2"));
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "hidden"})).status, 200);
+    let r = m.post("/v1/chat/completions", json!({"model": "manual"}));
+    assert_eq!(r.status, 503, "{}", String::from_utf8_lossy(&r.body));
+    assert_eq!(m.status("manual")["state"], "stopped");
+    assert_eq!(m.control("/manager/start?model=manual").status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "manual"})).status, 200);
+}
+
+/// `--check`: the configuration loads and every worker resolves through the engine, or it fails
+/// naming what does not (the unit's ExecStartPre).
+#[test]
+fn check_refuses_a_configuration_a_worker_cannot_resolve() {
+    let s = Setup::new("check");
+    let conf = s.write_conf(SHAPE, "");
+    let run = |c: &Path| Command::new(env!("CARGO_BIN_EXE_radiance-manager")).arg("--config").arg(c).arg("--check").output().unwrap();
+    let ok = run(&conf);
+    let out = String::from_utf8_lossy(&ok.stdout).to_string();
+    assert!(ok.status.success(), "{out}{}", String::from_utf8_lossy(&ok.stderr));
+    for name in ["swift", "krea2", "qwen-image"] {
+        assert!(out.lines().any(|l| l.starts_with(name) && l.contains("ok, limit")), "{out}");
+    }
+    let bad = s.write_conf(&(SHAPE.to_string() + "[model:broken]\nbad-option = 1\n"), "");
+    let r = run(&bad);
+    let out = String::from_utf8_lossy(&r.stdout).to_string() + &String::from_utf8_lossy(&r.stderr);
+    assert!(!r.status.success(), "{out}");
+    assert!(out.lines().any(|l| l.starts_with("broken") && l.contains("bad-option")), "{out}");
+    let typo = s.write_conf(SHAPE, "max-in-flite = 3\n");
+    let r = run(&typo);
+    assert!(!r.status.success());
+    assert!(String::from_utf8_lossy(&r.stderr).contains("max-in-flite"), "{}", String::from_utf8_lossy(&r.stderr));
+}

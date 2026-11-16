@@ -7,7 +7,10 @@
 //! Knobs, as keys of its [model:NAME] section: fake-start-ms (delay before it listens), fake-bind-fail
 //! (that many starts fail to bind their port),
 //! fake-fail-start = on (exits 1 at start), fake-save-entries (the save's size in 4 KiB entries), bad-option (refused by --print-config, as an unknown
-//! engine option is), max-num-seqs, max-queued-requests, max-waiting-requests, mem-kv-save-dir.
+//! engine option is), max-num-seqs, max-queued-requests, max-waiting-requests, mem-kv-save-dir, max-model-len
+//! (the max_model_len its GET /v1/models reports, 4096 by default).
+//! fake-save-ms, fake-save-hangs-from, fake-term-twice-dies and fake-consume shape the save at exit and
+//! the adoption (see where they are read).
 //! FAKE_PROTOCOL in the environment overrides the protocol version it answers.
 
 use bytes::Bytes;
@@ -42,6 +45,10 @@ struct St {
     link: std::sync::Mutex<Option<Arc<Link>>>,
     vram: Option<(String, std::sync::Mutex<i64>)>,
     vram_weights: bool,
+    /// Its context length (max-model-len, else 4096) as an engine's /v1/models reports it, and how
+    /// often that was asked.
+    max_model_len: i64,
+    models_hits: AtomicI64,
 }
 
 fn full(v: Value) -> Response<RB> {
@@ -254,6 +261,12 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
     match path.as_str() {
         "/health" => full(json!({"status": "ok"})),
         "/server_info" => full(json!({"model": st.served})),
+        // The engine's own model card (core/server: owned_by radiance, max_model_len).
+        "/v1/models" => {
+            st.models_hits.fetch_add(1, Ordering::SeqCst);
+            full(json!({"object": "list", "data": [{"id": st.served, "object": "model", "owned_by": "radiance",
+                                                     "max_model_len": st.max_model_len}]}))
+        }
         "/fake/state" => full(json!({
             "served": st.served, "pid": std::process::id(),
             "adopted_entries": st.adopted.load(Ordering::SeqCst),
@@ -262,7 +275,24 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             "in_flight": st.in_flight.load(Ordering::SeqCst),
             "layer_chunks": st.link.lock().unwrap().as_ref().map(|l| l.layers.lock().unwrap().len()).unwrap_or(0),
             "reclaims": st.link.lock().unwrap().as_ref().map(|l| l.reclaims.load(Ordering::SeqCst)).unwrap_or(0),
+            // How it was launched: the executable, its arguments and RADIANCE_HOME.
+            "exe": std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+            "args": std::env::args().skip(1).collect::<Vec<_>>(),
+            "radiance_home": std::env::var("RADIANCE_HOME").ok(),
+            "models_hits": st.models_hits.load(Ordering::SeqCst),
         })),
+        // fake-vram-blocks (phase 3e): what an engine sends for its weights' blocks. unmapped: a
+        // park of block 0 (unmapped and flushed); ask: the restore's ask for it; filled: whole again.
+        "/fake/vram/unmapped" | "/fake/vram/ask" | "/fake/vram/filled" => {
+            let link = st.link.lock().unwrap().clone();
+            let got = match (link, path.as_str()) {
+                (Some(_), "/fake/vram/unmapped") => send_line(&format!("{UNMAPPED} wkey 0-0\n")) as i64,
+                (Some(_), "/fake/vram/filled") => send_line(&format!("{FILLED} wkey\n")) as i64,
+                (Some(l), _) => l.ask("vram/wkey/0/1", 2 << 20).map(|(f, _)| f.len() as i64).unwrap_or(-1),
+                (None, _) => -1,
+            };
+            full(json!({"got": got}))
+        }
         "/fake/crash" => std::process::exit(3),
         // Leaves on its own, as an exit order from the memory board does (rung 4): no STOP byte.
         "/fake/exit" => {
@@ -419,7 +449,23 @@ fn main() {
         let p = kvsave::peek_chunks(kvsave::Chunks { fds: &fds, chunk });
         if p.complete && p.served == served { p.entries as i64 } else { 0 }
     };
+    // fake-consume = on: what it adopted it loads, and a loaded record's pages are punched out of
+    // the chunks, as an engine's are (SavedFile::release): the save is used up by its reader.
+    if adopted > 0 && opts.get("fake-consume").map(String::as_str) == Some("on") {
+        let fds: Vec<i32> = (0..n_adopt).map(|k| FD_CHUNK0 + k).collect();
+        let c = kvsave::Chunks { fds: &fds, chunk };
+        let _ = c.punch(KVSAVE_HEADER_BYTES as u64, adopted as u64 * 4096);
+    }
     println!("I fake: adopted {adopted} entries");
+    let save_ms = num("fake-save-ms");
+    let term_twice_dies = opts.get("fake-term-twice-dies").map(String::as_str) == Some("on");
+    let save_hangs = {
+        let from = num("fake-save-hangs-from");
+        let mark = format!("{conf}.{served}.starts");
+        let starts = std::fs::read_to_string(&mark).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) + 1;
+        let _ = std::fs::write(&mark, format!("{starts}"));
+        from > 0 && starts >= from
+    };
     let st = Arc::new(St {
         served,
         adopted: adopted.into(),
@@ -431,6 +477,8 @@ fn main() {
         vram: opts.get("fake-vram-gib").and_then(|v| v.parse::<i64>().ok())
             .map(|g| (opts.get("mem-device").cloned().unwrap_or_default(), std::sync::Mutex::new(g << 30))),
         vram_weights: opts.get("fake-vram-class").map(|c| c == "weights").unwrap_or(false),
+        max_model_len: opts.get("max-model-len").and_then(|v| v.parse().ok()).unwrap_or(4096),
+        models_hits: 0.into(),
     });
     let save_dir = opts.get("mem-kv-save-dir").cloned();
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
@@ -438,6 +486,7 @@ fn main() {
     let shadow: Option<String> = opts.get("fake-shadow").cloned();
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
+    let vram_blocks: Option<u64> = opts.get("fake-vram-blocks").and_then(|v| v.parse().ok());
     let store_mib: Option<u64> = opts.get("fake-store-mib").and_then(|v| v.parse().ok());
     // fake-claims = 8,24: runtime claims (GiB) sent back to back, none committed on the fake card.
     let claims: Vec<i64> = opts.get("fake-claims").map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
@@ -520,6 +569,15 @@ fn main() {
                 send_line(&format!("{CLAIM} c-{}-r{k} {} runtime claim {k}\n", std::process::id(), g << 30));
             }
         }
+        // Phase 3e (fake-vram-blocks = N): its weights pool as N blocks of one 2 MiB granule each
+        // under the layout key "wkey", then FILLED once "loaded".
+        if let (Some(l), Some(n)) = (link.as_ref(), vram_blocks) {
+            let sizes = vec!["1"; n as usize].join(",");
+            let got = l.ask(&format!("vram/wkey/0/{sizes}"), 2 << 20);
+            let (n_got, cb) = got.map(|(f, cb)| (f.len(), cb)).unwrap_or((0, 0));
+            println!("I fake: vram blocks: {n_got} of {n}{}", if cb & 1 == 1 { ", filled" } else { ", fresh" });
+            send_line(&format!("{FILLED} wkey\n"));
+        }
         // Phase 3c (fake-claim-gib): a claim for VRAM, arbitrated by the manager.
         if let (Some(_), Some(g)) = (link.as_ref(), claim_gib) {
             // (With fake-claim-twice the first is a startup claim, as an engine's is before its carve's.)
@@ -554,6 +612,24 @@ fn main() {
         }
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
         term.recv().await;
+        println!("I fake: SIGTERM 1");
+        // Every further SIGTERM is counted in the log. fake-term-twice-dies = on: the second one
+        // kills it mid-save, as it killed an engine whose handler was installed with SA_RESETHAND
+        // (audit 2026-11-16 §3.1): what a manager that signals a stopping worker again costs.
+        tokio::spawn(async move {
+            let mut n = 1;
+            while term.recv().await.is_some() {
+                n += 1;
+                use std::io::Write;
+                let _ = writeln!(std::io::stdout(), "I fake: SIGTERM {n}");
+                if term_twice_dies {
+                    unsafe {
+                        libc::signal(libc::SIGTERM, libc::SIG_DFL);
+                        libc::kill(libc::getpid(), libc::SIGTERM);
+                    }
+                }
+            }
+        });
         // The save at exit, one entry per request served plus one: into the chunks the manager
         // gives; with none (no room) or no answer (the manager died: PDEATHSIG), to the
         // directory, as an engine's fallback does, after logging into a possibly dead pipe.
@@ -564,6 +640,21 @@ fn main() {
             if let Some((fds, chunk)) = got.as_ref().filter(|(f, _)| !f.is_empty()) {
                 use std::os::fd::AsRawFd;
                 let raw: Vec<i32> = fds.iter().map(|f| f.as_raw_fd()).collect();
+                // fake-save-ms: the save takes this long, its first record written at once and the
+                // header (what makes it complete) last, as an engine's is. fake-save-hangs-from = K:
+                // from this worker's K-th start on, the save never finishes.
+                if save_ms > 0 || save_hangs {
+                    let c = kvsave::Chunks { fds: &raw, chunk: *chunk };
+                    let _ = c.write_at(&[0u8; KVSAVE_HEADER_BYTES], 0);
+                    let _ = c.write_at(&[0x5au8; 4096], KVSAVE_HEADER_BYTES as u64);
+                    println!("I fake: saving");
+                    if save_hangs {
+                        loop {
+                            tokio::time::sleep(Duration::from_secs(3600)).await;
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(save_ms)).await;
+                }
                 let _ = kvsave::write_minimal(kvsave::Chunks { fds: &raw, chunk: *chunk }, &st.served, n);
                 println!("I fake: saved {n} entries to the hot cache ({} chunks)", raw.len());
                 std::process::exit(0);

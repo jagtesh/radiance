@@ -6,7 +6,7 @@ Stage 0 of [MEMORY_PRESSURE.md](MEMORY_PRESSURE.md) §13. Measured 2026-11-15 on
 - engine built from `e50187e8` plus the Stage 0 change;
 - root filesystem on ZFS (ARC capped at 4 GiB).
 
-No behaviour changed. The raw results are in `runtime/llama-swap/mem/stage0/` (JSON lines and footprint files). The calibration they produce is `runtime/llama-swap/mem/calib.json`.
+No behaviour changed. The raw results are in `runtime/mem/stage0/` (JSON lines and footprint files). The calibration they produce is `runtime/mem/calib.json`.
 
 ## Exit criteria
 
@@ -164,7 +164,7 @@ The difference is -0.39%, with identical output text in all 24 runs.
 
 ## calib.json
 
-`scripts/mem-footprint.py calib` folds `stage0/*.jsonl` and the footprint files into `runtime/llama-swap/mem/calib.json`:
+`scripts/mem-footprint.py calib` folds `stage0/*.jsonl` and the footprint files into `runtime/mem/calib.json`:
 
 | Key | Value |
 |---|---|
@@ -182,5 +182,5 @@ The difference is -0.39%, with identical output text in all 24 runs.
 The file also holds pin latencies and the footprints.
 
 Where it lives:
-- The blueprint's `mem-state-dir` defaults to `/dev/shm/radiance-mem`, which a reboot clears. Calibration must survive reboots, so it lives at `runtime/llama-swap/mem/calib.json`, and `mp::load` is pointed there.
+- The blueprint's `mem-state-dir` defaults to `/dev/shm/radiance-mem`, which a reboot clears. Calibration must survive reboots, so it lives at `runtime/mem/calib.json`, and `mp::load` is pointed there.
 - `runtime/` is git-ignored, so the file is not in version control. This report holds every number, and re-running the commands above regenerates it.

@@ -82,6 +82,12 @@ pub struct Inner {
     pub control: Option<OwnedFd>,
     pub last_save: Option<Peek>,
     pub use_: String,
+    /// When the stop under way escalates to SIGKILL: set by the stop that sent SIGTERM, shared by
+    /// every later stop of the same process (none signals again or moves it), cleared at its exit.
+    pub stop_deadline: Option<tokio::time::Instant>,
+    pub stop_killed: bool,
+    /// The running worker's VRAM ledger prefix, captured at its start (Manager::vram_prefix).
+    pub vram_prefix: Option<String>,
 }
 
 pub struct Worker {
@@ -200,6 +206,9 @@ pub struct Manager {
     /// Phase 3e: the VRAM blocks the manager owns (vram-blocks on), started at the first ask.
     pub vram: Mutex<Option<crate::vram::Ledger>>,
     pub vram_error: Mutex<Option<String>>,
+    /// What each engine reported of itself once ready (its /v1/models card: `context_length` from
+    /// max_model_len), shown on /v1/models; kept in model-meta-file across manager restarts.
+    pub meta: Mutex<BTreeMap<String, serde_json::Map<String, serde_json::Value>>>,
 }
 
 const GIB: f64 = (1u64 << 30) as f64;
@@ -428,8 +437,45 @@ impl Manager {
             weak: std::sync::OnceLock::new(),
             vram: Mutex::new(None),
             vram_error: Mutex::new(None),
+            meta: Mutex::new(BTreeMap::new()),
         });
+        *m.meta.lock().unwrap() = m.load_meta();
         m
+    }
+
+    /// model-meta-file as last written; empty when unset, missing or unreadable.
+    fn load_meta(&self) -> BTreeMap<String, serde_json::Map<String, serde_json::Value>> {
+        let Some(p) = self.cfg().path_opt("model-meta-file") else { return BTreeMap::new() };
+        std::fs::read(&p)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<BTreeMap<String, serde_json::Map<String, serde_json::Value>>>(&b).ok())
+            .unwrap_or_default()
+    }
+
+    /// A ready worker's own card (GET /v1/models): its context length, as llama-swap read it,
+    /// for /v1/models; written to model-meta-file when it changed.
+    pub async fn learn_meta(self: &Arc<Self>, name: &str, port: u16) {
+        let Some(v) = get_json(port, "/v1/models").await else { return };
+        let Some(len) = v["data"].as_array().and_then(|d| d.first()).and_then(|c| c["max_model_len"].as_i64()) else { return };
+        if len <= 0 {
+            return;
+        }
+        let snapshot = {
+            let mut meta = self.meta.lock().unwrap();
+            let e = meta.entry(name.to_string()).or_default();
+            if e.get("context_length").and_then(|x| x.as_i64()) == Some(len) {
+                return;
+            }
+            e.insert("context_length".into(), len.into());
+            meta.clone()
+        };
+        if let Some(p) = self.cfg().path_opt("model-meta-file") {
+            let tmp = p.with_extension("tmp");
+            let r = std::fs::write(&tmp, serde_json::to_vec_pretty(&snapshot).unwrap()).and_then(|_| std::fs::rename(&tmp, &p));
+            if let Err(e) = r {
+                self.log(&format!("model-meta-file {}: {e}", p.display()));
+            }
+        }
     }
 
     pub fn log(&self, text: &str) {
@@ -516,6 +562,9 @@ impl Manager {
                     view: None,
                     control: None,
                     last_save: None,
+                    stop_deadline: None,
+                    stop_killed: false,
+                    vram_prefix: None,
                     use_: m.use_.clone(),
                 }),
                 changed: tx,
@@ -940,15 +989,36 @@ impl Manager {
 
     /// "<worker>|<fingerprint>|": the worker's name, options and binary. A layout from other
     /// options or another build is under another prefix, and is never mapped again.
-    pub(crate) fn vram_prefix(&self, w: &Worker) -> String {
-        let fp = w.inner.lock().unwrap().resolved.as_ref().map(|r| r.fingerprint.clone()).unwrap_or_default();
-        let bin = std::fs::metadata(&self.binary).and_then(|m| m.modified()).ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+    /// The binary's modification time now (ns), part of a worker's ledger prefix.
+    fn binary_mtime(&self) -> u128 {
+        std::fs::metadata(&self.binary).and_then(|m| m.modified()).ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0)
+    }
+
+    /// `<worker>|<hash of an options fingerprint and a binary time>|`.
+    fn vram_prefix_of(name: &str, fingerprint: &str, binary_mtime: u128) -> String {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         use std::hash::{Hash, Hasher};
-        fp.hash(&mut h);
-        bin.hash(&mut h);
-        format!("{}|{:016x}|", w.name, h.finish())
+        fingerprint.hash(&mut h);
+        binary_mtime.hash(&mut h);
+        format!("{name}|{:016x}|", h.finish())
+    }
+
+    /// The ledger prefix of `w`'s blocks. For a running worker it is the one captured at its start
+    /// (the options it was started with and the binary it runs), whatever radiance.conf and
+    /// build/bin/radiance have become since: its ASK, FILLED and UNMAPPED must keep addressing the
+    /// blocks it maps (audit 2026-11-16 §3.2: a relink or a reload with the restart pending moved
+    /// the key under it, so a park freed no VRAM and a restore's ask made a second set). For a
+    /// stopped worker it is what its next start will have.
+    pub(crate) fn vram_prefix(&self, w: &Worker) -> String {
+        let fp = {
+            let i = w.inner.lock().unwrap();
+            if let Some(p) = &i.vram_prefix {
+                return p.clone();
+            }
+            i.resolved.as_ref().map(|r| r.fingerprint.clone()).unwrap_or_default()
+        };
+        Self::vram_prefix_of(&w.name, &fp, self.binary_mtime())
     }
 
     /// The ledger's key: the worker's own layout key under its prefix.
@@ -979,7 +1049,13 @@ impl Manager {
         let full = self.vram_key(w, key);
         let mut g = self.vram.lock().unwrap();
         if g.is_none() && self.vram_error.lock().unwrap().is_none() {
-            match crate::vram::Hsa::start() {
+            // RADIANCE_MANAGER_FAKE_HSA (the e2e tests, no card): handles that are numbers.
+            let hsa = if std::env::var_os("RADIANCE_MANAGER_FAKE_HSA").is_some() {
+                Ok(crate::vram::Hsa::fake(2 << 20, Default::default()))
+            } else {
+                crate::vram::Hsa::start()
+            };
+            match hsa {
                 Ok(hsa) => {
                     self.log(&format!("vram blocks: HSA ready, the card's granule {} KiB", hsa.granule >> 10));
                     *g = Some(crate::vram::Ledger { hsa, keys: Default::default() });
@@ -1287,6 +1363,8 @@ impl Manager {
                 Ok(())
             });
         }
+        // What this process is: the options it is started with and the binary as it is now.
+        let vram_prefix = Self::vram_prefix_of(&w.name, &resolved.fingerprint, self.binary_mtime());
         let (tx, rx) = oneshot::channel();
         let sent = self.spawner.lock().unwrap().send(SpawnReq { cmd, reply: tx });
         let child = match (sent, rx.await) {
@@ -1306,6 +1384,7 @@ impl Manager {
             i.save.clear();
             i.control = ours;
             i.running_fp = Some(resolved.fingerprint.clone());
+            i.vram_prefix = Some(vram_prefix);
             i.pending_restart = false;
         }
         self.logs.line(&w.name, &format!("[manager] starting: pid {pid}, port {port}: {} {}", self.binary.display(), args.join(" ")));
@@ -1337,6 +1416,8 @@ impl Manager {
                 drop(i);
                 self.logs.line(&w.name, &format!("[manager] ready in {:.1} s", t0.elapsed().as_secs_f64()));
                 w.bump();
+                let (m, name) = (self.clone(), w.name.to_string());
+                tokio::spawn(async move { m.learn_meta(&name, port).await });
                 return;
             }
             if t0.elapsed() > timeout {
@@ -1398,7 +1479,10 @@ impl Manager {
             let after = i.started.map(|t| t.elapsed().as_secs_f64()).unwrap_or(0.0);
             i.pid = None;
             i.state = State::Stopped;
+            i.stop_deadline = None;
+            i.stop_killed = false;
             i.running_fp = None;
+            i.vram_prefix = None;
             i.control = None;
             i.last_exit = Some(ExitInfo {
                 code: status.and_then(|s| s.code()),
@@ -1463,7 +1547,27 @@ impl Manager {
                 pool.release(&save[used..]);
                 pool.release(&old);
             } else {
+                // An interrupted save is never adopted: nothing of it is kept.
+                note = format!("; its exit save was not completed: abandoned, {} chunks back to the pool", save.len());
                 pool.release(&save);
+            }
+        }
+        // No new save: the previous one stays for the next start. If this worker loaded from it,
+        // those records are holes now; say so (the engine leaves them out when it adopts).
+        if !note.contains("handed to the next start") {
+            if let Some(pool) = self.pool.get() {
+                let adopt = w.inner.lock().unwrap().adopt.clone();
+                if let Some(fds) = pool.dup(&adopt).filter(|f| !f.is_empty()) {
+                    let raw: Vec<RawFd> = fds.iter().map(|f| f.as_raw_fd()).collect();
+                    let p = kvsave::peek_chunks(kvsave::Chunks { fds: &raw, chunk: pool.opts.chunk_bytes });
+                    if p.complete && p.consumed_bytes > 0 {
+                        note.push_str(&format!(
+                            "; the previous hot cache stays, but {:.1} of its {:.1} MiB of records were already loaded by the worker that ended and are gone with it",
+                            p.consumed_bytes as f64 / (1 << 20) as f64,
+                            p.data_bytes as f64 / (1 << 20) as f64
+                        ));
+                    }
+                }
             }
         }
         // A save that went to the directories is newer than the hot cache's (which the worker
@@ -1492,26 +1596,44 @@ impl Manager {
 
     /// SIGTERM (the worker saves its KV), SIGKILL after worker-stop-timeout-s; returns once it is
     /// gone. A worker that is not running returns at once.
+    ///
+    /// A worker is signalled once. A stop of a worker that is already stopping (a reload's restart
+    /// and POST /manager/stop, an unload, rung H4, the manager's own stop) sends nothing: a second
+    /// SIGTERM used to kill an engine in the middle of its exit save (audit 2026-11-16 §3.1). It
+    /// waits for the same exit, under the deadline the first stop set; SIGKILL goes out once, at
+    /// that deadline, from whichever stop is still waiting.
     pub async fn stop(self: &Arc<Self>, w: &Arc<Worker>, why: &str) {
         let timeout = Duration::from_secs(self.cfg().manager.int("worker-stop-timeout-s") as u64);
         let mut rx = w.changed.subscribe();
-        let (pid, gen) = {
+        let (pid, gen, first, deadline) = {
             let mut i = w.inner.lock().unwrap();
             match (i.state, i.pid) {
                 (State::Stopped, _) => return,
-                (_, None) => (None, i.gen),
+                (_, None) => (None, i.gen, false, tokio::time::Instant::now() + timeout),
                 (_, Some(p)) => {
-                    i.state = State::Stopping;
-                    (Some(p), i.gen)
+                    let first = i.state != State::Stopping || i.stop_deadline.is_none();
+                    if first {
+                        i.state = State::Stopping;
+                        i.stop_deadline = Some(tokio::time::Instant::now() + timeout);
+                        i.stop_killed = false;
+                    }
+                    (Some(p), i.gen, first, i.stop_deadline.unwrap())
                 }
             }
         };
         w.bump();
         if let Some(pid) = pid {
-            self.logs.line(&w.name, &format!("[manager] stopping ({why}): SIGTERM to {pid}"));
-            unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+            if first {
+                self.logs.line(&w.name, &format!("[manager] stopping ({why}): SIGTERM to {pid}"));
+                unsafe { libc::kill(pid as i32, libc::SIGTERM) };
+            } else {
+                let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+                self.logs.line(
+                    &w.name,
+                    &format!("[manager] stopping ({why}): {pid} is already stopping, not signalled again; waiting for its exit ({:.0} s to its deadline)", left.as_secs_f64()),
+                );
+            }
         }
-        let deadline = tokio::time::Instant::now() + timeout;
         loop {
             if w.state() == State::Stopped {
                 return;
@@ -1520,10 +1642,11 @@ impl Manager {
                 _ = rx.changed() => {}
                 _ = tokio::time::sleep_until(deadline) => {
                     {
-                        let i = w.inner.lock().unwrap();
-                        if i.gen == gen {
+                        let mut i = w.inner.lock().unwrap();
+                        if i.gen == gen && !i.stop_killed {
                             if let Some(p) = i.pid {
-                                self.logs.line(&w.name, &format!("[manager] still running after {} s: SIGKILL", timeout.as_secs()));
+                                i.stop_killed = true;
+                                self.logs.line(&w.name, &format!("[manager] still running after {} s: SIGKILL (a save it was writing is abandoned)", timeout.as_secs()));
                                 unsafe { libc::kill(p as i32, libc::SIGKILL) };
                             }
                         }
@@ -1732,7 +1855,10 @@ impl Manager {
                 "store_chunks": i.store.len(),
                 "hot_cache": adopt.map(|p| json!({
                     "chunks": chunks,
-                    "complete": p.complete, "entries": p.entries, "snapshots": p.snapshots,
+                    // Complete: the save its header describes, with no record a worker already
+                    // loaded (and punched out) and never saved again.
+                    "complete": p.complete && p.consumed_bytes == 0, "consumed_bytes": p.consumed_bytes,
+                    "entries": p.entries, "snapshots": p.snapshots,
                     "file_bytes": p.file_bytes, "resident_bytes": p.resident_bytes,
                     "age_s": if p.complete { now_unix().saturating_sub(p.created_unix_ns / 1_000_000_000) as i64 } else { -1 },
                 })),
@@ -1787,6 +1913,25 @@ fn describe(s: Option<ExitStatus>) -> String {
 }
 
 /// GET /health on a worker: 200 within two seconds.
+/// GET `path` on a worker, as JSON; None on any failure within 2 s.
+pub async fn get_json(port: u16, path: &str) -> Option<serde_json::Value> {
+    use http_body_util::{BodyExt, Empty};
+    use hyper::body::Bytes;
+    let fut = async {
+        let s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.ok()?;
+        let (mut tx, conn) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(s)).await.ok()?;
+        tokio::spawn(conn);
+        let req = hyper::Request::get(path).header("host", format!("127.0.0.1:{port}")).body(Empty::<Bytes>::new()).ok()?;
+        let r = tx.send_request(req).await.ok()?;
+        if r.status() != 200 {
+            return None;
+        }
+        let b = r.into_body().collect().await.ok()?.to_bytes();
+        serde_json::from_slice(&b).ok()
+    };
+    tokio::time::timeout(Duration::from_secs(2), fut).await.ok().flatten()
+}
+
 pub async fn health(port: u16) -> bool {
     use http_body_util::Empty;
     use hyper::body::Bytes;

@@ -6,7 +6,7 @@ set -u
 W=/opt/radiance/work/lenient; PORT=18600; OUT=$W/runs; mkdir -p $OUT
 exec 9>/tmp/radiance-gpu-experiments.lock
 flock -n 9 || { echo "GPU experiment lock is held by someone else"; exit 3; }
-KEY=$(python3 -c "import yaml;print(yaml.safe_load(open('/opt/radiance/runtime/llama-swap/active.yaml'))['apiKeys'][0])")
+KEY=$(grep -v '^#' /opt/radiance/runtime/manager/api-keys | grep -m1 .)
 inflight=$(curl -s -m 5 localhost:18518/stats | python3 -c "import json,sys;print(json.load(sys.stdin).get('in_flight',0))" 2>/dev/null || echo 0)
 [ "$inflight" != "0" ] && { echo "production request in flight; not starting"; exit 4; }
 restore() {

@@ -95,7 +95,7 @@ def create_app(settings, listener, registry, runner, proxy_config):
         transport_security=TransportSecuritySettings(allowed_hosts=allowed_hosts,
             allowed_origins=[public_url, f'http://127.0.0.1:{listener["port"]}', f'http://localhost:{listener["port"]}']))
     async def health(request):
-        return JSONResponse({'status': 'ok', 'backend': 'llama-swap'})
+        return JSONResponse({'status': 'ok', 'backend': 'radiance-manager'})
     async def media(request):
         match = PUBLIC_MEDIA.fullmatch(request.url.path)
         if not match: return Response(status_code=404)

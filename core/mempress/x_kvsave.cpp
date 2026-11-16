@@ -388,6 +388,11 @@ int64_t XKv::adopt(const SaveOptions& o, const SaveIdentity& id) {
         }
         const uint64_t since = unow > f->created_unix_ns() ? unow - f->created_unix_ns() : 0;
         const bool shm = f->shm();
+        if (f->consumed_entries() > 0 || f->consumed_snaps() > 0)
+            RAD_WARN("kv save: %s is what is left of a save an earlier process adopted and never replaced (it ended "
+                     "without a complete save of its own): %lld entries and %lld snapshots it had loaded are gone "
+                     "with it and are not adopted; %zu entries and %zu snapshots remain",
+                     path.c_str(), (long long)f->consumed_entries(), (long long)f->consumed_snaps(), em.size(), sm.size());
         SavedFile* sf = f.get();
         const int32_t idx = saved_->add_file(std::move(f));
         int64_t got = 0;

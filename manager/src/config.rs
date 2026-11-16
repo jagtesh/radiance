@@ -62,6 +62,7 @@ pub static MANAGER_SPECS: &[Spec] = &[
     spec("hot-cache-pool-check-ms", "1000", Kind::Int(10, 600000), "how often the pool re-faults returned chunks, grows and shrinks"),
     spec("vram-blocks", "off", Kind::Switch, "phase 3e: workers started with --mem-vram-blocks back their weights pool with VRAM blocks the manager owns (HSA, loaded only when on), so a restart finds its weights on the card; idle blocks are released first when a claim needs memory"),
     spec("persist-on-shutdown", "on", Kind::Switch, "at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt"),
+    spec("model-meta-file", "", Kind::Path, "JSON file of what each engine reported of itself when ready (context_length for /v1/models), kept across manager restarts; empty: memory only"),
     spec("log-ring-lines", "4000", Kind::Int(0, 10000000), "worker log lines kept in memory for /logs and /logs/stream"),
     spec("admin-loopback-only", "on", Kind::Switch, "/manager/* changes (reload, restart, start, stop) only from a loopback peer"),
 ];

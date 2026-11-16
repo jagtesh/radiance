@@ -28,9 +28,14 @@ by the same build.
   `radiance --protocol-version` differs from its own. Change the contract in both
   places and bump the version.
 - The manager routes, authenticates, holds requests while a worker starts, starts
-  and stops workers and keeps logs; memory, queueing and admission belong to the
-  engines (`docs/MANAGER.md`, `docs/MEMORY_PRESSURE.md`). In this version the manager
-  never stops one model to make room for another.
+  and stops workers and keeps logs. It also owns the memory between the engines
+  (`docs/MANAGER.md`, `docs/MEMORY_PRESSURE.md`): it arbitrates every engine's VRAM
+  claim and sends park orders to the others (`mem-arbiter = manager`), holds the
+  host-RAM pool behind the hot cache, the parked-layer copies and the host store,
+  owns Swift's weights' VRAM blocks (phase 3e, `vram-blocks`), and under host-RAM
+  pressure takes copies back and, as a last resort, stops an idle model (rung H4).
+  Queueing and admission inside a model stay with its engine; the manager's limit is
+  the engine's own (`max-queued-requests + max-waiting-requests`).
 - All options live in `radiance.conf` at the repository root (checked in):
   `[global]`, `[text]`/`[image]` and one `[model:NAME]` section a served model, read by
   the engines; `[manager]` and `[manager:NAME]` (aliases, listing, capabilities), read
@@ -43,13 +48,20 @@ by the same build.
   parameter sets in `deploy/manager/presets.json`, policies) lives under `deploy/`, in
   version control, never inside a build output directory. API keys are in
   `runtime/manager/api-keys`, never in git.
+- Build the whole tree, always: `flock /tmp/radiance-gpu-experiments.lock nice ninja -C build`,
+  never one target (`ninja -C build radiance`, a plugin, the manager alone). A partial build
+  leaves `build/` with pieces at different ABI or protocol versions, and the running
+  workers load the plugins from `build/` at their next start (the ABI 37 -> 38 outage).
+  Every relink of `build/bin/radiance` is seen by the running manager, so run the tests
+  before it and do not relink while a change is half done.
 - A change to the engine reaches production by rebuilding `build/` and a rolling
   restart (`curl -X POST localhost:8000/manager/restart`), which restarts the running
   workers one at a time, each saving its KV first. A radiance.conf edit reaches it by
   `systemctl reload radiance-manager`, which restarts only workers whose options
   changed. See `deploy/manager/README.md`.
-- llama-swap (`deploy/llama-swap/`) is the rollback, installed and disabled
-  (`deploy/manager/rollback-to-llama-swap.sh`). Do not run both: they conflict on :8000.
+- There is no second router. llama-swap was retired on 2026-11-16 (its tree, unit,
+  scripts and rollback are gone; the router tests it had are `manager/tests/router_ported.rs`).
+  Do not add another router, proxy or launcher in front of the engines.
 
 Why: running text and image from different binaries, or from stale frozen copies,
 lets the pieces drift apart and causes reliability and integration problems (for

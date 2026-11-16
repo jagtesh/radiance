@@ -53,10 +53,6 @@ FLAGS = re.compile(r'--[a-z][a-z0-9-]+')
 
 
 def scope(path: str) -> str:
-    if path.startswith('work/llama-swap-next/'):
-        return 'staged router source (receipt-selected; live hash separate)'
-    if path.startswith('runtime/llama-swap/'):
-        return 'generated deployment (active selector or saved mode)'
     head = path.split('/')[0]
     if path.endswith('_test.go') or '_selftest.' in path:
         return 'tests'
@@ -102,8 +98,8 @@ def safe_value(key: str, value):
 
 def relevance(path: str, setting: str, category: str) -> str:
     if category == 'configuration scalar':
-        return ('Explicit configuration declaration; may be overridden or belong to an inactive profile. '
-                'Follow active.yaml cmd to the selected profile; source value alone is not live verification.')
+        return ('Explicit configuration declaration; may be overridden by a radiance.conf section or a command line. '
+                'radiance-manager --print-config and radiance --print-config show the value in force.')
     if category == 'CLI option documentation':
         return 'Extracted option/help declaration; consult parser bounds and resolved profile for effective settings.'
     if category == 'Python argument default':
@@ -345,7 +341,7 @@ The HTML file is standalone and needs a browser with JavaScript `DecompressionSt
 
 ## Coverage and confidence
 
-Included: tracked and nonignored untracked source/config files under `abi`, `arch`, `core`, all owned `lib*` roots, `plugin`, `mcp_adapter`, `integrations`, `scripts`, `tools`, `deploy`, `cmake`, `docker`, `data`, `experiments`, `tests`; selected root build files; ignored `runtime/llama-swap` active/saved selectors and mode profiles; and local router Go source selected by `work/llama-swap-next/receipt.json`. Tests, selftests and experiments have separate scope labels. The receipt-selected router source is not proof of the running executable hash.
+Included: tracked and nonignored untracked source/config files under `abi`, `arch`, `core`, all owned `lib*` roots, `plugin`, `mcp_adapter`, `integrations`, `scripts`, `tools`, `deploy`, `cmake`, `docker`, `data`, `experiments`, `tests`; and selected root build files (radiance.conf among them). Tests, selftests and experiments have separate scope labels.
 
 Excluded: vendor/submodule internals, downloaded model weights and metadata/templates, binary kernel registries, calibration payloads, test fixture data, evaluation corpora, captured results/logs/outputs, recovered binary-symbol evidence, other ignored build/release files, and current remote OpenCode settings. A source-format allowlist and 8 MiB per-file guard apply; oversized source lines are marked, not silently expanded. Exact selectors and exclusions are in the generator and coverage summary. User prompts and credentials are not needed for this audit.
 
@@ -377,24 +373,6 @@ def run(out):
     untracked = subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '-z'], cwd=ROOT).decode().split('\0')
     untracked = [p for p in untracked if p]
     selected = set(p for p in tracked + untracked if p.split('/')[0] in ROOTS or p in ROOT_FILES)
-    generated = set()
-    config_root = ROOT / 'runtime/llama-swap'
-    # Active + mode profiles only. Explicitly exclude rollback, smoke, state,
-    # request capture, site-packages, downloaded binaries and benchmark receipts.
-    for path in config_root.glob('*'):
-        if path.suffix in {'.yaml', '.yml', '.json'} and not path.name.startswith('benchmark'):
-            generated.add(path.relative_to(ROOT).as_posix())
-    for path in (config_root / 'modes').rglob('*'):
-        if path.is_file() and path.suffix in {'.json', '.yaml', '.yml'}:
-            generated.add(path.relative_to(ROOT).as_posix())
-    selected |= generated
-    router_sources = set()
-    receipt = config_root.parent / 'llama-swap-next/receipt.json'
-    if receipt.is_file():
-        router_dir = ROOT / json.loads(receipt.read_text()).get('source', '__missing__')
-        if router_dir.is_dir() and router_dir.is_relative_to(ROOT / 'work/llama-swap-next'):
-            router_sources = {p.relative_to(ROOT).as_posix() for p in router_dir.rglob('*.go')}
-            selected |= router_sources
     files = []
     rows = []
     excluded = collections.Counter()
@@ -464,8 +442,7 @@ def run(out):
     modified_paths = subprocess.check_output(['git', 'diff', '--name-only'], cwd=ROOT).decode().splitlines()
     summary = {'source_commit': commit, 'working_tree_modified_paths': modified_paths, 'rows': len(rows), 'files_scanned': len(files),
                'source_lines_scanned': sum(f['lines'] for f in files),
-               'tracked_files_total': len(tracked), 'untracked_nonignored_files_total': len(untracked), 'selected_generated_files': len(generated),
-               'receipt_selected_router_source_files': len(router_sources),
+               'tracked_files_total': len(tracked), 'untracked_nonignored_files_total': len(untracked), 
                'categories': dict(collections.Counter(r['category'] for r in rows)),
                'scopes': dict(collections.Counter(r['scope'] for r in rows)),
                'excluded_selected_files': dict(excluded),
@@ -476,8 +453,8 @@ def run(out):
                    'Regex source candidates include algorithmic constants; computed, multiline, dynamically loaded or model-metadata limits can be missed.',
                    'JSON scalars parsed; YAML declarations lexed without merge/alias/template resolution. JSON repeated-key line locations are best effort.',
                    'No live process, installed systemd overrides, client OpenCode settings or third-party package internals audited by this generator.',
-                   'Downloaded model metadata/templates, binary registries and vendor dependencies excluded except receipt-selected local router Go source; additional limits may exist.',
-                   'Ignored active selector and saved mode configs included; other ignored generated build/release configs excluded.',
+                   'Downloaded model metadata/templates, binary registries and vendor dependencies excluded; additional limits may exist.',
+                   'Ignored generated build/release configs excluded.',
                    'Private prompt/content strings and credential-related values/lines omitted or redacted; source code string literals masked except CLI flags/help and known enum/config identifiers.',
                ]}
     out.mkdir(parents=True, exist_ok=True)

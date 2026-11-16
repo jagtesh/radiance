@@ -8,9 +8,7 @@ import unittest
 
 import bcrypt
 import httpx
-import yaml
-
-from mcp_adapter.config import Registry
+from mcp_adapter.config import Registry, manager_catalog
 from mcp_adapter.http import create_app
 from mcp_adapter.runner import Runner
 
@@ -28,8 +26,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         self.settings.update(artifacts_dir=str(self.folder / 'artifacts'), wait_seconds=.03,
                              request_timeout=5, image_directories={k: str(self.folder / k) for k in ('input', 'output', 'temp')})
         for p in self.settings['image_directories'].values(): Path(p).mkdir()
-        router = yaml.safe_load((ROOT / 'deploy/llama-swap/config.yaml').read_text())
-        self.registry = Registry(self.settings, router)
+        ids, _ = manager_catalog(ROOT / 'radiance.conf', keys=False)
+        self.registry = Registry(self.settings, ids)
         self.requests = []
         self.release = asyncio.Event()
         self.hold = False

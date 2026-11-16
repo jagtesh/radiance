@@ -2,14 +2,13 @@
 Description=radiance manager: the public inference endpoint (:8000) and every radiance engine (docs/MANAGER.md)
 After=network.target linuxmacan-gpu-render-link.service qwen-mac-encoder-tunnel.service
 Wants=linuxmacan-gpu-render-link.service qwen-mac-encoder-tunnel.service
-# llama-swap is the rollback (deploy/manager/rollback-to-llama-swap.sh): never both on :8000.
-Conflicts=llama-swap.service lucebox.service radiance-swift.service radiance-swift-abliterated.service comfyui.service vllm-pflash-proxy.service vllm-swift-gguf.service vllm-swift-int4.service
+# Never two servers on :8000, nor a standalone engine beside the manager's.
+Conflicts=lucebox.service radiance-swift.service radiance-swift-abliterated.service comfyui.service vllm-pflash-proxy.service vllm-swift-gguf.service vllm-swift-int4.service
 
 [Service]
 Type=simple
 WorkingDirectory=/opt/radiance
-# rocm-smi for anyone who reads the card from a worker's environment; the engines need ROCm's PATH
-# no more than under llama-swap, whose unit set the same.
+# rocm-smi for anyone who reads the card from a worker's environment.
 Environment="PATH=/opt/rocm/core-10.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 Environment=RADIANCE_HOME=/opt/radiance/build/radiance_home
 ExecStartPre=/opt/radiance/build/bin/radiance-manager --check
@@ -21,7 +20,8 @@ ExecReload=/bin/kill -HUP $MAINPID
 KillMode=mixed
 TimeoutStopSec=120
 OOMPolicy=continue
-# pinned host memory for parked KV and weight windows, as under llama-swap (unlimited by default here)
+# pinned host memory for parked KV and weight windows. Ineffective in this LXC guest: every process
+# still sees 8 MiB (audit 3.4); the container's own limit decides
 LimitMEMLOCK=infinity
 Restart=on-failure
 RestartSec=5

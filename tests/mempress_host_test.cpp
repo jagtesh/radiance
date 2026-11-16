@@ -9,6 +9,7 @@
 #include "rad_core.h"
 #include "rad_test.h"
 
+#include <sys/mman.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -301,6 +302,111 @@ TEST(kv_save_records_come_back_with_their_tokens_links_and_checksums) {
     std::vector<char> got((size_t)id.entry_bytes);
     CHECK(f->read(em[4].off, em[4].bytes, em[4].sum, got.data(), &why));
     std::filesystem::remove_all(dir);
+}
+
+/* Audit 2026-11-16 §3.1 (C32): a process adopts a save, loads the hot conversations from it (each
+ * loaded record's pages are released), and ends without a complete save of its own (killed in its
+ * exit save). The next start is handed the same save again. It used to list every record as
+ * adopted; each hit then failed its checksum ("reason=corrupt"). Now the records the dead process
+ * loaded, and the entries below them on their chains, are left out when the save is opened, and
+ * counted: what is left is adopted for what it is. Through the manager's chunks and a tmpfs file. */
+TEST(kv_save_a_save_its_reader_consumed_and_never_replaced_is_not_adopted_as_complete) {
+    const mp::SaveIdentity id = kv_id();
+    for (int via_chunks = 0; via_chunks < 2; ++via_chunks) {
+        /* Two conversations: A = entries 0,1,2 (a chain), B = entries 3,4 (a chain); snapshots on
+         * A's and B's first blocks. */
+        const std::string dir = kv_dir();
+        REQUIRE(!dir.empty());
+        const uint64_t cb = 64 << 10;
+        std::vector<int> fds;
+        for (int i = 0; i < 4; ++i) {
+            fds.push_back(::memfd_create("kvsave-test", 0));
+            REQUIRE(fds.back() >= 0 && ::ftruncate(fds.back(), (off_t)cb) == 0);
+        }
+        auto chunks = [&] {
+            std::vector<int> d;
+            for (int fd : fds) d.push_back(::dup(fd));
+            return std::make_shared<mp::ChunkList>(d, cb);
+        };
+        std::string path;
+        {
+            mp::SaveWriter w;
+            std::string why;
+            REQUIRE(via_chunks ? w.open_chunks(chunks(), "test chunks", &why) : w.open(dir, "swift_v2.1.100.rkv", false, &why));
+            std::vector<mp::SavedEntryMeta> em;
+            std::vector<mp::SavedSnapMeta> sm;
+            std::vector<std::vector<char>> keep;
+            for (int i = 0; i < 5; ++i) {
+                mp::SavedEntryMeta m;
+                keep.push_back(blob(id.entry_bytes, i));
+                REQUIRE(w.add(keep.back().data(), (uint64_t)keep.back().size(), &m.off, &m.sum));
+                m.key = BlockHash{ (uint64_t)i + 1, 77 };
+                if (i != 0 && i != 3) m.parent = BlockHash{ (uint64_t)i, 77 };
+                m.depth = (uint32_t)(i < 3 ? i : i - 3);
+                m.bytes = (uint64_t)keep.back().size();
+                for (int t = 0; t < id.block_tokens; ++t) m.tokens.push_back(i * 100 + t);
+                em.push_back(m);
+            }
+            for (int i : { 0, 3 }) {
+                mp::SavedSnapMeta q;
+                keep.push_back(blob(id.snapshot_bytes, 1000 + i));
+                REQUIRE(w.add(keep.back().data(), (uint64_t)keep.back().size(), &q.off, &q.sum));
+                q.key = BlockHash{ (uint64_t)i + 1, 77 };
+                q.pos = 16;
+                q.bytes = (uint64_t)keep.back().size();
+                sm.push_back(q);
+            }
+            REQUIRE(w.finish(id, em, sm, &why));
+            path = w.path();
+        }
+        auto open = [&](std::vector<mp::SavedEntryMeta>* em, std::vector<mp::SavedSnapMeta>* sm) {
+            bool mismatch = false;
+            std::string why;
+            return via_chunks ? mp::SavedFile::open_chunks(chunks(), "test chunks", id, em, sm, &mismatch, &why)
+                              : mp::SavedFile::open(path, id, em, sm, &mismatch, &why);
+        };
+        /* The first reader: adopts everything, loads conversation A's first two blocks and A's
+         * snapshot (a turn on A), and dies. */
+        {
+            std::vector<mp::SavedEntryMeta> em;
+            std::vector<mp::SavedSnapMeta> sm;
+            auto f = open(&em, &sm);
+            REQUIRE(f != nullptr);
+            REQUIRE_EQ(em.size(), 5u);
+            REQUIRE_EQ(sm.size(), 2u);
+            CHECK_EQ(f->consumed_entries(), (int64_t)0);
+            std::vector<char> got((size_t)std::max(id.entry_bytes, id.snapshot_bytes));
+            std::string why;
+            for (int i : { 0, 1 }) {
+                REQUIRE(f->read(em[(size_t)i].off, em[(size_t)i].bytes, em[(size_t)i].sum, got.data(), &why));
+                f->release(em[(size_t)i].off, em[(size_t)i].bytes);
+            }
+            REQUIRE(f->read(sm[0].off, sm[0].bytes, sm[0].sum, got.data(), &why));
+            f->release(sm[0].off, sm[0].bytes);
+        }
+        /* The next start, handed the same save. */
+        std::vector<mp::SavedEntryMeta> em;
+        std::vector<mp::SavedSnapMeta> sm;
+        auto f = open(&em, &sm);
+        REQUIRE(f != nullptr);
+        /* A's loaded blocks are gone, and A's third block with them (its chain is broken); B is whole. */
+        CHECK_EQ(em.size(), 2u);
+        CHECK_EQ(f->consumed_entries(), (int64_t)3);
+        CHECK_EQ(sm.size(), 1u);
+        CHECK_EQ(f->consumed_snaps(), (int64_t)1);
+        std::string why;
+        int whole = 0;
+        for (const auto& e : em) {
+            CHECK(e.key.hi >= 4);
+            std::vector<char> got((size_t)id.entry_bytes);
+            if (f->read(e.off, e.bytes, e.sum, got.data(), &why) && got == blob(id.entry_bytes, (int)e.key.hi - 1)) ++whole;
+        }
+        /* Everything listed reads back whole: nothing adopted fails its checksum later. */
+        CHECK_EQ(whole, (int)em.size());
+        if (!sm.empty()) CHECK(sm[0].key == (BlockHash{ 4, 77 }));
+        for (int fd : fds) ::close(fd);
+        std::filesystem::remove_all(dir);
+    }
 }
 
 TEST(kv_save_of_another_model_weights_or_layout_is_refused_as_a_mismatch) {

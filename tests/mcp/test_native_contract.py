@@ -1,4 +1,4 @@
-"""Native llama-swap HTTP contracts using in-memory responses, without inference."""
+"""Native HTTP contracts through radiance manager using in-memory responses, without inference."""
 import base64
 from email.parser import BytesParser
 import json
@@ -93,9 +93,10 @@ class NativeContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('resolution',edit['properties'])
         self.assertIn('array',json.dumps(edit['properties']['image']))
         self.assertIn('string',json.dumps(edit['properties']['image']))
-        native=json.loads((ROOT/'deploy/llama-swap/profiles/native-qwen-edit.json').read_text())['command']
+        from mcp_adapter.config import parse_ini
+        engine=parse_ini((ROOT/'radiance.conf').read_text())['model:qwen-image']
         self.assertEqual(self.registry.blueprints['qwen-edit'].max_reference_images,
-                         int(native[native.index('--image-gen-max-refs')+1]))
+                         int([v for k,v in engine if k=='image-gen-max-refs'][-1]))
 
     def test_reference_bounds_reject_invalid_configuration(self):
         from mcp_adapter.config import Blueprint

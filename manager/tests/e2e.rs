@@ -529,6 +529,164 @@ fn hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdo
     assert!(p.complete && p.served == "m1" && p.entries == 2, "{p:?}");
 }
 
+/// Audit 2026-11-16 §3.1 (C32). Two overlapping stop causes (a reload's restart and POST
+/// /manager/stop; an unload; rung H4; shutdown) each sent SIGTERM, and the second killed the
+/// worker in the middle of its exit save. The worker here dies on a second SIGTERM mid-save, as
+/// the engine then did, with real signals: the manager must signal a stopping worker once, and
+/// every other stop must wait for the same exit.
+#[test]
+fn a_stopping_worker_is_signalled_once_and_overlapping_stops_wait_for_its_save() {
+    let m = Mgr::start("[model:m1]\nfake-save-ms = 1200\nfake-term-twice-dies = on\n", "");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    let a = format!("Bearer {KEY}");
+    std::thread::scope(|sc| {
+        let first = sc.spawn(|| m.control("/manager/stop?model=m1").status);
+        m.wait_for("the save to begin", |m| m.logs().contains("I fake: saving"));
+        // Two more causes while it saves.
+        let second = sc.spawn(|| m.control("/manager/stop?model=m1").status);
+        let third = sc.spawn(|| m.req("POST", "/api/models/unload/m1", &[("Authorization", &a)], b"").status);
+        assert_eq!(first.join().unwrap(), 200);
+        assert_eq!(second.join().unwrap(), 200);
+        assert_eq!(third.join().unwrap(), 200);
+    });
+    let logs = m.logs();
+    let st = m.status("m1");
+    assert_eq!(logs.matches("SIGTERM to").count(), 1, "signalled more than once:\n{logs}");
+    assert!(!logs.contains("I fake: SIGTERM 2"), "the worker saw a second SIGTERM:\n{logs}");
+    assert_eq!(st["state"], "stopped");
+    assert_eq!(st["last_exit"]["signal"], Value::Null, "{st}\n{logs}");
+    assert_eq!(st["last_exit"]["code"], 0, "{st}\n{logs}");
+    assert_eq!(st["hot_cache"]["complete"], true, "{st}\n{logs}");
+    assert_eq!(st["hot_cache"]["entries"], 2, "{st}");
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 2);
+}
+
+/// The other half of C32: the manager escalates to SIGKILL only at the deadline of the first
+/// stop (a later stop neither signals again nor extends it), the save the worker was writing is
+/// abandoned (its chunks go back to the pool; nothing of it is adopted), and the older save the
+/// dead worker had adopted and loaded from is reported as partly consumed, not as complete.
+#[test]
+fn a_worker_hung_in_its_save_is_killed_at_the_first_stops_deadline_and_its_save_is_abandoned() {
+    let m = Mgr::start("[model:m1]\nfake-save-hangs-from = 2\nfake-consume = on\nfake-save-ms = 1\n", "worker-stop-timeout-s = 2");
+    // The first worker saves 3 entries; the second adopts them and loads them (punched).
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    assert_eq!(m.status("m1")["hot_cache"]["entries"], 3);
+    assert_eq!(m.status("m1")["hot_cache"]["consumed_bytes"].as_u64().unwrap_or(0), 0);
+    let pool_before = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(m.get("/upstream/m1/fake/state").json()["adopted_entries"], 3);
+    let t0 = Instant::now();
+    let (d1, d2) = std::thread::scope(|sc| {
+        let first = sc.spawn(|| {
+            let r = m.control("/manager/stop?model=m1").status;
+            (r, t0.elapsed())
+        });
+        m.wait_for("the second save to begin", |m| m.logs().matches("I fake: saving").count() == 2);
+        std::thread::sleep(Duration::from_millis(900));
+        let second = sc.spawn(|| {
+            let r = m.control("/manager/stop?model=m1").status;
+            (r, t0.elapsed())
+        });
+        (first.join().unwrap(), second.join().unwrap())
+    });
+    assert_eq!((d1.0, d2.0), (200, 200));
+    let logs = m.logs();
+    let st = m.status("m1");
+    // One SIGTERM for each of the two stops of this test, never a second to the hung worker.
+    assert_eq!(logs.matches("SIGTERM to").count(), 2, "{logs}");
+    assert!(!logs.contains("I fake: SIGTERM 2"), "{logs}");
+    assert_eq!(logs.matches(": SIGKILL").count(), 1, "{logs}");
+    // Killed at the first stop's deadline (2 s), not 2 s after the later stop (2.9 s+).
+    assert!(d1.1 >= Duration::from_millis(1900) && d1.1 < Duration::from_millis(2700), "first stop took {:?}\n{logs}", d1.1);
+    assert!(d2.1 < Duration::from_millis(2700), "the later stop extended the deadline: {:?}\n{logs}", d2.1);
+    assert_eq!(st["last_exit"]["signal"], 9, "{st}");
+    // The abandoned save: said so, its chunks back in the pool, and not what the status shows.
+    assert!(logs.contains("its exit save was not completed"), "{logs}");
+    let pool_after = m.get("/manager/status").json()["manager"]["pool"].clone();
+    assert!(pool_before["held"].as_u64().is_some());
+    assert_eq!(pool_after["held"], pool_before["held"], "{pool_before} -> {pool_after}");
+    // The older save: still the header of 3 entries, but its records were loaded by the dead
+    // worker; the manager says so instead of presenting it as a complete save.
+    let hc = st["hot_cache"].clone();
+    assert_eq!(hc["entries"], 3, "{hc}");
+    assert!(hc["consumed_bytes"].as_u64().unwrap_or(0) >= 3 * 4096, "{hc}");
+    assert_eq!(hc["complete"], false, "{hc}");
+    assert!(logs.contains("already loaded by the worker that ended"), "{logs}");
+}
+
+/// Audit 2026-11-16 §3.2 (E54). The 3e ledger key was computed from radiance.conf and the
+/// binary's mtime as they are *now*, not as they were when the worker started. After any relink
+/// of the engine (many times a day here), or a reload that changes the worker's options while its
+/// restart waits for it to be idle, the running worker's UNMAPPED addressed a key that does not
+/// exist (a park freed nothing) and its restore's ASK made a second set of blocks beside the
+/// first. The real manager and control socket; the HSA calls are the ledger's fake.
+#[test]
+fn vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_reload() {
+    // Its own copy of the worker binary, so "relinking" it disturbs no other test.
+    let bin = std::env::temp_dir().join(format!("rm-e2e-worker-{}", std::process::id()));
+    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), &bin).unwrap();
+    let m = Mgr::start_env("[model:m1]\nfake-vram-blocks = 4\nmax-queued-requests = 4\n",
+                           &format!("vram-blocks = on\nworker-binary = {}", bin.display()),
+                           &[("RADIANCE_MANAGER_FAKE_HSA", "1")]);
+    const BLOCK: u64 = 2 << 20;
+    let a = format!("Bearer {KEY}");
+    let fake = |p: &str| m.req("GET", &format!("/upstream/m1/fake/vram/{p}"), &[("Authorization", &a)], b"").json()["got"].clone();
+    let vram = |m: &Mgr| m.get("/manager/status").json()["manager"]["vram_blocks"].clone();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("the blocks", |m| vram(m)["held_bytes"] == 4 * BLOCK);
+    assert_eq!(vram(&m)["keys"], 1);
+    let pid = m.status("m1")["pid"].clone();
+
+    // 1. The engine is relinked under the running worker (ninja -C build).
+    // As the linker does: a new file renamed over the running one (a later modification time).
+    std::thread::sleep(Duration::from_millis(20));
+    let relinked = bin.with_extension("new");
+    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), &relinked).unwrap();
+    std::fs::rename(&relinked, &bin).unwrap();
+    // A park: the worker unmapped and flushed block 0. The manager must release it.
+    assert_eq!(fake("unmapped"), 1);
+    m.wait_for("the unmapped block's release after a relink", |m| vram(m)["held_bytes"] == 3 * BLOCK);
+    // The restore asks for it again: the same key gets it back, no second set.
+    assert_eq!(fake("ask"), 1);
+    assert_eq!(vram(&m)["held_bytes"], 4 * BLOCK, "{}", vram(&m));
+    assert_eq!(vram(&m)["keys"], 1, "the restore's ask made a second key: {}", vram(&m));
+    assert_eq!(fake("filled"), 1);
+
+    // 2. A reload changes its options while it is busy: the restart is pending, it still runs.
+    let port = m.port;
+    let h = std::thread::spawn(move || {
+        let mm = Mgr { child: None, port, dir: PathBuf::from("/nonexistent"), log: PathBuf::new() };
+        let r = mm.post("/v1/chat/completions", json!({"model": "m1", "fake_delay_ms": 1500}));
+        std::mem::forget(mm);
+        r.status
+    });
+    m.wait_for("m1 busy", |m| m.status("m1")["in_flight"] == 1);
+    let conf = std::fs::read_to_string(m.dir.join("radiance.conf")).unwrap();
+    std::fs::write(m.dir.join("radiance.conf"), conf.replacen("max-queued-requests = 4", "max-queued-requests = 6", 1)).unwrap();
+    assert_eq!(m.control("/manager/reload").status, 200);
+    assert_eq!(m.status("m1")["restart_pending"], true);
+    assert_eq!(m.status("m1")["pid"], pid);
+    assert_eq!(fake("unmapped"), 1);
+    m.wait_for("the unmapped block's release with a restart pending", |m| vram(m)["held_bytes"] == 3 * BLOCK);
+    assert_eq!(fake("ask"), 1);
+    assert_eq!(vram(&m)["held_bytes"], 4 * BLOCK, "{}", vram(&m));
+    assert_eq!(vram(&m)["keys"], 1, "{}", vram(&m));
+    assert_eq!(h.join().unwrap(), 200);
+
+    // 3. The restart (new options, new binary time) is another key: the old blocks are released
+    // when it asks, and it loads fresh, as before.
+    m.wait_for("m1 restarted", |m| {
+        let s = m.status("m1");
+        s["state"] == "ready" && s["pid"] != pid
+    });
+    m.wait_for("the new start's blocks", |m| vram(m)["held_bytes"] == 4 * BLOCK && vram(m)["keys"] == 1);
+    assert!(m.logs().matches("vram blocks: 4 of 4, fresh").count() == 2, "{}", m.logs());
+    let _ = std::fs::remove_file(&bin);
+}
+
 #[test]
 fn hot_cache_off_passes_no_descriptors() {
     let m = Mgr::start(BASIC, "hot-cache = off\n");
