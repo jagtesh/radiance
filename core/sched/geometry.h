@@ -72,6 +72,16 @@ struct ChunkGeometry {
     bool    exact = false;
     int64_t grid = 0;
     int64_t grid_origin = 0;
+    /* --checkpoint-turn-ring (> 0: on): every prompt takes a snapshot at its tail, a block short
+     * of its end, from kTurnSnapshotMin tokens on (Scheduler::tail_checkpoint). Linear state
+     * only: a windowed trunk has its own tail rule. Under --prefix-resume exact this one snapshot
+     * is off the resume grid: an exact repeat of the prompt still recomputes the cold run's own
+     * last chunk (the cold run split there too), but a later turn that resumes from it cuts its
+     * chunks from that point, not as its own cold run would. */
+    int64_t turn_ring = 0;
+    /* The lowest position a turn snapshot is taken at: a prompt reaches it at kTurnSnapshotMin +
+     * max(quantum, 16) tokens. Below it a prefill costs less than the snapshot's slot is worth. */
+    static constexpr int64_t kTurnSnapshotMin = 256;
 
     bool checkpoints() const { return checkpoint_interval > 0; }
 

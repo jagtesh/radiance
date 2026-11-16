@@ -268,6 +268,11 @@ public:
     /* The drafter's refill window (CheckpointPolicy::set_floor), held across set_policy. */
     void set_drafter_floor(int64_t tokens);
     const CheckpointPolicy& policy() const { return *policy_; }
+    /* --checkpoint-turn-ring (configure() takes it from the Config; tests set it). */
+    void set_turn_ring(int64_t n) { turn_ring_ = n > 0 ? n : 0; }
+    int64_t turn_ring_size() const { return turn_ring_; }
+    /* The positions of a session's turn snapshots, ascending. */
+    std::vector<int64_t> turn_checkpoints(uint64_t session) const;
 
     /* ---------------- full attention ---------------- */
     /* Longest cached prefix, in whole entries, plus the checkpoint that covers the linear state
@@ -514,7 +519,7 @@ public:
      * retention over a save target (a second request reserving a snapshot a first session holds
      * below its tip). RAD_E_FULL when nothing can be given up. */
     int  reserve_checkpoint(uint64_t session, int64_t pos, const BlockHash& prefix,
-                            int32_t* slot_out);
+                            int32_t* slot_out, bool turn = false);
     /* The state for `prefix` is now in its slot; lookup() offers it only after this (Ckpt::valid). */
     void commit_checkpoint(const BlockHash& prefix);
     /* Every checkpoint of a session, ascending. */
@@ -579,6 +584,9 @@ private:
          * planned and the copy after the step that computes it; in between the slot still holds
          * the previous tenant's state and must not be handed out. */
         bool      valid = false;
+        /* A prompt's turn snapshot (--checkpoint-turn-ring): kept by the conversation's ring, the
+         * newest `turn_ring_` of them, and left out of the retention policy's ladder. */
+        bool      turn = false;
     };
 
     std::vector<BlockHash> chain_all(const std::vector<int32_t>& tokens,
@@ -610,6 +618,8 @@ private:
     void take_over(uint64_t session, const std::vector<BlockHash>& hs, int64_t upto) const;
     /* Take one key out of a session's index entry, and the entry when it empties. */
     void unindex_ckpt(uint64_t session, const BlockHash& key);
+    /* Turns a session's ring: retires its turn snapshots beyond the newest turn_ring_. */
+    void turn_ring(uint64_t session);
     /* For the debug lines: whether `c` is its session's deepest snapshot, and seconds since a
      * monotonic stamp. */
     bool is_tip(const Ckpt& c) const;
@@ -659,6 +669,7 @@ private:
     }
     mutable uint64_t clock_ = 0;
     std::unique_ptr<CheckpointPolicy> policy_;
+    int64_t turn_ring_ = 0;      /* --checkpoint-turn-ring; 0: turn snapshots are ordinary ones */
     int64_t drafter_floor_ = 0;
     mutable Stats stats_;
     std::string report_;

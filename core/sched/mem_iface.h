@@ -259,6 +259,12 @@ struct IPrefixCache {
      * about 9 GiB), so RAD_E_FULL is ordinary: no checkpoint is written at that boundary and a
      * later hit replays from the previous one. */
     virtual int reserve_checkpoint(const Request& r, int64_t pos, int32_t* slot_out) = 0;
+    /* The same for a prompt's turn snapshot (Scheduler::turn_snapshot): kept in the conversation's
+     * ring of --checkpoint-turn-ring, the newest replacing the oldest, apart from the retention
+     * policy's ladder. A cache without a ring keeps it as any other. */
+    virtual int reserve_turn_checkpoint(const Request& r, int64_t pos, int32_t* slot_out) {
+        return reserve_checkpoint(r, pos, slot_out);
+    }
 
     /* The reserved state is now in its slot. Reservation happens at planning, before the step
      * computes the state, so lookup does not offer the slot until this is called. */
@@ -584,6 +590,9 @@ struct PCBinding final : IPrefixCache {
          * cache never hits. The prefix is prompt ++ output, so continuations of one prompt do not
          * share a snapshot; whole blocks only, since a partial block's key would change. */
         return m->reserve_checkpoint(r.id, pos, prefix_hash(r, pos), slot_out);
+    }
+    int reserve_turn_checkpoint(const Request& r, int64_t pos, int32_t* slot_out) override {
+        return m->reserve_checkpoint(r.id, pos, prefix_hash(r, pos), slot_out, true);
     }
 
     void commit_checkpoint(const Request& r, int64_t pos) override {

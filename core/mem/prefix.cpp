@@ -174,6 +174,7 @@ int PrefixCache::configure(const Config& cfg, KVManager* kv, int64_t checkpoint_
     ck_by_prefix_.clear(); ck_by_session_.clear();
     /* set_policy() may override this afterwards. */
     policy_ = make_checkpoint_policy(cfg.checkpoint_policy, checkpoint_interval);
+    turn_ring_ = std::max<int64_t>(cfg.checkpoint_turn_ring, 0);
     policy_->set_floor(drafter_floor_);
     report_.clear();
 
@@ -817,10 +818,20 @@ int64_t PrefixCache::retain(uint64_t session) {
     std::sort(all.begin(), all.end(),
               [](const auto& a, const auto& b) { return a.first < b.first; });
 
+    /* The retention policy places its ladder over the interval snapshots. A conversation's turn
+     * snapshots are a ring beside it: the newest turn_ring_ are kept, the others go. */
     std::vector<int64_t> pos;
-    for (const auto& a : all) pos.push_back(a.first);
+    std::vector<std::pair<uint64_t, int64_t>> turns;   /* (made, pos) */
+    for (const auto& a : all) {
+        const Ckpt& c = ck_by_prefix_.find(a.second)->second;
+        if (c.turn) turns.push_back({ c.made, a.first });
+        else pos.push_back(a.first);
+    }
     std::vector<int64_t> keep;
-    policy_->select(pos, &keep);
+    if (!pos.empty()) policy_->select(pos, &keep);
+    std::sort(turns.begin(), turns.end());
+    for (size_t k = turns.size() > (size_t)turn_ring_ ? turns.size() - (size_t)turn_ring_ : 0; k < turns.size(); ++k)
+        keep.push_back(turns[k].second);
     /* A policy may return its keep set in any order; the lookup below needs it sorted. */
     std::sort(keep.begin(), keep.end());
     const uint64_t tip_made = all.empty() ? 0 : ck_by_prefix_.find(all.back().second)->second.made;
@@ -837,7 +848,7 @@ int64_t PrefixCache::retain(uint64_t session) {
          * its ladder from the tip, but a later turn that resumed below the tip has left this
          * chain there (a rewritten last message), and its next turn most likely resumes there
          * again. */
-        if (e->second.resumed > tip_made) { kept.push_back(a.second); continue; }
+        if (!e->second.turn && e->second.resumed > tip_made) { kept.push_back(a.second); continue; }
         RAD_DEBUG("prefix cache: snapshot at %lld of session %llu released by retention '%s' "
                   "(unused for %.1f s)", (long long)e->second.pos,
                   (unsigned long long)e->second.session, policy_->name(),
@@ -856,7 +867,7 @@ int64_t PrefixCache::retain(uint64_t session) {
 }
 
 int PrefixCache::reserve_checkpoint(uint64_t session, int64_t pos, const BlockHash& prefix,
-                                    int32_t* slot_out) {
+                                    int32_t* slot_out, bool turn) {
     if (!enabled_ || !has_linear_) return RAD_E_UNSUPPORTED;
     if (!slot_out) return RAD_E_INVAL;
     /* The key is the chained hash of whole blocks, so `pos` must be on a block boundary. The
@@ -922,6 +933,7 @@ int PrefixCache::reserve_checkpoint(uint64_t session, int64_t pos, const BlockHa
 
     Ckpt c;
     c.session = session; c.pos = pos; c.prefix = prefix; c.slot = slot;
+    c.turn = turn && turn_ring_ > 0;
     c.used = c.made = ++clock_;
     c.used_ns = rad_mono_ns();
     ck_by_prefix_.emplace(prefix, c);
@@ -944,6 +956,52 @@ void PrefixCache::commit_checkpoint(const BlockHash& prefix) {
     it->second.valid = true;
     /* Tell the tiers (for the session view) only now that the slot holds this state. */
     if (tiers_) tiers_->note_snapshot(prefix, it->second.slot, it->second.pos);
+    /* A turn snapshot has landed: the ring turns now, so a conversation never holds more than
+     * turn_ring_ of them (the store need not fill first, as it must for the ladder). */
+    if (it->second.turn) turn_ring(it->second.session);
+}
+
+/* The ring alone (the ladder is applied when the store fills, as before): of a session's turn
+ * snapshots the newest turn_ring_ stay; the others are retired, but one handed out this step or
+ * awaiting its save. */
+void PrefixCache::turn_ring(uint64_t session) {
+    auto it = ck_by_session_.find(session);
+    if (it == ck_by_session_.end() || turn_ring_ <= 0) return;
+    std::vector<std::pair<uint64_t, BlockHash>> turns;   /* (made, key) */
+    for (const BlockHash& h : it->second) {
+        auto e = ck_by_prefix_.find(h);
+        if (e != ck_by_prefix_.end() && e->second.turn) turns.push_back({ e->second.made, h });
+    }
+    if (turns.size() <= (size_t)turn_ring_) return;
+    std::sort(turns.begin(), turns.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<BlockHash> gone;
+    for (size_t k = 0; k + (size_t)turn_ring_ < turns.size(); ++k) {
+        const BlockHash& h = turns[k].second;
+        if (handed(h) || reserved(h)) continue;
+        auto e = ck_by_prefix_.find(h);
+        RAD_DEBUG("prefix cache: turn snapshot at %lld of session %llu leaves the ring of %lld (the oldest)",
+                  (long long)e->second.pos, (unsigned long long)session, (long long)turn_ring_);
+        retire_ckpt(e);
+        ++stats_.ckpt_evictions;
+        ++stats_.ckpt_retired;
+        gone.push_back(h);
+    }
+    auto& keys = ck_by_session_[session];
+    keys.erase(std::remove_if(keys.begin(), keys.end(), [&](const BlockHash& h) {
+        return std::find(gone.begin(), gone.end(), h) != gone.end(); }), keys.end());
+    if (keys.empty()) ck_by_session_.erase(session);
+}
+
+std::vector<int64_t> PrefixCache::turn_checkpoints(uint64_t session) const {
+    std::vector<int64_t> out;
+    auto it = ck_by_session_.find(session);
+    if (it == ck_by_session_.end()) return out;
+    for (const BlockHash& h : it->second) {
+        auto e = ck_by_prefix_.find(h);
+        if (e != ck_by_prefix_.end() && e->second.turn) out.push_back(e->second.pos);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
 }
 
 

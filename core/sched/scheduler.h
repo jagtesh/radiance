@@ -508,6 +508,9 @@ public:
      * or the interval where that is lower. A prompt reaches it at kWindowSnapshotMin +
      * max(quantum, 16) tokens: 528 at a quantum of 16. */
     static constexpr int64_t kWindowSnapshotMin = 512;
+    static constexpr int64_t kTurnSnapshotMin = ChunkGeometry::kTurnSnapshotMin;
+    /* Where a `target`-token prompt takes its turn snapshot, or -1 (off, or too short). */
+    int64_t turn_snapshot(int64_t target) const;
     /* Visible for tests: the chunk the scheduler would give a request at `n_computed` under a
      * token budget, and the checkpoint position it will land on (-1 for none). `keep_at` is the
      * request's own checkpoint (Request::checkpoint_at), 0 for none. */
