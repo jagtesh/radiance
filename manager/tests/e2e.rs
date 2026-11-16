@@ -125,7 +125,7 @@ impl Mgr {
              worker-port-base = {base}\napi-keys-file = keys\nworker-health-poll-ms = 50\nworker-stop-timeout-s = 5\n\
              hot-cache-pool-chunk-mib = 1\nhot-cache-pool-initial-mib = 8\nhot-cache-pool-grow-watermark-mib = 2\n\
              hot-cache-pool-grow-step-mib = 4\nhot-cache-pool-max-mib = 32\nhot-cache-pool-shrink-below-mib = 0\n\
-             hot-cache-pool-check-ms = 50\n{manager_extra}\n",
+             hot-cache-pool-check-ms = 50\nhot-cache-pool-grow-room-mib = 0\nhot-cache-pool-regrow-hold-s = 0\n{manager_extra}\n",
             kv = dir.join("kv").display(),
             fake = env!("CARGO_BIN_EXE_radiance-fake-worker"),
         );
@@ -1055,7 +1055,7 @@ fn layer_copies_take_what_the_pool_has_and_go_back_when_the_worker_exits() {
 }
 
 #[test]
-fn host_pressure_takes_layer_copies_first_then_free_chunks_then_saved_kv_of_stopped_models() {
+fn host_pressure_takes_free_chunks_first_then_layer_copies_then_saved_kv_of_stopped_models() {
     // MemAvailable from a file the test changes; mem-host-reserve-mib 16 comes from [global].
     let dir = std::env::temp_dir().join(format!("rm-avail-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -1077,8 +1077,9 @@ fn host_pressure_takes_layer_copies_first_then_free_chunks_then_saved_kv_of_stop
     m.wait_for("the pool grew past its initial size", |m| {
         m.get("/manager/status").json()["manager"]["pool"]["chunks"].as_u64().unwrap() > 8
     });
-    // Mild: MemAvailable 18 MiB - reserve 16 - shrink-below 4 = -2 MiB. Layer copies go first
-    // (and free chunks above the initial size, if any were left); the saved KV stays.
+    // Mild: MemAvailable 18 MiB - reserve 16 - shrink-below 4 = -2 MiB. Free chunks go first; the
+    // test's MemAvailable does not rise as they go, so the layer copies follow for what is still
+    // short; the saved KV stays.
     std::fs::write(&avail, mib(18)).unwrap();
     m.wait_for("the layer copies taken back", |m| m.status("m1")["layer_copy_chunks"] == 0);
     assert_eq!(m.get("/upstream/m1/fake/state").json()["reclaims"], 1);
@@ -1092,33 +1093,52 @@ fn host_pressure_takes_layer_copies_first_then_free_chunks_then_saved_kv_of_stop
     std::fs::write(&avail, mib(10)).unwrap();
     m.wait_for("the saved KV dropped", |m| m.status("m2")["hot_cache"].is_null());
     let l = m.logs();
-    let (a, b, c) = (l.find("layer copies taken back").unwrap(), l.find("released").unwrap(), l.find("hot cache dropped").unwrap());
-    assert!(a < b && b < c, "order: layer copies, free chunks, saved KV");
+    let (a, b, c) = (l.find("free chunks (").unwrap(), l.find("layer copies taken back").unwrap(), l.find("hot cache dropped").unwrap());
+    assert!(a < b && b < c, "order: free chunks, layer copies, saved KV\n{l}");
+    assert!(l.contains("with no free chunk left"), "{l}");
     assert!(l.contains("below the initial size"));
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Audit 2026-11-16 §3.4, the live line "pool: 16.00 GiB given back for an engine's host claim of
+/// 0.06 GiB": a host claim took the layer copies first and the largest worker's whole set, with
+/// free chunks standing by, and Swift's next restore read the file. Room is made from what costs
+/// least, and only what is short: a free chunk first; with none, the layer set that fits the
+/// shortfall best (the small one, not the largest).
 #[test]
-fn a_host_claim_makes_room_before_the_engine_allocates() {
+fn a_host_claim_takes_a_free_chunk_first_and_else_the_layer_copies_that_fit_best() {
     // MemAvailable 30 MiB, reserve 16, shrink-below 4: room 10 MiB. m1 holds 6 MiB of layer
-    // copies; m2 claims 14 MiB of host RAM: m1's copies go back, then free chunks, then it answers.
+    // copies and m3 2 MiB: the pool (8 MiB, its most here) has no free chunk left.
     let dir = std::env::temp_dir().join(format!("rm-claim-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let avail = dir.join("avail");
     std::fs::write(&avail, (1u64 << 40).to_string()).unwrap();
     let m = Mgr::start_env(
-        "[global]\nmem-host-reserve-mib = 16\n[model:m1]\nfake-layer-copy-mib = 6\n[model:m2]\nfake-host-claim-mib = 14\n",
-        "hot-cache-pool-shrink-below-mib = 4\n",
+        "[global]\nmem-host-reserve-mib = 16\n[model:m1]\nfake-layer-copy-mib = 6\n[model:m3]\nfake-layer-copy-mib = 2\n\
+         [model:m4]\nfake-host-claim-mib = 11\n[model:m2]\nfake-host-claim-mib = 11\n",
+        "hot-cache-pool-shrink-below-mib = 4\nhot-cache-pool-max-mib = 8\n",
         &[("RADIANCE_MANAGER_MEMAVAILABLE_FILE", avail.to_str().unwrap())],
     );
-    m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["free_faulted"] == 8);
+    let pool = |m: &Mgr| m.get("/manager/status").json()["manager"]["pool"].clone();
+    m.wait_for("the pool filled", |m| pool(m)["free_faulted"] == 8);
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
-    m.wait_for("layer chunks held", |m| m.status("m1")["layer_copy_chunks"] == 6);
+    m.wait_for("m1's layer chunks", |m| m.status("m1")["layer_copy_chunks"] == 6);
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m3"})).status, 200);
+    m.wait_for("m3's layer chunks", |m| m.status("m3")["layer_copy_chunks"] == 2);
+    assert_eq!(pool(&m)["free_faulted"].as_u64().unwrap() + pool(&m)["free_unfaulted"].as_u64().unwrap(), 0);
     std::fs::write(&avail, (30u64 << 20).to_string()).unwrap();
+    // 1. No free chunk: a claim 1 MiB over the room takes the set that fits, m3's 2 MiB.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m4"})).status, 200);
+    m.wait_for("the first claim answered", |m| m.logs().contains("host claim of 11 MiB answered true"));
+    assert_eq!(m.status("m3")["layer_copy_chunks"], 0, "{}", m.logs());
+    assert_eq!(m.status("m1")["layer_copy_chunks"], 6, "the largest set went for a 1 MiB shortfall:\n{}", m.logs());
+    // 2. The pool has grown a free chunk back (it may: room is 10 MiB): the next claim takes that,
+    // and m1's copies stay.
+    m.wait_for("a free chunk again", |m| pool(m)["free_faulted"].as_u64().unwrap() >= 1);
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
-    m.wait_for("the claim answered", |m| m.logs().contains("host claim of 14 MiB answered true"));
-    assert_eq!(m.status("m1")["layer_copy_chunks"], 0);
+    m.wait_for("the second claim answered", |m| m.logs().matches("host claim of 11 MiB answered true").count() == 2);
+    assert_eq!(m.status("m1")["layer_copy_chunks"], 6, "layer copies taken while a free chunk stood by:\n{}", m.logs());
     assert!(m.logs().contains("given back for an engine's host claim"));
     std::fs::remove_dir_all(&dir).unwrap();
 }

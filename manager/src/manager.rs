@@ -262,17 +262,37 @@ pub(crate) fn params_of(m: &crate::config::Values) -> crate::policy::Params {
 }
 
 impl Reclaim for Manager {
-    /// Layer copies, the workers holding the most first, until `need` is covered.
+    /// Layer copies for `need` bytes, the set that fits best: the smallest set that covers what is
+    /// still needed on its own, or, when none does, the largest (then the same again for the rest).
+    /// A worker's copies go whole (the engine drops the set), so the choice of worker is what
+    /// keeps a small need from costing the largest set (audit 2026-11-16 §3.4).
     fn reclaim_layers(&self, need: u64, skip: &str) -> u64 {
-        let mut ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().filter(|w| &*w.name != skip).cloned().collect();
-        ws.sort_by_key(|w| std::cmp::Reverse(w.inner.lock().unwrap().layers.len()));
+        let cb = self.pool.get().map(|p| p.opts.chunk_bytes).unwrap_or(0);
+        let mut ws: Vec<(u64, Arc<Worker>)> = self
+            .workers
+            .read()
+            .unwrap()
+            .values()
+            .filter(|w| &*w.name != skip)
+            .map(|w| (w.inner.lock().unwrap().layers.len() as u64 * cb, w.clone()))
+            .filter(|(b, _)| *b > 0)
+            .collect();
+        ws.sort_by_key(|x| x.0);
         let mut freed = 0;
-        for w in ws {
-            if freed >= need {
-                break;
-            }
+        while freed < need && !ws.is_empty() {
+            let left = need - freed;
+            let k = ws.iter().position(|(b, _)| *b >= left).unwrap_or(ws.len() - 1);
+            let (_, w) = ws.remove(k);
             freed += self.reclaim_from(&w, Duration::from_secs(3));
-            if freed < need {
+        }
+        if freed < need {
+            // Host-store segments (parked KV in pool chunks), the workers holding the most first.
+            let mut ws: Vec<Arc<Worker>> = self.workers.read().unwrap().values().filter(|w| &*w.name != skip).cloned().collect();
+            ws.sort_by_key(|w| std::cmp::Reverse(w.inner.lock().unwrap().store.len()));
+            for w in ws {
+                if freed >= need {
+                    break;
+                }
                 freed += self.reclaim_store(&w, Duration::from_secs(3));
             }
         }
@@ -768,6 +788,8 @@ impl Manager {
             shrink_below_bytes: mib("hot-cache-pool-shrink-below-mib"),
             reserve_bytes,
             check: Duration::from_millis(m.int("hot-cache-pool-check-ms") as u64),
+            grow_room_bytes: mib("hot-cache-pool-grow-room-mib"),
+            regrow_hold: Duration::from_secs(m.int("hot-cache-pool-regrow-hold-s") as u64),
         };
         let logs = self.logs.clone();
         let me: Arc<str> = "manager".into();
