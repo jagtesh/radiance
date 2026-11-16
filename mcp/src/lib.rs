@@ -41,7 +41,15 @@ impl Catalog {
     pub fn tools(&self) -> Value {
         let mut tools = vec![];
         for edit in [false, true] {
-            let ids = self.ids(edit);
+            let ids = if edit {
+                self.ids(true)
+            } else {
+                self.models
+                    .iter()
+                    .filter(|m| m.generate || m.edit)
+                    .map(|m| m.id.as_str())
+                    .collect()
+            };
             if ids.is_empty() {
                 continue;
             }
@@ -59,7 +67,7 @@ impl Catalog {
                 required.push("model");
             }
             let mut properties = json!({
-                "prompt":{"type":"string","minLength":1,"description":if edit {"Describe the changes to make to the supplied images."} else {"Describe the image to generate."}},
+                "prompt":{"type":"string","minLength":1,"description":if edit {"Describe the changes and what should be preserved."} else {"Describe the new image. If image references are supplied, explain their intended roles (for example subject identity, style or composition) and what may change."}},
                 "model":model,
                 "seed":{"type":"integer","minimum":0,"maximum":9007199254740991u64,"description":"Omit for a random seed; the result reports the seed."},
                 "steps":{"type":"integer","minimum":1,"description":"Omit to use the selected model's configured sampler count."},
@@ -67,10 +75,23 @@ impl Catalog {
                 "lora_profile":{"type":"string","minLength":1,"description":"Optional named LoRA stack supported by the selected model; omit for its configured default."},
                 "request_id":{"type":"string","minLength":1,"maxLength":128,"description":"Optional retry key. Reuse only with exactly the same arguments; an existing job is recovered, never resubmitted."}
             });
-            if edit {
-                properties["image"] = json!({"oneOf":[{"type":"string"},{"type":"array","minItems":1,"items":{"type":"string"}}],
-                    "description":"One returned image reference, or an ordered list. Use upload_image then PUT a local file, or reuse an earlier result's image reference. No local paths, URLs or base64. The engine validates the reference count."});
-                required.push("image");
+            {
+                let source = json!({"oneOf":[
+                    {"type":"string","minLength":1,"description":"Returned image reference, HTTP(S) URL, or data:image/png|jpeg|webp;base64,..."},
+                    {"type":"object","properties":{"base64":{"type":"string","minLength":1},"mime_type":{"type":"string","enum":["image/png","image/jpeg","image/webp"]}},"required":["base64","mime_type"],"additionalProperties":false}
+                ]});
+                properties["image"] = json!({"oneOf":[source.clone(),{"type":"array","minItems":1,"items":source}],
+                    "description":"Image source, or ordered list of sources (order is preserved; forms may be mixed). Examples: \"https://example.org/photo.png\", \"data:image/png;base64,<BASE64_BYTES>\", {\"base64\":\"<BASE64_BYTES>\",\"mime_type\":\"image/png\"}, or a returned image reference copied exactly. Replace <BASE64_BYTES> with actual base64, not a filename. Call directly; no upload required for URLs or inline images. URLs are fetched by the server (no credentials forwarded). For files on the caller's machine use upload_image + binary PUT; filesystem paths are not accepted. PNG/JPEG/WebP, max 32 MiB each. Prefer URLs/references over putting large base64 in context. The engine validates image count."});
+                if edit {
+                    required.push("image");
+                }
+            }
+            if !edit {
+                properties["model"]["description"] = json!(format!("Exact served ID. If image is omitted, default is {}; if image is supplied, default is {} and model must support image input.", self.default_image, self.default_edit));
+                properties["model"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("default");
             }
             let descriptions: Vec<_> = self
                 .models
@@ -79,12 +100,12 @@ impl Catalog {
                 .map(|m| format!("{}: {}", m.id, m.description))
                 .collect();
             tools.push(json!({"name":if edit {"edit_image"} else {"generate_image"},
-                "description":format!("{}. Call directly; no information/discovery call is needed. {}. Returns images and seeds, or a generation_id to recover with get_generation. Omit optional settings to keep model defaults.",
-                    if edit {"Edit supplied images"} else {"Generate an image from text"}, descriptions.join("; ")),
+                "description":format!("{}. Call directly; no information/discovery call is needed. {}. Returns images and seeds, or a generation_id to recover with get_generation. Omit optional settings to keep model defaults. Supply image directly as a URL, data URL, {{base64,mime_type}}, returned reference, or mixed ordered list; see image examples. For generate_image omit image for text-only generation; supply it for reference-guided generation. For edit_image image is required. With image supplied, choose an image-capable model/preset (use the model choices advertised here), or omit model for the configured image-input default.",
+                    if edit {"Edit supplied images (image required)"} else {"Generate an image, optionally guided by reference images in image"}, descriptions.join("; ")),
                 "inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false},
-                "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}}));
+                "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":true}}));
         }
-        tools.push(json!({"name":"upload_image","description":"Prepare a direct binary upload. Call with no arguments, PUT the ORIGINAL local image to upload_url using a file-transfer tool, then pass the returned image reference to edit_image. Never read image bytes into model context.",
+        tools.push(json!({"name":"upload_image","description":"Prepare a direct binary upload. Call with no arguments, PUT the ORIGINAL local image to upload_url using a file-transfer tool, then pass the returned image reference to generate_image or edit_image. Never read image bytes into model context.",
             "inputSchema":{"type":"object","properties":{},"additionalProperties":false},
             "annotations":{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}}));
         tools.push(json!({"name":"get_generation","description":"Recover an existing generation after a pending result or disconnected call. Does not start a generation. Use the generation_id returned earlier.",
@@ -95,6 +116,7 @@ impl Catalog {
 
     fn prepare(&self, edit: bool, args: &Value) -> Result<Value, String> {
         let a = args.as_object().ok_or("arguments must be an object")?;
+        let edit = edit || a.contains_key("image");
         let allowed = [
             "prompt",
             "model",
@@ -106,7 +128,7 @@ impl Catalog {
             "image",
         ];
         for k in a.keys() {
-            if !allowed.contains(&k.as_str()) || (!edit && k == "image") {
+            if !allowed.contains(&k.as_str()) {
                 return Err(format!("Unknown argument: {k}"));
             }
         }
@@ -164,22 +186,21 @@ impl Catalog {
         }
         if edit {
             let image = a.get("image").ok_or("image is required")?;
-            let refs = if image.is_string() {
+            let refs = if image.is_string() || image.is_object() {
                 vec![image.clone()]
             } else {
                 image
                     .as_array()
                     .cloned()
-                    .ok_or("image must be a reference or an ordered list")?
+                    .ok_or("image must be a source string, {base64,mime_type} object, or a nonempty ordered list")?
             };
             if refs.is_empty() {
                 return Err("image list must not be empty".into());
             }
-            for r in &refs {
-                if !r.as_str().is_some_and(valid_ref) {
-                    return Err("image must be a returned MCP image reference; upload local files with upload_image".into());
-                }
-            }
+            let refs: Vec<String> = refs
+                .iter().enumerate()
+                .map(|(i, value)| normalize_source(value).map_err(|e| format!("image[{}]: {e}. Use an HTTP(S) URL, data:image/png;base64,<actual base64>, {{base64,mime_type}}, or a returned image reference; upload caller-local files with upload_image + PUT", i + 1)))
+                .collect::<Result<_, _>>()?;
             body["_references"] = json!(refs);
         }
         Ok(body)
@@ -209,7 +230,7 @@ pub fn initialize(params: &Value) -> Value {
     };
     json!({"protocolVersion":version,"capabilities":{"tools":{"listChanged":false}},
         "serverInfo":{"name":"radiance","version":env!("CARGO_PKG_VERSION")},
-        "instructions":"Call generate_image or edit_image directly using the model choices in their schemas. No information call is required. Omit optional settings for configured defaults. Upload local images via upload_image and a binary PUT; reuse returned image references for further edits. A pending or interrupted call is recovered with get_generation, never by starting another job. Report returned seeds and show returned image links."})
+        "instructions":"Call generate_image or edit_image directly using the model choices in their schemas. No information call is required. Omit optional settings for configured defaults. Pass HTTP(S) URLs, base64 data URLs, {base64,mime_type} objects or returned references directly to generate_image (optional image) or edit_image (required image), including mixed ordered lists. Use upload_image and binary PUT for files on the caller machine; no filesystem paths. A pending or interrupted call is recovered with get_generation, never by starting another job. Report returned seeds and show returned image links."})
 }
 
 #[derive(Clone)]
@@ -289,7 +310,7 @@ impl Service {
                 tickets.insert(token.clone(), Ticket { expires: Instant::now()+Duration::from_secs(600), result: None });
                 tool_result(json!({"upload_url":format!("{}/mcp/uploads/{token}",settings.public_url.trim_end_matches('/')),
                     "method":"PUT","expires_in_seconds":600,"max_bytes":IMAGE_LIMIT,
-                    "instructions":"PUT the original local PNG, JPEG or WebP file using a file-transfer tool. This ticket URL needs no Authorization header. If upload_url is relative, resolve it against your MCP server origin. Pass the response's image reference to edit_image; never put bytes in MCP arguments."}),false)
+                    "instructions":"PUT the original local PNG, JPEG or WebP file using a file-transfer tool. This ticket URL needs no Authorization header. If upload_url is relative, resolve it against your MCP server origin. Pass the response's image reference to generate_image or edit_image; no need to read bytes into model context."}),false)
             }
             "get_generation" => {
                 if args.as_object().is_none_or(|a| a.len()!=1) { return tool_error("get_generation takes only generation_id"); }
@@ -300,7 +321,7 @@ impl Service {
                 }
             }
             "generate_image" | "edit_image" => {
-                let edit = name == "edit_image";
+                let edit = name == "edit_image" || args.get("image").is_some();
                 let request = match catalog.prepare(edit,&args) { Ok(v)=>v, Err(e)=>return tool_error(e) };
                 let key = match args.get("request_id") {
                     None => None,
@@ -335,7 +356,7 @@ impl Service {
                             let mut encoded_bytes = body.to_string().len();
                             for r in refs.as_array().unwrap() {
                                 let reference = r.as_str().unwrap();
-                                let data = read_media(&settings2.store,reference).await?;
+                                let data = read_source(&settings2.store,reference).await?;
                                 let mime = image_mime(&data)?;
                                 encoded_bytes += data.len().div_ceil(3) * 4 + 128;
                                 if encoded_bytes > settings2.max_request_bytes { return Err("Combined edit references exceed the manager's max-body-mib".into()); }
@@ -518,6 +539,131 @@ pub fn image_mime(data: &[u8]) -> Result<&'static str, String> {
         Err("Only PNG, JPEG and WebP images are supported".into())
     }
 }
+// A single source field avoids a separate selector and ambiguous mutually exclusive arguments.
+fn checked_inline(mime: &str, encoded: &str) -> Result<Vec<u8>, String> {
+    if !["image/png", "image/jpeg", "image/webp"].contains(&mime) {
+        return Err("Inline image MIME type must be image/png, image/jpeg or image/webp".into());
+    }
+    if encoded.len() > IMAGE_LIMIT.div_ceil(3) * 4 {
+        return Err("Inline image exceeds 32 MiB".into());
+    }
+    let data = STANDARD
+        .decode(encoded)
+        .map_err(|_| "Invalid image base64")?;
+    if image_mime(&data)? != mime {
+        return Err("Image bytes do not match the declared MIME type".into());
+    }
+    Ok(data)
+}
+fn source_url(s: &str) -> Result<reqwest::Url, String> {
+    let url = reqwest::Url::parse(s).map_err(|_| "Invalid image URL")?;
+    if !["http", "https"].contains(&url.scheme())
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err("Image URL must be HTTP(S), without embedded credentials".into());
+    }
+    Ok(url)
+}
+fn normalize_source(value: &Value) -> Result<String, String> {
+    let source = if let Some(s) = value.as_str() {
+        s.to_owned()
+    } else if let Some(o) = value.as_object() {
+        if o.len() != 2 || !o.contains_key("base64") || !o.contains_key("mime_type") {
+            return Err("Inline image object requires exactly base64 and mime_type".into());
+        }
+        let mime = o["mime_type"]
+            .as_str()
+            .ok_or("mime_type must be a string")?;
+        let b64 = o["base64"].as_str().ok_or("base64 must be a string")?;
+        checked_inline(mime, b64)?;
+        format!("data:{mime};base64,{b64}")
+    } else {
+        return Err(
+            "Image source must be a reference, HTTP(S) URL, data URL or {base64,mime_type} object"
+                .into(),
+        );
+    };
+    if valid_ref(&source) {
+        return Ok(source);
+    }
+    if let Some(inline) = source.strip_prefix("data:") {
+        let (mime, b64) = inline
+            .split_once(";base64,")
+            .ok_or("Use data:<mime_type>;base64,<data>")?;
+        checked_inline(mime, b64)?;
+    } else {
+        source_url(&source)?;
+    }
+    Ok(source)
+}
+async fn read_source(store: &Path, source: &str) -> Result<Vec<u8>, String> {
+    if valid_ref(source) {
+        return read_media(store, source).await;
+    }
+    if let Some(inline) = source.strip_prefix("data:") {
+        let (mime, b64) = inline
+            .split_once(";base64,")
+            .ok_or("Invalid image data URL")?;
+        return checked_inline(mime, b64);
+    }
+    // Direct requests only: do not inherit proxy credentials or send manager authorization.
+    // Redirect targets get the same scheme/credential validation as the original URL.
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "Cannot create image HTTP client")?;
+    let mut url = source_url(source)?;
+    for redirects in 0..=3 {
+        let mut response = client
+            .get(url.clone())
+            .send()
+            .await
+            .map_err(|_| "Image URL request failed or timed out")?;
+        if response.status().is_redirection() {
+            if redirects == 3 {
+                return Err("Image URL has too many redirects".into());
+            }
+            let target = response
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .ok_or("Image redirect has no valid Location")?;
+            let next = url.join(target).map_err(|_| "Invalid image redirect")?;
+            url = source_url(next.as_str())?;
+            continue;
+        }
+        if !response.status().is_success() {
+            return Err(format!(
+                "Image URL returned HTTP {}",
+                response.status().as_u16()
+            ));
+        }
+        if response
+            .content_length()
+            .is_some_and(|n| n > IMAGE_LIMIT as u64)
+        {
+            return Err("Image URL exceeds 32 MiB".into());
+        }
+        let mut data = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| "Cannot read image URL body")?
+        {
+            if data.len() + chunk.len() > IMAGE_LIMIT {
+                return Err("Image URL exceeds 32 MiB".into());
+            }
+            data.extend_from_slice(&chunk);
+        }
+        image_mime(&data)?;
+        return Ok(data);
+    }
+    unreachable!()
+}
 async fn find_key(store: &Path, key: &str) -> Result<Option<String>, String> {
     let mut files = match tokio::fs::read_dir(store.join("jobs")).await {
         Ok(d) => d,
@@ -670,6 +816,168 @@ mod tests {
     }
     fn state(v: &Value) -> &Value {
         &v["structuredContent"]
+    }
+    #[test]
+    fn sources_are_unambiguous_and_guidance_is_in_both_tool_schemas() {
+        let b64 = STANDARD.encode(b"\x89PNG\r\n\x1a\nfixture");
+        let inline = format!("data:image/png;base64,{b64}");
+        assert_eq!(
+            normalize_source(&json!({"base64":b64,"mime_type":"image/png"})).unwrap(),
+            inline
+        );
+        assert_eq!(normalize_source(&json!(inline)).unwrap(), inline);
+        for bad in [
+            json!("/tmp/image.png"),
+            json!("file:///tmp/image.png"),
+            json!("https://user:pass@example.org/image.png"),
+            json!("data:image/png;base64,broken"),
+            json!({"base64":b64,"mime_type":"image/jpeg"}),
+            json!({"base64":b64}),
+            json!({"base64":b64,"mime_type":"image/png","url":"https://example.org"}),
+            json!("data:text/plain;base64,YQ=="),
+            json!(""),
+        ] {
+            assert!(normalize_source(&bad).is_err(), "{bad}");
+        }
+        for tool in catalog().tools()["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .take(2)
+        {
+            let guidance = tool["inputSchema"]["properties"]["image"]["description"]
+                .as_str()
+                .unwrap();
+            for example in [
+                "https://example.org/photo.png",
+                "data:image/png;base64,",
+                "mime_type",
+                "order is preserved",
+                "caller's machine",
+            ] {
+                assert!(guidance.contains(example), "{guidance}");
+            }
+            assert_eq!(tool["annotations"]["openWorldHint"], true);
+        }
+    }
+    #[tokio::test]
+    async fn generate_and_edit_accept_mixed_sources_and_retries_do_not_refetch() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/image", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            let n = socket.read(&mut request).unwrap();
+            assert!(!String::from_utf8_lossy(&request[..n])
+                .to_lowercase()
+                .contains("authorization:"));
+            let bytes = b"\x89PNG\r\n\x1a\nremote";
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                bytes.len()
+            )
+            .unwrap();
+            socket.write_all(bytes).unwrap();
+        });
+        let f = Fixture::new();
+        let b64 = STANDARD.encode(b"\x89PNG\r\n\x1a\ninline");
+        let args = json!({"prompt":"use references","image":[url,{"base64":b64,"mime_type":"image/png"}],"request_id":"mixed"});
+        let result = f
+            .call("generate_image", args.clone(), |input| async move {
+                assert_eq!(input.path, "/v1/images/edits");
+                let images = input.body["images"].as_array().unwrap();
+                assert_eq!(images.len(), 2);
+                for (image, suffix) in images.iter().zip(["remote", "inline"]) {
+                    let data = STANDARD
+                        .decode(
+                            image["image_url"]
+                                .as_str()
+                                .unwrap()
+                                .split_once(',')
+                                .unwrap()
+                                .1,
+                        )
+                        .unwrap();
+                    assert!(data.ends_with(suffix.as_bytes()));
+                }
+                image_response()
+            })
+            .await;
+        server.join().unwrap();
+        assert_eq!(state(&result)["status"], "completed");
+        // The one-shot HTTP server is gone. A retry must recover the existing job, not fetch again.
+        let retry = f.call("generate_image", args, never).await;
+        assert_eq!(
+            state(&retry)["generation_id"],
+            state(&result)["generation_id"]
+        );
+        let edit = f
+            .call(
+                "edit_image",
+                json!({"prompt":"change","image":format!("data:image/png;base64,{b64}")}),
+                |input| async move {
+                    assert_eq!(input.path, "/v1/images/edits");
+                    image_response()
+                },
+            )
+            .await;
+        assert_eq!(state(&edit)["status"], "completed");
+    }
+    #[tokio::test]
+    async fn remote_fetch_follows_redirects_and_validates_image_bytes() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/first", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            for response in [b"HTTP/1.1 302 Found\r\nLocation: /second\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".as_slice(),
+                b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nnot an image".as_slice()] {
+                let (mut s,_) = listener.accept().unwrap(); let mut request=[0;4096]; s.read(&mut request).unwrap(); s.write_all(response).unwrap();
+            }
+        });
+        assert!(read_source(Path::new("/unused"), &url)
+            .await
+            .unwrap_err()
+            .contains("Only PNG"));
+        server.join().unwrap();
+        assert!(checked_inline("image/png", &"A".repeat(IMAGE_LIMIT.div_ceil(3) * 4 + 1)).is_err());
+    }
+    #[tokio::test]
+    async fn remote_fetch_enforces_size_before_and_during_download() {
+        use std::io::{Read, Write};
+        for known_size in [true, false] {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/image", listener.local_addr().unwrap());
+            let server = std::thread::spawn(move || {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut request = [0; 4096];
+                socket.read(&mut request).unwrap();
+                if known_size {
+                    write!(
+                        socket,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        IMAGE_LIMIT + 1
+                    )
+                    .unwrap();
+                } else {
+                    socket
+                        .write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
+                        .unwrap();
+                    let chunk = vec![0u8; 1024 * 1024];
+                    for _ in 0..33 {
+                        if socket.write_all(&chunk).is_err() {
+                            break;
+                        }
+                    }
+                }
+            });
+            assert!(read_source(Path::new("/unused"), &url)
+                .await
+                .unwrap_err()
+                .contains("exceeds 32 MiB"));
+            server.join().unwrap();
+        }
     }
     #[test]
     fn schemas_and_validation_share_served_names() {
