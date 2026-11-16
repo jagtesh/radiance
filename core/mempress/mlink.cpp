@@ -1,6 +1,8 @@
 /* mlink.cpp -- the control socket's reader and requests; see mlink.h. */
 #include "mempress/mlink.h"
 
+#include "mempress/mevents.h"
+
 #include "manager_protocol.h"
 #include "rad_internal.h"
 
@@ -119,9 +121,7 @@ struct ManagerLink::Impl {
                     int64_t freed = 0;
                     for (const auto& f : fs) freed += f(purpose);
                     (void)send_line(fmt("%s %llu %lld\n", RAD_MANAGER_RECLAIMED, id, (long long)freed));
-                } else if (char tier[32] = {}, level[32] = {};
-                           std::sscanf(line.c_str(), "%15s %31s %31s", word, tier, level) == 3 &&
-                           !std::strcmp(word, RAD_MANAGER_PRESSURE)) {
+                } else if (std::string tier, level; mparse_pressure(line, &tier, &level)) {
                     std::function<void(const std::string&, const std::string&)> f;
                     {
                         std::lock_guard<std::mutex> lk(mu);

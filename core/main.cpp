@@ -1,6 +1,7 @@
 /* main.cpp -- the entry point: turns a command line into engine.h's startup sequence and a status
  * into an exit code.
  */
+#include "manager_protocol.h"
 #include "engine.h"
 #include "server/disabled.h"
 #include "engine_hostmem.h"
@@ -77,7 +78,7 @@ int main(int argc, char** argv) {
         /* serve() can also refuse before listening (e.g. a template default the template
          * rejects, an unholdable thinking budget). */
         if (!engine.startup_report_printed()) engine.print_startup_report(s);
-        return 1;
+        return engine.bind_failed() ? RAD_MANAGER_EXIT_CANNOT_BIND : 1;
     }
     return 0;
 }

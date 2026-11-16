@@ -96,6 +96,9 @@ public:
      * serving cards' power-management files (hardware_facts). */
     std::string diagnostics_json() const;
     bool startup_report_printed() const { return report_printed_; }
+    /* serve() failed because the server's port was taken: main exits RAD_MANAGER_EXIT_CANNOT_BIND,
+     * which radiance manager reads to start the worker again (core/manager_protocol.h). */
+    bool bind_failed() const { return bind_failed_; }
     /* --proceed-with-incompatible-configuration's banner (diag::unsupported_banner) on W lines;
      * main prints it before anything else, so it heads the log. */
     static void print_unsupported_banner();
@@ -800,6 +803,7 @@ private:
     std::atomic<bool>              cvec_default_{false};
     std::vector<std::string> env_set_;   /* the RADIANCE_* names set when the engine was made */
     bool        report_printed_ = false;
+    bool        bind_failed_ = false;
     /* Runtime device identity (PCI address, name, integrated flag, runtime version), read once in
      * start() beside usable_devices. Later reports make no runtime call: after a failed start
      * there may have been a device fault, and on an HTTP thread (/diagnostics) a runtime call can

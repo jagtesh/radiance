@@ -103,6 +103,7 @@ TEST(protocol_every_worker_flag_the_manager_writes_is_an_engine_option) {
         { RAD_MANAGER_FLAG_SERVED, "m" },     { RAD_MANAGER_FLAG_HOST, "127.0.0.1" },
         { RAD_MANAGER_FLAG_PORT, "18600" },   { RAD_MANAGER_FLAG_HOT_CACHE, "on" },
         { RAD_MANAGER_FLAG_ADOPT_CHUNKS, "3" }, { RAD_MANAGER_FLAG_CHUNK_MIB, "256" },
+        { RAD_MANAGER_FLAG_VRAM_RESERVE, "256" },
     };
     for (const auto& f : flags) {
         Config c;

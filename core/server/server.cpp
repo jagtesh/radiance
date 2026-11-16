@@ -1,3 +1,4 @@
+#include "manager_protocol.h"
 #include "server.h"
 #include "server_priv.h"
 
@@ -242,10 +243,11 @@ void Server::register_routes() {
     router_.get ("/server_info",         [this](const HttpRequest& q) { return handle_server_info(q); });
     router_.get ("/capacity",            [this](const HttpRequest& q) { return handle_capacity(q); });
     router_.get ("/props",               [this](const HttpRequest& q) { return handle_props(q); });
-    router_.get ("/admin/mem",    [this](const HttpRequest& q) { return handle_mem(q); });
-    /* Stage 4: orders between the engines on this card (docs/MEMORY_PRESSURE.md §5.4). */
+    router_.get (RAD_MANAGER_ROUTE_MEM, [this](const HttpRequest& q) { return handle_mem(q); });
+    /* radiance manager's orders (park, exit: core/manager_protocol.h) and the operator's (activate,
+     * evict), docs/MEMORY_PRESSURE.md §5.4. */
     for (const char* k : {"park", "activate", "exit", "evict"})
-        router_.post(std::string("/admin/mem/") + k,
+        router_.post(std::string(RAD_MANAGER_ROUTE_MEM) + "/" + k,
                      [this, kind = std::string(k)](const HttpRequest& q) { return handle_mem_order(q, kind); });
     router_.get ("/diagnostics",         [this](const HttpRequest& q) { return handle_diagnostics(q); });
 

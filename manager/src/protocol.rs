@@ -42,7 +42,31 @@ pub const PURPOSE_STORE: &str = "store";
 pub const MAX_CHUNKS: usize = 250;
 pub const MAX_VRAM_BLOCKS: usize = 500;
 
+pub const EVENT: &str = "EVENT";
+pub const EVENT_EXTENTS: &str = "extents";
+
 pub const ROUTE_HEALTH: &str = "/health";
+/// The workers' memory routes the arbiter calls (loopback, never proxied).
+pub const ROUTE_MEM: &str = "/admin/mem";
+pub const ROUTE_MEM_PARK: &str = "/admin/mem/park";
+pub const ROUTE_MEM_EXIT: &str = "/admin/mem/exit";
+pub const MEM_SCHEMA: u32 = 2;
+pub const ITEM_SLACK: &str = "slack";
+pub const ITEM_STATE_SLOTS: &str = "state_slots";
+pub const ITEM_KV_IDLE: &str = "kv_idle";
+pub const ITEM_ARENA: &str = "arena";
+pub const ITEM_COND: &str = "cond";
+pub const ITEM_LORA_DELTA: &str = "lora_delta";
+pub const ITEM_WEIGHTS_TAIL: &str = "weights_tail";
+pub const REASON_STALE_EPOCH: &str = "stale_epoch";
+pub const REASON_ACTIVE: &str = "active";
+pub const REASON_EXITING: &str = "exiting";
+pub const REASON_NO_MANAGER: &str = "no_manager";
+pub const CLASS_NAMES: &str = "slack,kv_idle,cond,weights,working";
+pub const SOURCE_NAMES: &str = "None,HostStore,SpillFile,LayoutCache,Container,Rebuild";
+pub const STATE_RESIDENT: &str = "resident";
+/// A worker whose port was taken exits with this status (not a log line to look for).
+pub const EXIT_CANNOT_BIND: i32 = 98;
 pub const ROUTE_ADMIN_PREFIX: &str = "/admin/";
 
 pub const KVSAVE_MAGIC: &[u8; 8] = b"RADKVSAV";
@@ -122,6 +146,25 @@ mod tests {
             ("RAD_MANAGER_FILLED", FILLED),
             ("RAD_MANAGER_UNMAPPED", UNMAPPED),
             ("RAD_MANAGER_PRESSURE", PRESSURE),
+            ("RAD_MANAGER_EVENT", EVENT),
+            ("RAD_MANAGER_EVENT_EXTENTS", EVENT_EXTENTS),
+            ("RAD_MANAGER_ROUTE_MEM", ROUTE_MEM),
+            ("RAD_MANAGER_ROUTE_MEM_PARK", ROUTE_MEM_PARK),
+            ("RAD_MANAGER_ROUTE_MEM_EXIT", ROUTE_MEM_EXIT),
+            ("RAD_MANAGER_ITEM_SLACK", ITEM_SLACK),
+            ("RAD_MANAGER_ITEM_STATE_SLOTS", ITEM_STATE_SLOTS),
+            ("RAD_MANAGER_ITEM_KV_IDLE", ITEM_KV_IDLE),
+            ("RAD_MANAGER_ITEM_ARENA", ITEM_ARENA),
+            ("RAD_MANAGER_ITEM_COND", ITEM_COND),
+            ("RAD_MANAGER_ITEM_LORA_DELTA", ITEM_LORA_DELTA),
+            ("RAD_MANAGER_ITEM_WEIGHTS_TAIL", ITEM_WEIGHTS_TAIL),
+            ("RAD_MANAGER_REASON_STALE_EPOCH", REASON_STALE_EPOCH),
+            ("RAD_MANAGER_REASON_ACTIVE", REASON_ACTIVE),
+            ("RAD_MANAGER_REASON_EXITING", REASON_EXITING),
+            ("RAD_MANAGER_REASON_NO_MANAGER", REASON_NO_MANAGER),
+            ("RAD_MANAGER_CLASS_NAMES", CLASS_NAMES),
+            ("RAD_MANAGER_SOURCE_NAMES", SOURCE_NAMES),
+            ("RAD_MANAGER_STATE_RESIDENT", STATE_RESIDENT),
             ("RAD_MANAGER_PURPOSE_KV", PURPOSE_KV),
             ("RAD_MANAGER_PURPOSE_LAYERS", PURPOSE_LAYERS),
             ("RAD_MANAGER_PURPOSE_HOST", PURPOSE_HOST),
@@ -137,6 +180,8 @@ mod tests {
             ("RAD_MANAGER_FD_CONTROL", FD_CONTROL as u64),
             ("RAD_MANAGER_MAX_CHUNKS", MAX_CHUNKS as u64),
             ("RAD_MANAGER_MAX_VRAM_BLOCKS", MAX_VRAM_BLOCKS as u64),
+            ("RAD_MANAGER_MEM_SCHEMA", MEM_SCHEMA as u64),
+            ("RAD_MANAGER_EXIT_CANNOT_BIND", EXIT_CANNOT_BIND as u64),
             ("RAD_KVSAVE_VERSION", KVSAVE_VERSION as u64),
             ("RAD_KVSAVE_HEADER_BYTES", KVSAVE_HEADER_BYTES as u64),
             ("RAD_KVSAVE_OFF_VERSION", KVSAVE_OFF_VERSION as u64),

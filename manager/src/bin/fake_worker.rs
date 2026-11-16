@@ -5,7 +5,7 @@
 //! asks the manager for chunks on the control socket and saves into them (protocol 2).
 //!
 //! Knobs, as keys of its [model:NAME] section: fake-start-ms (delay before it listens), fake-bind-fail
-//! (that many starts fail to bind their port),
+//! (that many starts fail to bind their port: exit status EXIT_CANNOT_BIND), fake-fail-text (the error line of fake-fail-start),
 //! fake-fail-start = on (exits 1 at start), fake-save-entries (the save's size in 4 KiB entries), bad-option (refused by --print-config, as an unknown
 //! engine option is), max-num-seqs, max-queued-requests, max-waiting-requests, mem-kv-save-dir, max-model-len
 //! (the max_model_len its GET /v1/models reports, 4096 by default).
@@ -458,12 +458,14 @@ fn main() {
         let done = std::fs::read_to_string(&mark).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
         if done < bind_fail {
             let _ = std::fs::write(&mark, format!("{}", done + 1));
-            eprintln!("E server: cannot bind 127.0.0.1:{port}");
-            std::process::exit(1);
+            // The contract's signal is the exit status; the log line says something else on purpose.
+            eprintln!("E server: 127.0.0.1:{port} is taken");
+            std::process::exit(EXIT_CANNOT_BIND);
         }
     }
     if opts.get("fake-fail-start").map(String::as_str) == Some("on") {
-        eprintln!("E fake: startup failed on purpose");
+        // fake-fail-text: the last error line of the failed start.
+        eprintln!("{}", opts.get("fake-fail-text").map(String::as_str).unwrap_or("E fake: startup failed on purpose"));
         std::process::exit(1);
     }
     let hot_cache = get(FLAG_HOT_CACHE).as_deref() == Some("on");

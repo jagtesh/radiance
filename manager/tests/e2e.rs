@@ -386,7 +386,21 @@ fn a_worker_that_cannot_bind_its_port_is_started_again_before_any_request_is_ref
     assert_ne!(port_of(ports[1]), port_of(ports[2]), "{logs}");      // then another
     let r = m.post("/v1/chat/completions", json!({"model": "m2"}));
     assert_eq!(r.status, 503);
-    assert!(String::from_utf8_lossy(&r.body).contains("cannot bind"), "{}", String::from_utf8_lossy(&r.body));
+    assert!(String::from_utf8_lossy(&r.body).contains("could not bind its port"), "{}", String::from_utf8_lossy(&r.body));
+}
+
+/// The bind failure is the worker's exit status (the contract's EXIT_CANNOT_BIND), not words in its
+/// log: a start that fails for another reason and happens to say "cannot bind" (an engine's
+/// "cannot bind its device") is a failed start at once, never three more starts.
+#[test]
+fn a_failed_start_that_only_says_cannot_bind_is_not_started_again() {
+    let m = Mgr::start("[model:m1]\nfake-fail-start = on\nfake-fail-text = E rank 0: cannot bind its device\n", "start-failure-backoff-s = 30\n");
+    let r = m.post("/v1/chat/completions", json!({"model": "m1"}));
+    assert_eq!(r.status, 503);
+    let logs = m.logs();
+    assert!(!logs.contains("starting again"), "{logs}");
+    assert_eq!(m.status("m1")["starts"], 1, "{logs}");
+    assert!(String::from_utf8_lossy(&r.body).contains("cannot bind its device"), "{}", String::from_utf8_lossy(&r.body));
 }
 
 #[test]
