@@ -464,18 +464,24 @@ In progress
   fix, test must fail). Report: `docs/audits/2026-11-16-mutation-review.md`. Started 2026-11-16.
 
 Waiting on the user
-- [ ] A8 on Swift: turn snapshots do not help prompts under 2048 tokens (the DFlash
-  drafter caps a hit 2048 tokens before the prompt end). Decide: keep, or
-  `checkpoint-turn-ring = 0` for Swift until the drafter's window rides in the snapshot (below).
-- [ ] Run `runtime/scratch/fix-audit/teardown-probe.sh` (restarts Swift once, idle) to
-  find the 4-8 s between the exit save and exit (audit #13). Needs approval.
-- [ ] Container restart for the host memlock and huge-page changes. Note: with memlock
-  raised, pool pages become unevictable (up to the pool size). Time it when idle.
-- [ ] Codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15) are not merged. Merge or not?
+- [ ] Container restart for the host memlock and huge-page changes (user restarts on our word;
+  this session resumes after). Do it when no agent is running. Note: with memlock raised, pool
+  pages become unevictable (up to the pool size).
 
 Open
-- [ ] Carry the drafter's window in the turn snapshot (or accept the hit and decode
-  without drafts until it refills), so short Swift follow-ups reuse their cache.
+- [ ] Turn snapshots on Swift (user: keep them, find the problem, fix it): they do not help
+  prompts under 2048 tokens, because the DFlash drafter caps a hit 2048 tokens before the prompt
+  end. Carry the drafter's window in the turn snapshot (or accept the hit and decode without drafts
+  until it refills), and reduce the per-prompt cost (one snapshot copy, one extra short step).
+- [ ] Adopting a directory KV save is slow: 3.85 GiB from /dev/shm in 42.9 s (about 90 MB/s),
+  trace of 2026-11-16 13:12. This is Swift's slow first request after a restart (46 s; 90.6 s
+  after the 12:56 deploy). Expected about 1 s.
+- [ ] At a stop the manager refused a hot-cache save of 3.86 GiB ("pool 2.00 GiB free, cap room
+  12.00 GiB") instead of growing the pool, so the save went to /dev/shm (and hit the slow adopt).
+- [ ] 4-8 s between the exit save and exit (audit #13): not reproduced by the strace run of
+  13:12 (0.47 s; the save went to the directory). Re-check once a save goes to the hot cache.
+- [ ] Cosmetic: "kv tiers ... (2097152.00 TiB now, 4398046510976 entries ...)" prints an
+  unbounded host store as a number.
 - [ ] Phase 3f: the manager runs park/restore copies (HSA IPC signals, its own SDMA
   queue) and owns their calibration, the host budget, `mem-activate-hold-ms`, slack/unpark
   timers (MANAGER.md §12.1, end of §14).
@@ -493,7 +499,6 @@ Open
 - [ ] FSM property test covers the agent and weights executor only, not the KV executor.
 - [ ] Hand-started engine (no `--manager-link`) never run as a real process on the card.
 - [ ] krea2 restore refused by the card once (12:24), 4 arbitration rounds, 27 s to prepare.
-- [ ] First Swift request after the 12:56 restart took 90.6 s (24 s after 08:23).
 - [ ] O-9 turn-20 recall explanation never re-run at equal depth (C32).
 - [ ] `checkpoint-slots auto` does not count the turn ring in its per-sequence share.
 - [ ] `max-num-batched-tokens` still 2048; the promised Swift prefill-chunk measurement (A6).
@@ -505,3 +510,6 @@ Open
 - [ ] Host-only build (`-DRAD_WITH_HIP=OFF`) does not link (`rad_lora_delta_build_launch`).
 - [ ] `deploy/radiance-update/*.json` still name `--gpu-headroom-mib`.
 - [ ] Swift `/v1/models` capability flags dropped at the llama-swap cut-over.
+
+Last, after everything else (user, 2026-11-16)
+- [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
