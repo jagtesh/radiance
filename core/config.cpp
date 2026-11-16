@@ -511,8 +511,9 @@ static const Flag g_flags[] = {
                                "with the same orders (docs/MANAGER.md §12, phase 3c). Without an answer from the manager, the board" },
     { "--mem-host-claim-min-mib", "MIB", "with radiance manager, a pinned host allocation of at least this many MiB asks the\n"
                                          "manager for host room first (it shrinks its pool before answering); default 64" },
-    { "--mem-weights-ram-streams", "N", "1 (default) | 2: a RAM copy-back runs on the SDMA engine alone, or split between it and a blit\n"
-                                        "on a second stream at once (~35 GiB/s from the pool's chunks against ~15.6 for one)" },
+    { "--mem-weights-ram-streams", "N", "1 (default) | 2: a RAM copy-back runs on the SDMA engine alone (~40 GiB/s from the pool's\n"
+                                        "chunks, the link's rate), or split evenly between it and a blit on a second stream,\n"
+                                        "which is slower (~25 GiB/s) on a card whose engine has its own DMA queue" },
     { "--mem-weights-check-ms", "MS", "a restore reads back 64 bytes every 256 KiB of the restored layers this long after\n"
                                       "writing them and compares them with what was parked (default 100)" },
     { "--mem-weights-check-rounds", "N", "how often a restored group that differs is read again before the restore fails\n"
