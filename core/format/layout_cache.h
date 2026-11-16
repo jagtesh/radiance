@@ -70,7 +70,7 @@ public:
      * page cache where the filesystem allows: `dst` must then be 4 KiB aligned with room for `n`
      * rounded up to 4 KiB, and `off` a multiple of 4 KiB. */
     bool open(const std::string& dir, const std::string& key,
-              const std::vector<LayoutCacheEntry>& entries, std::string* why);
+              const std::vector<LayoutCacheEntry>& entries, std::string* why, int64_t shared_cap = 0);
     const uint8_t* data(size_t i) const { return map_ ? map_ + offs_[i] : nullptr; }
     bool read(size_t i, int64_t off, uint8_t* dst, int64_t n, bool direct) const;
 
@@ -97,6 +97,7 @@ private:
 
     std::string path_, tmp_;
     int         fd_ = -1, direct_fd_ = -1;
+    int         budget_fd_ = -1;            /* bounded-cache reader/writer lock, released on discard */
     bool        filling_ = false;
     uint8_t*    map_ = nullptr;
     int64_t     file_bytes_ = 0;

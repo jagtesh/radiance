@@ -447,14 +447,25 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   answers allowed, and grows for the rest (the next park asks again). Each chunk is pinned once with
   `rad_dev_map_file` (the engine's own userptr pin, so its copies take the DMA path) and kept while
   the worker lives; the worker never pins more than it was given.
-- **Integrity.** The restore check stays: its card-side sums of each group, taken at park, are
-  compared after the copy-back; a group that differs is read again from the file and its RAM copy is
-  dropped (re-copied at its next park). The `.rlc` stays the source of record.
-- **Never to disk.** Copies live in the pool's memfds only; nothing writes layers anywhere.
-- **Reclaim (rung H0).** Copies are clean, so under host pressure the pool may take them back: the
-  manager sends `RECLAIM <id> layers`; the worker, under its executor's lock, unpins
-  and unmaps every chunk and closes it, answers `RECLAIMED <id> <bytes>`, and its parked layers
-  restore from the file from then on; the manager then drops the chunks. Order under pressure, and
+- **Prepared weights and disk limits (2026-11-16).** Production sets `layout-cache = off`:
+  prepared base model layouts are not saved for future startups. LoRA combinations use the separate
+  `cache/lora` directory, capped at `lora-cache-max-gib = 15` GiB across workers. A cache reader
+  holds a shared budget lock; a writer needs the exclusive lock, evicts old combinations and
+  reserves its whole file before writing. A busy cache is a miss, never permission to exceed the cap.
+- **Integrity.** A fully covered group without an original-file restore path may park only after
+  a successful RAM copy or a sealed disk fallback. A refusal retains its VRAM. Restore checks
+  retain the only backing on failure; they never substitute an unavailable container source.
+- **Last-resort disk.** `mem-weights-spill-max-gib = 15` GiB is a separate shared disk budget in
+  `mem-spill-dir/weights`. Copies are allocated only when RAM is unavailable or the manager reclaims
+  the sole parked RAM copy. They are deleted after successful restore; they are not startup caches.
+  Live copies are protected by file locks, orphaned copies are cleaned on allocation, and the disk
+  free-space reserve still applies. Disabling or exhausting the budget refuses the move safely.
+- **Reclaim (rung H0).** The manager sends `RECLAIM <id> layers`. Before unmapping any sole parked
+  RAM copy, the executor seals disk backups for all such groups. If any backup fails, it rolls back
+  the new backups and retains every RAM chunk. The manager releases its chunks only after a
+  positive `RECLAIMED <id> <bytes>` acknowledgement; refusal or timeout retains ownership. The
+  configurable `mem-layer-reclaim-timeout-ms` defaults to 30000 for disk fallback IO.
+  Order under pressure, and
   for an engine's host claim (`ASK host`), only as much as is short: free chunks first (below the
   initial size too: free chunks are room kept ahead, never worth an engine or a worker's copies;
   krea2 was OOM-killed twice beside 14 GiB of them in a Swift/kroma/krea2 alternation with all

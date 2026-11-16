@@ -1099,6 +1099,7 @@ struct Config {
     std::string mem_weights_park = "off";  /* on | off: a dense text engine's layers park (rung 3a); off: VMem decommit aliasing, Stage 5 notes */
     int64_t mem_weights_restore_threads = 4;   /* reader threads restoring parked layers (O_DIRECT) */
     int64_t mem_weights_window_mib = 16;   /* each reader's pinned window (two per thread, kept once made) */
+    int64_t mem_weights_spill_max_gib = 15; /* transient disk parking storage cap, shared directory */
     bool    mem_weights_ram = false;       /* parked layers keep a copy in the manager's RAM pool (MANAGER.md §7.2) */
     int64_t mem_weights_ram_streams = 1;   /* 2: a RAM copy-back splits SDMA and a blit on two streams */
     int64_t mem_host_claim_min_mib = 64;   /* pinned host allocations this large claim room from the manager */

@@ -36,6 +36,8 @@
 #include <cstring>
 #include <filesystem>
 #include <random>
+#include <future>
+#include <atomic>
 #include <vector>
 
 using namespace rad;
@@ -1122,4 +1124,148 @@ TEST(parked_layers_restore_from_their_ram_copies_over_a_hundred_cycles_and_fall_
     CHECK_EQ(f.xw.report().value("verify_failures", (int64_t)-1), (int64_t)0);
     (void)f.xw.drop_ram("the test");
     for (int fd : owned) ::close(fd);
+}
+
+namespace {
+void configure_ram_only(Fixture& f, mp::XWeights& xw, int64_t spill_cap) {
+    auto groups = f.xw.groups();
+    for (auto& g : groups) {
+        g.runs.clear(); g.need = g.covered = 0; g.unsourced = g.parkable = false;
+        g.ram_off = -1; g.source = mp::Source::None;
+    }
+    mp::XWeights::Config c;
+    c.ram = true; c.verify = true; c.check_ms = 0; c.window = 64 * KiB;
+    c.spill_dir = f.dir + "/disk-fallback"; c.spill_cap = spill_cap;
+    xw.configure(c, &f.pools.weights(), std::move(groups));
+    for (size_t i = 0; i < f.units.size(); ++i)
+        xw.note(f.region_off + f.layout.off[i], f.units[i].bytes, mp::Source::None, -1, 0);
+    xw.finish_load();
+}
+void provide_test_ram(mp::XWeights& xw) {
+    xw.set_ram_source([](int64_t bytes) {
+        const int64_t cb = granule();
+        std::vector<int> fds;
+        for (int64_t n = 0; n < bytes; n += cb) {
+            const int fd = ::memfd_create("ram-only-test", MFD_CLOEXEC);
+            if (fd < 0 || ::ftruncate(fd, cb) != 0) { CHECK(false); return std::shared_ptr<mp::ChunkList>{}; }
+            fds.push_back(fd);
+        }
+        return std::make_shared<mp::ChunkList>(std::move(fds), cb);
+    });
+    if (!rad::device_is_host()) return; // Production maps and pins memfds with rad_dev_map_file.
+    xw.set_ram_mapper([](int fd, int64_t n) -> void* {
+        void* p = ::mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        return p == MAP_FAILED ? nullptr : p;
+    }, [](void* p, int64_t n) { ::munmap(p, n); });
+}
+int spill_files(const std::string& dir) {
+    int n = 0;
+    if (std::filesystem::exists(dir)) for (const auto& e : std::filesystem::directory_iterator(dir))
+        if (e.path().filename().string().find("park-") == 0) ++n;
+    return n;
+}
+}
+
+TEST(ram_only_weights_never_decommit_without_a_verified_backing_copy) {
+    Fixture f(2, scratch("ram-only-refusal"));
+    mp::XWeights xw; configure_ram_only(f, xw, 0);
+    const auto tail = xw.tail_for(INT64_MAX);
+    REQUIRE(!tail.empty());
+    auto result = xw.park(tail, "no RAM and disk disabled");
+    CHECK_EQ(result.groups, 0); CHECK(!result.refused.empty());
+    CHECK_EQ(f.region_sum(), f.reference);
+    CHECK_EQ(xw.parked_bytes(), 0);
+}
+TEST(ram_only_weights_use_ram_first_and_keep_it_when_fallback_is_full) {
+    Fixture f(2, scratch("ram-only-first"));
+    mp::XWeights xw; configure_ram_only(f, xw, 0); provide_test_ram(xw);
+    const auto tail = xw.tail_for(INT64_MAX);
+    REQUIRE_EQ(xw.park(tail, "RAM first").groups, (int)tail.size());
+    CHECK_EQ(spill_files(f.dir + "/disk-fallback"), 0);
+    CHECK_EQ(xw.drop_ram("disk budget unavailable"), 0);
+    for (const auto& g : xw.groups()) CHECK(g.ram);
+    const auto result = xw.restore("RAM retained");
+    CHECK_EQ(result.st, RAD_OK); CHECK(result.ram_bytes > 0); CHECK_EQ(result.read_bytes, 0);
+    CHECK_EQ(f.region_sum(), f.reference);
+}
+TEST(ram_only_weights_spill_only_as_fallback_and_remove_the_copy_on_restore) {
+    Fixture f(2, scratch("ram-only-spill"));
+    mp::XWeights xw; configure_ram_only(f, xw, 64 * MiB);
+    const auto tail = xw.tail_for(INT64_MAX);
+    REQUIRE_EQ(xw.park(tail, "RAM unavailable").groups, (int)tail.size());
+    CHECK_EQ(spill_files(f.dir + "/disk-fallback"), (int)tail.size());
+    const auto result = xw.restore("disk fallback");
+    REQUIRE_EQ(result.st, RAD_OK); CHECK(result.read_bytes > 0); CHECK_EQ(result.ram_bytes, 0);
+    CHECK_EQ(f.region_sum(), f.reference);
+    CHECK_EQ(spill_files(f.dir + "/disk-fallback"), 0);
+}
+TEST(reclaiming_the_only_ram_copy_writes_a_bounded_disk_fallback_first) {
+    Fixture f(2, scratch("ram-only-reclaim"));
+    mp::XWeights xw; configure_ram_only(f, xw, 64 * MiB); provide_test_ram(xw);
+    const auto tail = xw.tail_for(INT64_MAX);
+    REQUIRE_EQ(xw.park(tail, "RAM first").groups, (int)tail.size());
+    REQUIRE(xw.drop_ram("host RAM pressure") > 0);
+    CHECK_EQ(spill_files(f.dir + "/disk-fallback"), (int)tail.size());
+    REQUIRE_EQ(xw.restore("after host reclaim").st, RAD_OK);
+    CHECK_EQ(f.region_sum(), f.reference);
+    CHECK_EQ(spill_files(f.dir + "/disk-fallback"), 0);
+}
+TEST(partial_disk_capacity_rolls_back_reclaim_and_preserves_every_ram_copy) {
+    Fixture f(2, scratch("ram-only-partial-reclaim"));
+    mp::XWeights xw; configure_ram_only(f, xw, granule()); provide_test_ram(xw);
+    const auto tail = xw.tail_for(INT64_MAX);
+    REQUIRE_EQ(xw.park(tail, "RAM first").groups, (int)tail.size());
+    CHECK_EQ(xw.drop_ram("not enough disk for all parked groups"), 0);
+    CHECK_EQ(spill_files(f.dir + "/disk-fallback"), 0);
+    for (const auto& g : xw.groups()) CHECK(g.ram);
+    const auto result = xw.restore("reclaim rollback");
+    REQUIRE_EQ(result.st, RAD_OK); CHECK(result.ram_bytes > 0);
+    CHECK_EQ(f.region_sum(), f.reference);
+}
+TEST(parking_disk_budget_is_shared_and_reclaims_only_unlocked_orphans) {
+    const std::string dir = scratch("park-disk-cap");
+    std::string why;
+    auto first = mp::WeightSpill::reserve(dir, 8192, 12288, 0, &why);
+    REQUIRE(first);
+    CHECK(!mp::WeightSpill::reserve(dir, 8192, 12288, 0, &why));
+    // A closed/unlocked file is precisely the observable state left by a crashed writer.
+    const auto orphan = dir + "/park-orphan";
+    const int fd = ::open(orphan.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    REQUIRE(fd >= 0); REQUIRE_EQ(::ftruncate(fd, 8192), 0); ::close(fd);
+    auto second = mp::WeightSpill::reserve(dir, 4096, 12288, 0, &why);
+    REQUIRE(second); CHECK(!std::filesystem::exists(orphan));
+    CHECK_EQ(spill_files(dir), 2);
+    first.reset(); second.reset(); CHECK_EQ(spill_files(dir), 0);
+    std::filesystem::remove_all(dir);
+}
+
+TEST(parking_disk_budget_serializes_concurrent_reservations_and_checks_io_bounds) {
+    const auto dir = scratch("parking-concurrent");
+    std::promise<void> release;
+    auto gate = release.get_future().share();
+    std::atomic<int> ready{0};
+    std::vector<std::future<bool>> futures;
+    for (int i = 0; i < 8; ++i) futures.push_back(std::async(std::launch::async, [&] {
+        std::string why;
+        auto copy = mp::WeightSpill::reserve(dir, 4096, 8192, 0, &why);
+        ++ready; gate.wait(); return bool(copy);
+    }));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (ready < 8 && std::chrono::steady_clock::now() < deadline) std::this_thread::yield();
+    CHECK_EQ(ready.load(), 8);
+    CHECK_EQ(spill_files(dir), 2);
+    release.set_value();
+    int successes = 0; for (auto& f : futures) successes += f.get();
+    CHECK_EQ(successes, 2); CHECK_EQ(spill_files(dir), 0);
+    std::string why;
+    auto copy = mp::WeightSpill::reserve(dir, 8192, 8192, 0, &why);
+    REQUIRE(copy);
+    void *input = nullptr, *output = nullptr;
+    REQUIRE_EQ(::posix_memalign(&input, 4096, 8192), 0);
+    REQUIRE_EQ(::posix_memalign(&output, 4096, 8192), 0);
+    std::memset(input, 0x6a, 8192);
+    CHECK(copy->write(input, 8192, 0)); CHECK(copy->seal());
+    CHECK(copy->read(output, 8192, 0)); CHECK(std::memcmp(input, output, 8192) == 0);
+    CHECK(!copy->write(input, 4096, 8192)); CHECK(!copy->read(output, 4096, 8192));
+    std::free(input); std::free(output); copy.reset(); std::filesystem::remove_all(dir);
 }

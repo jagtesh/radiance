@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/mman.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/vfs.h>
@@ -195,11 +196,19 @@ void LayoutCache::discard() {
     filling_ = false;
     if (!tmp_.empty()) ::unlink(tmp_.c_str());
     tmp_.clear();
+    if (budget_fd_ >= 0) ::close(budget_fd_);
+    budget_fd_ = -1;
 }
 
 bool LayoutCache::open(const std::string& dir, const std::string& key,
-                       const std::vector<LayoutCacheEntry>& entries, std::string* why) {
+                       const std::vector<LayoutCacheEntry>& entries, std::string* why, int64_t shared_cap) {
     discard();
+    if (shared_cap > 0) {
+        budget_fd_ = ::open((dir + "/.budget.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+        if (budget_fd_ < 0 || ::flock(budget_fd_, LOCK_SH | LOCK_NB) != 0) {
+            *why = "bounded cache is being filled or unavailable"; discard(); return false;
+        }
+    }
     path_ = dir + "/" + kPrefix + key + kSuffix;
     const int fd = ::open(path_.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
@@ -212,7 +221,7 @@ bool LayoutCache::open(const std::string& dir, const std::string& key,
     Header h{};
     std::vector<Slot> slots(entries.size());
     const bool read_ok =
-        ::fstat(fd, &st) == 0 && st.st_size == want &&
+        ::fstat(fd, &st) == 0 && st.st_size == want && (shared_cap <= 0 || st.st_size <= shared_cap) &&
         ::pread(fd, &h, sizeof h, 0) == (ssize_t)sizeof h &&
         ::pread(fd, slots.data(), slots.size() * sizeof(Slot), sizeof h) ==
             (ssize_t)(slots.size() * sizeof(Slot));
@@ -293,8 +302,17 @@ bool LayoutCache::begin(const std::string& dir, const std::string& key,
         *why = fmt("mkdir %s: %s", dir.c_str(), errno_text().c_str());
         return false;
     }
+    if (max_bytes > 0) {
+        budget_fd_ = ::open((dir + "/.budget.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+        if (budget_fd_ < 0 || ::flock(budget_fd_, LOCK_EX | LOCK_NB) != 0) {
+            *why = "bounded cache is in use; building without persistence"; discard(); return false;
+        }
+    }
     path_ = dir + "/" + kPrefix + key + kSuffix;
 
+    if (max_bytes > 0 && ::unlink(path_.c_str()) != 0 && errno != ENOENT) {
+        *why = "cannot remove the previous bounded-cache entry"; discard(); return false;
+    }
     /* What is there: other models' files, oldest use first, and dead fills' temporaries. */
     struct Old { std::string path; int64_t bytes; timespec used; };
     std::vector<Old> old;
@@ -346,7 +364,9 @@ bool LayoutCache::begin(const std::string& dir, const std::string& key,
                  humanb(old[i].bytes).c_str(),
                  over_cap ? fmt("the cap is %s", humanb(max_bytes).c_str()).c_str()
                           : fmt("%s has %s free", dir.c_str(), humanb(space).c_str()).c_str());
-        ::unlink(old[i].path.c_str());
+        if (::unlink(old[i].path.c_str()) != 0) {
+            *why = "cannot evict a cache entry"; discard(); return false;
+        }
         held -= old[i].bytes;
         space += old[i].bytes;
     }

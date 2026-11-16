@@ -62,6 +62,7 @@ pub static MANAGER_SPECS: &[Spec] = &[
     spec("client-header-timeout-s", "60", Kind::Int(1, 3600), "silence allowed while a request's head is read, and a keep-alive connection's idle time"),
     spec("hot-cache", "on", Kind::Switch, "a manager-held memory file per model carries the KV a worker saves at exit to its next start (docs/MANAGER.md §7); off: the directories"),
     spec("hot-cache-cap-mib", "16384", Kind::Int(0, 1 << 30), "all models' hot caches together; a worker's save is capped at what the others leave"),
+    spec("mem-layer-reclaim-timeout-ms", "30000", Kind::Int(1, 600000), "RAM layer reclaim deadline, including last-resort disk writes; no positive acknowledgement keeps the chunks"),
     spec("hot-cache-pool-chunk-mib", "256", Kind::Int(1, 65536), "the host-RAM pool's chunk: one pre-faulted memory file; a save gets as many as it needs (at most 250)"),
     spec("hot-cache-pool-initial-mib", "20480", Kind::Int(0, 1 << 30), "pool size filled and pre-faulted in the background at manager start, and kept under host pressure"),
     spec("hot-cache-pool-grow-watermark-mib", "2048", Kind::Int(0, 1 << 30), "the pool grows when its free pre-faulted space falls below this"),

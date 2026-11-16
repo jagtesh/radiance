@@ -18,9 +18,11 @@
  *
  * Restore sources are recorded while the engine loads (§6.1 "Restore source recorded at load"):
  * a weight laid out for its kernel comes from its layout cache entry (format/layout_cache.h), one
- * stored as the container holds it from the container's plane. A group with any byte neither
- * covers is a Rebuild group and never parks (v1 does not re-sweep the container; reported
- * `parkable: false`). Parks are therefore always a contiguous tail of parkable groups: the plan
+ * stored as the container holds it from the container's plane. With RAM parking enabled,
+ * prepared weights without a durable file source are copied to manager-owned host chunks before
+ * decommit. A bounded transient disk copy is the last resort if RAM is unavailable or reclaimed;
+ * refusal retains the sole backing. Groups with incomplete coverage never park.
+ * Parks are always a contiguous tail of parkable groups: the plan
  * asks for the deepest first, and a request for a group above a resident one is refused.
  *
  * Debug guard (§4.1 rule 5): with RADIANCE_DEBUG_MEM_VERIFY=1 every park takes an FNV-1a sum of
@@ -32,6 +34,7 @@
 #pragma once
 #include "mempress/kvsave.h"
 #include "mempress/types.h"
+#include "mempress/weight_spill.h"
 
 #include <nlohmann/json.hpp>
 
@@ -79,6 +82,8 @@ public:
         /* --mem-weights-ram: a parked group keeps a copy in host RAM from radiance manager's pool
          * (docs/MANAGER.md §7.2), and its restore copies it back (H2D) instead of reading the
          * file. The file stays the source of a group without a copy and of a check's re-read. */
+        std::string spill_dir;
+        int64_t spill_cap = 0, disk_reserve = 0;
         bool    ram = false;
         /* --mem-weights-ram-streams: 2 splits a copy-back evenly between the card's SDMA engine (on
          * the executor's stream) and a blit on a second stream. Measured on Swift, 15.8 GiB, once
@@ -93,6 +98,8 @@ public:
         int64_t off = 0, bytes = 0;          /* in the pool, granule-aligned and padded */
         int64_t need = 0;                    /* bytes of weights placed in the group */
         int64_t covered = 0;                 /* ... of them with a recorded restore source */
+        bool    ram_only = false;           /* no persistent prepared-weight backing */
+        std::shared_ptr<WeightSpill> spill;  /* exists only while parked without a RAM copy */
         bool    unsourced = false;           /* a weight with no source (Rebuild) */
         bool    parkable = false;            /* set by finish_load() */
         bool    parked = false;
@@ -178,6 +185,7 @@ public:
     void set_ram_source(std::function<std::shared_ptr<ChunkList>(int64_t bytes)> ask) { ram_ask_ = std::move(ask); }
     void enable_ram(int streams = 1) { cfg_.ram = true; cfg_.ram_streams = streams; }
     bool ram_on() const { return cfg_.ram; }
+    bool ram_wired() const { return bool(ram_ask_); }
     /* Test seam: how a chunk is pinned and mapped, and unmapped (default rad_dev_map_file and
      * rad_dev_free(RAD_MEM_HOST_MAPPED)); a host-backend test maps with plain mmap. */
     void set_ram_mapper(std::function<void*(int fd, int64_t bytes)> map, std::function<void(void*, int64_t)> unmap) {
@@ -199,6 +207,8 @@ public:
 private:
     int  ensure_windows();
     /* Room in the RAM copies for [0, end): asks for more when short. False if there is none. */
+    bool spill_group(Group& g, bool from_ram);
+    int restore_spill(Group& g, int64_t* bytes);
     bool ram_room(int64_t end);
     /* The copy list of `g` to (true) or from its RAM copy, appended to `segs`; the caller submits
      * one list (the card's DMA engine) and syncs. */
@@ -212,6 +222,7 @@ private:
     std::vector<void*> ram_maps_;            /* one pinned mapping a chunk, in order */
     int64_t ram_chunk_ = 0;
     int64_t ram_cap_ = 0;
+    int64_t ram_last_drop_ = 0;
     int64_t ram_copies_ = 0, ram_copy_bytes_ = 0, ram_restore_bytes_ = 0, ram_drops_ = 0;
     double  ram_copy_ms_ = 0, ram_restore_ms_ = 0, ram_pin_ms_ = 0;
     int  read_runs(const std::vector<const WeightRun*>& runs, int64_t* read_bytes, std::string* why);

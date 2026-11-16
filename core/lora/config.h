@@ -11,6 +11,7 @@
  * the number of adapters named. */
 #pragma once
 #include <string>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -34,6 +35,7 @@ struct LoraConfig {
     /* Keep each combination's delta weights on disk beside the layout cache (--lora-delta cache).
      * Off by default: a build on the card takes seconds and a combination is 6 GiB of disk. */
     bool delta_cache = false;
+    int64_t cache_max_gib = 15;        /* shared disk budget; 0 disables persistence */
     static constexpr int kDefaultRank = 16, kDefaultGenRank = 64;
     int rank(bool generator) const {
         return max_rank > 0 ? max_rank : generator ? kDefaultGenRank : kDefaultRank;

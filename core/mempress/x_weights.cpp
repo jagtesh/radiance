@@ -80,7 +80,8 @@ void XWeights::note(int64_t dst, int64_t bytes, Source src, int32_t entry, int64
     Group& g = *(it - 1);
     if (dst < g.off || dst + bytes > g.off + g.bytes) return;
     g.need += bytes;
-    if (src == Source::None) { g.unsourced = true; return; }
+    if (src == Source::None && !cfg_.ram) { g.unsourced = true; return; }
+    if (src == Source::None) g.ram_only = true;
     g.covered += bytes;
     g.runs.push_back({src, entry, foff, bytes, dst, name, 0});
 }
@@ -119,8 +120,12 @@ void XWeights::finish_load() {
             }
         }
         int64_t by_lc = 0, by_ct = 0;
-        for (const WeightRun& r : g.runs) (r.src == Source::LayoutCache ? by_lc : by_ct) += r.bytes;
+        for (const WeightRun& r : g.runs) {
+            if (r.src == Source::LayoutCache) by_lc += r.bytes;
+            else if (r.src == Source::Container) by_ct += r.bytes;
+        }
         g.source = g.runs.empty() ? Source::Rebuild : by_lc >= by_ct ? Source::LayoutCache : Source::Container;
+        if (g.ram_only) g.source = Source::HostStore;
         if (by_lc > 0 && !lc_) g.unsourced = true;
         if (by_ct > 0 && container_.empty()) g.unsourced = true;
         g.parkable = !g.unsourced && g.need > 0 && g.covered == g.need;
@@ -348,7 +353,15 @@ XWeights::ParkResult XWeights::park(std::vector<int32_t> layers, const char* why
             }
         }
     }
-    ram_lk.unlock();
+    size_t backed = 0;
+    for (; backed < todo.size(); ++backed) {
+        Group& g = *todo[backed];
+        if (g.ram_only && !g.ram && !spill_group(g, false)) {
+            res.refused = fmt("layer %d has neither RAM room nor disk fallback capacity", g.layer);
+            break;
+        }
+    }
+    todo.resize(backed);
     for (Group* g : todo) {
         const int st = pool_->decommit(g->off, g->bytes);
         if (st < 0) {
@@ -363,6 +376,7 @@ XWeights::ParkResult XWeights::park(std::vector<int32_t> layers, const char* why
         if (res.groups == 1) res.last = g->layer;   /* deepest first: the first is the last layer */
         res.first = g->layer;
     }
+    for (Group* g : todo) if (!g->parked) g->spill.reset();
     parks_ += res.groups > 0;
     park_bytes_ += res.bytes;
     park_groups_ += res.groups;
@@ -568,7 +582,12 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
                 continue;
             }
             g->ram = false;
-            for (const WeightRun& r : g->runs) runs.push_back(&r);
+            if (g->ram_only) {
+                if (restore_spill(*g, &res.read_bytes) < 0) {
+                    for (Group* x : todo) (void)pool_->decommit(x->off, x->bytes);
+                    res.st = RAD_E_IO; res.why = "parked weight spill could not be restored"; return res;
+                }
+            } else for (const WeightRun& r : g->runs) runs.push_back(&r);
         }
         if (from_ram > 0) {
             /* Two engines at once (ram_streams 2): about half the bytes to an SDMA list on the
@@ -594,6 +613,10 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
             ok = ok && rad_memcpy_list_async(segs.data(), (int)segs.size(), 0, (RadStream)stream_) == RAD_OK;
             ok = rad_stream_sync((RadStream)stream_) == RAD_OK && ok;
             if (!blit.empty()) ok = rad_stream_sync((RadStream)stream2_) == RAD_OK && ok;
+            if (!ok && std::any_of(todo.begin(), todo.end(), [](const Group* g) { return g->ram_only; })) {
+                for (Group* g : todo) (void)pool_->decommit(g->off, g->bytes);
+                res.st = RAD_E_DEVICE; res.why = "RAM-only weight restore failed; backing copies retained"; return res;
+            }
             if (!ok) {
                 /* Nothing trusted from the stream: every group from the file. */
                 runs.clear();
@@ -606,9 +629,11 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
             ram_restore_ms_ += res.ram_ms;
         }
     }
-    ram_lk.unlock();
+    // Hold RAM copies through the restore checks; a concurrent reclaim cannot remove the only backing.
     std::string err;
-    const int st = runs.empty() ? RAD_OK : read_runs(runs, &res.read_bytes, &err);
+    int64_t read_bytes = 0;
+    const int st = runs.empty() ? RAD_OK : read_runs(runs, &read_bytes, &err);
+    res.read_bytes += read_bytes;
     if (st < 0) {
         for (Group* g : todo) (void)pool_->decommit(g->off, g->bytes);
         res.st = st;
@@ -657,8 +682,22 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
         res.reread_groups += (int)bad.size();
         check_rereads_ += (int64_t)bad.size();
         for (Group* g : bad) {
-            g->ram = false;   /* its RAM copy is not trusted again: copied anew at the next park */
-            for (const WeightRun& r : g->runs) again.push_back(&r);
+            if (g->ram_only) {
+                if (g->ram) {
+                    std::vector<RadCopySeg> segs; ram_segs(*g, false, &segs);
+                    if (rad_memcpy_list_async(segs.data(), (int)segs.size(), 0, (RadStream)stream_) < 0 ||
+                        rad_stream_sync((RadStream)stream_) < 0) {
+                        for (Group* x : todo) (void)pool_->decommit(x->off, x->bytes);
+                        res.st = RAD_E_DEVICE; res.why = "RAM-only weight check repair failed"; return res;
+                    }
+                } else if (restore_spill(*g, &res.read_bytes) < 0) {
+                    for (Group* x : todo) (void)pool_->decommit(x->off, x->bytes);
+                    res.st = RAD_E_IO; res.why = "weight spill check repair failed"; return res;
+                }
+            } else {
+                g->ram = false;   /* persistent source can replace an untrusted RAM copy */
+                for (const WeightRun& r : g->runs) again.push_back(&r);
+            }
         }
         int64_t rb = 0;
         std::string e2;
@@ -697,6 +736,7 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
             }
         }
         g->parked = false;
+        g->spill.reset();    // a disk fallback is not retained as a prepared-weight cache
         g->last_restore_mono = now;
         parked_bytes_ -= g->bytes;
         res.bytes += g->bytes;
@@ -719,6 +759,44 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
 }
 
 /* ------------------------------------------------------------------ the RAM copies (§7.2) */
+
+bool XWeights::spill_group(Group& g, bool from_ram) {
+    if (g.spill) return true;
+    std::string why;
+    auto spill = WeightSpill::reserve(cfg_.spill_dir, g.bytes, cfg_.spill_cap, cfg_.disk_reserve, &why);
+    if (!spill) { RAD_WARN("mem: weight disk fallback refused: %s", why.c_str()); return false; }
+    int64_t at = 0;
+    if (from_ram) {
+        std::vector<RadCopySeg> segs; ram_segs(g, false, &segs);
+        for (const auto& c : segs) {
+            if (!spill->write(c.src, c.bytes, at)) return false;
+            at += c.bytes;
+        }
+    } else {
+        for (; at < g.bytes;) {
+            const int64_t n = std::min(window_bytes_, g.bytes - at);
+            if (rad_memcpy_async(windows_, (char*)pool_->base() + g.off + at, n, (RadStream)stream_) < 0 ||
+                rad_stream_sync((RadStream)stream_) < 0 || !spill->write(windows_, n, at)) return false;
+            at += n;
+        }
+    }
+    if (at != g.bytes || !spill->seal()) return false;
+    g.spill = std::move(spill);
+    RAD_INFO("mem: parked weight disk fallback: layer %d, %s (RAM unavailable or reclaimed)", g.layer, gib(g.bytes).c_str());
+    return true;
+}
+
+int XWeights::restore_spill(Group& g, int64_t* bytes) {
+    if (!g.spill || ensure_windows() < 0) return RAD_E_NOTFOUND;
+    for (int64_t at = 0; at < g.bytes;) {
+        const int64_t n = std::min(window_bytes_, g.bytes - at);
+        if (!g.spill->read(windows_, n, at) ||
+            rad_memcpy_async((char*)pool_->base() + g.off + at, windows_, n, (RadStream)stream_) < 0 ||
+            rad_stream_sync((RadStream)stream_) < 0) return RAD_E_IO;
+        at += n; *bytes += n;
+    }
+    return RAD_OK;
+}
 
 bool XWeights::ram_room(int64_t end) {
     if (end <= ram_cap_) return true;
@@ -759,7 +837,17 @@ void XWeights::ram_segs(const Group& g, bool to_host, std::vector<RadCopySeg>* s
 
 int64_t XWeights::drop_ram(const char* why) {
     std::lock_guard<std::mutex> lk(ram_mu_);
-    if (ram_maps_.empty() && ram_lists_.empty()) return 0;
+    if (ram_maps_.empty() && ram_lists_.empty()) return ram_last_drop_;
+    // Save every sole parked backing before releasing any chunks. Refusal is all-or-nothing.
+    std::vector<Group*> created;
+    for (Group& g : groups_) if (g.parked && g.ram_only && g.ram && !g.spill) {
+        if (!spill_group(g, true)) {
+            for (Group* p : created) p->spill.reset();
+            RAD_WARN("mem: RAM reclaim refused: layer %d has no disk fallback capacity", g.layer);
+            return 0;
+        }
+        created.push_back(&g);
+    }
     const int64_t bytes = ram_cap_;
     for (void* p : ram_maps_) {   /* unpinned and unmapped first */
         if (ram_unmap_) ram_unmap_(p, ram_chunk_);
@@ -769,6 +857,7 @@ int64_t XWeights::drop_ram(const char* why) {
     ram_lists_.clear();   /* closes the descriptors */
     ram_cap_ = 0;
     for (Group& g : groups_) g.ram = false;
+    ram_last_drop_ = bytes;
     ++ram_drops_;
     RAD_INFO("mem: weights RAM copies dropped (%s, %s): parked layers restore from the file", gib(bytes).c_str(),
              why ? why : "asked");
@@ -795,7 +884,7 @@ nlohmann::ordered_json XWeights::report() const {
     int64_t run = 0;
     auto flush = [&] {
         if (!first) return;
-        parked.push_back({{"first", first->layer}, {"last", last->layer}, {"bytes", run}, {"source", name(first->source)}});
+        parked.push_back({{"first", first->layer}, {"last", last->layer}, {"bytes", run}, {"source", name(first->spill ? Source::SpillFile : first->source)}});
         first = last = nullptr;
         run = 0;
     };
