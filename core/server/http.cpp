@@ -1006,6 +1006,14 @@ int HttpTransport::serve(const Router& router, const TransportOptions& o) {
         return httplib::Server::HandlerResponse::Handled;
     });
 
+    /* SO_REUSEADDR beside the library's SO_REUSEPORT: the connections of a stopped engine linger in
+     * TIME_WAIT on its port for a minute, and without SO_REUSEADDR on them radiance manager's probe
+     * of that port (a listener with SO_REUSEADDR) finds it taken, so every restart within the minute
+     * moved the engine one port up; the eighth of a run of quick restarts then failed to bind. */
+    svr.set_socket_options([](socket_t sock) {
+        httplib::default_socket_options(sock);
+        httplib::set_socket_opt(sock, SOL_SOCKET, SO_REUSEADDR, 1);
+    });
     /* Bind once: binding a named port and then any port would leave the first socket bound and
      * unused. */
     const int port = o.port == 0 ? svr.bind_to_any_port(o.host.c_str())

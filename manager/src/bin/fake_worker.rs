@@ -4,7 +4,8 @@
 //! cancellations, adopts a hot cache from the chunks it inherits (descriptor 10 on), and at SIGTERM
 //! asks the manager for chunks on the control socket and saves into them (protocol 2).
 //!
-//! Knobs, as keys of its [model:NAME] section: fake-start-ms (delay before it listens),
+//! Knobs, as keys of its [model:NAME] section: fake-start-ms (delay before it listens), fake-bind-fail
+//! (that many starts fail to bind their port),
 //! fake-fail-start = on (exits 1 at start), fake-save-entries (the save's size in 4 KiB entries), bad-option (refused by --print-config, as an unknown
 //! engine option is), max-num-seqs, max-queued-requests, max-waiting-requests, mem-kv-save-dir.
 //! FAKE_PROTOCOL in the environment overrides the protocol version it answers.
@@ -393,6 +394,17 @@ fn main() {
     }
     let num = |k: &str| opts.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
     println!("I fake worker {served}: pid {}, port {port}", std::process::id());
+    // fake-bind-fail = N: the first N starts end as an engine's does when its port is taken.
+    let bind_fail = num("fake-bind-fail");
+    if bind_fail > 0 {
+        let mark = format!("{conf}.{served}.bind-failures");
+        let done = std::fs::read_to_string(&mark).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0);
+        if done < bind_fail {
+            let _ = std::fs::write(&mark, format!("{}", done + 1));
+            eprintln!("E server: cannot bind 127.0.0.1:{port}");
+            std::process::exit(1);
+        }
+    }
     if opts.get("fake-fail-start").map(String::as_str) == Some("on") {
         eprintln!("E fake: startup failed on purpose");
         std::process::exit(1);
