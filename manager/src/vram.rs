@@ -187,6 +187,7 @@ impl Hsa {
 
 /// One layout's blocks: a worker's weights pool, one block a granule.
 pub struct Blocks {
+    pub granule: u64,
     pub handles: Vec<Option<u64>>,
     pub filled: bool,
     pub mappers: BTreeSet<String>,
@@ -203,10 +204,12 @@ impl Ledger {
     /// Blocks [first, first + count) of `key` for `worker` (made as needed), exported; and whether
     /// the whole key already holds its contents.
     pub fn give(&mut self, key: &str, worker: &str, first: usize, count: usize, granule: u64) -> Result<(Vec<OwnedFd>, bool), String> {
-        if granule != self.hsa.granule {
-            return Err(format!("granule {granule} is not the card's {}", self.hsa.granule));
+        // The worker's map granule (VMem's, 2 MiB here); blocks are made that size, a whole
+        // number of the card's allocation granule.
+        if granule == 0 || granule % self.hsa.granule != 0 {
+            return Err(format!("granule {granule} is not a multiple of the card's {}", self.hsa.granule));
         }
-        let b = self.keys.entry(key.to_string()).or_insert_with(|| Blocks { handles: Vec::new(), filled: false, mappers: BTreeSet::new(), last: Instant::now() });
+        let b = self.keys.entry(key.to_string()).or_insert_with(|| Blocks { granule, handles: Vec::new(), filled: false, mappers: BTreeSet::new(), last: Instant::now() });
         if b.handles.len() < first + count {
             b.handles.resize(first + count, None);
         }
@@ -263,7 +266,6 @@ impl Ledger {
 
     /// Releases the least recently used keys no worker maps until `need` bytes are released.
     pub fn release_idle(&mut self, need: u64) -> u64 {
-        let g = self.hsa.granule;
         let mut idle: Vec<(Instant, String)> = self.keys.iter().filter(|(_, b)| b.mappers.is_empty()).map(|(k, b)| (b.last, k.clone())).collect();
         idle.sort();
         let mut freed = 0;
@@ -274,7 +276,7 @@ impl Ledger {
             if let Some(b) = self.keys.remove(&k) {
                 for h in b.handles.into_iter().flatten() {
                     self.hsa.release(h);
-                    freed += g;
+                    freed += b.granule;
                 }
             }
         }
@@ -282,9 +284,8 @@ impl Ledger {
     }
 
     pub fn bytes(&self) -> (u64, u64) {
-        let g = self.hsa.granule;
-        let held: u64 = self.keys.values().map(|b| b.handles.iter().flatten().count() as u64 * g).sum();
-        let idle: u64 = self.keys.values().filter(|b| b.mappers.is_empty()).map(|b| b.handles.iter().flatten().count() as u64 * g).sum();
+        let held: u64 = self.keys.values().map(|b| b.handles.iter().flatten().count() as u64 * b.granule).sum();
+        let idle: u64 = self.keys.values().filter(|b| b.mappers.is_empty()).map(|b| b.handles.iter().flatten().count() as u64 * b.granule).sum();
         (held, idle)
     }
 }
