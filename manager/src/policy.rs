@@ -512,6 +512,140 @@ mod tests {
         assert_eq!(p.shortfall, 0);
     }
 
+    /// The ladder's order over random fleets, and invariant I5 (docs/MEMORY_PRESSURE.md §1: no
+    /// weight extent of any model is planned while any parkable idle KV extent is left). Ported
+    /// from the engines' C++ ladder test when that ladder was deleted (board retirement): the
+    /// manager is the only planner, so the property is tested here, on the planner that runs.
+    #[test]
+    fn random_fleets_keep_the_ladder_order_and_i5() {
+        const KIB: i64 = 1024;
+        const MIB: i64 = 1024 * KIB;
+        const GIB: i64 = 1024 * MIB;
+        const S: u64 = 1_000_000_000;
+        // xorshift64*: deterministic, no dependency.
+        let mut x: u64 = 0x9E3779B97F4A7C15;
+        let mut pick = move |lo: i64, hi: i64| -> i64 {
+            x ^= x >> 12;
+            x ^= x << 25;
+            x ^= x >> 27;
+            lo + (x.wrapping_mul(0x2545F4914F6CDD1D) >> 11) as i64 % (hi - lo + 1)
+        };
+        let base = |id: u64, cls: u8, bytes: i64| Extent { id, cls, state: STATE_RESIDENT, vram_bytes: bytes, ..Default::default() };
+        let now: u64 = 1_000_000 * S;
+        let (mut plans, mut weight_plans, mut i1_checks) = (0, 0, 0);
+        for _round in 0..600 {
+            let n = pick(1, 4) as i32;
+            let mut fleet: Vec<EngineView> = Vec::new();
+            let mut id = 1u64;
+            for g in 0..n {
+                let mut e = EngineView { id: g + 1, ..Default::default() };
+                e.in_flight = if pick(0, 3) == 0 { pick(1, 4) as i32 } else { 0 };
+                e.claim_queued = pick(0, 5) == 0;
+                e.last_active_ns = now - pick(0, 5000) as u64 * S;
+                for _ in 0..pick(0, 6) {
+                    let mut k = base(id, CLASS_KV_IDLE, pick(1, 200) * MIB);
+                    k.owner_sub = pick(1, 3) as u64;
+                    k.last_use_ns = now - pick(0, 9000) as u64 * S;
+                    k.depth = pick(0, 3) as u32;
+                    k.unit = if pick(0, 1) == 1 { 512 * KIB } else { 0 };
+                    k.source = SOURCE_HOST_STORE;
+                    e.extents.push(k);
+                    id += 1;
+                }
+                for _ in 0..pick(0, 3) {
+                    let mut sl = base(id, CLASS_SLACK, pick(1, 500) * MIB);
+                    sl.slack = pick(1, 5) as u8;
+                    e.extents.push(sl);
+                    id += 1;
+                }
+                for k in 0..pick(0, 12) {
+                    let clean = pick(0, 4) != 0;
+                    let mut l = base(id, CLASS_WEIGHTS, pick(50, 300) * MIB);
+                    l.owner_sub = k as u64;
+                    l.weight = WEIGHT_LAYER;
+                    l.clean = clean;
+                    l.source = if clean { SOURCE_LAYOUT_CACHE } else { SOURCE_HOST_STORE };
+                    if pick(0, 6) == 0 {
+                        l.pins = 1;
+                    }
+                    if pick(0, 8) == 0 {
+                        l.last_restore_ns = now - pick(0, 4) as u64 * S;
+                    }
+                    e.extents.push(l);
+                    id += 1;
+                }
+                if pick(0, 3) == 0 {
+                    e.extents.push(base(id, CLASS_COND, pick(100, 2000) * MIB));
+                    id += 1;
+                }
+                if pick(0, 4) == 0 {
+                    let cached = pick(0, 1) == 1;
+                    let mut d = base(id, CLASS_WEIGHTS, pick(500, 6000) * MIB);
+                    d.weight = WEIGHT_LORA_DELTA;
+                    d.clean = cached;
+                    d.source = if cached { SOURCE_LAYOUT_CACHE } else { SOURCE_REBUILD };
+                    e.extents.push(d);
+                    id += 1;
+                }
+                e.committed = pick(1, 20) * GIB;
+                fleet.push(e);
+            }
+            let demander = pick(1, n as i64 + 1) as i32; // n + 1: a demander not yet in the fleet
+            let need = pick(1, 30000) * MIB;
+            let p = plan_vram(need, demander, &fleet, &Calib::default(), &Params::default(), now, true);
+            plans += 1;
+            let mut took: BTreeMap<(i32, u64), i64> = BTreeMap::new();
+            let mut last = 0u8;
+            let mut saw_weights = false;
+            for it in &p.items {
+                assert!(it.rung >= last, "rungs in order: {:?}", p.items);
+                last = it.rung;
+                *took.entry((it.engine, it.extent)).or_default() += it.bytes;
+                let g = fleet.iter().find(|g| g.id == it.engine).expect("an engine of the fleet");
+                // I1: of an engine with a request in flight only its free pool memory (0b) and,
+                // last, its idle KV (1c); of the demander only its own slack and idle KV.
+                if g.in_flight > 0 && g.id != demander {
+                    assert!(it.rung == 1 || it.rung == 4, "an active engine gave on rung {}", RUNG_NAMES[it.rung as usize]);
+                    i1_checks += 1;
+                }
+                if g.id == demander {
+                    assert!(it.rung == 1 || it.rung == 3, "the demander gave on rung {}", RUNG_NAMES[it.rung as usize]);
+                }
+                saw_weights |= it.cls == CLASS_WEIGHTS;
+            }
+            let mut sum = 0i64;
+            for ((gid, eid), b) in &took {
+                let e = fleet.iter().find(|g| g.id == *gid).unwrap().extents.iter().find(|e| e.id == *eid).expect("an extent of that engine");
+                assert!(*b <= e.vram_bytes, "more than there is");
+                assert!(e.parkable(), "a pinned or absent extent was planned");
+                sum += b;
+            }
+            assert_eq!(sum, p.items.iter().map(|i| i.bytes).sum::<i64>());
+            // I5: weights are planned only when every parkable idle KV extent of every engine is taken whole.
+            if saw_weights {
+                weight_plans += 1;
+                for g in &fleet {
+                    for e in g.extents.iter().filter(|e| e.cls == CLASS_KV_IDLE && e.parkable()) {
+                        assert_eq!(took.get(&(g.id, e.id)).copied().unwrap_or(0), e.vram_bytes,
+                                   "I5: layers were planned with idle KV left (engine {}, extent {})", g.id, e.id);
+                    }
+                }
+            }
+            // Accounting: what is freed covers the need, or the shortfall says by how much not.
+            if p.shortfall == 0 {
+                assert!(p.freed >= need);
+            } else {
+                assert_eq!(p.freed + p.shortfall, need);
+            }
+            if p.stop.is_empty() {
+                assert_eq!(p.freed, sum);
+            }
+        }
+        assert_eq!(plans, 600);
+        assert!(weight_plans > 30, "{weight_plans} plans reached the layers");
+        assert!(i1_checks > 30, "{i1_checks} items of active engines");
+    }
+
     /// Ported from the engine's pressure test (the engine holds no threshold any more): every
     /// boundary of the level the manager tells its workers.
     #[test]
