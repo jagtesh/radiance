@@ -133,12 +133,12 @@ class Runner:
                 state = {'generation_id': job, 'status': 'pending', 'blueprint': name,
                          'prompt': prompt, 'seed': seed if seed is not None else secrets.randbelow(MAX_SEED + 1),
                          'request_id': request_id, 'artifacts': [], 'recipe': job + '/request.json',
-                         'backend': 'llama-swap'}
+                         'backend': 'radiance-manager'}
                 if bp.lora_profiles:
                     state['lora_profile'] = (parameters or {}).get('lora_profile',
                         bp.default_lora_profile)
                 state['seeds'] = {'workflow': state['seed']}
-                atomic_json(folder / 'request.json', {**identity, 'seed': state['seed'], 'backend': 'llama-swap',
+                atomic_json(folder / 'request.json', {**identity, 'seed': state['seed'], 'backend': 'radiance-manager',
                     'lora_profile': state.get('lora_profile'),
                     'note': 'HTTP request record; inference runs in the selected native backend.'})
                 atomic_json(self.path(job), state)

@@ -12,11 +12,11 @@ from .http import create_app, legacy_policy
 from .runner import Runner
 
 
-async def serve(settings, router, registry):
+async def serve(settings, api_key, registry):
     from pathlib import Path
     proxy = json.loads(Path(settings['legacy_proxy_config']).read_text())
     for listener in settings['listeners']: legacy_policy(proxy, listener['legacy_server'])
-    runner = Runner(settings, registry, router['apiKeys'][0])
+    runner = Runner(settings, registry, api_key)
     servers = [uvicorn.Server(uvicorn.Config(
         create_app(settings, listener, registry, runner, proxy),
         host=listener['host'], port=listener['port'], access_log=False,
@@ -44,7 +44,7 @@ def main():
     parser.add_argument('--config', required=True)
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args()
-    settings, router, registry = load(args.config)
+    settings, api_key, registry = load(args.config)
     if args.check:
         from pathlib import Path
         proxy = json.loads(Path(settings['legacy_proxy_config']).read_text())
@@ -53,7 +53,7 @@ def main():
                           'workflows': len(registry.blueprints), 'auth': 'existing Basic bcrypt accounts',
                           'backend': settings['router_url']}))
         return
-    asyncio.run(serve(settings, router, registry))
+    asyncio.run(serve(settings, api_key, registry))
 
 
 if __name__ == '__main__': main()
