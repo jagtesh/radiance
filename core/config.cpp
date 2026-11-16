@@ -215,6 +215,14 @@ static const Flag g_flags[] = {
     "                                    re-prefill" },
     { "--checkpoint-policy",  "NAME",   "which snapshots a session retains: geometric-backoff "
                                         "(default), tip-only, keep-all" },
+    { "--checkpoint-turn-ring", "N",    "turn snapshots a conversation keeps (default 3; 0: none). Every prompt\n"
+    "                                    takes a linear-state snapshot at its tail, a block short of its\n"
+    "                                    end, so the conversation's next turn resumes there even when the\n"
+    "                                    conversation is shorter than --checkpoint-interval; the newest N\n"
+    "                                    stay, the newest replacing the oldest, beside what\n"
+    "                                    --checkpoint-policy keeps. Under --prefix-resume exact a repeat of\n"
+    "                                    a prompt still answers bit-identically, but a later turn resumed\n"
+    "                                    from a turn snapshot is cut from there, not on the cold run's grid" },
 
     { "--num-speculative-tokens", "N",  "speculative window; 0 disables. Default `auto`: the drafter's\n"
     "                                    own operating point, which the plugin states. A container\n"
@@ -1225,6 +1233,7 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             }
             c->checkpoint_policy = v;
         }
+        else if (S("--checkpoint-turn-ring"))  { if (!num(0, 1024, &c->checkpoint_turn_ring)) return RAD_E_INVAL; }
         else if (S("--num-speculative-tokens")) {
             if (!(v = need(i))) return RAD_E_INVAL;
             /* "auto" is -1, resolved once the container is open from the architecture plugin
@@ -2040,6 +2049,7 @@ const ShowRow kShow[] = {
     { "--prefix-resume",      [](const Config& c) {
           return std::string(c.prefix_exact ? "exact" : "nearest"); } },
     { "--checkpoint-policy",  [](const Config& c) { return c.checkpoint_policy; } },
+    { "--checkpoint-turn-ring", [](const Config& c) { return num(c.checkpoint_turn_ring); } },
     { "--num-speculative-tokens", [](const Config& c) { return c.n_spec < 0 ? std::string("auto") : num(c.n_spec); } },
     { "--spec-ngram",         [](const Config& c) {
           return c.spec_ngram > 0 ? num(c.spec_ngram) : std::string("0 (off)"); } },

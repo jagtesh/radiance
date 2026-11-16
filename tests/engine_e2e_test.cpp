@@ -1871,6 +1871,37 @@ TEST(a_prompt_resumed_from_the_prefix_cache_returns_what_a_cold_run_does) {
     CHECK_EQ(s.stop(), 0);
 }
 
+/* Audit 2026-11-16 A8, end to end on the hybrid model: a conversation shorter than the checkpoint
+ * interval (the default, 2048) had no linear-state snapshot, so its follow-up turn found the
+ * attention blocks cached and reused nothing (timings.cache_n 0). With turn snapshots
+ * (--checkpoint-turn-ring, on by default) the first turn leaves one at its prompt's tail and the
+ * follow-up resumes there. A repeat of the first prompt resumes there too and answers exactly as
+ * the cold run did, the cold run having been cut at the same place. */
+TEST(a_short_conversations_follow_up_resumes_from_the_turn_snapshot) {
+    REQUIRE(world().ok);
+    const std::vector<int32_t> first = prompt_ids(61, 700);
+    Server s;
+    REQUIRE(s.start(world().qwen35, { "--num-speculative-tokens", "0" }));
+    const json r1 = post(s.port, "/completion", completion(first, 24, 0.0, 0, 3));
+    REQUIRE(r1.contains("completion_probabilities"));
+    CHECK_EQ(timing(r1, "cache_n"), (int64_t)0);
+    /* The follow-up: the first prompt, its reply and a new message. */
+    std::vector<int32_t> follow = first;
+    for (int32_t t : tokens_of(r1)) follow.push_back(t);
+    for (int32_t t : prompt_ids(62, 150)) follow.push_back(t);
+    const json r2 = post(s.port, "/completion", completion(follow, 24, 0.0, 0, 3));
+    const int64_t c2 = timing(r2, "cache_n");
+    fprintf(stderr, "    the follow-up of a 700-token conversation reused %lld tokens\n", (long long)c2);
+    CHECK(c2 >= 512);                 /* the turn snapshot, a block short of the first prompt's end (576 at a quantum of 64) */
+    CHECK(c2 <= 700);
+    /* A repeat of the first prompt resumes at its own turn snapshot and is the cold run again. */
+    const json r3 = post(s.port, "/completion", completion(first, 24, 0.0, 0, 3));
+    CHECK(timing(r3, "cache_n") >= 512);
+    CHECK(tokens_of(r3) == tokens_of(r1));
+    CHECK(r3["completion_probabilities"] == r1["completion_probabilities"]);
+    CHECK_EQ(s.stop(), 0);
+}
+
 /* What a -v server's block drafter proposed ("drafter 'dflash2': sequence N proposes t1 .. tk"),
  * by request in the order they were sent: the server numbers requests consecutively, and the
  * first one proposes in every case below. Read after stop(), so every line is in. */

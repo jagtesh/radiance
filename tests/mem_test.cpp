@@ -2542,6 +2542,52 @@ TEST(a_checkpoint_at_the_tail_of_a_prompt_is_found_and_the_deepest_wins) {
     CHECK_EQ(f.pc.reserve_checkpoint(1, 300, hs[300 / 16 - 1], &slot), RAD_E_INVAL);
 }
 
+/* --checkpoint-turn-ring (audit 2026-11-16 A8): each turn of a conversation leaves a snapshot at
+ * its prompt's tail, and the conversation keeps the newest N of them, the newest replacing the
+ * oldest, whatever the store still has free. Five turns with a ring of 3: three turn snapshots are
+ * held, the last three turns'; the interval snapshot beside them is the retention policy's and
+ * stays; and the follow-up of the last turn finds its snapshot. The real cache and KV manager. */
+TEST(a_conversation_keeps_its_newest_turn_snapshots_in_a_ring) {
+    Fixture f;
+    CHECK_OK(f.build(/*with_linear=*/true, /*ckpt_slots=*/16));
+    f.pc.set_turn_ring(3);
+    std::vector<int32_t> convo = tok_run(7000, 208);
+    std::vector<int64_t> tails;
+    for (uint64_t turn = 1; turn <= 5; ++turn) {
+        /* This turn's prompt: the conversation so far (the last turn's prompt and reply) and a
+         * new message. */
+        for (int k = 0; k < 96; ++k) convo.push_back((int32_t)(20000 * turn + k));
+        const int64_t n = (int64_t)convo.size();
+        const int64_t tail = (n - 16) / 16 * 16;          /* a block short of the end */
+        publish(f, turn, convo, n / 16 * 16);
+        const std::vector<BlockHash> hs = chain_of(convo);
+        if (turn == 1) ckpt_at(f, turn, hs, 128);         /* an interval snapshot, for the ladder */
+        int32_t slot = -1;
+        CHECK_OK(f.pc.reserve_checkpoint(turn, tail, hs[(size_t)(tail / 16 - 1)], &slot, /*turn=*/true));
+        CHECK(slot >= 0);
+        f.pc.commit_checkpoint(hs[(size_t)(tail / 16 - 1)]);
+        tails.push_back(tail);
+        /* Never more than the ring, at any turn. */
+        CHECK((int64_t)f.pc.turn_checkpoints(turn).size() <= 3);
+        CHECK_EQ((int64_t)f.pc.turn_checkpoints(turn).size(), std::min<int64_t>((int64_t)turn, 3));
+    }
+    /* The newest three are the ones kept; the two oldest left the ring. */
+    CHECK(f.pc.turn_checkpoints(5) == (std::vector<int64_t>{ tails[2], tails[3], tails[4] }));
+    CHECK_EQ(f.pc.sessions_tracked(), 1ll);
+    /* The interval snapshot is not the ring's to drop. */
+    CHECK(f.pc.checkpoints(5) == (std::vector<int64_t>{ 128, tails[2], tails[3], tails[4] }));
+    /* The next turn (the conversation and more) resumes from the newest turn snapshot. */
+    auto next = convo;
+    for (int k = 0; k < 96; ++k) next.push_back(990000 + k);
+    const CacheHit h = f.pc.lookup(next, {});
+    CHECK_EQ(h.n_linear_tokens, tails[4]);
+    CHECK(h.checkpoint_slot >= 0);
+    /* A turn that rewrites the conversation after turn 3's prompt reaches turn 3's snapshot. */
+    auto edited = convo;
+    for (size_t k = (size_t)tails[2] + 16; k < edited.size(); ++k) edited[k] += 300000;
+    CHECK_EQ(f.pc.lookup(edited, {}).n_linear_tokens, tails[2]);
+}
+
 /* A conversation's snapshots belong to its latest turn, so retention sees one session with one
  * tip rather than one tip per turn. A diverging conversation takes over only the snapshots within
  * the prefix it shares. */
