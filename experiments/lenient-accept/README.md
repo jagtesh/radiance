@@ -1,6 +1,6 @@
 # Lenient draft acceptance (experiment, 2026-11-12)
 
-`--draft-coupling on` plus two engine flags, set in the model's profile (`deploy/llama-swap/profiles/radiance-swift*.json`):
+`--draft-coupling on` plus two engine flags, set in Swift's `[model:radiance-swift]` section of radiance.conf (llama-swap profiles at the time):
 
 - `--draft-leniency L` (default 1; Swift's profiles set 64). A sampled request keeps a draft token x with
   probability min(1, L * P(x) / Q(x)), P being the request's own filtered law (temperature, top_k,
