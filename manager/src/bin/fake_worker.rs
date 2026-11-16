@@ -45,6 +45,8 @@ struct St {
     link: std::sync::Mutex<Option<Arc<Link>>>,
     vram: Option<(String, std::sync::Mutex<i64>)>,
     vram_weights: bool,
+    /// fake-vram-blocks: one block's bytes, and how many it has parked (unmapped) so far.
+    vram_blocks: Option<(u64, std::sync::Mutex<u64>)>,
     /// Its context length (max-model-len, else 4096) as an engine's /v1/models reports it, and how
     /// often that was asked.
     max_model_len: i64,
@@ -307,9 +309,20 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             let mut h = held.lock().unwrap();
             let freed = want.min(*h);
             *h -= freed;
-            let used_p = format!("{dev}/mem_info_vram_used");
-            let used: i64 = std::fs::read_to_string(&used_p).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
-            let _ = std::fs::write(&used_p, (used - freed).to_string());
+            if let Some((block, parked)) = st.vram_blocks.as_ref() {
+                // Its weights are the manager's blocks (fake-vram-blocks): a park unmaps whole
+                // blocks, from the first on, and reports them; the memory is the manager's to free.
+                let n = (freed as u64).div_ceil(*block);
+                let mut p = parked.lock().unwrap();
+                if n > 0 {
+                    send_line(&format!("{UNMAPPED} wkey {}-{}\n", *p, *p + n - 1));
+                }
+                *p += n;
+            } else {
+                let used_p = format!("{dev}/mem_info_vram_used");
+                let used: i64 = std::fs::read_to_string(&used_p).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+                let _ = std::fs::write(&used_p, (used - freed).to_string());
+            }
             println!("I fake: park order {} freed {freed}", j["order_id"]);
             full(json!({"vram_freed": freed}))
         }
@@ -482,6 +495,7 @@ fn main() {
         vram: opts.get("fake-vram-gib").and_then(|v| v.parse::<i64>().ok())
             .map(|g| (opts.get("mem-device").cloned().unwrap_or_default(), std::sync::Mutex::new(g << 30))),
         vram_weights: opts.get("fake-vram-class").map(|c| c == "weights").unwrap_or(false),
+        vram_blocks: opts.get("fake-vram-blocks").map(|_| (num("fake-vram-block-mib").max(2) << 20, Default::default())),
         max_model_len: opts.get("max-model-len").and_then(|v| v.parse().ok()).unwrap_or(4096),
         models_hits: 0.into(),
     });
@@ -577,7 +591,9 @@ fn main() {
         // Phase 3e (fake-vram-blocks = N): its weights pool as N blocks of one 2 MiB granule each
         // under the layout key "wkey", then FILLED once "loaded".
         if let (Some(l), Some(n)) = (link.as_ref(), vram_blocks) {
-            let sizes = vec!["1"; n as usize].join(",");
+            // fake-vram-block-mib: each block's size (2 MiB, one granule, by default).
+            let per = (num("fake-vram-block-mib").max(2) >> 1).to_string();
+            let sizes = vec![per.as_str(); n as usize].join(",");
             let got = l.ask(&format!("vram/wkey/0/{sizes}"), 2 << 20);
             let (n_got, cb) = got.map(|(f, cb)| (f.len(), cb)).unwrap_or((0, 0));
             println!("I fake: vram blocks: {n_got} of {n}{}", if cb & 1 == 1 { ", filled" } else { ", fresh" });
@@ -617,7 +633,11 @@ fn main() {
         }
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
         term.recv().await;
-        println!("I fake: SIGTERM 1");
+        {
+            // Into a possibly dead pipe (the manager died: PDEATHSIG); println! would panic.
+            use std::io::Write;
+            let _ = writeln!(std::io::stdout(), "I fake: SIGTERM 1");
+        }
         // Every further SIGTERM is counted in the log. fake-term-twice-dies = on: the second one
         // kills it mid-save, as it killed an engine whose handler was installed with SA_RESETHAND
         // (audit 2026-11-16 §3.1): what a manager that signals a stopping worker again costs.
@@ -652,7 +672,10 @@ fn main() {
                     let c = kvsave::Chunks { fds: &raw, chunk: *chunk };
                     let _ = c.write_at(&[0u8; KVSAVE_HEADER_BYTES], 0);
                     let _ = c.write_at(&[0x5au8; 4096], KVSAVE_HEADER_BYTES as u64);
-                    println!("I fake: saving");
+                    {
+                        use std::io::Write;
+                        let _ = writeln!(std::io::stdout(), "I fake: saving");
+                    }
                     if save_hangs {
                         loop {
                             tokio::time::sleep(Duration::from_secs(3600)).await;

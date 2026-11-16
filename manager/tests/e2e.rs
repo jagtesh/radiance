@@ -687,6 +687,49 @@ fn vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_rel
     let _ = std::fs::remove_file(&bin);
 }
 
+/// The live failure of 11-16 03:30, end to end (E54): a worker's weights are on the manager's
+/// blocks; the engine binary is relinked under it; another worker's claim needs that memory. The
+/// manager orders the park, the worker unmaps its blocks and reports UNMAPPED, the manager must
+/// release them (the card's free memory rises) and grant the claim. With the ledger key moved by
+/// the relink the report was ignored, the card stayed full and the claim was refused (in
+/// production after 120 s; krea2 could not start). The fake card's "used" is what the manager's
+/// blocks hold: only the manager's release frees it.
+#[test]
+fn after_a_relink_a_park_of_a_worker_on_blocks_frees_the_card_and_the_claim_is_granted() {
+    let card = fake_card("e54park", 10, 0);
+    let bin = std::env::temp_dir().join(format!("rm-e2e-worker-park-{}", std::process::id()));
+    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), &bin).unwrap();
+    // m1: 8 GiB of weights on 16 blocks of 512 MiB. m2 claims 6 GiB of a 10 GiB card.
+    let m = Mgr::start_env(
+        &format!("[global]\nmem-device = {}\nmem-credit-wait-extra-ms = 500\n\
+                  [model:m1]\nfake-vram-gib = 8\nfake-vram-class = weights\nfake-vram-blocks = 16\nfake-vram-block-mib = 512\n\
+                  [model:m2]\nmem-arbiter = manager\nmem-claim-timeout = 4\nfake-claim-gib = 6\n", card.display()),
+        &format!("vram-blocks = on\nworker-binary = {}", bin.display()),
+        &[("RADIANCE_MANAGER_FAKE_HSA", card.to_str().unwrap())]);
+    let used = || std::fs::read_to_string(card.join("mem_info_vram_used")).unwrap().trim().parse::<u64>().unwrap();
+    let vram = |m: &Mgr| m.get("/manager/status").json()["manager"]["vram_blocks"].clone();
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    m.wait_for("m1's blocks on the card", |m| vram(m)["held_bytes"] == 8u64 << 30);
+    assert_eq!(used(), 8u64 << 30);
+    std::thread::sleep(Duration::from_millis(300));
+    // The relink (a new file renamed over the running one).
+    let relinked = bin.with_extension("new");
+    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), &relinked).unwrap();
+    std::fs::rename(&relinked, &bin).unwrap();
+    // m2 starts and claims 6 GiB: 2 GiB are free, so m1's layers must park.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered:"));
+    let logs = m.logs();
+    assert!(logs.contains("park order"), "{logs}");
+    assert!(logs.contains("released (the worker unmapped them)"), "the manager ignored UNMAPPED after the relink:\n{logs}");
+    assert!(used() <= 4u64 << 30, "the park freed nothing on the card: used {} GiB\n{logs}", used() >> 30);
+    assert!(logs.contains("claim answered: GRANT"), "{logs}");
+    assert_eq!(vram(&m)["held_bytes"].as_u64().unwrap(), used(), "{}", vram(&m));
+    assert_eq!(vram(&m)["keys"], 1);
+    let _ = std::fs::remove_file(&bin);
+    let _ = std::fs::remove_dir_all(&card);
+}
+
 #[test]
 fn hot_cache_off_passes_no_descriptors() {
     let m = Mgr::start(BASIC, "hot-cache = off\n");
