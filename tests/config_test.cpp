@@ -795,7 +795,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--prefix-cache-ttl", { "60" } },
         { "--placement", { "all_vram" } }, { "--checkpoint-interval", { "256" } },
         { "--prefill-span", { "2" } },
-        { "--checkpoint-slots", { "4" } }, { "--checkpoint-policy", { "tip-only" } },
+        { "--checkpoint-slots", { "4" } }, { "--checkpoint-policy", { "tip-only" } }, { "--checkpoint-turn-ring", { "5" } },
         { "--prefix-resume", { "nearest" } },
         { "--num-speculative-tokens", { "2" } }, { "--spec-ngram", { "4" } },
         { "--spec-ngram-min", { "1" } }, { "--spec-ngram-max", { "6" } },

@@ -178,6 +178,8 @@ int chunk_geometry_resolve(const Program& prog, const Config& cfg, ChunkGeometry
     const bool splits = I0 > 0 && (!g.window_ckpt || g.window_periodic);
     const int64_t budget_chunk = cfg.max_tok / g.quantum * g.quantum;
     g.exact = cfg.prefix_exact && cfg.prefix_cache;
+    g.turn_ring = cfg.prefix_cache && g.checkpoint_interval > 0 && !g.window_ckpt
+                      ? std::max<int64_t>(cfg.checkpoint_turn_ring, 0) : 0;
     if (g.exact && splits && I0 > budget_chunk && I0 % budget_chunk != 0) {
         g.checkpoint_interval = align_up(I0, budget_chunk);
         RAD_WARN("--checkpoint-interval %lld resolves to %lld: --prefix-resume exact needs it a "
@@ -217,6 +219,13 @@ int chunk_geometry_resolve(const Program& prog, const Config& cfg, ChunkGeometry
              eff >= cfg.max_tok ? ""
              : g.span > 1 ? " (the checkpoint interval times the span, not the budget)"
                           : " (the checkpoint interval, not the budget)");
+    if (g.turn_ring > 0)
+        RAD_INFO("turn snapshots: every prompt of %lld tokens or more takes a linear-state snapshot at its tail, a "
+                 "block short of its end, where the conversation's next turn resumes; a conversation keeps the "
+                 "newest %lld (--checkpoint-turn-ring)%s", (long long)(ChunkGeometry::kTurnSnapshotMin + std::max<int64_t>(g.quantum, 16)),
+                 (long long)g.turn_ring,
+                 g.exact ? ". Under --prefix-resume exact a repeat of a prompt still answers bit-identically; a later "
+                           "turn resumed from a turn snapshot is cut from there, not on the cold run's grid" : "");
     if (g.exact)
         RAD_INFO("prefix resume: exact -- a hit resumes only where an idle server's cold prefill "
                  "of the same prompt starts a chunk (every %lld tokens%s) and a prompt's tail "

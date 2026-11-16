@@ -543,6 +543,12 @@ struct FakePC : IPrefixCache {
         *slot_out = next_slot++;
         return RAD_OK;
     }
+    /* Reservations asked for as turn snapshots (--checkpoint-turn-ring). */
+    int turn_reserved = 0;
+    int reserve_turn_checkpoint(const Request& r, int64_t pos, int32_t* slot_out) override {
+        ++turn_reserved;
+        return reserve_checkpoint(r, pos, slot_out);
+    }
 };
 
 }  /* namespace sched_fake */

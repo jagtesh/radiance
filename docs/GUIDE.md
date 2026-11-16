@@ -1306,6 +1306,19 @@ its tail in other chunks than a cold prefill can flip a near-tie in greedy text.
 - `nearest`: a hit resumes at the deepest snapshot or block, and a prompt's tail snapshot is at
   its last quantum boundary. A turn re-prefills up to one chunk less than under `exact`.
 
+**Turn snapshots** (`--checkpoint-turn-ring N`, default 3; 0 turns them off). Under either mode a
+prompt shorter than the first interval (2048 tokens by default) used to take no snapshot at all, so
+on a model with linear state the next turn of a short conversation found its attention blocks
+cached and reused nothing (`cache 0; matched …, no snapshot` in the request log). Now every prompt
+of 256 tokens or more (plus a block) takes a snapshot at its tail, a block short of its end, where
+the conversation's next turn resumes; the cold run is cut there, so the snapshot costs one copy and
+one short extra step. A conversation keeps the newest N turn snapshots, the newest replacing the
+oldest, beside what `--checkpoint-policy` keeps of the interval snapshots; each takes one slot of
+`--checkpoint-slots`. Under `exact`, a repeat of a prompt still answers exactly as its cold run
+(which was cut at the same place). A later turn that resumes from a turn snapshot computes the
+rest in chunks cut from that point, not on the cold run's grid, so its answer is the cold run's up
+to that rounding: set the ring to 0 where every turn must be bit-identical to a cold prefill.
+
 Under `exact` an interval larger than the chunk must be a multiple of it; otherwise it is rounded
 up, and startup says so:
 
