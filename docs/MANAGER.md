@@ -1083,6 +1083,14 @@ Four engine options remain that sound alike and are the engine's own execution, 
 its own idle KV for its own use), `--mem-report-timeout-ms` (how long `/admin/mem` waits for its
 loop), and `--mem-commit-settle-ms` (the driver's wipe after its own release).
 
+*Live (2026-11-16 08:23 UTC, a84da5fd).* The whole-tree build, the serial fast tier (177 of 177
+passed, 3 skipped for want of a card) and a restart of the manager with every worker on protocol
+10. Swift's deterministic answer before and after (`a3e484936d53d8e1`), 8 Swift/kroma/krea2
+alternations with the answer identical after each render, a qwen-image render (`b60752df7b06d61e`):
+27 claims granted, none refused, the pressure line `vram none` sent to each worker at its start,
+every worker started with `--manager-link --vram-reserve-mib 256`. The first Swift start refused
+its previous save once ("another KV layout": the save identity had gained fields in 3f11da86).
+
 Still in the engine and listed above as the manager's: the copies of a park and a restore and
 their calibration (phase 3f), the host budget (`hostbudget.*`, until every pinned allocation asks
 first), `mem-activate-hold-ms` (the engine's activity vote, beside the manager's count), and the
