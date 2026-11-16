@@ -160,12 +160,14 @@ when that section drifts from its option table).
 | `hot-cache` | on | a manager-held memory file per model carries the KV a worker saves at exit to its next start (docs/MANAGER.md §7); off: the directories |
 | `hot-cache-cap-mib` | 16384 | all models' hot caches together; a worker's save is capped at what the others leave |
 | `hot-cache-pool-chunk-mib` | 256 | the host-RAM pool's chunk: one pre-faulted memory file; a save gets as many as it needs (at most 250) |
-| `hot-cache-pool-initial-mib` | 10240 | pool size filled and pre-faulted in the background at manager start, and kept under host pressure |
+| `hot-cache-pool-initial-mib` | 20480 | pool size filled and pre-faulted in the background at manager start, and kept under host pressure |
 | `hot-cache-pool-grow-watermark-mib` | 2048 | the pool grows when its free pre-faulted space falls below this |
 | `hot-cache-pool-grow-step-mib` | 2048 | how much the pool grows at a time, pre-faulted in the background |
-| `hot-cache-pool-max-mib` | 20480 | the pool never grows past this |
-| `hot-cache-pool-shrink-below-mib` | 4096 | MemAvailable less mem-host-reserve-mib under this: free chunks above the initial size are released, the longest unused first; growth leaves this much |
-| `hot-cache-pool-check-ms` | 1000 | how often the pool re-faults returned chunks, grows and shrinks |
+| `hot-cache-pool-max-mib` | 49152 | the pool never grows past this |
+| `hot-cache-pool-shrink-below-mib` | 8192 | MemAvailable less mem-host-reserve-mib under this: free chunks are released, the longest unused first, then the layer copies still needed; growth leaves this much |
+| `hot-cache-pool-check-ms` | 250 | how often the pool re-faults returned chunks, grows and shrinks (an engine can take gigabytes of host RAM within a second) |
+| `hot-cache-pool-grow-room-mib` | 4096 | the pool grows only while this much room would be left beyond `hot-cache-pool-shrink-below-mib`, so an engine's host claim does not at once take back what the pool just took |
+| `hot-cache-pool-regrow-hold-s` | 60 | after host pressure took anything back from the pool, it does not grow for this long |
 | `vram-blocks` | off | phase 3e: workers started with `mem-vram-blocks` back their weights pool with VRAM blocks the manager owns, so a restart finds its weights on the card (§12) |
 | `persist-on-shutdown` | on | at the manager's own stop, each hot cache is written to mem-kv-save-dir as a save file the next workers adopt |
 | `mem-vram-reserve-mib`, `mem-watermark-fraction`, `mem-vram-watermark-floor-mib`, `mem-slack-fraction`, `mem-slack-cap-mib`, `mem-hold-min-ms`, `mem-hold-restore-multiple`, `mem-score-epsilon-ms`, `mem-arbitration-rounds`, `mem-park-deadline-ms`, `mem-credit-wait-multiple`, `mem-credit-wait-extra-ms`, `mem-exit-wait-ms`, `mem-yield-after-ms`, `mem-arbiter-poll-ms`, `mem-report-wait-ms`, `mem-grant-settle-ms`, `mem-free-poll-ms`, `mem-pressure-poll-ms` | 256, 0.03, 512, 0.5, 256, 2000, 4, 50, 5, 4000, 4, 2000, 30000, 0, 250, 750, 20, 50, 250 | the arbitration's thresholds (§14): the manager owns every one; an engine refuses them by name |
@@ -390,10 +392,13 @@ holes in 0.36 s). So the manager pre-faults the RAM before a save needs it.
   back to the pool. The next start inherits the list from descriptor 10 on
   (`--mem-kv-adopt-chunks n`) and adopts it as before (a loaded record punched out of its chunk).
 - **Fill, grow, shrink** (one background thread, every `hot-cache-pool-check-ms`): fill to
-  `hot-cache-pool-initial-mib` (10 GiB) at start without blocking it; grow by
+  `hot-cache-pool-initial-mib` (20 GiB) at start without blocking it; grow by
   `hot-cache-pool-grow-step-mib` when free pre-faulted space falls below
   `hot-cache-pool-grow-watermark-mib`, never past `hot-cache-pool-max-mib` nor past MemAvailable -
-  `mem-host-reserve-mib` - `hot-cache-pool-shrink-below-mib`; when MemAvailable -
+  `mem-host-reserve-mib` - `hot-cache-pool-shrink-below-mib` - `hot-cache-pool-grow-room-mib`, and
+  not within `hot-cache-pool-regrow-hold-s` of pressure having taken something back (without that
+  margin and hold the pool grew to the brim, the next small host claim took a worker's layer copies
+  back, and the pool grew again: 40 growths and 11 take-backs in 50 minutes on 16 Nov); when MemAvailable -
   `mem-host-reserve-mib` falls below `hot-cache-pool-shrink-below-mib`, drop free chunks, the
   longest unused first, below the initial size too (logged). Returned chunks are faulted again in the
   background (their holder punched holes).
@@ -432,13 +437,17 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   compared after the copy-back; a group that differs is read again from the file and its RAM copy is
   dropped (re-copied at its next park). The `.rlc` stays the source of record.
 - **Never to disk.** Copies live in the pool's memfds only; nothing writes layers anywhere.
-- **Reclaim (rung H0).** Copies are clean, so under host pressure they are the first thing the pool
-  takes back: the manager sends `RECLAIM <id> layers`; the worker, under its executor's lock, unpins
+- **Reclaim (rung H0).** Copies are clean, so under host pressure the pool may take them back: the
+  manager sends `RECLAIM <id> layers`; the worker, under its executor's lock, unpins
   and unmaps every chunk and closes it, answers `RECLAIMED <id> <bytes>`, and its parked layers
-  restore from the file from then on; the manager then drops the chunks. Order under pressure:
-  layer copies, then free chunks (below the initial size too: free chunks are room kept ahead, never
-  worth an engine; krea2 was OOM-killed twice beside 14 GiB of them in a Swift/kroma/krea2
-  alternation with all three resident), then (MemAvailable under `mem-host-reserve-mib`, which the
+  restore from the file from then on; the manager then drops the chunks. Order under pressure, and
+  for an engine's host claim (`ASK host`), only as much as is short: free chunks first (below the
+  initial size too: free chunks are room kept ahead, never worth an engine or a worker's copies;
+  krea2 was OOM-killed twice beside 14 GiB of them in a Swift/kroma/krea2 alternation with all
+  three resident), then layer copies for what is still short, the set that fits best (the
+  smallest that covers the rest alone, else the largest and again: a worker's set goes whole, so
+  the choice of worker is what keeps a 0.06 GiB claim from costing Swift its 16 GiB, as it did on
+  16 Nov with free chunks standing by), then (MemAvailable under `mem-host-reserve-mib`, which the
   hypervisor can bring about at any time) the saved KV of stopped models, oldest first, and last
   (rung H4, still under the reserve with nothing of the pool left) the least recently used idle
   worker, stopped cleanly with its save, one a check. A worker's layer chunks return to the pool at
@@ -780,7 +789,14 @@ in `[manager]` and `mem-vram-blocks` per model, both off by default).
   ledger and the first start loads from the files.
 - **Accounting.** The card counts a block once (sysfs); the ledger's held and idle bytes are in
   `/manager/status` (`vram_blocks`). In the worker an imported block is a committed extent like
-  any other, so its report and its startup accounting are unchanged.
+  any other, so its report and its startup accounting are unchanged. Its `/admin/mem` accounting
+  counts a block once, through the worker that maps it: the manager's fdinfo client (the worker's
+  parent) is the same memory and is not summed among the other holders, the worker's imported
+  bytes are reported (`accounting.imported`, `rad_dev_vmem_imported`,
+  `rad_mem_imported_vram_bytes`), and what the manager holds that no worker's shared memory can
+  cover is shown as its idle blocks (`owner_idle`). Before 16 Nov every client was summed, which
+  put the manager's copy of Swift's weights under "others": `unaccounted` read about -15 GiB on
+  every worker and `clients_resident` 45-49 GiB on a 32 GiB card.
 - **Tests.** `cargo test vram` (the ledger against a fake HSA: restarts, batches, unmaps,
   reservations, stale keys); `mempress_weights_test_card`
   `imported_blocks_map_whole_park_whole_and_their_owner_keeps_every_byte` (every granule written

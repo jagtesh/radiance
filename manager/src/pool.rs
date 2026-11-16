@@ -37,6 +37,12 @@ pub struct PoolOpts {
     /// mem-host-reserve-mib: host RAM never filled.
     pub reserve_bytes: u64,
     pub check: Duration,
+    /// Hysteresis (audit 2026-11-16 §3.4: the pool grew until room was gone, the next small host
+    /// claim took a worker's whole layer set back, and the pool grew again). Growth needs this
+    /// much room left over after the chunk, beyond shrink-below; and after pressure took anything
+    /// back the pool does not grow for `regrow_hold`.
+    pub grow_room_bytes: u64,
+    pub regrow_hold: Duration,
 }
 
 struct Chunk {
@@ -88,6 +94,8 @@ pub struct HostPool {
     reclaim: Mutex<Option<std::sync::Weak<dyn Reclaim>>>,
     /// Growth asked for by a short partial take (layer copies), done at the next tick.
     wanted: std::sync::atomic::AtomicU64,
+    /// When host pressure last took something back (free chunks, layer copies, saved KV).
+    pressure_at: Mutex<Option<Instant>>,
     inner: Mutex<Inner>,
     wake: Condvar,
     /// MemAvailable in bytes (tests inject their own).
@@ -136,6 +144,7 @@ impl HostPool {
             inner: Mutex::new(Inner { free: VecDeque::new(), held: BTreeMap::new(), next_id: 1, stats, stop: false }),
             reclaim: Mutex::new(None),
             wanted: std::sync::atomic::AtomicU64::new(0),
+            pressure_at: Mutex::new(None),
             wake: Condvar::new(),
             avail,
             log,
@@ -157,6 +166,15 @@ impl HostPool {
             return 0;
         }
         a - self.opts.reserve_bytes as i64 - self.opts.shrink_below_bytes as i64
+    }
+
+    fn note_pressure(&self) {
+        *self.pressure_at.lock().unwrap() = Some(Instant::now());
+    }
+
+    /// Growth is held back for a while after pressure took something back.
+    fn held_back(&self) -> bool {
+        self.pressure_at.lock().unwrap().is_some_and(|t| t.elapsed() < self.opts.regrow_hold)
     }
 
     fn total(i: &Inner) -> usize {
@@ -231,9 +249,12 @@ impl HostPool {
         let mut grown = 0u64;
         let t0 = Instant::now();
         while grown < want {
-            if self.room() < cb as i64 {
+            if self.held_back() {
+                break;
+            }
+            if self.room() < (cb + self.opts.grow_room_bytes) as i64 {
                 if grown == 0 && want > 0 {
-                    self.note_once("host RAM too short to grow (MemAvailable - mem-host-reserve-mib - hot-cache-pool-shrink-below-mib)");
+                    self.note_once("host RAM too short to grow (MemAvailable - mem-host-reserve-mib - hot-cache-pool-shrink-below-mib - hot-cache-pool-grow-room-mib)");
                 }
                 break;
             }
@@ -270,28 +291,19 @@ impl HostPool {
             ));
         }
         // Shrink under host pressure (docs/MANAGER.md §7.2), MemAvailable read anew each time (the
-        // hypervisor may take this guest's RAM back at any moment): layer copies first (clean), then
-        // free chunks above the initial size, then, when MemAvailable is under mem-host-reserve-mib
-        // itself, free chunks below it and the saved KV of stopped models, oldest first.
-        if self.room() < 0 {
-            if let Some(r) = self.reclaimer() {
-                let freed = r.reclaim_layers((-self.room()) as u64, "");
-                if freed > 0 {
-                    (self.log)(&format!("pool: host RAM short: {:.2} GiB of layer copies taken back (rung H0)", gib(freed)));
-                }
-            }
-        }
+        // hypervisor may take this guest's RAM back at any moment). What costs least goes first:
+        // free chunks (room kept ahead, never worth an engine or a worker's RAM copies), below the
+        // initial size too; then layer copies, only what is still short (the reclaimer takes the
+        // set that fits best); then, when MemAvailable is under mem-host-reserve-mib itself, the
+        // saved KV of stopped models, oldest first.
         if self.room() < 0 {
             let avail = (self.avail)();
-            // Free chunks are room kept ahead for saves and layer copies, never worth an engine:
-            // under pressure they go, below the initial size too (krea2 was OOM-killed beside
-            // 14 GiB of free chunks the old floor kept). The pool grows back once room allows.
-            let floor = 0u64;
+            let room0 = self.room();
             let severe = avail >= 0 && (avail as u64) < self.opts.reserve_bytes;
             let mut dropped = 0u64;
             let mut i = self.inner.lock().unwrap();
             let before = Self::total(&i) as u64 * cb;
-            while (self.room() + (dropped * cb) as i64) < 0 && (Self::total(&i) as u64) * cb > floor {
+            while (room0 + (dropped * cb) as i64) < 0 {
                 let Some(k) = i.free.iter().enumerate().min_by_key(|(_, c)| c.since).map(|(k, _)| k) else { break };
                 i.free.remove(k);
                 i.stats.shrunk_chunks += 1;
@@ -300,6 +312,7 @@ impl HostPool {
             let total = Self::total(&i) as u64 * cb;
             drop(i);
             if dropped > 0 {
+                self.note_pressure();
                 let below = before.min(self.opts.initial_bytes).saturating_sub(total);
                 (self.log)(&format!(
                     "pool: host RAM short (MemAvailable {:.2} GiB), released {} free chunks ({:.2} GiB), now {:.2} GiB{}",
@@ -314,10 +327,26 @@ impl HostPool {
                     }
                 ));
             }
+            // Still short with the free chunks gone: layer copies, as much as is still needed.
+            let short = -(room0 + (dropped * cb) as i64);
+            if short > 0 {
+                if let Some(r) = self.reclaimer() {
+                    let freed = r.reclaim_layers(short as u64, "");
+                    if freed > 0 {
+                        self.note_pressure();
+                        (self.log)(&format!(
+                            "pool: host RAM short by {:.2} GiB with no free chunk left: {:.2} GiB of layer copies taken back (rung H0)",
+                            gib(short as u64),
+                            gib(freed)
+                        ));
+                    }
+                }
+            }
             if severe && self.room() < 0 {
                 if let Some(r) = self.reclaimer() {
                     let freed = r.drop_saved((-self.room()) as u64);
                     if freed > 0 {
+                        self.note_pressure();
                         (self.log)(&format!("pool: host RAM short: {:.2} GiB of saved KV of stopped models dropped", gib(freed)));
                     }
                 }
@@ -382,37 +411,50 @@ impl HostPool {
     }
 
     /// Room for an engine's host allocation of `bytes` (a host claim, docs/MANAGER.md §7.2), made
-    /// now, before the engine allocates: layer copies of other workers first, then free chunks
-    /// (below the initial size too: an engine needs the RAM now), then saved KV of stopped models.
-    /// Returns the bytes given back.
+    /// now, before the engine allocates. Only what is short, and what costs least first: free
+    /// chunks (below the initial size too: an engine needs the RAM now), then layer copies of
+    /// other workers (the reclaimer takes the set that fits the shortfall best, not every one),
+    /// then saved KV of stopped models. Returns the bytes given back.
+    ///
+    /// It used to take layer copies first and whole: a 0.06 GiB claim cost Swift its 16 GiB of
+    /// RAM copies while free chunks stood by, and its next restore read the file (2277 ms
+    /// against 611; audit 2026-11-16 §3.4).
     pub fn make_room(&self, bytes: u64, skip: &str) -> u64 {
         let cb = self.opts.chunk_bytes;
-        let short = |me: &HostPool| bytes as i64 - me.room();
-        let mut freed = 0u64;
-        if short(self) <= 0 {
+        let short0 = bytes as i64 - self.room();
+        if short0 <= 0 {
             return 0;
         }
-        if let Some(r) = self.reclaimer() {
-            freed += r.reclaim_layers(short(self).max(0) as u64, skip);
-        }
-        if short(self) > 0 {
+        let mut freed = 0u64;
+        let (mut from_free, mut from_layers, mut from_saved) = (0u64, 0u64, 0u64);
+        {
             let mut i = self.inner.lock().unwrap();
-            let mut dropped = 0u64;
-            while short(self) - (dropped * cb) as i64 > 0 {
+            while short0 - (from_free as i64) > 0 {
                 let Some(k) = i.free.iter().enumerate().min_by_key(|(_, c)| c.since).map(|(k, _)| k) else { break };
                 i.free.remove(k);
                 i.stats.shrunk_chunks += 1;
-                dropped += 1;
+                from_free += cb;
             }
-            freed += dropped * cb;
         }
-        if short(self) > 0 {
+        freed += from_free;
+        if short0 - freed as i64 > 0 {
             if let Some(r) = self.reclaimer() {
-                freed += r.drop_saved(short(self).max(0) as u64);
+                from_layers = r.reclaim_layers((short0 - freed as i64) as u64, skip);
+                freed += from_layers;
+            }
+        }
+        if short0 - freed as i64 > 0 {
+            if let Some(r) = self.reclaimer() {
+                from_saved = r.drop_saved((short0 - freed as i64) as u64);
+                freed += from_saved;
             }
         }
         if freed > 0 {
-            (self.log)(&format!("pool: {:.2} GiB given back for an engine's host claim of {:.2} GiB", gib(freed), gib(bytes)));
+            self.note_pressure();
+            (self.log)(&format!(
+                "pool: {:.2} GiB given back for an engine's host claim of {:.2} GiB ({:.2} GiB short): {:.2} GiB of free chunks, {:.2} GiB of layer copies, {:.2} GiB of saved KV",
+                gib(freed), gib(bytes), gib(short0 as u64), gib(from_free), gib(from_layers), gib(from_saved)
+            ));
         }
         freed
     }
@@ -504,9 +546,12 @@ mod tests {
     const C: u64 = 64 << 10;
 
     fn pool(initial: u64, max: u64, avail: Arc<AtomicI64>) -> Arc<HostPool> {
+        pool_with(initial, max, avail, |_| {})
+    }
+    fn pool_with(initial: u64, max: u64, avail: Arc<AtomicI64>, tweak: impl FnOnce(&mut PoolOpts)) -> Arc<HostPool> {
         let logs: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let l = logs.clone();
-        HostPool::new(
+        let mut o =
             PoolOpts {
                 chunk_bytes: C,
                 initial_bytes: initial * C,
@@ -516,7 +561,12 @@ mod tests {
                 shrink_below_bytes: 4 * C,
                 reserve_bytes: 10 * C,
                 check: Duration::from_secs(3600),
-            },
+                grow_room_bytes: 0,
+                regrow_hold: Duration::ZERO,
+            };
+        tweak(&mut o);
+        HostPool::new(
+            o,
             Box::new(move || avail.load(Ordering::SeqCst)),
             Box::new(move |s| l.lock().unwrap().push(s.to_string())),
         )
@@ -629,11 +679,13 @@ mod tests {
         layers: Mutex<Vec<u64>>,
         saved: Mutex<Vec<u64>>,
         calls: Mutex<Vec<&'static str>>,
+        asked: Mutex<Vec<u64>>,
         avail: Arc<AtomicI64>,
     }
     impl Reclaim for Fake {
-        fn reclaim_layers(&self, _need: u64, _skip: &str) -> u64 {
+        fn reclaim_layers(&self, need: u64, _skip: &str) -> u64 {
             self.calls.lock().unwrap().push("layers");
+            self.asked.lock().unwrap().push(need);
             let ids: Vec<u64> = std::mem::take(&mut *self.layers.lock().unwrap());
             let p = self.pool.lock().unwrap().clone().unwrap();
             p.drop_held(&ids);
@@ -653,8 +705,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn pool_under_pressure_takes_layer_copies_first_then_free_chunks_then_saved_kv() {
+    fn pressured() -> (Arc<HostPool>, Arc<Fake>, Arc<AtomicI64>) {
         let avail = Arc::new(AtomicI64::new(1 << 40));
         let p = pool(4, 40, avail.clone());
         p.tick();
@@ -664,27 +715,107 @@ mod tests {
         p.tick(); // grows for the rest the layers asked for (3) and the watermark
         let more: Vec<u64> = p.take_some("swift:layers", 3 * C).into_iter().map(|x| x.0).collect();
         assert_eq!(more.len(), 3, "{:?}", p.stats());
+        p.tick(); // under the watermark again: 3 free chunks ahead
+        assert_eq!(p.stats().free_faulted, 3, "{:?}", p.stats());
         let fake = Arc::new(Fake {
             pool: Mutex::new(Some(p.clone())),
             layers: Mutex::new([layers, more].concat()),
             saved: Mutex::new(saved),
             calls: Mutex::new(Vec::new()),
+            asked: Mutex::new(Vec::new()),
             avail: avail.clone(),
         });
         let w: std::sync::Weak<dyn Reclaim> = Arc::downgrade(&(fake.clone() as Arc<dyn Reclaim>));
         p.set_reclaim(w);
-        // Mild pressure (room -1 chunk): layer copies give back 5, enough; nothing else goes.
+        (p, fake, avail)
+    }
+
+    /// Audit 2026-11-16 §3.4. Under host pressure the pool gave up a worker's layer copies (its
+    /// RAM tier for parked weights) before its own free chunks, which are only room kept ahead.
+    /// Free chunks go first; layer copies only for what is still short, and the reclaimer is asked
+    /// for that much, not for everything.
+    #[test]
+    fn pool_under_pressure_takes_free_chunks_first_then_the_layer_copies_still_needed_then_saved_kv() {
+        let (p, fake, avail) = pressured();
+        let free = p.stats().free_faulted as u64 + p.stats().free_unfaulted as u64;
+        assert!(free >= 1, "{:?}", p.stats());
+        // Mild pressure (room -1 chunk): one free chunk covers it; the layer copies stay.
         avail.store(13 * C as i64, Ordering::SeqCst);
         p.tick();
+        assert!(fake.calls.lock().unwrap().is_empty(), "layer copies taken while a free chunk stood by: {:?}", fake.calls.lock().unwrap());
+        assert_eq!(p.stats().held, 7, "5 layer chunks and the 2 of saved KV stay");
+        assert_eq!(p.stats().shrunk_chunks, 1);
+        // More than the free chunks cover (room -(free + 2) chunks): the free chunks go, and the
+        // layer copies are asked for the 2 chunks still short, not for the whole shortfall.
+        let free = p.stats().free_faulted as u64 + p.stats().free_unfaulted as u64;
+        avail.store((14 - (free as i64 + 2)) * C as i64, Ordering::SeqCst);
+        p.tick();
         assert_eq!(*fake.calls.lock().unwrap(), ["layers"]);
+        assert_eq!(*fake.asked.lock().unwrap(), [2 * C]);
         assert_eq!(p.stats().held, 2, "the saved KV stays");
-        // Severe (MemAvailable 5 < reserve 10): free chunks, below the initial size too, then saved
-        // KV, then (still under the reserve, nothing of the pool left) an idle worker (H4).
+        // Severe (MemAvailable 5 < reserve 10): saved KV, then (still under the reserve, nothing
+        // of the pool left) an idle worker (H4).
         avail.store(5 * C as i64, Ordering::SeqCst);
         p.tick();
         let s = p.stats();
         assert_eq!(*fake.calls.lock().unwrap(), ["layers", "layers", "saved", "stop"]);
         assert_eq!((s.chunks, s.held), (0, 0), "{s:?}");
+    }
+
+    /// The live case: "pool: 16.00 GiB given back for an engine's host claim of 0.06 GiB". A small
+    /// host claim is met from free chunks; the worker's layer copies are not touched.
+    #[test]
+    fn pool_a_small_host_claim_takes_a_free_chunk_and_leaves_the_layer_copies() {
+        let (p, fake, avail) = pressured();
+        let chunks = p.stats().chunks;
+        // Room is 0 (MemAvailable = reserve 10 + shrink-below 4): a claim of a quarter chunk is short.
+        avail.store(14 * C as i64, Ordering::SeqCst);
+        let freed = p.make_room(C / 4, "krea2");
+        assert_eq!(freed, C, "one free chunk, not the layer set");
+        assert!(fake.calls.lock().unwrap().is_empty(), "{:?}", fake.calls.lock().unwrap());
+        assert_eq!(p.stats().chunks, chunks - 1);
+        assert_eq!(p.stats().held, 7);
+        // With no free chunk left the layer copies are asked for the shortfall alone.
+        while p.take("x", C).is_some() {}
+        let freed = p.make_room(C / 4, "krea2");
+        assert_eq!(*fake.asked.lock().unwrap(), [C / 4]);
+        assert!(freed >= C / 4);
+    }
+
+    /// The other half of the cycle: the pool grew back into the room it had just given up (40
+    /// "pool: grew" and 11 take-backs in 50 minutes). Growth needs grow-room left over, and
+    /// waits out regrow-hold after pressure took anything back.
+    #[test]
+    fn pool_does_not_grow_back_into_room_it_just_gave_up() {
+        let avail = Arc::new(AtomicI64::new(1 << 40));
+        let p = pool_with(4, 40, avail.clone(), |o| {
+            o.grow_room_bytes = 3 * C;
+            o.regrow_hold = Duration::from_millis(300);
+        });
+        p.tick();
+        assert_eq!(p.stats().chunks, 4);
+        let _held = p.take("swift", 3 * C).unwrap(); // under the watermark: it wants to grow by 3
+        // Room for one chunk and no more (MemAvailable = reserve 10 + shrink-below 4 + 1): without
+        // the margin it grew by one chunk here, to the brim.
+        avail.store(15 * C as i64, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(p.stats().chunks, 4, "grew into the last chunk of room: {:?}", p.stats());
+        // Room for the chunk and the margin (1 + 3): it grows, by its step (the test's
+        // MemAvailable does not fall as it does).
+        avail.store(18 * C as i64, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(p.stats().chunks, 7, "{:?}", p.stats());
+        // Pressure takes a free chunk back; room returns at once (a claim came and went).
+        avail.store(13 * C as i64, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(p.stats().chunks, 6, "{:?}", p.stats());
+        let _more = p.take("swift", 3 * C).unwrap(); // under the watermark: it wants to grow again
+        avail.store(1 << 40, Ordering::SeqCst);
+        p.tick();
+        assert_eq!(p.stats().chunks, 6, "grew back at once after pressure: {:?}", p.stats());
+        std::thread::sleep(Duration::from_millis(350));
+        p.tick();
+        assert!(p.stats().chunks > 6, "the hold is over: {:?}", p.stats());
     }
 
     #[test]
