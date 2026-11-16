@@ -9,6 +9,8 @@
 #include "rad_core.h"
 #include "rad_test.h"
 
+#include <sstream>
+#include <fstream>
 #include <sys/mman.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -407,6 +409,88 @@ TEST(kv_save_a_save_its_reader_consumed_and_never_replaced_is_not_adopted_as_com
         for (int fd : fds) ::close(fd);
         std::filesystem::remove_all(dir);
     }
+}
+
+/* Audit 2026-11-16 §3.8: the save identity named the KV dtype and little else of what decides a
+ * KV entry's numbers. --attn-prefill-fp8 (lossy prefill attention), the decode modes (how many
+ * rows a verify step carries, the draft tree, the n-gram cascade, the coupling), the state dtype,
+ * the tensor-parallel wire, the calibration and the kernel libraries all change what is computed
+ * for the same tokens; a reload that changed one restarted the worker, which then adopted KV
+ * computed under the old setting. Each of them must change the identity, and a save written under
+ * one value must be refused under the other. */
+TEST(kv_save_identity_names_every_option_that_changes_kv_contents_and_refuses_a_mismatch) {
+    struct Opt { const char* flag; const char* a; const char* b; };
+    const Opt opts[] = {
+        { "--attn-prefill-fp8", "off", "both" },
+        { "--attn-prefill-fp8", "qk", "pv" },
+        { "--kv-cache-dtype", "bf16", "fp8" },
+        { "--state-cache-dtype", "f32", "f16" },
+        { "--num-speculative-tokens", "7", "15" },
+        { "--num-speculative-tokens", "0", "7" },
+        { "--draft-tree", "on", "off" },
+        { "--draft-coupling", "on", "off" },
+        { "--draft-ngram-first", "on", "off" },
+        { "--draft-short-from", "4", "8" },
+        { "--tp-wire", "exact", "wht6" },
+        { "--tp-wire-min-kb", "64", "256" },
+        { "--tp-attn-split", "heads", "rows" },
+        { "--kernels", "libr4d,spechub", "libr4d" },
+        { "--kernels", "libr4d", "libavx" },
+        { "--prefill-span", "1", "4" },
+        { "--weight-prefetch", "on", "off" },
+    };
+    auto parse = [](const Opt& o, const char* v, Config* c) {
+        std::vector<std::string> args{ "radiance", "--no-config", "--model", "/m/x.rad", o.flag, v };
+        std::vector<char*> argv;
+        for (auto& a : args) argv.push_back(a.data());
+        return config_parse((int)argv.size(), argv.data(), c);
+    };
+    const std::string dir = kv_dir();
+    REQUIRE(!dir.empty());
+    int same = 0;
+    for (const Opt& o : opts) {
+        Config ca, cb;
+        REQUIRE_EQ(parse(o, o.a, &ca), RAD_OK);
+        REQUIRE_EQ(parse(o, o.b, &cb), RAD_OK);
+        const std::string ka = mp::kv_numerics_key(ca), kb = mp::kv_numerics_key(cb);
+        if (ka == kb) {
+            ++same;
+            fprintf(stderr, "    %s %s and %s give the same identity: a save made under one is adopted under the other\n", o.flag, o.a, o.b);
+            continue;
+        }
+        /* The whole way: a save written under A is refused by an engine running B. */
+        mp::SaveIdentity ia = kv_id(), ib = kv_id();
+        ia.layout = "v1 arch=test " + ka;
+        ib.layout = "v1 arch=test " + kb;
+        const std::string path = write_save(dir, ia, 2, 0);
+        REQUIRE(!path.empty());
+        std::vector<mp::SavedEntryMeta> em;
+        std::vector<mp::SavedSnapMeta> sm;
+        bool mismatch = false;
+        std::string why;
+        CHECK(mp::SavedFile::open(path, ib, &em, &sm, &mismatch, &why) == nullptr);
+        CHECK(mismatch);
+        CHECK(has(why, "another KV layout"));
+        mismatch = false;
+        CHECK(mp::SavedFile::open(path, ia, &em, &sm, &mismatch, &why) != nullptr);
+        ::unlink(path.c_str());
+    }
+    CHECK_EQ(same, 0);
+    /* Guard: an option that does not change KV contents does not change the identity (a save
+     * survives a change of the port or a sampler default). */
+    Config c1, c2;
+    REQUIRE_EQ(parse({ "--port", "", "" }, "8001", &c1), RAD_OK);
+    REQUIRE_EQ(parse({ "--port", "", "" }, "8002", &c2), RAD_OK);
+    CHECK(mp::kv_numerics_key(c1) == mp::kv_numerics_key(c2));
+    std::filesystem::remove_all(dir);
+}
+
+/* Guard (a source check, not the proof): the engine's identity is built from kv_numerics_key. */
+TEST(kv_save_the_engines_identity_is_built_from_the_numerics_key) {
+    std::ifstream f(std::string(RAD_SOURCE_DIR) + "/core/engine_mem.cpp");
+    std::stringstream ss;
+    ss << f.rdbuf();
+    CHECK(has(ss.str(), "mp::kv_numerics_key(cfg_)"));
 }
 
 TEST(kv_save_of_another_model_weights_or_layout_is_refused_as_a_mismatch) {
