@@ -1068,7 +1068,7 @@ struct Config {
      * radiance.defaults.conf lists them all and tests/config_test.cpp keeps it in step. */
     std::string mem_manager = "on";
     std::string mem_state_dir = "/dev/shm/radiance-mem";
-    std::string mem_calib = "runtime/llama-swap/mem/calib.json";
+    std::string mem_calib = "runtime/mem/calib.json";
     std::string mem_device = "";
     int64_t mem_vram_reserve_mib = 256;
     int64_t mem_host_reserve_mib = 4096;

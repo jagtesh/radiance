@@ -2,7 +2,7 @@
  *
  * calib.json is written by scripts/mem-footprint.py calib from tools/rad_membench.cpp's results.
  * The board's mem-state-dir is /dev/shm (§5.3), which a reboot clears, so the measured file lives
- * under runtime/llama-swap/mem/ (--mem-calib). It holds facts measured on the machine, not settings:
+ * under runtime/mem/ (--mem-calib). It holds facts measured on the machine, not settings:
  * thresholds, sizes and times the policy is free to choose are --mem-* options (params.h). A missing
  * or partial file falls back, key by key, to defaults(): the bandwidths §8.8 assumed before Stage 0
  * measured them, so nothing is ever sized from zero. */

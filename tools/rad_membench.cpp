@@ -1,6 +1,6 @@
 /* rad-membench -- Stage 0 measurements for the memory pressure manager (docs/MEMORY_PRESSURE.md
  * §13). Every subcommand prints one JSON object per result line on stdout, so
- * scripts/mem-footprint.py can collect them into runtime/llama-swap/mem/calib.json.
+ * scripts/mem-footprint.py can collect them into runtime/mem/calib.json.
  *
  *   rad-membench info
  *   rad-membench bw     [--sizes 2M,64M,1G,8G] [--par 1,4] [--reps N]   H2D and D2H, pinned host
