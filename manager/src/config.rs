@@ -67,8 +67,10 @@ pub static MANAGER_SPECS: &[Spec] = &[
     spec("hot-cache-pool-grow-watermark-mib", "2048", Kind::Int(0, 1 << 30), "the pool grows when its free pre-faulted space falls below this"),
     spec("hot-cache-pool-grow-step-mib", "2048", Kind::Int(1, 1 << 30), "how much the pool grows at a time, pre-faulted in the background"),
     spec("hot-cache-pool-max-mib", "49152", Kind::Int(0, 1 << 30), "the pool never grows past this (room for saved KV and every model's parked layers, as host RAM allows)"),
-    spec("hot-cache-pool-shrink-below-mib", "4096", Kind::Int(0, 1 << 30), "MemAvailable less mem-host-reserve-mib under this: layer copies are taken back, then free chunks above the initial size; growth leaves this much"),
-    spec("hot-cache-pool-check-ms", "1000", Kind::Int(10, 600000), "how often the pool re-faults returned chunks, grows and shrinks"),
+    spec("hot-cache-pool-shrink-below-mib", "8192", Kind::Int(0, 1 << 30), "MemAvailable less mem-host-reserve-mib under this: free chunks are released, then the layer copies still needed; growth leaves this much"),
+    spec("hot-cache-pool-check-ms", "250", Kind::Int(10, 600000), "how often the pool re-faults returned chunks, grows and shrinks (an engine can take gigabytes of host RAM within a second)"),
+    spec("hot-cache-pool-grow-room-mib", "4096", Kind::Int(0, 1 << 30), "the pool grows only while this much room would be left beyond hot-cache-pool-shrink-below-mib, so an engine's host claim does not at once take back what the pool just took"),
+    spec("hot-cache-pool-regrow-hold-s", "60", Kind::Int(0, 86400), "after host pressure took anything back from the pool, it does not grow for this long"),
     spec("vram-blocks", "off", Kind::Switch, "phase 3e: workers started with --mem-vram-blocks back their weights pool with VRAM blocks the manager owns (HSA, loaded only when on), so a restart finds its weights on the card; idle blocks are released first when a claim needs memory"),
     // The arbitration's thresholds (docs/MANAGER.md §14: the manager decides, so every one of them
     // is the manager's; an engine refuses them by name). The names are the engine options they were.
