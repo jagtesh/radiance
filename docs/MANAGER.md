@@ -715,21 +715,67 @@ every transfer on the card. Not built; nothing below is measured yet unless it s
 chunks for DMA, and copies with ROCr's copy call (`hsa_amd_memory_async_copy`), which runs on SDMA
 and needs no queue and no kernel of the caller.
 
-**Cross-process ordering.** Two rules, both carried by lines on the control socket; the latency of
-a socket round trip (tens of microseconds) is nothing beside a copy, so no HSA signal is shared
-between processes:
+**Cross-process ordering: a transfer is an awaitable, ordered on the GPU side.** Two rules:
 
-1. *The engine's barrier before the manager reads.* The engine sends `PARK <generation> <ranges>`
-   only after its own queue has completed every kernel that could touch the ranges, and it starts
-   none until the answer. The generation is the extent's (§12): a manager order that arrives for an
-   older generation is refused.
-2. *The manager's completion before the engine's next pass.* The manager answers `PARKED` (or
-   `RESTORED`) only after its copy's completion signal, and after its own check of the bytes it
-   wrote. The engine does not unmap (park) or read (restore) before that line.
+1. *The engine's barrier before the manager reads.* Nothing of the engine's reads or writes the
+   ranges after its barrier, and the manager's copy does not start before it.
+2. *The manager's completion before the engine's next pass.* The engine does not unmap (park) or
+   read (restore) before the manager's copy, and its check, are complete.
+
+Both are carried by **HSA IPC signals**, not by lines on the socket, so the hot path has no CPU
+round trip:
+
+- Each worker shares two signals with the manager for a transfer, `barrier` and `done`, created
+  with `HSA_AMD_SIGNAL_IPC`, exported with `hsa_amd_ipc_signal_create` and attached in the other
+  process with `hsa_amd_ipc_signal_attach` (the 32-byte handles go over the control socket once,
+  when the transfer channel is set up).
+- The engine's compute queue completes onto `barrier` after the last kernel that touches the
+  ranges. The manager submits its copy with `barrier` as a dependency
+  (`hsa_amd_memory_async_copy` takes dependency signals; a barrier-AND packet does the same on a
+  queue) and with `done` as its completion signal.
+- The engine's next pass waits on `done` with a barrier-AND packet at the head of its own queue, so
+  its kernels are held by the card, not by a thread.
+- The socket carries only the description: `PARK <generation> <ranges>` (sent before or while the
+  last kernels run) and the result (`PARKED <token> <sum> <ns>`). The generation is the extent's
+  (§12): an order for an older generation is refused.
+- **In the manager** each signal is a Rust future: the HSA thread registers an async handler
+  (`hsa_amd_signal_async_handler`) that completes a tokio oneshot, so a park or a restore is
+  `let moved = transfer(ranges).await`, and its duration is the calibration sample.
+- **In the engine** the completion queues a continuation on the loop's job queue (the bookkeeping:
+  extent state, generation, the `UNMAPPED` report after its unmap and flush). The kernels
+  themselves need no continuation: the barrier packet orders them.
+
+*Measured* (2026-11-16, `tools/hsa-ipc-probe/ipcsig.cpp`: two processes with their own `hsa_init`,
+plain HSA, live engines on the card; 2000 rounds each, 200 for the packet):
+
+| Path | median | p90 | max |
+| --- | --- | --- | --- |
+| IPC signal released in one process, waiter in the other (either direction) | 0.2 µs | 0.3 µs | 44 µs |
+| a byte on the unix socket, reader blocked in `read()` | 4.2 µs | 4.8 µs | 94 µs |
+| release in one process to the completion of a barrier-AND packet on the *other* process's queue (the GPU-side wait) | 15.6 µs | 16.1 µs | 27 µs |
+
+- IPC signals work across processes on this card and ROCm build: create, attach, wait and release
+  in both directions, every status checked.
+- A barrier-AND packet on an attached signal holds the queue until the other process releases it:
+  never early in 200 rounds (2 ms watched each), always completed after the release.
+- A copy submitted in one process with the other's `barrier` as its dependency did not complete in
+  0.5 s while the barrier was held, and after the release its completion reached the first process
+  through `done` 97 µs later (a 2 MiB copy included).
+- The 0.2 µs is a waiter that is still spinning: ROCr's blocked wait spins before it sleeps, and
+  the probe released within 0.3 ms. A waiter that has gone to sleep was not measured; expect the
+  cost of a kernel wake-up, as for the socket.
+- So against a socket acknowledgement the signals save about 4 µs a hop, which is nothing beside a
+  copy. Their value is the ordering itself: the card holds the engine's next kernels and the
+  manager's copy, with no thread in either process between them.
+- **A queue is not free.** The manager's context went from 0 to 140 MiB of VRAM (fdinfo) when it
+  created a queue. A manager that only copies with `hsa_amd_memory_async_copy` and waits with
+  signals needs no queue of its own; whether the first copy alone costs VRAM is still to measure
+  (the probe had made its queue first).
 
 A manager that dies mid-copy takes its workers with it (PDEATHSIG), so no engine acts on a
 half-written range. A worker that dies mid-park leaves a host copy the manager drops and blocks
-that are still whole.
+that are still whole; its `barrier` never fires, and the manager's future ends when the worker's
+exit is seen, never by a timeout guess.
 
 **The flush rule applies to the manager too.** The stale translation lives in the unmapping
 process, and with 3f the manager is one: after it unmaps a block from its own address space it runs
@@ -741,10 +787,11 @@ unmaps in batches only when blocks are released.
 
 | Question | Why it decides the design |
 | --- | --- |
-| The manager's cost once it copies: VRAM and RSS after its first `async_copy` | Today it is 0 VRAM and 6 MiB because it creates no queue. ROCr may create internal queues or a blit object on the first copy |
+| The manager's cost once it copies: VRAM and RSS after its first `async_copy`, with no queue of its own | Today it is 0 VRAM and 6 MiB. A queue costs 140 MiB (measured); ROCr may create one internally, or a blit object, on the first copy |
 | Copy rate from the manager, VRAM to registered pool chunks and back, one copy at a time | The engine measures about 50 GiB/s out and 40.6 GiB/s in from registered pages (§7.2); the manager must match it |
 | Two copies at once from the manager (two SDMA engines, if the card and ROCr give two) | The engine's fastest path runs two streams, SDMA and a blit kernel. The manager runs no kernel. If SDMA alone, or two SDMA streams, reach the same rate, the manager needs no kernel; if not, the choice is between a slower transfer, a small kernel-capable context in the manager (it would no longer cost nothing), or leaving the second stream in the engine |
-| Identity across processes: the engine writes, barrier, the manager reads; the manager writes, done, the engine reads | The two ordering rules above, checked word by word under load |
+| Identity across processes: the engine writes, barrier, the manager reads; the manager writes, done, the engine reads | The two ordering rules above, checked word by word under load (the signals themselves are proven; the bytes are not yet) |
+| A sleeping waiter's wake-up latency on an IPC signal, and `hsa_amd_signal_async_handler` on an attached signal | The manager's futures rest on the handler; the probe only waited synchronously |
 | The 4c/4d aliasing cases with the manager as the process that unmaps | The flush rule for the manager's own unmaps |
 | Registering pool chunks in the manager: cost per GiB, and whether the engine's own registration of the same chunk can go | Pinning was the expensive part in the engine (0.04 s/GiB pre-faulted, 0.25-2 s/GiB fresh) |
 
