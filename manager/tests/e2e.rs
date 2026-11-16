@@ -437,6 +437,63 @@ fn admin_paths_are_never_proxied_and_some_paths_never_start_a_worker() {
     assert_eq!(m.get("/running").json()["running"], json!([]));
 }
 
+/// Audit 2026-11-16 §3.7: the block was a literal prefix test on the raw path, so a spelling the
+/// worker (or anything between) could read as /admin/... went through. Every variant here must be
+/// refused by the manager itself (403) and must not start the worker: a 403 from the worker's own
+/// loopback guard does not count, the fake worker has none and answers {"reached":"admin"}.
+#[test]
+fn admin_paths_are_refused_in_every_spelling_and_never_reach_a_worker() {
+    let m = Mgr::start(BASIC, "");
+    let auth = [("Authorization", format!("Bearer {KEY}")), ("Content-Type", "application/json".to_string())];
+    let a: Vec<(&str, &str)> = auth.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let body = br#"{"model":"m1","messages":[]}"#;
+    let variants = [
+        "/upstream/m1//admin/mem",
+        "/upstream/m1///admin//mem",
+        "/upstream/m1/%61dmin/mem",
+        "/upstream/m1/%2561dmin/mem",
+        "/upstream/m1/admin%2Fmem",
+        "/upstream/m1/admin%2fmem%2Fpark",
+        "/upstream/m1/x/../admin/mem",
+        "/upstream/m1/./admin/mem",
+        "/upstream/m1/x/%2e%2e/admin/mem",
+        "/upstream/m1/x%2F..%2Fadmin/mem",
+        "/upstream/m1/%2Fadmin/mem",
+        "/upstream/m1/admin",
+        "/upstream/m1/admin/",
+        "/upstream/m1/admin?x=1",
+        "/upstream/m1/Admin/mem",
+        "/upstream/m1/admin%5Cmem",
+        "//admin/mem",
+        "/%61dmin/mem",
+        "/admin%2Fmem",
+        "/./admin/mem",
+        "/v1/../admin/mem/park",
+        "/v1/%2e%2e/admin/mem/exit",
+        "/v1/..%2Fadmin/mem",
+        "/v1//../admin/mem",
+    ];
+    let mut bad = Vec::new();
+    for v in variants {
+        for method in ["GET", "POST"] {
+            let r = m.req(method, v, &a, if method == "POST" { body } else { b"" });
+            let text = String::from_utf8_lossy(&r.body).to_string();
+            if r.status != 403 || text.contains("reached") || !text.contains("permission_error") {
+                bad.push(format!("{method} {v}: {} {}", r.status, text.trim()));
+            }
+        }
+    }
+    let state = m.status("m1")["state"].clone();
+    assert!(bad.is_empty(), "not refused by the manager (worker state {state}):\n  {}\n", bad.join("\n  "));
+    assert_eq!(state, "stopped", "an /admin variant started the worker");
+    // Guard (passes without the fix): ordinary paths still go through, a path that only looks
+    // alike is not refused, and a doubled slash elsewhere still reaches the worker.
+    assert_eq!(m.req("GET", "/upstream/m1/health", &a, b"").status, 200);
+    assert_ne!(m.req("GET", "/upstream/m1/administrator", &a, b"").status, 403);
+    assert_ne!(m.req("GET", "/upstream/m1/v1/admin/x", &a, b"").status, 403);
+    assert_eq!(m.req("GET", "/upstream/m1//health", &a, b"").status, 200);
+}
+
 #[test]
 fn hot_cache_a_save_at_exit_is_adopted_by_the_next_start_and_persisted_at_shutdown() {
     let mut m = Mgr::start(BASIC, "");

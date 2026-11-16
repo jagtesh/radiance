@@ -151,7 +151,9 @@ async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone:
         r.headers_mut().insert("www-authenticate", HeaderValue::from_static("Bearer"));
         return r;
     }
-    if path.starts_with(crate::protocol::ROUTE_ADMIN_PREFIX) || path == "/admin" {
+    // Decided on the canonical path (decoded, slashes joined, dot segments resolved): what a
+    // worker could read the path as, not how it was spelled.
+    if routing::is_admin(&path) {
         return error(StatusCode::FORBIDDEN, "permission_error", "worker control endpoints are not proxied");
     }
     match (method.clone(), path.as_str()) {
@@ -173,7 +175,8 @@ async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone:
     if let Some((id, wpath)) = routing::split_upstream(&path) {
         return upstream(m, req, peer, gone, id, wpath).await;
     }
-    if method == Method::POST && path.starts_with("/v1/") {
+    // Only a path that is /v1/... however it is read goes to a worker as an inference request.
+    if method == Method::POST && path.starts_with("/v1/") && routing::canonical_path(&path).is_some_and(|c| c.starts_with("/v1/")) {
         return inference(m, req, peer, gone).await;
     }
     error(StatusCode::NOT_FOUND, "not_found_error", &format!("no route for {method} {path}"))
