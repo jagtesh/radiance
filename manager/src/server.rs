@@ -164,6 +164,11 @@ async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone:
         (Method::GET, p) if p.starts_with("/v1/models/") => return models(&m, Some(&p["/v1/models/".len()..])),
         (Method::GET, "/running") => return running(&m),
         (Method::GET, "/manager/status") => return json_resp(StatusCode::OK, &m.status()),
+        (Method::GET, "/metrics") => {
+            let mut r = Response::new(full(crate::metrics::render(&m).into_bytes()));
+            r.headers_mut().insert("content-type", HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"));
+            return r;
+        }
         (_, "/unload") | (_, "/api/models/unload") => return unload(&m, None).await,
         (_, p) if p.starts_with("/api/models/unload/") => {
             return unload(&m, Some(&p["/api/models/unload/".len()..])).await;

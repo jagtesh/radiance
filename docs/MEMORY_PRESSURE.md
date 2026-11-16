@@ -667,12 +667,29 @@ has a case for each).
 ```
 
 ### 10.2 Metrics
-- `rad_mem_tier_free_bytes{tier}`, `rad_mem_tier_headroom_bytes{tier}`, `rad_mem_pressure_level{tier}`
+
+On each engine's `/metrics` (`Agent::metrics`, `core/mempress/agent.cpp`), all built:
+- `rad_mem_tier_free_bytes{tier}`, `rad_mem_tier_headroom_bytes{tier="host"}`, `rad_mem_pressure_level{tier="vram"}`
+  (the level radiance manager told this engine; none for one started by hand)
 - `rad_mem_extent_bytes{class,state}`, `rad_mem_model_state{state}`
-- `rad_mem_transitions_total{class,from,to,reason}`, `rad_mem_moved_bytes_total{class,direction}`
-- `rad_mem_dropped_bytes_total{class,reason}` (alert on any increase)
-- `rad_mem_restore_seconds`, `rad_mem_claim_wait_seconds`
-- `rad_mem_orders_total{kind,result}`, `rad_mem_refused_total{reason}`, `rad_mem_exit_orders_total`, `rad_mem_unaccounted_vram_bytes`
+- `rad_mem_transitions_total{class,from,to,reason}`, `rad_mem_moved_bytes_total{class,direction}`:
+  KV entries and bytes parked and restored, layer groups parked and restored, free chunks and arena
+  given back, conditioning dropped, a LoRA delta parked
+- `rad_mem_dropped_bytes_total{class,reason}` (alert on any increase): content dropped, by the KV
+  executor's reason. Every known reason (`no_host_tier`, `host_full`, `ttl`, `admin`, `corrupt`,
+  `disk_full`, `restore_failed`) is there at zero from the start
+- `rad_mem_restore_seconds{class}` (sum and count), `rad_mem_claim_wait_seconds`
+- `rad_mem_claims_total{result}`, `rad_mem_orders_total{result}`, `rad_mem_refused_total{reason}`
+  (an order refused, by its reason; `claim` for a claim the manager refused)
+- `rad_mem_unaccounted_vram_bytes`, `rad_mem_draining_vram_bytes`, `rad_mem_resident_vram_bytes`,
+  `rad_mem_host_pinned_bytes{use}`, `rad_mem_jobs_total{result}`
+
+`rad_mem_exit_orders_total` and the VRAM headroom left with the board: an engine orders nobody
+and holds no threshold. The manager's `/metrics` (`docs/MANAGER.md` §10) has the orders it sent,
+the claims it arbitrated and the card's pressure, free memory and headroom.
+
+Test: `mempress_agent_test` `each_memory_metric_moves_when_its_event_happens` reads every series
+at zero, then after its event.
 
 ### 10.3 Logs
 

@@ -711,4 +711,129 @@ TEST(a_busy_image_engine_answers_park_orders_409_active) {
     CHECK_EQ(last.cond_bytes, INT64_MAX);
 }
 
+/* docs/MEMORY_PRESSURE.md §10.2 (audit C37): every memory series moves when its event happens. The
+ * executors count the events (the KV executor's parks, restores and drops by reason, the weights
+ * executor's, the regions'); the agent turns the counts into the series, and counts its own
+ * refusals. rad_mem_dropped_bytes_total is the one to alert on: it is there at zero before any
+ * drop, for every known reason. */
+TEST(each_memory_metric_moves_when_its_event_happens) {
+    Tree t;
+    t.card(32 * GiB, 20 * GiB);
+    t.process(100, "5000");
+    mp::Snapshot snap = swift_like(1, 2);
+    snap.exec = Json{{"parks", 0}, {"park_entries", 0}, {"park_bytes", 0}, {"restores", 0}, {"restore_bytes", 0},
+                     {"restore_calls", 0}, {"restore_ms_total", 0.0}, {"drop_entries", 0}, {"drop_bytes", 0},
+                     {"drops_by_reason", Json::object()}, {"decommits", 0}, {"decommit_bytes", 0}};
+    snap.weights = Json{{"groups", 4}, {"resident", 4}, {"parked", Json::array()}, {"parks", 0}, {"park_bytes", 0},
+                        {"park_groups", 0}, {"restores", 0}, {"restore_bytes", 0}, {"restore_groups", 0}, {"restore_ms_total", 0.0}};
+    snap.regions = Json{{"arena", {{"parks", 0}, {"park_bytes", 0}}}, {"cond", {{"parks", 0}, {"park_bytes", 0}}},
+                        {"lora_delta", {{"parks", 0}, {"park_bytes", 0}}}, {"restores", 0}};
+    bool grant = true;
+    mp::AgentHooks h;
+    h.account = [&] { return snap; };
+    h.park = [&](const mp::ParkWork&) { return mp::ParkDone{}; };
+    h.manager_event = [](const std::string&) {};
+    h.manager_claim = [&](const std::string&, int64_t, const std::string&, int64_t, mp::ClaimResult* res) {
+        res->granted = grant;
+        res->why = grant ? "the headroom covered it" : "no memory within 1 s";
+        return true;
+    };
+    mp::AgentConfig c = config(t);
+    c.executors = {"kv", "weights"};
+    mp::Agent a(c, h);
+    std::atomic<bool> stop{false};
+    std::thread loop([&] { while (!stop.load()) { a.jobs().run(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } });
+    a.account_now();
+    a.set_ready();
+    const std::string L = "model_name=\"radiance-swift\",engine=\"0\",";
+    auto value = [&](const std::string& series) -> double {
+        const std::string m = a.metrics(), key = series + " ";
+        const size_t at = m.find("\n" + key);
+        if (at == std::string::npos) return -1e300;
+        return std::strtod(m.c_str() + at + 1 + key.size(), nullptr);
+    };
+    const std::string moved_kv_park = "rad_mem_moved_bytes_total{" + L + "class=\"kv_idle\",direction=\"park\"}";
+    const std::string moved_kv_restore = "rad_mem_moved_bytes_total{" + L + "class=\"kv_idle\",direction=\"restore\"}";
+    const std::string moved_w_park = "rad_mem_moved_bytes_total{" + L + "class=\"weights\",direction=\"park\"}";
+    const std::string moved_w_restore = "rad_mem_moved_bytes_total{" + L + "class=\"weights\",direction=\"restore\"}";
+    const std::string moved_slack = "rad_mem_moved_bytes_total{" + L + "class=\"slack\",direction=\"park\"}";
+    const std::string tr_kv_park = "rad_mem_transitions_total{" + L + "class=\"kv_idle\",from=\"resident\",to=\"parked_host\",reason=\"park\"}";
+    const std::string tr_kv_restore = "rad_mem_transitions_total{" + L + "class=\"kv_idle\",from=\"parked_host\",to=\"resident\",reason=\"restore\"}";
+    const std::string tr_kv_drop = "rad_mem_transitions_total{" + L + "class=\"kv_idle\",from=\"resident\",to=\"dropped\",reason=\"host_full\"}";
+    const std::string tr_w_park = "rad_mem_transitions_total{" + L + "class=\"weights\",from=\"resident\",to=\"absent\",reason=\"park\"}";
+    const std::string tr_w_restore = "rad_mem_transitions_total{" + L + "class=\"weights\",from=\"absent\",to=\"resident\",reason=\"restore\"}";
+    const std::string dropped_full = "rad_mem_dropped_bytes_total{" + L + "class=\"kv_idle\",reason=\"host_full\"}";
+    const std::string dropped_corrupt = "rad_mem_dropped_bytes_total{" + L + "class=\"kv_idle\",reason=\"corrupt\"}";
+    const std::string rs_kv_sum = "rad_mem_restore_seconds_sum{" + L + "class=\"kv_idle\"}";
+    const std::string rs_kv_n = "rad_mem_restore_seconds_count{" + L + "class=\"kv_idle\"}";
+    const std::string rs_w_sum = "rad_mem_restore_seconds_sum{" + L + "class=\"weights\"}";
+    const std::string rs_w_n = "rad_mem_restore_seconds_count{" + L + "class=\"weights\"}";
+    const std::string ref_stale = "rad_mem_refused_total{" + L + "reason=\"stale_epoch\"}";
+    const std::string ref_claim = "rad_mem_refused_total{" + L + "reason=\"claim\"}";
+    const std::string ref_active = "rad_mem_refused_total{" + L + "reason=\"active\"}";
+
+    /* Before any event: every series is there, at zero. */
+    for (const std::string& s : {moved_kv_park, moved_kv_restore, moved_w_park, moved_w_restore, moved_slack, tr_kv_park, tr_kv_restore,
+                                 tr_w_park, tr_w_restore, dropped_full, dropped_corrupt, rs_kv_sum, rs_kv_n, rs_w_sum, rs_w_n,
+                                 ref_stale, ref_claim, ref_active}) {
+        if (value(s) != 0.0) std::fprintf(stderr, "    %s is not there at zero\n", s.c_str());
+        CHECK_EQ(value(s), 0.0);
+    }
+    for (const char* n : {"rad_mem_transitions_total", "rad_mem_moved_bytes_total", "rad_mem_dropped_bytes_total",
+                          "rad_mem_restore_seconds", "rad_mem_refused_total"})
+        CHECK(has(a.metrics(), std::string("# TYPE ") + n + " "));
+    CHECK_EQ(a.report_json()["counters"]["parks"].get<int64_t>(), (int64_t)0);
+
+    /* A KV park of two conversations (3 GiB), and 1 GiB of free chunks decommitted. */
+    snap.exec["parks"] = 1; snap.exec["park_entries"] = 2; snap.exec["park_bytes"] = 3 * GiB;
+    snap.exec["decommits"] = 1; snap.exec["decommit_bytes"] = 1 * GiB;
+    a.account_now();
+    CHECK_EQ(value(moved_kv_park), (double)(3 * GiB));
+    CHECK_EQ(value(tr_kv_park), 2.0);
+    CHECK_EQ(value(moved_slack), (double)(1 * GiB));
+    CHECK_EQ(value(moved_kv_restore), 0.0);
+    /* One of them restored, in 250 ms. */
+    snap.exec["restores"] = 1; snap.exec["restore_bytes"] = 2 * GiB; snap.exec["restore_calls"] = 1; snap.exec["restore_ms_total"] = 250.0;
+    a.account_now();
+    CHECK_EQ(value(moved_kv_restore), (double)(2 * GiB));
+    CHECK_EQ(value(tr_kv_restore), 1.0);
+    CHECK_EQ(value(rs_kv_sum), 0.25);
+    CHECK_EQ(value(rs_kv_n), 1.0);
+    /* A conversation dropped because the host store was full: the series to alert on moves. */
+    snap.exec["drop_entries"] = 1; snap.exec["drop_bytes"] = 512 * MiB;
+    snap.exec["drops_by_reason"] = Json{{"host_full", {{"entries", 1}, {"bytes", 512 * MiB}, {"events", 1}}}};
+    a.account_now();
+    CHECK_EQ(value(dropped_full), (double)(512 * MiB));
+    CHECK_EQ(value(tr_kv_drop), 1.0);
+    CHECK_EQ(value(dropped_corrupt), 0.0);
+    /* Layers parked (2 groups, 4 GiB) and restored in 1.2 s. */
+    snap.weights["parks"] = 1; snap.weights["park_bytes"] = 4 * GiB; snap.weights["park_groups"] = 2;
+    a.account_now();
+    CHECK_EQ(value(moved_w_park), (double)(4 * GiB));
+    CHECK_EQ(value(tr_w_park), 2.0);
+    snap.weights["restores"] = 1; snap.weights["restore_bytes"] = 4 * GiB; snap.weights["restore_groups"] = 2;
+    snap.weights["restore_ms_total"] = 1200.0;
+    a.account_now();
+    CHECK_EQ(value(moved_w_restore), (double)(4 * GiB));
+    CHECK_EQ(value(tr_w_restore), 2.0);
+    CHECK_EQ(value(rs_w_sum), 1.2);
+    CHECK_EQ(value(rs_w_n), 1.0);
+    /* The report's parks count every executor's (it read the KV executor's alone: 0 on an image
+     * engine whose layers had parked ten times). */
+    CHECK_EQ(a.report_json()["counters"]["parks"].get<int64_t>(), (int64_t)2);
+    CHECK_EQ(a.report_json()["counters"]["restores"].get<int64_t>(), (int64_t)2);
+
+    /* Refusals: an order over a stale epoch, and a claim the manager refuses. */
+    std::string reply;
+    CHECK_EQ(a.order("park", R"({"order_id":"x/1","engine_epoch":7,"items":[{"kind":"slack"}]})", &reply), 409);
+    CHECK_EQ(value(ref_stale), 1.0);
+    CHECK_EQ(value(ref_claim), 0.0);
+    grant = false;
+    CHECK(!a.claim_sync(1 * GiB, "a KV chunk", 1000).granted);
+    CHECK_EQ(value(ref_claim), 1.0);
+    CHECK_EQ(value(ref_active), 0.0);
+    stop.store(true);
+    loop.join();
+}
+
 RAD_TEST_MAIN()

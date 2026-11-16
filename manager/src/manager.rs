@@ -196,6 +196,10 @@ pub struct Manager {
     /// Claims being arbitrated now, and those past their rounds and still short (the pressure level).
     pub claims_arbitrating: std::sync::atomic::AtomicI64,
     pub claims_short: std::sync::atomic::AtomicI64,
+    /// Orders sent to workers, by (kind, result), and the VRAM their park replies reported freed
+    /// (/metrics).
+    pub orders: Mutex<BTreeMap<(String, String), u64>>,
+    pub park_freed: std::sync::atomic::AtomicI64,
     /// The pressure level last measured for each card (by its sysfs path; "" the first card).
     pub pressure: Mutex<BTreeMap<String, String>>,
     pub rolling: std::sync::atomic::AtomicBool,
@@ -437,6 +441,8 @@ impl Manager {
             pool: std::sync::OnceLock::new(),
             claims_arbitrating: Default::default(),
             claims_short: Default::default(),
+            orders: Mutex::new(BTreeMap::new()),
+            park_freed: Default::default(),
             pressure: Mutex::new(BTreeMap::new()),
             rolling: false.into(),
             arb_lock: Mutex::new(()),

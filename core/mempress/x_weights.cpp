@@ -365,6 +365,7 @@ XWeights::ParkResult XWeights::park(std::vector<int32_t> layers, const char* why
     }
     parks_ += res.groups > 0;
     park_bytes_ += res.bytes;
+    park_groups_ += res.groups;
     char a[16], b[16];
     if (res.groups > 0) {
         last_park_ = fmt("layers %s..%s, %d groups, %s in %.1f ms for %s", layer_name(res.first, a, sizeof a),
@@ -704,6 +705,8 @@ XWeights::RestoreResult XWeights::restore(const char* why) {
     res.ms = ms_since(t0);
     ++restores_;
     restore_bytes_ += res.bytes;
+    restore_groups_ += res.groups;
+    restore_ms_total_ += res.ms;
     last_restore_ms_ = res.ms;
     last_restore_gibps_ = res.ms > 0 ? (double)(res.read_bytes + res.ram_bytes) / (double)(1ll << 30) / (res.ms / 1000.0) : 0;
     last_restore_ = fmt("%d groups, %s (%s from RAM in %.0f ms, %s read from the file) in %.0f ms (commit %.0f ms), %.2f GiB/s, "
@@ -804,7 +807,9 @@ nlohmann::ordered_json XWeights::report() const {
     flush();
     return Json{{"groups", (int)groups_.size()}, {"resident", resident}, {"parkable_groups", parkable},
                 {"parkable_bytes", parkable_bytes()}, {"parked_bytes", parked_bytes_}, {"parked", parked},
-                {"parks", parks_}, {"park_bytes", park_bytes_}, {"restores", restores_}, {"restore_bytes", restore_bytes_},
+                {"parks", parks_}, {"park_bytes", park_bytes_}, {"park_groups", park_groups_},
+                {"restores", restores_}, {"restore_bytes", restore_bytes_}, {"restore_groups", restore_groups_},
+                {"restore_ms_total", restore_ms_total_},
                 {"last_park", last_park_}, {"last_restore", last_restore_}, {"last_restore_ms", last_restore_ms_},
                 {"last_restore_gibps", last_restore_gibps_}, {"verify", cfg_.verify}, {"verify_failures", verify_fail_},
                 {"windows_pinned", (int64_t)n_windows_ * window_bytes_}, {"checks", checks_},

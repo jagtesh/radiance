@@ -439,8 +439,19 @@ Json Agent::build_report(const Facts& f, bool full) {
     }
     const Json& x = s.exec;
     auto xi = [&](const char* k) { return x.is_object() ? x.value(k, (int64_t)0) : (int64_t)0; };
-    j["counters"] = {{"parks", xi("parks")}, {"restores", xi("restores")}, {"spills", 0}, {"drops", xi("drop_entries")},
-                     {"park_bytes", xi("park_bytes")}, {"restore_bytes", xi("restore_bytes")},
+    /* Every executor's parks and restores: the KV executor's, the weights executor's and the
+     * regions' (an image engine has no KV executor, and its ten layer parks read as 0). */
+    const Json& wj = s.weights;
+    const Json& rj = s.regions;
+    auto wi = [&](const char* k) { return wj.is_object() ? wj.value(k, (int64_t)0) : (int64_t)0; };
+    auto ri = [&](const char* region, const char* k) {
+        return rj.is_object() && rj.contains(region) && rj[region].is_object() ? rj[region].value(k, (int64_t)0) : (int64_t)0;
+    };
+    const int64_t region_parks = ri("arena", "parks") + ri("cond", "parks") + ri("lora_delta", "parks");
+    const int64_t region_restores = rj.is_object() ? rj.value("restores", (int64_t)0) : 0;
+    j["counters"] = {{"parks", xi("parks") + wi("parks") + region_parks},
+                     {"restores", xi("restores") + wi("restores") + region_restores}, {"spills", 0}, {"drops", xi("drop_entries")},
+                     {"park_bytes", xi("park_bytes") + wi("park_bytes")}, {"restore_bytes", xi("restore_bytes") + wi("restore_bytes")},
                      {"restore_ms_p50", 0}, {"restore_ms_p99", 0}, {"claims", claims_.load()},
                      {"claims_granted", claims_granted_.load()}, {"claims_refused", claims_refused_.load()},
                      {"claim_wait_ms_p99", claim_p99}, {"claim_wait_ms_max", claim_wait_ms_max_.load()}, {"claim_wait_ms_sum", claim_wait_ms_sum_.load()},
@@ -544,6 +555,62 @@ std::string Agent::metrics() {
     head("rad_mem_claim_wait_seconds", "summary", "Time from a claim to its grant or refusal.");
     line("rad_mem_claim_wait_seconds_sum", "", (double)claim_wait_ms_sum_.load() / 1000.0);
     line("rad_mem_claim_wait_seconds_count", "", (double)(claims_granted_.load() + claims_refused_.load()));
+    /* What moved, by the executors' own counts (the last accounting pass's). */
+    {
+        Snapshot sn;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            sn = snap_;
+        }
+        const Json& x = sn.exec;
+        const Json& w = sn.weights;
+        const Json& g = sn.regions;
+        auto num = [](const Json& o, const char* k) { return o.is_object() ? o.value(k, (double)0) : 0.0; };
+        auto reg = [&](const char* region, const char* k) {
+            return g.is_object() && g.contains(region) && g[region].is_object() ? g[region].value(k, (double)0) : 0.0;
+        };
+        head("rad_mem_transitions_total", "counter", "Extent state changes, by class, from, to and reason (KV entries, layer groups, regions).");
+        line("rad_mem_transitions_total", "class=\"kv_idle\",from=\"resident\",to=\"parked_host\",reason=\"park\"", num(x, "park_entries"));
+        line("rad_mem_transitions_total", "class=\"kv_idle\",from=\"parked_host\",to=\"resident\",reason=\"restore\"", num(x, "restores"));
+        line("rad_mem_transitions_total", "class=\"weights\",from=\"resident\",to=\"absent\",reason=\"park\"", num(w, "park_groups"));
+        line("rad_mem_transitions_total", "class=\"weights\",from=\"absent\",to=\"resident\",reason=\"restore\"", num(w, "restore_groups"));
+        line("rad_mem_transitions_total", "class=\"slack\",from=\"resident\",to=\"absent\",reason=\"park\"", num(x, "decommits") + reg("arena", "parks"));
+        line("rad_mem_transitions_total", "class=\"cond\",from=\"resident\",to=\"dropped\",reason=\"park\"", reg("cond", "parks"));
+        line("rad_mem_transitions_total", "class=\"weights\",from=\"resident\",to=\"absent\",reason=\"park_lora_delta\"", reg("lora_delta", "parks"));
+        /* Drops: the reasons the executor knows are there at zero, so an alert on any increase has
+         * a series to watch from the start. */
+        std::map<std::string, std::pair<double, double>> drops;   /* reason -> entries, bytes */
+        for (const char* r : {"no_host_tier", "host_full", "ttl", "admin", "corrupt", "disk_full", "restore_failed"}) drops[r] = {0, 0};
+        if (x.is_object() && x.contains("drops_by_reason") && x["drops_by_reason"].is_object())
+            for (auto it = x["drops_by_reason"].begin(); it != x["drops_by_reason"].end(); ++it)
+                drops[it.key()] = {num(it.value(), "entries"), num(it.value(), "bytes")};
+        for (const auto& kv : drops)
+            line("rad_mem_transitions_total", "class=\"kv_idle\",from=\"resident\",to=\"dropped\",reason=\"" + esc(kv.first) + "\"", kv.second.first);
+        head("rad_mem_moved_bytes_total", "counter", "Bytes moved between tiers, by class and direction (park: off the card; restore: back onto it).");
+        line("rad_mem_moved_bytes_total", "class=\"kv_idle\",direction=\"park\"", num(x, "park_bytes"));
+        line("rad_mem_moved_bytes_total", "class=\"kv_idle\",direction=\"restore\"", num(x, "restore_bytes"));
+        line("rad_mem_moved_bytes_total", "class=\"weights\",direction=\"park\"", num(w, "park_bytes"));
+        line("rad_mem_moved_bytes_total", "class=\"weights\",direction=\"restore\"", num(w, "restore_bytes"));
+        line("rad_mem_moved_bytes_total", "class=\"slack\",direction=\"park\"", num(x, "decommit_bytes"));
+        head("rad_mem_dropped_bytes_total", "counter", "Bytes of content dropped (a conversation that must be prefilled again), by class and reason. Alert on any increase.");
+        for (const auto& kv : drops)
+            line("rad_mem_dropped_bytes_total", "class=\"kv_idle\",reason=\"" + esc(kv.first) + "\"", kv.second.second);
+        head("rad_mem_restore_seconds", "summary", "Time restores took, by class.");
+        line("rad_mem_restore_seconds_sum", "class=\"kv_idle\"", num(x, "restore_ms_total") / 1000.0);
+        line("rad_mem_restore_seconds_count", "class=\"kv_idle\"", num(x, "restore_calls"));
+        line("rad_mem_restore_seconds_sum", "class=\"weights\"", num(w, "restore_ms_total") / 1000.0);
+        line("rad_mem_restore_seconds_count", "class=\"weights\"", num(w, "restores"));
+    }
+    head("rad_mem_refused_total", "counter", "What this engine refused (an order, by its reason) or was refused (reason claim: a claim the manager refused).");
+    {
+        std::map<std::string, int64_t> by;
+        for (const char* r : {"claim", "stale_epoch", "active", "exiting", "no_manager"}) by[r] = 0;
+        {
+            std::lock_guard<std::mutex> lk(fmu_);
+            for (const auto& kv : refused_by_) by[kv.first] = kv.second;
+        }
+        for (const auto& kv : by) line("rad_mem_refused_total", "reason=\"" + esc(kv.first) + "\"", (double)kv.second);
+    }
     head("rad_mem_orders_total", "counter", "Orders this engine received, by result.");
     line("rad_mem_orders_total", "result=\"received\"", (double)orders_in_.load());
     line("rad_mem_orders_total", "result=\"refused\"", (double)orders_refused_.load());
