@@ -380,6 +380,11 @@ private:
     bool        qstop_ = false;
     std::atomic<int64_t> claims_{0}, claims_granted_{0}, claims_refused_{0}, claim_wait_ms_max_{0}, claim_wait_ms_sum_{0};
     std::atomic<int64_t> orders_in_{0}, orders_refused_{0};
+    /* What this engine refused or was refused, by reason (rad_mem_refused_total): an order's
+     * reason (stale_epoch, active, no_manager, ...), and "claim" for a claim the manager refused. */
+    void note_refused(const std::string& reason);
+    std::mutex  fmu_;
+    std::map<std::string, int64_t> refused_by_;
     std::atomic<int64_t> async_posted_{0};
     /* Stage 5 */
     std::atomic<int>  weights_state_{0};

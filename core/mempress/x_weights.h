@@ -242,6 +242,8 @@ private:
     std::vector<void*> win_ev_;              /* RadEvent a window: its copy has landed */
     /* Counters for /admin/mem. */
     int64_t parks_ = 0, park_bytes_ = 0, restores_ = 0, restore_bytes_ = 0, verify_fail_ = 0;
+    int64_t park_groups_ = 0, restore_groups_ = 0;   /* groups moved, for rad_mem_transitions_total */
+    double  restore_ms_total_ = 0;                   /* rad_mem_restore_seconds */
     double  last_restore_ms_ = 0, last_restore_gibps_ = 0;
     std::string last_park_, last_restore_;
 };

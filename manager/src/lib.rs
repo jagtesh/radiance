@@ -7,6 +7,7 @@ pub mod protocol;
 pub mod routing;
 pub mod logs;
 pub mod manager;
+pub mod metrics;
 pub mod policy;
 pub mod pool;
 pub mod resolve;

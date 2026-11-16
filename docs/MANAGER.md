@@ -211,6 +211,7 @@ multipart, `/v1/responses`, `/v1/messages`). See section 4.1 for who uses what.
 | `POST /unload`, `GET /api/models/unload`, `POST /api/models/unload/{id}` | key | - | stop workers (SIGTERM: they save KV first) |
 | `GET /logs`, `GET /logs/stream`, `/logs/stream/upstream`, `/logs/stream/{id}` | key | - | recent worker lines, and a live text stream (replaces llama-swap's log buffer) |
 | `GET /manager/status` | key | - | per-worker state (section 9) |
+| `GET /metrics` | key | - | the manager's Prometheus series (section 10) |
 | `POST /manager/reload`, `POST /manager/restart[?model=]`, `POST /manager/start?model=`, `POST /manager/stop?model=` | loopback | - | section 8 |
 | `OPTIONS *` | no | - | 204 with permissive CORS headers |
 | other | key | - | 404 |
@@ -486,6 +487,20 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   limit, starts, last exit (code or signal, and when), last start failure, `restart pending`, the
   fingerprint, and its hot cache (resident bytes, the last complete save's entries, snapshots,
   size and age); plus totals (hot-cache bytes against the cap, connections).
+- `GET /metrics` (the key, like every route): the manager's own state in Prometheus text
+  (`manager/src/metrics.rs`). The pool (`radiance_manager_pool_chunks{state}`, `_pool_bytes`,
+  `_pool_held_chunks{owner}`, `_pool_grown_chunks_total`, `_pool_shrunk_chunks_total`,
+  `_pool_refused_total`, `radiance_manager_hot_cache_bytes`), the VRAM ledger
+  (`radiance_manager_vram_ledger_bytes{state}`), the claims and orders
+  (`radiance_manager_claims_total{result}`, `_claims_committing`, `_claims_arbitrating`,
+  `radiance_manager_orders_total{kind,result}`, `radiance_manager_park_freed_bytes_total`), each
+  worker (`radiance_manager_worker_state{model,state}`, `_worker_starts_total`, `_worker_in_flight`,
+  `_worker_held`, `_worker_yielding`, `_worker_resident_bytes{model,class}`,
+  `_worker_extents_age_seconds`, `_worker_pool_chunks{model,purpose}`), and the card as the manager
+  measures it against its thresholds (`rad_mem_pressure_level{tier="vram",device}`,
+  `rad_mem_tier_free_bytes`, `rad_mem_tier_headroom_bytes`). The engines' own `/metrics` are at
+  `/upstream/NAME/metrics`. Test: manager e2e `manager_metrics_move_with_their_events` (each series
+  read before and after its event).
 - `GET /running`: llama-swap's shape, for existing scripts.
 - Logs: `journalctl -u radiance-manager` (every line prefixed `[model]`), and over HTTP
   `GET /logs?model=&lines=` and `GET /logs/stream[/upstream|/{id}]` (a live text stream, replacing

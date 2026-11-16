@@ -549,6 +549,8 @@ impl Manager {
             for h in handles {
                 let (name, planned, freed, status, stale) = h.join().unwrap();
                 round_freed += freed;
+                self.count_order("park", match status { Some(200) => "ok", Some(409) if stale => "stale", Some(_) => "refused", None => "unanswered" });
+                self.park_freed.fetch_add(freed, std::sync::atomic::Ordering::SeqCst);
                 ordered.push(name.clone());
                 lines.push(match status {
                     Some(200) => format!("{name} parked {:.2} GiB", freed as f64 / GIB),
@@ -574,6 +576,7 @@ impl Manager {
                 seq += 1;
                 let body = exit_order(&format!("{id}/m{seq}"), id, &claimer.name, epoch);
                 let r = post(port, crate::protocol::ROUTE_MEM_EXIT, &body, Duration::from_millis(5000));
+                self.count_order("exit", match &r { Some((200, _)) => "ok", Some(_) => "refused", None => "unanswered" });
                 if let Some((200, _)) = r {
                     exits += 1;
                     let until = Instant::now() + Duration::from_millis(cfg.exit_wait_ms);
@@ -662,6 +665,10 @@ impl Manager {
     /// after the other against the same free memory, the planes' commit failed, and recomposing
     /// them on the host got krea2 OOM-killed). The claimer's own startup grant is left out: its
     /// KV-carve claim already counts what of it is still to commit (the arbitration's rule).
+    fn count_order(&self, kind: &str, result: &str) {
+        *self.orders.lock().unwrap().entry((kind.to_string(), result.to_string())).or_default() += 1;
+    }
+
     pub(crate) fn committing(&self, claimer: &str, free_now: i64) -> i64 {
         let mut g = self.grants.lock().unwrap();
         g.retain(|_, v| v.at.elapsed() < Duration::from_secs(10) || (!v.done && v.at.elapsed() < Duration::from_secs(60)));

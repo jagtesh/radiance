@@ -701,6 +701,67 @@ fn vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_rel
     let _ = std::fs::remove_file(&bin);
 }
 
+/// GET /metrics on the manager (audit C37): each series moves when its event happens. A worker
+/// starts (state, starts); its extents arrive (resident bytes by class); a claim is arbitrated with
+/// a park order (claims, orders, freed bytes); the card fills (pressure, free, headroom); a worker
+/// stops with a save (pool chunks held, hot cache bytes).
+#[test]
+fn manager_metrics_move_with_their_events() {
+    let dir = fake_card("metrics", 32, 30);
+    let m = Mgr::start(
+        &format!("[global]\nmem-device = {}\n[model:m1]\nfake-vram-gib = 20\n[model:m2]\nfake-claim-gib = 8\n", dir.display()),
+        "mem-credit-wait-extra-ms = 500\nmem-pressure-poll-ms = 20\n",
+    );
+    let metric = |m: &Mgr, line: &str| -> Option<f64> {
+        let t = String::from_utf8_lossy(&m.get("/metrics").body).to_string();
+        t.lines().find(|l| l.starts_with(line) && l[line.len()..].starts_with(' ')).and_then(|l| l[line.len()..].trim().parse().ok())
+    };
+    let dev = dir.to_str().unwrap().to_string();
+    // Before anything: both workers stopped, no claim, no order.
+    assert_eq!(metric(&m, "radiance_manager_worker_state{model=\"m1\",state=\"stopped\"}"), Some(1.0));
+    assert_eq!(metric(&m, "radiance_manager_worker_starts_total{model=\"m1\"}"), Some(0.0));
+    assert_eq!(metric(&m, "radiance_manager_claims_total{result=\"granted\"}"), Some(0.0));
+    assert_eq!(metric(&m, "radiance_manager_orders_total{kind=\"park\",result=\"ok\"}"), Some(0.0));
+    assert_eq!(metric(&m, "radiance_manager_park_freed_bytes_total"), Some(0.0));
+    let r = m.get("/metrics");
+    assert_eq!(r.status, 200);
+    assert!(r.headers.get("content-type").map(|c| c.starts_with("text/plain")).unwrap_or(false), "{:?}", r.headers);
+
+    // m1 starts and pushes its extents.
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m1"})).status, 200);
+    assert_eq!(metric(&m, "radiance_manager_worker_state{model=\"m1\",state=\"ready\"}"), Some(1.0));
+    assert_eq!(metric(&m, "radiance_manager_worker_state{model=\"m1\",state=\"stopped\"}"), Some(0.0));
+    assert_eq!(metric(&m, "radiance_manager_worker_starts_total{model=\"m1\"}"), Some(1.0));
+    m.wait_for("m1's extents", |m| metric(m, "radiance_manager_worker_resident_bytes{model=\"m1\",class=\"kv_idle\"}") == Some((20u64 << 30) as f64));
+    // The card is full (2 GiB free of 32, more than the watermark): no pressure yet; then within it.
+    let level = format!("rad_mem_pressure_level{{tier=\"vram\",device=\"{dev}\"}}");
+    m.wait_for("pressure none", |m| metric(m, &level) == Some(0.0));
+    assert_eq!(metric(&m, &format!("rad_mem_tier_free_bytes{{tier=\"vram\",device=\"{dev}\"}}")), Some((2u64 << 30) as f64));
+    assert_eq!(metric(&m, &format!("rad_mem_tier_headroom_bytes{{tier=\"vram\",device=\"{dev}\"}}")), Some(((2u64 << 30) - (256 << 20)) as f64));
+
+    // m2's claim for 8 GiB: a park order to m1, the claim granted.
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("the claim answered", |m| m.logs().contains("claim answered: GRANT"));
+    assert_eq!(metric(&m, "radiance_manager_claims_total{result=\"granted\"}"), Some(1.0));
+    assert_eq!(metric(&m, "radiance_manager_claims_total{result=\"refused\"}"), Some(0.0));
+    assert!(metric(&m, "radiance_manager_orders_total{kind=\"park\",result=\"ok\"}").unwrap() >= 1.0);
+    assert!(metric(&m, "radiance_manager_park_freed_bytes_total").unwrap() >= (6u64 << 30) as f64);
+
+    // The card fills past the reserve: high.
+    std::fs::write(dir.join("mem_info_vram_used"), ((32u64 << 30) - (100 << 20)).to_string()).unwrap();
+    m.wait_for("pressure high", |m| metric(m, &level) == Some(2.0));
+
+    // m1 stops with its save: the pool holds its chunks, the hot cache has bytes.
+    let held0 = metric(&m, "radiance_manager_pool_chunks{state=\"held\"}").unwrap();
+    assert_eq!(m.control("/manager/stop?model=m1").status, 200);
+    m.wait_for("the save held", |m| metric(m, "radiance_manager_pool_chunks{state=\"held\"}").unwrap() > held0);
+    assert!(metric(&m, "radiance_manager_hot_cache_bytes").unwrap() > 0.0);
+    assert_eq!(metric(&m, "radiance_manager_worker_pool_chunks{model=\"m1\",purpose=\"kv\"}"), Some(1.0));
+    assert_eq!(metric(&m, "radiance_manager_worker_state{model=\"m1\",state=\"stopped\"}"), Some(1.0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// docs/MANAGER.md §14, step 4: the arbitration's thresholds are the manager's own [manager] keys.
 /// A reserve of 8 GiB there leaves 20 GiB of a card with 28 free, so a claim for 24 GiB that the
 /// default reserve would grant on sight has nothing to park and is refused at its timeout.

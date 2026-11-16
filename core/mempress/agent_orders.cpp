@@ -34,6 +34,11 @@ bool generator_kind(const std::string& k) { return k == "image" || k == "audio" 
 
 }  /* namespace */
 
+void Agent::note_refused(const std::string& reason) {
+    std::lock_guard<std::mutex> lk(fmu_);
+    ++refused_by_[reason.empty() ? std::string("refused") : reason];
+}
+
 /* ------------------------------------------------------------------ readiness */
 
 void Agent::set_ready() {
@@ -172,6 +177,7 @@ ClaimResult Agent::claim_sync(int64_t bytes, const std::string& why, int64_t tim
         int64_t m = claim_wait_ms_max_.load();
         while (res.waited_ms > m && !claim_wait_ms_max_.compare_exchange_weak(m, res.waited_ms)) {}
         (granted ? claims_granted_ : claims_refused_).fetch_add(1);
+        if (!granted) note_refused("claim");
         Json rec = {{"id", res.id}, {"why", why}, {"bytes", bytes}, {"granted", granted}, {"waited_ms", res.waited_ms},
                     {"rounds", res.rounds}, {"exits", res.exits}, {"freed", res.freed}, {"note", res.why},
                     {"at_ns", now_ns()}};
@@ -284,12 +290,14 @@ int Agent::order(const std::string& kind, const std::string& body, std::string* 
     if ((int64_t)body.size() > cfg_.max_body) {
         *reply = err_body("too_large", fmt("an order body is at most %lld bytes", (long long)cfg_.max_body)).dump();
         orders_refused_.fetch_add(1);
+        note_refused("too_large");
         return 413;
     }
     const Json j = body.empty() ? Json::object() : Json::parse(body, nullptr, false);
     if (!j.is_object()) {
         *reply = err_body("bad_json", "the order body must be a JSON object").dump();
         orders_refused_.fetch_add(1);
+        note_refused("bad_json");
         return 400;
     }
     const std::string oid = j.value("order_id", std::string());
@@ -330,7 +338,11 @@ int Agent::order(const std::string& kind, const std::string& body, std::string* 
         *reply = err_body("unknown", "no such order: " + kind).dump();
         status = 404;
     }
-    if (status >= 400) orders_refused_.fetch_add(1);
+    if (status >= 400) {
+        orders_refused_.fetch_add(1);
+        const Json r = Json::parse(*reply, nullptr, false);
+        note_refused(r.is_object() ? r.value("reason", std::string("refused")) : std::string("refused"));
+    }
     if (kind == "park" || kind == "exit") remember(oid, status, *reply);
     return status;
 }
