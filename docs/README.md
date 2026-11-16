@@ -7,7 +7,7 @@ architecture narratives are recoverable from Git rather than kept as current gui
 | Need | Reference |
 | --- | --- |
 | Build, serve, models and HTTP APIs | [User guide](GUIDE.md), [Docker](DOCKER.md), [tools](TOOLS.md) |
-| Installed routing, service ownership and safe inspection | [Routing](ROUTING-AND-CONFIG.md), [router runbook](../deploy/llama-swap/README.md) |
+| Installed routing, service ownership and safe inspection | [Routing](ROUTING-AND-CONFIG.md), [manager runbook](../deploy/manager/README.md) |
 | Image edits, ordered references, output size and waiting | [API contract](API_REFERENCES_AND_WAITING.md) |
 | Client feedback and per-model image parameters | [Pipeline feedback](PIPELINE_API_FEEDBACK.md) |
 | GPU sharing and measured memory policy | [Dynamic budgets](DYNAMIC_GPU_BUDGET.md), [image reservations](IMAGE_VRAM_BUDGETS.md) |
