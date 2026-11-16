@@ -283,6 +283,7 @@ TEST(contract_the_claim_lines_are_written_and_read_as_the_file_has_them) {
         std::printf("\"done\": %s\n", Json(mp::mline_done("c-100-1")).dump().c_str());
     }
     CHECK_EQ(mp::mline_claim("c-100-1", 1 * GiB, "a KV chunk\nthe card refused"), l["claim"].get<std::string>());
+    CHECK_EQ(mp::mline_claim("c-100-1", 1 * GiB, "a KV chunk\nthe card refused", true), l["claim_request"].get<std::string>());
     CHECK_EQ(mp::mline_done("c-100-1"), l["done"].get<std::string>());
 
     mp::ClaimAnswer a;

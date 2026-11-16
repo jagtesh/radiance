@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 10
+#define RAD_MANAGER_PROTOCOL_VERSION 11
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -56,6 +56,9 @@
  * A claim for VRAM goes to the manager, the only arbiter (docs/MANAGER.md §14):
  *   worker  -> manager  "CLAIM <claim-id> <bytes> <why>\n"
  *   manager -> worker   "GRANT <claim-id> <bytes> <rounds> <exits> <freed> <why>\n" or "REFUSE <claim-id> <shortfall> <why>\n"
+ * Request-owned work uses CLAIM_REQUEST instead of CLAIM (protocol 11). The manager refuses
+ * it as request_cancelled when the last HTTP lease disappears, including while queued. Shared
+ * requests keep it alive; startup/preload claims remain independent of HTTP requests.
  *   worker  -> manager  "DONE <claim-id>\n" once the granted memory is committed
  * The manager carries a plan out with orders to the engines (POST /admin/mem/park, /admin/mem/exit
  * on their loopback ports). Events: "EVENT extents <json>\n".
@@ -82,6 +85,7 @@
 #define RAD_MANAGER_RECLAIM       "RECLAIM"
 #define RAD_MANAGER_RECLAIMED     "RECLAIMED"
 #define RAD_MANAGER_CLAIM         "CLAIM"
+#define RAD_MANAGER_CLAIM_REQUEST "CLAIM_REQUEST"
 #define RAD_MANAGER_GRANT         "GRANT"
 #define RAD_MANAGER_REFUSE        "REFUSE"
 #define RAD_MANAGER_DONE          "DONE"

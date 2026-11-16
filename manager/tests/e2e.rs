@@ -1793,3 +1793,54 @@ fn disconnected_pre_admission_request_does_not_strand_peer_claims_or_http_leases
     assert_eq!(m.status("m2")["held"],0);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+fn open_inference(m: &Mgr, body: Value) -> TcpStream {
+    let body = body.to_string();
+    let mut s = TcpStream::connect(("127.0.0.1", m.port)).unwrap();
+    write!(s,"POST /v1/chat/completions HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {KEY}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+    s
+}
+fn cancellation_scenario(claims: usize, shared: bool) {
+    let dir = fake_card(if shared {"cancel-shared"} else if claims==2 {"cancel-queued"} else {"cancel-wait"},32,30);
+    let m = Mgr::start(&format!("[global]\nmax-queued-requests = 8\nmem-device = {}\n[model:m1]\nmem-claim-timeout = 30\nfake-vram-gib = 0\nfake-vram-class = weights\n[model:m2]\nfake-vram-gib = 28\nfake-vram-class = weights\n",dir.display()),"mem-yield-after-ms = 10\n");
+    assert_eq!(m.post("/v1/chat/completions",json!({"model":"m1"})).status,200);
+    assert_eq!(m.post("/v1/chat/completions",json!({"model":"m2"})).status,200);
+    let victim = open_inference(&m,json!({"model":"m2","stream":true,"fake_chunks":1000,"fake_delay_ms":100}));
+    m.wait_for("victim busy",|m|m.get("/upstream/m2/fake/state").json()["in_flight"]==1);
+    let keep = shared.then(||open_inference(&m,json!({"model":"m1","stream":true,"fake_chunks":1000,"fake_delay_ms":100})));
+    if shared { m.wait_for("shared demand",|m|m.get("/upstream/m1/fake/state").json()["in_flight"]==1); }
+    let clients: Vec<_> = (0..claims).map(|_|open_inference(&m,json!({"model":"m1","fake_admission_claim_gib":8,"fake_request_claim":true}))).collect();
+    m.wait_for("all request claims queued",|m|m.logs().matches("queued: 8.00 GiB (pre-admission allocation)").count()==claims);
+    drop(clients);
+    if shared {
+        m.wait_for("one surviving HTTP request",|m|m.status("m1")["in_flight"]==1);
+        assert!(m.get("/manager/status").json()["manager"]["arbiter"]["arbitrating"].as_i64().unwrap()>0);
+        // The surviving request still needs this model; releasing the peer lets its shared claim finish.
+        drop(victim);
+        m.wait_for("shared claim granted",|m|m.logs().contains("claim answered: GRANT admission-"));
+        assert!(!m.logs().contains("request_cancelled"),"{}",m.logs());
+        drop(keep);
+    } else {
+        let until = Instant::now()+Duration::from_secs(2);
+        loop {
+            let s=m.get("/manager/status").json();
+            if m.status("m1")["in_flight"]==0 && s["manager"]["arbiter"]["arbitrating"]==0 {break;}
+            assert!(Instant::now()<until,"cancelled claims did not stop promptly: {}",m.logs());
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(m.get("/manager/status").json()["manager"]["arbiter"]["committing"],0);
+        assert!(m.logs().contains("request_cancelled"),"{}",m.logs());
+        assert_eq!(m.get("/upstream/m2/fake/state").json()["in_flight"],1);
+        assert!(m.status("m2")["yielding"].is_null());
+        assert!(!m.logs().contains("claim answered: GRANT admission-"),"{}",m.logs());
+        drop(victim);
+    }
+    m.wait_for("no abandoned HTTP leases",|m|m.status("m1")["in_flight"]==0 && m.status("m2")["in_flight"]==0);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn disconnected_request_cancels_its_memory_wait_before_the_peer_finishes() { cancellation_scenario(1,false); }
+#[test]
+fn disconnected_requests_cancel_claims_queued_behind_another_claim() { cancellation_scenario(2,false); }
+#[test]
+fn disconnect_keeps_a_shared_restore_claim_for_the_remaining_request() { cancellation_scenario(1,true); }

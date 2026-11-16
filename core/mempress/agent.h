@@ -199,7 +199,7 @@ struct AgentHooks {
      * answered; false when the link is dead (the claim is then held to what is already this
      * engine's own). `manager_claim_done` tells it the granted memory is committed. Absent: the
      * engine claims from nobody (started by hand, or not on the card the manager arbitrates). */
-    std::function<bool(const std::string& id, int64_t bytes, const std::string& why, int64_t timeout_ms,
+    std::function<bool(const std::string& id, int64_t bytes, const std::string& why, int64_t timeout_ms, bool request_bound,
                        ClaimResult* res)> manager_claim;
     std::function<void(const std::string& id)> manager_claim_done;
 };
@@ -254,8 +254,9 @@ public:
     void set_ready();
     /* A claim for `bytes` of VRAM, on the calling thread (never the loop thread). Managed: sent to
      * radiance manager, which grants or refuses; granted, it counts as committing there until
-     * claim_done(). Started by hand: granted at once (a single engine). */
-    ClaimResult claim_sync(int64_t bytes, const std::string& why, int64_t timeout_ms);
+     * claim_done(). Request-bound claims expire when the manager has no remaining HTTP demand.
+     * Started by hand: granted at once (a single engine). */
+    ClaimResult claim_sync(int64_t bytes, const std::string& why, int64_t timeout_ms, bool request_bound = false);
     void claim_done(const std::string& id);
     /* A request line was parsed (M3): the engine counts as active for --mem-activate-hold-ms
      * even before the request is admitted, so the manager does not take it for idle. */

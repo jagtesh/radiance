@@ -43,6 +43,7 @@ pub struct Inner {
     pub ready_s: Option<f64>,
     pub in_flight: usize,
     pub held: usize,
+    pub demand_epoch: u64,
     /// When its last request finished (rung H4 stops the least recently used idle worker).
     pub last_done: Option<Instant>,
     /// Phase 3c: yielding for a claim the manager arbitrates (its id): new requests are held here
@@ -134,6 +135,7 @@ impl Drop for Lease {
         let idle_restart = {
             let mut i = self.w.inner.lock().unwrap();
             i.in_flight -= 1;
+            if i.in_flight == 0 { i.demand_epoch = i.demand_epoch.wrapping_add(1); }
             i.last_done = Some(Instant::now());
             if self.held {
                 i.held -= 1;
@@ -165,6 +167,8 @@ impl Gone {
     pub async fn wait(&self) {
         loop {
             let n = self.notify.notified();
+            tokio::pin!(n);
+            n.as_mut().enable();
             if self.is_set() {
                 return;
             }
@@ -595,6 +599,7 @@ impl Manager {
                     yielding: None,
                     claims_waiting: 0,
                     held: 0,
+                    demand_epoch: 0,
                     starts: 0,
                     gen: 0,
                     last_exit: None,
@@ -875,7 +880,7 @@ impl Manager {
                                 let _ = tx.send(bytes.parse().unwrap_or(0));
                             }
                         }
-                        [CLAIM, id, bytes, ..] => {
+                        [verb, id, bytes, ..] if *verb == CLAIM || *verb == CLAIM_REQUEST => {
                             // Phase 3c: the manager arbitrates; answered from its own thread.
                             let (m2, w2, id, bytes) = (m.clone(), w.clone(), id.to_string(), bytes.parse::<i64>().unwrap_or(0));
                             let why = f.get(3..).map(|x| x.join(" ")).unwrap_or_default();
@@ -885,10 +890,11 @@ impl Manager {
                                     .unwrap_or(120) * 1000,
                             );
                             let keep = c.try_clone().ok();
+                            let lifetime = crate::arbiter::ClaimLifetime::capture(&w, *verb == CLAIM_REQUEST);
                             w.inner.lock().unwrap().claims_waiting += 1;
                             m.logs.line(&w.name, &format!("[manager] claim {id} queued: {:.2} GiB ({why})", bytes as f64 / (1u64 << 30) as f64));
                             std::thread::spawn(move || {
-                                let o = m2.arbitrate(&w2, &id, bytes, &why, timeout);
+                                let o = m2.arbitrate(&w2, &id, bytes, &why, timeout, lifetime);
                                 w2.inner.lock().unwrap().claims_waiting -= 1;
                                 {
                                     let mut s = m2.arb_stats.lock().unwrap();

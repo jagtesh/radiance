@@ -1,0 +1,21 @@
+Test project /opt/radiance/build
+    Start  52: images_test
+1/6 Test  #52: images_test ......................   Passed    0.34 sec
+    Start  66: manager_contract_test
+2/6 Test  #66: manager_contract_test ............   Passed    0.06 sec
+    Start  67: manager_protocol_test
+3/6 Test  #67: manager_protocol_test ............   Passed    0.05 sec
+    Start  69: mempress_agent_test
+4/6 Test  #69: mempress_agent_test ..............   Passed    0.40 sec
+    Start 104: server_test
+5/6 Test #104: server_test ......................   Passed    3.46 sec
+    Start 207: manager_cargo_test
+6/6 Test #207: manager_cargo_test ...............   Passed   16.89 sec
+
+100% tests passed, 0 tests failed out of 6
+
+Label Time Summary:
+fast    =  21.20 sec*proc (6 tests)
+unit    =  21.20 sec*proc (6 tests)
+
+Total Test time (real) =  21.32 sec

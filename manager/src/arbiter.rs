@@ -17,6 +17,35 @@ use std::io::{Read, Write};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Captured when the control message arrives, before arbitration can queue behind a peer.
+#[derive(Clone, Copy)]
+pub(crate) struct ClaimLifetime {
+    pid: Option<u32>,
+    demand_epoch: Option<u64>,
+    at: Instant,
+}
+impl ClaimLifetime {
+    pub(crate) fn capture(w: &Worker, request_bound: bool) -> Self {
+        let i = w.inner.lock().unwrap();
+        Self { pid: i.pid, demand_epoch: request_bound.then_some(i.demand_epoch), at: Instant::now() }
+    }
+    fn stopped(&self, w: &Worker, timeout: Duration) -> Option<&'static str> {
+        let i = w.inner.lock().unwrap();
+        if self.pid.is_none() || i.pid != self.pid { return Some("its claimer is gone"); }
+        if self.demand_epoch.is_some_and(|epoch| epoch != i.demand_epoch || i.in_flight == 0) {
+            return Some("request_cancelled: no live request still needs this claim");
+        }
+        if self.at.elapsed() >= timeout { return Some("claim timed out"); }
+        None
+    }
+    fn pause(&self, w: &Worker, timeout: Duration, ms: u64) {
+        let until = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < until && self.stopped(w, timeout).is_none() {
+            std::thread::sleep(until.saturating_duration_since(Instant::now()).min(Duration::from_millis(10)));
+        }
+    }
+}
+
 const GIB: f64 = (1u64 << 30) as f64;
 
 /// The arbitration's tunables: `[manager]` keys, every one (docs/MANAGER.md §14). Only the card
@@ -292,11 +321,14 @@ fn reconcile_activity(g: &mut EngineView, requests: usize, waiting_claims: usize
 
 impl Manager {
     /// One claim (agent_board.cpp claim_sync's arbitration, from the manager's table).
-    pub fn arbitrate(self: &Arc<Self>, claimer: &Arc<Worker>, id: &str, bytes: i64, why: &str, timeout: Duration) -> Outcome {
+    pub(crate) fn arbitrate(self: &Arc<Self>, claimer: &Arc<Worker>, id: &str, bytes: i64, why: &str,
+                            timeout: Duration, lifetime: ClaimLifetime) -> Outcome {
         use std::sync::atomic::Ordering::SeqCst;
         self.claims_arbitrating.fetch_add(1, SeqCst);
-        let mut one = Some(self.arb_lock.lock().unwrap());   // one claim at a time
-        let o = self.arbitrate_locked(&mut one, claimer, id, bytes, why, timeout);
+        let mut one = self.claim_lock(claimer, &lifetime, timeout);
+        let o = if one.is_some() { self.arbitrate_locked(&mut one, claimer, id, bytes, why, timeout, &lifetime) }
+                else { Outcome { granted:false, rounds:0, exits:0, freed:0, shortfall:0,
+                                 why:lifetime.stopped(claimer, timeout).unwrap_or("claim cancelled").into() } };
         drop(one);
         self.claims_arbitrating.fetch_sub(1, SeqCst);
         self.claims_short.store(0, SeqCst);
@@ -315,9 +347,21 @@ impl Manager {
         o
     }
 
+    fn claim_lock<'a>(&'a self, claimer: &Worker, lifetime: &ClaimLifetime, timeout: Duration)
+        -> Option<std::sync::MutexGuard<'a, ()>> {
+        while lifetime.stopped(claimer, timeout).is_none() {
+            match self.arb_lock.try_lock() {
+                Ok(g) => return Some(g),
+                Err(std::sync::TryLockError::WouldBlock) => lifetime.pause(claimer, timeout, 10),
+                Err(std::sync::TryLockError::Poisoned(_)) => panic!("arbiter lock poisoned"),
+            }
+        }
+        None
+    }
+
     fn arbitrate_locked<'a>(self: &'a Arc<Self>, one: &mut Option<std::sync::MutexGuard<'a, ()>>, claimer: &Arc<Worker>, id: &str,
-                        bytes: i64, why: &str, timeout: Duration) -> Outcome {
-        let t0 = Instant::now();
+                        bytes: i64, why: &str, timeout: Duration, lifetime: &ClaimLifetime) -> Outcome {
+        let t0 = lifetime.at;
         let mcfg = self.cfg();
         let (cfg, calib, params) = {
             let i = claimer.inner.lock().unwrap();
@@ -349,17 +393,10 @@ impl Manager {
         let mut rounds_short = 0;
         let mut seq = 0u64;
         let mut own;
-        // The claimer as it was when it asked: a claim does not outlive the process that made it.
-        let claimer_pid = claimer.inner.lock().unwrap().pid;
         loop {
-            if claimer_pid.is_none() || claimer.inner.lock().unwrap().pid != claimer_pid {
-                out.why = "its claimer is gone".into();
-                self.logs.line(&claimer.name, &format!("[manager] claim {id} dropped: its claimer is gone (the engines that yielded for it admit again)"));
-                return out;
-            }
-            if t0.elapsed() > timeout {
-                out.why = format!("no memory within {} s: {}", timeout.as_secs(), out.why);
-                self.logs.line(&claimer.name, &format!("[manager] claim {id} refused: {}", out.why));
+            if let Some(reason) = lifetime.stopped(claimer, timeout) {
+                out.why = reason.into();
+                self.logs.line(&claimer.name, &format!("[manager] claim {id} dropped: {reason}"));
                 return out;
             }
             let (_, free) = vram(&cfg.device).unwrap_or((total, 0));
@@ -378,7 +415,7 @@ impl Manager {
             let idle_freed = self.release_idle_vram(claimer, (need + cfg.vram_reserve).max(0) as u64);
             if idle_freed > 0 {
                 self.logs.line(&claimer.name, &format!("[manager] claim {id}: {:.2} GiB of idle VRAM blocks released", idle_freed as f64 / GIB));
-                std::thread::sleep(Duration::from_millis(cfg.settle_ms.max(50)));
+                lifetime.pause(claimer, timeout, cfg.settle_ms.max(50));
                 continue;
             }
             // A yielding engine that drained while requests arrived cannot stop without losing
@@ -495,8 +532,9 @@ impl Manager {
                         stepped_aside = true;
                     }
                     *one = None;
-                    std::thread::sleep(Duration::from_millis(200));
-                    *one = Some(self.arb_lock.lock().unwrap());
+                    lifetime.pause(claimer, timeout, 200);
+                    *one = self.claim_lock(claimer, lifetime, timeout);
+                    if one.is_none() { out.why = lifetime.stopped(claimer, timeout).unwrap_or("claim cancelled").into(); return out; }
                     continue;
                 }
                 // §3.5: the active engines a plan over idle ones would need; after
@@ -531,7 +569,7 @@ impl Manager {
                 if rounds_short >= cfg.rounds.max(1) {
                     self.claims_short.store(1, std::sync::atomic::Ordering::SeqCst);
                 }
-                std::thread::sleep(Duration::from_millis(if rounds_short >= cfg.rounds.max(1) { cfg.poll_ms } else { cfg.free_poll_ms }));
+                lifetime.pause(claimer, timeout, if rounds_short >= cfg.rounds.max(1) { cfg.poll_ms } else { cfg.free_poll_ms });
                 continue;
             }
             if let Err(e)=policy::validate_vram_plan(&plan,0,&ev) {
@@ -579,6 +617,14 @@ impl Manager {
             let mut lines = Vec::new();
             let mut ordered: Vec<String> = Vec::new();
             for h in handles {
+                while !h.is_finished() {
+                    if let Some(reason) = lifetime.stopped(claimer, timeout) {
+                        // Already-issued park copies finish safely; this abandoned claim neither
+                        // waits for them nor receives a grant based on their eventual result.
+                        out.why=reason.into(); return out;
+                    }
+                    lifetime.pause(claimer, timeout, 10);
+                }
                 let (name, planned, freed, status, stale) = h.join().unwrap();
                 round_freed += freed;
                 self.count_order("park", match status { Some(200) => "ok", Some(409) if stale => "stale", Some(_) => "refused", None => "unanswered" });
@@ -599,6 +645,7 @@ impl Manager {
             }
             let round_end = Instant::now();
             let mut exits = 0;
+            if let Some(reason) = lifetime.stopped(claimer, timeout) { out.why=reason.into(); return out; }
             for sid in &plan.stop {
                 let Some((g, port, w)) = views.iter().find(|v| v.0.id == *sid) else { continue };
                 if *sid == 0 {
@@ -612,8 +659,8 @@ impl Manager {
                 if let Some((200, _)) = r {
                     exits += 1;
                     let until = Instant::now() + Duration::from_millis(cfg.exit_wait_ms);
-                    while Instant::now() < until && w.inner.lock().unwrap().pid.is_some() {
-                        std::thread::sleep(Duration::from_millis(cfg.free_poll_ms));
+                    while lifetime.stopped(claimer, timeout).is_none() && Instant::now() < until && w.inner.lock().unwrap().pid.is_some() {
+                        lifetime.pause(claimer, timeout, cfg.free_poll_ms);
                     }
                     lines.push(format!("{} exited", g.model));
                 } else if let Some((409, v)) = &r {
@@ -636,12 +683,12 @@ impl Manager {
             let expect = if exits == 0 { want_free.min(free + round_freed) } else { want_free };
             let until = Instant::now() + Duration::from_millis(cfg.credit_ms);
             let mut free_now = free;
-            while Instant::now() < until {
+            while lifetime.stopped(claimer, timeout).is_none() && Instant::now() < until {
                 free_now = vram(&cfg.device).map(|x| x.1).unwrap_or(free_now);
                 if free_now >= expect {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(cfg.free_poll_ms));
+                lifetime.pause(claimer, timeout, cfg.free_poll_ms);
             }
             let short_by = (want_free - free_now).max(0);
             // The next plan reads the engines' reports after their parks: a park changes the
@@ -652,15 +699,15 @@ impl Manager {
                 let fresh = |n: &str| self.workers.read().unwrap().get(n)
                     .map(|w| w.inner.lock().unwrap().view.as_ref().map(|v| v.1 >= round_end).unwrap_or(true))
                     .unwrap_or(true);
-                while Instant::now() < until && !ordered.iter().all(|n| fresh(n)) {
-                    std::thread::sleep(Duration::from_millis(20));
+                while lifetime.stopped(claimer, timeout).is_none() && Instant::now() < until && !ordered.iter().all(|n| fresh(n)) {
+                    lifetime.pause(claimer, timeout, 20);
                 }
             }
             self.logs.line(&claimer.name, &format!("[manager] claim {id}: round {}: {}; card free {:.2} GiB{}", out.rounds,
                 lines.join("; "), free_now as f64 / GIB, if short_by > 0 { format!(", short {:.2} GiB", short_by as f64 / GIB) } else { String::new() }));
             if short_by <= 0 {
                 if cfg.settle_ms > 0 {
-                    std::thread::sleep(Duration::from_millis(cfg.settle_ms));
+                    lifetime.pause(claimer, timeout, cfg.settle_ms);
                 }
                 break;
             }
@@ -668,9 +715,10 @@ impl Manager {
             rounds_short += 1;
             if rounds_short >= cfg.rounds.max(1) {
                 self.claims_short.store(1, std::sync::atomic::Ordering::SeqCst);
-                std::thread::sleep(Duration::from_millis(cfg.poll_ms));
+                lifetime.pause(claimer, timeout, cfg.poll_ms);
             }
         }
+        if let Some(reason) = lifetime.stopped(claimer, timeout) { out.why=reason.into(); return out; }
         out.granted = true;
         out.why = if out.rounds == 0 {
             "the headroom covered it".into()

@@ -231,6 +231,15 @@ Pass-through rules:
   the client socket for hang-up (`POLLRDHUP`); when the client is gone it closes the upstream
   socket, which the engine sees as a cancellation (spec §14) and stops generating. The same holds
   for a held request: a client that leaves while its worker starts is dropped from the hold.
+  Protocol 11 adds `CLAIM_REQUEST` for request-owned restores, KV growth and runtime LoRA work.
+  The manager captures PID, deadline and HTTP-demand generation when the claim arrives. Losing
+  the last HTTP lease cancels active or queued claims; a new request cannot revive an old
+  generation. Other live requests retain a shared restore. Cancellation clears peer yields and
+  never issues a late VRAM grant for an abandoned wait. Startup/preload claims remain independent.
+  Upstream tasks are owned before headers arrive as well as while response bodies stream, so a
+  dropped handler cannot leave the worker running. Already-issued GPU copies/park transactions
+  finish at a safe boundary; the worker process is not killed to cancel one request. Durable MCP
+  background jobs retain their own backend HTTP lease until completion, as their API specifies.
 - **Large bodies.** A body up to `max-body-mib` is read whole (Content-Length or chunked) before
   it is forwarded, so the model can be read from it; 413 past that. Today's largest are multipart
   edits with two 1536² references (~10-20 MB).

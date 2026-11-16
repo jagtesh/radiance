@@ -2,7 +2,7 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 10;
+pub const PROTOCOL_VERSION: u32 = 11;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
@@ -27,6 +27,7 @@ pub const ALIVE: &str = "ALIVE";
 pub const RECLAIM: &str = "RECLAIM";
 pub const RECLAIMED: &str = "RECLAIMED";
 pub const CLAIM: &str = "CLAIM";
+pub const CLAIM_REQUEST: &str = "CLAIM_REQUEST";
 pub const GRANT: &str = "GRANT";
 pub const REFUSE: &str = "REFUSE";
 pub const DONE: &str = "DONE";
@@ -139,6 +140,7 @@ mod tests {
             ("RAD_MANAGER_RECLAIM", RECLAIM),
             ("RAD_MANAGER_RECLAIMED", RECLAIMED),
             ("RAD_MANAGER_CLAIM", CLAIM),
+            ("RAD_MANAGER_CLAIM_REQUEST", CLAIM_REQUEST),
             ("RAD_MANAGER_GRANT", GRANT),
             ("RAD_MANAGER_REFUSE", REFUSE),
             ("RAD_MANAGER_DONE", DONE),

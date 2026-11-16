@@ -1,0 +1,9 @@
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s
+     Running tests/e2e.rs (build/cargo/debug/deps/e2e-7dc63be71fa334f9)
+
+running 2 tests
+test disconnected_request_cancels_its_memory_wait_before_the_peer_finishes ... ok
+test disconnected_requests_cancel_claims_queued_behind_another_claim ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 53 filtered out; finished in 0.27s
