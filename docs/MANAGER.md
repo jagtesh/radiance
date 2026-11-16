@@ -719,8 +719,15 @@ in `[manager]` and `mem-vram-blocks` per model, both off by default).
   block only when the range covers all of it (a range over part of one leaves it backed, as it
   leaves a granule with a byte outside the range). After the batch's flush the worker reports the
   blocks (`UNMAPPED <key> a-b,...`), the manager releases them and the driver frees the pages. A
-  restore commits the worker's own memory there, so a key that was parked is no longer whole and
-  the next start loads from the files.
+  restore asks for the group's blocks again before its commit (`XWeights::set_backer`: fresh
+  blocks, imported at the same addresses and written by the restore), and after a restore that
+  brought the last parked block back and passed its check the worker sends `FILLED` again, so the
+  key is whole and the next start maps it. A refused ask leaves the restore on the worker's own
+  memory and the key partial (the next start then loads from the files).
+- **A start on filled blocks parks like any other.** The load skips the weights' bytes but still
+  notes every staged weight's layout-cache entry for the weights executor (without that, only
+  0.79 of Swift's 15.8 GiB could park after such a start). A load that is writing a layout cache
+  reads the weights once more: the cache is built from the bytes it rearranges.
 - **A failed import** (a batch not given, a map refused) is undone through the same path: unmapped,
   flushed, reported, and the pool is committed as before. `mem-vram-blocks` needs
   `mem-vram-decommit = on`.
@@ -743,10 +750,28 @@ in `[manager]` and `mem-vram-blocks` per model, both off by default).
   with its own bytes and read back through a second mapping of the owner's blocks; the probe's
   case 4f on the engine's path: a restore's writes at the same addresses never reach the owner's
   block).
+- **Live** (2026-11-16, qwen-image's file as an unlisted worker of its own with
+  `mem-vram-blocks = on`, Swift resident beside it): the 3.76 GiB pool is 34 blocks; a fresh start
+  imports them in 59 ms, loads and is ready in 2.5 s; a forced restart
+  (`POST /manager/stop`, then a render) maps them again in 0.7-1.7 ms (median 0.9), reads 0 bytes
+  of the container and is ready in 0.5 s (min 0.5, median 0.5, max 0.8 over 103 starts). 100
+  forced restarts, a 768x768 render after each: 100 of 100 identical to the reference
+  (`b60752df7b06d61e`), the ledger at 3.76 GiB throughout; Swift's deterministic answer unchanged
+  before and after.
+- **Live on Swift** (2026-11-16, `mem-vram-blocks = on` in `[model:radiance-swift]`, `vram-blocks =
+  on`): the 15.80 GiB pool is 97 blocks, mapped again in 2-3 ms. A forced restart is ready in
+  1.5 s (median of 116 starts) against 10.6-12.6 s for a load from the files, and answers its
+  first request 2.38 s after the stop (median of 100; min 2.37, max 2.64) against 11-14 s. 100
+  forced restarts, the deterministic answer after each: 100 of 100 identical
+  (`a3e484936d53d8e1`); 30 more back to back, identical. Parks while on blocks: ten
+  park-and-restore cycles of 0.5 to 15.8 GiB (blocks unmapped, released, taken again, `FILLED`),
+  identical each time, and the restarts after them map filled blocks. Decode unchanged
+  (108 tok/s). The first restart after a worker held 16 GiB of pinned RAM copies was once seen to
+  take about 8 s before its first line (the old process's teardown; not 3e's).
 - **Not yet:** only the weights pool, one rank; `filled` is trusted without a check of the bytes
-  (the card-side sums could ride on `FILLED`); a key parked once is loaded whole at the next start
-  (the manager could say which blocks are filled); two workers of the same weights do not share a
-  key (the key carries the worker's name).
+  (the card-side sums could ride on `FILLED`); a key with some blocks parked at the worker's exit is
+  loaded whole at the next start (the manager could say which blocks are filled); two workers of
+  the same weights do not share a key (the key carries the worker's name).
 
 ### 12.1 Phase 3f (design, after 3e): the manager performs the transfers
 
@@ -853,8 +878,8 @@ unmaps in batches only when blocks are released.
 | Question | Why it decides the design |
 | --- | --- |
 | The manager's cost once it copies: VRAM and RSS after its first `async_copy`, with no queue of its own | Today it is 0 VRAM and 6 MiB. A queue costs 140 MiB (measured); ROCr may create one internally, or a blit object, on the first copy |
-| Copy rate from the manager, VRAM to registered pool chunks and back, one copy at a time | The engine measures about 50 GiB/s out and 40.6 GiB/s in from registered pages (§7.2); the manager must match it |
-| Two copies at once from the manager (two SDMA engines, if the card and ROCr give two) | The engine's fastest path runs two streams, SDMA and a blit kernel. The manager runs no kernel. If SDMA alone, or two SDMA streams, reach the same rate, the manager needs no kernel; if not, the choice is between a slower transfer, a small kernel-capable context in the manager (it would no longer cost nothing), or leaving the second stream in the engine |
+| Copy rate from the manager, VRAM to registered pool chunks and back, one copy at a time | The engine's own SDMA queue copies Swift's 15.8 GiB of layers back in 399 ms, 39.6 GiB/s, the link's rate (16 Nov, once engines had a DMA queue again); the manager must match it |
+| Whether a second stream helps at all, and SDMA queues as a resource | Measured in the engine (16 Nov): SDMA alone is the fastest copy-back; adding a blit kernel on a second stream slows it (80% SDMA 442 ms, an even split 612 ms, against 399 ms). The "two streams, 34 GiB/s" figure came from a time when no engine had a DMA queue and both halves were copy kernels. So the manager needs no kernel and no second stream for speed: one SDMA queue. The card has 2 SDMA engines with 6 queues each (`num_sdma_engines`, `num_sdma_queues_per_engine` in the KFD topology), shared by every process; the earlier "no DMA queue of this process's own" was a path comparison in the engine, not a shortage. To measure: how many of the 12 ROCr takes per process, and a manager copy while two engines copy |
 | Identity across processes: the engine writes, barrier, the manager reads; the manager writes, done, the engine reads | The two ordering rules above, checked word by word under load (the signals themselves are proven; the bytes are not yet) |
 | A sleeping waiter's wake-up latency on an IPC signal, and `hsa_amd_signal_async_handler` on an attached signal | The manager's futures rest on the handler; the probe only waited synchronously |
 | The 4c/4d aliasing cases with the manager as the process that unmaps | The flush rule for the manager's own unmaps |
