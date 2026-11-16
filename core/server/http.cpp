@@ -5,6 +5,8 @@
 /* httplib pulls in <thread>, <sys/socket.h> and much else; only this unit includes it. */
 #include "cpp-httplib/httplib.h"
 
+#include <sys/socket.h>
+#include <poll.h>
 #include <arpa/inet.h>
 #include <netinet/in.h>
 
@@ -619,6 +621,49 @@ static bool is_socket_upgrade(const httplib::Request& q) {
     return q.get_header_value("Sec-WebSocket-Version") == "13";
 }
 
+/* Why a bind of host:port is refused, asked again with a socket of the listener's own options (the
+ * library reports only that it failed): the system's reason, and whether something accepts
+ * connections on the port. The engine said only "cannot bind" once (11-16 01:55, port 18608), and
+ * what held the port could not be told afterwards. */
+static std::string bind_refusal(const std::string& host, int port) {
+    sockaddr_in sa{};
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons((uint16_t)port);
+    if (::inet_pton(AF_INET, host.c_str(), &sa.sin_addr) != 1)
+        return "the address did not resolve or the bind was refused (not asked again: not a numeric IPv4 address)";
+    std::string why;
+    const int s = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (s < 0) return fmt("no socket could be made (%s)", std::strerror(errno));
+    const int one = 1;
+    (void)::setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    (void)::setsockopt(s, SOL_SOCKET, SO_REUSEPORT, &one, sizeof one);
+    if (::bind(s, (const sockaddr*)&sa, sizeof sa) == 0) {
+        why = ::listen(s, 1) == 0 ? "it binds now, so it was taken only for a moment (another process's short-lived "
+                                    "listener, or a probe of the port)"
+                                  : fmt("it binds now but cannot listen (%s)", std::strerror(errno));
+        ::close(s);
+        return why;
+    }
+    why = std::strerror(errno);
+    ::close(s);
+    /* Does anything accept connections there? */
+    const int c = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    bool listening = false;
+    if (c >= 0) {
+        if (::connect(c, (const sockaddr*)&sa, sizeof sa) == 0) listening = true;
+        else if (errno == EINPROGRESS) {
+            pollfd pf{ c, POLLOUT, 0 };
+            int err = 0;
+            socklen_t n = sizeof err;
+            listening = ::poll(&pf, 1, 200) == 1 && ::getsockopt(c, SOL_SOCKET, SO_ERROR, &err, &n) == 0 && err == 0;
+        }
+        ::close(c);
+    }
+    return why + (listening ? "; something is listening there (another server has the port)"
+                            : "; nothing accepts connections there (a socket bound and not listening, connections "
+                              "of a server that just went, or one held by another user)");
+}
+
 int HttpTransport::serve(const Router& router, const TransportOptions& o) {
     auto& svr = impl_->svr;
 
@@ -1022,7 +1067,7 @@ int HttpTransport::serve(const Router& router, const TransportOptions& o) {
     const int port = o.port == 0 ? svr.bind_to_any_port(o.host.c_str())
                      : svr.bind_to_port(o.host.c_str(), o.port) ? o.port : -1;
     if (port <= 0) {
-        RAD_ERR("server: cannot bind %s:%d", o.host.c_str(), o.port);
+        RAD_ERR("server: cannot bind %s:%d: %s", o.host.c_str(), o.port, bind_refusal(o.host, o.port).c_str());
         impl_->bind_failed.store(true);
         return RAD_E_IO;
     }

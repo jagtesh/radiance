@@ -1046,6 +1046,11 @@ struct Config {
     /* geometric-backoff | tip-only | keep-all. §19.1 records the default as unmeasured;
      * core/mem/prefix.h ships the two extremes so they can be compared. */
     std::string checkpoint_policy = "geometric-backoff";
+    /* --checkpoint-turn-ring: a snapshot at the tail of every prompt (a "turn snapshot": where the
+     * conversation's next turn resumes), and how many of them a conversation keeps, the newest
+     * replacing the oldest. 0: none (a prompt's tail gets a snapshot only by the older rules,
+     * which give a conversation shorter than the checkpoint interval nothing to resume from). */
+    int64_t checkpoint_turn_ring = 3;
 
     /* ---------------- IDLE SESSION TIERS (spec §7.3) ----------------
      *

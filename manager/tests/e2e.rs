@@ -11,19 +11,62 @@ use std::time::{Duration, Instant};
 
 const KEY: &str = "test-key-123";
 
-/// A block of 16 ports of its own for each manager a test starts (its listen port, then its
-/// workers'), so parallel tests never take each other's: ephemeral ports would overlap.
+/// The ports the tests may use: above the production manager's worker ports (worker-port-base
+/// 18600 and the 256 above it) and below the kernel's ephemeral range (32768-60999), so no
+/// outgoing connection holds them and no test ever listens where a production worker is about to.
+///
+/// They used to start at 12000 and wrap over 20000 ports, which covers 18600-18855: a test's
+/// manager or fake worker could take the port radiance manager had just probed free for a real
+/// worker. That is what "cannot bind 127.0.0.1:18608" of 11-16 01:55:04 was: six `cargo test`
+/// runs stood at 01:54:54-01:55:24 while Swift restarted every 2.5 s.
+const PORT_LO: u16 = 20000;
+const PORT_SPAN: u16 = 12000;
+
+/// The n-th block of 16 ports of the test process `pid` (its manager's listen port, then its
+/// workers'): a pure function, so the range can be held to its bounds for every pid.
+fn port_block_at(pid: u32, n: u16) -> u16 {
+    let base = (pid % 375) as u16 * 32;
+    PORT_LO + (base + n.wrapping_mul(16)) % PORT_SPAN
+}
+
+/// A block of 16 ports of its own for each manager a test starts, so parallel tests never take
+/// each other's: ephemeral ports would overlap.
 fn port_block() -> u16 {
     use std::sync::atomic::{AtomicU16, Ordering};
     static NEXT: AtomicU16 = AtomicU16::new(0);
-    // Below the kernel's ephemeral range (32768-60999), so no outgoing connection holds them.
-    let base = 12000 + (std::process::id() % 500) as u16 * 32;
     loop {
-        let p = 12000 + (base - 12000 + NEXT.fetch_add(16, Ordering::SeqCst)) % 20000;
+        let p = port_block_at(std::process::id(), NEXT.fetch_add(1, Ordering::SeqCst));
         if std::net::TcpListener::bind(("127.0.0.1", p)).is_ok() {
             return p;
         }
     }
+}
+
+/// No test port, for any test process and any block, is a port the production manager serves or
+/// gives a worker (8000; 18600-18855), nor an ephemeral one.
+#[test]
+fn test_ports_never_overlap_the_production_managers() {
+    let mut bad = Vec::new();
+    for pid in 0..2000u32 {
+        for n in 0..1024u16 {
+            let p = port_block_at(pid, n);
+            for q in [p, p + 15] {
+                if (18600..18856).contains(&q) || q == 8000 || q >= 32768 || q < 1024 {
+                    bad.push((pid, n, q));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} test ports on production or ephemeral ports, e.g. {:?}", bad.len(), &bad[..bad.len().min(5)]);
+}
+
+/// A copy of an executable that can be run at once. Made by `cp` in a process of its own: a
+/// copy written by this process holds a write descriptor that another test thread's fork inherits
+/// for a moment, and an exec of the file meanwhile fails with ETXTBSY (a worker start that failed
+/// about once in eight parallel runs).
+fn copy_exe(from: &str, to: &std::path::Path) {
+    let st = Command::new("cp").arg(from).arg(to).status().unwrap();
+    assert!(st.success(), "cp {from} {}", to.display());
 }
 
 struct Mgr {
@@ -641,7 +684,7 @@ fn a_worker_hung_in_its_save_is_killed_at_the_first_stops_deadline_and_its_save_
 fn vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_reload() {
     // Its own copy of the worker binary, so "relinking" it disturbs no other test.
     let bin = std::env::temp_dir().join(format!("rm-e2e-worker-{}", std::process::id()));
-    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), &bin).unwrap();
+    copy_exe(env!("CARGO_BIN_EXE_radiance-fake-worker"), &bin);
     let m = Mgr::start_env("[model:m1]\nfake-vram-blocks = 4\nmax-queued-requests = 4\n",
                            &format!("vram-blocks = on\nworker-binary = {}", bin.display()),
                            &[("RADIANCE_MANAGER_FAKE_HSA", "1")]);
@@ -658,7 +701,7 @@ fn vram_blocks_stay_keyed_by_the_workers_start_across_a_relink_and_a_pending_rel
     // As the linker does: a new file renamed over the running one (a later modification time).
     std::thread::sleep(Duration::from_millis(20));
     let relinked = bin.with_extension("new");
-    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), &relinked).unwrap();
+    copy_exe(env!("CARGO_BIN_EXE_radiance-fake-worker"), &relinked);
     std::fs::rename(&relinked, &bin).unwrap();
     // A park: the worker unmapped and flushed block 0. The manager must release it.
     assert_eq!(fake("unmapped"), 1);
@@ -1008,7 +1051,7 @@ fn every_worker_is_managed_arbitrated_and_told_the_pressure_with_the_hot_cache_o
 fn after_a_relink_a_park_of_a_worker_on_blocks_frees_the_card_and_the_claim_is_granted() {
     let card = fake_card("e54park", 10, 0);
     let bin = std::env::temp_dir().join(format!("rm-e2e-worker-park-{}", std::process::id()));
-    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), &bin).unwrap();
+    copy_exe(env!("CARGO_BIN_EXE_radiance-fake-worker"), &bin);
     // m1: 8 GiB of weights on 16 blocks of 512 MiB. m2 claims 6 GiB of a 10 GiB card.
     let m = Mgr::start_env(
         &format!("[global]\nmem-device = {}\n\
@@ -1024,7 +1067,7 @@ fn after_a_relink_a_park_of_a_worker_on_blocks_frees_the_card_and_the_claim_is_g
     std::thread::sleep(Duration::from_millis(300));
     // The relink (a new file renamed over the running one).
     let relinked = bin.with_extension("new");
-    std::fs::copy(env!("CARGO_BIN_EXE_radiance-fake-worker"), &relinked).unwrap();
+    copy_exe(env!("CARGO_BIN_EXE_radiance-fake-worker"), &relinked);
     std::fs::rename(&relinked, &bin).unwrap();
     // m2 starts and claims 6 GiB: 2 GiB are free, so m1's layers must park.
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);

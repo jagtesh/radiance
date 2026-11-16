@@ -176,6 +176,9 @@ struct Fixture {
          * boundary, a hit at any snapshot or block); the exact-resume tests set prefix_exact
          * (--prefix-resume exact, the engine's default) themselves. */
         cfg.prefix_exact = false;
+        /* The tests below hold the snapshot rules as they are without turn snapshots
+         * (--checkpoint-turn-ring 0); the turn-snapshot tests set the ring themselves. */
+        cfg.checkpoint_turn_ring = 0;
         /* Config::n_spec defaults to -1 (`auto`), which engine_bringup resolves; this fixture
          * skips that, and DraftController::configure refuses a negative depth. Speculation tests
          * set their own depth. */
@@ -1108,6 +1111,71 @@ TEST(an_exact_tail_snapshot_is_where_the_last_chunk_starts) {
     c = cut_from(n.sch, 0, 1800, 512);
     CHECK((c.ends == std::vector<int64_t>{ 512, 1024, 1536, 1792, 1800 }));
     CHECK((c.ckpts == std::vector<int64_t>{ 1024, 1792 }));
+}
+
+/* Audit 2026-11-16 A8: a conversation shorter than the checkpoint interval never got a linear-state
+ * snapshot (a tail snapshot was taken only past the first interval), so every follow-up of a short
+ * conversation found its attention blocks cached and reused nothing: 729 such hits in a day.
+ * With --checkpoint-turn-ring every prompt takes one at its tail, a block short of its end, in
+ * both resume modes, and the prompt's cold run is cut there, so the snapshot costs a copy and the
+ * split and an exact repeat recomputes exactly the cold run's last chunk. */
+TEST(a_prompt_shorter_than_the_interval_takes_a_turn_snapshot_at_its_tail) {
+    for (int exact = 0; exact < 2; ++exact) {
+        Fixture f;
+        f.build(4096, 64, /*max_tok=*/2048, /*max_ctx=*/8192);   /* quantum 64 */
+        f.cfg.checkpoint_interval = 2048;
+        f.cfg.prefix_exact = exact != 0;
+        f.cfg.checkpoint_turn_ring = 3;
+        REQUIRE_EQ(f.start(), RAD_OK);
+        REQUIRE_EQ(f.sch.geometry().quantum, (int64_t)64);
+        /* 1500 tokens, inside the first interval: the tail snapshot is at 1408, the quantum
+         * boundary a block (here a quantum) short of the end. */
+        Cut c = cut_from(f.sch, 0, 1500, 2048);
+        CHECK((c.ends == std::vector<int64_t>{ 1408, 1500 }));
+        CHECK((c.ckpts == std::vector<int64_t>{ 1408 }));
+        /* The next turn resumes there: its hit at 1408 plans the rest from it. */
+        c = cut_from(f.sch, 1408, 1500, 2048);
+        CHECK((c.ends == std::vector<int64_t>{ 1500 }));
+        /* Past the first interval the turn snapshot is deeper than the interval's. */
+        c = cut_from(f.sch, 0, 3000, 2048);
+        CHECK((c.ckpts == std::vector<int64_t>{ 2048, 2880 }));
+        /* Too short to be worth a slot (under kTurnSnapshotMin + a quantum): none, as before. */
+        c = cut_from(f.sch, 0, 300, 2048);
+        CHECK(c.ckpts.empty());
+        CHECK((c.ends == std::vector<int64_t>{ 300 }));
+        CHECK_EQ(f.sch.turn_snapshot(1500), (int64_t)1408);
+        CHECK_EQ(f.sch.turn_snapshot(300), (int64_t)-1);
+    }
+    /* Guard: with the ring off the old rule stands (nothing inside the first interval). */
+    Fixture off;
+    off.build(4096, 64, 2048, 8192);
+    off.cfg.checkpoint_interval = 2048;
+    REQUIRE_EQ(off.start(), RAD_OK);
+    CHECK(cut_from(off.sch, 0, 1500, 2048).ckpts.empty());
+}
+
+/* The whole request path in the scheduler: a short prompt's first chunk carries the turn
+ * snapshot's reservation into the batch (reserved as a turn snapshot, for the conversation's
+ * ring), and it is committed once the step has run. */
+TEST(a_short_prompts_prefill_writes_its_turn_snapshot) {
+    Fixture f;
+    f.build(4096, 64, /*max_tok=*/2048, /*max_ctx=*/8192);
+    f.cfg.checkpoint_interval = 2048;
+    f.cfg.prefix_exact = true;
+    f.cfg.checkpoint_turn_ring = 3;
+    REQUIRE_EQ(f.start(), RAD_OK);
+    uint64_t a = f.submit(1500, 8);
+    const RadBatch* b = f.sch.step();
+    REQUIRE(b != nullptr);
+    CHECK_EQ(b->n_tok, 1408);
+    CHECK_EQ(b->n_checkpoints, 1);
+    CHECK_EQ(b->checkpoint_tok[0], 1407);
+    CHECK_EQ(f.sch.metrics().checkpoints_written, 1);
+    CHECK_EQ(f.pc.turn_reserved, 1);                /* asked for as a turn snapshot */
+    f.commit_plain();
+    REQUIRE_EQ((int)f.pc.committed.size(), 1);
+    CHECK_EQ(f.pc.committed[0], 1408);
+    (void)a;
 }
 
 /* The property itself, over every geometry and many prompt lengths: every checkpoint is on the

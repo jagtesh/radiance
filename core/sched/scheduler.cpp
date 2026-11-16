@@ -791,7 +791,12 @@ void Scheduler::reserve_ckpt(StepEntry& e, const Request& r, int64_t pos, int32_
      * the ring is not the [lo, pos) block list a restore seeds. The prefix cache can never reuse
      * it either, so the copy would be dead weight. */
     if (!r.cache_prompt || kv_->has_runtime_window(r.id)) return;
-    if (pc_->reserve_checkpoint(r, pos, &cs) < 0 || cs < 0) return;
+    /* The prompt's turn snapshot goes to the conversation's ring; one on an interval boundary is
+     * an interval checkpoint like any other and stays under the retention policy. */
+    const bool turn = geo_.turn_ring > 0 && pos % geo_.checkpoint_interval != 0 &&
+                      pos == turn_snapshot((int64_t)r.prompt.size());
+    const int rc = turn ? pc_->reserve_turn_checkpoint(r, pos, &cs) : pc_->reserve_checkpoint(r, pos, &cs);
+    if (rc < 0 || cs < 0) return;
     e.ckpt_tok = tok;
     e.ckpt_slot = cs;
     ++m_.checkpoints_written;
@@ -1262,9 +1267,26 @@ int64_t Scheduler::bidi_fit(const Request& r, int64_t n_computed, int64_t n_targ
  * interval (a shorter prompt is cheap to redo) and only where it gains at least a quarter
  * interval over the interval checkpoint below it, which pays for the extra step; a window
  * snapshot follows its own rule (below). */
+/* A turn snapshot (--checkpoint-turn-ring): at the prompt's tail, a block short of its end. The
+ * next turn of the conversation renders this prompt again as its head, but for the last few
+ * tokens (the generation prompt gives way to the reply), so a snapshot nearer the end is past
+ * where the two renderings part and is never reached; the same margin as a window snapshot's.
+ * It is what a conversation shorter than the checkpoint interval resumes from: without it such a
+ * conversation had no snapshot at all, and every follow-up re-prefilled it whole (audit
+ * 2026-11-16 A8: 729 hits that reused nothing). */
+int64_t Scheduler::turn_snapshot(int64_t target) const {
+    const int64_t Q = geo_.quantum;
+    if (geo_.turn_ring <= 0 || geo_.window_ckpt || geo_.checkpoint_interval <= 0 || Q <= 0) return -1;
+    const int64_t t = (target - std::max<int64_t>(Q, 16)) / Q * Q;
+    return t >= kTurnSnapshotMin ? t : -1;
+}
+
 int64_t Scheduler::tail_checkpoint(int64_t target) const {
     const int64_t I = geo_.checkpoint_interval, Q = geo_.quantum;
     if (I <= 0 || Q <= 0) return -1;
+    /* The turn snapshot is the prompt's tail snapshot wherever one is taken: it is at least as
+     * deep as either older rule's. */
+    if (const int64_t t = turn_snapshot(target); t > 0) return t;
     if (geo_.exact) {
         /* --prefix-resume exact: where the prompt's last chunk starts on the resume grid, so an
          * exact repeat re-prefills that chunk as the cold run did, and an appended turn that chunk
