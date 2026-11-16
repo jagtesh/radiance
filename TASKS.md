@@ -460,8 +460,10 @@ Owner: the coordinating Claude session; subagents run on Opus. Update this list 
 starts, finishes or changes, and record the commit when one closes. Open items are in priority
 order within each group.
 
-In progress
-- (none)
+In progress (Opus agents, started 2026-11-16 13:50)
+- [ ] KV save path: slow directory adopt, refused hot-cache save, pool huge pages, then re-check
+  the exit delay (items below).
+- [ ] Turn snapshots on Swift (item below).
 
 Waiting on the user
 - (none)
