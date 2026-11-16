@@ -281,6 +281,18 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             "radiance_home": std::env::var("RADIANCE_HOME").ok(),
             "models_hits": st.models_hits.load(Ordering::SeqCst),
         })),
+        // fake-vram-blocks (phase 3e): what an engine sends for its weights' blocks. unmapped: a
+        // park of block 0 (unmapped and flushed); ask: the restore's ask for it; filled: whole again.
+        "/fake/vram/unmapped" | "/fake/vram/ask" | "/fake/vram/filled" => {
+            let link = st.link.lock().unwrap().clone();
+            let got = match (link, path.as_str()) {
+                (Some(_), "/fake/vram/unmapped") => send_line(&format!("{UNMAPPED} wkey 0-0\n")) as i64,
+                (Some(_), "/fake/vram/filled") => send_line(&format!("{FILLED} wkey\n")) as i64,
+                (Some(l), _) => l.ask("vram/wkey/0/1", 2 << 20).map(|(f, _)| f.len() as i64).unwrap_or(-1),
+                (None, _) => -1,
+            };
+            full(json!({"got": got}))
+        }
         "/fake/crash" => std::process::exit(3),
         // Leaves on its own, as an exit order from the memory board does (rung 4): no STOP byte.
         "/fake/exit" => {
@@ -474,6 +486,7 @@ fn main() {
     let shadow: Option<String> = opts.get("fake-shadow").cloned();
     let host_claim_mib: Option<u64> = opts.get("fake-host-claim-mib").and_then(|v| v.parse().ok());
     let claim_gib: Option<i64> = opts.get("fake-claim-gib").and_then(|v| v.parse().ok());
+    let vram_blocks: Option<u64> = opts.get("fake-vram-blocks").and_then(|v| v.parse().ok());
     let store_mib: Option<u64> = opts.get("fake-store-mib").and_then(|v| v.parse().ok());
     // fake-claims = 8,24: runtime claims (GiB) sent back to back, none committed on the fake card.
     let claims: Vec<i64> = opts.get("fake-claims").map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
@@ -555,6 +568,15 @@ fn main() {
             for (k, g) in claims.iter().enumerate() {
                 send_line(&format!("{CLAIM} c-{}-r{k} {} runtime claim {k}\n", std::process::id(), g << 30));
             }
+        }
+        // Phase 3e (fake-vram-blocks = N): its weights pool as N blocks of one 2 MiB granule each
+        // under the layout key "wkey", then FILLED once "loaded".
+        if let (Some(l), Some(n)) = (link.as_ref(), vram_blocks) {
+            let sizes = vec!["1"; n as usize].join(",");
+            let got = l.ask(&format!("vram/wkey/0/{sizes}"), 2 << 20);
+            let (n_got, cb) = got.map(|(f, cb)| (f.len(), cb)).unwrap_or((0, 0));
+            println!("I fake: vram blocks: {n_got} of {n}{}", if cb & 1 == 1 { ", filled" } else { ", fresh" });
+            send_line(&format!("{FILLED} wkey\n"));
         }
         // Phase 3c (fake-claim-gib): a claim for VRAM, arbitrated by the manager.
         if let (Some(_), Some(g)) = (link.as_ref(), claim_gib) {
