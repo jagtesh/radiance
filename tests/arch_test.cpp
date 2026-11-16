@@ -12961,7 +12961,7 @@ TEST(krea2_identity_edit_declares_reference_attention_and_patch_sampler) {
     RadBuilder b;
     const auto ctx = qimg_ctx(0, 1);
     REQUIRE_EQ(krea2::declare(&b, mk.meta(), &ctx), RAD_OK);
-    CHECK_EQ(b.generator.max_refs, 2);       /* the scene, then the person (5f13a5af) */
+    CHECK_EQ(b.generator.max_refs, 2);       /* the scene, then the person (4bcf12bf) */
     CHECK_EQ(b.generator.cond_rows, 1536);
     CHECK_EQ(b.generator.sigma_grid, 10000);
     CHECK_EQ(b.generator.dyn_shift, 1);

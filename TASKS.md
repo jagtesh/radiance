@@ -235,7 +235,7 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
 - Recovered/called MegaCapybara selectors and built matched DFlash yardsticks,
   reconstructed sampling and block verification. Reset documentation-inferred
   E1–E5 verdicts to pending instead of reusing unsupported forecasts.
-  Evidence: `0d7cbc81`, `2666568d`, `f8222a43`, `78e806f2`.
+  Evidence: `52aeeced`, `43c02f69`, `050af294`, `6cada62e`.
 - Strix Halo: recorded EmbeddingGemma, OCR and Qwen Image model gates and upstream
   1.14 integration. The final six-lane kernel pass was recorded as merged outside
   this checkout but unverified; do not mistake earlier success for its completion.
@@ -252,15 +252,15 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
   selected-path commit, cancellation/state ownership checks and sustained
   benchmark tooling. Identity-copy elimination improved one bounded screen;
   broader forest results did not qualify it for production. Evidence:
-  `1f577aed`, `a0b5b15c`, `7ebf826f`, `68da9583`, `15334b61`, `2b42e625`.
+  `a740f001`, `cedb4869`, `00af79a1`, `a00c73ed`, `582384ce`, `fd03e8c8`.
 - Studied genuine 4,096-token successful runs: five greedy `reason-quorum`
   repeats had median 160.721 tok/s, but other tasks/modes did not meet the full
   sustained target. Fixed-leaf branching sacrificed primary-chain yield; this
-  failure does not disprove adaptive trees. Evidence: `abf1cd6e` and
+  failure does not disprove adaptive trees. Evidence: `c90ba492` and
   the historical experiment receipt in Git.
 - Promoted proven native block kernels and deployed the native main Swift chain;
-  experimental forest throughput was not promoted. Evidence: `923f8bcf`,
-  `40a9c50d`. Added further RDNA3, Ling and Nemotron work upstream.
+  experimental forest throughput was not promoted. Evidence: `232a19ac`,
+  `b4ffc325`. Added further RDNA3, Ling and Nemotron work upstream.
 
 ## 2026-11-01
 
@@ -271,19 +271,19 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
   count private resident bytes, excluding retired allocations. Added host-RAM
   pre-load refusal. Initial apparent load-order success had overgrown KV and
   caused extra Krea offloading; corrected tests supersede it.
-  Evidence: `1650d085`, `8d173298`, `ae0c6e3c`; `results/runtime-budget/`.
+  Evidence: `b3707983`, `94443209`, `fe1bd0ee`; `results/runtime-budget/`.
 - Continued Spark IQ8R/DSpark, Gemma, dashboard and memory correctness work.
 
 ## 2026-11-02
 
 - Reused named LoRA stacks across workflows/MCP and applied an authorized reload.
-  Evidence: `24f5f730`, `4572a85a`, `8644b755`, `6f8a99fd`.
+  Evidence: `4eb18e2c`, `f8275bfe`, `4d0c2a4c`, `087b51f0`.
 - Implemented/refined dynamic shared KV budgets, model/profile/resolution image
   envelopes and LoRA allowances. Final representative 12-agent qualification
   used busy prefill 256/interleave 16; image-overlap stream floors passed the
   tested cases with maximum TTFT around 51–56 seconds. Earlier interleave 1/4/8
   failures remain failures, not final qualification. Recorded on this date and
-  checkpointed November 9 in `ae0c6e3c`.
+  checkpointed November 9 in `fe1bd0ee`.
 - Baseline samples (GiB peak → calculated reservation): Qwen Image 512²
   2.33→3.83, Qwen Image 1536² 4.06→5.56, Qwen Edit 3.11→4.61,
   Moss 1536² 6.93→8.43. These bounded-policy samples are not minimum memory
@@ -303,52 +303,52 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
 
 - Added opt-in CPU n-gram-first drafting, preserved context on fallback, rebased
   onto ABI37, and ran host/integration/GPU screens. GPU parity caveats remained
-  explicit. Evidence: `595f9249`, `255ba3de`, `b7cfa6ae`, `d8d97d21`.
+  explicit. Evidence: `d681e044`, `7f713d21`, `65b63f26`, `2dbf4819`.
 - Ran matched prompt sweeps, request-scoped cached decode profiles and natural-stop
   confirmation with blinded quality review. CPU drafting strongly helped literal
   copying but gave no universal code/reasoning improvement; copying often ran
   past the requested repetition count. DF32/CPU32 were rejected on safety/output
-  grounds. Evidence: `0180921f`, `d30fe8c3`, `a1ea851d`;
+  grounds. Evidence: `e2edeb83`, `931b00f2`, `a38d493e`;
   `results/ngram-first/decode-profiles/` and `results/ngram-first/prompt-sweep/`.
 - Selected neural DF16 for downloaded DFlash models and verified four concurrent
   Swift streams. This is a user-selected operating block, not retraining of the
-  eight-row Swift/Qwen drafter. Evidence: `a84e6f3a`, `385e6b74`, `e65d35db`.
+  eight-row Swift/Qwen drafter. Evidence: `c441ebc2`, `772d06f6`, `72c6c73b`.
 - Diagnosed long-context decode and tested current upstream coupling after
   extending temporal round capacity for DF16. Kept production coupling off:
   sampled 70K cases regressed in the bounded screen; greedy paired tokens matched.
-  Evidence: `678e5223`, `7729deaf`, `d1a8d7a9`;
+  Evidence: `0ee03372`, `5a8a8a3f`, `e370dea9`;
   `results/opencode-decode-diagnosis/`, `results/dflash-coupling16/`.
 
 ## 2026-11-10
 
 - Removed forced output/reasoning cutoffs and added optional recurring reasoning
   guidance. Audited engine/client/pipeline limits. Guidance quality remains
-  unqualified; it is not a forced stopping mechanism. Evidence: `66c13077`,
-  `a6c6332a`, `45d289fa`; `results/unbounded-reasoning-20261110/`.
+  unqualified; it is not a forced stopping mechanism. Evidence: `7c62c3b5`,
+  `fa7b633d`, `450fcde8`; `results/unbounded-reasoning-20261110/`.
 - Required media-enabled runtime bundles and restored Swift/AMD Qwen image/video
   chat input. Verified public base64-image inference; paused native Glimmer
   vision, retaining `image=false`, and dropped the untrained audio bridge.
-  Evidence: `2e368b4d`, `da2a6217`, `49949521`, `dca1a7ff`;
+  Evidence: `2eb8be98`, `3bc2db2e`, `e8e4d61c`, `5ce457e1`;
   `results/swift-vision-20261110/`.
 - Audited integration history on main. Deleted no branches because the six
   historical tips retained non-equivalent/unmerged patches. No backup history
-  was force-deleted. Evidence: `8e36b929`;
+  was force-deleted. Evidence: `4122a05d`;
   `results/branch-cleanup-20261110/inventory.json`.
 - Implemented ordered repeated/JSON edit references, native/router/workflow
   capacity waiting and cancellation. Corrected JSON router handling and automatic
   output reservations after queued context resize. Public probes demonstrated
   parking, spare-capacity overlap, multi-reference edits and resize recovery.
   Six to eight simultaneously running LLM calls beside an image remain unqualified.
-  Evidence: `da2acd43`, `92179809`, `49d630ae`, `2219b683`, `f9d16ae4`;
+  Evidence: `8f41c2ee`, `7e1a2b8c`, `276bf0b0`, `20a41e3c`, `a5e8f3a1`;
   `results/api-references-waiting-20261110/`.
 - Added explicit Qwen/FireRed edit canvases and aspect-preserving black letterboxes;
   fixed repeated-request shape reuse and Flux2 reference preparation. Recorded
   successful consecutive requested-size edits and restored Swift.
-  Evidence: `60dd2b01`, `072d44e0`, `b82b114e`;
+  Evidence: `fde00cd3`, `485139b5`, `66def87e`;
   `results/edit-output-size-20261110/`.
 - Staged native Qwen C++ HTTP adapters and the persistent Mac auxiliary app.
   Production Qwen still uses Python workflows; native full-path and concurrent
-  Mac runtime qualification remain pending. Evidence: `2367de42`;
+  Mac runtime qualification remain pending. Evidence: `f390e6e7`;
   [current migration gates](docs/OPEN_WORK.md).
 - Audited the client's ten pipeline reports, recorded existing fixes and remaining
   gaps, and added a source-derived parameter reference. Found the missing Z-Image

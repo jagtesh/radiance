@@ -1,8 +1,8 @@
 {
   "status": "staged_not_activated",
   "release_directory": "build/releases/native-qwen-capacity-20261111",
-  "qualification_commit": "ac0e624f",
-  "audit_commit": "b385e0c7",
+  "qualification_commit": "45a23a23",
+  "audit_commit": "5ff98847",
   "binary_home_are_frozen": true,
   "weight_model_path": "build/qwen-edit-native-bench/qwen21-quark.rad",
   "weight_encoding": "Existing MXFP4 .rad reused, never rewritten.",

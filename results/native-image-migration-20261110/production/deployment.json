@@ -1,6 +1,6 @@
 {
   "status": "live",
-  "implementation_commit": "7c86830e",
+  "implementation_commit": "4d7504b8",
   "router": "llama-swap.service",
   "active_config": "build/llama-swap/active.yaml",
   "rollback_config": "build/llama-swap/rollback/native-images-20261111/active.yaml",

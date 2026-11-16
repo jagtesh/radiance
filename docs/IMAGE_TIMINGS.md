@@ -8,7 +8,7 @@
 > `lora-delta = cache` is on for krea2. Re-measure before quoting a number.
 
 Measured 2026-11-13/14 through the llama-swap router (since removed) on this machine (one AMD
-Radeon AI PRO R9700, 32 GB), engine at commit `77d384cb` or later, one model in memory at a time.
+Radeon AI PRO R9700, 32 GB), engine at commit `8691c1f7` or later, one model in memory at a time.
 Each request used the model's default step count and one image. The text encoder and
 VAE run on the Mac Pro (`192.0.2.249`), so every time includes those network calls.
 
@@ -73,7 +73,7 @@ VAE run on the Mac Pro (`192.0.2.249`), so every time includes those network cal
   different size is a different picture on Qwen, Kroma and Krea2 (compared at 512×512
   and 1024×1024, seeds 42 and 1234), so a 512 draft cannot be re-rendered larger by
   reusing its seed; pass the draft back as a source image instead.
-- Before commit `9432a077` a cold `krea2` default-profile request took 101 s; the
+- Before commit `0c9f18dc` a cold `krea2` default-profile request took 101 s; the
   LoRA stack load accounted for 78 s of it.
 
 ## With delta weights (`--lora-delta on`)

@@ -3,7 +3,7 @@
 Stage 0 of [MEMORY_PRESSURE.md](MEMORY_PRESSURE.md) §13. Measured 2026-11-15 on this machine:
 
 - one AMD Radeon AI PRO R9700 (gfx1201, 31.86 GiB, PCIe bus 03), Linux 7.0;
-- engine built from `e50187e8` plus the Stage 0 change;
+- engine built from `99ffc585` plus the Stage 0 change;
 - root filesystem on ZFS (ARC capped at 4 GiB).
 
 No behaviour changed. The raw results are in `runtime/mem/stage0/` (JSON lines and footprint files). The calibration they produce is `runtime/mem/calib.json`.
@@ -90,7 +90,7 @@ Pinning fresh memory costs about 0.25 s per GiB, so HostStore segments should st
 
 ### 6. File to VRAM
 
-Reads go through 64 MiB pinned windows, two per reader thread, and are copied to a 512 MiB device ring. The labels are in `stage0/file.jsonl`, together with the ZFS ARC hit/miss deltas of each run. Measured on the fresh format-2 `.rlc` written after `e50187e8`. A first set on the deleted format-1 file gave the same figures (`stage0/file-old-rlc.txt`).
+Reads go through 64 MiB pinned windows, two per reader thread, and are copied to a 512 MiB device ring. The labels are in `stage0/file.jsonl`, together with the ZFS ARC hit/miss deltas of each run. Measured on the fresh format-2 `.rlc` written after `99ffc585`. A first set on the deleted format-1 file gave the same figures (`stage0/file-old-rlc.txt`).
 
 | Source | Mode | Threads | GiB/s |
 |---|---|---|---|
