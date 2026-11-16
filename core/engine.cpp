@@ -2,6 +2,7 @@
  * step loop and the server it runs under. Bring-up, the drafters and the buffer probe live in
  * their own files (engine_priv.h).
  */
+#include "util/stop_signal.h"
 #include "mem/gpu_lease.h"
 #include "mempress/hostbudget.h"
 #include "engine_priv.h"
@@ -2462,7 +2463,13 @@ int Engine::serve(std::unique_ptr<StallWatch> watch) {
     const int ls = loop_status_.load(std::memory_order_acquire);
     /* A stop asked for (an exit order, SIGTERM) with the loop healthy and nothing in flight: the
      * idle KV is saved for the next start (core/mempress/kvsave.h). */
-    if (ls >= 0 && stop_signalled()) mem_save_kv();
+    if (ls >= 0 && stop_signalled()) {
+        /* Bounded: twice the save's own budget (it is checked between slices) and 5 s for the
+         * index and the last writes; 0 with no budget. */
+        const int64_t b = cfg_.mem_kv_save_budget_ms;
+        stopsig::SaveScope saving(b > 0 ? 2 * b + 5000 : 0);
+        mem_save_kv();
+    }
     mem_close();
     xstats_close();
     return ls < 0 ? ls : s;
@@ -2613,15 +2620,13 @@ std::string Engine::engine_info() const {
  * gets the default disposition, so the operator can still force an immediate kill.
  */
 namespace {
-std::atomic<bool> g_signalled{false};
-void on_signal(int) { g_signalled.store(true, std::memory_order_relaxed); }
-bool stop_signalled() { return g_signalled.load(std::memory_order_relaxed); }
+bool stop_signalled() { return stopsig::signalled(); }
 }  /* namespace */
 
 /* An accepted exit order (docs/MEMORY_PRESSURE.md §4.2 M7) takes the same path as SIGTERM: the
  * watcher stops the server, in-flight work (none, or the order was refused) drains, ~Engine runs
  * and main returns 0, which llama-swap treats as a process that stopped on its own. */
-void Engine::request_stop() { g_signalled.store(true, std::memory_order_relaxed); }
+void Engine::request_stop() { stopsig::request(); }
 
 namespace {
 
@@ -3918,17 +3923,12 @@ int Engine::run_server() {
         live->start();
     }
 
-    struct sigaction sa {};
-    sa.sa_handler = on_signal;
-    sigemptyset(&sa.sa_mask);
-    sa.sa_flags = SA_RESETHAND;      /* a second one takes the default disposition and kills */
-    sigaction(SIGINT,  &sa, nullptr);
-    sigaction(SIGTERM, &sa, nullptr);
+    stopsig::install();
 
     std::atomic<bool> watching{true};
     std::thread watcher([&] {
         while (watching.load(std::memory_order_relaxed)) {
-            if (g_signalled.load(std::memory_order_relaxed)) {
+            if (stopsig::signalled()) {
                 RAD_INFO("stopping: draining in-flight requests");
                 srv.stop();
                 return;
