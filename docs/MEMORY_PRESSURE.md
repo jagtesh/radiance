@@ -1131,3 +1131,26 @@ Decisions taken while building the stages, where this blueprint was wrong, ambig
 - **Identity**, fixed seeds, after a full park (layers to RAM, arena, state, LoRA delta) and against each option off or the previous build: krea2 768x768 seed 42 `347578ee24223d08` (4/4), krea2-skye `538c289a88d6ab17`, krea2 identity edit `00a86da9d5f809e5`, kroma `efa531a9d40a4bf5` (3/3), qwen-image 768x768 `b60752df7b06d61e`, 1536x1536 `2c3f8e9ba3506eef`, edit `e25de393ed742e4d`.
 - **Live** (2026-11-15, the manager arbitrating every claim): 20 cycles of Swift's deterministic answer then a 768x768 kroma or krea2 render: 20/20 identical, no claim refused, no engine stopped, no kernel OOM kill; Swift answers 0.84-1.8 s after kroma, 1.6-4.1 s after krea2 (one 15.8 s: its layer copies had been taken back under host pressure, so it restored 15.8 GiB from the file and prefilled). Before these changes the same run stopped Swift every cycle (5-7 s answers), and once image engines parked instead of exiting, the kernel OOM-killed krea2 two or three times a run (the pool's free chunks and a host LoRA build; docs/MANAGER.md §7.2).
 - Not yet: host memory per resident engine is the binding limit (krea2 about 16 GiB of host memory while resident).
+
+**The engine's own DMA queue, and the copy-back streams (16 Nov).** `aql.cpp dma_bo()` found the
+card's render node among the process's descriptors by path (`/dev/dri/renderD<minor>`). In this
+container that name is a link to `/dev/dri/by-path/...`, which is what a descriptor shows, so no
+engine had a DMA queue of its own and every copy list ran as copy kernels (the warning is in the
+journal at each Swift start since at least 15 Nov 19:05). The node is now matched by device number.
+Consequences measured on live Swift, 15.8 GiB of layers restored from their RAM copies, the
+deterministic answer identical every time, decode unchanged at 108 tok/s:
+
+| Copy-back | RAM copy time | Rate |
+| --- | --- | --- |
+| before the fix: both halves as copy kernels (`mem-weights-ram-streams = 2`) | 462 ms | 34 GiB/s |
+| SDMA alone (`mem-weights-ram-streams = 1`) | 399 ms | 39.6 GiB/s |
+| 80% SDMA, 20% blit | 442 ms | |
+| 65% SDMA | 488 ms | |
+| even split (`mem-weights-ram-streams = 2`) | 612 ms | 24.8 GiB/s |
+| 35% / 20% SDMA | 723 / 822 ms | |
+
+So Swift and the image engines run `mem-weights-ram-streams = 1`. The earlier figures for the two
+streams ("~35 GiB/s against ~15.6 for one") were taken with no SDMA at all. `device_test_card`'s
+link-gate case failed for the same reason and passes; `mempress_weights_test_card`'s RAM-copy case
+maps its chunks with a plain mmap, which a card cannot reach, and is skipped on a card.
+
