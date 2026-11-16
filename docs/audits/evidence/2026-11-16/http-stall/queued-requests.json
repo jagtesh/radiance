@@ -1,0 +1,24 @@
+{
+  "time": 1794867805.587457,
+  "manager_pid": 550922,
+  "requests": [
+    {
+      "fd": 58,
+      "peer": [
+        "192.0.2.87",
+        50299
+      ],
+      "queued_request_line": "POST /v1/chat/completions HTTP/1.1",
+      "content_length": 17623071
+    },
+    {
+      "fd": 62,
+      "peer": [
+        "192.0.2.87",
+        50040
+      ],
+      "queued_request_line": "POST /mcp HTTP/1.1",
+      "content_length": 894
+    }
+  ]
+}

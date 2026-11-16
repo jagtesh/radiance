@@ -588,9 +588,10 @@ fn main() {
             loop {
                 let Ok((s, _)) = l.accept().await else { continue };
                 let gone = Arc::new(Gone::default());
-                radiance_manager::server::watch_hangup(s.as_raw_fd(), gone.clone());
+                let watch = radiance_manager::server::watch_hangup(s.as_raw_fd(), gone.clone());
                 let st = st2.clone();
                 tokio::spawn(async move {
+                    let _watch = watch;
                     let svc = hyper::service::service_fn(move |r| {
                         let (st, g) = (st.clone(), gone.clone());
                         async move { Ok::<_, Infallible>(handle(st, r, g).await) }

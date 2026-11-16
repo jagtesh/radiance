@@ -1,0 +1,31 @@
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+warning: field `0` is never read
+  --> manager/src/server.rs:55:24
+   |
+55 | pub struct HangupWatch(tokio::task::JoinHandle<()>);
+   |            ----------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |            |
+   |            field in this struct
+   |
+   = help: consider removing this field
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `radiance-manager` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s
+     Running unittests src/lib.rs (build/cargo/debug/deps/radiance_manager-de388b49571910bf)
+
+running 1 test
+
+thread 'server::connection_lifetime_tests::cancelled_http_connection_closes_its_hangup_duplicate' (565736) panicked at manager/src/server.rs:592:14:
+an orphaned hangup watcher kept the abandoned HTTP socket alive: Elapsed(())
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test server::connection_lifetime_tests::cancelled_http_connection_closes_its_hangup_duplicate ... FAILED
+
+failures:
+
+failures:
+    server::connection_lifetime_tests::cancelled_http_connection_closes_its_hangup_duplicate
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 55 filtered out; finished in 1.00s
+
+error: test failed, to rerun pass `-p radiance-manager --lib`

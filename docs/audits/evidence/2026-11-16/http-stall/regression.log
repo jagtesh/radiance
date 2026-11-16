@@ -1,0 +1,39 @@
+   Compiling radiance-manager v0.1.0 (/opt/radiance/manager)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.83s
+     Running unittests src/lib.rs (build/cargo/debug/deps/radiance_manager-de388b49571910bf)
+
+running 1 test
+test server::connection_lifetime_tests::cancelled_http_connection_closes_its_hangup_duplicate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 55 filtered out; finished in 0.00s
+
+     Running unittests src/bin/fake_worker.rs (build/cargo/debug/deps/radiance_fake_worker-e1b76625354dd993)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (build/cargo/debug/deps/radiance_manager-f6ced290de28da37)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e.rs (build/cargo/debug/deps/e2e-7dc63be71fa334f9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 52 filtered out; finished in 0.00s
+
+     Running tests/router_ported.rs (build/cargo/debug/deps/router_ported-5abe06321b385394)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (build/cargo/debug/deps/radiance_mcp-e19b22caf8570f84)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.00s
+
