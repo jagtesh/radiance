@@ -2616,8 +2616,8 @@ std::string Engine::engine_info() const {
  * summary prints, and in-flight requests drain instead of being cut.
  *
  * The handler only stores to a lock-free atomic; a watcher thread does the work, because
- * `Server::stop` takes locks and joins threads, which is not async-signal-safe. A second signal
- * gets the default disposition, so the operator can still force an immediate kill.
+ * `Server::stop` takes locks and joins threads, which is not async-signal-safe. A repeated signal
+ * never interrupts the save at exit (util/stop_signal.h); a second Ctrl-C outside it still kills.
  */
 namespace {
 bool stop_signalled() { return stopsig::signalled(); }

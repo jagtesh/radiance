@@ -115,6 +115,8 @@ public:
     bool read(void* p, uint64_t n, uint64_t off) const;
     /* Gives the range's pages back (a hole in each chunk it covers). */
     void punch(uint64_t off, uint64_t n) const;
+    /* Every page of the range is still there (nothing of it was punched). */
+    bool holds(uint64_t off, uint64_t n) const;
 
 private:
     std::vector<int> fds_;
@@ -204,6 +206,12 @@ public:
     bool read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std::string* why);
     /* A tmpfs file gives a loaded record's pages back (a hole); no-op on disk. */
     void release(uint64_t off, uint64_t bytes);
+    /* The record's pages are all still there. open() and open_chunks() leave out of their lists
+     * every record an earlier reader released (and the entries below it on its chain), and count
+     * them here: a save its reader used and never replaced is not a complete save. */
+    bool holds(uint64_t off, uint64_t bytes) const;
+    int64_t consumed_entries() const { return consumed_entries_; }
+    int64_t consumed_snaps() const { return consumed_snaps_; }
     const std::string& path() const { return path_; }
     bool     shm() const { return shm_; }
     uint64_t created_unix_ns() const { return created_ns_; }
@@ -221,6 +229,7 @@ private:
     std::string path_;
     bool        shm_ = false, linked_ = true;
     uint64_t    created_ns_ = 0, file_bytes_ = 0;
+    int64_t     consumed_entries_ = 0, consumed_snaps_ = 0;
     char*       bounce_ = nullptr;     /* O_DIRECT reads */
     uint64_t    bounce_cap_ = 0;
 };

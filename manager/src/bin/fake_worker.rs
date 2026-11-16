@@ -9,6 +9,8 @@
 //! fake-fail-start = on (exits 1 at start), fake-save-entries (the save's size in 4 KiB entries), bad-option (refused by --print-config, as an unknown
 //! engine option is), max-num-seqs, max-queued-requests, max-waiting-requests, mem-kv-save-dir, max-model-len
 //! (the max_model_len its GET /v1/models reports, 4096 by default).
+//! fake-save-ms, fake-save-hangs-from, fake-term-twice-dies and fake-consume shape the save at exit and
+//! the adoption (see where they are read).
 //! FAKE_PROTOCOL in the environment overrides the protocol version it answers.
 
 use bytes::Bytes;
@@ -435,7 +437,23 @@ fn main() {
         let p = kvsave::peek_chunks(kvsave::Chunks { fds: &fds, chunk });
         if p.complete && p.served == served { p.entries as i64 } else { 0 }
     };
+    // fake-consume = on: what it adopted it loads, and a loaded record's pages are punched out of
+    // the chunks, as an engine's are (SavedFile::release): the save is used up by its reader.
+    if adopted > 0 && opts.get("fake-consume").map(String::as_str) == Some("on") {
+        let fds: Vec<i32> = (0..n_adopt).map(|k| FD_CHUNK0 + k).collect();
+        let c = kvsave::Chunks { fds: &fds, chunk };
+        let _ = c.punch(KVSAVE_HEADER_BYTES as u64, adopted as u64 * 4096);
+    }
     println!("I fake: adopted {adopted} entries");
+    let save_ms = num("fake-save-ms");
+    let term_twice_dies = opts.get("fake-term-twice-dies").map(String::as_str) == Some("on");
+    let save_hangs = {
+        let from = num("fake-save-hangs-from");
+        let mark = format!("{conf}.{served}.starts");
+        let starts = std::fs::read_to_string(&mark).ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) + 1;
+        let _ = std::fs::write(&mark, format!("{starts}"));
+        from > 0 && starts >= from
+    };
     let st = Arc::new(St {
         served,
         adopted: adopted.into(),
@@ -572,6 +590,24 @@ fn main() {
         }
         let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).unwrap();
         term.recv().await;
+        println!("I fake: SIGTERM 1");
+        // Every further SIGTERM is counted in the log. fake-term-twice-dies = on: the second one
+        // kills it mid-save, as it killed an engine whose handler was installed with SA_RESETHAND
+        // (audit 2026-11-16 §3.1): what a manager that signals a stopping worker again costs.
+        tokio::spawn(async move {
+            let mut n = 1;
+            while term.recv().await.is_some() {
+                n += 1;
+                use std::io::Write;
+                let _ = writeln!(std::io::stdout(), "I fake: SIGTERM {n}");
+                if term_twice_dies {
+                    unsafe {
+                        libc::signal(libc::SIGTERM, libc::SIG_DFL);
+                        libc::kill(libc::getpid(), libc::SIGTERM);
+                    }
+                }
+            }
+        });
         // The save at exit, one entry per request served plus one: into the chunks the manager
         // gives; with none (no room) or no answer (the manager died: PDEATHSIG), to the
         // directory, as an engine's fallback does, after logging into a possibly dead pipe.
@@ -582,6 +618,21 @@ fn main() {
             if let Some((fds, chunk)) = got.as_ref().filter(|(f, _)| !f.is_empty()) {
                 use std::os::fd::AsRawFd;
                 let raw: Vec<i32> = fds.iter().map(|f| f.as_raw_fd()).collect();
+                // fake-save-ms: the save takes this long, its first record written at once and the
+                // header (what makes it complete) last, as an engine's is. fake-save-hangs-from = K:
+                // from this worker's K-th start on, the save never finishes.
+                if save_ms > 0 || save_hangs {
+                    let c = kvsave::Chunks { fds: &raw, chunk: *chunk };
+                    let _ = c.write_at(&[0u8; KVSAVE_HEADER_BYTES], 0);
+                    let _ = c.write_at(&[0x5au8; 4096], KVSAVE_HEADER_BYTES as u64);
+                    println!("I fake: saving");
+                    if save_hangs {
+                        loop {
+                            tokio::time::sleep(Duration::from_secs(3600)).await;
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(save_ms)).await;
+                }
                 let _ = kvsave::write_minimal(kvsave::Chunks { fds: &raw, chunk: *chunk }, &st.served, n);
                 println!("I fake: saved {n} entries to the hot cache ({} chunks)", raw.len());
                 std::process::exit(0);

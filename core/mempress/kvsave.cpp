@@ -4,6 +4,7 @@
 #include "manager_protocol.h"
 #include "rad_internal.h"
 
+#include <unordered_set>
 #include <dirent.h>
 #include <fcntl.h>
 #include <linux/falloc.h>
@@ -675,6 +676,30 @@ std::unique_ptr<SavedFile> SavedFile::open_open(std::unique_ptr<SavedFile> f, co
         s.off = r.off; s.bytes = r.bytes; s.sum = r.sum;
         snaps->push_back(s);
     }
+    /* Records an earlier reader loaded are holes now (release() below): that process ended without
+     * writing a save of its own (killed, or its save was cut), and this save is what is left of
+     * the one it adopted. A record with a hole is gone, and so is every entry below it on its
+     * chain (a hit needs the whole chain): they are left out here, so what remains is adopted for
+     * what it is and never taken for the complete save (audit 2026-11-16 §3.1). */
+    if (f->shm_) {
+        std::unordered_set<BlockHash, BlockHashHash> gone;
+        std::vector<SavedEntryMeta> kept;
+        for (SavedEntryMeta& e : *entries) {
+            if ((e.parent.valid() && gone.count(e.parent)) || !f->holds(e.off, e.bytes)) {
+                gone.insert(e.key);
+                ++f->consumed_entries_;
+                continue;
+            }
+            kept.push_back(std::move(e));
+        }
+        *entries = std::move(kept);
+        std::vector<SavedSnapMeta> skept;
+        for (SavedSnapMeta& q : *snaps) {
+            if (!f->holds(q.off, q.bytes)) { ++f->consumed_snaps_; continue; }
+            skept.push_back(q);
+        }
+        *snaps = std::move(skept);
+    }
     f->created_ns_ = h.created_unix_ns;
     if (!f->shm_ && f->linked_) f->dfd_ = ::open(f->path_.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECT);
     return f;
@@ -709,6 +734,30 @@ bool SavedFile::read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std:
         return false;
     }
     return true;
+}
+
+/* Every page of [off, off + bytes) is still there: no hole. */
+static bool fd_holds(int fd, uint64_t off, uint64_t len) {
+    const off_t d = ::lseek(fd, (off_t)off, SEEK_DATA);
+    if (d < 0) return errno != ENXIO;          /* ENXIO: nothing but a hole to the end; else: cannot tell */
+    if ((uint64_t)d != off) return false;
+    const off_t h = ::lseek(fd, (off_t)off, SEEK_HOLE);
+    return h < 0 || (uint64_t)h >= off + len;
+}
+
+bool ChunkList::holds(uint64_t off, uint64_t n) const {
+    bool all = true;
+    const bool in = each_piece(fds_, bytes_, off, n, [&all](int fd, uint64_t at, uint64_t, uint64_t len) {
+        all = all && fd_holds(fd, at, len);
+        return true;
+    });
+    return in && all;
+}
+
+bool SavedFile::holds(uint64_t off, uint64_t bytes) const {
+    if (chunks_) return chunks_->holds(off, std::min(up(bytes), chunks_->capacity() > off ? chunks_->capacity() - off : 0));
+    if (fd_ < 0) return true;
+    return fd_holds(fd_, off, up(bytes));
 }
 
 void SavedFile::release(uint64_t off, uint64_t bytes) {
