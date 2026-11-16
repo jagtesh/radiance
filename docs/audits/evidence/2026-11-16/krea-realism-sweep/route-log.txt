@@ -1,0 +1,56 @@
+Nov 16 19:33:24 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:33:31 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=283.697 denoise_ms=5505.006 decode_and_finish_ms=773.691 driver_total_ms=6562.393
+Nov 16 19:33:31 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=71903 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:33:37 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=71903 prepare_and_queue_ms=256.426 denoise_ms=5521.237 decode_and_finish_ms=781.701 driver_total_ms=6559.364
+Nov 16 19:33:37 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=420817 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:33:44 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=420817 prepare_and_queue_ms=280.028 denoise_ms=5529.094 decode_and_finish_ms=760.341 driver_total_ms=6569.463
+Nov 16 19:33:44 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=902651 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:33:51 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=902651 prepare_and_queue_ms=264.446 denoise_ms=5537.598 decode_and_finish_ms=763.901 driver_total_ms=6565.945
+Nov 16 19:33:51 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:33:57 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=263.844 denoise_ms=5540.693 decode_and_finish_ms=761.846 driver_total_ms=6566.383
+Nov 16 19:33:57 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=71903 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:34:04 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=71903 prepare_and_queue_ms=269.887 denoise_ms=5548.054 decode_and_finish_ms=780.396 driver_total_ms=6598.337
+Nov 16 19:34:04 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=420817 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:34:11 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=420817 prepare_and_queue_ms=259.093 denoise_ms=5564.555 decode_and_finish_ms=775.664 driver_total_ms=6599.312
+Nov 16 19:34:11 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=902651 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.8
+Nov 16 19:34:17 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=902651 prepare_and_queue_ms=272.636 denoise_ms=5566.744 decode_and_finish_ms=763.635 driver_total_ms=6603.016
+Nov 16 19:34:17 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.8' unloaded to make room (uid 1)
+Nov 16 19:34:32 LinuxMacan radiance-manager[344040]: [krea2] I lora: delta weights of PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.3 kept at /opt/radiance/build/radiance_home/cache/layout/layout-a1ce4c44d697dab9.rlc (6.10 GiB)
+Nov 16 19:34:32 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0: delta weights for 150 pools built in 10472 ms; a stored delta is within 12.3% of the exact one at worst
+Nov 16 19:34:32 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0 <- PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.3: 256 lowrank modules (256 exact), 16 exact full-LoKr modules in 15180 ms
+Nov 16 19:34:33 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.3
+Nov 16 19:34:39 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=255.943 denoise_ms=5550.061 decode_and_finish_ms=756.316 driver_total_ms=6562.320
+Nov 16 19:34:39 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=71903 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.3
+Nov 16 19:34:46 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=71903 prepare_and_queue_ms=279.082 denoise_ms=5565.300 decode_and_finish_ms=761.825 driver_total_ms=6606.207
+Nov 16 19:34:46 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=420817 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.3
+Nov 16 19:34:52 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=420817 prepare_and_queue_ms=261.229 denoise_ms=5570.050 decode_and_finish_ms=782.706 driver_total_ms=6613.985
+Nov 16 19:34:53 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=902651 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.3
+Nov 16 19:34:59 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=902651 prepare_and_queue_ms=261.776 denoise_ms=5575.086 decode_and_finish_ms=754.920 driver_total_ms=6591.782
+Nov 16 19:34:59 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.3
+Nov 16 19:35:06 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=256.969 denoise_ms=5573.235 decode_and_finish_ms=763.755 driver_total_ms=6593.959
+Nov 16 19:35:06 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=71903 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.3
+Nov 16 19:35:12 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=71903 prepare_and_queue_ms=266.240 denoise_ms=5579.713 decode_and_finish_ms=765.433 driver_total_ms=6611.386
+Nov 16 19:35:12 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=420817 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.3
+Nov 16 19:35:19 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=420817 prepare_and_queue_ms=262.560 denoise_ms=5588.958 decode_and_finish_ms=769.964 driver_total_ms=6621.482
+Nov 16 19:35:19 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=902651 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1,realism_engine_krea2_v3.1:0.3
+Nov 16 19:35:26 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=902651 prepare_and_queue_ms=256.252 denoise_ms=5592.763 decode_and_finish_ms=792.787 driver_total_ms=6641.802
+Nov 16 19:35:26 LinuxMacan radiance-manager[344040]: [krea2] I lora: 'PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1+realism_engine_krea2_v3.1*0.3' unloaded to make room (uid 2)
+Nov 16 19:35:34 LinuxMacan radiance-manager[344040]: [krea2] I lora: delta weights of PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1 read from /opt/radiance/build/radiance_home/cache/layout/layout-8220c4e553f7a0cc.rlc
+Nov 16 19:35:34 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0: delta weights for 150 pools in 3512 ms, from the cache
+Nov 16 19:35:34 LinuxMacan radiance-manager[344040]: [krea2] I lora: slot 0 <- PornKrea2_epoch_10*1.3+krea2_identity_edit_v2*1: 256 lowrank modules (256 exact), 0 exact full-LoKr modules in 8157 ms
+Nov 16 19:35:34 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1
+Nov 16 19:35:41 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=262.206 denoise_ms=5572.283 decode_and_finish_ms=748.781 driver_total_ms=6583.270
+Nov 16 19:35:41 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=71903 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1
+Nov 16 19:35:47 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=71903 prepare_and_queue_ms=263.657 denoise_ms=5581.487 decode_and_finish_ms=781.977 driver_total_ms=6627.121
+Nov 16 19:35:47 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=420817 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1
+Nov 16 19:35:54 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=420817 prepare_and_queue_ms=274.468 denoise_ms=5592.616 decode_and_finish_ms=781.938 driver_total_ms=6649.022
+Nov 16 19:35:54 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=902651 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1
+Nov 16 19:36:01 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=902651 prepare_and_queue_ms=270.686 denoise_ms=5600.108 decode_and_finish_ms=754.930 driver_total_ms=6625.723
+Nov 16 19:36:01 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=231564 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1
+Nov 16 19:36:07 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=231564 prepare_and_queue_ms=265.054 denoise_ms=5597.432 decode_and_finish_ms=767.704 driver_total_ms=6630.190
+Nov 16 19:36:08 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=71903 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1
+Nov 16 19:36:14 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=71903 prepare_and_queue_ms=263.192 denoise_ms=5602.678 decode_and_finish_ms=801.104 driver_total_ms=6666.974
+Nov 16 19:36:14 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=420817 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1
+Nov 16 19:36:21 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=420817 prepare_and_queue_ms=259.216 denoise_ms=5608.143 decode_and_finish_ms=784.209 driver_total_ms=6651.569
+Nov 16 19:36:21 LinuxMacan radiance-manager[344040]: [krea2] I images: generation 768x768 n=1 steps=8 seed=902651 loras=PornKrea2_epoch_10:1.3,krea2_identity_edit_v2:1
+Nov 16 19:36:28 LinuxMacan radiance-manager[344040]: [krea2] I image timing: size=768x768 steps=8 seed=902651 prepare_and_queue_ms=268.918 denoise_ms=5613.988 decode_and_finish_ms=773.177 driver_total_ms=6656.083

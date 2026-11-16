@@ -1,0 +1,22 @@
+{
+  "created": 1794857768,
+  "data": [
+    {
+      "revised_prompt": "A daytime editorial photograph of an adult woman wearing a cream linen shirt, seated at a wooden table in a green garden, soft natural daylight, natural skin, clear eyes, accurate colors, clean detailed photograph.",
+      "seed": 71903
+    }
+  ],
+  "background": "opaque",
+  "output_format": "png",
+  "quality": "auto",
+  "size": "768x768",
+  "usage": {
+    "total_tokens": 2350,
+    "input_tokens": 46,
+    "output_tokens": 2304,
+    "input_tokens_details": {
+      "text_tokens": 46,
+      "image_tokens": 0
+    }
+  }
+}

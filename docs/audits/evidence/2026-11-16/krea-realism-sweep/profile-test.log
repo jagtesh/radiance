@@ -1,0 +1,11 @@
+Test project /opt/radiance/build
+    Start 92: qwen_pipeline_test
+1/1 Test #92: qwen_pipeline_test ...............   Passed    0.15 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+fast    =   0.15 sec*proc (1 test)
+unit    =   0.15 sec*proc (1 test)
+
+Total Test time (real) =   0.27 sec

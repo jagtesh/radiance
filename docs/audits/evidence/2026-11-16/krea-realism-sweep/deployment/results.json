@@ -1,0 +1,12 @@
+[
+  {
+    "model": "krea2",
+    "sha256": "ce913e26c2be90ae89511e6d2ca7776e72b3020b4036e8818cc3b5fc9450ecea",
+    "matches_explicit_sweep": true
+  },
+  {
+    "model": "krea2-realism",
+    "sha256": "6cc08c7d73a024284374971aae1c7159fb15ad8aa350a8211cf6fa969975c9ee",
+    "matches_explicit_sweep": true
+  }
+]

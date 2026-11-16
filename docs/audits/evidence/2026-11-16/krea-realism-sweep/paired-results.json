@@ -1,0 +1,194 @@
+[
+  {
+    "prompt_id": "window_portrait",
+    "seed": 231564,
+    "comparison": "0.3-0.8",
+    "mean_srgb_luma_delta": 0.014682256177183328,
+    "mean_linear_luminance_delta": 0.013828917594904955,
+    "highpass_rms_delta": -0.004335812954816033
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 231564,
+    "comparison": "0.0-0.8",
+    "mean_srgb_luma_delta": 0.028420711384027353,
+    "mean_linear_luminance_delta": 0.034902141931270114,
+    "highpass_rms_delta": -0.004496764840900431
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 231564,
+    "comparison": "0.0-0.3",
+    "mean_srgb_luma_delta": 0.013738455206844025,
+    "mean_linear_luminance_delta": 0.02107322433636516,
+    "highpass_rms_delta": -0.00016095188608439802
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 71903,
+    "comparison": "0.3-0.8",
+    "mean_srgb_luma_delta": 0.008312230791079567,
+    "mean_linear_luminance_delta": 0.012051084006995005,
+    "highpass_rms_delta": 0.0003527133893076965
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 71903,
+    "comparison": "0.0-0.8",
+    "mean_srgb_luma_delta": 0.04626404796990968,
+    "mean_linear_luminance_delta": 0.0632849408679722,
+    "highpass_rms_delta": -0.0005542998969760796
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 71903,
+    "comparison": "0.0-0.3",
+    "mean_srgb_luma_delta": 0.037951817178830116,
+    "mean_linear_luminance_delta": 0.0512338568609772,
+    "highpass_rms_delta": -0.0009070132862837761
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 420817,
+    "comparison": "0.3-0.8",
+    "mean_srgb_luma_delta": 0.011367811195523103,
+    "mean_linear_luminance_delta": 0.017749282889218065,
+    "highpass_rms_delta": -0.0008072138627616028
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 420817,
+    "comparison": "0.0-0.8",
+    "mean_srgb_luma_delta": 0.026323754529101073,
+    "mean_linear_luminance_delta": 0.0372890473763387,
+    "highpass_rms_delta": -0.0017162160969700791
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 420817,
+    "comparison": "0.0-0.3",
+    "mean_srgb_luma_delta": 0.01495594333357797,
+    "mean_linear_luminance_delta": 0.019539764487120637,
+    "highpass_rms_delta": -0.0009090022342084763
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 902651,
+    "comparison": "0.3-0.8",
+    "mean_srgb_luma_delta": 0.007122381211490558,
+    "mean_linear_luminance_delta": 0.013360795871021014,
+    "highpass_rms_delta": -0.001891673318997776
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 902651,
+    "comparison": "0.0-0.8",
+    "mean_srgb_luma_delta": 0.026367424081041868,
+    "mean_linear_luminance_delta": 0.03974706083688867,
+    "highpass_rms_delta": -0.002170723962941424
+  },
+  {
+    "prompt_id": "window_portrait",
+    "seed": 902651,
+    "comparison": "0.0-0.3",
+    "mean_srgb_luma_delta": 0.01924504286955131,
+    "mean_linear_luminance_delta": 0.026386264965867656,
+    "highpass_rms_delta": -0.00027905064394364784
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 231564,
+    "comparison": "0.3-0.8",
+    "mean_srgb_luma_delta": 0.023369776518246177,
+    "mean_linear_luminance_delta": 0.025429905366417455,
+    "highpass_rms_delta": -0.0004953992112875713
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 231564,
+    "comparison": "0.0-0.8",
+    "mean_srgb_luma_delta": 0.035131309532547894,
+    "mean_linear_luminance_delta": 0.03595055616951673,
+    "highpass_rms_delta": -0.00462427752440123
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 231564,
+    "comparison": "0.0-0.3",
+    "mean_srgb_luma_delta": 0.011761533014301717,
+    "mean_linear_luminance_delta": 0.010520650803099274,
+    "highpass_rms_delta": -0.004128878313113659
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 71903,
+    "comparison": "0.3-0.8",
+    "mean_srgb_luma_delta": 0.03604790994881024,
+    "mean_linear_luminance_delta": 0.04415349946320382,
+    "highpass_rms_delta": -0.0021104914777476825
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 71903,
+    "comparison": "0.0-0.8",
+    "mean_srgb_luma_delta": 0.04419377109103734,
+    "mean_linear_luminance_delta": 0.05205936109017881,
+    "highpass_rms_delta": -0.0032626708343410186
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 71903,
+    "comparison": "0.0-0.3",
+    "mean_srgb_luma_delta": 0.008145861142227095,
+    "mean_linear_luminance_delta": 0.007905861626974986,
+    "highpass_rms_delta": -0.0011521793565933362
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 420817,
+    "comparison": "0.3-0.8",
+    "mean_srgb_luma_delta": 0.030303125926830154,
+    "mean_linear_luminance_delta": 0.030580855219303205,
+    "highpass_rms_delta": -0.0009510365668101012
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 420817,
+    "comparison": "0.0-0.8",
+    "mean_srgb_luma_delta": 0.03154756017880245,
+    "mean_linear_luminance_delta": 0.03340468679430286,
+    "highpass_rms_delta": -0.001866585358512543
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 420817,
+    "comparison": "0.0-0.3",
+    "mean_srgb_luma_delta": 0.0012444342519722928,
+    "mean_linear_luminance_delta": 0.002823831574999658,
+    "highpass_rms_delta": -0.0009155487917024419
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 902651,
+    "comparison": "0.3-0.8",
+    "mean_srgb_luma_delta": 0.0383576537022145,
+    "mean_linear_luminance_delta": 0.028999916996582914,
+    "highpass_rms_delta": -0.003262510788232531
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 902651,
+    "comparison": "0.0-0.8",
+    "mean_srgb_luma_delta": 0.05521152350797626,
+    "mean_linear_luminance_delta": 0.04332505382213139,
+    "highpass_rms_delta": -0.00419775478279151
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "seed": 902651,
+    "comparison": "0.0-0.3",
+    "mean_srgb_luma_delta": 0.016853869805761756,
+    "mean_linear_luminance_delta": 0.014325136825548479,
+    "highpass_rms_delta": -0.0009352439945589791
+  }
+]

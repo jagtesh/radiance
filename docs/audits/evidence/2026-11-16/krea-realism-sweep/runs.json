@@ -1,0 +1,218 @@
+[
+  {
+    "tag": "window_portrait_s231564_r0.8",
+    "prompt_id": "window_portrait",
+    "seed": 231564,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:24.741840+00:00",
+    "status": "ok",
+    "elapsed_s": 6.630712032318115
+  },
+  {
+    "tag": "window_portrait_s71903_r0.8",
+    "prompt_id": "window_portrait",
+    "seed": 71903,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:31.372825+00:00",
+    "status": "ok",
+    "elapsed_s": 6.608599662780762
+  },
+  {
+    "tag": "window_portrait_s420817_r0.8",
+    "prompt_id": "window_portrait",
+    "seed": 420817,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:37.981685+00:00",
+    "status": "ok",
+    "elapsed_s": 6.621924638748169
+  },
+  {
+    "tag": "window_portrait_s902651_r0.8",
+    "prompt_id": "window_portrait",
+    "seed": 902651,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:44.603853+00:00",
+    "status": "ok",
+    "elapsed_s": 6.618303537368774
+  },
+  {
+    "tag": "garden_portrait_s231564_r0.8",
+    "prompt_id": "garden_portrait",
+    "seed": 231564,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:51.222420+00:00",
+    "status": "ok",
+    "elapsed_s": 6.617835760116577
+  },
+  {
+    "tag": "garden_portrait_s71903_r0.8",
+    "prompt_id": "garden_portrait",
+    "seed": 71903,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:57.844296+00:00",
+    "status": "ok",
+    "elapsed_s": 6.64901065826416
+  },
+  {
+    "tag": "garden_portrait_s420817_r0.8",
+    "prompt_id": "garden_portrait",
+    "seed": 420817,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:34:04.493565+00:00",
+    "status": "ok",
+    "elapsed_s": 6.6548075675964355
+  },
+  {
+    "tag": "garden_portrait_s902651_r0.8",
+    "prompt_id": "garden_portrait",
+    "seed": 902651,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:34:11.148627+00:00",
+    "status": "ok",
+    "elapsed_s": 6.659377098083496
+  },
+  {
+    "tag": "window_portrait_s231564_r0.3",
+    "prompt_id": "window_portrait",
+    "seed": 231564,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:34:17.808280+00:00",
+    "status": "ok",
+    "elapsed_s": 21.9089457988739
+  },
+  {
+    "tag": "window_portrait_s71903_r0.3",
+    "prompt_id": "window_portrait",
+    "seed": 71903,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:34:39.717487+00:00",
+    "status": "ok",
+    "elapsed_s": 6.649679660797119
+  },
+  {
+    "tag": "window_portrait_s420817_r0.3",
+    "prompt_id": "window_portrait",
+    "seed": 420817,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:34:46.367436+00:00",
+    "status": "ok",
+    "elapsed_s": 6.65969705581665
+  },
+  {
+    "tag": "window_portrait_s902651_r0.3",
+    "prompt_id": "window_portrait",
+    "seed": 902651,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:34:53.027425+00:00",
+    "status": "ok",
+    "elapsed_s": 6.639802694320679
+  },
+  {
+    "tag": "garden_portrait_s231564_r0.3",
+    "prompt_id": "garden_portrait",
+    "seed": 231564,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:34:59.667482+00:00",
+    "status": "ok",
+    "elapsed_s": 6.643374681472778
+  },
+  {
+    "tag": "garden_portrait_s71903_r0.3",
+    "prompt_id": "garden_portrait",
+    "seed": 71903,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:35:06.311151+00:00",
+    "status": "ok",
+    "elapsed_s": 6.666897773742676
+  },
+  {
+    "tag": "garden_portrait_s420817_r0.3",
+    "prompt_id": "garden_portrait",
+    "seed": 420817,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:35:12.978456+00:00",
+    "status": "ok",
+    "elapsed_s": 6.672320127487183
+  },
+  {
+    "tag": "garden_portrait_s902651_r0.3",
+    "prompt_id": "garden_portrait",
+    "seed": 902651,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:35:19.651044+00:00",
+    "status": "ok",
+    "elapsed_s": 6.6911070346832275
+  },
+  {
+    "tag": "window_portrait_s231564_r0.0",
+    "prompt_id": "window_portrait",
+    "seed": 231564,
+    "strength": 0.0,
+    "started_utc": "2026-11-16T19:35:26.342432+00:00",
+    "status": "ok",
+    "elapsed_s": 14.933218240737915
+  },
+  {
+    "tag": "window_portrait_s71903_r0.0",
+    "prompt_id": "window_portrait",
+    "seed": 71903,
+    "strength": 0.0,
+    "started_utc": "2026-11-16T19:35:41.276115+00:00",
+    "status": "ok",
+    "elapsed_s": 6.682327747344971
+  },
+  {
+    "tag": "window_portrait_s420817_r0.0",
+    "prompt_id": "window_portrait",
+    "seed": 420817,
+    "strength": 0.0,
+    "started_utc": "2026-11-16T19:35:47.958721+00:00",
+    "status": "ok",
+    "elapsed_s": 6.696696043014526
+  },
+  {
+    "tag": "window_portrait_s902651_r0.0",
+    "prompt_id": "window_portrait",
+    "seed": 902651,
+    "strength": 0.0,
+    "started_utc": "2026-11-16T19:35:54.655697+00:00",
+    "status": "ok",
+    "elapsed_s": 6.673866271972656
+  },
+  {
+    "tag": "garden_portrait_s231564_r0.0",
+    "prompt_id": "garden_portrait",
+    "seed": 231564,
+    "strength": 0.0,
+    "started_utc": "2026-11-16T19:36:01.329833+00:00",
+    "status": "ok",
+    "elapsed_s": 6.682762384414673
+  },
+  {
+    "tag": "garden_portrait_s71903_r0.0",
+    "prompt_id": "garden_portrait",
+    "seed": 71903,
+    "strength": 0.0,
+    "started_utc": "2026-11-16T19:36:08.012875+00:00",
+    "status": "ok",
+    "elapsed_s": 6.719057083129883
+  },
+  {
+    "tag": "garden_portrait_s420817_r0.0",
+    "prompt_id": "garden_portrait",
+    "seed": 420817,
+    "strength": 0.0,
+    "started_utc": "2026-11-16T19:36:14.732219+00:00",
+    "status": "ok",
+    "elapsed_s": 6.702052116394043
+  },
+  {
+    "tag": "garden_portrait_s902651_r0.0",
+    "prompt_id": "garden_portrait",
+    "seed": 902651,
+    "strength": 0.0,
+    "started_utc": "2026-11-16T19:36:21.434546+00:00",
+    "status": "ok",
+    "elapsed_s": 6.708752155303955
+  }
+]

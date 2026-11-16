@@ -1,0 +1,26 @@
+{
+  "model": "krea2",
+  "prompt": "A bright daytime editorial portrait of an adult woman wearing a blue cotton shirt, seated beside a large sunlit window in a white room, natural skin, clear eyes, soft shadows, accurate colors, clean detailed photograph.",
+  "seed": 71903,
+  "width": 768,
+  "height": 768,
+  "steps": 8,
+  "sampler": "euler",
+  "scheduler": "simple",
+  "rebalance": false,
+  "output_format": "png",
+  "loras": [
+    {
+      "name": "PornKrea2_epoch_10",
+      "strength": 1.3
+    },
+    {
+      "name": "krea2_identity_edit_v2",
+      "strength": 1.0
+    },
+    {
+      "name": "realism_engine_krea2_v3.1",
+      "strength": 0.8
+    }
+  ]
+}

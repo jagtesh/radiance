@@ -539,6 +539,10 @@ Last, after everything else (user, 2026-11-16)
 - [ ] Merge codeberg upstream `radiance 2.0.0` / `2.1.0` (Nov 14-15).
 
 Done (2026-11-16; hashes are after the history rewrite)
+- [x] Sol realism sweep: 24 renders, eight matched cases; 0.3 and off brighter in 8/8.
+  Ordinary Krea generation now omits Realism; optional `krea2-realism` preset uses 0.3.
+  MCP discovery and both live profile paths verified; PNGs match sweep byte for byte.
+  Report: docs/audits/2026-11-16-krea-realism-sweep.md. Evidence archived and scratch removed.
 - [x] Sol Krea-quality investigation: 12-render subset/stack matrix plus unfused-delta A/B
   and restored-cache controls. On one matched daylight prompt, default luma 0.5707 vs base
   0.6187 (-7.8%); Identity V2 alone 0.6191. Style+realism remains darker with unfused

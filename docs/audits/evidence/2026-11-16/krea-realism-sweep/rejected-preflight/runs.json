@@ -1,0 +1,162 @@
+[
+  {
+    "tag": "window_portrait_s231564_r0.8",
+    "prompt_id": "window_portrait",
+    "seed": 231564,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:05.554860+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.007934331893920898
+  },
+  {
+    "tag": "window_portrait_s71903_r0.8",
+    "prompt_id": "window_portrait",
+    "seed": 71903,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:05.563175+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0011882781982421875
+  },
+  {
+    "tag": "window_portrait_s420817_r0.8",
+    "prompt_id": "window_portrait",
+    "seed": 420817,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:05.564708+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0011751651763916016
+  },
+  {
+    "tag": "window_portrait_s902651_r0.8",
+    "prompt_id": "window_portrait",
+    "seed": 902651,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:05.566249+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0010576248168945312
+  },
+  {
+    "tag": "garden_portrait_s231564_r0.8",
+    "prompt_id": "garden_portrait",
+    "seed": 231564,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:05.567676+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.00112152099609375
+  },
+  {
+    "tag": "garden_portrait_s71903_r0.8",
+    "prompt_id": "garden_portrait",
+    "seed": 71903,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:05.569164+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0009665489196777344
+  },
+  {
+    "tag": "garden_portrait_s420817_r0.8",
+    "prompt_id": "garden_portrait",
+    "seed": 420817,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:05.570501+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0008795261383056641
+  },
+  {
+    "tag": "garden_portrait_s902651_r0.8",
+    "prompt_id": "garden_portrait",
+    "seed": 902651,
+    "strength": 0.8,
+    "started_utc": "2026-11-16T19:33:05.571749+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.000989675521850586
+  },
+  {
+    "tag": "window_portrait_s231564_r0.3",
+    "prompt_id": "window_portrait",
+    "seed": 231564,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:33:05.573074+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0008161067962646484
+  },
+  {
+    "tag": "window_portrait_s71903_r0.3",
+    "prompt_id": "window_portrait",
+    "seed": 71903,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:33:05.574121+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0006992816925048828
+  },
+  {
+    "tag": "window_portrait_s420817_r0.3",
+    "prompt_id": "window_portrait",
+    "seed": 420817,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:33:05.575164+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0009357929229736328
+  },
+  {
+    "tag": "window_portrait_s902651_r0.3",
+    "prompt_id": "window_portrait",
+    "seed": 902651,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:33:05.576486+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0008759498596191406
+  },
+  {
+    "tag": "garden_portrait_s231564_r0.3",
+    "prompt_id": "garden_portrait",
+    "seed": 231564,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:33:05.577750+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0008542537689208984
+  },
+  {
+    "tag": "garden_portrait_s71903_r0.3",
+    "prompt_id": "garden_portrait",
+    "seed": 71903,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:33:05.578974+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0007956027984619141
+  },
+  {
+    "tag": "garden_portrait_s420817_r0.3",
+    "prompt_id": "garden_portrait",
+    "seed": 420817,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:33:05.580115+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0008502006530761719
+  },
+  {
+    "tag": "garden_portrait_s902651_r0.3",
+    "prompt_id": "garden_portrait",
+    "seed": 902651,
+    "strength": 0.3,
+    "started_utc": "2026-11-16T19:33:05.581351+00:00",
+    "status": "failed",
+    "error": "{\"error\":{\"message\":\"sampler: this model samples with flow-matching Euler on its own schedule\",\"type\":\"invalid_request_error\",\"param\":\"sampler\",\"code\":\"unsupported_parameter\"}}",
+    "elapsed_s": 0.0008389949798583984
+  }
+]

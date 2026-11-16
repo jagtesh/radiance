@@ -1,0 +1,74 @@
+[
+  {
+    "prompt_id": "all",
+    "strength": 0.8,
+    "n": 8,
+    "mean_srgb_luma": 0.4881491181929179,
+    "mean_linear_luminance": 0.28389153947054524,
+    "highpass_rms": 0.017458096218413044
+  },
+  {
+    "prompt_id": "all",
+    "strength": 0.3,
+    "n": 8,
+    "mean_srgb_luma": 0.5093445113768401,
+    "mean_linear_luminance": 0.30716082164650105,
+    "highpass_rms": 0.015770418119494846
+  },
+  {
+    "prompt_id": "all",
+    "strength": 0.0,
+    "n": 8,
+    "mean_srgb_luma": 0.5248316309772234,
+    "mean_linear_luminance": 0.32638689558162015,
+    "highpass_rms": 0.014596934556183754
+  },
+  {
+    "prompt_id": "window_portrait",
+    "strength": 0.8,
+    "n": 4,
+    "mean_srgb_luma": 0.558611117978231,
+    "mean_linear_luminance": 0.33862953744550983,
+    "highpass_rms": 0.015563105521964288
+  },
+  {
+    "prompt_id": "window_portrait",
+    "strength": 0.3,
+    "n": 4,
+    "mean_srgb_luma": 0.5689822878220502,
+    "mean_linear_luminance": 0.35287705753604465,
+    "highpass_rms": 0.013892608835147358
+  },
+  {
+    "prompt_id": "window_portrait",
+    "strength": 0.0,
+    "n": 4,
+    "mean_srgb_luma": 0.590455102469251,
+    "mean_linear_luminance": 0.3824353351986273,
+    "highpass_rms": 0.013328604322517283
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "strength": 0.8,
+    "n": 4,
+    "mean_srgb_luma": 0.4176871184076047,
+    "mean_linear_luminance": 0.22915354149558054,
+    "highpass_rms": 0.0193530869148618
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "strength": 0.3,
+    "n": 4,
+    "mean_srgb_luma": 0.44970673493163,
+    "mean_linear_luminance": 0.2614445857569574,
+    "highpass_rms": 0.017648227403842327
+  },
+  {
+    "prompt_id": "garden_portrait",
+    "strength": 0.0,
+    "n": 4,
+    "mean_srgb_luma": 0.45920815948519567,
+    "mean_linear_luminance": 0.270338455964613,
+    "highpass_rms": 0.015865264789850224
+  }
+]
