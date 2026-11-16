@@ -371,7 +371,9 @@ struct DeviceBackend {
      * and keeps the handle; this flushes the card's stale translations (when `flush`: an ordinary
      * 2 MiB allocation mapped and freed, which brings the TLB flush hsa_amd_vmem_unmap lacks on
      * gfx1201 / kernel 7.0.14) and then releases the kept handles, so no page goes back to the
-     * driver while this process can still reach it. Null on a backend whose decommit releases. */
+     * driver while this process can still reach it. If the flush fails on any card it releases
+     * nothing and returns the error: the handles stay kept for the next call. Null on a backend
+     * whose decommit releases. */
     int     (*vmem_flush)(int flush);
 
     /* ---- see rad_dev_sum_ranges_async. Null on a backend without it. */
@@ -486,6 +488,16 @@ public:
     /* The flush after every decommit (DeviceBackend::vmem_flush; --mem-vram-flush). On by default;
      * off only to reproduce the aliasing. */
     static void    set_flush_enabled(bool on);
+    /* A flush failed (the 2 MiB flush allocation was refused: a full card) and is owed, or imported
+     * blocks unmapped before it wait to be reported. While a flush is owed nothing unmapped is
+     * released (its pages stay this process's: retired, in retired_bytes()), nothing is reported
+     * to the unmap hook, and commit() and import() retry the flush first and fail if it fails
+     * again: a range mapped over a stale translation would be written through to the old pages. */
+    static bool    flush_pending();
+    static int64_t retired_bytes();
+    /* Retries an owed flush and reports what waited on it; RAD_OK when nothing is owed any more.
+     * Call from the thread that owns the VMems (the engine's loop tick). */
+    static int     retry_flush();
 
     VMem() = default;
     ~VMem() { release(); }
@@ -494,10 +506,13 @@ public:
     /* Movable, since owners live in vectors. The source is left empty so its destructor does not
      * unmap the range the destination now owns. */
     VMem(VMem&& o) noexcept
-        : base_(o.base_), size_(o.size_), committed_(o.committed_), ext_(std::move(o.ext_)) {
+        : base_(o.base_), size_(o.size_), committed_(o.committed_), ext_(std::move(o.ext_)),
+          imported_(std::move(o.imported_)) {
+        adopt_pending(o);
         o.base_ = nullptr;
         o.size_ = o.committed_ = 0;
         o.ext_.clear();
+        o.imported_.clear();
     }
     VMem& operator=(VMem&& o) noexcept {
         if (this != &o) {
@@ -506,9 +521,12 @@ public:
             size_ = o.size_;
             committed_ = o.committed_;
             ext_ = std::move(o.ext_);
+            imported_ = std::move(o.imported_);
+            adopt_pending(o);
             o.base_ = nullptr;
             o.size_ = o.committed_ = 0;
             o.ext_.clear();
+            o.imported_.clear();
         }
         return *this;
     }
@@ -551,6 +569,16 @@ private:
      * commit merges. Length tracks live regions, not calls. */
     std::vector<std::pair<int64_t, int64_t>> ext_;
     std::vector<std::pair<int64_t, int64_t>> imported_;   /* imported blocks (offset, bytes), sorted */
+    /* Imported blocks unmapped in a batch whose flush failed: reported to the unmap hook once a
+     * flush has worked (settle_flush, retry_flush), never before. */
+    std::vector<int64_t> unreported_;
+
+    /* Before anything is mapped: retries an owed flush (an error if it fails again) and reports
+     * this range's blocks that waited on it. */
+    int  settle_flush();
+    void report_unmapped(std::vector<int64_t> offs);
+    void forget_pending();
+    void adopt_pending(VMem& from);
 
     /* Adds a newly mapped piece and merges it with whatever it touches. */
     void add_extent(int64_t off, int64_t bytes);

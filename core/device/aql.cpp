@@ -3640,6 +3640,10 @@ void a_vmem_release(void* base, int64_t bytes) {
     (void)hsa_amd_vmem_address_free(base, (size_t)bytes);
 }
 
+/* Handles unmapped and not yet released: a_vmem_decommit, a_vmem_flush. They hold their pages:
+ * nothing unmapped goes back to the driver before a flush that worked. */
+std::vector<hsa_amd_vmem_alloc_handle_t> g_vunmapped;   /* under g_vres_mu */
+
 /* Backs the range and grants the reservation's card read/write access at once. HSA grants access
  * per mapping, so vmem_protect has nothing to add. */
 int a_vmem_commit(void* addr, int64_t bytes) {
@@ -3662,8 +3666,13 @@ int a_vmem_commit(void* addr, int64_t bytes) {
     }
     const hsa_amd_memory_access_desc_t acc{ HSA_ACCESS_PERMISSION_RW, d.agent };
     if (hsa_amd_vmem_set_access(addr, (size_t)bytes, &acc, 1) != HSA_STATUS_SUCCESS) {
+        /* It was mapped, so it is unmapped like any other: the handle waits for the caller's flush
+         * (VMem::commit runs one on a failure), never released with a translation still live. */
         (void)hsa_amd_vmem_unmap(addr, (size_t)bytes);
-        (void)hsa_amd_vmem_handle_release(h);
+        {
+            std::lock_guard<std::mutex> lk(g_vres_mu);
+            g_vunmapped.push_back(h);
+        }
         device_set_error("vmem: device %d could not be given access to %p", dev, addr);
         return RAD_E_DEVICE;
     }
@@ -3672,9 +3681,6 @@ int a_vmem_commit(void* addr, int64_t bytes) {
     loc_forget();   /* the range is backed, no longer only reserved */
     return RAD_OK;
 }
-
-/* Handles unmapped and not yet released: a_vmem_decommit, a_vmem_flush. */
-std::vector<hsa_amd_vmem_alloc_handle_t> g_vunmapped;   /* under g_vres_mu */
 
 /* Phase 3e. A block another process owns, imported from its dma-buf and mapped whole, like a
  * commit of that size: vmem_decommit of exactly this range unmaps it and the flush releases this
@@ -3740,20 +3746,17 @@ int a_vmem_protect(void* addr, int64_t bytes) {
 int a_vmem_decommit(void* addr, int64_t bytes) {
     if (!addr || bytes <= 0) return RAD_E_INVAL;
     loc_forget();
-    hsa_amd_vmem_alloc_handle_t h{};
-    bool have = false;
-    {
-        std::lock_guard<std::mutex> lk(g_vres_mu);
-        auto it = g_vmaps.find((uintptr_t)addr);
-        if (it != g_vmaps.end()) { h = it->second; have = true; g_vmaps.erase(it); }
-    }
     if (hsa_amd_vmem_unmap(addr, (size_t)bytes) != HSA_STATUS_SUCCESS) {
+        /* Still mapped: its handle stays where a later decommit finds it (it used to be dropped
+         * from the map first and leaked here). */
         device_set_error("vmem: an unmap of %lld bytes at %p failed", (long long)bytes, addr);
         return RAD_E_DEVICE;
     }
-    if (have) {
-        std::lock_guard<std::mutex> lk(g_vres_mu);
-        g_vunmapped.push_back(h);
+    std::lock_guard<std::mutex> lk(g_vres_mu);
+    auto it = g_vmaps.find((uintptr_t)addr);
+    if (it != g_vmaps.end()) {
+        g_vunmapped.push_back(it->second);
+        g_vmaps.erase(it);
     }
     return RAD_OK;
 }
@@ -3762,6 +3765,16 @@ int a_vmem_decommit(void* addr, int64_t bytes) {
  * flush is an ordinary 2 MiB allocation on each card, mapped and freed: freeing it brings a TLB
  * flush that clears the unmapped ranges' stale translations (0 aliased in every probe run, under
  * load; 0.06 ms). */
+/* Test seam (tests/mempress_weights_test.cpp): the next `n` flush allocations fail, as
+ * hsa_amd_memory_pool_allocate does on a full card. */
+static std::atomic<int> g_fail_flush_alloc{0};
+extern "C" void rad_aql_test_fail_flush_alloc(int n) { g_fail_flush_alloc.store(n); }
+static bool flush_alloc_injected_failure() {
+    int n = g_fail_flush_alloc.load();
+    while (n > 0 && !g_fail_flush_alloc.compare_exchange_weak(n, n - 1)) {}
+    return n > 0;
+}
+
 int a_vmem_flush(int flush) {
     std::vector<hsa_amd_vmem_alloc_handle_t> rel;
     {
@@ -3774,17 +3787,31 @@ int a_vmem_flush(int flush) {
         for (size_t d = 0; d < G().dev.size(); ++d) {
             const Dev& dv = G().dev[d];
             void* t = nullptr;
-            if (hsa_amd_memory_pool_allocate(dv.vram, 2u << 20, 0, &t) != HSA_STATUS_SUCCESS || !t) {
-                device_set_error("vmem: the flush allocation on device %zu failed", d);
+            if (flush_alloc_injected_failure() ||
+                hsa_amd_memory_pool_allocate(dv.vram, 2u << 20, 0, &t) != HSA_STATUS_SUCCESS || !t) {
+                device_set_error("vmem: the flush allocation on device %zu failed; %zu unmapped handle(s) are kept, "
+                                 "not released, until a flush works", d, rel.size());
                 rc = RAD_E_DEVICE;
                 continue;
             }
-            if (hsa_amd_agents_allow_access(1, &dv.agent, nullptr, t) != HSA_STATUS_SUCCESS) rc = RAD_E_DEVICE;
+            if (hsa_amd_agents_allow_access(1, &dv.agent, nullptr, t) != HSA_STATUS_SUCCESS) {
+                device_set_error("vmem: the flush allocation on device %zu could not be given to the card; %zu "
+                                 "unmapped handle(s) are kept, not released, until a flush works", d, rel.size());
+                rc = RAD_E_DEVICE;
+            }
             (void)hsa_amd_memory_pool_free(t);
         }
     }
+    if (rc != RAD_OK) {
+        /* No flush on some card: a stale translation may still reach these pages, so they stay
+         * this process's (audit 2026-11-16 §3.3: they used to be released here, and the caller
+         * told their owner). They go back at the next flush that works; the caller retries. */
+        std::lock_guard<std::mutex> lk(g_vres_mu);
+        g_vunmapped.insert(g_vunmapped.begin(), rel.begin(), rel.end());
+        return rc;
+    }
     for (const auto& h : rel) (void)hsa_amd_vmem_handle_release(h);
-    return rc;
+    return RAD_OK;
 }
 
 /* ------------------------------------------------------------------ pinned host memory, in pieces
