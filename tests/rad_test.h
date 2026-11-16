@@ -16,6 +16,9 @@
  * tests/CMakeLists.txt sets the last three for every ctest entry.
  *   RAD_TEST_CPU_BUDGET_SCALE  a factor on that budget, for a host slower per thread than the
  *                        one the budgets were set on; unset or 0 is 1
+ *   RAD_TEST_CPU_BUDGET_LOAD   off: the budget is not scaled by the host's measured load (LoadProbe)
+ *   RAD_TEST_CPU_PROBE_REF_NS  the load probe's cost on this host unloaded, when it is not the one
+ *                        the budgets were set on
  *
  * Exit status: 1 when a check failed (an exception escaping a case is a failed check), 77 when
  * nothing failed and no check ran, 2 for a command line it does not understand, else 0. 77 is
@@ -28,6 +31,9 @@
  * file). CHECKs may run on other threads. A case that takes 0.1 s or more prints its time.
  */
 #pragma once
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -212,6 +218,88 @@ inline double cpu_seconds() {
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
+/* ---- the host's speed while the binary runs, for the CPU budget
+ *
+ * CPU time is not independent of load. On the host the budgets were set on (hybrid cores, two
+ * threads a core) the same work costs 2.4 times the CPU seconds when every logical CPU is busy: a
+ * thread that shares its core, or runs on an efficiency core, is charged the same second for less
+ * work. So a correct binary went over its budget whenever the box was busy (quant_ggml_test,
+ * audit 2026-11-16 §2).
+ *
+ * LoadProbe runs a small fixed workload of its own every 100 ms on a thread of its own, and
+ * measures that thread's CPU time for it. The mean against kProbeRefNs, what it costs on that host
+ * unloaded, is the factor by which a CPU second buys less right now; the budget is multiplied by
+ * it, between 1 and 4. The workload is the harness's, not the binary's: a binary that became
+ * slower spends more CPU and the factor does not move, so a real slowdown still fails.
+ * RAD_TEST_CPU_BUDGET_LOAD=off turns the scaling off; RAD_TEST_CPU_PROBE_REF_NS sets the reference
+ * for another host. */
+constexpr double kProbeRefNs = 1.5e6;   /* measured: 1.476 ms on a performance core of the i9-14900K, unloaded */
+
+inline double thread_cpu_ns() {
+    timespec ts{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return (double)ts.tv_sec * 1e9 + (double)ts.tv_nsec;
+}
+
+/* The fixed workload: integer arithmetic over a table larger than a core's first-level cache. */
+inline double probe_once_ns() {
+    static thread_local unsigned char buf[96 << 10];
+    const double t0 = thread_cpu_ns();
+    unsigned long long h = 1469598103934665603ull;
+    for (int round = 0; round < 8; ++round)
+        for (size_t i = 0; i < sizeof buf; ++i) {
+            buf[i] = (unsigned char)(buf[i] * 31 + (unsigned char)h);
+            h = (h ^ buf[i]) * 1099511628211ull;
+        }
+    volatile unsigned long long sink = h;
+    (void)sink;
+    return thread_cpu_ns() - t0;
+}
+
+class LoadProbe {
+public:
+    void start() {
+        if (th_.joinable()) return;
+        th_ = std::thread([this] {
+            std::unique_lock<std::mutex> lk(mu_);
+            while (!stop_) {
+                lk.unlock();
+                const double c0 = thread_cpu_ns();
+                const double ns = probe_once_ns();
+                const double spent = thread_cpu_ns() - c0;
+                lk.lock();
+                sum_ns_ += ns;
+                cpu_ns_ += spent;
+                ++n_;
+                cv_.wait_for(lk, std::chrono::milliseconds(100), [this] { return stop_; });
+            }
+        });
+    }
+    /* Stops it. `factor`: how much less a CPU second bought than on the reference host, at least
+     * 1 and at most 4; `own_cpu`: the CPU seconds the probe itself spent (not the binary's). */
+    void stop(double ref_ns, double* factor, double* own_cpu) {
+        if (th_.joinable()) {
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                stop_ = true;
+            }
+            cv_.notify_all();
+            th_.join();
+        }
+        const double mean = n_ > 0 ? sum_ns_ / (double)n_ : ref_ns;
+        *factor = std::min(4.0, std::max(1.0, mean / ref_ns));
+        *own_cpu = cpu_ns_ * 1e-9;
+    }
+
+private:
+    std::thread th_;
+    std::mutex mu_;
+    std::condition_variable cv_;
+    bool stop_ = false;
+    double sum_ns_ = 0, cpu_ns_ = 0;
+    long n_ = 0;
+};
+
 inline int run_all(int argc, char** argv) {
     if (argc > 0 && argv[0]) {
         const char* slash = std::strrchr(argv[0], '/');
@@ -228,6 +316,13 @@ inline int run_all(int argc, char** argv) {
         for (const Case* c : run) printf("%s\n", c->name);
         return 0;
     }
+
+    /* The host's speed is sampled while the cases run, when there is a budget to hold them to. */
+    LoadProbe load;
+    const char* const budget_env = std::getenv("RAD_TEST_CPU_BUDGET");
+    const char* const load_env = std::getenv("RAD_TEST_CPU_BUDGET_LOAD");
+    const bool load_scaled = budget_env && std::atof(budget_env) > 0 && !(load_env && !std::strcmp(load_env, "off"));
+    if (load_scaled) load.start();
 
     using clock = std::chrono::steady_clock;
     struct Timed { const char* name; double s; };
@@ -259,7 +354,12 @@ inline int run_all(int argc, char** argv) {
         else          fprintf(stderr, "  %s %s\n", skip_only ? "skip" : "ok  ", c->name);
     }
     const double wall = std::chrono::duration<double>(clock::now() - start).count();
-    const double cpu = cpu_seconds();
+    double load_factor = 1.0, probe_cpu = 0.0;
+    if (load_scaled) {
+        const char* r = std::getenv("RAD_TEST_CPU_PROBE_REF_NS");
+        load.stop(r && std::atof(r) > 0 ? std::atof(r) : kProbeRefNs, &load_factor, &probe_cpu);
+    }
+    const double cpu = cpu_seconds() - probe_cpu;
 
     int rc = 0;
     if (run.empty())
@@ -293,10 +393,18 @@ inline int run_all(int argc, char** argv) {
         double budget = std::atof(b);
         if (const char* s = std::getenv("RAD_TEST_CPU_BUDGET_SCALE"); s && std::atof(s) > 0)
             budget *= std::atof(s);
-        if (budget > 0 && cpu > budget && rc != 1) {
-            fprintf(stderr, "  FAIL the binary spent %.2f s of CPU, over its budget of %g s "
-                            "(RAD_TEST_CPU_BUDGET)\n", cpu, budget);
+        if (budget > 0 && cpu > budget * load_factor && rc != 1) {
+            if (load_factor > 1.0)
+                fprintf(stderr, "  FAIL the binary spent %.2f s of CPU, over its budget of %g s "
+                                "(RAD_TEST_CPU_BUDGET) even at the x%.2f this host's load allows (%.2f s)\n",
+                        cpu, budget, load_factor, budget * load_factor);
+            else
+                fprintf(stderr, "  FAIL the binary spent %.2f s of CPU, over its budget of %g s "
+                                "(RAD_TEST_CPU_BUDGET)\n", cpu, budget);
             rc = 1;
+        } else if (budget > 0 && cpu > budget && rc != 1) {
+            fprintf(stderr, "  note: %.2f s of CPU is over the budget of %g s, within it at the x%.2f a CPU second "
+                            "buys less on this host right now (RAD_TEST_CPU_BUDGET_LOAD)\n", cpu, budget, load_factor);
         }
     }
     if (!made_tmpdir().empty()) {
