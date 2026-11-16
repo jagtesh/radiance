@@ -200,6 +200,9 @@ pub struct Manager {
     /// Phase 3e: the VRAM blocks the manager owns (vram-blocks on), started at the first ask.
     pub vram: Mutex<Option<crate::vram::Ledger>>,
     pub vram_error: Mutex<Option<String>>,
+    /// What each engine reported of itself once ready (its /v1/models card: `context_length` from
+    /// max_model_len), shown on /v1/models; kept in model-meta-file across manager restarts.
+    pub meta: Mutex<BTreeMap<String, serde_json::Map<String, serde_json::Value>>>,
 }
 
 const GIB: f64 = (1u64 << 30) as f64;
@@ -428,8 +431,45 @@ impl Manager {
             weak: std::sync::OnceLock::new(),
             vram: Mutex::new(None),
             vram_error: Mutex::new(None),
+            meta: Mutex::new(BTreeMap::new()),
         });
+        *m.meta.lock().unwrap() = m.load_meta();
         m
+    }
+
+    /// model-meta-file as last written; empty when unset, missing or unreadable.
+    fn load_meta(&self) -> BTreeMap<String, serde_json::Map<String, serde_json::Value>> {
+        let Some(p) = self.cfg().path_opt("model-meta-file") else { return BTreeMap::new() };
+        std::fs::read(&p)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<BTreeMap<String, serde_json::Map<String, serde_json::Value>>>(&b).ok())
+            .unwrap_or_default()
+    }
+
+    /// A ready worker's own card (GET /v1/models): its context length, as llama-swap read it,
+    /// for /v1/models; written to model-meta-file when it changed.
+    pub async fn learn_meta(self: &Arc<Self>, name: &str, port: u16) {
+        let Some(v) = get_json(port, "/v1/models").await else { return };
+        let Some(len) = v["data"].as_array().and_then(|d| d.first()).and_then(|c| c["max_model_len"].as_i64()) else { return };
+        if len <= 0 {
+            return;
+        }
+        let snapshot = {
+            let mut meta = self.meta.lock().unwrap();
+            let e = meta.entry(name.to_string()).or_default();
+            if e.get("context_length").and_then(|x| x.as_i64()) == Some(len) {
+                return;
+            }
+            e.insert("context_length".into(), len.into());
+            meta.clone()
+        };
+        if let Some(p) = self.cfg().path_opt("model-meta-file") {
+            let tmp = p.with_extension("tmp");
+            let r = std::fs::write(&tmp, serde_json::to_vec_pretty(&snapshot).unwrap()).and_then(|_| std::fs::rename(&tmp, &p));
+            if let Err(e) = r {
+                self.log(&format!("model-meta-file {}: {e}", p.display()));
+            }
+        }
     }
 
     pub fn log(&self, text: &str) {
@@ -1337,6 +1377,8 @@ impl Manager {
                 drop(i);
                 self.logs.line(&w.name, &format!("[manager] ready in {:.1} s", t0.elapsed().as_secs_f64()));
                 w.bump();
+                let (m, name) = (self.clone(), w.name.to_string());
+                tokio::spawn(async move { m.learn_meta(&name, port).await });
                 return;
             }
             if t0.elapsed() > timeout {
@@ -1787,6 +1829,25 @@ fn describe(s: Option<ExitStatus>) -> String {
 }
 
 /// GET /health on a worker: 200 within two seconds.
+/// GET `path` on a worker, as JSON; None on any failure within 2 s.
+pub async fn get_json(port: u16, path: &str) -> Option<serde_json::Value> {
+    use http_body_util::{BodyExt, Empty};
+    use hyper::body::Bytes;
+    let fut = async {
+        let s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.ok()?;
+        let (mut tx, conn) = hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(s)).await.ok()?;
+        tokio::spawn(conn);
+        let req = hyper::Request::get(path).header("host", format!("127.0.0.1:{port}")).body(Empty::<Bytes>::new()).ok()?;
+        let r = tx.send_request(req).await.ok()?;
+        if r.status() != 200 {
+            return None;
+        }
+        let b = r.into_body().collect().await.ok()?.to_bytes();
+        serde_json::from_slice(&b).ok()
+    };
+    tokio::time::timeout(Duration::from_secs(2), fut).await.ok().flatten()
+}
+
 pub async fn health(port: u16) -> bool {
     use http_body_util::Empty;
     use hyper::body::Bytes;

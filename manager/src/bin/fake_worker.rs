@@ -7,7 +7,8 @@
 //! Knobs, as keys of its [model:NAME] section: fake-start-ms (delay before it listens), fake-bind-fail
 //! (that many starts fail to bind their port),
 //! fake-fail-start = on (exits 1 at start), fake-save-entries (the save's size in 4 KiB entries), bad-option (refused by --print-config, as an unknown
-//! engine option is), max-num-seqs, max-queued-requests, max-waiting-requests, mem-kv-save-dir.
+//! engine option is), max-num-seqs, max-queued-requests, max-waiting-requests, mem-kv-save-dir, max-model-len
+//! (the max_model_len its GET /v1/models reports, 4096 by default).
 //! FAKE_PROTOCOL in the environment overrides the protocol version it answers.
 
 use bytes::Bytes;
@@ -42,6 +43,10 @@ struct St {
     link: std::sync::Mutex<Option<Arc<Link>>>,
     vram: Option<(String, std::sync::Mutex<i64>)>,
     vram_weights: bool,
+    /// Its context length (max-model-len, else 4096) as an engine's /v1/models reports it, and how
+    /// often that was asked.
+    max_model_len: i64,
+    models_hits: AtomicI64,
 }
 
 fn full(v: Value) -> Response<RB> {
@@ -254,6 +259,12 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
     match path.as_str() {
         "/health" => full(json!({"status": "ok"})),
         "/server_info" => full(json!({"model": st.served})),
+        // The engine's own model card (core/server: owned_by radiance, max_model_len).
+        "/v1/models" => {
+            st.models_hits.fetch_add(1, Ordering::SeqCst);
+            full(json!({"object": "list", "data": [{"id": st.served, "object": "model", "owned_by": "radiance",
+                                                     "max_model_len": st.max_model_len}]}))
+        }
         "/fake/state" => full(json!({
             "served": st.served, "pid": std::process::id(),
             "adopted_entries": st.adopted.load(Ordering::SeqCst),
@@ -262,6 +273,11 @@ async fn handle(st: Arc<St>, req: Request<Incoming>, gone: Arc<Gone>) -> Respons
             "in_flight": st.in_flight.load(Ordering::SeqCst),
             "layer_chunks": st.link.lock().unwrap().as_ref().map(|l| l.layers.lock().unwrap().len()).unwrap_or(0),
             "reclaims": st.link.lock().unwrap().as_ref().map(|l| l.reclaims.load(Ordering::SeqCst)).unwrap_or(0),
+            // How it was launched: the executable, its arguments and RADIANCE_HOME.
+            "exe": std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+            "args": std::env::args().skip(1).collect::<Vec<_>>(),
+            "radiance_home": std::env::var("RADIANCE_HOME").ok(),
+            "models_hits": st.models_hits.load(Ordering::SeqCst),
         })),
         "/fake/crash" => std::process::exit(3),
         // Leaves on its own, as an exit order from the memory board does (rung 4): no STOP byte.
@@ -431,6 +447,8 @@ fn main() {
         vram: opts.get("fake-vram-gib").and_then(|v| v.parse::<i64>().ok())
             .map(|g| (opts.get("mem-device").cloned().unwrap_or_default(), std::sync::Mutex::new(g << 30))),
         vram_weights: opts.get("fake-vram-class").map(|c| c == "weights").unwrap_or(false),
+        max_model_len: opts.get("max-model-len").and_then(|v| v.parse().ok()).unwrap_or(4096),
+        models_hits: 0.into(),
     });
     let save_dir = opts.get("mem-kv-save-dir").cloned();
     let save_entries: Option<u64> = opts.get("fake-save-entries").and_then(|v| v.parse().ok());
