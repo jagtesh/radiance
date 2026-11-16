@@ -27,6 +27,8 @@
 
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/wait.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -860,6 +862,174 @@ TEST(a_failed_flush_releases_nothing_reports_nothing_and_is_retried) {
     rad_stream_destroy(s);
 }
 #endif
+
+/* Audit 2026-11-16 §3.4: in this container the memlock limit is 8 MiB whatever the unit file says,
+ * so the mlock2 of every pool chunk a worker maps failed, each with its own warning: about 3,100
+ * lines since the cut-over. The lock is not needed for the card to reach the range (the driver's
+ * registration does that; mlock only keeps the pages from being swapped), so a refusal is said
+ * once, with what it costs, and later ranges are mapped without asking again. On the card: two
+ * ranges of a memory file under a memlock limit too small for either; one warning; and both still
+ * carry data to the card and back. */
+TEST(shared_file_ranges_refused_the_memlock_limit_warn_once_and_still_reach_the_card) {
+    if (rad::device_is_host()) SKIP("the host backend maps no file ranges for a card");
+    const int64_t bytes = 4 * MiB;
+    const int fd = ::memfd_create("xw-mlock", 0);
+    REQUIRE(fd >= 0 && ::ftruncate(fd, (off_t)(2 * bytes)) == 0);
+    struct rlimit old {};
+    REQUIRE(::getrlimit(RLIMIT_MEMLOCK, &old) == 0);
+    struct rlimit tiny = old;
+    tiny.rlim_cur = 64 * 1024;                      /* no 4 MiB range fits */
+    REQUIRE(::setrlimit(RLIMIT_MEMLOCK, &tiny) == 0);
+    void* a = nullptr;
+    void* b = nullptr;
+    const std::string log = stderr_of([&] {
+        a = rad_dev_map_file(fd, 0, bytes);
+        b = rad_dev_map_file(fd, bytes, bytes);
+    });
+    (void)::setrlimit(RLIMIT_MEMLOCK, &old);
+    REQUIRE(a != nullptr);
+    REQUIRE(b != nullptr);
+    int warnings = 0;
+    for (size_t at = log.find("locked against swap"); at != std::string::npos; at = log.find("locked against swap", at + 1)) ++warnings;
+    fprintf(stderr, "    %d warning(s) for two ranges\n", warnings);
+    CHECK_EQ(warnings, 1);
+    CHECK(has(log, "RLIMIT_MEMLOCK"));
+    /* Unlocked, the ranges are still the card's to read and write. */
+    RadStream s = nullptr;
+    REQUIRE(rad_stream_create(&s, 0) == RAD_OK);
+    void* dev = rad_dev_alloc(bytes, RAD_MEM_DEVICE);
+    REQUIRE(dev != nullptr);
+    std::memset(a, 0x5a, (size_t)bytes);
+    std::memset(b, 0, (size_t)bytes);
+    rad_dev_host_wrote();
+    REQUIRE(rad_memcpy_async(dev, a, bytes, s) == RAD_OK);
+    REQUIRE(rad_memcpy_async(b, dev, bytes, s) == RAD_OK);
+    REQUIRE(rad_stream_sync(s) == RAD_OK);
+    CHECK_EQ((int)((uint8_t*)b)[0], 0x5a);
+    CHECK_EQ((int)((uint8_t*)b)[bytes - 1], 0x5a);
+    rad_dev_free(dev, RAD_MEM_DEVICE);
+    rad_dev_free(a, RAD_MEM_HOST_MAPPED);
+    rad_dev_free(b, RAD_MEM_HOST_MAPPED);
+    rad_stream_destroy(s);
+    ::close(fd);
+}
+
+/* Audit 2026-11-16 §6.4: a worker that held 16 GiB of registered RAM copies took seconds between
+ * its exit save and its exit (the restart at 03:50 was still tearing down 4 s after its save), and
+ * the registered ranges were the suspect. Measured here on the card, each way in a process of its
+ * own (this binary run again with XW_TEARDOWN): map XW_TEARDOWN_TEST_GIB (2) of pool-sized chunks
+ * through rad_dev_map_file, then either free them one by one and exit, or exit with them mapped.
+ * Both take hundredths of a second for 2 GiB (0.022 s and 0.015 s when this was written): about
+ * 0.2 s for 16 GiB either way. Unregistering the copies is not where the seconds go, and this
+ * test keeps it so: either way must stay under half a second a GiB. */
+static double teardown_child(const char* how, int gib, double* map_s) {
+    char self[4096] = {};
+    const ssize_t n = ::readlink("/proc/self/exe", self, sizeof self - 1);
+    if (n <= 0) return -1;
+    int out[2];
+    if (::pipe(out) != 0) return -1;
+    const pid_t pid = ::fork();
+    if (pid == 0) {
+        ::dup2(out[1], 1);
+        ::close(out[0]);
+        ::setenv("XW_TEARDOWN", how, 1);
+        ::setenv("XW_TEARDOWN_GIB", std::to_string(gib).c_str(), 1);
+        ::execl(self, self, "xw_teardown_child", (char*)nullptr);
+        ::_exit(127);
+    }
+    ::close(out[1]);
+    /* The child prints "mapped <seconds>" when its ranges are registered and "go <monotonic ns>"
+     * just before it starts to leave. */
+    std::string text;
+    char buf[256];
+    for (ssize_t k; (k = ::read(out[0], buf, sizeof buf)) > 0;) text.append(buf, (size_t)k);
+    ::close(out[0]);
+    int st = 0;
+    ::waitpid(pid, &st, 0);
+    const uint64_t gone = rad_mono_ns();
+    if (text.find("noroom") != std::string::npos) return -2;
+    const size_t g = text.find("go ");
+    const size_t m = text.find("mapped ");
+    if (g == std::string::npos || !WIFEXITED(st) || WEXITSTATUS(st) != 0) return -1;
+    if (map_s && m != std::string::npos) *map_s = atof(text.c_str() + m + 7);
+    return (double)(gone - strtoull(text.c_str() + g + 3, nullptr, 10)) / 1e9;
+}
+
+TEST(xw_teardown_child) {
+    const char* how = getenv("XW_TEARDOWN");
+    if (!how) SKIP("a helper process of the teardown measurement");
+    const int gib = atoi(getenv("XW_TEARDOWN_GIB"));
+    const int64_t chunk = 256 * MiB;
+    std::vector<void*> maps;
+    std::vector<int> fds;
+    const uint64_t t0 = rad_mono_ns();
+    for (int k = 0; k < gib * 4; ++k) {
+        const int fd = ::memfd_create("xw-teardown", 0);
+        REQUIRE(fd >= 0 && ::fallocate(fd, 0, 0, (off_t)chunk) == 0);
+        void* p = rad_dev_map_file(fd, 0, chunk);
+        REQUIRE(p != nullptr);
+        maps.push_back(p);
+        fds.push_back(fd);
+    }
+    /* "vmem-release" / "vmem-leave": instead, an elastic pool of that size committed granule by
+     * granule (as the KV pool and an unshared weights pool are), released in order or left. */
+    VMem pool;
+    const bool vmem = !strncmp(how, "vmem", 4);
+    if (vmem) {
+        for (void* p : maps) rad_dev_free(p, RAD_MEM_HOST_MAPPED);
+        maps.clear();
+        /* XW_TEARDOWN_GIB counts quarter GiB here: the card is usually nearly full. */
+        REQUIRE(pool.reserve((int64_t)gib * 256 * MiB) == RAD_OK);
+        if (pool.commit(0, (int64_t)gib * 256 * MiB) != RAD_OK) {
+            (void)rad_dev_last_error();
+            printf("noroom\n");
+            fflush(stdout);
+            ::_exit(0);
+        }
+    }
+    printf("mapped %.3f\n", (double)(rad_mono_ns() - t0) / 1e9);
+    printf("go %llu\n", (unsigned long long)rad_mono_ns());
+    fflush(stdout);
+    if (!strcmp(how, "vmem-release")) pool.release();
+    if (!strcmp(how, "free")) {
+        for (void* p : maps) rad_dev_free(p, RAD_MEM_HOST_MAPPED);
+        for (int fd : fds) ::close(fd);
+    }
+    CHECK(true);
+    ::_exit(0);          /* "leave": with the ranges mapped, the kernel takes them down */
+}
+
+TEST(registered_ram_copies_are_torn_down_in_hundredths_of_a_second_a_gib) {
+    if (rad::device_is_host()) SKIP("the host backend registers nothing with a card");
+    const int gib = getenv("XW_TEARDOWN_TEST_GIB") ? atoi(getenv("XW_TEARDOWN_TEST_GIB")) : 2;
+    double map_free = 0, map_leave = 0;
+    const double freed = teardown_child("free", gib, &map_free);
+    const double left = teardown_child("leave", gib, &map_leave);
+    REQUIRE(freed >= 0);
+    REQUIRE(left >= 0);
+    fprintf(stderr, "    %d GiB of registered pool chunks (mapped in %.2f s): freed one by one and exited in %.3f s; "
+                    "exited with them mapped in %.3f s\n", gib, map_free, freed, left);
+    CHECK(freed < 0.5 * gib);
+    CHECK(left < 0.5 * gib);
+}
+
+/* The same for device memory: an elastic pool committed 2 MiB at a time, released in order
+ * (VMem::release: one unmap a granule, then the flush) or left to the kernel at exit. */
+TEST(committed_vmem_teardown_measured_released_against_left_at_exit) {
+    if (rad::device_is_host()) SKIP("the host backend's elastic memory is plain host memory");
+    const int quarters = getenv("XW_TEARDOWN_TEST_QUARTERS") ? atoi(getenv("XW_TEARDOWN_TEST_QUARTERS")) : 2;
+    double m1 = 0, m2 = 0;
+    const double released = teardown_child("vmem-release", quarters, &m1);
+    const double left = teardown_child("vmem-leave", quarters, &m2);
+    if (released == -2 || left == -2) SKIP("the card has no room for the measurement");
+    REQUIRE(released >= 0);
+    REQUIRE(left >= 0);
+    const double gib = quarters / 4.0;
+    fprintf(stderr, "    %.2f GiB of VMem committed in 2 MiB granules (in %.2f s): released granule by granule and exited in "
+                    "%.3f s (%.2f s a GiB); exited with it committed in %.3f s (%.2f s a GiB)\n", gib, m1, released,
+            released / gib, left, left / gib);
+    CHECK(left < 2.0 * gib + 0.5);
+}
 
 /* --mem-vram-decommit off: decommit unbacks nothing and nothing is counted as freed. */
 TEST(with_decommits_off_a_decommit_gives_nothing_back) {
