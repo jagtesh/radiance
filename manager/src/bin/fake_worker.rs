@@ -151,7 +151,7 @@ fn send_line(l: &str) -> bool {
 }
 
 impl Link {
-    fn start() -> Arc<Link> {
+    fn start(refuse_layer_reclaim: bool) -> Arc<Link> {
         let link = Arc::new(Link {
             claim_answers: Default::default(),
             next: 1.into(),
@@ -225,7 +225,7 @@ impl Link {
                                 let b = v.len() as u64;
                                 v.clear();
                                 b
-                            } else if *purpose == PURPOSE_LAYERS {
+                            } else if *purpose == PURPOSE_LAYERS && !refuse_layer_reclaim {
                                 let mut v = l.layers.lock().unwrap();
                                 let b = v.len() as u64;
                                 v.clear();
@@ -581,6 +581,7 @@ fn main() {
     let claim_twice = opts.get("fake-claim-twice").is_some();
     CLAIM_TWICE.store(claim_twice, Ordering::SeqCst);
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let refuse_layer_reclaim = opts.get("fake-refuse-layer-reclaim").is_some();
     rt.block_on(async move {
         tokio::time::sleep(Duration::from_millis(num("fake-start-ms"))).await;
         let l = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("bind");
@@ -605,7 +606,7 @@ fn main() {
         });
         // The control link, and the RAM copies of "parked layers" (fake-layer-copy-mib).
         // As an engine: only one the manager started (--manager-link) uses descriptor FD_CONTROL.
-        let link = if st.managed { Some(Link::start()) } else { None };
+        let link = if st.managed { Some(Link::start(refuse_layer_reclaim)) } else { None };
         if let (Some(l), Some(mib)) = (link.as_ref(), layer_mib) {
             if let Some((fds, _)) = l.ask(PURPOSE_LAYERS, mib << 20) {
                 println!("I fake: holding {} layer-copy chunks", fds.len());

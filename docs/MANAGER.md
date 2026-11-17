@@ -456,6 +456,11 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   answers allowed, and grows for the rest (the next park asks again). Each chunk is pinned once with
   `rad_dev_map_file` (the engine's own userptr pin, so its copies take the DMA path) and kept while
   the worker lives; the worker never pins more than it was given.
+- A layer or host-store request that cannot get enough free chunks posts its shortfall to the
+  pool's maintenance thread. If growth cannot cover it, the manager asks peers to release
+  reclaimable RAM using the existing acknowledgement rules. The original request can still
+  receive a partial answer. Freed capacity is available to subsequent requests.
+
 - **Prepared weights and disk limits (2026-11-16).** Production sets `layout-cache = off`:
   prepared base model layouts are not saved for future startups. LoRA combinations use the separate
   `cache/lora` directory, capped at `lora-cache-max-gib = 15` GiB across workers. A cache reader
