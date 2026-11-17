@@ -4796,6 +4796,35 @@ TEST(a_namespaces_tools_are_offered_flat_and_answered_apart) {
     f.sched.join_all();
 }
 
+TEST(codex_responses_replays_tool_results_with_late_developer_context) {
+    Fixture f;
+    auto response = f.post("/v1/responses", R"({
+        "model":"m","store":false,"stream":true,"instructions":"Base rules",
+        "tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}],
+        "input":[
+            {"role":"user","content":[{"type":"input_text","text":"Look it up"}]},
+            {"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{}"},
+            {"type":"function_call_output","call_id":"call_1","output":"fixture result"},
+            {"role":"developer","content":[{"type":"input_text","text":"Late context"}]},
+            {"role":"user","content":"Report the result"}
+        ]})");
+    REQUIRE_EQ(response.status, 200);
+    const auto body = drain(response);
+    const auto system = f.tmpl.last_prompt.find("<system>Base rules");
+    const auto context = f.tmpl.last_prompt.find("Late context");
+    const auto user = f.tmpl.last_prompt.find("<user>Look it up");
+    REQUIRE(user != std::string::npos);
+    REQUIRE(system < context && context < user);
+    CHECK(f.tmpl.last_prompt.find("<developer>") == std::string::npos);
+    CHECK(f.tmpl.last_prompt.find("<system>", system + 1) == std::string::npos);
+    const auto tool = f.tmpl.last_prompt.find("<tool>fixture result");
+    REQUIRE(tool != std::string::npos);
+    CHECK(f.tmpl.last_prompt.find("<user>Report the result", tool) != std::string::npos);
+    CHECK_EQ(f.tmpl.last_tool_msgs, 1);
+    CHECK(has(body, "event: response.completed"));
+    f.sched.join_all();
+}
+
 TEST(the_responses_api_answers_with_a_response_object_and_its_events) {
     Fixture f;
     HttpResponse r = f.post("/v1/responses", R"({"model":"m","input":"hi"})");
@@ -4817,12 +4846,19 @@ TEST(the_responses_api_answers_with_a_response_object_and_its_events) {
     std::vector<std::string> types;
     int64_t last_seq = -1;
     bool ordered = true;
+    std::string response_id, text;
+    json done_item, terminal;
     for (size_t at = 0; (at = body.find("data: ", at)) != std::string::npos;) {
         const size_t nl = body.find('\n', at);
         const json ev = json::parse(body.substr(at + 6, nl - at - 6), nullptr, false);
         at = nl;
         if (!ev.is_object()) continue;
         types.push_back(ev.value("type", ""));
+        const auto& type = types.back();
+        if (type == "response.created") response_id = ev.at("response").at("id");
+        if (type == "response.output_text.delta") text += ev.at("delta").get<std::string>();
+        if (type == "response.output_item.done") done_item = ev.at("item");
+        if (type == "response.completed") terminal = ev.at("response");
         const int64_t q = ev.value("sequence_number", (int64_t)-1);
         ordered = ordered && q == last_seq + 1;
         last_seq = q;
@@ -4832,6 +4868,16 @@ TEST(the_responses_api_answers_with_a_response_object_and_its_events) {
     CHECK(!types.empty() && types.back() == "response.completed");
     CHECK(std::find(types.begin(), types.end(), "response.output_text.delta") != types.end());
     CHECK(!has(body, "[DONE]"));
+    REQUIRE(terminal.is_object());
+    REQUIRE(done_item.is_object());
+    CHECK(!response_id.empty());
+    CHECK_EQ(terminal.at("id"), response_id);
+    CHECK_EQ(terminal.at("output"), json::array({done_item}));
+    CHECK_EQ(done_item.at("content").at(0).at("text"), text);
+    CHECK_EQ(text, std::string("hello"));
+    const auto& usage = terminal.at("usage");
+    CHECK_EQ(usage.at("total_tokens").get<int64_t>(),
+             usage.at("input_tokens").get<int64_t>() + usage.at("output_tokens").get<int64_t>());
     f.sched.join_all();
 }
 
