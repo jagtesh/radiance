@@ -87,8 +87,8 @@ struct OaiRequest {
      * `prompt_progress` chunks while the prompt is read. */
     bool timings_per_token = false;
     bool return_progress = false;
-    /* The client's conversation name (OpenRouter's `session_id`), "" if none; only a label on
-     * /sessions. */
+    /* The client's conversation name (OpenRouter's `session_id`, else OpenAI's
+     * `prompt_cache_key`), "" if none; only a label on /sessions. */
     std::string session_label;
     /* The build, as OpenAI's and llama.cpp's `system_fingerprint`. */
     std::string system_fingerprint;

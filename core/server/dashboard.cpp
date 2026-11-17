@@ -185,7 +185,7 @@ HttpResponse Server::handle_sessions(const HttpRequest&) {
 /* ------------------------------------------------------------------ DELETE /sessions
  *
  * A client that deletes a conversation, or replaces everything past a prefix of it, knows the
- * rest is dead before the TTL does. Named by the label it sent (`session_id`, or Anthropic's
+ * rest is dead before the TTL does. Named by the label it sent (`session_id` or `prompt_cache_key`, or Anthropic's
  * `metadata.user_id`), or by the engine id `/sessions` shows. `keep_tokens` keeps the chain's
  * start. Shared blocks and blocks a live request reads stay; a request of the same conversation
  * in flight is a 409, since its close would publish the chain again. */

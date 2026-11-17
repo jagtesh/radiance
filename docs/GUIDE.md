@@ -1700,7 +1700,7 @@ hit or a new turn counts as a use, and a system prompt shared by several convers
 any of them is used.
 
 A client that knows a conversation is dead need not wait for the TTL: `DELETE /sessions/<label>`
-forgets it now, with `<label>` the `session_id` (or Anthropic `metadata.user_id`) its requests
+forgets it now, with `<label>` the `session_id` (else `prompt_cache_key`; Anthropic: `metadata.user_id`) its requests
 carried, or `DELETE /sessions?id=<id>` by the engine id `GET /sessions` lists (`?label=` works for
 a label the path cannot carry). `?keep_tokens=N` keeps the first N tokens of the chain, rounded up
 to whole blocks, for a client that replaced everything past a prefix (a compaction) and wants the
@@ -2873,6 +2873,7 @@ passes but not launches (the UNet runs once per image and branch), so two take t
 | `timings_per_token`, `return_progress` | llama-server's: `timings` on every chunk, and `prompt_progress` chunks while the prompt is read |
 | `samplers` | llama-server's sampler order, names or letters. A stage it leaves out is off. The chain here is penalties, DRY, top-k, top-p, min-p, typical, XTC, with temperature first (the default) or last (llama-server's default), so a list in either order is honoured and any other is refused by name |
 | `session_id` | OpenRouter's conversation id: labels the conversation on `/sessions` and the dashboard, and names it for `DELETE /sessions/<label>` (§4.8) |
+| `prompt_cache_key` | OpenAI's cache key, which Codex and OpenCode set to their session id: the conversation's label when `session_id` is absent, with the same uses. Null, `""` or a non-string is the same as leaving it out. It never narrows a cache lookup. The prefix cache is keyed by content, so every request that starts with a cached prefix reuses it whatever key it sends. A side question ("btw") sent as the conversation so far plus one more message reuses the whole conversation and leaves the main thread's snapshots for its next turn |
 | `control_vector` | `true` applies the control vector this deployment found to this request's steps, `false` leaves them on the stock model; absent or null takes the deployment's default (`--control-vector on\|off`, or as changed in the dashboard's Model view). A deployment with no vector refuses `true` by name. On a compatible container (Qwen3.8-Flash-Next), a refusal-direction vector makes the model decline far fewer requests -- that is a safety behaviour removed, and you own what it writes (§4.10, "Control vectors") |
 | `logprobs`, `top_logprobs`, `n_probs` | each generated token's logprob and up to 20 alternatives (§5.12). Chat: `logprobs: true` with `top_logprobs` alternatives (0 when absent); completions: `logprobs: N`; any endpoint: llama-server's `n_probs: N`, which wins. Not with `echo` (the prompt's logprobs are not computed) |
 | `tools`, `tool_choice`, `parallel_tool_calls` | chat only. `tool_choice` is `auto`, `none`, `required` or `{"type":"function","function":{"name":...}}`; the last two hold the whole reply to calls (after the reasoning block), the named form to that one function, and cannot be combined with `response_format` or `grammar` |
@@ -2899,7 +2900,7 @@ fall into four kinds:
 
 - **Accepted**: the table above, in OpenAI's, vLLM's and llama-server's spellings.
 - **Inert**: fields that cannot change the answer, accepted and ignored. OpenAI's and OpenRouter's
-  bookkeeping (`user`, `metadata`, `store`, `service_tier`, `safety_identifier`, `prompt_cache_key`,
+  bookkeeping (`user`, `metadata`, `store`, `service_tier`, `safety_identifier`,
   `prediction`), and llama-server's knobs for its own speed and slots (`cache_prompt`, `id_slot`,
   `n_cache_reuse`, `backend_sampling`, `reasoning_control`, `n_keep`, `n_discard`, `speculative.*`,
   ...). The prefix cache and speculation here are the server's own and never change the output.

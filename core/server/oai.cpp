@@ -253,7 +253,7 @@ const char* kAcceptedCommon[] = {
     "dry_multiplier", "dry_base", "dry_allowed_length", "dry_penalty_last_n",
     "dry_sequence_breakers", "samplers",
     "grammar", "json_schema", "priority", "logprobs", "ignore_eos",
-    "timings_per_token", "return_progress", "session_id", "n_probs",
+    "timings_per_token", "return_progress", "session_id", "prompt_cache_key", "n_probs",
     "control_vector",
     "draft_ngram_tokens", "cache_prompt", "max_prompt_tokens", "max_tokens_cap",
     "request_class",
@@ -285,8 +285,7 @@ const char* kAcceptedEmbedding[] = { "model", "input", "messages", "encoding_for
  * shows only undecided fields. */
 const char* kInert[] = {
     /* OpenAI's and OpenRouter's bookkeeping */
-    "user", "metadata", "store", "service_tier", "safety_identifier", "prompt_cache_key",
-    "prediction",
+    "user", "metadata", "store", "service_tier", "safety_identifier", "prediction",
     /* llama.cpp's own speed, slot and transport knobs */
     "id_slot", "n_cache_reuse", "backend_sampling", "reasoning_control",
     "t_max_prompt_ms", "n_keep", "n_discard", "sse_ping_interval", "verbose", "response_fields",
@@ -955,10 +954,19 @@ static int parse_sampling(const json& b, const OaiLimits& lim, OaiRequest* r, Ap
     if (!get_bool(b, "timings_per_token", &r->timings_per_token, err)) return RAD_E_INVAL;
     if (!get_bool(b, "return_progress", &r->return_progress, err)) return RAD_E_INVAL;
 
-    /* OpenRouter's `session_id`: the client's conversation name, used only as a label on
-     * /sessions and the dashboard. A non-string value is ignored. */
-    auto sid = b.find("session_id");
-    if (sid != b.end() && sid->is_string()) r->session_label = session_label_of(sid->get<std::string>());
+    /* The client's conversation name: OpenRouter's `session_id`, else OpenAI's `prompt_cache_key`
+     * (Codex and OpenCode send their session id there). It labels the conversation's prefix-cache
+     * session on /sessions and the dashboard and names it for DELETE /sessions/<label>; it never
+     * scopes a lookup. The cache is keyed by content, so a side question sent on the same key (the
+     * conversation so far and one more message) hits the whole conversation and leaves the main
+     * thread's snapshots where its next turn finds them. Null, "" and non-strings are absent:
+     * clients send `"prompt_cache_key": null` when they have none. */
+    for (const char* k : { "session_id", "prompt_cache_key" }) {
+        auto sid = b.find(k);
+        if (sid == b.end() || !sid->is_string() || sid->get_ref<const std::string&>().empty()) continue;
+        r->session_label = session_label_of(sid->get<std::string>());
+        break;
+    }
 
     /* The windowed no-repeat-ngram ban (core/sample/sampler.h): `ngram_ban_n` is the banned
      * n-gram's length and `ngram_window` how far back it looks; the checkpoint's own generation
