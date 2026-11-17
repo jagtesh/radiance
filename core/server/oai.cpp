@@ -4455,8 +4455,9 @@ int responses_to_chat(const std::string& body, const OaiLimits& lim, std::string
                            "n_probs" })
         o.erase(k);
     json msgs = json::array();
+    json instructions = json::array();
     if (b.contains("instructions") && b.at("instructions").is_string())
-        msgs.push_back(json{ { "role", "system" }, { "content", b.at("instructions") } });
+        instructions.push_back(json{{"type", "text"}, {"text", b.at("instructions")}});
 
     auto in = b.find("input");
     if (in == b.end()) { *err = err_bad("input", "is required"); return RAD_E_INVAL; }
@@ -4508,6 +4509,13 @@ int responses_to_chat(const std::string& body, const OaiLimits& lim, std::string
                         RAD_TRY(responses_part(p, &part, err));
                         parts.push_back(std::move(part));
                     }
+                }
+                if (role == "system" || role == "developer") {
+                    if (parts.is_string())
+                        instructions.push_back(json{{"type", "text"}, {"text", parts}});
+                    else
+                        for (auto& part : parts) instructions.push_back(std::move(part));
+                    continue;
                 }
                 msgs.push_back(json{ { "role", role }, { "content", parts } });
             } else if (type == "function_call") {
@@ -4569,6 +4577,10 @@ int responses_to_chat(const std::string& body, const OaiLimits& lim, std::string
         *err = err_bad("input", "expected a string or an array of items");
         return RAD_E_INVAL;
     }
+    // Local templates commonly accept a single leading system turn. Keep instruction
+    // order and preserve the order of conversation and tool turns.
+    if (!instructions.empty())
+        msgs.insert(msgs.begin(), json{{"role", "system"}, {"content", std::move(instructions)}});
     o["messages"] = std::move(msgs);
 
     /* Function tools, and the function tools a namespace groups (Codex sends every MCP server's
