@@ -1135,7 +1135,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         for (;;) {
             gen::Image im;
             bool to = false;
-            if (ticket->next(&im, 200, &to)) {
+            if (ticket->next(&im, 20, &to)) {
                 if (!im.preview) done.push_back(std::move(im));
                 continue;
             }
@@ -1213,7 +1213,7 @@ HttpResponse Server::handle_images(const HttpRequest& req, bool edit) {
         if (*finished) return false;
         gen::Image im;
         bool to = false;
-        if (ticket->next(&im, 100, &to)) {
+        if (ticket->next(&im, 20, &to)) {
             std::string b64, why;
             json ev;
             if (encode(im, &b64, &why) < 0) {

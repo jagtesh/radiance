@@ -715,7 +715,7 @@ void Driver::fail_locked(Job& j, int status, const std::string& why) {
 int Driver::admit_locked() {
     for (auto& jp : jobs_) {
         Job& j = *jp;
-        if (j.admitted || j.failed) continue;
+        if (j.admitted || j.failed || j.req->ticket->cancel.load()) continue;
         Request& r = *j.req;
         const Mode& M = mode_of(j);
         const RadGeneratorDecl& md = M.decl;
@@ -934,13 +934,11 @@ void Driver::finish_batches(int64_t n_tok, int64_t n_seq, int32_t max_q, int ste
 }
 
 /* ================================================================== the passes */
-const RadBatch* Driver::next(int step) {
+void Driver::maintenance() {
     std::lock_guard<std::mutex> lk(mu_);
-    pass_ = Pass{};
-    uploads_.clear();
-    dec_bytes_ = 0;
-    rb_.clear();
-    if (closed_) return nullptr;
+    reap_locked();
+}
+void Driver::reap_locked() {
     poll_external_decodes();
     /* Retire finished, failed and cancelled jobs, returning their KV and lanes before admitting.
      * Safe because next() runs between passes, with nothing in flight. */
@@ -977,6 +975,16 @@ const RadBatch* Driver::next(int step) {
         release_locked(j);
         it = jobs_.erase(it);
     }
+}
+
+const RadBatch* Driver::next(int step) {
+    std::lock_guard<std::mutex> lk(mu_);
+    pass_ = Pass{};
+    uploads_.clear();
+    dec_bytes_ = 0;
+    rb_.clear();
+    if (closed_) return nullptr;
+    reap_locked();
     admit_locked();
 
     /* 1. A decode an image is owed. */
@@ -985,6 +993,7 @@ const RadBatch* Driver::next(int step) {
         if (!ln.busy || ln.finished || ln.external_decoding.valid()) continue;
         if (ln.preview_due || ln.final_due) {
             const Job* j = job_locked(ln.job_id);
+            if (j && j->req->ticket->cancel.load()) continue;
             if (j && j->tokens > rows_cap_) continue;   /* waits for a larger arena level */
         }
         if (ln.preview_due) return build_decode(l, true, step);
@@ -993,7 +1002,7 @@ const RadBatch* Driver::next(int step) {
     /* 2. A conditioning an admitted request is owed. */
     for (auto& jp : jobs_) {
         Job& j = *jp;
-        if (!j.admitted || j.failed) continue;
+        if (!j.admitted || j.failed || j.req->ticket->cancel.load()) continue;
         for (int b = 0; b < j.n_branch; ++b)
             if (!j.cond[b].encoded && j.cond[b].lay.rows <= rows_cap_) return build_cond(j, b, step);
     }
@@ -1004,7 +1013,7 @@ const RadBatch* Driver::next(int step) {
     int32_t lora = -2, mode = -1;
     for (auto& jp : jobs_) {
         Job& j = *jp;
-        if (!j.admitted || j.failed) continue;
+        if (!j.admitted || j.failed || j.req->ticket->cancel.load()) continue;
         bool ready = true;
         for (int b = 0; b < j.n_branch; ++b) ready = ready && j.cond[b].encoded;
         if (!ready) continue;
@@ -1601,6 +1610,7 @@ int Driver::done() {
         Lane& ln = lanes_[(size_t)pass_.lane];
         Job* j = job_locked(pass_.job);
         if (!j) break;
+        if (j->req->ticket->cancel.load()) break; // Do not start a remote decode for an abandoned pass.
         Image im;
         im.index = ln.index;
         im.w = j->req->width;

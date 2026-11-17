@@ -35,6 +35,8 @@ struct IPassDriver {
 
     /* The next pass, staged on every rank's stream, or null when there is nothing to run.
      * `step` is the engine's pass counter, carried into RadBatch::step. */
+    // Host-only retirement between passes, even when the model's GPU memory is parked.
+    virtual void maintenance() {}
     virtual const RadBatch* next(int step) = 0;
     virtual const RadBatch* batch_for(int rank) const = 0;
     /* The runtime LoRA slot every row of the staged pass runs with, -1 for none. */

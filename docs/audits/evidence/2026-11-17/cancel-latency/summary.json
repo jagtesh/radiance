@@ -1,0 +1,44 @@
+{
+  "provider_socket_cancel_ms": 5.642,
+  "provider_client_reused_before_old_handler_finished": true,
+  "focused_test_groups_passed": 3,
+  "whole_build_completed": true,
+  "running_build_verified": true,
+  "live_measurements": [
+    {
+      "case": "default adapters",
+      "size": "768x768",
+      "steps_requested": 100,
+      "variations": 1,
+      "send_to_cancel_ms": 8578.13,
+      "cancel_to_fresh_image_idle_ms": 689.549,
+      "cancel_to_next_llm_first_token_ms": 1369.738
+    },
+    {
+      "case": "adapter restoration",
+      "size": "1024x1536",
+      "steps_requested": 100,
+      "variations": 4,
+      "send_to_cancel_ms": 1001.32,
+      "cancel_to_fresh_image_idle_ms": 1036.904,
+      "cancel_to_next_llm_first_token_ms": 4759.447
+    },
+    {
+      "case": "denoising without adapters",
+      "size": "1024x1536",
+      "steps_requested": 100,
+      "variations": 4,
+      "send_to_cancel_ms": 4056.336,
+      "cancel_to_fresh_image_idle_ms": 1037.054,
+      "cancel_to_next_llm_first_token_ms": 365.314
+    }
+  ],
+  "slow_handoff_memory_arbitration_ms": 4327,
+  "slow_handoff_weight_restore_ms": 365,
+  "limits": [
+    "Fresh idle observations include activation hold and report polling overhead.",
+    "The adapter-restoration case is not a denoising measurement.",
+    "Remote server-side compute cancellation is not established.",
+    "No worst-case guarantee is established by these three probes."
+  ]
+}

@@ -1288,3 +1288,18 @@ TEST(conditioning_options_ride_in_the_cond_passes_the_generator_declared) {
 }
 
 RAD_TEST_MAIN()
+
+TEST(cancelled_image_retires_without_another_gpu_pass_or_restore) {
+    GenFixture f; f.build(128); REQUIRE_EQ(f.start(), RAD_OK);
+    auto request = f.req(64,64);
+    auto hold = std::make_shared<int>(1);
+    std::weak_ptr<int> released = hold;
+    request->admission_hold = hold; request->lora_hold = hold; hold.reset();
+    auto ticket = request->ticket;
+    std::string why; REQUIRE_EQ(f.drv.submit(std::move(request), &why), RAD_OK);
+    REQUIRE_EQ(f.drv.queued(), int64_t(1));
+    ticket->cancel = true;
+    f.drv.maintenance(); // Engine invokes this while the arena/weights are still parked.
+    CHECK(ticket->finished()); CHECK_EQ(ticket->status(), RAD_E_CANCELLED);
+    CHECK_EQ(f.drv.queued(), int64_t(0)); CHECK(!f.drv.busy()); CHECK(released.expired());
+}
