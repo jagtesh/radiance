@@ -4688,6 +4688,26 @@ TEST(messages_stream_a_thinking_reply_as_blocks) {
 
 /* ================================================================== OpenAI's Responses API */
 
+TEST(responses_instruction_turns_form_one_leading_system_message) {
+    std::string chat, echo;
+    ApiError error;
+    REQUIRE_EQ(responses_to_chat(R"({
+      "instructions":"Base instructions",
+      "input":[{"role":"user","content":"Earlier turn"},
+               {"role":"developer","content":[{"type":"input_text","text":"Developer context"}]},
+               {"role":"system","content":"System context"},
+               {"role":"user","content":"Reply hi"}]})",
+      OaiLimits{}, &chat, &echo, &error), RAD_OK);
+    const auto messages = json::parse(chat).at("messages");
+    REQUIRE_EQ(messages.size(), size_t(3));
+    CHECK_EQ(messages[0]["role"], "system");
+    CHECK_EQ(messages[0]["content"][0]["text"], "Base instructions");
+    CHECK_EQ(messages[0]["content"][1]["text"], "Developer context");
+    CHECK_EQ(messages[0]["content"][2]["text"], "System context");
+    CHECK_EQ(messages[1]["content"], "Earlier turn");
+    CHECK_EQ(messages[2]["content"], "Reply hi");
+}
+
 /* The translation: instructions as the system message, input items as their turns (a reasoning
  * item and a call joined into one assistant turn, the call's output as a tool message), function
  * tools only, max_output_tokens, reasoning.effort, text.format, and every field the Responses API
