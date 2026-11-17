@@ -2606,6 +2606,68 @@ TEST(a_conversation_keeps_its_newest_turn_snapshots_in_a_ring) {
     CHECK_EQ(f.pc.lookup(edited, {}).n_linear_tokens, tails[2]);
 }
 
+/* Side questions ("btw", OpenAI prompt_cache_key on the same conversation): each is the main
+ * thread so far plus one message, sent as its own request and never continued. Its admission takes
+ * over the main thread's snapshots on its chain and its own turn snapshot joins the ring, but it
+ * leaves the main thread's newest turn snapshot standing: four side questions in a row (more than
+ * the ring), one of them admitted while the main thread's next turn is running, and that turn and
+ * the one after still resume from their own tails, not from an older snapshot. Admission order as
+ * the scheduler does it: lookup (take_over), the turn snapshot during prefill, publish at close. */
+TEST(side_questions_leave_the_main_threads_newest_turn_snapshot) {
+    Fixture f;
+    CHECK_OK(f.build(/*with_linear=*/true, /*ckpt_slots=*/16));
+    f.pc.set_turn_ring(3);
+    /* One request: admit, snapshot its prompt's tail as a turn snapshot, publish prompt ++ reply. */
+    auto run = [&](uint64_t id, const std::vector<int32_t>& prompt, int reply) -> int64_t {
+        f.pc.begin_step();
+        (void)f.pc.lookup(prompt, {}, nullptr, nullptr, id);
+        const int64_t n = (int64_t)prompt.size();
+        const int64_t tail = (n - 16) / 16 * 16;
+        const std::vector<BlockHash> hs = chain_of(prompt);
+        int32_t slot = -1;
+        CHECK_OK(f.pc.reserve_checkpoint(id, tail, hs[(size_t)(tail / 16 - 1)], &slot, /*turn=*/true));
+        CHECK(slot >= 0);
+        f.pc.commit_checkpoint(hs[(size_t)(tail / 16 - 1)]);
+        auto all = prompt;
+        for (int k = 0; k < reply; ++k) all.push_back((int32_t)(700000 + 1000 * id + k));
+        publish(f, id, all, (int64_t)all.size() / 16 * 16);
+        f.kv.free_sequence(id);
+        return tail;
+    };
+    auto add = [](std::vector<int32_t> v, int32_t base, int n) {
+        for (int k = 0; k < n; ++k) v.push_back(base + k);
+        return v;
+    };
+    auto resumes_at = [&](const std::vector<int32_t>& prompt) {
+        f.pc.begin_step();
+        return (int64_t)f.pc.lookup(prompt, {}).n_linear_tokens;
+    };
+
+    /* Three main turns; each next prompt is the last prompt, its reply and a new message. */
+    std::vector<int32_t> main = add(tok_run(7000, 208), 20000, 96);
+    int64_t tail = 0;
+    for (uint64_t turn = 1; turn <= 3; ++turn) {
+        tail = run(turn, main, 48);
+        for (int k = 0; k < 48; ++k) main.push_back((int32_t)(700000 + 1000 * turn + k));
+        main = add(main, (int32_t)(20000 * (turn + 1)), 96);
+    }
+    /* `main` is now turn 4's prompt, and turn 3's tail is the snapshot it should resume from. */
+    const int64_t turn3_tail = tail;
+    for (uint64_t q = 10; q < 13; ++q) run(q, add(main, (int32_t)(500000 + 100 * q), 40), 24);
+    CHECK_EQ(resumes_at(main), turn3_tail);
+
+    /* Turn 4 is admitted, a side question arrives while it runs, and turn 4 closes after it. */
+    f.pc.begin_step();
+    (void)f.pc.lookup(main, {}, nullptr, nullptr, 4);
+    run(13, add(main, 513000, 40), 24);
+    const int64_t turn4_tail = run(4, main, 48);
+    for (int k = 0; k < 48; ++k) main.push_back(700000 + 1000 * 4 + k);
+    main = add(main, 20000 * 5, 96);
+    CHECK_EQ(resumes_at(main), turn4_tail);
+    /* And a side question off turn 5's prompt reuses all of it, up to its own message. */
+    CHECK_EQ(resumes_at(add(main, 600000, 40)), turn4_tail);
+}
+
 /* ================================================================== turn snapshots and a block
  * drafter's window on a hybrid (Swift)
  *

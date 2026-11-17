@@ -848,7 +848,8 @@ struct Request {
      * serves these, and it serves nothing else. */
     bool                 embed = false;
 
-    /* The client's conversation id (OpenRouter's `session_id`), "" when absent. A label for the
+    /* The client's conversation id (OpenRouter's `session_id`, else OpenAI's `prompt_cache_key`),
+     * "" when absent. A label for the
      * prefix cache's session on /sessions and the dashboard; it does not affect serving. */
     std::string          session_label;
 

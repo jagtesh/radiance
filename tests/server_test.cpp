@@ -3779,6 +3779,43 @@ TEST(the_session_id_labels_the_request) {
     CHECK_EQ(f.sched.last_label, std::string("conv-7"));
 }
 
+/* OpenAI's prompt_cache_key (Codex's and OpenCode's session id) labels the conversation when no
+ * session_id names it; null, "" and a non-string are the key left out, never a refusal. */
+TEST(the_prompt_cache_key_labels_the_request_and_null_is_absent) {
+    auto label_of = [](const std::string& extra) {
+        Fixture f;
+        CHECK_EQ(f.post("/v1/chat/completions",
+                        R"({"messages":[{"role":"user","content":"hi"}])" + extra + "}").status,
+                 200);
+        f.sched.join_all();
+        std::lock_guard<std::mutex> lk(f.sched.mu);
+        return f.sched.last_label;
+    };
+    CHECK_EQ(label_of(R"(,"prompt_cache_key":"codex-conv-1")"), std::string("codex-conv-1"));
+    CHECK_EQ(label_of(R"(,"prompt_cache_key":null)"), std::string());
+    CHECK_EQ(label_of(R"(,"prompt_cache_key":"")"), std::string());
+    CHECK_EQ(label_of(R"(,"prompt_cache_key":7)"), std::string());
+    /* session_id is the more specific name and wins; a null one gives way to the key. */
+    CHECK_EQ(label_of(R"(,"session_id":"conv-7","prompt_cache_key":"k")"), std::string("conv-7"));
+    CHECK_EQ(label_of(R"(,"session_id":null,"prompt_cache_key":"k")"), std::string("k"));
+}
+
+/* The Responses API passes prompt_cache_key through to the chat request, so Codex's requests are
+ * labelled too; a null previous_response_id and a null key are both absent. */
+TEST(a_responses_request_is_labelled_by_its_prompt_cache_key) {
+    Fixture f;
+    CHECK_EQ(f.post("/v1/responses",
+                    R"({"input":"hi","store":false,"prompt_cache_key":"codex-conv-2",)"
+                    R"("previous_response_id":null})").status,
+             200);
+    f.sched.join_all();
+    {
+        std::lock_guard<std::mutex> lk(f.sched.mu);
+        CHECK_EQ(f.sched.last_label, std::string("codex-conv-2"));
+    }
+    CHECK_EQ(f.post("/v1/responses", R"({"input":"hi","prompt_cache_key":null})").status, 200);
+}
+
 /* Assistant prefill: a conversation ending in an assistant message is continued unless the request
  * asks for a generation prompt; asking for both explicitly is refused. */
 TEST(a_trailing_assistant_message_is_continued) {
@@ -5426,7 +5463,8 @@ TEST(every_request_key_is_served_refused_or_ignored_as_its_list_says) {
         { "priority", { 1, none } }, { "ignore_eos", { false, none } },
         { "timings_per_token", { true, json::parse(R"({"stream":true})") } },
         { "return_progress", { true, json::parse(R"({"stream":true})") } },
-        { "session_id", { "s", none } }, { "n_probs", { 2, none } },
+        { "session_id", { "s", none } }, { "prompt_cache_key", { "k", none } },
+        { "n_probs", { 2, none } },
         /* The windowed no-repeat-ngram ban and Unlimited-OCR's picture mode. */
         { "ngram_ban_n", { 35, none } }, { "ngram_window", { 128, none } },
         { "ngram_whitelist", { json::parse(R"([4,5])"), none } },
