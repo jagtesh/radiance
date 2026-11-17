@@ -390,6 +390,11 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
 
 ## 2026-11-17
 
+- Timed one native Swift steer-style abort/replacement pair: the old request reported abort
+  after 24.932 ms; the replacement's first token arrived 537.898 ms after cancellation. This
+  synthetic pair shared system context but reused zero cached tokens and re-prefilled 1463
+  tokens. Same model stayed loaded; a single measurement, not a universal latency guarantee.
+  Private receipt retained locally under runtime/audits/2026-11-17/.
 - Improved image cancellation: host-only driver maintenance retires cancelled jobs while GPU
   memory is parked; remote HTTP waits are interrupted instead of draining the entire response.
   Image HTTP cancellation polling is 20 ms; provider cancellation/mutex polling is 10 ms.
