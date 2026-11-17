@@ -852,7 +852,7 @@ fn s7_a_claimer_killed_mid_arbitration_leaves_no_claim_no_yield_and_no_grant_beh
 #[test]
 fn s9_an_exhausted_pool_refuses_every_ask_and_every_worker_keeps_serving() {
     let m = Mgr::start(
-        "[model:m1]\nfake-layer-copy-mib = 2\n[model:m2]\nfake-layer-copy-mib = 1\nfake-save-entries = 600\n",
+        "[model:m1]\nfake-layer-copy-mib = 2\nfake-refuse-layer-reclaim = on\n[model:m2]\nfake-layer-copy-mib = 1\nfake-save-entries = 600\n",
         "hot-cache-pool-initial-mib = 2\nhot-cache-pool-max-mib = 2\n",
     );
     m.wait_for("the pool filled", |m| m.get("/manager/status").json()["manager"]["pool"]["chunks"] == 2);
@@ -866,6 +866,7 @@ fn s9_an_exhausted_pool_refuses_every_ask_and_every_worker_keeps_serving() {
     m.wait_for("m2 asked", |m| m.logs().contains("[m2] I fake: holding 0 layer-copy chunks"));
     assert_eq!(m.status("m2")["layer_copy_chunks"], 0);
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "m2"})).status, 200);
+    m.wait_for("donor refused reclaim", |m| m.logs().contains("layer copies: reclaim refused or timed out"));
     // m2 stops: its save finds no room and goes to the directory; the refusal is counted.
     assert_eq!(m.control("/manager/stop?model=m2").status, 200);
     assert_eq!(std::fs::read_to_string(m.dir.join("kv/m2.dir-saved")).ok().as_deref(), Some("no-room"));

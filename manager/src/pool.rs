@@ -93,7 +93,7 @@ pub struct HostPool {
     pub opts: PoolOpts,
     reclaim: Mutex<Option<std::sync::Weak<dyn Reclaim>>>,
     /// Growth asked for by a short partial take (layer copies), done at the next tick.
-    wanted: std::sync::atomic::AtomicU64,
+    wanted: Mutex<Option<(String, u64)>>,
     /// When host pressure last took something back (free chunks, layer copies, saved KV).
     pressure_at: Mutex<Option<Instant>>,
     inner: Mutex<Inner>,
@@ -153,7 +153,7 @@ impl HostPool {
             opts,
             inner: Mutex::new(Inner { free: VecDeque::new(), held: BTreeMap::new(), next_id: 1, stats, stop: false }),
             reclaim: Mutex::new(None),
-            wanted: std::sync::atomic::AtomicU64::new(0),
+            wanted: Mutex::new(None),
             pressure_at: Mutex::new(None),
             wake: Condvar::new(),
             avail,
@@ -246,7 +246,28 @@ impl HostPool {
             let i = self.inner.lock().unwrap();
             (Self::total(&i) as u64 * cb, i.free.iter().filter(|c| c.faulted).count() as u64 * cb)
         };
-        let asked = self.wanted.swap(0, std::sync::atomic::Ordering::SeqCst);
+        let demand = self.wanted.lock().unwrap().take();
+        let mut asked = 0;
+        // Reclaim off the control socket reader. A donor may need that reader to
+        // answer an outstanding ASK before it can acknowledge RECLAIM.
+        if let Some((worker, bytes)) = demand {
+            // Recheck free chunks since the request, including releases during prefault.
+            let free = self.inner.lock().unwrap().free.len() as u64 * cb;
+            let need = bytes.saturating_sub(free);
+            asked = need;
+            let room = self.room().saturating_sub(self.opts.grow_room_bytes as i64).max(0) as u64;
+            let capacity = room.min(self.opts.max_bytes.saturating_sub(total)) / cb * cb;
+            let short = need.saturating_sub(capacity);
+            if short > 0 && !self.held_back() {
+                if let Some(r) = self.reclaimer() {
+                    let freed = r.reclaim_layers(short, &worker);
+                    if freed > 0 {
+                        (self.log)(&format!("pool: {:.2} GiB reclaimed for a real chunk shortfall by {worker}", gib(freed)));
+                    }
+                }
+            }
+        }
+        let total = Self::total(&self.inner.lock().unwrap()) as u64 * cb;
         let want = if total < self.opts.initial_bytes {
             self.opts.initial_bytes - total
         } else if faulted_free < self.opts.grow_watermark_bytes {
@@ -517,7 +538,12 @@ impl HostPool {
         let free = self.inner.lock().unwrap().free.len();
         let n = want.min(free);
         if n < want {
-            self.wanted.fetch_add((want - n) as u64 * cb, std::sync::atomic::Ordering::SeqCst);
+            let worker = owner.rsplit_once(':').map_or(owner, |(worker, _)| worker);
+            let mut pending = self.wanted.lock().unwrap();
+            let requested = (want - n) as u64 * cb;
+            if pending.as_ref().is_none_or(|(_, bytes)| *bytes < requested) {
+                *pending = Some((worker.to_string(), requested));
+            }
         }
         if n == 0 {
             self.wake.notify_all();
@@ -769,6 +795,31 @@ mod tests {
             self.calls.lock().unwrap().push("stop");
             Some("kroma".into())
         }
+    }
+
+    #[test]
+    fn real_chunk_shortfall_reclaims_peer_layers_at_pool_cap() {
+        let avail = Arc::new(AtomicI64::new(1 << 40));
+        let p = pool(2, 2, avail.clone());
+        p.tick();
+        let donor = p.take("donor:layers", 2 * C).unwrap();
+        let fake = Arc::new(Fake {
+            pool: Mutex::new(Some(p.clone())),
+            layers: Mutex::new(donor.into_iter().map(|(id, _)| id).collect()),
+            saved: Mutex::new(Vec::new()),
+            calls: Mutex::new(Vec::new()),
+            asked: Mutex::new(Vec::new()),
+            avail,
+        });
+        let reclaim: Arc<dyn Reclaim> = fake.clone();
+        p.set_reclaim(Arc::downgrade(&reclaim));
+        p.tick();
+        assert!(fake.calls.lock().unwrap().is_empty());
+        assert!(p.take_some("requester:store", C).is_empty());
+        p.tick();
+        assert_eq!(*fake.asked.lock().unwrap(), vec![C]);
+        assert_eq!(p.take_some("requester:store", C).len(), 1);
+        assert!(p.stats().chunks <= 2);
     }
 
     fn pressured() -> (Arc<HostPool>, Arc<Fake>, Arc<AtomicI64>) {
