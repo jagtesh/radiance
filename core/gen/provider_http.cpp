@@ -1,6 +1,8 @@
 #include "provider_http.h"
 #include <cpp-httplib/httplib.h>
 #include <chrono>
+#include <condition_variable>
+#include <thread>
 #include <cstdlib>
 #include <mutex>
 #include <stdexcept>
@@ -34,12 +36,23 @@ HttpClient::~HttpClient() = default;
 Message HttpClient::call(const Message& m, const std::atomic<bool>& cancel) {
     auto& p = *impl_;
     std::unique_lock<std::timed_mutex> lock(p.mutex,std::defer_lock);
-    while (!lock.try_lock_for(std::chrono::milliseconds(50)))
+    while (!lock.try_lock_for(std::chrono::milliseconds(10)))
         if (cancel.load()) throw std::runtime_error("provider: cancelled before dispatch");
     if (cancel.load()) throw std::runtime_error("provider: cancelled before dispatch");
     auto payload = pack(m,p.settings.limits);
     std::vector<uint8_t> response;
     bool oversized = false;
+    // Interrupt a blocked socket read too, not merely callbacks after the response arrives.
+    // The watcher is joined before releasing p.mutex, so it cannot stop the next caller's socket.
+    std::mutex cancel_mu;
+    std::condition_variable_any cancel_cv;
+    std::jthread watch([&](std::stop_token stop) {
+        std::unique_lock<std::mutex> lk(cancel_mu);
+        while (!stop.stop_requested()) {
+            if (cancel.load()) p.client.stop();
+            cancel_cv.wait_for(lk, stop, std::chrono::milliseconds(10), [] { return false; });
+        }
+    });
     auto result = p.client.Post(p.settings.path, httplib::Headers{},payload.size(),
         [&](size_t off, size_t len, httplib::DataSink& sink) {
             if (cancel.load() || off > payload.size() || len > payload.size()-off) return false;
@@ -47,8 +60,7 @@ Message HttpClient::call(const Message& m, const std::atomic<bool>& cancel) {
         }, "application/octet-stream",
         [&](const char* data,size_t len) {
             if (len > p.settings.limits.payload_bytes-response.size()) { oversized = true; return false; }
-            // Settle the response even if abandoned; do not make the connection available
-            // to another request while the provider is still sending it.
+            if (cancel.load()) return false;
             response.insert(response.end(),data,data+len);
             return true;
         });

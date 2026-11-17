@@ -51,6 +51,7 @@ int Engine::gen_loop() {
     while (!stopping_.load(std::memory_order_acquire)) {
         /* A round of the loop, idle or not: what lets a freed adapter slot cool (lora/slots.h). */
         lora_epoch_.fetch_add(1, std::memory_order_acq_rel);
+        gen_->maintenance(); // Cancelled jobs must not wait for parked GPU memory to return.
         /* Stage 6b: the arena level the live requests need, before anything is built for it. */
         gen_level_tick();
         /* Stage 6 (docs/MEMORY_PRESSURE.md §7): nothing runs while the arena, the conditioning

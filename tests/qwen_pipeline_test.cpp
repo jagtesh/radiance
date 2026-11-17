@@ -7,6 +7,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <thread>
+#include <future>
 
 using namespace rad::gen::qwen;
 using json = nlohmann::json;
@@ -453,3 +454,36 @@ TEST(qwen_vae_layout_conversion_preserves_every_channel_and_spatial_row) {
     rejects([&] { vae_rows_bf16(t); });
 }
 RAD_TEST_MAIN()
+
+TEST(remote_image_operation_cancels_before_response_and_connection_can_be_reused) {
+    if (!std::getenv("RAD_TEST_HTTP_LOOPBACK")) return;
+    httplib::Server server;
+    std::promise<void> entered, release;
+    auto unblock = release.get_future().share();
+    std::atomic<int> requests{0};
+    server.Post("/encode", [&](const httplib::Request&, httplib::Response& res) {
+        if (++requests == 1) { entered.set_value(); unblock.wait(); }
+        auto payload = rad::gen::provider::pack({});
+        res.set_content(reinterpret_cast<const char*>(payload.data()),payload.size(),"application/octet-stream");
+    });
+    const int port = server.bind_to_any_port("127.0.0.1"); REQUIRE(port > 0);
+    std::thread serving([&] { server.listen_after_bind(); });
+    rad::gen::provider::HttpSettings settings;
+    settings.origin = "http://127.0.0.1:"+std::to_string(port);
+    rad::gen::provider::HttpClient client(settings);
+    std::atomic<bool> cancel{false};
+    auto operation = std::async(std::launch::async, [&] {
+        try { client.call({},cancel); return false; } catch (const std::exception&) { return true; }
+    });
+    const bool dispatched = entered.get_future().wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+    const auto start = std::chrono::steady_clock::now(); cancel = true;
+    const bool stopped = operation.wait_for(std::chrono::milliseconds(500)) == std::future_status::ready;
+    double ms = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+    bool reused = false;
+    if (stopped) {
+        try { std::atomic<bool> fresh{false}; client.call({},fresh); reused = true; } catch (...) {}
+    }
+    release.set_value(); server.stop(); serving.join();
+    CHECK(dispatched); CHECK(stopped); CHECK(operation.get()); CHECK(reused);
+    std::fprintf(stderr,"remote cancel observed in %.3f ms; second request before first server operation released: %s\n",ms,reused?"yes":"no");
+}

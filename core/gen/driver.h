@@ -70,6 +70,7 @@ public:
     void shutdown(const char* why, int status) override;
 
     /* ---------------------------------------------------------- the engine thread */
+    void maintenance() override;
     const RadBatch* next(int step) override;
     const RadBatch* batch_for(int rank) const override;
     int32_t lora_slot() const override { return pass_.lora_slot; }
@@ -188,6 +189,7 @@ private:
     void set_pass_mode(int32_t mode);
     int prepare_external(Job&);
     void poll_external_decodes();
+    void reap_locked();
     void publish_image(Job&, Lane&, Image&&, bool preview);
     void release_kv_locked(Job& j);
     void release_locked(Job& j);

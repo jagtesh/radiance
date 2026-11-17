@@ -388,6 +388,21 @@ remain in place. Exclusion notices remain beside invalid/superseded artifacts.
 - Git history rewritten (experiment results removed, 100 MB limit) and pushed to the private
   GitHub fork `jagtesh/radiance`; backup `/opt/radiance-backup-pre-rewrite-20261116.git`.
 
+## 2026-11-17
+
+- Improved image cancellation: host-only driver maintenance retires cancelled jobs while GPU
+  memory is parked; remote HTTP waits are interrupted instead of draining the entire response.
+  Image HTTP cancellation polling is 20 ms; provider cancellation/mutex polling is 10 ms.
+- Whole build and generator/image/Qwen pipeline tests passed. The blocked-provider cancellation
+  test completed in 5.642 ms and reused its client before the old handler finished. Production
+  workers were rolled to the final build and running executable hashes were verified.
+- Three short native probes confirmed fresh image-idle status in 0.690–1.037 s; the next Swift
+  token arrived in 0.365–4.759 s. A 100-step/four-variation/no-adapter request cancelled after
+  4.06 s and the next LLM token arrived 365 ms later. The slow case included 4327 ms of memory
+  arbitration and 365 ms of weight restore. These are observations, not universal maxima.
+  Per-layer GPU preemption and remote server-side compute cancellation are not claimed.
+  [Report and sanitized measurement summary](docs/audits/2026-11-17-cancellation-latency.md).
+
 ## Open and paused work
 
 These are remaining tasks, not previously completed work or permission to restart
