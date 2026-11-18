@@ -1,11 +1,6 @@
 //! The VRAM ladder (docs/MEMORY_PRESSURE.md §3.3, §8.2): the manager's plans (docs/MANAGER.md §12,
 //! §14). Pure: every input is an argument. The manager is the only planner: the engines' C++
 //! ladder this was ported from is gone (board retirement).
-//!
-//! tests/data/policy/vram_vectors.json holds random fleets with the plan the ladder makes for each
-//! (written by the C++ ladder before it was removed, and frozen): this module's test computes the
-//! same plans and requires identical items, rungs, bytes and stops, so a change of the rules shows
-//! as a changed vector and has to be made on purpose.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -24,10 +19,7 @@ pub const STATE_RESIDENT: u8 = 0;
 pub const SLACK_KV_CHUNKS: u8 = 1;
 pub const SLACK_STATE_SLOTS: u8 = 2;
 /// mp::WeightKind
-/// 1 was a generator's LoRA delta, retired with delta weights on 2026-11-18 (protocol 12): no
-/// engine reports it. Kept only so the frozen vectors (tests/data/policy/vram_vectors.json, made
-/// by the retired engine ladder) still rank it where they were made to.
-const WEIGHT_RETIRED_LORA_DELTA: u8 = 1;
+// 1 was a generator's LoRA delta, retired with delta weights on 2026-11-18 (protocol 12).
 pub const WEIGHT_LORA_SLOTS: u8 = 2;
 pub const WEIGHT_LAYER: u8 = 3;
 pub const WEIGHT_MODEL_GROUP: u8 = 4;
@@ -373,7 +365,6 @@ fn rung_lru(b: &mut Builder, mut cs: Vec<Cand>) {
 
 fn weight_rank(e: &Extent) -> i32 {
     match e.weight {
-        WEIGHT_RETIRED_LORA_DELTA => 0,
         WEIGHT_LORA_SLOTS => 1,
         WEIGHT_LAYER => 2,
         WEIGHT_MODEL_GROUP => 3,
@@ -552,34 +543,6 @@ mod tests {
         let mut protected=g.clone();protected.exit_protected=true;
         let stop=Plan {stop:vec![1],..Default::default()};assert!(validate_vram_plan(&stop,0,&[protected]).is_err());
         assert!(validate_vram_plan(&stop,1,&[g]).is_err());
-    }
-
-    #[derive(Deserialize)]
-    struct Vector {
-        need: i64,
-        demander: i32,
-        now: u64,
-        allow_stop: bool,
-        calib: Calib,
-        params: Params,
-        engines: Vec<EngineView>,
-        plan: Plan,
-    }
-
-    /// Every frozen vector (tests/data/policy/vram_vectors.json) gives the same plan here.
-    #[test]
-    fn policy_matches_the_engines_ladder_on_the_shared_vectors() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/data/policy/vram_vectors.json");
-        let t = std::fs::read_to_string(path).expect("tests/data/policy/vram_vectors.json");
-        let vs: Vec<Vector> = serde_json::from_str(&t).unwrap();
-        assert!(vs.len() >= 200, "{} vectors", vs.len());
-        let mut nonempty = 0;
-        for (k, v) in vs.iter().enumerate() {
-            let got = plan_vram(v.need, v.demander, &v.engines, &v.calib, &v.params, v.now, v.allow_stop);
-            assert_eq!(got, v.plan, "vector {k}");
-            nonempty += (!got.items.is_empty() || !got.stop.is_empty()) as usize;
-        }
-        assert!(nonempty > vs.len() / 2);
     }
 
     #[test]

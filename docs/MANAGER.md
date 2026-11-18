@@ -1121,7 +1121,7 @@ take back), every claim of its own is granted at once, a park or an exit order i
 | `/admin/memory`, the `memory` object of `/capacity` (`core/server`) | the lease's route |
 | `Server::hold_admission` | the engine's own yield; holding is the manager's, ahead of the worker |
 | the image-first virtual KV (`Pools::configure`'s `kv_virtual_mib`, `KVManager::carve`'s initial budget), `kvstream_prefix_host_off` | lease-only paths, and a switch that sized nothing |
-| `tests/gpu_lease_test.cpp`, `mempress_board_test.cpp`, `mempress_policy_test.cpp`, `manager_policy_vectors_test.cpp` | their tests. Order handling moved to `mempress_agent_test.cpp`; the pressure boundaries to `manager/src/policy.rs`; `tests/data/policy/vram_vectors.json` stays, frozen, as the vectors the manager's ladder is held to |
+| `tests/gpu_lease_test.cpp`, `mempress_board_test.cpp`, `mempress_policy_test.cpp`, `manager_policy_vectors_test.cpp` | their tests. Order handling moved to `mempress_agent_test.cpp`; the pressure boundaries to `manager/src/policy.rs`. `tests/data/policy/vram_vectors.json` (the retired C++ ladder's frozen plans) was removed on 2026-11-18, when the LoRA delta it ranked was retired |
 
 Options removed, each refused by name with what replaced it (`g_removed` in `core/config.cpp`, one
 `config_test` case an option): `--mem-arbiter`, `--mem-manager`, `--mem-state-dir`,
