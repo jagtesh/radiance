@@ -3,8 +3,7 @@
 
 The profiles file is the one radiance.conf names: each [model:NAME] section's image-aux-config JSON
 gives a `lora_profiles_file` (deploy/lora-profiles/krea2.json for krea2), which the engine reads
-when it starts; with --lora-delta it turns each stack into delta weights on the card the first time
-the stack is used. This tool does the whole change in one go: edit the file, then, through radiance
+when it starts, loading a stack's adapter files from disk when a request first names it. This tool does the whole change in one go: edit the file, then, through radiance
 manager, wait until each model that reads the file is idle, stop it (it saves its KV and exits; the
 next request starts it with the new file), and render one small picture with the profile to check
 the engine takes it.
@@ -12,7 +11,7 @@ the engine takes it.
   lora-profile.py list
   lora-profile.py set skye RLY-thot_shot-KREA2-skye-v1-trigger-rlyskye=0.9 realism_engine_krea2_v3.1=1.0
   lora-profile.py set skye PornKrea2_epoch_10=0          # 0 removes it from the stack
-  lora-profile.py build [PROFILE ...]                    # (re)build delta weights, all profiles by default
+  lora-profile.py build [PROFILE ...]                    # load and render each profile once, all by default
   lora-profile.py set ... --no-build                     # edit only
   lora-profile.py --config PATH --manager URL ...        # another settings file or manager
 

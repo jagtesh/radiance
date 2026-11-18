@@ -481,12 +481,13 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
-- [ ] Krea2 LoRA switching without delta weights (agreed with the user 2026-11-18): remove
-  `--lora-delta`, its 15 GiB disk cache and the Stage 6 delta park executor (manager item
-  `lora_delta`, protocol bump); LoKr through the base MXFP4 GEMM on a reshaped view
-  (`krea2_lokr_mx`, w2 encoded to MXFP4 on load) behind `lora-fast = on` (default), exact
-  bf16 fallback otherwise; adapters always read from disk, no LoRA cache. Then measure against
-  the expected ~8.5–9.5 s for a 1024² default stack (delta was 11.3 s, no LoRA 6.9 s).
+- [ ] Krea2 LoRA: make the low-rank LoRA ops fast (found 2026-11-18 after the delta removal,
+  84d00d96). 1024² denoise: base 5.47 s, default stack (rank 256 + 32 LoRA) 11.85 s, + Realism
+  LoKr 14.1 s. LoKr via krea2_lokr_mx costs +2.3 s as estimated; the low-rank shrink/expand cost
+  +6.4 s (~4.5x the ~12% FLOPs it should). Candidates: expand only each module's rank block on
+  fused weights (qkv R 960 -> 288 a part), run shrink/expand through the tuned fp8/bf16 GEMM rows.
+  Stack switch is 5.2 s (default) / 8.5 s (+Realism): host compose and W2 encode, also to cut.
+  Waiting on the user's go-ahead.
 - (image-variation sampling/quality checks are delegated to the user below)
 
 Waiting on the user

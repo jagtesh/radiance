@@ -477,10 +477,9 @@ pages costs only 0.04 s/GiB (fresh ones 0.25-2 s/GiB).
   receive a partial answer. Freed capacity is available to subsequent requests.
 
 - **Prepared weights and disk limits (2026-11-16).** Production sets `layout-cache = off`:
-  prepared base model layouts are not saved for future startups. LoRA combinations use the separate
-  `cache/lora` directory, capped at `lora-cache-max-gib = 15` GiB across workers. A cache reader
-  holds a shared budget lock; a writer needs the exclusive lock, evicts old combinations and
-  reserves its whole file before writing. A busy cache is a miss, never permission to exceed the cap.
+  prepared base model layouts are not saved for future startups. (LoRA combinations had a separate
+  15 GiB `cache/lora` of delta weights until 2026-11-18; delta weights and that cache were removed,
+  12.2 GiB deleted, and adapters are now read from disk on every stack switch.)
 - **Integrity.** A fully covered group without an original-file restore path may park only after
   a successful RAM copy or a sealed disk fallback. A refusal retains its VRAM. Restore checks
   retain the only backing on failure; they never substitute an unavailable container source.
