@@ -1,5 +1,6 @@
 /* lora/adapter.cpp -- see adapter.h. Host code only. */
 #include "adapter.h"
+#include "simd.h"
 
 #include "rad_plugin.h"
 
@@ -67,7 +68,7 @@ int as_matrix(const StTensor* t, const char* what, int64_t* rows, int64_t* cols,
     *cols = t->numel() / (t->shape[0] ? t->shape[0] : 1);
     if (out) {
         out->resize((size_t)(*rows * *cols));
-        for (int64_t i = 0; i < *rows * *cols; ++i) (*out)[(size_t)i] = elem(*t, i);
+        simd::to_f32(t->dtype, t->data, out->data(), *rows * *cols);
     }
     return RAD_OK;
 }
@@ -360,7 +361,7 @@ int module_delta(const FileModule& m, double w, Delta* out, std::string* err) {
                                               "pair", m.key.c_str(), shape_str(m.t[0]->shape).c_str(),
                                               shape_str(m.t[1]->shape).c_str(), (long long)r));
         const double s = w * (has_alpha && r > 0 ? alpha / (double)r : 1.0);
-        for (float& x : B) x = (float)(x * s);
+        simd::scale_f32_d(B.data(), (int64_t)B.size(), s);
         out->N = N; out->K = K; out->r = r; out->rank_bound = r; out->low_rank = true;
         out->A = std::move(A); out->B = std::move(B);
         /* The energy costs r^2 (N + K) and only a truncation reads it: truncate() works it out. */
@@ -784,6 +785,14 @@ int compose(const KeyMap& km, const std::vector<Strength>& ads, int max_rank,
     out->clear();
     *rep = ComposeReport{};
     std::map<std::string, std::vector<Part>> by;
+    struct Job {
+        const Strength* s;
+        const FileModule* fm;
+        std::vector<Target> ts;
+        std::shared_ptr<Delta> d;
+        std::string err;
+    };
+    std::vector<Job> jobs;
     for (const Strength& s : ads) {
         if (!s.file) return fail(err, RAD_E_INVAL, "adapter '" + s.name + "' is not open");
         for (const auto& [t, why] : s.file->skipped()) rep->skipped.push_back(s.name + ": " + t + ": " + why);
@@ -791,13 +800,34 @@ int compose(const KeyMap& km, const std::vector<Strength>& ads, int max_rank,
         for (const FileModule& fm : s.file->modules()) {
             if (separate_full_lokr && fm.kind == FileModule::LOKR && fm.t[0] && fm.t[3]) continue;
             std::string why;
-            const std::vector<Target> ts = km.resolve(fm.key, &why);
+            std::vector<Target> ts = km.resolve(fm.key, &why);
             if (ts.empty()) { rep->unplaced.push_back(s.name + ": " + fm.key + ": " + why); continue; }
             if (separate_full_lokr && std::all_of(ts.begin(), ts.end(), [&](const Target& t) { return km.is_mix_module(t.module); })) continue;
-            auto d = std::make_shared<Delta>();
-            std::string e;
-            if (module_delta(fm, s.weight, d.get(), &e) < 0)
-                return fail(err, RAD_E_FORMAT, s.name + ": " + e);
+            jobs.push_back({ &s, &fm, std::move(ts), std::make_shared<Delta>(), {} });
+        }
+    }
+    /* Every module's delta at once: reading and scaling the factors is most of a stack switch
+     * (gigabytes of bf16), and the modules are independent. */
+    {
+        std::atomic<size_t> nj{ 0 };
+        auto run = [&] {
+            for (size_t i; (i = nj.fetch_add(1)) < jobs.size();)
+                if (module_delta(*jobs[i].fm, jobs[i].s->weight, jobs[i].d.get(), &jobs[i].err) < 0 && jobs[i].err.empty())
+                    jobs[i].err = "module " + jobs[i].fm->key;
+        };
+        const unsigned hw = std::max(1u, std::min(16u, std::thread::hardware_concurrency()));
+        std::vector<std::thread> th;
+        for (unsigned t = 1; t < hw && t < jobs.size(); ++t) th.emplace_back(run);
+        run();
+        for (std::thread& t : th) t.join();
+    }
+    for (Job& j : jobs) {
+        const Strength& s = *j.s;
+        const FileModule& fm = *j.fm;
+        if (!j.err.empty()) return fail(err, RAD_E_FORMAT, s.name + ": " + j.err);
+        const std::shared_ptr<Delta>& d = j.d;
+        {
+            const std::vector<Target>& ts = j.ts;
             for (const Target& t : ts) {
                 Part p;
                 p.d = d;

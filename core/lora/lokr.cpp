@@ -29,6 +29,7 @@
 #include "lokr.h"
 #include "declare.h"
 #include "mxfp4.h"
+#include "simd.h"
 #include "build/rad_build.h"
 #include "rad_internal.h"
 #include "rad_device.h"
@@ -353,7 +354,7 @@ int copy_full_lokr(Program& p, int slot, const std::vector<Strength>& ads, RadSt
         const FileModule& m = *list[i]->module;
         Stored& o = stored[i];
         std::vector<float> w2((size_t)(lp.C * lp.E));
-        for (size_t e = 0; e < w2.size(); ++e) w2[e] = rad_bf16_to_f32(((const uint16_t*)m.t[3]->data)[e]);
+        simd::to_f32(RAD_BF16, m.t[3]->data, w2.data(), (int64_t)w2.size());
         std::vector<uint8_t> codes((size_t)(lp.C * lp.E / 2)), exps((size_t)(lp.C * (lp.E / 32)));
         (void)mxfp4_encode(w2.data(), lp.C, lp.E, codes.data(), exps.data());
         std::vector<float>().swap(w2);
