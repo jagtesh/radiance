@@ -481,10 +481,10 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
-- [ ] Krea2 LoRA stack switch time (krea2_lora_gemm landed 2026-11-18: 1024² default stack 8.5 s
-  end to end, was 13.4 s; Realism 10.9 s; no LoRA 6.9 s). A switch is 6.8 s (default) / 8.2 s
-  (+Realism): compose 2.9 s, pack_modules 1.8 s, upload 2.0 s (pageable copies of 2.9 GiB),
-  Realism's W2 encode 1.4 s. Candidates: pinned staging, parallel compose/pack. Asked the user.
+- [ ] Krea2 LoRA stack switch, what is left after SIMD (2026-11-18): a switch is 1.9-2.1 s
+  (default) / 3.3 s (+Realism), was 6.8 / 8.2 s. Remaining: compose 0.65 s, pack 0.33 s, encode +
+  upload 0.95-1.1 s (pageable copies of 2.9 GiB), Realism's W2 MXFP4 encode 1.3 s. Candidates:
+  pinned staging for the upload, an AVX2 mxfp4_encode. Optional; ask before starting.
 - (image-variation sampling/quality checks are delegated to the user below)
 
 Waiting on the user

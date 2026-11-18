@@ -14,6 +14,7 @@
 #include "lora/adapter.h"
 #include "lora/lora.h"
 #include "lora/mxfp4.h"
+#include "lora/simd.h"
 #include "lora/lokr.h"
 #include "lora/mix.h"
 #include "plugin/registry.h"
@@ -28,6 +29,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <fstream>
 #include <map>
 #include <string>
@@ -723,4 +725,61 @@ TEST(mxfp4_encode_stores_a_matrix_within_the_grid_and_grid_values_exactly) {
     std::vector<float> gb((size_t)K);
     lora::mxfp4_decode(gc.data(), ge.data(), 1, K, gb.data());
     for (int64_t k = 0; k < K; ++k) CHECK(gb[(size_t)k] == grid[(size_t)k]);
+}
+
+/* ================================================================== SIMD conversions
+ * lora/simd.h's vector forms give the scalar conversions' bits, on random values and the edges
+ * (zero, subnormals, ties, saturation, NaN, infinity), over lengths that leave a scalar tail. */
+TEST(lora_simd_conversions_give_the_scalar_bits) {
+    uint32_t seed = 0x9e3779b9u;
+    auto next = [&] { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; };
+    std::vector<float> f;
+    const float edges[] = { 0.0f, -0.0f, 1.0f, -1.0f, 448.0f, 449.0f, 464.0f, 480.0f, -500.0f, 1e30f,
+                            std::ldexp(1.0f, -6), std::ldexp(1.0f, -7), std::ldexp(1.0f, -9), std::ldexp(1.0f, -10),
+                            std::ldexp(1.5f, -10), std::ldexp(1.0f, -11), std::ldexp(3.0f, -10), 1.0625f, 1.1875f,
+                            std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity(),
+                            std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::denorm_min() };
+    for (float e : edges) f.push_back(e);
+    for (int i = 0; i < 20000; ++i) {
+        uint32_t u = next();
+        float x;
+        std::memcpy(&x, &u, 4);
+        f.push_back(i % 3 == 0 ? x : (float)((int)(next() % 2000001) - 1000000) * std::ldexp(1.0f, (int)(next() % 40) - 30));
+    }
+    f.push_back(0.5f);   /* a tail of 1 past the 8-lane blocks */
+    const int64_t n = (int64_t)f.size();
+    std::vector<uint16_t> b(n), bs(n), h(n);
+    lora::simd::f32_to_bf16(f.data(), b.data(), n);
+    for (int64_t i = 0; i < n; ++i) CHECK_EQ((int)b[(size_t)i], (int)rad_f32_to_bf16(f[(size_t)i]));
+    std::vector<float> back(n), back16(n);
+    REQUIRE(lora::simd::to_f32(RAD_BF16, b.data(), back.data(), n));
+    for (int64_t i = 0; i < n; ++i) {
+        const float want = rad_bf16_to_f32(b[(size_t)i]);
+        CHECK(std::memcmp(&back[(size_t)i], &want, 4) == 0);
+        h[(size_t)i] = (uint16_t)next();
+    }
+    REQUIRE(lora::simd::to_f32(RAD_F16, h.data(), back16.data(), n));
+    for (int64_t i = 0; i < n; ++i) {
+        const float want = rad_f16_to_f32(h[(size_t)i]);
+        CHECK(std::memcmp(&back16[(size_t)i], &want, 4) == 0 || (std::isnan(want) && std::isnan(back16[(size_t)i])));
+    }
+    lora::simd::bf16_scale_bf16(b.data(), bs.data(), n, 0.3f);
+    for (int64_t i = 0; i < n; ++i) CHECK_EQ((int)bs[(size_t)i], (int)rad_f32_to_bf16(rad_bf16_to_f32(b[(size_t)i]) * 0.3f));
+    std::vector<float> sc(f);
+    lora::simd::scale_f32_d(sc.data(), n, 1.3);
+    for (int64_t i = 0; i < n; ++i) {
+        const float want = (float)(f[(size_t)i] * 1.3);
+        CHECK(std::memcmp(&sc[(size_t)i], &want, 4) == 0 || (std::isnan(want) && std::isnan(sc[(size_t)i])));
+    }
+    std::vector<uint8_t> e8(n);
+    for (const float mul : { 1.0f, 37.5f, 1.0f / 448.0f }) {
+        lora::simd::f32_to_e4m3(f.data(), e8.data(), n, mul);
+        for (int64_t i = 0; i < n; ++i) CHECK_EQ((int)e8[(size_t)i], (int)rad_f32_to_fp8e4m3(f[(size_t)i] * mul));
+    }
+    std::vector<float> fin;
+    for (float x : f) if (std::isfinite(x)) fin.push_back(x);
+    float want = 0.0f;
+    for (float x : fin) want = std::max(want, std::fabs(x));
+    CHECK_EQ(lora::simd::absmax_f32(fin.data(), (int64_t)fin.size()), want);
+    CHECK_EQ(lora::simd::absmax_f32(fin.data(), 0), 0.0f);
 }

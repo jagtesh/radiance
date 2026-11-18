@@ -1,6 +1,7 @@
 /* lora/gemm.cpp -- see gemm.h (krea2_lora_gemm). */
 #include "gemm.h"
 #include "declare.h"
+#include "simd.h"
 #include "build/rad_build.h"
 #include "rad_device.h"
 #include "rad_encoding.h"
@@ -161,25 +162,20 @@ int krea2_lora_gemm_pack(const Program& P, const LoraPool& lp, const PackedSite&
     /* A: e4m3 codes with a bf16 scale per 128 x 128 tile, the scale the tile's largest |a| / 448
      * rounded up. Rows past r are zero. */
     std::vector<float> af((size_t)(r * K));
-    for (size_t i = 0; i < af.size(); ++i) af[i] = rad_bf16_to_f32(ps.a[i]);
+    simd::to_f32(RAD_BF16, ps.a.data(), af.data(), r * K);
     std::vector<uint8_t> codes((size_t)(Rp * K), 0);
     for (int64_t ti = 0; ti * kBlk < r; ++ti)
         for (int64_t tk = 0; tk < sk; ++tk) {
             const int64_t i1 = std::min(r, (ti + 1) * kBlk);
             float amax = 0.0f;
-            for (int64_t i = ti * kBlk; i < i1; ++i) {
-                const float* row = &af[(size_t)(i * K + tk * kBlk)];
-                for (int64_t k = 0; k < kBlk; ++k) amax = std::max(amax, std::fabs(row[k]));
-            }
+            for (int64_t i = ti * kBlk; i < i1; ++i)
+                amax = std::max(amax, simd::absmax_f32(&af[(size_t)(i * K + tk * kBlk)], kBlk));
             if (!(amax > 0.0f) || !std::isfinite(amax)) continue;
             const uint16_t sb = bf16_up(amax / 448.0f);
             std::memcpy(&out[1][(size_t)((ti * sk + tk) * 2)], &sb, 2);
             const float inv = 1.0f / rad_bf16_to_f32(sb);
-            for (int64_t i = ti * kBlk; i < i1; ++i) {
-                const float* row = &af[(size_t)(i * K + tk * kBlk)];
-                uint8_t* c = &codes[(size_t)(i * K + tk * kBlk)];
-                for (int64_t k = 0; k < kBlk; ++k) c[k] = rad_f32_to_fp8e4m3(row[k] * inv);
-            }
+            for (int64_t i = ti * kBlk; i < i1; ++i)
+                simd::f32_to_e4m3(&af[(size_t)(i * K + tk * kBlk)], &codes[(size_t)(i * K + tk * kBlk)], kBlk, inv);
         }
     const std::vector<const Resolved*> rs = resolved_rows(P, lp.g_op);
     if (rs.empty()) { *err = "the shrink of '" + lp.weight + "' has no resolved row"; return RAD_E_STATE; }
@@ -203,9 +199,7 @@ int krea2_lora_gemm_pack(const Program& P, const LoraPool& lp, const PackedSite&
     for (int64_t y = 0; y < N; ++y) {
         const float sc = ps.scale[(size_t)y];
         if (sc == 0.0f) continue;
-        const uint16_t* src = &ps.b[(size_t)(y * R)];
-        uint16_t* dst = bp + y * Rp;
-        for (int64_t j = 0; j < r; ++j) dst[j] = rad_f32_to_bf16(rad_bf16_to_f32(src[j]) * sc);
+        simd::bf16_scale_bf16(&ps.b[(size_t)(y * R)], bp + y * Rp, r, sc);
     }
     return RAD_OK;
 }

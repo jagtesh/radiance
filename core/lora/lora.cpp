@@ -1,5 +1,8 @@
 /* lora.cpp -- see lora.h. Pure host code: nothing here reaches a device. */
 #include "lora.h"
+#include "simd.h"
+#include <thread>
+#include <atomic>
 
 #include "../format/safetensors.h"
 #include "../format/share.h"
@@ -1059,10 +1062,12 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
 
     /* ---- pack, pool by pool */
     packed->resize((size_t)n_pools);
-    for (int32_t p = 0; p < n_pools; ++p) {
+    /* Pool by pool on the host's cores: zeroing and filling the slot-sized A and B of every pool
+     * is a stack switch's largest host step, and the pools are independent. */
+    auto pack_one = [&](int32_t p, std::string* err) -> int {
         PackedSite& out = (*packed)[(size_t)p];
         out.pool = p;
-        if (!rep[(size_t)p]) continue;
+        if (!rep[(size_t)p]) return RAD_OK;
         const Site& s = *rep[(size_t)p];
         out.a.assign((size_t)(s.R * s.K_r), 0);
         out.b.assign((size_t)(s.N_r * s.R), 0);
@@ -1074,7 +1079,7 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
             auto it = placed.find({ p, (int32_t)i });
             if (it != placed.end()) { am[i] = it->second; any = true; }
         }
-        if (!any) continue;
+        if (!any) return RAD_OK;
         out.empty = false;
         const int P = (int)s.part_total.size();
 
@@ -1208,9 +1213,13 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
             const StTensor& A = *am[i]->A;
             const int64_t r = am[i]->rank, kc = A.shape[1];
             const int64_t t0 = off[i];
-            for (int64_t j = 0; j < r; ++j)
-                for (int64_t k = 0; k < s.K_r; ++k)
-                    out.a[(size_t)((t0 + j) * s.K_r + k)] = elem_bf16(A, j * kc + s.k_lo + k);
+            for (int64_t j = 0; j < r; ++j) {
+                uint16_t* dst = &out.a[(size_t)((t0 + j) * s.K_r)];
+                const int64_t at = j * kc + s.k_lo;
+                if (A.dtype == RAD_F32) simd::f32_to_bf16((const float*)A.data + at, dst, s.K_r);
+                else if (A.dtype == RAD_BF16) std::memcpy(dst, A.data + 2 * at, (size_t)s.K_r * 2);
+                else for (int64_t k = 0; k < s.K_r; ++k) dst[k] = elem_bf16(A, at + k);
+            }
         }
         for (const SitePart& sp : parts) {
             size_t i = 0;
@@ -1222,11 +1231,29 @@ int pack_modules(const std::vector<Site>& sites, int max_rank,
                 const int64_t yr = sp.y_col + (row - sp.src_lo);
                 if (yr < 0 || yr >= s.N_r)
                     return fail(err, RAD_E_STATE, fmt("weight '%s': a part lands outside y", s.weight.c_str()));
-                for (int64_t j = 0; j < r; ++j)
-                    out.b[(size_t)(yr * s.R + off[i] + j)] = elem_bf16(B, row * r + j);
+                uint16_t* dst = &out.b[(size_t)(yr * s.R + off[i])];
+                if (B.dtype == RAD_F32) simd::f32_to_bf16((const float*)B.data + row * r, dst, r);
+                else if (B.dtype == RAD_BF16) std::memcpy(dst, B.data + 2 * row * r, (size_t)r * 2);
+                else for (int64_t j = 0; j < r; ++j) dst[j] = elem_bf16(B, row * r + j);
                 out.scale[(size_t)yr] = am[i]->scale;
             }
         }
+            return RAD_OK;
+    };
+    {
+        std::vector<std::string> errs((size_t)n_pools);
+        std::vector<int> rcs((size_t)n_pools, RAD_OK);
+        std::atomic<int32_t> next{ 0 };
+        auto run = [&] {
+            for (int32_t p; (p = next.fetch_add(1)) < n_pools;) rcs[(size_t)p] = pack_one(p, &errs[(size_t)p]);
+        };
+        const unsigned hw = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
+        std::vector<std::thread> th;
+        for (unsigned t = 1; t < hw && (int32_t)t < n_pools; ++t) th.emplace_back(run);
+        run();
+        for (std::thread& t : th) t.join();
+        for (int32_t p = 0; p < n_pools; ++p)
+            if (rcs[(size_t)p] < 0) { *err = errs[(size_t)p]; return rcs[(size_t)p]; }
     }
     return RAD_OK;
 }
