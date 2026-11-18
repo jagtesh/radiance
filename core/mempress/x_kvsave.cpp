@@ -215,6 +215,8 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
             /* Without every entry above it, no lookup reaches it. */
             if (!it.reachable || (it.parent.valid() && !written.count(it.parent))) { ++r.skipped; continue; }
             const void* src = nullptr;
+            SavedEntryMeta m;
+            bool known = false;   /* m.sum checked as the entry was read back */
             const int32_t slot = T.host_slot_of(it.key);
             if (slot >= 0) src = T.arena().at(slot);
             else if (saved_) {
@@ -226,14 +228,13 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
                     const uint64_t tr = rad_mono_ns();
                     const bool got = saved_->read(ref, bounce.data(), &why);
                     read_ns += rad_mono_ns() - tr;
-                    if (got) src = bounce.data();
+                    if (got) { src = bounce.data(); m.sum = ref.sum; known = ref.bytes == (uint64_t)eb; }
                     else RAD_WARN("kv save: %s; the entry is left out", why.c_str());
                 }
             }
             if (!src) { ++r.skipped; continue; }
             if (!fits(per_entry, idx_entry)) { r.bytes_hit = true; stop = true; break; }
-            SavedEntryMeta m;
-            if (!w.add(src, (uint64_t)eb, &m.off, &m.sum)) {
+            if (!w.add(src, (uint64_t)eb, &m.off, &m.sum, known)) {
                 r.why = fmt("writing %s failed", w.path().c_str());
                 w.abort();
                 return r;
@@ -253,6 +254,8 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
             if (sp == snaps_at.end()) continue;
             for (const SnapSrc& s : sp->second) {
                 const void* ssrc = nullptr;
+                SavedSnapMeta q;
+                bool sknown = false;
                 if (s.slot >= 0) ssrc = d_.snapshots->at(s.slot);
                 else if (saved_) {
                     SavedKv::Snap ss;
@@ -260,14 +263,17 @@ SaveResult XKv::save(const SaveOptions& o, const SaveIdentity& id) {
                     if (saved_->snap(s.key, &ss)) {
                         bounce.resize((size_t)std::max<int64_t>(sb, eb));
                         (void)w.drain();
-                        if (saved_->read(ss.ref, bounce.data(), &why)) ssrc = bounce.data();
+                        if (saved_->read(ss.ref, bounce.data(), &why)) {
+                            ssrc = bounce.data();
+                            q.sum = ss.ref.sum;
+                            sknown = ss.ref.bytes == (uint64_t)sb;
+                        }
                         else RAD_WARN("kv save: %s; the snapshot is left out", why.c_str());
                     }
                 }
                 if (!ssrc) continue;
                 if (!fits(per_snap, idx_snap)) { r.bytes_hit = true; stop = true; break; }
-                SavedSnapMeta q;
-                if (!w.add(ssrc, (uint64_t)sb, &q.off, &q.sum)) {
+                if (!w.add(ssrc, (uint64_t)sb, &q.off, &q.sum, sknown)) {
                     r.why = fmt("writing %s failed", w.path().c_str());
                     w.abort();
                     return r;

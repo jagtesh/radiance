@@ -1,6 +1,7 @@
 /* imaging.cpp -- PIL's Lanczos resize and alpha paste, and ATen's float bicubic resize.
  * The PIL routines follow Pillow's src/libImaging/Resample.c, Convert.c, and Paste.c. */
 #include "mm/imaging.h"
+#include "util/simd.h"
 
 #include <algorithm>
 #include <cmath>
@@ -120,21 +121,37 @@ static void resize_rgba(const FrameRGBA& src, int32_t w, int32_t h, bool bilinea
     std::vector<uint8_t> tmp;
     const uint8_t* rows = pre.data();
     int rw = iw, row0 = 0;
+    /* Both passes sum each output byte's taps in integers (any order gives the same sum), a row
+     * of outputs at a time: the vertical pass straight off the rows, the horizontal one off a
+     * transposed copy, so that its taps are rows too. */
+    const int32_t bias = 1 << (kPrecision - 1);
+    std::vector<int32_t> acc;
     if (horiz) {
         const int th = vert ? y_last - y_first : ih;
         const int off = vert ? y_first : 0;
         tmp.assign((size_t)w * th * 4, 0);
-        for (int yy = 0; yy < th; ++yy)
+        /* kRows rows at a time, transposed so that pixel x's kRows RGBa values are contiguous. */
+        constexpr int kRows = 16;
+        std::vector<uint32_t> cols((size_t)iw * kRows);
+        acc.resize((size_t)kRows * 4);
+        for (int y0 = 0; y0 < th; y0 += kRows) {
+            const int rb = std::min(kRows, th - y0);
+            for (int r = 0; r < rb; ++r) {
+                const uint8_t* sr = pre.data() + (size_t)(y0 + r + off) * iw * 4;
+                for (int x = 0; x < iw; ++x) std::memcpy(&cols[(size_t)x * rb + r], sr + (size_t)x * 4, 4);
+            }
+            const uint8_t* cb = (const uint8_t*)cols.data();
             for (int xx = 0; xx < w; ++xx) {
                 const int xmin = ax.bounds[(size_t)xx * 2], xn = ax.bounds[(size_t)xx * 2 + 1];
                 const int* k = &ax.kk[(size_t)xx * ax.ksize];
-                int s[4] = { 1 << (kPrecision - 1), 1 << (kPrecision - 1), 1 << (kPrecision - 1),
-                             1 << (kPrecision - 1) };
-                const uint8_t* p = pre.data() + ((size_t)(yy + off) * iw + xmin) * 4;
+                std::fill(acc.begin(), acc.begin() + rb * 4, bias);
                 for (int x = 0; x < xn; ++x)
-                    for (int c = 0; c < 4; ++c) s[c] += (int)p[(size_t)x * 4 + c] * k[x];
-                for (int c = 0; c < 4; ++c) tmp[((size_t)yy * w + xx) * 4 + c] = clip8(s[c]);
+                    simd::axpy_u8_i32(acc.data(), cb + (size_t)(xmin + x) * rb * 4, k[x], (int64_t)rb * 4);
+                for (int r = 0; r < rb; ++r)
+                    for (int c = 0; c < 4; ++c)
+                        tmp[((size_t)(y0 + r) * w + xx) * 4 + c] = clip8(acc[(size_t)r * 4 + c]);
             }
+        }
         rows = tmp.data();
         rw = w;
         row0 = vert ? y_first : 0;
@@ -142,18 +159,15 @@ static void resize_rgba(const FrameRGBA& src, int32_t w, int32_t h, bool bilinea
     std::vector<uint8_t> res;
     if (vert) {
         res.assign((size_t)rw * h * 4, 0);
+        acc.resize((size_t)rw * 4);
         for (int yy = 0; yy < h; ++yy) {
             const int ymin = ay.bounds[(size_t)yy * 2] - row0, yn = ay.bounds[(size_t)yy * 2 + 1];
             const int* k = &ay.kk[(size_t)yy * ay.ksize];
-            for (int xx = 0; xx < rw; ++xx) {
-                int s[4] = { 1 << (kPrecision - 1), 1 << (kPrecision - 1), 1 << (kPrecision - 1),
-                             1 << (kPrecision - 1) };
-                for (int y = 0; y < yn; ++y) {
-                    const uint8_t* p = rows + ((size_t)(y + ymin) * rw + xx) * 4;
-                    for (int c = 0; c < 4; ++c) s[c] += (int)p[c] * k[y];
-                }
-                for (int c = 0; c < 4; ++c) res[((size_t)yy * rw + xx) * 4 + c] = clip8(s[c]);
-            }
+            std::fill(acc.begin(), acc.end(), bias);
+            for (int y = 0; y < yn; ++y)
+                simd::axpy_u8_i32(acc.data(), rows + (size_t)(y + ymin) * rw * 4, k[y], (int64_t)rw * 4);
+            uint8_t* o = res.data() + (size_t)yy * rw * 4;
+            for (size_t i = 0; i < (size_t)rw * 4; ++i) o[i] = clip8(acc[i]);
         }
     } else {
         res.assign(rows, rows + (size_t)rw * (horiz ? h : ih) * 4);
@@ -246,44 +260,67 @@ AaTaps aa_taps_f32(int32_t in, int32_t out) {
 
 void resize_bicubic_aa_f32(const Frame& in, int32_t w, int32_t h, std::vector<float>* out,
                           bool unit_input) {
-    std::vector<float> src((size_t)in.w * in.h * 3);
     const float divisor = unit_input ? 255.0f : 1.0f;
-    for (size_t i = 0; i < src.size(); ++i) src[i] = float(in.rgb[i]) / divisor;
-    /* Width first, then height; a side that keeps its size is skipped (its taps are the identity). */
+    float unit[256];   /* float(v) / divisor for every byte, the values the division gives */
+    for (int v = 0; v < 256; ++v) unit[v] = float(v) / divisor;
+    /* The source as floats: only the vertical-only resize reads it whole; the horizontal pass
+     * converts its row blocks as it transposes them. */
+    std::vector<float> src;
+    if (w == in.w) {
+        src.resize((size_t)in.w * in.h * 3);
+        for (size_t i = 0; i < src.size(); ++i) src[i] = unit[in.rgb[i]];
+    }
+    /* Width first, then height; a side that keeps its size is skipped (its taps are the identity).
+     * Each output sums its taps in order from 0.0f, a multiply and an add per tap (simd::axpy_f32),
+     * a row of outputs at a time: the vertical pass straight off the rows, the horizontal one off a
+     * transposed copy. */
     std::vector<float> mid;
     const std::vector<float>* cur = &src;
     int32_t cw = in.w;
     if (w != in.w) {
         const AaTaps t = aa_taps_f32(in.w, w);
         mid.assign((size_t)w * in.h * 3, 0.0f);
-        for (int32_t y = 0; y < in.h; ++y)
-            for (int32_t x = 0; x < w; ++x)
-                for (int c = 0; c < 3; ++c) {
-                    float acc = 0.0f;
-                    const float* wt = &t.w[(size_t)x * t.width];
-                    for (int32_t j = 0; j < t.n[(size_t)x]; ++j)
-                        acc += src[((size_t)y * in.w + t.lo[(size_t)x] + j) * 3 + c] * wt[j];
-                    mid[((size_t)y * w + x) * 3 + c] = acc;
+        /* kRows rows at a time, transposed so that pixel x's kRows * 3 values are contiguous
+         * (cols[x * span + r * 3 + c]); the block stays in cache. */
+        constexpr int32_t kRows = 16;
+        std::vector<float> cols((size_t)in.w * kRows * 3), acc((size_t)kRows * 3);
+        for (int32_t y0 = 0; y0 < in.h; y0 += kRows) {
+            const int32_t rb = std::min(kRows, in.h - y0);
+            const size_t span = (size_t)rb * 3;
+            for (int32_t r = 0; r < rb; ++r) {
+                const uint8_t* sr = &in.rgb[(size_t)(y0 + r) * in.w * 3];
+                for (int32_t x = 0; x < in.w; ++x) {
+                    float* d = &cols[(size_t)x * span + (size_t)r * 3];
+                    d[0] = unit[sr[(size_t)x * 3]];
+                    d[1] = unit[sr[(size_t)x * 3 + 1]];
+                    d[2] = unit[sr[(size_t)x * 3 + 2]];
                 }
+            }
+            for (int32_t x = 0; x < w; ++x) {
+                std::fill(acc.begin(), acc.begin() + (ptrdiff_t)span, 0.0f);
+                const float* wt = &t.w[(size_t)x * t.width];
+                for (int32_t j = 0; j < t.n[(size_t)x]; ++j)
+                    simd::axpy_f32(acc.data(), &cols[(size_t)(t.lo[(size_t)x] + j) * span], wt[j], (int64_t)span);
+                for (int32_t r = 0; r < rb; ++r)
+                    std::memcpy(&mid[((size_t)(y0 + r) * w + x) * 3], &acc[(size_t)r * 3], 12);
+            }
+        }
         cur = &mid;
         cw = w;
     }
     if (h != in.h) {
         const AaTaps t = aa_taps_f32(in.h, h);
-        out->assign((size_t)cw * h * 3, 0.0f);
+        const size_t row = (size_t)cw * 3;
+        out->assign(row * h, 0.0f);
         for (int32_t y = 0; y < h; ++y) {
             const float* wt = &t.w[(size_t)y * t.width];
-            for (int32_t x = 0; x < cw; ++x)
-                for (int c = 0; c < 3; ++c) {
-                    float acc = 0.0f;
-                    for (int32_t j = 0; j < t.n[(size_t)y]; ++j)
-                        acc += (*cur)[((size_t)(t.lo[(size_t)y] + j) * cw + x) * 3 + c] * wt[j];
-                    (*out)[((size_t)y * cw + x) * 3 + c] = acc;
-                }
+            float* acc = out->data() + (size_t)y * row;
+            for (int32_t j = 0; j < t.n[(size_t)y]; ++j)
+                simd::axpy_f32(acc, cur->data() + (size_t)(t.lo[(size_t)y] + j) * row, wt[j], (int64_t)row);
         }
         return;
     }
-    *out = *cur;
+    *out = cur == &mid ? std::move(mid) : std::move(src);
 }
 
 }  /* namespace mm */

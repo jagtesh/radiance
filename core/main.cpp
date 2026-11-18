@@ -9,6 +9,7 @@
 #include "hf_model.h"
 #include "rad_internal.h"
 #include "util/stallwatch.h"
+#include "util/simd.h"
 #include "diag/diag.h"
 #include "manager_protocol.h"
 
@@ -52,6 +53,7 @@ int main(int argc, char** argv) {
                 std::printf("%-34s %-48s [%s]\n", r.flag.c_str(), r.value.c_str(), r.source.c_str());
         return 0;
     }
+    rad::simd::set_resize_fma(cfg.resize_fma);
     if (!cfg.disabled_model_reason.empty()) return rad::server::serve_disabled_model(cfg) < 0 ? 1 : 0;
     if (cfg.proceed_incompatible) rad::Engine::print_unsupported_banner();
 

@@ -1,7 +1,7 @@
 /* lora/gemm.cpp -- see gemm.h (krea2_lora_gemm). */
 #include "gemm.h"
 #include "declare.h"
-#include "simd.h"
+#include "util/simd.h"
 #include "build/rad_build.h"
 #include "rad_device.h"
 #include "rad_encoding.h"

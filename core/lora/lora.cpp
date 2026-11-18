@@ -1,6 +1,6 @@
 /* lora.cpp -- see lora.h. Pure host code: nothing here reaches a device. */
 #include "lora.h"
-#include "simd.h"
+#include "util/simd.h"
 #include <thread>
 #include <atomic>
 

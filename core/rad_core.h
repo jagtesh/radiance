@@ -889,6 +889,7 @@ enum { RAD_P2P_AUTO = 0, RAD_P2P_ON = 1, RAD_P2P_OFF = 2 };
 
 struct Config {
     bool esrgan_host = false;          /* explicit F32 host-only 4x-ESRGAN service */
+    bool resize_fma = false;           /* --experimental-resize-fma: simd::set_resize_fma (util/simd.h) */
     std::string model;                 /* path to the .rad, or a Hugging Face repo id (hf_model.h) */
     LoraConfig  lora;                  /* --lora, --max-loras, --max-lora-rank, --lora-target-modules */
     std::string download_dir;          /* where a repo id is fetched to; empty = the XDG cache */

@@ -63,6 +63,20 @@ namespace rad::mp {
 /* FNV-1a 64 over 64-bit words in four lanes (about 8 GB/s here, against 1 GB/s byte-wise), folded
  * with the length; a tail shorter than a word is folded byte by byte. */
 uint64_t kvsave_sum(const void* p, size_t n);
+/* kvsave_sum in pieces, for hashing data while it is still in cache from a copy: update() with
+ * consecutive pieces, each a multiple of 32 bytes but the last, then finish() gives
+ * kvsave_sum(the whole, its length). */
+class KvSum {
+public:
+    void update(const void* p, size_t n);
+    uint64_t finish() const;
+private:
+    uint64_t h_[4] = { 0xcbf29ce484222325ull, 0x84222325cbf29ce4ull,
+                       0x9ce484222325cbf2ull, 0x2325cbf29ce48422ull };
+    uint64_t n_ = 0;
+    unsigned char tail_[32] = {};
+    uint32_t tail_n_ = 0;
+};
 
 /* ------------------------------------------------------------------ identity */
 /* What a save must match to be adopted. `layout` is a description of everything that decides what
@@ -144,8 +158,10 @@ public:
     bool open_chunks(std::shared_ptr<ChunkList> chunks, const std::string& label, std::string* why);
     /* Appends one record, 4096-aligned and padded; `*off` and `*sum` say where and what. Into
      * chunks the write runs on a writer thread while the caller checksums the next record, so
-     * `data` must stay valid until drain() (or finish()) returns. */
-    bool add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum);
+     * `data` must stay valid until drain() (or finish()) returns.
+     * With `known`, `*sum` already holds the record's kvsave_sum (checked as it was read back from
+     * an earlier save) and is not computed again: the same file, one pass over the data fewer. */
+    bool add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum, bool known = false);
     /* Waits until every record handed to add() is written; false if a write failed. Call before
      * the memory behind those records is reused or freed. */
     bool drain();

@@ -1,6 +1,6 @@
 /* lora/adapter.cpp -- see adapter.h. Host code only. */
 #include "adapter.h"
-#include "simd.h"
+#include "util/simd.h"
 
 #include "rad_plugin.h"
 

@@ -2,6 +2,7 @@
 #include "rad_plugin.h"
 #include "rad_runtime.h"
 #include "rad_krea_rebalance.h"
+#include "util/simd.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -14,14 +15,21 @@ void rebalance(ConditioningRows& rows, int32_t options) {
     if (preset >= 4) return; // Matches the native encoder's handling of unknown preset rows.
     if (rows.tokens < 1 || rows.bf16.size() != size_t(rows.tokens) * 12 * 2560)
         throw std::invalid_argument("krea: invalid tap rows for rebalance");
-    for (size_t i = 0; i < rows.bf16.size(); ++i) {
-        const float gain = float(RAD_KREA_REBALANCE[preset][(i / 2560) % 12]);
-        const float value = rad_bf16_to_f32(rows.bf16[i]) * gain;
-        rows.bf16[i] = rad_f32_to_bf16(value);
-        if (!std::isfinite(rad_bf16_to_f32(rows.bf16[i])))
+    /* One gain per 2560-wide tap run: rad_f32_to_bf16(rad_bf16_to_f32(x) * gain), vectorised. */
+    for (size_t at = 0; at < rows.bf16.size(); at += 2560) {
+        const float gain = float(RAD_KREA_REBALANCE[preset][(at / 2560) % 12]);
+        uint16_t* run = rows.bf16.data() + at;
+        simd::bf16_scale_bf16(run, run, 2560, gain);
+        if (!simd::bf16_all_finite(run, 2560))
             throw std::invalid_argument("krea: rebalanced tap overflows BF16");
     }
 }
+
+namespace {
+uint32_t float_dtype(const std::string& d) {
+    return d == "F32" ? RAD_F32 : d == "BF16" ? RAD_BF16 : d == "F16" ? RAD_F16 : 0;
+}
+}  /* namespace */
 Pipeline::Pipeline(Settings s)
     : encoder_(std::move(s.conditioning)), vae_(std::move(s.vae), std::move(s.vae_sha256)) {}
 
@@ -53,6 +61,10 @@ mm::FrameRGBA decoded_pixels(const provider::Tensor& pixels, int32_t pixel_heigh
         pixels.data.size() != h * w * pixels.shape[3] * element)
         throw std::runtime_error("krea VAE: invalid decoded BHWC pixels");
     mm::FrameRGBA out{int32_t(w), int32_t(h), std::vector<uint8_t>(h*w*4)};
+    if (simd::unit_to_rgba8(float_dtype(pixels.dtype), pixels.data.data(), int64_t(h * w),
+                            int(pixels.shape[3]), out.rgba.data()))
+        return out;
+    /* A nonfinite value: the scalar loop names it. */
     for (size_t i = 0; i < h*w; ++i)
         for (size_t c = 0; c < 4; ++c) {
             float v = 1.0f;
@@ -153,6 +165,8 @@ ConditioningRows conditioning_rows(const provider::Message& m, int64_t max_token
     ConditioningRows out;
     out.tokens = int64_t(t.shape[1]);
     out.bf16.resize(size_t(t.shape[1] * features));
+    if (simd::to_bf16_finite(float_dtype(t.dtype), t.data.data(), out.bf16.data(), int64_t(out.bf16.size())))
+        return out;
     for (size_t i = 0; i < out.bf16.size(); ++i) {
         float v;
         if (width == 4) std::memcpy(&v, t.data.data() + i * width, width);
