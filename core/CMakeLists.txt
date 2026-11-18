@@ -64,9 +64,6 @@ if(RAD_HIP_FOUND)
   # Weight-table entries written in stream order, values passed as arguments (runtime/wtab.h).
   target_sources(rad_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/runtime/wtab.hip)
   set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/runtime/wtab.hip PROPERTIES LANGUAGE HIP)
-  # Runtime LoRA's delta weights summed and encoded on the card (lora/delta_gpu.h).
-  target_sources(rad_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/lora/delta_gpu.hip)
-  set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/lora/delta_gpu.hip PROPERTIES LANGUAGE HIP)
   # Next-layer expert prefetch: prediction, plan and table patches (runtime/xprefetch.h).
   target_sources(rad_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/runtime/xprefetch.hip)
   set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/runtime/xprefetch.hip PROPERTIES LANGUAGE HIP)

@@ -1,6 +1,5 @@
-/* delta.cpp -- see delta.h. */
-#include "delta.h"
-#include "rad_plugin.h"
+/* mxfp4.cpp -- see mxfp4.h. */
+#include "mxfp4.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,43 +10,19 @@ namespace {
 
 constexpr float kMag[8] = { 0.0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f };
 
-/* Compiled for AVX2 + FMA as well and picked at load: both loops below are the whole cost of a
- * delta (tens of GFLOP a weight), and the core's baseline is SSE2. */
+/* Compiled for AVX2 + FMA as well and picked at load: the encode runs over every LoKr factor a
+ * stack switch loads (hundreds of millions of elements for Krea2's Realism), and the core's
+ * baseline is SSE2. */
 #if defined(__x86_64__) && defined(__GNUC__) && !defined(__clang__)
-#define RAD_DELTA_CLONES __attribute__((target_clones("arch=haswell", "default"), optimize("O3")))
+#define RAD_MX_CLONES __attribute__((target_clones("arch=haswell", "default"), optimize("O3")))
 #else
-#define RAD_DELTA_CLONES
+#define RAD_MX_CLONES
 #endif
-
-/* D[ny, kb] += B[ny, r] A[r, kb] with A's rows `as` apart and D's `ds` apart. The caller keeps
- * A's kb columns of every rank in cache, so this is r axpys of kb a row, four ranks at a time. */
-RAD_DELTA_CLONES
-void block_mm(const float* B, const float* A, float* D, int64_t ny, int64_t r, int64_t kb,
-              int64_t as, int64_t ds) {
-    for (int64_t y = 0; y < ny; ++y) {
-        const float* b = B + y * r;
-        float* __restrict d = D + y * ds;
-        int64_t j = 0;
-        for (; j + 4 <= r; j += 4) {
-            const float x0 = b[j], x1 = b[j + 1], x2 = b[j + 2], x3 = b[j + 3];
-            const float* a0 = A + j * as;
-            const float* a1 = a0 + as;
-            const float* a2 = a1 + as;
-            const float* a3 = a2 + as;
-            for (int64_t k = 0; k < kb; ++k) d[k] += x0 * a0[k] + x1 * a1[k] + x2 * a2[k] + x3 * a3[k];
-        }
-        for (; j < r; ++j) {
-            const float x = b[j];
-            const float* a = A + j * as;
-            for (int64_t k = 0; k < kb; ++k) d[k] += x * a[k];
-        }
-    }
-}
 
 /* One block of 32 at the MX exponent and at one above it: the e2m1 index nearest each |v| (ties
  * to the even index, saturating at 6) with the sign in bit 3, and each choice's squared error.
  * Branch-free: the index is the count of thresholds passed, the magnitude a sum of their steps. */
-RAD_DELTA_CLONES
+RAD_MX_CLONES
 void quantise_block(const float* v, float up0, float down0, uint8_t* c0, uint8_t* c1, float* e0,
                     float* e1) {
     const float up1 = up0 * 0.5f, down1 = down0 * 2.0f;
@@ -75,39 +50,6 @@ void quantise_block(const float* v, float up0, float down0, uint8_t* c0, uint8_t
 }
 
 }  /* namespace */
-
-void dense_delta(const PackedSite& ps, int64_t N, int64_t K, int64_t R, std::vector<float>* d) {
-    d->assign((size_t)(N * K), 0.0f);
-    if (ps.empty) return;
-    const int64_t r = ps.r_used > 0 && ps.r_used < R ? ps.r_used : R;
-    std::vector<float> a((size_t)(r * K)), b((size_t)(N * r));
-    for (size_t i = 0; i < a.size(); ++i) a[i] = rad_bf16_to_f32(ps.a[i]);
-    for (int64_t y = 0; y < N; ++y) {
-        const float s = ps.scale[(size_t)y];
-        for (int64_t j = 0; j < r; ++j) b[(size_t)(y * r + j)] = rad_bf16_to_f32(ps.b[(size_t)(y * R + j)]) * s;
-    }
-    /* Blocked so the kb columns of every rank of A (r kb floats) stay in the second-level cache
-     * while every row of B passes over them. */
-    const int64_t kb = std::max<int64_t>(64, std::min<int64_t>(K, (int64_t)(256 * 1024) / std::max<int64_t>(1, r) / 8 * 8));
-    for (int64_t k0 = 0; k0 < K; k0 += kb)
-        block_mm(b.data(), a.data() + k0, d->data() + k0, N, r, std::min(kb, K - k0), K, K);
-}
-
-void add_kron(std::vector<float>* d, int64_t K, int64_t y_col, const float* w1, int64_t A,
-              int64_t B, const uint16_t* w2, int64_t C, int64_t E, double strength) {
-    std::vector<float> w2f((size_t)(C * E));
-    for (size_t i = 0; i < w2f.size(); ++i) w2f[i] = rad_bf16_to_f32(w2[i]);
-    for (int64_t i = 0; i < A; ++i)
-        for (int64_t j = 0; j < B; ++j) {
-            const float x = (float)(strength * (double)w1[i * B + j]);
-            if (x == 0.0f) continue;
-            for (int64_t c = 0; c < C; ++c) {
-                float* row = d->data() + (y_col + i * C + c) * K + j * E;
-                const float* src = w2f.data() + c * E;
-                for (int64_t e = 0; e < E; ++e) row[e] += x * src[e];
-            }
-        }
-}
 
 double mxfp4_encode(const float* d, int64_t N, int64_t K, uint8_t* codes, uint8_t* exps) {
     const int64_t nblk = K / 32;

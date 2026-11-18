@@ -1974,7 +1974,7 @@ int Engine::plan() {
         for (auto& r : ranks_) {
             const Program& pg = r->program;
             /* Stage 6: an image generator's weights park too (--mem-gen-weights-park). Its LoRA
-             * slots and delta planes are arena buffers, not weights, so the weights pool holds the
+             * slots are arena buffers, not weights, so the weights pool holds the
              * base weights only and every group keeps its load-time source. */
             const bool image_ok = pg.is_generator() && cfg_.mem_gen_weights_park == "on";
             if ((pg.is_generator() && !image_ok) || pg.is_audio_generator() || pg.is_video_generator() ||
@@ -4592,7 +4592,6 @@ int Engine::start() {
             RAD_INFO("image arena: started at its smallest level; %s of transients left uncommitted until a request needs them",
                      humanb(r->ctx.arena().initial_hole()).c_str());
         if (mem_arena_elastic_ && !r->ctx.arena().elastic()) mem_arena_elastic_ = false;
-        if (r->index == 0) mem_find_delta_runs();   /* the arena's buffers have their offsets now */
 
         /* The mover orders every transfer against the kernels reading its slot via an event on the
          * compute stream (Mover::record_gate), which exists only after Ctx::init. Bound even for a

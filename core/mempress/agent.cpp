@@ -474,7 +474,7 @@ Json Agent::build_report(const Facts& f, bool full) {
     auto ri = [&](const char* region, const char* k) {
         return rj.is_object() && rj.contains(region) && rj[region].is_object() ? rj[region].value(k, (int64_t)0) : (int64_t)0;
     };
-    const int64_t region_parks = ri("arena", "parks") + ri("cond", "parks") + ri("lora_delta", "parks");
+    const int64_t region_parks = ri("arena", "parks") + ri("cond", "parks");
     const int64_t region_restores = rj.is_object() ? rj.value("restores", (int64_t)0) : 0;
     j["counters"] = {{"parks", xi("parks") + wi("parks") + region_parks},
                      {"restores", xi("restores") + wi("restores") + region_restores}, {"spills", 0}, {"drops", xi("drop_entries")},
@@ -605,7 +605,6 @@ std::string Agent::metrics() {
         line("rad_mem_transitions_total", "class=\"weights\",from=\"absent\",to=\"resident\",reason=\"restore\"", num(w, "restore_groups"));
         line("rad_mem_transitions_total", "class=\"slack\",from=\"resident\",to=\"absent\",reason=\"park\"", num(x, "decommits") + reg("arena", "parks"));
         line("rad_mem_transitions_total", "class=\"cond\",from=\"resident\",to=\"dropped\",reason=\"park\"", reg("cond", "parks"));
-        line("rad_mem_transitions_total", "class=\"weights\",from=\"resident\",to=\"absent\",reason=\"park_lora_delta\"", reg("lora_delta", "parks"));
         /* Drops: the reasons the executor knows are there at zero, so an alert on any increase has
          * a series to watch from the start. */
         std::map<std::string, std::pair<double, double>> drops;   /* reason -> entries, bytes */

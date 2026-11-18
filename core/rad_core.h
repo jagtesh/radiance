@@ -329,13 +329,33 @@ struct LoraMixPool {
     std::vector<float> base;
     std::vector<uint8_t> active;
 };
-struct LokrIssue { int32_t pool = -1; uint32_t shrink = 0, mix = 0; int64_t group = 0; };
+/* One full-factor LoKr module at one GEMM (core/lora/lokr.h). The exact path issues `shrink` (one
+ * per W1 column, B of them) then `mix`; krea2_lokr_mx issues `gemm` (the site's own MXFP4 GEMM
+ * over the reshaped activation, Program::lokr_z its output) then `mix`. */
+struct LokrIssue {
+    int32_t  pool = -1;
+    uint32_t shrink = 0, mix = 0, gemm = 0;
+    int64_t  group = 0;
+    int8_t   opd_a = -1, opd_a_scale = -1, opd_b = -1, opd_bscale = -1, opd_bref = -1, opd_y = -1;
+};
 struct LokrPool {
     std::string path, key, module;
     int32_t lora_pool = -1;
     int64_t A = 0, B = 0, C = 0, E = 0, y_col = 0;
-    rad_buf w1 = 0, w2 = 0;
+    rad_buf w1 = 0, w2 = 0;   /* w2: the exact path's bf16 factor [S, C, E]; 0 under krea2_lokr_mx */
     std::vector<uint8_t> active;
+    /* krea2_lokr_mx (--lora-fast): W2 as an OCP-MXFP4 weight in the stored forms of the
+     * detached GEMM `mx_gemm` (b, b_scale, b_ref), `mx_bytes[i]` a slot, S slots back to back;
+     * `mx_base` the base GEMM's weights whose encoding the planes take. Tuned for Krea2's shapes
+     * (4 x 4 W1, 128-wide fp8 activation groups, MXFP4 trunk GEMMs); a model whose LoKr does not
+     * fit them keeps the exact path. */
+    bool       mx = false;
+    uint32_t   mx_gemm = 0;
+    rad_buf    mx_plane[3] = { 0, 0, 0 };
+    int64_t    mx_bytes[3] = { 0, 0, 0 };
+    rad_weight mx_base[3] = { 0, 0, 0 };
+    /* Bytes from one slot's copy of plane i to the next (256-aligned). */
+    int64_t mx_stride(int i) const { return (mx_bytes[i] + 255) / 256 * 256; }
 };
 struct LoraIssueSite {
     std::vector<LokrIssue> lokr;
@@ -350,11 +370,6 @@ struct LoraIssueSite {
     uint32_t shrink_v[2] = { 0, 0 }, expand_v[2] = { 0, 0 };
     int64_t  R_v[2] = { 0, 0 };
     int8_t   n_v = 0;
-    /* Delta weights (lora/delta.h): the GEMM's own op declared again without weights, and the
-     * add that lands its output in y. 0 where the site keeps the adapter ops above. */
-    uint32_t delta_gemm = 0, delta_add = 0;
-    int32_t  delta_y = -1;                         /* index into Program::lora_delta_y */
-    int8_t   opd_b = -1, opd_bscale = -1, opd_bref = -1;
 };
 /* One targeted weight's adapter slots: A [S, R, K], B [S, N, R] bf16 and the per-column scale
  * [S, N] f32, persistent buffers, so the arena plan (and with it the KV budget) holds them. */
@@ -362,21 +377,6 @@ struct LoraPool {
     std::string weight;
     rad_buf     a = 0, b = 0, scale = 0;
     int64_t     R = 0, K = 0, N = 0, S = 0;
-    /* Delta weights: the slot's summed adapters as an OCP-MXFP4 weight in the base GEMM's stored
-     * forms, one buffer per operand (b, b_scale, b_ref), and the base weights whose layout they
-     * copy. `delta_slot` is the adapter slot whose combination the planes hold, -1 for none. */
-    rad_buf     d_plane[3] = { 0, 0, 0 };
-    int64_t     d_bytes[3] = { 0, 0, 0 };
-    rad_weight  d_base[3] = { 0, 0, 0 };
-    int32_t     delta_slot = -1;
-    /* Every GEMM over the weight takes the delta, so the pool has no a/b/scale buffers and its
-     * sites no adapter ops: the delta is the only way its adapters run. */
-    bool        delta_only = false;
-};
-/* The delta GEMM's bf16 output [rows, N], one per lane, added into the base GEMM's y. */
-struct LoraDeltaScratch {
-    int64_t N = 0, rows = 0;   /* a pass of more rows runs the pair in chunks of `rows` */
-    rad_buf lane[2] = { 0, 0 };
 };
 /* The f32 intermediate t = A.x of one rank capacity R, one per lane (lane 1 runs beside lane 0). */
 struct LoraScratch {
@@ -426,7 +426,6 @@ public:
     std::vector<LoraIssueSite> lora_sites;
     std::vector<LoraPool>      lora_pools;
     std::vector<LoraScratch>   lora_t;
-    std::vector<LoraDeltaScratch> lora_delta_y;
     /* A generator's adapter key names: declared by the plugin whether or not adapters are on. A
      * generator that declares no root carries no adapters. */
     std::vector<LoraRoot>      lora_roots;
@@ -442,6 +441,10 @@ public:
     std::vector<LoraMixPool>   lora_mix_pools;
     rad_buf lokr_t = 0;
     int64_t lokr_rows = 0, lokr_width = 0;
+    /* krea2_lokr_mx's GEMM output, bf16 [B * lokr_z_rows, C] a lane, read by lokr_mix as
+     * [lokr_z_rows, B * C]: lokr_z_width is the largest B * C. */
+    rad_buf lokr_z = 0;
+    int64_t lokr_z_rows = 0, lokr_z_width = 0;
 
     /* The declared draft head (rad_declare_drafter). `kind == RAD_DRAFT_NONE` when none, the
      * normal case: the engine then speculates with the scheduler's prompt-lookup drafter or not at
@@ -1124,9 +1127,8 @@ struct Config {
     std::string mem_arena_park = "off";    /* on | off: the activation arena is a VMem range; its transient region parks while idle (rung 0a) */
     std::string mem_vram_blocks = "off";   /* on | off: the weights pool on the manager's VRAM blocks (phase 3e) */
     std::string mem_host_store_pool = "off"; /* on | off: the host store on the manager's pool (phase 3d) */
-    std::string mem_gen_park_state = "off"; /* on | off: an idle generator's fixed region (but the LoRA delta) parks with its arena */
+    std::string mem_gen_park_state = "off"; /* on | off: an idle generator's fixed region (but its adapters) parks with its arena */
     std::string mem_cond_park = "off";     /* on | off: a generator's request-scoped KV pool (qwen kv_cond) is dropped while idle (rung 2) */
-    std::string mem_lora_park = "off";     /* on | off: a generator's LoRA delta planes park (rung 3a with a delta cache, else 3b: rebuilt) */
     std::string mem_gen_weights_park = "off";  /* on | off: an image generator's weights park in layer groups like a text engine's (needs mem-weights-park) */
     /* Stage 6b: an image generator's arena committed per request, at the level of its pixel bucket. */
     std::string mem_arena_gen_levels = "off";  /* on | off */

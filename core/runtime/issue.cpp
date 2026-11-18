@@ -562,63 +562,8 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
         return abort_step_msg(h, RAD_E_STATE,
                               fmt("LoRA site: a generator pass in slot %d of %lld", gen_lora_slot_,
                                   (long long)program_->lora_pools[(size_t)s.pool].S));
-    /* Delta weights: the slot's adapters are one MXFP4 weight beside the base's, so the GEMM's
-     * own kernel runs again over it, reading the activation exactly as the base did, and its
-     * output is added into y. */
-    if (gen && s.delta_gemm && program_->lora_pools[(size_t)s.pool].delta_slot == gen_lora_slot_) {
-        const LoraPool& dp = program_->lora_pools[(size_t)s.pool];
-        if ((int)op_domain_[s.delta_gemm].load(std::memory_order_relaxed) != dom ||
-            (int)op_domain_[s.delta_add].load(std::memory_order_relaxed) != dom)
-            return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoRA site: the delta GEMM was placed in "
-                                                        "another domain than the gemm it follows");
-        if (n_opd > 8 || s.opd_b >= n_opd || s.opd_bscale >= n_opd || s.opd_bref >= n_opd ||
-            s.delta_y < 0 || (size_t)s.delta_y >= program_->lora_delta_y.size())
-            return abort_step_msg(h, RAD_E_STATE, "LoRA site: the delta GEMM's operands do not "
-                                                  "line up with the gemm's");
-        const LoraDeltaScratch& ds = program_->lora_delta_y[(size_t)s.delta_y];
-        const rad_buf dy = ds.lane[lane_ ? 1 : 0];
-        const int64_t step = ds.rows;
-        const int64_t dxw = xd.rank >= 2 ? xd.shape[xd.rank - 1] : 0;
-        const int oas = s.opd_a_scale;
-        int64_t dsw = 0;   /* the activation scale's row stride, for a chunk past the first */
-        if (n > step) {
-            if (step <= 0 || dxw <= 0)
-                return abort_step_msg(h, RAD_E_STATE, "LoRA site: the delta GEMM's rows cannot be chunked");
-            if (oas >= 0 && oas < n_opd && opd[oas].kind != RAD_OPK_NONE) {
-                if (opd[oas].kind != RAD_OPK_BUF || (size_t)opd[oas].handle >= program_->buffers.size())
-                    return abort_step_msg(h, RAD_E_UNSUPPORTED, "LoRA site: the activation scale is "
-                                          "not a declared buffer, so the delta GEMM's rows cannot be chunked");
-                const RadBufDecl& sd = program_->buffers[opd[oas].handle].decl;
-                dsw = sd.rank >= 2 ? sd.shape[sd.rank - 1] : 1;
-            }
-        }
-        for (int64_t c = 0; c < n; c += step) {
-            const int64_t nc = std::min(step, n - c);
-            RadOperand dg[8];
-            for (int i = 0; i < n_opd; ++i) dg[i] = opd[i];
-            RadOperand y = ya;
-            if (n > step) {
-                dg[s.opd_a].offset += c * dxw;
-                dg[s.opd_a].rows = nc;
-                if (dsw > 0) { dg[oas].offset += c * dsw; dg[oas].rows = nc; }
-                y.offset += c * yw;
-                y.rows = nc;
-            }
-            dg[s.opd_b] = RAD_B(dp.d_plane[0]);
-            dg[s.opd_bscale] = RAD_B(dp.d_plane[1]);
-            dg[s.opd_bref] = RAD_B(dp.d_plane[2]);
-            dg[s.opd_y] = RAD_B_N(dy, 0, nc);
-            int rc = issue_body((rad_op)s.delta_gemm, dg, n_opd, nc);
-            if (rc < 0) return rc;
-            const RadOperand ad[3] = { y, RAD_B_N(dy, 0, nc), y };
-            rc = issue_body((rad_op)s.delta_add, ad, 3, nc);
-            if (rc < 0) return rc;
-        }
-        return RAD_OK;
-    }
     if (!s.shrink)
-        return abort_step_msg(h, RAD_E_STATE, "LoRA site: the slot's delta weights are not loaded "
-                                              "and the site has no adapter ops");
+        return abort_step_msg(h, RAD_E_STATE, "LoRA site: the site has no adapter ops");
     /* Each row's adapter is the step batch's (RadBatch::lora_slot), rewritten in stream order
      * before each step's kernels, so the pointer this launch records is the one a replay of it
      * reads. A generator pass is never recorded, so its run of the slot table is named directly,
@@ -684,6 +629,58 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
     for (size_t factor_base=0; factor_base<s.lokr.size();) {
         const LokrIssue& li = s.lokr[factor_base];
         const LokrPool& lp = program_->lokr_pools[li.pool];
+        if (li.gemm) {
+            /* krea2_lokr_mx (core/lora/lokr.cpp): the site's MXFP4 GEMM again, over the activation's
+             * rows viewed as B rows of E each and the slot's W2 planes, into lokr_z; then the mix. */
+            ++factor_base;
+            if (!lp.active[gen_lora_slot_]) continue;
+            if ((int)op_domain_[li.gemm].load(std::memory_order_relaxed) != dom ||
+                (int)op_domain_[li.mix].load(std::memory_order_relaxed) != dom)
+                return abort_step_msg(h, RAD_E_UNSUPPORTED, "krea2_lokr_mx: its GEMM and mix must run in the GEMM's domain");
+            const int8_t od[6] = { li.opd_a, li.opd_a_scale, li.opd_b, li.opd_bscale, li.opd_bref, li.opd_y };
+            for (int8_t o : od)
+                if (o < 0 || o >= n_opd || n_opd > 8)
+                    return abort_step_msg(h, RAD_E_STATE, "krea2_lokr_mx: the GEMM's operands do not line up with the site's");
+            if (xs.kind != RAD_OPK_BUF || xa.cols != 0 || xs.cols != 0 || xw != lp.B * lp.E || li.group <= 0 ||
+                lp.E % li.group != 0 || !program_->lokr_z)
+                return abort_step_msg(h, RAD_E_STATE, "krea2_lokr_mx: the activation is not the [rows, K] codes and "
+                                                      "[rows, K / group] scales it was declared for");
+            const RadBufDecl& sd = program_->buffers[xs.handle].decl;
+            const int64_t sw2 = sd.rank >= 2 ? sd.shape[sd.rank - 1] : 0;
+            if (sw2 * li.group != xw)
+                return abort_step_msg(h, RAD_E_STATE, "krea2_lokr_mx: the activation scale is not [rows, K / group]");
+            const int64_t zr = program_->lokr_z_rows, zw = program_->lokr_z_width;
+            char* const zbase = (char*)buf_tmpl_[program_->lokr_z].data + (lane_ ? 1 : 0) * zr * zw * 2;
+            auto raw = [](void* ptr, uint32_t dt, int64_t r, int64_t c) {
+                RadOperand o{};
+                o.kind = RAD_OPK_RAW; o.dtype = dt; o.raw = ptr; o.rows = r; o.cols = c;
+                return o;
+            };
+            for (int64_t c = 0; c < n; c += zr) {
+                const int64_t nc = std::min(zr, n - c);
+                int64_t dx = 0, dsc = 0;
+                if (!byte_delta(buf_bits_[xa.handle], xa.offset + c * xw, &dx) ||
+                    !byte_delta(buf_bits_[xs.handle], xs.offset + c * sw2, &dsc))
+                    return abort_step_msg(h, RAD_E_ALIGN, "krea2_lokr_mx: an activation row is not on a byte");
+                RadOperand dg[8];
+                for (int i = 0; i < n_opd; ++i) dg[i] = opd[i];
+                dg[li.opd_a] = raw((char*)buf_tmpl_[xa.handle].data + dx, xd.dtype, lp.B * nc, lp.E);
+                dg[li.opd_a_scale] = raw((char*)buf_tmpl_[xs.handle].data + dsc, RAD_F32, lp.B * nc, lp.E / li.group);
+                const int8_t ow[3] = { li.opd_b, li.opd_bscale, li.opd_bref };
+                for (int k = 0; k < 3; ++k)
+                    dg[ow[k]] = RAD_B_N(lp.mx_plane[k], (int64_t)gen_lora_slot_ * lp.mx_stride(k), lp.mx_bytes[k]);
+                dg[li.opd_y] = raw(zbase, RAD_BF16, lp.B * nc, lp.C);
+                int rc = issue_body((rad_op)li.gemm, dg, n_opd, lp.B * nc);
+                if (rc < 0) return rc;
+                const RadOperand t = raw(zbase, RAD_BF16, nc, lp.B * lp.C);
+                const RadOperand slot = RAD_B_N(program_->lora_rows, (int64_t)gen_lora_slot_ * program_->lora_rows_n, nc);
+                RadOperand y = ya; y.offset += c * yw + lp.y_col; y.rows = nc; y.cols = lp.A * lp.C;
+                const RadOperand mo[] = { t, slot, RAD_B(lp.w1), y };
+                rc = issue_body(li.mix, mo, 4, nc);
+                if (rc < 0) return rc;
+            }
+            continue;
+        }
         const size_t begin = factor_base;
         factor_base += (size_t)lp.B;
         if (factor_base>s.lokr.size())

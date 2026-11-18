@@ -159,7 +159,8 @@ int ref_lokr_mix(const RadArgs* a, RadStream) {
         A*C>0x7fffffff || B*C>0x7fffffff) return RAD_E_SHAPE;
     const int64_t M=band_rows(numel(Y)/(A*C),p_int(a,"M",0));
     if (M<=0 || M>0x7fffffff || numel(T)<M*B*C || numel(SL)<M || numel(W)<S*A*B) return RAD_E_SHAPE;
-    if (T->dtype!=RAD_F32 || W->dtype!=RAD_F32 || SL->dtype!=RAD_I32 || !float_act(Y->dtype)) return RAD_E_DTYPE;
+    /* t is f32 (the exact path's shrinks) or bf16 (krea2_lokr_mx's MXFP4 GEMM output). */
+    if ((T->dtype!=RAD_F32 && T->dtype!=RAD_BF16) || W->dtype!=RAD_F32 || SL->dtype!=RAD_I32 || !float_act(Y->dtype)) return RAD_E_DTYPE;
     const Mat mt=as_mat(T,B*C);
     const Pool3 pw=pool3(W,A,B);
     const int64_t yr=row_stride(Y,A*C), yc=laststride(Y);
@@ -169,8 +170,7 @@ int ref_lokr_mix(const RadArgs* a, RadStream) {
         if (s<0) continue;
         float acc=0;
         for (int64_t j=0;j<B;++j)
-            acc += ((const float*)W->data)[s*pw.s0+i*pw.s1+j*pw.s2] *
-                   ((const float*)T->data)[m*mt.rs+(j*C+k)*mt.cs];
+            acc += ((const float*)W->data)[s*pw.s0+i*pw.s1+j*pw.s2] * ldt(T,m*mt.rs+(j*C+k)*mt.cs);
         const int64_t o=m*yr+n*yc;
         stt(Y,o,ldt(Y,o)+acc);
     }

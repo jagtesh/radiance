@@ -173,12 +173,11 @@ static const Flag g_flags[] = {
     { "--max-lora-rank",      "R",      "the rank each slot is sized for (default 16 for a text\n"
     "                                    model, 64 for a generator); a text model's larger adapter is\n"
     "                                    refused, a generator's larger combination truncated"},
-    { "--lora-delta",         "MODE",   "on | cache | off (default) -- image and video generators\n"
-    "                                    with --max-loras 1: sum a request's adapters into one 4-bit\n"
-    "                                    delta weight per layer and run it through the model's own\n"
-    "                                    GEMM kernel, instead of applying each adapter every step.\n"
-    "                                    cache also keeps each combination's delta on disk" },
-    { "--lora-cache-max-gib", "N", "combined LoRA disk-cache cap in GiB, shared across workers (default 15; 0 disables)" },
+    { "--lora-fast",          "MODE",   "on (default) | off -- a generator's adapters take the\n"
+    "                                    model-tuned fast paths where one fits (today krea2_lokr_mx:\n"
+    "                                    full-factor LoKr through the base layer's MXFP4 GEMM, its w2\n"
+    "                                    encoded to MXFP4 on load). Not libref's exact answer: compare\n"
+    "                                    a whole stack against the reference with off" },
     { "--lora-target-modules", "LIST",  "comma-separated HF module leaf names adapters may\n"
     "                                    target (q_proj,k_proj,...). Default: what the --lora\n"
     "                                    adapters target. Needed with --max-loras and no --lora"},
@@ -493,13 +492,11 @@ static const Flag g_flags[] = {
     { "--mem-host-store-pool", "MODE", "off (default) | on: with radiance manager, the host store's segments (parked KV, snapshots)\n"
                                        "are slices of the manager's pre-faulted pool chunks, handed back once free (phase 3d)" },
     { "--mem-gen-park-state", "MODE", "off (default) | on: with its arena, an idle generator (no request in flight) also gives\n"
-                                      "back its arena's fixed region but the LoRA delta planes: the latents, the conditioning store\n"
+                                      "back its arena's fixed region but its adapters: the latents, the conditioning store\n"
                                       "and the references each request writes before it reads them (rung 0a)" },
     { "--mem-cond-park", "MODE", "off (default) | on: a generator's KV pool, request-scoped conditioning (qwen's kv_cond),\n"
                                  "is dropped (decommitted, never copied) while the engine is idle (rung 2) and committed again\n"
                                  "before the next request" },
-    { "--mem-lora-park", "MODE", "off (default) | on: a generator's LoRA delta planes are given back while idle (rung 3a with\n"
-                                 "--lora-delta cache: the next request reads the cache; else rung 3b: it rebuilds them)" },
     { "--mem-gen-weights-park", "MODE", "off (default) | on: an image generator's weights pool is laid out in layer groups that\n"
                                         "park like a text engine's (rung 3a); needs --mem-weights-park on" },
     { "--mem-arena-gen-levels", "MODE", "off (default) | on: an image generator's elastic arena (--mem-arena-park on) is committed\n"
@@ -1142,14 +1139,11 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--lora-dir"))              { if (!(v = need(i))) return RAD_E_INVAL; c->lora.dir = v; }
         else if (S("--max-loras"))             { if (!num(0, 64, &c->lora.max_loras)) return RAD_E_INVAL; }
         else if (S("--max-lora-rank"))         { if (!num(1, 512, &c->lora.max_rank)) return RAD_E_INVAL; }
-        else if (S("--lora-delta")) {
+        else if (S("--lora-fast")) {
             if (!(v = need(i))) return RAD_E_INVAL;
-            if (!std::strcmp(v, "on")) { c->lora.delta = true; c->lora.delta_cache = false; }
-            else if (!std::strcmp(v, "cache")) { c->lora.delta = true; c->lora.delta_cache = true; }
-            else if (!std::strcmp(v, "off")) { c->lora.delta = false; c->lora.delta_cache = false; }
-            else { RAD_ERR("--lora-delta takes on, cache or off, not '%s'", v); return RAD_E_INVAL; }
+            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--lora-fast takes on or off, not '%s'", v); return RAD_E_INVAL; }
+            c->lora.fast = !std::strcmp(v, "on");
         }
-        else if (S("--lora-cache-max-gib")) { if (!num(0, INT64_MAX >> 30, &c->lora.cache_max_gib)) return RAD_E_INVAL; }
         else if (S("--lora-target-modules")) {
             /* Module leaf names, as PEFT's target_modules lists them: a dotted path or a pattern
              * would match no leaf and target nothing without a word. */
@@ -1654,14 +1648,13 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
         else if (S("--mem-weights-ram-streams")) { if (!num(1, 2, &c->mem_weights_ram_streams)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-ms")) { if (!num(0, 60000, &c->mem_weights_check_ms)) return RAD_E_INVAL; }
         else if (S("--mem-weights-check-rounds")) { if (!num(0, 100, &c->mem_weights_check_rounds)) return RAD_E_INVAL; }
-        else if (S("--mem-arena-park") || S("--mem-cond-park") || S("--mem-lora-park") || S("--mem-gen-weights-park") ||
+        else if (S("--mem-arena-park") || S("--mem-cond-park") || S("--mem-gen-weights-park") ||
                  S("--mem-gen-park-state") || S("--mem-host-store-pool") || S("--mem-vram-blocks")) {
             const char* opt = argv[i];
             if (!(v = need(i))) return RAD_E_INVAL;
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("%s takes on or off, not '%s'", opt, v); return RAD_E_INVAL; }
             if (!std::strcmp(opt, "--mem-arena-park")) c->mem_arena_park = v;
             else if (!std::strcmp(opt, "--mem-cond-park")) c->mem_cond_park = v;
-            else if (!std::strcmp(opt, "--mem-lora-park")) c->mem_lora_park = v;
             else if (!std::strcmp(opt, "--mem-gen-park-state")) c->mem_gen_park_state = v;
             else if (!std::strcmp(opt, "--mem-host-store-pool")) c->mem_host_store_pool = v;
             else if (!std::strcmp(opt, "--mem-vram-blocks")) c->mem_vram_blocks = v;
@@ -2033,9 +2026,7 @@ const ShowRow kShow[] = {
           return c.lora.dir.empty() ? std::string("none") : c.lora.dir; } },
     { "--max-loras",          [](const Config& c) {
           return c.lora.enabled() ? num(c.lora.slots()) : std::string("0 (off)"); } },
-    { "--lora-delta",         [](const Config& c) {
-          return std::string(!c.lora.delta ? "off" : c.lora.delta_cache ? "cache" : "on"); } },
-    { "--lora-cache-max-gib", [](const Config& c) { return num(c.lora.cache_max_gib); } },
+    { "--lora-fast",          [](const Config& c) { return std::string(c.lora.fast ? "on" : "off"); } },
     { "--max-lora-rank",      [](const Config& c) {
           return c.lora.max_rank > 0 ? num(c.lora.max_rank) : std::string("auto (16 text, 64 generator)"); } },
     { "--lora-target-modules", [](const Config& c) {
@@ -2220,7 +2211,6 @@ const ShowRow kShow[] = {
     { "--mem-gen-park-state", [](const Config& c) { return c.mem_gen_park_state; } },
     { "--mem-host-store-pool", [](const Config& c) { return c.mem_host_store_pool; } },
     { "--mem-vram-blocks", [](const Config& c) { return c.mem_vram_blocks; } },
-    { "--mem-lora-park", [](const Config& c) { return c.mem_lora_park; } },
     { "--mem-gen-weights-park", [](const Config& c) { return c.mem_gen_weights_park; } },
     { "--mem-arena-gen-levels", [](const Config& c) { return c.mem_arena_gen_levels; } },
     { "--mem-arena-gen-buckets", [](const Config& c) { return c.mem_arena_gen_buckets; } },
