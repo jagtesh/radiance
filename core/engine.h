@@ -150,24 +150,16 @@ private:
     int      mem_restore_failures_ = 0;
     uint64_t mem_restore_retry_ns_ = 0;
     /* Stage 6 (docs/MEMORY_PRESSURE.md §6.7, §7): the activation arena's transient region (rung
-     * 0a), a generator's request-scoped conditioning pool (rung 2) and its LoRA delta planes (rung
-     * 3a/3b) park while the engine is idle; the arena and the pool come back with the parked
-     * layers before the next step or pass (mem_weights_tick), the delta when a request next names
-     * its stack (gen_lora_acquire). Loop thread unless noted. */
+     * 0a) and a generator's request-scoped conditioning pool (rung 2) park while the engine is
+     * idle; they come back with the parked layers before the next step or pass
+     * (mem_weights_tick). Loop thread unless noted. */
     bool     mem_arena_elastic_ = false;      /* plan(): the arena is a VMem range */
     bool     mem_arena_parked_ = false;       /* its transient region is given back */
     bool     mem_cond_parked_ = false;        /* the generator's KV pool is given back */
     int64_t  mem_cond_used_ = 0;              /* what the carve backed, recommitted on restore */
-    /* The LoRA delta planes' runs in rank 0's arena (offset, bytes), contiguous across the fixed
-     * region's buffers; empty without delta planes. Under lora_mu_ once serving. */
-    std::vector<std::pair<int64_t, int64_t>> mem_delta_runs_;
-    bool     mem_delta_parked_ = false;       /* under lora_mu_ */
-    bool     mem_delta_clean_ = false;        /* the loaded delta was read from or kept in the cache (lora_mu_) */
-    std::string mem_delta_key_;               /* the stack whose delta the planes hold, "" none (lora_mu_) */
-    int64_t  mem_delta_freed_ = 0;            /* what the delta park gave back */
     int64_t  mem_arena_freed_ = 0, mem_cond_freed_ = 0;   /* what the arena and pool parks gave back */
     /* --mem-gen-park-state: an idle generator's request-scoped fixed buffers (latents, the
-     * conditioning store, references), decommitted with its arena (the LoRA delta planes stay). */
+     * conditioning store, references), decommitted with its arena (the adapters stay). */
     std::shared_ptr<mp::StorePool> mem_store_pool_;
     /* Phase 3e (--mem-vram-blocks): the weights pool backed by the manager's VRAM blocks; filled
      * when they already hold this layout's weights (a restart), so the load skips their bytes. */
@@ -180,16 +172,7 @@ private:
     bool     mem_state_parked_ = false;
     int64_t  mem_state_freed_ = 0;
     std::vector<std::pair<int64_t, int64_t>> mem_state_ranges_;   /* decommitted, to commit again */
-    /* The delta fields above are written under lora_mu_ and this; the loop's accounting reads them
-     * under this alone, so a 10 s delta build never holds the loop. */
-    mutable std::mutex mem_delta_mu_;
-    /* A clean delta parks with its stack still published (lora_mu_ + mem_delta_mu_): the next
-     * request naming the stack re-reads only the planes from the cache before it holds the slot. */
-    std::string mem_delta_parked_stack_;
-    int      mem_delta_parked_slot_ = -1;
-    int      mem_delta_slot_ = -1;            /* the slot whose delta the planes hold */
-    bool     delta_kept_ = false;             /* lora_delta_load: the delta was read from or kept in the cache (lora_mu_) */
-    int64_t  mem_arena_parks_ = 0, mem_cond_parks_ = 0, mem_delta_parks_ = 0, mem_region_restores_ = 0;
+    int64_t  mem_arena_parks_ = 0, mem_cond_parks_ = 0, mem_region_restores_ = 0;
     int64_t  mem_region_restore_us_ = 0;
     /* Stage 6b: an image generator's arena by pixel bucket (--mem-arena-gen-levels,
      * engine_gen_arena.cpp). Level 0 is the full plan; level k the plan for passes of at most
@@ -226,9 +209,6 @@ private:
     void     mem_after_park();               /* runnable again unless something stays parked */
     void     mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d);
     int      mem_restore_regions(const char* why);
-    int64_t  mem_park_delta_locked(const char* why, std::string* refused);   /* lora_mu_ held */
-    int      mem_ensure_delta_locked(std::string* err, bool keep_mark = false);   /* lora_mu_ held; HTTP thread */
-    void     mem_find_delta_runs();
     /* serve()'s startup stall watch, released when the server listens (run_server) or the KL
      * mode starts (run_kld). */
     std::unique_ptr<StallWatch> startup_watch_;
@@ -352,13 +332,6 @@ private:
     /* Every rank's packed bytes into `slot` of its pools, each rank on a stream of its own. */
     int lora_copy(int slot, const std::vector<std::vector<lora::PackedSite>>& packed,
                   std::string* err);
-    /* --lora-delta: the slot's adapters summed into each delta pool's MXFP4 planes (lora/delta.h).
-     * `n` is the pools filled and `worst` the largest relative error of a stored delta. */
-    /* `cache_only` (Stage 6, a parked clean delta coming back): read the cache or fail with
-     * RAD_E_NOTFOUND, never build (`packed` may then be empty). */
-    int lora_delta_load(int slot, const std::vector<lora::PackedSite>& packed,
-                        const std::vector<lora::Strength>& ss, int64_t* n, double* worst,
-                        std::string* err, bool cache_only = false);
     bool                        lora_gen_ = false;
     std::unique_ptr<lora::KeyMap> lora_keys_;
     mutable std::mutex          lora_lib_mu_;

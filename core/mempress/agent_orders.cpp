@@ -402,9 +402,6 @@ int Agent::handle_park(const Json& j, std::string* reply) {
             } else if (k == RAD_MANAGER_ITEM_COND && has_exec("cond")) {
                 const int64_t b = it.value("bytes", (int64_t)-1);
                 w.cond_bytes = b < 0 || w.cond_bytes == INT64_MAX ? INT64_MAX : w.cond_bytes + b;
-            } else if (k == RAD_MANAGER_ITEM_LORA_DELTA && has_exec("lora")) {
-                const int64_t b = it.value("bytes", (int64_t)-1);
-                w.delta_bytes = b < 0 || w.delta_bytes == INT64_MAX ? INT64_MAX : w.delta_bytes + b;
             } else {
                 /* An item this engine has no executor for. */
                 Json r = it;
@@ -417,18 +414,17 @@ int Agent::handle_park(const Json& j, std::string* reply) {
     ParkDone d;
     bool ran = true;
     if (hooks_.park && (w.kv_bytes > 0 || w.slack_bytes > 0 || w.state_bytes > 0 || !w.weight_layers.empty() ||
-                        w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0))
+                        w.arena_bytes > 0 || w.cond_bytes > 0))
         ran = jobs_->call([&] { d = hooks_.park(w); }, wait_ms);
     if (!ran) {
         if (w.kv_bytes > 0) refused.push_back({{"kind", RAD_MANAGER_ITEM_KV_IDLE}, {"reason", "deadline"}});
         if (w.slack_bytes > 0) refused.push_back({{"kind", RAD_MANAGER_ITEM_SLACK}, {"reason", "deadline"}});
         if (!w.weight_layers.empty()) refused.push_back({{"kind", RAD_MANAGER_ITEM_WEIGHTS_TAIL}, {"reason", "deadline"}});
-        if (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0) refused.push_back({{"kind", RAD_MANAGER_ITEM_ARENA}, {"reason", "deadline"}});
+        if (w.arena_bytes > 0 || w.cond_bytes > 0) refused.push_back({{"kind", RAD_MANAGER_ITEM_ARENA}, {"reason", "deadline"}});
     } else {
         if (w.arena_bytes > 0) done.push_back({{"kind", RAD_MANAGER_ITEM_ARENA}, {"bytes", d.arena_freed}});
         if (w.cond_bytes > 0) done.push_back({{"kind", RAD_MANAGER_ITEM_COND}, {"bytes", d.cond_freed}});
-        if (w.delta_bytes > 0) done.push_back({{"kind", RAD_MANAGER_ITEM_LORA_DELTA}, {"bytes", d.delta_freed}});
-        if (!d.regions_refused.empty() && (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0))
+        if (!d.regions_refused.empty() && (w.arena_bytes > 0 || w.cond_bytes > 0))
             refused.push_back({{"kind", RAD_MANAGER_ITEM_ARENA}, {"reason", d.regions_refused}});
         if (!w.weight_layers.empty()) {
             done.push_back({{"kind", RAD_MANAGER_ITEM_WEIGHTS_TAIL}, {"groups", d.weights_groups}, {"bytes", d.weights_freed}});
@@ -451,9 +447,9 @@ int Agent::handle_park(const Json& j, std::string* reply) {
              d.seqs > 0 ? fmt(", sequence limit %lld", (long long)d.seqs).c_str() : "",
              ((w.weight_layers.empty() ? std::string() : fmt(", layers %d groups %s%s", d.weights_groups, gib(d.weights_freed).c_str(),
                                                 d.weights_refused.empty() ? "" : (" (" + d.weights_refused + ")").c_str())) +
-              (w.arena_bytes > 0 || w.cond_bytes > 0 || w.delta_bytes > 0
-                  ? fmt(", arena %s, cond %s, lora delta %s%s", gib(d.arena_freed).c_str(), gib(d.cond_freed).c_str(),
-                        gib(d.delta_freed).c_str(), d.regions_refused.empty() ? "" : (" (" + d.regions_refused + ")").c_str())
+              (w.arena_bytes > 0 || w.cond_bytes > 0
+                  ? fmt(", arena %s, cond %s%s", gib(d.arena_freed).c_str(), gib(d.cond_freed).c_str(),
+                        d.regions_refused.empty() ? "" : (" (" + d.regions_refused + ")").c_str())
                   : std::string())).c_str(),
              ran ? "" : "; the loop did not run it in time");
     *reply = Json{{"order_id", oid}, {"engine_epoch", ep}, {"state", model_state()}, {"vram_freed", d.vram_freed},

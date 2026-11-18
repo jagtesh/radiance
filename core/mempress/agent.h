@@ -87,7 +87,7 @@ struct Snapshot {
     int64_t     store_kv = 0, store_snapshot = 0, store_pinned = 0;
     /* Stage 5: the weights executor (x_weights.h), as the report's "weights" reads it. */
     nlohmann::ordered_json weights;
-    /* Stage 6: the arena, conditioning pool and LoRA delta executors, as the report's "regions". */
+    /* Stage 6: the arena and conditioning pool executors, as the report's "regions". */
     nlohmann::ordered_json regions;
 };
 
@@ -125,8 +125,8 @@ struct AgentConfig {
      * waits for the loop: the report's wait, --mem-report-timeout-ms. */
     int64_t      order_wait_ms = 750;
     /* Executors this engine has (§5.2): "kv" when idle KV parks, "weights" for layer groups, and
-     * "arena" (the idle arena), "cond" (a generator's conditioning pool) and "lora" (a generator's
-     * LoRA delta). The manager never plans an extent of a class no executor covers. */
+     * "arena" (the idle arena) and "cond" (a generator's conditioning pool). The manager never
+     * plans an extent of a class no executor covers. */
     std::vector<std::string> executors;
 };
 
@@ -145,12 +145,9 @@ struct ParkWork {
     int64_t     weight_probe_ms = 0;     /* debug: the next restore logs differing groups over time */
     /* Stage 6, idle engine only (§7): the activation arena's transient region and any other
      * contentless arena pages (rung 0a, "arena"), a generator's request-scoped conditioning pool
-     * (rung 2, "cond": dropped, never copied), and the LoRA delta planes (rung 3a/3b,
-     * "lora_delta": decommitted; the next request that names the stack reads the delta cache or
-     * rebuilds it). */
+     * (rung 2, "cond": dropped, never copied). */
     int64_t     arena_bytes = 0;
     int64_t     cond_bytes = 0;
-    int64_t     delta_bytes = 0;
     std::string why;
 };
 struct ParkDone {
@@ -163,8 +160,8 @@ struct ParkDone {
     int     weights_groups = 0;
     std::string weights_refused;      /* why some named group did not park ("activated", ...) */
     /* Stage 6 */
-    int64_t arena_freed = 0, cond_freed = 0, delta_freed = 0;
-    std::string regions_refused;      /* why the arena, cond or delta items did not park */
+    int64_t arena_freed = 0, cond_freed = 0;
+    std::string regions_refused;      /* why the arena or cond items did not park */
 };
 /* The server's admission, as the agent reads it: admitted requests (running or queued in the
  * scheduler) and requests waiting for an admission place. */

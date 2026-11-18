@@ -2,7 +2,7 @@
 //! (docs/MANAGER.md §2.1). The test below parses that header and fails on any difference, so a
 //! change on either side without the other breaks `cargo test`.
 
-pub const PROTOCOL_VERSION: u32 = 11;
+pub const PROTOCOL_VERSION: u32 = 12;
 
 pub const FLAG_CONFIG: &str = "--config";
 pub const FLAG_SERVED: &str = "--served-model-name";
@@ -57,7 +57,6 @@ pub const ITEM_STATE_SLOTS: &str = "state_slots";
 pub const ITEM_KV_IDLE: &str = "kv_idle";
 pub const ITEM_ARENA: &str = "arena";
 pub const ITEM_COND: &str = "cond";
-pub const ITEM_LORA_DELTA: &str = "lora_delta";
 pub const ITEM_WEIGHTS_TAIL: &str = "weights_tail";
 pub const REASON_STALE_EPOCH: &str = "stale_epoch";
 pub const REASON_ACTIVE: &str = "active";
@@ -158,7 +157,6 @@ mod tests {
             ("RAD_MANAGER_ITEM_KV_IDLE", ITEM_KV_IDLE),
             ("RAD_MANAGER_ITEM_ARENA", ITEM_ARENA),
             ("RAD_MANAGER_ITEM_COND", ITEM_COND),
-            ("RAD_MANAGER_ITEM_LORA_DELTA", ITEM_LORA_DELTA),
             ("RAD_MANAGER_ITEM_WEIGHTS_TAIL", ITEM_WEIGHTS_TAIL),
             ("RAD_MANAGER_REASON_STALE_EPOCH", REASON_STALE_EPOCH),
             ("RAD_MANAGER_REASON_ACTIVE", REASON_ACTIVE),

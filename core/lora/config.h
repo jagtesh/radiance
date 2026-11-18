@@ -29,13 +29,11 @@ struct LoraConfig {
      * default, kDefaultRank for a text model and kDefaultGenRank for a generator, whose adapter
      * files run to rank 32 and are stacked. */
     int max_rank = 0;
-    /* A generator's slot as delta weights (lora/delta.h): its adapters summed into one 4-bit
-     * weight per targeted GEMM, run through the base GEMM's kernel. One slot only. */
-    bool delta = false;
-    /* Keep each combination's delta weights on disk beside the layout cache (--lora-delta cache).
-     * Off by default: a build on the card takes seconds and a combination is 6 GiB of disk. */
-    bool delta_cache = false;
-    int64_t cache_max_gib = 15;        /* shared disk budget; 0 disables persistence */
+    /* --lora-fast (on by default): a generator's adapters take the model-tuned fast paths where
+     * one fits. Model-agnostic switch; each path is tuned for one model's shapes and named for it
+     * (today krea2_lokr_mx, core/lora/lokr.cpp; Qwen and MOSS are expected to get their own). Off,
+     * or a site no path fits, runs the exact path, which is libref's answer. */
+    bool fast = true;
     static constexpr int kDefaultRank = 16, kDefaultGenRank = 64;
     int rank(bool generator) const {
         return max_rank > 0 ? max_rank : generator ? kDefaultGenRank : kDefaultRank;

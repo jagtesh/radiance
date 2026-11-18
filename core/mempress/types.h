@@ -16,7 +16,7 @@ enum class Class : uint8_t {
     Slack = 0,     /* committed, contentless */
     KvIdle = 1,    /* KV of a conversation no running sequence references */
     Cond = 2,      /* image conditioning pool (qwen kv_cond) */
-    Weights = 3,   /* layer groups, model group, LoRA delta, LoRA slots */
+    Weights = 3,   /* layer groups, model group, LoRA slots */
     Working = 9    /* never reclaimable while pinned */
 };
 
@@ -30,9 +30,10 @@ constexpr int kSources = 6;
  * from the demander and from active engines (§3.3). */
 enum class SlackKind : uint8_t { None, KvChunks, StateSlots, Arena, Staging, Scratch };
 
-/* What kind of Weights an extent is, for the order inside rung 3 (§3.3): a LoRA delta first, then
- * layer groups deepest first, then the model group. */
-enum class WeightKind : uint8_t { None, LoraDelta, LoraSlots, Layer, ModelGroup };
+/* What kind of Weights an extent is, for the order inside rung 3 (§3.3): layer groups deepest
+ * first, then the model group. The values are the wire's (manager/src/policy.rs); 1 was a
+ * generator's LoRA delta, retired with delta weights on 2026-11-18. */
+enum class WeightKind : uint8_t { None = 0, LoraSlots = 2, Layer = 3, ModelGroup = 4 };
 
 struct Extent {
     uint64_t id = 0;

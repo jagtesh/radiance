@@ -13,7 +13,7 @@
 #include "build/rad_build.h"
 #include "lora/adapter.h"
 #include "lora/lora.h"
-#include "lora/delta.h"
+#include "lora/mxfp4.h"
 #include "lora/lokr.h"
 #include "lora/mix.h"
 #include "plugin/registry.h"
@@ -493,7 +493,7 @@ TEST(full_lokr_inventory_preserves_fused_rows_and_refuses_factor_narrowing) {
     REQUIRE_EQ(lora::build_sites(P, {"*"}, 16, &sites, &err), RAD_OK);
     Builder b(empty_registry(), gen_meta(), ctx_for(0, 1)); b.program() = std::move(P);
     LoraConfig cfg; cfg.adapters = {{"full", path}}; cfg.max_loras = 2;
-    REQUIRE_EQ(lora::declare_full_lokr(b, cfg, sites, 8192, {}, &err), RAD_OK);
+    REQUIRE_EQ(lora::declare_full_lokr(b, cfg, sites, 8192, &err), RAD_OK);
     const auto& pools = b.program().lokr_pools;
     REQUIRE_EQ(pools.size(), (size_t)2);
     CHECK_EQ(pools[0].lora_pool, pools[1].lora_pool);
@@ -520,7 +520,7 @@ TEST(full_lokr_inventory_preserves_fused_rows_and_refuses_factor_narrowing) {
     REQUIRE_EQ(build_gen(0, 1, &invalid_program, &truth), RAD_OK);
     Builder invalid_builder(empty_registry(), gen_meta(), ctx_for(0, 1));
     invalid_builder.program() = std::move(invalid_program);
-    CHECK_EQ(lora::declare_full_lokr(invalid_builder, cfg, sites, 8192, {}, &err), (int)RAD_E_UNSUPPORTED);
+    CHECK_EQ(lora::declare_full_lokr(invalid_builder, cfg, sites, 8192, &err), (int)RAD_E_UNSUPPORTED);
     CHECK(err.find("BF16") != std::string::npos);
 }
 
@@ -689,50 +689,15 @@ TEST(requests_name_adapters_in_a_field_or_in_prompt_tags) {
 
 RAD_TEST_MAIN()
 
-/* ================================================================== delta weights */
-TEST(delta_weights_sum_a_packed_site_and_store_it_as_mxfp4) {
-    const int64_t N = 24, K = 64, R = 8;
-    lora::PackedSite ps;
-    ps.empty = false;
-    ps.r_used = 5;
-    ps.a.assign((size_t)(R * K), 0);
-    ps.b.assign((size_t)(N * R), 0);
-    ps.scale.assign((size_t)N, 0.0f);
+/* ================================================================== MXFP4 encoding
+ * krea2_lokr_mx (core/lora/lokr.cpp) stores a LoKr module's W2 through mxfp4_encode. */
+TEST(mxfp4_encode_stores_a_matrix_within_the_grid_and_grid_values_exactly) {
+    const int64_t N = 24, K = 64;
     uint32_t seed = 12345;
     auto rnd = [&] { seed = seed * 1664525u + 1013904223u; return (float)((int)(seed >> 9) % 2001 - 1000) / 1000.0f; };
-    for (int64_t j = 0; j < ps.r_used; ++j)
-        for (int64_t k = 0; k < K; ++k) ps.a[(size_t)(j * K + k)] = rad_f32_to_bf16(rnd());
-    for (int64_t y = 0; y < N; ++y) {
-        ps.scale[(size_t)y] = y % 5 == 4 ? 0.0f : 0.25f + 0.125f * (float)(y % 3);
-        for (int64_t j = 0; j < ps.r_used; ++j) ps.b[(size_t)(y * R + j)] = rad_f32_to_bf16(rnd());
-    }
-    std::vector<float> d;
-    lora::dense_delta(ps, N, K, R, &d);
-    REQUIRE_EQ(d.size(), (size_t)(N * K));
-    double worst = 0.0;
+    std::vector<float> d((size_t)(N * K));
     for (int64_t y = 0; y < N; ++y)
-        for (int64_t k = 0; k < K; ++k) {
-            double want = 0.0;
-            for (int64_t j = 0; j < ps.r_used; ++j)
-                want += (double)rad_bf16_to_f32(ps.b[(size_t)(y * R + j)]) * rad_bf16_to_f32(ps.a[(size_t)(j * K + k)]);
-            want *= ps.scale[(size_t)y];
-            worst = std::max(worst, std::fabs(want - (double)d[(size_t)(y * K + k)]));
-        }
-    CHECK(worst < 1e-5);
-
-    /* A full LoKr module on rows [8, 16): kron(W1 [2, 2], W2 [4, 32]). */
-    const float w1[4] = { 0.5f, -1.0f, 2.0f, 0.25f };
-    std::vector<uint16_t> w2(4 * 32);
-    for (uint16_t& x : w2) x = rad_f32_to_bf16(rnd());
-    const std::vector<float> before = d;
-    lora::add_kron(&d, K, 8, w1, 2, 2, w2.data(), 4, 32, 0.5);
-    for (int64_t y = 0; y < N; ++y)
-        for (int64_t k = 0; k < K; ++k) {
-            float want = before[(size_t)(y * K + k)];
-            if (y >= 8 && y < 16)
-                want += 0.5f * w1[((y - 8) / 4) * 2 + k / 32] * rad_bf16_to_f32(w2[(size_t)(((y - 8) % 4) * 32 + k % 32)]);
-            CHECK(std::fabs(want - d[(size_t)(y * K + k)]) < 1e-6f);
-        }
+        for (int64_t k = 0; k < K; ++k) d[(size_t)(y * K + k)] = y == 4 ? 0.0f : rnd() * (0.25f + 0.125f * (float)(y % 3));
 
     /* Stored and read back: within the 4-bit grid's error, signs kept, zero rows zero. */
     std::vector<uint8_t> codes((size_t)(N * K / 2)), exps((size_t)(N * (K / 32)));
@@ -747,7 +712,7 @@ TEST(delta_weights_sum_a_packed_site_and_store_it_as_mxfp4) {
     }
     CHECK(std::fabs(e / tot - rel) < 1e-4);
     CHECK(std::sqrt(rel) < 0.2);
-    for (int64_t k = 0; k < K; ++k) CHECK(back[(size_t)(4 * K + k)] == 0.0f);   /* row 4: scale 0, no LoKr */
+    for (int64_t k = 0; k < K; ++k) CHECK(back[(size_t)(4 * K + k)] == 0.0f);   /* row 4: all zero */
 
     /* Values on the grid come back exactly. */
     std::vector<float> grid((size_t)K);

@@ -810,7 +810,7 @@ TEST(each_memory_metric_moves_when_its_event_happens) {
     snap.weights = Json{{"groups", 4}, {"resident", 4}, {"parked", Json::array()}, {"parks", 0}, {"park_bytes", 0},
                         {"park_groups", 0}, {"restores", 0}, {"restore_bytes", 0}, {"restore_groups", 0}, {"restore_ms_total", 0.0}};
     snap.regions = Json{{"arena", {{"parks", 0}, {"park_bytes", 0}}}, {"cond", {{"parks", 0}, {"park_bytes", 0}}},
-                        {"lora_delta", {{"parks", 0}, {"park_bytes", 0}}}, {"restores", 0}};
+                        {"restores", 0}};
     bool grant = true;
     mp::AgentHooks h;
     h.account = [&] { return snap; };

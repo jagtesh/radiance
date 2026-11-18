@@ -97,7 +97,7 @@ Calib defaults() {
     c.restore_fixed_us[(int)Source::SpillFile] = 2000;
     c.restore_fixed_us[(int)Source::LayoutCache] = 2000;
     c.restore_fixed_us[(int)Source::Container] = 2000;
-    c.restore_fixed_us[(int)Source::Rebuild] = 10 * 1000 * 1000;   /* a LoRA delta rebuild, about 10 s */
+    c.restore_fixed_us[(int)Source::Rebuild] = 10 * 1000 * 1000;   /* a rebuilt extent, about 10 s */
     return c;
 }
 

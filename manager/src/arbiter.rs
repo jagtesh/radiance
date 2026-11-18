@@ -190,8 +190,7 @@ pub fn view_of_report(j: &Value, model: &str) -> (EngineView, u64) {
             CLASS_SLACK => (has("kv") && (e.slack == policy::SLACK_KV_CHUNKS || e.slack == policy::SLACK_STATE_SLOTS))
                 || (e.slack == 3 && has("arena")),
             CLASS_COND => has("cond"),
-            CLASS_WEIGHTS => (has("weights") && e.clean && (e.weight == policy::WEIGHT_LAYER || e.weight == policy::WEIGHT_MODEL_GROUP))
-                || (e.weight == policy::WEIGHT_LORA_DELTA && has("lora")),
+            CLASS_WEIGHTS => has("weights") && e.clean && (e.weight == policy::WEIGHT_LAYER || e.weight == policy::WEIGHT_MODEL_GROUP),
             _ => false,
         };
         if ok {
@@ -245,7 +244,7 @@ pub fn pressure_line(level: &str) -> String {
 
 /// The orders a plan makes, per engine (agent_board.cpp execute): the park order's items.
 pub fn order_items(plan: &Plan, g: &EngineView, demander: bool) -> Vec<Value> {
-    let (mut slack, mut state, mut arena, mut kv, mut cond, mut delta, mut wbytes) = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
+    let (mut slack, mut state, mut arena, mut kv, mut cond, mut wbytes) = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
     let mut cutoff = 0u64;
     let mut layers: Vec<i64> = Vec::new();
     for it in plan.items.iter().filter(|it| it.engine == g.id) {
@@ -262,19 +261,15 @@ pub fn order_items(plan: &Plan, g: &EngineView, demander: bool) -> Vec<Value> {
             },
             CLASS_COND => cond += it.bytes,
             CLASS_WEIGHTS => {
-                if e.weight == policy::WEIGHT_LORA_DELTA {
-                    delta += it.bytes;
-                } else {
-                    layers.push(if e.weight == policy::WEIGHT_MODEL_GROUP { -1 } else { e.owner_sub as i64 });
-                    wbytes += it.bytes;
-                }
+                layers.push(if e.weight == policy::WEIGHT_MODEL_GROUP { -1 } else { e.owner_sub as i64 });
+                wbytes += it.bytes;
             }
             _ => {}
         }
     }
     if demander {
-        // A demander never parks its own layers, arena, conditioning or delta (what it is about to use).
-        (arena, cond, delta, wbytes) = (0, 0, 0, 0);
+        // A demander never parks its own layers, arena or conditioning (what it is about to use).
+        (arena, cond, wbytes) = (0, 0, 0);
         layers.clear();
     }
     let mut items = Vec::new();
@@ -283,7 +278,6 @@ pub fn order_items(plan: &Plan, g: &EngineView, demander: bool) -> Vec<Value> {
     if kv > 0 { items.push(json!({"kind": crate::protocol::ITEM_KV_IDLE, "older_than_ns": cutoff, "bytes": kv})) }
     if arena > 0 { items.push(json!({"kind": crate::protocol::ITEM_ARENA, "bytes": arena})) }
     if cond > 0 { items.push(json!({"kind": crate::protocol::ITEM_COND, "bytes": cond})) }
-    if delta > 0 { items.push(json!({"kind": crate::protocol::ITEM_LORA_DELTA, "bytes": delta})) }
     if !layers.is_empty() { items.push(json!({"kind": crate::protocol::ITEM_WEIGHTS_TAIL, "layers": layers, "bytes": wbytes})) }
     items
 }

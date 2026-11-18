@@ -24,7 +24,10 @@ pub const STATE_RESIDENT: u8 = 0;
 pub const SLACK_KV_CHUNKS: u8 = 1;
 pub const SLACK_STATE_SLOTS: u8 = 2;
 /// mp::WeightKind
-pub const WEIGHT_LORA_DELTA: u8 = 1;
+/// 1 was a generator's LoRA delta, retired with delta weights on 2026-11-18 (protocol 12): no
+/// engine reports it. Kept only so the frozen vectors (tests/data/policy/vram_vectors.json, made
+/// by the retired engine ladder) still rank it where they were made to.
+const WEIGHT_RETIRED_LORA_DELTA: u8 = 1;
 pub const WEIGHT_LORA_SLOTS: u8 = 2;
 pub const WEIGHT_LAYER: u8 = 3;
 pub const WEIGHT_MODEL_GROUP: u8 = 4;
@@ -370,7 +373,7 @@ fn rung_lru(b: &mut Builder, mut cs: Vec<Cand>) {
 
 fn weight_rank(e: &Extent) -> i32 {
     match e.weight {
-        WEIGHT_LORA_DELTA => 0,
+        WEIGHT_RETIRED_LORA_DELTA => 0,
         WEIGHT_LORA_SLOTS => 1,
         WEIGHT_LAYER => 2,
         WEIGHT_MODEL_GROUP => 3,
@@ -655,15 +658,6 @@ mod tests {
                 }
                 if pick(0, 3) == 0 {
                     e.extents.push(base(id, CLASS_COND, pick(100, 2000) * MIB));
-                    id += 1;
-                }
-                if pick(0, 4) == 0 {
-                    let cached = pick(0, 1) == 1;
-                    let mut d = base(id, CLASS_WEIGHTS, pick(500, 6000) * MIB);
-                    d.weight = WEIGHT_LORA_DELTA;
-                    d.clean = cached;
-                    d.source = if cached { SOURCE_LAYOUT_CACHE } else { SOURCE_REBUILD };
-                    e.extents.push(d);
                     id += 1;
                 }
                 e.committed = pick(1, 20) * GIB;

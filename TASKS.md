@@ -481,7 +481,13 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
-- (none; image-variation sampling/quality checks are delegated to the user below)
+- [ ] Krea2 LoRA switching without delta weights (agreed with the user 2026-11-18): remove
+  `--lora-delta`, its 15 GiB disk cache and the Stage 6 delta park executor (manager item
+  `lora_delta`, protocol bump); LoKr through the base MXFP4 GEMM on a reshaped view
+  (`krea2_lokr_mx`, w2 encoded to MXFP4 on load) behind `lora-fast = on` (default), exact
+  bf16 fallback otherwise; adapters always read from disk, no LoRA cache. Then measure against
+  the expected ~8.5–9.5 s for a 1024² default stack (delta was 11.3 s, no LoRA 6.9 s).
+- (image-variation sampling/quality checks are delegated to the user below)
 
 Waiting on the user
 - (none)

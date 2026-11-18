@@ -17,7 +17,7 @@
  * Rust test reads `#define NAME VALUE` lines. */
 #pragma once
 
-#define RAD_MANAGER_PROTOCOL_VERSION 11
+#define RAD_MANAGER_PROTOCOL_VERSION 12
 
 /* ---- the worker command line (every one an engine option in core/config.cpp) */
 #define RAD_MANAGER_FLAG_CONFIG          "--config"
@@ -131,7 +131,6 @@
 #define RAD_MANAGER_ITEM_KV_IDLE      "kv_idle"
 #define RAD_MANAGER_ITEM_ARENA        "arena"
 #define RAD_MANAGER_ITEM_COND         "cond"
-#define RAD_MANAGER_ITEM_LORA_DELTA   "lora_delta"
 #define RAD_MANAGER_ITEM_WEIGHTS_TAIL "weights_tail"
 #define RAD_MANAGER_REASON_STALE_EPOCH "stale_epoch"
 #define RAD_MANAGER_REASON_ACTIVE      "active"
