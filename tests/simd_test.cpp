@@ -198,7 +198,7 @@ TEST(simd_axpy_matches_the_scalar_tap_sums) {
     for (float v : fin) if (std::fabs(v) < 1e6f) x.push_back(v);
     const int64_t n = (int64_t)x.size();
     const float taps[] = { 0.7f, -0.13f, 0.0f, -0.0f, 1e-3f, 0.4300001f };
-    REQUIRE(!simd::resize_fma());
+    REQUIRE(simd::resize_fma());   /* --resize-fma's default */
     for (int fused = 0; fused < 2; ++fused) {
         simd::set_resize_fma(fused != 0);
         std::vector<float> acc((size_t)n, 0.0f), want((size_t)n, 0.0f);
@@ -212,7 +212,7 @@ TEST(simd_axpy_matches_the_scalar_tap_sums) {
         }
         for (int64_t i = 0; i < n - 6; ++i) CHECK(same(acc[(size_t)i], want[(size_t)i]));
     }
-    simd::set_resize_fma(false);
+    simd::set_resize_fma(true);
     std::vector<uint8_t> u((size_t)1003);
     for (auto& v : u) v = (uint8_t)next();
     std::vector<int32_t> ia(u.size(), 1 << 21), iw(u.size(), 1 << 21);

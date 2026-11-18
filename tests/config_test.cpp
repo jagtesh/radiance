@@ -858,7 +858,7 @@ const std::map<std::string, std::vector<std::string>>& legal_values() {
         { "--max-loras", { "2", "--lora-target-modules", "q_proj" } },
         { "--max-lora-rank", { "32", "--lora", "a=/adapters/a" } },
         { "--lora-fast", { "off", "--lora", "a=/adapters/a" } },
-        { "--experimental-resize-fma", { "on" } },
+        { "--resize-fma", { "off" } },
         { "--mem-weights-spill-max-gib", { "15" } },
         { "--lora-target-modules", { "q_proj,v_proj", "--max-loras", "1" } },
         { "--kld-lora", { "a", "--lora", "a=/adapters/a", "--kld-ref", "/r" } },

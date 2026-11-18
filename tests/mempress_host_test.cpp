@@ -532,6 +532,7 @@ TEST(kv_save_identity_names_every_option_that_changes_kv_contents_and_refuses_a_
         { "--kernels", "libr4d", "libavx" },
         { "--prefill-span", "1", "4" },
         { "--weight-prefetch", "on", "off" },
+        { "--resize-fma", "on", "off" },
     };
     auto parse = [](const Opt& o, const char* v, Config* c) {
         std::vector<std::string> args{ "radiance", "--no-config", "--model", "/m/x.rad", o.flag, v };

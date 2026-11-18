@@ -6,7 +6,7 @@
  * rad_f32_to_bf16, rad_f32_to_fp8e4m3) and the plain C++ arithmetic noted at each function, done
  * element by element in the same order. simd.cpp is built with -ffp-contract=off so that the
  * compiler never fuses a multiply and an add on its own; the one fused form is axpy_f32 under
- * set_resize_fma(true), an experimental option that changes results (see there).
+ * set_resize_fma(true), the default (see there).
  * tests/simd_test.cpp checks every primitive against its scalar form.
  *
  * Users: the LoRA stack switch (lora/), the load-time dtype conversions (engine_bringup.cpp), the
@@ -58,8 +58,9 @@ void axpy_f32(float* acc, const float* x, float w, int64_t n);
 /* acc[i] += int32(x[i]) * k (integer arithmetic: any order gives the same sums). */
 void axpy_u8_i32(int32_t* acc, const uint8_t* x, int32_t k, int64_t n);
 
-/* --experimental-resize-fma: axpy_f32 fuses (process-wide; off by default). Changes the image
- * resizes' last bits, so reference images and their outputs differ from the exact path. */
+/* --resize-fma (on by default, process-wide): axpy_f32 fuses, rounding once per tap instead of
+ * twice. The float resize is then more accurate than ATen's, and not bit-identical to it: a test
+ * that compares with ATen's pixels turns it off. */
 void set_resize_fma(bool on);
 bool resize_fma();
 
