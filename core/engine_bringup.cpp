@@ -20,6 +20,7 @@
 #include "gen/audio_driver.h"
 #include "gen/video_driver.h"
 #include "gen/shape_driver.h"
+#include "util/simd.h"
 
 #include "build/startup.h"
 #include "build/rad_build.h"
@@ -2869,6 +2870,11 @@ private:
             const int64_t cnt = w.sel_rows[0] * w.sel_cols[0];
             const int64_t esz = (int64_t)rad_dtype_bytes(w.stored_dtype, 1);
             if (cnt * esz != n) st = RAD_E_SHAPE;
+            /* The builder allows only bf16/f16 -> f32 and f32 -> bf16 (rad_builder.cpp); the
+             * vectorised forms give rad_store_f32(rad_load_f32())'s bits (util/simd.h). */
+            else if (w.stored_dtype == RAD_F32 && simd::to_f32(pt[0].dtype, pt[0].data, (float*)out, cnt)) {}
+            else if (w.stored_dtype == RAD_BF16 && pt[0].dtype == RAD_F32)
+                simd::f32_to_bf16((const float*)pt[0].data, (uint16_t*)out, cnt);
             else for (int64_t e = 0; e < cnt; ++e)
                 rad_store_f32(out, w.stored_dtype, e,
                               rad_load_f32(pt[0].data, pt[0].dtype, e));

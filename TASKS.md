@@ -484,7 +484,16 @@ In progress
 - [ ] Krea2 LoRA stack switch, what is left after SIMD (2026-11-18): a switch is 1.9-2.1 s
   (default) / 3.3 s (+Realism), was 6.8 / 8.2 s. Remaining: compose 0.65 s, pack 0.33 s, encode +
   upload 0.95-1.1 s (pageable copies of 2.9 GiB), Realism's W2 MXFP4 encode 1.3 s. Candidates:
-  pinned staging for the upload, an AVX2 mxfp4_encode. Optional; ask before starting.
+  pinned staging for the upload, an AVX2 mxfp4_encode (sequenced in "Host AVX2 pass, step 2").
+  Optional; ask before starting.
+- [ ] Host AVX2 pass, step 2 (2026-11-18): group 1 and 2 are in (util/simd.h: load-time dtype
+  conversion, Krea/Qwen conditioning + rebalance + decoded pixels, both image resizes, the edit
+  /255 table, kvsave's second hash; krea2 renders byte-identical to the previous build). The user
+  is evaluating `experimental-resize-fma` (off by default; edit A/B: PSNR 37.2 dB, no speed gain).
+  Next, when the user picks them: precision-lowering shortcuts (reciprocal multiplies, rcp/rsqrt,
+  an f32-only strength fold) each behind an experimental flag, run with and without, everything
+  else fixed, for the user to judge. After that, and only once the user is satisfied with these:
+  an exact AVX2 mxfp4_encode on its own, without a flag, then keep or drop it.
 - (image-variation sampling/quality checks are delegated to the user below)
 
 Waiting on the user

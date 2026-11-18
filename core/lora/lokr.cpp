@@ -29,7 +29,7 @@
 #include "lokr.h"
 #include "declare.h"
 #include "mxfp4.h"
-#include "simd.h"
+#include "util/simd.h"
 #include "build/rad_build.h"
 #include "rad_internal.h"
 #include "rad_device.h"

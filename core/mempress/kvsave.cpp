@@ -176,28 +176,40 @@ bool on_tmpfs(int fd) {
 
 /* ------------------------------------------------------------------ checksum */
 
-uint64_t kvsave_sum(const void* p, size_t n) {
+void KvSum::update(const void* p, size_t n) {
     constexpr uint64_t P = 0x100000001b3ull;
-    uint64_t h0 = 0xcbf29ce484222325ull, h1 = 0x84222325cbf29ce4ull;
-    uint64_t h2 = 0x9ce484222325cbf2ull, h3 = 0x2325cbf29ce48422ull;
     const unsigned char* b = (const unsigned char*)p;
     size_t i = 0;
     for (; i + 32 <= n; i += 32) {
         uint64_t w[4];
         std::memcpy(w, b + i, 32);
-        h0 = (h0 ^ w[0]) * P;
-        h1 = (h1 ^ w[1]) * P;
-        h2 = (h2 ^ w[2]) * P;
-        h3 = (h3 ^ w[3]) * P;
+        h_[0] = (h_[0] ^ w[0]) * P;
+        h_[1] = (h_[1] ^ w[1]) * P;
+        h_[2] = (h_[2] ^ w[2]) * P;
+        h_[3] = (h_[3] ^ w[3]) * P;
     }
+    /* Only the last piece may leave a tail (the class's contract). */
+    tail_n_ = (uint32_t)(n - i);
+    std::memcpy(tail_, b + i, tail_n_);
+    n_ += n;
+}
+
+uint64_t KvSum::finish() const {
+    constexpr uint64_t P = 0x100000001b3ull;
     uint64_t x = 0xcbf29ce484222325ull;
-    for (uint64_t h : { h0, h1, h2, h3 }) x = (x ^ h) * P;
-    for (; i < n; ++i) x = (x ^ b[i]) * P;
-    x = (x ^ (uint64_t)n) * P;
+    for (uint64_t h : h_) x = (x ^ h) * P;
+    for (uint32_t i = 0; i < tail_n_; ++i) x = (x ^ tail_[i]) * P;
+    x = (x ^ n_) * P;
     /* spread the high bits, which a multiply never carries down */
     x ^= x >> 31;
     x *= 0x94d049bb133111ebull;
     return x ^ (x >> 29);
+}
+
+uint64_t kvsave_sum(const void* p, size_t n) {
+    KvSum s;
+    s.update(p, n);
+    return s.finish();
 }
 
 /* ------------------------------------------------------------------ identity */
@@ -449,11 +461,13 @@ bool SaveWriter::put(const void* p, uint64_t n) {
     return true;
 }
 
-bool SaveWriter::add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum) {
+bool SaveWriter::add(const void* data, uint64_t bytes, uint64_t* off, uint64_t* sum, bool known) {
     if (fd_ < 0 || !data) return false;
-    const uint64_t t0 = rad_mono_ns();
-    *sum = kvsave_sum(data, bytes);
-    timing_.sum_ns += rad_mono_ns() - t0;
+    if (!known) {
+        const uint64_t t0 = rad_mono_ns();
+        *sum = kvsave_sum(data, bytes);
+        timing_.sum_ns += rad_mono_ns() - t0;
+    }
     if (chunks_) {
         /* Straight from the caller's memory into the manager's pre-faulted pages (docs/MANAGER.md
          * §7): a staging copy would only add a pass. The padding is left as it is. */
@@ -764,14 +778,26 @@ bool SavedFile::read(uint64_t off, uint64_t bytes, uint64_t sum, void* dst, std:
             if (posix_memalign(&p, kAlign, kStaging) == 0) { bounce_ = (char*)p; bounce_cap_ = kStaging; }
         }
         if (bounce_) {
+            /* Checksummed piece by piece off the bounce buffer, still in cache from the copy
+             * (pieces are bounce_cap_, a multiple of 32, but the last). */
+            KvSum ks;
             ok = true;
             for (uint64_t done = 0; done < bytes && ok;) {
                 const uint64_t n = std::min(bounce_cap_, up(bytes - done));
                 ok = pread_all(dfd_, bounce_, n, off + done);
-                if (ok) std::memcpy((char*)dst + done, bounce_, std::min(n, bytes - done));
+                if (ok) {
+                    const uint64_t c = std::min(n, bytes - done);
+                    std::memcpy((char*)dst + done, bounce_, c);
+                    ks.update(bounce_, c);
+                }
                 done += n;
             }
             if (!ok) { ::close(dfd_); dfd_ = -1; }   /* O_DIRECT refused after all: buffered */
+            else if (ks.finish() != sum) {
+                if (why) *why = fmt("%s: the record at %llu does not match its checksum", path_.c_str(),
+                                    (unsigned long long)off);
+                return false;
+            } else return true;
         }
     }
     if (!ok) ok = get_at(dst, bytes, off);

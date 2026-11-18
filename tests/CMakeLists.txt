@@ -180,12 +180,15 @@ foreach(t ${RAD_TESTS})
       target_sources(${n} PRIVATE ${CMAKE_SOURCE_DIR}/core/mm/processor.cpp
                                  ${CMAKE_SOURCE_DIR}/core/mm/item.cpp
                                  ${CMAKE_SOURCE_DIR}/core/mm/imaging.cpp
+                                 ${CMAKE_SOURCE_DIR}/core/util/simd.cpp
                                  ${CMAKE_SOURCE_DIR}/core/mm/media.cpp
                                  ${CMAKE_SOURCE_DIR}/core/server/nemotron35.cpp
                                  ${CMAKE_SOURCE_DIR}/core/server/oai.cpp)
       # Exercise the actual request parser without pulling the unrelated core runtime into the
       # recording-builder test. Unused completion/response helpers are discarded at link time.
       target_compile_options(${n} PRIVATE -ffunction-sections -fdata-sections)
+      # As in core/CMakeLists.txt (source properties are per directory): util/simd.h's exactness.
+      set_source_files_properties(${CMAKE_SOURCE_DIR}/core/util/simd.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
       target_link_options(${n} PRIVATE -Wl,--gc-sections)
       file(GLOB NEMOTRON_TEST_TOKENIZER CONFIGURE_DEPENDS
            ${CMAKE_SOURCE_DIR}/core/text/tokenizer*.cpp ${CMAKE_SOURCE_DIR}/core/text/unicode_norm*.cpp)

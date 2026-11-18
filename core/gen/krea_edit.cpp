@@ -64,6 +64,9 @@ provider::Tensor grounding_image(const mm::Frame& frame) {
     const int32_t w = std::max(1, round_even(frame.w * scale));
     const int32_t h = std::max(1, round_even(frame.h * scale));
     std::vector<float> pixels(size_t(w) * h * 3);
+    /* float(v) / 255.0f for every byte, the same values the division gives. */
+    float unit[256];
+    for (int v = 0; v < 256; ++v) unit[v] = float(v) / 255.0f;
     for (int32_t y = 0; y < h; ++y) {
         const int32_t y0 = int64_t(y) * frame.h / h;
         const int32_t y1 = (int64_t(y + 1) * frame.h + h - 1) / h;
@@ -74,7 +77,7 @@ provider::Tensor grounding_image(const mm::Frame& frame) {
             for (int32_t iy = y0; iy < y1; ++iy)
                 for (int32_t ix = x0; ix < x1; ++ix)
                     for (int c = 0; c < 3; ++c)
-                        rgb[c] += float(frame.rgb[(size_t(iy) * frame.w + ix) * 3 + c]) / 255.0f;
+                        rgb[c] += unit[frame.rgb[(size_t(iy) * frame.w + ix) * 3 + c]];
             for (int c = 0; c < 3; ++c)
                 pixels[(size_t(y) * w + x) * 3 + c] = rgb[c] / (y1 - y0) / (x1 - x0);
         }

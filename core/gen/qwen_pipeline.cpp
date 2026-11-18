@@ -1,6 +1,7 @@
 #include "qwen_pipeline.h"
 #include "mm/imaging.h"
 #include "rad_plugin.h"
+#include "util/simd.h"
 
 #include <algorithm>
 #include <cmath>
@@ -67,6 +68,9 @@ void latent_ok(const Tensor& t, Canvas c) {
     if (actual.width != c.width || actual.height != c.height)
         bad("VAE latent must be BCHW or BC1HW at 64 channels and 16x compression");
     storage_ok(t);
+}
+uint32_t dtype_code(const Tensor& t) {
+    return t.dtype == "F32" ? RAD_F32 : t.dtype == "BF16" ? RAD_BF16 : t.dtype == "F16" ? RAD_F16 : 0;
 }
 float value(const Tensor& t, size_t i) {
     if (t.dtype == "F32") {
@@ -375,6 +379,10 @@ mm::FrameRGBA AuxiliaryPipeline::decode(const Tensor& latent, const std::atomic<
         (decoded.shape[3] != 3 && decoded.shape[3] != 4)) bad("invalid decoded BHWC pixels");
     storage_ok(decoded);
     mm::FrameRGBA out{c.width, c.height, std::vector<uint8_t>(size_t(c.width) * c.height * 4)};
+    if (simd::unit_to_rgba8(dtype_code(decoded), decoded.data.data(), int64_t(c.width) * c.height,
+                            int(decoded.shape[3]), out.rgba.data()))
+        return out;
+    /* A nonfinite value: the scalar loop below reports it. */
     for (size_t i = 0; i < size_t(c.width) * c.height; ++i)
         for (size_t k = 0; k < 4; ++k) {
             float v = k >= decoded.shape[3] ? 1.0f : value(decoded, i * decoded.shape[3] + k);
@@ -418,6 +426,8 @@ ConditioningRows conditioning_rows(const Prepared& in, const char* branch, int64
     std::string why;
     if (build_embedded_layout(out.count, slots, grids, max_rows, &out.layout, &why) < 0) bad(why);
     out.bf16.resize(size_t(out.count * out.width));
+    if (simd::to_bf16_finite(dtype_code(t), t.data.data(), out.bf16.data(), int64_t(out.bf16.size())))
+        return out;
     for (size_t i = 0; i < out.bf16.size(); ++i) {
         const float v = value(t, i);
         if (!std::isfinite(v)) bad("nonfinite external conditioning");
