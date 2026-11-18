@@ -264,6 +264,21 @@ reachable as `/upstream/<id>/metrics`), `/ui/`, the activity store. No client in
 uses them. The stale fork routes in `deploy/macpro/krea-adapters.json` and `native-routes.json`
 (`/encode`, `/vae` on :8000) were already gone under upstream llama-swap.
 
+### 4.2 LiteLLM compatibility
+
+The LiteLLM-compatible routes in `manager/src/litellm.rs` use the manager API key.
+For OpenClient, set the server base URL to the Radiance endpoint with a `/v1` suffix.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /model/info`, `GET /v1/model/info` | Reports modes, vision support and output modalities for the listed model IDs. Dedicated generators use `image_generation`. Set `supports-function-calling` in `[manager:NAME]` for chat models that support tools. |
+| `GET /v1/mcp/server` | Lists Radiance Image when MCP is enabled. Also accepts the `/v1/v1/mcp/server` URL produced by OpenClient. |
+| `GET /mcp-rest/tools/list`, `POST /mcp-rest/tools/call` | Lists and calls the existing image tools through server ID `radiance-image`. Both routes also accept a `/v1` prefix. |
+
+Model and tool discovery read the current registry without starting a worker.
+Edit-only presets use `image_generation` with image input so OpenClient can offer
+its editing flow. Their `supported_endpoints` lists only `/v1/images/edits`.
+
 ## 5. Starting on demand and holding requests
 
 Per worker the manager keeps a state: `stopped`, `starting`, `ready`, `stopping`, `failed`.

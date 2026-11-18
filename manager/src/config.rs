@@ -107,6 +107,7 @@ pub static MODEL_SPECS: &[Spec] = &[
     spec("aliases", "", Kind::List, "more IDs for this worker, comma-separated"),
     spec("capabilities-in", "", Kind::List, "what /v1/models reports the model takes (text, image)"),
     spec("capabilities-out", "", Kind::List, "what /v1/models reports the model gives (text, image)"),
+    spec("supports-function-calling", "off", Kind::Switch, "advertise function calling in /model/info"),
     spec("image-reference-layout", "off", Kind::Switch, "image tools: aligned edit references and beside generation references (Krea Identity Edit V2)"),
     spec("display-name", "", Kind::Text, "/v1/models name"),
     spec("description", "", Kind::Text, "/v1/models description"),

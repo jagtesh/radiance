@@ -168,6 +168,9 @@ async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone:
     if routing::is_admin(&path) {
         return error(StatusCode::FORBIDDEN, "permission_error", "worker control endpoints are not proxied");
     }
+    if let Some(route) = crate::litellm::Route::resolve(&method, &path) {
+        return route.handle(m, req, peer).await;
+    }
     match (method.clone(), path.as_str()) {
         (Method::GET, "/v1/models") => return models(&m, None),
         (Method::GET, p) if p.starts_with("/v1/models/") => return models(&m, Some(&p["/v1/models/".len()..])),
@@ -224,6 +227,7 @@ fn model_card(m: &Manager, id: &str, t: &Target) -> Option<Value> {
     let (ci, co) = (e.opts.list("capabilities-in"), e.opts.list("capabilities-out"));
     if !ci.is_empty() || !co.is_empty() {
         card["capabilities"] = json!({ "in": ci, "out": co });
+        card["architecture"] = json!({ "input_modalities": ci, "output_modalities": co });
     }
     Some(card)
 }
@@ -280,7 +284,7 @@ async fn unload(m: &Arc<Manager>, id: Option<&str>) -> Resp {
     json_resp(StatusCode::OK, &json!({ "msg": "ok", "stopped": stopped }))
 }
 
-fn query_param(q: Option<&str>, k: &str) -> Option<String> {
+pub(crate) fn query_param(q: Option<&str>, k: &str) -> Option<String> {
     q?.split('&').find_map(|kv| {
         let (a, b) = kv.split_once('=').unwrap_or((kv, ""));
         (a == k).then(|| b.to_string())
