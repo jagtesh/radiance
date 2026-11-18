@@ -117,6 +117,8 @@ impl Mgr {
         std::fs::write(
             dir.join("presets.json"),
             r#"{"krea2-skye": {"model": "krea2", "params": {"lora_profile?": "skye"}},
+                "krea2-edit": {"model": "krea2", "params": {"mode": "identity_edit"}},
+                "krea2-dual": {"model": "krea2", "params": {"sampler": "euler_dpmpp_2m"}},
                 "m1-fixed": {"model": "m1", "params": {"temperature": 0.7, "chat_template_kwargs": {"enable_thinking": false}}}}"#,
         )
         .unwrap();
@@ -233,7 +235,7 @@ impl Drop for Mgr {
 }
 
 const BASIC: &str = "[model:m1]\nmax-queued-requests = 4\nmax-waiting-requests = 2\n\
-                     [model:krea2]\n[model:qwen-image]\n[manager:qwen-image]\naliases = qwen-edit\ncapabilities-in = text,image\n";
+                     [model:krea2]\n[model:qwen-image]\n[manager:qwen-image]\naliases = qwen-edit\ncapabilities-in = text,image\ncapabilities-out = image\n";
 
 #[test]
 fn auth_models_aliases_presets_and_health() {
@@ -243,7 +245,9 @@ fn auth_models_aliases_presets_and_health() {
     assert_eq!(m.req("GET", "/v1/models", &[], b"").status, 401);
     assert_eq!(m.req("GET", "/v1/models", &[("Authorization", "Bearer nope")], b"").status, 401);
     assert_eq!(m.req("GET", "/v1/models", &[("x-api-key", KEY)], b"").status, 200);
-    let ids: Vec<String> = m.get("/v1/models").json()["data"].as_array().unwrap().iter()
+    let list = m.get("/v1/models").json();
+    let cards = list["data"].as_array().unwrap();
+    let ids: Vec<String> = cards.iter()
         .map(|c| c["id"].as_str().unwrap().to_string()).collect();
     for want in ["m1", "krea2", "krea2-skye", "m1-fixed", "qwen-image", "qwen-edit"] {
         assert!(ids.contains(&want.to_string()), "{want} not in {ids:?}");
@@ -251,11 +255,47 @@ fn auth_models_aliases_presets_and_health() {
     let card = m.get("/v1/models/qwen-edit").json();
     assert_eq!(card["parent"], "qwen-image");
     assert_eq!(card["capabilities"]["in"], json!(["text", "image"]));
+    assert_eq!(card["capabilities"]["out"], json!(["image"]));
+    let architecture = json!({ "input_modalities": ["text", "image"], "output_modalities": ["image"] });
+    assert_eq!(card["architecture"], architecture);
+    assert_eq!(cards.iter().find(|c| c["id"] == "qwen-image").unwrap()["architecture"], architecture);
     assert_eq!(m.get("/v1/models/nope").status, 404);
     // /v1/models never starts a worker.
     assert_eq!(m.status("m1")["state"], "stopped");
     assert_eq!(m.post("/v1/chat/completions", json!({"model": "nope"})).status, 404);
     assert_eq!(m.post("/v1/chat/completions", json!({"prompt": "x"})).status, 400);
+}
+
+#[test]
+fn model_info_advertises_vision_and_dedicated_image_generation() {
+    let config = format!("{BASIC}\n[manager:m1]\ncapabilities-in = text,image\ncapabilities-out = text\nsupports-function-calling = on\n\
+        [manager:krea2]\ncapabilities-in = text,image\ncapabilities-out = image\n\
+        [model:hidden]\n[manager:hidden]\nlisted = off\n");
+    let m = Mgr::start(&config, "presets = presets.json\n");
+    assert_eq!(m.req("GET", "/v1/model/info", &[], b"").status, 401);
+    let list = m.get("/v1/model/info").json();
+    assert_eq!(list, m.get("/model/info").json());
+    let entries = list["data"].as_array().unwrap();
+    let info = |name| {
+        &entries.iter().find(|entry| entry["model_name"] == name).unwrap()["model_info"]
+    };
+    assert_eq!(info("m1-fixed"), &json!({
+        "mode": "chat", "supports_vision": true, "supported_output_modalities": ["text"], "supports_function_calling": true,
+    }));
+    for name in ["krea2", "krea2-skye", "qwen-image", "qwen-edit"] {
+        assert_eq!(info(name), &json!({
+            "mode": "image_generation", "supports_vision": true, "supported_output_modalities": ["image"],
+        }));
+    }
+    assert_eq!(info("krea2-dual"), &json!({
+        "mode": "image_generation", "supports_vision": false, "supported_output_modalities": ["image"],
+    }));
+    assert_eq!(info("krea2-edit"), &json!({
+        "mode": "image_generation", "supports_vision": true, "supported_output_modalities": ["image"],
+        "supported_endpoints": ["/v1/images/edits"],
+    }));
+    assert!(!entries.iter().any(|entry| entry["model_name"] == "hidden"));
+    assert_eq!(m.get("/running").json(), json!({ "running": [] }));
 }
 
 #[test]
@@ -1642,6 +1682,29 @@ fn mcp_transport_auth_catalog_and_direct_call_errors() {
     let invalid=m.req("POST","/mcp",&[("Authorization",&format!("Bearer {KEY}")),("Content-Type","application/json"),("MCP-Protocol-Version","invalid")],b"{}");
     assert_eq!(invalid.status,400);
 }
+
+#[test]
+fn litellm_mcp_rest_discovers_and_calls_the_native_tools() {
+    let m = Mgr::start(MCP_MODELS, "mcp-public-url = http://localhost:8000\n");
+    assert_eq!(m.req("GET", "/v1/mcp/server", &[], b"").status, 401);
+    let servers = m.get("/v1/v1/mcp/server").json();
+    assert_eq!(servers, m.get("/v1/mcp/server").json());
+    assert_eq!(servers[0]["server_id"], "radiance-image");
+    let tools = m.get("/v1/mcp-rest/tools/list?server_id=radiance-image").json();
+    let native = mcp_post(&m, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).json();
+    assert_eq!(tools, native["result"]);
+    assert_eq!(m.get("/mcp-rest/tools/list?server_id=unknown").status, 404);
+    assert_eq!(m.post("/mcp-rest/tools/call", json!({"name": "upload_image"})).status, 400);
+    let ticket = m.post("/v1/mcp-rest/tools/call", json!({
+        "server_id": "radiance-image", "name": "upload_image", "arguments": {},
+    })).json();
+    assert_eq!(ticket["isError"], false);
+    assert!(ticket["structuredContent"]["upload_url"].as_str().unwrap().contains("/mcp/uploads/"));
+    let disabled = Mgr::start(MCP_MODELS, "mcp = off\n");
+    assert_eq!(disabled.get("/v1/mcp/server").json(), json!([]));
+    assert_eq!(disabled.get("/mcp-rest/tools/list").status, 404);
+}
+
 #[test]
 fn mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch() {
     let m=Mgr::start(MCP_MODELS,"presets = presets.json\nmcp-public-url = http://localhost:8000\nmcp-default-image = render\nmcp-default-edit = revise\n");
@@ -1651,6 +1714,12 @@ fn mcp_upload_generation_edit_and_presets_use_normal_worker_dispatch() {
     let generated=mcp_post(&m,json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"generate_image","arguments":{"prompt":"a cat","seed":0,"request_id":"direct"}}})).json();
     let result=&generated["result"]["structuredContent"];
     assert_eq!(result["status"],"completed","{generated}");
+    let from_rest = m.post("/mcp-rest/tools/call", json!({
+        "server_id": "radiance-image", "name": "generate_image",
+        "arguments": {"prompt": "a cat", "seed": 0, "request_id": "direct"},
+    }));
+    assert_eq!(from_rest.status, 200);
+    assert_eq!(from_rest.json()["structuredContent"], *result);
     assert_eq!(result["result"]["request"]["model"],"canvas");assert_eq!(result["result"]["request"]["steps"],7);assert_eq!(result["result"]["request"]["seed"],0);
     let image=result["result"]["images"][0]["image"].as_str().unwrap();
     let download=m.req("GET",&format!("/mcp/media/{image}"),&[],b"");assert_eq!(download.status,200);assert!(download.body.starts_with(b"\x89PNG"));

@@ -11,7 +11,7 @@ use radiance_mcp::{self as mcp, Catalog, Model, Settings};
 use serde_json::{json, Value};
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-fn settings(m: &Manager) -> Settings {
+pub(crate) fn settings(m: &Manager) -> Settings {
     let cfg = m.cfg();
     Settings {
         store: cfg.path_opt("mcp-store").unwrap(),
@@ -21,7 +21,7 @@ fn settings(m: &Manager) -> Settings {
     }
 }
 
-fn catalog(m: &Manager) -> Catalog {
+pub(crate) fn catalog(m: &Manager) -> Catalog {
     let cfg = m.cfg();
     let routes = m.routes();
     let mut models = vec![];
@@ -37,12 +37,6 @@ fn catalog(m: &Manager) -> Catalog {
             continue;
         }
         let input = model.opts.list("capabilities-in");
-        let edit_preset = target
-            .params
-            .as_ref()
-            .and_then(|p| p.get("mode"))
-            .and_then(Value::as_str)
-            .is_some_and(|s| s == "identity_edit" || s == "enhance");
         let description = if target.kind == routing::IdKind::Preset {
             format!(
                 "{}; preset {}",
@@ -62,7 +56,7 @@ fn catalog(m: &Manager) -> Catalog {
         models.push(Model {
             id: id.clone(),
             description,
-            generate: !edit_preset,
+            generate: !target.is_image_edit_preset(),
             edit: input.iter().any(|s| s == "image"),
             reference_layout: model.opts.on("image-reference-layout"),
         });
@@ -89,19 +83,11 @@ pub async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr) -
         return server::error(StatusCode::NOT_FOUND, "not_found_error", "MCP is disabled");
     }
     let opts = settings(&m);
-    // Never trust Host or forwarded headers to decide whether a browser origin is allowed.
-    if let Some(origin) = req.headers().get("origin") {
-        if origin
-            .to_str()
-            .ok()
-            .filter(|s| !opts.public_url.is_empty() && *s == opts.public_url.trim_end_matches('/'))
-            .is_none()
-        {
-            return fail(
-                StatusCode::FORBIDDEN,
-                "Origin is not the configured mcp-public-url",
-            );
-        }
+    if !origin_allowed(req.headers(), &opts) {
+        return fail(
+            StatusCode::FORBIDDEN,
+            "Origin is not the configured mcp-public-url",
+        );
     }
     let path = req.uri().path().to_string();
     let method = req.method().clone();
@@ -268,58 +254,10 @@ pub async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr) -
             }
             catalog(&m).tools()
         }
-        "tools/call" => {
-            let Some(name) = params["name"].as_str() else {
-                return rpc(
-                    StatusCode::OK,
-                    mcp::rpc_error(&id, -32602, "name must be a string"),
-                );
-            };
-            if ![
-                "generate_image",
-                "edit_image",
-                "get_generation",
-                "upload_image",
-            ]
-            .contains(&name)
-            {
-                return rpc(StatusCode::OK,mcp::rpc_error(&id,-32602,"Unknown tool; use generate_image, edit_image, upload_image or get_generation"));
-            }
-            let args = params
-                .get("arguments")
-                .cloned()
-                .unwrap_or_else(|| json!({}));
-            if !args.is_object() {
-                return rpc(
-                    StatusCode::OK,
-                    mcp::rpc_error(&id, -32602, "arguments must be an object"),
-                );
-            }
-            if name == "upload_image" && args.as_object().is_some_and(|a| !a.is_empty()) {
-                return rpc(
-                    StatusCode::OK,
-                    mcp::rpc_error(&id, -32602, "upload_image takes no arguments"),
-                );
-            }
-            let host = m.clone();
-            m.mcp.call(name,args,catalog(&m),opts,move |input|async move {
-                let req=Request::builder().method(Method::POST).uri(input.path).header("content-type","application/json").body(()).unwrap();
-                let (parts,_)=req.into_parts();
-                // The job lives across a dropped MCP connection. Only its durable retry key can
-                // resubmit/recover it; the socket watcher must not cancel its worker lease.
-                let body = input.body.to_string();
-                if body.len() > host.cfg().manager.int("max-body-mib") as usize * 1024 * 1024 {
-                    return mcp::BackendResponse {status:413,retry_after:None,body:json!({"error":{"message":"MCP request exceeds max-body-mib"}}).to_string().into_bytes()};
-                }
-                let response=server::inference_body(host,parts,Bytes::from(body),peer,Arc::new(Gone::default())).await;
-                let status=response.status().as_u16();
-                let retry_after=response.headers().get("retry-after").and_then(|h|h.to_str().ok()).map(str::to_owned);
-                let body=match Limited::new(response.into_body(),mcp::RESPONSE_LIMIT).collect().await {
-                    Ok(b)=>b.to_bytes().to_vec(),Err(e)=>return mcp::BackendResponse{status:502,retry_after:None,body:json!({"error":{"message":format!("Worker response failed or exceeded 128 MiB: {e}")}}).to_string().into_bytes()}
-                };
-                mcp::BackendResponse{status,retry_after,body}
-            }).await
-        }
+        "tools/call" => match call_tool(&m, &params, opts, peer).await {
+            Ok(result) => result,
+            Err(message) => return rpc(StatusCode::OK, mcp::rpc_error(&id, -32602, message)),
+        },
         _ => {
             return rpc(
                 StatusCode::OK,
@@ -331,6 +269,70 @@ pub async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr) -
         StatusCode::OK,
         json!({"jsonrpc":"2.0","id":id,"result":result}),
     )
+}
+pub(crate) fn origin_allowed(headers: &hyper::HeaderMap, opts: &Settings) -> bool {
+    // Never trust Host or forwarded headers to decide whether a browser origin is allowed.
+    headers.get("origin").is_none_or(|origin| {
+        !opts.public_url.is_empty()
+            && origin.to_str().ok() == Some(opts.public_url.trim_end_matches('/'))
+    })
+}
+
+pub(crate) async fn call_tool(
+    m: &Arc<Manager>,
+    params: &Value,
+    opts: Settings,
+    peer: SocketAddr,
+) -> Result<Value, &'static str> {
+    let name = params["name"].as_str().ok_or("name must be a string")?;
+    if !matches!(
+        name,
+        "generate_image" | "edit_image" | "get_generation" | "upload_image"
+    ) {
+        return Err("Unknown tool; use generate_image, edit_image, upload_image or get_generation");
+    }
+    let args = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let fields = args.as_object().ok_or("arguments must be an object")?;
+    if name == "upload_image" && !fields.is_empty() {
+        return Err("upload_image takes no arguments");
+    }
+    let host = m.clone();
+    let result = m.mcp.call(name, args, catalog(m), opts, move |input| async move {
+        let req = Request::builder()
+            .method(Method::POST)
+            .uri(input.path)
+            .header("content-type", "application/json")
+            .body(())
+            .unwrap();
+        let (parts, _) = req.into_parts();
+        // The job lives across a dropped MCP connection. Only its durable retry key can
+        // resubmit/recover it; the socket watcher must not cancel its worker lease.
+        let body = input.body.to_string();
+        if body.len() > host.cfg().manager.int("max-body-mib") as usize * 1024 * 1024 {
+            return mcp::BackendResponse {
+                status: 413,
+                retry_after: None,
+                body: json!({"error": {"message": "MCP request exceeds max-body-mib"}}).to_string().into_bytes(),
+            };
+        }
+        let response = server::inference_body(host, parts, Bytes::from(body), peer, Arc::new(Gone::default())).await;
+        let status = response.status().as_u16();
+        let retry_after = response.headers().get("retry-after").and_then(|h| h.to_str().ok()).map(str::to_owned);
+        let body = match Limited::new(response.into_body(), mcp::RESPONSE_LIMIT).collect().await {
+            Ok(bytes) => bytes.to_bytes().to_vec(),
+            Err(error) => return mcp::BackendResponse {
+                status: 502,
+                retry_after: None,
+                body: json!({"error": {"message": format!("Worker response failed or exceeded 128 MiB: {error}")}})
+                    .to_string().into_bytes(),
+            },
+        };
+        mcp::BackendResponse { status, retry_after, body }
+    }).await;
+    Ok(result)
 }
 fn accepted() -> Resp {
     let mut r = hyper::Response::new(server::full(""));

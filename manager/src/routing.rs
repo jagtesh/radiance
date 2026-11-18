@@ -16,6 +16,15 @@ pub struct Target {
     pub kind: IdKind,
 }
 
+impl Target {
+    pub fn is_image_edit_preset(&self) -> bool {
+        matches!(
+            self.params.as_ref().and_then(|p| p.get("mode")).and_then(Value::as_str),
+            Some("identity_edit" | "enhance")
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IdKind {

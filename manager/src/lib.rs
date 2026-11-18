@@ -3,6 +3,7 @@
 pub mod arbiter;
 pub mod config;
 pub mod kvsave;
+mod litellm;
 pub mod protocol;
 pub mod routing;
 pub mod logs;
