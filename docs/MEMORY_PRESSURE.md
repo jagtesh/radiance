@@ -103,7 +103,7 @@ struct Extent {
 | qwen `kv_cond` pool when idle | Cond | pool | request-scoped (verify in Stage 6) | None |
 | Dense layer group (all units of one layer) | Weights | 2 MiB-aligned group | clean | LayoutCache or Container, optional HostStore copy |
 | Model group (all `layer<0` units) | Weights | one aligned group | clean | same |
-| LoRA delta (about 6.5 GiB for krea2) | Weights | per pool | clean only with `--lora-delta cache` | cache file / HostStore / Rebuild (about 10 s) |
+| ~~LoRA delta (about 6.5 GiB for krea2)~~ retired 2026-11-18 with `--lora-delta` (weight kind 1, park item `lora_delta`, protocol 12); the rows below that mention it are history | Weights | per pool | — | — |
 | LoRA slots | Weights | slot | clean | Rebuild (re-pack) |
 | Linear-state snapshots (160.88 MiB each, in host) | KvIdle, host only | HostStore slot | dirty | SpillFile, else Dropped |
 | Token embedding in pinned host (2.37 GiB) | Working while runnable | - | clean | Container |
@@ -1090,6 +1090,11 @@ Decisions taken while building the stages, where this blueprint was wrong, ambig
   - **Recall across forced exits** (`scripts/kv-multiturn-recall.py --saved --exit-turns 2,8,14,20`, through the router): cold, then warm, then a "saved" pass with an exit order before turns 2, 8, 14 and 20. Every post-exit turn was a hit restored from the save, and the planted code and name were recalled after the last exit. Saved and warm agree byte for byte on 19/20 turns. **The script reports FAIL:** turn 20 differs, at a different hit depth (saved resumed at 49152, warm at 45056; turn 14 also resumed deeper, 32768 against 30720, and agreed). The save holds every snapshot the process had at its exit, here one the warm pass's own turn-20 prefill had left, so the new process resumes deeper than the warm pass could. Swift's fp8 prefill makes the output depend on the hit depth (Stage 3 notes), so this is a change of depth, not of bytes. Post-exit turns took 7.5 / 8.2 / 11.8 / 13.7 s end to end (the restart included), against 2-4 s from VRAM. Exit order to process gone: 7.7-10.2 s, most of it the save.
   - **Save speed is the limit.** The saves of 8-11 conversations (10.3-11.6 GiB, most of it accumulated by the tests) took 6.2-8.3 s, and four of the six stopped at the 8 s budget, leaving the oldest entries out. Measured: ~1.3 GiB/s to disk (O_DIRECT) and 1.9 GiB/s to tmpfs, against ~20 GiB/s for the copy out of VRAM. The time goes to the host-side copy and the checksum per 0.5 MiB entry, and to 160 MiB snapshots. Follow-ups: a larger write batch, a checksum overlapped with the write, or writing several slices from a second thread.
 
+
+> **2026-11-18:** delta weights are gone (`--lora-delta`, `--mem-lora-park`, the `lora` executor and
+> the `lora_delta` park item). A generator's LoRA slots are small resident arena buffers kept with
+> its adapters; LoKr runs through `krea2_lokr_mx` (core/lora/lokr.cpp). The delta notes below are
+> history.
 
 **Implementation notes — Stage 6** (image engines as victims; `core/runtime/arena.*`, `core/runtime/ctx.h`, `core/engine_mem.cpp`, `core/engine_gen.cpp`, `core/engine_lora.cpp`, `core/engine_bringup.cpp`, `core/mempress/{agent.h,agent.cpp,agent_board.cpp}`; tests in `tests/mempress_board_test.cpp` and `tests/engine_e2e_test.cpp`)
 - **No new `x_arena.cpp` / `x_lora.cpp` / `x_cond.cpp`.** The three executors need the engine's ranks, scheduler, LoRA table and locks, so they are `Engine::mem_park_regions` / `mem_restore_regions` / `mem_park_delta_locked` / `mem_ensure_delta_locked` in `engine_mem.cpp`, beside Stage 5's weights park. The agent side (executors `arena`, `cond`, `lora`; park items `arena`, `cond`, `lora_delta`) is in `agent_board.cpp` and is what the board tests drive.
