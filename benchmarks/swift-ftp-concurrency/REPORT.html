@@ -28,7 +28,7 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <p>2026-11-17 UTC · AMD Radeon AI PRO R9700 · Live Radiance manager</p>
 <h2>Executive summary</h2>
 <p><strong>36 generation requests ran on the GPU at once.</strong> All 100 clients finished the generation-only burst at 856 output tokens/sec aggregate and 15.2 tokens/sec per client on average. P95 time to first token was 2.21 seconds at 36 clients and 84.35 seconds at 100. The instrumented 100-client replay averaged 98.94% GPU busy. [1, 3]</p>
-<p><strong>100 Pi processes peaked at 19 GPU-running requests.</strong> The card averaged 96.99% busy. Swift produced 130 output tokens/sec across the batch, all 100 agents used tools, and 82 wrote the correct answer. [2, 3]</p>
+<p><strong>At 100 Pi agents Swift delivered about 208 output tokens/sec across active decode windows and 84 tokens/sec per decoding stream.</strong> The card averaged 97.0% busy over the batch and Swift peaked at 19 GPU-running requests. The task batch averaged 130 output tokens/sec including startup, queueing, prompt processing and tools. All 100 agents used tools and 82 wrote the correct answer. [2, 3, 4]</p>
 <h2>Generation throughput and queueing</h2>
 <p><img src="throughput.png" alt="Aggregate throughput by simultaneous generation clients" /></p>
 <div class="table-wrap" role="region" aria-label="Benchmark results" tabindex="0"><table>
@@ -169,9 +169,9 @@ a { color: #145ca5; text-underline-offset: .14em; }
 </tr>
 </tbody>
 </table></div>
-<p>The synchronized bursts used 70–73 input tokens per request and delivered 343,000 output tokens, exactly 1,000 per request. Every request reported zero cached prompt tokens. Client throughput fell and time to first token rose as concurrency exceeded the worker's 36 slots. Throughput across the 30–100 client points varied with batch scheduling and the time the last requests finished. These single trials show a plateau around 800–860 output tokens/sec. [1]</p>
+<p>At 36 and 100 clients, Swift delivered about 856 post-first tokens/sec across active decode windows. The synchronized bursts used 70–73 input tokens per request and delivered 343,000 output tokens, exactly 1,000 per request. Every request reported zero cached prompt tokens. Client throughput fell and time to first token rose as concurrency exceeded the worker's 36 slots. Throughput across the 30–100 client points varied with batch scheduling and the time the last requests finished. These single trials show a plateau around 800–860 output tokens/sec. [1]</p>
 <h2>Pi tool calling and task completion</h2>
-<p><img src="pi-throughput.png" alt="Output throughput by Pi agents, labeled with correct tasks" /></p>
+<p><img src="pi-throughput.png" alt="Pi output throughput across active decode windows and over the full task batch" /></p>
 <div class="table-wrap" role="region" aria-label="Benchmark results" tabindex="0"><table>
 <thead>
 <tr>
@@ -180,8 +180,10 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <th style="text-align:right">Tool calls</th>
 <th style="text-align:right">Model turns</th>
 <th style="text-align:right">Output tokens</th>
-<th style="text-align:right">Aggregate tok/s</th>
-<th style="text-align:right">Mean agent tok/s</th>
+<th style="text-align:right">Batch output tok/s</th>
+<th style="text-align:right">Active decode window tok/s</th>
+<th style="text-align:right">Per-stream decode tok/s</th>
+<th style="text-align:right">Mean agent wall tok/s</th>
 <th style="text-align:right">Peak / mean running</th>
 <th style="text-align:right">Mean task (s)</th>
 <th style="text-align:right">Correct tasks/s</th>
@@ -195,6 +197,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <td style="text-align:right">3</td>
 <td style="text-align:right">129</td>
 <td style="text-align:right">75.17</td>
+<td style="text-align:right">207.1</td>
+<td style="text-align:right">207.1</td>
 <td style="text-align:right">75.17</td>
 <td style="text-align:right">1 / 0.43</td>
 <td style="text-align:right">1.72</td>
@@ -207,6 +211,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <td style="text-align:right">24</td>
 <td style="text-align:right">1017</td>
 <td style="text-align:right">120.85</td>
+<td style="text-align:right">191.9</td>
+<td style="text-align:right">116.3</td>
 <td style="text-align:right">15.93</td>
 <td style="text-align:right">8 / 5.29</td>
 <td style="text-align:right">7.99</td>
@@ -219,6 +225,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <td style="text-align:right">49</td>
 <td style="text-align:right">2223</td>
 <td style="text-align:right">133.49</td>
+<td style="text-align:right">228.3</td>
+<td style="text-align:right">101.7</td>
 <td style="text-align:right">9.25</td>
 <td style="text-align:right">16 / 10.36</td>
 <td style="text-align:right">15.01</td>
@@ -231,6 +239,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <td style="text-align:right">72</td>
 <td style="text-align:right">3231</td>
 <td style="text-align:right">134.68</td>
+<td style="text-align:right">218.5</td>
+<td style="text-align:right">91.9</td>
 <td style="text-align:right">6.04</td>
 <td style="text-align:right">18 / 12.88</td>
 <td style="text-align:right">22.36</td>
@@ -243,6 +253,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <td style="text-align:right">109</td>
 <td style="text-align:right">4745</td>
 <td style="text-align:right">130.29</td>
+<td style="text-align:right">208.0</td>
+<td style="text-align:right">94.6</td>
 <td style="text-align:right">4.05</td>
 <td style="text-align:right">18 / 13.6</td>
 <td style="text-align:right">32.7</td>
@@ -255,6 +267,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <td style="text-align:right">154</td>
 <td style="text-align:right">6773</td>
 <td style="text-align:right">130.93</td>
+<td style="text-align:right">207.8</td>
+<td style="text-align:right">85.2</td>
 <td style="text-align:right">3.01</td>
 <td style="text-align:right">19 / 14.12</td>
 <td style="text-align:right">45.13</td>
@@ -267,6 +281,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <td style="text-align:right">228</td>
 <td style="text-align:right">10001</td>
 <td style="text-align:right">132.31</td>
+<td style="text-align:right">207.4</td>
+<td style="text-align:right">89.5</td>
 <td style="text-align:right">2.06</td>
 <td style="text-align:right">20 / 14.43</td>
 <td style="text-align:right">65.35</td>
@@ -279,6 +295,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <td style="text-align:right">305</td>
 <td style="text-align:right">13049</td>
 <td style="text-align:right">130.1</td>
+<td style="text-align:right">208.3</td>
+<td style="text-align:right">84.3</td>
 <td style="text-align:right">1.53</td>
 <td style="text-align:right">19 / 14.67</td>
 <td style="text-align:right">86.2</td>
@@ -286,8 +304,8 @@ a { color: #145ca5; text-underline-offset: .14em; }
 </tr>
 </tbody>
 </table></div>
-<p>Pi 1.3.0 ran each task in a separate directory with unique inputs and a checked answer. Tasks used five different operations and required agents to read two local files and write an answer with tools. Each model turn had a 192-output-token budget and natural stopping. Pi reported zero cached prompt reads. The highest measured agent throughput was 134.68 output tokens/sec at 24 agents. At 100 agents, all 100 wrote an answer. The two-file cost-minus-credit task accounted for 11 of the 18 wrong answers. The other counts were inventory sum 17/20, sensor maximum 20/20, orders above threshold 18/20 and duration range 18/20. [2]</p>
-<p>At 100 agents, Pi processed 211,819 input tokens and 13,049 output tokens, or 16.2 input tokens per output token. Local tool calls averaged 3.79 ms. The volume of repeated prefill and the sequential model turns are plausible contributors to the lower output throughput. This instrumentation did not apportion GPU time to prefill and decode or identify the limiting kernel. Remote tools with longer waits could produce a different concurrency pattern. [2, 3]</p>
+<p>Pi 1.3.0 ran each task in a separate directory with unique inputs and a checked answer. Tasks used five different operations and required agents to read two local files and write an answer with tools. Each model turn had a 192-output-token budget and natural stopping. Pi reported zero cached prompt reads. The highest measured rate across decode windows was 228 output tokens/sec at 16 agents. The highest full-batch rate was 135 output tokens/sec at 24 agents. At 100 agents, all 100 wrote an answer. The two-file cost-minus-credit task accounted for 11 of the 18 wrong answers. The other counts were inventory sum 17/20, sensor maximum 20/20, orders above threshold 18/20 and duration range 18/20. [2]</p>
+<p>At 100 agents, Pi processed 211,819 input tokens and 13,049 output tokens, or 16.2 input tokens per output token. The 306 local tool calls took a combined 1.16 seconds of measured execution time, with possible overlap. At least one model turn was between its first and last token for about 61.2 of the 100.3 batch seconds. GPU busy averaged 99.2% for the 243 hardware samples inside those windows and 93.5% for the 156 samples outside them. Repeated prompt processing is a plausible contributor to the lower output rate. The samples measure device activity without attributing GPU kernel time to prefill or decode. [2, 3, 4]</p>
 <h2>Hardware and scheduler</h2>
 <p><img src="capacity-facets.png" alt="GPU utilization, active sequences and latency by workload" /></p>
 <div class="table-wrap" role="region" aria-label="Benchmark results" tabindex="0"><table>
@@ -460,7 +478,9 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <li>The production manager routed the Swift FTP preset to Swift Qwen3.8-27B MXFP4 with DFlash2. The temporary configuration used 36 slots, 1,152 tokens of model context, a 1,024-token batch budget, 72 engine admissions and 32 additional admission waiters. It kept FP32 recurrent state and a 15-token speculative window.</li>
 <li>A 100-slot launch with the original state precision and speculation failed its VRAM check. The fixed recurrent-state pool sought 29.77 GiB against a 12.65 GiB budget. Swift budgets this pool at startup for its configured slots. Shorter attention context reduces KV demand while leaving this recurrent allocation in place.</li>
 <li>The initial generation sweep captured request receipts and worker metrics. A serial replay at 1, 12, 36 and 100 clients captured full hardware telemetry. The replay at 100 clients delivered 862.9 output tokens/sec. Pi and generation workloads ran at different times. Each point used one trial.</li>
-<li>Aggregate throughput is total output tokens divided by batch wall time. Mean client or agent throughput averages each process's own output tokens per elapsed second. Decode throughput uses server-reported rates. First-token time includes queueing. Pi task times include process startup, tools and model turns. Completion-token usage includes reasoning output.</li>
+<li>Batch output throughput is total output tokens divided by batch wall time. Mean client or agent wall throughput averages each process's own output tokens per elapsed second. First-token time includes queueing. Pi task times include process startup, tools and model turns. Completion-token usage includes reasoning output.</li>
+<li>Active decode window throughput divides tokens after each turn's first token by the union of first-to-last-token intervals. The union counts simultaneous decode intervals once and excludes gaps between turns. Per-stream decode throughput divides the same tokens by the sum of the individual decode durations. These wall-time measures can still include scheduling pauses and prefill of concurrent requests.</li>
+<li>Each Pi assistant turn was matched by response ID to a Radiance completion record. Prompt and output counts matched Pi usage on every turn. Radiance's logged decode rate divides post-first tokens by first-to-last-token seconds. The rate is rounded to one decimal, and journal receipt time approximates the last-token timestamp. Generation requests retained exact first-to-last-token durations and client completion timestamps.</li>
 <li>Hardware counters came from amdgpu sysfs on PCI device 0000:03:00.0, sampled about four times per second. Worker load was sampled about twice per second for generation and four times per second for Pi. Peaks are the largest samples captured.</li>
 </ul>
 <p>Swift is back on the original production profile. The live worker reported 12 sequence slots and 24 engine admissions, the manager advertised the 262,144-token context, and an authenticated Swift FTP completion returned HTTP 200. During the earlier profile changes, Swift's KV save reached its eight-second budget and left some older cache entries unsaved.</p>
@@ -469,6 +489,7 @@ a { color: #145ca5; text-underline-offset: .14em; }
 <li>Generation results. <a href="runs-1000.json">Request JSON</a> · <a href="summary.csv">Summary CSV</a> · <a href="live-load.jsonl">Scheduler samples</a></li>
 <li>Pi task verdicts, actual tool calls and timestamped tool events. <a href="pi-sweep.json">Task JSON</a> · <a href="pi-summary.csv">Summary CSV</a> · <a href="pi-sweep-load.jsonl">Scheduler samples</a></li>
 <li>Hardware and replay evidence. <a href="hardware-summary.csv">Hardware summary CSV</a> · <a href="hardware.jsonl">Hardware samples</a> · <a href="runs-instrumented.json">Replay requests</a> · <a href="instrumented-load.jsonl">Replay scheduler samples</a></li>
+<li>Recovered server decode timings. <a href="decode-summary.csv">Decode summary CSV</a> · <a href="pi-decode-turns.csv">Joined Pi turn timings CSV</a></li>
 </ol>
 </main></body>
 </html>
