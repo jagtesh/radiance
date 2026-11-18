@@ -481,13 +481,10 @@ starts, finishes or changes, and record the commit when one closes. Open items a
 order within each group.
 
 In progress
-- [ ] Krea2 LoRA: make the low-rank LoRA ops fast (found 2026-11-18 after the delta removal,
-  84d00d96). 1024² denoise: base 5.47 s, default stack (rank 256 + 32 LoRA) 11.85 s, + Realism
-  LoKr 14.1 s. LoKr via krea2_lokr_mx costs +2.3 s as estimated; the low-rank shrink/expand cost
-  +6.4 s (~4.5x the ~12% FLOPs it should). Candidates: expand only each module's rank block on
-  fused weights (qkv R 960 -> 288 a part), run shrink/expand through the tuned fp8/bf16 GEMM rows.
-  Stack switch is 5.2 s (default) / 8.5 s (+Realism): host compose and W2 encode, also to cut.
-  Waiting on the user's go-ahead.
+- [ ] Krea2 LoRA stack switch time (krea2_lora_gemm landed 2026-11-18: 1024² default stack 8.5 s
+  end to end, was 13.4 s; Realism 10.9 s; no LoRA 6.9 s). A switch is 6.8 s (default) / 8.2 s
+  (+Realism): compose 2.9 s, pack_modules 1.8 s, upload 2.0 s (pageable copies of 2.9 GiB),
+  Realism's W2 encode 1.4 s. Candidates: pinned staging, parallel compose/pack. Asked the user.
 - (image-variation sampling/quality checks are delegated to the user below)
 
 Waiting on the user

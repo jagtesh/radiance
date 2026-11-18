@@ -12,6 +12,7 @@
  * or the least recently used one no request holds, and later ones find it there. */
 #include "engine_priv.h"
 #include "lora/lora.h"
+#include "lora/gemm.h"
 #include "rad_plugin.h"
 #include "lora/lokr.h"
 #include "lora/mix.h"
@@ -25,6 +26,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <deque>
@@ -170,7 +172,9 @@ int Engine::lora_start() {
     {
         const Program& P = ranks_[0]->program;
         int64_t slot_bytes = 0;
-        for (const LoraPool& p : P.lora_pools) slot_bytes += 2 * p.R * p.K + 2 * p.N * p.R + 4 * p.N;
+        for (const LoraPool& p : P.lora_pools)
+            slot_bytes += p.gemm ? p.g_a_stride() + 2 * (p.Rp / 128) * (p.K / 128) + 2 * p.N * p.Rp
+                                 : 2 * p.R * p.K + 2 * p.N * p.R + 4 * p.N;
         std::string t;
         for (const std::string& x : lora_targets_) t += (t.empty() ? "" : ",") + x;
         RAD_INFO("lora: %zu GEMMs over %zu weights carry adapters on rank 0 (%s); %d slots of rank "
@@ -282,9 +286,37 @@ int Engine::lora_copy(int slot, const std::vector<std::vector<lora::PackedSite>>
         RadStream st{};
         if (rad_stream_create(&st, 0) < 0) { *err = fmt("rank %zu: no copy stream", ri); return RAD_E_DEVICE; }
         int rc = RAD_OK;
+        /* krea2_lora_gemm's pools are packed on the host's cores first (block fp8 A, scaled B),
+         * then uploaded below with the rest; the host copies live until the sync. */
+        std::vector<std::array<std::vector<uint8_t>, 3>> gp(P.lora_pools.size());
+        std::vector<std::string> gerr(P.lora_pools.size());
+        {
+            std::atomic<size_t> next{ 0 };
+            std::atomic<int> grc{ RAD_OK };
+            const unsigned hw = std::max(1u, std::min(12u, std::thread::hardware_concurrency()));
+            std::vector<std::thread> th;
+            for (unsigned t = 0; t < hw; ++t)
+                th.emplace_back([&] {
+                    for (size_t p; (p = next.fetch_add(1)) < P.lora_pools.size();)
+                        if (P.lora_pools[p].gemm) {
+                            const int s = lora::krea2_lora_gemm_pack(P, P.lora_pools[p], packed[ri][p], gp[p].data(), &gerr[p]);
+                            if (s < 0) grc.store(s);
+                        }
+                });
+            for (auto& t : th) t.join();
+            if (grc.load() < 0) {
+                for (const std::string& e : gerr) if (!e.empty()) { *err = e; break; }
+                rad_stream_destroy(st);
+                return grc.load();
+            }
+        }
         for (size_t p = 0; p < P.lora_pools.size() && rc >= 0; ++p) {
             const LoraPool& lp = P.lora_pools[p];
             const lora::PackedSite& ps = packed[ri][p];
+            if (lp.gemm) {
+                rc = lora::krea2_lora_gemm_upload(P, lp, gp[p].data(), slot, st, err);
+                continue;
+            }
             const int64_t ab = 2 * lp.R * lp.K, bb = 2 * lp.N * lp.R, sb = 4 * lp.N;
             char* da = (char*)P.buffers[lp.a].ptr;
             char* db = (char*)P.buffers[lp.b].ptr;
@@ -522,7 +554,13 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     const int rank = cfg_.lora.rank(true);
     std::map<std::string, lora::Composite> comp;
     lora::ComposeReport rep;
+    const auto ms_since = [](std::chrono::steady_clock::time_point t) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+    };
+    auto tp = std::chrono::steady_clock::now();
     RAD_TRY(lora::compose(*lora_keys_, ss, rank, &comp, &rep, err, true));
+    const double ms_compose = ms_since(tp);
+    tp = std::chrono::steady_clock::now();
     const bool has_full_lokr = std::any_of(ss.begin(), ss.end(), [](const lora::Strength& a) {
         return std::any_of(a.file->modules().begin(), a.file->modules().end(), [](const lora::FileModule& m) {
             return m.kind == lora::FileModule::LOKR && m.t[0] && m.t[3];
@@ -550,7 +588,11 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
     /* The composition is in `packed` now; a stack of high ranks holds gigabytes here. */
     mods.clear();
     comp.clear();
+    const double ms_pack = ms_since(tp);
+    tp = std::chrono::steady_clock::now();
     RAD_TRY(lora_copy(sl, packed, err));
+    const double ms_copy = ms_since(tp);
+    tp = std::chrono::steady_clock::now();
     /* The ranks each pool takes in this slot, before a pass can name the slot (the publish). */
     for (size_t ri = 0; ri < ranks_.size(); ++ri) {
         Program& P = ranks_[ri]->program;
@@ -582,6 +624,8 @@ int Engine::gen_lora_acquire(const std::vector<LoraUse>& uses_in, int32_t* slot,
                  "delta (%s)", n.empty() ? "" : "; ", (long long)(rep.modules - rep.exact),
                  rep.modules - rep.exact == 1 ? "" : "s", rank, 100.0 * rep.worst_kept,
                  rep.worst_module.c_str());
+    RAD_INFO("lora: slot %d: composed in %.0f ms, packed %.0f ms, to the card %.0f ms (krea2_lora_gemm's "
+             "encode included), LoKr %.0f ms", sl, ms_compose, ms_pack, ms_copy, ms_since(tp));
     RAD_INFO("lora: slot %d <- %s: %lld lowrank modules (%lld exact), %lld exact full-LoKr modules in %.0f ms%s%s",
              sl, key.c_str(), (long long)rep.modules, (long long)rep.exact,
              (long long)full_lokr_modules, ms, n.empty() ? "" : "; ", n.c_str());

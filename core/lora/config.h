@@ -31,7 +31,8 @@ struct LoraConfig {
     int max_rank = 0;
     /* --lora-fast (on by default): a generator's adapters take the model-tuned fast paths where
      * one fits. Model-agnostic switch; each path is tuned for one model's shapes and named for it
-     * (today krea2_lokr_mx, core/lora/lokr.cpp; Qwen and MOSS are expected to get their own). Off,
+     * (today krea2_lora_gemm, core/lora/gemm.h, and krea2_lokr_mx, core/lora/lokr.cpp; Qwen and
+     * MOSS are expected to get their own). Off,
      * or a site no path fits, runs the exact path, which is libref's answer. */
     bool fast = true;
     static constexpr int kDefaultRank = 16, kDefaultGenRank = 64;

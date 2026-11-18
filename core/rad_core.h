@@ -370,6 +370,12 @@ struct LoraIssueSite {
     uint32_t shrink_v[2] = { 0, 0 }, expand_v[2] = { 0, 0 };
     int64_t  R_v[2] = { 0, 0 };
     int8_t   n_v = 0;
+    /* krea2_lora_gemm (core/lora/declare.cpp): a generator's low-rank adapters through the tuned
+     * GEMM rows instead of shrink/expand above: `g_shrink` (gemm_nt_q at fp8a8 over the site's own
+     * e4m3 activation, A as block fp8) into Program::lora_gt, `g_expand` (gemm_nt at bf16, B with
+     * the scale folded in) into Program::lora_gz, and `g_add` into y. 0 where the site keeps the
+     * exact ops. */
+    uint32_t g_shrink = 0, g_expand = 0, g_add = 0;
 };
 /* One targeted weight's adapter slots: A [S, R, K], B [S, N, R] bf16 and the per-column scale
  * [S, N] f32, persistent buffers, so the arena plan (and with it the KV budget) holds them. */
@@ -377,6 +383,18 @@ struct LoraPool {
     std::string weight;
     rad_buf     a = 0, b = 0, scale = 0;
     int64_t     R = 0, K = 0, N = 0, S = 0;
+    /* krea2_lora_gemm (--lora-fast): the slot's adapters as the tuned GEMMs read them, in place of
+     * a/b/scale. `g_a` is A [Rp, K] as e4m3 in the fp8a8 row's stored form (`g_a_bytes` a slot),
+     * `g_as` its bf16 scale per 128 x 128 tile [Rp / 128, K / 128], `g_b` B [N, Rp] bf16 with the
+     * per-row scale folded in. Rp is R rounded up to 128 (the fp8 row's N). TUNED FOR KREA2: its
+     * MXFP4 trunk GEMMs over e4m3 activations scaled per (row, 128); another model's adapters may
+     * want another layout. `g_op` is the shrink whose relayout lays out g_a. */
+    bool       gemm = false;
+    int64_t    Rp = 0;
+    rad_buf    g_a = 0, g_as = 0, g_b = 0;
+    int64_t    g_a_bytes = 0;
+    uint32_t   g_op = 0, g_ex = 0, g_ad = 0;   /* the shrink, expand and add, shared by the pool's sites */
+    int64_t g_a_stride() const { return (g_a_bytes + 255) / 256 * 256; }
 };
 /* The f32 intermediate t = A.x of one rank capacity R, one per lane (lane 1 runs beside lane 0). */
 struct LoraScratch {
@@ -445,6 +463,10 @@ public:
      * [lokr_z_rows, B * C]: lokr_z_width is the largest B * C. */
     rad_buf lokr_z = 0;
     int64_t lokr_z_rows = 0, lokr_z_width = 0;
+    /* krea2_lora_gemm's scratch, bf16, a lane each: t [lora_g_rows, lora_gt_width] (the shrink's
+     * output) and z [lora_g_rows, lora_gz_width] (the expand's, added into y). */
+    rad_buf lora_gt = 0, lora_gz = 0;
+    int64_t lora_g_rows = 0, lora_gt_width = 0, lora_gz_width = 0;
 
     /* The declared draft head (rad_declare_drafter). `kind == RAD_DRAFT_NONE` when none, the
      * normal case: the engine then speculates with the scheduler's prompt-lookup drafter or not at

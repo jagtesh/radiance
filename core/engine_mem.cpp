@@ -629,7 +629,10 @@ void Engine::mem_park_regions(const mp::ParkWork& w, mp::ParkDone* d) {
                 };
                 for (const LoraPool& lp : r.program.lora_pools) {
                     keep_buf(lp.a); keep_buf(lp.b); keep_buf(lp.scale);
+                    keep_buf(lp.g_a); keep_buf(lp.g_as); keep_buf(lp.g_b);
                 }
+                for (const LokrPool& kp : r.program.lokr_pools)
+                    for (rad_buf pl : kp.mx_plane) keep_buf(pl);
                 for (const LokrPool& kp : r.program.lokr_pools) { keep_buf(kp.w1); keep_buf(kp.w2); }
                 std::sort(keep.begin(), keep.end());
                 const int64_t end = r.program.arena_fixed_bytes / g * g;

@@ -1,5 +1,6 @@
 /* lora/declare.cpp -- see declare.h. */
 #include "lora/declare.h"
+#include "lora/gemm.h"
 #include "lora/lokr.h"
 #include "lora/mix.h"
 #include "build/rad_build.h"
@@ -84,6 +85,9 @@ int64_t lora::activation_grid(const Program& P, const std::vector<rad_buf>& read
 /* A generator pass's adapter ops run over at most this many rows at a time: large enough that the
  * kernels' row tiles are all busy, small enough that `t` for the largest rank is a few MiB. */
 constexpr int64_t kGenChunk = 8192;
+/* krea2_lora_gemm's rows a launch: its z scratch is [kGemmChunk, N] bf16 a lane (krea2's widest N,
+ * the fused gate/up's 32768, is 128 MiB a lane). */
+constexpr int64_t kGemmChunk = 2048;
 
 int lora_declare(Builder& b, const LoraDeclare& d) {
     if (!d.cfg || !d.cfg->enabled()) return RAD_OK;
@@ -145,7 +149,23 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         return s;
     }
 
-    /* ---- the pools: one per targeted weight, [S, R, K] / [S, N, R] bf16 and [S, N] f32 */
+    /* ---- a token step's rows are its tokens; a generator pass's are each GEMM's own, issued in
+     * chunks of at most kGenChunk rows (Ctx::issue_lora), so `t` holds one chunk. */
+    int64_t rows = max_tok;
+    if (gen) {
+        rows = 0;
+        for (const lora::Site& x : sites)
+            if (x.gemm > 0 && x.gemm < P.ops.size()) rows = std::max(rows, P.ops[x.gemm].range_hi);
+        rows = std::min<int64_t>(rows, kGenChunk);
+    }
+
+    /* ---- the pools: one per targeted weight, [S, R, K] / [S, N, R] bf16 and [S, N] f32, or a
+     * generator's krea2_lora_gemm buffers (lora/gemm.h) where every GEMM over the weight fits. */
+    P.lora_gt = P.lora_gz = 0;
+    P.lora_g_rows = std::min<int64_t>(rows, kGemmChunk);
+    P.lora_gt_width = P.lora_gz_width = 0;
+    std::map<std::string, int> exact_why;
+    int n_gemm = 0;
     P.lora_pools.clear();
     P.lora_pools.resize(pool_weights.size());
     for (size_t p = 0; p < pool_weights.size(); ++p) {
@@ -167,6 +187,15 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         LoraPool& lp = P.lora_pools[p];
         lp.weight = pool_weights[p];
         lp.R = first->R; lp.K = first->K_r; lp.N = first->N_r; lp.S = S;
+        if (gen) {
+            std::string why;
+            if (lora::krea2_lora_gemm_fits(b, *d.cfg, sites, (int32_t)p, &why) &&
+                lora::krea2_lora_gemm_declare(b, &lp, P.lora_g_rows, &why)) {
+                ++n_gemm;
+                continue;
+            }
+            ++exact_why[why];
+        }
         const int64_t sa[3] = { S, lp.R, lp.K }, sb[3] = { S, lp.N, lp.R }, ss[2] = { S, lp.N };
         lp.a     = decl_persist(b, "lora." + lp.weight + ".a", RAD_BF16, 3, sa);
         lp.b     = decl_persist(b, "lora." + lp.weight + ".b", RAD_BF16, 3, sb);
@@ -177,14 +206,17 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         }
     }
 
-    /* ---- a token step's rows are its tokens; a generator pass's are each GEMM's own, issued in
-     * chunks of at most kGenChunk rows (Ctx::issue_lora), so `t` holds one chunk. */
-    int64_t rows = max_tok;
-    if (gen) {
-        rows = 0;
-        for (const lora::Site& x : sites)
-            if (x.gemm > 0 && x.gemm < P.ops.size()) rows = std::max(rows, P.ops[x.gemm].range_hi);
-        rows = std::min<int64_t>(rows, kGenChunk);
+    if (gen && d.sites_out) {
+        std::string why;
+        for (const auto& [w, n] : exact_why) why += fmt("%s%d: %s", why.empty() ? "" : "; ", n, w.c_str());
+        RAD_INFO("lora: %d of %zu weights take krea2_lora_gemm (fp8 shrink, bf16 expand)%s%s", n_gemm,
+                 P.lora_pools.size(), why.empty() ? "" : "; exact ops because ", why.c_str());
+    }
+    if (P.lora_gt_width > 0) {
+        const int64_t st[2] = { 2 * P.lora_g_rows, P.lora_gt_width }, sz[2] = { 2 * P.lora_g_rows, P.lora_gz_width };
+        P.lora_gt = decl_persist(b, "lora.g_t", RAD_BF16, 2, st);
+        P.lora_gz = decl_persist(b, "lora.g_z", RAD_BF16, 2, sz);
+        if (!P.lora_gt || !P.lora_gz) return RAD_E_STATE;
     }
 
     if (gen) {
@@ -199,7 +231,8 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         size_t n_pools = 0;
         for (const LoraPool& p : P.lora_pools) {
             ++n_pools;
-            slot_bytes += 2 * p.R * p.K + 2 * p.N * p.R + 4 * p.N;
+            slot_bytes += p.gemm ? p.g_a_stride() + 2 * (p.Rp / 128) * (p.K / 128) + 2 * p.N * p.Rp
+                                 : 2 * p.R * p.K + 2 * p.N * p.R + 4 * p.N;
         }
         RAD_INFO("lora: %zu weights carry adapters: %d slots of rank %d, %s a slot on this rank, %s "
                  "in all (--max-loras, --max-lora-rank)", n_pools, S, max_rank, humanb(slot_bytes).c_str(),
@@ -214,6 +247,7 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
     P.lora_t.clear();
     for (const lora::Site& x : sites) {
         if (t_by_r.count(x.R)) continue;
+        if (x.pool >= 0 && (size_t)x.pool < P.lora_pools.size() && P.lora_pools[(size_t)x.pool].gemm) continue;
         LoraScratch sc;
         sc.R = x.R;
         const int64_t sh[2] = { rows, x.R };
@@ -291,7 +325,15 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
 
         LoraIssueSite is;
         rad_op hs = 0, he = 0;
-        {
+        const LoraPool* gpool = x.pool >= 0 && (size_t)x.pool < P.lora_pools.size() && P.lora_pools[(size_t)x.pool].gemm
+                                    ? &P.lora_pools[(size_t)x.pool] : nullptr;
+        if (gpool) {
+            /* krea2_lora_gemm: the pool's three ops, issued in this GEMM's place (Ctx::issue_lora). */
+            is.g_shrink = gpool->g_op; is.g_expand = gpool->g_ex; is.g_add = gpool->g_ad;
+            P.ops[gpool->g_op].anchor = P.ops[gpool->g_ex].anchor = P.ops[gpool->g_ad].anchor = (int32_t)gh;
+            const int rc = lora::declare_lokr_site(b, x, a_dt, y_dt, a_grid, lo, hi, &is, &err);
+            if (rc < 0) { RAD_ERR("lokr: %s", err.c_str()); return rc; }
+        } else {
             RadParam sp[6];
             int n_sp = 0;
             sp[n_sp++] = RAD_RANGE("M", lo, hi);
@@ -349,7 +391,7 @@ int lora_declare(Builder& b, const LoraDeclare& d) {
         is.opd_y = (int8_t)oy;
         is.a_dtype = a_dt; is.y_dtype = y_dt;
         is.pool = x.pool;
-        is.t = t_by_r[x.R];
+        is.t = gpool ? -1 : t_by_r[x.R];
         is.R = x.R; is.K = x.K_r; is.N = x.N_r;
         if (hs) P.ops[hs].anchor = (int32_t)gh;
         if (he) P.ops[he].anchor = (int32_t)gh;
