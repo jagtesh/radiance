@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Ask the local Radiance model (radiance-swift-ftp, through radiance manager) to do a bounded task.
+
+The model sees only what this command sends: the task text and the files (or line ranges) named
+with -f, each labelled with its path and line numbers. It answers once; nothing is executed and no
+file is written. Treat the answer as a draft to check against the code, not as a fact.
+
+  scripts/helper "Explain what kvsave_sum hashes and why it is 4-lane" -f core/mempress/kvsave.cpp:170-200
+  scripts/helper -f core/gen/krea_aux.cpp -f core/lora/simd.h "List loops in krea_aux.cpp that simd.h's helpers could replace"
+  git diff | scripts/helper "Review this diff for correctness bugs"     # the task (or extra context) from stdin
+  scripts/helper --nothink "One-line summary of: ..."                    # radiance-swift-ftp-nothink, faster
+
+The API key comes from runtime/manager/api-keys (never printed). RADIANCE_URL overrides the
+endpoint (default http://127.0.0.1:8000). Swift may need to start or take memory back from the image
+models first; the manager holds the request meanwhile, so the first call can take a minute.
+"""
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+KEYS = ROOT / 'runtime' / 'manager' / 'api-keys'
+SYSTEM = ("You are a careful senior engineer helping on Radiance, a C++/HIP inference engine with a Rust "
+          "manager. Answer only from the code and text you are given; when something is not in it, say so "
+          "instead of guessing. Cite file:line for every claim about the code. Be concise and concrete.")
+# Characters of file content a call may carry by default: about 150k tokens, well inside Swift's
+# 262k context with room for the answer.
+MAX_CHARS = 600_000
+
+
+def api_key():
+    try:
+        for line in KEYS.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith('#'):
+                return line.split()[0]
+    except OSError as e:
+        raise SystemExit(f'helper: cannot read {KEYS}: {e.strerror}')
+    raise SystemExit(f'helper: {KEYS} holds no key')
+
+
+def file_block(spec):
+    """PATH or PATH:START-END (1-based, inclusive) as a labelled, line-numbered block."""
+    path, lo, hi = spec, None, None
+    if ':' in spec and not Path(spec).exists():
+        path, rng = spec.rsplit(':', 1)
+        a, _, b = rng.partition('-')
+        try:
+            lo, hi = int(a), int(b or a)
+        except ValueError:
+            raise SystemExit(f"helper: '{spec}' is not PATH or PATH:START-END")
+    p = Path(path)
+    if not p.is_absolute():
+        p = (Path.cwd() / p) if (Path.cwd() / p).exists() else ROOT / p
+    name = p.resolve()
+    if name == KEYS.resolve() or name.name in ('.env', 'credentials.json', 'settings.local.json'):
+        raise SystemExit(f'helper: refusing to send {path}: it holds secrets')
+    try:
+        lines = p.read_text(errors='replace').splitlines()
+    except OSError as e:
+        raise SystemExit(f'helper: cannot read {path}: {e.strerror}')
+    lo = max(1, lo or 1)
+    hi = min(len(lines), hi or len(lines))
+    try:
+        shown = str(name.relative_to(ROOT))
+    except ValueError:
+        shown = str(name)
+    body = '\n'.join(f'{i:>6}  {lines[i - 1]}' for i in range(lo, hi + 1))
+    return f'=== {shown} (lines {lo}-{hi} of {len(lines)}) ===\n{body}\n=== end of {shown} ==='
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('task', nargs='*', help='the task; read from stdin when omitted')
+    ap.add_argument('-f', '--file', action='append', default=[], metavar='PATH[:A-B]',
+                    help='include a file or a line range (repeatable)')
+    ap.add_argument('--nothink', action='store_true', help='use radiance-swift-ftp-nothink (no reasoning, faster)')
+    ap.add_argument('--model', help='another served model or preset (default radiance-swift-ftp)')
+    ap.add_argument('--system', help='replace the default system prompt')
+    ap.add_argument('--max-tokens', type=int, default=16384, help='answer budget (default 16384)')
+    ap.add_argument('--max-chars', type=int, default=MAX_CHARS, help=f'file content cap (default {MAX_CHARS})')
+    ap.add_argument('--show-reasoning', action='store_true', help="print the model's reasoning to stderr")
+    ap.add_argument('--timeout', type=int, default=1800, help='seconds to wait (default 1800)')
+    a = ap.parse_args()
+
+    task = ' '.join(a.task).strip()
+    piped = '' if sys.stdin.isatty() else sys.stdin.read()
+    if not task and not piped.strip():
+        ap.error('give a task, as arguments or on stdin')
+    blocks = [file_block(s) for s in a.file]
+    if piped.strip() and task:
+        blocks.append(f'=== stdin ===\n{piped.rstrip()}\n=== end of stdin ===')
+    elif piped.strip():
+        task = piped.strip()
+    chars = sum(len(b) for b in blocks)
+    if chars > a.max_chars:
+        raise SystemExit(f'helper: {chars} characters of context is over --max-chars {a.max_chars}; '
+                         'pass line ranges (PATH:A-B) or raise the cap')
+    user = (task if not blocks else task + '\n\n' + '\n\n'.join(blocks))
+    model = a.model or ('radiance-swift-ftp-nothink' if a.nothink else 'radiance-swift-ftp')
+    body = {'model': model, 'max_tokens': a.max_tokens,
+            'messages': [{'role': 'system', 'content': a.system or SYSTEM}, {'role': 'user', 'content': user}]}
+    url = os.environ.get('RADIANCE_URL', 'http://127.0.0.1:8000').rstrip('/') + '/v1/chat/completions'
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST',
+                                 headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + api_key()})
+    t0 = time.monotonic()
+    try:
+        with urllib.request.urlopen(req, timeout=a.timeout) as r:
+            out = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f'helper: {model} answered HTTP {e.code}: {e.read().decode(errors="replace")[:2000]}')
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise SystemExit(f'helper: no answer from {url}: {e}')
+    msg = (out.get('choices') or [{}])[0].get('message') or {}
+    reasoning = msg.get('reasoning_content') or msg.get('reasoning') or ''
+    if a.show_reasoning and reasoning:
+        print(reasoning, file=sys.stderr)
+        print('---', file=sys.stderr)
+    print((msg.get('content') or '').strip())
+    u = out.get('usage') or {}
+    fin = (out.get('choices') or [{}])[0].get('finish_reason')
+    print(f'[helper: {model}, {u.get("prompt_tokens", "?")} prompt + {u.get("completion_tokens", "?")} completion '
+          f'tokens, {time.monotonic() - t0:.1f} s, finish {fin}]', file=sys.stderr)
+    if fin == 'length':
+        print('[helper: the answer was cut at --max-tokens]', file=sys.stderr)
+
+
+if __name__ == '__main__':
+    main()
