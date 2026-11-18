@@ -562,7 +562,7 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
         return abort_step_msg(h, RAD_E_STATE,
                               fmt("LoRA site: a generator pass in slot %d of %lld", gen_lora_slot_,
                                   (long long)program_->lora_pools[(size_t)s.pool].S));
-    if (!s.shrink)
+    if (!s.shrink && !s.g_shrink)
         return abort_step_msg(h, RAD_E_STATE, "LoRA site: the site has no adapter ops");
     /* Each row's adapter is the step batch's (RadBatch::lora_slot), rewritten in stream order
      * before each step's kernels, so the pointer this launch records is the one a replay of it
@@ -570,7 +570,7 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
      * and it runs the pair over chunks of at most lora_rows_n rows: a video's passes run to
      * hundreds of thousands of rows, and `t` and the slot run are sized for one chunk. */
     const LoraPool&    pool = program_->lora_pools[(size_t)s.pool];
-    const rad_buf      t    = program_->lora_t[(size_t)s.t].lane[lane_ ? 1 : 0];
+    const rad_buf      t    = s.t >= 0 ? program_->lora_t[(size_t)s.t].lane[lane_ ? 1 : 0] : 0;
     /* A generator's slot holds its ranks from 0 (Program::lora_rused): no pair where it holds
      * none, the narrowest declared pair that holds them otherwise. */
     uint32_t sh_op = s.shrink, ex_op = s.expand;
@@ -599,7 +599,75 @@ int Ctx::issue_lora(rad_op h, const RadOperand* opd, int n_opd, int64_t n) {
         sw = sd.rank >= 2 ? sd.shape[sd.rank - 1] : 1;
     }
     const int64_t xw = xd.rank >= 2 ? xd.shape[xd.rank - 1] : 0;
-    for (int64_t c = 0; c < n; c += step) {
+    if (gen && s.g_shrink) {
+        /* krea2_lora_gemm (core/lora/gemm.h): t = x A^T on the fp8 row, z = t B^T on the bf16 row,
+         * y += z, over chunks of lora_g_rows rows. The slot's buffers and the scratch are named by
+         * address: a generator pass is never recorded. */
+        const size_t ui = (size_t)s.pool * (size_t)pool.S + (size_t)gen_lora_slot_;
+        const int64_t used = ui < program_->lora_rused.size() ? program_->lora_rused[ui] : s.R;
+        const uint32_t gops[3] = { s.g_shrink, s.g_expand, s.g_add };
+        for (uint32_t g : gops)
+            if ((int)op_domain_[g].load(std::memory_order_relaxed) != dom)
+                return abort_step_msg(h, RAD_E_UNSUPPORTED, "krea2_lora_gemm: its ops must run in the GEMM's domain");
+        const int64_t gr = program_->lora_g_rows;
+        if (used > 0) {
+            if (xs.kind != RAD_OPK_BUF || xa.cols != 0 || xs.cols != 0 || xw != pool.K || yw != pool.N || ya.cols != 0 ||
+                gr <= 0 || !program_->lora_gt || !program_->lora_gz)
+                return abort_step_msg(h, RAD_E_STATE, "krea2_lora_gemm: the GEMM's activation or output is not the "
+                                                      "[rows, K] / [rows, N] buffer it was declared for");
+            const RadBufDecl& sd = program_->buffers[xs.handle].decl;
+            const int64_t sw2 = sd.rank >= 2 ? sd.shape[sd.rank - 1] : 1;
+            const OpInfo& so = program_->ops[s.g_shrink];
+            const OpInfo& eo = program_->ops[s.g_expand];
+            const int ns = so.schema ? so.schema->n_operands : 0, ne = eo.schema ? eo.schema->n_operands : 0;
+            auto oi = [](const OpInfo& o, const char* nm) {
+                if (!o.schema) return -1;
+                for (int k = 0; k < o.schema->n_operands; ++k)
+                    if (o.schema->operands[k].name && !std::strcmp(o.schema->operands[k].name, nm)) return k;
+                return -1;
+            };
+            const int sa = oi(so, "a"), sas = oi(so, "a_scale"), sb = oi(so, "b"), sbs = oi(so, "b_scale"), sy = oi(so, "y");
+            const int ea = oi(eo, "a"), eb = oi(eo, "b"), ey = oi(eo, "y");
+            if (ns > 8 || ne > 8 || sa < 0 || sas < 0 || sb < 0 || sbs < 0 || sy < 0 || ea < 0 || eb < 0 || ey < 0)
+                return abort_step_msg(h, RAD_E_STATE, "krea2_lora_gemm: an op's schema lacks an operand");
+            auto raw = [](void* ptr, uint32_t dt, int64_t r, int64_t c) {
+                RadOperand o{};
+                o.kind = RAD_OPK_RAW; o.dtype = dt; o.raw = ptr; o.rows = r; o.cols = c;
+                return o;
+            };
+            const int lane = lane_ ? 1 : 0;
+            char* const tb = (char*)buf_tmpl_[program_->lora_gt].data + (int64_t)lane * gr * program_->lora_gt_width * 2;
+            char* const zb = (char*)buf_tmpl_[program_->lora_gz].data + (int64_t)lane * gr * program_->lora_gz_width * 2;
+            char* const ga = (char*)program_->buffers[pool.g_a].ptr + (int64_t)gen_lora_slot_ * pool.g_a_stride();
+            char* const gs = (char*)program_->buffers[pool.g_as].ptr +
+                             (int64_t)gen_lora_slot_ * (pool.Rp / 128) * (pool.K / 128) * 2;
+            char* const gb = (char*)program_->buffers[pool.g_b].ptr + (int64_t)gen_lora_slot_ * pool.N * pool.Rp * 2;
+            for (int64_t c = 0; c < n; c += gr) {
+                const int64_t nc = std::min(gr, n - c);
+                RadOperand x = xa, a_s = xs, y = ya;
+                x.offset += c * xw; x.rows = nc;
+                a_s.offset += c * sw2; a_s.rows = nc;
+                y.offset += c * yw; y.rows = nc;
+                RadOperand so_[8], eo_[8];
+                for (int k = 0; k < 8; ++k) so_[k] = eo_[k] = RAD_NONE;
+                so_[sa] = x; so_[sas] = a_s;
+                so_[sb] = raw(ga, RAD_F8E4M3, pool.Rp, pool.K);
+                so_[sbs] = raw(gs, RAD_BF16, pool.Rp / 128, pool.K / 128);
+                so_[sy] = raw(tb, RAD_BF16, nc, pool.Rp);
+                int rc = issue_body((rad_op)s.g_shrink, so_, ns, nc);
+                if (rc < 0) return rc;
+                eo_[ea] = raw(tb, RAD_BF16, nc, pool.Rp);
+                eo_[eb] = raw(gb, RAD_BF16, pool.N, pool.Rp);
+                eo_[ey] = raw(zb, RAD_BF16, nc, pool.N);
+                rc = issue_body((rad_op)s.g_expand, eo_, ne, nc);
+                if (rc < 0) return rc;
+                const RadOperand ad[3] = { y, raw(zb, RAD_BF16, nc, pool.N), y };
+                rc = issue_body((rad_op)s.g_add, ad, 3, nc);
+                if (rc < 0) return rc;
+            }
+        }
+    }
+    for (int64_t c = 0; c < n && !s.g_shrink; c += step) {
         const int64_t nc = std::min(step, n - c);
         RadOperand x = xa, y = ya, a_s = xs;
         if (c > 0) {

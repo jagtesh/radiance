@@ -174,9 +174,10 @@ static const Flag g_flags[] = {
     "                                    model, 64 for a generator); a text model's larger adapter is\n"
     "                                    refused, a generator's larger combination truncated"},
     { "--lora-fast",          "MODE",   "on (default) | off -- a generator's adapters take the\n"
-    "                                    model-tuned fast paths where one fits (today krea2_lokr_mx:\n"
-    "                                    full-factor LoKr through the base layer's MXFP4 GEMM, its w2\n"
-    "                                    encoded to MXFP4 on load). Not libref's exact answer: compare\n"
+    "                                    model-tuned fast paths where one fits (today Krea2's:\n"
+    "                                    krea2_lora_gemm, LoRA through the tuned fp8/bf16 GEMMs, and\n"
+    "                                    krea2_lokr_mx, LoKr through the MXFP4 GEMM). Not libref's\n"
+    "                                    exact answer: compare\n"
     "                                    a whole stack against the reference with off" },
     { "--lora-target-modules", "LIST",  "comma-separated HF module leaf names adapters may\n"
     "                                    target (q_proj,k_proj,...). Default: what the --lora\n"
