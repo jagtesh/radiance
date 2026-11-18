@@ -25,7 +25,7 @@ bool detect() {
 #endif
 }
 const bool kAvx2 = detect();
-std::atomic<bool> g_fma{false};
+std::atomic<bool> g_fma{true};   /* --resize-fma's default */
 
 #ifdef RAD_SIMD_X86
 RAD_AVX2 inline __m256 load_bf16(const uint16_t* p) {

@@ -226,19 +226,21 @@ uint64_t kvsave_sum(const void* p, size_t n) {
  *                  carries and which drafter path fills them
  *   span           how many checkpoint intervals a prefill step carries
  *   prefetch       the GEMM weight prefetch (another code path through the kernels)
- *   calib          activations recorded through the calibration hooks */
+ *   calib          activations recorded through the calibration hooks
+ *   resize         the image resize's rounding (--resize-fma): an image's embeddings, so the KV of
+ *                  every prefix holding a picture */
 std::string kv_numerics_key(const Config& cfg) {
     std::string kernels;
     for (const std::string& k : cfg.kernel_hierarchy) kernels += (kernels.empty() ? "" : ",") + k;
     return fmt("kv=%s tp=%d state=%s attn_prefill=%s wire=%s/%lld split=%s kernels=%s spec=%d tree=%d coupling=%d "
-               "ngram=%d/%lld short=%d window=%d span=%lld prefetch=%d calib=%s/%lld:%lld",
+               "ngram=%d/%lld short=%d window=%d span=%lld prefetch=%d calib=%s/%lld:%lld resize=%s",
                cfg.kv_cache_dtype.c_str(), cfg.tp, cfg.state_cache_dtype.c_str(),
                attn_prefill_fp8_name(cfg.attn_prefill_fp8), cfg.tp_wire_exact ? "exact" : "wht6",
                (long long)cfg.tp_wire_min_kb, cfg.tp_attn_rows ? "rows" : "heads", kernels.c_str(), (int)cfg.n_spec,
                (int)cfg.draft_tree, cfg.draft_coupling ? 1 : 0, cfg.draft_ngram_first ? 1 : 0,
                (long long)cfg.draft_ngram_max, (int)cfg.draft_short_from, (int)cfg.draft_window,
                (long long)cfg.prefill_span, cfg.weight_prefetch ? 1 : 0, cfg.calib_dir.c_str(),
-               (long long)cfg.calib_layer_lo, (long long)cfg.calib_layer_hi);
+               (long long)cfg.calib_layer_lo, (long long)cfg.calib_layer_hi, cfg.resize_fma ? "fused" : "unfused");
 }
 
 uint64_t SaveIdentity::layout_hash() const {

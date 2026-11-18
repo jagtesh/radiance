@@ -179,11 +179,11 @@ static const Flag g_flags[] = {
     "                                    krea2_lokr_mx, LoKr through the MXFP4 GEMM). Not libref's\n"
     "                                    exact answer: compare\n"
     "                                    a whole stack against the reference with off" },
-    { "--experimental-resize-fma", "MODE", "off (default) | on -- EXPERIMENTAL: the float image resize\n"
-    "                                    (ATen's antialiased bicubic: edit reference images, the\n"
-    "                                    vision preprocessor) fuses each tap's multiply and add.\n"
-    "                                    As accurate, but other last bits, so reference images and\n"
-    "                                    the outputs made from them differ from off (byte-exact)" },
+    { "--resize-fma",         "MODE",   "on (default) | off -- the float image resize (ATen's\n"
+    "                                    antialiased bicubic: edit reference images, the vision\n"
+    "                                    preprocessor) fuses each tap's multiply and add, rounding\n"
+    "                                    once instead of twice. off reproduces ATen's bits (the\n"
+    "                                    golden tests' reference pixels)" },
     { "--lora-target-modules", "LIST",  "comma-separated HF module leaf names adapters may\n"
     "                                    target (q_proj,k_proj,...). Default: what the --lora\n"
     "                                    adapters target. Needed with --max-loras and no --lora"},
@@ -1150,9 +1150,9 @@ int config_parse(int argc_in, char** argv_in, Config* c) {
             if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--lora-fast takes on or off, not '%s'", v); return RAD_E_INVAL; }
             c->lora.fast = !std::strcmp(v, "on");
         }
-        else if (S("--experimental-resize-fma")) {
+        else if (S("--resize-fma")) {
             if (!(v = need(i))) return RAD_E_INVAL;
-            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--experimental-resize-fma takes on or off, not '%s'", v); return RAD_E_INVAL; }
+            if (std::strcmp(v, "on") && std::strcmp(v, "off")) { RAD_ERR("--resize-fma takes on or off, not '%s'", v); return RAD_E_INVAL; }
             c->resize_fma = !std::strcmp(v, "on");
         }
         else if (S("--lora-target-modules")) {
@@ -2038,7 +2038,7 @@ const ShowRow kShow[] = {
     { "--max-loras",          [](const Config& c) {
           return c.lora.enabled() ? num(c.lora.slots()) : std::string("0 (off)"); } },
     { "--lora-fast",          [](const Config& c) { return std::string(c.lora.fast ? "on" : "off"); } },
-    { "--experimental-resize-fma", [](const Config& c) { return onoff(c.resize_fma); } },
+    { "--resize-fma",         [](const Config& c) { return onoff(c.resize_fma); } },
     { "--max-lora-rank",      [](const Config& c) {
           return c.lora.max_rank > 0 ? num(c.lora.max_rank) : std::string("auto (16 text, 64 generator)"); } },
     { "--lora-target-modules", [](const Config& c) {

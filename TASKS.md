@@ -489,7 +489,7 @@ In progress
 - [ ] Host AVX2 pass, step 2 (2026-11-18): group 1 and 2 are in (util/simd.h: load-time dtype
   conversion, Krea/Qwen conditioning + rebalance + decoded pixels, both image resizes, the edit
   /255 table, kvsave's second hash; krea2 renders byte-identical to the previous build). The user
-  is evaluating `experimental-resize-fma` (off by default; edit A/B: PSNR 37.2 dB, no speed gain).
+  chose `resize-fma = on` as the default (fused taps: more accurate than ATen's unfused ones).
   Next, when the user picks them: precision-lowering shortcuts (reciprocal multiplies, rcp/rsqrt,
   an f32-only strength fold) each behind an experimental flag, run with and without, everything
   else fixed, for the user to judge. After that, and only once the user is satisfied with these:
