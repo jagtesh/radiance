@@ -732,11 +732,14 @@ export function createBranchCanvas(host, options) {
       return;
     }
     if (isActionControl(target)) return;
-    if (event.key === "Tab" && !event.shiftKey && actionAnchor &&
-        target instanceof HTMLElement && target.dataset.nodeId === actionAnchor.id) {
+    if (event.key === "Tab" && !event.shiftKey &&
+        target instanceof HTMLElement && target.dataset.nodeId &&
+        !target.classList.contains("is-stack")) {
+      openActions(target.dataset.nodeId, "focus");
       renderActions();
       const firstAction = Object.values(actionButtons).find(button => !button.hidden);
-      if (firstAction && !actionTray.hidden) {
+      if (firstAction && !actionTray.hidden && actionAnchor?.id === target.dataset.nodeId) {
+        keyboardFocus = false;
         firstAction.focus({preventScroll: true});
         event.preventDefault();
         return;
