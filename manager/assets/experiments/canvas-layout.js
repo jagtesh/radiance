@@ -106,7 +106,7 @@ export function isForkPoint(item, byId) {
 
 /**
  * Map a collapsed row's revisions to its origin, using its latest completed
- * step as the visible face. The alias map also keeps cross-row edges attached.
+ * step as the visible face and hiding every descendant row.
  * @param {Map<string, PositionedNode>} byId
  * @param {ReadonlySet<string>} collapsedRows
  */
@@ -116,6 +116,10 @@ export function displayCards(byId, collapsedRows) {
   /** @type {Map<string, CanvasCard>} */
   const forNode = new Map();
   for (const item of byId.values()) {
+    if (item.parentId) {
+      const parentCard = forNode.get(item.parentId);
+      if (!parentCard || (parentCard.collapsed && parentCard.first.rowId !== item.rowId)) continue;
+    }
     const collapsed = collapsedRows.has(item.rowId);
     const available = !item.node.pending && !item.node.failure;
     let card = collapsed ? forNode.get(item.rowId) : undefined;
@@ -132,6 +136,19 @@ export function displayCards(byId, collapsedRows) {
     forNode.set(item.node.id, card);
   }
   return {cards, forNode};
+}
+
+/**
+ * @param {Map<string, PositionedNode>} byId
+ * @param {Iterable<string>} rowIds
+ */
+export function subtreeRows(byId, rowIds) {
+  const rows = new Set(rowIds);
+  for (const item of byId.values()) {
+    const parent = item.parentId ? byId.get(item.parentId) : undefined;
+    if (parent && rows.has(parent.rowId)) rows.add(item.rowId);
+  }
+  return rows;
 }
 
 /** @param {Rect} a @param {Rect} b */

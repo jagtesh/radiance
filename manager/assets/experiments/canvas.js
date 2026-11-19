@@ -2,6 +2,7 @@
 import {
   boundsOf, CARD_HEIGHT, CARD_WIDTH, displayCards, intersects, isForkPoint, layoutNodes,
 } from "./canvas-layout.js";
+import {subtreeRows} from "./canvas-layout.js";
 
 /** @typedef {import("./canvas-layout.js").CanvasNode} CanvasNode */
 /** @typedef {import("./canvas-layout.js").Rect} Rect */
@@ -368,10 +369,15 @@ export function createBranchCanvas(host, options) {
     cameraVersion++;
     const point = center();
     updateDisplay();
-    const x = display.forNode.get(id)?.x ?? item.x;
+    let card = display.forNode.get(id);
+    let parentId = item.parentId;
+    while (!card && parentId) {
+      card = display.forNode.get(parentId);
+      parentId = layout.byId.get(parentId)?.parentId ?? null;
+    }
     offset = {
-      x: point.x - (x + CARD_WIDTH / 2) * scale,
-      y: point.y - (item.y + CARD_HEIGHT / 2) * scale,
+      x: point.x - ((card?.x ?? item.x) + CARD_WIDTH / 2) * scale,
+      y: point.y - ((card?.first.y ?? item.y) + CARD_HEIGHT / 2) * scale,
     };
     scheduleRender();
   }
@@ -409,7 +415,7 @@ export function createBranchCanvas(host, options) {
       x: -offset.x / scale, y: -offset.y / scale,
       width: viewport.clientWidth / scale, height: viewport.clientHeight / scale,
     });
-    for (const row of rows) {
+    for (const row of collapse ? rows : subtreeRows(layout.byId, rows)) {
       if (collapse) collapsedRows.add(row);
       else collapsedRows.delete(row);
     }
@@ -644,7 +650,7 @@ export function createBranchCanvas(host, options) {
     if (toggle) {
       toggle.style.transform = `translate(${rect.x + 7}px, ${rect.y + 7}px)`;
       toggle.textContent = card.collapsed ? "+" : "−";
-      toggle.title = `${card.collapsed ? "Expand" : "Collapse"} row ${origin.node.address}`;
+      toggle.title = `${card.collapsed ? "Expand" : "Collapse"} subtree ${origin.node.address}`;
       toggle.setAttribute("aria-label", toggle.title);
       toggle.setAttribute("aria-expanded", String(!card.collapsed));
     }
@@ -663,7 +669,7 @@ export function createBranchCanvas(host, options) {
     else button.removeAttribute("aria-expanded");
     button.tabIndex = card.collapsed || card === selected || (!state.focusedId && node.id === state.nodes[0]?.id) ? 0 : -1;
     const address = node.address;
-    const description = card.collapsed ? `${card.count} ${card.count === 1 ? "step" : "steps"} · Expand row` :
+    const description = card.collapsed ? `${card.count} ${card.count === 1 ? "step" : "steps"} · Expand subtree` :
       forkPoint ? `${children.length} ${children.length === 1 ? "child" : "children"}` :
       node.action ?? `Step ${node.step}`;
     const rootTitle = !origin.parentId && origin.node.rootTitle;
@@ -714,6 +720,7 @@ export function createBranchCanvas(host, options) {
 
   /** @param {KeyboardEvent} event */
   function keydown(event) {
+    updateDisplay();
     const target = event.target;
     const focusedId = (target instanceof HTMLElement && target.dataset.nodeId) ||
       state.focusedId || state.nodes[0]?.id;
@@ -767,7 +774,8 @@ export function createBranchCanvas(host, options) {
     } else if (direction || event.key === "Home" || event.key === "End") {
       let next;
       if (event.key === "Home") next = state.nodes[0]?.id;
-      else if (event.key === "End") next = state.nodes.slice().reverse().find(node => !node.pending && !node.failure)?.id;
+      else if (event.key === "End") next = state.nodes.slice().reverse().find(node =>
+        !node.pending && !node.failure && display.forNode.has(node.id))?.id;
       else if (current && direction) {
         if (direction[0] < 0) next = current.parentId;
         if (direction[0] > 0) next = current.children.find(id => {
@@ -775,12 +783,12 @@ export function createBranchCanvas(host, options) {
           return node?.row === current.row && !node.node.pending && !node.node.failure;
         }) ?? current.children.find(id => {
           const node = layout.byId.get(id)?.node;
-          return !node?.pending && !node?.failure;
+          return !node?.pending && !node?.failure && display.forNode.has(id);
         });
         if (direction[1]) {
           let best = Infinity;
           for (const candidate of layout.byId.values()) {
-            if (candidate.node.pending || candidate.node.failure) continue;
+            if (candidate.node.pending || candidate.node.failure || !display.forNode.has(candidate.node.id)) continue;
             const dy = candidate.y - current.y;
             if (direction[1] * dy <= 0) continue;
             const score = Math.abs(dy) * 2 + Math.abs(candidate.x - current.x);
