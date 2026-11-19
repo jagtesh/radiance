@@ -9,6 +9,7 @@
  * and skip without it.
  */
 #include "server_fakes.h"
+#include "manager_protocol.h"
 
 #include "gen/qwen_pipeline.h"
 #include "mm/media.h"
@@ -63,6 +64,71 @@ TEST(related_variation_arguments_are_validated_before_submission) {
         CHECK_EQ(s.post("/v1/images/generations",body).status,400);
         CHECK(s.img.got.empty());
     }
+}
+
+TEST(worker_experiments_restore_a_single_boundary_and_bind_pinned_assets) {
+    if (!mm::decoder_available()) return;
+    struct ExperimentImages : FakeImageGen {
+        std::vector<float> experiment_schedule(int, int32_t, int32_t, int32_t) const override {
+            return {1.0f, 0.5f, 0.0f};
+        }
+        int submit(std::unique_ptr<gen::Request> r, std::string*) override {
+            if (!r->advance) return RAD_E_INVAL;
+            r->advance->output.assign(size_t(r->width / 16) * (r->height / 16) * 64, 16256);
+            gen::Image image;
+            image.w = r->width;
+            image.h = r->height;
+            image.preview = r->advance->step == 0;
+            image.px.assign(size_t(image.w) * image.h * 4, 255);
+            r->ticket->push(std::move(image));
+            r->ticket->finish(RAD_OK);
+            r->admission_hold.reset();
+            got.push_back(std::move(r));
+            return RAD_OK;
+        }
+    } image;
+    Fixture fixture(Fixture::Tweak{[&](ServerOptions& o, Deps& d) {
+        d.images = &image;
+        o.image_model = true;
+    }});
+    json command = {{"action", "initial"}, {"schema_version", RAD_MANAGER_EXPERIMENT_SCHEMA},
+                    {"settings", {{"prompt", "ceramic teapot"}, {"seed", 7}}}};
+    auto run = [&](int status) {
+        auto response = fixture.post(RAD_MANAGER_ROUTE_IMAGE_EXPERIMENT, command.dump());
+        CHECK_EQ(response.status, status);
+        return json::parse(response.body);
+    };
+    const json initial = run(200);
+    REQUIRE(initial.contains("checkpoint_b64"));
+    CHECK_EQ(initial["step"].get<int>(), 0);
+    CHECK(image.got.empty());
+    command["action"] = "advance";
+    command["checkpoint_b64"] = initial["checkpoint_b64"];
+    command["asset_identity"] = "build-a";
+    const json step = run(200);
+    REQUIRE(step.contains("checkpoint_b64"));
+    CHECK_EQ(step["step"].get<int>(), 1);
+    CHECK_EQ(step["preview_kind"].get<std::string>(), std::string("clean_estimate"));
+    REQUIRE(image.got.size() == 1);
+    CHECK_EQ(image.got.back()->advance->step, 0);
+    CHECK(image.got.back()->advance->input.empty());
+
+    command["checkpoint_b64"] = step["checkpoint_b64"];
+    command["asset_identity"] = "build-b";
+    run(409);
+    CHECK_EQ(image.got.size(), size_t(1));
+
+    command["asset_identity"] = "build-a";
+    command["settings"]["prompt"] = "glass teapot";
+    command["settings"]["seed"] = 9;
+    const json final = run(200);
+    REQUIRE(final.contains("step"));
+    CHECK_EQ(final["step"].get<int>(), 2);
+    CHECK_EQ(final["preview_kind"].get<std::string>(), std::string("final"));
+    REQUIRE(image.got.size() == 2);
+    CHECK_EQ(image.got.back()->advance->step, 1);
+    CHECK(!image.got.back()->advance->input.empty());
+    CHECK_EQ(image.got.back()->seed, uint64_t(9));
 }
 
 /* A PNG of w x h with every pixel `rgba`. */

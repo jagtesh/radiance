@@ -243,6 +243,8 @@ void Server::register_routes() {
     router_.get ("/server_info",         [this](const HttpRequest& q) { return handle_server_info(q); });
     router_.get ("/capacity",            [this](const HttpRequest& q) { return handle_capacity(q); });
     router_.get ("/props",               [this](const HttpRequest& q) { return handle_props(q); });
+    router_.post(RAD_MANAGER_ROUTE_IMAGE_EXPERIMENT,
+                 [this](const HttpRequest& q) { return handle_image_experiment(q); });
     router_.get (RAD_MANAGER_ROUTE_MEM, [this](const HttpRequest& q) { return handle_mem(q); });
     /* radiance manager's orders (park, exit: core/manager_protocol.h) and the operator's (activate,
      * evict), docs/MEMORY_PRESSURE.md §5.4. */
