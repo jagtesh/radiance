@@ -464,31 +464,17 @@ function incomingEdit(revision, parent) {
   return changes;
 }
 
-/** @param {string} before @param {string} after */
-function shortPromptDiff(before, after) {
-  const original = before.trim().split(/\s+/);
-  const edited = after.trim().split(/\s+/);
-  let start = 0;
-  let end = 0;
-  const shorter = Math.min(original.length, edited.length);
-  while (start < shorter && original[start] === edited[start]) ++start;
-  while (end < shorter - start && original.at(-1 - end) === edited.at(-1 - end)) ++end;
-  const segment = words => {
-    const text = words.slice(start, words.length - end).join(" ");
-    return text.length > 22 ? text.slice(0, 21) + "…" : text;
-  };
-  const removed = segment(original);
-  const added = segment(edited);
-  if (removed && added) return removed + " → " + added;
-  if (added) return "+" + added;
-  if (removed) return "−" + removed;
-  return "prompt";
-}
-
 function edgeEdit(revision, parent) {
   const changes = incomingEdit(revision, parent);
-  if (changes.includes("prompt")) return shortPromptDiff(parent.settings.prompt, revision.settings.prompt);
-  return changes.length ? changes.join(", ") : undefined;
+  if (!changes.length) return undefined;
+  return {
+    address: revision.address ?? stepLabel(revision),
+    prompt: revision.settings.prompt,
+    previousPrompt: changes.includes("prompt") ? parent.settings.prompt : undefined,
+    changes: changes.filter(key => key !== "prompt").map(key =>
+      key === "seed" ? "Seed " + revision.settings.seed :
+      key === "noise" ? "Added noise" : key === "stack" ? "LoRA stack changed" : "Model changed"),
+  };
 }
 
 function renderCanvas() {

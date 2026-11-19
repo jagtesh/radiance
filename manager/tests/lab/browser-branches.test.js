@@ -170,7 +170,16 @@ test("contextual actions target their checkpoint and preserve unrelated edits", 
     await page.getByRole("button", {name: /^R\/0b@1 ·/}).click();
     assert.match(await page.locator("#used-prompt").textContent(), /glass teapot/);
     assert.match(await page.locator("#used-action").textContent(), /Fork.*R@0.*prompt/);
-    await page.locator("#branch-canvas svg text", {hasText: "ceramic → glass"}).waitFor({state: "attached"});
+    await page.getByRole("button", {name: "Fit all", exact: true}).click();
+    const edit = page.getByRole("button", {name: "View edit at R/0b@1", exact: true});
+    await edit.hover();
+    const note = page.getByRole("tooltip");
+    assert.equal(await note.locator("p").textContent(), "glass teapot");
+    assert.equal(await note.locator("mark").textContent(), "glass");
+    await edit.focus();
+    await page.keyboard.press("Escape");
+    await note.waitFor({state: "hidden"});
+    assert.match(page.url(), /\/forked$/);
     const forkCard = page.getByRole("button", {name: /^R\/0b@1 ·/});
     await page.locator("#prompt").fill("unsaved blue glass teapot");
     await forkCard.hover();

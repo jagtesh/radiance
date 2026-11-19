@@ -1,4 +1,5 @@
 // @ts-check
+import {createEdgeNotes} from "./edge-notes.js";
 import {
   boundsOf, CARD_HEIGHT, CARD_WIDTH, COLUMN_PITCH, displayCards, intersects, isForkPoint, layoutNodes,
 } from "./canvas-layout.js";
@@ -59,6 +60,7 @@ export function createBranchCanvas(host, options) {
   const edges = document.createElementNS(svgNamespace, "svg");
   edges.classList.add("branch-edges");
   edges.setAttribute("aria-hidden", "true");
+  const edgeNotes = createEdgeNotes(viewport);
   const cardsLayer = element("div", "branch-cards");
   world.append(edges, cardsLayer);
   const continuationGhost = toolbarButton("+", invokeGhostContinuation);
@@ -569,6 +571,7 @@ export function createBranchCanvas(host, options) {
       height: (viewport.clientHeight + 2 * overscan) / scale,
     };
     const seen = new Set();
+    const visibleNotes = new Set();
     const edgePaths = document.createDocumentFragment();
     for (const card of display.cards) {
       const rect = cardRect(card);
@@ -578,7 +581,7 @@ export function createBranchCanvas(host, options) {
       }
       if (card.first.parentId) {
         const parent = display.forNode.get(card.first.parentId);
-        if (parent && parent !== card) renderEdge(edgePaths, cardRect(parent), rect, visible, card.first.node.incomingEdit);
+        if (parent && parent !== card) renderEdge(edgePaths, cardRect(parent), rect, visible, card.first.node, visibleNotes);
       }
     }
     for (const [id, entry] of mounted) {
@@ -591,6 +594,7 @@ export function createBranchCanvas(host, options) {
       mounted.delete(id);
     }
     edges.replaceChildren(edgePaths);
+    edgeNotes.prune(visibleNotes);
     if (keyboardFocus && state.focusedId) {
       const card = display.forNode.get(state.focusedId);
       if (card) mounted.get(card.id)?.button.focus({preventScroll: true});
@@ -600,8 +604,8 @@ export function createBranchCanvas(host, options) {
     loadVisibleThumbnails();
   }
 
-  /** @param {DocumentFragment} paths @param {Rect} parent @param {Rect} child @param {Rect} visible @param {string} [label] */
-  function renderEdge(paths, parent, child, visible, label) {
+  /** @param {DocumentFragment} paths @param {Rect} parent @param {Rect} child @param {Rect} visible @param {CanvasNode} node @param {Set<string>} visibleNotes */
+  function renderEdge(paths, parent, child, visible, node, visibleNotes) {
     const from = {x: parent.x + parent.width, y: parent.y + 54};
     const to = {x: child.x, y: child.y + 54};
     const edgeBounds = {x: from.x, y: Math.min(from.y, to.y),
@@ -612,13 +616,13 @@ export function createBranchCanvas(host, options) {
     path.setAttribute("d", `M ${from.x} ${from.y} C ${bend} ${from.y}, ${bend} ${to.y}, ${to.x} ${to.y}`);
     path.setAttribute("vector-effect", "non-scaling-stroke");
     paths.append(path);
-    if (label && scale >= 0.52) {
-      const text = document.createElementNS(svgNamespace, "text");
-      text.setAttribute("x", String(bend));
-      text.setAttribute("y", String((from.y + to.y) / 2 - 8));
-      text.setAttribute("text-anchor", "middle");
-      text.textContent = label;
-      paths.append(text);
+    if (node.incomingEdit && scale >= 0.52) {
+      const x = bend * scale + offset.x;
+      const y = (from.y + to.y) / 2 * scale + offset.y;
+      if (x >= 0 && x <= viewport.clientWidth && y >= 0 && y <= viewport.clientHeight) {
+        edgeNotes.place(node.id, node.incomingEdit, x, y);
+        visibleNotes.add(node.id);
+      }
     }
   }
 
@@ -974,6 +978,7 @@ export function createBranchCanvas(host, options) {
       destroyed = true;
       cancelAnimationFrame(frame);
       resize.disconnect();
+      edgeNotes.destroy();
       cancelActionDismissal();
       document.removeEventListener("pointerdown", dismissOutsideActions);
       for (const entry of mounted.values()) cleanCard(entry);

@@ -32,13 +32,29 @@
 .branch-viewport.is-dragging, .branch-viewport.is-dragging button { cursor: grabbing; }
 .branch-world { position: absolute; inset: 0; transform-origin: 0 0; }
 .branch-edges { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-.branch-edges text {
-  fill: var(--text);
-  font-size: 11px;
-  stroke: var(--surface);
-  stroke-width: 3px;
-  paint-order: stroke fill;
+.branch-notes { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.branch-note-marker, .branch-note-bubble { position: absolute; pointer-events: auto; }
+button.branch-note-marker {
+  display: grid; place-items: center;
+  width: 24px; height: 24px; padding: 0; transform: translate(-50%, -50%);
+  color: var(--accent); background: var(--panel); border: 1px solid #786850; border-radius: 50%;
+  font: 700 25px/1.25 Georgia, serif;
 }
+.branch-note-marker:hover, .branch-note-marker[aria-describedby] {
+  background: #433929; border-color: var(--accent);
+}
+.branch-note-bubble {
+  z-index: 1; width: min(21rem, calc(100% - 12px)); max-height: min(17rem, calc(100% - 12px));
+  overflow: auto; overscroll-behavior: contain; padding: .8rem .95rem;
+  background: #242321; border: 1px solid #70634f; border-radius: .65rem;
+  box-shadow: 0 8px 28px #0008; color: var(--text); text-align: left;
+}
+.branch-note-bubble header { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.branch-note-bubble strong { font: 600 .75rem/1.4 system-ui, sans-serif; color: var(--accent); }
+.branch-note-bubble header span, .branch-note-bubble small { font: .74rem/1.4 system-ui, sans-serif; color: var(--muted); }
+.branch-note-bubble p { margin: .4rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .92rem; }
+.branch-note-bubble mark { color: #ffe6b5; background: #50422e; border-radius: .15em; }
+.branch-note-bubble small { display: block; margin-top: .5rem; }
 .branch-edges path { fill: none; stroke: #929ca9; stroke-width: 1.5; }
 .branch-cards { position: absolute; inset: 0; }
 
