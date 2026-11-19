@@ -98,10 +98,10 @@ test("forks keep their source while another tree is inspected, compared, and mas
     assert.deepEqual(noiseRequests[0].noise.mask, {x: .25, y: .25, width: .5, height: .5, feather: .12});
 
     forkGate.resolve();
-    await page.getByRole("button", {name: /R\/0b@1/}).waitFor();
+    await page.getByRole("button", {name: /^R\/0b@1 ·/}).waitFor();
     assert.match(page.url(), /\/second$/);
     assert.match(await page.locator("#used-prompt").textContent(), /paper sculpture/);
-    await page.getByRole("button", {name: /R\/0b@1/}).click();
+    await page.getByRole("button", {name: /^R\/0b@1 ·/}).click();
     assert.match(await page.locator("#used-prompt").textContent(), /glass teapot/);
     assert.match(await page.locator("#used-action").textContent(), /Fork.*R@0.*prompt/);
     await page.locator("#branch-canvas svg text", {hasText: "ceramic → glass"}).waitFor({state: "attached"});
