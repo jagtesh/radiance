@@ -204,6 +204,39 @@ plugin path, `<prefix>/share/radiance`, is compiled in from that first configure
 prefix gets `bin/`, `include/radiance/`, `lib/cmake/radiance/`, `libexec/radiance/`,
 `share/radiance/` and `share/doc/radiance/`.
 
+The build targets the CPU it runs on (`-DRAD_HOST_ARCH=native` by default, for the engine and the
+manager alike); pass `-DRAD_HOST_ARCH=x86-64-v3` (or empty) for binaries that run elsewhere.
+
+### Install as a service
+
+A server runs everything from the checkout: systemd starts `build/bin/radiance-manager`, which
+serves `:8000` and starts each model as `build/bin/radiance`. Nothing is copied out of `build/`.
+
+```sh
+git clone https://codeberg.org/StillDeadcode/radiance.git /opt/radiance && cd /opt/radiance
+./build.sh                                     # configure, build, run the fast tests
+install -d -m 0700 runtime/manager             # API keys: one per line, outside git
+(umask 077; openssl rand -hex 24 > runtime/manager/api-keys)
+$EDITOR radiance.conf                          # one [model:NAME] section per model served
+ninja -C build install-service                 # checks radiance.conf, installs and enables the unit
+systemctl start radiance-manager
+curl -s -H "Authorization: Bearer $(head -1 runtime/manager/api-keys)" localhost:8000/manager/status
+```
+
+To update: `git pull`, then `flock /tmp/radiance-gpu-experiments.lock nice ninja -C build` (always
+the whole tree) and the tests. Then:
+
+- **An engine change:** `curl -X POST localhost:8000/manager/restart` restarts the running models one
+  at a time onto the new build. Each one saves its KV first.
+- **A manager or unit change:** `ninja -C build install-service && systemctl restart radiance-manager`.
+  This restarts every model.
+- **A `radiance.conf` or `deploy/manager/presets.json` edit:** `systemctl reload radiance-manager`.
+- **A model's own files** (its adapter JSON, its LoRA profiles in `deploy/lora-profiles/`): these
+  are read when the model starts, so restart that one model with
+  `curl -X POST 'localhost:8000/manager/restart?model=NAME'`.
+
+[`deploy/manager/README.md`](deploy/manager/README.md) is the runbook.
+
 With ROCm 10.1 the build turns the compiler's VOPD pairing (dual-issue instruction pairs) off: its
 LLVM 24 pairs in an order that follows heap addresses, so two builds of the same source can differ.
 The Docker image builds its compiler with the fix and keeps the pairing, which is 1.4-3.5% faster
