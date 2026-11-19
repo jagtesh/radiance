@@ -6,11 +6,11 @@ export const COLUMN_PITCH = 190;
 export const ROW_PITCH = 178;
 export const COLLAPSE_ZOOM = 0.52;
 
-/** @typedef {{id: string, parentId: string|null, step: number, address: string, action?: string, independent?: boolean, treeId?: string}} CanvasNode */
+/** @typedef {{id: string, parentId: string|null, step: number, address: string, action?: string, independent?: boolean, treeId?: string, rootTitle?: string, incomingEdit?: string, pending?: boolean, failure?: string}} CanvasNode */
 /** @typedef {{id: string, x: number, y: number}} Placement */
 /** @typedef {{x: number, y: number, width: number, height: number}} Rect */
 /** @typedef {{node: CanvasNode, rootId: string, treeId: string, row: number, parentId: string|null, children: string[], x: number, y: number}} PositionedNode */
-/** @typedef {{id: string, item: PositionedNode, first: PositionedNode, count: number}} CanvasCard */
+/** @typedef {{id: string, item: PositionedNode, first: PositionedNode, count: number, x: number}} CanvasCard */
 
 /**
  * History arrives in creation order, with parents first. Allocate each fork its
@@ -32,7 +32,9 @@ export function layoutNodes(nodes, defaultTree, placements = []) {
     }
     const source = node.parentId ? byId.get(node.parentId) : undefined;
     const parent = !node.independent && source?.treeId === treeId ? source : undefined;
-    const row = parent && parent.children.length === 0 ? parent.row : group.rows++;
+    const continuesRow = parent && node.action !== "fork" &&
+      !parent.children.some(id => byId.get(id)?.row === parent.row);
+    const row = continuesRow ? parent.row : group.rows++;
     const x = parent ? parent.x + Math.max(1, node.step - parent.node.step) * COLUMN_PITCH : 0;
     const item = {
       node, treeId, row, x, y: row * ROW_PITCH,
@@ -76,12 +78,12 @@ export function displayCards(byId, collapse, pinned) {
   /** @param {PositionedNode} item */
   const joinable = item => {
     const parent = item.parentId ? byId.get(item.parentId) : undefined;
-    return collapse && !pinned.has(item.node.id) && item.children.length === 1 &&
+    return collapse && !item.node.pending && !item.node.failure && !item.node.incomingEdit && !pinned.has(item.node.id) && item.children.length === 1 &&
       parent?.children.length === 1 && parent.row === item.row;
   };
   for (const item of byId.values()) {
     if (forNode.has(item.node.id)) continue;
-    const card = {id: item.node.id, first: item, item, count: 1};
+    const card = {id: item.node.id, first: item, item, count: 1, x: item.x};
     cards.push(card);
     forNode.set(item.node.id, card);
     if (!joinable(item)) continue;
@@ -91,6 +93,12 @@ export function displayCards(byId, collapse, pinned) {
       card.item = next;
       card.count++;
       next = byId.get(next.children[0]);
+    }
+  }
+  if (collapse) {
+    for (const card of cards) {
+      const parent = card.first.parentId ? forNode.get(card.first.parentId) : undefined;
+      if (parent && parent !== card) card.x = parent.x + COLUMN_PITCH;
     }
   }
   return {cards, forNode};
