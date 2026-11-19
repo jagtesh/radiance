@@ -150,6 +150,11 @@ async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone:
     if path == "/health" {
         return text(StatusCode::OK, "OK");
     }
+    if method == Method::GET {
+        if let Some(asset) = crate::experiments::ui(&path) {
+            return asset;
+        }
+    }
     let cfg = m.cfg();
     // Manager control is loopback only, and from there needs no key (scripts on this host).
     if method == Method::POST && path.starts_with("/manager/") {
@@ -162,6 +167,9 @@ async fn handle(m: Arc<Manager>, req: Request<Incoming>, peer: SocketAddr, gone:
         let mut r = error(StatusCode::UNAUTHORIZED, "authentication_error", "a valid API key is required");
         r.headers_mut().insert("www-authenticate", HeaderValue::from_static("Bearer"));
         return r;
+    }
+    if routing::canonical_path(&path).is_some_and(|p| crate::experiments::matches(&p)) {
+        return crate::experiments::handle(m, req, &path, peer).await;
     }
     // Decided on the canonical path (decoded, slashes joined, dot segments resolved): what a
     // worker could read the path as, not how it was spelled.
@@ -477,7 +485,7 @@ impl Body for Guarded {
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn proxy(
+pub(crate) async fn proxy(
     m: Arc<Manager>,
     model: &str,
     allow_start: bool,
@@ -534,9 +542,11 @@ async fn proxy(
         Some(prev) => format!("{prev}, {}", peer.ip()),
         None => peer.ip().to_string(),
     };
+    if path_and_query != crate::protocol::ROUTE_IMAGE_EXPERIMENT {
+        b = b.header("x-forwarded-for", xff);
+    }
     let req = b
         .header("host", format!("127.0.0.1:{port}"))
-        .header("x-forwarded-for", xff)
         .header("connection", "close")
         .body(Full::new(body))
         .unwrap();

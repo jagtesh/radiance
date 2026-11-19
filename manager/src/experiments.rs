@@ -1,0 +1,710 @@
+//! Manager-owned Phase 1 experiment sessions. The worker executes one bounded image job per
+//! action and returns opaque continuation state. The manifest is the commit point.
+
+use crate::experiment_assets as assets;
+use crate::manager::{Gone, Manager};
+use crate::server::{self, Resp};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use bytes::Bytes;
+use http_body_util::{BodyExt, Limited};
+use hyper::{body::Incoming, header::HeaderValue, Method, Request, Response, StatusCode};
+use ring::{digest, rand::{SecureRandom, SystemRandom}};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{self, Write},
+    net::SocketAddr,
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use tokio::sync::Mutex;
+
+const ROOT: &str = "/v1/experiments";
+const MAX_WORKER_REPLY: usize = 256 * 1024 * 1024;
+const MAX_SAFE_SEED: u64 = (1 << 53) - 1;
+const MANIFEST_VERSION: u32 = 1;
+
+#[derive(Default)]
+pub(crate) struct Locks([Mutex<()>; 32]);
+
+impl Locks {
+    fn for_tree(&self, id: &str) -> &Mutex<()> {
+        let slot = id.bytes().fold(0usize, |slot, byte| slot.wrapping_mul(31).wrapping_add(byte as usize));
+        &self.0[slot % self.0.len()]
+    }
+}
+
+#[derive(Debug)]
+struct Failure(StatusCode, &'static str, String);
+
+impl Failure {
+    fn invalid(msg: impl Into<String>) -> Self {
+        Self(StatusCode::BAD_REQUEST, "invalid_request_error", msg.into())
+    }
+    fn conflict(msg: impl Into<String>) -> Self {
+        Self(StatusCode::CONFLICT, "conflict_error", msg.into())
+    }
+    fn missing(msg: impl Into<String>) -> Self {
+        Self(StatusCode::NOT_FOUND, "not_found_error", msg.into())
+    }
+    fn storage(err: impl std::fmt::Display) -> Self {
+        Self(StatusCode::INTERNAL_SERVER_ERROR, "experiment_storage_error", err.to_string())
+    }
+    fn worker(msg: impl Into<String>) -> Self {
+        Self(StatusCode::BAD_GATEWAY, "experiment_worker_error", msg.into())
+    }
+    fn respond(self, revision: Option<&str>) -> Resp {
+        server::json_resp(self.0, &json!({
+            "error": { "message": self.2, "type": self.1, "code": self.0.as_u16(),
+                       "revision": revision }
+        }))
+    }
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct Settings {
+    model: String,
+    stack: Value,
+    prompt: String,
+    seed: u64,
+    size: Option<String>,
+    steps: Option<u32>,
+    assets: Value,
+}
+
+impl Settings {
+    fn adapters(&self) -> Value {
+        Value::Array(self.assets["adapters"].as_array().into_iter().flatten()
+            .map(|adapter| json!({"name": adapter["name"], "weight": adapter["weight"]}))
+            .collect())
+    }
+
+    fn public(&self) -> Value {
+        json!({"model":self.model, "stack":self.stack, "prompt":self.prompt, "seed":self.seed,
+               "size":self.size, "steps":self.steps, "adapters":self.adapters()})
+    }
+
+    fn worker(&self) -> Value {
+        let mut result = json!({
+            "model":self.assets["model"], "prompt":self.prompt, "seed":self.seed,
+            "loras":self.adapters()
+        });
+        if let Some(size) = &self.size {
+            result["size"] = json!(size);
+        }
+        if let Some(steps) = self.steps {
+            result["steps"] = json!(steps);
+        }
+        result
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+struct Revision {
+    id: String,
+    parent: Option<String>,
+    action: String,
+    step: u32,
+    total_steps: u32,
+    settings: Settings,
+    preview_kind: String,
+    checkpoint_digest: String,
+    noise: Option<Value>,
+    command: Option<Receipt>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Receipt {
+    key: String,
+    fingerprint: String,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Tree {
+    version: u32,
+    id: String,
+    locked: bool,
+    source: Option<Source>,
+    revisions: Vec<Revision>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Source {
+    tree: String,
+    revision: String,
+}
+
+impl Tree {
+    fn head(&self) -> &Revision {
+        self.revisions.last().expect("validated nonempty manifest")
+    }
+
+    fn public(&self) -> Value {
+        let revisions: Vec<_> = self.revisions.iter().map(|revision| json!({
+            "id": revision.id, "parent": revision.parent, "action": revision.action,
+            "step": revision.step, "total_steps": revision.total_steps,
+            "settings": revision.settings.public(),
+            "preview": format!("{ROOT}/{}/artifacts/{}/preview.png", self.id, revision.id),
+            "preview_kind": revision.preview_kind, "checkpoint_digest": revision.checkpoint_digest,
+            "artifacts": {
+                "preview": {"media_type":"image/png"},
+                "checkpoint": {"media_type":"application/octet-stream",
+                               "url":format!("{ROOT}/{}/artifacts/{}/checkpoint.bin", self.id, revision.id)},
+            },
+            "schema_version":crate::protocol::EXPERIMENT_SCHEMA, "noise": revision.noise,
+        })).collect();
+        json!({"id":self.id, "head":self.head().id, "locked":self.locked,
+               "source":self.source, "revisions":revisions})
+    }
+
+    fn replay(&self, receipt: &Receipt) -> Result<bool, Failure> {
+        let prior = self.revisions.iter().filter_map(|rev| rev.command.as_ref())
+            .find(|prior| prior.key == receipt.key);
+        match prior {
+            Some(prior) if prior.fingerprint != receipt.fingerprint =>
+                Err(Failure::conflict("idempotency key was already used with another command")),
+            Some(_) => Ok(true),
+            None => Ok(false),
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Input {
+    expected_revision: Option<String>,
+    idempotency_key: Option<String>,
+    model: Option<String>,
+    stack: Option<Value>,
+    prompt: Option<String>,
+    seed: Option<u64>,
+    size: Option<String>,
+    steps: Option<u32>,
+    noise: Option<Value>,
+    from_tree: Option<String>,
+    from_revision: Option<String>,
+}
+
+impl Input {
+    fn settings(self, old: Option<&Settings>, locked: bool) -> Result<(Settings, bool), Failure> {
+        let model = self.model.or_else(|| old.map(|s| s.model.clone()))
+            .filter(|s| !s.trim().is_empty()).ok_or_else(|| Failure::invalid("model is required"))?;
+        let prompt = self.prompt.or_else(|| old.map(|s| s.prompt.clone()))
+            .filter(|s| !s.trim().is_empty()).ok_or_else(|| Failure::invalid("prompt is required"))?;
+        let seed = self.seed.or_else(|| old.map(|s| s.seed)).filter(|s| *s <= MAX_SAFE_SEED)
+            .ok_or_else(|| Failure::invalid("seed must be an integer between 0 and 2^53 − 1"))?;
+        let stack = self.stack.or_else(|| old.map(|s| s.stack.clone())).unwrap_or(json!("default"));
+        let size = self.size.or_else(|| old.and_then(|s| s.size.clone()));
+        let steps = self.steps.or_else(|| old.and_then(|s| s.steps));
+        if steps == Some(0) {
+            return Err(Failure::invalid("steps must be positive"));
+        }
+        let repin = old.is_none_or(|s| model != s.model || stack != s.stack);
+        if locked && repin {
+            return Err(Failure::conflict("this tree has a pinned model and LoRA stack"));
+        }
+        if locked && old.is_some_and(|s| size != s.size || steps != s.steps) {
+            return Err(Failure::conflict("this tree has a fixed image size and schedule"));
+        }
+        Ok((Settings {model, stack, prompt, seed, size, steps,
+                       assets: old.map(|s| s.assets.clone()).unwrap_or_default()}, repin))
+    }
+}
+
+pub(crate) fn matches(path: &str) -> bool {
+    path == ROOT || path.strip_prefix(ROOT).is_some_and(|suffix| suffix.starts_with('/'))
+}
+
+pub(crate) fn ui(path: &str) -> Option<Resp> {
+    let (data, mime) = match path {
+        "/v1/experiments/ui" | "/v1/experiments/ui/" =>
+            (include_str!("../assets/experiments/index.html"), "text/html; charset=utf-8"),
+        "/v1/experiments/ui/app.js" =>
+            (include_str!("../assets/experiments/app.js"), "text/javascript; charset=utf-8"),
+        "/v1/experiments/ui/styles.css" =>
+            (include_str!("../assets/experiments/styles.css"), "text/css; charset=utf-8"),
+        _ => return None,
+    };
+    Some(content(Bytes::from_static(data.as_bytes()), mime))
+}
+
+fn content(data: Bytes, mime: &'static str) -> Resp {
+    let mut response = Response::new(server::full(data));
+    response.headers_mut().insert("content-type", HeaderValue::from_static(mime));
+    response.headers_mut().insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    response
+}
+
+fn valid_id(value: &str) -> bool {
+    value.len() == 32 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn random_id() -> Result<String, Failure> {
+    let mut bytes = [0u8; 16];
+    SystemRandom::new().fill(&mut bytes).map_err(|_| Failure::storage("generating an experiment ID"))?;
+    Ok(hex(&bytes))
+}
+
+fn sha256(bytes: &[u8]) -> String {
+    hex(digest::digest(&digest::SHA256, bytes).as_ref())
+}
+
+fn dir(path: &Path) -> io::Result<()> {
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(path)
+}
+
+fn write_new(path: &Path, data: &[u8]) -> io::Result<()> {
+    let mut out = OpenOptions::new().create_new(true).write(true).mode(0o600).open(path)?;
+    out.write_all(data)?;
+    out.sync_all()
+}
+
+fn sync_dir(path: &Path) -> io::Result<()> {
+    File::open(path)?.sync_all()
+}
+
+fn read_tree(root: &Path, id: &str) -> Result<Tree, Failure> {
+    if !valid_id(id) {
+        return Err(Failure::missing("no such experiment tree"));
+    }
+    let data = fs::read(root.join(id).join("tree.json")).map_err(|err| {
+        if err.kind() == io::ErrorKind::NotFound {
+            Failure::missing("no such experiment tree")
+        } else {
+            Failure::storage(err)
+        }
+    })?;
+    let tree: Tree = serde_json::from_slice(&data).map_err(Failure::storage)?;
+    if tree.version != MANIFEST_VERSION || tree.id != id || tree.revisions.is_empty()
+        || tree.revisions.iter().any(|r| !valid_id(&r.id)) {
+        return Err(Failure::storage("invalid or incompatible experiment manifest"));
+    }
+    Ok(tree)
+}
+
+fn save_tree(tree_dir: &Path, tree: &Tree) -> Result<(), Failure> {
+    let temp = tree_dir.join(format!(".tree-{}", random_id()?));
+    let data = serde_json::to_vec(tree).map_err(Failure::storage)?;
+    let result = write_new(&temp, &data)
+        .and_then(|_| fs::rename(&temp, tree_dir.join("tree.json")))
+        .and_then(|_| sync_dir(tree_dir));
+    if result.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    result.map_err(Failure::storage)
+}
+
+struct Artifacts {
+    preview: Vec<u8>,
+    checkpoint: Vec<u8>,
+}
+
+fn save_artifacts(tree_dir: &Path, id: &str, artifacts: Artifacts) -> Result<String, Failure> {
+    let path = tree_dir.join(id);
+    let checkpoint_digest = sha256(&artifacts.checkpoint);
+    (|| {
+        fs::DirBuilder::new().mode(0o700).create(&path)?;
+        write_new(&path.join("preview.png"), &artifacts.preview)?;
+        write_new(&path.join("checkpoint.bin"), &artifacts.checkpoint)?;
+        sync_dir(&path)?;
+        sync_dir(tree_dir)
+    })().map_err(Failure::storage)?;
+    Ok(checkpoint_digest)
+}
+
+async fn read_checkpoint(tree_dir: &Path, revision: &Revision) -> Result<String, Failure> {
+    let data = tokio::fs::read(tree_dir.join(&revision.id).join("checkpoint.bin")).await.map_err(Failure::storage)?;
+    if sha256(&data) != revision.checkpoint_digest {
+        return Err(Failure::storage("the selected checkpoint failed SHA-256 verification"));
+    }
+    Ok(STANDARD.encode(data))
+}
+
+#[derive(Deserialize)]
+struct Boundary {
+    schema_version: u32,
+    step: u32,
+    steps: u32,
+    seed: Option<u64>,
+    preview_kind: Option<String>,
+    preview_content_type: String,
+    checkpoint_content_type: Option<String>,
+    preview_b64: String,
+    checkpoint_b64: Option<String>,
+    mask_b64: Option<String>,
+    noise: Option<Value>,
+}
+
+fn decode_png(encoded: &str) -> Result<Vec<u8>, Failure> {
+    let data = STANDARD.decode(encoded).map_err(Failure::worker)?;
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err(Failure::worker("worker returned an invalid PNG artifact"));
+    }
+    Ok(data)
+}
+
+async fn worker_job(
+    manager: Arc<Manager>, peer: SocketAddr, settings: &Settings, action: &str,
+    checkpoint: Option<String>, noise: Option<Value>,
+) -> Result<Boundary, Failure> {
+    let model = settings.assets["model"].as_str()
+        .ok_or_else(|| Failure::storage("experiment assets have no worker model"))?;
+    let (parts, _) = Request::post(crate::protocol::ROUTE_IMAGE_EXPERIMENT)
+        .header("content-type", "application/json").body(()).unwrap().into_parts();
+    let mut request = json!({
+        "action":action, "schema_version":crate::protocol::EXPERIMENT_SCHEMA,
+        "settings":settings.worker(),
+        "pinned_adapters":settings.assets["adapters"],
+        "asset_identity":sha256(&serde_json::to_vec(&settings.assets).map_err(Failure::storage)?)
+    });
+    if let Some(checkpoint) = checkpoint {
+        request["checkpoint_b64"] = json!(checkpoint);
+    }
+    if let Some(noise) = noise {
+        request["noise"] = noise;
+    }
+    let body = Bytes::from(serde_json::to_vec(&request).map_err(Failure::storage)?);
+    drop(request);
+    let response = server::proxy(manager, model, true, parts, crate::protocol::ROUTE_IMAGE_EXPERIMENT.into(),
+                                 body, peer, Arc::new(Gone::default())).await;
+    let status = response.status();
+    let body = Limited::new(response.into_body(), MAX_WORKER_REPLY)
+        .collect().await.map_err(Failure::worker)?.to_bytes();
+    if !status.is_success() {
+        let value: Value = serde_json::from_slice(&body).unwrap_or_default();
+        let why = value["error"]["message"].as_str().or_else(|| value["error"].as_str())
+            .unwrap_or("experiment worker job failed");
+        return Err(Failure(status, "experiment_worker_error", why.into()));
+    }
+    let boundary: Boundary = serde_json::from_slice(&body).map_err(Failure::worker)?;
+    if boundary.schema_version != crate::protocol::EXPERIMENT_SCHEMA
+        || boundary.preview_content_type != "image/png"
+        || boundary.steps == 0 || boundary.step > boundary.steps {
+        return Err(Failure::worker("incompatible experiment boundary returned by worker"));
+    }
+    Ok(boundary)
+}
+
+async fn publish(
+    root: PathBuf, mut tree: Tree, parent: Option<String>, action: String,
+    settings: Settings, receipt: Option<Receipt>, boundary: Boundary,
+) -> Result<Tree, Failure> {
+    let expected_kind = match boundary.step {
+        0 => "initial_noise",
+        step if step == boundary.steps => "final",
+        _ => "clean_estimate",
+    };
+    if boundary.preview_kind.as_deref() != Some(expected_kind) || boundary.seed != Some(settings.seed)
+        || boundary.checkpoint_content_type.as_deref() != Some("application/octet-stream") {
+        return Err(Failure::worker("worker returned incompatible experiment artifacts"));
+    }
+    let revision = random_id()?;
+    tokio::task::spawn_blocking(move || {
+        let checkpoint = boundary.checkpoint_b64
+            .ok_or_else(|| Failure::worker("worker returned no checkpoint"))?;
+        let checkpoint = STANDARD.decode(checkpoint).map_err(Failure::worker)?;
+        if checkpoint.is_empty() {
+            return Err(Failure::worker("worker returned an empty checkpoint"));
+        }
+        let preview = decode_png(&boundary.preview_b64)?;
+        let tree_dir = root.join(&tree.id);
+        dir(&tree_dir).map_err(Failure::storage)?;
+        sync_dir(&root).map_err(Failure::storage)?;
+        let digest = save_artifacts(&tree_dir, &revision, Artifacts {preview, checkpoint})?;
+        tree.revisions.push(Revision {
+            id: revision, parent, action, step: boundary.step, total_steps: boundary.steps,
+            settings, preview_kind: expected_kind.into(), checkpoint_digest: digest,
+            noise: boundary.noise, command: receipt,
+        });
+        save_tree(&tree_dir, &tree)?;
+        Ok(tree)
+    }).await.map_err(Failure::storage)?
+}
+
+fn receipt(input: &Input, body: &Value, action: &str) -> Result<Option<Receipt>, Failure> {
+    input.idempotency_key.as_ref().map(|key| {
+        if key.is_empty() || key.len() > 256 {
+            return Err(Failure::invalid("idempotency_key must contain 1–256 bytes"));
+        }
+        let canonical = serde_json::to_vec(&json!([action, canonicalize(body)])).map_err(Failure::storage)?;
+        Ok(Receipt {key: key.clone(), fingerprint: sha256(&canonical)})
+    }).transpose()
+}
+
+fn canonicalize(value: &Value) -> Value {
+    match value {
+        Value::Object(entries) => {
+            let sorted: std::collections::BTreeMap<_, _> = entries.iter()
+                .map(|(k, v)| (k.clone(), canonicalize(v))).collect();
+            Value::Object(sorted.into_iter().collect())
+        }
+        Value::Array(values) => Value::Array(values.iter().map(canonicalize).collect()),
+        v => v.clone()
+    }
+}
+
+async fn create(
+    manager: Arc<Manager>, peer: SocketAddr, root: PathBuf, input: Input, receipt: Option<Receipt>,
+) -> Result<Tree, Failure> {
+    if input.expected_revision.is_some() || input.noise.is_some()
+        || (input.from_revision.is_some() && input.from_tree.is_none()) {
+        return Err(Failure::invalid("invalid fields for creating an experiment tree"));
+    }
+    let id = match &receipt {
+        Some(receipt) => {
+            // Derive the ID from a manager-local secret so publicly guessable client keys
+            // cannot reveal experiment IDs or enable access to their artifacts.
+            let secret = store_secret(&manager, &root).await?;
+            let signer = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &secret);
+            hex(&ring::hmac::sign(&signer, receipt.key.as_bytes()).as_ref()[..16])
+        }
+        None => random_id()?,
+    };
+    let _guard = manager.experiments.for_tree(&id).lock().await;
+    match read_tree(&root, &id) {
+        Ok(tree) if receipt.as_ref().is_some_and(|r| tree.replay(r).unwrap_or(false)) => return Ok(tree),
+        Ok(_) => return Err(Failure::conflict("idempotency key was already used with another creation command")),
+        Err(err) if err.0 != StatusCode::NOT_FOUND => return Err(err),
+        Err(_) => {}
+    }
+    let (source_tree, source) = match input.from_tree.as_deref() {
+        Some(tree_id) => {
+            let tree = read_tree(&root, tree_id)?;
+            let revision = input.from_revision.as_deref().unwrap_or(&tree.head().id);
+            if !tree.revisions.iter().any(|r| r.id == revision) {
+                return Err(Failure::missing("no such source revision"));
+            }
+            let source = Source {tree: tree_id.to_owned(), revision: revision.to_owned()};
+            (Some(tree), Some(source))
+        }
+        None => (None, None),
+    };
+    let old = source_tree.as_ref().zip(source.as_ref()).and_then(|(tree, source)| {
+        tree.revisions.iter().find(|r| r.id == source.revision).map(|r| &r.settings)
+    });
+    let (mut settings, _) = input.settings(old, false)?;
+    settings.assets = assets::resolve(&manager, &settings.model, &settings.stack).map_err(Failure::invalid)?;
+    let boundary = worker_job(manager.clone(), peer, &settings, "initial", None, None).await?;
+    if boundary.step != 0 {
+        return Err(Failure::worker("initial job did not return step zero"));
+    }
+    let tree = Tree {version: MANIFEST_VERSION, id, locked: false, source, revisions: Vec::new()};
+    publish(root, tree, None, "create".into(), settings, receipt, boundary).await
+}
+
+async fn store_secret(manager: &Manager, root: &Path) -> Result<Vec<u8>, Failure> {
+    let _guard = manager.experiments.for_tree("secret").lock().await;
+    let path = root.join(".create-key");
+    match fs::read(&path) {
+        Ok(seed) if seed.len() == 32 => return Ok(seed),
+        Ok(_) => return Err(Failure::storage("invalid experiment store key")),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(Failure::storage(err)),
+    }
+    let mut seed = vec![0; 32];
+    SystemRandom::new().fill(&mut seed).map_err(|_| Failure::storage("generating experiment store key"))?;
+    dir(root).map_err(Failure::storage)?;
+    let temp = root.join(format!(".create-key-{}", random_id()?));
+    write_new(&temp, &seed).and_then(|_| fs::rename(&temp, path)).and_then(|_| sync_dir(root))
+        .map_err(Failure::storage)?;
+    Ok(seed)
+}
+
+async fn mutate(
+    manager: Arc<Manager>, peer: SocketAddr, root: PathBuf, id: &str,
+    action: &str, mut input: Input, receipt: Option<Receipt>,
+) -> Result<Tree, Failure> {
+    let receipt = receipt.ok_or_else(|| Failure::invalid("idempotency_key is required"))?;
+    if input.from_tree.is_some() || input.from_revision.is_some() {
+        return Err(Failure::invalid("source fields are only allowed when creating a new tree"));
+    }
+    let _guard = manager.experiments.for_tree(id).lock().await;
+    let mut tree = read_tree(&root, id)?;
+    if tree.replay(&receipt)? {
+        return Ok(tree);
+    }
+    let current = tree.head();
+    let selected = input.expected_revision.take().ok_or_else(|| Failure::invalid("expected_revision is required"))?;
+    if current.id != selected {
+        return Err(Failure::conflict(format!("stale revision {selected}. The current revision is {}", current.id)));
+    }
+    if action == "edit" && (tree.locked || current.step != 0) {
+        return Err(Failure::conflict("seed screen edits require an unlocked tree at step zero"));
+    }
+    if action == "advance" && current.step == current.total_steps {
+        return Err(Failure::conflict("this trajectory has finished"));
+    }
+    let noise = input.noise.take();
+    if noise.is_some() && action != "advance" {
+        return Err(Failure::invalid("noise may only be applied during an advance"));
+    }
+    let (mut settings, repin) = input.settings(Some(&current.settings), tree.locked)?;
+    if action == "advance" && (repin || settings.size != current.settings.size || settings.steps != current.settings.steps) {
+        return Err(Failure::conflict("edit the seed screen before advancing with a different model, stack, size or schedule"));
+    }
+    if repin {
+        settings.assets = assets::resolve(&manager, &settings.model, &settings.stack).map_err(Failure::invalid)?;
+    } else {
+        assets::verify(&manager, &settings.assets).map_err(Failure::conflict)?;
+    }
+    let current_step = current.step;
+    let total = current.total_steps;
+    let worker_action = if action == "advance" { "advance" } else { "initial" };
+    let tree_dir = root.join(id);
+    let checkpoint = if action == "advance" { Some(read_checkpoint(&tree_dir, current).await?) } else { None };
+    if action == "advance" && !tree.locked {
+        tree.locked = true;
+        save_tree(&tree_dir, &tree)?;
+    }
+    let boundary = worker_job(manager.clone(), peer, &settings, worker_action, checkpoint, noise).await?;
+    let expected_step = if action == "advance" { current_step + 1 } else { 0 };
+    if boundary.step != expected_step || (action == "advance" && boundary.steps != total) {
+        return Err(Failure::worker("worker returned an unexpected step or schedule length"));
+    }
+    publish(root, tree, Some(selected), action.to_owned(), settings, Some(receipt), boundary).await
+}
+
+async fn noise_preview(
+    manager: Arc<Manager>, peer: SocketAddr, root: &Path, id: &str, input: Input,
+) -> Result<Value, Failure> {
+    if input.model.is_some() || input.stack.is_some() || input.prompt.is_some() || input.seed.is_some()
+        || input.size.is_some() || input.steps.is_some() || input.from_tree.is_some() || input.from_revision.is_some() {
+        return Err(Failure::invalid("noise preview accepts an expected revision and noise settings"));
+    }
+    let tree = read_tree(root, id)?;
+    let rev = tree.head();
+    if input.expected_revision.as_deref() != Some(rev.id.as_str()) {
+        return Err(Failure::conflict("noise preview requires the current revision"));
+    }
+    if rev.step == rev.total_steps {
+        return Err(Failure::conflict("this trajectory has finished"));
+    }
+    let noise = input.noise.ok_or_else(|| Failure::invalid("noise settings are required"))?;
+    assets::verify(&manager, &rev.settings.assets).map_err(Failure::conflict)?;
+    let checkpoint = read_checkpoint(&root.join(id), rev).await?;
+    let result = worker_job(manager, peer, &rev.settings, "noise_preview", Some(checkpoint), Some(noise)).await?;
+    if result.step != rev.step || result.steps != rev.total_steps {
+        return Err(Failure::worker("worker returned noise for the wrong boundary"));
+    }
+    let mask = result.mask_b64.ok_or_else(|| Failure::worker("worker returned no noise mask"))?;
+    decode_png(&result.preview_b64)?;
+    decode_png(&mask)?;
+    Ok(json!({"step":result.step, "steps":result.steps, "noise":result.noise,
+              "preview_b64":result.preview_b64, "mask_b64":mask,
+              "schema_version":result.schema_version, "preview_content_type":result.preview_content_type}))
+}
+
+async fn artifact(root: &Path, id: &str, revision: &str, artifact: &str) -> Result<Resp, Failure> {
+    let mime = match artifact {
+        "preview.png" => "image/png",
+        "checkpoint.bin" => "application/octet-stream",
+        _ => return Err(Failure::missing("no such artifact")),
+    };
+    let tree = read_tree(root, id)?;
+    let record = tree.revisions.iter().find(|r| r.id == revision)
+        .ok_or_else(|| Failure::missing("no such revision"))?;
+    let path = root.join(id).join(revision).join(artifact);
+    let bytes = tokio::fs::read(path).await.map_err(Failure::storage)?;
+    if artifact == "checkpoint.bin" && sha256(&bytes) != record.checkpoint_digest {
+        return Err(Failure::storage("the selected checkpoint failed SHA-256 verification"));
+    }
+    let mut response = content(Bytes::from(bytes), mime);
+    response.headers_mut().insert("cache-control", HeaderValue::from_static("private, no-store"));
+    Ok(response)
+}
+
+enum Command {
+    Create,
+    Mutate { id: String, action: String },
+}
+
+impl Command {
+    async fn run(
+        self, manager: Arc<Manager>, peer: SocketAddr, root: PathBuf, input: Input,
+        body: Value,
+    ) -> Resp {
+        let revision = input.expected_revision.clone();
+        let result = match self {
+            Self::Create => match receipt(&input, &body, "create") {
+                Ok(receipt) => create(manager, peer, root, input, receipt).await,
+                Err(err) => Err(err),
+            },
+            Self::Mutate { id, action } if action == "noise-preview" => {
+                return match noise_preview(manager, peer, &root, &id, input).await {
+                    Ok(proposal) => server::json_resp(StatusCode::OK, &proposal),
+                    Err(err) => err.respond(revision.as_deref()),
+                };
+            }
+            Self::Mutate { id, action } => match receipt(&input, &body, &action) {
+                Ok(receipt) => mutate(manager, peer, root, &id, &action, input, receipt).await,
+                Err(err) => Err(err),
+            },
+        };
+        match result {
+            Ok(tree) => server::json_resp(StatusCode::OK, &tree.public()),
+            Err(err) => err.respond(revision.as_deref()),
+        }
+    }
+}
+
+pub(crate) async fn handle(manager: Arc<Manager>, request: Request<Incoming>, path: &str, peer: SocketAddr) -> Resp {
+    let Some(root) = manager.cfg().path_opt("experiment-store") else {
+        return Failure::missing("the experiment interface is disabled").respond(None);
+    };
+    let Some(suffix) = path.strip_prefix(ROOT) else {
+        return Failure::missing("no such experiment route").respond(None);
+    };
+    let tail: Vec<_> = suffix.strip_prefix('/').filter(|p| !p.is_empty())
+        .map(|path| path.split('/').collect()).unwrap_or_default();
+
+    let command = match (request.method(), tail.as_slice()) {
+        (&Method::GET, ["options"]) => {
+            let catalog_manager = manager.clone();
+            return match tokio::task::spawn_blocking(move || assets::catalog(&catalog_manager)).await {
+                Ok(Ok(options)) => server::json_resp(StatusCode::OK, &options),
+                Ok(Err(err)) => Failure::storage(err).respond(None),
+                Err(err) => Failure::storage(err).respond(None),
+            };
+        }
+        (&Method::GET, [id]) => {
+            return match read_tree(&root, id) {
+                Ok(tree) => server::json_resp(StatusCode::OK, &tree.public()),
+                Err(err) => err.respond(None),
+            };
+        }
+        (&Method::GET, [id, "artifacts", rev, name]) => {
+            return match artifact(&root, id, rev, name).await {
+                Ok(response) => response,
+                Err(err) => err.respond(Some(rev)),
+            };
+        }
+        (&Method::POST, []) => Command::Create,
+        (&Method::POST, [id, action @ ("edit" | "advance" | "restart" | "noise-preview")]) if valid_id(id) =>
+            Command::Mutate {id: (*id).into(), action: (*action).into()},
+        _ => return Failure::missing("no such experiment route").respond(None),
+    };
+    let (_, raw_body) = match server::read_body(&manager, request).await {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    let body: Value = match serde_json::from_slice(&raw_body) {
+        Ok(body @ Value::Object(_)) => body,
+        _ => return Failure::invalid("expected an experiment JSON object").respond(None),
+    };
+    let input = match serde_json::from_value::<Input>(body.clone()) {
+        Ok(input) => input,
+        Err(err) => return Failure::invalid(err.to_string()).respond(None),
+    };
+    let expected = input.expected_revision.clone();
+    // Once accepted, a command can finish and publish after the HTTP client disconnects.
+    match tokio::spawn(command.run(manager, peer, root, input, body)).await {
+        Ok(response) => response,
+        Err(err) => Failure::storage(err).respond(expected.as_deref()),
+    }
+}

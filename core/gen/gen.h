@@ -98,7 +98,17 @@ private:
     std::string             why_;
 };
 
+/* A bounded job restores one flow-Euler boundary and captures the next one.
+ * The result buffer is populated by the sampler pass before its preview is decoded. */
+struct ExperimentAdvance {
+    int32_t step = 0;
+    uint64_t initial_seed = 0;
+    std::vector<uint16_t> input;
+    std::vector<uint16_t> output;
+};
+
 struct Request {
+    std::shared_ptr<ExperimentAdvance> advance;
     /* The HTTP admission place stays with the driver until the job retires. Declared first
      * so it is released after the request's LoRA hold and other resources. */
     std::shared_ptr<void> admission_hold;

@@ -29,4 +29,5 @@ libc = "0.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 base64 = "0.22"
+ring = "0.17"
 toml = { version = "0.8", default-features = false, features = ["parse", "preserve_order"] }

@@ -183,6 +183,7 @@ struct SpawnReq {
 }
 
 pub struct Manager {
+    pub(crate) experiments: crate::experiments::Locks,
     pub mcp: Arc<radiance_mcp::Service>,
     pub cfg: RwLock<Arc<Config>>,
     pub routes: RwLock<Arc<Routes>>,
@@ -467,6 +468,7 @@ impl Manager {
             .unwrap();
         let mcp = Arc::new(radiance_mcp::Service::new(cfg.manager.int("mcp-max-jobs") as usize));
         let m = Arc::new(Manager {
+            experiments: Default::default(),
             mcp,
             routes: RwLock::new(Arc::new(Routes::new(&cfg))),
             cfg: RwLock::new(Arc::new(cfg)),
