@@ -31,3 +31,4 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 base64 = "0.22"
 ring = "0.17"
 toml = { version = "0.8", default-features = false, features = ["parse", "preserve_order"] }
+png = "0.18.1"
