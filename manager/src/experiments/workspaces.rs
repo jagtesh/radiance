@@ -8,6 +8,8 @@ const VERSION: u32 = 1;
 struct Workspace {
     version: u32,
     id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     creation: Receipt,
     trees: Vec<Placement>,
     commands: Vec<Applied>,
@@ -25,19 +27,26 @@ struct Placement {
 #[derive(Deserialize, Serialize)]
 struct Applied {
     receipt: Receipt,
-    tree: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tree: Option<String>,
 }
 
 impl Workspace {
+    fn display_name(&self) -> String {
+        self.name
+            .clone()
+            .unwrap_or_else(|| format!("Workspace {}", &self.id[..8]))
+    }
+
     fn public(&self, command_tree: Option<&str>) -> Value {
-        let mut result = json!({"id": self.id, "trees": self.trees});
+        let mut result = json!({"id": self.id, "name": self.display_name(), "trees": self.trees});
         if let Some(id) = command_tree {
             result["command_tree"] = json!(id);
         }
         result
     }
 
-    fn replay(&self, command: &Receipt) -> Result<Option<&str>, Failure> {
+    fn replay(&self, command: &Receipt) -> Result<Option<&Applied>, Failure> {
         let applied = self
             .commands
             .iter()
@@ -52,7 +61,7 @@ impl Workspace {
                 "idempotency key was already used with another workspace command",
             ));
         }
-        Ok(applied.map(|applied| applied.tree.as_str()))
+        Ok(applied)
     }
 
     fn default_placement(&self) -> (f64, f64) {
@@ -92,6 +101,46 @@ pub(super) fn get(root: &Path, id: &str) -> Result<Value, Failure> {
     Ok(read(root, id)?.public(None))
 }
 
+pub(super) fn list(root: &Path) -> Result<Value, Failure> {
+    let directory = match fs::read_dir(root.join("workspaces")) {
+        Ok(directory) => directory,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(json!({"workspaces": []})),
+        Err(err) => return Err(Failure::storage(err)),
+    };
+    let mut entries = Vec::new();
+    for entry in directory {
+        let entry = entry.map_err(Failure::storage)?;
+        let id = entry.file_name();
+        let Some(id) = id.to_str().filter(|id| valid_id(id)) else {
+            continue;
+        };
+        let ws = match read(root, id) {
+            Ok(ws) => ws,
+            // The directory can appear just before the first atomic manifest rename.
+            Err(err) if err.0 == StatusCode::NOT_FOUND => continue,
+            Err(err) => return Err(err),
+        };
+        entries.push((ws.display_name(), ws.id, ws.trees.len()));
+    }
+    entries.sort_by_cached_key(|(name, id, _)| (name.to_lowercase(), id.clone()));
+    let entries: Vec<_> = entries
+        .into_iter()
+        .map(|(name, id, count)| json!({"id":id, "name":name, "tree_count":count}))
+        .collect();
+    Ok(json!({"workspaces": entries}))
+}
+
+fn workspace_name(value: Value) -> Result<String, Failure> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|name| {
+            !name.is_empty() && name.chars().count() <= 80 && !name.chars().any(char::is_control)
+        })
+        .map(str::to_owned)
+        .ok_or_else(|| Failure::invalid("workspace name must be 1 to 80 characters on one line"))
+}
+
 fn save(root: &Path, workspace: &Workspace) -> Result<(), Failure> {
     let path = folder(root, &workspace.id);
     dir(&path).map_err(Failure::storage)?;
@@ -101,6 +150,7 @@ fn save(root: &Path, workspace: &Workspace) -> Result<(), Failure> {
 
 pub(super) enum Action {
     Create,
+    Rename { workspace: String },
     Attach { workspace: String },
     Place { workspace: String, tree: String },
 }
@@ -119,6 +169,7 @@ impl Action {
             .to_owned();
         let name = match &self {
             Self::Create => "workspace-create",
+            Self::Rename { .. } => "workspace-rename",
             Self::Attach { .. } => "workspace-attach",
             Self::Place { .. } => "workspace-place",
         };
@@ -135,10 +186,28 @@ impl Action {
         fields.remove("idempotency_key");
         let (id, placement_tree) = match self {
             Self::Create => {
+                let name = fields.remove("name").map(workspace_name).transpose()?;
                 if !fields.is_empty() {
                     return Err(Failure::invalid("unexpected fields for workspace creation"));
                 }
-                return create_workspace(&manager, &root, command).await;
+                return create_workspace(&manager, &root, command, name).await;
+            }
+            Self::Rename { workspace: id } => {
+                let name = workspace_name(fields.remove("name").unwrap_or(Value::Null))?;
+                if !fields.is_empty() {
+                    return Err(Failure::invalid("unexpected fields for workspace rename"));
+                }
+                let _guard = manager.experiments.for_workspace(&id).lock().await;
+                let mut workspace = read(&root, &id)?;
+                if workspace.replay(&command)?.is_none() {
+                    workspace.name = Some(name);
+                    workspace.commands.push(Applied {
+                        receipt: command,
+                        tree: None,
+                    });
+                    save(&root, &workspace)?;
+                }
+                return Ok(workspace.public(None));
             }
             Self::Attach { workspace } => (workspace, None),
             Self::Place { workspace, tree } => (workspace, Some(tree)),
@@ -165,7 +234,7 @@ impl Action {
         let mut guard = lock.lock().await;
         let mut workspace = read(&root, &id)?;
         if let Some(tree) = workspace.replay(&command)? {
-            return Ok(workspace.public(Some(tree)));
+            return Ok(workspace.public(tree.tree.as_deref()));
         }
         let tree = match placement_tree {
             Some(tree) => {
@@ -222,7 +291,7 @@ impl Action {
                         guard = lock.lock().await;
                         workspace = read(&root, &id)?;
                         if let Some(prior) = workspace.replay(&command)? {
-                            return Ok(workspace.public(Some(prior)));
+                            return Ok(workspace.public(prior.tree.as_deref()));
                         }
                         workspace
                             .pending
@@ -243,7 +312,7 @@ impl Action {
         };
         workspace.commands.push(Applied {
             receipt: command,
-            tree: tree.clone(),
+            tree: Some(tree.clone()),
         });
         save(&root, &workspace)?;
         drop(guard);
@@ -262,6 +331,7 @@ async fn create_workspace(
     manager: &Manager,
     root: &Path,
     command: Receipt,
+    name: Option<String>,
 ) -> Result<Value, Failure> {
     let secret = store_secret(manager, root).await?;
     let id = creation_id(&secret, Some("workspace"), &command.key);
@@ -277,6 +347,7 @@ async fn create_workspace(
     let workspace = Workspace {
         version: VERSION,
         id,
+        name,
         creation: command,
         trees: Vec::new(),
         commands: Vec::new(),

@@ -550,15 +550,35 @@ fn experiment_revisions_survive_races_artifact_failures_and_restart() {
             })))
         }).collect();
     manager.wait_for("concurrent workspace reservations", |_| {
+    assert_eq!(request(manager.port, "GET", &workspaces, &[], b"").status, 401);
+    assert_eq!(manager.get(&workspaces).json()["workspaces"], json!([]));
+    let named_request = json!({"idempotency_key":"fresh-board","name":"  Studio  "});
+    let named = manager.post(&workspaces, named_request.clone()).json();
+    assert_eq!(named["name"], "Studio");
+    assert_eq!(manager.post(&workspaces, named_request).json()["id"], named["id"]);
+    assert_eq!(manager.post(&workspaces, json!({"idempotency_key":"fresh-board","name":"Other"})).status, 409);
+    assert_eq!(manager.post(&workspaces, json!({"idempotency_key":"bad-name","name":"  "})).status, 400);
         let snapshot: Value = serde_json::from_slice(&std::fs::read(&board_manifest).unwrap()).unwrap();
         snapshot["pending"].as_array().is_some_and(|commands| commands.len() == 2)
     });
     let move_during_creation = manager.post(&format!("{entries}/{attached_id}/placement"),
         json!({"idempotency_key":"moved-while-creating","x":0,"y":500}));
+    assert!(workspace["name"].as_str().unwrap().starts_with("Workspace "));
+    let rename = format!("{board}/name");
+    let name_request = json!({"idempotency_key":"name-board","name":"Glazes"});
+    assert_eq!(manager.post(&rename, name_request.clone()).json()["name"], "Glazes");
+    assert_eq!(manager.post(&rename, name_request).json()["name"], "Glazes");
+    assert_eq!(manager.post(&rename, json!({"idempotency_key":"name-board","name":"Clays"})).status, 409);
+
     assert_eq!(move_during_creation.status, 200, "{}", move_during_creation.json());
     assert_eq!(move_during_creation.json()["trees"].as_array().unwrap().len(), 2);
     let conflicting = manager.post(&format!("{entries}/{attached_id}/placement"),
         json!({"idempotency_key":"create-concurrent-a","x":0,"y":600}));
+    assert_eq!(manager.get(&workspaces).json()["workspaces"], json!([
+        {"id":workspace["id"], "name":"Glazes", "tree_count":1},
+        {"id":named["id"], "name":"Studio", "tree_count":0},
+    ]));
+    assert_eq!(manager.get(&format!("{workspaces}/{}", named["id"].as_str().unwrap())).json()["trees"], json!([]));
     assert_eq!(conflicting.status, 409, "{}", conflicting.json());
     std::fs::write(setup.dir.join("experiments").join(".test-release"), "").unwrap();
     for creating in creating {
