@@ -2,6 +2,8 @@
 
 ## Using the Phase 1 lab
 
+For rollout commands and a first comparison, follow the [lab README](manager/assets/experiments/README.md).
+
 Open `/v1/experiments` on the Radiance manager. Enter your manager API key when prompted.
 The seed screen starts with a ceramic teapot and seed 42. Choose a stack, check the displayed
 adapter weights, and create the tree. **Continue** advances one denoising step. To compare
