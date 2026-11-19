@@ -13,6 +13,7 @@
   <header class="topbar">
     <div class="app-title"><span class="brand"><span class="brand-mark" aria-hidden="true">✦</span> Radiance</span><h1>Krea2 Denoising Lab</h1></div>
     <div class="toolbar">
+      <button type="button" id="workspaces" class="quiet" aria-haspopup="dialog" aria-controls="workspace-picker"><span id="workspace-title">Workspaces</span> <span aria-hidden="true">⌄</span></button>
       <button type="button" id="new-tree" class="primary">+ New tree</button>
       <button type="button" id="access" class="quiet">API access</button>
     </div>
@@ -153,6 +154,29 @@
       </aside>
     </div>
   </main>
+  <dialog id="workspace-picker" aria-labelledby="workspace-heading">
+    <header class="panel-heading">
+      <h2 id="workspace-heading">Workspaces</h2>
+      <button type="button" id="close-workspaces" class="quiet" autofocus>Close</button>
+    </header>
+    <p id="workspace-status" role="status" hidden></p>
+    <p id="workspace-error" role="alert" hidden></p>
+    <ul id="workspace-list" aria-label="Available workspaces"></ul>
+    <form id="rename-workspace-form" hidden>
+      <label for="rename-workspace">Current workspace name</label>
+      <div class="workspace-name-row">
+        <input id="rename-workspace" maxlength="160" required>
+        <button type="submit" class="quiet">Rename</button>
+      </div>
+    </form>
+    <form id="create-workspace-form">
+      <label for="new-workspace-name">New workspace name</label>
+      <div class="workspace-name-row">
+        <input id="new-workspace-name" maxlength="160" required>
+        <button type="submit" class="primary">Create workspace</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="enlarged">
     <div class="panel-heading">
       <h2 id="enlarged-title">Preview</h2>

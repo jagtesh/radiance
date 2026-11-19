@@ -3,10 +3,11 @@ import {loadOperations, operationId, randomSeed, readLink, saveOperations, works
 
 const root = "/v1/experiments";
 const tokenKey = "radiance-experiment-token";
+const lastWorkspaceKey = "radiance-experiment-last-workspace";
 /**
  * @typedef {"model" | "stack" | "comparison" | "placement"} SelectId
  * @typedef {"seed" | "token" | "noise-seed" | "noise-enabled" | "strength" | "grain" |
- *   "feather" | "mask-x" | "mask-y" | "mask-w" | "mask-h"} InputId
+ *   "feather" | "mask-x" | "mask-y" | "mask-w" | "mask-h" | "new-workspace-name" | "rename-workspace"} InputId
  * @typedef {"create" | "refresh" | "save-setup" | "copy-tree" | "continue" | "apply" |
  *   "restart" | "fork" | "enlarge-placement" | "preview-noise"} ButtonId
  */
@@ -15,7 +16,7 @@ const tokenKey = "radiance-experiment-token";
  * @template {string} T
  * @typedef {T extends SelectId ? HTMLSelectElement : T extends InputId ? HTMLInputElement :
  *   T extends ButtonId ? HTMLButtonElement : T extends "setup" | "inputs" | "noise-controls" ?
- *   HTMLFieldSetElement : T extends "auth" | "enlarged" ? HTMLDialogElement :
+ *   HTMLFieldSetElement : T extends "auth" | "enlarged" | "workspace-picker" ? HTMLDialogElement :
  *   T extends "prompt" ? HTMLTextAreaElement : T extends "step-progress" ? HTMLProgressElement :
  *   T extends `${string}-image` | "noise-mask" | "noise-field" ? HTMLImageElement : HTMLElement} LabElement
  */
@@ -41,6 +42,11 @@ let token = sessionStorage.getItem(tokenKey) ?? "";
 let models = [];
 let workspace;
 let workspaceVersion = 0;
+const workspaceMutationVersions = new Map();
+let pickerVersion = 0;
+let pickerListVersion = 0;
+let pickerBusy = false;
+const workspaceNameRequests = new Map();
 const placementsInFlight = new Map();
 const trees = new Map();
 let tree;
@@ -280,8 +286,14 @@ function canEditSetup() {
     selected.id === tree.head && selected.step === 0));
 }
 
+function hasDraftChanges() {
+  return Boolean(draft && (el("prompt").value.trim() || el("seed").value !== draft.initialSeed ||
+    el("model").value !== (draft.initialModel || models[0]?.id || "") || el("stack").value !== "default"));
+}
+
 function parentAction(entry = selected && {tree, revision: selected}) {
   return Boolean(entry && [...operations.values()].some(operation =>
+    operationInWorkspace(operation) &&
     operation.path.startsWith(treePath(entry.tree.id) + "/") &&
     operation.body.expected_revision === entry.revision.id));
 }
@@ -307,9 +319,7 @@ function checkpointActions(entry) {
   const lockedSeedChanged = editing && target.locked && revision.step === 0 &&
     Number(el("seed").value) !== revision.settings.seed;
   const inFlight = parentAction(entry);
-  const draftEdited = draft && (el("prompt").value.trim() || el("seed").value !== draft.initialSeed ||
-    el("model").value !== (draft.initialModel || models[0]?.id || "") || el("stack").value !== "default");
-  const canSwitchInspector = !draftEdited &&
+  const canSwitchInspector = !hasDraftChanges() &&
     !(selected && !parentAction() && ((editing ? changed : hasChanges()) || el("noise-enabled").checked));
   const ready = canBranch && !inFlight && !seedScreenEdited && !lockedSeedChanged &&
     (!injecting || Boolean(noiseProposal));
@@ -417,7 +427,18 @@ function openRevision(id, writeLink = true) {
 
 function writeWorkspaceLink() {
   if (!workspace) return;
+  sessionStorage.setItem(lastWorkspaceKey, workspace.id);
+  if (selected) sessionStorage.setItem(workspaceFocusKey(workspace.id), selected.id);
   history.replaceState(null, "", workspaceLink(workspace.id, selected?.id));
+}
+
+const workspaceFocusKey = id => "radiance-experiment-workspace-focus:" + id;
+const workspaceName = value => value.name?.trim() || "Workspace " + value.id.slice(0, 8);
+
+function paintWorkspaceTitle() {
+  el("workspace-title").textContent = workspace ? workspaceName(workspace) : "Workspaces";
+  if (workspace) el("workspaces").setAttribute("aria-label", "Workspaces, current workspace " + workspaceName(workspace));
+  else el("workspaces").removeAttribute("aria-label");
 }
 
 function receiveTree(value) {
@@ -500,6 +521,7 @@ function renderCanvas() {
   const placements = (workspace?.trees ?? []).map(member =>
     placementsInFlight.get(member.id)?.position ?? member);
   for (const [id, operation] of operations) {
+    if (!operationInWorkspace(operation)) continue;
     const parent = operation.body.expected_revision;
     const entry = typeof parent === "string" ? revisionEntry(parent) : undefined;
     const action = operation.path.split("/").at(-1);
@@ -669,47 +691,168 @@ async function loadOptions() {
   stackSelect(stack);
 }
 
-async function loadLocation({preserveView = false} = {}) {
+async function loadLocation({preserveView = false, link = readLink(location.hash), push = false,
+  picker = 0, newWorkspace = undefined} = {}) {
   const request = ++navigation;
   const beforeView = viewVersion;
-  const link = readLink(location.hash);
-  if (!link) return;
+  if (!link) {
+    if (!workspace && !trees.size) return;
+    workspace = undefined;
+    trees.clear();
+    comparisonId = "";
+    draft = undefined;
+    tree = undefined;
+    selected = undefined;
+    paintWorkspaceTitle();
+    beginDraft();
+    return;
+  }
   if (link.kind === "tree") {
     const value = await api(treePath(link.id));
     if (request !== navigation) return;
-    if (!workspace) {
-      if (!trees.has(value.id)) trees.clear();
-      receiveTree(value);
+    const switching = workspace || !trees.has(value.id);
+    if (switching) {
+      trees.clear();
+      workspace = undefined;
+      comparisonId = "";
+      paintWorkspaceTitle();
     }
-    if (viewVersion === beforeView && !preserveView) openRevision(value.head, false);
+    receiveTree(value);
+    if (switching || (viewVersion === beforeView && !preserveView)) openRevision(value.head, false);
     else repaint();
     return;
   }
   const beforeWorkspace = workspaceVersion;
-  const value = await api(workspacePath(link.id));
-  if (request !== navigation) return;
-  if (workspace?.id !== value.id) {
+  const mutationVersion = workspaceMutationVersions.get(link.id);
+  const value = newWorkspace ?? await api(workspacePath(link.id));
+  if (request !== navigation || (picker && !pickerIsOpen(picker))) return;
+  const results = await Promise.allSettled(value.trees.map(member => api(treePath(member.id))));
+  if (request !== navigation || (picker && !pickerIsOpen(picker))) return;
+  // An operation may finish while the target workspace and its trees are loading.
+  if (mutationVersion !== workspaceMutationVersions.get(link.id)) {
+    return loadLocation({preserveView, link, push, picker});
+  }
+  const switching = workspace?.id !== value.id;
+  if (switching) {
     trees.clear();
     comparisonId = "";
     workspace = value;
-    if (viewVersion === beforeView) { tree = undefined; selected = undefined; }
+    draft = undefined;
+    tree = undefined;
+    selected = undefined;
   } else if (workspaceVersion === beforeWorkspace) {
     workspace = value;
   } else {
     mergeWorkspace(value);
   }
-  const results = await Promise.allSettled(value.trees.map(member => api(treePath(member.id))));
-  if (request !== navigation) return;
+  if (push) history.pushState(null, "", workspaceLink(value.id));
+  paintWorkspaceTitle();
   for (const result of results) {
     if (result.status === "fulfilled") receiveTree(result.value);
   }
-  if (viewVersion === beforeView && !preserveView && trees.size) {
-    openRevision(revisionEntry(link.revision)?.revision.id ?? selectableTree().head);
+  if ((switching || (viewVersion === beforeView && !preserveView)) && trees.size) {
+    const savedFocus = sessionStorage.getItem(workspaceFocusKey(value.id));
+    openRevision((revisionEntry(link.revision) ?? revisionEntry(savedFocus))?.revision.id ?? selectableTree().head, false);
+  } else if (!trees.size && !draft) {
+    beginDraft();
   } else {
     repaint();
   }
+  writeWorkspaceLink();
   const failure = results.find(result => result.status === "rejected");
   if (failure) throw failure.reason;
+}
+
+function pickerIsOpen(version) {
+  return version === pickerVersion && el("workspace-picker").open;
+}
+
+async function loadWorkspacePicker(version) {
+  const request = ++pickerListVersion;
+  notice("workspace-status", "Loading workspaces…");
+  try {
+    const {workspaces} = await api("/workspaces");
+    if (request !== pickerListVersion || !pickerIsOpen(version)) return;
+    const list = el("workspace-list");
+    list.replaceChildren(...workspaces.map(value => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "quiet";
+      if (workspace?.id === value.id) button.setAttribute("aria-current", "true");
+      const name = document.createElement("span");
+      name.textContent = workspaceName(value);
+      const count = document.createElement("span");
+      count.textContent = `${value.tree_count} ${value.tree_count === 1 ? "tree" : "trees"}`;
+      button.append(name, count);
+      button.addEventListener("click", () => changeWorkspace(async current => {
+        if (workspace?.id === value.id) {
+          el("workspace-picker").close();
+        } else if (confirmWorkspaceChange()) {
+          await selectWorkspace(value.id, current);
+        }
+      }));
+      item.append(button);
+      return item;
+    }));
+    notice("workspace-status", workspaces.length ? "" : "No workspaces yet.");
+  } catch (error) {
+    if (request !== pickerListVersion || !pickerIsOpen(version)) return;
+    notice("workspace-status");
+    notice("workspace-error", error.message);
+  }
+}
+
+function openWorkspacePicker() {
+  if (el("workspace-picker").open) return;
+  const version = ++pickerVersion;
+  notice("workspace-error");
+  el("workspace-list").replaceChildren();
+  el("rename-workspace-form").hidden = !workspace;
+  el("rename-workspace").value = workspace ? workspaceName(workspace) : "";
+  el("new-workspace-name").value = "";
+  // Focus leaves and returns to the toolbar button through the native dialog.
+  el("workspace-picker").showModal();
+  void loadWorkspacePicker(version);
+}
+
+async function changeWorkspace(change) {
+  if (pickerBusy) return;
+  const version = pickerVersion;
+  pickerBusy = true;
+  el("workspace-picker").setAttribute("aria-busy", "true");
+  notice("workspace-error");
+  try {
+    await change(version);
+  } catch (error) {
+    if (pickerIsOpen(version)) notice("workspace-error", error.message);
+  } finally {
+    pickerBusy = false;
+    el("workspace-picker").removeAttribute("aria-busy");
+  }
+}
+
+function confirmWorkspaceChange() {
+  const dirtyDraft = !draft?.submitted && hasDraftChanges();
+  const dirtyRevision = selected && !parentAction() && (hasChanges() || el("noise-enabled").checked);
+  return !(dirtyDraft || dirtyRevision) || window.confirm("Discard unsaved edits and switch workspaces?");
+}
+
+async function selectWorkspace(id, picker, newWorkspace) {
+  if (!pickerIsOpen(picker)) return;
+  await loadLocation({link: {kind: "workspace", id}, push: true, picker, newWorkspace});
+  if (pickerIsOpen(picker) && workspace?.id === id) el("workspace-picker").close();
+}
+
+async function saveWorkspaceName(path, name) {
+  if (!name) throw new Error("Enter a workspace name.");
+  if ([...name].length > 80) throw new Error("Use at most 80 characters for a workspace name.");
+  const key = path + ":" + name;
+  const idempotency_key = workspaceNameRequests.get(key) ?? operationId();
+  workspaceNameRequests.set(key, idempotency_key);
+  const value = await api(path, {body: {name, idempotency_key}});
+  workspaceNameRequests.delete(key);
+  return value;
 }
 
 async function initialize() {
@@ -754,6 +897,7 @@ async function ensureWorkspace() {
     }
     if (navigation !== previousNavigation) throw new Error("The workspace changed. Open the intended workspace and try again.");
     mergeWorkspace(value);
+    paintWorkspaceTitle();
     sessionStorage.removeItem(key);
     for (const id of existing) sessionStorage.removeItem("radiance-experiment-attach:" + value.id + ":" + id);
     writeWorkspaceLink();
@@ -773,6 +917,7 @@ function paintOperations() {
   list.replaceChildren();
   const owner = workspace?.id ?? tree?.id ?? "";
   for (const [id, operation] of operations) {
+    if (!operationInWorkspace(operation)) continue;
     if (operation.owner && operation.owner !== owner && !trees.has(operation.owner)) continue;
     const row = document.createElement("li");
     const info = document.createElement("span");
@@ -803,6 +948,10 @@ function paintOperations() {
   list.hidden = !list.children.length;
 }
 
+function operationInWorkspace(operation) {
+  return !operation.context?.workspace || operation.context.workspace === workspace?.id;
+}
+
 function forgetOperation(id) {
   operations.delete(id);
   failures.delete(id);
@@ -827,7 +976,8 @@ function repaint() {
 function startOperation(path, body, label, owner, context) {
   const id = operationId();
   operations.set(id, {
-    path, body: {...body, idempotency_key: id}, label, owner, context, created: Date.now(),
+    path, body: {...body, idempotency_key: id}, label, owner,
+    context: {...context, workspace: workspace?.id}, created: Date.now(),
   });
   try {
     saveOperations(sessionStorage, operations);
@@ -844,7 +994,7 @@ async function dispatchOperation(id) {
   const context = operation.context ?? {};
   const beforeView = viewVersion;
   const camera = canvas.cameraVersion();
-  const scope = workspace?.id;
+  const scope = context.workspace ?? workspace?.id;
   const locationAtStart = readLink(location.hash)?.id;
   const sameScope = () => scope === workspace?.id && locationAtStart === readLink(location.hash)?.id;
   const submittedDraft = draft?.submitted === id || (operation.path === "" && draft);
@@ -853,7 +1003,13 @@ async function dispatchOperation(id) {
   repaint();
   try {
     const value = await api(operation.path, {body: operation.body});
-    if (!sameScope()) { forgetOperation(id); return; }
+    if (typeof scope === "string") {
+      workspaceMutationVersions.set(scope, (workspaceMutationVersions.get(scope) ?? 0) + 1);
+    }
+    if (!sameScope()) {
+      forgetOperation(id);
+      return;
+    }
     if (value.command_tree) {
       const isPlacement = operation.path.endsWith("/placement");
       mergeWorkspace(value, value.command_tree);
@@ -878,9 +1034,9 @@ async function dispatchOperation(id) {
     repaint();
   } catch (error) {
     failures.set(id, error.message);
-    if (context.revision && tree?.id === operation.owner && !tree.locked) {
+    if (sameScope() && context.revision && tree?.id === operation.owner && !tree.locked) {
       const value = await api(treePath(operation.owner)).catch(() => null);
-      if (value && trees.has(value.id)) receiveTree(value);
+      if (sameScope() && value && trees.has(value.id)) receiveTree(value);
     }
   } finally {
     running.delete(id);
@@ -924,7 +1080,7 @@ async function placeTree(id, x, y) {
     for (const [id, pending] of operations) {
       if (pending.path === path && failures.has(id)) forgetOperation(id);
     }
-    if (workspace?.id === value.id) return dispatchOperation(operation);
+    return dispatchOperation(operation);
   });
   placementsInFlight.set(id, {position: {id, x, y}, completion});
   repaint();
@@ -1213,6 +1369,33 @@ el("auth-form").addEventListener("submit", event => {
   el("auth").close();
   safely(initialize);
 });
+el("workspaces").addEventListener("click", openWorkspacePicker);
+el("close-workspaces").addEventListener("click", () => el("workspace-picker").close());
+el("create-workspace-form").addEventListener("submit", event => {
+  event.preventDefault();
+  void changeWorkspace(async version => {
+    if (!confirmWorkspaceChange()) return;
+    const value = await saveWorkspaceName("/workspaces", el("new-workspace-name").value.trim());
+    await selectWorkspace(value.id, version, value);
+  });
+});
+el("rename-workspace-form").addEventListener("submit", event => {
+  event.preventDefault();
+  void changeWorkspace(async version => {
+    const id = workspace?.id;
+    if (!id) return;
+    const value = await saveWorkspaceName(workspacePath(id) + "/name", el("rename-workspace").value.trim());
+    if (workspace?.id === id) {
+      workspace.name = value.name;
+      ++workspaceVersion;
+      paintWorkspaceTitle();
+    }
+    if (pickerIsOpen(version)) {
+      el("rename-workspace").value = workspaceName(value);
+      await loadWorkspacePicker(version);
+    }
+  });
+});
 el("new-tree").addEventListener("click", () => safely(() => beginDraft()));
 el("create").addEventListener("click", () => safely(newTree));
 el("copy-tree").addEventListener("click", () => safely(() => beginDraft({tree, revision: selected})));
@@ -1237,6 +1420,10 @@ function nextSettings() {
 }
 
 connectFromFragment();
+const lastWorkspace = sessionStorage.getItem(lastWorkspaceKey);
+if (!readLink(location.hash) && lastWorkspace) {
+  history.replaceState(null, "", workspaceLink(lastWorkspace));
+}
 if (!readLink(location.hash)) beginDraft();
 else {
   invalidateNoise();
